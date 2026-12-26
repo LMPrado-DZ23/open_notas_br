@@ -97,7 +97,8 @@ CALCULADAS: dict[tuple[int, str], dict[str, str]] = {
     **{(i, "II"): IPI_ISS for i in (40, 41)},
     (42, "II"): _sem(ANEXO_II, "ICMS"),
 }
-#: A conferência responde que não confere: a fonte exige um dado que não vem no pedido.
+#: A conferência responde que não confere: a fonte exige um dado que não vem no pedido. Com a qualificação, as atividades
+#: 2 e 5 conferem (`test_integra_contador_qualificacao.py`).
 EXTERIOR = {
     3: "I",
     6: "II",
@@ -149,6 +150,7 @@ def _conferir(
     valores = conferencia_simples.valores_devidos(
         pa=pa,
         declaracao=_declaracao(atividade, valor, **receita),
+        sublimite_excedido=False,
         rbt12=Decimal(rbt12),
         anexos={atividade: anexo},  # type: ignore[dict-item]
     )
@@ -307,13 +309,24 @@ def test_de_2027_em_diante_nunca_sai_valor(atividade: int, anexo: str, pa: int) 
         assert motivo == "TRIBUTO_SEM_CODIGO_NO_PGDASD"
 
 
+@pytest.mark.parametrize("pa", [202703, 202712])
 @pytest.mark.parametrize(("anexo", "confere"), [("I", True), ("II", True), ("III", False)])
 def test_industria_de_2027_em_diante_vai_ao_anexo_i_ou_ao_ii_com_ipi_mantido(
-    anexo: str, confere: bool
+    anexo: str, confere: bool, pa: int
 ) -> None:
     with pytest.raises(ConferenciaNaoSuportada) as erro:
-        _conferir(4, anexo, pa=202703)
+        _conferir(4, anexo, pa=pa)
     assert erro.value.motivo == ("TRIBUTO_SEM_CODIGO_NO_PGDASD" if confere else "ANEXO_DIVERGENTE")
+
+
+@pytest.mark.parametrize("pa", [202701, 202702])
+def test_industria_em_janeiro_e_fevereiro_de_2027_segue_a_regra_de_2026(pa: int) -> None:
+    """A incidência da CBS e do IBS começa em 01/03/2027 (`app.tributario.incidencia`): antes dela, só o Anexo II."""
+    assert _conferir(4, "II", pa=pa) == _conferir(4, "II", pa=202612)
+    for anexo in ("I", "III"):
+        with pytest.raises(ConferenciaNaoSuportada) as erro:
+            _conferir(4, anexo, pa=pa)
+        assert erro.value.motivo == "ANEXO_DIVERGENTE"
 
 
 # ------------------------------------------------------------------------------ inventário contra o catálogo oficial

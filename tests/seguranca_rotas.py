@@ -34,7 +34,7 @@ from app.db.models.enums import (
 )
 from app.db.models.exportacao import Exportacao, ExportacaoParte
 from app.db.models.integra_contador import OperacaoIntegraContador
-from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
+from app.db.models.invoice import DfeDocumento, FiscalDocument, Invoice, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
@@ -166,6 +166,8 @@ CASOS: dict[str, Caso] = {
     "POST /v1/nfe/{chave}/carta-correcao": Caso(
         "nfe", json={"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
     ),
+    # Lista filtrada: a chave de A e a inexistente dão a B a mesma lista vazia.
+    "GET /v1/nfe/dfe/recebidos": Caso("recebido", espera_404=False, na_query="chave"),
     "POST /v1/nfe/recibos/{recibo}": Caso("recibo", espera_404=False, params={"uf": "GO"}),
     # NFC-e
     "POST /v1/nfce/{chave}/regularizacao": Caso("nfce", params={"uf": "GO"}),
@@ -238,6 +240,8 @@ CASOS: dict[str, Caso] = {
     ),
     "POST /v1/transportes/cte-os/{chave}/gtv": Caso(
         "cteos",
+        # Evento revogado (NT CT-e 2023.001): 422 EVENTO_REVOGADO para o documento alheio e para o inexistente.
+        espera_404=False,
         json={
             "guias": [
                 {
@@ -388,6 +392,21 @@ CASOS.update(
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
         "GET /v2/recebidos/{chave}/pdf": Caso("recebido"),
         "POST /v2/recebidos/{chave}/manifestacao": Caso("recebido", json={"tipo": "ciencia"}),
+        "POST /v2/recebidos/{chave}/eventos": Caso(
+            "recebido_cte",
+            json={
+                "tipo": "desacordo",
+                "idempotencia": "desacordo-1",
+                "dados": {"observacao": "MERCADORIA NAO FOI ENTREGUE"},
+            },
+        ),
+        "GET /v2/recebidos/{chave}/eventos": Caso("recebido_cte"),
+        "POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar": Caso(
+            "recebido_cte", fixos={"idempotencia": "desacordo-1"}
+        ),
+        "GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "recebido", fixos={"tipo": "ciencia", "sequencia": "1"}
+        ),
         # BP-e (modelo 63): a chave no v1 e a referência no v2 identificam o documento do tenant.
         "GET /v1/bpe/{chave}": Caso("bpe"),
         "GET /v1/bpe/{chave}/xml": Caso("bpe"),
@@ -1029,6 +1048,16 @@ async def cenario(cliente, app_teste, sessao_db):
         situacao="autorizada",
         xml_completo="<nfeProc/>",
     )
+    # A mesma nota na lista da `/v1` da distribuição da NF-e.
+    dfe_v1_a = DfeDocumento(
+        tenant_id=tenant_a,
+        cnpj=CNPJ,
+        ambiente="2",
+        nsu="000000000000001",
+        chave=chave_recebida,
+        schema="procNFe_v4.00.xsd",
+        xml="<nfeProc/>",
+    )
     referencia_nfcom = uuid.uuid4().hex
     nfcom_v2 = DocumentoV2(
         tenant_id=tenant_a,
@@ -1258,6 +1287,7 @@ async def cenario(cliente, app_teste, sessao_db):
             dce_evento,
             entrega_a,
             recebido_a,
+            dfe_v1_a,
             venda_a,
             *recebidos_cte_a,
             csrt_a,

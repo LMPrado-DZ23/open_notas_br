@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from functools import cache
 
 from lxml import etree
 
@@ -55,42 +56,46 @@ DESCRICOES = {
     TIPO_DESCONHECIMENTO: "Desconhecimento da Operacao",
     TIPO_NAO_REALIZADA: "Operacao nao Realizada",
 }
-#: NT 2020.001 v1.60, regra H01 (rejeição 595): só a "Operação não Realizada" exige justificativa. No desconhecimento
-#: o `e210220_v1.00.xsd` traz `xJust` com `minOccurs="0"`; nos outros dois ela não existe.
-EXIGEM_JUSTIFICATIVA = frozenset({TIPO_NAO_REALIZADA})
+#: `xJust` só existe no `detEvento` do 210220 (`minOccurs="0"` no `e210220_v1.00.xsd`) e do 210240, e só este o exige
+#: (NT 2020.001 v1.60, H01, rejeição 595).
 ACEITAM_JUSTIFICATIVA = frozenset({TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA})
-#: As manifestações finais (Ajuste SINIEF 07/05, cl. 15ª-C, caput). A ciência não é uma delas.
+EXIGEM_JUSTIFICATIVA = frozenset({TIPO_NAO_REALIZADA})
+#: As manifestações finais (Ajuste SINIEF 07/05, cl. 15ª-C, caput): entre elas vale a última registrada (§2º). A ciência
+#: não é uma delas.
 CONCLUSIVAS = frozenset({TIPO_CONFIRMACAO, TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA})
-#: Ajuste SINIEF 07/05, cl. 15ª-C, §2º ("até duas vezes cada") e NT 2020.001 v1.60, 3.E e regra H02 (rejeição 594:
-#: `nSeqEvento` no máximo 2, que vale para todo evento do destinatário).
+#: Ajuste SINIEF 07/05, cl. 15ª-C, §2º ("até duas vezes cada") e NT 2020.001 v1.60, 3.E e regra H02 (rejeição 594: "O
+#: nSeqEvento deve ser, no máximo, 2 (dois)", de cada tipo). A linha H02 com "= 1", na mesma página 16, está riscada no PDF.
 MAXIMO_POR_TIPO = 2
 FONTE_LIMITE = (
     "Ajuste SINIEF 07/05, cl. 15ª-C, §2º; NT 2020.001 v1.60, item 3.E e regra H02 (rejeição 594)"
 )
-#: Dias corridos da autorização: Ajuste SINIEF 07/05, cl. 15ª-C, caput (redação do Ajuste 14/26, desde 01/06/2026) e §4º;
-#: NT 2020.001 v1.60, item 4. Antes de 01/06/2026 o caput dava 180 dias, já vencidos para toda nota daquele tempo.
-PRAZO_CONCLUSIVA = timedelta(days=90)
+#: Ajuste SINIEF 07/05, cl. 15ª-C, caput: dias da autorização para as finais, pelo primeiro dia de cada redação (original;
+#: Ajuste 44/20, de 11/12/2020 a 31/05/2026; Ajuste 14/26, desde 01/06/2026). Vale a vigente na data da autorização.
+PRAZOS_DAS_FINAIS = (
+    (date(2026, 6, 1), timedelta(days=90)),
+    (date(2020, 12, 11), timedelta(days=180)),
+    (date.min, timedelta(days=90)),
+)
+#: §4º da mesma cláusula. O §1º, que afasta o prazo nas situações do Anexo II, só fala do prazo do caput.
 PRAZO_CIENCIA = timedelta(days=10)
-#: Cl. 15ª-C, §3º: retificação em até 30 dias da primeira manifestação.
-PRAZO_RETIFICACAO = timedelta(days=30)
-FONTE_PRAZO = "Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60, item 4 e regra H03 (rejeição 596)"
+FONTE_PRAZO_CIENCIA = (
+    "Ajuste SINIEF 07/05, cl. 15ª-C, §4º; NT 2020.001 v1.60, regra H03 (rejeição 596)"
+)
 JUSTIFICATIVA_MIN = 15
 JUSTIFICATIVA_MAX = 255
 MAXIMO_EVENTOS = 20
 
 
-def ultimo_dia(tipo: str, autorizada_em: datetime, primeira_em: datetime | None = None) -> date:
-    """Último dia (Brasília) em que o autorizador ainda recebe a manifestação.
+def ultimo_dia_das_finais(autorizada_em: datetime) -> date:
+    """Último dia (Brasília) do prazo do caput. É informação: a nota pode cair no Anexo II (§1º) ou estar em retificação
+    (§3º), e nenhuma das duas o motor distingue com segurança; quem decide é o autorizador (596)."""
+    dia = em_brasilia(autorizada_em).date()
+    return dia + next(prazo for inicio, prazo in PRAZOS_DAS_FINAIS if dia >= inicio)
 
-    A retificação tem prazo próprio, da primeira manifestação, e a NT manda observar os dois: vale o que vence depois. Só o
-    que passou dos dois é recusado aqui; o resto quem decide é o autorizador.
-    """
-    if tipo not in CONCLUSIVAS:
-        return em_brasilia(autorizada_em).date() + PRAZO_CIENCIA
-    limite = em_brasilia(autorizada_em).date() + PRAZO_CONCLUSIVA
-    if primeira_em is None:
-        return limite
-    return max(limite, em_brasilia(primeira_em).date() + PRAZO_RETIFICACAO)
+
+def ultimo_dia_da_ciencia(autorizada_em: datetime) -> date:
+    """Último dia (Brasília) em que a ciência ainda pode ser registrada."""
+    return em_brasilia(autorizada_em).date() + PRAZO_CIENCIA
 
 
 class ErroManifestacao(ValueError):
@@ -109,8 +114,8 @@ class ResultadoManifestacao:
 
     @property
     def registrados(self) -> int:
-        """Quantos eventos voltaram com `135` (registrado) ou `573` (duplicado, já estava)."""
-        return sum(1 for evento in self.eventos if evento.get("cstat") in {"135", "573"})
+        """Quantos eventos voltaram com `135` ou `136` (registrado) ou `573` (duplicado, já estava)."""
+        return sum(1 for evento in self.eventos if evento.get("cstat") in {"135", "136", "573"})
 
 
 def _agora() -> str:
@@ -223,6 +228,35 @@ def assinar_env_evento(xml: bytes, certificado) -> bytes:
     return final
 
 
+def montar_proc(enviado: bytes, retorno: etree._Element) -> bytes:
+    """`procEventoNFe` do lote de um evento: o `evento` assinado e o `retEvento` dele, na ordem do `TProcEvento`
+    (`procConfRecebtoNFe_v1.00.xsd`)."""
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    proc = etree.Element(f"{{{NS}}}procEventoNFe", nsmap={None: NS}, versao=VERSAO)
+    for origem, tag in ((etree.fromstring(enviado, parser), "evento"), (retorno, "retEvento")):
+        # Reparsear solta o nó do envelope: sem isso os prefixos do SOAP viajam junto.
+        [no] = origem.iter(f"{{{NS}}}{tag}")
+        proc.append(etree.fromstring(etree.tostring(no, with_tail=False), parser))
+    return etree.tostring(proc, encoding="utf-8", xml_declaration=True)
+
+
+@cache
+def _schema_proc() -> etree.XMLSchema:
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    alvo = raiz_schemas() / "nfe-manifestacao-1.00" / "procConfRecebtoNFe_v1.00.xsd"
+    return etree.XMLSchema(etree.parse(str(alvo), parser))
+
+
+def validar_proc(xml: bytes) -> None:
+    """`procEventoNFe` da manifestação no XSD oficial; fora do leiaute não é prova de registro."""
+    schema = _schema_proc()
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    if not schema.validate(etree.fromstring(xml, parser)):
+        raise ErroValidacaoNFe(
+            f"procEventoNFe fora do leiaute: {falha_do_xsd(schema.error_log.last_error)}"
+        )
+
+
 def _raiz(dados: bytes | etree._Element) -> etree._Element:
     if isinstance(dados, bytes):
         try:
@@ -264,6 +298,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoManifestacao:
                 "tipo_evento": texto(inf, "./nfe:tpEvento"),
                 "sequencia": texto(inf, "./nfe:nSeqEvento"),
                 "protocolo": texto(inf, "./nfe:nProt"),
+                "ambiente": texto(inf, "./nfe:tpAmb"),
             }
         )
 
@@ -292,5 +327,8 @@ __all__ = [
     "interpretar_retorno",
     "montar_env_evento",
     "montar_evento",
-    "ultimo_dia",
+    "montar_proc",
+    "ultimo_dia_da_ciencia",
+    "ultimo_dia_das_finais",
+    "validar_proc",
 ]

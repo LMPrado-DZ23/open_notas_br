@@ -31,6 +31,9 @@ _SO_NOME = {
 SELAGENS = {
     ("app/api/v1/responsavel_tecnico.py", "gravar_csrt"): {"csrt_tenant.csrt_selado"},
     ("app/api/v2/credenciais.py", "gravar_csc"): {"credenciais_nfce.csc_selado"},
+    ("app/api/v2/credenciais.py", "gravar_transportador"): {
+        "credenciais_transportador.numero_selado"
+    },
     ("app/certificates/service.py", "registrar"): {"tenant_certificates.pfx_selado"},
     ("app/frete/service.py", "salvar"): {
         "frete_credenciais.access_token_selado",

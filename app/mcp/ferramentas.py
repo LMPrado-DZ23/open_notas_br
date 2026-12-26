@@ -385,10 +385,15 @@ _BASE: Final = (
                 "enum": ["ciencia", "confirmacao", "desconhecimento", "nao_realizada"],
             },
             "justificativa": {"type": "string", "maxLength": 255},
+            "registrar_nova_sequencia": {
+                "type": "boolean",
+                "description": "Só com o tipo em 573 e por decisão declarada do destinatário: gasta a segunda e última "
+                "sequência do tipo.",
+            },
         },
         ("chave", "tipo"),
         ("chave",),
-        ("tipo", "justificativa"),
+        ("tipo", "justificativa", "registrar_nova_sequencia"),
     ),
 )
 

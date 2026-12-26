@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `020d13c` (020d13cf46ae25277323a4eba91cfe66f4cdc418) |
-| Data da medição | 2026-12-25 |
-| Testes coletados | 22884 |
-| Rotas na API | 414 |
-| Tabelas ORM | 66 |
-| Migrations | 67 (head `0078`) |
-| Escopo fiscal universal V7 | 87.76%; 526 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 380/433, 93 N/A oficiais |
+| Commit | `b6207fd` (b6207fd80dd8cdd91bd77129728505351c8f267d) |
+| Data da medição | 2026-12-26 |
+| Testes coletados | 24287 |
+| Rotas na API | 420 |
+| Tabelas ORM | 69 |
+| Migrations | 72 (head `0082`) |
+| Escopo fiscal universal V7 | 87.79%; 528 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 381/434, 94 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -48,8 +48,8 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **NF-e (55)** | 26 | 23 | 1 | 0 | 0 |
 | **NFC-e (65)** | 22 | 18 | 0 | 1 | 0 |
 | **CT-e (57)** | 39 | 33 | 0 | 0 | 0 |
-| **CT-e OS (67)** | 24 | 17 | 1 | 0 | 0 |
-| **MDF-e (58)** | 21 | 16 | 0 | 0 | 0 |
+| **CT-e OS (67)** | 25 | 17 | 1 | 0 | 0 |
+| **MDF-e (58)** | 22 | 17 | 0 | 0 | 0 |
 | **BP-e (63)** | 18 | 11 | 0 | 1 | 0 |
 | **BP-e TM (63)** | 19 | 10 | 0 | 2 | 0 |
 | **BP-e TA (63)** | 20 | 11 | 0 | 3 | 0 |

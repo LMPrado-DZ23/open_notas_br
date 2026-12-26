@@ -111,6 +111,7 @@ def an(app_teste):
     relogio = {"agora": AGORA}
     app_teste.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app_teste.dependency_overrides[rota.agora] = lambda: relogio["agora"]
+    app_teste.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: relogio["agora"]
     autorizador.relogio = relogio  # type: ignore[attr-defined]
     yield autorizador
     app_teste.dependency_overrides.pop(rota.obter_transporte, None)
@@ -240,7 +241,7 @@ class TestCaminhoInteiro:
         )
         assert completa.json()["motivo_espera"] == "sem_documentos"
         assert completa.json()["proxima_consulta_em"] == (
-            AGORA + timedelta(hours=1)
+            AGORA + timedelta(hours=1, minutes=2)
         ).isoformat().replace("+00:00", "Z")
 
         lista = (await cliente.get("/v2/recebidos", headers=cab)).json()
@@ -311,7 +312,8 @@ class TestEsperaSobreviveAoReinicio:
             recusada = await _sincronizar(outro, cab)
             assert recusada.status_code == 429, recusada.text
             assert (
-                recusada.json()["proxima_consulta_em"] == (AGORA + timedelta(hours=1)).isoformat()
+                recusada.json()["proxima_consulta_em"]
+                == (AGORA + timedelta(hours=1, minutes=2)).isoformat()
             )
             assert transporte.pedidos == []
 
@@ -320,7 +322,9 @@ class TestEsperaSobreviveAoReinicio:
             assert controle[0]["completo"] is True and controle[0]["ultimo_cstat"] == "137"
 
             # Passada a hora, sai.
-            novo_app.dependency_overrides[rota.agora] = lambda: AGORA + timedelta(hours=1)
+            novo_app.dependency_overrides[rota.agora] = lambda: (
+                AGORA + timedelta(hours=1, minutes=2)
+            )
             transporte.distribuicao.append(
                 ret_dist("137", ult=0, maximo=0, motivo="Nenhum documento localizado")
             )
@@ -762,6 +766,14 @@ class TestManifestacao:
         assert repetida.json()["ja_estava_registrada"] is True
         assert repetida.json()["documento"]["manifestacao"] == "desconhecimento"
         assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 3
+        # Pedir de novo uma que outra já substituiu é evento novo (NT 2020.001 v1.60, item 3.E), e passa a valer.
+        an.eventos.append(ret_env_evento(chave_nfe, tipo="210240", sequencia=2))
+        de_volta = await self._manifestar(
+            cliente, tenant_pronto, chave_nfe, tipo="nao_realizada", justificativa=JUSTIFICATIVA
+        )
+        assert de_volta.json()["ja_estava_registrada"] is False
+        assert de_volta.json()["documento"]["manifestacao"] == "nao_realizada"
+        assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 4
 
     @pytest.mark.parametrize(
         "corpo",

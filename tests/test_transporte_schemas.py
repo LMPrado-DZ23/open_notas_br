@@ -33,7 +33,17 @@ CHAVE_MDFE = montar_chave(
     tp_emis="1",
     c_nf="23456789",
 )
-CHAVE_DOC = "52" + "1" * 42
+
+
+def chave_nfe(numero: int) -> str:
+    """NF-e relacionada: do mês da emissão, com dígito válido (MOC MDF-e, F37; NT MDF-e 2024.001, F37a)."""
+    return montar_chave(
+        c_uf="52", aamm="2611", cnpj="11222333000181", modelo="55", serie="1", numero=str(numero),
+        tp_emis="1", c_nf="12345678",
+    )  # fmt: skip
+
+
+CHAVE_DOC, CHAVE_DOC_2 = chave_nfe(1), chave_nfe(2)
 
 
 def cte(**extra) -> dict:
@@ -139,6 +149,20 @@ class TestMDFeIn:
         }
         dados.update(extra)
         return dados
+
+    @pytest.mark.parametrize(
+        ("campo", "ruim", "bom"), [("uf", "XX", "GO"), ("bairro", "A", "AB")], ids=["uf", "bairro"]
+    )
+    def test_endereco_do_emitente_recusado_na_entrada(
+        self, campo: str, ruim: str, bom: str
+    ) -> None:
+        """UF que não existe não chega à chave (`cUF`), e o bairro tem de 2 a 60 caracteres no `enderEmit` do XSD."""
+        base = self.base()
+        with pytest.raises(ValidationError) as erro:
+            MDFeIn(**{**base, "emitente": {**base["emitente"], campo: ruim}})
+        assert [item["loc"] for item in erro.value.errors()] == [("emitente", campo)]
+        aceito = MDFeIn(**{**base, "emitente": {**base["emitente"], campo: bom}})
+        assert getattr(aceito.emitente, campo) == bom
 
     def test_converte_para_dominio(self) -> None:
         dados = MDFeIn(**self.base()).para_dominio(ambiente="2")

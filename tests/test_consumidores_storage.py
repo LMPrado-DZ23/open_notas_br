@@ -67,6 +67,7 @@ DOWNLOADS = frozenset(
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/recebidos/{chave}/xml",
         "GET /v2/recebidos/{chave}/pdf",
+        "GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml",
         # CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional: rotas literais do v2.
         *(
             f"GET /v2/{modelo}/documentos/{{referencia}}/{arquivo}"

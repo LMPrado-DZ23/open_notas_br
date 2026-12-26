@@ -108,18 +108,33 @@ class TestTransportesRecusas:
         assert resposta.status_code == 422, resposta.text
         assert "leiaute do CT-e" in resposta.json()["detail"]
 
-    async def test_mdfe_recusado_pelo_schema_e_422(self, cliente) -> None:
+    async def test_mdfe_com_uf_que_nao_existe_e_422_na_borda(self, cliente) -> None:
         tenant = await tenant_que_pode_emitir(cliente, "mdfe-uf-invalida")
-        payload = mdfe_base()
-        payload["uf_inicio"] = "XX"
-        payload["uf_fim"] = "XX"
+        payload = {**mdfe_base(), "uf_inicio": "XX", "uf_fim": "XX"}
 
         resposta = await cliente.post(
             "/v1/transportes/mdfe", json=payload, headers=cabecalho(tenant)
         )
 
         assert resposta.status_code == 422, resposta.text
-        assert "MDF-e" in resposta.json()["detail"]
+        assert {tuple(e["loc"]) for e in resposta.json()["errors"]} == {
+            ("body", "uf_inicio"),
+            ("body", "uf_fim"),
+        }
+
+    async def test_mdfe_recusado_pelo_schema_e_422(self, cliente) -> None:
+        """XML que o XSD oficial recusa sai como 422 (erro do cliente), não 500."""
+        tenant = await tenant_que_pode_emitir(cliente, "mdfe-fora-do-xsd")
+        payload = mdfe_base()
+        # A borda aceita o texto; o `TString` do XSD recusa espaço no fim do `xNome`.
+        payload["emitente"] = {**payload["emitente"], "nome": "TRANSPORTADORA TESTE "}
+
+        resposta = await cliente.post(
+            "/v1/transportes/mdfe", json=payload, headers=cabecalho(tenant)
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        assert "leiaute do MDF-e" in resposta.json()["detail"]
 
     async def test_mdfe_erro_de_valor_do_gerador_nao_vira_500(self, cliente, monkeypatch) -> None:
         """Contrato do ``except ValueError``: erro de valor é dado inválido (422).

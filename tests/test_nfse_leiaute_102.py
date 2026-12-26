@@ -315,7 +315,7 @@ class TestVersaoParaEmissao:
         )
 
     def test_producao_antes_do_v2_e_101(self) -> None:
-        antes = datetime(2026, 12, 7, 23, 59, tzinfo=FUSO_BR)
+        antes = datetime(2026, 12, 6, 23, 59, tzinfo=FUSO_BR)
         assert versao_para_emissao(AmbienteFiscal.PRODUCAO, antes) is VersaoLeiaute.V1_01
 
     def test_producao_a_partir_do_v2_e_102(self) -> None:
@@ -325,7 +325,7 @@ class TestVersaoParaEmissao:
 
     def test_data_sem_fuso_vale_como_brasilia(self) -> None:
         assert (
-            versao_para_emissao(AmbienteFiscal.PRODUCAO, datetime(2026, 12, 8, 0, 0))
+            versao_para_emissao(AmbienteFiscal.PRODUCAO, datetime(2026, 12, 7, 0, 0))
             is VersaoLeiaute.V1_02
         )
 

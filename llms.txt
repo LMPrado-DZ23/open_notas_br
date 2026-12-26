@@ -200,6 +200,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/mdfe/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
 - `POST /v2/mdfe/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoMDFe)
+- `GET /v2/mdfe/nao-encerrados`: MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)
 - `POST /v2/nfse-nacional/documentos`: Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
 - `GET /v2/nfse-nacional/documentos/{referencia}`: Estado da NFS-e com prova, sem ir à autoridade
 - `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar`: Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia)
@@ -267,13 +268,20 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/webhooks/entregas/{entrega_id}/reprocessar`: Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso)
 - `PUT /v2/nfce/credenciais/csc`: Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta
 - `GET /v2/nfce/credenciais/csc`: CSC configurados da NFC-e: só metadados (existe, idToken, datas)
+- `PUT /v2/transportador/credenciais`: Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta
+- `GET /v2/transportador/credenciais`: RNTRC, TAF e registro estadual configurados por CNPJ: só metadados
 - `POST /v2/recebidos/sincronizar`: Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio
+- `POST /v2/recebidos/configurar`: Informa o último NSU que o interessado já recebeu em outro sistema
 - `GET /v2/recebidos`: Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas
 - `GET /v2/recebidos/controle`: Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente
 - `GET /v2/recebidos/{chave}`: Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave
-- `GET /v2/recebidos/{chave}/xml`: XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
+- `GET /v2/recebidos/{chave}/xml`: XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
 - `GET /v2/recebidos/{chave}/pdf`: DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)
 - `POST /v2/recebidos/{chave}/manifestacao`: Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
+- `POST /v2/recebidos/{chave}/eventos`: Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)
+- `GET /v2/recebidos/{chave}/eventos`: Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova
+- `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar`: Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)
+- `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256
 - `GET /v2/pendentes`: O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência
 
 ## credenciais
@@ -458,7 +466,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/nfe/{chave}/danfe`: Gera o DANFE (PDF) de uma NF-e autorizada
 - `POST /v1/nfe/dfe/consultar`: Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou
 - `GET /v1/nfe/dfe/recebidos`: Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente
-- `GET /v1/nfe/dfe/controle`: Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa
+- `GET /v1/nfe/dfe/controle`: Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta
 - `POST /v1/nfe/{chave}/manifestar`: Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
 - `GET /v1/nfe/{chave}/manifestacoes`: Histórico de manifestações registradas do tenant para a chave
 - `POST /v1/nfe/{chave}/eventos-rtc`: Registra um evento da reforma (IBS/CBS) na NF-e já emitida
@@ -563,7 +571,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/transportes/cte-os/emitir`: Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo
 - `POST /v1/transportes/cte-os/{chave}/cancelar`: Cancela um CT-e OS autorizado (evento 110111)
 - `POST /v1/transportes/cte-os/{chave}/carta-correcao`: Registra carta de correção de um CT-e OS autorizado (evento 110110)
-- `POST /v1/transportes/cte-os/{chave}/gtv`: Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
+- `POST /v1/transportes/cte-os/{chave}/gtv`: Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado
 - `GET /v1/transportes/cte-os/{chave}`: Situação do CT-e OS gravado neste tenant, com os eventos
 - `GET /v1/transportes/cte-os/{chave}/xml`: XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 - `POST /v1/transportes/cte-simplificado`: Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)

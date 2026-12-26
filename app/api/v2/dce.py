@@ -43,7 +43,6 @@ from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
-    EVENTO_ATIVO_MAXIMO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -53,6 +52,7 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_pendentes,
+    descartar_intencao_ausente,
     desfazer_pedido,
     emissao_pode_estar_ativa,
     emitido_offline,
@@ -83,6 +83,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
+from app.core.retorno_de_evento import limite_da_ausencia
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -827,6 +828,10 @@ async def pedir_evento(
         pass
     elif resultado.aceito:
         await _marcar_registrado(db, tenant, registro, item, gravado)
+    elif resultado.desfecho_pendente:
+        # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+        item.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     elif not resultado.duplicado:
         item.estado = "rejeitado"
         item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
@@ -888,6 +893,7 @@ async def reconsultar_evento(
     assert documento is not None  # evento só é gravado para documento autorizado
     url = _url(registro, servicos.CONSULTA)
     transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
@@ -907,16 +913,22 @@ async def reconsultar_evento(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,
             NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
-            NfeEvento.proc_evento.is_not(None),
         )
     )
-    if gravado is not None:
+    if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, item, gravado)
     elif (
         situacao.cstat in CSTAT_AUTORIZADA
         # Listado sem prova não é ausente (o cancelamento é o único evento da DC-e): a mesma `idempotencia` não vai de novo.
         and not situacao.eventos
-        and datetime.now(UTC) - item.created_at >= EVENTO_ATIVO_MAXIMO
+        and item.created_at < limite
+        # O 573 sem prova também cai aqui: o cancelamento é único, e a consulta diz que a DC-e segue autorizada.
+        and await descartar_intencao_ausente(
+            db,
+            gravado.id if gravado else None,
+            limite=limite,
+            duplicidade=evento.CSTAT_DUPLICADO,
+        )
     ):
         item.estado = "nao_registrado"
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)

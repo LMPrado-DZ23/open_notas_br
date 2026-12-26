@@ -15,6 +15,9 @@ Contratante pessoa física ou estrangeiro não passa por aqui: o evento é assin
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
 from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,9 +28,13 @@ from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.retorno_de_evento import (
+    Duvida,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
+    sem_os_de_outra_origem,
     transmitir,
 )
 from app.core.transmissao import MODELO_MDFE, exigir_producao_habilitada
@@ -166,7 +173,12 @@ async def registrar(
             raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
     detalhe = construtor.detalhe_canonico(montar(1))
-    registradas = [item for item in anteriores if item.cstat in CSTAT_OCUPA - {"631"}]
+    # O 631 de tentativa nossa conta (está no autorizador, sem a prova); o de outra origem fica sem XML.
+    registradas = [
+        item
+        for item in await sem_os_de_outra_origem(db, anteriores, chave=chave)
+        if item.cstat in CSTAT_OCUPA and (item.cstat != "631" or item.xml_evento)
+    ]
     if registradas and repete(registradas[-1], detalhe):
         return resposta_do_evento(registradas[-1], chave=chave, aceito=True, duplicado=True)
     # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
@@ -203,6 +215,10 @@ async def registrar(
 
     registro = next((item for item in anteriores if item.sequencia == sequencia), None)
     exigir_sem_reserva_vigente(registro)
+    nova = registro is None
+    # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
+    duvida = Duvida(pode_estar_registrado(registro))
+    recusada: dict[str, Any] | None = None
     if registro is None:
         registro = EventoRecebido(
             tenant_id=tenant_id,
@@ -212,7 +228,8 @@ async def registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
-    elif registro.cstat is not None:
+    elif not duvida.existe:
+        recusada = foto_do_desfecho(registro)
         registro.cstat = None
         registro.motivo = None
         registro.protocolo_evento = None
@@ -235,16 +252,30 @@ async def registrar(
         )
 
     resultado, proc = await transmitir(
-        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
+        db,
+        registro,
+        retomar_trava=lambda: travar(db, tenant_id, trava),
+        enviar=enviar,
+        dono=dono,
+        nova=nova,
+        recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
-        aceito = resultado.registrado or (resultado.duplicado and repetida is not None)
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo
-        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
-        if not resultado.duplicado:
-            registro.xml_evento = assinado.decode("utf-8")
+        aceito = resultado.registrado or (resultado.duplicado and duvida.existe)
+        # A recusa de uma nova tentativa não diz se a anterior, sem resposta, foi registrada: a linha segue pendente.
+        em_duvida = duvida.existe and not aceito
+        if not em_duvida:
+            registro.reservado_ate = None
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo
+            registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+            if not resultado.duplicado:
+                registro.xml_evento = assinado.decode("utf-8")
+            elif not aceito:
+                # O evento desta sequência é de outra origem: o conteúdo dele não é o que este pedido enviou.
+                registro.xml_evento = None
 
         await auditoria.registrar(
             db,
@@ -274,7 +305,14 @@ async def registrar(
                 "sai na sequência seguinte"
             ),
         )
-    return resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=resultado.duplicado)
+    resposta = resposta_do_evento(
+        registro, chave=chave, aceito=aceito, duplicado=resultado.duplicado
+    )
+    if em_duvida:
+        return replace(
+            resposta, cstat=resultado.cstat, motivo=resultado.motivo, desfecho_pendente=True
+        )
+    return resposta
 
 
 __all__ = ["registrar"]

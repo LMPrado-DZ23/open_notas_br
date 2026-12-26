@@ -1031,7 +1031,8 @@ _CELULAS_NFE = (
             "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL "
             "010i v1.02, NT 2025.002 v1.60) carregados pelo "
             "teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número "
-            "(tests/test_nfe_rotas_v1_leiaute.py)"
+            "(tests/test_nfe_rotas_v1_leiaute.py); dia de transmissão sem pacote instalado (NT 2025.002 v1.61, p. 6) "
+            "recusado com LEIAUTE_INDISPONIVEL_NA_DATA (tests/test_leiaute_vigencia.py)"
         ),
     ),
     _c(
@@ -1148,12 +1149,16 @@ _CELULAS_NFE = (
             "POST /v2/recebidos/{chave}/manifestacao nos 4 eventos (210200/210210/210220/210240): envEvento que "
             "sai validado no envConfRecebto_v1.00.xsd, assinatura conferida sem signxml contra o A1 de teste do "
             "tenant (byte adulterado e outro certificado invalidam), retEnvEvento do XSD, registro relido depois "
-            "de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py "
+            "de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py; "
+            "até 2 de cada tipo (H02), intenção gravada antes da rede, 573 sem prova é situacao_incerta e só sai de novo com "
+            "registrar_nova_sequencia "
+            "(pendência externa MANIFESTACAO-573-SEM-PROVA) e o procEventoNFe sai por rota "
+            "(tests/test_onb_manifestacao_pela_rota.py); "
             "e a rota v1 em tests/test_nfe_manifestacao_rota.py. Transporte falso; falta A1 ICP-Brasil para "
             "transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas oficiais de produção e de "
             "homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave. Dois eventos de cada "
-            "tipo, prazo de 90 dias (10 na ciência) e justificativa só na não realizada (Ajuste SINIEF 07/05, cl. "
-            "15ª-C; NT 2020.001 v1.60): tests/test_onb_recebidos_pela_rota.py"
+            "tipo, 10 dias da autorização para a ciência (o prazo das finais é do autorizador, 596) e justificativa só na não "
+            "realizada (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60): tests/test_onb_recebidos_pela_rota.py"
         ),
     ),
     _c(
@@ -1166,9 +1171,11 @@ _CELULAS_NFE = (
         nota=(
             "POST /v2/recebidos/sincronizar com PostgreSQL real e retDistDFeInt do XSD 1.01: distNSU parte do "
             "ultNSU gravado (0 → 2 → 4) e não volta com o 137 zerado; queda no meio do lote não deixa nada e o "
-            "mesmo pedido grava tudo; 137 e 656 gravam uma hora e barram distNSU e consNSU sem tocar o "
-            "transporte (o ultNSU do 656 não é adotado); duas instâncias da aplicação ao mesmo tempo, a segunda "
-            "parada na trava (evento observado, sem relógio), sem NSU em dobro nem regresso. consChNFe e o "
+            "mesmo pedido grava tudo; 137 grava a espera e 656 barra distNSU e consNSU sem tocar o transporte; o "
+            "656 de um distNSU retoma do ultNSU dele e registra o intervalo pulado (NT 2014.002 §3.11.4.1); duas "
+            "instâncias da aplicação ao mesmo tempo, a segunda esperando a vez (evento observado, sem relógio), "
+            "sem NSU em dobro nem regresso. PENDENTE (lote do cursor único): com dois tenants no mesmo CNPJ a "
+            "sequência de NSU é por tenant e um deles pode não receber nada pela distribuição. consChNFe e o "
             "docZip com teto em tests/test_nfe_dfe_servico.py. Namespace/SOAPAction por referências de terceiro "
             "corroboradas (D27-A aberto; WSDL oficial 403); transporte falso, sem AN real"
         ),
@@ -1259,7 +1266,8 @@ _CELULAS_NFCE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "XML da rota validado no nfe_v4.00.xsd oficial carregado pelo teste; XML fora do leiaute recusado "
-            "com REGRA_LEIAUTE, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py)"
+            "com REGRA_LEIAUTE, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py); dia de "
+            "transmissão sem pacote instalado recusado com LEIAUTE_INDISPONIVEL_NA_DATA (tests/test_leiaute_vigencia.py)"
         ),
     ),
     _c(
@@ -1672,7 +1680,8 @@ _NOTA_EVENTO_COM_ROTA = (
     "de emissão e a trava de produção; falta credenciamento para homologar (D2)"
 )
 _NOTA_DESACORDO = (
-    "{rota}: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, "
+    "{rota}, e POST /v2/recebidos/{{chave}}/eventos com idempotencia, estado com prova e reconsulta "
+    "(tests/test_onb_desacordo_pela_rota.py): evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, "
     "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em "
     "eventoCTe_v4.00.xsd e em {xsd}; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; "
     "pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave "
@@ -1683,7 +1692,7 @@ _NOTA_DESACORDO = (
 )
 #: Uma célula por evento da prestação (item 6 do lote do conteúdo do CT-e).
 _CELULAS_EVENTOS_CTE = (
-    tuple(
+    *tuple(
         _c(
             documento,
             "transmissão",
@@ -1735,17 +1744,41 @@ _CELULAS_EVENTOS_CTE = (
                 "evCancIECTe_v4.00.xsd",
                 "636 até 999, 866 protocolo de insucesso ativo",
             ),
-            (
-                "CT-e OS (67)",
-                "110170",
-                "informações da GTV",
-                "POST /v1/transportes/cte-os/{chave}/gtv",
-                "evGTV_v4.00.xsd",
-                "636 até 99, 889 transporte de valores, 415, 416, 208, 237, GTV repetida",
-            ),
         )
-    )
-    + tuple(
+    ),
+    _c(
+        "CT-e OS (67)",
+        "transmissão",
+        Implementacao.NOT_APPLICABLE,
+        evidencia="tests/test_cte_eventos_prestacao_rotas.py",
+        nota="a v1 e o /v2 respondem EVENTO_REVOGADO; a repetição do que foi registrado antes devolve o gravado",
+        fonte="NT CT-e 2023.001 v1.03 §5 (p. 7): revoga o evento 110170 nas versões 3.00 e 4.00 e exige infGTVe (H045a, 927); "
+        "produção em 26/06/2023 (p. 4)",
+        escopo=Escopo(operacao="evento 110170 (informações da GTV)"),
+    ),
+    _c(
+        "CT-e OS (67)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_onb_150_cteos_grupos.py",
+        nota="interpretação, conferir em homologação: a NT CT-e 2026.005 v1.01 §10 (p. 12) diz CTe, sem o modelo; o motor recusa "
+        "também no 67 o complementar do Simples com chaves de meses diferentes",
+        escopo=Escopo(operacao="rejeição 909 no complementar"),
+    ),
+    _c(
+        "MDF-e (58)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_onb_transportes_conteudo.py",
+        nota="conferir em homologação: a F28 (MOC MDF-e 3.00b, Anexo I, p. 8) veda o mesmo CT-e duas vezes no MDF-e interestadual, e a "
+        "NT MDF-e 2024.002 v1.01 não abre exceção para o CT-e Simplificado entregue em dois municípios",
+        escopo=Escopo(operacao="rejeição 668 com CT-e Simplificado em dois municípios"),
+    ),
+    *tuple(
         _c(
             documento,
             "transmissão",
@@ -1776,63 +1809,64 @@ _CELULAS_EVENTOS_CTE = (
                 "636 até 20, 866 (protocolo de desacordo ativo), 218 e 755",
             ),
         )
-    )
-) + tuple(
-    _c(
-        "MDF-e (58)",
-        "transmissão",
-        implementacao,
-        validacao,
-        dependencia,
-        evidencia=evidencia,
-        nota=nota,
-        escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
-    )
-    for codigo, nome, implementacao, validacao, dependencia, evidencia, nota in (
-        (
-            "110116",
-            "pagamento da operação",
-            Implementacao.IMPLEMENTED,
-            Validacao.TESTED_INTEGRATION,
-            Dependencia.CREDENCIAMENTO,
-            "tests/test_mdfe_evento_rotas.py",
-            "ONB-171, POST /v1/transportes/mdfe/{chave}/pagamento-operacao: autor é o emitente (MOC MDF-e 3.00b "
-            "§6.5); eventoMDFe validado em eventoMDFe_v3.00.xsd e evPagtoOperMDFe_v3.00.xsd; nSeqEvento 1 (636); "
-            "recusas locais 722 (modal rodoviário), 723 (proprietário TAC agregado) e K07 a K16 do infPag (724, "
-            "727, 728, 729, 735 a 739, 746); intenção antes do envio, procEventoMDFe no XSD, repetição sem "
-            "reenviar, 631, queda, SOAP Fault; exige escopo de emissão e produção habilitada; falta "
-            "credenciamento para homologar (D2)",
-        ),
-        (
-            "110117",
-            "confirmação do serviço",
-            Implementacao.IMPLEMENTED,
-            Validacao.TESTED_INTEGRATION,
-            Dependencia.CREDENCIAMENTO,
-            "tests/test_mdfe_evento_rotas.py",
-            "ONB-171, POST /v1/transportes/mdfe/{chave}/confirmacao-servico: autor é o contratante (MOC MDF-e "
-            "3.00b §6.6) sobre o MDF-e recebido pela distribuição DF-e (eventos_recebido, migration 0070); "
-            "evConfirmaServMDFe_v3.00.xsd; 636 (1 a 99), 747 (modal rodoviário), 748 (autor é um dos "
-            "contratantes), 218 e 222; registro com prova, repetição, 631, queda e SOAP Fault; exige escopo de "
-            "emissão e produção habilitada. O 110117 deste MOC é a confirmação, não a alteração do pagamento "
-            "(essa é o 110118, abaixo)",
-        ),
-        (
-            "110118",
-            "alteração do pagamento do serviço",
-            Implementacao.IMPLEMENTED,
-            Validacao.TESTED_INTEGRATION,
-            Dependencia.CREDENCIAMENTO,
-            "tests/test_mdfe_evento_rotas.py",
-            "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e "
-            "3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a "
-            "sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal "
-            "rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo "
-            "infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, "
-            "631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento "
-            "para homologar (D2)",
-        ),
-    )
+    ),
+    *tuple(
+        _c(
+            "MDF-e (58)",
+            "transmissão",
+            implementacao,
+            validacao,
+            dependencia,
+            evidencia=evidencia,
+            nota=nota,
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for codigo, nome, implementacao, validacao, dependencia, evidencia, nota in (
+            (
+                "110116",
+                "pagamento da operação",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                Dependencia.CREDENCIAMENTO,
+                "tests/test_mdfe_evento_rotas.py",
+                "ONB-171, POST /v1/transportes/mdfe/{chave}/pagamento-operacao: autor é o emitente (MOC MDF-e 3.00b "
+                "§6.5); eventoMDFe validado em eventoMDFe_v3.00.xsd e evPagtoOperMDFe_v3.00.xsd; nSeqEvento 1 (636); "
+                "recusas locais 722 (modal rodoviário), 723 (proprietário TAC agregado) e K07 a K16 do infPag (724, "
+                "727, 728, 729, 735 a 739, 746); intenção antes do envio, procEventoMDFe no XSD, repetição sem "
+                "reenviar, 631, queda, SOAP Fault; exige escopo de emissão e produção habilitada; falta "
+                "credenciamento para homologar (D2)",
+            ),
+            (
+                "110117",
+                "confirmação do serviço",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                Dependencia.CREDENCIAMENTO,
+                "tests/test_mdfe_evento_rotas.py",
+                "ONB-171, POST /v1/transportes/mdfe/{chave}/confirmacao-servico: autor é o contratante (MOC MDF-e "
+                "3.00b §6.6) sobre o MDF-e recebido pela distribuição DF-e (eventos_recebido, migration 0070); "
+                "evConfirmaServMDFe_v3.00.xsd; 636 (1 a 99), 747 (modal rodoviário), 748 (autor é um dos "
+                "contratantes), 218 e 222; registro com prova, repetição, 631, queda e SOAP Fault; exige escopo de "
+                "emissão e produção habilitada. O 110117 deste MOC é a confirmação, não a alteração do pagamento "
+                "(essa é o 110118, abaixo)",
+            ),
+            (
+                "110118",
+                "alteração do pagamento do serviço",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                Dependencia.CREDENCIAMENTO,
+                "tests/test_mdfe_evento_rotas.py",
+                "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e "
+                "3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a "
+                "sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal "
+                "rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo "
+                "infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, "
+                "631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento "
+                "para homologar (D2)",
+            ),
+        )
+    ),
 )
 
 _CELULAS_CTE = (
@@ -2141,7 +2175,8 @@ _CELULAS_MDFE = (
         nota=_NOTA_XSD_TRANSPORTE.format(
             xsd="mdfe_v3.00.xsd", modal="mdfeModalRodoviario_v3.00.xsd"
         )
-        + "; no MDF-e, XML da geração e o entregue ao transporte na emissão aceitos pelos dois XSD, e modal "
+        + "; XSD do pacote PL_MDFe_300b NT 2025.001 1.04, byte a byte do ZIP oficial "
+        "(tests/test_transporte_pacotes_oficiais.py), com a data de implantação dele pendente de fonte; no MDF-e, XML da geração e o entregue ao transporte na emissão aceitos pelos dois XSD, e modal "
         "fora do XSD recusado em /mdfe e /mdfe/emitir sem gravar, sem transmitir e sem consumir número",
     ),
     _c(
@@ -2206,7 +2241,7 @@ _CELULAS_MDFE = (
         nota=(
             "rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação "
             "tenant/modelo/chave, com MDFeConsulta da página oficial da SVRS; não encerrados (MDFeConsNaoEnc) "
-            "em /v1/transportes/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real. Mantido: consSitMDFe e "
+            "em /v1/transportes/mdfe/nao-encerrados e /v2/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real. Mantido: consSitMDFe e "
             "retConsSitMDFe têm leiaute próprio, que não contém o modal do documento consultado"
         ),
     ),
@@ -3037,8 +3072,10 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de "
         "valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, "
         "CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do "
-        "certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; sem complementar, "
-        "substituição e GTV-e",
+        "certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; complementar e "
+        "substituição (tpCTe 1 e 3), seg, cobr, infGTVe, refCTeCanc e autXML com as regras locais do grupo H, "
+        "inclusive as das NT 2023.001 (927), 2024.001 (933 a 936) e 2026.005 (909) "
+        "(tests/test_onb_150_cteos_grupos.py); a GTV-e é só referenciada: o serviço não a emite",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
@@ -3111,7 +3148,7 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC "
         "4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, "
         "CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, "
-        "seguro, modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, "
+        "todos os seguros, a partilha com a UF de término (fora do anexo, como no DACTE), modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, "
         "protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a "
         "partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos "
         "quadros (o anexo só tem figura)",
@@ -3178,7 +3215,7 @@ _NAO_APLICAVEL_CTE_OS: dict[str, str] = {
     ),
     "manifestação do destinatário": (
         "MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, "
-        "110111, 110170, 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em "
+        "110111, 110170 (revogado pela NT CT-e 2023.001 §5), 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em "
         "desacordo (610110), e manifestação do destinatário não existe no CT-e OS"
     ),
 }
@@ -4331,10 +4368,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "tests/test_recebidos_cte_rotas.py",
             "POST /v2/recebidos/sincronizar com modelo=cte e uf_autor (distNSU/consNSU do CTeDistribuicaoDFe do "
             "Ambiente Nacional, NT CT-e 2015.002 v1.00a, URL da Relação de Serviços Web do Portal do CT-e) grava "
-            "cteProc, cteOSProc e procEventoCTe validados no XSD oficial, idempotente por NSU e por chave, "
+            "cteProc, cteSimpProc, cteOSProc e procEventoCTe validados no XSD oficial, idempotente por NSU e por chave, "
             "isolado por tenant; o cancelamento muda a situação da mesma linha; detalhe com eventos, XML com "
             "ETag e DACTE (DACTE OS no modelo 67) pela mesma rota; manifestação do destinatário é 422 "
-            "EVENTO_INEXISTENTE_NO_MODELO (610110 do tomador fora desta rota). Respostas sintéticas validadas no "
+            "EVENTO_INEXISTENTE_NO_MODELO (o 610110 do tomador sai em /v2/recebidos/{chave}/eventos). Respostas sintéticas validadas no "
             "XSD; sem A1 real nem AN",
         ),
         CAPACIDADES_UNIVERSAIS[5]: (
@@ -4631,7 +4668,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "tests/test_rejeicoes.py",
             "GET /v1/rejeicoes e GET /v1/rejeicoes/{modelo}/{codigo}: código, mensagem literal, causa (condição "
             "da regra no Anexo I), ação e se repetir adianta, extraídos dos Anexos I oficiais de NF-e e NFC-e, "
-            "CT-e e CT-e OS, MDF-e e NFS-e nacional (data/rejeicoes.json, SHA-256 de cada fonte conferido "
+            "CT-e e CT-e OS, MDF-e e NFS-e nacional, e das notas técnicas de CT-e e MDF-e (data/rejeicoes.json, SHA-256 de cada fonte conferido "
             "contra o manifesto; extrair_rejeicoes --check no gate). A orientação vai nas recusas do /v2 "
             "(documento, evento, inutilização) e na manifestação do destinatário. Fora, por falta de fonte "
             "oficial versionada: resultados cStat de CT-e e MDF-e (só rejeições), NFS-e municipal por padrão "
@@ -5143,8 +5180,13 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
     ("PGDASD", "transmissão"): (
         "POST /v1/integra-contador/pgdasd/declaracoes (original e retificadora, tipo conferido contra o índice "
         "do período antes de enviar) com confirmação explícita do CNPJ e do período, Idempotency-Key, "
-        "indicadorComparacao sempre ligado e valoresParaComparacao pela prévia do Simples (partilha por anexo; "
-        "a prévia reproduz os valores calculados do exemplo oficial da MSG_ISN_035) ou informados; resposta "
+        "indicadorComparacao sempre ligado e valoresParaComparacao pela apuração segregada do Simples (uma parcela por "
+        "receita e qualificação, com as atividades 2 e 5 tributo a tributo; reproduz os valores calculados do exemplo "
+        "oficial da MSG_ISN_035) ou informados. PENDENTE de confirmação no PGDAS-D: arredondamento de duas receitas da "
+        "mesma atividade com a mesma qualificação (o exemplo oficial só prova por atividade), a lista de qualificações "
+        "que a MSG_ISN_032 aceita por atividade e tributo (não publicada), se o id 11 é obrigatório na atividade com "
+        "retenção e se o tributo retirado entra zerado na comparação. Exige `previa.sublimite_excedido`. `idDeclaracao` só conclui com 17 dígitos, a forma do "
+        "`numeroDeclaracao`; a página da entrega não afirma que são o mesmo número, só o exemplo mostra (M066); resposta "
         "perdida = indeterminada, reconciliada pela consulta e nunca reenviada às cegas; em produção, desligada "
         "por padrão (INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA) e só com a autorização escrita do dono (D38); "
         "POST /declaracoes/calculo devolve os valores da Receita sem transmitir"
@@ -5853,8 +5895,9 @@ _NOTA_V2_TRANSPORTE = (
     "da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. "
     "Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em "
     "tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em "
-    "texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que "
-    "respondem CAPACIDADE_INDISPONIVEL"
+    "texto decimal, segue aceito como obsoleto. RNTRC, TAF e registro estadual do cofre quando o pedido não "
+    "os traz (tests/test_onb_073_transportador.py). Pendente: pgtoVinc (409) e os grupos que respondem "
+    "CAPACIDADE_INDISPONIVEL"
 )
 _CELULAS_CONTRATO_V2 = (
     *(

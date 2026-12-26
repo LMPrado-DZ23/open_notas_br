@@ -17,6 +17,7 @@ Nenhuma rota recebe identificador de recurso: o que se lê é sempre do tenant d
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -43,6 +44,13 @@ from app.mdfe import dfe
 from app.mdfe import dfe_servico as servico
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
+from app.recebidos.distribuicao import (
+    ESPERA_DO_LOTE_RECUSADO_S,
+    ESPERE_ANTES_DE_REPETIR,
+    anotar_recusa,
+)
+from app.recebidos.repositorio import Escopo
+from app.recebidos.uso_do_an import recusa_da_espera
 
 router = APIRouter(prefix="/transportes/mdfe/distribuicao", tags=["transporte"])
 
@@ -65,6 +73,11 @@ async def obter_transporte(
 def agora() -> datetime:
     """Relógio da rota (com fuso). Testes sobrescrevem para provar a espera sem dormir."""
     return datetime.now(UTC)
+
+
+def relogio_da_resposta() -> Callable[[], datetime]:
+    """Relido depois da resposta do autorizador: é dela que contam as esperas."""
+    return lambda: datetime.now(UTC)
 
 
 class ConsultaDistribuicaoIn(Estrito):
@@ -143,6 +156,7 @@ async def consultar_distribuicao(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
     relogio: Annotated[datetime, Depends(agora)],
+    depois: Annotated[Callable[[], datetime], Depends(relogio_da_resposta)],
 ) -> ConsultaDistribuicaoOut:
     exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=ambiente_fiscal(pedido.ambiente))
     url = await url_do_servico(
@@ -151,7 +165,12 @@ async def consultar_distribuicao(
     interessado = await interessado_do_certificado(
         sessao, tenant, cnpj=pedido.cnpj, leiaute_numerico=dfe.LEIAUTE
     )
+    if isinstance(transporte, TransporteDoTenant):
+        await transporte.conferir_validade()
     cliente = ClienteSefaz(transporte)
+    escopo = Escopo(
+        tenant_id=tenant.id, cnpj=interessado, ambiente=pedido.ambiente, modelo=servico.DOCUMENTO
+    )
 
     async def chamada() -> servico.ResumoDistribuicao:
         return await servico.consultar(
@@ -163,6 +182,8 @@ async def consultar_distribuicao(
             cliente=cliente,
             agora=relogio,
             nsu=pedido.nsu,
+            relogio=depois,
+            abrir=transporte.abrir if isinstance(transporte, TransporteDoTenant) else None,
         )
 
     try:
@@ -173,12 +194,8 @@ async def consultar_distribuicao(
             erros_transitorios=(ErroTransporte,),
         )
     except servico.EmEspera as exc:
-        raise ErroDeCliente(
-            CodigoErro.DISTRIBUICAO_EM_ESPERA,
-            detalhe=f"o autorizador mandou esperar ({exc.motivo}) até {exc.ate.isoformat()}",
-            proxima_consulta_em=exc.ate.isoformat(),
-            motivo_espera=exc.motivo,
-        ) from exc
+        await anotar_recusa(sessao, escopo, exc)
+        raise recusa_da_espera(exc, agora=relogio) from exc
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -197,7 +214,8 @@ async def consultar_distribuicao(
     except dfe.ErroDistribuicao as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"lote recusado, nada gravado; repita o mesmo pedido: {exc}",
+            detalhe=f"lote recusado, nada gravado; {ESPERE_ANTES_DE_REPETIR}: {exc}",
+            retry_after=ESPERA_DO_LOTE_RECUSADO_S,
         ) from exc
     await sessao.commit()
     return ConsultaDistribuicaoOut(

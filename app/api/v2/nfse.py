@@ -21,11 +21,10 @@ pedido); a substituição da NFS-e (105102) e a rota municipal ABRASF seguem só
 
 import uuid
 from collections.abc import Collection
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
-from lxml import etree
 from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,10 +34,8 @@ from app.api.v1 import emissoes, nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
     COM_XML,
-    EVENTO_ATIVO_MAXIMO,
     HTTP_200,
     HTTP_201,
-    MOTORES_PROPRIOS,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     ProvaOut,
@@ -65,7 +62,9 @@ from app.api.v2.transportes import (
     evento_implementado,
     evento_obrigatorio,
 )
+from app.certificates import service as certificados
 from app.contrato_v2 import prova as provas
+from app.contrato_v2 import vigencia
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.core import auditoria
@@ -76,22 +75,29 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
+from app.core.retorno_de_evento import limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfse import cancelamento, cancelamento_em_voo, evento_em_voo, tentativa
+from app.nfse import cancelamento, cancelamento_em_voo, emissao_municipal, evento_em_voo, tentativa
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
+from app.nfse.abrasf204.roteamento import (
+    PROVEDOR_ABRASF_204,
+    ErroRotaMunicipal,
+    conferir_mecanismo_de_credencial,
+    configuracao_do_registro,
+)
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
 from app.nfse.competencia import mes_pedido
-from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.errors import ErroSefin
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
-from app.nfse.leiaute import versao_para_emissao
+from app.nfse.leiaute import versao_do_xml
 from app.nfse.schemas import EmissaoIn
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
@@ -124,6 +130,9 @@ class ProvaNfseOut(ProvaOut):
 class DocumentoNfseV2Out(DocumentoV2Out):
     autoridade: Literal["sefin_nacional", "simulador"]  # type: ignore[assignment]
     prova: ProvaNfseOut
+    leiaute: dict[str, str] | None = Field(  # type: ignore[assignment]
+        description="lido do XML da NFS-e ou, sem ela, da DPS enviada; nulo sem XML ou com versão que não se reconhece"
+    )
 
 
 # ---------------------------------------------------------------------------- estado e saída
@@ -247,24 +256,29 @@ async def faturas(
     }
 
 
-def _versao(registro: DocumentoV2, documento: FiscalDocument | None) -> str:
-    """Versão do leiaute do XML da nota (ONB-032, ONB-124); sem XML, a que a DPS deste ambiente e desta data leva."""
-    xml = (documento.xml_autorizado or documento.xml_assinado) if documento else None
-    if xml:
-        # O que está escrito na raiz, mesmo que o motor não conheça (a prova já recusa); sem `versao`, é o 1.01.
-        raiz = etree.fromstring(xml.encode("utf-8"), provas.PARSER_SEGURO)
-        return raiz.get("versao") or VersaoLeiaute.V1_01.value
-    return str(
-        versao_para_emissao(
-            ambiente_do_contrato_v2(registro.ambiente), registro.created_at.astimezone(FUSO_BR)
-        ).value
-    )
-
-
 def numero_da_nfse(texto: str | None) -> int | None:
     """`nNFSe` da prova como número; vazio ou com dígito fora de `0-9` (que `int()` aceitaria) fica sem número."""
     valor = texto or ""
     return int(valor) if valor.isascii() and valor.isdigit() else None
+
+
+async def _leiaute_usado(
+    db: AsyncSession, fatura: Invoice | None, documento: FiscalDocument | None
+) -> dict[str, str] | None:
+    """O leiaute lido do próprio documento (ONB-090): o da NFS-e; sem ela, o da DPS da última tentativa.
+
+    `None` quando nenhum XML foi gravado, ou quando o que há é ilegível ou de versão que o motor não conhece.
+    """
+    xml = documento.xml_autorizado if documento else None
+    if not xml and fatura is not None:
+        ultima = await tentativa.ultima(db, fatura.id)
+        xml = ultima.xml if ultima else None
+    if not xml:
+        return None
+    try:
+        return vigencia.leiaute_da_nfse(versao_do_xml(xml))
+    except ValueError:
+        return None
 
 
 async def _saida(
@@ -285,7 +299,7 @@ async def _saida(
         chave=documento.chave if documento else None,
         prova=ProvaNfseOut(**prova),
         rejeicao=registro.rejeicao if estado in ("rejeitado", "erro_envio") else None,
-        leiaute={**MOTORES_PROPRIOS[MODELO].leiaute, "versao": _versao(registro, documento)},
+        leiaute=await _leiaute_usado(db, fatura, documento),
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
@@ -395,13 +409,38 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
     decisao = nfse.rota_da_configuracao(
         config, mes_pedido(pedido.competencia, pedido.data_competencia, hoje_em_brasilia())
     )
-    if decisao.rota == "municipal":
+    if decisao.rota != "municipal":
+        return
+    registro = await db.get(MunicipioNFSe, config.municipio_ibge)
+    if registro is None or registro.provedor != PROVEDOR_ABRASF_204:
         raise ErroDeCliente(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            detalhe=(
-                f"o município {config.municipio_ibge} emite pela rota municipal, que o v2 ainda não tem: "
-                f"use POST /v1/emissoes ({decisao.motivo})"
-            ),
+            CodigoErro.MUNICIPIO_SEM_DRIVER,
+            detalhe=f"o município {config.municipio_ibge} não tem driver municipal ({decisao.motivo})",
+        )
+    # Só manda ao `/v1` o município que o registro deixa emitir lá: a mesma conferência do roteamento.
+    try:
+        configuracao_do_registro(registro, ambiente=config.ambiente.value)
+        conferir_mecanismo_de_credencial(
+            registro, credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA
+        )
+    except ErroRotaMunicipal as exc:
+        saida = f"o /v1 também não o atende ainda: {exc.pendencia}"
+    else:
+        saida = "use POST /v1/emissoes"
+    raise ErroDeCliente(
+        CodigoErro.MUNICIPIO_NAO_ADERENTE,
+        detalhe=(
+            f"o município {config.municipio_ibge} emite pela rota municipal, que o v2 ainda não tem; "
+            f"{saida} ({decisao.motivo})"
+        ),
+    )
+
+
+async def _exigir_certificado(db: AsyncSession, tenant: Tenant) -> None:
+    if await certificados.ativo(db, tenant.id) is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado por quem responde pela nota",
         )
 
 
@@ -814,6 +853,7 @@ async def pedir_evento_nfse_v2(
         eventos_nfse.conferir_pedido(definicao.codigo, campos, documento)
     except ErroDeEventoCatalogo as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    await _exigir_certificado(db, tenant)
     pendente = await db.scalar(
         select(EventoV2.idempotencia).where(
             EventoV2.documento_id == registro_id,
@@ -954,6 +994,24 @@ async def _iniciado(
     return linha
 
 
+async def _enviado_desde(
+    db: AsyncSession, fatura_id: uuid.UUID, codigo: str, limite: datetime
+) -> bool:
+    """Algum envio deste evento, pela `/v1` ou por outro pedido, começou depois do `limite` da consulta. O passo inicial da
+    série é gravado antes da rede, com a hora do banco."""
+    return bool(
+        await db.scalar(
+            select(func.count())
+            .select_from(InvoiceEvent)
+            .where(
+                InvoiceEvent.invoice_id == fatura_id,
+                InvoiceEvent.tipo == _passos(codigo).iniciado,
+                InvoiceEvent.created_at >= limite,
+            )
+        )
+    )
+
+
 @router.post(
     "/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
     response_model=EventoTransporteV2Out,
@@ -982,6 +1040,7 @@ async def reconsultar_evento_nfse_v2(
     assert fatura is not None and documento is not None and documento.chave is not None
     iniciado = await _iniciado(db, fatura.id, definicao.codigo, evento)
     conf = _settings(settings, registro.ambiente)
+    limite = await limite_da_ausencia(db)
     await db.commit()
     linha: InvoiceEvent | None = None
     try:
@@ -1016,7 +1075,9 @@ async def reconsultar_evento_nfse_v2(
     if linha is not None:
         await _marcar_registrado(db, tenant, registro, evento, linha)
         await _gravar_estado(db, tenant, registro)
-    elif datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO:
+    elif evento.created_at < limite and not await _enviado_desde(
+        db, fatura.id, definicao.codigo, limite
+    ):
         evento.estado = "nao_registrado"
         await db.flush()
         await _gravar_estado(db, tenant, registro)

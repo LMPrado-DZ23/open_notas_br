@@ -18,9 +18,14 @@ from app.db.models.consumidor import (
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
+from app.db.models.credencial_transportador import CredencialTransportador
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
 from app.db.models.dlq import ItemDLQ
-from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
+from app.db.models.documento_recebido import (
+    DocumentoRecebido,
+    EventoRecebido,
+    PedidoEventoRecebido,
+)
 from app.db.models.enums import (
     AmbienteFiscal,
     OrigemFatura,
@@ -85,6 +90,7 @@ __all__ = [
     "CredencialIntegraContador",
     "CredencialMunicipalTenant",
     "CredencialServico",
+    "CredencialTransportador",
     "CsrtTenant",
     "DistribuicaoDfeControle",
     "DistribuicaoDfeDocumento",
@@ -117,6 +123,7 @@ __all__ = [
     "OrigemFatura",
     "Papel",
     "PapelPermissao",
+    "PedidoEventoRecebido",
     "Procuracao",
     "ProcuradorIntegraContador",
     "ProdutorRural",

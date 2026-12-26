@@ -503,7 +503,7 @@ class TestGeradorDoMDFe:
     def test_chave_de_nfe_com_tamanho_errado_recusa(self) -> None:
         descarga = Descarga("5208707", "GOIANIA", ("123",))
 
-        with pytest.raises(ValueError, match="chave de NF-e inválida"):
+        with pytest.raises(ErroMDFe, match="rejeição 604"):
             gerar_mdfe(dados_mdfe(descargas=(descarga,)))
 
 

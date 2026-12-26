@@ -135,6 +135,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -216,6 +219,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -608,6 +614,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -734,6 +743,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -815,6 +827,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -1063,6 +1078,9 @@
           },
           "504": {
             "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -1189,6 +1207,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -1270,6 +1291,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -1630,6 +1654,9 @@
           },
           "504": {
             "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -1779,6 +1806,9 @@
           },
           "504": {
             "description": "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -2096,6 +2126,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -2878,6 +2911,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3316,6 +3352,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3625,6 +3664,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3702,6 +3744,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -3910,6 +3955,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3971,6 +4019,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -4268,6 +4319,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -4391,6 +4445,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -4620,6 +4677,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -4805,6 +4865,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -5020,6 +5083,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -5522,6 +5588,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -5608,6 +5677,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -5694,6 +5766,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -5755,6 +5830,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -5939,6 +6017,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -6248,6 +6329,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -6630,6 +6714,9 @@
           },
           "502": {
             "description": "A SEFIN recusou ou está indisponível"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -7043,6 +7130,9 @@
           },
           "422": {
             "description": "Motivo inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -7188,6 +7278,9 @@
           },
           "422": {
             "description": "Tipo reservado, de ofício ou campo inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -7279,6 +7372,9 @@
           },
           "502": {
             "description": "A SEFIN ou o município recusou ou não confirmou a substituição"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -7353,6 +7449,9 @@
           },
           "422": {
             "description": "Rota não municipal, configuração, certificado ou RPS inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -8192,6 +8291,9 @@
           },
           "422": {
             "description": "Parâmetro inválido, base negativa ou ALIQUOTA_REFERENCIA_AUSENTE (ano sem alíquota de referência e sem `aliquota_cbs`/`aliquota_ibs` informadas)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -8556,6 +8658,9 @@
           },
           "422": {
             "description": "Ano fora de 2026..2100, alíquota fora de 0..1 ou `fonte_ato` vazio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -8750,6 +8855,9 @@
           },
           "422": {
             "description": "CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -8917,6 +9025,9 @@
           },
           "422": {
             "description": "Campo fora do tipo do XSD ou CNPJ com dígito inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -9023,6 +9134,9 @@
           },
           "422": {
             "description": "UF, idCSRT ou CSRT fora do formato (o valor recebido não é ecoado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -9142,6 +9256,9 @@
           },
           "422": {
             "description": "CNPJ do contratante inválido (o segredo recebido não é ecoado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -9417,6 +9534,9 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -9733,6 +9853,9 @@
           },
           "422": {
             "description": "Conferência que o motor não cobre, ou recusa da Receita"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -9807,6 +9930,9 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -9946,6 +10072,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10007,6 +10136,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -10161,6 +10293,9 @@
           },
           "422": {
             "description": "Termo que não é XML base64 com raiz termoDeAutorizacao"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10222,6 +10357,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10296,6 +10434,9 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10370,6 +10511,9 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10424,6 +10568,9 @@
           },
           "422": {
             "description": "Regra com campo, operador ou valor incoerente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -10976,6 +11123,9 @@
           },
           "409": {
             "description": "Pré-requisito do tenant (certificado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11112,6 +11262,9 @@
           },
           "504": {
             "description": "Autorizador inacessível — repetir a mesma chave"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11170,6 +11323,9 @@
           },
           "409": {
             "description": "Pré-requisito do tenant (certificado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11375,6 +11531,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11448,6 +11607,9 @@
           },
           "504": {
             "description": "Autorizador inacessível; repetir o mesmo pedido é seguro"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -11639,6 +11801,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11710,6 +11875,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -11839,6 +12007,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -12074,6 +12245,9 @@
           },
           "504": {
             "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -12695,6 +12869,7 @@
           "nfe"
         ],
         "summary": "Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou",
+        "description": "Um pedido por vez: `ult_nsu` (distNSU, a fila), `nsu` (consNSU) ou `chave` (consChNFe).\n\n**Mudança de contrato:** `nsu` e `chave` gravam o documento e **não andam mais `ultimo_nsu`** (o `ultNSU` dessas respostas é o NSU pesquisado, NT 2014.002, campo B08). Quem fazia laço com `nsu = ultimo_nsu + 1` recebe sempre o mesmo número: siga a fila com `ult_nsu = ultimo_nsu`, enquanto `deve_continuar`, e use `nsu` só para os números de `lacunas` e `intervalos_pulados`.",
         "operationId": "consultar_dfe_v1_nfe_dfe_consultar_post",
         "parameters": [
           {
@@ -12749,6 +12924,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -12772,6 +12950,25 @@
               "default": 20,
               "title": "Limite"
             }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não se aplica",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não se aplica"
           },
           {
             "name": "X-API-Key",
@@ -12821,9 +13018,28 @@
         "tags": [
           "nfe"
         ],
-        "summary": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+        "summary": "Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
         "operationId": "consultar_controle_v1_nfe_dfe_controle_get",
         "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[12]$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "1 produção, 2 homologação; sem ele, o da consulta mais recente",
+              "title": "Ambiente"
+            },
+            "description": "1 produção, 2 homologação; sem ele, o da consulta mais recente"
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -12949,6 +13165,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -12971,6 +13190,28 @@
               "maxLength": 44,
               "title": "Chave"
             }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "só deste ambiente; omitido, os dois",
+              "title": "Ambiente"
+            },
+            "description": "só deste ambiente; omitido, os dois"
           },
           {
             "name": "X-API-Key",
@@ -13097,6 +13338,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -13538,6 +13782,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13622,6 +13869,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13683,6 +13933,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13737,6 +13990,9 @@
           },
           "422": {
             "description": "PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13791,6 +14047,9 @@
           },
           "422": {
             "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13845,6 +14104,9 @@
           },
           "422": {
             "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13906,6 +14168,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13967,6 +14232,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -14291,6 +14559,9 @@
           },
           "504": {
             "description": "Autorizador inacessível — repetir a mesma chave"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -14616,6 +14887,9 @@
           },
           "422": {
             "description": "Competência inválida"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -15080,6 +15354,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -15310,6 +15587,9 @@
           },
           "422": {
             "description": "Payload inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15372,6 +15652,9 @@
           },
           "422": {
             "description": "Payload inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15564,6 +15847,9 @@
           },
           "422": {
             "description": "Dados inválidos, certificado ausente ou CT-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15634,6 +15920,9 @@
           },
           "422": {
             "description": "Dados inválidos, certificado ausente ou MDF-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento, XSD do modal rodoviário ou regra do MOC)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15707,6 +15996,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15780,6 +16072,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15853,6 +16148,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15926,6 +16224,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15999,6 +16300,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16072,6 +16376,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16145,6 +16452,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16218,6 +16528,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16291,6 +16604,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16364,6 +16680,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16437,6 +16756,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16510,6 +16832,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16583,6 +16908,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16656,6 +16984,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16737,6 +17068,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16818,6 +17152,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16899,6 +17236,9 @@
           },
           "422": {
             "description": "Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16980,6 +17320,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17053,6 +17396,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17126,6 +17472,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17135,8 +17484,9 @@
         "tags": [
           "transporte"
         ],
-        "summary": "Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+        "summary": "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado",
         "operationId": "gtv_cteos_v1_transportes_cte_os__chave__gtv_post",
+        "deprecated": true,
         "parameters": [
           {
             "name": "chave",
@@ -17199,6 +17549,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17401,6 +17754,9 @@
           },
           "422": {
             "description": "Dados inválidos (regra da NT CT-e 2024.002 com o código de rejeição), certificado ausente ou CT-e Simplificado fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17475,6 +17831,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17548,6 +17907,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17621,6 +17983,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17694,6 +18059,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17767,6 +18135,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18149,6 +18520,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18385,6 +18759,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou total divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18465,6 +18842,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18862,6 +19242,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18931,6 +19314,9 @@
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19007,6 +19393,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19071,6 +19460,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou total divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19151,6 +19543,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19548,6 +19943,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19617,6 +20015,9 @@
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19693,6 +20094,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19757,6 +20161,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou total divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19837,6 +20244,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20234,6 +20644,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20303,6 +20716,9 @@
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20379,6 +20795,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20433,6 +20852,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute (inclusive a de aplicabilidade C02-30) ou total divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20521,6 +20943,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20950,6 +21375,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -21426,6 +21854,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -21775,6 +22206,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -21988,6 +22422,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -22240,6 +22677,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -22453,6 +22893,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -22861,6 +23304,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -23074,6 +23520,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -23385,6 +23834,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -23676,6 +24128,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -24002,6 +24457,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -24292,6 +24750,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -24618,6 +25079,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -24908,6 +25372,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -25234,6 +25701,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -25524,6 +25994,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -25850,6 +26323,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -26062,6 +26538,134 @@
         }
       }
     },
+    "/v2/mdfe/nao-encerrados": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)",
+        "description": "ONB-172. O serviço da rota v1, com o `ambiente` no vocabulário do contrato. A simulação não guarda base: responde\nsempre 112 (`nenhum`).",
+        "operationId": "mdfe_nao_encerrados_v2_mdfe_nao_encerrados_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "AC",
+                "AL",
+                "AM",
+                "AP",
+                "BA",
+                "CE",
+                "DF",
+                "ES",
+                "GO",
+                "MA",
+                "MG",
+                "MS",
+                "MT",
+                "PA",
+                "PB",
+                "PE",
+                "PI",
+                "PR",
+                "RJ",
+                "RN",
+                "RO",
+                "RR",
+                "RS",
+                "SC",
+                "SE",
+                "SP",
+                "TO"
+              ],
+              "type": "string",
+              "description": "UF do emitente",
+              "title": "Uf"
+            },
+            "description": "UF do emitente"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "cnpj",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                  "description": "CNPJ (14 posições; letras aceitas)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "outro estabelecimento da mesma base; omitido, o do certificado ativo",
+              "title": "Cnpj"
+            },
+            "description": "outro estabelecimento da mesma base; omitido, o do certificado ativo"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NaoEncerradosOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Produção não habilitada para o tenant"
+          },
+          "409": {
+            "description": "Produção ainda não disponível no v2 (ONB-106)"
+          },
+          "422": {
+            "description": "Sem certificado A1, ou CNPJ de outra base"
+          },
+          "504": {
+            "description": "Autorizador sem resposta"
+          }
+        }
+      }
+    },
     "/v2/nfse-nacional/documentos": {
       "post": {
         "tags": [
@@ -26132,6 +26736,9 @@
           },
           "504": {
             "description": "SEFIN sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -26458,6 +27065,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -26819,6 +27429,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -27232,6 +27845,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -27523,6 +28139,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -27936,6 +28555,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -28227,6 +28849,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -28640,6 +29265,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -28854,6 +29482,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -29206,6 +29837,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -29448,8 +30082,28 @@
           "contrato-v2"
         ],
         "summary": "O que cada modelo faz no contrato v2",
+        "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,\nqualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no\nambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso.",
         "operationId": "capacidades_v2_capacidades_get",
         "parameters": [
+          {
+            "name": "data",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)",
+              "title": "Data"
+            },
+            "description": "data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)"
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -29576,6 +30230,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -29860,6 +30517,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -30251,6 +30911,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -30784,6 +31447,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -30824,6 +31490,123 @@
                     "$ref": "#/components/schemas/CscOut"
                   },
                   "title": "Response Listar Csc V2 Nfce Credenciais Csc Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/transportador/credenciais": {
+      "put": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta",
+        "operationId": "gravar_transportador_v2_transportador_credenciais_put",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransportadorIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransportadorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "RNTRC, TAF e registro estadual configurados por CNPJ: só metadados",
+        "operationId": "listar_transportador_v2_transportador_credenciais_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransportadorOut"
+                  },
+                  "title": "Response Listar Transportador V2 Transportador Credenciais Get"
                 }
               }
             }
@@ -30898,6 +31681,73 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/recebidos/configurar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Informa o último NSU que o interessado já recebeu em outro sistema",
+        "operationId": "configurar_v2_recebidos_configurar_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurarDistribuicaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControleRecebidosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -31162,6 +32012,7 @@
           "contrato-v2"
         ],
         "summary": "Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
+        "description": "`completo` só é verdadeiro com prova do AN e sem consulta posterior do mesmo CNPJ.\n\nLimitação atual: a sequência de NSU é por tenant, e o Ambiente Nacional a controla por CNPJ. Com dois tenants no\nmesmo CNPJ, um deles pode não receber nada pela distribuição; o que o controle faz é não escondê-lo.",
         "operationId": "controle_v2_recebidos_controle_get",
         "parameters": [
           {
@@ -31364,7 +32215,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
+        "summary": "XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
         "operationId": "xml_recebido_v2_recebidos__chave__xml_get",
         "parameters": [
           {
@@ -31627,6 +32478,7 @@
           "contrato-v2"
         ],
         "summary": "Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
+        "description": "Até 2 eventos de cada tipo por NF-e, e vale a última conclusiva. Repetir a que vale não envia nada. Repetir uma que tem outra depois dela envia de novo e gasta a segunda sequência do tipo, mesmo que a outra esteja sem resposta e nunca tenha chegado: só assim a pedida volta a ser a mais recente.",
         "operationId": "manifestar_v2_recebidos__chave__manifestacao_post",
         "parameters": [
           {
@@ -31732,6 +32584,472 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)",
+        "operationId": "pedir_evento_v2_recebidos__chave__eventos_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoRecebidoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoRecebidoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, prazo vencido ou estado que não permite"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte o evento antes de repetir"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova",
+        "operationId": "listar_eventos_v2_recebidos__chave__eventos_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoDoRecebidoOut"
+                  },
+                  "title": "Response Listar Eventos V2 Recebidos  Chave  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)",
+        "operationId": "reconsultar_evento_v2_recebidos__chave__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoRecebidoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256",
+        "operationId": "xml_evento_v2_recebidos__chave__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "o evento assinado e o registro",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Não há esse evento registrado com prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -31803,6 +33121,9 @@
           },
           "422": {
             "description": "Venda inválida, ou a regra decidiu um modelo cujo corpo não veio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -31869,6 +33190,9 @@
           },
           "422": {
             "description": "A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -33327,7 +34651,8 @@
                 "type": "null"
               }
             ],
-            "title": "Rntrc"
+            "title": "Rntrc",
+            "description": "RNTRC do emitente; sem ele, vale o do cofre (PUT /v2/transportador/credenciais)"
           },
           "infCIOT": {
             "anyOf": [
@@ -36191,10 +37516,18 @@
             "description": "vTPrestLiq: valor da prestação sem tributos (NT CT-e 2026.004 §2)"
           },
           "descricao_servico": {
-            "type": "string",
-            "maxLength": 30,
-            "minLength": 1,
-            "title": "Descricao Servico"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao Servico",
+            "description": "xDescServ; nulo só no complementar (tipo_cte 1), que não tem infCTeNorm"
           },
           "quantidade": {
             "anyOf": [
@@ -36254,6 +37587,123 @@
             ],
             "title": "Versao Processo",
             "description": "verProc: versão do aplicativo que emite; sem valor, a deste serviço"
+          },
+          "tipo_cte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Cte",
+            "description": "tpCTe: 0 normal (sem valor, este), 1 complementar (chaves_complementadas) e 3 substituição (chave_substituido)"
+          },
+          "chaves_complementadas": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                  "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chaves Complementadas"
+          },
+          "chave_substituido": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Substituido"
+          },
+          "chave_cancelado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Cancelado",
+            "description": "refCTeCanc: só no transporte de valores"
+          },
+          "seguros": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SeguroCTeOSIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seguros"
+          },
+          "cobranca": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CobrancaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gtves": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GTVeIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gtves",
+            "description": "infGTVe: obrigatório no transporte de valores, normal ou de substituição (927), e só nele (881)"
+          },
+          "autorizados_xml": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autorizados Xml"
           }
         },
         "additionalProperties": false,
@@ -36726,10 +38176,18 @@
             "description": "vTPrestLiq: valor da prestação sem tributos (NT CT-e 2026.004 §2)"
           },
           "descricao_servico": {
-            "type": "string",
-            "maxLength": 30,
-            "minLength": 1,
-            "title": "Descricao Servico"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao Servico",
+            "description": "xDescServ; nulo só no complementar (tipo_cte 1), que não tem infCTeNorm"
           },
           "quantidade": {
             "anyOf": [
@@ -36789,6 +38247,123 @@
             ],
             "title": "Versao Processo",
             "description": "verProc: versão do aplicativo que emite; sem valor, a deste serviço"
+          },
+          "tipo_cte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Cte",
+            "description": "tpCTe: 0 normal (sem valor, este), 1 complementar (chaves_complementadas) e 3 substituição (chave_substituido)"
+          },
+          "chaves_complementadas": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                  "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chaves Complementadas"
+          },
+          "chave_substituido": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Substituido"
+          },
+          "chave_cancelado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Cancelado",
+            "description": "refCTeCanc: só no transporte de valores"
+          },
+          "seguros": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SeguroCTeOSIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seguros"
+          },
+          "cobranca": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CobrancaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gtves": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GTVeIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gtves",
+            "description": "infGTVe: obrigatório no transporte de valores, normal ou de substituição (927), e só nele (881)"
+          },
+          "autorizados_xml": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autorizados Xml"
           },
           "ambiente": {
             "type": "string",
@@ -37132,10 +38707,18 @@
             "description": "vTPrestLiq: valor da prestação sem tributos (NT CT-e 2026.004 §2)"
           },
           "descricao_servico": {
-            "type": "string",
-            "maxLength": 30,
-            "minLength": 1,
-            "title": "Descricao Servico"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao Servico",
+            "description": "xDescServ; nulo só no complementar (tipo_cte 1), que não tem infCTeNorm"
           },
           "quantidade": {
             "anyOf": [
@@ -37195,6 +38778,123 @@
             ],
             "title": "Versao Processo",
             "description": "verProc: versão do aplicativo que emite; sem valor, a deste serviço"
+          },
+          "tipo_cte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Cte",
+            "description": "tpCTe: 0 normal (sem valor, este), 1 complementar (chaves_complementadas) e 3 substituição (chave_substituido)"
+          },
+          "chaves_complementadas": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                  "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chaves Complementadas"
+          },
+          "chave_substituido": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Substituido"
+          },
+          "chave_cancelado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Cancelado",
+            "description": "refCTeCanc: só no transporte de valores"
+          },
+          "seguros": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SeguroCTeOSIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seguros"
+          },
+          "cobranca": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CobrancaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gtves": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GTVeIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gtves",
+            "description": "infGTVe: obrigatório no transporte de valores, normal ou de substituição (927), e só nele (881)"
+          },
+          "autorizados_xml": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autorizados Xml"
           },
           "ambiente": {
             "type": "string",
@@ -42329,6 +44029,37 @@
         ],
         "title": "CoberturaOut"
       },
+      "CobrTag": {
+        "properties": {
+          "fat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FatTag"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dup": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DupTag"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CobrTag"
+      },
       "CobrancaCondominioIn": {
         "properties": {
           "tp_cobranca": {
@@ -42384,6 +44115,30 @@
           "valor"
         ],
         "title": "CobrancaCondominioIn"
+      },
+      "CobrancaIn": {
+        "properties": {
+          "fatura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaturaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duplicatas": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicataIn"
+            },
+            "type": "array",
+            "title": "Duplicatas"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CobrancaIn"
       },
       "CodigosOut": {
         "properties": {
@@ -42793,6 +44548,41 @@
         ],
         "title": "ComercialExportadora"
       },
+      "CompGTVeTag": {
+        "properties": {
+          "tpComp": {
+            "type": "string",
+            "title": "Tpcomp",
+            "description": "1 custódia, 2 embarque, 3 tempo de espera, 4 malote, 5 ad valorem, 6 outros (com `xComp`)"
+          },
+          "vComp_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcomp Cents"
+          },
+          "xComp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcomp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpComp",
+          "vComp_cents"
+        ],
+        "title": "CompGTVeTag"
+      },
       "CompPagTag": {
         "properties": {
           "tpComp": {
@@ -43158,6 +44948,54 @@
           "vComp_cents"
         ],
         "title": "ComponenteBpeIn"
+      },
+      "ComponenteGTVeIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6"
+            ],
+            "title": "Tipo"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "valor"
+        ],
+        "title": "ComponenteGTVeIn"
       },
       "ComponenteIn": {
         "properties": {
@@ -43732,7 +45570,7 @@
                 "type": "null"
               }
             ],
-            "description": "calcular pelo motor do Simples, atividade por atividade (apuração segregada, arredondada por tributo); o que a fonte não resolve com os dados do pedido não é conferido, e a recusa diz o motivo"
+            "description": "calcular pelo motor do Simples, uma parcela por item de `receitasAtividade` (apuração segregada, arredondada por tributo); nas atividades 2 e 5 cada receita traz em `qualificacoesTributarias` a substituição (8), a monofásica (9) ou a antecipação (10) de cada tributo; o lançamento de ofício (3) só cabe com auto de infração da receita, e o motor não o confere; nas atividades com retenção do ISS, envie a qualificação 11 em todas as receitas; o que a fonte não resolve com os dados do pedido não é conferido, e a recusa diz o motivo"
           },
           "valores": {
             "anyOf": [
@@ -43784,6 +45622,18 @@
             "type": "object",
             "title": "Anexos",
             "description": "anexo de cada `idAtividade` declarada; se não for o da atividade no PGDAS-D, a conferência recusa com ANEXO_DIVERGENTE. No Fator R (10, 11 e 12) é III ou V, fato do contribuinte"
+          },
+          "sublimite_excedido": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sublimite Excedido",
+            "description": "obrigatório para calcular: `false` declara que nem a receita do ano anterior nem a acumulada neste ano passou do sublimite de ICMS e ISS da UF de nenhum estabelecimento (no ano de início de atividade, o proporcional). Sem ele a recusa é SUBLIMITE_NAO_INFORMADO; com `true`, ou com RBT12 mais a receita do PA acima do menor sublimite do ano, SUBLIMITE_EXCEDIDO: informe `conferencia.valores`"
           }
         },
         "additionalProperties": false,
@@ -43793,6 +45643,50 @@
           "anexos"
         ],
         "title": "ConferenciaPrevia"
+      },
+      "ConfigurarDistribuicaoIn": {
+        "properties": {
+          "modelo": {
+            "$ref": "#/components/schemas/ModeloV2",
+            "default": "nfe"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "default": "homologacao"
+          },
+          "interessado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interessado",
+            "description": "como em `/v2/recebidos/sincronizar`"
+          },
+          "nsu_inicial": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^0*[1-9][0-9]*$",
+            "title": "Nsu Inicial",
+            "description": "último NSU que o sistema anterior já recebeu: a distribuição contínua parte dele. É declaração do cliente. Se estiver acima do que o AN tem, a negativa aparece em `nsu_inicial_negado`; um número acima do real que o AN nunca chegue a negar (a fila passou dele antes da primeira consulta) não é detectável, e os documentos até ele não vêm pela distribuição"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nsu_inicial"
+        ],
+        "title": "ConfigurarDistribuicaoIn"
       },
       "Confirmacao": {
         "properties": {
@@ -43853,6 +45747,40 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ConfirmacaoServicoMDFeIn"
+      },
+      "ConhecimentoIn": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chave",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          "prestacao_parcial": {
+            "type": "boolean",
+            "title": "Prestacao Parcial",
+            "description": "indPrestacaoParcial: exige nfes_parciais; só para CT-e Simplificado (524)",
+            "default": false
+          },
+          "nfes_parciais": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+            },
+            "type": "array",
+            "title": "Nfes Parciais",
+            "description": "infNFePrestParcial/chNFe: NF-e do CT-e entregues nesta prestação",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chave"
+        ],
+        "title": "ConhecimentoIn",
+        "description": "`infCTe` com a prestação parcial de um CT-e Simplificado (NT MDF-e 2024.002 v1.01)."
       },
       "ConsultaDistribuicaoIn": {
         "properties": {
@@ -44034,7 +45962,7 @@
               }
             ],
             "title": "Nsu",
-            "description": "consNSU: um NSU específico, para fechar lacuna"
+            "description": "consNSU: um NSU específico, só para fechar lacuna. Não anda `ultimo_nsu`: para seguir a fila, use `ult_nsu`"
           },
           "chave": {
             "anyOf": [
@@ -44154,6 +46082,25 @@
           "deve_continuar": {
             "type": "boolean",
             "title": "Deve Continuar"
+          },
+          "ultimo_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Nsu Do An",
+            "description": "só no consumo indevido (656): o `ultNSU` que o AN devolveu; num `distNSU`, retome a partir dele"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
           }
         },
         "type": "object",
@@ -45836,6 +47783,50 @@
             "type": "boolean",
             "title": "Lacunas Truncadas",
             "description": "true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
+          },
+          "ultima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Consulta Em",
+            "description": "quando o AN respondeu o último `distNSU` deste interessado no ambiente"
+          },
+          "barrado_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Desde",
+            "description": "desde quando o pedido é recusado sem chegar ao AN"
+          },
+          "barrado_motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Motivo"
           }
         },
         "type": "object",
@@ -45918,6 +47909,67 @@
           "completo": {
             "type": "boolean",
             "title": "Completo"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
+          },
+          "ultima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Consulta Em",
+            "description": "quando o AN respondeu o último `distNSU` deste tenant"
+          },
+          "barrado_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Desde",
+            "description": "desde quando o pedido é recusado sem chegar ao AN, por consulta que não é deste tenant"
+          },
+          "barrado_motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Motivo"
+          },
+          "nsu_inicial_negado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NsuNegadoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "esperas": {
+            "items": {
+              "$ref": "#/components/schemas/EsperaOut"
+            },
+            "type": "array",
+            "title": "Esperas"
           }
         },
         "type": "object",
@@ -45930,7 +47982,9 @@
           "proxima_consulta_em",
           "motivo_espera",
           "ultimo_cstat",
-          "completo"
+          "completo",
+          "intervalos_pulados",
+          "esperas"
         ],
         "title": "ControleRecebidosOut"
       },
@@ -47850,6 +49904,22 @@
             "title": "Chaves Cte",
             "description": "chaves de CT-e (infCTe): documentos do prestador de serviço de transporte (tipo_emitente 1)",
             "default": []
+          },
+          "conhecimentos": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ConhecimentoIn"
+                },
+                "type": "array",
+                "maxItems": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conhecimentos",
+            "description": "infCTe com prestação parcial; o CT-e sem ela pode vir aqui ou em chaves_cte"
           }
         },
         "additionalProperties": false,
@@ -47859,7 +49929,7 @@
           "nome"
         ],
         "title": "DescargaIn",
-        "description": "`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga\nprópria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."
+        "description": "`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga\nprópria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26), salvo no\ncarregamento posterior."
       },
       "DescontoCondominioIn": {
         "properties": {
@@ -50564,11 +52634,39 @@
             "$ref": "#/components/schemas/ImpOsTag"
           },
           "infCTeNorm": {
-            "$ref": "#/components/schemas/InfCTeNormOsTag"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfCTeNormOsTag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "obrigatório com tpCTe 0 e 3"
+          },
+          "infCteComp": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InfCteCompTag"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infctecomp",
+            "description": "os CT-e OS complementados: só com tpCTe 1"
           },
           "autXML": {
             "anyOf": [
-              {},
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutXmlTag"
+                },
+                "type": "array"
+              },
               {
                 "type": "null"
               }
@@ -50581,8 +52679,7 @@
         "required": [
           "ide",
           "vPrest",
-          "imp",
-          "infCTeNorm"
+          "imp"
         ],
         "title": "DocumentoCteOsTag",
         "description": "`infCte` do CT-e OS, sem `emit` (é o `emitente` do envelope)."
@@ -51684,11 +53781,19 @@
             "description": "presente no documento emitido em contingência: modalidade, dhCont, xJust, prazo e situação (ONB-043)"
           },
           "leiaute": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Leiaute"
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leiaute",
+            "description": "lido do XML da NFS-e ou, sem ela, da DPS enviada; nulo sem XML ou com versão que não se reconhece"
           },
           "calculo": {
             "additionalProperties": true,
@@ -52162,6 +54267,98 @@
           "sequencia_aviso"
         ],
         "title": "DocumentoV2Out"
+      },
+      "DupTag": {
+        "properties": {
+          "nDup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ndup"
+          },
+          "dVenc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dvenc"
+          },
+          "vDup_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdup Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DupTag"
+      },
+      "DuplicataIn": {
+        "properties": {
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "vencimento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vencimento"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DuplicataIn"
       },
       "DutoTag": {
         "properties": {
@@ -56499,6 +58696,32 @@
         ],
         "title": "EspecieGTVIn"
       },
+      "EsperaOut": {
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "enum": [
+              "consumo_indevido",
+              "sem_documentos",
+              "limite_consultas",
+              "consulta_em_andamento"
+            ],
+            "title": "Motivo",
+            "description": "`consumo_indevido` barra toda consulta; `sem_documentos`, a sem `nsu`; `limite_consultas`, a com `nsu`"
+          },
+          "ate": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "motivo",
+          "ate"
+        ],
+        "title": "EsperaOut"
+      },
       "Estabelecimento": {
         "properties": {
           "cnpjCompleto": {
@@ -57317,6 +59540,12 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
+          },
+          "desfecho_pendente": {
+            "type": "boolean",
+            "title": "Desfecho Pendente",
+            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
+            "default": false
           }
         },
         "type": "object",
@@ -57389,6 +59618,12 @@
             "title": "Comprovado",
             "description": "há procEventoDCe gravado: só com ele o cancelamento é aceito"
           },
+          "desfecho_pendente": {
+            "type": "boolean",
+            "title": "Desfecho Pendente",
+            "description": "true quando esta recusa (`cstat`) é da repetição de um cancelamento que ficou sem resposta: ela não prova que o anterior ficou de fora, e só a consulta decide",
+            "default": false
+          },
           "proxima_acao": {
             "anyOf": [
               {
@@ -57414,6 +59649,74 @@
           "comprovado"
         ],
         "title": "EventoDCeOut"
+      },
+      "EventoDoRecebidoOut": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento",
+            "description": "`tpEvento` do leiaute"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "rejeitado",
+              "situacao_incerta",
+              "nao_registrado"
+            ],
+            "title": "Estado"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat",
+            "description": "`cStat` do desfecho; nulo é tentativa sem desfecho: um envio ficou sem resposta, e uma recusa posterior não o resolveu. 573 (NF-e) e 631 (CT-e) dizem que o evento está no autorizador, sem a prova"
+          },
+          "nova_sequencia_declarada": {
+            "type": "boolean",
+            "title": "Nova Sequencia Declarada",
+            "description": "manifestação pedida com `registrar_nova_sequencia`",
+            "default": false
+          },
+          "prova_evento": {
+            "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "tipo_evento",
+          "sequencia",
+          "ambiente",
+          "estado",
+          "cstat",
+          "prova_evento"
+        ],
+        "title": "EventoDoRecebidoOut",
+        "description": "Evento que o tenant registrou, ou tentou registrar, sobre o documento recebido."
       },
       "EventoEspecialMit": {
         "properties": {
@@ -57650,6 +59953,12 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) diz que o evento existe no autorizador, mas vem sem protocolo e sem prova",
+            "default": false
+          },
+          "desfecho_pendente": {
+            "type": "boolean",
+            "title": "Desfecho Pendente",
+            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
             "default": false
           }
         },
@@ -58400,6 +60709,100 @@
         ],
         "title": "EventoRecebidoOut"
       },
+      "EventoRecebidoV2In": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Tipo",
+            "description": "`desacordo` ou `cancelamento_desacordo`"
+          },
+          "idempotencia": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "pattern": "^[^/]+$",
+            "title": "Idempotencia",
+            "description": "sem barra: ela vai no caminho de `.../eventos/{idempotencia}/reconsultar`"
+          },
+          "dados": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Dados",
+            "description": "desacordo: `observacao` (15 a 255 caracteres); cancelamento_desacordo: `protocolo_desacordo`, o protocolo do desacordo registrado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia"
+        ],
+        "title": "EventoRecebidoV2In"
+      },
+      "EventoRecebidoV2Out": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "idempotencia": {
+            "type": "string",
+            "title": "Idempotencia"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "rejeitado",
+              "situacao_incerta",
+              "nao_registrado"
+            ],
+            "title": "Estado"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "sequencia": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequencia"
+          },
+          "prova_evento": {
+            "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao",
+            "description": "a recusa do autorizador; com `situacao_incerta`, a da última tentativa, que não diz se uma anterior sem resposta foi registrada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia",
+          "estado",
+          "prova_evento"
+        ],
+        "title": "EventoRecebidoV2Out"
+      },
       "EventoRegistradoOut": {
         "properties": {
           "invoice_id": {
@@ -59071,6 +61474,65 @@
         "title": "FatConjuntoIn",
         "description": "`gFatConjunto`: a NFAg faturada por terceiro que esta fatura em conjunto (tpFat 3)."
       },
+      "FatTag": {
+        "properties": {
+          "nFat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfat"
+          },
+          "vOrig_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vorig Cents"
+          },
+          "vDesc_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdesc Cents"
+          },
+          "vLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vliq Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FatTag"
+      },
       "FatorROut": {
         "properties": {
           "folha": {
@@ -59104,6 +61566,71 @@
           "regra"
         ],
         "title": "FatorROut"
+      },
+      "FaturaIn": {
+        "properties": {
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "valor_original": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Original"
+          },
+          "valor_desconto": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Desconto"
+          },
+          "valor_liquido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FaturaIn"
       },
       "FaturaNF3eIn": {
         "properties": {
@@ -60284,7 +62811,34 @@
         "required": [
           "guias"
         ],
-        "title": "GTVIn"
+        "title": "GTVIn",
+        "description": "Corpo do evento 110170, revogado: fica pelo contrato e por reconhecer o pedido já registrado."
+      },
+      "GTVeIn": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chave",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteGTVeIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Componentes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chave",
+          "componentes"
+        ],
+        "title": "GTVeIn",
+        "description": "`infGTVe`: GTV-e (modelo 64) do mesmo emitente, só no transporte de valores."
       },
       "GerarDarf": {
         "properties": {
@@ -66683,7 +69237,8 @@
           },
           "tpCTe": {
             "type": "string",
-            "title": "Tpcte"
+            "title": "Tpcte",
+            "description": "0 normal, 1 complementar, 3 substituição"
           },
           "modal": {
             "type": "string",
@@ -67206,12 +69761,16 @@
           },
           "indCarregaPosterior": {
             "anyOf": [
-              {},
+              {
+                "type": "string",
+                "const": "1"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Indcarregaposterior"
+            "title": "Indcarregaposterior",
+            "description": "1: os documentos entram depois, pelo evento 110115; `infMunDescarga` vai sem infCTe nem infNFe"
           }
         },
         "additionalProperties": false,
@@ -69002,7 +71561,10 @@
           },
           "indPrestacaoParcial": {
             "anyOf": [
-              {},
+              {
+                "type": "string",
+                "const": "1"
+              },
               {
                 "type": "null"
               }
@@ -69011,7 +71573,12 @@
           },
           "infNFePrestParcial": {
             "anyOf": [
-              {},
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InfNFePrestParcialTag"
+                },
+                "type": "array"
+              },
               {
                 "type": "null"
               }
@@ -69024,7 +71591,8 @@
         "required": [
           "chCTe"
         ],
-        "title": "InfCTeMdfeTag"
+        "title": "InfCTeMdfeTag",
+        "description": "`indPrestacaoParcial` e `infNFePrestParcial` vão juntos (prestação parcial de CT-e Simplificado)."
       },
       "InfCTeMultimodalTag": {
         "properties": {
@@ -69063,7 +71631,12 @@
           },
           "seg": {
             "anyOf": [
-              {},
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SegOsTag"
+                },
+                "type": "array"
+              },
               {
                 "type": "null"
               }
@@ -69082,39 +71655,52 @@
           },
           "infCteSub": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/InfCteSubOsTag"
+              },
               {
                 "type": "null"
               }
-            ],
-            "title": "Infctesub"
+            ]
           },
           "refCTeCanc": {
             "anyOf": [
-              {},
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Refctecanc"
+            "title": "Refctecanc",
+            "description": "só no transporte de valores"
           },
           "cobr": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/CobrTag"
+              },
               {
                 "type": "null"
               }
-            ],
-            "title": "Cobr"
+            ]
           },
           "infGTVe": {
             "anyOf": [
-              {},
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InfGTVeTag"
+                },
+                "type": "array"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Infgtve"
+            "title": "Infgtve",
+            "description": "GTV-e do mesmo emitente: obrigatório com tpServ 7 (927), e só com ele (881)"
           }
         },
         "additionalProperties": false,
@@ -69278,6 +71864,22 @@
           "chCTe"
         ],
         "title": "InfCteCompTag"
+      },
+      "InfCteSubOsTag": {
+        "properties": {
+          "chCte": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chcte",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chCte"
+        ],
+        "title": "InfCteSubOsTag"
       },
       "InfCteSubTag": {
         "properties": {
@@ -69576,6 +72178,31 @@
         ],
         "title": "InfFretamentoTag"
       },
+      "InfGTVeTag": {
+        "properties": {
+          "chCTe": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chcte",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          "Comp": {
+            "items": {
+              "$ref": "#/components/schemas/CompGTVeTag"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Comp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chCTe",
+          "Comp"
+        ],
+        "title": "InfGTVeTag"
+      },
       "InfIntermedIn": {
         "properties": {
           "CNPJ": {
@@ -69839,6 +72466,22 @@
           "chNFe"
         ],
         "title": "InfNFeParcialTag"
+      },
+      "InfNFePrestParcialTag": {
+        "properties": {
+          "chNFe": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chnfe",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chNFe"
+        ],
+        "title": "InfNFePrestParcialTag"
       },
       "InfOutrosTag": {
         "properties": {
@@ -71555,6 +74198,53 @@
         "additionalProperties": false,
         "type": "object",
         "title": "IntervaloData"
+      },
+      "IntervaloPuladoOut": {
+        "properties": {
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "orientacao": {
+            "type": "string",
+            "title": "Orientacao"
+          },
+          "ambiente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiente",
+            "description": "no `/v1`, o `tpAmb` do intervalo (o controle é um só por tenant)"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo",
+            "description": "`documento_ilegivel`: o AN respondeu o NSU, mas o documento não pôde ser gravado; `nsu_inicial_negado`: o AN negou o NSU inicial declarado e a fila depois o alcançou"
+          }
+        },
+        "type": "object",
+        "required": [
+          "de",
+          "ate",
+          "orientacao"
+        ],
+        "title": "IntervaloPuladoOut"
       },
       "IntervaloValor": {
         "properties": {
@@ -74936,14 +77626,70 @@
           },
           "uf_inicio": {
             "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO",
+              "EX"
+            ],
             "title": "Uf Inicio"
           },
           "uf_fim": {
             "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO",
+              "EX"
+            ],
             "title": "Uf Fim"
           },
           "municipios_carregamento": {
@@ -75114,6 +77860,19 @@
             ],
             "title": "Lacres",
             "description": "lacres/nLacre do MDF-e; os do veículo vão em modal_rodoviario.lacres"
+          },
+          "carregamento_posterior": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carregamento Posterior",
+            "description": "indCarregaPosterior: carga própria em operação interna, sem documentos; as NF-e entram pelo evento de inclusão de DF-e (110115) (MOC, F21 a F27)"
           }
         },
         "additionalProperties": false,
@@ -75323,14 +78082,70 @@
           },
           "uf_inicio": {
             "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO",
+              "EX"
+            ],
             "title": "Uf Inicio"
           },
           "uf_fim": {
             "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO",
+              "EX"
+            ],
             "title": "Uf Fim"
           },
           "municipios_carregamento": {
@@ -75501,6 +78316,19 @@
             ],
             "title": "Lacres",
             "description": "lacres/nLacre do MDF-e; os do veículo vão em modal_rodoviario.lacres"
+          },
+          "carregamento_posterior": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carregamento Posterior",
+            "description": "indCarregaPosterior: carga própria em operação interna, sem documentos; as NF-e entram pelo evento de inclusão de DF-e (110115) (MOC, F21 a F27)"
           },
           "ambiente": {
             "type": "string",
@@ -75562,14 +78390,70 @@
           },
           "uf_inicio": {
             "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO",
+              "EX"
+            ],
             "title": "Uf Inicio"
           },
           "uf_fim": {
             "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO",
+              "EX"
+            ],
             "title": "Uf Fim"
           },
           "municipios_carregamento": {
@@ -75740,6 +78624,19 @@
             ],
             "title": "Lacres",
             "description": "lacres/nLacre do MDF-e; os do veículo vão em modal_rodoviario.lacres"
+          },
+          "carregamento_posterior": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carregamento Posterior",
+            "description": "indCarregaPosterior: carga própria em operação interna, sem documentos; as NF-e entram pelo evento de inclusão de DF-e (110115) (MOC, F21 a F27)"
           },
           "ambiente": {
             "type": "string",
@@ -75853,6 +78750,12 @@
             ],
             "title": "Ambiente",
             "default": "2"
+          },
+          "registrar_nova_sequencia": {
+            "type": "boolean",
+            "title": "Registrar Nova Sequencia",
+            "description": "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput; não vale nas situações do Anexo II, §1º), retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -75909,6 +78812,23 @@
           "ja_estava_registrada": {
             "type": "boolean",
             "title": "Ja Estava Registrada"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "com 573, como registrar outra sequência por decisão declarada (`registrar_nova_sequencia`)"
+          },
+          "nova_sequencia_declarada": {
+            "type": "boolean",
+            "title": "Nova Sequencia Declarada",
+            "default": false
           }
         },
         "type": "object",
@@ -75947,7 +78867,13 @@
               }
             ],
             "title": "Justificativa",
-            "description": "15 a 255: obrigatória em nao_realizada, opcional em desconhecimento; proibida nas outras"
+            "description": "15 a 255: obrigatória em nao_realizada, opcional em desconhecimento e proibida nas outras"
+          },
+          "registrar_nova_sequencia": {
+            "type": "boolean",
+            "title": "Registrar Nova Sequencia",
+            "description": "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput; não vale nas situações do Anexo II, §1º), retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -76014,11 +78940,41 @@
           "registrada_em": {
             "type": "string",
             "format": "date-time",
-            "title": "Registrada Em"
+            "title": "Registrada Em",
+            "description": "`dhRegEvento` da autoridade, quando há prova"
           },
           "ja_estava_registrada": {
             "type": "boolean",
             "title": "Ja Estava Registrada"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "situacao_incerta"
+            ],
+            "title": "Estado",
+            "description": "situacao_incerta: o autorizador respondeu 573, ou seja, já há evento deste tipo nesta sequência, e não devolve o protocolo dele. Repetir o pedido não envia nada: seria o mesmo evento duas vezes. A saída está em `proxima_acao`"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "com 573, como registrar outra sequência por decisão declarada (`registrar_nova_sequencia`)"
+          },
+          "nova_sequencia_declarada": {
+            "type": "boolean",
+            "title": "Nova Sequencia Declarada",
+            "description": "esta sequência saiu com `registrar_nova_sequencia`, com a anterior em 573"
+          },
+          "prova_evento": {
+            "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
           },
           "documento": {
             "$ref": "#/components/schemas/RecebidoOut"
@@ -76036,6 +78992,10 @@
           "protocolo",
           "registrada_em",
           "ja_estava_registrada",
+          "estado",
+          "proxima_acao",
+          "nova_sequencia_declarada",
+          "prova_evento",
           "documento"
         ],
         "title": "ManifestacaoRecebidoOut"
@@ -76084,6 +79044,15 @@
             "type": "string",
             "format": "date-time",
             "title": "Registrada Em"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Ambiente",
+            "description": "`tpAmb`: 1 produção, 2 homologação; a mesma sequência pode existir nos dois"
           }
         },
         "type": "object",
@@ -76094,7 +79063,8 @@
           "cstat",
           "motivo",
           "protocolo",
-          "registrada_em"
+          "registrada_em",
+          "ambiente"
         ],
         "title": "ManifestacaoRegistradaOut"
       },
@@ -79486,6 +82456,55 @@
         ],
         "title": "NotaMunicipalOut",
         "description": "Uma NFS-e municipal devolvida por consulta (leitura; nada é gravado)."
+      },
+      "NsuNegadoOut": {
+        "properties": {
+          "nsu_declarado": {
+            "type": "string",
+            "title": "Nsu Declarado"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "max_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Nsu Do An"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nsu_declarado",
+          "cstat",
+          "motivo",
+          "max_nsu_do_an",
+          "desde"
+        ],
+        "title": "NsuNegadoOut",
+        "description": "O AN negou o NSU inicial declarado. Declare outro em `/v2/recebidos/configurar` enquanto nada chegou da fila."
       },
       "ObsDCeIn": {
         "properties": {
@@ -85641,6 +88660,101 @@
         "type": "object",
         "title": "ProvaEventoOut"
       },
+      "ProvaEventoRecebidoOut": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "tpEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpevento"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento"
+          },
+          "dhRegEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhregevento"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "tpAmb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpamb"
+          }
+        },
+        "type": "object",
+        "title": "ProvaEventoRecebidoOut",
+        "description": "Prova do registro do evento (ONB-031), do `retEvento` da autoridade. Sem prova, todos os campos são nulos."
+      },
       "ProvaEventoTransporteOut": {
         "properties": {
           "cStat": {
@@ -86666,7 +89780,7 @@
               "completo"
             ],
             "title": "Tipo",
-            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteOSProc)"
+            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc)"
           },
           "situacao": {
             "type": "string",
@@ -86702,7 +89816,7 @@
               }
             ],
             "title": "Valor Cents",
-            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e e do CT-e OS"
+            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e, do CT-e Simplificado e do CT-e OS"
           },
           "protocolo": {
             "anyOf": [
@@ -86757,6 +89871,11 @@
             ],
             "title": "Manifestacao Em"
           },
+          "manifestacao_incerta": {
+            "type": "boolean",
+            "title": "Manifestacao Incerta",
+            "description": "true quando a última manifestação pedida não tem prova (sem resposta do autorizador, ou 573): `manifestacao` mostra a última com prova, que pode já não ser a que vale. Detalhe em GET /v2/recebidos/{chave}/eventos"
+          },
           "prazo_manifestacao": {
             "anyOf": [
               {
@@ -86768,7 +89887,7 @@
               }
             ],
             "title": "Prazo Manifestacao",
-            "description": "último dia da manifestação final: 90 dias da autorização (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60); só NF-e, e nulo enquanto a data da autorização não chegou"
+            "description": "informativo: último dia do prazo geral da manifestação final, pela redação vigente na data da autorização (Ajuste SINIEF 07/05, cl. 15ª-C, caput: 90 dias desde 01/06/2026, 180 de 11/12/2020 a 31/05/2026). Não se aplica às situações do Anexo II (§1º), e a retificação tem prazo próprio (§3º): o serviço envia mesmo depois dele, e quem decide é o autorizador (596). Só NF-e, e nulo enquanto a data da autorização não chegou"
           },
           "xml_completo": {
             "type": "boolean",
@@ -86800,6 +89919,7 @@
           "autorizado_em",
           "manifestacao",
           "manifestacao_em",
+          "manifestacao_incerta",
           "prazo_manifestacao",
           "xml_completo",
           "eventos"
@@ -86849,7 +89969,7 @@
               "completo"
             ],
             "title": "Tipo",
-            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteOSProc)"
+            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc)"
           },
           "situacao": {
             "type": "string",
@@ -86885,7 +90005,7 @@
               }
             ],
             "title": "Valor Cents",
-            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e e do CT-e OS"
+            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e, do CT-e Simplificado e do CT-e OS"
           },
           "protocolo": {
             "anyOf": [
@@ -86940,6 +90060,11 @@
             ],
             "title": "Manifestacao Em"
           },
+          "manifestacao_incerta": {
+            "type": "boolean",
+            "title": "Manifestacao Incerta",
+            "description": "true quando a última manifestação pedida não tem prova (sem resposta do autorizador, ou 573): `manifestacao` mostra a última com prova, que pode já não ser a que vale. Detalhe em GET /v2/recebidos/{chave}/eventos"
+          },
           "prazo_manifestacao": {
             "anyOf": [
               {
@@ -86951,7 +90076,7 @@
               }
             ],
             "title": "Prazo Manifestacao",
-            "description": "último dia da manifestação final: 90 dias da autorização (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60); só NF-e, e nulo enquanto a data da autorização não chegou"
+            "description": "informativo: último dia do prazo geral da manifestação final, pela redação vigente na data da autorização (Ajuste SINIEF 07/05, cl. 15ª-C, caput: 90 dias desde 01/06/2026, 180 de 11/12/2020 a 31/05/2026). Não se aplica às situações do Anexo II (§1º), e a retificação tem prazo próprio (§3º): o serviço envia mesmo depois dele, e quem decide é o autorizador (596). Só NF-e, e nulo enquanto a data da autorização não chegou"
           },
           "xml_completo": {
             "type": "boolean",
@@ -86976,6 +90101,7 @@
           "autorizado_em",
           "manifestacao",
           "manifestacao_em",
+          "manifestacao_incerta",
           "prazo_manifestacao",
           "xml_completo"
         ],
@@ -87901,7 +91027,15 @@
             },
             "type": "array",
             "title": "Variantes",
-            "description": "outras mensagens que o Anexo dá ao mesmo código"
+            "description": "outras mensagens que a fonte dá ao mesmo código"
+          },
+          "notas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notas",
+            "description": "nota técnica ou Visão Geral do MOC (CT-e e MDF-e) que traz o código, com a página"
           },
           "acao": {
             "type": "string",
@@ -87931,6 +91065,7 @@
           "regra",
           "regras",
           "variantes",
+          "notas",
           "acao",
           "retentavel",
           "classe",
@@ -88422,7 +91557,7 @@
               }
             ],
             "title": "Rntrc",
-            "description": "RNTRC do emitente: obrigatório no modal rodoviário"
+            "description": "RNTRC do emitente; sem ele, vale o do cofre (PUT /v2/transportador/credenciais)"
           },
           "occ": {
             "anyOf": [
@@ -88548,7 +91683,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RodoOsTag",
-        "description": "Exatamente um de `TAF` e `NroRegEstadual`."
+        "description": "`TAF` ou `NroRegEstadual`; sem nenhum, vale o do cofre (`PUT /v2/transportador/credenciais`)."
       },
       "RotacaoConfirmadaOut": {
         "properties": {
@@ -88847,6 +91982,47 @@
         ],
         "title": "SegMultiTag"
       },
+      "SegOsTag": {
+        "properties": {
+          "respSeg": {
+            "type": "string",
+            "title": "Respseg",
+            "description": "4 emitente do CT-e, 5 tomador de serviço"
+          },
+          "xSeg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xseg"
+          },
+          "nApol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Napol"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "respSeg"
+        ],
+        "title": "SegOsTag"
+      },
       "SegTag": {
         "properties": {
           "infResp": {
@@ -88924,6 +92100,51 @@
         ],
         "title": "SeguradoraIn",
         "description": "`infSeg`: nome (`xSeg`) e CNPJ da seguradora."
+      },
+      "SeguroCTeOSIn": {
+        "properties": {
+          "responsavel": {
+            "type": "string",
+            "enum": [
+              "4",
+              "5"
+            ],
+            "title": "Responsavel"
+          },
+          "seguradora": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seguradora"
+          },
+          "apolice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apolice"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "responsavel"
+        ],
+        "title": "SeguroCTeOSIn",
+        "description": "`seg`: seguro da viagem ou da carga."
       },
       "SeguroIn": {
         "properties": {
@@ -89417,6 +92638,25 @@
           "deve_continuar": {
             "type": "boolean",
             "title": "Deve Continuar"
+          },
+          "ultimo_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Nsu Do An",
+            "description": "só no consumo indevido (656): o `ultNSU` que o AN devolveu (na NF-e, é dele que o controle retoma)"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
           }
         },
         "type": "object",
@@ -94066,6 +97306,102 @@
         "type": "object",
         "title": "TransportaIn"
       },
+      "TransportadorIn": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpj",
+            "description": "CNPJ do estabelecimento emitente do CT-e, CT-e OS ou MDF-e"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "rntrc",
+              "taf",
+              "registro_estadual"
+            ],
+            "title": "Tipo",
+            "description": "rntrc (8 algarismos), taf (12) ou registro_estadual (25, `NroRegEstadual`)"
+          },
+          "numero": {
+            "type": "string",
+            "format": "password",
+            "title": "Numero",
+            "description": "só algarismos; nunca é devolvido",
+            "writeOnly": true
+          },
+          "validade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validade",
+            "description": "informativa: volta na leitura, e o serviço não recusa por ela"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cnpj",
+          "tipo",
+          "numero"
+        ],
+        "title": "TransportadorIn"
+      },
+      "TransportadorOut": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "title": "Cnpj"
+          },
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "configurado": {
+            "type": "boolean",
+            "title": "Configurado"
+          },
+          "validade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validade"
+          },
+          "criado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criado Em"
+          },
+          "atualizado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Atualizado Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cnpj",
+          "tipo",
+          "configurado",
+          "validade",
+          "criado_em",
+          "atualizado_em"
+        ],
+        "title": "TransportadorOut"
+      },
       "TransporteConsultaOut": {
         "properties": {
           "documento": {
@@ -97285,6 +100621,12 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
+          },
+          "desfecho_pendente": {
+            "type": "boolean",
+            "title": "Desfecho Pendente",
+            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
+            "default": false
           }
         },
         "type": "object",
@@ -98496,8 +101838,35 @@
           },
           "uf": {
             "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ],
             "title": "Uf"
           },
           "logradouro": {

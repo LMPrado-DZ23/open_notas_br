@@ -29,10 +29,11 @@ from app.mdfe import dfe
 from app.mdfe import dfe_servico as servico
 from app.nfe.transporte import ClienteSefaz, ErroTransporte
 from lxml import etree
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from tests.mdfe_consultas_comum import NS_MDFE, autorizador_falso, catalogo_mdfe, envelope
-from tests.test_fase2_certificado import CNPJ
+from tests.nfe_comum import tenant_com_escopo
+from tests.test_fase2_certificado import CNPJ, SENHA, gerar_pfx
 
 __all__ = ["autorizador_falso", "catalogo_mdfe"]
 
@@ -73,6 +74,10 @@ def ret_dist(
         f"<cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo><dhResp>2026-12-10T12:00:00</dhResp>"
         f"<ultNSU>{ult:015d}</ultNSU><maxNSU>{maximo:015d}</maxNSU>{lote}</retDistDFeInt>"
     )
+
+
+#: Uma hora contada da resposta, mais a folga de 2 minutos.
+ESPERA = timedelta(hours=1, minutes=2)
 
 
 class TestLeiaute:
@@ -319,13 +324,13 @@ class TestEspera:
             ret_dist("137", ult=3, maximo=3, motivo="Nenhum documento localizado"),
         )
         resumo = await _consultar(sessao_db, tenant_id, duble)
-        assert resumo.proxima_consulta_em == AGORA + timedelta(hours=1)
+        assert resumo.proxima_consulta_em == AGORA + ESPERA
         assert resumo.motivo_espera == servico.SEM_DOCUMENTOS
         assert resumo.deve_continuar is False
 
         with pytest.raises(servico.EmEspera) as espera:
             await _consultar(sessao_db, tenant_id, duble, agora=AGORA + timedelta(minutes=59))
-        assert espera.value.ate == AGORA + timedelta(hours=1)
+        assert espera.value.ate == AGORA + ESPERA
         assert len(duble.pedidos) == 1, "na espera o autorizador não é chamado"
 
         lacuna = await _consultar(
@@ -334,10 +339,10 @@ class TestEspera:
         assert lacuna.lacunas == ()
 
         depois = await _consultar(
-            sessao_db, tenant_id, duble, agora=AGORA + timedelta(hours=1, seconds=1)
+            sessao_db, tenant_id, duble, agora=AGORA + ESPERA + timedelta(seconds=1)
         )
         assert depois.cstat == "137"
-        assert depois.proxima_consulta_em == AGORA + timedelta(hours=2, seconds=1)
+        assert depois.proxima_consulta_em == AGORA + 2 * ESPERA + timedelta(seconds=1)
 
     async def test_espera_vem_do_banco_entre_sessoes(self, sessao_db, tenant_id) -> None:
         await _consultar(sessao_db, tenant_id, _Duble(ret_dist("137", ult=0, maximo=0)))
@@ -346,14 +351,16 @@ class TestEspera:
         controle = await servico.ler_controle(
             sessao_db, tenant_id=tenant_id, cnpj=CNPJ, ambiente="2"
         )
-        assert controle.proxima_consulta_em == AGORA + timedelta(hours=1)
+        assert controle.proxima_consulta_em == AGORA + ESPERA
         assert controle.motivo_espera == "sem_documentos"
 
     async def test_678_barra_inclusive_cons_nsu(self, sessao_db, tenant_id) -> None:
         duble = _Duble(ret_dist("678", ult=0, maximo=0, motivo="Rejeicao: Consumo indevido"))
         resumo = await _consultar(sessao_db, tenant_id, duble)
         assert resumo.motivo_espera == servico.CONSUMO_INDEVIDO
-        assert resumo.proxima_consulta_em == AGORA + servico.ESPERA_CONSUMO_INDEVIDO
+        assert resumo.proxima_consulta_em == AGORA + servico.ESPERA_CONSUMO_INDEVIDO + timedelta(
+            minutes=2
+        )
         with pytest.raises(servico.EmEspera) as espera:
             await _consultar(
                 sessao_db, tenant_id, duble, nsu="1", agora=AGORA + timedelta(minutes=1)
@@ -406,11 +413,21 @@ class TestSaltoDeNSU:
     def test_limite_exato_ainda_passa(self) -> None:
         """50 lacunas cabem; 51 não (NT §3.5: 50 por lote)."""
         cabe = dfe.ResultadoDistMDFe(
-            cstat="138", motivo=None, ambiente="2", ultimo_nsu=f"{51:015d}", max_nsu=f"{51:015d}"
+            cstat="138",
+            motivo=None,
+            ambiente="2",
+            ultimo_nsu=f"{51:015d}",
+            max_nsu=f"{51:015d}",
+            nsus=(),
         )
         assert len(servico._conferir_lote(cabe, pedido=1, por_nsu=None)) == 50
         passa = dfe.ResultadoDistMDFe(
-            cstat="138", motivo=None, ambiente="2", ultimo_nsu=f"{52:015d}", max_nsu=f"{52:015d}"
+            cstat="138",
+            motivo=None,
+            ambiente="2",
+            ultimo_nsu=f"{52:015d}",
+            max_nsu=f"{52:015d}",
+            nsus=(),
         )
         with pytest.raises(dfe.ErroDistribuicao, match="51 NSUs sem documento"):
             servico._conferir_lote(passa, pedido=1, por_nsu=None)
@@ -470,7 +487,7 @@ class TestSemDocumentos:
         # Regra comum do /v2: o maxNSU acompanha o retorno, nunca abaixo do último NSU do controle.
         assert resumo.max_nsu == f"{5:015d}"
         assert resumo.lacunas == ()
-        assert resumo.proxima_consulta_em == AGORA + timedelta(hours=1)
+        assert resumo.proxima_consulta_em == AGORA + ESPERA
         assert resumo.motivo_espera == servico.SEM_DOCUMENTOS
         assert resumo.deve_continuar is False
         controle = await servico.ler_controle(
@@ -634,8 +651,10 @@ class TestEscopo:
             (tenant_id, CNPJ, "1"),
             (outro.id, CNPJ, "2"),
         ):
+            # O outro tenant divide as esperas do mesmo CNPJ: consulta depois delas.
+            quando = AGORA + ESPERA if tenant == outro.id else AGORA
             resumo = await _consultar(
-                sessao_db, tenant, _Duble(mesmo_lote), cnpj=cnpj, ambiente=ambiente
+                sessao_db, tenant, _Duble(mesmo_lote), cnpj=cnpj, ambiente=ambiente, agora=quando
             )
             assert resumo.gravados == 2, (cnpj, ambiente)
         await sessao_db.commit()
@@ -654,6 +673,7 @@ ROTA = "/v1/transportes/mdfe/distribuicao"
 def relogio(app_teste):
     estado = {"agora": AGORA}
     app_teste.dependency_overrides[rota.agora] = lambda: estado["agora"]
+    app_teste.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: estado["agora"]
     yield estado
     app_teste.dependency_overrides.pop(rota.agora, None)
 
@@ -727,7 +747,7 @@ class TestRotas:
         assert segunda.status_code == 429, segunda.text
         assert segunda.json()["codigo"] == "DISTRIBUICAO_EM_ESPERA"
         assert segunda.json()["retryable"] is True
-        assert segunda.json()["proxima_consulta_em"].startswith("2026-12-10T16:00:00")
+        assert segunda.json()["proxima_consulta_em"].startswith("2026-12-10T16:02:00")
         # Os dois extras do ErroDeCliente passam pelo handler real até o corpo problem+json.
         assert segunda.json()["motivo_espera"] == "sem_documentos"
         assert len(autorizador_falso["enviados"]) == 1
@@ -796,7 +816,7 @@ class TestRotas:
         )
         assert resposta.status_code == 200, resposta.text
         corpo = resposta.json()
-        assert corpo.pop("proxima_consulta_em").startswith("2026-12-10T18:00:00")
+        assert corpo.pop("proxima_consulta_em").startswith("2026-12-10T18:02:00")
         assert corpo == {
             "cnpj": CNPJ,
             "ambiente": "2",
@@ -882,6 +902,64 @@ class TestRotas:
 
     async def test_sem_credencial_e_401(self, cliente) -> None:
         assert (await cliente.get(f"{ROTA}/controle")).status_code == 401
+
+
+async def test_onb_221_678_do_mdfe_conta_da_resposta_mais_a_folga_e_barra_a_rota(
+    cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, relogio
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    autorizador_falso["respostas"] = [
+        envelope(ret_dist("678", ult=500, maximo=500, motivo="Rejeicao: Consumo indevido"))
+    ]
+    resposta = await cliente.post(f"{ROTA}/consultar", json={"uf": "GO"}, headers=cab)
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["ultimo_nsu"] == "0" * 15
+
+    relogio["agora"] = AGORA + timedelta(hours=1, minutes=1)
+    barrada = await cliente.post(f"{ROTA}/consultar", json={"uf": "GO", "nsu": "7"}, headers=cab)
+    assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "consumo_indevido"
+    assert barrada.json()["proxima_consulta_em"] == (AGORA + ESPERA).isoformat()
+    assert len(autorizador_falso["enviados"]) == 1
+
+
+async def test_onb_221_137_do_mdfe_conta_depois_da_resposta_e_nao_do_inicio(
+    cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, relogio
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+
+    class Lento(list):
+        """Registro dos envios que avança o relógio: a resposta chega 40 s depois do começo."""
+
+        def append(self, envio: object) -> None:
+            relogio["agora"] = AGORA + timedelta(seconds=40)
+            super().append(envio)
+
+    autorizador_falso["enviados"] = Lento()
+    autorizador_falso["respostas"] = [envelope(ret_dist("137", ult=0, maximo=0))]
+    resposta = await cliente.post(f"{ROTA}/consultar", json={"uf": "GO"}, headers=cab)
+
+    assert resposta.status_code == 200, resposta.text
+    fim = AGORA + timedelta(seconds=40) + ESPERA
+    assert resposta.json()["proxima_consulta_em"] == fim.isoformat().replace("+00:00", "Z")
+
+
+async def test_onb_221_certificado_vencido_nao_pega_a_vez_do_mdfe(
+    cliente, catalogo_mdfe, sessao_db
+) -> None:
+    """Com o transporte de verdade (a rede está barrada pela suíte): o A1 vencido recusa antes de qualquer marca."""
+    cab = (await tenant_com_escopo(cliente))["cabecalho"]
+    enviado = await cliente.post(
+        "/v1/me/certificados",
+        headers=cab,
+        files={"arquivo": ("c.pfx", gerar_pfx(dias_validade=-1), "application/x-pkcs12")},
+        data={"senha": SENHA.decode(), "apelido": "vencido"},
+    )
+    assert enviado.status_code in (200, 201), enviado.text
+
+    resposta = await cliente.post(f"{ROTA}/consultar", json={"uf": "GO"}, headers=cab)
+
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "CERTIFICADO_VENCIDO"
+    assert (await sessao_db.scalar(text("SELECT count(*) FROM dfe_uso_por_interessado"))) == 0
 
 
 def test_constantes_do_servico_conferem_com_a_nt() -> None:

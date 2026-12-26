@@ -254,7 +254,7 @@ async def test_registrar_evento_aceita_so_o_tipo_do_modelo(cliente, operador) ->
         "registrar_evento",
         modelo="mdfe",
         referencia="ref-qualquer-1",
-        tipo="gtv",
+        tipo="comprovante_entrega",
         idempotencia="idem-qualquer-1",
     )
     assert erro and recusa["codigo"] == "ARGUMENTO_INVALIDO"

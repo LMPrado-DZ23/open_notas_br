@@ -30,7 +30,7 @@ from lxml import etree
 from sqlalchemy import func, select
 
 from notasbr.chave import ChaveAcesso
-from tests.cteos_comum import CHAVE_BPE
+from tests.cteos_comum import CHAVE_BPE, gtves
 from tests.cteos_comum import pedido as pedido_cteos
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_transporte_schemas import TestMDFeIn, cte
@@ -293,6 +293,7 @@ _TIPOS_SERVICO_OS: dict[str, dict[str, Any]] = {
         "tributos_federais": None,
         "cfop": "5357",
         "natureza_operacao": "TRANSPORTE DE VALORES",
+        "gtves": gtves(),
     },
     # Excesso de bagagem: modal obrigatório (798), BP-e referenciado obrigatório, tomador opcional.
     "8": {

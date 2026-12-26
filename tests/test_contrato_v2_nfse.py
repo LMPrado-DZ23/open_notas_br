@@ -15,11 +15,13 @@ from typing import Any
 
 import pytest
 from app.api.v1 import nfe_emissao
+from app.api.v2 import nfse as rota_nfse
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.session import obter_sessionmaker
 from app.nfse.adapter import RespostaEvento, SefinMockAdapter
@@ -364,11 +366,21 @@ async def test_municipio_de_rota_municipal_e_recusado_antes_de_tudo(
             "aderente_confirmado_em = now()"
         )
     )
+    sessao_db.add(
+        MunicipioNFSe(
+            codigo_ibge=await sessao_db.scalar(select(TenantFiscalConfig.municipio_ibge)),
+            nome="Municipio de Teste",
+            uf="GO",
+            provedor="abrasf_2_04",
+            url_homologacao="https://prefeitura.example/ws",
+            fonte_url="https://prefeitura.example/manual",
+        )
+    )
     await sessao_db.commit()
     resposta = await emitir(cliente, pronto, pedido())
-    assert resposta.status_code == 409, resposta.text
-    assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
-    assert "/v1/emissoes" in resposta.text and await contar(Invoice) == 0
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE"
+    assert "/v1/emissoes" in resposta.json()["detail"] and await contar(Invoice) == 0
 
 
 async def test_cota_depois_da_repeticao(cliente, pronto, sefin, app_teste) -> None:
@@ -511,8 +523,33 @@ async def test_onb_040_certificado_ausente_no_evento(cliente, pronto, sefin, ses
     await sessao_db.execute(update(TenantCertificate).values(ativo=False))
     await sessao_db.commit()
     resposta = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
-    assert resposta.status_code == 409, resposta.text
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
     assert await contar(EventoV2) == 0
+
+
+async def test_onb_040_certificado_retirado_no_meio_do_pedido_desfaz_o_evento(
+    cliente, pronto, sefin, sessao_db, monkeypatch
+) -> None:
+    """O A1 sai entre a conferência e a assinatura: nada foi enviado, e a mesma `idempotencia` serve depois."""
+    doc = await autorizada(cliente, pronto)
+    conferir = rota_nfse._exigir_certificado
+
+    async def conferir_e_retirar(db, tenant) -> None:
+        await conferir(db, tenant)
+        await sessao_db.execute(update(TenantCertificate).values(ativo=False))
+        await sessao_db.commit()
+
+    monkeypatch.setattr(rota_nfse, "_exigir_certificado", conferir_e_retirar)
+    recusado = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
+    assert 400 <= recusado.status_code < 500, recusado.text
+    assert "certificado" in recusado.text
+    assert await contar(EventoV2) == 0 and sefin.chamadas["evento"] == 0
+
+    monkeypatch.undo()
+    await sessao_db.execute(update(TenantCertificate).values(ativo=True))
+    await sessao_db.commit()
+    feito = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
+    assert feito.status_code == 201 and feito.json()["estado"] == "registrado", feito.text
 
 
 async def test_onb_040_evento_rejeitado(cliente, pronto, sefin) -> None:
@@ -701,6 +738,26 @@ async def test_evento_de_outros_campos_na_sequencia_nao_prova_o_do_v2(
             await sessao.scalars(select(InvoiceEvent).where(InvoiceEvent.tipo == "evento_202205"))
         ).one()
     assert gravado.requisicao["campos"] == {"cMotivo": "2"}
+
+
+async def test_onb_040_outro_envio_recente_do_evento_nao_deixa_provar_a_ausencia(
+    cliente, pronto, sefin
+) -> None:
+    """A série da nota é uma só: o passo que a `/v1` gravou antes da rede, há menos de dez minutos, segura o pedido."""
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    sefin.erro_do_evento, sefin.processa = _ambiguo(), False
+    await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    await _envelhecer()
+    await gravar(
+        "INSERT INTO invoice_events (id, tenant_id, invoice_id, tipo, sequencia, requisicao, created_at) "
+        "SELECT gen_random_uuid(), tenant_id, invoice_id, tipo, sequencia, requisicao, clock_timestamp() "
+        "FROM invoice_events WHERE tipo = 'cancelamento_iniciado'"
+    )
+    reconsulta = f"{ref}/eventos/evento-0001/reconsultar"
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["estado"] == "situacao_incerta"
+    await _envelhecer()
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["estado"] == "nao_registrado"
 
 
 async def test_queda_antes_de_o_servico_gravar_o_pedido(cliente, pronto, sefin) -> None:
@@ -1040,6 +1097,65 @@ async def test_capacidades_da_nfse(cliente, pronto) -> None:
     }
     assert modelos["nfse-municipal"]["motor_v2"] is False
     assert modelos["nfse-municipal"]["motor_v1"] is True
+
+
+@pytest.mark.parametrize(
+    ("troca", "esperado"),
+    [
+        (('versao="1.01"', 'versao="1.02"'), "1.02"),
+        (('versao="1.01"', 'versao="1.03"'), None),
+        (("<", ""), None),
+    ],
+)
+async def test_onb_090_leiaute_da_resposta_e_o_do_documento(
+    cliente, pronto, sefin, troca, esperado
+) -> None:
+    """Homologação emite 1.01 (ADR 0017): a resposta diz a versão do XML; a que o motor não reconhece não é declarada."""
+    doc = await autorizada(cliente, pronto)
+    assert doc["leiaute"] == {"versao": "1.01", "pacote": "esquemas XSD 1.01 da NFS-e nacional"}
+
+    async with obter_sessionmaker()() as sessao:
+        documento = await sessao.scalar(select(FiscalDocument))
+        assert 'versao="1.01"' in documento.xml_autorizado
+        documento.xml_autorizado = documento.xml_autorizado.replace(*troca)
+        await sessao.commit()
+    lido = await ler(cliente, pronto, doc["referencia"])
+    assert lido.status_code == 200, lido.text
+    assert esperado or lido.json()["estado"] == "situacao_incerta"
+    assert (lido.json()["leiaute"] or {}).get("versao") == esperado
+
+
+@pytest.mark.parametrize(
+    ("troca", "esperado"), [(('versao="1.01"', 'versao="1.02"'), "1.02"), (("<", ""), None)]
+)
+async def test_onb_090_sem_nota_o_leiaute_e_o_da_dps_enviada(
+    cliente, pronto, sefin, troca, esperado
+) -> None:
+    sefin.erro, sefin.processa = _ambiguo(), False
+    corpo = pedido()
+    assert (await emitir(cliente, pronto, corpo)).status_code == 504
+    incerto = (await ler(cliente, pronto, corpo["referencia"])).json()
+    assert (incerto["estado"], incerto["leiaute"]["versao"]) == ("situacao_incerta", "1.01")
+
+    async with obter_sessionmaker()() as sessao:
+        envio = await sessao.scalar(
+            select(InvoiceEvent).where(InvoiceEvent.xml_evento.is_not(None))
+        )
+        envio.xml_evento = envio.xml_evento.replace(*troca)
+        await sessao.commit()
+    lido = (await ler(cliente, pronto, corpo["referencia"])).json()
+    assert (lido["leiaute"] or {}).get("versao") == esperado
+
+
+async def test_onb_090_sem_xml_nenhum_o_leiaute_nao_e_declarado(cliente, pronto, sefin) -> None:
+    corpo = pedido()
+    await emitir(cliente, pronto, corpo)
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(text("DELETE FROM invoices"))
+        await sessao.commit()
+    lido = await ler(cliente, pronto, corpo["referencia"])
+    assert lido.status_code == 200, lido.text
+    assert lido.json()["leiaute"] is None
 
 
 # ---------------------------------------------------------------------------- leiaute e avisos

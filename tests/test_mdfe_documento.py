@@ -49,7 +49,7 @@ from tests.mdfe_comum import (
     seguro_completo,
 )
 from tests.test_mdfe_transmissao import CHAVE, endpoint_mdfe, payload, ret_mdfe  # noqa: F401
-from tests.test_transporte_schemas import CHAVE_DOC, TestMDFeIn
+from tests.test_transporte_schemas import CHAVE_DOC, CHAVE_DOC_2, TestMDFeIn
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = "{http://www.portalfiscal.inf.br/mdfe}"
@@ -142,7 +142,7 @@ class TestTresTiposDeEmitente:
                 {
                     "codigo_ibge": "5208707",
                     "nome": "GOIANIA",
-                    "chaves_nfe": [CHAVE_DOC, "52" + "2" * 42],
+                    "chaves_nfe": [CHAVE_DOC, CHAVE_DOC_2],
                 }
             ],
         )
@@ -448,7 +448,7 @@ class TestRegrasForaDaCondicao:
                 {
                     "codigo_ibge": "5208707",
                     "nome": "GOIANIA",
-                    "chaves_nfe": [CHAVE_DOC, "52" + "2" * 42],
+                    "chaves_nfe": [CHAVE_DOC, CHAVE_DOC_2],
                 }
             ],
         }

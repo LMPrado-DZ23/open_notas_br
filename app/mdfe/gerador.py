@@ -95,6 +95,12 @@ class Descarga:
     nome: str
     chaves_nfe: tuple[str, ...] = ()
     chaves_cte: tuple[str, ...] = ()
+    #: CT-e com o que a chave sozinha não diz (`indPrestacaoParcial`); saem depois de `chaves_cte`.
+    conhecimentos: tuple[documento.Conhecimento, ...] = ()
+
+    @property
+    def quantidade_cte(self) -> int:
+        return len(self.chaves_cte) + len(self.conhecimentos)
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,12 +139,41 @@ class DadosMDFe:
     unidade_carga: str = "01"
     #: `lacres/nLacre` do documento; os do veículo são do modal (`lacRodo`).
     lacres: tuple[str, ...] = ()
+    #: `ide/indCarregaPosterior`: os documentos entram depois, pelo evento 110115 (MOC 3.00b §2.1.9).
+    carregamento_posterior: bool = False
 
 
 def _conferir_documento(dados: DadosMDFe) -> None:
     """Regras do MOC do documento (`app.mdfe.documento`) e do modal (`app.mdfe.rodoviario`), antes de montar."""
-    chaves_cte = sum(len(d.chaves_cte) for d in dados.descargas)
+    chaves_cte = sum(d.quantidade_cte for d in dados.descargas)
     chaves_nfe = sum(len(d.chaves_nfe) for d in dados.descargas)
+    if dados.carregamento_posterior:
+        documento.conferir_carregamento_posterior(
+            dados.tipo_emitente,
+            uf_inicio=dados.uf_inicio,
+            uf_fim=dados.uf_fim,
+            carregamento=[m.codigo_ibge for m in dados.municipios_carregamento],
+            descarregamento=[d.codigo_ibge for d in dados.descargas],
+            documentos=chaves_cte + chaves_nfe,
+        )
+    interestadual = dados.uf_inicio != dados.uf_fim
+    ctes: list[str] = []
+    nfes: list[str] = []
+    for descarga in dados.descargas:
+        if not interestadual:
+            ctes, nfes = [], []
+        chaves_da_descarga = [*descarga.chaves_cte, *(c.chave for c in descarga.conhecimentos)]
+        documento.conferir_vinculados(
+            chaves_da_descarga, modelo="57", emissao=dados.data_emissao, repeticao_no_mdfe=ctes
+        )
+        documento.conferir_vinculados(
+            list(descarga.chaves_nfe),
+            modelo="55",
+            emissao=dados.data_emissao,
+            repeticao_no_mdfe=nfes,
+        )
+        for conhecimento in descarga.conhecimentos:
+            documento.conferir_prestacao_parcial(conhecimento, emissao=dados.data_emissao)
     documento.conferir_tipo_emitente(
         dados.tipo_emitente,
         uf_inicio=dados.uf_inicio,
@@ -221,8 +256,8 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         )
     if not dados.descargas:
         raise ValueError("MDF-e exige ao menos um município de descarga (infMunDescarga)")
-    sem_documento = [d.nome for d in dados.descargas if not d.chaves_cte and not d.chaves_nfe]
-    if sem_documento:
+    sem_documento = [d.nome for d in dados.descargas if not d.quantidade_cte and not d.chaves_nfe]
+    if sem_documento and not dados.carregamento_posterior:
         # MOC, regra F26 (rejeição 616): cada município de descarga com ao menos um DF-e vinculado.
         raise ValueError(
             "MDF-e exige ao menos uma chave de CT-e ou de NF-e em cada município de descarga "
@@ -261,6 +296,8 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         _sub(carrega, "xMunCarrega", municipio.nome)
     for uf_percurso in dados.ufs_percurso:
         _sub(_sub(ide, "infPercurso"), "UFPer", uf_percurso)
+    if dados.carregamento_posterior:
+        _sub(ide, "indCarregaPosterior", "1")
 
     emi = _sub(inf, "emit")
     _sub(emi, "CNPJ", dados.emitente.cnpj)
@@ -289,16 +326,19 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         _sub(mun, "cMunDescarga", descarga.codigo_ibge)
         _sub(mun, "xMunDescarga", descarga.nome)
         # Ordem do XSD dentro de `infMunDescarga`: `infCTe` antes de `infNFe`.
-        for rotulo, grupo, tag, chaves in (
-            ("CT-e", "infCTe", "chCTe", descarga.chaves_cte),
-            ("NF-e", "infNFe", "chNFe", descarga.chaves_nfe),
-        ):
-            for chave_documento in chaves:
-                if not forma_chave(chave_documento):
-                    raise ValueError(
-                        f"chave de {rotulo} inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave_documento!r}"
-                    )
-                _sub(_sub(mun, grupo), tag, chave_documento)
+        conhecimentos = (
+            *(documento.Conhecimento(chave) for chave in descarga.chaves_cte),
+            *descarga.conhecimentos,
+        )
+        for conhecimento in conhecimentos:
+            inf_cte = _sub(mun, "infCTe")
+            _sub(inf_cte, "chCTe", conhecimento.chave)
+            if conhecimento.nfes_parciais:
+                _sub(inf_cte, "indPrestacaoParcial", "1")
+            for chave_nfe in conhecimento.nfes_parciais:
+                _sub(_sub(inf_cte, "infNFePrestParcial"), "chNFe", chave_nfe)
+        for chave_nfe in descarga.chaves_nfe:
+            _sub(_sub(mun, "infNFe"), "chNFe", chave_nfe)
 
     # `seg` e `prodPred` ficam entre `infDoc` e `tot` na `xs:sequence` de `infMDFe`.
     documento.montar_seguros(inf, dados.seguros)
@@ -306,7 +346,7 @@ def gerar(dados: DadosMDFe) -> etree._Element:
 
     tot = _sub(inf, "tot")
     # F51 (rejeição 667): os totalizadores contam os documentos relacionados.
-    quantidade_cte = sum(len(d.chaves_cte) for d in dados.descargas)
+    quantidade_cte = sum(d.quantidade_cte for d in dados.descargas)
     quantidade_nfe = sum(len(d.chaves_nfe) for d in dados.descargas)
     if quantidade_cte:
         _sub(tot, "qCTe", quantidade_cte)

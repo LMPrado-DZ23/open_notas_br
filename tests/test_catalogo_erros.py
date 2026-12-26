@@ -20,7 +20,7 @@ from app.core.catalogo_erros import CATALOGO, CodigoErro, ErroDeCliente, definic
 #: isolamento não é erro de servidor e não pode virar 500. `500` continua proibido.
 #: 502: o autorizador respondeu e recusou (`AUTORIZADOR_RECUSOU`), distinto do 504 de quem não respondeu.
 #: 410: exportação expirada (ADR 0025) — o recurso existiu e foi apagado de propósito; 404 diria "nunca existiu".
-STATUS_ACEITOS = (403, 404, 409, 410, 422, 429, 501, 502, 503, 504)
+STATUS_ACEITOS = (403, 404, 409, 410, 413, 422, 429, 501, 502, 503, 504)
 
 
 def test_todo_codigo_tem_definicao_completa() -> None:

@@ -134,7 +134,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL 010i v1.02, NT 2025.002 v1.60) carregados pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py)"
+          "nota": "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL 010i v1.02, NT 2025.002 v1.60) carregados pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py); dia de transmissão sem pacote instalado (NT 2025.002 v1.61, p. 6) recusado com LEIAUTE_INDISPONIVEL_NA_DATA (tests/test_leiaute_vigencia.py)"
         },
         {
           "capacidade": "assinatura",
@@ -234,7 +234,7 @@
           "dependencia": "AUTORIZACAO_DO_DONO",
           "evidencia": "tests/test_nfe_recebidos_integracao.py",
           "fonte": "",
-          "nota": "POST /v2/recebidos/{chave}/manifestacao nos 4 eventos (210200/210210/210220/210240): envEvento que sai validado no envConfRecebto_v1.00.xsd, assinatura conferida sem signxml contra o A1 de teste do tenant (byte adulterado e outro certificado invalidam), retEnvEvento do XSD, registro relido depois de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py e a rota v1 em tests/test_nfe_manifestacao_rota.py. Transporte falso; falta A1 ICP-Brasil para transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas oficiais de produção e de homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave. Dois eventos de cada tipo, prazo de 90 dias (10 na ciência) e justificativa só na não realizada (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60): tests/test_onb_recebidos_pela_rota.py"
+          "nota": "POST /v2/recebidos/{chave}/manifestacao nos 4 eventos (210200/210210/210220/210240): envEvento que sai validado no envConfRecebto_v1.00.xsd, assinatura conferida sem signxml contra o A1 de teste do tenant (byte adulterado e outro certificado invalidam), retEnvEvento do XSD, registro relido depois de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py; até 2 de cada tipo (H02), intenção gravada antes da rede, 573 sem prova é situacao_incerta e só sai de novo com registrar_nova_sequencia (pendência externa MANIFESTACAO-573-SEM-PROVA) e o procEventoNFe sai por rota (tests/test_onb_manifestacao_pela_rota.py); e a rota v1 em tests/test_nfe_manifestacao_rota.py. Transporte falso; falta A1 ICP-Brasil para transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas oficiais de produção e de homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave. Dois eventos de cada tipo, 10 dias da autorização para a ciência (o prazo das finais é do autorizador, 596) e justificativa só na não realizada (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60): tests/test_onb_recebidos_pela_rota.py"
         },
         {
           "capacidade": "distribuição DF-e",
@@ -244,7 +244,7 @@
           "dependencia": "AUTORIZACAO_DO_DONO",
           "evidencia": "tests/test_nfe_recebidos_integracao.py",
           "fonte": "",
-          "nota": "POST /v2/recebidos/sincronizar com PostgreSQL real e retDistDFeInt do XSD 1.01: distNSU parte do ultNSU gravado (0 → 2 → 4) e não volta com o 137 zerado; queda no meio do lote não deixa nada e o mesmo pedido grava tudo; 137 e 656 gravam uma hora e barram distNSU e consNSU sem tocar o transporte (o ultNSU do 656 não é adotado); duas instâncias da aplicação ao mesmo tempo, a segunda parada na trava (evento observado, sem relógio), sem NSU em dobro nem regresso. consChNFe e o docZip com teto em tests/test_nfe_dfe_servico.py. Namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto; WSDL oficial 403); transporte falso, sem AN real"
+          "nota": "POST /v2/recebidos/sincronizar com PostgreSQL real e retDistDFeInt do XSD 1.01: distNSU parte do ultNSU gravado (0 → 2 → 4) e não volta com o 137 zerado; queda no meio do lote não deixa nada e o mesmo pedido grava tudo; 137 grava a espera e 656 barra distNSU e consNSU sem tocar o transporte; o 656 de um distNSU retoma do ultNSU dele e registra o intervalo pulado (NT 2014.002 §3.11.4.1); duas instâncias da aplicação ao mesmo tempo, a segunda esperando a vez (evento observado, sem relógio), sem NSU em dobro nem regresso. PENDENTE (lote do cursor único): com dois tenants no mesmo CNPJ a sequência de NSU é por tenant e um deles pode não receber nada pela distribuição. consChNFe e o docZip com teto em tests/test_nfe_dfe_servico.py. Namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto; WSDL oficial 403); transporte falso, sem AN real"
         },
         {
           "capacidade": "contingência",
@@ -345,7 +345,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "XML da rota validado no nfe_v4.00.xsd oficial carregado pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py)"
+          "nota": "XML da rota validado no nfe_v4.00.xsd oficial carregado pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py); dia de transmissão sem pacote instalado recusado com LEIAUTE_INDISPONIVEL_NA_DATA (tests/test_leiaute_vigencia.py)"
         },
         {
           "capacidade": "assinatura",
@@ -886,7 +886,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_cte_evento_tomador.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte/{chave}/desacordo: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+          "nota": "POST /v1/transportes/cte/{chave}/desacordo, e POST /v2/recebidos/{chave}/eventos com idempotencia, estado com prova e reconsulta (tests/test_onb_desacordo_pela_rota.py): evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
         },
         {
           "capacidade": "transmissão",
@@ -898,7 +898,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_cte_evento_tomador.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte/{chave}/desacordo/cancelar: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+          "nota": "POST /v1/transportes/cte/{chave}/desacordo/cancelar, e POST /v2/recebidos/{chave}/eventos com idempotencia, estado com prova e reconsulta (tests/test_onb_desacordo_pela_rota.py): evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
         },
         {
           "capacidade": "transmissão",
@@ -910,7 +910,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. RNTRC, TAF e registro estadual do cofre quando o pedido não os traz (tests/test_onb_073_transportador.py). Pendente: pgtoVinc (409) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "transmissão",
@@ -922,7 +922,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. RNTRC, TAF e registro estadual do cofre quando o pedido não os traz (tests/test_onb_073_transportador.py). Pendente: pgtoVinc (409) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "contingência",
@@ -970,12 +970,24 @@
           "escopo": {
             "operacao": "evento 110170 (informações da GTV)"
           },
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
+          "fonte": "NT CT-e 2023.001 v1.03 §5 (p. 7): revoga o evento 110170 nas versões 3.00 e 4.00 e exige infGTVe (H045a, 927); produção em 26/06/2023 (p. 4)",
+          "nota": "a v1 e o /v2 respondem EVENTO_REVOGADO; a repetição do que foi registrado antes devolve o gravado"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "rejeição 909 no complementar"
+          },
           "implementacao": "IMPLEMENTED",
           "validacao": "TESTED_INTEGRATION",
           "dependencia": "CREDENCIAMENTO",
-          "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
+          "evidencia": "tests/test_onb_150_cteos_grupos.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte-os/{chave}/gtv: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evGTV_v4.00.xsd; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda (504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do MOC antes do envio (636 até 99, 889 transporte de valores, 415, 416, 208, 237, GTV repetida); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+          "nota": "interpretação, conferir em homologação: a NT CT-e 2026.005 v1.01 §10 (p. 12) diz CTe, sem o modelo; o motor recusa também no 67 o complementar do Simples com chaves de meses diferentes"
         },
         {
           "capacidade": "transmissão",
@@ -987,7 +999,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_cte_evento_tomador.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte-os/{chave}/desacordo: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+          "nota": "POST /v1/transportes/cte-os/{chave}/desacordo, e POST /v2/recebidos/{chave}/eventos com idempotencia, estado com prova e reconsulta (tests/test_onb_desacordo_pela_rota.py): evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
         },
         {
           "capacidade": "transmissão",
@@ -999,7 +1011,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_cte_evento_tomador.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte-os/{chave}/desacordo/cancelar: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+          "nota": "POST /v1/transportes/cte-os/{chave}/desacordo/cancelar, e POST /v2/recebidos/{chave}/eventos com idempotencia, estado com prova e reconsulta (tests/test_onb_desacordo_pela_rota.py): evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
         },
         {
           "capacidade": "geração",
@@ -1009,7 +1021,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_transportes.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte-os: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) conferido no XML que sai; IBS/CBS opcional (gIBSCBS, gTribSN, estorno, vTotDFe, tpRegimeIBSCBS) com as contas, o cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; sem complementar, substituição e GTV-e"
+          "nota": "POST /v1/transportes/cte-os: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) conferido no XML que sai; IBS/CBS opcional (gIBSCBS, gTribSN, estorno, vTotDFe, tpRegimeIBSCBS) com as contas, o cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; complementar e substituição (tpCTe 1 e 3), seg, cobr, infGTVe, refCTeCanc e autXML com as regras locais do grupo H, inclusive as das NT 2023.001 (927), 2024.001 (933 a 936) e 2026.005 (909) (tests/test_onb_150_cteos_grupos.py); a GTV-e é só referenciada: o serviço não a emite"
         },
         {
           "capacidade": "validação XSD",
@@ -1118,7 +1130,7 @@
           "validacao": "NONE",
           "dependencia": "NONE",
           "evidencia": "tests/test_cteos_nao_aplicavel.py",
-          "fonte": "MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, 110111, 110170, 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em desacordo (610110), e manifestação do destinatário não existe no CT-e OS",
+          "fonte": "MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, 110111, 110170 (revogado pela NT CT-e 2023.001 §5), 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em desacordo (610110), e manifestação do destinatário não existe no CT-e OS",
           "nota": ""
         },
         {
@@ -1149,7 +1161,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_golden_representacoes.py",
           "fonte": "",
-          "nota": "DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC 4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, seguro, modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos quadros (o anexo só tem figura)"
+          "nota": "DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC 4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, todos os seguros, a partilha com a UF de término (fora do anexo, como no DACTE), modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos quadros (o anexo só tem figura)"
         },
         {
           "capacidade": "armazenamento",
@@ -1181,7 +1193,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. RNTRC, TAF e registro estadual do cofre quando o pedido não os traz (tests/test_onb_073_transportador.py). Pendente: pgtoVinc (409) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "contingência",
@@ -1224,6 +1236,18 @@
     "58": {
       "nome": "MDF-e (58)",
       "operacoes": [
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "rejeição 668 com CT-e Simplificado em dois municípios"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_onb_transportes_conteudo.py",
+          "fonte": "",
+          "nota": "conferir em homologação: a F28 (MOC MDF-e 3.00b, Anexo I, p. 8) veda o mesmo CT-e duas vezes no MDF-e interestadual, e a NT MDF-e 2024.002 v1.01 não abre exceção para o CT-e Simplificado entregue em dois municípios"
+        },
         {
           "capacidade": "transmissão",
           "escopo": {
@@ -1270,7 +1294,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. RNTRC, TAF e registro estadual do cofre quando o pedido não os traz (tests/test_onb_073_transportador.py). Pendente: pgtoVinc (409) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "geração",
@@ -1290,7 +1314,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_mdfe_modal_rodoviario.py",
           "fonte": "",
-          "nota": "XML da rota validado em mdfe_v3.00.xsd e o modal em mdfeModalRodoviario_v3.00.xsd, carregados pelo teste; os dois XSD também são aplicados em produção antes de devolver, gravar ou transmitir, e XML fora do leiaute é recusado com 422 REGRA_LEIAUTE sem gravar e sem consumir número (tests/test_transporte_leiaute_modal.py); no MDF-e, XML da geração e o entregue ao transporte na emissão aceitos pelos dois XSD, e modal fora do XSD recusado em /mdfe e /mdfe/emitir sem gravar, sem transmitir e sem consumir número"
+          "nota": "XML da rota validado em mdfe_v3.00.xsd e o modal em mdfeModalRodoviario_v3.00.xsd, carregados pelo teste; os dois XSD também são aplicados em produção antes de devolver, gravar ou transmitir, e XML fora do leiaute é recusado com 422 REGRA_LEIAUTE sem gravar e sem consumir número (tests/test_transporte_leiaute_modal.py); XSD do pacote PL_MDFe_300b NT 2025.001 1.04, byte a byte do ZIP oficial (tests/test_transporte_pacotes_oficiais.py), com a data de implantação dele pendente de fonte; no MDF-e, XML da geração e o entregue ao transporte na emissão aceitos pelos dois XSD, e modal fora do XSD recusado em /mdfe e /mdfe/emitir sem gravar, sem transmitir e sem consumir número"
         },
         {
           "capacidade": "assinatura",
@@ -1350,7 +1374,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_transportes_consulta_rota.py",
           "fonte": "",
-          "nota": "rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave, com MDFeConsulta da página oficial da SVRS; não encerrados (MDFeConsNaoEnc) em /v1/transportes/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real. Mantido: consSitMDFe e retConsSitMDFe têm leiaute próprio, que não contém o modal do documento consultado"
+          "nota": "rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave, com MDFeConsulta da página oficial da SVRS; não encerrados (MDFeConsNaoEnc) em /v1/transportes/mdfe/nao-encerrados e /v2/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real. Mantido: consSitMDFe e retConsSitMDFe têm leiaute próprio, que não contém o modal do documento consultado"
         },
         {
           "capacidade": "cancelamento",

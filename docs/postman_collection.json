@@ -3633,7 +3633,7 @@
                 "capacidades"
               ]
             },
-            "description": ""
+            "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,\nqualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no\nambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso."
           }
         },
         {
@@ -5229,6 +5229,35 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/mdfe/nao-encerrados",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "mdfe",
+                "nao-encerrados"
+              ]
+            },
+            "description": "ONB-172. O serviço da rota v1, com o `ambiente` no vocabulário do contrato. A simulação não guarda base: responde\nsempre 112 (`nenhum`)."
           }
         },
         {
@@ -7028,6 +7057,44 @@
           }
         },
         {
+          "name": "Informa o último NSU que o interessado já recebeu em outro sistema",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/configurar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "configurar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modelo\": \"nfe\",\n  \"ambiente\": \"homologacao\",\n  \"interessado\": \"\",\n  \"nsu_inicial\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
           "request": {
             "method": "GET",
@@ -7053,7 +7120,7 @@
                 "controle"
               ]
             },
-            "description": ""
+            "description": "`completo` só é verdadeiro com prova do AN e sem consulta posterior do mesmo CNPJ.\n\nLimitação atual: a sequência de NSU é por tenant, e o Ambiente Nacional a controla por CNPJ. Com dois tenants no\nmesmo CNPJ, um deles pode não receber nada pela distribuição; o que o controle faz é não escondê-lo."
           }
         },
         {
@@ -7124,6 +7191,140 @@
           }
         },
         {
+          "name": "Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "eventos",
+                "{idempotencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "eventos",
+                "{tipo}",
+                "{sequencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
           "request": {
             "method": "POST",
@@ -7150,10 +7351,10 @@
                 "manifestacao"
               ]
             },
-            "description": "",
+            "description": "Até 2 eventos de cada tipo por NF-e, e vale a última conclusiva. Repetir a que vale não envia nada. Repetir uma que tem outra depois dela envia de novo e gasta a segunda sequência do tipo, mesmo que a outra esteja sem resposta e nunca tenha chegado: só assim a pedida volta a ser a mais recente.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\"\n}",
+              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"registrar_nova_sequencia\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7198,7 +7399,7 @@
           }
         },
         {
-          "name": "XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
+          "name": "XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
           "request": {
             "method": "GET",
             "header": [
@@ -7227,6 +7428,73 @@
                 "recebidos",
                 "{chave}",
                 "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/transportador/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "transportador",
+                "credenciais"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cnpj\": \"\",\n  \"tipo\": \"\",\n  \"numero\": \"\",\n  \"validade\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "RNTRC, TAF e registro estadual configurados por CNPJ: só metadados",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/transportador/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "transportador",
+                "credenciais"
               ]
             },
             "description": ""
@@ -11865,7 +12133,7 @@
                 "consultar"
               ]
             },
-            "description": "",
+            "description": "Um pedido por vez: `ult_nsu` (distNSU, a fila), `nsu` (consNSU) ou `chave` (consChNFe).\n\n**Mudança de contrato:** `nsu` e `chave` gravam o documento e **não andam mais `ultimo_nsu`** (o `ultNSU` dessas respostas é o NSU pesquisado, NT 2014.002, campo B08). Quem fazia laço com `nsu = ultimo_nsu + 1` recebe sempre o mesmo número: siga a fila com `ult_nsu = ultimo_nsu`, enquanto `deve_continuar`, e use `nsu` só para os números de `lacunas` e `intervalos_pulados`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"ult_nsu\": \"\",\n  \"nsu\": \"\",\n  \"chave\": \"\",\n  \"ambiente\": \"2\"\n}",
@@ -11878,7 +12146,7 @@
           }
         },
         {
-          "name": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+          "name": "Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
           "request": {
             "method": "GET",
             "header": [
@@ -12400,7 +12668,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"ambiente\": \"2\"\n}",
+              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"ambiente\": \"2\",\n  \"registrar_nova_sequencia\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13969,7 +14237,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\"\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\",\n  \"tipo_cte\": \"\",\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"chave_substituido\": \"\",\n  \"chave_cancelado\": \"\",\n  \"seguros\": [\n    {}\n  ],\n  \"cobranca\": {},\n  \"gtves\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14014,7 +14282,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\",\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\",\n  \"tipo_cte\": \"\",\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"chave_substituido\": \"\",\n  \"chave_cancelado\": \"\",\n  \"seguros\": [\n    {}\n  ],\n  \"cobranca\": {},\n  \"gtves\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14215,7 +14483,7 @@
           }
         },
         {
-          "name": "Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+          "name": "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado",
           "request": {
             "method": "POST",
             "header": [
@@ -14815,7 +15083,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ]\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ],\n  \"carregamento_posterior\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14962,7 +15230,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ],\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\"\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ],\n  \"carregamento_posterior\": false,\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -8,7 +8,7 @@ camelCase de propósito: o objeto `declaracao` vai à Receita como veio, sem tra
 
 **Conferência pelo motor** (`app.integra_contador.conferencia_simples.valores_devidos`, ponto único e trocável): a
 regra f da entrega diz que, com `indicadorComparacao`, a Receita só transmite se `valoresParaComparacao` for
-exatamente igual ao que ela calcular. Cada `idAtividade` vira uma parcela da apuração segregada do Simples
+exatamente igual ao que ela calcular. Cada `receitasAtividade` vira uma parcela da apuração segregada do Simples
 (`atividades_pgdasd`, `app.tributario.simples_apuracao`), com o arredondamento por tributo do PGDAS-D, e o resultado
 vai como valores para comparação: divergência de um centavo para a transmissão do lado da Receita (`MSG_ISN_035`), sem
 efeito. O anexo é informado por quem declara e conferido com o da atividade. O que a fonte não resolve com os dados do
@@ -17,6 +17,7 @@ pedido é recusa com motivo, listada em `conferencia_simples`.
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from typing import Annotated, Any, Final, Literal
 
@@ -175,8 +176,44 @@ def dados_da_entrega(
 # -- leitura das respostas --------------------------------------------------------------------------------------
 
 
+class NumeroForaDoFormato(ValueError):
+    """Número de declaração ou de DAS fora das 17 posições, ou que falta; a mensagem não traz o valor recebido."""
+
+
+#: Objeto que cada `tipoOperacao` sempre traz no exemplo oficial do CONSDECLARACAO13; as declarações também na grafia da
+#: tabela da página. DAS Avulso, Medida Judicial e Cobrança só têm o nome na tabela, sem exemplo: ficam de fora.
+_OBJETO_DO_TIPO: Final[dict[str, str]] = {
+    "Original": "indiceDeclaracao",
+    "Declaração Original": "indiceDeclaracao",
+    "Retificadora": "indiceDeclaracao",
+    "Declaração Retificadora": "indiceDeclaracao",
+    "Geração de DAS": "indiceDas",
+}
+
+
+def numero_de_17(valor: Any) -> str | None:
+    """`numeroDeclaracao` e `numeroDas` são String (17) nas páginas de consulta, e só dígitos em todos os exemplos."""
+    return valor if isinstance(valor, str) and re.fullmatch(r"[0-9]{17}", valor) else None
+
+
+def _numeros(operacao: dict[str, Any], grupo: str, campo: str) -> set[str]:
+    """Número do objeto `grupo` da operação. Sem declaração (ou sem DAS) o exemplo oficial traz `null`, nunca `{}`."""
+    objeto = operacao.get(grupo)
+    if objeto is None and _OBJETO_DO_TIPO.get(operacao.get("tipoOperacao", "")) != grupo:
+        return set()
+    numero = numero_de_17(objeto.get(campo)) if isinstance(objeto, dict) else None
+    if numero is None:
+        # Pular o item faria o período parecer sem ele: a original sairia por cima de uma declaração que existe.
+        raise NumeroForaDoFormato(f"{grupo} do índice sem {campo} de 17 dígitos")
+    return {numero}
+
+
 def numeros_do_indice(dados: Any) -> tuple[set[str], set[str]]:
-    """Números de declaração e de DAS do índice do CONSDECLARACAO13 (`periodo` ou `periodos`)."""
+    """Números de declaração e de DAS do índice do CONSDECLARACAO13 (`periodo` ou `periodos`).
+
+    Objeto presente sem número de 17 dígitos, ou que falta na operação do seu tipo, é `NumeroForaDoFormato`: o índice
+    inteiro não serve de prova nem de linha de base.
+    """
     if not isinstance(dados, dict):
         return set(), set()
     periodos = dados.get("periodos") or ([dados["periodo"]] if dados.get("periodo") else [])
@@ -184,31 +221,29 @@ def numeros_do_indice(dados: Any) -> tuple[set[str], set[str]]:
     das: set[str] = set()
     for periodo in periodos:
         for operacao in periodo.get("operacoes") or []:
-            indice_declaracao = operacao.get("indiceDeclaracao") or {}
-            indice_das = operacao.get("indiceDas") or {}
-            if indice_declaracao.get("numeroDeclaracao"):
-                declaracoes.add(str(indice_declaracao["numeroDeclaracao"]))
-            if indice_das.get("numeroDas"):
-                das.add(str(indice_das["numeroDas"]))
+            declaracoes |= _numeros(operacao, "indiceDeclaracao", "numeroDeclaracao")
+            das |= _numeros(operacao, "indiceDas", "numeroDas")
     return declaracoes, das
 
 
 def numero_do_das(dados: Any) -> str | None:
-    """`numeroDocumento` do DAS emitido. A tabela chama o objeto de `detalhamento`; o exemplo, `detalhamentoDas`."""
+    """`numeroDocumento` do DAS emitido, nas 17 posições que a consulta aceita. A tabela chama o objeto de
+    `detalhamento`; o exemplo, `detalhamentoDas`."""
     if not isinstance(dados, list) or not dados or not isinstance(dados[0], dict):
         return None
     detalhe = dados[0].get("detalhamento") or dados[0].get("detalhamentoDas") or {}
-    numero = detalhe.get("numeroDocumento")
-    return str(numero) if numero else None
+    return numero_de_17(detalhe.get("numeroDocumento"))
 
 
 __all__ = [
     "CODIGO_DO_TRIBUTO",
     "ConferenciaNaoSuportada",
     "Declaracao",
+    "NumeroForaDoFormato",
     "TributoAvulso",
     "ValorDevido",
     "dados_da_entrega",
+    "numero_de_17",
     "numero_do_das",
     "numeros_do_indice",
 ]

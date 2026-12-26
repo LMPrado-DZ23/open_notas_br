@@ -46,7 +46,7 @@ O 631 diz que **existe** um evento naquela sequência; não diz qual, nem devolv
 - **inclusão de condutor e de DF-e**: só é aceite quando o pedido repete uma tentativa pendente nossa de
   mesmo `detEvento` — aí o que está no autorizador só pode ser o que enviamos antes. Sem tentativa pendente
   nossa, o evento de lá veio de outra origem: a resposta é 409 `EVENTO_SEQUENCIA_EM_USO`, a linha fica como
-  duplicada (sequência ocupada, **não** aceita) e o próximo pedido sai na sequência seguinte.
+  duplicada (sequência ocupada, sem XML, **não** aceita) e o próximo pedido sai na sequência seguinte.
 
 Uma trava por (tenant, chave, tipo) serializa pedidos simultâneos. O commit da intenção solta a trava, que é
 retomada antes do envio; se nesse intervalo outra requisição resolveu a mesma linha, esta desiste com 409
@@ -56,8 +56,9 @@ retomada antes do envio; se nesse intervalo outra requisição resolveu a mesma 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+from typing import Any
 
 from lxml import etree
 from sqlalchemy import select
@@ -72,10 +73,14 @@ from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
+    sem_os_de_outra_origem,
     transmitir,
 )
 from app.core.transmissao import MODELO_MDFE as SLUG_MDFE
@@ -147,6 +152,8 @@ class EventoRegistrado:
     duplicado: bool
     #: Há `procEventoMDFe` gravado (evento + retorno de registro). Aceite por 631 não tem.
     comprovado: bool
+    #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente.
+    desfecho_pendente: bool = False
 
 
 async def url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
@@ -499,7 +506,12 @@ async def registrar(
         return resposta_do_evento(ocupadas[-1], chave=chave, aceito=True, duplicado=True)
     if tipo in REPETICAO_DEVOLVE_O_GRAVADO:
         # Série em que o mesmo pedido repetido não é evento novo: igual ao último registrado, devolve o gravado.
-        registradas = [item for item in ocupadas if item.cstat in CSTAT_REGISTRADO]
+        # O 631 de tentativa nossa conta (está no autorizador, sem a prova); o de outra origem fica sem XML.
+        registradas = [
+            item
+            for item in await sem_os_de_outra_origem(db, ocupadas, chave=chave)
+            if item.cstat in CSTAT_REGISTRADO or item.xml_evento
+        ]
         if registradas:
             igual = construtor.detalhe_canonico(
                 _montar_evento(
@@ -554,8 +566,11 @@ async def registrar(
                 )
     registro = next((item for item in anteriores if item.sequencia == sequencia), None)
     exigir_sem_reserva_vigente(registro)
-    # Tentativa pendente nossa nesta sequência, pedindo a mesma coisa: é o que dá sentido a um 631.
-    repete_pendente = registro is not None and registro.cstat is None and repete(registro, detalhe)
+    nova = registro is None
+    # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada. Fora do evento único, ela pede a
+    # mesma coisa (`repetida`), e é o que dá sentido a um 631.
+    duvida = Duvida(pode_estar_registrado(registro))
+    recusada: dict[str, Any] | None = None
 
     try:
         assinado = construtor.assinar(montar(sequencia), certificado)
@@ -577,7 +592,8 @@ async def registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
-    elif registro.cstat is not None:
+    elif not duvida.existe:
+        recusada = foto_do_desfecho(registro)
         registro.cstat = None
         registro.motivo = None
         registro.protocolo_evento = None
@@ -604,18 +620,32 @@ async def registrar(
         )
 
     resultado, proc = await transmitir(
-        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
+        db,
+        registro,
+        retomar_trava=lambda: travar(db, tenant_id, trava),
+        enviar=enviar,
+        dono=dono,
+        nova=nova,
+        recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
-        aceito = resultado.registrado or (resultado.duplicado and (unico or repete_pendente))
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo
-        if not resultado.duplicado:
-            # Registro ou rejeição: o autorizador respondeu sobre o XML enviado agora. No 631 fica o que já
-            # estava na linha — a tentativa pendente, quando havia uma.
-            registro.xml_evento = assinado.decode("utf-8")
-        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+        aceito = resultado.registrado or (resultado.duplicado and (unico or duvida.existe))
+        # A recusa de uma nova tentativa não diz se a anterior, sem resposta, foi registrada: a linha segue pendente.
+        em_duvida = duvida.existe and not aceito
+        if not em_duvida:
+            registro.reservado_ate = None
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo
+            registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+            if not resultado.duplicado:
+                # Registro ou rejeição: o autorizador respondeu sobre o XML enviado agora. No 631 fica o que já
+                # estava na linha: a tentativa pendente, quando havia uma.
+                registro.xml_evento = assinado.decode("utf-8")
+            elif not aceito:
+                # O evento desta sequência é de outra origem: o conteúdo dele não é o que este pedido enviou.
+                registro.xml_evento = None
         if aceito and tipo == construtor.TIPO_CANCELAMENTO:
             documento.cancelado_em = datetime.now(UTC)
         if aceito and tipo == construtor.TIPO_ENCERRAMENTO:
@@ -649,7 +679,14 @@ async def registrar(
             ),
         )
 
-    return resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=resultado.duplicado)
+    resposta = resposta_do_evento(
+        registro, chave=chave, aceito=aceito, duplicado=resultado.duplicado
+    )
+    if em_duvida:
+        return replace(
+            resposta, cstat=resultado.cstat, motivo=resultado.motivo, desfecho_pendente=True
+        )
+    return resposta
 
 
 __all__ = [

@@ -22,18 +22,21 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path
+from lxml import etree
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
+from app.contrato_v2.prova import PARSER_SEGURO
 from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
 from app.cte import evento_prestacao as prestacao
 from app.cte import eventos_prestacao as ev
+from app.cte.comum import decimal_formatado, dinheiro_opcional
 from app.cte.evento_registro import (
     Cancelamento,
     CartaCorrecao,
@@ -119,6 +122,15 @@ class EventoOut(BaseModel):
     comprovado: bool = Field(
         default=False,
         description="true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+    )
+    desfecho_pendente: bool = Field(
+        default=False,
+        description=(
+            "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
+            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já "
+            "registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se "
+            "decide em POST .../eventos/{idempotencia}/reconsultar"
+        ),
     )
 
 
@@ -351,9 +363,6 @@ class ParteGTVIn(Estrito):
     cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     ie: str | None = Field(default=None, min_length=2, max_length=14)
 
-    def dominio(self) -> ev.ParteGTV:
-        return ev.ParteGTV(nome=self.nome, uf=self.uf, cnpj=self.cnpj, cpf=self.cpf, ie=self.ie)
-
 
 class GuiaGTVIn(Estrito):
     numero: str = Field(min_length=1, max_length=20)
@@ -370,30 +379,57 @@ class GuiaGTVIn(Estrito):
     uf_veiculo: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     rntrc: str | None = Field(default=None, min_length=1, max_length=8)
 
-    def dominio(self) -> ev.GTV:
-        return ev.GTV(
-            numero=self.numero,
-            identificador=self.identificador,
-            data_emissao=self.data_emissao,
-            digito=self.digito,
-            quantidade=self.quantidade,
-            especies=tuple(ev.Especie(item.tipo, item.valor) for item in self.especies),
-            remetente=self.remetente.dominio(),
-            destinatario=self.destinatario.dominio(),
-            serie=self.serie,
-            subserie=self.subserie,
-            placa=self.placa,
-            uf_veiculo=self.uf_veiculo,
-            rntrc=self.rntrc,
-        )
+    def campos(self) -> list[tuple[str, str]]:
+        """Os campos da guia na ordem do `infGTV` (`evGTV_v4.00.xsd`), como o motor os gravava."""
+        valores: list[tuple[str, object | None]] = [
+            ("nDoc", self.numero),
+            ("id", self.identificador),
+            ("serie", self.serie),
+            ("subserie", self.subserie),
+            ("dEmi", self.data_emissao.isoformat()),
+            ("nDV", self.digito),
+            ("qCarga", decimal_formatado(self.quantidade, 4, campo="infGTV/qCarga")),
+        ]
+        for especie in self.especies:
+            valores += [
+                ("tpEspecie", especie.tipo),
+                ("vEspecie", dinheiro_opcional(especie.valor, "infEspecie/vEspecie")),
+            ]
+        for parte in (self.remetente, self.destinatario):
+            valores += [
+                ("CNPJ", parte.cnpj),
+                ("CPF", parte.cpf),
+                ("IE", parte.ie),
+                ("UF", parte.uf),
+                ("xNome", parte.nome),
+            ]
+        valores += [("placa", self.placa), ("UF", self.uf_veiculo), ("RNTRC", self.rntrc)]
+        return [(tag, str(valor)) for tag, valor in valores if valor is not None]
 
 
 class GTVIn(Estrito):
+    """Corpo do evento 110170, revogado: fica pelo contrato e por reconhecer o pedido já registrado."""
+
     guias: list[GuiaGTVIn] = Field(min_length=1, max_length=99)
     ambiente: str | None = _ambiente()
 
-    def para_servico(self) -> Prestacao:
-        return prestacao.gtv(tuple(item.dominio() for item in self.guias))
+    def repete(self, xml_evento: str) -> bool:
+        """O evento gravado leva exatamente estas guias, na mesma ordem."""
+        raiz = etree.fromstring(xml_evento.encode("utf-8"), PARSER_SEGURO)
+        gravadas = [
+            [
+                (etree.QName(campo).localname, campo.text or "")
+                for campo in guia.iter()
+                if not len(campo)
+            ]
+            for guia in raiz.iter("{*}infGTV")
+        ]
+        try:
+            pedidas = [guia.campos() for guia in self.guias]
+        except ValueError:
+            # Casas decimais que o leiaute não tem: não é o que está gravado.
+            return False
+        return gravadas == pedidas
 
 
 async def registrar_prestacao(

@@ -11,6 +11,8 @@ o `cStat` do lote (`128`) não é o do evento (`135`/`573`).
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from app.certificates.cofre import CertificadoA1
 from app.core.schemas import raiz_schemas
@@ -26,6 +28,7 @@ from app.nfe.manifestacao import (
     interpretar_retorno,
     montar_env_evento,
     montar_evento,
+    ultimo_dia_das_finais,
 )
 from app.nfe.validacao import ErroValidacaoNFe
 from lxml import etree
@@ -124,7 +127,7 @@ class TestEvento:
             )
 
     @pytest.mark.parametrize("tipo", [TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA])
-    def test_eventos_com_justificativa_obrigatoria(self, tipo: str) -> None:
+    def test_eventos_com_justificativa(self, tipo: str) -> None:
         evento = montar_evento(
             chave=CHAVE,
             cnpj=CNPJ,
@@ -184,6 +187,20 @@ class TestEvento:
                 tipo=TIPO_CIENCIA,
                 ambiente="2",
             )
+
+    def test_justificativa_so_e_obrigatoria_na_operacao_nao_realizada(self) -> None:
+        """NT 2020.001 v1.60, H01: a 595 é do 210240; o `e210220_v1.00.xsd` traz `xJust` com `minOccurs="0"`."""
+        with pytest.raises(ErroManifestacao, match="15 a 255"):
+            montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_NAO_REALIZADA, ambiente="2")
+        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_DESCONHECIMENTO, ambiente="2")
+        assert evento.find(f".//{{{NS}}}xJust") is None
+
+    @pytest.mark.parametrize("sequencia", [1, 2])
+    def test_sequencia_ate_duas_de_cada_tipo(self, sequencia: int) -> None:
+        evento = montar_evento(
+            chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA, sequencia=sequencia, ambiente="2"
+        )
+        assert evento.findtext(f".//{{{NS}}}nSeqEvento") == str(sequencia)
 
     @pytest.mark.parametrize("sequencia", [0, 3])
     def test_sequencia_fora_da_faixa(self, sequencia: int) -> None:
@@ -314,8 +331,9 @@ class TestRetorno:
         assert resultado.eventos[0]["protocolo"] == "135260000000003"
         assert resultado.registrados == 1
 
-    def test_573_conta_como_registrado(self) -> None:
-        resultado = interpretar_retorno(self.retorno(cstat_evento="573"))
+    @pytest.mark.parametrize("cstat", ["136", "573"])
+    def test_136_e_573_contam_como_registrado(self, cstat: str) -> None:
+        resultado = interpretar_retorno(self.retorno(cstat_evento=cstat))
         assert resultado.registrados == 1
 
     def test_recusa_nao_conta(self) -> None:
@@ -354,3 +372,23 @@ class TestRetorno:
             '<xMotivo>ok</xMotivo><retEvento versao="1.00"/></retEnvEvento>'
         ).encode()
         assert interpretar_retorno(corpo).eventos == ()
+
+
+@pytest.mark.parametrize(
+    ("autorizada_em", "ultimo"),
+    [
+        # Redação do Ajuste SINIEF 14/26, efeitos a partir de 01/06/2026: 90 dias.
+        ("2026-06-01T00:00:00-03:00", "2026-08-30"),
+        ("2026-12-01T10:00:05-03:00", "2027-03-01"),
+        # Redação do Ajuste SINIEF 44/20, de 11/12/2020 a 31/05/2026: 180 dias. O dia é o de Brasília.
+        ("2026-06-01T02:59:59+00:00", "2026-11-27"),
+        ("2020-12-11T00:00:00-03:00", "2021-06-09"),
+        # Redação original, até 10/12/2020: 90 dias.
+        ("2020-12-10T23:59:59-03:00", "2021-03-10"),
+    ],
+)
+def test_onb_220_prazo_das_finais_pela_redacao_vigente_na_autorizacao(
+    autorizada_em: str, ultimo: str
+) -> None:
+    """Ajuste SINIEF 07/05, cl. 15ª-C, caput."""
+    assert ultimo_dia_das_finais(datetime.fromisoformat(autorizada_em)).isoformat() == ultimo

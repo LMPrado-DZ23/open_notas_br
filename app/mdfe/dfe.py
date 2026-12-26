@@ -27,7 +27,8 @@ uma lacuna que ninguém pediria de volta.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from functools import lru_cache
 
 from lxml import etree
@@ -62,6 +63,9 @@ LEIAUTE = "da distribuição DF-e do MDF-e (PL_MDFeDistDFe_100, distDFeInt v1.00
 class ErroDistribuicao(ValueError):
     """Pedido fora do leiaute, ou retorno ilegível/inconsistente: nada do lote é aproveitado."""
 
+    #: A espera que a própria resposta recusada criou (137).
+    espera_ate: datetime | None = None
+
 
 @dataclass(frozen=True, slots=True)
 class ResultadoDistMDFe:
@@ -71,6 +75,11 @@ class ResultadoDistMDFe:
     ultimo_nsu: str
     max_nsu: str
     documentos: tuple[DocumentoDFe, ...] = ()
+    #: Sempre vazio: aqui um `docZip` ilegível recusa o lote.
+    ilegiveis: tuple[str, ...] = ()
+    #: O `NSU` de todo `docZip`, na ordem em que veio.
+    #: Sem padrão: um leitor que o esquecesse passaria o lote sem conferência.
+    nsus: tuple[str, ...] = field(kw_only=True)
 
 
 @lru_cache(maxsize=2)
@@ -181,6 +190,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistMDFe:
         ultimo_nsu=nsu_15(texto("ultNSU") or "0", rotulo="ultNSU"),
         max_nsu=nsu_15(texto("maxNSU") or "0", rotulo="maxNSU"),
         documentos=tuple(documentos),
+        nsus=tuple(no.get("NSU") or "" for no in nos),
     )
 
 

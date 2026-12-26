@@ -54,6 +54,9 @@ from app.cte.comum import (
     CFOP_DE_TRANSPORTE,
     FORMAS_DE_EMISSAO,
     LIMITE_VALOR_PRESTACAO,
+    MESES_DA_CHAVE,
+    MESES_DO_COMPLEMENTADO,
+    MESES_DO_COMPLEMENTADO_ESTENDIDO,
     SERIES_RESERVADAS,
     UFS_SEM_TOMADOR_ISENTO,
     Componente,
@@ -68,6 +71,8 @@ from app.cte.comum import (
     conferir_cnpj_vigente,
     conferir_ie_do_tomador,
     conferir_municipio,
+    conferir_periodo_dos_complementados,
+    conferir_recentes,
     decimal_formatado,
     dinheiro,
     dinheiro_opcional,
@@ -464,6 +469,13 @@ def _validar_servico(dados: DadosCTe) -> None:
             "rejeição 814: CT-e multimodal só deve ser informado para serviço vinculado a multimodal"
         )
     conferir_chaves(dados.chaves_multimodal, modelo="57", duplicada="714", invalida="845")
+    conferir_recentes(
+        dados.chaves_multimodal,
+        dados.data_emissao,
+        meses=MESES_DA_CHAVE,
+        regra="932",
+        qual="do CT-e multimodal",
+    )
     if servico in SERVICOS_COM_DOCUMENTO_ANTERIOR and not dados.documentos_anteriores:
         raise ValueError(
             "rejeição 521: os documentos de transporte anterior devem ser informados para subcontratação, "
@@ -485,6 +497,13 @@ def _validar_servico(dados: DadosCTe) -> None:
             )
         chaves_anteriores.extend(emissor.chaves_cte)
     conferir_chaves(tuple(chaves_anteriores), modelo="57", duplicada="543", invalida="844")
+    conferir_recentes(
+        tuple(chaves_anteriores),
+        dados.data_emissao,
+        meses=MESES_DA_CHAVE,
+        regra="931",
+        qual="do CT-e anterior",
+    )
     for emissor in dados.documentos_anteriores:
         for chave in emissor.chaves_cte:
             if ChaveAcesso.parse(chave).cnpj != emissor.cnpj:
@@ -516,8 +535,17 @@ def _validar_documentos(dados: DadosCTe) -> None:
         raise ValueError(
             "rejeição 601: quantidade de documentos transportados excede o limite de 2000"
         )
-    conferir_chaves(tuple(d.chave for d in nfe), modelo="55", duplicada="527", invalida="843")
-    conferir_chaves(dados.chaves_dce, modelo=None, duplicada="527", invalida="843")
+    chaves_nfe = tuple(d.chave for d in nfe)
+    conferir_chaves(chaves_nfe, modelo="55", duplicada="527", invalida="843")
+    conferir_recentes(
+        chaves_nfe,
+        dados.data_emissao,
+        meses=MESES_DA_CHAVE,
+        regra="930",
+        qual="da NF-e transportada",
+    )
+    # G045b e G045c (NT CT-e 2025.001 v1.14b, p. 19): a DC-e é do modelo 99.
+    conferir_chaves(dados.chaves_dce, modelo="99", duplicada="375", invalida="376")
     interestadual = dados.inicio.uf != dados.fim.uf
     for outro in dados.outros_documentos:
         if interestadual and outro.tipo not in OUTROS_INTERESTADUAIS:
@@ -582,6 +610,11 @@ def _validar_autorizados(dados: DadosCTe) -> None:
     )
 
 
+#: Modais em que o complementado pode ter até 24 meses (G161a): ferroviário nas duas notas, aquaviário na NT 2024.001 e
+#: multimodal na NT 2025.001, que a reescreve. Vale a união: onde as notas divergem, quem recusa é o autorizador.
+MODAIS_COM_PRAZO_ESTENDIDO = frozenset(
+    {modais.MODAL_AQUAVIARIO, modais.MODAL_FERROVIARIO, modais.MODAL_MULTIMODAL}
+)
 #: Grupos de `infCTeNorm`, que o complementar não tem (Anexo I, G016/G017: rejeições 458 e 459).
 GRUPOS_DO_NORMAL = (
     ("carga", "carga"),
@@ -617,6 +650,20 @@ def _validar_complementar(dados: DadosCTe) -> None:
             raise ValueError(
                 "rejeição 269: CNPJ do emitente do CT-e complementar difere do CNPJ do CT-e complementado"
             )
+    conferir_recentes(
+        complementados,
+        dados.data_emissao,
+        meses=(
+            MESES_DO_COMPLEMENTADO_ESTENDIDO
+            if dados.modal in MODAIS_COM_PRAZO_ESTENDIDO
+            else MESES_DO_COMPLEMENTADO
+        ),
+        regra="933",
+        qual="do CT-e complementado",
+    )
+    conferir_periodo_dos_complementados(
+        complementados, crt=dados.emitente.crt, regime_ibscbs=dados.emitente.regime_ibscbs
+    )
 
 
 def _validar_substituto(dados: DadosCTe) -> None:

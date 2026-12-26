@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """451 rotas públicas do contrato, uma por método."""
+    """459 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -2823,12 +2823,14 @@ class Rotas:
     def get_v1_nfe_dfe_controle(
         self,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfe/dfe/controle` — Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa"""
+        """`GET /v1/nfe/dfe/controle` — Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta"""
         return self._chamar(
             "GET",
             "/v1/nfe/dfe/controle",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -3008,12 +3010,14 @@ class Rotas:
         self,
         chave: str | int,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v1/nfe/{chave}/manifestacoes` — Histórico de manifestações registradas do tenant para a chave"""
         return self._chamar(
             "GET",
             f"/v1/nfe/{_p(chave)}/manifestacoes",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -3716,7 +3720,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v1/transportes/cte-os/{chave}/gtv` — Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)"""
+        """`POST /v1/transportes/cte-os/{chave}/gtv` — Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado"""
         return self._chamar(
             "POST",
             f"/v1/transportes/cte-os/{_p(chave)}/gtv",
@@ -4578,12 +4582,14 @@ class Rotas:
     def get_v2_capacidades(
         self,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v2/capacidades` — O que cada modelo faz no contrato v2"""
         return self._chamar(
             "GET",
             "/v2/capacidades",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -5211,6 +5217,20 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v2/mdfe/documentos/{_p(referencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_mdfe_nao_encerrados(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/mdfe/nao-encerrados` — MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)"""
+        return self._chamar(
+            "GET",
+            "/v2/mdfe/nao-encerrados",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -5952,6 +5972,20 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v2_recebidos_configurar(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/configurar` — Informa o último NSU que o interessado já recebeu em outro sistema"""
+        return self._chamar(
+            "POST",
+            "/v2/recebidos/configurar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
     def get_v2_recebidos_controle(
         self,
         *,
@@ -5995,6 +6029,71 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def get_v2_recebidos_por_chave_eventos(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova"""
+        return self._chamar(
+            "GET",
+            f"/v2/recebidos/{_p(chave)}/eventos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_recebidos_por_chave_eventos(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/{chave}/eventos` — Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)"""
+        return self._chamar(
+            "POST",
+            f"/v2/recebidos/{_p(chave)}/eventos",
+            consulta=consulta,
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_recebidos_por_chave_eventos_por_idempotencia_reconsultar(
+        self,
+        chave: str | int,
+        idempotencia: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)"""
+        return self._chamar(
+            "POST",
+            f"/v2/recebidos/{_p(chave)}/eventos/{_p(idempotencia)}/reconsultar",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_recebidos_por_chave_eventos_por_tipo_por_sequencia_xml(
+        self,
+        chave: str | int,
+        tipo: str | int,
+        sequencia: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256"""
+        return self._chamar(
+            "GET",
+            f"/v2/recebidos/{_p(chave)}/eventos/{_p(tipo)}/{_p(sequencia)}/xml",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v2_recebidos_por_chave_manifestacao(
         self,
         chave: str | int,
@@ -6034,11 +6133,37 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409"""
+        """`GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409"""
         return self._chamar(
             "GET",
             f"/v2/recebidos/{_p(chave)}/xml",
             consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_transportador_credenciais(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/transportador/credenciais` — RNTRC, TAF e registro estadual configurados por CNPJ: só metadados"""
+        return self._chamar(
+            "GET",
+            "/v2/transportador/credenciais",
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v2_transportador_credenciais(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v2/transportador/credenciais` — Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta"""
+        return self._chamar(
+            "PUT",
+            "/v2/transportador/credenciais",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 

@@ -30,6 +30,7 @@ from tests.contrato_v2_transportes_comum import (
     referencia,
 )
 from tests.test_contrato_v2_tags import DOC, _conferir, _sem
+from tests.test_transportes_repeticao import ROTAS
 
 EXEMPLO = {
     "cte": exemplos.CTE,
@@ -252,7 +253,7 @@ HASH_NA_BASE = {
     "cte": "ff899a11bbf5a5de1e253ae527247a05985ebf8bef2b9adb4c63cdb8eed0be28",
     "cteos": "a538df7b8325e47ae34bdd1146f5fe05266f7514a83439a4a3670e17c4a1a77e",
     "cte-simplificado": "62a7b0cab828aa4eab5b14d1197c07fd39aca83167d60efda942a87a0d2427e3",
-    "mdfe": "163e6f4f5a719266e0fb0cc3ae5f53d99d6793a513611303471a65bd38654833",
+    "mdfe": "e2c22a8a85c5534cc341fbb7b8831d4bbfe635f9a2d631dda4d78832631cb0b5",
 }
 
 
@@ -478,6 +479,23 @@ async def test_onb_170_unidade_fora_do_xsd_ou_ausente_e_422(cliente, tenant_pron
     assert sem.status_code == 422 and "cUnid" in sem.text
 
 
+@pytest.mark.parametrize("campo", ["emitente.uf", "uf_inicio", "uf_fim"])
+async def test_onb_170_uf_que_nao_existe_no_corpo_obsoleto_e_na_v1_e_422(
+    campo, cliente, tenant_pronto, sefaz
+) -> None:
+    """O corpo antigo aceitava qualquer par de letras, e a do emitente quebrava ao compor a chave (500)."""
+    corpo = com(pedido("mdfe"), campo, "XX")
+    resposta = await emitir(cliente, tenant_pronto, "mdfe", corpo)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["errors"][0]["loc"] == ["body", *campo.split(".")]
+    na_v1 = {k: v for k, v in corpo.items() if k in ROTAS["mdfe"].corpo()}
+    resposta = await cliente.post(
+        "/v1/transportes/mdfe", json=na_v1, headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.status_code == 422, resposta.text
+    assert sefaz.envios["documento"] == 0 and await contar(DocumentoV2) == 0
+
+
 async def test_onb_170_uf_do_emitente_que_nao_existe_e_422(cliente, tenant_pronto, sefaz) -> None:
     """A UF entra na chave antes do XSD: inexistente, é recusada na entrada, e não vira erro interno."""
     corpo = com(novo("mdfe"), "emitente.enderEmit.UF", "XX")
@@ -492,15 +510,6 @@ async def test_onb_170_corpo_obsoleto_sem_unidade_continua_em_quilo(
     assert (await emitir(cliente, tenant_pronto, "mdfe", corpo)).status_code == 201
     inf = await _xml(cliente, tenant_pronto, "mdfe", corpo["referencia"])
     assert inf.findtext("{*}tot/{*}cUnid") == "01"
-
-
-async def test_onb_170_carregamento_posterior_e_capacidade_indisponivel(
-    cliente, tenant_pronto, sefaz
-) -> None:
-    corpo = com(novo("mdfe"), "documento.ide.indCarregaPosterior", "1")
-    resposta = await emitir(cliente, tenant_pronto, "mdfe", corpo)
-    assert resposta.status_code == 409
-    assert resposta.json()["detalhes"][0]["capacidade"] == "indCarregaPosterior"
 
 
 @pytest.mark.parametrize("modelo", ["cte", "cteos", "cte-simplificado"])

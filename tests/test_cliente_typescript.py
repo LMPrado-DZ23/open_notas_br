@@ -299,6 +299,7 @@ ROTAS_COM_METODO = {
     "/v1/transportes/mdfe": ("gerarMdfe", "/v1/transportes/mdfe"),
     "/v2/recebidos": ("recebidos", "/v2/recebidos${sufixo}"),
     "/v2/recebidos/sincronizar": ("sincronizarRecebidos", "/v2/recebidos/sincronizar"),
+    "/v2/recebidos/configurar": ("configurarRecebidos", "/v2/recebidos/configurar"),
     "/v2/recebidos/controle": ("controleRecebidos", "/v2/recebidos/controle${sufixo}"),
     "/v2/recebidos/{chave}": ("recebido", "/v2/recebidos/${encodeURIComponent(chave)}${sufixo}"),
     "/v2/recebidos/{chave}/xml": (
@@ -312,6 +313,18 @@ ROTAS_COM_METODO = {
     "/v2/recebidos/{chave}/manifestacao": (
         "manifestarRecebido",
         "/v2/recebidos/${encodeURIComponent(chave)}/manifestacao",
+    ),
+    "/v2/recebidos/{chave}/eventos": (
+        "pedirEventoRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/eventos${sufixo}",
+    ),
+    "/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar": (
+        "reconsultarEventoRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar",
+    ),
+    "/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml": (
+        "xmlEventoRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(tipo)}/${sequencia}/xml",
     ),
     "/v2/vendas": ("registrarVenda", "/v2/vendas"),
     "/v2/{modelo}/documentos": (

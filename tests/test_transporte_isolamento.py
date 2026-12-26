@@ -39,7 +39,16 @@ CHAVE_MDFE = montar_chave(
     tp_emis="1",
     c_nf="45678901",
 )
-CHAVE_DOC = "52" + "1" * 42
+CHAVE_DOC = montar_chave(
+    c_uf="52",
+    aamm="2611",
+    cnpj="11222333000181",
+    modelo="55",
+    serie="1",
+    numero="1",
+    tp_emis="1",
+    c_nf="12345678",
+)
 
 
 @pytest.fixture

@@ -24,6 +24,7 @@ Todas as respostas do autorizador são sintéticas, validadas no XSD oficial (`t
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 
 import pytest
 from app.api.v2 import recebidos as rota
@@ -31,6 +32,7 @@ from app.db.models.distribuicao_dfe import DistribuicaoDfeControle
 from app.db.models.ops import WebhookDelivery
 from app.webhooks import service as webhooks
 from lxml import etree
+from pypdf import PdfReader
 from sqlalchemy import select, update
 
 from tests.nfe_comum import tenant_com_escopo
@@ -42,6 +44,7 @@ from tests.recebidos_cte_comum import (
     chave,
     cte_proc,
     cteos_proc,
+    ctesimp_proc,
     proc_evento,
     ret_dist,
 )
@@ -77,8 +80,10 @@ class _AutorizadorFalso:
 @pytest.fixture
 def an(app_teste):
     autorizador = _AutorizadorFalso()
+    autorizador.app = app_teste  # type: ignore[attr-defined]
     app_teste.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app_teste.dependency_overrides[rota.agora] = lambda: AGORA
+    app_teste.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: AGORA
     yield autorizador
     app_teste.dependency_overrides.pop(rota.obter_transporte, None)
     app_teste.dependency_overrides.pop(rota.agora, None)
@@ -150,6 +155,9 @@ class TestCaminhoInteiro:
             "nome": "TRANSPORTADORA FICTICIA LTDA",
         }
         assert item["xml_completo"] is True and item["manifestacao"] is None
+        assert item["autorizado_em"] is not None and item["prazo_manifestacao"] is None, (
+            "só da NF-e"
+        )
         assert lista["completo"] is False, "ultNSU atrás do maxNSU"
         for outro in ({}, {"modelo": "mdfe"}):
             alheia = (await cliente.get("/v2/recebidos", params=outro, headers=cab)).json()
@@ -216,6 +224,44 @@ class TestCaminhoInteiro:
         assert len(an.pedidos) == chamadas, "a recusa é local: o transporte não foi chamado"
 
 
+async def test_onb_143_onb_223_tomador_recebe_o_cte_simplificado_sem_lacuna(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    """O `cteSimpProc` (modelo 57) entra como os outros: valor de `total/vTPrest`, XML byte a byte e o DACTE dele."""
+    cab = tenant_pronto["cabecalho"]
+    chave_simp, xml = ctesimp_proc()
+    an.respostas.append(ret_dist("138", ult=1, maximo=1, docs=((1, xml),)))
+    sincronizada = await _sincronizar(cliente, cab)
+    assert sincronizada.status_code == 200, sincronizada.text
+    assert (sincronizada.json()["nsus_recusados"], sincronizada.json()["lacunas"]) == ([], [])
+
+    lista = (await cliente.get("/v2/recebidos", params={"modelo": "cte"}, headers=cab)).json()
+    assert lista["completo"] is True
+    [item] = lista["itens"]
+    assert (item["chave"], item["valor_cents"], item["emitente"]) == (
+        chave_simp,
+        10000,
+        {
+            "documento": CNPJ_EMITENTE,
+            "CNPJ": CNPJ_EMITENTE,
+            "nome": "TRANSPORTADORA SIMP FICTICIA",
+        },
+    )
+    assert (await cliente.get(f"/v2/recebidos/{chave_simp}/xml", headers=cab)).content == xml
+    pdf = await cliente.get(f"/v2/recebidos/{chave_simp}/pdf", headers=cab)
+    assert pdf.status_code == 200, pdf.text
+    texto = " ".join(pagina.extract_text() for pagina in PdfReader(BytesIO(pdf.content)).pages)
+    assert "5-Simplificado" in texto
+
+    # O cancelamento dele chega pelo mesmo `procEventoCTe` do CT-e.
+    an.respostas.append(ret_dist("138", ult=2, maximo=2, docs=((2, proc_evento(chave_simp)),)))
+    rota_relogio = AGORA + timedelta(hours=1, minutes=2)
+    an.app.dependency_overrides[rota.agora] = lambda: rota_relogio
+    assert (await _sincronizar(cliente, cab)).status_code == 200
+    detalhe = (await cliente.get(f"/v2/recebidos/{chave_simp}", headers=cab)).json()
+    assert detalhe["situacao"] == "cancelada"
+
+
 class TestEspera:
     async def test_espera_gravada_vale_depois_de_reiniciar_a_aplicacao(
         self, cliente, tenant_pronto, endpoints_an, an
@@ -241,7 +287,8 @@ class TestEspera:
             recusada = await _sincronizar(outro, cab)
             assert recusada.status_code == 429, recusada.text
             assert (
-                recusada.json()["proxima_consulta_em"] == (AGORA + timedelta(hours=1)).isoformat()
+                recusada.json()["proxima_consulta_em"]
+                == (AGORA + timedelta(hours=1, minutes=2)).isoformat()
             )
             assert transporte.pedidos == []
             controle = (
@@ -486,3 +533,20 @@ class TestWebhook:
         an.respostas.append(ret_dist("138", ult=0, maximo=0, docs=((1, xml1),)))
         assert (await _sincronizar(cliente, cab, nsu="1")).status_code == 200
         assert len(await avisos()) == 2, "nenhum aviso além dos dois documentos novos"
+
+
+async def test_onb_221_656_do_cte_com_ult_nsu_distante_grava_o_bloqueio_sem_adotar_o_nsu(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an.respostas.append(ret_dist("656", ult=500, maximo=500, motivo="Rejeicao: Consumo Indevido"))
+    recebida = await _sincronizar(cliente, cab)
+    assert recebida.status_code == 200, recebida.text
+    assert (recebida.json()["motivo_espera"], recebida.json()["ultimo_nsu"]) == (
+        "consumo_indevido",
+        "0" * 15,
+    )
+
+    barrada = await _sincronizar(cliente, cab, nsu="7")
+    assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "consumo_indevido"
+    assert len(an.pedidos) == 1

@@ -6,8 +6,6 @@ Rota real (`/v1`, `/v2` e contingência), PostgreSQL real e transporte falso. A 
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-
 import pytest
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
@@ -23,8 +21,8 @@ from tests.test_dce_regras_comuns import (
     autorizada_v2,
     cair,
     emitir,
+    envelhecer_evento,
     evento_v2,
-    mudar,
     post,
     responder,
     unico,
@@ -102,7 +100,7 @@ class TestDuplicidadeSemProva:
         responder(transporte_falso, lambda _c: c.ret_cons_sit(chave))
         recente = await post(cliente, tenant, rota)
         assert recente.json()["estado"] == "situacao_incerta", "o envio pode estar em andamento"
-        await mudar(EventoV2, created_at=datetime.now(UTC) - timedelta(minutes=11))
+        await envelhecer_evento()
         velho = await post(cliente, tenant, rota)
         assert velho.json()["estado"] == "nao_registrado", velho.text
         # Provado não registrado, o MESMO pedido vai de novo.

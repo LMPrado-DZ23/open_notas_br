@@ -16,7 +16,7 @@ rota de emissão (`/cte/emitir`), com protocolo gravado. O registro é o mesmo d
   resolve;
 - recusas conferíveis aqui não vão ao autorizador: CT-e cancelado (218), cancelamento com CC-e registrada
   (O14, 523), CT-e sem autorização, XML fora do XSD (422 `REGRA_LEIAUTE`);
-- **SOAP Fault é 502 `AUTORIZADOR_RECUSOU`** (não retentável); queda e circuito aberto são 504;
+- SOAP Fault, queda e circuito aberto são 504; os dois primeiros deixam a tentativa pendente;
 - chave do caminho só com 44 dígitos ASCII: dígito de outro alfabeto é 422;
 - chave de outro tenant é 404, sem transmitir.
 """
@@ -32,8 +32,9 @@ from app.cte.evento_retorno import SCHEMA_PROC
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from tests.disputa import outro_envio_no_meio
 from tests.test_cteos_nao_aplicavel import MOC, _paginas
 from tests.test_transporte_schemas import cte
 
@@ -301,6 +302,7 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
+            "desfecho_pendente": False,
         }
         evento = evento_enviado(enviados[0]["corpo"])
         assert schema(SCHEMA_EVENTO).validate(evento)
@@ -1061,3 +1063,183 @@ class TestCartaCorrecao:
             headers=tenant_pronto["cabecalho"],
         )
         assert resposta.status_code == 422
+
+
+class TestRecusaDaRepeticao:
+    """A recusa da repetição fala só dela: a tentativa sem resposta segue em dúvida, com o XML dela."""
+
+    async def test_carta_de_correcao_sem_resposta_108_631_e_novo_pedido_e_um_evento_so(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        estado, enviados = capturar
+        estado["resposta"] = TimeoutError("sem resposta")
+        assert (await corrigir(cliente, cab)).status_code == 504
+        [sem_resposta] = await _eventos(sessao_db)
+        xml = sem_resposta.xml_evento
+
+        estado["resposta"] = ret_evento(
+            "108", tipo="110110", protocolo=None, motivo="Servico paralisado"
+        )
+        recusada = await corrigir(cliente, cab)
+        assert recusada.status_code == 200, recusada.text
+        corpo = recusada.json()
+        assert (corpo["cstat"], corpo["motivo"]) == ("108", "Servico paralisado")
+        assert (corpo["aceito"], corpo["duplicado"], corpo["comprovado"]) == (False, False, False)
+        assert corpo["desfecho_pendente"] is True
+        [linha] = await _eventos(sessao_db)
+        assert (linha.sequencia, linha.cstat, linha.reservado_ate) == (1, None, None)
+        assert linha.xml_evento == xml, "o que pode estar no autorizador é a primeira tentativa"
+
+        estado["resposta"] = ret_evento("631", tipo="110110", protocolo=None)
+        repetida = await corrigir(cliente, cab)
+        assert repetida.status_code == 200, repetida.text
+        assert (repetida.json()["aceito"], repetida.json()["duplicado"]) == (True, True)
+        assert repetida.json()["desfecho_pendente"] is False
+
+        estado["resposta"] = ret_evento(tipo="110110", sequencia=2)
+        assert (await corrigir(cliente, cab)).json()["sequencia"] == 1
+        assert len(enviados) == 3, "depois do 631 da própria tentativa nada mais sai"
+        assert [(e.sequencia, e.cstat, e.xml_evento) for e in await _eventos(sessao_db)] == [
+            (1, "631", xml)
+        ]
+
+    async def test_cancelamento_recusado_na_repeticao_nao_cancela_nem_encerra_a_duvida(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        estado, _enviados = capturar
+        estado["resposta"] = TimeoutError("sem resposta")
+        assert (await cancelar(cliente, cab)).status_code == 504
+        estado["resposta"] = ret_evento("108", protocolo=None)
+        recusado = await cancelar(cliente, cab, justificativa="outro motivo, com tamanho bastante")
+        assert recusado.json()["desfecho_pendente"] is True, recusado.text
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat is None and JUSTIFICATIVA in (linha.xml_evento or "")
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+        estado["resposta"] = ret_evento("631", protocolo=None)
+        assert (await cancelar(cliente, cab)).json()["aceito"] is True
+        assert (await _documento(sessao_db)).cancelado_em is not None
+
+    async def test_circuito_aberto_devolve_a_linha_recusada_ao_que_era(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db, monkeypatch
+    ) -> None:
+        """Nada saiu: a linha recusada não vira dúvida, e o 631 seguinte segue sendo evento de outra origem."""
+        from app.core.circuit import CircuitoAberto
+        from app.cte import evento_servico
+
+        cab = tenant_pronto["cabecalho"]
+        estado, enviados = capturar
+        estado["resposta"] = ret_evento("108", tipo="110110", protocolo=None)
+        primeira = await corrigir(cliente, cab)
+        assert primeira.json()["desfecho_pendente"] is False, "não havia tentativa sem resposta"
+        [recusada] = await _eventos(sessao_db)
+        antes = (recusada.cstat, recusada.motivo, recusada.xml_evento)
+
+        async def abre(*_args, **_kwargs):
+            raise CircuitoAberto(30.0)
+
+        with monkeypatch.context() as remendo:
+            remendo.setattr(evento_servico, "executar", abre)
+            assert (await corrigir(cliente, cab)).status_code == 504
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.motivo, linha.xml_evento) == antes
+        assert linha.reservado_ate is None and len(enviados) == 1
+
+        estado["resposta"] = ret_evento("631", tipo="110110", protocolo=None)
+        assert (await corrigir(cliente, cab)).json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO"
+        estado["resposta"] = ret_evento(tipo="110110", sequencia=2)
+        seguinte = await corrigir(cliente, cab)
+        assert (seguinte.json()["sequencia"], seguinte.json()["comprovado"]) == (2, True)
+
+    async def test_primeira_tentativa_que_nao_saiu_nao_deixa_linha(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db, monkeypatch
+    ) -> None:
+        """Circuito aberto na linha nova: a intenção some, e a recusa seguinte é final."""
+        from app.core.circuit import CircuitoAberto
+        from app.cte import evento_servico
+
+        async def abre(*_args, **_kwargs):
+            raise CircuitoAberto(30.0)
+
+        cab = tenant_pronto["cabecalho"]
+        with monkeypatch.context() as remendo:
+            remendo.setattr(evento_servico, "executar", abre)
+            assert (await corrigir(cliente, cab)).status_code == 504
+        assert await _eventos(sessao_db) == []
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento("108", tipo="110110", protocolo=None)
+        assert (await corrigir(cliente, cab)).json()["desfecho_pendente"] is False
+
+    async def test_linha_recusada_reenviada_sem_resposta_vira_duvida(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        """O reenvio da linha recusada pode ter chegado: ela não volta a recusada, e o 631 seguinte é o dela."""
+        cab = tenant_pronto["cabecalho"]
+        estado, enviados = capturar
+        estado["resposta"] = ret_evento("108", tipo="110110", protocolo=None)
+        assert (await corrigir(cliente, cab)).json()["cstat"] == "108"
+        estado["resposta"] = TimeoutError("sem resposta")
+        assert (await corrigir(cliente, cab)).status_code == 504
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.motivo, linha.reservado_ate) == (None, None, None)
+        estado["resposta"] = ret_evento("631", tipo="110110", protocolo=None)
+        repetida = await corrigir(cliente, cab)
+        assert (repetida.status_code, repetida.json()["aceito"]) == (200, True), repetida.text
+        assert (await corrigir(cliente, cab)).json()["sequencia"] == 1
+        assert len(enviados) == 3
+
+    @pytest.mark.parametrize("da_primeira", ["108", "631"])
+    async def test_resposta_de_quem_perdeu_a_reserva_nao_encerra_a_duvida_da_outra(
+        self,
+        cliente,
+        tenant_pronto,
+        documento_cte,
+        transporte_falso,
+        sessao_db,
+        monkeypatch,
+        da_primeira,
+    ) -> None:
+        """A primeira passa do prazo na rede; a segunda envia e fica sem resposta. A recusa da primeira não fala da
+        segunda, e o 631 que ela recebe é o da segunda: um evento só, na sequência 1."""
+        cab = tenant_pronto["cabecalho"]
+        enviados, do_outro = outro_envio_no_meio(
+            monkeypatch,
+            transporte_falso,
+            lambda: corrigir(cliente, cab),
+            [
+                ret_evento(da_primeira, tipo="110110", protocolo=None),
+                TimeoutError("sem resposta"),
+                ret_evento("631", tipo="110110", protocolo=None),
+            ],
+        )
+        primeira = await corrigir(cliente, cab)
+        assert do_outro[0].status_code == 504
+        assert primeira.status_code == 200, primeira.text
+        assert (primeira.json()["cstat"], primeira.json()["desfecho_pendente"]) == (
+            da_primeira,
+            da_primeira == "108",
+        )
+        assert (await corrigir(cliente, cab)).json()["aceito"] is True
+        assert (await corrigir(cliente, cab)).json()["sequencia"] == 1
+        assert len(enviados) == (3 if da_primeira == "108" else 2)
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "631")]
+
+    async def test_631_de_outra_origem_gravado_antes_com_xml_nao_vira_aceite(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        """A versão anterior deixava na linha o XML do pedido recusado com 409. A trilha diz que ele não foi aceito."""
+        cab = tenant_pronto["cabecalho"]
+        estado, enviados = capturar
+        estado["resposta"] = ret_evento("631", tipo="110110", protocolo=None)
+        assert (await corrigir(cliente, cab)).json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO"
+        no = evento_enviado(enviados[0]["corpo"])
+        etree.cleanup_namespaces(no)  # sem o prefixo do envelope, como ele foi gravado
+        xml = etree.tostring(no, encoding="unicode")
+        await sessao_db.execute(update(NfeEvento).values(xml_evento=xml))
+        await sessao_db.commit()
+        estado["resposta"] = ret_evento(tipo="110110", sequencia=2)
+        seguinte = await corrigir(cliente, cab)
+        assert (seguinte.json()["sequencia"], seguinte.json()["comprovado"]) == (2, True)
+        assert (await corrigir(cliente, cab)).json()["sequencia"] == 2 and len(enviados) == 2

@@ -33,14 +33,14 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import ModuleType
-from typing import Any, Literal, NoReturn
+from typing import Annotated, Any, Literal, NoReturn
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import or_, select
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
@@ -54,16 +54,18 @@ from app.contingencia import servico as contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
-from app.contrato_v2 import reconsulta
+from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2.contingencia import ContingenciaV2Out
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
     CONTEUDO_MDFE,
     CONTEUDO_NFSE,
+    EVENTOS_DO_RECEBIDO,
     LEIAUTE_CTE,
     LEIAUTE_MDFE,
     LEIAUTE_NFSE,
     MODELOS,
+    EventoModelo,
     Modelo,
     ModeloV2,
 )
@@ -76,10 +78,15 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota, exigir_cota
-from app.core.fiscal import FUSO_BRASILIA, em_brasilia
+from app.core.fiscal import FUSO_BRASILIA, em_brasilia, hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import (
+    RESERVA_DO_EVENTO,
+    enviado_desde,
+    limite_da_ausencia,
+)
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import fechar_fatura, reler_com_trava
@@ -118,6 +125,7 @@ from app.nfe.reconciliacao import (
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
+from app.transportes import registro as registro_do_transportador
 from app.tributario.aviso_total_dfe import ComAvisos
 from app.versao import APP_VERSION
 from app.webhooks import avisos
@@ -160,9 +168,6 @@ A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 #: consta") da consulta não prova que nada vai chegar à autoridade. O teto cobre com folga o envio (30 s
 #: por tentativa, com as novas tentativas do `executar`); passado dele, a emissão morreu sem gravar desfecho.
 EMISSAO_ATIVA_MAXIMA = timedelta(minutes=10)
-#: Por quanto tempo um evento recém-gravado como incerto ainda pode ter a transmissão original em andamento:
-#: o pedido grava `situacao_incerta` e faz commit antes da rede. Mesmo teto da emissão.
-EVENTO_ATIVO_MAXIMO = EMISSAO_ATIVA_MAXIMA
 
 
 class ProvaOut(BaseModel):
@@ -638,6 +643,71 @@ async def fechar_cancelamento(
         await avisar(db, tenant, registro)
 
 
+async def descartar_intencao_ausente(
+    db: AsyncSession,
+    intencao_id: uuid.UUID | None,
+    *,
+    limite: datetime,
+    duplicidade: str | None = None,
+) -> bool:
+    """A consulta não listou o evento: a intenção gravada antes da rede sai, e a próxima recusa do mesmo pedido volta a ser
+    final (`app.core.retorno_de_evento`). `limite`: o de `limite_da_ausencia`, tirado antes de a consulta sair.
+
+    Falso, sem mexer em nada, se a linha tem desfecho, prova ou reserva vigente, ou se um envio dela, de qualquer rota,
+    ou outro pedido que aponta para ela é posterior ao `limite`: essa tentativa ainda pode chegar lá. `duplicidade` é o
+    `cStat` que não conta como desfecho (o 573 sem prova da DC-e).
+    Os outros pedidos em dúvida da mesma linha, já antigos, ficam `nao_registrado`: a prova é sobre o mesmo evento.
+    """
+    intencao = await db.scalar(
+        select(NfeEvento)
+        .where(NfeEvento.id == intencao_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if intencao is None:
+        return True
+    if (
+        intencao.cstat not in (None, duplicidade)
+        or intencao.proc_evento is not None
+        or enviado_desde(intencao, limite)
+        or (intencao.reservado_ate is not None and intencao.reservado_ate > datetime.now(UTC))
+    ):
+        return False
+    ligados = (
+        await db.scalars(
+            select(EventoV2).where(EventoV2.nfe_evento_id == intencao.id).with_for_update()
+        )
+    ).all()
+    em_duvida = [ligado for ligado in ligados if ligado.estado == "situacao_incerta"]
+    if any(ligado.created_at >= limite for ligado in em_duvida):
+        return False
+    for ligado in em_duvida:
+        ligado.estado = "nao_registrado"
+    for ligado in ligados:
+        ligado.nfe_evento_id = None
+    await db.flush()
+    await db.delete(intencao)
+    await db.flush()
+    return True
+
+
+async def envio_recente(
+    db: AsyncSession, documento_id: uuid.UUID, tipo_evento: str, limite: datetime
+) -> bool:
+    """Algum envio deste tipo de evento do documento, ainda sem prova, é posterior ao `limite`: a consulta não o prova ausente."""
+    linhas = await db.scalars(
+        select(NfeEvento)
+        .where(
+            NfeEvento.fiscal_document_id == documento_id,
+            NfeEvento.tipo_evento == tipo_evento,
+            NfeEvento.proc_evento.is_(None),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return any(enviado_desde(linha, limite) for linha in linhas.all())
+
+
 async def decidir_cancelamentos(
     db: AsyncSession,
     tenant: Tenant,
@@ -645,13 +715,18 @@ async def decidir_cancelamentos(
     documento: FiscalDocument,
     *,
     ausente: bool,
+    limite: datetime | None = None,
 ) -> None:
     """Depois da consulta de situação, nos modelos sem rota de reconsulta do evento (NFCom, NFAg, NFGás e BP-e).
 
     Cancelamento com prova gravada no documento: o pedido é `registrado`. A autoridade conhece o documento, não lista
-    o cancelamento (`ausente`) e a transmissão já terminou: `nao_registrado`. O resto continua sem desfecho. O estado
+    o cancelamento (`ausente`) e nenhum envio dele, de qualquer rota, é posterior ao `limite` (`limite_da_ausencia`, tirado
+    antes de a consulta sair): `nao_registrado`. Sem o `limite`, a consulta conta como de `RESERVA_DO_EVENTO` atrás, seis
+    vezes o que ela pode durar. O resto continua sem desfecho. O estado
     do registro, que quem chama acabou de derivar do documento, acompanha.
     """
+    if limite is None:
+        limite = await limite_da_ausencia(db) - RESERVA_DO_EVENTO
     for pedido in await db.scalars(
         select(EventoV2)
         .where(
@@ -675,31 +750,26 @@ async def decidir_cancelamentos(
                 await avisar(
                     db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo
                 )
-        elif ausente and datetime.now(UTC) - pedido.created_at >= EVENTO_ATIVO_MAXIMO:
-            pedido.estado = "nao_registrado"
+        elif (
+            ausente
+            and pedido.created_at < limite
+            and not await envio_recente(db, documento.id, CODIGO_CANCELAMENTO, limite)
+        ):
             # A intenção que o serviço gravou antes da rede (sem `cstat`) não chegou lá: sai, como na reconsulta do
             # evento da NF-e. Ficando, prendia o próximo cancelamento ao texto deste (409 "outra justificativa").
             intencoes = await db.scalars(
-                select(NfeEvento)
-                .where(
+                select(NfeEvento.id).where(
                     NfeEvento.fiscal_document_id == documento.id,
                     NfeEvento.tipo_evento == CODIGO_CANCELAMENTO,
                     NfeEvento.cstat.is_(None),
-                    NfeEvento.proc_evento.is_(None),
-                    or_(
-                        NfeEvento.reservado_ate.is_(None),
-                        NfeEvento.reservado_ate < datetime.now(UTC),
-                    ),
                 )
-                .with_for_update()
             )
-            for intencao in intencoes:
-                for ligado in await db.scalars(
-                    select(EventoV2).where(EventoV2.nfe_evento_id == intencao.id)
-                ):
-                    ligado.nfe_evento_id = None
-                await db.flush()
-                await db.delete(intencao)
+            descartadas = [
+                await descartar_intencao_ausente(db, item, limite=limite)
+                for item in intencoes.all()
+            ]
+            if all(descartadas):
+                pedido.estado = "nao_registrado"
     await refletir_cancelamento(db, registro)
 
 
@@ -969,10 +1039,63 @@ def _leiaute(cfg: Modelo) -> dict[str, str] | None:
     return LEIAUTE_NFE if cfg.motor_v2 else None
 
 
+def _so_o_dia(valor: Any) -> Any:
+    """Só AAAA-MM-DD: sem isto o Pydantic lê número (`0`) como instante e aceita data com hora."""
+    if isinstance(valor, str) and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", valor):
+        raise ValueError("use AAAA-MM-DD")
+    return valor
+
+
+def _leiaute_na_data(modelo: ModeloV2, quando: date) -> dict[str, dict[str, Any] | None]:
+    """O leiaute de cada ambiente em `quando` (ONB-090), com a fonte da data ou a pendência; `None` sem vigente."""
+    saida: dict[str, dict[str, Any] | None] = {}
+    for ambiente in vigencia.TABELA.get(modelo, {}):
+        linha = vigencia.vigente(modelo, ambiente, quando)
+        saida[ambiente.value] = (
+            None
+            if linha is None
+            else {
+                **linha.leiaute,
+                "vigente_desde": linha.inicio.isoformat() if linha.inicio else None,
+                "fonte": linha.fonte.onde if linha.fonte else None,
+                "pendencia": linha.pendencia,
+            }
+        )
+    return saida
+
+
+def _evento_declarado(evento: EventoModelo) -> dict[str, Any]:
+    return {
+        "tipo": evento.tipo,
+        "codigo": evento.codigo,
+        "implementado": evento.implementado,
+        "prazo_horas": int(evento.prazo.total_seconds() // 3600) if evento.prazo else None,
+        "fonte_prazo": evento.fonte_prazo,
+    }
+
+
 @router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
-async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
+async def capacidades(
+    data: Annotated[
+        date | None,
+        BeforeValidator(_so_o_dia),
+        Query(
+            description="data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)"
+        ),
+    ] = None,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,
+    qualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no
+    ambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso."""
+    quando = data or hoje_em_brasilia()
+    com_rntrc = await registro_do_transportador.cnpjs_com_rntrc(db, tenant.id)
     return {
         "contrato": 2,
+        "data": quando.isoformat(),
+        # ONB-T29: só sim, por CNPJ do estabelecimento; o número nunca sai do cofre.
+        "transportador": {"rntrcConfigurado": dict.fromkeys(com_rntrc, True)},
         "modelos": [
             {
                 "modelo": str(cfg.slug),
@@ -984,6 +1107,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": cfg.modelo_de_producao in (tenant.producao_modelos or []),
                 "leiaute": _leiaute(cfg),
+                "leiaute_na_data": _leiaute_na_data(cfg.slug, quando),
                 # ONB-043: as modalidades que o v2 transmite e regulariza; o detalhe de cada uma está em
                 # GET /v2/{modelo}/contingencia.
                 "contingencia": contingencia_v2.modalidades(cfg.slug),
@@ -1010,17 +1134,10 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                     if cfg.motor_v2
                     else None
                 ),
-                "eventos": [
-                    {
-                        "tipo": evento.tipo,
-                        "codigo": evento.codigo,
-                        "implementado": evento.implementado,
-                        "prazo_horas": (
-                            int(evento.prazo.total_seconds() // 3600) if evento.prazo else None
-                        ),
-                        "fonte_prazo": evento.fonte_prazo,
-                    }
-                    for evento in cfg.eventos
+                "eventos": [_evento_declarado(evento) for evento in cfg.eventos],
+                # Eventos de quem recebe o documento, pedidos em /v2/recebidos/{chave}.
+                "eventos_recebidos": [
+                    _evento_declarado(evento) for evento in EVENTOS_DO_RECEBIDO.get(cfg.slug, ())
                 ],
             }
             for cfg in MODELOS.values()
@@ -2814,6 +2931,7 @@ async def reconsultar_evento(
     if orfao is not None and _com_prova_local(orfao):
         await marcar_registrado(orfao)
     else:
+        limite = await limite_da_ausencia(db)
         situacao = await _consultar_situacao(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
@@ -2824,6 +2942,11 @@ async def reconsultar_evento(
         if evento.estado != "situacao_incerta":
             await db.commit()
             return await _saida_evento(db, evento, ja_existia=True)
+        # A trava de quem envia o evento, por qualquer rota: a linha não some sob uma tentativa que a esteja reservando.
+        # Os dois cancelamentos (110111 e 110112) dividem a mesma, como em `evento_servico.registrar`.
+        cancela = definicao.codigo in evento_servico.TIPOS_CANCELAMENTO
+        trava = "cancelamento" if cancela else definicao.codigo
+        await travar(db, tenant.id, f"evento:{documento.chave}:{trava}")
         orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (
@@ -2857,15 +2980,18 @@ async def reconsultar_evento(
             await marcar_registrado(gravado)
         elif (
             candidato is None
-            and (orfao is None or orfao.cstat is None)
             and situacao.documento_conhecido
-            and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+            and evento.created_at < limite
+            # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo (o cancelamento é um só por nota).
+            and (
+                orfao is not None
+                or not await envio_recente(db, documento.id, str(definicao.codigo), limite)
+            )
+            and await descartar_intencao_ausente(db, orfao.id if orfao else None, limite=limite)
         ):
             # Nunca `nao_registrado` com registro local deste pedido ainda sem vínculo (mesmo sem prova). A linha
             # pendente não é registro: é a intenção gravada antes da rede, que não chegou lá, e sai com a sequência.
             evento.estado = "nao_registrado"
-            if orfao is not None:
-                await db.delete(orfao)
             await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
     await auditoria.registrar(
         db,

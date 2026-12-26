@@ -32,7 +32,7 @@ from app.certificates.cofre import (
 )
 from app.certificates.revogacao import SituacaoRevogacao
 from app.core import auditoria
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
 from app.db.models.tenant import TenantCertificate
@@ -354,10 +354,11 @@ async def registrar_uso(
     try:
         async with transacao_da_trilha() as propria:
             propria.add(uso)
-    except ErroDeCliente:
+    except Exception as falha:
         if sucesso:
             raise
-        # A abertura já falhou, e é esse o erro que o cliente precisa ver. O log fica no lugar da linha.
+        # A abertura já falhou, e é esse o erro que o cliente precisa ver, seja qual for o da trilha. O log fica no
+        # lugar da linha.
         logger.error(
             "certificado_uso_nao_registrado",
             extra={
@@ -365,6 +366,7 @@ async def registrar_uso(
                 "certificado_id": str(registro.id),
                 "operacao": operacao,
                 "erro_tipo": erro_tipo,
+                "falha_da_trilha": type(falha).__name__,
             },
         )
 

@@ -49,7 +49,7 @@ ESCOPOS_ALTERNATIVOS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^/v2/[^/]+/documentos/[^/]+/eventos(/.*)?$"), "eventos"),
     (re.compile(r"^/v1/nfe/[^/]+/manifestar$"), "recebidos"),
     (re.compile(r"^/v1/nfe/dfe/consultar$"), "recebidos"),
-    (re.compile(r"^/v2/recebidos/sincronizar$"), "recebidos"),
+    (re.compile(r"^/v2/recebidos/(sincronizar|configurar)$"), "recebidos"),
     (re.compile(r"^/v2/recebidos/[^/]+/manifestacao$"), "recebidos"),
     # Exportação em lote (ADR 0025): o acesso delegado do contador pede e cancela com `exportacao`, sem `emissao`.
     (re.compile(r"^/v1/exportacoes(/[^/]+)?$"), "exportacao"),
@@ -113,7 +113,10 @@ ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/v1/credenciais-municipais(/|$)"),
     re.compile(r"^/v1/fretes/(oauth|credencial|status)(/|$)"),
     re.compile(r"^/v2/nfce/credenciais(/|$)"),
+    re.compile(r"^/v2/transportador/credenciais(/|$)"),
     re.compile(r"^/v2/webhooks(/|$)"),
+    # NSU inicial da distribuição DF-e: informado errado, faz pular documentos.
+    re.compile(r"^/v2/recebidos/configurar$"),
     # Integra Contador (ADR 0042): credencial do contrato e atos perante a Receita em nome do contratante.
     re.compile(r"^/v1/integra-contador(/|$)"),
 )

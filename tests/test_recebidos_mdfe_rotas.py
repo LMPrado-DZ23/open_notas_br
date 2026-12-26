@@ -70,6 +70,7 @@ def an(app_teste):
     autorizador = _AutorizadorFalso()
     app_teste.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app_teste.dependency_overrides[rota.agora] = lambda: AGORA
+    app_teste.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: AGORA
     yield autorizador
     app_teste.dependency_overrides.pop(rota.obter_transporte, None)
     app_teste.dependency_overrides.pop(rota.agora, None)
@@ -133,6 +134,9 @@ class TestCaminhoInteiro:
             "nome": "TRANSPORTADORA FICTICIA LTDA",
         }
         assert item["xml_completo"] is True and item["manifestacao"] is None
+        assert item["autorizado_em"] is not None and item["prazo_manifestacao"] is None, (
+            "só da NF-e"
+        )
         assert lista["completo"] is False, "ultNSU atrás do maxNSU"
         nfe = (await cliente.get("/v2/recebidos", headers=cab)).json()
         assert nfe["itens"] == [] and nfe["completo"] is False, "a lista da NF-e não vê MDF-e"
@@ -218,7 +222,8 @@ class TestEspera:
             recusada = await _sincronizar(outro, cab)
             assert recusada.status_code == 429, recusada.text
             assert (
-                recusada.json()["proxima_consulta_em"] == (AGORA + timedelta(hours=1)).isoformat()
+                recusada.json()["proxima_consulta_em"]
+                == (AGORA + timedelta(hours=1, minutes=2)).isoformat()
             )
             assert transporte.pedidos == []
             controle = (

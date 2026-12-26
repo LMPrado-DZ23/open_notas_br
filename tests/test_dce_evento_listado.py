@@ -11,10 +11,8 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
 
 import pytest
-from app.db.models.contrato_v2 import EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 
 from tests import dce_comum as c
@@ -201,7 +199,7 @@ async def test_v2_evento_listado_sem_prova_nao_libera_o_reenvio(
     rota = await _v2_evento(cliente, tenant, transporte_falso)
     documento = await r.unico(FiscalDocument)
     proc = adulterar(c.proc_cancelamento(documento))
-    await r.mudar(EventoV2, created_at=datetime.now(UTC) - timedelta(minutes=11))
+    await r.envelhecer_evento()
 
     r.responder(transporte_falso, lambda _c: c.ret_cons_sit(documento.chave, eventos=proc))
     assert (await r.post(cliente, tenant, rota)).json()["estado"] == "situacao_incerta"

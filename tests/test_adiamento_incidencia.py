@@ -189,8 +189,10 @@ def _no_pgdasd(quando: date) -> bool:
             declaracao=_declaracao((4, "1000.00")),
             rbt12=d("120000.00"),
             anexos={4: "II"},
+            sublimite_excedido=False,
         )
-    except ConferenciaNaoSuportada:
+    except ConferenciaNaoSuportada as exc:
+        assert exc.motivo == "TRIBUTO_SEM_CODIGO_NO_PGDASD"
         return True
     return False
 

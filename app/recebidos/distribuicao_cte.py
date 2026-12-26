@@ -10,7 +10,7 @@ lacuna, espera, retomada e concorrência são as comuns (`app.recebidos.distribu
 |---|---|---|
 | pedido | `distDFeInt` 1.00, namespace `.../cte`, `cUFAutor` **obrigatório**, `distNSU` ou `consNSU` (sem consulta por chave) | NT §2.1 (A01-A10), `distDFeInt_v1.00.xsd` |
 | retorno | `retDistDFeInt` 1.00 validado em `retDistDFeInt_v1.00.xsd` antes de ser lido | NT §2.2 (B01-B13) |
-| conteúdo do `docZip` | `cteProc`, `cteOSProc` e `procEventoCTe` | `app.recebidos.leitura_cte` |
+| conteúdo do `docZip` | `cteProc`, `cteSimpProc`, `cteOSProc` e `procEventoCTe` | `app.recebidos.leitura_cte` |
 | lote | até 50 documentos em ordem crescente de NSU | NT §2.5 |
 | sem documentos | 137, ou `ultNSU == maxNSU`: espera de uma hora ("aguardar um tempo mínimo de uma hora") | NT §2.5 |
 | lacuna | `consNSU`; 137 = "o Ambiente Nacional não gerou o NSU e o interessado deve desconsiderá-lo" | NT §2.6 |
@@ -118,10 +118,13 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoDistDFe:
         return (raiz.findtext(f"cte:{campo}", namespaces=_NS) or "").strip()
 
     documentos: list[DocumentoDFe] = []
-    for no in raiz.iterfind("cte:loteDistDFeInt/cte:docZip", namespaces=_NS):
+    ilegiveis: list[str] = []
+    nos = list(raiz.iterfind("cte:loteDistDFeInt/cte:docZip", namespaces=_NS))
+    for no in nos:
         try:
             xml = descomprimir_doc_zip((no.text or "").strip())
         except ErroValidacaoNFe:
+            ilegiveis.append(no.get("NSU") or "")
             continue
         documentos.append(
             DocumentoDFe(nsu=no.get("NSU") or "", schema=no.get("schema") or "", xml=xml)
@@ -132,6 +135,8 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoDistDFe:
         ultimo_nsu=texto("ultNSU"),
         max_nsu=texto("maxNSU"),
         documentos=tuple(documentos),
+        ilegiveis=tuple(ilegiveis),
+        nsus=tuple(no.get("NSU") or "" for no in nos),
     )
 
 
