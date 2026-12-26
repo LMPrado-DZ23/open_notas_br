@@ -255,7 +255,7 @@ async def test_onb_143_onb_223_tomador_recebe_o_cte_simplificado_sem_lacuna(
 
     # O cancelamento dele chega pelo mesmo `procEventoCTe` do CT-e.
     an.respostas.append(ret_dist("138", ult=2, maximo=2, docs=((2, proc_evento(chave_simp)),)))
-    rota_relogio = AGORA + timedelta(hours=1)
+    rota_relogio = AGORA + timedelta(hours=1, minutes=2)
     an.app.dependency_overrides[rota.agora] = lambda: rota_relogio
     assert (await _sincronizar(cliente, cab)).status_code == 200
     detalhe = (await cliente.get(f"/v2/recebidos/{chave_simp}", headers=cab)).json()
