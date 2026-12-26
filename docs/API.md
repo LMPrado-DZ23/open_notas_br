@@ -2851,10 +2851,11 @@ Próximo número, último autorizado e lacunas da série da DPS
 |---|---|---|---|---|
 | `serie` | path | sim | string | a da configuração fiscal |
 | `municipio` | query | não | string | código IBGE; dispensável quando só um município usa a série |
+| `cnpj` | query | não | string | prestador; dispensável quando só uma configuração do município usa a série |
 | `ambiente` | query | não | simulacao\|homologacao\|producao |  |
 
 - `200`: Successful Response
-- `422`: Série sem configuração fiscal, ou de mais de um município
+- `422`: Série sem configuração fiscal, de mais de um município ou de mais de um prestador
 
 ### `GET /v2/nfse-municipal/series/{serie}`
 
@@ -2864,10 +2865,11 @@ Próximo número, último autorizado e lacunas da série do RPS
 |---|---|---|---|---|
 | `serie` | path | sim | string | a da configuração fiscal |
 | `municipio` | query | não | string | código IBGE; dispensável quando só um município usa a série |
+| `cnpj` | query | não | string | prestador; dispensável quando só uma configuração do município usa a série |
 | `ambiente` | query | não | simulacao\|homologacao\|producao |  |
 
 - `200`: Successful Response
-- `422`: Série sem configuração fiscal, ou de mais de um município
+- `422`: Série sem configuração fiscal, de mais de um município ou de mais de um prestador
 
 ### `POST /v2/{modelo}/inutilizacoes`
 

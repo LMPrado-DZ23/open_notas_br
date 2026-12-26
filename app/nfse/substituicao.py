@@ -552,6 +552,8 @@ async def substituir(
         status="enviando",
         mensagem="substituição: intenção gravada antes do envio à SEFIN",
         requisicao=requisicao,
+        # A DPS enviada: a reconciliação grava a substituta com ela, e a prova confere o prestador nela (ONB-031).
+        xml=dps_assinada.decode("utf-8", errors="replace"),
     )
     # Commit ANTES da rede: interrompido o envio, a substituta (PROCESSANDO, com a DPS e a nota que ela substitui)
     # existe e bloqueia outra substituição da mesma nota; a reconciliação consulta a DPS antes de qualquer reenvio.

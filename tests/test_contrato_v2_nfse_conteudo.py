@@ -970,6 +970,7 @@ async def _regime(cliente, quem, **campos: Any):
             "uf": "SP",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
+            "regime_tributario": 3,
             **campos,
         },
         headers=cabecalho(quem),
@@ -1431,3 +1432,32 @@ async def test_onb_122_substituicoes_simultaneas_da_mesma_nota_geram_uma_so_dps(
         if nova["referencia"] != vencedora:
             lida = await ler(cliente, normal, nova["referencia"])
             assert lida.status_code == 404
+
+
+# ---------------------------------------------------------------------------- filiais (ONB-071)
+
+
+async def test_onb_071_o_emitente_do_pedido_escolhe_a_configuracao_da_filial(
+    cliente, normal, sefin, sessao_db
+) -> None:
+    """Duas filiais no município: a configuração (série e número) é a do `emitente.CNPJ`, sem `prestador_cnpj`."""
+    from sqlalchemy import inspect as inspecionar
+
+    filial = "11222333000262"
+    config = await sessao_db.scalar(select(TenantFiscalConfig))
+    config.cnpj_prestador = CNPJ
+    copia = {
+        atributo.key: getattr(config, atributo.key)
+        for atributo in inspecionar(TenantFiscalConfig).column_attrs
+        if atributo.key not in ("id", "created_at", "updated_at")
+    }
+    sessao_db.add(
+        TenantFiscalConfig(**{**copia, "cnpj_prestador": filial, "proximo_numero_dps": 50})
+    )
+    await sessao_db.commit()
+
+    for cnpj in (filial, CNPJ, filial):
+        feita = await emitir(cliente, normal, corpo(emitente__CNPJ=cnpj))
+        assert feita.status_code == 201, feita.text
+    numeros = [(tags(dps)["prest/CNPJ"], tags(dps)["nDPS"]) for dps in dps_enviadas(sefin)]
+    assert numeros == [(filial, "50"), (CNPJ, "1"), (filial, "51")]

@@ -48,7 +48,8 @@ class Tentativa:
 
     evento_id: uuid.UUID
     requisicao: dict[str, Any]
-    #: O XML assinado que saiu; `None` na tentativa que não o guardou (lote, substituição, anterior a este desenho).
+    #: O XML assinado que saiu; `None` na tentativa que não o guardou (lote, substituição gravada antes de 2026-12-26,
+    #: anterior a este desenho).
     xml: str | None
     #: O último evento é o `envio_iniciado`: ninguém gravou desfecho nenhum ainda.
     em_voo: bool

@@ -525,8 +525,8 @@ async def serie_do_modelo(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> SerieOut:
-    cfg = _modelo_com_motor(modelo)
-    codigo = str(cfg.codigo)
+    _com_motor(modelo)
+    codigo = str(MODELOS[modelo].codigo)
     pedido_tp_amb = tp_amb_do_contrato_v2(ambiente) if ambiente is not None else None
     da_inutilizacao: tuple[Any, ...] = ()
     if modelo in MOTORES_PROPRIOS:
@@ -627,6 +627,10 @@ class SerieNfseOut(BaseModel):
 SerieDaNfse = Annotated[
     str, Path(pattern=r"^[0-9A-Za-z]{1,5}$", description="a da configuração fiscal")
 ]
+CnpjDaSerie = Annotated[
+    Cnpj | None,
+    Query(description="prestador; dispensável quando só uma configuração do município usa a série"),
+]
 MunicipioDaSerie = Annotated[
     str | None,
     Query(
@@ -643,8 +647,11 @@ async def _serie_da_nfse(
     serie: str,
     municipio: str | None,
     ambiente: str,
+    cnpj: str | None,
 ) -> SerieNfseOut:
-    lida = await series_nfse.ler(db, tenant.id, serie=serie, municipio=municipio, ambiente=ambiente)
+    lida = await series_nfse.ler(
+        db, tenant.id, serie=serie, municipio=municipio, ambiente=ambiente, cnpj=cnpj
+    )
     ocupadas = _faixas([*lida.autorizados, *lida.em_aberto])
     return SerieNfseOut(
         modelo=str(modelo),
@@ -662,32 +669,46 @@ async def _serie_da_nfse(
     "/nfse-nacional/series/{serie}",
     response_model=SerieNfseOut,
     summary="Próximo número, último autorizado e lacunas da série da DPS",
-    responses={422: {"description": "Série sem configuração fiscal, ou de mais de um município"}},
+    responses={
+        422: {
+            "description": "Série sem configuração fiscal, de mais de um município ou de mais de um prestador"
+        }
+    },
 )
 async def serie_da_dps(
     serie: SerieDaNfse,
     municipio: MunicipioDaSerie = None,
+    cnpj: CnpjDaSerie = None,
     ambiente: Literal["simulacao", "homologacao", "producao"] = "homologacao",
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> SerieNfseOut:
-    return await _serie_da_nfse(db, tenant, ModeloV2.NFSE_NACIONAL, serie, municipio, ambiente)
+    return await _serie_da_nfse(
+        db, tenant, ModeloV2.NFSE_NACIONAL, serie, municipio, ambiente, cnpj
+    )
 
 
 @router_nfse.get(
     "/nfse-municipal/series/{serie}",
     response_model=SerieNfseOut,
     summary="Próximo número, último autorizado e lacunas da série do RPS",
-    responses={422: {"description": "Série sem configuração fiscal, ou de mais de um município"}},
+    responses={
+        422: {
+            "description": "Série sem configuração fiscal, de mais de um município ou de mais de um prestador"
+        }
+    },
 )
 async def serie_do_rps(
     serie: SerieDaNfse,
     municipio: MunicipioDaSerie = None,
+    cnpj: CnpjDaSerie = None,
     ambiente: Literal["simulacao", "homologacao", "producao"] = "homologacao",
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> SerieNfseOut:
-    return await _serie_da_nfse(db, tenant, ModeloV2.NFSE_MUNICIPAL, serie, municipio, ambiente)
+    return await _serie_da_nfse(
+        db, tenant, ModeloV2.NFSE_MUNICIPAL, serie, municipio, ambiente, cnpj
+    )
 
 
 # ---------------------------------------------------------------------------- status do serviço

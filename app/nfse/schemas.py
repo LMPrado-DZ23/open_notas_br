@@ -475,6 +475,10 @@ class ItemRpsIn(BaseModel):
     tomador_email: EmailStr | None = None
     referencia_externa: str | None = Field(default=None, max_length=255)
 
+    def desconto(self) -> Decimal:
+        """O desconto que a fatura registra; este contrato não tem o campo."""
+        return Decimal(0)
+
     @model_validator(mode="after")
     def _competencia_do_mesmo_mes(self) -> Self:
         conferir_mes(self.competencia, self.data_competencia)

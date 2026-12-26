@@ -132,7 +132,7 @@
 | `POST` | `/v2/nfse-municipal/lotes` | Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-municipal/lotes/{referencia}` | Situação do lote e de cada documento, sem ir à prefeitura | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfse-municipal/lotes/{referencia}/reconsultar` | Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento | `referencia` (path, obrigatório) |
-| `GET` | `/v2/nfse-municipal/series/{serie}` | Próximo número, último autorizado e lacunas da série do RPS | `serie` (path, obrigatório), `municipio` (query), `ambiente` (query) |
+| `GET` | `/v2/nfse-municipal/series/{serie}` | Próximo número, último autorizado e lacunas da série do RPS | `serie` (path, obrigatório), `municipio` (query), `cnpj` (query), `ambiente` (query) |
 | `POST` | `/v2/nfse-nacional/documentos` | Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}` | Estado da NFS-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -143,7 +143,7 @@
 | `POST` | `/v2/nfse-nacional/documentos/{referencia}/reconsultar` | Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfse-nacional/documentos/{referencia}/substituicao` | Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`) | `referencia` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/xml` | XML da NFS-e autorizada | `referencia` (path, obrigatório) |
-| `GET` | `/v2/nfse-nacional/series/{serie}` | Próximo número, último autorizado e lacunas da série da DPS | `serie` (path, obrigatório), `municipio` (query), `ambiente` (query) |
+| `GET` | `/v2/nfse-nacional/series/{serie}` | Próximo número, último autorizado e lacunas da série da DPS | `serie` (path, obrigatório), `municipio` (query), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/pendentes` | O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência | `modelo` (query), `limite` (query), `deslocamento` (query) |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query), `versao_qrcode` (query) |
 | `GET` | `/v2/recebidos` | Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas | `modelo` (query), `cursor` (query), `limite` (query), `ambiente` (query), `interessado` (query), `emitente` (query), `situacao` (query), `manifestacao` (query), `tipo` (query), `emitido_de` (query), `emitido_ate` (query) |
@@ -1330,8 +1330,8 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
 - Competência retroativa: o regime é o da data de competência. `regTrib.opSimpNac` do pedido é conferido com o
   cadastro (`regime_inicio` e `regimes_anteriores` em `PUT /v1/me/config-fiscal`); divergência é 422 E0160.
 - A prova não tem `nProt`: traz `chave` (50 posições, com a inscrição do prestador da DPS), `nNFSe`, `dhProc`
-  e `tpAmb`. Município de rota municipal com driver: 422 `MUNICIPIO_NAO_ADERENTE`, que aponta para
-  `POST /v2/nfse-municipal/documentos`; sem driver registrado, 422 `MUNICIPIO_SEM_DRIVER`.
+  e `tpAmb`. Município de rota municipal: 422 `MUNICIPIO_NAO_ADERENTE`, que aponta para
+  `POST /v2/nfse-municipal/documentos`; sem driver registrado, é lá que sai 422 `MUNICIPIO_SEM_DRIVER`.
 - Evento sem desfecho provado (queda, tempo esgotado ou SOAP Fault do município depois do envio) é `situacao_incerta`, com 504
   `AUTORIZADOR_INACESSIVEL` e `pode_ter_sido_processada`. Só a consulta feita depois do último envio, que não
   acha o evento, o torna `nao_registrado`.
@@ -1430,7 +1430,6 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o autorizador |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
-| `MUNICIPIO_SEM_DRIVER` | 422 | não | não repita o pedido: emita no portal da prefeitura até o município ter driver, o que exige o manual, o XSD e a URL oficiais dele (leia `pendencia`) |
 | `NFSE_ROTA_INDEFINIDA` | 422 | não | confirme o parâmetro `aderenteEmissorNacional` do município em fonte oficial e registre `aderente_confirmado_em` na configuração fiscal |
 | `NUMERO_EM_USO` | 409 | não | consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use `substitui_referencia` |
 | `PEDIDO_INVALIDO` | 422 | não | corrija o campo citado em `detail` e envie de novo |

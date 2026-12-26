@@ -93,7 +93,6 @@ from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
-from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.session import get_session
 from app.nfse import (
@@ -108,7 +107,7 @@ from app.nfse import (
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
-from app.nfse.abrasf204.roteamento import PROVEDOR_ABRASF_204, ErroRotaMunicipal
+from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
 from app.nfse.atendimento import exigir_rota, recusa_do_contrato
 from app.nfse.competencia import mes, mes_pedido
@@ -655,14 +654,6 @@ async def _conferir_rota(
         rota = nfse.decidir_rota_da_emissao(config, data, hoje, declarado=declarado, pedida=None)
     except nfse.ErroDeEmissao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    if rota.decisao.rota == "municipal":
-        registro = await db.get(MunicipioNFSe, config.municipio_ibge)
-        if registro is None or registro.provedor != PROVEDOR_ABRASF_204:
-            # ONB-080: sem driver, nem o modelo municipal o atende; mandar para lá seria outra recusa.
-            raise ErroDeCliente(
-                CodigoErro.MUNICIPIO_SEM_DRIVER,
-                detalhe=f"o município {config.municipio_ibge} não tem driver municipal ({rota.decisao.motivo})",
-            )
     exigir_rota(config, competencia, rota.regime, municipal=False)
 
 

@@ -12,7 +12,7 @@ from app.contrato_v2.status_servico import CONSULTAS
 from app.core.resiliencia import registro_padrao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import WebserviceSefaz
 from lxml import etree
 
@@ -206,6 +206,8 @@ async def test_onb_003_serie_por_emitente_e_ambiente(
         "em_aberto": [3],
         "inutilizadas": [],
         "lacunas": [{"inicio": 2, "fim": 2}, {"inicio": 5, "fim": 5}],
+        # Só NF-e e NFC-e têm inutilização.
+        "inutilizacao_disponivel": None,
     }
     sessao_db.add_all([contador(FILIAL, "2", 9), contador(MATRIZ, "1", 40)])
     await sessao_db.commit()
@@ -226,38 +228,43 @@ async def test_onb_003_serie_por_emitente_e_ambiente(
 @pytest.mark.parametrize("modelo", ["cte", "cteos", "cte-simplificado", "mdfe"])
 async def test_onb_003_serie_do_transporte(cliente, tenant_pronto, sessao_db, modelo) -> None:
     feito = await autorizado(cliente, tenant_pronto, modelo, ambiente="simulacao")
-    lida = (await _ler(cliente, tenant_pronto, f"{modelo}/series/{feito['serie']}")).json()
+    serie = feito["serie"]
+    lida = (await _ler(cliente, tenant_pronto, f"{modelo}/series/{serie}")).json()
+    emitente = feito["chave"][6:20]
+    assert (lida["emitente"], lida["tp_amb"]) == (emitente, "2")
     assert lida["ultimo_autorizado"] == feito["numero"]
     assert lida["proximo_numero"] == feito["numero"] + 1
-    contador = await sessao_db.get(
-        NumeracaoNFe, (await sessao_db.scalars(_contadores(tenant_pronto))).one()
-    )
+    # A numeração do transporte é do emitente e do ambiente (`numeracao_identidades`), como a da NF-e.
+    contador = (await sessao_db.scalars(_identidades(tenant_pronto))).one()
     contador.proximo_numero += 1
     await sessao_db.commit()
-    depois = (await _ler(cliente, tenant_pronto, f"{modelo}/series/{feito['serie']}")).json()
+    depois = (await _ler(cliente, tenant_pronto, f"{modelo}/series/{serie}")).json()
     assert depois["lacunas"] == [{"inicio": feito["numero"] + 1, "fim": feito["numero"] + 1}]
-    # O contador é do tenant: recortar por emitente ou ambiente esconderia números usados e inventaria lacunas.
-    for filtro in ({"cnpj": feito["chave"][6:20]}, {"ambiente": "producao"}):
-        recorte = await _ler(cliente, tenant_pronto, f"{modelo}/series/{feito['serie']}", **filtro)
-        assert (recorte.status_code, recorte.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
+    mesma = (await _ler(cliente, tenant_pronto, f"{modelo}/series/{serie}", cnpj=emitente)).json()
+    assert mesma == depois
+    # Outro ambiente é outra sequência: nada da homologação aparece nela.
+    producao = await _ler(cliente, tenant_pronto, f"{modelo}/series/{serie}", ambiente="producao")
+    assert producao.status_code == 200, producao.text
+    assert (producao.json()["proximo_numero"], producao.json()["ultimo_autorizado"]) == (1, None)
 
 
 @pytest.mark.parametrize("modelo", ["nfe", "nfce"])
-async def test_onb_003_serie_com_contador_do_tenant_recusa_o_recorte(
+async def test_onb_003_serie_da_nfe_recorta_por_emitente_e_ambiente(
     cliente, tenant_pronto, modelo
 ) -> None:
-    """NF-e e NFC-e: `cnpj` e `ambiente` eram ignorados em silêncio; agora são recusados."""
+    """NF-e e NFC-e: o contador é do emitente e do ambiente; `cnpj` e `ambiente` escolhem a sequência."""
     assert (await _ler(cliente, tenant_pronto, f"{modelo}/series/1")).status_code == 200
     for filtro in ({"cnpj": "11222333000181"}, {"ambiente": "producao"}):
         recorte = await _ler(cliente, tenant_pronto, f"{modelo}/series/1", **filtro)
-        assert (recorte.status_code, recorte.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
+        assert recorte.status_code == 200, recorte.text
+        assert (recorte.json()["proximo_numero"], recorte.json()["lacunas"]) == (1, [])
 
 
-def _contadores(tenant: dict[str, Any]):
+def _identidades(tenant: dict[str, Any]):
     from sqlalchemy import select
 
-    return select(NumeracaoNFe.id).where(
-        NumeracaoNFe.tenant_id == uuid.UUID(tenant["tenant"]["id"])
+    return select(NumeracaoIdentidade).where(
+        NumeracaoIdentidade.tenant_id == uuid.UUID(tenant["tenant"]["id"])
     )
 
 
@@ -277,6 +284,7 @@ async def test_onb_003_serie_da_dps_nacional(cliente, sessao_db, monkeypatch) ->
             "municipio_ibge": "5208707",
             "ambiente": "homologacao",
             "simples_nacional": False,
+            "regime_tributario": 3,
             "codigo_tributacao_nacional": "010701",
             "serie_dps": "7",
         },
