@@ -8,6 +8,7 @@
 - `cteProc` → `cte-4.00/procCTe_v4.00.xsd`, com o CT-e gerado e assinado pelo próprio motor
   (`app.cte.gerador.gerar_assinado`, certificado de teste gerado em memória) e o `protCTe` montado no leiaute
   (`app.cte.autorizacao.montar_proc`);
+- `cteSimpProc` → `cte-4.00/procCTeSimp_v4.00.xsd`, com o CT-e Simplificado do motor (`app.ctesimp.gerador`);
 - `cteOSProc` → `cte-4.00/procCTeOS_v4.00.xsd`, com o CT-e OS do motor (`app.cteos.gerador.gerar_assinado`);
 - `procEventoCTe` → `cte-4.00/procEventoCTe_v4.00.xsd`.
 
@@ -19,6 +20,7 @@ disponíveis para consulta".
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from functools import lru_cache
 
 from lxml import etree
@@ -32,6 +34,7 @@ NS_WSDL = "http://www.portalfiscal.inf.br/cte/wsdl/CTeDistribuicaoDFe"
 URL_DIST_HOMOLOGACAO = "https://hom1.cte.fazenda.gov.br/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx"
 SCHEMA_DO_CONTEUDO = {
     "cteProc": "procCTe_v4.00.xsd",
+    "cteSimpProc": "procCTeSimp_v4.00.xsd",
     "cteOSProc": "procCTeOS_v4.00.xsd",
     "procEventoCTe": "procEventoCTe_v4.00.xsd",
 }
@@ -131,6 +134,30 @@ def cteos_proc(numero: int = 5) -> tuple[str, bytes]:
     assinado = gerar_assinado(documento, _certificado())
     xml = montar_proc(assinado, _protocolo(chave_os, numero, "100"))
     return chave_os, conferir(xml, "cte-4.00", "procCTeOS_v4.00.xsd")
+
+
+@lru_cache(maxsize=4)
+def ctesimp_proc(numero: int = 8) -> tuple[str, bytes]:
+    """`cteSimpProc` de verdade: CT-e Simplificado do motor, emitente fictício e o interessado como tomador."""
+    from app.cte.autorizacao import montar_proc
+    from app.ctesimp.gerador import gerar_assinado
+
+    from tests.ctesimp_comum import dados
+    from tests.test_nfe_pedido import _certificado
+
+    chave_simp = chave(numero)
+    base = dados()
+    documento = replace(
+        base,
+        numero=numero,
+        chave=chave_simp,
+        data_emissao=datetime(2026, 12, 1, 13, 0, tzinfo=UTC),
+        emitente=replace(base.emitente, cnpj=CNPJ_EMITENTE, nome="TRANSPORTADORA SIMP FICTICIA"),
+        tomador=replace(base.tomador, cnpj=CNPJ_INTERESSADO),
+    )
+    assinado = gerar_assinado(documento, _certificado())
+    xml = montar_proc(assinado, _protocolo(chave_simp, numero, "100"))
+    return chave_simp, conferir(xml, "cte-4.00", "procCTeSimp_v4.00.xsd")
 
 
 _DETALHES = {

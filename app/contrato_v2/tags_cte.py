@@ -441,7 +441,8 @@ class DocAntTag(Estrito):
 
 class RodoCteTag(Estrito):
     RNTRC: Annotated[str | None, V1("rntrc")] = Field(
-        default=None, description="RNTRC do emitente: obrigatório no modal rodoviário"
+        default=None,
+        description="RNTRC do emitente; sem ele, vale o do cofre (PUT /v2/transportador/credenciais)",
     )
     occ: Annotated[Any | None, Indisponivel("ordens de coleta (occ) ainda não montadas")] = None
 

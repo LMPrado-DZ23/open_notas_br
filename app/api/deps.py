@@ -113,6 +113,7 @@ ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/v1/credenciais-municipais(/|$)"),
     re.compile(r"^/v1/fretes/(oauth|credencial|status)(/|$)"),
     re.compile(r"^/v2/nfce/credenciais(/|$)"),
+    re.compile(r"^/v2/transportador/credenciais(/|$)"),
     re.compile(r"^/v2/webhooks(/|$)"),
     # NSU inicial da distribuição DF-e: informado errado, faz pular documentos.
     re.compile(r"^/v2/recebidos/configurar$"),

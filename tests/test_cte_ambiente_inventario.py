@@ -79,6 +79,13 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("app/cteos/schemas.py", "self.ibscbs"),
     ("app/cteos/schemas.py", "self.modal"),
     ("app/cteos/schemas.py", "documento"),
+    # Seguro, cobrança e GTV-e relacionada do CT-e OS.
+    ("app/cteos/schemas.py", "seguro"),
+    ("app/cteos/schemas.py", "self.cobranca"),
+    ("app/cteos/schemas.py", "self.fatura"),
+    ("app/cteos/schemas.py", "d"),
+    ("app/cteos/schemas.py", "gtve"),
+    ("app/cteos/schemas.py", "c"),
     ("app/mdfe/schemas.py", "self.emitente"),
     ("app/mdfe/schemas.py", "m"),
     # Conferência do IBS/CBS antes do certificado: só o grupo; o ambiente vai à parte, por nome.

@@ -23,6 +23,7 @@ responde `409 CAPACIDADE_INDISPONIVEL` (`documentos.MOTORES_PROPRIOS`). O que ca
 from __future__ import annotations
 
 import hashlib
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
@@ -38,7 +39,6 @@ from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2.documentos import (
     A_RECONSULTAR,
     COM_XML,
-    EVENTO_ATIVO_MAXIMO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -71,6 +71,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
+from app.core.retorno_de_evento import enviado_desde, limite_da_ausencia
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -902,6 +903,7 @@ async def reconsultar_evento_nf3e(
         uf=servico.uf_da_chave(documento.chave),
         servico_sefaz=ServicoSefaz.NF3E_CONSULTA,
     )
+    limite = await limite_da_ausencia(db)
     # A trava do evento não atravessa a rede (ver `reconsultar_nf3e`).
     await db.commit()
     try:
@@ -922,7 +924,7 @@ async def reconsultar_evento_nf3e(
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=True)
     # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`).
-    gravado = await db.get(NfeEvento, evento.nfe_evento_id)
+    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
     assert gravado is not None
     if gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
@@ -930,7 +932,8 @@ async def reconsultar_evento_nf3e(
         situacao.cstat in CSTAT_COM_AUTORIZACAO
         # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
         and not situacao.pode_listar(gravado.tipo_evento, gravado.sequencia)
-        and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+        and evento.created_at < limite
+        and await _ninguem_enviando(db, gravado.id, limite)
     ):
         evento.estado = "nao_registrado"
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
@@ -950,6 +953,18 @@ async def reconsultar_evento_nf3e(
     )
     await db.commit()
     return await _saida_evento(db, evento, ja_existia=False)
+
+
+async def _ninguem_enviando(db: AsyncSession, evento_id: uuid.UUID, limite: datetime) -> bool:
+    """A v1 também envia o evento desta linha. Linha travada é de quem a está gravando agora: esperar por ela inverteria a
+    ordem das travas (quem grava o desfecho leva a linha e depois o documento, que esta já tem)."""
+    linha = await db.scalar(
+        select(NfeEvento)
+        .where(NfeEvento.id == evento_id)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    return linha is not None and not enviado_desde(linha, limite)
 
 
 @router.get(

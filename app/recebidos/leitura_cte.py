@@ -8,21 +8,22 @@ chega sempre inteiro. Os conteúdos têm XSD oficial no pacote `cte-4.00`:
 | Raiz | Schema | Modelo |
 |---|---|---|
 | `cteProc` | `procCTe_v4.00.xsd` | 57 |
+| `cteSimpProc` | `procCTeSimp_v4.00.xsd` | 57 |
 | `cteOSProc` | `procCTeOS_v4.00.xsd` | 67 |
 | `procEventoCTe` | `procEventoCTe_v4.00.xsd` | 57 e 67 |
 
-**CT-e OS (`cteOSProc`).** A NT é de 2015/2016, anterior ao modelo 67, e não o cita; a §2.5 diz que "o lote
-poderá conter qualquer tipo de documento válido". O leitor aceita o `cteOSProc` porque o conteúdo tem XSD oficial e
-recusá-lo tornaria o NSU uma lacuna permanente (o `consNSU` devolveria o mesmo documento). Que o Ambiente Nacional
-distribua o modelo 67 **não** está provado por fonte oficial: é escolha declarada, não regra da NT. O CT-e
-Simplificado (`cteSimpProc`) e a GTV-e ficam de fora (sem leitor nem representação): viram lacuna.
+**CT-e OS (`cteOSProc`) e CT-e Simplificado (`cteSimpProc`).** A NT é de 2015/2016, anterior aos dois, e não os cita; a
+§2.5 diz que "o lote poderá conter qualquer tipo de documento válido". O leitor os aceita porque o conteúdo tem XSD
+oficial e recusá-lo tornaria o NSU uma lacuna permanente (o `consNSU` devolveria o mesmo documento). Que o Ambiente
+Nacional distribua o modelo 67 e o simplificado **não** está provado por fonte oficial: é escolha declarada, não regra da
+NT. A GTV-e fica de fora (sem leitor nem representação): vira lacuna.
 
 Conteúdo com outra raiz, que não valida no schema, ou com protocolo que não é de uso autorizado
 (`app.cte.autorizacao.CSTAT_AUTORIZADA`) é recusado aqui (`DocumentoRecebidoInvalido`): quem chama não grava o
 documento e o NSU dele vira lacuna.
 
-O valor do item na visão por chave é o `vPrest/vTPrest` (valor total da prestação do serviço), o total do leiaute
-nos dois modelos. Um evento é registrado quando o `retEventoCTe` traz um dos `cStat` de homologação do evento do
+O valor do item na visão por chave é o `vTPrest` (valor total da prestação do serviço): em `vPrest` no CT-e e no CT-e
+OS, em `total` no simplificado. Um evento é registrado quando o `retEventoCTe` traz um dos `cStat` de homologação do evento do
 MOC CT-e 4.00 §5 (135, 134 ou 136, `app.cteos.evento_servico.CSTAT_REGISTRADO`); o de `tpEvento` 110111 cancela o
 CT-e. Os outros (carta de correção, EPEC, MDF-e autorizado) não mudam a situação: aparecem nos eventos do detalhe.
 """
@@ -55,11 +56,16 @@ _NS = {"cte": NS}
 PASTA = "cte-4.00"
 SCHEMAS: dict[str, tuple[str, str]] = {
     "cteProc": (PASTA, "procCTe_v4.00.xsd"),
+    "cteSimpProc": (PASTA, "procCTeSimp_v4.00.xsd"),
     "cteOSProc": (PASTA, "procCTeOS_v4.00.xsd"),
     "procEventoCTe": (PASTA, "procEventoCTe_v4.00.xsd"),
 }
-#: Elemento do documento dentro do `proc`, por raiz.
-_DOCUMENTO = {"cteProc": "CTe", "cteOSProc": "CTeOS"}
+#: Elemento do documento dentro do `proc` e onde fica o valor da prestação, por raiz.
+_DOCUMENTO = {
+    "cteProc": ("CTe", "cte:vPrest/cte:vTPrest"),
+    "cteSimpProc": ("CTeSimp", "cte:total/cte:vTPrest"),
+    "cteOSProc": ("CTeOS", "cte:vPrest/cte:vTPrest"),
+}
 
 _texto = partial(texto, ns=_NS)
 _obrigatorio = partial(obrigatorio, ns=_NS)
@@ -88,7 +94,7 @@ def _documento(no: etree._Element) -> str:
 
 
 def _conhecimento(elemento: etree._Element) -> NotaRecebida:
-    documento = _DOCUMENTO[etree.QName(elemento).localname]
+    documento, valor = _DOCUMENTO[etree.QName(elemento).localname]
     inf = _grupo(elemento, f"cte:{documento}/cte:infCte")
     prot = _grupo(elemento, "cte:protCTe/cte:infProt")
     chave = _obrigatorio(prot, "cte:chCTe")
@@ -104,7 +110,7 @@ def _conhecimento(elemento: etree._Element) -> NotaRecebida:
         emitente_documento=_documento(emitente),
         emitente_nome=_obrigatorio(emitente, "cte:xNome"),
         emissao=data(_obrigatorio(inf, "cte:ide/cte:dhEmi")),
-        valor=decimal(_obrigatorio(inf, "cte:vPrest/cte:vTPrest")),
+        valor=decimal(_obrigatorio(inf, valor)),
         situacao="autorizada",
         protocolo=_texto(prot, "cte:nProt"),
         autorizado_em=data(_obrigatorio(prot, "cte:dhRecbto")),
@@ -129,6 +135,7 @@ def _evento(elemento: etree._Element) -> EventoRecebido:
 
 _LEITORES: dict[str, Callable[[etree._Element], NotaRecebida | EventoRecebido]] = {
     "cteProc": _conhecimento,
+    "cteSimpProc": _conhecimento,
     "cteOSProc": _conhecimento,
     "procEventoCTe": _evento,
 }

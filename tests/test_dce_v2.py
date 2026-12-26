@@ -7,14 +7,17 @@ Rota real, PostgreSQL real; o autorizador é o simulador em processo (`simulacao
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from tests import dce_comum as c
+from tests.contingencia_v2_comum import avisos, com_webhook
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -428,15 +431,79 @@ class TestEventos:
         _autorizador(
             transporte_falso, lambda pedido_xml: c.ret_evento(chave, cstat="501", protocolo=None)
         )
-        rejeitado = await self._evento(cliente, tenant, ref)
-        assert rejeitado.json()["estado"] == "rejeitado"
-        rejeicao = rejeitado.json()["rejeicao"]
+        # A recusa é da repetição: a primeira tentativa, sem resposta, pode estar registrada.
+        em_duvida = await self._evento(cliente, tenant, ref)
+        assert em_duvida.json()["estado"] == "situacao_incerta", em_duvida.text
+        rejeicao = em_duvida.json()["rejeicao"]
         assert (rejeicao["cStat"], rejeicao["xMotivo"]) == ("501", "Evento 501")
         # V7 §10.5: o cStat ganha a orientação do Anexo I da DC-e (Visão Geral §5.5.3, prazo de cancelamento).
         assert rejeicao["orientacao"]["fonte"] == "dce"
         assert rejeicao["orientacao"]["classe"] == "CORRIGIR_PEDIDO"
         documento = await cliente.get(f"/v2/dce/documentos/{ref}", headers=tenant["cabecalho"])
+        assert documento.json()["estado"] == "cancelamento_pendente"
+
+    async def test_cancelamento_recusado_sem_tentativa_anterior_e_rejeitado(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        _autorizador(transporte_falso, lambda corpo: c.ret_dce(c.chave_do_envio(corpo)))
+        ref = (await self._autorizada(cliente, tenant, ambiente="homologacao"))["referencia"]
+        rota = f"/v2/dce/documentos/{ref}"
+        chave = (await cliente.get(rota, headers=tenant["cabecalho"])).json()["chave"]
+        _autorizador(transporte_falso, lambda _: c.ret_evento(chave, cstat="501", protocolo=None))
+        rejeitado = await self._evento(cliente, tenant, ref)
+        assert rejeitado.json()["estado"] == "rejeitado", rejeitado.text
+        assert rejeitado.json()["rejeicao"]["cStat"] == "501"
+        documento = await cliente.get(rota, headers=tenant["cabecalho"])
         assert documento.json()["estado"] == "autorizado"
+
+    @pytest.mark.parametrize("duvida", ["queda", "573", "sem linha"])
+    async def test_onb_040_provada_a_ausencia_a_rejeicao_seguinte_fecha_o_pedido(
+        self, cliente, tenant, transporte_falso, sessao_db, duvida
+    ) -> None:
+        """Sem resposta (ou 573, ou o processo caiu antes de gravar a linha do evento), `nao_registrado` e o mesmo pedido,
+        agora rejeitado de vez: não sobra dúvida."""
+        await com_webhook(cliente, tenant)
+        _autorizador(transporte_falso, lambda corpo: c.ret_dce(c.chave_do_envio(corpo)))
+        ref = (await self._autorizada(cliente, tenant, ambiente="homologacao"))["referencia"]
+        rota = f"/v2/dce/documentos/{ref}"
+        cab = tenant["cabecalho"]
+        chave = (await cliente.get(rota, headers=cab)).json()["chave"]
+        estado: dict = {"evento": "573" if duvida == "573" else None}
+
+        def responder(corpo: bytes) -> bytes:
+            if b"consSitDCe" in corpo:
+                return c.ret_cons_sit(chave)
+            if estado["evento"] is None:
+                raise TimeoutError("sem resposta")
+            return c.ret_evento(chave, cstat=estado["evento"], protocolo=None)
+
+        _autorizador(transporte_falso, responder)
+        await self._evento(cliente, tenant, ref)
+        await sessao_db.execute(
+            update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
+        )
+        await envelhecer_envios(sessao_db)
+        await sessao_db.execute(
+            update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=1))
+        )
+        await sessao_db.commit()
+        reconsulta = f"{rota}/eventos/cancel-0001/reconsultar"
+        if duvida == "queda":
+            na_rede = await cliente.post(reconsulta, headers=cab)
+            assert na_rede.json()["estado"] == "situacao_incerta", "há uma tentativa na rede"
+        if duvida == "sem linha":
+            await sessao_db.execute(delete(NfeEvento))
+        await sessao_db.execute(update(NfeEvento).values(reservado_ate=None))
+        await sessao_db.commit()
+        ausente = await cliente.post(reconsulta, headers=cab)
+        assert ausente.json()["estado"] == "nao_registrado", ausente.text
+        assert (await sessao_db.scalars(select(NfeEvento.id))).all() == []
+
+        estado["evento"] = "501"
+        rejeitado = await self._evento(cliente, tenant, ref)
+        assert rejeitado.json()["estado"] == "rejeitado", rejeitado.text
+        assert (await cliente.get(rota, headers=cab)).json()["estado"] == "autorizado"
+        assert ("evento.rejeitado", "autorizado") in await avisos(sessao_db, ref)
 
 
 class TestRotasGenericas:

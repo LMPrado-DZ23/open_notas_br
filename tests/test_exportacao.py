@@ -161,6 +161,9 @@ class TestConteudo:
         """A mesma NF-e em dois CNPJ do tenant divide a manifestação, que é da chave (Codex, PR #223)."""
         copia = recebido(cenario["tenant_a"], chave("55", 20))
         copia.cnpj = "11222333000262"
+        await sessao_db.execute(
+            update(NfeManifestacao).values(proc_evento="<procEventoNFe><ciencia/></procEventoNFe>")
+        )
         outro_ambiente = NfeManifestacao(
             tenant_id=cenario["tenant_a"],
             chave=chave("55", 20),
@@ -179,8 +182,27 @@ class TestConteudo:
         da_nota = [i for i in manifesto(arquivo)["itens"] if i["chave"] == chave("55", 20)]
         assert [i["tipo"] for i in da_nota].count("documento") == 2
         eventos = [arquivo.read(i["arquivo"]) for i in da_nota if i["tipo"] == "evento"]
-        # Uma vez só, e a do outro ambiente não acompanha esta nota.
-        assert eventos == [b"<evento><ciencia/></evento>"]
+        # Uma vez só, com a prova do registro, e a do outro ambiente não acompanha esta nota.
+        assert sorted(eventos) == [
+            b"<evento><ciencia/></evento>",
+            b"<procEventoNFe><ciencia/></procEventoNFe>",
+        ]
+        assert {i["situacao"] for i in da_nota if i["tipo"] == "evento"} == {"registrado"}
+
+    @pytest.mark.parametrize("cstat", [None, "573"])
+    async def test_manifestacao_sem_prova_sai_como_pendente(
+        self, cliente, sessao_db, cenario, cstat
+    ) -> None:
+        await sessao_db.execute(update(NfeManifestacao).values(cstat=cstat))
+        await sessao_db.commit()
+        detalhe = await _concluir(cliente, cenario["a"]["cab"], documentos=["nfe"])
+        arquivo, _corpo, _resposta = await baixar(cliente, cenario["a"]["cab"], detalhe["id"])
+        [evento] = [
+            i
+            for i in manifesto(arquivo)["itens"]
+            if i["chave"] == chave("55", 20) and i["tipo"] == "evento"
+        ]
+        assert evento["situacao"] == "pendente"
 
     async def test_zip_tem_cada_xml_byte_a_byte_e_manifesto_conferivel(
         self, cliente, sessao_db, cenario

@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.contrato_v2.simulador_transporte import URL_SIMULADOR
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -162,9 +163,26 @@ async def consultar_nao_encerrados(
     ] = None,
 ) -> NaoEncerradosOut:
     exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=ambiente_fiscal(ambiente))
-    url = await url_do_servico(
-        sessao, uf=uf, ambiente=ambiente, servico=ServicoSefaz.MDFE_CONS_NAO_ENC
-    )
+    return await consultar_emitente(sessao, tenant, transporte, uf=uf, ambiente=ambiente, cnpj=cnpj)
+
+
+async def consultar_emitente(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    *,
+    uf: str,
+    ambiente: str,
+    cnpj: str | None,
+    simulado: bool = False,
+) -> NaoEncerradosOut:
+    """A consulta, com `ambiente` em `tpAmb`: o que a rota v1 e a do v2 têm em comum. `simulado` troca só o destino."""
+    if simulado:
+        url = URL_SIMULADOR
+    else:
+        url = await url_do_servico(
+            sessao, uf=uf, ambiente=ambiente, servico=ServicoSefaz.MDFE_CONS_NAO_ENC
+        )
     interessado = await interessado_do_certificado(sessao, tenant, cnpj=cnpj)
     cliente = ClienteSefaz(transporte)
 
@@ -174,7 +192,9 @@ async def consultar_nao_encerrados(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf, "mdfe-nao-encerrados", ambiente=ambiente, modelo=MODELO_MDFE),
+            "simulador:mdfe-nao-encerrados"
+            if simulado
+            else chave_sefaz(uf, "mdfe-nao-encerrados", ambiente=ambiente, modelo=MODELO_MDFE),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
@@ -216,6 +236,7 @@ async def consultar_nao_encerrados(
 
 __all__ = [
     "NaoEncerradosOut",
+    "consultar_emitente",
     "consultar_nao_encerrados",
     "interessado_do_certificado",
     "obter_transporte",

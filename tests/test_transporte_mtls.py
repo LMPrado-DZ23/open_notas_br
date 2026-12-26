@@ -1263,6 +1263,17 @@ LEITURAS = [
         200,
     ),
     (
+        "v2_mdfe_nao_encerrados",
+        "/mdfe/nao-encerrados",
+        "/v2/mdfe/nao-encerrados?uf=GO&ambiente=homologacao",
+        _soap(
+            b'<retConsMDFeNaoEnc xmlns="http://www.portalfiscal.inf.br/mdfe" versao="3.00">'
+            b"<tpAmb>2</tpAmb><verAplic>RS</verAplic><cStat>112</cStat>"
+            b"<xMotivo>Nenhum</xMotivo><cUF>43</cUF></retConsMDFeNaoEnc>"
+        ),
+        200,
+    ),
+    (
         "dce_status",
         "/dce/status",
         "/v1/dce/status?uf=PR",
@@ -1348,6 +1359,7 @@ _SOAP_DAS_LEITURAS = {
     "nfce_situacao": servicos_soap.NFE_CONSULTA_PROTOCOLO,
     "transportes_consulta": servicos_soap.CTE_CONSULTA,
     "mdfe_nao_encerrados": servicos_soap.MDFE_CONS_NAO_ENC,
+    "v2_mdfe_nao_encerrados": servicos_soap.MDFE_CONS_NAO_ENC,
     "v2_status_servico": servicos_soap.NFE_STATUS,
     **{f"{doc.slug}_status": doc.perfil.status for doc in DOCUMENTOS},
     "bpe_status": servicos_soap.BPE_STATUS,

@@ -86,9 +86,11 @@ class IdeMdfeTag(Estrito):
     dhIniViagem: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
     indCanalVerde: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
     indCarregaPosterior: Annotated[
-        Any | None,
-        Indisponivel("carregamento posterior (inclusão de DF-e pelo 110115) ainda não montado"),
-    ] = None
+        Literal["1"] | None, V1("carregamento_posterior", indicador=True)
+    ] = Field(
+        default=None,
+        description="1: os documentos entram depois, pelo evento 110115; `infMunDescarga` vai sem infCTe nem infNFe",
+    )
 
 
 # ----------------------------------------------------------------------------------- modal rodoviário
@@ -173,7 +175,10 @@ class PagTag(ParteTag):
 
 
 class AnttTag(Estrito):
-    RNTRC: Annotated[str | None, V1("rntrc")] = None
+    RNTRC: Annotated[str | None, V1("rntrc")] = Field(
+        default=None,
+        description="RNTRC do emitente; sem ele, vale o do cofre (PUT /v2/transportador/credenciais)",
+    )
     infCIOT: Annotated[list[CiotTag] | None, V1("ciots")] = None
     valePed: Annotated[ValePedTag | None, V1("vale_pedagio")] = None
     infContratante: Annotated[list[ContratanteTag] | None, V1("contratantes")] = None
@@ -239,11 +244,19 @@ class _DfeTag(Estrito):
     peri: Annotated[Any | None, Indisponivel("produtos perigosos ainda não montados")] = None
 
 
+class InfNFePrestParcialTag(Estrito):
+    chNFe: Annotated[ChaveDeAcesso, V1("")]
+
+
 class InfCTeMdfeTag(_DfeTag):
-    chCTe: Annotated[ChaveDeAcesso, V1("")]
+    """`indPrestacaoParcial` e `infNFePrestParcial` vão juntos (prestação parcial de CT-e Simplificado)."""
+
+    chCTe: Annotated[ChaveDeAcesso, V1("chave")]
     infEntregaParcial: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
-    indPrestacaoParcial: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
-    infNFePrestParcial: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
+    indPrestacaoParcial: Annotated[Literal["1"] | None, V1("prestacao_parcial", indicador=True)] = (
+        None
+    )
+    infNFePrestParcial: Annotated[list[InfNFePrestParcialTag] | None, V1("nfes_parciais")] = None
 
 
 class InfNFeMdfeTag(_DfeTag):
@@ -253,7 +266,7 @@ class InfNFeMdfeTag(_DfeTag):
 class MunDescargaTag(Estrito):
     cMunDescarga: Annotated[CodigoMunicipio, V1("codigo_ibge", nome_municipio="nome")]
     xMunDescarga: Annotated[Codigo | None, V1("nome")] = None
-    infCTe: Annotated[list[InfCTeMdfeTag] | None, V1("chaves_cte")] = None
+    infCTe: Annotated[list[InfCTeMdfeTag] | None, V1("conhecimentos")] = None
     infNFe: Annotated[list[InfNFeMdfeTag] | None, V1("chaves_nfe")] = None
     infMDFeTransp: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
 
@@ -343,7 +356,7 @@ class MDFeTagsV2In(PedidoEmTags):
         tot = self.documento.tot
         _conferir_totais(
             {
-                "qCTe": Decimal(sum(len(d.chaves_cte) for d in v1.descargas)),
+                "qCTe": Decimal(sum(len(d.conhecimentos or ()) for d in v1.descargas)),
                 "qNFe": Decimal(sum(len(d.chaves_nfe) for d in v1.descargas)),
             },
             {

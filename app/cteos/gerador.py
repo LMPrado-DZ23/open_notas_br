@@ -10,11 +10,11 @@ conferir **sem** consultar a base da SEFAZ. Cada mensagem cita o código de reje
 fim da prestação e BP-e referenciado estão em `app.cteos.grupo_h`. Regras que dependem de cadastro, de outro documento
 autorizado ou de tabela que o repositório não tem (ordem de percurso por divisa, 753) ficam com o autorizador.
 
-Escopo deliberado: CT-e OS **normal** (`tpCTe=0`), modal **rodoviário**, emissão normal (`tpEmis=1`), contingência
+Escopo: CT-e OS normal, complementar e de substituição (`tpCTe` 0, 1 e 3; regras e grupos em `app.cteos.grupos`), modal
+**rodoviário**, emissão normal (`tpEmis=1`), contingência
 off-line (`tpEmis` 2, com `dhCont`/`xJust` e `sign` no QR Code; NT CT-e 2026.004 v1.02 §6, H004/H005 e H131/H133)
 ou na SVC (`tpEmis` 7 SVC-RS e 8 SVC-SP, MOC CT-e 4.00 §11.2 c) e §11.3.3; SVC só aceita CT-e normal, Anexo I
-H009). EPEC (`tpEmis` 4) nunca existiu no modelo 67 ("Aplicável ao modelo 57", §11.2 d) e §11.3.4). Complementar,
-substituição, GTV-e, seguro, cobrança e autorizados ao XML não são gerados.
+H009). EPEC (`tpEmis` 4) nunca existiu no modelo 67 ("Aplicável ao modelo 57", §11.2 d) e §11.3.4).
 
 IBS/CBS (`imp/IBSCBS`, tipo `TTribCTe`, o mesmo do CT-e 57): `gIBSCBS`, `gTribSN`, `gEstornoCred`, `vTotDFe`,
 `emit/tpRegimeIBSCBS` e `vPrest/vTPrestLiq` vêm do pedido e são conferidos por `app.cte.ibscbs` (contas, tabelas com a
@@ -51,6 +51,7 @@ from app.cte.comum import (
     IcmsSN,
     IcmsUFFim,
     Local,
+    conferir_autorizados,
     dinheiro,
     dinheiro_opcional,
     endereco_xml,
@@ -61,7 +62,7 @@ from app.cte.comum import (
 )
 from app.cte.comum import IcmsOS as Icms
 from app.cte.comum import decimal_formatado as _decimal
-from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, grupo_h, validar
+from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, grupo_h, grupos, validar
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.cadastros import cnpj_valido, exigir_cnpj_alfa_vigente
@@ -166,7 +167,8 @@ class DadosCTeOS:
     valor_total: Decimal
     valor_receber: Decimal
     icms: Icms
-    descricao_servico: str
+    #: `infServico/xDescServ`: obrigatório no normal e na substituição; o complementar não tem `infCTeNorm`.
+    descricao_servico: str | None = None
     componentes: tuple[Componente, ...] = ()
     tomador: Tomador | None = None
     inicio: Local | None = None
@@ -199,6 +201,19 @@ class DadosCTeOS:
     versao_processo: str | None = None
     #: `imp/ICMSUFFim`: partilha com a UF de término (Anexo I, CT-e OS, item 124).
     icms_uf_fim: IcmsUFFim | None = None
+    #: `tpCTe`: 0 normal, 1 complementar, 3 substituição.
+    tipo_cte: str = grupos.NORMAL
+    #: `infCteComp/chCTe`: os CT-e OS complementados (`tpCTe` 1).
+    chaves_complementadas: tuple[str, ...] = ()
+    #: `infCteSub/chCte`: o CT-e OS substituído (`tpCTe` 3).
+    chave_substituido: str | None = None
+    #: `refCTeCanc`: CT-e OS cancelado que este refaz, só no transporte de valores.
+    chave_cancelado: str | None = None
+    seguros: tuple[grupos.Seguro, ...] = ()
+    cobranca: grupos.Cobranca | None = None
+    gtves: tuple[grupos.GTVe, ...] = ()
+    #: `autXML`: CNPJ ou CPF autorizados a baixar o XML.
+    autorizados_xml: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -267,19 +282,30 @@ def _validar_modal(dados: DadosCTeOS, modal: ModalRodoviarioOS) -> None:
     if fretamento.dh_viagem is not None:
         if fretamento.dh_viagem.tzinfo is None:
             raise ValueError("dhViagem precisa de fuso horário")
-        if fretamento.dh_viagem <= dados.data_emissao:
+        # H026 (838) é só do CT-e normal: o substituto pode sair depois da viagem.
+        if dados.tipo_cte == grupos.NORMAL and fretamento.dh_viagem <= dados.data_emissao:
             raise ValueError(
                 "data e hora da viagem devem ser superiores à data de emissão do CT-e OS"
             )
 
 
-def _validar_pessoas(dados: DadosCTeOS, modal: ModalRodoviarioOS) -> None:
-    """Regras do transporte de pessoas no rodoviário (751, 752, 839, 840 e fretamento obrigatório)."""
+def _validar_pessoas(dados: DadosCTeOS, modal: ModalRodoviarioOS | None) -> None:
+    """Regras do transporte de pessoas (751, 752 e 760) e as do rodoviário (839, 840 e fretamento obrigatório), que o
+    complementar, sem modal, não tem."""
     if dados.inicio is None or dados.fim is None:
         raise ValueError(
             "rejeições 751/752: UF e município de início e fim da prestação são obrigatórios "
             "para transporte de pessoas"
         )
+    tomador = dados.tomador
+    if tomador is not None and tomador.cnpj is not None:
+        federais = dados.tributos_federais
+        if federais is None or federais.inss is None:
+            raise ValueError(
+                "rejeição 760: INSS deve ser informado para tomador pessoa jurídica no transporte de pessoas"
+            )
+    if modal is None:
+        return
     if modal.fretamento is None:
         raise ValueError("informação do fretamento é obrigatória para transporte de pessoas")
     ufs = (dados.inicio.uf, dados.fim.uf)
@@ -294,13 +320,6 @@ def _validar_pessoas(dados: DadosCTeOS, modal: ModalRodoviarioOS) -> None:
                 "rejeição 840: termo de autorização de fretamento (TAF) é obrigatório para transporte "
                 "de pessoas rodoviário interestadual"
             )
-    tomador = dados.tomador
-    if tomador is not None and tomador.cnpj is not None:
-        federais = dados.tributos_federais
-        if federais is None or federais.inss is None:
-            raise ValueError(
-                "rejeição 760: INSS deve ser informado para tomador pessoa jurídica no transporte de pessoas"
-            )
 
 
 def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
@@ -313,7 +332,10 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
         raise ValueError("rejeição 670: série 890-899 é reservada")
     chave = _validar_chave(dados)
 
-    if dados.valor_total > LIMITE_VALOR_PRESTACAO:
+    complementar = grupos.conferir(dados)
+
+    # H054: só no normal e na substituição.
+    if not complementar and dados.valor_total > LIMITE_VALOR_PRESTACAO:
         raise ValueError(
             "rejeição 650: valor total do serviço superior ao limite de R$ 9.999.999,99"
         )
@@ -340,7 +362,7 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
 
     modal = dados.modal
     if modal is None:
-        if servico is not TipoServicoOS.VALORES:
+        if servico is not TipoServicoOS.VALORES and not complementar:
             raise ValueError(
                 "rejeição 798: os dados do modal devem ser preenchidos para transporte de pessoas "
                 "e excesso de bagagem"
@@ -351,10 +373,14 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
                 "rejeição 829: grupo infModal não deve ser preenchido para transporte de valores"
             )
         _validar_modal(dados, modal)
-        if servico is TipoServicoOS.PESSOAS:
-            _validar_pessoas(dados, modal)
+    if servico is TipoServicoOS.PESSOAS:
+        _validar_pessoas(dados, modal)
 
-    if servico is TipoServicoOS.EXCESSO_BAGAGEM and not dados.documentos_referenciados:
+    if (
+        servico is TipoServicoOS.EXCESSO_BAGAGEM
+        and not complementar
+        and not dados.documentos_referenciados
+    ):
         raise ValueError("os documentos referenciados devem ser informados para excesso de bagagem")
     for documento in dados.documentos_referenciados:
         nao_eletronico = documento.numero is not None or documento.data_emissao is not None
@@ -366,6 +392,12 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
             documento.numero is None or documento.data_emissao is None
         ):
             raise ValueError("documento referenciado não eletrônico exige número e data de emissão")
+    conferir_autorizados(
+        dados.autorizados_xml,
+        atores={d for d in (tomador.cnpj, tomador.cpf) if d} if tomador is not None else set(),
+        ambiente=dados.ambiente,
+        emissao=dados.data_emissao,
+    )
     homologacao = ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO
     recusas = grupo_h.recusas(
         grupo_h.PedidoH(
@@ -424,7 +456,7 @@ def _ide(inf: etree._Element, dados: DadosCTeOS, chave: ChaveAcesso) -> None:
     sub(ide, "tpEmis", dados.tipo_emissao)
     sub(ide, "cDV", chave.dv)
     sub(ide, "tpAmb", dados.ambiente)
-    sub(ide, "tpCTe", "0")
+    sub(ide, "tpCTe", dados.tipo_cte)
     sub(ide, "procEmi", "0")
     sub(ide, "verProc", dados.versao_processo or "open-notas-br")
     # Município de envio = o do emitente, como no CT-e 57 deste projeto.
@@ -527,8 +559,10 @@ def _normal(inf: etree._Element, dados: DadosCTeOS) -> None:
         opcional(ref, "subserie", documento.subserie)
         sub(ref, "dEmi", documento.data_emissao.isoformat() if documento.data_emissao else None)
         opcional(ref, "vDoc", dinheiro_opcional(documento.valor, "infDocRef/vDoc"))
+    grupos.seguros_xml(norm, dados)
     if dados.modal is not None:
         _modal(norm, dados.modal)
+    grupos.depois_do_modal_xml(norm, dados)
 
 
 def gerar(dados: DadosCTeOS) -> etree._Element:
@@ -558,7 +592,13 @@ def gerar(dados: DadosCTeOS) -> etree._Element:
         sub(comp, "vComp", dinheiro(componente.valor, "Comp/vComp"))
 
     _impostos(inf, dados)
-    _normal(inf, dados)
+    if dados.tipo_cte == grupos.COMPLEMENTAR:
+        for complementado in dados.chaves_complementadas:
+            sub(sub(inf, "infCteComp"), "chCTe", complementado)
+    else:
+        _normal(inf, dados)
+    for documento in dados.autorizados_xml:
+        sub(sub(inf, "autXML"), "CNPJ" if len(documento) == 14 else "CPF", documento)
     # `infRespTec` fecha o `infCte` (depois de `autXML`); `hashCSRT` sem cálculo definido para o CT-e OS.
     if dados.responsavel_tecnico is not None:
         resp = sub(inf, "infRespTec")

@@ -192,7 +192,7 @@ limite: o MEI paga valor fixo e não passa por esta apuração. Nenhuma regra no
 | Caso | Falta |
 |---|---|
 | Sublimite de 2021 a 2024 | Portarias CGSN anuais |
-| IPI e ISS simultâneos com ISS acima de 5% | regra de como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; nem a LC 123, nem a R140 com a R190 e a R196 dizem |
+| IPI e ISS simultâneos com ISS acima de 5%, no DAS ou fora dele | regra de como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; nem a LC 123, nem a R140 com a R190 e a R196 dizem |
 | Empresa excluída pelo limite | não há DAS: é recusa com a data da exclusão, não falta de fonte |
 
 O centavo mínimo do art. 45-A, §2º, olha o tributo no mês inteiro: se a soma dele deu zero e havia montante, o centavo
@@ -206,13 +206,14 @@ A receita segregada foi desenhada para o conector do Integra Contador preencher 
 Na junção:
 
 - **conferência** (`app/integra_contador/conferencia_simples.py`): `ESTRATEGIA` passou de `anexo_inteiro` a
-  `segregada_por_atividade`. Cada `idAtividade` é uma parcela da apuração: a tabela `atividades_pgdasd` só traduz o
+  `segregada_por_atividade`. Cada receita da atividade é uma parcela da apuração (ver "Conferência por receita e
+  qualificação"): a tabela `atividades_pgdasd` só traduz o
   catálogo oficial (43 atividades) para a atividade do motor, com a fonte, e `simples_apuracao.apurar_avulsa` faz a
   conta, a mesma de `apurar`. Saem daí o Anexo III sem o ISS (locação de bens móveis e escritório contábil), o III sem
   o ISS e com o ICMS do I (transporte e comunicação) e o II sem o ICMS e com o ISS do III (IPI e ISS), como o manual
   descreve (p. 64 a 67). A retenção do ISS e o ICMS do substituído saem pela própria atividade (art. 25, §8º, I, e
-  §9º, II). Não confere, com motivo: exportação (RBT12 própria), ST, monofásica e antecipação de mercadoria (2 e 5,
-  que dependem da qualificação), 6ª faixa, ISS acima do teto com o ISS fora do DAS, anexo que não é o da atividade e,
+  §9º, II). Não confere, com motivo: exportação (RBT12 própria), receita das atividades 2 e 5
+  sem a qualificação, 6ª faixa, ISS acima do teto com o ISS fora do DAS, anexo que não é o da atividade e,
   de 2027 em diante, CBS e IBS, que não têm código no PGDAS-D. `tests/test_integra_contador_atividades.py` tem um
   caso à mão por atividade e a igualdade com `apurar`;
 - **prévia**: o main trouxe `sublimite_excedido` (6ª faixa sem a receita acumulada) e a leitura da nota (*) do HTML da
@@ -235,3 +236,71 @@ Na junção:
   ao centavo (decisão 1) e fica a no máximo meio centavo por tributo e trecho de `receita x aplicada / 100`; no
   exemplo 6 do manual a diferença aparece (9.935,02 contra 9.935,00). Quem lia `aliquota_efetiva` como a taxa da conta
   no main deve ler `aliquota_aplicada`; pela tabela as duas são iguais.
+
+## Conferência por receita e qualificação (2026-12-23)
+
+**Contexto.** A conferência recusava as atividades 2 e 5 (mercadoria "com substituição tributária/tributação
+monofásica/antecipação") e montava uma parcela só com o total da atividade. Nas atividades com retenção do ISS ou
+substituição do ICMS, uma receita sem `qualificacoesTributarias` passava junto de outra que a declarava, e o tributo de
+toda a atividade saía do DAS (achado de revisão).
+
+**Decisão.** Cada item de `receitasAtividade` ("parcela de receita da atividade", página da entrega) é uma parcela da
+apuração, com a sua qualificação.
+
+| Atividade | Qualificação (`id`) | Tributos | Fonte |
+|---|---|---|---|
+| 2 e 5 | substituição tributária (8) | ICMS, PIS, Cofins | MAN 6.6.1 e 6.6.3; R140, art. 25, §6º e §8º, I |
+| 2 e 5 | monofásica (9) | PIS, Cofins | MAN 6.6.1 e 6.6.4; R140, art. 25, §6º |
+| 2 e 5 | antecipação com encerramento (10) | ICMS | MAN 6.6.1 e 6.6.2; R140, art. 25, §8º, I |
+| 2 e 5, junto de uma das três | imunidade (1) | ICMS; IPI só na 5 | MAN 6.6.1 e 6.6.6; R140, art. 30 |
+| 2 e 5, junto de uma das três | lançamento de ofício (3) | os da atividade | MAN 6.6.1 e 6.6.7 |
+| 12, 15, 18, 21, 24, 27 e 42 | retenção (11) | ISS | descrição da atividade; R140, art. 25, §9º, II |
+| 35 e 37 | substituição tributária (8) | ICMS | descrição da atividade; R140, art. 25, §8º, I |
+
+- **2 e 5**: cada receita traz ao menos uma de 8, 9 ou 10 (MAN, p. 26, e `MSG_E0044`); sem nenhuma, a recusa continua
+  `SIMPLES_ST_NAO_SUPORTADA`. PIS e Cofins são escolhas separadas no manual, e uma sem a outra é aceita. Combinação fora
+  da tabela é `QUALIFICACAO_TRIBUTARIA`.
+- **Dois registros para o mesmo tributo na receita**, em qualquer atividade: recusa. A `MSG_ISN_065` proíbe
+  qualificações diferentes; a repetição idêntica não tem fonte.
+- **Lançamento de ofício (3)**: o manual só o admite com auto de infração e alerta para multa no uso indevido (6.6.7). O
+  motor não tem como conferir o auto, e a comparação da Receita parte da mesma qualificação: a descrição do campo avisa.
+- **Atividade com retenção ou substituição**: a própria descrição diz a qualificação, e o manual não pede outra escolha;
+  por isso vale quando nenhuma receita a repete. Se uma repete e outra não, a declaração se contradiz: recusa.
+- **`RECEITAS_NAO_FECHAM`**: a soma das receitas tem de ser o `valorAtividade`, porque a conta sai delas.
+- **Arredondamento**: por tributo em cada receita (decisão 1). **Por atividade está provado**: no exemplo de entrada da
+  página `entregar_declaracao_mensal_entrada`, atividade 1 (4.000,00) e 10 (6.000,00), a Cofins é 66,53 (20,38 + 46,15; somando
+  antes, 66,54) e o PIS, 14,43 (4,42 + 10,01; somando antes, 14,42). **Por receita da mesma atividade é inferência**:
+  duas de 100,00 na atividade 1 dão IRPJ 0,58, e não 0,59. Se o PGDAS-D somar antes, a comparação dele recusa
+  (`MSG_ISN_035`) e nada é transmitido.
+- **Sublimite**: acima dele o ICMS e o ISS mudam de conta no mês (R140, art. 24) ou saem do DAS (art. 12). A receita do
+  ano nunca passa de RBT12 + receita do PA; por isso a conferência recusa (`SUBLIMITE_EXCEDIDO`) quando essa soma passa
+  do menor sublimite do ano. A UF não vem na declaração: vale R$ 1,8 milhão nos anos em que alguma UF o adotou (2018 a
+  2020) ou sem portaria no repositório (2021 a 2024), e R$ 3,6 milhões em 2025 e 2026. A receita do ano anterior e o
+  sublimite proporcional do ano de início não saem dessa soma: `previa.sublimite_excedido` é declarado por quem envia,
+  e sem ele a recusa é `SUBLIMITE_NAO_INFORMADO`. Calcular o excesso exigiria o histórico, que é a apuração segregada.
+- **IPI e ISS com o ISS fora do DAS (42 e exportação)**: com o ISS do Anexo III acima do teto, a apuração e a
+  conferência recusam (`SIMPLES_ISS_EXCEDENTE_IPI_E_ISS`), como já faziam com o ISS no DAS. O art. 25, §1º, VII, soma o
+  ISS do Anexo III ao Anexo II, e nenhuma fonte diz para onde vai o excedente dele. Antes o valor saía sem aviso.
+- **Números de 17 posições**: `numeroDeclaracao` e `numeroDas` (String 17) têm a mesma conferência na resposta e no
+  índice. Sem declaração ou sem DAS, o exemplo oficial do índice traz `null`, nunca `{}`: objeto presente sem
+  número válido (vazio, nulo, ausente) invalida o índice inteiro, que não serve de prova nem de linha de base. Pular o
+  item faria o período parecer sem declaração, e a original sairia por cima dela. O mesmo vale para a operação sem o
+  objeto do seu tipo: no exemplo, `Original` e `Retificadora` sempre trazem `indiceDeclaracao`, e `Geração de DAS`,
+  `indiceDas`. Tipo que o exemplo não mostra (DAS Avulso, Medida Judicial, Cobrança ou desconhecido) não é recusado por isso.
+- **Resposta 200 sem prova de conclusão**: a operação indeterminada guarda a forma dos `dados` (dígito vira 9, letra vira
+  A) e o sha256 do corpo. O conteúdo não fica, porque traz PDF com dado pessoal. A rota não o mostra como prova.
+- **Pedido repetido**: a entrega já registrada responde pela chave antes da conferência, e o campo novo ausente não
+  entra no hash: a chave gravada antes dele continua valendo.
+
+**Pendências com dependência externa.** (1) Confirmar no PGDAS-D o arredondamento de duas receitas da mesma atividade com a mesma
+qualificação: o manual não mostra o caso. (2) A lista de qualificações que a `MSG_ISN_032` aceita por atividade e tributo não
+está publicada: a tabela acima é a do manual. (3) Isenção, redução e exigibilidade suspensa vêm em listas próprias, com
+`valor` de parte da receita, e a página não diz se o valor suspenso entra em `valoresDevidos`: a conferência continua
+recusando. (4) Excedente do ISS com o ISS fora do DAS (decisão 3, M648): só o próprio PGDAS-D confirma. (5) `idDeclaracao`
+da entrega (M066): a página o descreve como "String", sem tamanho; o exemplo tem os mesmos 17 dígitos de
+`numeroDeclaracao`, String (17) nas consultas. O motor só conclui a operação com 17 dígitos; fora disso ela fica
+indeterminada e o índice do período decide. Falta a página afirmar que os dois são o mesmo número. (6) Se a API exige o `id` 11 quando nenhuma receita da
+atividade com retenção o declara: o domínio o lista e nenhuma página o torna obrigatório. A descrição do campo recomenda
+enviá-lo. (7) Se a Receita lista com 0,00 o tributo retirado por qualificação: a conferência omite o zerado, e a regra f
+pede lista "exatamente igual". O exemplo da `MSG_ISN_035` calcula seis tributos e não lista IPI nem ISS, que a revenda não
+tem; de tributo retirado não há exemplo. Se listar, a comparação recusa.

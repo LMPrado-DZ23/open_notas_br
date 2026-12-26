@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.consumidores import contexto as contexto_consumidor
 from app.consumidores.service import vinculo_vigente
-from app.contrato_v2.prova import CSTAT_DENEGADA, CSTAT_INCERTA, CSTAT_PROCESSANDO
+from app.contrato_v2.prova import CSTAT_INCERTA, CSTAT_PROCESSANDO, denegada
 from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
 from app.core import auditoria
 from app.core.config import Settings
@@ -62,7 +62,7 @@ from app.db.models.invoice import (
 from app.exportacao.zip_fluxo import FluxoZip, segmento_seguro
 from app.mdfe.evento_retorno import CSTAT_REGISTRADO as CSTAT_REGISTRADO_MDFE
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO
-from app.nfe.reconciliacao import cstat_da_prova, foi_cancelada
+from app.nfe.reconciliacao import MODELO_DO_TIPO, cstat_da_prova, foi_cancelada
 from app.nfe.validacao import ErroValidacaoNFe
 
 logger = logging.getLogger(__name__)
@@ -439,7 +439,8 @@ def _cstat(documento: FiscalDocument) -> str:
 def _arquivo_emitido(documento: FiscalDocument, cancelado_por_evento: bool) -> Arquivo | None:
     """Situação e XML do documento emitido. Rejeição nunca é autorização: sem `xml_autorizado` não há `autorizado`."""
     cstat = _cstat(documento) or None
-    if documento.xml_autorizado and cstat not in CSTAT_DENEGADA:
+    foi_denegada = denegada(MODELO_DO_TIPO.get(documento.tipo_documento, ""), cstat)
+    if documento.xml_autorizado and not foi_denegada:
         cancelado = foi_cancelada(documento) or documento.cancelado_em is not None
         situacao = "cancelado" if cancelado or cancelado_por_evento else "autorizado"
         return Arquivo(documento.xml_autorizado, "xml_autorizado", situacao, cstat)
@@ -450,7 +451,7 @@ def _arquivo_emitido(documento: FiscalDocument, cancelado_por_evento: bool) -> A
     )
     if conteudo is None:
         return None
-    if cstat in CSTAT_DENEGADA:
+    if foi_denegada:
         situacao = "denegado"
     elif cstat and cstat not in CSTAT_INCERTA | CSTAT_PROCESSANDO:
         situacao = "rejeitado"
@@ -585,17 +586,26 @@ async def _eventos_recebido(sessao: AsyncSession, recebido: DocumentoRecebido) -
                     NfeManifestacao.ambiente == recebido.ambiente,
                     NfeManifestacao.chave == recebido.chave,
                 )
-                .order_by(NfeManifestacao.created_at, NfeManifestacao.id)
+                .order_by(NfeManifestacao.enviado_em, NfeManifestacao.id)
             )
         ).scalars():
             situacao = _situacao_evento(manifestacao.cstat in CSTAT_EVENTO_REGISTRADO)
+            if manifestacao.cstat is None or manifestacao.cstat in CSTAT_JA_REGISTRADO:
+                situacao = "pendente"
             eventos.append(
                 EventoLido(
                     "nfe_manifestacoes",
                     manifestacao.id,
                     manifestacao.tipo_evento,
                     str(manifestacao.sequencia),
-                    (Arquivo(manifestacao.xml_evento, "xml_evento", situacao, manifestacao.cstat),),
+                    tuple(
+                        Arquivo(conteudo, coluna, situacao, manifestacao.cstat)
+                        for conteudo, coluna in (
+                            (manifestacao.xml_evento, "xml_evento"),
+                            (manifestacao.proc_evento, "proc_evento"),
+                        )
+                        if conteudo
+                    ),
                 )
             )
             sessao.expunge(manifestacao)

@@ -158,13 +158,11 @@ class TestRecusas:
         with pytest.raises(ValidationError, match="exatamente um documento"):
             TomadorIn(**tomador)
 
-    @pytest.mark.parametrize(
-        "modal",
-        [{}, {"taf": "123456789012", "nro_reg_estadual": "1" * 25}],
-    )
-    def test_modal_exige_um_registro(self, modal) -> None:
-        with pytest.raises(ValidationError, match="exatamente um"):
-            ModalRodoviarioOSIn(**modal)
+    def test_modal_leva_um_registro_e_sem_nenhum_vale_o_do_cofre(self) -> None:
+        with pytest.raises(ValidationError, match="só um"):
+            ModalRodoviarioOSIn(taf="123456789012", nro_reg_estadual="1" * 25)
+        modal = ModalRodoviarioOSIn()
+        assert (modal.taf, modal.nro_reg_estadual) == (None, None)
 
     @pytest.mark.parametrize(
         ("documento", "mensagem"),

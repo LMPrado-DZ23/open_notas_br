@@ -251,6 +251,7 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
+            "desfecho_pendente": False,
         }
         # Uma chamada, para a URL do modelo 67 na tabela, com evento válido nos dois XSD.
         assert [item["url"] for item in enviados] == [URL_EVENTO]
@@ -795,7 +796,7 @@ class TestCartaCorrecao:
                     tipo_evento="110110",
                     sequencia=sequencia,
                     cstat="631",
-                    xml_evento="<eventoCTe/>",
+                    xml_evento=None,  # evento de outra origem
                 )
             )
         await sessao_db.commit()

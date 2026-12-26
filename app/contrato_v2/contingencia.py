@@ -26,7 +26,7 @@ from sqlalchemy.orm import aliased
 from app.contingencia import nfce_epec, regras
 from app.contingencia import servico as contingencia
 from app.contrato_v2.modelos import MODELOS, ModeloV2
-from app.contrato_v2.prova import CSTAT_DENEGADA
+from app.contrato_v2.prova import denegada
 from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
@@ -248,7 +248,7 @@ def estado_da_linha(linha: DocumentoContingencia) -> str | None:
     if linha.status == STATUS_EPEC_RECUSADO:
         return "rejeitado"
     if linha.status == STATUS_REJEITADA:
-        return "denegado" if linha.ultimo_cstat in CSTAT_DENEGADA else "rejeitado"
+        return "denegado" if denegada(linha.modelo, linha.ultimo_cstat) else "rejeitado"
     if epec_sem_registro(linha):
         return SITUACAO_INCERTA
     return EM_CONTINGENCIA

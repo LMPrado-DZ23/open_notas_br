@@ -31,7 +31,7 @@
 | `GET` | `/v2/bpe/documentos/{referencia}/pdf` | DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
 | `POST` | `/v2/bpe/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}/xml` | XML autorizado com o protocolo (bpeProc) | `referencia` (path, obrigatório) |
-| `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
+| `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | `data` (query) |
 | `POST` | `/v2/cte-simplificado/documentos` | Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/cte-simplificado/documentos/{referencia}` | Estado do CT-e Simplificado com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cte-simplificado/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -77,6 +77,7 @@
 | `GET` | `/v2/mdfe/documentos/{referencia}/pdf` | Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/mdfe/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/mdfe/documentos/{referencia}/xml` | XML autorizado com o protocolo (mdfeProc); em contingência, o assinado | `referencia` (path, obrigatório) |
+| `GET` | `/v2/mdfe/nao-encerrados` | MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura) | `uf` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query) |
 | `POST` | `/v2/nf3e/documentos` | Emite a NF3e: confere, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nf3e/documentos/{referencia}` | Estado da NF3e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nf3e/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -134,9 +135,15 @@
 | `GET` | `/v2/recebidos/controle` | Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente | `modelo` (query), `ambiente` (query), `interessado` (query) |
 | `POST` | `/v2/recebidos/sincronizar` | Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio | — |
 | `GET` | `/v2/recebidos/{chave}` | Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `GET` | `/v2/recebidos/{chave}/eventos` | Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `POST` | `/v2/recebidos/{chave}/eventos` | Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `POST` | `/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` | Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia) | `chave` (path, obrigatório), `idempotencia` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `GET` | `/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256 | `chave` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `POST` | `/v2/recebidos/{chave}/manifestacao` | Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `GET` | `/v2/recebidos/{chave}/pdf` | DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `formato` (query), `If-None-Match` (header) |
-| `GET` | `/v2/recebidos/{chave}/xml` | XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409 | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `If-None-Match` (header) |
+| `GET` | `/v2/recebidos/{chave}/xml` | XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409 | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `If-None-Match` (header) |
+| `GET` | `/v2/transportador/credenciais` | RNTRC, TAF e registro estadual configurados por CNPJ: só metadados | — |
+| `PUT` | `/v2/transportador/credenciais` | Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta | — |
 | `POST` | `/v2/vendas` | Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/vendas/{referencia}` | A venda, a regra que decidiu e o estado do documento | `referencia` (path, obrigatório) |
 | `POST` | `/v2/vendas/{referencia}/pagamento-confirmado` | Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente) | `referencia` (path, obrigatório) |
@@ -787,12 +794,20 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `ibscbs` | app__cte__schemas__IbsCbsIn ou null | não |
 | `valor_total_dfe` | number ou string ou null | não |
 | `valor_liquido` | number ou string ou null | não |
-| `descricao_servico` | string | sim |
+| `descricao_servico` | string ou null | sim |
 | `quantidade` | number ou string ou null | não |
 | `modal` | ModalRodoviarioOSIn ou null | não |
 | `documentos_referenciados` | lista de DocumentoReferenciadoIn | não |
 | `observacoes` | string ou null | não |
 | `versao_processo` | string ou null | não |
+| `tipo_cte` | `0` \| `1` \| `3` ou null | não |
+| `chaves_complementadas` | lista de string ou null | não |
+| `chave_substituido` | string ou null | não |
+| `chave_cancelado` | string ou null | não |
+| `seguros` | lista de SeguroCTeOSIn ou null | não |
+| `cobranca` | CobrancaIn ou null | não |
+| `gtves` | lista de GTVeIn ou null | não |
+| `autorizados_xml` | lista de string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `tipo_emissao` | `1` \| `2` \| `7` \| `8` | não |
 | `contingencia` | ContingenciaIn ou null | não |
@@ -915,8 +930,8 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `serie` | integer | sim |
 | `chave` | null | não |
 | `emitente` | app__mdfe__schemas__EmitenteIn | sim |
-| `uf_inicio` | string | sim |
-| `uf_fim` | string | sim |
+| `uf_inicio` | `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` \| `EX` | sim |
+| `uf_fim` | `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` \| `EX` | sim |
 | `municipios_carregamento` | lista de MunicipioCarregamentoIn | sim |
 | `valor_carga` | number ou string | sim |
 | `peso` | number ou string | sim |
@@ -930,6 +945,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `seguros` | lista de SeguroIn | não |
 | `produto_predominante` | ProdutoPredominanteIn ou null | não |
 | `lacres` | lista de string ou null | não |
+| `carregamento_posterior` | `True` ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `tipo_emissao` | `1` \| `2` | não |
 | `referencia` | string | sim |
@@ -1066,12 +1082,30 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `nsu` | string ou null | não |
 | `uf_autor` | `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` ou null | não |
 
+### `EventoRecebidoV2In` — `POST /v2/recebidos/{chave}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | object | não |
+
 ### `ManifestacaoRecebidoIn` — `POST /v2/recebidos/{chave}/manifestacao`
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
 | `tipo` | `ciencia` \| `confirmacao` \| `desconhecimento` \| `nao_realizada` | sim |
 | `justificativa` | string ou null | não |
+| `registrar_nova_sequencia` | boolean | não |
+
+### `TransportadorIn` — `PUT /v2/transportador/credenciais`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `cnpj` | string | sim |
+| `tipo` | `rntrc` \| `taf` \| `registro_estadual` | sim |
+| `numero` | string | sim |
+| `validade` | string ou null | não |
 
 ### `VendaIn` — `POST /v2/vendas`
 
@@ -1176,6 +1210,33 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   (rejeição 914, regra 5P31-20; NT 2018.004 §2.7). Fora disso, e na NF-e, use o cancelamento comum (110111).
 - Com as duas emitidas na hora (`tpEmis` 1, 6 ou 7), cancele a que não foi entregue ao destinatário.
 
+## Transportes
+
+- RNTRC (CT-e, Simplificado e MDF-e de prestador) e TAF ou registro estadual (CT-e OS) podem faltar no pedido:
+  vale o que está no cofre para o CNPJ do emitente (`PUT /v2/transportador/credenciais`, tipos `rntrc`, `taf` e
+  `registro_estadual`). O do pedido prevalece. Sem nenhum dos dois é 422 `RNTRC_AUSENTE` ou `TAF_AUSENTE`, antes
+  de numerar. `GET /v2/capacidades` traz `transportador.rntrcConfigurado`, um mapa por CNPJ só com os que têm
+  RNTRC no cofre.
+- O RNTRC do cofre entra também no MDF-e interno de prestador. Informado, ele sujeita o documento às regras da
+  ANTT que o autorizador pode aplicar (681 a 684 e 687).
+- CT-e OS de pessoas exige também `infFretamento`: `rodoOS` vazio, com o TAF no cofre, ainda é 422 sem ele.
+- CT-e OS de transporte de valores: `infCTeNorm.infGTVe` é obrigatório no normal e na substituição (rejeição
+  927), com a chave de cada GTV-e e os componentes do valor. O evento `gtv` (110170) foi revogado pela NT CT-e
+  2023.001 e responde 422 `EVENTO_REVOGADO`; em `/v2/capacidades` ele aparece com `implementado: false`.
+- Carregamento posterior do MDF-e: `ide.indCarregaPosterior` `"1"`, `infMunDescarga` sem `infCTe` nem `infNFe`;
+  as notas entram pelo evento `inclusao_dfe`.
+- Chaves referenciadas antigas são recusadas: BP-e, GTV-e, CT-e OS cancelado, e CT-e ou NF-e do MDF-e com mais
+  de 6 meses; CT-e OS complementado com mais de 12.
+- `GET /v2/mdfe/nao-encerrados?uf=&ambiente=&cnpj=` pergunta ao autorizador os manifestos não encerrados do
+  emitente. A simulação responde sempre `nenhum`.
+- Grupo do leiaute que o motor não monta (`pgtoVinc`, `cobr` do CT-e e do Simplificado e outros) é 409
+  `CAPACIDADE_INDISPONIVEL` com a tag.
+
+## Leiaute do dia
+
+A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; sem leiaute instalado para o dia, 422
+`LEIAUTE_INDISPONIVEL_NA_DATA`. O de cada dia está em `GET /v2/capacidades?data=AAAA-MM-DD`.
+
 ## Avisos na resposta
 
 `avisos` (`codigo`, `mensagem`, `fonte`) não impede a emissão. De 01/01 a 28/02/2027 (data de Brasília),
@@ -1255,10 +1316,12 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | não | confira o tipo de evento em GET /v2/capacidades |
 | `EVENTO_NAO_ENCONTRADO` | 404 | não | liste GET .../documentos/{referencia}/eventos e use a idempotência de um evento pedido |
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | não | consulte o documento; só documento autorizado com prova recebe cancelamento |
+| `EVENTO_REVOGADO` | 422 | não | siga o que `detail` indica no lugar do evento; os vigentes estão em GET /v2/capacidades |
 | `EVENTO_SEQUENCIA_EM_USO` | 409 | não | o evento NÃO foi registrado por este pedido; consulte o documento no autorizador e, se o evento ainda for necessário, repita o pedido: ele sairá na sequência seguinte |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | sim | aguarde e repita a mesma requisição; a chave de idempotência garante um só documento |
+| `LEIAUTE_INDISPONIVEL_NA_DATA` | 422 | não | transmita a partir de `vigente_desde`, em `detalhes`, com o mesmo pedido; GET /v2/capacidades?data= diz o leiaute de cada dia |
 | `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o autorizador |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |

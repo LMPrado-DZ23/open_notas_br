@@ -41,9 +41,10 @@ from app.cteos.gerador import (
     gerar,
     gerar_assinado,
 )
+from app.cteos.grupos import ComponenteGTVe, GTVe
 from lxml import etree
 
-from tests.cteos_comum import CHAVE_BPE, CNPJ, EMISSAO, NS, chave_os, dados, endereco
+from tests.cteos_comum import CHAVE_BPE, CNPJ, EMISSAO, NS, chave_bpe, chave_os, dados, endereco
 
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 
@@ -75,6 +76,7 @@ def _valores() -> dict:
         "tributos_federais": None,
         "cfop": "5357",
         "natureza_operacao": "TRANSPORTE DE VALORES",
+        "gtves": (GTVe(chave_bpe(modelo="64"), (ComponenteGTVe("1", Decimal("1000.00")),)),),
     }
 
 
@@ -198,8 +200,10 @@ class TestGeracaoValidaNoXSD:
 
     def test_campos_opcionais_ausentes_nao_viram_zero(self) -> None:
         raiz = gerar(dados(**{**_valores(), "quantidade": None, "componentes": ()}))
-        for tag in ("infQ", "Comp", "infTribFed", "vTotTrib", "compl", "infPercurso"):
+        for tag in ("infQ", "infTribFed", "vTotTrib", "compl", "infPercurso"):
             assert raiz.find(f".//{{{NS}}}{tag}") is None, tag
+        # O `Comp` da GTV-e, obrigatório nela, é outro.
+        assert raiz.find(f".//{{{NS}}}vPrest/{{{NS}}}Comp") is None
 
 
 @pytest.mark.parametrize(

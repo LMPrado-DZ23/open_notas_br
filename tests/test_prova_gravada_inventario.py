@@ -69,6 +69,10 @@ OUTROS_MODELOS: dict[tuple[str, str], str] = {
 
 #: `setattr` com nome de atributo variável: nenhum alcança `FiscalDocument.xml_autorizado`.
 SETATTR_VARIAVEL: dict[tuple[str, str], str] = {
+    (
+        "app/core/retorno_de_evento.py",
+        "_soltar",
+    ): "colunas do desfecho da linha do evento (`NfeEvento`, `EventoRecebido` ou `NfeManifestacao`)",
     ("app/danfse/parser.py", "parse_danfse"): "campos do DANFSe lido do XML (objeto de leitura)",
     (
         "app/integra_contador/servico.py",

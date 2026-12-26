@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -19,8 +18,7 @@ from app.cte import eventos_prestacao as ev
 from app.cte.evento import ErroEventoCTe
 from lxml import etree
 
-from tests.cte_comum import CNPJ, CNPJ_DESTINATARIO, CPF, NS, chave_cte, chave_nfe
-from tests.cteos_comum import chave_os
+from tests.cte_comum import CNPJ, CNPJ_DESTINATARIO, NS, chave_cte, chave_nfe
 
 FUSO = timezone(timedelta(hours=-3))
 EMISSAO = datetime(2026, 11, 26, 12, 0, tzinfo=FUSO)
@@ -67,26 +65,6 @@ def _insucesso(**extra) -> ev.Insucesso:
     return ev.Insucesso(**base)
 
 
-def _gtv(**extra) -> ev.GTV:
-    base = {
-        "numero": "1001",
-        "identificador": "AIDF1",
-        "data_emissao": date(2026, 11, 26),
-        "digito": "7",
-        "quantidade": Decimal("3"),
-        "especies": (ev.Especie("1", Decimal("1000.00")), ev.Especie("2")),
-        "remetente": ev.ParteGTV(nome="BANCO REMETENTE", uf="GO", cnpj=CNPJ, ie="123456789"),
-        "destinatario": ev.ParteGTV(nome="LOJA DESTINO", uf="DF", cpf=CPF),
-        "serie": "1",
-        "subserie": "1",
-        "placa": "ABC1D23",
-        "uf_veiculo": "GO",
-        "rntrc": "ISENTO",
-    }
-    base.update(extra)
-    return ev.GTV(**base)
-
-
 EVENTOS = {
     "610110": lambda: ev.montar_desacordo(
         chave=CHAVE,
@@ -107,7 +85,6 @@ EVENTOS = {
         documento="123",
         ambiente="2",
     ),
-    "110170": lambda: ev.montar_gtv(chave=chave_os(), cnpj=CNPJ, guias=(_gtv(),), ambiente="2"),
     "110180": lambda: ev.montar_comprovante_entrega(
         chave=CHAVE, cnpj=CNPJ, entrega=_entrega(), emissao_cte=EMISSAO, ambiente="2"
     ),
@@ -169,12 +146,6 @@ def test_multimodal_sem_documento(certificado) -> None:
         chave=CHAVE, cnpj=CNPJ, registro="TRANSBORDO NO PORTO DE SANTOS", ambiente="2"
     )
     assert b"<nDoc>" not in evento.assinar(xml, certificado)
-
-
-def test_gtv_sem_opcionais(certificado) -> None:
-    guia = _gtv(serie=None, subserie=None, placa=None, uf_veiculo=None, rntrc=None)
-    xml = ev.montar_gtv(chave=chave_os(), cnpj=CNPJ, guias=(guia,), ambiente="2")
-    assert b"<placa>" not in evento.assinar(xml, certificado)
 
 
 class TestRecusas:
@@ -242,26 +213,6 @@ class TestRecusas:
             insucesso(data_hora_hash=EMISSAO - timedelta(hours=1))
         with pytest.raises(ErroEventoCTe, match="rejeição 923"):
             insucesso(chaves_nfe=("1" * 44,))
-
-    def test_regras_da_gtv(self) -> None:
-        def gtv(*guias: ev.GTV, chave: str | None = None) -> bytes:
-            return ev.montar_gtv(chave=chave or chave_os(), cnpj=CNPJ, guias=guias, ambiente="2")
-
-        with pytest.raises(ErroEventoCTe, match="modelo 67"):
-            gtv(_gtv(), chave=CHAVE)
-        with pytest.raises(ErroEventoCTe, match="ao menos uma GTV"):
-            gtv()
-        with pytest.raises(ErroEventoCTe, match="repetida"):
-            gtv(_gtv(), _gtv())
-        with pytest.raises(ErroEventoCTe, match="espécie"):
-            gtv(_gtv(especies=()))
-        remetente = _gtv().remetente
-        with pytest.raises(ErroEventoCTe, match="exatamente um documento"):
-            gtv(_gtv(remetente=replace(remetente, cpf=CPF)))
-        with pytest.raises(ErroEventoCTe, match="rejeição 415"):
-            gtv(_gtv(remetente=replace(remetente, cnpj="11222333000182")))
-        with pytest.raises(ErroEventoCTe, match="rejeição 237"):
-            gtv(_gtv(destinatario=replace(_gtv().destinatario, cpf="11144477736")))
 
 
 def test_tipos_novos_tem_xsd_registrado() -> None:

@@ -223,7 +223,9 @@ async def test_manifestacao_com_retorno_fora_do_servico_e_retentavel_e_nao_grava
     assert resposta.status_code == 504, resposta.text
     assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
     assert resposta.json()["retryable"] is True
-    assert (await sessao_db.scalars(select(NfeManifestacao))).all() == []
+    # A intenção fica pendente (a resposta não diz se o evento chegou), sem desfecho.
+    [intencao] = (await sessao_db.scalars(select(NfeManifestacao))).all()
+    assert (intencao.cstat, intencao.proc_evento) == (None, None)
 
 
 def test_interpretar_retorno_da_manifestacao_nao_levanta_com_raiz_certa() -> None:

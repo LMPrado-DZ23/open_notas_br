@@ -740,6 +740,26 @@ async def test_evento_de_outros_campos_na_sequencia_nao_prova_o_do_v2(
     assert gravado.requisicao["campos"] == {"cMotivo": "2"}
 
 
+async def test_onb_040_outro_envio_recente_do_evento_nao_deixa_provar_a_ausencia(
+    cliente, pronto, sefin
+) -> None:
+    """A série da nota é uma só: o passo que a `/v1` gravou antes da rede, há menos de dez minutos, segura o pedido."""
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    sefin.erro_do_evento, sefin.processa = _ambiguo(), False
+    await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    await _envelhecer()
+    await gravar(
+        "INSERT INTO invoice_events (id, tenant_id, invoice_id, tipo, sequencia, requisicao, created_at) "
+        "SELECT gen_random_uuid(), tenant_id, invoice_id, tipo, sequencia, requisicao, clock_timestamp() "
+        "FROM invoice_events WHERE tipo = 'cancelamento_iniciado'"
+    )
+    reconsulta = f"{ref}/eventos/evento-0001/reconsultar"
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["estado"] == "situacao_incerta"
+    await _envelhecer()
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["estado"] == "nao_registrado"
+
+
 async def test_queda_antes_de_o_servico_gravar_o_pedido(cliente, pronto, sefin) -> None:
     """O `EventoV2` foi confirmado e o processo caiu antes do pedido do serviço: nada saiu, nada a perguntar."""
     doc = await autorizada(cliente, pronto)
@@ -1077,6 +1097,65 @@ async def test_capacidades_da_nfse(cliente, pronto) -> None:
     }
     assert modelos["nfse-municipal"]["motor_v2"] is False
     assert modelos["nfse-municipal"]["motor_v1"] is True
+
+
+@pytest.mark.parametrize(
+    ("troca", "esperado"),
+    [
+        (('versao="1.01"', 'versao="1.02"'), "1.02"),
+        (('versao="1.01"', 'versao="1.03"'), None),
+        (("<", ""), None),
+    ],
+)
+async def test_onb_090_leiaute_da_resposta_e_o_do_documento(
+    cliente, pronto, sefin, troca, esperado
+) -> None:
+    """Homologação emite 1.01 (ADR 0017): a resposta diz a versão do XML; a que o motor não reconhece não é declarada."""
+    doc = await autorizada(cliente, pronto)
+    assert doc["leiaute"] == {"versao": "1.01", "pacote": "esquemas XSD 1.01 da NFS-e nacional"}
+
+    async with obter_sessionmaker()() as sessao:
+        documento = await sessao.scalar(select(FiscalDocument))
+        assert 'versao="1.01"' in documento.xml_autorizado
+        documento.xml_autorizado = documento.xml_autorizado.replace(*troca)
+        await sessao.commit()
+    lido = await ler(cliente, pronto, doc["referencia"])
+    assert lido.status_code == 200, lido.text
+    assert esperado or lido.json()["estado"] == "situacao_incerta"
+    assert (lido.json()["leiaute"] or {}).get("versao") == esperado
+
+
+@pytest.mark.parametrize(
+    ("troca", "esperado"), [(('versao="1.01"', 'versao="1.02"'), "1.02"), (("<", ""), None)]
+)
+async def test_onb_090_sem_nota_o_leiaute_e_o_da_dps_enviada(
+    cliente, pronto, sefin, troca, esperado
+) -> None:
+    sefin.erro, sefin.processa = _ambiguo(), False
+    corpo = pedido()
+    assert (await emitir(cliente, pronto, corpo)).status_code == 504
+    incerto = (await ler(cliente, pronto, corpo["referencia"])).json()
+    assert (incerto["estado"], incerto["leiaute"]["versao"]) == ("situacao_incerta", "1.01")
+
+    async with obter_sessionmaker()() as sessao:
+        envio = await sessao.scalar(
+            select(InvoiceEvent).where(InvoiceEvent.xml_evento.is_not(None))
+        )
+        envio.xml_evento = envio.xml_evento.replace(*troca)
+        await sessao.commit()
+    lido = (await ler(cliente, pronto, corpo["referencia"])).json()
+    assert (lido["leiaute"] or {}).get("versao") == esperado
+
+
+async def test_onb_090_sem_xml_nenhum_o_leiaute_nao_e_declarado(cliente, pronto, sefin) -> None:
+    corpo = pedido()
+    await emitir(cliente, pronto, corpo)
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(text("DELETE FROM invoices"))
+        await sessao.commit()
+    lido = await ler(cliente, pronto, corpo["referencia"])
+    assert lido.status_code == 200, lido.text
+    assert lido.json()["leiaute"] is None
 
 
 # ---------------------------------------------------------------------------- leiaute e avisos

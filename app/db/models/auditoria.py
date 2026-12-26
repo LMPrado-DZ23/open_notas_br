@@ -71,6 +71,8 @@ class AuditoriaEvento(Base, MixinId):
 
     __table_args__ = (
         Index("ix_auditoria_eventos_consumidor", "consumidor_id", "criado_em"),
+        # A trilha de um recurso (a chave do documento): `retorno_de_evento.sem_os_de_outra_origem` a lê sob a trava do evento.
+        Index("ix_auditoria_eventos_tenant_recurso", "tenant_id", "recurso_id"),
         Index("ux_auditoria_eventos_cadeia_seq", "cadeia_id", "seq", unique=True),
     )
 

@@ -1864,6 +1864,22 @@ XML do evento com o protocolo (procEventoMDFe)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/mdfe/nao-encerrados`
+
+MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | AC\|AL\|AM\|AP\|BA\|CE\|DF\|ES\|GO\|MA\|MG\|MS\|MT\|PA\|PB\|PE\|PI\|PR\|RJ\|RN\|RO\|RR\|RS\|SC\|SE\|SP\|TO | UF do emitente |
+| `ambiente` | query | sim | simulacao\|homologacao\|producao |  |
+| `cnpj` | query | não | string | outro estabelecimento da mesma base; omitido, o do certificado ativo |
+
+- `200`: Successful Response
+- `403`: Produção não habilitada para o tenant
+- `409`: Produção ainda não disponível no v2 (ONB-106)
+- `422`: Sem certificado A1, ou CNPJ de outra base
+- `504`: Autorizador sem resposta
+
 ### `POST /v2/nfse-nacional/documentos`
 
 Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
@@ -2489,6 +2505,10 @@ Versão da API e do contrato
 
 O que cada modelo faz no contrato v2
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `data` | query | não | string | data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090) |
+
 - `200`: Successful Response
 - `422`: Validation Error
 
@@ -2721,6 +2741,23 @@ CSC configurados da NFC-e: só metadados (existe, idToken, datas)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `PUT /v2/transportador/credenciais`
+
+Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta
+
+Corpo: `application/json`: TransportadorIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v2/transportador/credenciais`
+
+RNTRC, TAF e registro estadual configurados por CNPJ: só metadados
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v2/recebidos/sincronizar`
 
 Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio
@@ -2790,7 +2827,7 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 
 ### `GET /v2/recebidos/{chave}/xml`
 
-XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
+XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2836,6 +2873,68 @@ Corpo: `application/json`: ManifestacaoRecebidoIn
 - `200`: Successful Response
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/recebidos/{chave}/eventos`
+
+Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
+
+Corpo: `application/json`: EventoRecebidoV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, prazo vencido ou estado que não permite
+- `422`: Evento inexistente no modelo ou `dados` inválido
+- `504`: Autorizador sem resposta: reconsulte o evento antes de repetir
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v2/recebidos/{chave}/eventos`
+
+Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar`
+
+Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
+| `idempotencia` | path | sim | string |  |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
+
+- `200`: o evento assinado e o registro
+- `409`: Não há esse evento registrado com prova
+- `422`: Validation Error
 
 ### `GET /v2/pendentes`
 
@@ -4425,6 +4524,7 @@ Histórico de manifestações registradas do tenant para a chave
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string |  |
+| `ambiente` | query | não | 1\|2 | só deste ambiente; omitido, os dois |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -5404,7 +5504,7 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
 ### `POST /v1/transportes/cte-os/{chave}/gtv`
 
-Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
+Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

@@ -394,6 +394,40 @@ def test_migration_0037_e_reversivel_com_dados() -> None:
     assert _rodar(_sql(_existe("inutilizacoes_v2"))) == 1, "segundo upgrade não recriou a tabela"
 
 
+def test_migration_0080_e_reversivel_e_nao_toca_o_que_ja_existia() -> None:
+    """0080 só cria `credenciais_transportador`: o dado anterior fica, com a tabela cheia ou depois do downgrade."""
+    _preparar_banco()
+    # O banco de migrações chega aqui na cabeça, deixado pelo teste anterior.
+    assert _alembic("upgrade", "head").returncode == 0
+    assert _alembic("downgrade", "0088").returncode == 0
+    tenant = uuid.uuid4()
+    csc = (
+        "insert into credenciais_nfce (id, tenant_id, uf, ambiente, id_token, csc_selado) "
+        f"values ('{uuid.uuid4()}', '{tenant}', 'GO', '2', '1', '\\x00'::bytea)"
+    )
+    contar_csc = f"select count(*) from credenciais_nfce where tenant_id = '{tenant}'"
+    assert _rodar(_sql(_TENANT.format(id=tenant), csc, contar_csc)) == 1
+    assert _rodar(_sql(_existe("credenciais_transportador"))) == 0
+
+    assert _alembic("upgrade", "0080").returncode == 0
+    gravar = (
+        "insert into credenciais_transportador (id, tenant_id, cnpj, tipo, numero_selado) "
+        f"values (gen_random_uuid(), '{tenant}', '11222333000181', 'rntrc', '\\x00'::bytea)"
+    )
+    assert _rodar(_sql(gravar, "select count(*) from credenciais_transportador")) == 1
+    assert _rodar(_sql(contar_csc)) == 1
+
+    descida = _alembic("downgrade", "0088")
+    assert descida.returncode == 0, descida.stderr
+    assert _rodar(_sql(_existe("credenciais_transportador"))) == 0
+    assert _rodar(_sql(contar_csc)) == 1
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    assert _rodar(_sql(_existe("credenciais_transportador"))) == 1
+    assert _rodar(_sql(f"delete from tenants where id = '{tenant}'", contar_csc)) == 0
+
+
 def test_migration_0038_e_reversivel_com_dados() -> None:
     """0038 cria `credenciais_nfce` e `tenants.producao_modelos`; o downgrade tira os dois com dados gravados."""
     _preparar_banco()

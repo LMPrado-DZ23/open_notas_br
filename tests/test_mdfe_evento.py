@@ -56,7 +56,7 @@ from app.mdfe.evento_retorno import (
 from lxml import etree
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.test_transporte_schemas import CHAVE_DOC, CHAVE_MDFE
+from tests.test_transporte_schemas import CHAVE_DOC, CHAVE_DOC_2, CHAVE_MDFE
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 CHAVE = CHAVE_MDFE
@@ -439,7 +439,7 @@ class TestInclusaoDeDFe:
     DOCUMENTOS = (
         DocumentoIncluido(c_mun_descarga="5208707", x_mun_descarga="GOIANIA", chave_nfe=CHAVE_DOC),
         DocumentoIncluido(
-            c_mun_descarga="5201108", x_mun_descarga="ANAPOLIS", chave_nfe="52" + "2" * 42
+            c_mun_descarga="5201108", x_mun_descarga="ANAPOLIS", chave_nfe=CHAVE_DOC_2
         ),
     )
 

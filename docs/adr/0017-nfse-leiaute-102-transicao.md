@@ -9,7 +9,7 @@
 
 ## Contexto
 
-Em 08/12/2026 o padrão nacional pôs em produção as Releases 1 a 3 da NT 009 (leiaute **1.02**) em endpoints novos.
+Em 07/12/2026 o padrão nacional pôs em produção as Releases 1 a 3 da NT 009 (leiaute **1.02**) em endpoints novos.
 A página oficial "APIs - Prod. Restrita e Produção" (fonte `F-ADN-APIS-ENDERECOS-20261213`, atualizada em
 08/12/2026 22h44) lista, para **produção**, "Ambiente 1 · v1.01" (`/SefinNacional`, `/contribuintes`) e
 "Ambiente 2 · v1.02 (Releases 1, 2 e 3)" (`https://sefin.nfse.gov.br/v2/docs/index`,
@@ -28,8 +28,9 @@ Anexo II v1.02 (`F-NFSE-ANEXO-II-V1.02-20261208`), NT 008 v1.03 (`F-NFSE-NT008-V
    (homologação, 1.02) não existe e é recusado (`LeiauteIndisponivel`). Nenhuma chamada real foi feita.
 2. **Regra de emissão** (`versao_para_emissao`):
    - Produção Restrita → **1.01** (único leiaute com endpoint publicado para ela);
-   - produção antes de 08/12/2026 → 1.01 (não havia v2);
-   - produção a partir de 08/12/2026 → **1.02 por padrão**. O 1.01 fica disponível só como escolha explícita
+   - produção antes de 07/12/2026 → 1.01 (não havia v2);
+   - produção a partir de 07/12/2026 (cronograma oficial, `F-NFSE-CRONOGRAMA-NT009`; corrigido em 23/12/2026,
+     antes usava 08/12, que é só o "Atualizado em" da página de endereços) → **1.02 por padrão**. O 1.01 fica disponível só como escolha explícita
      (`NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01`) enquanto o portal mantiver os endpoints antigos.
 3. **Evento e consulta seguem a versão da nota.** O pedido de evento sai na versão da NFS-e a que se refere
    (`NFSe/@versao` do XML autorizado, ou a DPS assinada), para o endpoint daquela versão. A reconciliação de

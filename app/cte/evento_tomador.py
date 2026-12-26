@@ -28,8 +28,10 @@ colunas):
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from lxml import etree
 from sqlalchemy import select
@@ -42,9 +44,13 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar
 from app.core.retorno_de_evento import (
+    Duvida,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
+    sem_os_de_outra_origem,
     transmitir,
 )
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
@@ -64,7 +70,7 @@ from app.cte.evento_registro import (
     resposta_do_evento,
     url_evento,
 )
-from app.cte.evento_retorno import ResultadoEventoCTe
+from app.cte.evento_retorno import CSTAT_DUPLICADO, ResultadoEventoCTe
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
@@ -136,6 +142,7 @@ async def documento_recebido(
     tenant_id: uuid.UUID,
     chave: str,
     ambiente: str | None,
+    interessado: str | None = None,
 ) -> DocumentoRecebido:
     """Linha de `documentos_recebidos` do tenant para a chave, com XML completo; senão, recusa com código próprio."""
     consulta = select(DocumentoRecebido).where(
@@ -145,6 +152,8 @@ async def documento_recebido(
     )
     if ambiente is not None:
         consulta = consulta.where(DocumentoRecebido.ambiente == tp_amb(ambiente))
+    if interessado is not None:
+        consulta = consulta.where(DocumentoRecebido.cnpj == interessado)
     linhas = list((await db.execute(consulta)).scalars().all())
     if not linhas:
         raise ErroDeCliente(
@@ -200,7 +209,8 @@ def _cnpj_do_tomador(raiz: etree._Element, *, perfil: PerfilEvento) -> str:
             (pai.findtext(f"{{{NS}}}CPF") or "").strip(),
         )
 
-    if perfil.modelo == "67":
+    if raiz.find(f".//{inf}/{{{NS}}}toma") is not None:
+        # CT-e OS e CT-e Simplificado: o tomador tem grupo próprio no `infCte`.
         cnpj, cpf = ler("toma")
     else:
         papel = (raiz.findtext(f".//{inf}/{{{NS}}}ide/{{{NS}}}toma3/{{{NS}}}toma") or "").strip()
@@ -270,6 +280,11 @@ def _exigir_desacordo_ativo(anteriores: list[EventoRecebido], protocolo: str) ->
         )
 
 
+def trava_do_evento(perfil: PerfilEvento, chave: str, tipo: str) -> str:
+    """Quem grava o desfecho do evento, inclusive a reconsulta, passa por esta trava."""
+    return f"evento-tomador:{perfil.tipo_documento}:{chave}:{tipo}"
+
+
 async def registrar(
     db: AsyncSession,
     *,
@@ -279,13 +294,24 @@ async def registrar(
     chave: str,
     pedido: Pedido,
     ambiente: str | None = None,
+    interessado: str | None = None,
+    ao_reservar: Callable[[EventoRecebido], None] | None = None,
 ) -> EventoRegistrado:
-    """Registra o evento do tomador e persiste a prova (evento assinado e `procEventoCTe`)."""
+    """Registra o evento do tomador e persiste a prova (evento assinado e `procEventoCTe`).
+
+    `ao_reservar` recebe a linha da intenção na transação que a confirma, antes da rede.
+    """
     tipo = _tipo(pedido)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
     linha = await documento_recebido(
-        db, rotulo=perfil.rotulo, modelo="cte", tenant_id=tenant_id, chave=chave, ambiente=ambiente
+        db,
+        rotulo=perfil.rotulo,
+        modelo="cte",
+        tenant_id=tenant_id,
+        chave=chave,
+        ambiente=ambiente,
+        interessado=interessado,
     )
     linha_id = linha.id
     ambiente_documento = ambiente_fiscal(linha.ambiente)
@@ -306,7 +332,7 @@ async def registrar(
             raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
     _exigir_vivo(linha, perfil=perfil)
-    trava = f"evento-tomador:{perfil.tipo_documento}:{chave}:{tipo}"
+    trava = trava_do_evento(perfil, chave, tipo)
     await travar(db, tenant_id, trava)
     todos = list(
         (
@@ -326,7 +352,20 @@ async def registrar(
         if isinstance(pedido, Desacordo)
         else frozenset()
     )
-    gravado = ja_registrado(tipo, do_tipo, detalhe, revogados=revogados)
+    proprios = await sem_os_de_outra_origem(db, do_tipo, chave=chave)
+    gravado = ja_registrado(tipo, proprios, detalhe, revogados=revogados)
+    if gravado is None:
+        # 631 de tentativa nossa: o evento está no autorizador, sem a prova. Enviar de novo o registraria outra vez.
+        gravado = next(
+            (
+                item
+                for item in proprios
+                if item.cstat in CSTAT_DUPLICADO
+                and item.xml_evento
+                and construtor.detalhe_canonico(item.xml_evento) == detalhe
+            ),
+            None,
+        )
     if gravado is not None:
         return resposta_do_evento(gravado, chave=chave, aceito=True, duplicado=True)
     # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
@@ -358,6 +397,10 @@ async def registrar(
 
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
     exigir_sem_reserva_vigente(registro)
+    nova = registro is None
+    # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
+    duvida = Duvida(pode_estar_registrado(registro))
+    recusada: dict[str, Any] | None = None
     if registro is None:
         registro = EventoRecebido(
             tenant_id=tenant_id,
@@ -367,13 +410,17 @@ async def registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
-    elif registro.cstat is not None:
+    elif not duvida.existe:
+        recusada = foto_do_desfecho(registro)
         registro.cstat = None
         registro.motivo = None
         registro.protocolo_evento = None
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
     dono = reservar(registro)
+    if ao_reservar is not None:
+        await db.flush()
+        ao_reservar(registro)
     await db.commit()
 
     # Sem trava durante a rede: a tentativa fica reservada e a trava volta depois, com a linha relida.
@@ -398,17 +445,31 @@ async def registrar(
         )
 
     resultado, proc = await transmitir(
-        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
+        db,
+        registro,
+        retomar_trava=lambda: travar(db, tenant_id, trava),
+        enviar=enviar,
+        dono=dono,
+        nova=nova,
+        recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
         registrado, duplicado = resultado.registrado, resultado.duplicado
-        aceito = registrado or (duplicado and repetida is not None)
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo
-        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
-        if not duplicado:
+        aceito = registrado or (duplicado and (duvida.existe or repetida is not None))
+        # A recusa de uma nova tentativa não diz se a anterior, sem resposta, foi registrada: a linha segue pendente.
+        em_duvida = duvida.existe and not aceito
+        if not em_duvida:
+            registro.reservado_ate = None
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo
+            registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+        if registrado:
             registro.xml_evento = assinado.decode("utf-8")
+        elif duplicado and not aceito:
+            # O evento desta sequência é de outra origem: o conteúdo dele não é o que este pedido enviou.
+            registro.xml_evento = None
 
         await auditoria.registrar(
             db,
@@ -437,7 +498,12 @@ async def registrar(
                 "registrado; o próximo pedido sai na sequência seguinte"
             ),
         )
-    return resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado)
+    resposta = resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado)
+    if em_duvida:
+        return replace(
+            resposta, cstat=resultado.cstat, motivo=resultado.motivo, desfecho_pendente=True
+        )
+    return resposta
 
 
 __all__ = [
@@ -448,4 +514,5 @@ __all__ = [
     "Desacordo",
     "documento_recebido",
     "registrar",
+    "trava_do_evento",
 ]

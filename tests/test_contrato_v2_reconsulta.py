@@ -23,6 +23,7 @@ from tests.contrato_v2_comum import (
     NS,
     NS_DSIG,
     cabecalho,
+    envelhecer_envios,
     evento_enviado,
     pedido,
     prot_nfe,
@@ -126,6 +127,7 @@ async def _envelhecer(sessao_db, idempotencia: str) -> None:
         .where(EventoV2.idempotencia == idempotencia)
         .values(created_at=datetime.now(UTC) - timedelta(minutes=11))
     )
+    await envelhecer_envios(sessao_db)
     await sessao_db.commit()
 
 

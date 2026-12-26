@@ -34,6 +34,10 @@ class CodigoErro(StrEnum):
     CERTIFICADO_AUSENTE = "CERTIFICADO_AUSENTE"
     #: NFC-e com QR Code v2 sem CSC/`idToken` da UF e do ambiente no cofre (ONB-080): nada foi numerado.
     CSC_AUSENTE = "CSC_AUSENTE"
+    #: CT-e, CT-e Simplificado ou MDF-e que exige o RNTRC do emitente, sem ele no pedido nem no cofre (ONB-073/080).
+    RNTRC_AUSENTE = "RNTRC_AUSENTE"
+    #: CT-e OS cujo modal exige o TAF ou o registro estadual, sem ele no pedido nem no cofre (ONB-073).
+    TAF_AUSENTE = "TAF_AUSENTE"
     #: O certificado ativo está fora da validade declarada.
     CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
     #: O A1 não sobe até uma raiz ICP-Brasil confiável, um elo está fora da validade, o uso da chave não serve, o
@@ -121,9 +125,12 @@ class CodigoErro(StrEnum):
     TOTAL_DIVERGENTE = "TOTAL_DIVERGENTE"
     TRIBUTO_INCONSISTENTE = "TRIBUTO_INCONSISTENTE"
     REGRA_LEIAUTE = "REGRA_LEIAUTE"
+    LEIAUTE_INDISPONIVEL_NA_DATA = "LEIAUTE_INDISPONIVEL_NA_DATA"
     MODELO_SEM_MOTOR = "MODELO_SEM_MOTOR"
     CAPACIDADE_INDISPONIVEL = "CAPACIDADE_INDISPONIVEL"
     EVENTO_INEXISTENTE_NO_MODELO = "EVENTO_INEXISTENTE_NO_MODELO"
+    #: Evento que existiu no leiaute e uma nota técnica revogou; `detail` cita a nota e a data.
+    EVENTO_REVOGADO = "EVENTO_REVOGADO"
     EVENTO_FORA_DO_PRAZO = "EVENTO_FORA_DO_PRAZO"
     EVENTO_NAO_PERMITIDO_NO_ESTADO = "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     DOCUMENTO_SEM_XML_AUTORIZADO = "DOCUMENTO_SEM_XML_AUTORIZADO"
@@ -265,6 +272,28 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o QR Code v2 da NFC-e exige o CSC da UF e do ambiente, e o cofre não tem nenhum",
         proxima_acao=(
             "grave o CSC em PUT /v2/nfce/credenciais/csc, ou emita com versao_qrcode 3, que não usa CSC"
+        ),
+    ),
+    CodigoErro.RNTRC_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="RNTRC do transportador ausente",
+        mensagem="o documento exige o RNTRC do emitente, que não está no pedido nem no cofre",
+        proxima_acao=(
+            "grave o RNTRC do CNPJ emitente em PUT /v2/transportador/credenciais (tipo rntrc), ou envie-o no pedido"
+        ),
+    ),
+    CodigoErro.TAF_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="TAF ou registro estadual ausente",
+        mensagem=(
+            "o CT-e OS exige o TAF (prestação interestadual) ou o registro estadual (prestação interna) do emitente, "
+            "que não está no pedido nem no cofre"
+        ),
+        proxima_acao=(
+            "grave o número do CNPJ emitente em PUT /v2/transportador/credenciais (tipo taf ou registro_estadual), "
+            "ou envie-o no pedido"
         ),
     ),
     CodigoErro.CERTIFICADO_AMBIGUO: Definicao(
@@ -664,6 +693,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o pedido viola uma regra do leiaute que dá para conferir sem a autoridade",
         proxima_acao="corrija o campo citado em `detalhes`",
     ),
+    CodigoErro.LEIAUTE_INDISPONIVEL_NA_DATA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Leiaute indisponível na data de transmissão",
+        mensagem="este serviço não tem instalado o leiaute que o autorizador valida hoje no ambiente pedido",
+        proxima_acao="transmita a partir de `vigente_desde`, em `detalhes`, com o mesmo pedido; GET /v2/capacidades?data= diz o leiaute de cada dia",
+    ),
     CodigoErro.MODELO_SEM_MOTOR: Definicao(
         origem=OrigemErro.INTERNO,
         status=501,
@@ -684,6 +720,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Evento inexistente no modelo",
         mensagem="a fonte oficial não define este evento para o modelo",
         proxima_acao="confira o tipo de evento em GET /v2/capacidades",
+    ),
+    CodigoErro.EVENTO_REVOGADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Evento revogado",
+        mensagem="uma nota técnica revogou este evento; nada foi enviado",
+        proxima_acao="siga o que `detail` indica no lugar do evento; os vigentes estão em GET /v2/capacidades",
     ),
     CodigoErro.EVENTO_FORA_DO_PRAZO: Definicao(
         origem=OrigemErro.VALIDACAO,

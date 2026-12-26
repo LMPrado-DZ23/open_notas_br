@@ -129,7 +129,11 @@ def test_apuracao_recusa(atividade: str) -> None:
 def test_conferencia_do_pgdasd_recusa_com_o_erro_proprio_e_nao_com_sexta_faixa() -> None:
     with pytest.raises(DivergenciaDeFontes) as erro:
         conferencia_simples.valores_devidos(
-            pa=202901, declaracao=_declaracao(1), rbt12=Decimal(SEXTA), anexos={1: "I"}
+            pa=202901,
+            declaracao=_declaracao(1),
+            sublimite_excedido=False,
+            rbt12=Decimal(SEXTA),
+            anexos={1: "I"},
         )
     _confere_a_recusa(erro.value)
 
@@ -196,12 +200,20 @@ def test_conferencia_continua_calculando_a_quinta_faixa_e_recusa_a_sexta_de_outr
     faixa de outro anexo segue com a recusa de sempre, `SEXTA_FAIXA`, e não com a da divergência."""
     with pytest.raises(ConferenciaNaoSuportada) as quinta:
         conferencia_simples.valores_devidos(
-            pa=202901, declaracao=_declaracao(1), rbt12=Decimal(QUINTA), anexos={1: "I"}
+            pa=202901,
+            declaracao=_declaracao(1),
+            sublimite_excedido=False,
+            rbt12=Decimal(QUINTA),
+            anexos={1: "I"},
         )
     assert quinta.value.motivo == "TRIBUTO_SEM_CODIGO_NO_PGDASD"
     with pytest.raises(ConferenciaNaoSuportada) as sexta:
         conferencia_simples.valores_devidos(
-            pa=202901, declaracao=_declaracao(4), rbt12=Decimal(SEXTA), anexos={4: "II"}
+            pa=202901,
+            declaracao=_declaracao(4),
+            sublimite_excedido=False,
+            rbt12=Decimal(SEXTA),
+            anexos={4: "II"},
         )
     assert sexta.value.motivo == "SEXTA_FAIXA"
 

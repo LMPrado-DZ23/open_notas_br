@@ -17,6 +17,7 @@ from app.api.v2 import (
     pendentes,
     preflight,
     recebidos,
+    recebidos_eventos,
     representacao,
     transportes,
     vendas,
@@ -39,6 +40,7 @@ router.include_router(representacao.router)
 router.include_router(webhooks.router)
 router.include_router(credenciais.router)
 router.include_router(recebidos.router)
+router.include_router(recebidos_eventos.router)
 router.include_router(vendas.router)
 router.include_router(preflight.router)
 router.include_router(pendentes.router)

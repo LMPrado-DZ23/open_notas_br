@@ -942,6 +942,10 @@
             "type": "string",
             "maxLength": 255
           },
+          "registrar_nova_sequencia": {
+            "type": "boolean",
+            "description": "Só com o tipo em 573 e por decisão declarada do destinatário: gasta a segunda e última sequência do tipo."
+          },
           "confirmacao": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{12}$",
@@ -1552,7 +1556,6 @@
               "nfce",
               "nfse-nacional",
               "cte",
-              "cteos",
               "cte-simplificado",
               "mdfe"
             ]
@@ -1572,7 +1575,6 @@
               "comprovante_entrega",
               "confirmacao_prestador",
               "encerramento",
-              "gtv",
               "inclusao_condutor",
               "inclusao_dfe",
               "insucesso_entrega",
@@ -1580,7 +1582,7 @@
               "registro_multimodal",
               "rejeicao_prestador"
             ],
-            "description": "nfce: cancelamento_substituicao; nfse-nacional: confirmacao_prestador, rejeicao_prestador; cte: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; cteos: gtv; cte-simplificado: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; mdfe: encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento"
+            "description": "nfce: cancelamento_substituicao; nfse-nacional: confirmacao_prestador, rejeicao_prestador; cte: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; cte-simplificado: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; mdfe: encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento"
           },
           "idempotencia": {
             "type": "string",
@@ -1659,24 +1661,6 @@
                     "cancelamento_comprovante",
                     "insucesso_entrega",
                     "cancelamento_insucesso"
-                  ]
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "modelo": {
-                  "const": "cteos"
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "tipo": {
-                  "enum": [
-                    "gtv"
                   ]
                 }
               }

@@ -16,7 +16,7 @@ from app.db.models.numeracao import NumeracaoIdentidade
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
-from tests.cteos_comum import CHAVE_BPE, CNPJ, pedido
+from tests.cteos_comum import CHAVE_BPE, CNPJ, gtves, pedido
 from tests.nfe_comum import habilitar_producao, tenant_com_escopo
 
 ROTA = "/v1/transportes/cte-os"
@@ -38,6 +38,7 @@ def _valores(emissao: str, **extra: Any) -> dict[str, Any]:
         tributos_federais=None,
         cfop="6357",
         natureza_operacao="TRANSPORTE DE VALORES",
+        gtves=gtves(aamm="2512"),
         data_emissao=emissao,
         **extra,
     )

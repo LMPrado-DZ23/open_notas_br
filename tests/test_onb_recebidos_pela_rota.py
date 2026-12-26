@@ -198,47 +198,61 @@ FIM_DA_CIENCIA = datetime(2026, 12, 12, 2, 59, tzinfo=UTC)  # 11/12, 23:59 em Br
 FIM_DA_CONCLUSIVA = datetime(2027, 3, 2, 2, 59, tzinfo=UTC)  # 01/03/2027, 23:59 em Brasília
 
 
-@pytest.mark.parametrize(
-    ("tipo", "fim", "dia"),
-    [
-        ("ciencia", FIM_DA_CIENCIA, "2026-12-11"),
-        ("confirmacao", FIM_DA_CONCLUSIVA, "2027-03-01"),
-        ("desconhecimento", FIM_DA_CONCLUSIVA, "2027-03-01"),
-        ("nao_realizada", FIM_DA_CONCLUSIVA, "2027-03-01"),
-    ],
-)
-async def test_onb_222_prazo_da_autorizacao(
-    cliente, tenant_pronto, endpoints_an, an, tipo, fim, dia
+async def test_onb_222_prazo_da_autorizacao(cliente, tenant_pronto, endpoints_an, an) -> None:
+    """Ciência em 10 dias (cl. 15ª-C, §4º; o §1º só afasta o prazo do caput): o último dia vale, o seguinte não sai."""
+    cab = tenant_pronto["cabecalho"]
+    await _recebida(cliente, cab, an, res_nfe(chave(1)))
+    an.relogio["agora"] = FIM_DA_CIENCIA + timedelta(minutes=1)
+    tarde = await _manifestar(cliente, cab, an, "ciencia")
+    assert tarde.status_code == 409, tarde.text
+    assert tarde.json()["codigo"] == "EVENTO_FORA_DO_PRAZO"
+    assert tarde.json()["prazo"] == "2026-12-11" and "§4º" in tarde.json()["fonte"]
+    assert tarde.json()["proxima_acao"].startswith("registre a manifestação final")
+    assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 0
+    an.relogio["agora"] = FIM_DA_CIENCIA
+    assert (await _manifestar(cliente, cab, an, "ciencia")).status_code == 200
+
+
+@pytest.mark.parametrize("tipo", ["confirmacao", "desconhecimento", "nao_realizada"])
+async def test_onb_222_final_depois_dos_90_dias_e_enviada_e_o_autorizador_decide(
+    cliente, tenant_pronto, endpoints_an, an, tipo
 ) -> None:
-    """90 dias para as finais e 10 para a ciência (cl. 15ª-C, caput e §4º): o último dia vale, o seguinte não."""
+    """O prazo do caput não vale nas situações do Anexo II (cl. 15ª-C, §1º), que o motor não reconhece."""
     cab = tenant_pronto["cabecalho"]
     await _recebida(cliente, cab, an, res_nfe(chave(1)))
     corpo = {"justificativa": "Mercadoria devolvida"} if tipo == "nao_realizada" else {}
-    an.relogio["agora"] = fim + timedelta(minutes=1)
-    tarde = await _manifestar(cliente, cab, an, tipo, **corpo)
-    assert tarde.status_code == 409, tarde.text
-    assert tarde.json()["codigo"] == "EVENTO_FORA_DO_PRAZO" and tarde.json()["prazo"] == dia
-    assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 0
-    an.relogio["agora"] = fim
-    assert (await _manifestar(cliente, cab, an, tipo, **corpo)).status_code == 200
+    an.relogio["agora"] = FIM_DA_CONCLUSIVA + timedelta(minutes=1)
+    an.eventos.append(ret_env_evento(chave(1), tipo=TIPOS[tipo], cstat="596"))
+    recusada = await cliente.post(
+        f"/v2/recebidos/{chave(1)}/manifestacao", json={"tipo": tipo, **corpo}, headers=cab
+    )
+    assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 1, "saiu, e quem recusou foi o autorizador"
+    assert recusada.status_code == 422, recusada.text
+    assert (recusada.json()["codigo"], recusada.json()["cstat"]) == ("MANIFESTACAO_RECUSADA", "596")
+    assert recusada.json()["orientacao"]["classe"] == "CORRIGIR_PEDIDO"
+    assert "prazo" in recusada.json()["orientacao"]["causa"].lower()
+    assert "substitui_referencia" not in recusada.json()["orientacao"]["acao"]
+    # A nota do Anexo II passa: a mesma manifestação, na mesma data, registrada.
+    aceita = await _manifestar(cliente, cab, an, tipo, **corpo)
+    assert (aceita.status_code, aceita.json()["estado"]) == (200, "registrado"), aceita.text
 
 
 async def test_onb_222_retificacao_em_30_dias_da_primeira(
     cliente, tenant_pronto, endpoints_an, an, sessao_db
 ) -> None:
-    """Cl. 15ª-C, §3º: quem se manifestou no fim dos 90 dias ainda retifica em até 30 dias da primeira."""
+    """Cl. 15ª-C, §3º: a retificação também sai depois dos dois prazos; quem os confere é o autorizador."""
     cab = tenant_pronto["cabecalho"]
     await _recebida(cliente, cab, an, res_nfe(chave(1)))
     assert (await _manifestar(cliente, cab, an, "confirmacao")).status_code == 200
     await sessao_db.execute(
-        update(NfeManifestacao).values(created_at=FIM_DA_CONCLUSIVA - timedelta(days=1))
+        # A primeira manifestação conta do envio que a registrou.
+        update(NfeManifestacao).values(enviado_em=FIM_DA_CONCLUSIVA - timedelta(days=1))
     )
     await sessao_db.commit()
     an.relogio["agora"] = FIM_DA_CONCLUSIVA + timedelta(days=29, minutes=1)
     tarde = await _manifestar(cliente, cab, an, "desconhecimento")
-    assert tarde.status_code == 409 and tarde.json()["prazo"] == "2027-03-30", tarde.text
-    an.relogio["agora"] = FIM_DA_CONCLUSIVA + timedelta(days=29)
-    assert (await _manifestar(cliente, cab, an, "desconhecimento")).status_code == 200
+    assert (tarde.status_code, tarde.json()["sequencia"]) == (200, 1), tarde.text
+    assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 2
 
 
 # ------------------------------------------------------------------------------------------ ONB-220
@@ -259,6 +273,14 @@ async def test_onb_220_cnpj_do_emitente_e_prazo_da_manifestacao(
     assert empresa["prazo_manifestacao"] == "2027-03-01"
     detalhe = (await cliente.get(f"/v2/recebidos/{chave(1)}", headers=cab)).json()
     assert detalhe["prazo_manifestacao"] == "2027-03-01"
+
+    # Autorizada na vigência do Ajuste SINIEF 44/20 (até 31/05/2026): 180 dias.
+    await sessao_db.execute(
+        update(DocumentoRecebido).values(autorizado_em=datetime(2026, 5, 31, 15, 0, tzinfo=UTC))
+    )
+    await sessao_db.commit()
+    antiga = (await cliente.get(f"/v2/recebidos/{chave(1)}", headers=cab)).json()
+    assert antiga["prazo_manifestacao"] == "2026-11-27"
 
     await sessao_db.execute(update(DocumentoRecebido).values(autorizado_em=None))
     await sessao_db.commit()

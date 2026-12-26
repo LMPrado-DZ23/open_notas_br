@@ -489,12 +489,19 @@ def test_ipi_e_iss_com_iss_acima_do_teto_falta_a_regra() -> None:
     )
     erro = recusa(pedido, "SIMPLES_ISS_EXCEDENTE_IPI_E_ISS", NaoSuportado)
     assert "redistribuição" in (getattr(erro, "fonte_faltante") or "")  # noqa: B009
-    retido = apuracao(
+    # Com o ISS fora do DAS o excedente do Anexo III continua sem regra de destino no Anexo II.
+    for fora in (
+        parcela("ipi_e_iss", 100_000, q("ISS", "retencao")),
+        parcela("ipi_e_iss", 100_000, q("ISS", "imunidade")),
+    ):
+        retido = apuracao("2026-11", serie("2026-10", [175_000] * 22), estabelecimento(fora))
+        recusa(retido, "SIMPLES_ISS_EXCEDENTE_IPI_E_ISS", NaoSuportado)
+    abaixo = apuracao(
         "2026-11",
-        serie("2026-10", [175_000] * 22),
+        serie("2026-10", [150_000] * 22),
         estabelecimento(parcela("ipi_e_iss", 100_000, q("ISS", "retencao"))),
     )
-    assert "IPI" in valores(apurar(retido).parcelas[0])
+    assert "IPI" in valores(apurar(abaixo).parcelas[0])
 
 
 def test_sublimite_sem_fonte_no_ano() -> None:

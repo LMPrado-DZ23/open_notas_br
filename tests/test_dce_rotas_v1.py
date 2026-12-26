@@ -24,6 +24,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from tests import dce_comum as c
+from tests.disputa import outro_envio_no_meio
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -430,6 +431,7 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
+            "desfecho_pendente": False,
             "proxima_acao": None,
         }
         assert enviados[0]["url"] == f"{URL_HOMOLOGACAO}/DCeRecepcaoEvento"
@@ -504,6 +506,76 @@ class TestCancelamento:
         assert (await cliente.get(f"/v1/dce/{chave}", headers=tenant["cabecalho"])).json()[
             "cancelado"
         ] is False
+
+    @pytest.mark.parametrize("duvida", ["queda", "573"])
+    async def test_recusa_da_repeticao_nao_encerra_a_duvida(
+        self, cliente, tenant, transporte_falso, sessao_db, duvida
+    ) -> None:
+        """Sem resposta (ou 573) e depois 108: o cancelamento pode estar registrado, e só a consulta decide."""
+        chave = await _autorizada(cliente, tenant, transporte_falso)
+        respostas: list[str | None] = [None if duvida == "queda" else "573", "108"]
+
+        def responder(corpo: bytes) -> bytes:
+            cstat = respostas.pop(0)
+            if cstat is None:
+                raise TimeoutError("sem resposta")
+            return c.ret_evento(_chave_evento(corpo), cstat=cstat, protocolo=None)
+
+        _autorizador(transporte_falso, evento=responder)
+        await self._cancelar(cliente, tenant, chave)
+        xml = (await sessao_db.scalars(select(NfeEvento))).one().xml_evento
+
+        recusado = await self._cancelar(cliente, tenant, chave)
+        assert recusado.status_code == 200, recusado.text
+        corpo = recusado.json()
+        assert (corpo["cstat"], corpo["aceito"], corpo["desfecho_pendente"]) == ("108", False, True)
+        assert corpo["proxima_acao"] == f"POST /v1/dce/{chave}/consultar"
+        sessao_db.expire_all()
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert (linha.cstat, linha.xml_evento, linha.reservado_ate) == (None, xml, None)
+
+    async def test_recusa_de_quem_perdeu_a_reserva_nao_encerra_a_duvida_da_outra(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """A primeira passa do prazo na rede; a segunda envia e fica sem resposta; a primeira recebe 108."""
+        chave = await _autorizada(cliente, tenant, transporte_falso)
+        enviados, do_outro = outro_envio_no_meio(
+            monkeypatch,
+            transporte_falso,
+            lambda: self._cancelar(cliente, tenant, chave),
+            [c.ret_evento(chave, cstat="108", protocolo=None), TimeoutError("sem resposta")],
+        )
+        primeira = await self._cancelar(cliente, tenant, chave)
+        assert do_outro[0].status_code == 504 and len(enviados) == 2
+        assert primeira.json()["cstat"] == "108", primeira.text
+        assert primeira.json()["desfecho_pendente"] is True
+        sessao_db.expire_all()
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert (linha.cstat, linha.reservado_ate) == (None, None)
+
+    async def test_circuito_aberto_devolve_o_cancelamento_recusado_ao_que_era(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.core.circuit import CircuitoAberto
+
+        chave = await _autorizada(cliente, tenant, transporte_falso)
+        _autorizador(
+            transporte_falso,
+            evento=lambda corpo: c.ret_evento(_chave_evento(corpo), cstat="501", protocolo=None),
+        )
+        assert (await self._cancelar(cliente, tenant, chave)).json()["desfecho_pendente"] is False
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        antes = (linha.cstat, linha.motivo, linha.xml_evento)
+
+        async def aberto(*args, **kwargs):
+            raise CircuitoAberto(10)
+
+        monkeypatch.setattr(servico, "executar", aberto)
+        assert (await self._cancelar(cliente, tenant, chave)).status_code == 504
+        sessao_db.expire_all()
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert (linha.cstat, linha.motivo, linha.xml_evento) == antes
+        assert linha.reservado_ate is None
 
     async def test_retorno_de_outro_evento_nao_e_aceite(
         self, cliente, tenant, transporte_falso, sessao_db

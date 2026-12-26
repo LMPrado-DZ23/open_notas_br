@@ -41,7 +41,7 @@ from tests import (
     test_nfcom_v2,
     test_nfgas_v2,
 )
-from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+from tests.contrato_v2_comum import cabecalho, envelhecer_envios, pedido, pedido_nfce
 from tests.test_contingencia_nfe import FAULT
 
 JUSTIFICATIVA = {"justificativa": "Cancelado a pedido do tomador, sem circulacao"}
@@ -163,6 +163,7 @@ async def _envelhecer(sessao_db) -> None:
     await sessao_db.execute(
         update(EventoV2).values(created_at=datetime.now(UTC) - timedelta(hours=1))
     )
+    await envelhecer_envios(sessao_db)
     await sessao_db.commit()
 
 

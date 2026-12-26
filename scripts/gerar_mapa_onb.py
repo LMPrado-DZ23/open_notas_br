@@ -51,7 +51,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "002": (ATENDIDO, ""),
     "003": (
         PARCIAL,
-        "`/v2/capacidades` sem `uf`, `municipio` e `data`; NFS-e, CT-e e MDF-e respondem 501",
+        "`/v2/capacidades` sem `uf` e `municipio`; `series` só na NF-e e na NFC-e",
     ),
     "010": (
         ATENDIDO,
@@ -65,7 +65,10 @@ ESTADOS: dict[str, tuple[str, str]] = {
         ATENDIDO,
         "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não",
     ),
-    "013": (ATENDIDO, "NF-e e NFC-e"),
+    "013": (
+        ATENDIDO,
+        "NF-e e NFC-e; o XSD é o do dia da transmissão, e não o do `dhEmi` (DECISOES, 2026-12-23)",
+    ),
     "014": (FALTA, "é da NFS-e, que não tem motor no `/v2`"),
     "015": (ATENDIDO, "NF-e e NFC-e"),
     "020": (ATENDIDO, "NF-e e NFC-e"),
@@ -86,7 +89,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "040": (
         PARCIAL,
         "sem estado `processando` no evento; prazo conferido localmente só na NF-e e na NFC-e; SOAP Fault na emissão, "
-        "573 da carta de correção, 500 no Fault da manifestação, dos eventos da reforma e da inutilização pela v1 e da "
+        "573 da carta de correção, 500 no Fault dos eventos da reforma e da inutilização pela v1 e da "
         "reconsulta da NF-e, NFC-e e NF3e, e evento que não é cancelamento sem decisão pela reconsulta: lote "
         "`onb-fault-emissao` (`docs/DECISOES.md`)",
     ),
@@ -113,16 +116,22 @@ ESTADOS: dict[str, tuple[str, str]] = {
         PARCIAL,
         "o tenant tem um A1 ativo e a emissão o confere pelo CNPJ-base (422 antes de transmitir); escolher entre vários A1 pelo CNPJ-base não existe",
     ),
-    "073": (PARCIAL, "o CSC nunca é usado; não há RNTRC no cofre"),
+    "073": (
+        ATENDIDO,
+        "CSC, credencial municipal, RNTRC, TAF e registro estadual; a validade do registro é a que o dono informa",
+    ),
     "074": (ATENDIDO, ""),
     "080": (
         PARCIAL,
-        "faltam `LEIAUTE_INDISPONIVEL_NA_DATA` (sem vigência por data, ONB-090), `RNTRC_AUSENTE` (sem cadastro do "
-        "RNTRC, ONB-073) e o nome `CREDENCIAL_MUNICIPAL_AUSENTE` (a rota municipal é só da v1, "
+        "falta o nome `CREDENCIAL_MUNICIPAL_AUSENTE` (a rota municipal é só da v1, "
         "`NFSE_CREDENCIAL_MUNICIPAL_AUSENTE`)",
     ),
-    "090": (PARCIAL, "não há `?data=`"),
-    "091": (PARCIAL, "o pacote declarado é `PL_010h`"),
+    "090": (
+        PARCIAL,
+        "só NF-e e NFC-e recusam a transmissão em dia sem leiaute instalado; início sem data em `sources/`: MDF-e 1.04, NFS-e 1.01, "
+        "DC-e em produção e os pacotes de 2026 do SVRS em homologação (`app/contrato_v2/vigencia.py`)",
+    ),
+    "091": (ATENDIDO, ""),
     "100": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
     "101": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
     "102": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
@@ -145,26 +154,33 @@ ESTADOS: dict[str, tuple[str, str]] = {
     **{f"{n}": (FALTA, "") for n in range(130, 134)},
     "140": (
         ATENDIDO,
-        "corpo em tags com as unidades; `tpCTe` 2 (anulação) não existe no XSD 4.00; o RNTRC vem no pedido (ONB-073)",
+        "corpo em tags com as unidades; idade das chaves (930 a 933) e 909; `tpCTe` 2 (anulação) não existe no XSD 4.00",
     ),
-    "141": (PARCIAL, "só no `/v1`"),
-    "142": (FALTA, "comprovante de entrega 110180/181 e multimodal 110160"),
-    "143": (PARCIAL, "só no `/v1`"),
+    "141": (ATENDIDO, "CT-e, CT-e OS e CT-e Simplificado"),
+    "142": (
+        ATENDIDO,
+        "eventos do emitente, SVC e, do tomador, o desacordo em `/v2/recebidos`; o EPEC foi eliminado pela NT CT-e 2026.004 v1.02 §6",
+    ),
+    "143": (ATENDIDO, "CT-e, CT-e Simplificado e CT-e OS"),
     "144": (FALTA, ""),
     "150": (
         PARCIAL,
-        "corpo em tags com `ICMSUFFim`; faltam `pgtoVinc` (ONB-144), `seg`, `cobr`, `autXML`, `infGTVe` e `tpCTe` 1 e 3",
+        "falta o `pgtoVinc` (ONB-144); a 909 no modelo 67 é interpretação, a conferir em homologação",
     ),
-    "151": (FALTA, "GTV 110170"),
+    "151": (
+        ATENDIDO,
+        "eventos do emitente e, do tomador, o desacordo em `/v2/recebidos`; o 110170 (GTV) foi revogado pela NT CT-e 2023.001 "
+        "v1.03 §5 e é recusado",
+    ),
     "160": (PARCIAL, "corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`)"),
     "170": (
         ATENDIDO,
-        "corpo em tags, unidade da carga no pedido; `indCarregaPosterior` é 409, fora da lista do requisito",
+        "corpo em tags, unidade da carga no pedido e carregamento posterior",
     ),
-    "171": (PARCIAL, "falta o 110116"),
-    "172": (PARCIAL, "só no `/v1`"),
-    "173": (PARCIAL, "falta o MDF-e com CT-e Simplificado"),
-    "174": (PARCIAL, "só no `/v1`"),
+    "171": (ATENDIDO, "o prazo de 24 h do cancelamento é conferido pelo autorizador (220)"),
+    "172": (ATENDIDO, "a simulação responde sempre `nenhum`"),
+    "173": (ATENDIDO, "que o CT-e parcial é do tipo Simplificado (524) só o autorizador confere"),
+    "174": (ATENDIDO, ""),
     "180": (ATENDIDO, "DC-e"),
     "181": (EM_CONSTRUCAO, "DC-e"),
     "190": (PARCIAL, "NFCom não integrada"),
@@ -178,10 +194,14 @@ ESTADOS: dict[str, tuple[str, str]] = {
     ),
     "221": (ATENDIDO, "NF-e"),
     "222": (
-        PARCIAL,
-        "a resposta não traz `dhRegEvento` nem há rota para o XML do evento (prova da ONB-031)",
+        ATENDIDO,
+        "NF-e; o limite é de 2 eventos de cada tipo (Ajuste SINIEF 07/05, 15-C, §2º), e não 2 no total como diz o requisito. "
+        "Sem prova do evento em 573: pendência externa `MANIFESTACAO-573-SEM-PROVA`",
     ),
-    "223": (PARCIAL, "sem a NFS-e tomada pelo ADN"),
+    "223": (
+        PARCIAL,
+        "CT-e, CT-e Simplificado e CT-e OS; a NFS-e tomada pelo ADN espera a D31 (corpo de `GET /contribuintes/DFe/{NSU}`)",
+    ),
     "224": (ATENDIDO, "NF-e"),
 }
 

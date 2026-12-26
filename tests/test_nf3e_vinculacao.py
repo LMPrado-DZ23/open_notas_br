@@ -24,6 +24,7 @@ from app.nf3e import NS, SCHEMA_PROC_EVENTO, ErroNF3e, ler_xml, validar_no_schem
 from app.nf3e import evento as evento_nf3e
 from sqlalchemy import select, update
 
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.nf3e_comum import (
     PROTOCOLO,
     PROTOCOLO_EVENTO,
@@ -332,6 +333,7 @@ class TestVinculacao:
                 .where(EventoV2.idempotencia == idempotencia)
                 .values(created_at=datetime.now(UTC) - timedelta(hours=1))
             )
+            await envelhecer_envios(sessao)
             await sessao.commit()
         saida = (await cliente.post(rota, headers=emissor["cabecalho"])).json()
         assert saida["estado"] == "nao_registrado"

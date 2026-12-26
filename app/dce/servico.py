@@ -41,6 +41,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from lxml import etree
 from sqlalchemy import inspect, select
@@ -52,15 +53,16 @@ from app.contingencia.assinatura import assinar_chave
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
     EM_VOO,
     RESERVA_DA_EMISSAO,
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
     reservar,
 )
 from app.core.retorno_de_evento import transmitir as transmitir_reservado
@@ -510,6 +512,18 @@ class Cancelamento:
     aceito: bool
     #: O evento já estava registrado aqui, ou o autorizador acusou a duplicidade (573).
     duplicado: bool
+    #: O que o autorizador respondeu a este envio (o do registro, quando nada foi enviado).
+    cstat: str | None
+    motivo: str | None
+    #: Recusa da repetição de tentativa sem resposta ou em 573: não diz se a anterior foi registrada, e o registro segue
+    #: sem desfecho.
+    desfecho_pendente: bool = False
+
+
+def _ja_cancelada(registro: NfeEvento) -> Cancelamento:
+    return Cancelamento(
+        registro, aceito=True, duplicado=True, cstat=registro.cstat, motivo=registro.motivo
+    )
 
 
 async def cancelar(
@@ -552,7 +566,7 @@ async def cancelar(
     if registro is not None and registro.proc_evento is not None:
         if ao_registrar_intencao is not None:
             ao_registrar_intencao(registro)
-        return Cancelamento(registro, aceito=True, duplicado=True)
+        return _ja_cancelada(registro)
     if (
         not documento.protocolo
         or not documento.xml_autorizado
@@ -583,9 +597,14 @@ async def cancelar(
         raise recusa_de_leiaute(exc) from exc
     registro = registro or _novo_cancelamento(documento)
     novo = inspect(registro).transient
+    # Tentativa anterior sem resposta, ou que o 573 disse existir: o cancelamento pode estar registrado.
+    duvida = Duvida(not novo and registro.cstat in (None, evento.CSTAT_DUPLICADO))
+    recusada: dict[str, Any] | None = None
+    if not duvida.existe:
+        recusada = None if novo else foto_do_desfecho(registro)
+        registro.motivo = None
+        registro.xml_evento = assinado.decode("utf-8")
     registro.cstat = None
-    registro.motivo = None
-    registro.xml_evento = assinado.decode("utf-8")
     db.add(registro)
     await db.flush()
     if ao_registrar_intencao is not None:
@@ -610,16 +629,15 @@ async def cancelar(
 
     try:
         resultado, proc = await transmitir_reservado(
-            db, registro, retomar_trava=retomar, enviar=enviar_evento, dono=dono
+            db,
+            registro,
+            retomar_trava=retomar,
+            enviar=enviar_evento,
+            dono=dono,
+            nova=novo,
+            recusada=recusada,
+            duvida=duvida,
         )
-    except CircuitoAberto:
-        # Nada foi enviado: a intenção criada agora sai. O SOAP Fault não prova isso: a intenção fica.
-        await retomar()
-        await db.refresh(registro)
-        if novo and registro.cstat is None and registro.reservado_ate is None:
-            await db.delete(registro)
-        await db.commit()
-        raise
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
             raise
@@ -629,11 +647,17 @@ async def cancelar(
         await db.refresh(tenant)
         if registro.proc_evento is None:
             raise
-        return Cancelamento(registro, aceito=True, duplicado=True)
+        return _ja_cancelada(registro)
+    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
+    # A recusa da repetição fala só dela: o registro segue sem desfecho, com o XML que tinha.
+    em_duvida = duvida.existe and proc is None and not duplicado
     async with concluindo(db, registro, retomar, dono):
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
+        if not em_duvida:
+            registro.reservado_ate = None
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
         if proc is not None:
+            registro.xml_evento = assinado.decode("utf-8")
             registro.protocolo_evento = resultado.protocolo
             registro.proc_evento = proc.decode("utf-8")
             _marcar_cancelada(documento, resultado.motivo)
@@ -656,7 +680,10 @@ async def cancelar(
     return Cancelamento(
         registro,
         aceito=proc is not None,
-        duplicado=resultado.cstat == evento.CSTAT_DUPLICADO,
+        duplicado=duplicado,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        desfecho_pendente=em_duvida,
     )
 
 

@@ -10,10 +10,11 @@ O endpoint é o `NFeRecepcaoEvento` do **Ambiente Nacional** (`webservices_sefaz
 `RecepcaoEvento` 4.00 na seção Ambiente Nacional (`data/endpoints_an.json`). A rota v1 usa a UF da chave; aqui
 vale o AN, que é quem processa o evento de `cOrgao` 90.
 
-Idempotência: a manifestação igual (tipo e justificativa) à que vale hoje no mesmo ambiente devolve o registro gravado
-sem transmitir de novo (e preenche a linha se ela estiver vazia: caso de queda entre o aceite e a atualização). Igual a
-uma anterior, já substituída por outra, é um evento novo: a NT 2020.001 v1.60 (3.E) dá o exemplo de confirmar,
-desconhecer e confirmar de novo. O limite é de dois por tipo, e o prazo, o da cláusula 15ª-C (`manifestacao_servico`).
+Idempotência, vigência e dúvida são do serviço (`app.nfe.manifestacao_servico`): repetir a que vale não transmite; repetir
+uma que outra já substituiu é evento novo (NT 2020.001 v1.60, item 3.E); e a que ficou sem resposta ou em 573 não é prova nem
+gasta outra sequência. O que a nota mostra vem dos registros, e não da chamada que terminou por último (`acertar_nota`): a
+ciência que volta depois da confirmação não a esconde, e a repetição acerta a linha se o processo caiu entre o registro e a
+atualização dela. `incertas` diz de quais notas a última manifestação está em dúvida.
 
 Depois do aceite a linha recebida passa a mostrar a manifestação. A NF-e completa não vem daqui: o AN a entrega
 na **próxima distribuição** depois da ciência (NT 2014.002 v1.40, §2, nota 1), e é a sincronização que
@@ -22,25 +23,28 @@ transforma o resumo em nota completa na mesma linha.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.certificates.cofre import CertificadoA1
+from app.contrato_v2.prova import instante
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.invoice import NfeManifestacao
 from app.nfe.manifestacao import (
-    CONCLUSIVAS,
     TIPO_CIENCIA,
     TIPO_CONFIRMACAO,
     TIPO_DESCONHECIMENTO,
     TIPO_NAO_REALIZADA,
 )
-from app.nfe.manifestacao_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO, manifestar
+from app.nfe.manifestacao_servico import em_duvida, manifestar, ultima_registrada
 from app.nfe.transporte import TransporteSOAP
 from app.recebidos.leitura_nfe import NS, PARSER
+from app.recebidos.repositorio import MODELO_NFE
 
 #: Vocabulário do contrato (ONB-222) → `tpEvento` do leiaute (`leiauteConfRecebto_v1.00.xsd`).
 TIPOS: dict[str, str] = {
@@ -49,49 +53,82 @@ TIPOS: dict[str, str] = {
     "desconhecimento": TIPO_DESCONHECIMENTO,
     "nao_realizada": TIPO_NAO_REALIZADA,
 }
+NOMES = {codigo: nome for nome, codigo in TIPOS.items()}
 
 
-@dataclass(frozen=True, slots=True)
-class ManifestacaoDoRecebido:
-    tipo: str
-    tipo_evento: str
-    sequencia: int
-    cstat: str
-    motivo: str | None
-    protocolo: str | None
-    registrada_em: datetime
-    ja_estava_registrada: bool
-
-
-def _justificativa(xml_evento: str) -> str:
-    raiz = etree.fromstring(xml_evento.encode("utf-8"), PARSER)
-    return " ".join("".join(raiz.itertext(f"{{{NS}}}xJust")).split())
-
-
-async def _ja_aceita(
-    sessao: AsyncSession, linha: DocumentoRecebido, *, tipo_evento: str, justificativa: str
-) -> NfeManifestacao | None:
-    """A manifestação que vale hoje, se for a pedida. A ciência não disputa com as finais: é comparada só com ciência."""
-    tipos = CONCLUSIVAS if tipo_evento in CONCLUSIVAS else {tipo_evento}
-    atual = await sessao.scalar(
-        select(NfeManifestacao)
-        .where(
-            NfeManifestacao.tenant_id == linha.tenant_id,
-            NfeManifestacao.chave == linha.chave,
-            NfeManifestacao.tipo_evento.in_(tipos),
-            NfeManifestacao.ambiente == linha.ambiente,
-            NfeManifestacao.cstat.in_(CSTAT_SUCESSO | CSTAT_JA_REGISTRADO),
+async def incertas(sessao: AsyncSession, linhas: Sequence[DocumentoRecebido]) -> set[uuid.UUID]:
+    """Das linhas dadas (todas do mesmo tenant), as de última manifestação sem prova."""
+    notas = [linha for linha in linhas if linha.modelo == MODELO_NFE]
+    if not notas:
+        return set()
+    gravadas = list(
+        await sessao.scalars(
+            select(NfeManifestacao).where(
+                NfeManifestacao.tenant_id == notas[0].tenant_id,
+                NfeManifestacao.chave.in_({linha.chave for linha in notas}),
+            )
         )
-        .order_by(NfeManifestacao.created_at.desc(), NfeManifestacao.sequencia.desc())
-        .limit(1)
     )
-    if (
-        atual is None
-        or atual.tipo_evento != tipo_evento
-        or _justificativa(atual.xml_evento) != " ".join(justificativa.split())
-    ):
-        return None
-    return atual
+    return {
+        linha.id
+        for linha in notas
+        if em_duvida(
+            [
+                item
+                for item in gravadas
+                if (item.chave, item.ambiente) == (linha.chave, linha.ambiente)
+            ]
+        )
+    }
+
+
+def registrada_em(registro: NfeManifestacao) -> datetime:
+    """`dhRegEvento` da autoridade; no registro anterior à migration 0081, a data em que foi gravado."""
+    texto = (
+        etree.fromstring(registro.proc_evento.encode("utf-8"), PARSER).findtext(
+            f"{{{NS}}}retEvento/{{{NS}}}infEvento/{{{NS}}}dhRegEvento"
+        )
+        if registro.proc_evento
+        else None
+    )
+    return (instante(texto) or registro.enviado_em).astimezone(UTC)
+
+
+async def acertar_nota(
+    sessao: AsyncSession, tenant_id: uuid.UUID, chave: str, ambiente: str
+) -> None:
+    """A nota recebida mostra a última manifestação registrada. Relida com trava: quem chega por último vê os registros das
+    outras requisições, que comitam antes de chegar aqui. Comita."""
+    linhas = list(
+        await sessao.scalars(
+            select(DocumentoRecebido)
+            .where(
+                DocumentoRecebido.tenant_id == tenant_id,
+                DocumentoRecebido.modelo == MODELO_NFE,
+                DocumentoRecebido.chave == chave,
+                DocumentoRecebido.ambiente == ambiente,
+            )
+            .order_by(DocumentoRecebido.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    registrada = ultima_registrada(
+        list(
+            await sessao.scalars(
+                select(NfeManifestacao).where(
+                    NfeManifestacao.tenant_id == tenant_id,
+                    NfeManifestacao.chave == chave,
+                    NfeManifestacao.ambiente == ambiente,
+                )
+            )
+        )
+    )
+    if registrada is not None:
+        for linha in linhas:
+            linha.manifestacao = NOMES[registrada.tipo_evento]
+            linha.manifestacao_em = registrada_em(registrada)
+    await sessao.commit()
 
 
 async def manifestar_recebido(
@@ -101,37 +138,21 @@ async def manifestar_recebido(
     tipo: str,
     justificativa: str | None,
     url: str,
-    certificado: object,
+    certificado: CertificadoA1,
     transporte: TransporteSOAP,
     quando: datetime,
-) -> ManifestacaoDoRecebido:
-    """Envia (ou reconhece já enviada) a manifestação e atualiza a linha recebida. Comita."""
-    tipo_evento = TIPOS[tipo]
-    anterior = await _ja_aceita(
-        sessao, linha, tipo_evento=tipo_evento, justificativa=justificativa or ""
-    )
-    if anterior is not None:
-        if linha.manifestacao is None:
-            linha.manifestacao = tipo
-            linha.manifestacao_em = anterior.created_at
-        resultado = ManifestacaoDoRecebido(
-            tipo=tipo,
-            tipo_evento=tipo_evento,
-            sequencia=anterior.sequencia,
-            cstat=anterior.cstat,
-            motivo=anterior.motivo,
-            protocolo=anterior.protocolo,
-            registrada_em=anterior.created_at,
-            ja_estava_registrada=True,
-        )
-        await sessao.commit()
-        return resultado
+    ator: str,
+    nova_sequencia: bool = False,
+) -> tuple[NfeManifestacao, bool]:
+    """Envia (ou reconhece já enviada) a manifestação e atualiza a linha recebida. Comita.
 
+    Devolve o registro e se ele já existia no autorizador.
+    """
     enviada = await manifestar(
         sessao,
         tenant_id=linha.tenant_id,
         chave=linha.chave,
-        tipo=tipo_evento,
+        tipo=TIPOS[tipo],
         cnpj=linha.cnpj,
         url=url,
         ambiente=linha.ambiente,
@@ -139,22 +160,11 @@ async def manifestar_recebido(
         transporte=transporte,
         justificativa=justificativa,
         quando=quando,
+        ator=ator,
+        nova_sequencia=nova_sequencia,
     )
-    resultado = ManifestacaoDoRecebido(
-        tipo=tipo,
-        tipo_evento=tipo_evento,
-        sequencia=enviada.sequencia,
-        cstat=enviada.cstat,
-        motivo=enviada.motivo,
-        protocolo=enviada.protocolo,
-        registrada_em=quando,
-        ja_estava_registrada=enviada.ja_estava_registrada,
-    )
-    # Vale a última manifestação aceita (ONB-222): a linha mostra o que acabou de ser registrado.
-    linha.manifestacao = tipo
-    linha.manifestacao_em = resultado.registrada_em
-    await sessao.commit()
-    return resultado
+    await acertar_nota(sessao, linha.tenant_id, linha.chave, linha.ambiente)
+    return enviada.registro, enviada.ja_estava_registrada
 
 
-__all__ = ["TIPOS", "ManifestacaoDoRecebido", "manifestar_recebido"]
+__all__ = ["TIPOS", "acertar_nota", "incertas", "manifestar_recebido", "registrada_em"]

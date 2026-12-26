@@ -124,10 +124,20 @@ sequência: inutilize, se a UF ainda tem o serviço. Em AC, BA e SP ele acabou e
 número pulado não gera pedido. CT-e 4.00 e MDF-e não têm inutilização. Se o número anterior do emitente era outro, maior,
 emita a próxima nota com o número explícito (`numero` e `finalidade_numero` no `/v2`).
 
+**Publicação da 0082.** Pare todo processo da versão anterior antes da migration e só suba a nova depois dela: o antigo não grava
+`ultimo_envio_em`, e a reconsulta poderia dar por ausente um evento que ele acabou de enviar. Criar o índice da trilha
+bloqueia a gravação em `auditoria_eventos` enquanto dura; com trilha grande, publique fora do horário de emissão.
+
 **Volta.** `alembic downgrade 0068` leva cada contador antigo ao maior número entre as identidades, e a sequência única
 continua sem repetir. Pare antes a versão nova. Subir de novo, com números novos, faz mais séries saltarem.
 
-O mesmo comando desfaz antes a 0088 e a 0083, que mexem na distribuição DF-e. Guarde antes `intervalos_pulados` de
+O mesmo comando desfaz antes as que vieram depois:
+
+- **0082** recusa a descida se há pedido em `pedidos_evento_recebido`: sem ele, repetir o pedido deixa de ser reconhecido.
+- **0081** recusa a descida se `nfe_manifestacoes` tem prova de registro ou tentativa sem desfecho.
+- **0080** apaga os RNTRC, TAF e registros estaduais do cofre, que o dono grava de novo.
+
+Depois delas vêm a 0088 e a 0083, que mexem na distribuição DF-e. Guarde antes `intervalos_pulados` de
 `dfe_controle` e `dfe_distribuicao_controle`: depois da volta o controle não sabe mais quais intervalos de NSU faltam
 buscar.
 
