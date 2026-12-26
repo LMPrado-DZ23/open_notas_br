@@ -11278,7 +11278,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^\\d{3}$"
+                  "pattern": "^[0-9]{3}$"
                 },
                 {
                   "type": "null"
@@ -11536,7 +11536,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{3}$",
+              "pattern": "^[0-9]{3}$",
               "title": "Cst"
             }
           },
@@ -11546,7 +11546,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{6}$",
+              "pattern": "^[0-9]{6}$",
               "title": "Cclasstribis"
             }
           },
@@ -11558,7 +11558,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^\\d{8}$"
+                  "pattern": "^[0-9]{8}$"
                 },
                 {
                   "type": "null"
@@ -11575,7 +11575,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^\\d{2}$"
+                  "pattern": "^[0-9]{2}$"
                 },
                 {
                   "type": "null"

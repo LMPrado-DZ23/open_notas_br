@@ -451,7 +451,7 @@ def _classificacao_is(achada: tabela_is.Classificacao) -> ClassificacaoIsOut:
 async def listar_classificacoes_is(
     tenant: Tenant = Depends(tenant_atual),
     quando: DataDoFato = None,
-    cst: Annotated[str | None, Query(pattern=r"^\d{3}$", description="CST-IS")] = None,
+    cst: Annotated[str | None, Query(pattern=r"^[0-9]{3}$", description="CST-IS")] = None,
     modelo: Annotated[ModeloIs | None, Query(description="Só as permitidas no documento")] = None,
 ) -> ListaClassificacaoIsOut:
     data = quando or hoje_em_brasilia()
@@ -514,11 +514,11 @@ async def consultar_ncm_is(
     summary="Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data",
 )
 async def conferir_is(
-    cst: Annotated[str, Query(pattern=r"^\d{3}$")],
-    cclasstribis: Annotated[str, Query(pattern=r"^\d{6}$")],
+    cst: Annotated[str, Query(pattern=r"^[0-9]{3}$")],
+    cclasstribis: Annotated[str, Query(pattern=r"^[0-9]{6}$")],
     tenant: Tenant = Depends(tenant_atual),
-    ncm: Annotated[str | None, Query(pattern=r"^\d{8}$")] = None,
-    ex_tipi: Annotated[str | None, Query(pattern=r"^\d{2}$")] = None,
+    ncm: Annotated[str | None, Query(pattern=r"^[0-9]{8}$")] = None,
+    ex_tipi: Annotated[str | None, Query(pattern=r"^[0-9]{2}$")] = None,
     modelo: ModeloIs | None = None,
     quando: DataDoFato = None,
 ) -> ConferenciaIsOut:
