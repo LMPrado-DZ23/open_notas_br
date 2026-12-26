@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from app.api.v1 import nfe_emissao
+from app.api.v2 import nfse as rota_nfse
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -524,6 +525,31 @@ async def test_onb_040_certificado_ausente_no_evento(cliente, pronto, sefin, ses
     resposta = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
     assert resposta.status_code == 422 and resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
     assert await contar(EventoV2) == 0
+
+
+async def test_onb_040_certificado_retirado_no_meio_do_pedido_desfaz_o_evento(
+    cliente, pronto, sefin, sessao_db, monkeypatch
+) -> None:
+    """O A1 sai entre a conferência e a assinatura: nada foi enviado, e a mesma `idempotencia` serve depois."""
+    doc = await autorizada(cliente, pronto)
+    conferir = rota_nfse._exigir_certificado
+
+    async def conferir_e_retirar(db, tenant) -> None:
+        await conferir(db, tenant)
+        await sessao_db.execute(update(TenantCertificate).values(ativo=False))
+        await sessao_db.commit()
+
+    monkeypatch.setattr(rota_nfse, "_exigir_certificado", conferir_e_retirar)
+    recusado = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
+    assert 400 <= recusado.status_code < 500, recusado.text
+    assert "certificado" in recusado.text
+    assert await contar(EventoV2) == 0 and sefin.chamadas["evento"] == 0
+
+    monkeypatch.undo()
+    await sessao_db.execute(update(TenantCertificate).values(ativo=True))
+    await sessao_db.commit()
+    feito = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
+    assert feito.status_code == 201 and feito.json()["estado"] == "registrado", feito.text
 
 
 async def test_onb_040_evento_rejeitado(cliente, pronto, sefin) -> None:
