@@ -271,6 +271,12 @@ class TestAtaque:
         for recurso, montar in caminhos:
             resposta = await cliente.get(montar(ids[recurso][0]), headers=cab)
             assert resposta.status_code == 200, (recurso, resposta.text)
+        # A lista responde 200 mesmo vazia: o que prova o dono é a nota dentro dela, e só na lista dele.
+        filtro = {"chave": ids["recebido"][0]}
+        do_dono = await cliente.get("/v1/nfe/dfe/recebidos", params=filtro, headers=cab)
+        assert [d["chave"] for d in do_dono.json()["documentos"]] == [filtro["chave"]], do_dono.text
+        alheia = await cliente.get("/v1/nfe/dfe/recebidos", params=filtro, headers=cenario["cab_b"])
+        assert alheia.json()["documentos"] == [], alheia.text
 
 
 class TestPlataforma:
