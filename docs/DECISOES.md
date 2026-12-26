@@ -1900,3 +1900,26 @@ Status: aceita. Código: `app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `app/contrat
 - Contrato `/v2`: só acréscimos. O XML de quem não informa o grupo não muda.
 - Ficam com o autorizador as regras que dependem da base dele: 1212, 1214, 1216 e 1217.
 - Não confirmado na SEFAZ. NFS-e: não montada.
+
+## ADR-028 — Devolução aceita até 5 centavos no IPI de cada item (2026-12-26)
+
+Status: aceita. Código: `app/contrato_v2/regras.py` (`TOLERANCIA_IPI_DEVOLUCAO`). Testes: `tests/test_contrato_v2_regras.py`.
+Fontes: MOC 7.0, Anexo I, grupo O (p. 118), W12-10 (538) e W16-10 (610); NT 2025.002-RTC v1.61 e NT 2026.008 v1.02.
+
+### Contexto
+
+Na devolução em partes, a última parte leva o que resta da nota de venda. O IPI dela pode ficar 1 ou 2 centavos diferente da
+base vezes a alíquota, e o emissor recusava a nota. O MOC não tem regra que confira essa conta por item, em nenhuma finalidade:
+no grupo O só há as regras O01-10, O06-10 e O09-10, e as duas notas técnicas não criaram outra.
+
+### Decisão
+
+1. Só com `finNFe` 4, o `vIPI` do item pode diferir da conta em até 5 centavos, para mais ou para menos. Vale para o IPI por
+   alíquota e por unidade. Acima disso, `TRIBUTO_INCONSISTENTE`, como antes.
+2. A soma do IPI e o total da nota continuam exatos. Os outros tributos e as outras finalidades não mudam.
+3. O valor enviado vai ao XML sem correção.
+
+### Consequências
+
+- O limite de 5 centavos é escolha do emissor, para pegar erro de digitação; não vem da norma.
+- Não confirmado na SEFAZ.

@@ -9,7 +9,8 @@ do banco da SEFAZ (NF-e referenciada existente, duplicidade).
 Aritmética (`TRIBUTO_INCONSISTENTE`): onde o leiaute define valor = base x alíquota, `v ==
 arredonda_par(base x alíquota)` em centavos (ABNT NBR 5891, `nbr5891-half-even-v1`, ONB-013 item 3). Grupos sem
 essa fórmula (ICMS-ST com MVA, desonerado, crédito do Simples, IBS/CBS com redução e diferimento) não são
-conferidos aritmeticamente, só pelo XSD.
+conferidos aritmeticamente, só pelo XSD. Na devolução (`finNFe` 4), o IPI do item tem folga
+(`TOLERANCIA_IPI_DEVOLUCAO`).
 """
 
 from __future__ import annotations
@@ -916,8 +917,13 @@ def _conta(
     valor: str,
     fatores: Iterable[str],
     escala: int,
+    *,
+    tolerancia: int = 0,
 ) -> None:
-    """Confere `grupo[valor] == arredonda_par(produto dos fatores x escala)` em centavos, se tudo existe."""
+    """Confere `grupo[valor] == arredonda_par(produto dos fatores x escala)` em centavos, se tudo existe.
+
+    `tolerancia`: centavos de diferença aceitos, para mais ou para menos.
+    """
     v = caminho(grupo, valor)
     termos = [caminho(grupo, f) for f in fatores]
     if not isinstance(v, Decimal) or not all(isinstance(t, Decimal) for t in termos):
@@ -927,7 +933,7 @@ def _conta(
         assert isinstance(termo, Decimal)
         produto *= termo
     esperado = _par(produto)
-    if esperado != _centavos(v):
+    if abs(esperado - _centavos(v)) > tolerancia:
         registrar(
             CodigoErro.TRIBUTO_INCONSISTENTE,
             item=n,
@@ -940,6 +946,10 @@ def _conta(
 
 PERCENTUAL = 1  # base (R$) x percentual (%) = centavos
 QUANTIDADE = 100  # quantidade x valor unitário (R$) x 100 = centavos
+#: Centavos de diferença aceitos no IPI de cada item da devolução: a última parte leva o resto da nota de venda, e não a
+#: conta refeita. O MOC 7.0 (Anexo I, grupo O) não tem regra de vIPI = vBC x pIPI em nenhuma finalidade. A autoridade
+#: confere a soma (W12-10, 538) e o total (W16-10, 610), que seguem exatos aqui. O limite é do emissor (ADR-028).
+TOLERANCIA_IPI_DEVOLUCAO = 5
 
 
 def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
@@ -983,8 +993,9 @@ def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -
                 registrar, n, tributo, grupo, f"v{tributo}", ("qBCProd", "vAliqProd"), QUANTIDADE
             )
     ipi = caminho(imposto, "IPI", "IPITrib")
-    _conta(registrar, n, "IPI", ipi, "vIPI", ("vBC", "pIPI"), PERCENTUAL)
-    _conta(registrar, n, "IPI", ipi, "vIPI", ("qUnid", "vUnid"), QUANTIDADE)
+    folga = TOLERANCIA_IPI_DEVOLUCAO if ctx.ide["finNFe"] == "4" else 0
+    _conta(registrar, n, "IPI", ipi, "vIPI", ("vBC", "pIPI"), PERCENTUAL, tolerancia=folga)
+    _conta(registrar, n, "IPI", ipi, "vIPI", ("qUnid", "vUnid"), QUANTIDADE, tolerancia=folga)
     _conta(registrar, n, "ISSQN", caminho(imposto, "ISSQN"), "vISSQN", ("vBC", "vAliq"), PERCENTUAL)
 
 
