@@ -207,7 +207,8 @@ async def _retomar(
 def _com_o_nsu_pedido(resultado: ResultadoDistDFe, pedido: str) -> ResultadoDistDFe:
     """O `consNSU` devolve um único documento, "referente ao NSU informado" (NT 2014.002 v1.40 §3.6, p. 9): sem número
     próprio (atributo ausente ou 15 zeros), ele leva o pedido. Com mais de um `docZip` não há como saber qual é o
-    pedido, e a resposta segue como veio.
+    pedido, e a resposta segue como veio. O `ultNSU` é o "Último NSU pesquisado" (campo B08, p. 6): preenchido e
+    diferente do pedido, a resposta é de outra consulta, e o número não é emprestado.
     """
     if len(resultado.documentos) != 1 or len(resultado.nsus) != 1 or resultado.nsu_vazio:
         return resultado
@@ -215,6 +216,8 @@ def _com_o_nsu_pedido(resultado: ResultadoDistDFe, pedido: str) -> ResultadoDist
     if documento.nsu.strip("0"):
         return resultado
     numero = pedido.zfill(15)
+    if resultado.ultimo_nsu.strip("0") and resultado.ultimo_nsu.zfill(15) != numero:
+        return resultado
     return replace(resultado, documentos=(replace(documento, nsu=numero),), nsus=(numero,))
 
 

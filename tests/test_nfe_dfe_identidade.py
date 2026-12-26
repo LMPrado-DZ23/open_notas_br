@@ -937,3 +937,63 @@ async def test_na_fila_o_documento_sem_numero_recusa_e_o_656_leva_o_trecho_a_int
     assert controle["ultimo_nsu"] == _n(7)
     assert [(i["de"], i["ate"]) for i in controle["intervalos_pulados"]] == [(_n(6), _n(7))]
     assert await _recebidos(cliente, cab) == []
+
+
+def _um_sem_nsu(nota: int, *, ult: int = 0) -> bytes:
+    brutos = ((None, "resNFe_v1.01.xsd", zipado(res_nfe(chave(nota)))),)
+    return ret_dist("138", ult=ult, maximo=ult, brutos=brutos)
+
+
+@pytest.mark.parametrize(("ult", "situacao"), [(5, 200), (9, 422)])
+async def test_cons_nsu_so_leva_o_pedido_quando_o_ult_nsu_nao_aponta_outro(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, ult, situacao
+) -> None:
+    """`ultNSU` é o "Último NSU pesquisado" (NT 2014.002 v1.40, B08, p. 6): outro número é de outra consulta."""
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    an.distribuicao.append(_um_sem_nsu(1, ult=ult))
+
+    resposta = await _consultar_v1(cliente, cab, nsu="5")
+
+    assert resposta.status_code == situacao, resposta.text
+    assert await _recebidos(cliente, cab) == ([(_n(5), chave(1))] if situacao == 200 else [])
+
+
+async def test_numero_ja_ocupado_por_outro_conteudo_nao_descarta_o_documento(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db
+) -> None:
+    """O número deduzido pelo `consNSU` não pode fazer a fila perder o documento que o tem de verdade."""
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    an.distribuicao += [
+        _um_sem_nsu(1),  # consNSU 5: o número 5 é deduzido
+        _lote((5, 2)),  # a fila traz o 5 verdadeiro
+        _lote((5, 2)),
+        _um_sem_nsu(3),  # consNSU 5 outra vez, outro documento
+    ]
+    feitos = []
+    for pedido in ({"nsu": "5"}, {"ult_nsu": "4"}, {"ult_nsu": "4"}, {"nsu": "5"}):
+        corpo = await _consultar(cliente, cab, **pedido)
+        feitos.append((corpo["documentos_gravados"], corpo["documentos_repetidos"]))
+        await _passar_as_esperas(sessao_db)
+
+    assert feitos == [(1, 0), (1, 0), (0, 1), (1, 0)]
+    assert await _recebidos(cliente, cab) == [
+        (_n(0), chave(2)),
+        (_n(0), chave(3)),
+        (_n(5), chave(1)),
+    ]
+
+
+async def test_cons_nsu_nao_empresta_o_numero_com_um_ilegivel_ao_lado(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    brutos = (
+        (None, "resNFe_v1.01.xsd", zipado(res_nfe(chave(1)))),
+        (5, "resNFe_v1.01.xsd", "AAAA"),
+    )
+    an.distribuicao.append(ret_dist("138", ult=0, maximo=0, brutos=brutos))
+
+    resposta = await _consultar_v1(cliente, cab, nsu="5")
+
+    assert resposta.status_code == 422, resposta.text
+    assert await _recebidos(cliente, cab) == []

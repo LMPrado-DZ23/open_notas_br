@@ -261,18 +261,24 @@ async def guardar(
     )
 
     # A identidade do documento do par é o `NSU`; sem ele, o conteúdo.
-    sem_nsu = [
-        documento.xml.decode("utf-8", errors="replace")
-        for documento in resultado.documentos
-        if _normalizar(documento.nsu) == NSU_INICIAL
-    ]
     numeros = [_normalizar(nsu) for nsu in recebidos if _normalizar(nsu) != NSU_INICIAL]
-    existentes = set(
-        await db.scalars(select(DfeDocumento.nsu).where(*do_par, DfeDocumento.nsu.in_(numeros)))
-    ) | set(
+    ocupados: dict[str, str] = {
+        nsu: xml
+        for nsu, xml in (
+            await db.execute(
+                select(DfeDocumento.nsu, DfeDocumento.xml).where(
+                    *do_par, DfeDocumento.nsu.in_(numeros)
+                )
+            )
+        ).all()
+    }
+    conteudos = [
+        documento.xml.decode("utf-8", errors="replace") for documento in resultado.documentos
+    ]
+    sem_numero = set(
         await db.scalars(
             select(DfeDocumento.xml).where(
-                *do_par, DfeDocumento.nsu == NSU_INICIAL, DfeDocumento.xml.in_(sem_nsu)
+                *do_par, DfeDocumento.nsu == NSU_INICIAL, DfeDocumento.xml.in_(conteudos)
             )
         )
     )
@@ -317,11 +323,19 @@ async def guardar(
     for documento in resultado.documentos:
         nsu = _normalizar(documento.nsu)
         xml = documento.xml.decode("utf-8", errors="replace")
-        identidade = xml if nsu == NSU_INICIAL else nsu
-        if identidade in existentes:
+        # Número já ocupado por outro conteúdo (um deles foi deduzido no `consNSU`, ou o AN repetiu o NSU): o
+        # documento entra sem número. Contá-lo como repetido o perderia sem aviso.
+        if ocupados.get(nsu, xml) != xml:
+            nsu = NSU_INICIAL
+        ja_esta = xml in sem_numero if nsu == NSU_INICIAL else nsu in ocupados
+        if ja_esta:
             repetidos += 1
             continue
-        existentes.add(identidade)  # o mesmo documento outra vez no lote conta como repetido
+        # O mesmo documento outra vez no lote conta como repetido.
+        if nsu == NSU_INICIAL:
+            sem_numero.add(xml)
+        else:
+            ocupados[nsu] = xml
         if (herdado := herdados.pop((nsu, xml), None)) is not None:
             herdado.cnpj, herdado.ambiente = cnpj, ambiente
             repetidos += 1
