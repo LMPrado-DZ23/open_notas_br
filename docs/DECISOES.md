@@ -2725,11 +2725,25 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
   ordem" (alínea b), que é `modFrete` 0 e 3. Nesses itens, `valor_icms` que não é base x alíquota, com um centavo de
   tolerância, é `TRIBUTO_INCONSISTENTE` (N17-10, 528). O motor não calcula o ICMS: confere o informado. Item sem acréscimo não
   mudou, nem na base nem na conferência.
-- **Desconto na base: não mudou, pendente.** A mesma alínea a manda integrar só o desconto **condicionado**. O contrato da v1 não
-  pergunta qual é, e a base continua sem deduzir o desconto. Quem dá desconto incondicional e calcula o ICMS sobre o valor
-  líquido tem `vICMS` diferente de `vBC` x `pICMS` (528). Decidir com o dono antes de mudar.
-- **PIS.** O grupo da v1 sai com alíquota zero: `vPIS` é zero com qualquer base. Não mudou.
+- **Desconto fora da base (regra decidida em 2026-12-26).** A base é `vProd` - `vDesc` + acréscimos. O `vDesc` da nota já reduz o
+  `vNF`, logo é incondicional, e a mesma alínea a só manda integrar o **condicionado**; é a conta que o motor tributário já
+  fazia (`app/tributario/regimes.py`). Sem campo novo: desconto condicionado não se informa em `desconto`. A conferência do
+  `valor_icms` passa a valer também para item só com desconto, e a mensagem mostra a base esperada. Quem informava o ICMS sobre
+  o valor bruto recebe 422.
+- **PIS e COFINS.** As Leis 10.637/2002 e 10.833/2003 (art. 1º, § 3º, V, a) e 9.718/1998 (art. 3º, § 2º, I), no mesmo diretório,
+  excluem o desconto incondicional: o `vBC` do PIS passa a ser `vProd` - `vDesc`. O valor continua zero, porque a v1 sai com
+  alíquota zero, e a v1 não escreve o grupo COFINS. **Pendente:** frete, seguro e outras despesas na base do PIS, que não
+  entraram; o motor tributário os soma, e a v1 teria de receber a alíquota para isso ter efeito.
 - **NFC-e.** A da v1 sai sempre com `indPres` 1, então `modFrete` diferente de 9 é a X02-10 (753, obrigatória, p. 123): agora é
   recusada antes de gastar número, com ou sem frete. Seguro e outras despesas não têm regra que os vede e seguem como na NF-e.
+- **`cst` do item (2026-12-26).** A v1 aceitava qualquer texto e emitia sempre `ICMS00`: operação isenta, com ST ou do Simples
+  saía como tributada integralmente. Diferente de `00` agora é 422, com o caminho do `/v2`.
+- **CRT 1 ou 4 com CST 00: não é recusado na v1.** A regra é a N12-20 (590), **facultativa** no MOC 7.0, Anexo I, p. 99, e na NT
+  2024.001 v1.20, p. 12: quem decide é a UF. A v1 não tem CSOSN; optante do Simples deve usar o `/v2`.
+- **Valor que o leiaute não comporta (2026-12-26).** Total de `frete`, `seguro` ou `outras_despesas` com mais de duas casas era
+  arredondado em silêncio, e `1e40` derrubava o pedido com erro interno. Agora é 422, pelos tipos do XSD 4.00 (`TDec_1302`,
+  `TDec_1104v`, `TDec_1110v`).
+- **Recusas novas e a `Idempotency-Key`.** As de `cst`, base e casas decimais são feitas ao montar a nota, depois da busca pela
+  chave: a repetição de um pedido antigo, que hoje seria recusado, devolve o documento gravado.
 - **Teste da classe toda:** `tests/test_nfe_totais_dos_itens.py` soma os itens do XML assinado e compara com cada campo do
   `ICMSTot`, na v1 e no `/v2`, nos dois modelos, com pedidos aleatórios. No `/v2` nada divergiu.

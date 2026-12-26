@@ -208,7 +208,8 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         pis = _sub(imposto, "PIS", None)
         pis_aliq = _sub(pis, "PISAliq", None)
         _sub(pis_aliq, "CST", "01")
-        _sub(pis_aliq, "vBC", _t(item.valor_total))
+        # Desconto incondicional fora: Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º, V, a; Lei 9.718/1998, art. 3º, § 2º, I.
+        _sub(pis_aliq, "vBC", _t(item.valor_total - item.desconto))
         _sub(pis_aliq, "pPIS", _t(Decimal("0")))
         _sub(pis_aliq, "vPIS", _t(Decimal("0")))
         if item.reforma is not None:

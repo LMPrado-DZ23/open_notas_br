@@ -77800,6 +77800,7 @@
             "maxLength": 3,
             "minLength": 2,
             "title": "Cst",
+            "description": "CST do ICMS: só `00`. Outro CST ou CSOSN é 422; use `POST /v2/nfe/documentos` ou `/v2/nfce/documentos`",
             "default": "00"
           },
           "aliquota_icms": {

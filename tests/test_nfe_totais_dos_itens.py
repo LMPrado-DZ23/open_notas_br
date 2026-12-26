@@ -27,6 +27,7 @@ from tests.contrato_v2_comum import cabecalho
 from tests.nfe_comum import autorizar_enviado
 from tests.nfe_conteudo_comum import NT, URL_CONSULTA, URL_QRCODE, _base, _item
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.test_nfce_emitir_rota import _endpoint_nfce
 from tests.test_nfe_emissao_servico import PEDIDO
 
 NS = "{http://www.portalfiscal.inf.br/nfe}"
@@ -103,6 +104,9 @@ def conferir_totais(xml: bytes) -> etree._Element:
         )
         base, aliquota = _valor(det, "imposto/ICMS/*/vBC"), _valor(det, "imposto/ICMS/*/pICMS")
         assert abs(base * aliquota / 100 - _valor(det, "imposto/ICMS/*/vICMS")) <= CENTAVO
+        # O tributo não incide sobre o desconto, que já reduziu o `vNF`.
+        cobrado = sum(_valor(det, f"prod/{c}") for c in ("vProd", "vFrete", "vSeg", "vOutro"))
+        assert base <= cobrado - _valor(det, "prod/vDesc")
     return inf
 
 
@@ -154,7 +158,7 @@ def _v1(itens: list[dict[str, Any]], modelo: str, modalidade: str) -> dict[str, 
     linhas = []
     for item in itens:
         frete = item["frete"] if modelo == "55" else Decimal("0")
-        base = _bruto(item) + item["seguro"] + item["outras_despesas"]
+        base = _bruto(item) - _desconto(item) + item["seguro"] + item["outras_despesas"]
         base += frete if modalidade in {"0", "3"} else Decimal("0")
         linhas.append(
             {
@@ -338,6 +342,7 @@ def test_v1_base_do_icms_com_acrescimos(modalidade, base, icms) -> None:
     assert erro.codigo is CodigoErro.TRIBUTO_INCONSISTENTE
     [detalhe] = erro.extras["detalhes"]
     assert (detalhe["item"], detalhe["esperado"]) == (1, icms)
+    assert f"item 1: {base}" in str(erro)
 
 
 def test_v1_centavo_de_tolerancia_no_icms_com_acrescimos() -> None:
@@ -350,13 +355,124 @@ def test_v1_centavo_de_tolerancia_no_icms_com_acrescimos() -> None:
         )
 
 
-def test_v1_sem_acrescimos_o_icms_segue_como_veio() -> None:
-    corpo = _pedido(1, {"aliquota_icms": "17", "valor_icms": "1.53", "desconto": "1"})
+@pytest.mark.parametrize(
+    ("linha", "base", "icms"),
+    [
+        ({"desconto": "10"}, "90.00", "16.20"),
+        ({"desconto": "10", "outras_despesas": "5"}, "95.00", "17.10"),
+        # O desconto anula o acréscimo: a base volta ao `vProd` e a conferência continua valendo.
+        ({"desconto": "5", "seguro": "5"}, "100.00", "18.00"),
+        ({"desconto": "100"}, "0.00", "0.00"),
+        # Frete do destinatário: item com acréscimo que não entra na base.
+        ({"frete": "7"}, "100.00", "18.00"),
+    ],
+)
+def test_v1_desconto_sai_da_base_do_icms(linha, base, icms) -> None:
+    """LC 87/1996, art. 13, § 1º, II, a: só o desconto condicionado integra a base; o `vDesc` já reduziu o `vNF`."""
+    linha = {"valor_unitario": "100", "aliquota_icms": "18", **linha}
+    corpo = _pedido(1, {**linha, "valor_icms": icms}, modalidade_frete="1")
+    inf = conferir_totais(_assinar_v1({"modelo": "55", **corpo}))
+    assert inf.findtext(_caminho("det/imposto/ICMS/ICMS00/vBC")) == base
+    assert inf.findtext(_caminho("total/ICMSTot/vBC")) == base
+    corpo["itens"][0]["valor_icms"] = str(Decimal(icms) + Decimal("0.02"))
+    erro = _recusa(corpo)
+    assert erro.codigo is CodigoErro.TRIBUTO_INCONSISTENTE
+    assert f"item 1: {base}" in str(erro)
+    assert erro.extras["detalhes"][0]["esperado"] == icms
+
+
+def test_v1_desconto_sai_da_base_do_pis() -> None:
+    """Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º, V, a; Lei 9.718/1998, art. 3º, § 2º, I."""
+    inf = conferir_totais(_assinar_v1({"modelo": "55", **_pedido(1, {"desconto": "1.50"})}))
+    assert inf.findtext(_caminho("det/imposto/PIS/PISAliq/vBC")) == "8.50"
+
+
+def test_v1_sem_desconto_nem_acrescimo_o_icms_segue_como_veio() -> None:
+    corpo = _pedido(1, {"aliquota_icms": "17", "valor_icms": "1.53"})
     xml = _assinar_v1({"modelo": "55", **corpo})
     inf = etree.fromstring(xml).find(f"{NS}infNFe")
     assert inf.findtext(_caminho("det/imposto/ICMS/ICMS00/vBC")) == "10.00"
-    assert inf.findtext(_caminho("total/ICMSTot/vBC")) == "10.00"
     assert inf.findtext(_caminho("total/ICMSTot/vICMS")) == "1.53"
+
+
+@pytest.mark.parametrize("cst", ["10", "20", "40", "41", "60", "90", "102", "XX", "000"])
+def test_v1_cst_que_o_xml_nao_leva_e_recusado(cst) -> None:
+    corpo = _pedido(2)
+    corpo["itens"][1]["cst"] = cst
+    erro = _recusa(corpo)
+    assert erro.codigo is CodigoErro.PEDIDO_INVALIDO and "/v2/nfe/documentos" in str(erro)
+    [detalhe] = erro.extras["detalhes"]
+    assert (detalhe["item"], detalhe["recebido"], detalhe["esperado"]) == (2, cst, "00")
+    assert "/v2/nfce/documentos" in str(_recusa({**corpo, **NFCE}))
+
+
+def test_v1_cst_tem_dois_ou_tres_caracteres() -> None:
+    conferir_totais(_assinar_v1({"modelo": "55", **_pedido(1, {"cst": "00"})}))
+    for cst in ("0", "0000"):
+        with pytest.raises(ValidationError, match="cst"):
+            PedidoNfeIn.model_validate(_pedido(1, {"cst": cst}))
+
+
+@pytest.mark.parametrize("falta", ["quantidade", "valor_unitario"])
+def test_v1_desconto_sem_quantidade_ou_preco_e_maior_que_o_item(falta) -> None:
+    linha = {"quantidade": "10", "valor_unitario": "10", "desconto": "5"}
+    corpo = _pedido(1, linha)
+    del corpo["itens"][0][falta]
+    with pytest.raises(ValidationError, match="desconto maior que quantidade"):
+        PedidoNfeIn.model_validate(corpo)
+
+
+@pytest.mark.parametrize("crt", ["1", "2", "4"])
+def test_v1_cst_00_fora_do_regime_normal_nao_e_recusado_aqui(crt) -> None:
+    """N12-20 (590) é facultativa (MOC 7.0, Anexo I, p. 99; NT 2024.001 v1.20, p. 12): decide a UF."""
+    corpo = _pedido()
+    corpo["emitente"]["crt"] = crt
+    inf = conferir_totais(_assinar_v1({"modelo": "55", **corpo}))
+    assert inf.findtext(_caminho("det/imposto/ICMS/ICMS00/CST")) == "00"
+
+
+@pytest.mark.parametrize("campo", ["frete", "seguro", "outras_despesas"])
+@pytest.mark.parametrize("valor", ["0.004", "1.004", "1.999", "10000000000000", "1e40"])
+def test_v1_total_do_cabecalho_fora_do_leiaute_e_recusado(campo, valor) -> None:
+    corpo = _pedido(1, {campo: "1.00"}, modalidade_frete="0", **{campo: valor})
+    erro = _recusa(corpo)
+    assert erro.codigo is CodigoErro.REGRA_LEIAUTE
+    [detalhe] = erro.extras["detalhes"]
+    assert (
+        detalhe["tag"] == f"ICMSTot/{ {'frete': 'vFrete', 'seguro': 'vSeg'}.get(campo, 'vOutro') }"
+    )
+    assert "TDec_1302" in detalhe["regra"]
+    conferir_totais(_assinar_v1({"modelo": "55", **corpo, campo: "1.0000"}))
+
+
+@pytest.mark.parametrize(
+    ("campo", "limite", "tag"),
+    [
+        ("quantidade", "100000000000", "prod/qCom"),
+        ("valor_unitario", "100000000000", "prod/vUnCom"),
+        ("desconto", "10000000000000", "prod/vDesc"),
+        ("valor_icms", "10000000000000", "ICMS/ICMS00/vICMS"),
+    ],
+)
+def test_v1_valor_do_item_maior_que_o_leiaute(campo, limite, tag) -> None:
+    grande = {"quantidade": "99999999999", "valor_unitario": "99999999999"}
+    for valor in (limite, "1e40"):
+        linha = {**(grande if campo == "desconto" else {}), campo: valor}
+        if (campo, valor) == ("desconto", "1e40"):
+            with pytest.raises(ValidationError, match="desconto maior"):
+                PedidoNfeIn.model_validate(_pedido(1, linha))
+            continue
+        erro = _recusa(_pedido(1, linha))
+        assert erro.codigo is CodigoErro.REGRA_LEIAUTE
+        [detalhe] = erro.extras["detalhes"]
+        assert (detalhe["item"], detalhe["tag"]) == (1, tag)
+        assert Decimal(detalhe["recebido"]) == Decimal(valor)
+
+
+def test_v1_produto_que_estoura_o_decimal_e_erro_do_pedido() -> None:
+    linha = {"quantidade": "1e600000", "valor_unitario": "1e600000", "desconto": "1"}
+    with pytest.raises(ValidationError, match="fora do leiaute"):
+        PedidoNfeIn.model_validate(_pedido(1, linha))
 
 
 def test_v1_fracao_de_centavo_soma_o_que_o_item_mostra() -> None:
@@ -436,6 +552,57 @@ async def test_v1_emitir_recusa_o_total_sem_itens_e_devolve_o_ja_gravado(
     assert (mudada.status_code, mudada.json()["codigo"]) == (409, "IDEMPOTENCIA_CONFLITO")
 
 
+ANTIGOS = {
+    "cst": {"cst": "40"},
+    "desconto": {"desconto": "1.00", "aliquota_icms": "17", "valor_icms": "1.70"},
+}
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+@pytest.mark.parametrize("caso", ANTIGOS)
+async def test_v1_pedido_antigo_hoje_recusado_devolve_o_gravado(
+    cliente, tenant_pronto, transporte_falso, sessao_db, modelo, caso
+) -> None:
+    """A recusa vem depois da busca pela `Idempotency-Key`; chave nova é 422 e não gasta número."""
+    from app.db.models.invoice import FiscalDocument, Invoice
+
+    transporte_falso["impl"] = autorizar_enviado
+    extras: dict[str, Any] = NFCE if modelo == "nfce" else {}
+    if modelo == "nfce":
+        await _endpoint_nfce(sessao_db)
+    antigo = _pedido(2, ANTIGOS[caso], **extras)
+    rota = f"/v1/{modelo}/emitir"
+
+    async def emitir(corpo: dict[str, Any], chave: str):
+        cab = {**tenant_pronto["cabecalho"], "Idempotency-Key": chave}
+        return await cliente.post(rota, json=corpo, headers=cab)
+
+    recusada = await emitir(antigo, "pedido-novo-0001")
+    assert recusada.status_code == 422, recusada.text
+    assert recusada.json()["codigo"] in {"PEDIDO_INVALIDO", "TRIBUTO_INCONSISTENTE"}
+    assert await sessao_db.scalar(select(func.count()).select_from(FiscalDocument)) == 0
+    emitida = await emitir(_pedido(2, **extras), "pedido-antigo-0001")
+    assert emitida.status_code == 201, emitida.text
+    assert emitida.json()["numero"] == 1
+    fatura = await sessao_db.scalar(
+        select(Invoice).where(Invoice.idempotency_key == "pedido-antigo-0001")
+    )
+    rota_gravada = fatura.payload["rota"]
+    fatura.payload = {"hash": _impressao_antiga(rota_gravada, antigo), "rota": rota_gravada}
+    await sessao_db.commit()
+    repetida = await emitir(antigo, "pedido-antigo-0001")
+    assert repetida.status_code in {200, 201}, repetida.text
+    assert repetida.json()["chave"] == emitida.json()["chave"]
+
+
+@pytest.mark.parametrize("campos", [{"seguro": "1e40"}, {"outras_despesas": "1.004"}])
+async def test_v1_valor_sem_limite_e_422_na_rota(cliente, tenant_pronto, campos) -> None:
+    resposta = await cliente.post(
+        "/v1/nfe/gerar", json=_pedido(**campos), headers=tenant_pronto["cabecalho"]
+    )
+    assert (resposta.status_code, resposta.json()["codigo"]) == (422, "REGRA_LEIAUTE")
+
+
 def _impressao_antiga(rota: str, corpo: dict[str, Any]) -> str:
     """Escrita à mão no formato gravado antes deste lote: rota, quebra de linha e o JSON sem os padrões."""
     import hashlib
@@ -446,7 +613,7 @@ def _impressao_antiga(rota: str, corpo: dict[str, Any]) -> str:
         "emitente": corpo["emitente"],
         "destinatario": corpo["destinatario"],
         "itens": [linha, linha],
-        "seguro": corpo["seguro"],
+        **({"seguro": corpo["seguro"]} if "seguro" in corpo else {}),
     }
     texto = json.dumps(canonico, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(f"{rota}\n{texto}".encode()).hexdigest()

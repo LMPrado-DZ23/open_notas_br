@@ -177,9 +177,9 @@ class Item:
     def base_icms(self, modalidade_frete: str) -> Decimal:
         """`vBC` do CST 00. LC 87/1996, art. 13, § 1º, II: integram a base o seguro e as demais importâncias cobradas (a)
         e o frete, "caso o transporte seja efetuado pelo próprio remetente ou por sua conta e ordem" (b): `modFrete` 0 e
-        3. O desconto não é deduzido: o contrato não diz se é condicionado (docs/DECISOES.md)."""
+        3. O `vDesc` sai: a mesma alínea a só inclui o desconto condicionado, e o da nota já reduziu o `vNF`."""
         frete = self.frete if modalidade_frete in FRETE_DO_REMETENTE else Decimal("0")
-        return self.valor_total + self.seguro + self.outras_despesas + frete
+        return self.valor_total - self.desconto + self.seguro + self.outras_despesas + frete
 
 
 @dataclass(slots=True)

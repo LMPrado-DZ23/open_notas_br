@@ -9,6 +9,9 @@ O que o pedido aceita é exatamente o que o gerador e o leiaute 4.00 expressam:
 - `frete`, `seguro` e `outras_despesas` são **do item** (`vFrete`, `vSeg`, `vOutro`), e o total é a soma deles (MOC 7.0,
   Anexo I, W08-10, W09-10 e W15-10: 535, 536 e 604). O valor do cabeçalho vai para o item quando ele é único; com vários
   itens é recusado, porque o motor não escolhe o rateio. Entram no `vNF` e na base do ICMS (`_acrescimos`);
+- a base do ICMS é `vProd - vDesc` mais os acréscimos, e o `valor_icms` informado tem de fechar com ela em item com
+  desconto ou acréscimo (`_conferir_icms`);
+- `cst` só aceita `00`, o único que o XML da v1 leva: os demais estão no `/v2`;
 - frete > 0 exige modalidade de frete diferente de 9 ("sem ocorrência de transporte"). A NFC-e deste contrato é sempre
   presencial (`indPres` 1) e só aceita a modalidade 9 (X02-10, 753): seguro e outras despesas sim, frete não;
 - `incluir_ibscbs` recusa com `NFE_REFORMA_SEM_FONTE` (falta PL oficial com hash);
@@ -20,7 +23,7 @@ versionada que decida por eles — quem precisa disso hoje está fora deste cont
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, Overflow
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -52,6 +55,14 @@ ACRESCIMOS = {
     "seguro": ("vSeg", "W09-10 (536)"),
     "outras_despesas": ("vOutro", "W15-10 (604)"),
 }
+#: Campo do item sem limite no contrato -> tag e o primeiro valor que o tipo do XSD 4.00 não comporta.
+LIMITES_DO_ITEM = {
+    "quantidade": ("prod/qCom", "TDec_1104v", Decimal("1E11")),
+    "valor_unitario": ("prod/vUnCom", "TDec_1110v", Decimal("1E11")),
+    "desconto": ("prod/vDesc", "TDec_1302", Decimal("1E13")),
+    "valor_icms": ("ICMS/ICMS00/vICMS", "TDec_1302", Decimal("1E13")),
+}
+LIMITE_DO_TOTAL = Decimal("1E13")
 
 
 class _Endereco(Estrito):
@@ -128,8 +139,12 @@ class ItemIn(Estrito):
     frete: Acrescimo = Field(default=None, description="`vFrete` do item")
     seguro: Acrescimo = Field(default=None, description="`vSeg` do item")
     outras_despesas: Acrescimo = Field(default=None, description="`vOutro` do item")
-    #: CST do ICMS no item. Padrão `00`; CSOSN não é suportado por este contrato.
-    cst: str = Field(default="00", min_length=2, max_length=3)
+    cst: str = Field(
+        default="00",
+        min_length=2,
+        max_length=3,
+        description="CST do ICMS: só `00`. Outro CST ou CSOSN é 422; use `POST /v2/nfe/documentos` ou `/v2/nfce/documentos`",
+    )
     aliquota_icms: Annotated[Decimal, Field(ge=0, le=100)] = Decimal("0")
     valor_icms: Annotated[Decimal, Field(ge=0)] = Decimal("0")
 
@@ -137,9 +152,12 @@ class ItemIn(Estrito):
     @classmethod
     def _desconto_nao_excede_item(cls, valor: Decimal, info: object) -> Decimal:
         dados = getattr(info, "data", {})
-        bruto = Decimal(str(dados.get("quantidade", 0))) * Decimal(
-            str(dados.get("valor_unitario", 0))
-        )
+        try:
+            bruto = Decimal(str(dados.get("quantidade", 0))) * Decimal(
+                str(dados.get("valor_unitario", 0))
+            )
+        except Overflow:
+            raise ValueError("quantidade * valor_unitario fora do leiaute") from None
         if valor > bruto:
             raise ValueError("desconto maior que quantidade * valor_unitario")
         return valor
@@ -356,11 +374,61 @@ def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None
         )
 
 
+def _conferir_valores(pedido: PedidoNfeIn) -> None:
+    """O que o contrato aceita e o XML não leva. Aqui, e não no esquema do pedido, porque a rota só chega a este ponto
+    depois de procurar a `Idempotency-Key`: a repetição de um pedido antigo devolve o documento gravado."""
+    detalhes: list[dict[str, object]] = []
+    for campo, (tag, _) in ACRESCIMOS.items():
+        total = getattr(pedido, campo)
+        if total >= LIMITE_DO_TOTAL or total != centavos(total):
+            detalhes.append(
+                {
+                    "tag": f"ICMSTot/{tag}",
+                    "regra": "XSD 4.00, TDec_1302: até 13 inteiros e 2 decimais",
+                    "esperado": f"`{campo}` em reais, com centavos",
+                    "recebido": str(total),
+                }
+            )
+    for numero, item in enumerate(pedido.itens, start=1):
+        for campo, (tag, tipo, limite) in LIMITES_DO_ITEM.items():
+            valor = getattr(item, campo)
+            if valor >= limite:
+                detalhes.append(
+                    {
+                        "item": numero,
+                        "tag": tag,
+                        "regra": f"XSD 4.00, {tipo}",
+                        "esperado": f"`{campo}` menor que {limite:f}",
+                        "recebido": str(valor),
+                    }
+                )
+    if detalhes:
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe="valor que o leiaute não comporta; veja `detalhes`",
+            detalhes=detalhes,
+        )
+    outros = [(n, item.cst) for n, item in enumerate(pedido.itens, start=1) if item.cst != "00"]
+    if outros:
+        slug = "nfce" if pedido.modelo == "65" else "nfe"
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                "a v1 só emite o ICMS com CST 00 (tributada integralmente); para outro CST ou CSOSN use "
+                f"POST /v2/{slug}/documentos"
+            ),
+            detalhes=[
+                {"item": n, "tag": "ICMS/CST", "esperado": "00", "recebido": cst}
+                for n, cst in outros
+            ],
+        )
+
+
 def _acrescimos(pedido: PedidoNfeIn) -> list[dict[str, Decimal]]:
     """`frete`, `seguro` e `outras_despesas` de cada item, sem rateio: o motor não escolhe como dividir o total."""
     por_item: list[dict[str, Decimal]] = [{} for _ in pedido.itens]
     for campo, (tag, regra) in ACRESCIMOS.items():
-        total = centavos(getattr(pedido, campo))
+        total = getattr(pedido, campo)
         informados = [getattr(item, campo) for item in pedido.itens]
         if all(valor is None for valor in informados):
             if total and len(pedido.itens) > 1:
@@ -402,20 +470,24 @@ def _acrescimos(pedido: PedidoNfeIn) -> list[dict[str, Decimal]]:
 
 
 def _conferir_icms(nota: NotaFiscal) -> None:
-    """N17-10 (528) nos itens com acréscimo, em que a base deixa de ser o `vProd` (`Item.base_icms`). Os demais seguem
-    como sempre: o `valor_icms` sai como veio."""
+    """N17-10 (528) nos itens com desconto ou acréscimo, em que a base não é só o `vProd` (`Item.base_icms`). Os demais
+    seguem como sempre: o `valor_icms` sai como veio."""
     detalhes: list[dict[str, object]] = []
+    bases: list[str] = []
     for numero, item in enumerate(nota.itens, start=1):
+        if not (item.desconto or item.frete or item.seguro or item.outras_despesas):
+            continue
         base = item.base_icms(nota.modalidade_frete)
         esperado = centavos(base * item.aliquota_icms / 100)
-        if base != item.valor_total and abs(esperado - item.valor_icms) > Decimal("0.01"):
+        if abs(esperado - item.valor_icms) > Decimal("0.01"):
+            bases.append(f"item {numero}: {base}")
             detalhes.append(
                 {
                     "item": numero,
                     "tag": "ICMS/ICMS00/vICMS",
                     "regra": (
-                        f"{MOC}, N17-10 (528), com a base da LC 87/1996, art. 13, § 1º, II: vProd + vSeg + vOutro "
-                        f"(+ vFrete nas modalidades 0 e 3) = {base}"
+                        f"{MOC}, N17-10 (528), com a base da LC 87/1996, art. 13, § 1º, II: vProd - vDesc + vSeg + "
+                        f"vOutro (+ vFrete nas modalidades 0 e 3) = {base}"
                     ),
                     "esperado": str(esperado),
                     "recebido": str(item.valor_icms),
@@ -424,7 +496,10 @@ def _conferir_icms(nota: NotaFiscal) -> None:
     if detalhes:
         raise ErroDeCliente(
             CodigoErro.TRIBUTO_INCONSISTENTE,
-            detalhe="`valor_icms` difere de base x alíquota em item com frete, seguro ou outras despesas",
+            detalhe=(
+                "`valor_icms` difere de base x alíquota em item com desconto, frete, seguro ou outras despesas; base "
+                f"esperada: {'; '.join(bases)}"
+            ),
             detalhes=detalhes,
         )
 
@@ -437,9 +512,11 @@ def montar_nota(
     permitir_nfce: bool = False,
 ) -> NotaFiscal:
     """Converte o pedido no domínio do gerador, recusando o que ele não expressa."""
+    conteudo: ConteudoPronto | None = getattr(pedido, "conteudo", None)
+    if conteudo is None:
+        _conferir_valores(pedido)
     _recusar_extras(pedido, permitir_nfce=permitir_nfce)
 
-    conteudo: ConteudoPronto | None = getattr(pedido, "conteudo", None)
     destinatario = (
         conteudo.destinatario
         if conteudo is not None
