@@ -76,6 +76,20 @@ def test_ibscbs_sem_gibscbs_e_com_doacao() -> None:
     assert b"indDoacao" in xml and b"gIBSCBS" not in xml
 
 
+@pytest.mark.parametrize("com_ibs", [True, False], ids=["CRT-1", "CRT-2"])
+def test_gtribsn_do_simples_no_evento(com_ibs: bool) -> None:
+    """O `TTribBPe` do evento é o do bilhete: o `gTribSN` vai depois do `gIBSCBS`, com o que o pedido traz."""
+    simples = {"gCBSSN": {"pCBSSN_ppm": 4560, "vCBSSN_cents": 23}}
+    if com_ibs:
+        simples["gIBSSN"] = {"pIBSSN_ppm": 1230, "vIBSSN_cents": 6}
+    especifico = etree.fromstring(
+        _montar(_dados(IBSCBS={"CST": "000", "cClassTrib": "000001", "gTribSN": simples}))
+    ).find(f".//{{{c.NS}}}detEvento")[0]
+    lidos = [e.text for e in especifico.findall(f".//{{{c.NS}}}gTribSN/*/*")]
+    assert lidos == (["0.1230", "0.06"] if com_ibs else []) + ["0.4560", "0.23"]
+    assert erros_xsd(etree.tostring(especifico), "bpe-1.00/evExcessoBagagem_v1.00.xsd") == []
+
+
 def test_campos_gravados_voltam_ao_mesmo_valor_com_aninhamento() -> None:
     definicao = evento.POR_TIPO["excesso_bagagem"]
     xml = _montar(_dados())

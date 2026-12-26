@@ -17,6 +17,7 @@ from app.bpe.gerador import (
     Identificacao,
     chave_de,
     emit,
+    ibscbs,
     moeda,
     opcional,
     plano,
@@ -25,6 +26,7 @@ from app.bpe.gerador import (
 from app.bpe.pedido import EmitenteBPeIn
 from app.bpe.pedido_tm import DocumentoTMIn, TotaisTM
 from app.core.fiscal import dh_emi
+from app.dfe_servicos.ibscbs import escrever_total
 
 TP_BPE_TM = "4"
 
@@ -74,6 +76,7 @@ def _viagens(inf: etree._Element, documento: DocumentoTMIn) -> None:
             nome, grupo = trecho_in.imp.icms
             plano(sub(imp, "ICMS"), nome, grupo)
             opcional(imp, "infAdFisco", trecho_in.imp.infAdFisco)
+            ibscbs(imp, trecho_in.imp.IBSCBS)
             for componente in trecho_in.Comp:
                 plano(trecho, "Comp", componente)
 
@@ -88,6 +91,8 @@ def _total(inf: etree._Element, documento: DocumentoTMIn, totais: TotaisTM) -> N
     icms = sub(total, "ICMSTot")
     sub(icms, "vBC", moeda(tot_in.vBC_cents))
     sub(icms, "vICMS", moeda(tot_in.vICMS_cents))
+    if totais.ibscbs is not None:
+        escrever_total(total, totais.ibscbs)
     if totais.vTotDFe is not None:
         sub(total, "vTotDFe", moeda(totais.vTotDFe))
 

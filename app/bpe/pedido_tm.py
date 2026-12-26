@@ -6,9 +6,9 @@ contador**, não um bilhete: `detBPeTM` (1 a 99) com `det` por trecho (1 a 990) 
 `/v1/bpe-tm` e ao `/v2/bpe-tm/documentos`. O serviço confere e monta, nunca corrige; as divergências vão todas juntas,
 na ordem dos códigos de `app.bpe.conferencia`.
 
-Recusados com `CAPACIDADE_INDISPONIVEL`: o IBS/CBS do TM (`det/imp/IBSCBS` e `total/IBSCBSTot`) e o `gCompraGov` ainda
-não são montados; o `vTotDFe` sai só quando o cliente o informa, e é conferido (NT 2026.004 v1.02 §4: em 2026 é o
-`total/vBP`; de 2027 em diante soma o IBS e a CBS, que sem IBS/CBS montado são zero).
+O IBS/CBS do TM (`det/imp/IBSCBS` e `total/IBSCBSTot`) segue o do BP-e (`app.bpe.ibscbs`), com o total conferido contra a
+soma dos trechos; o `gCompraGov` não existe neste pedido. O `vTotDFe` sai só quando o cliente o informa, e é conferido
+(NT 2026.004 v1.02 §4: em 2026 é o `total/vBP`; de 2027 em diante soma o IBS e a CBS do `IBSCBSTot`).
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from app.bpe import ibscbs
 from app.bpe.conferencia import Coletor, aritmetica, municipio_confere, total
 from app.bpe.pedido import (
     UF,
@@ -26,6 +27,7 @@ from app.bpe.pedido import (
     ContingenciaBPeIn,
     Data,
     EmitenteBPeIn,
+    IbsCbsBpeIn,
     Icms00BpeIn,
     Icms20BpeIn,
     Icms45BpeIn,
@@ -36,6 +38,13 @@ from app.bpe.pedido import (
 from app.contrato_v2.grupos import Centavos, Estrito
 from app.core.fiscal import FUSO_BRASILIA
 from app.danfse.localidades import municipio
+from app.dfe_servicos.ibscbs import (
+    IbsCbsComSnIn,
+    IbsCbsTotDfeIn,
+    TotaisIbsCbs,
+    pares_total,
+    somar,
+)
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
 #: H29 (rejeição 434): a soma dos bilhetes não passa de R$ 999.999,99.
@@ -44,6 +53,7 @@ MODAIS_TM = ("1", "3", "4")
 MODAL_RODOVIARIO = "1"
 IDENTIFICADOR = r"^([1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$"
 NT = "NT BP-e 2020.002 v1.01"
+NT_RTC = "NT BP-e 2025.001 RTC v1.14a"
 
 
 class IdeTMIn(Estrito):
@@ -61,7 +71,7 @@ class ComponenteTMIn(Estrito):
 
 
 class ImpTMIn(Estrito):
-    """`det/imp`: exatamente um grupo de ICMS (`TImp`) e `infAdFisco`; sem IBS/CBS (indisponível)."""
+    """`det/imp`: exatamente um grupo de ICMS (`TImp`), `infAdFisco` e o `IBSCBS` do trecho."""
 
     ICMS00: Icms00BpeIn | None = None
     ICMS20: Icms20BpeIn | None = None
@@ -69,6 +79,7 @@ class ImpTMIn(Estrito):
     ICMS90: Icms90BpeIn | None = None
     ICMSSN: IcmsSnIn | None = None
     infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
+    IBSCBS: IbsCbsBpeIn | None = None
 
     @model_validator(mode="after")
     def _um_icms(self) -> ImpTMIn:
@@ -129,6 +140,7 @@ class TotalTMIn(Estrito):
     vBPLiq_cents: Centavos | None = None
     vBC_cents: Centavos
     vICMS_cents: Centavos
+    IBSCBSTot: IbsCbsTotDfeIn | None = None
     vTotDFe_cents: Centavos | None = None
 
 
@@ -154,6 +166,7 @@ class TotaisTM:
     """O que o motor confere e monta; o TM não tem validade nem `vTotDFe` calculado sem o cliente pedir."""
 
     vTotDFe: int | None
+    ibscbs: TotaisIbsCbs | None = None
 
 
 def _uf_do_municipio(codigo: str) -> str | None:
@@ -225,23 +238,67 @@ def _conferir_trecho(erros: Coletor, onde: str, viagem: ViagemTMIn, trecho: Trec
     )
 
 
+def _conferir_ibscbstot(
+    erros: Coletor, informado: IbsCbsTotDfeIn | None, tributos: list[IbsCbsComSnIn]
+) -> TotaisIbsCbs | None:
+    """`IBSCBSTot` existe se, e só se, algum trecho tem `IBSCBS`, e é a soma deles (NT 2025.001 RTC; `gTribSN`, NT 2026.005
+    §7, rejeições 1110 a 1112). Devolve a soma a montar."""
+    if (informado is None) == bool(tributos):
+        erros.regra(
+            "total.IBSCBSTot",
+            f"{NT_RTC} (rejeição 349): obrigatório com IBSCBS em algum trecho"
+            if tributos
+            else f"{NT_RTC} (rejeição 348): nenhum trecho tem IBSCBS",
+        )
+    if not tributos:
+        return None
+    somas = somar((1, grupo) for grupo in tributos)
+    if informado is not None:
+        for tag, recebido, esperado in pares_total(informado, somas):
+            total(
+                erros,
+                f"total.{tag}",
+                esperado,
+                recebido,
+                f"{NT_RTC} e {ibscbs.NT_SN} §7: soma dos trechos",
+            )
+    return somas
+
+
 def conferir(
     emitente: EmitenteBPeIn,
     documento: DocumentoTMIn,
     *,
     dh_emissao: datetime,
+    ambiente: str = "homologacao",
     contingencia: ContingenciaBPeIn | None = None,
 ) -> TotaisTM:
-    """Confere o pedido inteiro; qualquer divergência recusa (nunca corrige). Devolve o `vTotDFe` a montar."""
+    """Confere o pedido inteiro; qualquer divergência recusa (nunca corrige). Devolve o `vTotDFe` e o `IBSCBSTot` a
+    montar. `ambiente`: o de `app.bpe.pedido.conferir`."""
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento)
+    ibscbs.conferir_emitente(erros, emitente)
     if contingencia is not None and contingencia.dhCont > dh_emissao:
         erros.regra("contingencia.dhCont", f"H07 (rejeição 418, {NT}): entrada depois da emissão")
     soma_pass = soma_bp = soma_liq = soma_bc = soma_icms = 0
     liquidos = 0
+    tributos: list[IbsCbsComSnIn] = []
     for i, viagem in enumerate(documento.detBPeTM, start=1):
         for j, trecho in enumerate(viagem.det, start=1):
-            _conferir_trecho(erros, f"detBPeTM[{i}].det[{j}]", viagem, trecho)
+            onde = f"detBPeTM[{i}].det[{j}]"
+            _conferir_trecho(erros, onde, viagem, trecho)
+            if trecho.imp.IBSCBS is not None:
+                tributos.append(
+                    ibscbs.conferir(
+                        erros,
+                        trecho.imp.IBSCBS,
+                        emitente,
+                        dh_emissao=dh_emissao,
+                        ambiente=ambiente,
+                        regra=f"{NT_RTC} (rejeições 317, 318, 323 e 327)",
+                        onde=f"{onde}.imp.IBSCBS.",
+                    )
+                )
             soma_pass += int(trecho.qPass)
             soma_bp += trecho.vBP_cents
             if trecho.vBPLiq_cents is not None:
@@ -265,18 +322,19 @@ def conferir(
             tot.vBPLiq_cents or 0,
             "NT BP-e 2026.004 v1.02 §2 (rejeição 1054): total líquido = soma dos líquidos dos trechos",
         )
+    somas = _conferir_ibscbstot(erros, tot.IBSCBSTot, tributos)
     ano = dh_emissao.astimezone(FUSO_BRASILIA).year
     if tot.vTotDFe_cents is not None:
-        # Sem IBS/CBS montado, os dois somam zero: 2026 e 2027 em diante dão o `total/vBP`.
+        por_fora = somas.vIBS + somas.vCBS if somas is not None and ano >= 2027 else 0
         total(
             erros,
             "total.vTotDFe_cents",
-            tot.vBP_cents,
+            tot.vBP_cents + por_fora,
             tot.vTotDFe_cents,
             f"NT BP-e 2026.004 v1.02 §4 (rejeição 365), ano {ano}",
         )
     erros.levantar()
-    return TotaisTM(vTotDFe=tot.vTotDFe_cents)
+    return TotaisTM(vTotDFe=tot.vTotDFe_cents, ibscbs=somas)
 
 
 __all__ = ["DocumentoTMIn", "TotaisTM", "conferir"]

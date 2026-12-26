@@ -90,7 +90,7 @@ def test_ta_contingencia_leva_sign_no_qr_code(certificado) -> None:
 
 def test_ta_completo_com_comprador_agencia_desconto_e_cartao(certificado) -> None:
     emitente = v.emitente_ta(
-        IE="0960012345", xFant="AEREA", ISUFEmit="123456789", tpRegimeIBSCBS="1"
+        IE="0960012345", xFant="AEREA", ISUFEmit="123456789", tpRegimeIBSCBS="4"
     )
     doc = v.documento_ta()
     doc["ide"]["nroBPIATA"] = "9571234567890"

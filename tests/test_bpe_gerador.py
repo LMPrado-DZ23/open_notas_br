@@ -76,7 +76,7 @@ def _completo() -> tuple[dict, dict]:
         IM="12345",
         CNAE="4922101",
         ISUFEmit="123456789",
-        tpRegimeIBSCBS="1",
+        tpRegimeIBSCBS="4",
     )
     emitente["enderEmit"].update(
         {"xCpl": "SALA 2", "fone": "5133334444", "email": "fiscal@viacao.test"}
@@ -170,7 +170,7 @@ def test_documento_completo_passa_no_xsd_e_a_assinatura_confere(pfx, certificado
     assert erros_xsd(xml, "bpe-1.00/bpe_v1.00.xsd") == []
     verificar_assinatura(xml, certificado_der(pfx, SENHA.decode()))
     inf = etree.fromstring(xml).find(f"{NS}infBPe")
-    assert inf.findtext(f"{NS}emit/{NS}tpRegimeIBSCBS") == "1"
+    assert inf.findtext(f"{NS}emit/{NS}tpRegimeIBSCBS") == "4"
     assert inf.findtext(f"{NS}comp/{NS}enderComp/{NS}xMun") == "EXTERIOR"
     assert inf.findtext(f"{NS}agencia/{NS}enderAgencia/{NS}xMun") == "PORTO ALEGRE"
     assert inf.findtext(f"{NS}infPassagem/{NS}dhValidade") == "2027-12-15T10:00:00-03:00"

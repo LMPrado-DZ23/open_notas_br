@@ -226,7 +226,11 @@ async def _gerar(
         dh_emissao=momento,
     )
     totais = conferir(
-        pedido.emitente, pedido.documento, dh_emissao=momento, contingencia=contingencia
+        pedido.emitente,
+        pedido.documento,
+        dh_emissao=momento,
+        ambiente=ambiente.value,
+        contingencia=contingencia,
     )
     certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)
     return await servico.gerar_documento(

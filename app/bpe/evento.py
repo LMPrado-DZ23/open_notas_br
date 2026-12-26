@@ -15,7 +15,7 @@ vinculação do pagamento; a mesma forma serve para montar o evento e para compa
 
 - **Excesso de bagagem** (110117, NT BP-e 2020.001 v1.01 §1): `qBagagem` e `vTotBag`, sequência até 99 (J02); o
   autorizador recusa com não embarque registrado (J07, 705), e isso o motor confere antes de enviar. O grupo `IBSCBS`
-  e o `vTotDFe` do evento (opcionais no XSD vigente, NT 2025.001 RTC) não são montados.
+  e o `vTotDFe` do evento (opcionais no XSD vigente, NT 2025.001 RTC) saem quando o pedido os traz.
 - **Vinculação do pagamento** (110300) e o **cancelamento dela** (110301), NT BP-e 2026.001 v1.01 §3 e §4: sequência
   de 1 a 999 (L02/Q02); vigentes a partir de 06/04/2026 em homologação e 04/05/2026 em produção (cronograma, p. 3),
   conferido pela data do `dhEvento` em Brasília. A NT diz que não há exigência de uso em 2026; o motor transmite
@@ -144,9 +144,9 @@ def _bagagem(dados: dict[str, Any]) -> list[Campo]:
 
 
 def _ibscbs_do_evento(bruto: Any) -> Grupo:
-    """`IBSCBS` do evento (`TTribBPe`, o mesmo do bilhete): CST, cClassTrib, indDoacao e `gIBSCBS` simples, com a
-    aritmética NBR 5891 conferida (NT BP-e 2025.001 RTC v1.14a: "No evento de excesso de bagagem essa tag aparece
-    depois do grupo IBSCBS")."""
+    """`IBSCBS` do evento (`TTribBPe`, o mesmo do bilhete): CST, cClassTrib, indDoacao, `gIBSCBS` simples e
+    `gTribSN` do Simples (só escrito: a NT 2026.005 não traz regra para o evento), com a aritmética NBR 5891 conferida
+    (NT BP-e 2025.001 RTC v1.14a: "No evento de excesso de bagagem essa tag aparece depois do grupo IBSCBS")."""
     from pydantic import ValidationError
 
     from app.bpe.pedido import IbsCbsBpeIn
@@ -216,6 +216,28 @@ def _ibscbs_do_evento(bruto: Any) -> Grupo:
                 ),
             )
         )
+    simples = grupo.gTribSN
+    if simples is not None:
+        pares: list[tuple[str, str | Grupo]] = []
+        for tag, sufixo, par in (
+            ("gIBSSN", "IBSSN", simples.gIBSSN),
+            ("gCBSSN", "CBSSN", simples.gCBSSN),
+        ):
+            if par is not None:
+                aliquota, valor_sn = (
+                    getattr(par, f"p{sufixo}_ppm"),
+                    getattr(par, f"v{sufixo}_cents"),
+                )
+                pares.append(
+                    (
+                        tag,
+                        Grupo(
+                            (),
+                            ((f"p{sufixo}", percentual(aliquota)), (f"v{sufixo}", moeda(valor_sn))),
+                        ),
+                    )
+                )
+        filhos.append(("gTribSN", Grupo((), tuple(pares))))
     return Grupo((), tuple(filhos))
 
 

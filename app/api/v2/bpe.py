@@ -386,7 +386,9 @@ def montar_router(
             dh_emissao=momento,
             variante=variante,
         )
-        totais = conferir(pedido.emitente, pedido.documento, dh_emissao=momento)
+        totais = conferir(
+            pedido.emitente, pedido.documento, dh_emissao=momento, ambiente=pedido.ambiente
+        )
         numero = await _numero_reaproveitado(db, tenant, pedido)
         await verificar_cota(cota, tenant)
         certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)

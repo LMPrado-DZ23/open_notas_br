@@ -70,9 +70,7 @@ def conferir_emitente(
     """§4, regras 01 e 02: o `tpRegimeIBSCBS` informado cabe no CRT."""
     if regime is None:
         return
-    aceitos, rejeicao = (
-        (("2", "3", "4"), "1091") if crt == CRT_REGIME_NORMAL else (("1",), "1090")
-    )
+    aceitos, rejeicao = (("2", "3", "4"), "1091") if crt == CRT_REGIME_NORMAL else (("1",), "1090")
     if regime not in aceitos:
         registrar(
             CodigoErro.REGRA_LEIAUTE,
