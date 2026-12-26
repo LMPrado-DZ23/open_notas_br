@@ -1184,7 +1184,7 @@ Simplificado), o mesmo código vem no cabeçalho `X-Aviso`.
 
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_proximo`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `numeracao.lacuna`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
 
 ## Limites da distribuição DF-e
 

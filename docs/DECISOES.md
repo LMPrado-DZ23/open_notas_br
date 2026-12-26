@@ -2704,25 +2704,40 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 
 ## 2026-12-25 — Avisos proativos (ML-4)
 
-- **`contingencia.prazo_proximo`.** Sai a até 6 h do prazo de transmissão, um por chave, pelo cron de 15 min, também
-  para o documento do `/v1`; não sai para o simulado, o substituído, o rejeitado nem o já autorizado por outro caminho.
-  As 6 h são escolha do produto, não prazo legal. Vencido o prazo, o aviso continua sendo o `contingencia.prazo_vencido`.
-- **`numeracao.lacuna`.** Rodada diária nas séries de `numeracao_nfe` (55, 57, 58, 65 e 67). A conta parte do número do
-  registro mais antigo da série (não do menor): série migrada não deve o passado, mesmo depois de regularizar um número
-  antigo. Só conta o que já tinha ficado para trás há mais de 24 h. Número de documento sem veredito, denegado, preso no
-  autorizador (205, 206, 218, 539) ou usado em simulação não é lacuna; no `GET /v2/{modelo}/series/{serie}` os presos
-  continuam listados. O aviso só fala em inutilizar no 55 e no 65: o CT-e, o CT-e OS e o MDF-e não têm o serviço. Nenhum
-  prazo de inutilização é citado (sem fonte versionada). Os modelos numerados por CNPJ e ambiente
-  (`numeracao_identidade`: 62, 63, 66, 75, 76 e 99) ficam fora. A rota de série não mudou.
+- **`contingencia.prazo_proximo`.** Sai a até 6 h do prazo de transmissão, um por chave e prazo (a nota refeita, com prazo
+  novo, recebe outro), pelo cron de 15 min, também para o documento do `/v1`; não sai para o simulado, o substituído, o
+  rejeitado nem o já autorizado por outro caminho. As 6 h são escolha do produto, não prazo legal. Vencido o prazo, o
+  `contingencia.prazo_vencido` sai para o documento do `/v2` e para a NFC-e; a NF-e do `/v1` só tem o estado na consulta.
+- **`numeracao.lacuna`: a mesma regra da rota de série.** `app/contrato_v2/serie.py` é a única definição do que ocupa
+  número e do que é buraco, usada pelo `GET /v2/{modelo}/series/{serie}` e pela rodada diária, sobre
+  `numeracao_identidade` (CNPJ, modelo, série e ambiente; ONB-023). O corpo leva `cnpj` (CPF mascarado) e `ambiente`.
+  Homologação e produção são sequências separadas; o que é simulado não gera nem esconde lacuna.
+  A rota passa a listar em `em_aberto`, e não como lacuna, também o número com `cStat` 100 ou 150 sem protocolo, 104 ou
+  preso no autorizador (205, 206, 218).
+  Cobertos 55, 57, 58, 65 e 67; 62, 63, 66, 75, 76 e 99 ficam fora.
+- **O que o aviso recorta da rota.** Conta do número do fato real mais antigo da sequência (documento ou inutilização),
+  porque série migrada não deve o passado; vai até o maior número com fato real de mais de 24 h; e espera 24 h quando o
+  número acabou de ser liberado (documento rejeitado). Faixa já avisada não repete, nem a do fim da série enquanto só
+  cresce. O aviso só fala em inutilizar no 55 e no 65 e em UF que ainda tem o serviço. Nenhum prazo de inutilização é
+  citado (sem fonte versionada). Erro numa sequência não para as outras: vai para o log e para
+  `opennotas_numeracao_series_com_erro`.
+- **Limites da lacuna.** Um salto dentro do mesmo ambiente (migração feita depois de já haver nota) continua sendo buraco.
+  CT-e e MDF-e do `/v1` com número do cliente, sem contador, não são varridos.
 - **Sem coluna nova: a marca é a entrega.** A `chave_evento` única por tenant é ao mesmo tempo "já avisei" e a fila, então
   queda no meio e duas rodadas juntas não perdem nem duplicam. Tenant sem webhook não é marcado e recebe quando
   configurar.
-- **`servico.degradado` sai de `app.core.resiliencia.executar`**, por onde todo motor passa, e não mais da emissão do
-  `/v2`. Vai ao tenant da chamada (contexto da requisição ou do worker de contingência), em transação própria: fica mesmo
-  que a chamada seja desfeita. Um por circuito, estado e janela fixa de 15 min: um circuito que abre, fecha e reabre
-  dentro da janela deixa `normalizado` como último aviso, e o estado atual se lê em `/v1/health/circuitos`. A chamada por
+- **`servico.degradado` sai de `app.core.resiliencia.executar`**, por onde todo motor passa. Não repete o estado do último
+  aviso do tenant para o circuito dentro de 15 min; o corpo leva o estado na hora da gravação e `sequencia_aviso`. Quando
+  outra chamada muda o circuito, quem ficou com `degradado` recebe `normalizado`, e quem ouviu `normalizado` há menos de
+  24 h recebe a nova queda. O circuito do simulador só avisa o tenant da chamada.
+- **O aviso não prende a emissão.** É agendado fora da chamada (que pode estar com a prova da nota sem commit), com pool
+  próprio de 2 conexões e teto de 2 s. Perdido no teto ou por erro, conta em
+  `opennotas_avisos_de_servico_perdidos_total` e no log; não há reenvio.
+- **Limites do circuito.** O circuito é de cada processo: depois de um reinício, ou quando só outro processo vê a volta, o
+  último aviso pode continuar `degradado` até nova chamada. O estado atual se lê em `/v1/health/circuitos`. A chamada por
   credencial de consumidor, sem tenant, não avisa.
 - **São avisos do tenant:** o consumidor vinculado não os recebe.
 - **Métricas sem tenant.** `opennotas_certificados_vencendo{limiar}` (o 1 inclui os vencidos) e
-  `opennotas_contingencia_pendentes{modelo,situacao}` são consultadas no scrape; `opennotas_numeracao_lacunas` é a
-  contagem da última rodada diária, guardada no Redis por 48 h, e fica sem amostra quando não há rodada.
+  `opennotas_contingencia_pendentes{modelo,situacao}` são consultadas no scrape; `opennotas_numeracao_lacunas` e
+  `opennotas_numeracao_series_com_erro` são da última rodada diária, guardadas no Redis por 48 h, e ficam sem amostra
+  quando não há rodada.
