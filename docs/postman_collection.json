@@ -14401,6 +14401,65 @@
           }
         },
         {
+          "name": "Busca CFOP por código ou descrição (só vigente)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/cfop",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "cfop"
+              ]
+            },
+            "description": "Código com ou sem ponto. O de grupo aparece com `grupo=true`; o revogado e o futuro não aparecem."
+          }
+        },
+        {
+          "name": "Consulta um CFOP por código (com vigência; inclui revogado, com a flag)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/cfop/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "cfop",
+                "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Busca NBS por código ou descrição",
           "request": {
             "method": "GET",

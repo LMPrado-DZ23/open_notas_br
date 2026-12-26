@@ -561,6 +561,8 @@ _CATALOGOS = [
     "GET /v1/tabelas/nbs/{codigo}",
     "GET /v1/tabelas/cest",
     "GET /v1/tabelas/cest/{codigo}",
+    "GET /v1/tabelas/cfop",
+    "GET /v1/tabelas/cfop/{codigo}",
     "GET /v1/tributario/codigos/{grupo}",
     "GET /v1/tributario/grupos",
 ]

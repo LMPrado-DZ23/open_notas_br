@@ -1181,6 +1181,40 @@ export interface ListaCest {
   procedencia: Procedencia;
 }
 
+/** Texto do Convênio s/nº de 1970 (CONFAZ), com o ato que o deu. */
+export interface RedacaoCfop {
+  titulo: string;
+  nota_explicativa: string;
+  ato: string;
+  inicio: string;
+  fim: string | null;
+}
+
+export interface ItemCfop {
+  codigo: string;
+  descricao: string;
+  /** Código de grupo (ex.: 5100): não vai em documento, e a fonte não traz a vigência dele. */
+  grupo: boolean;
+  sentido: "entrada" | "saida";
+  destino: "interna" | "interestadual" | "exterior";
+  inicio: string | null;
+  fim: string | null;
+  vigente: boolean | null;
+  revogado: boolean;
+  indicadores: Record<string, number> | null;
+  redacao: RedacaoCfop | null;
+}
+
+export interface ListaCfop {
+  total: number;
+  tamanho_tabela: number;
+  itens: ItemCfop[];
+  procedencia: Procedencia & {
+    fonte_nota_explicativa: string;
+    sha256_nota_explicativa: string;
+  };
+}
+
 /** PIS ou COFINS do item: 01 e 02 levam `aliquota` e `valor`; 04 a 09, só o `cst`. */
 export interface PisCofinsDoItem {
   cst: string;
@@ -2058,6 +2092,18 @@ export class ClienteNotas {
   /** `GET /v1/tabelas/cest/{codigo}` — inclui revogado, com a flag. */
   consultarCest(codigo: string): Promise<ItemCest[]> {
     return this.pedir<ItemCest[]>(`/v1/tabelas/cest/${encodeURIComponent(codigo)}`);
+  }
+
+  /** `GET /v1/tabelas/cfop?q=` — só CFOP vigente; código com ou sem ponto. */
+  buscarCfop(termo: string, limite = 20): Promise<ListaCfop> {
+    const consulta = new URLSearchParams({ q: termo, limite: String(limite) });
+    return this.pedir<ListaCfop>(`/v1/tabelas/cfop?${consulta.toString()}`);
+  }
+
+  /** `GET /v1/tabelas/cfop/{codigo}` — consulta com vigência opcional; inclui revogado, com a flag. */
+  consultarCfop(codigo: string, quando?: string): Promise<ItemCfop> {
+    const consulta = quando ? `?quando=${encodeURIComponent(quando)}` : "";
+    return this.pedir<ItemCfop>(`/v1/tabelas/cfop/${encodeURIComponent(codigo)}${consulta}`);
   }
 
   /**
@@ -4109,7 +4155,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 475 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 477 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5329,6 +5375,16 @@ export class Rotas {
   /** `GET /v1/tabelas/cest/{codigo}` — Consulta um CEST por código (inclui revogado, com a flag) */
   getV1TabelasCestPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tabelas/cest/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/cfop` — Busca CFOP por código ou descrição (só vigente) */
+  getV1TabelasCfop(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cfop`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/cfop/{codigo}` — Consulta um CFOP por código (com vigência; inclui revogado, com a flag) */
+  getV1TabelasCfopPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cfop/${encodeURIComponent(codigo)}`, opcoes);
   }
 
   /** `GET /v1/tabelas/nbs` — Busca NBS por código ou descrição */

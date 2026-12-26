@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """475 rotas públicas do contrato, uma por método."""
+    """477 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -3371,6 +3371,35 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v1/tabelas/cest/{_p(codigo)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_cfop(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/cfop` — Busca CFOP por código ou descrição (só vigente)"""
+        return self._chamar(
+            "GET",
+            "/v1/tabelas/cfop",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_cfop_por_codigo(
+        self,
+        codigo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/cfop/{codigo}` — Consulta um CFOP por código (com vigência; inclui revogado, com a flag)"""
+        return self._chamar(
+            "GET",
+            f"/v1/tabelas/cfop/{_p(codigo)}",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 

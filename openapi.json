@@ -11160,6 +11160,168 @@
         }
       }
     },
+    "/v1/tabelas/cfop": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Busca CFOP por código ou descrição (só vigente)",
+        "description": "Código com ou sem ponto. O de grupo aparece com `grupo=true`; o revogado e o futuro não aparecem.",
+        "operationId": "buscar_cfop_v1_tabelas_cfop_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Código ou trecho da descrição",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Código ou trecho da descrição"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Máximo de itens na resposta",
+              "default": 20,
+              "title": "Limite"
+            },
+            "description": "Máximo de itens na resposta"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaCfopOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/cfop/{codigo}": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Consulta um CFOP por código (com vigência; inclui revogado, com a flag)",
+        "operationId": "consultar_cfop_v1_tabelas_cfop__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "quando",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data da operação (padrão: hoje)",
+              "title": "Quando"
+            },
+            "description": "Data da operação (padrão: hoje)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemCfopOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Código não existe na tabela oficial"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/gerar": {
       "post": {
         "tags": [
@@ -78605,6 +78767,115 @@
         ],
         "title": "ItemCestOut"
       },
+      "ItemCfopOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "grupo": {
+            "type": "boolean",
+            "title": "Grupo",
+            "description": "Código de grupo (ex.: 5100): classifica e não vai em documento"
+          },
+          "sentido": {
+            "type": "string",
+            "title": "Sentido",
+            "description": "`entrada` ou `saida`"
+          },
+          "destino": {
+            "type": "string",
+            "title": "Destino",
+            "description": "`interna`, `interestadual` ou `exterior`"
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio",
+            "description": "Nulo no código de grupo: a fonte não traz a vigência"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          },
+          "vigente": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vigente",
+            "description": "Na data pedida; nulo se a fonte não traz a vigência"
+          },
+          "revogado": {
+            "type": "boolean",
+            "title": "Revogado"
+          },
+          "indicadores": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicadores",
+            "description": "Colunas da tabela do Portal da NF-e (`indNFe`, `indDevol`, `indRetor`...)"
+          },
+          "redacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedacaoCfopOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Redação em vigor na data pedida; nula antes de 01/06/2024, que a fonte não traz"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "descricao",
+          "grupo",
+          "sentido",
+          "destino",
+          "inicio",
+          "fim",
+          "vigente",
+          "revogado",
+          "indicadores",
+          "redacao"
+        ],
+        "title": "ItemCfopOut"
+      },
       "ItemDoLoteV2In": {
         "properties": {
           "calculo": {
@@ -80001,6 +80272,36 @@
           "procedencia"
         ],
         "title": "ListaCestOut"
+      },
+      "ListaCfopOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "tamanho_tabela": {
+            "type": "integer",
+            "title": "Tamanho Tabela"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemCfopOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "procedencia": {
+            "$ref": "#/components/schemas/ProcedenciaCfop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "tamanho_tabela",
+          "itens",
+          "procedencia"
+        ],
+        "title": "ListaCfopOut"
       },
       "ListaDocumentosOut": {
         "properties": {
@@ -91340,6 +91641,51 @@
         "title": "Procedencia",
         "description": "De onde o dado veio — sem isso, a resposta é alegação."
       },
+      "ProcedenciaCfop": {
+        "properties": {
+          "fonte": {
+            "type": "string",
+            "title": "Fonte"
+          },
+          "sha256_origem": {
+            "type": "string",
+            "title": "Sha256 Origem",
+            "description": "Hash do arquivo oficial de origem"
+          },
+          "extraido_em": {
+            "type": "string",
+            "title": "Extraido Em"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "fonte_nota_explicativa": {
+            "type": "string",
+            "title": "Fonte Nota Explicativa"
+          },
+          "sha256_nota_explicativa": {
+            "type": "string",
+            "title": "Sha256 Nota Explicativa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fonte",
+          "sha256_origem",
+          "extraido_em",
+          "fonte_nota_explicativa",
+          "sha256_nota_explicativa"
+        ],
+        "title": "ProcedenciaCfop"
+      },
       "ProcessoIn": {
         "properties": {
           "tpProc": {
@@ -94284,6 +94630,49 @@
           "pAliqEfet_ppm"
         ],
         "title": "RedIn"
+      },
+      "RedacaoCfopOut": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "nota_explicativa": {
+            "type": "string",
+            "title": "Nota Explicativa"
+          },
+          "ato": {
+            "type": "string",
+            "title": "Ato"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date",
+            "title": "Inicio"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo",
+          "nota_explicativa",
+          "ato",
+          "inicio",
+          "fim"
+        ],
+        "title": "RedacaoCfopOut",
+        "description": "Texto do Convênio s/nº de 1970 (CONFAZ), com o ato que o deu."
       },
       "Reducao": {
         "properties": {

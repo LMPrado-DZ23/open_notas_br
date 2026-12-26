@@ -5350,6 +5350,31 @@ Consulta um CEST por código (inclui revogado, com a flag)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v1/tabelas/cfop`
+
+Busca CFOP por código ou descrição (só vigente)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `q` | query | não | string | Código ou trecho da descrição |
+| `limite` | query | não | integer | Máximo de itens na resposta |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/cfop/{codigo}`
+
+Consulta um CFOP por código (com vigência; inclui revogado, com a flag)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+| `quando` | query | não | string | Data da operação (padrão: hoje) |
+
+- `200`: Successful Response
+- `404`: Código não existe na tabela oficial
+- `422`: Validation Error
+
 ## tenants
 
 ### `POST /v1/tenants`
