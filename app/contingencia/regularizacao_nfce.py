@@ -124,7 +124,7 @@ async def reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingenc
         .with_for_update(skip_locked=True)
     )
     if linha is not None:
-        linha.proxima_tentativa = agora + RESERVA
+        contingencia.reservar_para_o_worker(linha, ate=agora + RESERVA)
     return linha
 
 
@@ -396,7 +396,7 @@ async def regularizar_agora(
         .with_for_update(skip_locked=True)
     )
     if linha is not None:
-        linha.proxima_tentativa = agora + RESERVA
+        contingencia.reservar_para_o_worker(linha, ate=agora + RESERVA)
         linha_id = linha.id
         contagem = dict.fromkeys(("avisos",), 0)
         try:

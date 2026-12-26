@@ -38,6 +38,8 @@ async def _tenant_com_certificado(cliente, slug: str, ibge: str, uf: str) -> dic
     await cliente.put(
         "/v1/me/config-fiscal",
         json={
+            "simples_nacional": True,
+            "regime_tributario": 1,
             "municipio_ibge": ibge,
             "regime_inicio": "2020-01-01",
             "uf": uf,
@@ -234,6 +236,8 @@ class TestSobrescrita:
         await cliente.put(
             "/v1/me/config-fiscal",
             json={
+                "simples_nacional": True,
+                "regime_tributario": 1,
                 "municipio_ibge": "3550308",
                 "regime_inicio": "2020-01-01",
                 "uf": "SP",

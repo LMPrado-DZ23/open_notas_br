@@ -252,14 +252,12 @@ class TestEventoUnico:
         (gravado,) = await _eventos()
         assert (gravado.cstat, gravado.motivo) == ("999", "Rejeicao: outra")
 
-    async def test_fault_e_circuito_aberto_tiram_a_intencao(
+    async def test_circuito_aberto_tira_a_intencao_e_o_fault_a_guarda(
         self, cliente, emissor, autorizador
     ) -> None:
+        """Circuito aberto: nada saiu, e a intenção sai. SOAP Fault (`Sender` inclusive): não prova que o evento ficou de
+        fora, e a intenção fica, sem reserva, como na queda."""
         chave = await _autorizada(cliente, emissor)
-        autorizador.respostas["evento"] = ErroSefazDefinitivo("soap:Sender")
-        fault = await _cancelar(cliente, emissor, chave)
-        assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert await _eventos() == []
         circuito = registro_padrao.obter(
             chave_sefaz("RS", "nf3e-evento", ambiente="2", modelo="66")
         )
@@ -267,6 +265,12 @@ class TestEventoUnico:
             circuito.registrar_falha()
         assert (await _cancelar(cliente, emissor, chave)).status_code == 504
         assert await _eventos() == []
+        registro_padrao.resetar()
+        autorizador.respostas["evento"] = ErroSefazDefinitivo("soap:Sender")
+        fault = await _cancelar(cliente, emissor, chave)
+        assert fault.status_code == 504 and fault.json()["pode_ter_sido_processada"] is True
+        (gravado,) = await _eventos()
+        assert gravado.cstat is None and gravado.reservado_ate is None
 
     async def test_fault_sobre_tentativa_anterior_mantem_a_linha(
         self, cliente, emissor, autorizador
@@ -276,11 +280,11 @@ class TestEventoUnico:
         autorizador.respostas["evento"] = ErroTransporte("queda")
         assert (await _cancelar(cliente, emissor, chave)).status_code == 504
         autorizador.respostas["evento"] = ErroSefazDefinitivo("soap:Sender")
-        assert (await _cancelar(cliente, emissor, chave)).status_code == 502
+        assert (await _cancelar(cliente, emissor, chave)).status_code == 504
         (gravado,) = await _eventos()
         assert gravado.cstat is None and gravado.reservado_ate is None
 
-    async def test_v2_fault_tira_o_pedido_e_a_mesma_idempotencia_vai_de_novo(
+    async def test_v2_fault_deixa_o_pedido_sem_desfecho(
         self, cliente, tenant_pronto, sessao_db, app_teste
     ) -> None:
         from app.api.v1 import nfe_emissao
@@ -294,14 +298,15 @@ class TestEventoUnico:
         corpo = await v2._autorizada(cliente, tenant_pronto)
         evento = v2._evento()
         rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos"
-        recusado = await cliente.post(rota, json=evento, headers=tenant_pronto["cabecalho"])
-        assert recusado.status_code == 502 and recusado.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        incerto = await cliente.post(rota, json=evento, headers=tenant_pronto["cabecalho"])
+        assert incerto.status_code == 504 and incerto.json()["pode_ter_sido_processada"] is True
         async with obter_sessionmaker()() as sessao:
-            assert await sessao.scalar(select(func.count()).select_from(EventoV2)) == 0
-            assert await sessao.scalar(select(func.count()).select_from(NfeEvento)) == 0
+            assert (await sessao.scalar(select(EventoV2.estado))) == "situacao_incerta"
+            assert await sessao.scalar(select(func.count()).select_from(NfeEvento)) == 1
         falso.respostas["evento"] = lambda c: ret_evento(c)
+        # A repetição devolve o pedido gravado, sem reenviar: quem decide é a reconsulta.
         de_novo = await cliente.post(rota, json=evento, headers=tenant_pronto["cabecalho"])
-        assert de_novo.status_code == 201 and de_novo.json()["estado"] == "registrado"
+        assert de_novo.status_code == 200 and de_novo.json()["estado"] == "situacao_incerta"
 
 
 class TestProva:
@@ -707,7 +712,7 @@ async def _perder_a_reserva() -> None:
     ("falha", "status"),
     [
         (ErroTransporte("queda"), 504),
-        (ErroSefazDefinitivo("soap:Sender"), 502),
+        (ErroSefazDefinitivo("soap:Sender"), 504),  # o Fault no evento é tratado como a queda
         ("outro evento", 504),
         ("resolvida por outra", 409),
     ],

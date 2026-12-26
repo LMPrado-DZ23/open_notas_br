@@ -1659,9 +1659,8 @@ eliminação de dado pessoal da ADR 0041 continua valendo para `recurso_id`. Tro
 com os eventos anteriores. Em desenvolvimento e teste sem chave definida, a chave-mestra é fixa e pública. Quem lê a
 própria trilha pode repetir uma chave suspeita e comparar o resumo, mas só dentro do próprio tenant e uma chamada por vez.
 
-**Continua aberto.** As rotas do `/v2` têm trilha própria e gravam a chave crua em `detalhe.idempotency_key`: a referência
-da emissão (32 letras e dígitos) e a `idempotencia` do evento, que é texto livre de 8 a 64 caracteres e aceita nome e CPF.
-O mesmo resumo serve para elas; fica para um lote próprio, porque muda a trilha de todas as rotas.
+**As rotas do `/v2`**, que gravavam a chave crua em `detalhe.idempotency_key`, passaram ao mesmo resumo no lote dos defeitos
+ONB (ver a seção dele).
 
 ## 2026-12-19 — NFS-e nacional: rejeições do Anexo I e II v1.02 conferidas na fonte
 
@@ -1924,6 +1923,221 @@ mesma `Idempotency-Key` devolve esse lote; o reenvio é com outra chave.
 **Mês da chave em CT-e, CT-e OS, CT-e Simplificado e MDF-e** sai do instante em Brasília, como o `dhEmi`. A NF3e grava o
 `dhEmi` no fuso recebido e tira o mês dele: os dois concordam, e não mudou.
 
+## 2026-12-19 — Defeitos da conferência dos requisitos ONB
+
+**Nada fiscal é presumido.** Endereço "RUA A, S/N, CENTRO" no MDF-e, `cst` 00, origem 0, operação interna, pagamento em
+dinheiro e afins saíam no XML sem que ninguém os declarasse. Passam a ser obrigatórios, com 422 no campo, no v1 e no v2.
+`tests/test_padroes_fiscais_inventario.py` percorre os esquemas das rotas e reprova padrão novo que vire conteúdo
+fiscal; o que ficou tem fonte no próprio inventário. A NFC-e v1 mantém como constantes o que o Anexo I do MOC 7.0 impõe ao
+modelo 65 (regras 706, 715, 716, 717 e 753).
+
+- **Corpo antigo gravado.** A repetição com o corpo que a versão anterior aceitava é 422 no campo que falta; completado, o
+  corpo casa com o hash gravado e devolve o mesmo documento. A leitura por `GET` não muda.
+- **NFS-e: padrões que continuam.** `tribISSQN`, `tpRetISSQN`, `regEspTrib`, `regApTribSN` e `indFinal` saem com valor
+  fixo quando o pedido não os traz. A ONB-120 os leva para o pedido, em outro lote; até lá estão no inventário como
+  pendência nomeada. Tomador com documento e sem nome é recusado, em vez de sair "Consumidor não identificado".
+
+**Numeração por identidade (ONB-023).** O contador de NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e é por CNPJ,
+modelo, série e ambiente (`numeracao_identidade`). O uso de cada identidade sai da chave dos documentos; sem o documento, da
+emissão na trilha de auditoria. A migration 0076 tem dois casos por série:
+
+- **sequência somada**: todo número abaixo do contador antigo tem registro. Cada identidade segue do seu maior número mais
+  um, e a que não usou a série começa do 1;
+- **salto**: falta o registro de algum. Toda identidade conhecida do tenant (documentos, estabelecimento, configuração,
+  certificado; na série de CPF, o produtor cadastrado), nos dois ambientes, parte do contador antigo, ou do seu maior número
+  mais um, se for maior. Quem aparecer depois parte do mesmo ponto (`numeracao_nfe.piso`).
+
+Saltar é permitido; repetir, não. Comparar só o contador com o maior documento não basta: quem fixa a produção em 5000 e
+emite em homologação grava o 5000, e o avanço some da comparação. A faixa inutilizada também não explica os outros CNPJs.
+`tests/test_migration_numeracao_identidade.py` prova com históricos sorteados que nenhum número usado volta a sair.
+
+O critério fica em `numeracao_identidade.nota`, e as séries que saltaram se listam por ela (`docs/OPERACAO.md` §4.1).
+`numeracao_nfe` fica parada, com um gatilho que recusa a escrita da versão anterior, e serve à descida.
+
+- **O que os dados não mostram.** Número usado em outro sistema **abaixo** do contador antigo, quando todos os números até
+  ele têm registro de outra identidade, não deixa sinal. O autorizador recusa a repetição (204 ou 539), e o emitente
+  segue com o número explícito do `/v2`. O caso comum é a homologação ter usado a série e a produção, não: toda identidade
+  conhecida sem número em produção, numa série cujo contador antigo passou do 1, ganha a linha de produção com a nota
+  `0076 produção sem histórico`, que `docs/OPERACAO.md` §4.1 lista para fixar o número de migração antes de emitir. A nota
+  não barra a emissão: exigir a fixação seria regra nova, sem fonte.
+- **Número explícito.** A versão anterior não gravou que o número veio do pedido, então o documento não diz de quem era o
+  espaço abaixo dele: vale o salto.
+
+O `cNF` passa a ser sorteado, porque números iguais de filiais ou ambientes diferentes o repetiriam
+(NT 2019.001 v1.70, B03-10, rejeição 897). A exceção é a NF-e refeita com o número da tentativa descartada (MOC 7.0
+§5.1.6, e a refeita do EPEC na contingência): ela herda o `cNF` da anterior e sai com a mesma chave, que a anterior
+entrega. O sorteio vale para número novo. A chave só passa quando todo campo dela, salvo o `cNF`, sai igual (emitente,
+modelo, série, número, `tpEmis` e o mês do `dhEmi`); número explícito diferente deixa a anterior com a dela, e o número
+preso por 205, 206, 218 ou 539 continua preso.
+
+- **A anterior chega tarde ao autorizador.** A tentativa dada como não enviada (217) pode chegar depois que a substituta
+  herdou a chave: a substituta recebe 204, e a consulta traz o protocolo com o `digVal` do XML da anterior. A reconsulta
+  procura na cadeia de `substitui_referencia` quem assinou aquele XML, devolve a chave e a autorização a ela (o `nfeProc`
+  verificado contra o XML dela, com prova completa) e encerra a substituta `rejeitado` (204), com aviso de webhook das
+  duas. A reconsulta da anterior, que ficou sem chave, pergunta pela substituta. Se ninguém na cadeia assinou aquele XML,
+  nada é autorizado: o documento fica como está, a causa e o protocolo recebido vão para `rejeicao`, a trilha registra, o
+  primeiro caso avisa (`documento.autorizacao_divergente`), e a resposta é `409 AUTORIZACAO_DE_OUTRO_XML`. A mensagem
+  distingue "ninguém assinou" de "a tentativa X assinou, mas o `nfeProc` dela não confere".
+- **Uma venda, uma nota, pela prova.** A substituição confere a cadeia inteira de `substitui_referencia` (antecessoras,
+  substitutas e irmãs) sob a trava da venda (`v2cadeia:<modelo>:<raiz>`). Quem decide é a fonte da verdade, lida ali: a
+  prova de autorização gravada no documento fiscal de cada tentativa, venha de que rota vier, e não o estado do registro.
+  Barra outra nota a tentativa autorizada e não cancelada, a sem desfecho e a de chave autorizada para outro XML, no mesmo
+  ambiente; a cancelada e a de outro ambiente (simulação contra homologação, por exemplo) não barram. O 409 é `TENTATIVA_ANTERIOR_NAO_FINAL`, com a
+  referência de quem barra. Duas substitutas simultâneas da mesma venda: uma sai, a outra recebe 409. Quem grava a prova
+  por outra rota (v1, recibo) não toma a trava da venda, e a substituta espera a rede (certificado, status da SVC) depois
+  da checagem: por isso a cadeia é conferida de novo na transação que grava a substituta, logo antes do commit que
+  antecede o envio, com os documentos travados (`reconferir_venda`, gancho `antes_do_envio` de `app.nfe.servico.emitir`).
+  Barrada ali, a transação é desfeita: nada sai, e o número reservado volta.
+- **Ordem das travas.** As consultivas primeiro (venda, referências, contingência, número), as de linha depois (linha da
+  contingência, contador, documentos fiscais, registros, fatura), em todo caminho (comentário em `travar_cadeia`).
+  `reler_com_trava` trava a linha da contingência antes do documento, e quem grava a prova chega por ele: a v1 que
+  reconcilia a anterior e a substituta pela SVC, que travou a linha primeiro, não se cruzam.
+- **Um ponto grava a prova.** `app.nfe.reconciliacao.registrar_autorizacao` é o único que grava o processado e o protocolo no
+  documento fiscal: retorno do envio (SVC inclusive), consulta, reconciliação e recibo da v1, devolução da chave,
+  conclusão da prova pela reconsulta e regularização da contingência. Ele leva junto, na mesma transação, o registro do
+  `/v2` da NF-e ou NFC-e em qualquer estado sem nota (sem desfecho ou terminado sem nota), relido com trava, com um aviso,
+  e a linha da SVC. Os outros modelos gravam a prova nos serviços deles, que têm a leitura do
+  `/v2` própria; `tests/test_prova_gravada_inventario.py` lista cada ponto e recusa um novo.
+- **O "não consta" não é definitivo.** O 217 que encerra a tentativa em `erro_envio` pode ser desmentido pelo lote que
+  ainda estava na fila. A reconsulta de `erro_envio` volta a perguntar, pela chave própria ou, se a cedeu, pela da
+  substituta que a tem (sem protocolo, com desfecho ou não), e resolve com a prova. Para de perguntar com o número
+  inutilizado ou com a chave já autorizada para outro XML (a divergência gravada, que também barra a venda). A rejeitada
+  que herdou a chave de uma anterior em `erro_envio` também pergunta: a nota da anterior pode chegar com essa chave. A
+  rejeição que chega depois da divergência não a apaga: as duas ficam em `rejeicao`.
+- **Corridas.** A resposta atrasada do envio da substituta, depois da devolução, não mexe no registro nem na linha da SVC
+  (`fechado_por_outra_requisicao` reconhece a chave devolvida), e o 204 que chega depois responde o estado gravado em vez
+  de 404. Reconsulta que perde a corrida (a chave mudou de documento enquanto ela perguntava) responde o estado gravado; 404
+  só quando o documento não existe mais. Protocolo que não prova a chave (sem `digVal`, outro ambiente) é 504
+  `AUTORIZADOR_INACESSIVEL`, sem gravar nada, nunca 500.
+- **Todo caminho que grava a substituta reconfere a venda.** Inventário dos caminhos de emissão da NF-e e da NFC-e no
+  `/v2`: `tpEmis` 1 (normal, e a simulação, que usa o mesmo fluxo com o autorizador simulado), 6 e 7 (SVC) passam por
+  `app.nfe.servico.emitir`, gancho `antes_do_envio`; 4 (EPEC), 5 (FS-DA) e 9 (NFC-e off-line) passam por
+  `_emitir_sem_autorizacao`, gancho `antes_de_confirmar`, antes do primeiro commit e, no EPEC, antes do evento. Os dois
+  chamam `reconferir_venda`. A regularização e o worker transmitem um documento já gravado (não criam tentativa); a v1
+  não tem `substitui_referencia`.
+- **Limite conhecido: a prova que chega depois do commit da substituta.** Entre o commit de B e a resposta do
+  autorizador, a prova de A ainda pode ser gravada (o lote de A estava na fila), e as duas notas existem. A revisão def7
+  mediu 19 casos em 120 rodadas de estresse, todos com `outra_nota_da_venda` preenchido nos dois lados. Não se fecha sem
+  segurar a trava da venda durante a rede (certificado, status da SVC, envio), que bloquearia a reconsulta e a v1 da
+  mesma venda pelo tempo da rede. Na contingência que grava antes de transmitir (FS-DA, off-line), o documento de B já
+  existe desde o commit. O integrador que lê `outra_nota_da_venda` preenchido cancela a que não acobertou a operação e
+  não emite outra: com a substituta em contingência (4, 5, 9), a anterior, e na NFC-e por substituição (110112,
+  referenciando a de contingência, até 168 h, que a UF pode reduzir; MOC 7.0 §3.5, NT 2018.004 §2), só com a anterior
+  em `tpEmis` 1, a substituta em `tpEmis` 9 e no máximo 2 h entre as emissões (NT 2018.004 §2.7, regras P12-48 e
+  5P31-20, rejeições 920 e 914), senão o cancelamento comum; com as duas emitidas na hora, a que não foi entregue. O campo só aparece com as duas autorizadas: enquanto a substituta está `em_contingencia`, os dois lados vêm
+  nulos.
+- **Duas notas reais da mesma venda (pendente do dono).** A anterior chega tarde ao autorizador depois de a substituta sair
+  com outra chave (pela SVC, por exemplo): o autorizador tem as duas. O serviço mostra as duas autorizadas, não escolhe, e a
+  leitura de cada uma traz `outra_nota_da_venda`: o emitente cancela uma dentro do prazo. Se o serviço deve fazer mais (aviso
+  próprio, prazo, recusa de qualquer substituição de `erro_envio` com outra chave), a decisão é do dono.
+
+**Inutilização encerrada em AC, BA e SP (ONB-042).** Desde 11/11/2026 (NT 2023.002 v1.02) v1, v2 e MCP recusam antes de
+transmitir, com a fonte; `/v2/capacidades` traz a data por UF. Para o número pulado, a NT não prevê outro procedimento: o
+pedido de inutilização "não se aplica" nessas UFs (Ajuste SINIEF 07/05, cl. 14ª, §6º, e 19/16, cl. 16ª, §6º). O serviço
+deixa de sugerir a inutilização nelas e não inventa substituto.
+
+**Cancelamento sem desfecho (ONB-030 e ONB-040).** Em todo modelo do `/v2` o documento fica `cancelamento_pendente` desde a
+gravação do pedido, antes da rede, até um dos dois: a prova do evento (`cancelado`) ou a consulta que conhece o
+documento e não lista o cancelamento, com a transmissão já terminada (`autorizado`, e o mesmo pedido pode ir de novo).
+Consulta que responde 217 sobre documento autorizado não decide nada. Enquanto pendente, só outro cancelamento é aceito. A
+migration 0077 aplica a regra aos pedidos que já estavam sem desfecho.
+
+**Pedido de evento repetido.** O pedido que a consulta provou não registrado (`nao_registrado`) pode ir de novo, e passa pela
+mesma conferência do primeiro: com o documento já cancelado por outro caminho, é 409 e nada sai. Se a repetição não chega a
+sair (circuito aberto, A1 que não abre a conexão mTLS, recusa local), o pedido volta ao que era, com a ligação ao evento
+anterior; só some o pedido criado na própria requisição. Recusa local é a que o serviço faz antes da rede: sem certificado
+ativo, trava de produção, estado, leiaute ou texto diferente do pedido sem desfecho (`RECUSAS_ANTES_DA_REDE`); em nenhum
+modelo ela deixa o documento `cancelamento_pendente`. O SOAP Fault, na primeira tentativa ou
+na repetição, deixa o pedido sem desfecho em todo modelo (regra única do Fault no evento, abaixo).
+
+Quando a consulta prova que o cancelamento não está no autorizador (`nao_registrado`), a intenção que o serviço gravou
+antes da rede (sem `cStat`) sai com ele, em todo modelo: outro cancelamento, com outra justificativa, não fica preso ao
+texto do primeiro. O mesmo vale para a tentativa que certamente não saiu na NFCom, NFAg, NFGás, BP-e e na vinculação de
+pagamento (`retorno_de_evento.nada_saiu`). Quem apaga a intenção é o serviço, e só a que a própria tentativa criou (`nova`,
+com a reserva ainda dela e sem desfecho gravado), nunca a de outro pedido que está na rede nem a que a consulta provou no
+meio. Desfecho do envio do evento, e o que acontece com a intenção:
+
+  | Desfecho | Intenção | Por quê |
+  |---|---|---|
+  | Recusa do serviço antes de gravar a intenção | não nasce; nenhum pedido no `/v2` | nada foi gravado nem enviado |
+  | Recusa local depois da intenção (`RECUSAS_ANTES_DA_REDE`) | sai | certamente não saiu |
+  | A1 que não abre o mTLS | sai | não houve conexão |
+  | Circuito aberto | sai | a chamada não foi feita |
+  | SOAP Fault | fica, reserva solta | `soap:Receiver` não diz se o evento foi gravado (como na DC-e) |
+  | Queda, tempo esgotado, resposta ilegível | fica, reserva solta | pode ter chegado |
+  | Rejeição | fica, com o `cStat` | é o desfecho |
+  | Registro | fica, com a prova | |
+  | Repetição (intenção que já existia), qualquer falha | fica | pode ser de uma tentativa que chegou |
+  | Prova gravada pela consulta durante a rede | fica | só sai a linha sem desfecho |
+
+  **Regra única do SOAP Fault no evento (todo modelo, toda camada):** o Fault não prova que o autorizador não registrou
+  (`soap:Receiver` acusa o servidor). A intenção fica, a reserva é solta, e nenhuma camada grava desfecho definitivo
+  (`rejeitado`, `registrado`, nem apaga o pedido) por causa dele: o pedido fica `situacao_incerta`, o documento
+  `cancelamento_pendente` (no cancelamento), e a resposta traz `pode_ter_sido_processada: true`, como na queda. A
+  reconsulta decide: achou o evento, `registrado`; não achou, `nao_registrado`, e outro texto pode sair. Isso revoga, para
+  eventos, a leitura de "Fault = nada recebido" das seções anteriores (DC-e, NF3e, transporte, NF-e de 2026-12-18).
+
+  Inventário dos pontos que tratam o Fault (`except ErroSefazDefinitivo`, `nada_saiu`, `desistir`, `desfazer_pedido`):
+
+  | Ponto | Operação | No Fault |
+  |---|---|---|
+  | `app/core/retorno_de_evento.py` (`nada_saiu`, `transmitir`) | evento NFCom, NFAg, NFGás, BP-e, vinculação | intenção fica, reserva solta |
+  | `app/dfe_servicos/servico.py` (`enviar_evento`) | idem | relê; a prova da consulta, se houver, vale |
+  | `app/dfe_servicos/v2.py`, `app/api/v2/bpe.py`, `app/api/v2/dce.py`, `app/api/v2/nf3e.py` (eventos) | `/v2` | como a queda: `situacao_incerta`, 504 |
+  | `app/dce/servico.py`, `app/nf3e/servico.py` (evento) | serviço | intenção fica (só o circuito aberto a apaga) |
+  | `app/nfe/evento_servico.py` | evento NF-e e NFC-e | `soltar` (fica); recusa local e A1 apagam |
+  | `app/api/v2/documentos.py` (eventos) | `/v2` NF-e e NFC-e | como a queda |
+  | `app/cte/evento_registro.py`, `app/mdfe/evento_servico.py`, `app/api/v2/transportes.py` (`_falha_do_evento`) | evento do transporte | como a queda: tentativa pendente, pedido sem desfecho |
+  | `app/api/v1/nfe_eventos.py`, `nfce_substituicao.py`, `bpe.py`, `dce.py`, `nf3e.py`, `app/dfe_servicos/v1.py` (eventos) | v1 | 504, pode ter sido registrado, repita o mesmo pedido |
+  | `app/nfe/manifestacao_servico.py`, `app/api/v2/recebidos.py`, `app/api/v1/nfe_manifestacao.py` | manifestação do destinatário, `/v2` e v1 | 504, intenção fica sem resposta e a nota, em dúvida (`manifestacao_incerta`); a repetição sai na mesma sequência: 135 registra, 573 diz que já estava |
+  | `app/cte/evento_tomador.py` (`app/api/v1/transportes_tomador.py`) | desacordo e cancelamento, v1 | 504, tentativa pendente; o mesmo pedido a retoma na mesma sequência |
+  | `app/api/v2/recebidos_eventos.py` | desacordo e cancelamento, `/v2` | 504, pedido `situacao_incerta`; a reconsulta decide. Só o circuito aberto e a sequência de outra origem desfazem o pedido |
+  | `app/mdfe/evento_contratante.py` | confirmação do serviço (110117), v1 | como a queda, pelo envio de `app/mdfe/evento_servico.py` |
+  | `app/contingencia/nfe.py` (`registrar_epec_da_nfe`) | EPEC | como a queda: linha sem desfecho, a regularização repete |
+  | `app/api/v2/nfse.py` (eventos da NFS-e nacional) | REST da SEFIN, sem SOAP Fault | desfaz o pedido só na recusa local e no circuito aberto |
+  | consultas e status (`nfe_consulta`, `transportes_consulta`, `transportes_status`, distribuição DF-e, status da SVC) | leitura | 502, nada gravado (não há intenção) |
+  | `reconsultar` do `/v2` (documento e evento) | leitura | 502 em BP-e, NFCom, NFAg, NFGás e transporte; 504 na DC-e; **500 em NF-e, NFC-e e NF3e (aberto, `onb-fault-emissao`)** |
+  | `app/api/v1/nfe_eventos_rtc.py` (`app/nfe/eventos_rtc_servico.py`) | eventos da reforma (v1) | **500 (aberto, `onb-fault-emissao`)**; a intenção não é gravada |
+  | `app/api/v1/nfe_inutilizacao.py` | inutilização (não é evento, mas transmite) | **500 (aberto, `onb-fault-emissao`)** |
+  | emissão (`app/api/v2/documentos.py` na SVC, `bpe`, `dce`, `nf3e`, `dfe_servicos` v1 e v2, `nfe_emissao`, `transportes_transmissao`, `contingencia`, `regularizacao_nfce`, `bpe/dce/nf3e servico`) | autorização de documento | **pendência `onb-fault-emissao`**: o Fault ainda vale como "não recebido" (`erro_envio`; o número fica livre, salvo na DC-e e na NF3e, que barram a substituta até a reconsulta) |
+
+  A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
+  pedido nenhum no `/v2`.
+
+  Mutações conferidas na revisão def9: a que volta a reconferência da contingência para depois da trilha (z6) morre em
+  `test_contingencia_trava_os_documentos_antes_da_trilha`. A que tira `populate_existing` de `linha_de(travar=True)`
+  (x22) segue viva e ninguém achou caso que a distinga: depois do `flush` em `registro_acompanha_prova`, todo chamador ou
+  já travou a linha antes na mesma transação ou a lê pela primeira vez ali; fica como defesa.
+
+**NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
+gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. O aviso nasce em
+`app.nfse.servico`, que chama `acompanhar_fatura` de `app.api.v2.nfse` por import tardio: o estado do `/v2` da NFS-e sai de
+funções daquele módulo, e mover o conjunto para o serviço é refatoração à parte. A prova
+confere a inscrição do prestador na chave (posições 10 a 23). No leiaute 1.01 o XSD não aceita letras nessas posições
+(ADR 0017): nota 1.01 de CNPJ alfanumérico não fecha a prova e fica `situacao_incerta`. Só alcança a homologação, porque a
+produção está no 1.02.
+
+**Filiais no mesmo município (ONB-071).** A configuração da NFS-e é por prestador, município e ambiente (migration 0078), e
+a emissão aceita `prestador_cnpj`. Com mais de uma filial e sem dizer qual, é 422 com os CNPJs: a nota não escolhe. O
+certificado da matriz assina pela filial sem procuração, porque a regra E0718 compara só o CNPJ-base, com o mesmo texto
+no Anexo I v1.01 e no v1.02 (linha 692 da aba "RN DPS_NFS-e 1.02"); raiz diferente segue pela ADR-016 (2026-12-04, neste
+arquivo). A substituta sai pela configuração do prestador da nota original; se a única do município é de outro, é recusada,
+na rota nacional e na municipal. A rota municipal ABRASF continua exigindo o A1 do próprio prestador.
+`PUT /v1/me/config-fiscal` sem `proximo_numero_dps` deixa a sequência como está: antes a devolvia a 1.
+
+**Manifestação do destinatário (ONB-222).** A decisão inteira está na seção dos documentos recebidos (2026-12-23), com o prazo revisto
+na junção dos dois lotes. Deste lote ficam o `prazo_manifestacao`, a recusa local da ciência vencida e a justificativa opcional no
+desconhecimento.
+
+**Trilha.** Toda rota grava o resumo de `idempotency_key` (`resumo_do_chamador`), não só o MCP: a troca é em
+`auditoria.registrar`. Eventos antigos continuam como foram gravados (a trilha é append-only); quem precisa apagar dado
+pessoal deles usa a eliminação da ADR 0041.
+
+**Transporte que nunca saiu.** Processo encerrado entre a reserva e o envio deixava o CT-e em 504 para sempre na v1. Depois
+que a reserva vence e a consulta responde 217, o mesmo pedido transmite o **XML gravado**, com a mesma chave: se o primeiro
+envio tiver chegado, o autorizador recusa a duplicidade e a consulta traz a prova. Um 217 recebido com a reserva em vigor
+não libera nada.
+
 ## 2026-12-19 — Contingência pelo `/v2` e os avisos (ONB-043, 050, 060, 104, 112, 180, 191 e 201)
 
 **O que entrou.** NF-e (SVC-AN, SVC-RS, EPEC e FS-DA), NFC-e (off-line), NFCom, NFAg, NFGás e DC-e (off-line), pelos serviços
@@ -1956,6 +2170,16 @@ da v1. O transporte já emitia em contingência pelo `/v2`. O EPEC 110113 do CT-
   vai sempre ao simulador, e as filas do worker não o veem.
 - **Worker do `/v2`** (`app/contingencia/regularizacao_v2.py`): transmite o que o `/v2` emitiu em contingência, menos a NFC-e,
   que já tinha fila. O documento da v1 continua com quem o emitiu. Sem migration: a consulta usa os índices que existem.
+- **Reserva do worker não é envio em voo.** As duas usam `proxima_tentativa`; quem diz que há envio é o motivo (`EM_VOO` ou
+  `EPEC_EM_VOO`), que só quem vai à rede grava. O worker só escolhe linha com o prazo vencido, então a marca que ela traga é
+  de um processo que caiu: a reserva a apaga (`reservar_para_o_worker`) e mantém `sem_confirmacao`, que obriga a consultar a
+  chave antes de reenviar. Sem isso o prazo novo revalidava a marca, e o worker do `/v2` recusava a linha para sempre; na
+  NFC-e, a rota respondia 409 durante toda a espera. O envio com prazo no futuro continua intocado.
+- **EPEC abandonado é reenviado, sem consulta antes.** O autorizador não registra dois: a mesma chave volta 573 (regra
+  3P15-10) e a mesma numeração, 485 (3P12-10 do EPEC, MOC 7.0 Visão Geral), e os dois significam que já há EPEC. Com o
+  protocolo do 573, ele é gravado; sem protocolo, nada é afirmado e a nota segue para a transmissão, que o autorizador recusa
+  com 468 se ela não tiver EPEC (Anexo I, 2AB08-40). O 485 da NF-e era gravado como recusa e encerrava a venda com o EPEC
+  registrado: corrigido.
 - **PDF sem prova da NF-e, da NFC-e e do transporte** saía quase vazio no `/v2`, porque o gerador espera o processado e
   recebia o documento puro. Corrigido para todo documento sem autorização.
 - **SOAP Fault na emissão da NF-e e da NFC-e pelo `/v2`** era 500; agora é 502 `AUTORIZADOR_RECUSOU`, com `erro_envio`.
@@ -2183,6 +2407,291 @@ opcional), a própria nota autorizada decide: `tribISSQN` diferente de 1 é ISS 
 
 **Versão do leiaute.** `leiaute.versao` é a da DPS enviada, gravada com a tentativa, inclusive na nota recusada ou incerta. Na junção com a vigência do leiaute (2026-12-23), passou a ser lida do atributo `versao` do XML da nota ou da DPS da última tentativa; sem XML legível, `leiaute` é `null`.
 
+## 2026-12-23 — Regras de plataforma do contrato v2 (ONB-001, 074, 080 e 221)
+
+- **Corpo (ONB-074).** 1 MiB, com o texto literal do requisito. Os bytes recebidos são sempre contados; `Content-Length`
+  repetido ou que não é inteiro sem sinal é 400. Emissão do MDF-e (`/v1` e `/v2`): 2 MiB, porque o MOC MDF-e 3.00b
+  (Visão Geral, p. 33, `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf`) aceita mensagem
+  de até 2048 KB, e 20.000 chaves no corpo em tags têm 1.143.884 bytes. Rotas de arquivo: A1 (2 MiB), CSV e XML (6 MiB),
+  termo do procurador (3 MiB), XML assinado do Integra Contador (o teto do `docZip` mais 1 MiB) e a imagem de entrega do
+  CT-e, também pelo evento do `/v2` (15 MiB).
+- **NF-e no teto de 1 MiB.** O MOC 7.0 (Visão Geral, regra B01, p. 101, `sources/oficiais/MOC7_Visao_Geral.pdf`) limita o
+  XML de dados a 500 KB; quando o JSON chega a 1 MiB, o XML já tem de 1,4 a 1,65 MB. Logo o limite não barra NF-e que a
+  fonte aceite. **Ressalva:** esse PDF está marcado "Projeto"; se algum autorizador aceitar mais, as linhas 413 abaixo
+  passam a ser barreira real. Medidas da revisão independente de 2026-12-23 (JSON compacto):
+
+  | NF-e, 990 itens | JSON (bytes) | XML | 1 MiB |
+  |---|---|---|---|
+  | mínimo | 384.896 | 697.442 | passa |
+  | com IBS/CBS | 660.116 | ~1,04 MB | passa |
+  | mais CEST, cBenef, IPI, vTotTrib | 875.936 | ~1,30 MB | passa |
+  | mais ICMS-ST e FCP | 1.083.836 | ~1,54 MB | 413 (cabem 958) |
+  | mais `infAdProd` de 232 | 1.328.366 | ~1,79 MB | 413 (cabem 781) |
+  | `infAdProd` de 500 e `xProd` de 120 | 1.652.096 | não medido | 413 (cabem 628) |
+- **API no loopback.** O compose publica em `127.0.0.1`; `API_HOST_BIND` abre para a rede privada.
+- **Limite de consultas pontuais (ONB-221).** NT 2014.002 v1.40 §3.11.4.2
+  (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2014.002-v.1.40.pdf`): 20 consultas por NSU ou chave por
+  hora, senão 656, e "o CNPJ é bloqueado por 1 hora". Um contador só para `consNSU` e `consChNFe`, por CNPJ interessado e
+  ambiente **entre tenants** (`dfe_uso_por_interessado`): o limite da SEFAZ é do CNPJ, e dois tenants com o mesmo
+  CNPJ dividem a cota, como dividem no Ambiente Nacional. A recusa não diz quem consultou. Janela deslizante de 1 h mais
+  2 minutos de folga (o instante é gravado antes da rede, e o AN conta quando recebe). A consulta que falha no transporte
+  conta, depois de o certificado abrir. Só a NF-e tem o número; as NT do CT-e e do MDF-e não o trazem.
+- **Esperas do 656 e do 137.** Por documento, interessado e ambiente, entre tenants, respeitadas por `/v1` e `/v2`
+  (§3.11.4.1 e §3.11.4.2). O 656 barra todo tipo de consulta; o 137 (ou o lote que entrega o último NSU) barra só a
+  contínua. Contam de **depois da resposta**, mais os 2 minutos de folga: retomar antes da hora zera o prazo. O 656 e o 137
+  são gravados antes de qualquer conferência do lote.
+- **Retomada pelo `ultNSU` do 656 (NF-e).** A observação do §3.11.4.1 (p. 15) diz que o 656 de um `distNSU` traz o
+  número da última consulta do CNPJ e que quem não conhece o `ultNSU` "pode realizar a consulta a partir deste número".
+  O controle adota esse número quando está adiante do que tem e do que foi pedido (nunca volta), em `/v1` e `/v2`,
+  registra o intervalo que ficou sem buscar (`intervalos_pulados`, nas respostas e no `GET .../controle`), avisa por
+  `recebido.nsu_pulado` e orienta a buscá-lo por `consNSU` (20 por hora e até 90 dias, §3.11.4.2, p. 15). `consNSU`
+  respondido encurta o intervalo. O `ultNSU` do 656 também vai na resposta (`ultimo_nsu_do_an`). As NT do MDF-e
+  (2015.002 v1.03) e do CT-e (2015.002) não têm essa observação: neles o `ultNSU` do 656/678 não é adotado.
+- **NSU inicial é declaração, não fato.** `POST /v2/recebidos/configurar` grava, com trilha a cada troca, o último NSU
+  que o cliente diz já ter recebido. A declaração só se encerra com documento que chegue pela **fila** (`distNSU`); o de
+  um `consNSU` não diz nada sobre o cursor. Enquanto aberta, o dono pode trocá-la, e, na NF-e, um 656 com `ultNSU` menor
+  que o declarado faz a distribuição adotar o do AN, com trilha e aviso `recebido.nsu_corrigido` (um por recuo). É o
+  único caso em que o cursor recua. Depois do primeiro documento da fila, 409 `DISTRIBUICAO_JA_CONFIGURADA`.
+- **`completo` só com prova, e só no `/v2`.** Exige resposta 137 ou 138 do AN a um `distNSU` do próprio tenant, sem
+  lacuna, sem intervalo pulado e sem consulta posterior do mesmo interessado, de quem for. Com a declaração aberta, a
+  resposta só prova se o `maxNSU` alcançar o declarado: a NT 2014.002 §3.11.4.1 (p. 14 e 15) lê "não há mais
+  documentos" em `ultNSU` igual a `maxNSU`; um 137 com `maxNSU` menor, ou zerado como no Exemplo 2 do `distNSU` (p. 17),
+  não diz que o AN tem o que o cliente declarou. O cursor não recua por 137: nada na NT diz que o número dele é ponto de
+  retomada. O pedido recusado (429) por consulta que não é a própria espera fica no controle (`barrado_desde`,
+  `barrado_motivo`), sem identificar o outro. **O `/v1` da NF-e não afirma `completo`:** o controle dele é um só para os
+  dois ambientes e não guarda o que faltou em cada lote.
+- **NSU declarado negado pelo AN.** 589 (NT 2014.002 §3.10.2, regra H06) ou `maxNSU` maior que zero e menor que o
+  declarado negam o número; o zerado do Exemplo 2 não diz nada. O cursor não recua (só o 656 dá ponto de retomada), mas
+  a negativa fica no controle (`nsu_inicial_negado`: `cStat`, texto, maior número informado, desde quando), avisa uma
+  vez (`recebido.nsu_negado`), tira o `completo` e deixa o dono declarar outro. Se a fila alcançar o declarado, o trecho
+  de 1 até ele entra como intervalo pulado, com motivo `nsu_inicial_negado`: nada dele veio pela distribuição (o último
+  NSU recebido pela fila antes da declaração é zero em todo caso em que se pode declarar). Um declarado alto demais que o
+  AN nunca chegue a negar não é detectável.
+- **"Respondeu" e "comprovou" são campos diferentes.** `ultima_consulta_em` é a última resposta do AN a um `distNSU` do
+  tenant, qualquer que seja; a prova do `completo` é guardada à parte.
+- **Lote recusado depois do 137.** A rota grava a espera como deste tenant, para a recusa seguinte não parecer alheia.
+- **Máquina de estados conferida por sequências geradas.** Depois de sete reprovações por sequência não prevista, a
+  declaração e a negativa passaram a ser abertas e fechadas num ponto só (`acertar_declaracao`), e
+  `tests/test_onb_distribuicao_sequencias.py` percorre as sequências contra um AN simulado, conferindo invariantes.
+  Com isso mudaram quatro regras: a negativa guarda o próprio número e fecha quando o cursor passa dele por qualquer
+  via; o 656 não é negativa (§3.11.4.1: consumo indevido); resposta a um pedido superado por nova declaração é
+  descartada; o 409 do `configurar` depende de documento gravado vindo da fila, e não do cursor. Intervalos não se
+  sobrepõem nem incluem NSU já gravado.
+- **`consNSU` e chave não andam o cursor no `/v1`.** O `ultNSU` deles é o NSU pesquisado (NT 2014.002, campo B08), não o
+  ponto de continuação da sequência (§3.11.4.1); tratá-lo como cursor pulava tudo o que havia no meio.
+- **`docZip` que não se lê conta no lote.** O `NSU` está no elemento, fora do conteúdo compactado: o leitor o devolve em
+  `ilegiveis`, a conferência parte do menor NSU **mandado** (§3.5) e ele vira lacuna (`/v2`) ou intervalo com motivo
+  (`/v1` da NF-e). `docZip` sem `NSU` numa consulta por NSU recusa o lote. Todo lote recusado desmente a prova anterior:
+  o controle deixa de se afirmar `completo`.
+- **Declarar de novo.** O mesmo número não muda nada. A negativa do AN não se apaga por uma declaração menor: fica
+  suspensa e volta a valer quando é declarado um número acima do que o AN pode ter (`nsu_negado_teto`: o `maxNSU` que
+  ele informou ou, num 589 sem `maxNSU`, o anterior ao número negado, até ele informar um). O `maxNSU` de um 656 (678 no
+  MDF-e) também conta: sem ele, um número acima do que o AN tem passaria pela estimativa.
+- **Lote recusado.** Decidido no serviço (`sincronizar` do `/v2` e `consultar` do MDF-e no `/v1`), não nas rotas: tanto
+  o lote incoerente quanto a resposta fora do XSD desmentem a prova anterior. O `/v2` **não impõe intervalo** entre
+  tentativas: as esperas que existem são as do 656 e do 137, cada uma com motivo próprio no contrato, e criar uma
+  terceira é mecanismo novo, que não foi construído; a mensagem de erro manda esperar uma hora. Com `docZip` sem NSU
+  repetido pelo AN, a NF-e sai pelo 656 (intervalo pulado, a buscar por `consNSU`); CT-e e MDF-e não têm ponto de
+  retomada e ficam parados até o AN mandar um lote legível.
+- **Intervalo pulado.** Por documento, interessado e ambiente. Só encurta com o documento daquele NSU gravado ou com 137
+  para ele; documento ilegível ou fora do XSD continua no intervalo, com `motivo`.
+- **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um
+  identificador, confirmada antes da rede; só a dona devolve a vez. Abertura do A1, transmissão e gravação têm um prazo
+  só, de 45 s, menor que a marca de 90 s; o limite de 30 s do SOAP vale por operação de rede. Erro, prazo ou
+  cancelamento, em qualquer ponto, devolve a vez por uma sessão nova. Consulta cortada depois de o AN processá-la custa o
+  lote: o `distNSU` seguinte recebe 656 e o lote vira intervalo pulado. A seguinte espera até 5 s e, sem a vez, recebe
+  429 `consulta_em_andamento`.
+- **`/v1` em dois ambientes ao mesmo tempo.** A linha de controle é uma só; depois da resposta ela é travada e relida
+  antes de gravar.
+- **Limites conhecidos deste controle.** A recusa por cota de `consNSU` gasta pelo próprio tenant, ou por consulta dele
+  em curso, também é anotada em `barrado_*` (o contador e a vez são do CNPJ, sem dono): erra para o lado de não afirmar,
+  e o `distNSU` seguinte limpa. Intervalo que o cliente depois declara ter continua pendente: erra para o lado de não
+  afirmar, e só repete `consNSU`. NSU obtido por `consNSU` no `/v1` antes da migration 0083, ou fora dos 1.000 últimos
+  obtidos assim, pode entrar num intervalo: também só repete `consNSU`. Um 137 com `ultNSU` à frente do pedido lista como
+  lacuna números que o AN não distribui. A mesma resposta abre lacunas no `/v2` do MDF-e e nenhuma no `/v1`; qual vale
+  está por conferir na fonte. No `/v1` da NF-e, um buraco no meio do lote aparece só em `lacunas` da resposta. No MDF-e e no CT-e não há recuo automático; a saída de um NSU declarado errado é declarar de novo.
+- **Pedido barrado não abre o A1.** O CNPJ e a validade vêm do cadastro do certificado; o PFX só é aberto, e o uso só é
+  gravado, com a vez tomada e a consulta indo sair. Se a abertura falhar (vencido, revogado), a vaga contada é devolvida
+  e a marca, liberada.
+- **Controle diz o motivo.** `GET /v2/recebidos/controle` lista as esperas do interessado, causadas por quem for, sem
+  identificar o outro tenant, só para quem tem A1 ativo e válido daquele CNPJ. Os prazos devolvidos são arredondados ao
+  segundo.
+- **Migration 0083.** Nunca saiu do branch `claude/onb-plataforma`: nenhum banco aplicou as formas anteriores dela. Não há
+  contagem de consultas a copiar, porque o esquema anterior a ela não a guardava; as esperas em curso nos controles são copiadas.
+- **Limitação aceita até o lote do cursor único: dois tenants com o mesmo CNPJ.** A sequência de NSU é por tenant, mas
+  o AN a controla por CNPJ (§3.11.4.1, p. 14 e 15). Um dos dois pode não receber nada pela distribuição. Medido com AN
+  simulado, 8 janelas de uma hora:
+
+  | Cenário | Tenant A | Tenant B |
+  |---|---|---|
+  | B consulta primeiro | 429 nas 8 | 656 na 1ª, documentos nas outras 7 |
+  | Alternam quem vai primeiro | documentos em 4, 429 em 4 | 656 em 4, 429 em 4, nenhum documento |
+  | A pontual | documentos nas 8 | 429 nas 8 |
+
+  O que se perde fica visível (`completo` falso, `barrado_desde`, intervalos), não é recuperado sozinho, e o `consNSU`
+  divide os 20 por hora entre os dois. **Decidido:** retenção compartilhada dos documentos por interessado, em lote
+  próprio.
+- **Pendente: descarte das linhas por interessado.** `dfe_uso_por_interessado` não tem rotina de descarte; no CPF, a
+  linha fica depois de o tenant sair.
+- **`AUTORIZADOR_INACESSIVEL`.** O requisito diz "não saiu"; várias rotas v1 e as reconsultas usam o código também sem
+  essa certeza. O texto do catálogo só manda repetir com `pode_ter_sido_processada` false.
+- **NFS-e de município não aderente no `/v2`.** Deixa de ser 409 `CAPACIDADE_INDISPONIVEL`: 422
+  `MUNICIPIO_NAO_ADERENTE` quando há registro ABRASF 2.04 (a v1 emite) e `MUNICIPIO_SEM_DRIVER` sem ele.
+- **Sem código novo sem quem o levante.** `LEIAUTE_INDISPONIVEL_NA_DATA` depende da vigência por data (ONB-090),
+  `RNTRC_AUSENTE` do cadastro do RNTRC (ONB-073) e `CREDENCIAL_MUNICIPAL_AUSENTE` da rota municipal no `/v2`; a v1
+  mantém `NFSE_CREDENCIAL_MUNICIPAL_AUSENTE` (renomear quebra o contrato).
+- **Trilha.** `TRILHA_INDISPONIVEL` só quando o banco não grava por estado dele (conexão, recurso, trava, cancelamento);
+  SQL errado, restrição violada e erro de código sobem como 500.
+- **Mapa ONB.** Teste com `pytest.skip`, `xfail` ou `importorskip` em qualquer ponto não conta.
+- **Documentos à mão do DZ23 (ONB-001).** `dz23.md` e `ENTREGA-DZ23.md` perderam as tabelas e descrições de estado; o
+  gate recusa código de erro e afirmação de ausência neles.
+
+## 2026-12-25 — DF-e do `/v1` da NF-e por interessado e ambiente (ONB-221)
+
+**Defeito.** `dfe_documentos` era única por `(tenant_id, nsu)` e `dfe_controle` por tenant; o NSU é do interessado e do
+ambiente. O `/v1` consulta pelo CNPJ do A1 ativo, então trocar de certificado, ou usar os dois ambientes, fazia o
+documento de NSU igual contar como repetido e se perder.
+
+**Decisão: consertar as tabelas do `/v1`, sem unificar com as do `/v2`.** `dfe_documentos` ganha `cnpj` e `ambiente` na
+unicidade; `dfe_controle` passa a ter uma linha por par (migration 0088), e o resto do código do `/v1` continua o mesmo.
+Passar o `/v1` para as tabelas e a máquina do `/v2` mudaria o contrato dele (validação por XSD, esperas gravadas no
+controle, `consChNFe`, que o `/v2` não tem) e exigiria reescrever os testes: mais código e mais mudança. O cursor segue
+separado entre `/v1` e `/v2`; cota e esperas já são do interessado (`app.recebidos.uso_do_an`). A retenção de
+documentos compartilhada entre tenants do mesmo CNPJ continua no lote próprio.
+
+**Linha antiga.** Identidade desconhecida (`cnpj` e `ambiente` nulos), nunca adivinhada: é listada e não prova nada. A
+reentrega com o mesmo XML no mesmo NSU atribui a linha ao par que a recebeu, em vez de gravar outra igual; XML diferente
+é outro documento.
+
+**Cursor antigo.** Enquanto nenhum par tem cursor próprio (`nsu` em `cursores`, de um `distNSU` aceito), `GET` e `POST`
+mostram o `ultimo_nsu` e o `max_nsu` antigos: um 429, um 656 ou uma consulta por `nsu` ou `chave` não os zeram. Depois
+que um par tem cursor, o antigo some para todos: mostrá-lo a outro CNPJ faria o cliente pular documentos dele, o que é
+perda; ver zero só repete consulta. Logo, o primeiro `ult_nsu` aceito de um par zera a vista dos outros que ainda não
+têm cursor: quem usa dois pares parte, em cada um, do último NSU que ele mesmo guardou.
+
+**Migration.** Cada par com `nsu` anotado em `cursores` ganha a sua linha; par sem `nsu` não ganha. Ela leva o `max_nsu`
+antigo (ou o cursor, se maior) e o `barrado_*`. Não se sabe de quem eram, nem com um par só em `cursores` (o controle
+era do tenant): todos os pares os recebem, para não afirmar que nada falta; o máximo fica marcado (`max_herdado`) e vale
+só até o AN informar o do par num `distNSU`.
+
+**Efeitos aceitos.** Documento antigo não dispensa lacuna até ser reentregue. Com mais de um par, depois da migration um
+par pode mostrar lacunas e `barrado_desde` que eram de outro, até o seu primeiro `ult_nsu`. `GET /recebidos` não
+identifica o par de cada documento. A pendência de ilegível não consulta `dfe_documentos`.
+
+**Documento sem `NSU`.** A NT 2014.002 v1.40 tornou o retorno do `NSU` facultativo (§3.7, p. 10, consulta por chave) e
+o `retDistDFeInt_v1.01.xsd` declara `docZip/@NSU` com `use="optional"`. Na consulta por `chave`, o documento sem `NSU`
+(ou com o de 15 zeros) é gravado com `000000000000000`, que quer dizer "sem número": fica fora da unicidade (índice
+parcial), do cursor, das lacunas e dos avulsos, e dentro do par a identidade dele é o conteúdo. O XSD é o mesmo para as
+três consultas; o que muda é a NT:
+
+* `consNSU`: devolve um único documento, "referente ao NSU informado" (§3.6, p. 9). Sem número (atributo ausente ou 15
+  zeros) e sozinho na resposta, ele é gravado com o número **pedido** e fecha a lacuna, sem mover o cursor, desde que o
+  `ultNSU` venha zero ou igual ao pedido (campo B08, p. 6: "Último NSU pesquisado"). Com outro `ultNSU`, os 15 zeros
+  entram sem número e o atributo ausente recusa o lote (422). Com mais de
+  um `docZip` não há como saber qual é o pedido: nada se atribui, e o legível sem número recusa o lote.
+* `distNSU`: o lote é de documentos "e seu respectivo NSU" (§3.5, p. 8), e o documento sem o atributo recusa o lote,
+  porque gravá-lo deixaria o cursor afirmar uma posição que ninguém informou. A saída: se o AN responder 656 ao pedido
+  seguinte, o controle adota o `ultNSU` dele e registra o trecho em `intervalos_pulados`, a buscar com `nsu`; a fila
+  segue. Se o AN repetir o mesmo lote em vez do 656, o 422 se repete: quem precisa seguir busca por `nsu` os números
+  do trecho e pede a fila com `ult_nsu` depois dele (salto de quem chama, que não fica em `intervalos_pulados`).
+
+**Quinze zeros na fila.** `NSU="000000000000000"` é numérico: no `distNSU` o documento é aceito e gravado sem número, a
+fila anda pelo `ultNSU` e o número que faltar aparece em `lacunas`. Um `docZip` **ilegível** com 15 zeros cria o
+intervalo pulado `0 a 0`, que nenhuma consulta fecha; já era assim, e a NT não prevê esse número.
+
+**Número já ocupado.** Documento cujo NSU já está gravado no par com **outro** conteúdo entra sem número (15 zeros),
+em vez de contar como repetido: um dos dois números pode ter sido deduzido no `consNSU`, e a fila que traz o verdadeiro
+não pode perder o documento. O primeiro a chegar fica com o número.
+
+**Leitura pela chave.** `GET /recebidos` ordena por NSU decrescente com teto de 100, e o documento sem número é o último:
+o filtro `chave` devolve todos os documentos dela, sem teto (são os de uma nota).
+Sem `limite` de propósito: são os documentos de uma nota só, com índice por tenant e chave, e cortar em silêncio
+esconderia documento. A ordem não mudou, porque
+`GET /controle` lê pela mesma função e precisa do NSU.
+
+**Mesmo documento com e sem número.** Recebido por chave sem `NSU` e depois pela fila (ou o contrário), fica em duas
+linhas. Juntá-las exigiria comparar o conteúdo com as linhas numeradas nos dois sentidos, e a identidade do documento
+numerado passaria a ser duas; a repetição é visível e não perde nada.
+
+**Lote que não se grava.** 422 `LOTE_DFE_INCONSISTENTE` quando: documento legível sem `NSU` numérico no `distNSU`, ou no
+`consNSU` com mais de um `docZip`; `NSU` presente e não numérico na consulta por `chave` (fora do padrão `[0-9]{15}` do XSD); ou dois documentos
+diferentes com o mesmo `NSU` (a NT, p. 7, o define como sequencial único por interessado). Nenhum documento do lote é
+gravado; a tentativa e a espera ficam. No NSU repetido a saída é buscar por `nsu` os outros NSUs do lote e seguir com
+`ult_nsu` igual ao número repetido, que fica sem registro. O ilegível de consulta por `nsu` ou `chave` segue como estava.
+
+**Descida.** Não apaga documento: é recusada quando dois pares têm o mesmo NSU, ou quando um tenant tem mais de um
+documento sem `NSU`. Os controles voltam a ser um por tenant,
+com o menor `ultimo_nsu` entre os pares que têm cursor.
+
+**MDF-e e CT-e no `/v1`.** O MDF-e já usa `dfe_distribuicao_documentos` e `dfe_distribuicao_controle`, com tenant,
+documento, interessado e ambiente na chave. O CT-e não tem distribuição no `/v1`.
+
+## 2026-12-24 — "Uma venda, uma nota" nos outros modelos (desenho; lote próprio)
+
+Hoje a regra da venda inteira vale só na NF-e e na NFC-e (`app.api.v2.documentos`). BP-e (e TM, TA), DC-e, NFCom, NFAg,
+NFGás, NF3e, CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional conferem só a tentativa anterior direta: duas
+substitutas da mesma anterior saem as duas, e a anterior que chega tarde não barra. O catálogo
+(`TENTATIVA_ANTERIOR_NAO_FINAL`) e a descrição de `outra_nota_da_venda` dizem isso. Pendência no mapa ONB:
+lote `onb-venda-modelos`.
+
+Desenho, para esse lote:
+
+1. **Módulo comum** `app/contrato_v2/venda.py`: `travar_cadeia`, `_raiz_da_cadeia`, `tentativas_da_cadeia`,
+   `situacao_na_venda`, `conferir_venda`, `outra_nota_da_venda`, com um acessor por modelo para a prova. A NF-e e a NFC-e
+   passam a ser um caso dele, sem lógica duplicada.
+2. **A prova muda por modelo.** Transporte: só o XML é prova (`tem_autorizacao`). Núcleo de serviços: a nota dada por
+   cancelada sem prova (`encerrado_sem_prova`) não barra como autorizada. MDF-e encerrado continua autorizado e barra.
+   A conferência lê o documento, não `registro.estado`: nesses modelos o registro não acompanha a prova na mesma transação.
+3. **Trava da venda na entrada**, em cada modelo (`travar_cadeia` antes da primeira conferência), e não só no gancho:
+   sem ela, duas substitutas simultâneas não se enxergam antes do commit. Tomar a trava da referência anterior antes de
+   calcular a raiz (a anterior pode estar na transação que a cria).
+4. **Reconferência em todo caminho que grava a substituta**, na transação que grava e logo antes do commit (gancho
+   `antes_de_confirmar`): o envio e a contingência off-line que grava sem transmitir (NFCom, NFAg, NFGás, DC-e, CT-e,
+   MDF-e). Serviços: `app/bpe/servico.py`, `app/dce/servico.py`, `app/dfe_servicos/servico.py`, `app/nf3e/servico.py`,
+   a reserva dos transportes (`app/api/v2/transportes.py`, `app/api/v1/transportes_transmissao.py`) e a NFS-e nacional
+   (`app/api/v2/nfse.py`, que tem `substitui_referencia` e confere só a anterior direta).
+5. **Ordem das travas**: conferir quem grava a prova em cada serviço (todos por `reler_com_trava`) antes de travar vários
+   documentos da cadeia.
+6. **`outra_nota_da_venda` em todo `_saida`.** A de BP-e e NF3e é síncrona e não recebe a sessão: muda a assinatura e as
+   chamadas.
+7. **CT-e e MDF-e**: a reconsulta de `erro_envio` volta a perguntar (o 217 não é definitivo), como na NF-e.
+8. **Testes por modelo**: duas substitutas em sequência e simultâneas, cadeia A, B, C com a prova tardia de A, prova
+   durante o certificado, cancelada e outro ambiente que não barram.
+
+Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lote:
+
+- **Raiz da venda calculada sem a anterior ainda em criação.** Se B substitui A antes de a transação que cria A terminar,
+  `_raiz_da_cadeia` não vê A e B trava a venda pela raiz A. Exige que o cliente substitua uma referência antes de receber a
+  resposta dela. Tomar a trava da anterior antes da raiz inverte a ordem das consultivas (venda antes da referência) e
+  arrisca impasse com a devolução; a correção fica para o lote `onb-venda-modelos`, com a trava na entrada.
+- **Resposta tardia do envio descartada.** Se a reconsulta encerra a emissão com 217 depois do prazo de emissão ativa, a
+  rejeição que o envio traz depois não é gravada no registro (os dois estados são substituíveis; a prova sempre passa).
+- **Pendências do lote `onb-fault-emissao`** (revisão def9, `D:/IA-Workspace/DZ23/evidencias/auditorias/2026-12-24-def9-claude.md`), sem correção neste lote:
+  - (a) **ALTO** (parecer, linhas 60 a 78; `app/api/v2/documentos.py:1401` e equivalentes): a emissão com Fault responde
+    502 "a nota não foi recebida", sem `pode_ter_sido_processada`, e o registro vai a `erro_envio`. Com a nota registrada
+    pelo autorizador e a substituta emitida sem reconsultar: duas notas na NF-e `tpEmis` 5 e 7 e na NFC-e 9 (com
+    `outra_nota_da_venda` nos dois lados); em BP-e, CT-e, CT-e Simplificado, CT-e OS, MDF-e, NFCom, NFAg e NFGás, a
+    substituta sai com o mesmo número e outra chave, sem aviso. Deve vir antes de liberar produção.
+  - (b) Carta de correção (parecer, linhas 82 a 91; `app/api/v2/documentos.py`, fim de `pedir_evento`;
+    `app/nfe/evento_servico.py`, ramo `ja_registrado`): o 573 vira `registrado` com o texto errado se a reconsulta
+    liberou o pedido antes de o autorizador listar o evento, ou se a carta veio de outro sistema.
+  - (c) Duas rotas da v1 respondem 500 no Fault (parecer, linhas 42 a 44 e 93 a 96): `app/api/v1/nfe_eventos_rtc.py:296` e
+    `app/api/v1/nfe_inutilizacao.py:176`. Na tabela acima, marcadas como abertas. A da manifestação foi fechada na junção
+    com o lote dos recebidos.
+  - (d) Reconsulta com Fault responde 500 no `/v2` em NF-e, NFC-e e NF3e (parecer, linhas 46 e 98 a 102;
+    `app/api/v2/documentos.py:1773` e `:2219`, `app/api/v2/nf3e.py:440` e `:909`; por leitura, `app/api/v1/nf3e.py:461`).
+    A tabela acima diz o que o código faz hoje.
+  - (e) Eventos que não são cancelamento em NFCom, NFAg, NFGás e BP-e (parecer, linhas 104 a 109;
+    `app/api/v2/documentos.py:637`, `decidir_cancelamentos`): a reconsulta não os decide; o pedido fica `situacao_incerta`
+    e a saída é repetir o mesmo pedido.
+- **SOAP Fault na emissão (lote `onb-fault-emissao`).** A regra única do Fault vale para eventos. Na autorização do
+  documento (tabela acima, última linha), o Fault ainda é lido como "não recebido": o registro vai a `erro_envio` e o
+  número pode ser reaproveitado. Se o autorizador tiver autorizado antes do Fault, a substituta com o mesmo número sai
+  com a mesma chave (204 e devolução, na NF-e) ou com outra (`outra_nota_da_venda`). Levar a regra à emissão muda o
+  número e a substituição de todo modelo e fica para esse lote.
+- **Trava da venda durante a rede.** A emissão segura a trava da venda no certificado e no status da SVC (409 depois de 5 s
+  para outra substituição da mesma venda). A prova que chega nessa janela é pega pela reconferência.
+
 ## 2026-12-23 — Aviso do Pillow sem versão corrigida: risco aceito com prazo
 
 - **O que aconteceu.** O `pip-audit` do main (run 51404768606) reprovou o Pillow 13.0.0 pelo aviso
@@ -2326,9 +2835,8 @@ Fecha as duas pendências de 2026-12-19.
 - **`registrar_nova_sequencia` é a saída do 573.** Quem manifestou no portal ou em outro sistema ficaria sem poder retificar, o
   que a norma permite. O destinatário declara que quer a sequência 2 sabendo que a 1 pode existir. Só vale com o tipo em 573,
   gasta a segunda e última do tipo, e fica na resposta (`nova_sequencia_declarada`) e na trilha
-  (`nfe.manifestacao.nova_sequencia_declarada`). Sem o campo nada sai, e `proxima_acao` diz que ele existe. Prazos, conferidos pelo
-  autorizador: conclusiva em 90 dias da autorização, retificação em 30 dias da primeira manifestação e ciência em 10 dias
-  (Ajuste SINIEF 07/05, cláusula 15-C, caput, §3º e §4º).
+  (`nfe.manifestacao.nova_sequencia_declarada`). Sem o campo nada sai, e `proxima_acao` diz que ele existe. Os prazos
+  são os da decisão abaixo.
 - **Pendência externa `MANIFESTACAO-573-SEM-PROVA`.** Nenhum serviço documentado devolve ao destinatário o protocolo da
   manifestação que ele mesmo registrou. A consulta de situação lista "unicamente os Eventos de Cancelamento, Carta de Correção
   e EPEC" (MOC 7.0, §5.4.3, p. 83; NT 2015.002 v1.41), embora o leiaute aceite qualquer `procEventoNFe` (ER10, p. 82), e a
@@ -2337,9 +2845,19 @@ Fecha as duas pendências de 2026-12-19.
 - **Prova guardada**: `nfe_manifestacoes.proc_evento` (migration 0081), servida em
   `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml`. `registrada_em` passa a ser o `dhRegEvento`. O registro
   anterior continua valendo pelo protocolo, sem XML.
-- **O prazo (H03, 596) fica com o autorizador.** Os 90 dias não valem para as operações do Anexo II (cláusula 15-C, §1º),
-  que a nota recebida em resumo não identifica, e a retificação tem prazo próprio (§3º). Recusar aqui bloquearia evento
-  válido; o 596 volta como `MANIFESTACAO_RECUSADA`, com o motivo dele.
+- **Prazo: o das finais é do autorizador; o da ciência é conferido aqui** (Ajuste SINIEF 07/05, cláusula décima quinta-C).
+  - Confirmação, desconhecimento e operação não realizada saem mesmo depois do prazo do caput. O §1º diz que ele "não se aplica às
+    situações previstas no Anexo II" (combustíveis e outras), que a nota recebida em resumo não identifica: recusar aqui bloquearia
+    manifestação válida. O 596 volta como `MANIFESTACAO_RECUSADA`, com o motivo e a orientação.
+  - A retificação também sai: o §3º dá 30 dias da primeira manifestação, a NT 2020.001 v1.60 manda observar os dois prazos sem dizer
+    qual prevalece, e o §2º limita a duas de cada tipo (isso o serviço confere).
+  - A ciência nova depois de 10 dias da autorização é `409 EVENTO_FORA_DO_PRAZO`, sem transmitir (§4º): o §1º só afasta o prazo do caput.
+    O último dia inteiro, em Brasília, ainda vale. Sem a data da autorização (nota que não veio pela distribuição), decide o
+    autorizador. A tentativa sem resposta é reenviada mesmo vencida, porque só o reenvio diz se ela já estava registrada.
+  - `prazo_manifestacao` é informação: o prazo do caput pela redação vigente na data da autorização (90 dias até 10/12/2020; 180 de
+    11/12/2020 a 31/05/2026, Ajuste 44/20; 90 desde 01/06/2026, Ajuste 14/26), com o aviso do Anexo II.
+  - **Revisto na junção.** O lote dos defeitos ONB recusava as finais aqui, com `EVENTO_FORA_DO_PRAZO`, depois dos 90 dias e dos 30 da
+    retificação, sem considerar o §1º. O campo dele também contava 90 dias para nota autorizada na vigência dos 180.
 
 **CT-e Simplificado recebido (ONB-223).** O `cteSimpProc` é lido e validado no `procCTeSimp_v4.00.xsd`; o valor é o
 `total/vTPrest`. Que o Ambiente Nacional o distribua não está em fonte oficial, como no CT-e OS: aceitar evita a lacuna
@@ -2658,3 +3176,186 @@ uso; a recusa local não gasta número.
   teste. As contagens de travas dos testes de rede livre olham só o banco do teste (`TRAVAS_ADVISORY_DO_BANCO`; a espera
   por linha, pela conexão que espera): outra suíte no mesmo servidor PostgreSQL não derruba o teste.
 - **Cadeia de migrations** linear a partir da cabeça do trem: 0082 → 0079 (regime com vigência) → 0084 (papéis da DC-e).
+
+## 2026-12-24 — Adiamento da incidência da CBS, do IBS e do IS para 1º/03/2027
+
+**O fato.** Comunicado conjunto da Receita Federal e do Comitê Gestor do IBS de 23/12/2026, em cumprimento a acordo judicial
+homologado no STF com eficácia imediata e sujeito a referendo do Plenário. Fontes em
+`sources/oficiais/adiamento-rtc-2026-12-24/`: o comunicado, o Ato Conjunto RFB/CGIBS 27/2026 e o cronograma da Receita.
+
+- Item 1: a CBS, o IBS e o IS incidem e são cobrados a partir de 1º/03/2027.
+- Item 2: até 28/02/2027 seguem PIS/Cofins, IPI e IOF-Seguros, no "mesmo regime jurídico".
+- Item 3.2: o destaque de CBS e IBS "continuará como teste até 28/02/2027, sem incidência ou recolhimento".
+- Perguntas e respostas, "Atenção!": a partir de 01/01/2027 os documentos destacam a CBS a 10,4% e o IBS a 0,1%,
+  "aplicando-se eventuais redutores". O Simples sem a opção pelo regime regular não é obrigado a destacar até 28/02/2027.
+- Item 5: os atos normativos e técnicos já publicados serão ajustados "nos próximos dias". Ainda não foram.
+
+**Decisão.** Nada do regime novo sai. A data fica em um lugar só, `INICIO_DA_INCIDENCIA` em `app/tributario/incidencia.py`, e o
+regime é escolhido pelo fato gerador ou pela competência. Se a data mudar de novo, troca-se a constante e a fonte:
+`tests/test_adiamento_incidencia.py` prova que todos os pontos acompanham e reprova a data que não estiver no comunicado.
+
+### A. Determinado pela fonte: mudou
+
+| Ponto | Até 28/02/2027 (ou 02/2027) | De 01/03/2027 (ou 03/2027) em diante | Sustenta |
+|---|---|---|---|
+| CBS e IBS por item, `app/tributario/regimes.py` (`_ibs_cbs`) | em 01 e 02/2027, destaque de teste com 10,4% e 0,05% + 0,05%, dito na memória | mesmas alíquotas, sem a marca de teste | itens 1 e 3.2; "Atenção!" |
+| Optante do Simples e MEI por item, `regimes.py` (`_fora_do_regular`) | `nao_aplicavel` sem a opção; com ela, destaque de teste | no DAS (`IBS_CBS_SN_NO_DAS`), valor fixo do MEI ou regime regular | "Exceção"; Ato 27, art. 1º, § 1º |
+| Imposto Seletivo, `regimes.py` (`_is`) | `nao_aplicavel`, sem travar a base da CBS e do IBS | pendente, como antes | item 1; pergunta sobre o IS |
+| Tabela e partilha do DAS, `app/tributario/simples_previa.py` (`exigir_vigencia`, `tabela_vigente`) | Anexos da LC 123 com PIS e Cofins | Anexos da Resolução CGSN 196/2026 com CBS e IBS | itens 1 e 2 |
+| Prévia do DAS, `simples_previa.py` (`_excesso`, `calcular_previa`) | monofásica tira PIS e Cofins; excesso em trecho à parte | monofásica tira CBS e IBS; excesso junto | item 2 |
+| Janela da RBT12, `app/tributario/simples_regras.py` (`janela_da_receita`) | 12 meses anteriores ao mês | 12 meses que antecedem o mês anterior | item 2 (ver a decisão 1) |
+| Apuração do DAS, `app/tributario/simples_apuracao.py` (`_abrir_mes`, `apurar_avulsa`) | indústria no Anexo II; campos da reforma recusados | indústria no Anexo I; campos aceitos | item 2 |
+| Conferência do PGDAS-D, `app/integra_contador/conferencia_simples.py` (`_valores`) | confere PIS e Cofins | CBS e IBS sem código no PGDAS-D: recusa, como antes | item 2 |
+| Padrão de 2027, `app/tax/rtc.py` (`TABELA_ALIQUOTAS`, `padrao`) | simulação com 10,4% e 0,1% e aviso de teste | mesma alíquota; na apuração do tenant, a informada prevalece | "Atenção!" |
+| Apuração do tenant, `app/assessment/service.py` (`consolidar`) | em 01 e 02/2027, `total_tributos` 0.00 e aviso, no POST, na lista e no detalhe; o ISS segue | CBS e IBS somados | item 3.2 |
+
+### B. Depende do ajuste dos atos técnicos anunciado no item 5: não mudou
+
+Todos seguem o texto publicado. A matriz tem uma célula por grupo, no domínio "Adiamento da CBS, do IBS e do IS (01 e 02/2027)".
+
+| Ponto | Onde | O que falta saber |
+|---|---|---|
+| `vTotDFe` soma IBS e CBS desde 01/01/2027 | `app/bpe/pedido.py:633`, `app/bpe/pedido_ta.py:366`, `app/bpe/evento.py:230`, `app/cte/ibscbs.py:592` (CT-e e CT-e OS), `app/ctesimp/gerador.py:453`, `app/nf3e/gerador.py:498`, `app/nfag/pedido.py:854`, `app/nfcom/pedido.py:954`, `app/nfgas/pedido.py:1143` | se o autorizador soma em janeiro e fevereiro, com o tributo só em teste (rejeição 365). Enquanto isso a resposta avisa: `app/tributario/aviso_total_dfe.py` |
+| Alíquota da CBS de 2027 no documento | `app/rtc/regras.py:241` | o número que o autorizador confere; por isso o motor não recusa outro, nem os 0,9% de 2026, e não avisa |
+| CBS zero obrigatória na ZFM/ALC e exceções por ano | `app/rtc/regras.py:337`, `app/rtc/nfe.py:263`, `app/cte/ibscbs.py:470` | se a regra de 2027 vale já em janeiro |
+| Homologação de 2026 aceita as alíquotas de 2027; compra governamental em 2027 e 2028 | `app/rtc/regras.py:248` e `:253` | idem |
+| Etapas 2 e 3 da NT 2025.002 e data mínima da perda (UB118a-30) | `app/contrato_v2/regras_rtc.py:57`, `:58` e `:66` | cronograma e data novos |
+| Eventos 211122 e 211134, e a venda "anterior a janeiro/2027" | `app/nfe/eventos_rtc.py:95`, `:96` e `:72`; `app/rtc/nfe.py:210` | datas de habilitação e o corte da devolução |
+| cClassTrib com vigência desde 01/01/2027 | `app/tax/data/classificacoes_ibscbs.json` (29 linhas), `app/rtc/tabelas.py:125` | tabela republicada |
+| Impressos com IBS e CBS por fora | `app/danfe/bpe.py:173`, `app/danfe/nf3e.py:200`, `app/danfe/nfcom.py:130`, `app/danfe/nfag.py:238` e `app/danfe/nfgas.py:288` ("VALOR TOTAL DA FATURA"), `app/danfe/cte.py:497`, `app/danfe/cteos.py:261`, `app/danfe/ctesimp.py:291` | nada próprio: imprimem o que está no XML (decisão 5) |
+| Regime de caixa e datas das Resoluções CGSN 190 e 196/2026 | `app/tributario/simples_apuracao.py:85` (`FIM_DO_CAIXA`) | ato do CGSN |
+
+### C. Não afetado
+
+| Ponto | Motivo |
+|---|---|
+| PIS, Cofins e IPI por item, `regimes.py` (`_pis_cofins`, `_ipi`) | calculados quando pedidos, sem corte de data: já atendem ao item 2 |
+| Alíquotas fixadas na lei, `app/tributario/reforma.py` | a lei não mudou: o IBS é por ano e a CBS de 2027 continua sem número nela |
+| Sublimite do Simples, `simples_regras.py` (`sublimite_da_uf`) | é do ano-calendário: em 2027, R$ 3,6 milhões nos dois regimes |
+| NF-e do Simples sem o grupo IBS/CBS, `app/rtc/nfe.py:387` | o motor só o exige do CRT 3: a dispensa já é respeitada |
+| ICMS monofásico da NFGás em 01/03/2027, `app/nfgas/pedido.py:1042` | cronograma próprio da NT 2026.004; a data igual é coincidência |
+| Exceção do MEI na DC-e, `app/dce/pedido.py:63` | cronograma da NT 2024.001, sem relação com a incidência |
+| Vinculação de pagamento e split payment, `app/dfe_servicos/vinculacao.py`, `app/nf3e/evento.py`, `app/bpe/evento.py:56` | os eventos têm cronograma próprio; o comunicado não o altera |
+| DCTFWeb, MIT e demais serviços do Integra Contador | repassam a competência; o item 2 mantém as escriturações atuais |
+| NFS-e: grupo `IBSCBS` da DPS | leva só a classificação; os valores vêm da SEFIN |
+
+### Decisões de leitura
+
+1. **O DAS de 01 e 02/2027 sai inteiro pelas regras de 2026.** O comunicado não fala do Simples ao tratar do cálculo, mas diz que o
+   PIS/Cofins e o IPI ficam no mesmo regime jurídico. No DAS eles saem da mesma alíquota efetiva dos outros tributos: não dá
+   para usar uma janela de receita para eles e outra para o resto. As Resoluções CGSN 190 e 196/2026 ainda dizem 01/01/2027,
+   então a resposta leva um aviso para conferir com o PGDAS-D.
+2. **O regime de caixa não volta em 01 e 02/2027.** O art. 144-C da Resolução CGSN 140/2018 já manda integrar em 12/2026 o que
+   falta receber. Reabrir o caixa sem ato novo mudaria a base duas vezes.
+3. **10,4% é a alíquota a destacar, já final.** O comunicado a chama de "alíquota real", então o motor não tira de novo o 0,1 ponto
+   do art. 347. Vale para 2027; o comunicado não cita o ato de origem nem fala de 2028. A alíquota informada no cálculo por
+   item e na simulação continua prevalecendo.
+4. **O número do comunicado é o padrão de 2027, não tabela oficial.** O que o tenant gravou ou gravar em
+   `PUT /v1/me/aliquotas-ibscbs/2027` prevalece: o comunicado manda aplicar "eventuais redutores", e a apuração não tem onde
+   informá-los. A primeira versão deste lote recusava com 409 e descartava o gravado; a revisão mostrou que uma redução de
+   60% saía de 39,90 para 99,75. A precedência da tabela da calculadora (2026) não mudou.
+5. **O aviso do total fica na resposta, não no impresso.** O DANFE de cada modelo reproduz o XML autorizado no leiaute do
+   Anexo II, e texto que não está no XML poria no documento oficial algo que o autorizador não viu. Quem quiser a observação
+   impressa a envia em `infCpl` (ou no campo de observação do modelo), que o impresso já mostra.
+6. **O ato que fixa a alíquota de referência da CBS de 2027 é pendência nomeada**: célula própria na matriz e aviso em toda
+   resposta que usa os 10,4%. Sai quando a resolução do Senado estiver versionada.
+
+### Contrato
+
+- `POST /v1/tributario/regime/calcular`: CBS de 2027 calculada sem alíquota informada; `versao_regra` `regimes-2026.12-v5`;
+  campo novo `avisos`, com a origem dos 10,4%.
+- `POST /v1/tributario/simples/previa` e `/apuracao`: `vigencia_fim_exclusivo` das regras de 2026 passa a `2027-03-01`, e a
+  `vigencia_inicio` das novas também; `avisos` em 01 e 02/2027, com as duas regras que não voltam a 2026 (caixa e sublimite).
+- `POST /v1/tax/simular` e `GET /v1/tax/aliquotas`: 2027 tem o padrão do comunicado; o ano sem referência passa a ser 2028.
+- `/v1/apuracoes` (POST, lista e detalhe): campo novo `avisos`. 01 e 02/2027 fecham com `total_tributos` 0.00, sem pendência
+  de alíquota, e o aviso diz que PIS/Cofins, IPI e IOF-Seguros seguem devidos fora desse total.
+- `fonte_aliquota_ibscbs.origem` ganha o valor `padrao_do_comunicado`: 2027 sem alíquota gravada. `PUT
+  /v1/me/aliquotas-ibscbs/2027` continua aceitando, como antes.
+- Emissão e consulta de BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás, na v1 e no v2: campo novo `avisos`
+  (`codigo`, `mensagem`, `fonte`). `TOTAL_COM_CBS_IBS_DE_TESTE` sai no documento emitido de 01/01 a 28/02/2027 (data de
+  Brasília) em que o `vTotDFe` soma IBS ou CBS maior que zero, e no evento de excesso de bagagem do BP-e na v1. No v2 esse
+  evento não tem o que avisar: `dados` só leva texto simples, o grupo `IBSCBS` não cabe nele e o total é o da bagagem. As rotas da v1 que devolvem só o XML trazem o código no
+  cabeçalho `X-Aviso`. `GET /v1/transportes/consulta` não traz o aviso: responde o veredito do autorizador, não o documento.
+- Os outros modelos do v2 trazem `avisos` vazio.
+
+### Fora do escopo
+
+Temas do comunicado sem código correspondente no motor: crédito de PIS/Cofins de 01 e 02/2027 usado na CBS de março em
+diante, Programa Nacional de Conformidade Tributária (Ato Conjunto 5/2026, com prorrogação anunciada), cashback, CNPJ técnico,
+PIS/Cofins na importação e os ambientes Beta e Piloto da apuração assistida.
+
+### Limites registrados
+
+- `/v1/tax/simular` recebe só o ano: em 2027 o aviso de destaque de teste é condicional ("se o fato gerador for anterior a").
+- Os textos do OpenAPI trazem a data por extenso. `test_o_contrato_publicado_cita_a_data_do_motor` reprova se eles e a
+  constante divergirem.
+
+### Cronograma de obrigatoriedade
+
+Atos Conjuntos RFB/CGIBS 4, 7 e 27/2026, todos versionados, pelo cronograma da Receita atualizado em 24/12/2026 às 11h12. É dado para o
+integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do comunicado mantém todas as datas.
+
+| Início | Documentos e operações |
+|---|---|
+| 03/08/2026 | BP-e (exceto aéreo, urbano, semiurbano e metropolitano), CT-e, CT-e OS, DC-e, GTV-e, MDF-e, NF3e, NF-e, NFC-e, NFS-e Via |
+| 01/10/2026 | NFS-e (serviços em geral), NFCom, DIR, DeRE 1ª fase |
+| 01/12/2026 | NF-e de não contribuinte do ICMS |
+| 15/12/2026 | DeRE, primeira entrega dos eventos periódicos mensais |
+| 01/01/2027 | NFS-e (demais fornecimentos), NFGás, NFAg, DeRE (eventos transacionais), Duimp, NF-e de importação, NF-e de combustíveis (monofásica) |
+| 15/02/2027 | DeRE, primeira entrega dos eventos D-1121 e D-2102 |
+| 01/03/2027 | NFS-e de locações, bens imateriais, condomínios, subitens 16.01, 1.03, 1.05 e 1.09 e plataformas digitais; BP-e semiurbano, metropolitano e aéreo; NF-e ABI; Simples Nacional sem a opção pelo regime regular |
+
+## 2026-12-25 — Recusa da repetição não encerra a tentativa sem resposta (revisão do trem 1)
+
+- **Regra.** Um evento sem resposta (queda ou SOAP Fault) pode estar registrado. Quando o mesmo evento é enviado de novo e o autorizador
+  o recusa (108, por exemplo), a recusa fala só do segundo envio. A linha segue pendente (`cstat` nulo), com o XML do primeiro. Gravar a
+  recusa encerrava a dúvida: o 631 seguinte era lido como evento de outra origem, e o próximo pedido saía na sequência seguinte, em
+  dobro. Vale para os eventos do CT-e, do CT-e OS e da GTV-e, para os do tomador, os do MDF-e, a confirmação do contratante e o
+  cancelamento da DC-e.
+- **631 da própria tentativa.** Onde repetir o último evento registrado devolve o gravado (carta de correção e eventos da prestação do
+  CT-e, alteração do pagamento e confirmação do contratante no MDF-e), o 631 aceito passa a contar como registrado: o pedido idêntico
+  seguinte não sai na sequência 2. O 631 de outra origem fica gravado sem XML, e o pedido seguinte sai na próxima sequência. A inclusão
+  de condutor e de DF-e segue como era: repetir é incluir de novo.
+- **O que não mudou.** O cancelamento do CT-e e os eventos únicos do MDF-e aceitam 631 sempre. Cancelar e encerrar só têm efeito com o
+  evento aceito. Recusa sem tentativa anterior pendente continua final.
+- **Resposta.** `200` com o `cstat` e o `motivo` da recusa e `desfecho_pendente: true` (campo novo, na v1). No `/v2`, o pedido fica
+  `situacao_incerta`, com a recusa em `rejeicao`, sem o aviso `evento.rejeitado`; o documento segue `cancelamento_pendente` até a
+  reconsulta.
+- **Nada saiu.** Circuito aberto e A1 que não abre a conexão devolvem à linha recusada o desfecho que ela tinha. Sem isso ela ficaria
+  pendente por um envio que não houve. No desacordo do `/v2`, o pedido também volta ao que era, ou some se nasceu ali.
+- **DC-e.** O 573 sem prova também é dúvida: uma recusa depois dele não a encerra. Só a consulta decide.
+- **A consulta que prova a ausência encerra a dúvida.** Com `nao_registrado`, a intenção sem `cStat`, sem prova e sem reserva vigente é
+  apagada também no CT-e, no CT-e OS, no MDF-e e na DC-e (`documentos.descartar_intencao_ausente`, a mesma função de NFCom, NFAg,
+  NFGás e BP-e). A recusa seguinte do mesmo pedido volta a ser final: `rejeitado`, com o aviso, e o documento `autorizado`. Se outro
+  pedido em dúvida, com menos de 10 minutos, aponta para a mesma linha, ou se há reserva vigente, nada se decide: a linha e o pedido
+  seguem como estão. Os outros pedidos antigos em dúvida da mesma linha ficam `nao_registrado` junto. Na DC-e isso vale para o 573 sem
+  prova: o cancelamento é único, e a consulta diz que ela segue autorizada. A resposta de `nao_registrado` deixa de trazer `sequencia`.
+- **O que é prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, por rota nenhuma (`/v1`,
+  `/v2` ou worker), começou nos 10 minutos antes de ela sair, ou depois. O pedido do `/v2` não basta: o envio da `/v1` que cai solta a
+  reserva e não deixa pedido, e a consulta apagava a linha dele. O instante fica na linha do evento (`ultimo_envio_em`, em `nfe_eventos`
+  e `eventos_recebido`), pelo relógio do banco, gravado por `retorno_de_evento.reservar`, por onde todo envio passa, no commit que
+  antecede a rede. Quem apaga, marca ou fecha o relê sob a trava, depois da resposta, contra o limite tirado antes da pergunta
+  (`limite_da_ausencia` e `enviado_desde`). Vale para a reconsulta de todos os modelos, inclusive NF-e, NFC-e e NF3e, para o
+  cancelamento decidido pela consulta do documento (NFCom, NFAg, NFGás e BP-e) e, pela série de passos da nota, para a NFS-e.
+- **Linha de versão anterior.** Na 0082, a linha sem prova recebe o instante da migration: não se sabe quando foi o último envio, só que
+  não foi depois dela, e a espera de 10 minutos recomeça. Nula (processo da versão anterior ainda no ar durante a troca), vale a data
+  de criação, além da data dos pedidos ligados. **Ressalva:** a repetição feita por esse processo antigo, numa linha que já recebeu o
+  instante, não o atualiza; por isso ele deve sair do ar antes de a migration completar 10 minutos.
+- **Cancelamento decidido pela consulta do documento.** O pedido só fica `nao_registrado` quando a intenção também pode sair. Antes ele
+  fechava mesmo com a intenção mantida para outro pedido recente. `dfe_servicos/v2.py` ainda não informa quando a pergunta saiu:
+  `decidir_cancelamentos` conta então 3 minutos a mais, seis vezes o que a consulta pode durar.
+- **Trilha por recurso.** A consulta do 631 lê a trilha por empresa e chave, sob a trava do evento. A 0082 cria o índice
+  `(tenant_id, recurso_id)`: os que havia são por empresa ou por data.
+- **Desacordo do `/v2/recebidos`.** A linha não é apagada, porque os pedidos e a lista de eventos dependem dela: fica marcada
+  (`motivo` = `retorno_de_evento.AUSENTE`), e a tentativa seguinte a trata como linha recusada. Outra queda reabre a dúvida.
+- **Reserva vencida.** Se a reserva venceu e outra tentativa do mesmo evento a tomou, a resposta da primeira é relida sob a trava: a
+  recusa dela não encerra a dúvida da outra, nem solta a reserva dela, e o 631 que ela recebe é o do nosso evento (`Duvida`).
+- **631 de outra origem gravado antes desta decisão.** Essas linhas guardaram o XML do pedido recusado, e a tabela não as separa do
+  631 aceito. Quem separa é a trilha de auditoria, que grava `aceito` na mesma transação: com `aceito: false`, a linha ocupa a
+  sequência e não vale como registro (`sem_os_de_outra_origem`). Nenhuma migration altera as linhas. **Ressalva:** se a linha da trilha
+  teve os dados eliminados a pedido do titular, ou foi gravada fora do registro comum, não há o que consultar e o 631 com XML segue
+  lido como nosso.
+- **Pedido incerto numa linha sem XML.** Acontece se o processo cai entre gravar o 631 de outra origem e desfazer o pedido. A reconsulta
+  responde `nao_registrado`, sem procurar prova: o autorizador recusou o conteúdo deste pedido.
+- **Recusa da manifestação na v1.** `POST /v1/nfe/{chave}/manifestar` passa a responder o mesmo erro do `/v2`: `MANIFESTACAO_RECUSADA`
+  (422), com `cstat`, `motivo` e `orientacao`. Antes era `PEDIDO_INVALIDO`, com o código só no texto; o status HTTP não mudou.

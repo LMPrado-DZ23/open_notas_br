@@ -54,6 +54,7 @@ class TestLista:
             (
                 "SEFAZ",
                 {
+                    "AUTORIZACAO_DE_OUTRO_XML",
                     "AUTORIZADOR_INACESSIVEL",
                     "AUTORIZADOR_RECUSOU",
                     "AUTORIZADOR_TIMEOUT",

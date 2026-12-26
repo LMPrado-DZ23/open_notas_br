@@ -161,7 +161,7 @@ def test_anexo_i_em_2027_com_cbs_e_ibs() -> None:
     }
     assert previa.versao_regra == "CGSN196-ANEXOS-I-V-2027-2028"
     assert (str(previa.vigencia_inicio), str(previa.vigencia_fim_exclusivo)) == (
-        "2027-01-01",
+        "2027-03-01",
         "2029-01-01",
     )
     assert "Resolução CGSN 196/2026" in previa.passos[0]
@@ -225,21 +225,21 @@ def test_aliquota_da_6a_faixa_muda_em_2029() -> None:
 
 
 def test_ultima_competencia_da_lc_123_e_primeira_da_lc_214() -> None:
-    assert tabela_vigente(competencia_de("2026-12")).versao_regra == "LC123-LC155-2018"
-    assert tabela_vigente(competencia_de("2027-01")).versao_regra == "CGSN196-ANEXOS-I-V-2027-2028"
+    assert tabela_vigente(competencia_de("2027-02")).versao_regra == "LC123-LC155-2018"
+    assert tabela_vigente(competencia_de("2027-03")).versao_regra == "CGSN196-ANEXOS-I-V-2027-2028"
 
 
 def test_sexta_faixa_sem_icms_e_ibs_e_recusa() -> None:
     """Na 6ª faixa a célula do ICMS e a do IBS estão vazias (sublimite): sem dizer o sublimite, recusa, nunca zero."""
     with pytest.raises(SimplesInvalido) as erro:
-        calcular_previa(anexo="I", competencia="2027-01", rbt12="4000000.00", receita_mes="1000.00")
+        calcular_previa(anexo="I", competencia="2027-03", rbt12="4000000.00", receita_mes="1000.00")
     assert erro.value.codigo == "SIMPLES_SUBLIMITE_NAO_INFORMADO"
     assert "ICMS" in str(erro.value) and "IBS" in str(erro.value)
 
 
 @pytest.mark.parametrize(
     ("competencia", "teto"),
-    [("2027-01", "5"), ("2029-01", "4.5"), ("2030-01", "4"), ("2031-01", "3.5"), ("2032-01", "3")],
+    [("2027-03", "5"), ("2029-01", "4.5"), ("2030-01", "4"), ("2031-01", "3.5"), ("2032-01", "3")],
 )
 def test_teto_do_iss_do_ano_vem_da_nota_e_redistribui(competencia: str, teto: str) -> None:
     """Anexo III, 5ª faixa, RBT12 2.100.000: efetiva (441.000 - 125.640) / 2.100.000 = 15,017%, acima de

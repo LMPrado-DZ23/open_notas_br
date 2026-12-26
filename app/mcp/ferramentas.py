@@ -534,7 +534,7 @@ FERRAMENTAS_DE_ESCRITA: Final = (
     Ferramenta(
         "inutilizar_numeracao",
         "ESCRITA: inutiliza uma faixa de numeração de NF-e ou NFC-e no autorizador, com prova. Tem efeito "
-        "fiscal. Idempotente por `referencia`.",
+        "fiscal. Idempotente por `referencia`. Em AC, BA e SP o serviço acabou em 11/11/2026 e a chamada é recusada.",
         "POST",
         "/v2/{modelo}/inutilizacoes",
         {

@@ -26,7 +26,9 @@ from app.nfe.transporte import ErroTransporte
 from lxml import etree
 from sqlalchemy import select
 
+from tests.nfe_comum import ITEM_DECLARADO, NOTA_DECLARADA
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.test_numeracao_nfe import CNPJ
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 
@@ -46,6 +48,7 @@ PEDIDO = {
     },
     "destinatario": {
         "documento": "11144477735",
+        "indicador_ie": "9",
         "nome": "Consumidor Teste",
         "logradouro": "Rua B",
         "numero": "2",
@@ -55,8 +58,10 @@ PEDIDO = {
         "uf": "GO",
         "cep": "74000000",
     },
+    **NOTA_DECLARADA,
     "itens": [
         {
+            **ITEM_DECLARADO,
             "descricao": "Produto",
             "ncm": "22030000",
             "cfop": "5102",
@@ -197,7 +202,7 @@ class TestAutorizacao:
         await sessao_db.commit()
 
         assert (primeiro.numero, segundo.numero) == (1, 2)
-        assert await numeracao.proximo(sessao_db, tenant_id) == 3
+        assert await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2") == 3
 
 
 class TestRecusasDoLeiaute:

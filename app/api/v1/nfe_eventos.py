@@ -33,6 +33,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.identificadores import chave_da_rota
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import fault_no_evento
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import (
@@ -287,12 +288,8 @@ async def registrar_evento(
             detalhe=str(exc) or "o autorizador de eventos não respondeu",
         ) from exc
     except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
-            motivo=str(exc),
-        ) from None
+        # SOAP Fault: não prova que o evento ficou de fora; a intenção fica, sem desfecho, até a consulta.
+        raise fault_no_evento(exc) from None
     except DocumentoJaCancelado as exc:
         # A nota já está cancelada (pedido repetido ou concorrente): nada sai de novo. A repetição do mesmo evento
         # devolve o registro gravado; cancelada por outro evento (110112), não há o que cancelar.

@@ -56,6 +56,9 @@ def dados(**extra) -> DadosMDFe:
             municipio_ibge="5208707",
             municipio="GOIANIA",
             uf="GO",
+            logradouro="RUA A",
+            numero="S/N",
+            bairro="CENTRO",
         ),
         "uf_inicio": "GO",
         "uf_fim": "GO",
@@ -172,6 +175,9 @@ class TestRecusas:
             municipio_ibge="5208707",
             municipio="GOIANIA",
             uf="GO",
+            logradouro="RUA A",
+            numero="S/N",
+            bairro="CENTRO",
         )
         with pytest.raises(ValueError, match="CNPJ"):
             gerar_assinado(dados(emitente=emitente), certificado)

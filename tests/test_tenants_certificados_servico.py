@@ -220,7 +220,7 @@ class TestConfiguracaoFiscal:
         assert segunda.id == primeira.id, "upsert não pode criar segunda configuração"
         assert segunda.serie_dps == "2"
 
-    async def test_listar_configs_e_config_do_municipio(self, sessao_db) -> None:
+    async def test_listar_configs(self, sessao_db) -> None:
         tenant, _, _ = await tenants.criar_tenant(
             sessao_db, TenantCreate(slug="cfg2", nome="Cfg2 LTDA")
         )
@@ -239,11 +239,7 @@ class TestConfiguracaoFiscal:
         await sessao_db.commit()
 
         configs = await repo.listar_configs(sessao_db, tenant.id)
-        assert configs
-        achada = await repo.config_do_municipio(
-            sessao_db, tenant.id, "3304557", AmbienteFiscal.HOMOLOGACAO
-        )
-        assert achada is not None
+        assert [c.municipio_ibge for c in configs] == ["3304557"]
 
 
 class TestCertificados:

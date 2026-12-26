@@ -28,7 +28,7 @@ from app.db.documento_travado import fechar_fatura
 from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument
-from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
+from app.nfe.reconciliacao import foi_cancelada, registrar_autorizacao, tem_autorizacao
 
 #: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
 _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
@@ -139,8 +139,9 @@ async def gravar_retorno(
         contingencia.anotar_tentativa(
             linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=True
         )
-        documento.protocolo = retorno.protocolo
-        documento.xml_autorizado = proc.decode("utf-8")
+        await registrar_autorizacao(
+            db, documento, protocolo=retorno.protocolo, xml_autorizado=proc.decode("utf-8")
+        )
         await fechar_fatura(db, documento, StatusFatura.AUTORIZADA)
     elif (
         retorno.cstat in CSTAT_DUPLICIDADE

@@ -32,7 +32,7 @@ Regras, com a fonte de cada uma (MOC CT-e 4.00, Visão Geral):
 9. **a intenção é gravada antes do envio** e o retorno é conferido com o que foi enviado (ambiente, chave,
    tipo e sequência, só os que vierem). Registro grava o `procEventoCTe` validado no XSD;
 10. **falha de transporte é 504 `AUTORIZADOR_INACESSIVEL`** (retentável, a tentativa fica pendente); SOAP Fault
-    é 502 `AUTORIZADOR_RECUSOU` (não retentável); recusa do autorizador volta como resposta com
+    é tratado como a queda (504 `AUTORIZADOR_INACESSIVEL`, desfecho desconhecido); recusa do autorizador volta como resposta com
     `aceito = false`, sem retentativa.
 
 `travar` e `executar` chegam por parâmetro: cada serviço (`app.cte.evento_servico`,
@@ -43,7 +43,7 @@ valendo.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -60,10 +60,14 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, registro_padrao
 from app.core.retorno_de_evento import (
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
+    sem_os_de_outra_origem,
     transmitir,
 )
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
@@ -203,6 +207,8 @@ class EventoRegistrado:
     duplicado: bool
     #: Há `procEventoCTe` gravado (evento + retorno de registro). Aceite por 631 não tem.
     comprovado: bool
+    #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente.
+    desfecho_pendente: bool = False
 
 
 def _tipo(pedido: Pedido) -> str:
@@ -425,6 +431,9 @@ def ja_registrado(
 ) -> EventoGravado | None:
     """Evento igual já aceito: o cancelamento (único) ou o evento igual ao último registrado e ainda ativo.
 
+    O 631 de tentativa nossa conta como registrado: o evento está no autorizador, sem a prova. O de outra origem fica
+    gravado sem XML e nunca repete o pedido.
+
     Evento revogado por cancelamento próprio (comprovante e insucesso de entrega) não conta: pedir o mesmo
     conteúdo depois do cancelamento é um evento novo, e devolver o revogado como aceito seria dar por vigente
     o que o autorizador já anulou.
@@ -435,7 +444,8 @@ def ja_registrado(
     registradas = [
         item
         for item in ocupadas
-        if item.cstat in CSTAT_REGISTRADO and item.protocolo_evento not in revogados
+        if item.cstat in CSTAT_REGISTRADO | (CSTAT_DUPLICADO if item.xml_evento else frozenset())
+        and item.protocolo_evento not in revogados
     ]
     if registradas and _repete(registradas[-1], detalhe):
         return registradas[-1]
@@ -535,22 +545,17 @@ async def enviar_evento(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {autorizador}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador respondeu e recusou o pedido. Não é falha de transporte, e repetir o
-        # mesmo pedido daria a mesma recusa.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o pedido de evento (SOAP Fault); nada foi registrado",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
                 f"o autorizador não respondeu ({exc}); a tentativa ficou gravada com desfecho desconhecido. "
                 "Repita o MESMO pedido para conferir o desfecho"
             ),
+            pode_ter_sido_processada=True,
         ) from exc
 
 
@@ -654,7 +659,8 @@ async def registrar(
     detalhe = construtor.detalhe_canonico(montar(1))
 
     revogados = pedido.revogados(anteriores) if isinstance(pedido, Prestacao) else frozenset()
-    gravado = ja_registrado(tipo, do_tipo, detalhe, revogados=revogados)
+    proprios = await sem_os_de_outra_origem(db, do_tipo, chave=chave)
+    gravado = ja_registrado(tipo, proprios, detalhe, revogados=revogados)
     if gravado is not None:
         # Já existe no autorizador: devolve o que está gravado, sem transmitir de novo.
         return resposta_do_evento(gravado, chave=chave, aceito=True, duplicado=True)
@@ -675,7 +681,7 @@ async def registrar(
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
     _exigir_certificado_do_emitente(certificado, cnpj, perfil=perfil)
 
-    sequencia, repetida = proxima_sequencia(
+    sequencia, _repetida = proxima_sequencia(
         perfil=perfil, tipo=tipo, anteriores=do_tipo, detalhe=detalhe
     )
     # Fora do XSD, `assinar` levanta `ErroLeiauteEventoCTe` (a rota responde `REGRA_LEIAUTE`): nada foi
@@ -704,6 +710,10 @@ async def registrar(
     # estar no autorizador, e só um desfecho conhecido a substitui. Linha recusada é reaproveitada.
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
     exigir_sem_reserva_vigente(registro)
+    nova = registro is None
+    # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
+    duvida = Duvida(pode_estar_registrado(registro))
+    recusada: dict[str, Any] | None = None
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant_id,
@@ -713,7 +723,8 @@ async def registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
-    elif registro.cstat is not None:
+    elif not duvida.existe:
+        recusada = foto_do_desfecho(registro)
         registro.cstat = None
         registro.motivo = None
         registro.protocolo_evento = None
@@ -750,22 +761,36 @@ async def registrar(
         )
 
     resultado, proc = await transmitir(
-        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
+        db,
+        registro,
+        retomar_trava=lambda: travar(db, tenant_id, trava),
+        enviar=enviar,
+        dono=dono,
+        nova=nova,
+        recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
         registrado = resultado.registrado
         duplicado = resultado.duplicado
 
         aceito = registrado or (
-            duplicado and (tipo == construtor.TIPO_CANCELAMENTO or repetida is not None)
+            duplicado and (tipo == construtor.TIPO_CANCELAMENTO or duvida.existe)
         )
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo
-        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
-        if not duplicado:
-            # Registro ou rejeição: a resposta é sobre o XML enviado agora. No 631 fica o da tentativa pendente.
-            registro.xml_evento = assinado.decode("utf-8")
+        # A recusa de uma nova tentativa não diz se a anterior, sem resposta, foi registrada: a linha segue pendente.
+        em_duvida = duvida.existe and not aceito
+        if not em_duvida:
+            registro.reservado_ate = None
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo
+            registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+            if not duplicado:
+                # Registro ou rejeição: a resposta é sobre o XML enviado agora. No 631 fica o da tentativa pendente.
+                registro.xml_evento = assinado.decode("utf-8")
+            elif not aceito:
+                # O evento desta sequência é de outra origem: o conteúdo dele não é o que este pedido enviou.
+                registro.xml_evento = None
         if aceito and tipo == construtor.TIPO_CANCELAMENTO:
             documento.cancelado_em = datetime.now(UTC)
 
@@ -797,7 +822,12 @@ async def registrar(
             ),
         )
 
-    return resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado)
+    resposta = resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado)
+    if em_duvida:
+        return replace(
+            resposta, cstat=resultado.cstat, motivo=resultado.motivo, desfecho_pendente=True
+        )
+    return resposta
 
 
 __all__ = [

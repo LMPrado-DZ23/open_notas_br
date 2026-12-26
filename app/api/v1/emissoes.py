@@ -448,6 +448,7 @@ async def _transmitir(
                 tenant,
                 invoice,
                 municipio_ibge=dados.municipio_ibge,
+                prestador_cnpj=dados.prestador_cnpj,
                 adapter=adaptador,
                 settings=settings,
                 transporte_municipal=transporte_municipal,

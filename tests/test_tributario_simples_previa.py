@@ -20,7 +20,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-from app.tributario import simples_previa
+from app.tributario import incidencia, simples_previa
 from app.tributario.simples import (
     ANEXOS,
     ExcedeTeto,
@@ -429,7 +429,7 @@ class TestMemoria:
         assert previa.receita_mes == Decimal("25000")
         assert previa.versao_regra == "LC123-LC155-2018"
         assert str(previa.vigencia_inicio) == "2018-01-01"
-        assert str(previa.vigencia_fim_exclusivo) == "2027-01-01"
+        assert str(previa.vigencia_fim_exclusivo) == "2027-03-01"
         assert previa.regra_arredondamento == REGRA_ARREDONDAMENTO
         assert "art. 18" in previa.fontes[0].referencia
         assert previa.aliquota_efetiva_exata == Decimal("5.32")
@@ -442,6 +442,7 @@ class TestMemoria:
             "sources/oficiais/lc123/simples-anexos-I-a-V.json",
             "sources/oficiais/lc123/simples-partilha-anexos-I-a-V.json",
             "sources/oficiais/lc123/simples-vigencia.json",
+            incidencia.ARQUIVO,
         }
 
     def test_passos_mostram_a_conta_com_os_numeros(self) -> None:
@@ -478,10 +479,10 @@ class TestRecusas:
         assert erro.value.codigo == "SIMPLES_COMPETENCIA_INVALIDA"
 
     def test_competencia_da_reforma_usa_a_tabela_da_lc_214(self) -> None:
-        """2027-01: LC 214/2025 art. 519 c/c art. 544, III troca os Anexos I a V. A tabela velha não serve: a
+        """2027-03: LC 214/2025 art. 519 c/c art. 544, III, com o início adiado, troca os Anexos I a V. A tabela velha não serve: a
         prévia passa à redação do Anexo XVIII, com CBS e IBS na partilha e sem PIS e Cofins."""
         previa = calcular_previa(
-            anexo="I", competencia="2027-01", rbt12="300000", receita_mes="1000"
+            anexo="I", competencia="2027-03", rbt12="300000", receita_mes="1000"
         )
         assert previa.versao_regra == "CGSN196-ANEXOS-I-V-2027-2028"
         assert [parte.tributo for parte in previa.partilha] == [

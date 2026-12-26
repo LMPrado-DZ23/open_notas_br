@@ -1,4 +1,4 @@
-"""Numeração de NF-e: sequência por tenant + série + modelo, sem duplicar nem pular.
+"""Numeração de NF-e: sequência por emitente, modelo, série e ambiente, sem duplicar nem pular.
 
 O que estes testes provam:
 
@@ -16,13 +16,16 @@ import asyncio
 import uuid
 
 import pytest
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfe import numeracao
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 
 pytestmark = pytest.mark.asyncio
+
+CNPJ = "11222333000181"
 
 
 async def _tenant(sessao_db) -> uuid.UUID:
@@ -44,8 +47,8 @@ async def _tenant(sessao_db) -> uuid.UUID:
 async def test_primeira_reserva_e_um_e_a_seguinte_dois(sessao_db) -> None:
     tenant_id = await _tenant(sessao_db)
 
-    primeira = await numeracao.reservar(sessao_db, tenant_id)
-    segunda = await numeracao.reservar(sessao_db, tenant_id)
+    primeira = await numeracao.reservar(sessao_db, tenant_id, emitente=CNPJ, ambiente="2")
+    segunda = await numeracao.reservar(sessao_db, tenant_id, emitente=CNPJ, ambiente="2")
     await sessao_db.commit()
 
     assert (primeira, segunda) == (1, 2)
@@ -58,7 +61,7 @@ async def test_dois_contextos_de_banco_nao_repetem_numero(sessao_db) -> None:
 
     async def reservar_em_contexto_proprio() -> int:
         async with fabrica() as sessao:
-            numero = await numeracao.reservar(sessao, tenant_id)
+            numero = await numeracao.reservar(sessao, tenant_id, emitente=CNPJ, ambiente="2")
             await sessao.commit()
             return numero
 
@@ -70,7 +73,7 @@ async def test_dois_contextos_de_banco_nao_repetem_numero(sessao_db) -> None:
     assert {primeiro, segundo} == {1, 2}
 
     valor = await sessao_db.scalar(
-        select(NumeracaoNFe.proximo_numero).where(NumeracaoNFe.tenant_id == tenant_id)
+        select(NumeracaoIdentidade.proximo_numero).where(NumeracaoIdentidade.tenant_id == tenant_id)
     )
     assert valor == 3
 
@@ -78,10 +81,30 @@ async def test_dois_contextos_de_banco_nao_repetem_numero(sessao_db) -> None:
 async def test_serie_e_modelo_tem_sequencias_proprias(sessao_db) -> None:
     tenant_id = await _tenant(sessao_db)
 
-    assert await numeracao.reservar(sessao_db, tenant_id, serie=1, modelo=55) == 1
-    assert await numeracao.reservar(sessao_db, tenant_id, serie=2, modelo=55) == 1
-    assert await numeracao.reservar(sessao_db, tenant_id, serie=1, modelo=65) == 1
-    assert await numeracao.reservar(sessao_db, tenant_id, serie=1, modelo=55) == 2
+    assert (
+        await numeracao.reservar(
+            sessao_db, tenant_id, emitente=CNPJ, ambiente="2", serie=1, modelo=55
+        )
+        == 1
+    )
+    assert (
+        await numeracao.reservar(
+            sessao_db, tenant_id, emitente=CNPJ, ambiente="2", serie=2, modelo=55
+        )
+        == 1
+    )
+    assert (
+        await numeracao.reservar(
+            sessao_db, tenant_id, emitente=CNPJ, ambiente="2", serie=1, modelo=65
+        )
+        == 1
+    )
+    assert (
+        await numeracao.reservar(
+            sessao_db, tenant_id, emitente=CNPJ, ambiente="2", serie=1, modelo=55
+        )
+        == 2
+    )
     await sessao_db.commit()
 
 
@@ -89,19 +112,19 @@ async def test_tenants_nao_compartilham_contador(sessao_db) -> None:
     um = await _tenant(sessao_db)
     outro = await _tenant(sessao_db)
 
-    assert await numeracao.reservar(sessao_db, um) == 1
-    assert await numeracao.reservar(sessao_db, outro) == 1
-    assert await numeracao.reservar(sessao_db, um) == 2
+    assert await numeracao.reservar(sessao_db, um, emitente=CNPJ, ambiente="2") == 1
+    assert await numeracao.reservar(sessao_db, outro, emitente=CNPJ, ambiente="2") == 1
+    assert await numeracao.reservar(sessao_db, um, emitente=CNPJ, ambiente="2") == 2
     await sessao_db.commit()
 
 
 async def test_proximo_nao_reserva(sessao_db) -> None:
     tenant_id = await _tenant(sessao_db)
 
-    assert await numeracao.proximo(sessao_db, tenant_id) == 1
-    assert await numeracao.proximo(sessao_db, tenant_id) == 1
-    assert await numeracao.reservar(sessao_db, tenant_id) == 1
-    assert await numeracao.proximo(sessao_db, tenant_id) == 2
+    assert await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2") == 1
+    assert await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2") == 1
+    assert await numeracao.reservar(sessao_db, tenant_id, emitente=CNPJ, ambiente="2") == 1
+    assert await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2") == 2
     await sessao_db.commit()
 
 
@@ -109,20 +132,24 @@ async def test_rollback_devolve_o_numero(sessao_db) -> None:
     """Número reservado por emissão que não aconteceu não pode virar buraco na sequência."""
     tenant_id = await _tenant(sessao_db)
 
-    await numeracao.reservar(sessao_db, tenant_id)
+    await numeracao.reservar(sessao_db, tenant_id, emitente=CNPJ, ambiente="2")
     await sessao_db.rollback()
-    await sessao_db.execute(delete(NumeracaoNFe).where(NumeracaoNFe.tenant_id == tenant_id))
+    await sessao_db.execute(
+        delete(NumeracaoIdentidade).where(NumeracaoIdentidade.tenant_id == tenant_id)
+    )
     await sessao_db.commit()
 
-    assert await numeracao.reservar(sessao_db, tenant_id) == 1
+    assert await numeracao.reservar(sessao_db, tenant_id, emitente=CNPJ, ambiente="2") == 1
     await sessao_db.commit()
 
 
-@pytest.mark.parametrize(("serie", "modelo"), [(0, 55), (-1, 55), (1, 0), (1, -5)])
+@pytest.mark.parametrize(("serie", "modelo"), [(1, 0), (1, 56)])
 async def test_parametros_invalidos_falham_alto(sessao_db, serie: int, modelo: int) -> None:
     tenant_id = await _tenant(sessao_db)
-    with pytest.raises(ValueError):
-        await numeracao.reservar(sessao_db, tenant_id, serie=serie, modelo=modelo)
+    with pytest.raises(IntegrityError):
+        await numeracao.reservar(
+            sessao_db, tenant_id, emitente=CNPJ, ambiente="2", serie=serie, modelo=modelo
+        )
 
 
 async def test_modelo_da_numeracao_e_o_codigo_do_documento_na_chave() -> None:
@@ -137,6 +164,11 @@ async def test_modelo_da_numeracao_e_o_codigo_do_documento_na_chave() -> None:
 
 async def test_reserva_sem_serie_nem_modelo_e_da_nfe_serie_1(sessao_db) -> None:
     tenant_id = await _tenant(sessao_db)
-    await numeracao.reservar(sessao_db, tenant_id)
-    assert await numeracao.proximo(sessao_db, tenant_id, serie=1, modelo=55) == 2
-    assert await numeracao.proximo(sessao_db, tenant_id) == 2
+    await numeracao.reservar(sessao_db, tenant_id, emitente=CNPJ, ambiente="2")
+    assert (
+        await numeracao.proximo(
+            sessao_db, tenant_id, emitente=CNPJ, ambiente="2", serie=1, modelo=55
+        )
+        == 2
+    )
+    assert await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2") == 2

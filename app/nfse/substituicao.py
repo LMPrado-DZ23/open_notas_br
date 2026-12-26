@@ -429,7 +429,9 @@ async def substituir(
     await _conferir_estado(sessao, tenant, original, agora, nota, dados.codigo_cancelamento)
     competencia = _competencia(nota, dados)
 
-    config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, nota.c_loc_emi)
+    config = await _config_do_tenant(
+        sessao, tenant.id, documento.ambiente, nota.c_loc_emi, preferir_cnpj=nota.prestador
+    )
     # A mesma decisão de rota da emissão (`decidir_rota_da_emissao`).
     rota = decidir_rota_da_emissao(
         config,
@@ -486,7 +488,7 @@ async def substituir(
     )
     prestador = await _prestador(sessao, tenant, config, nova, certificado.cnpj)
     # E0042: a chave da substituída tem o município e a inscrição do emitente desta DPS.
-    if nota.prestador is not None and _documento(nota.prestador) != _documento(prestador):
+    if nota.prestador is None or _documento(nota.prestador) != _documento(prestador):
         raise SubstituicaoRecusada(
             "E0042: a substituta tem de ser emitida pelo mesmo prestador da NFS-e substituída"
         )

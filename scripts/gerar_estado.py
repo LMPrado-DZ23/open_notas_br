@@ -294,7 +294,8 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 
 **NF-e, em detalhe:** os dois níveis estão fechados. As **alíquotas** que a LC 214/2025 fixa em número estão em
 `app/tributario/reforma.py` (CBS 0,9% em 2026, art. 346; IBS 0,1% estadual em 2026, art. 343, e 0,05% + 0,05% em
-2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). O cálculo por item sai em
+2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). A CBS de 2027 (10,4%) e o início
+da incidência (01/03/2027) vêm do comunicado conjunto RFB/CGIBS de 23/12/2026, em `app/tributario/incidencia.py`. O cálculo por item sai em
 `POST /v1/tributario/regime/calcular` (grupo `IBSCBS` com CST 000 e cClassTrib 000001 da IT 2025.002 v1.71). O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
 `nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
 são códigos de tabela da NT 2025.002 e vêm do chamador. O XSD só valida o formato; o motor os confere nas tabelas

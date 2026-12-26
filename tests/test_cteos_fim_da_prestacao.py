@@ -12,7 +12,7 @@ import pytest
 from app.cteos.gerador import validar_regras
 from app.cteos.schemas import CTeOSIn
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
@@ -86,7 +86,7 @@ async def test_rota_de_emissao_nos_dois_lados_da_vigencia(
         assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
     com_fim = await cliente.post(f"{ROTA}/emitir", json={**corpo, "fim": FIM}, headers=cab)
     assert com_fim.json()["codigo"] == "CERTIFICADO_AUSENTE", com_fim.text
-    for tabela in (FiscalDocument, NumeracaoNFe):
+    for tabela in (FiscalDocument, NumeracaoIdentidade):
         assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
 
 
@@ -98,7 +98,7 @@ async def test_rota_de_geracao_e_homologacao_e_recusa_antes_do_certificado(
     assert resposta.status_code == 422 and "rejeição 380" in resposta.text
     com_fim = await cliente.post(ROTA, json=_valores(VESPERA) | {"fim": FIM}, headers=cab)
     assert "certificado" in com_fim.text.lower() and "380" not in com_fim.text
-    assert await sessao_db.scalar(select(func.count()).select_from(NumeracaoNFe)) == 0
+    assert await sessao_db.scalar(select(func.count()).select_from(NumeracaoIdentidade)) == 0
 
 
 @pytest.mark.parametrize(("ambiente", "emissao", "recusa"), CASOS)

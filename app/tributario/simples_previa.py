@@ -9,7 +9,7 @@ deduzido (depende da atividade, que é fato do contribuinte). Tudo o que é núm
 
 Os três têm sha256 no `sources/manifest.yaml`, conferido por teste, e o resultado devolve o hash de cada um.
 
-De 2027 em diante valem os Anexos I a V da Resolução CGSN 140/2018 na redação da Resolução CGSN 196/2026, com CBS e
+Da incidência da CBS e do IBS em diante (`app.tributario.incidencia`) valem os Anexos I a V da Resolução CGSN 140/2018 na redação da Resolução CGSN 196/2026, com CBS e
 IBS na partilha: alíquota, valor a deduzir e partilha por vigência (2027-2028, 2029, 2030, 2031, 2032 e 2033 em
 diante) vêm de `sources/oficiais/simples-completo-2026-12-17/simples-anexos-cgsn-196.json`, extraído dos PDF por
 `scripts/extrair_simples_cgsn196.py`. A lei (Anexos XVIII a XXII da LC 214/2025, art. 519) tem os mesmos números,
@@ -48,7 +48,7 @@ import html
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
 from fractions import Fraction
@@ -56,6 +56,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 
+from app.tributario import incidencia
 from app.tributario.regimes import LC214
 from app.tributario.simples import (
     ANEXOS,
@@ -83,13 +84,13 @@ from app.tributario.simples_regras import (
     AVISO_EXCEDENTE_SEM_ISS,
     LIMITE_ANUAL,
     LOCAIS,
-    REFORMA,
     SUBLIMITE_FACULTATIVO,
     SUBLIMITE_OBRIGATORIO,
     TETO_ISS,
     Percentuais,
     Trecho,
     anexo_do_fator,
+    aviso_da_transicao,
     percentuais_efetivos,
     recusar_divergencia,
     situacao_do_teto,
@@ -137,7 +138,7 @@ FONTE_FAIXA_SEM_PERCENTUAL: Final = (
     "da LC 123/2006, art. 13-A, ter sido excedido ou não"
 )
 FONTE_SEXTA_FAIXA: Final = (
-    "Resolução CGSN 140/2018, art. 21, III, b (até 2026) e IV (de 2027 em diante, redação da Resolução CGSN "
+    "Resolução CGSN 140/2018, art. 21, III, b, e IV (com o IBS devido, redação da Resolução CGSN "
     "190/2026); LC 123/2006, art. 13-A"
 )
 FONTE_SUBLIMITE_EXCEDIDO: Final = (
@@ -200,6 +201,12 @@ class TabelaSimples:
     faixas: dict[str, tuple[Faixa, ...]]
     partilhas: dict[str, AnexoPartilha]
     fontes: tuple[Fonte, ...]
+    #: Início da incidência, quando adiado para depois do `inicio` da tabela (`app.tributario.incidencia`).
+    adiada_para: date | None = None
+
+    @property
+    def vigora_desde(self) -> date:
+        return self.adiada_para or self.inicio
 
 
 @dataclass(frozen=True, slots=True)
@@ -444,9 +451,23 @@ def competencia_de(texto: str) -> date:
         ) from exc
 
 
+FONTE_DO_ADIAMENTO: Final = Fonte(
+    documento=incidencia.DOCUMENTO,
+    referencia="itens 1 e 2: CBS, IBS e IS incidem a partir de 01/03/2027; PIS/Cofins e IPI no regime atual até 28/02/2027",
+    arquivo=incidencia.ARQUIVO,
+    sha256=incidencia.SHA256,
+)
+
+
 def exigir_vigencia(competencia: date) -> Vigencia:
-    """Janela da LC 123 (até 2026); antes dela não há tabela carregada."""
+    """Janela da LC 123, que vai até o início da incidência da CBS e do IBS; antes dela não há tabela carregada."""
     janela = vigencia()
+    if janela.fim_exclusivo == incidencia.INICIO_PREVISTO_NA_LEI:
+        janela = replace(
+            janela,
+            fim_exclusivo=incidencia.INICIO_DA_INCIDENCIA,
+            fim_fonte=f"{janela.fim_fonte}; adiado pelo {incidencia.DOCUMENTO}",
+        )
     if competencia < janela.inicio:
         raise SemTabelaVigente(
             f"não há tabela do Simples carregada para a competência {competencia:%Y-%m}: a primeira tabela "
@@ -465,7 +486,7 @@ def _tabela_lc123(janela: Vigencia) -> TabelaSimples:
         fim_fonte=janela.fim_fonte,
         faixas={anexo: faixas(anexo) for anexo in ANEXOS},
         partilhas=partilhas(),
-        fontes=fontes(),
+        fontes=(*fontes(), FONTE_DO_ADIAMENTO),
     )
 
 
@@ -565,7 +586,8 @@ def tabelas_de_2027() -> tuple[TabelaSimples, ...]:
 
 
 def tabela_vigente(competencia: date) -> TabelaSimples:
-    """Tabela da competência: LC 123 (Anexos I a V) até 2026; Resolução CGSN 196/2026 de 2027 em diante."""
+    """Tabela da competência: LC 123 (Anexos I a V) até o início da incidência da CBS e do IBS; Resolução CGSN 196/2026
+    dela em diante."""
     janela = exigir_vigencia(competencia)
     if competencia < janela.fim_exclusivo:
         return _tabela_lc123(janela)
@@ -574,7 +596,14 @@ def tabela_vigente(competencia: date) -> TabelaSimples:
         if tabela.inicio <= competencia and (
             tabela.fim_exclusivo is None or competencia < tabela.fim_exclusivo
         ):
-            return tabela
+            if tabela.inicio >= janela.fim_exclusivo:
+                return tabela
+            return replace(
+                tabela,
+                adiada_para=janela.fim_exclusivo,
+                inicio_fonte=f"{tabela.inicio_fonte}; início adiado pelo {incidencia.DOCUMENTO}",
+                fontes=(*tabela.fontes, FONTE_DO_ADIAMENTO),
+            )
     inicio = f"começa em {tabelas[0].inicio:%Y-%m}" if tabelas else "não foi carregada"
     raise SemTabelaVigente(
         f"não há tabela do Simples carregada para a competência {competencia:%Y-%m}: a da LC 123 vale até antes "
@@ -648,9 +677,11 @@ def _excesso(
             codigo="SIMPLES_SUBLIMITE_NAO_SUPORTADO",
             fonte_faltante=FONTE_SUBLIMITE,
         )
-    reforma = competencia >= REFORMA
+    # O sublimite é do ano-calendário: o facultativo acaba no ano da incidência (LC 123/2006, art. 13-A).
     aceitos = (
-        (SUBLIMITE_OBRIGATORIO,) if reforma else (SUBLIMITE_OBRIGATORIO, SUBLIMITE_FACULTATIVO)
+        (SUBLIMITE_OBRIGATORIO,)
+        if competencia.year >= incidencia.INICIO_DA_INCIDENCIA.year
+        else (SUBLIMITE_OBRIGATORIO, SUBLIMITE_FACULTATIVO)
     )
     if (
         sublimite_estadual is None
@@ -684,7 +715,12 @@ def _excesso(
             codigo="SIMPLES_EXCLUIDA_PELO_LIMITE",
         )
     return _Excesso(
-        trechos=trechos_do_mes(receita_mes, limite=limite, sublimite=teto, reforma=reforma),
+        trechos=trechos_do_mes(
+            receita_mes,
+            limite=limite,
+            sublimite=teto,
+            reforma=incidencia.ha_incidencia(competencia),
+        ),
         sublimite=sublimite,
         impedido=teto.vigente,
     )
@@ -695,7 +731,7 @@ def _sexta_faixa_sem_acumulado(
 ) -> str:
     """6ª faixa sem a receita acumulada no ano: o chamador diz se o sublimite foi excedido.
 
-    `False`: federais pela 6ª faixa e ICMS, ISS e (de 2027 em diante) IBS pela fórmula da 5ª, como na apuração
+    `False`: federais pela 6ª faixa e ICMS, ISS e (quando devido) IBS pela fórmula da 5ª, como na apuração
     (`percentuais_efetivos`). `True`: o art. 24 precisa da receita acumulada, que aqui não veio. Ausente: recusa.
     Traço fora dos tributos locais, ou 5ª faixa sem percentual deles, é `FonteCorrompida`, nunca conta. Devolve a
     linha da memória de cálculo.
@@ -845,7 +881,7 @@ def calcular_previa(
         identificador,
         substituicao_tributaria=substituicao_tributaria,
         monofasico=monofasico,
-        reforma=data >= REFORMA,
+        reforma=incidencia.ha_incidencia(data),
     )
     excesso = _excesso(
         data,
@@ -933,12 +969,12 @@ def calcular_previa(
         (AVISO_EXCEDENTE_SEM_ISS,)
         if excesso.impedido and any(percentuais.iss_excedente for _, percentuais in trechos)
         else ()
-    )
+    ) + aviso_da_transicao(data)
     centavos_residuo = sum((parte.ajuste_residuo for parte in partes), Decimal("0.00"))
 
     fim = "sem fim" if janela.fim_exclusivo is None else f"{janela.fim_exclusivo:%Y-%m}"
     passos = (
-        f"1. competência {data:%Y-%m} dentro da vigência [{janela.inicio:%Y-%m}, {fim}) da regra "
+        f"1. competência {data:%Y-%m} dentro da vigência [{janela.vigora_desde:%Y-%m}, {fim}) da regra "
         f"{janela.versao_regra} ({janela.inicio_fonte})",
         f"2. faixa {faixa.numero} do Anexo {identificador}: RBT12 {_texto(receita)} entre "
         f"{_texto(faixa.de)} e {_texto(faixa.ate)}; alíquota nominal {_texto(faixa.aliquota_nominal)}%, "
@@ -974,7 +1010,7 @@ def calcular_previa(
         partilha=partes,
         passos=passos,
         versao_regra=janela.versao_regra,
-        vigencia_inicio=janela.inicio,
+        vigencia_inicio=janela.vigora_desde,
         vigencia_fim_exclusivo=janela.fim_exclusivo,
         fontes=janela.fontes,
         avisos=avisos,

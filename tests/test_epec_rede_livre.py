@@ -146,7 +146,8 @@ async def test_queda_depois_de_registrado_a_repeticao_volta_573(
 
 @pytest.mark.parametrize(
     ("falha", "status"),
-    [(FAULT, 502), (TimeoutError("sem resposta"), 504), (ErroCertificado("não carregou"), 422)],
+    # O Fault do EPEC não prova que ele ficou de fora: 504, como a queda.
+    [(FAULT, 504), (TimeoutError("sem resposta"), 504), (ErroCertificado("não carregou"), 422)],
     ids=["fault", "queda", "a1"],
 )
 async def test_sem_resposta_a_linha_volta_ao_que_era(

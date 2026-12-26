@@ -21,7 +21,7 @@ O que a fonte não resolve com o que o pedido traz responde que não confere, co
   qualificação e outra não: a declaração se contradiz, e o tributo da outra sairia do DAS sem ninguém dizer;
 - `RECEITAS_NAO_FECHAM`: a soma das receitas não é o valor da atividade;
 - `ANEXO_DIVERGENTE`: o anexo informado não é o da atividade;
-- `TRIBUTO_SEM_CODIGO_NO_PGDASD`: CBS e IBS, de 2027 em diante.
+- `TRIBUTO_SEM_CODIGO_NO_PGDASD`: CBS e IBS, desde a incidência (`app.tributario.incidencia`).
 
 Para esses casos, quem declara informa os valores (`conferencia.valores`) calculados pela apuração segregada.
 """
@@ -41,6 +41,7 @@ from app.integra_contador.pgdasd import (
     Declaracao,
     ValorDevido,
 )
+from app.tributario import incidencia
 from app.tributario.simples import NaoSuportado, faixa_de
 from app.tributario.simples_apuracao import apurar_avulsa
 from app.tributario.simples_previa import FONTE_SEGREGACAO, competencia_de, tabela_vigente
@@ -50,7 +51,7 @@ from app.tributario.simples_receita import (
     Qualificacao,
     TipoQualificacao,
 )
-from app.tributario.simples_regras import REFORMA, menor_sublimite, recusar_divergencia
+from app.tributario.simples_regras import menor_sublimite, recusar_divergencia
 
 ESTRATEGIA: Final = "segregada_por_atividade"
 
@@ -160,8 +161,8 @@ def _valores(
         regra.atividade,
         receita,
         qualificacoes=qualificacoes,
-        # De 2027 em diante a indústria só fica no Anexo II com o IPI mantido (art. 25, §1º, II).
-        ipi_mantido=data >= REFORMA
+        # Com a CBS e o IBS devidos a indústria só fica no Anexo II com o IPI mantido (art. 25, §1º, II).
+        ipi_mantido=incidencia.ha_incidencia(data)
         and regra.atividade is AtividadeSimples.INDUSTRIA
         and anexo == "II",
     )

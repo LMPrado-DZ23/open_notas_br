@@ -12,17 +12,25 @@ Fonte: MOC 7.0 §4.3.1 (`sources/oficiais/MOC7_Visao_Geral.pdf`) e o schema ofic
 
 Por que inutilizar em vez de só "pular": número não usado e não inutilizado é número que a SEFAZ
 considera pendente. Pular em silêncio é o tipo de economia que aparece na contabilidade depois.
+
+**AC, BA e SP não têm mais o serviço.** O Ajuste SINIEF 07/05, cláusula décima quarta, §6º (NF-e, redação do Ajuste 40/26)
+e o Ajuste SINIEF 19/16, cláusula décima sexta, §6º (NFC-e, Ajuste 38/26) dizem que o pedido de inutilização "não se
+aplica" a esses Estados, e a NT 2023.002 v1.02 (§2.5 e regra I01a) desliga o serviço: 404 ou rejeição 998. Ali o número
+pulado não gera pedido nenhum: a obrigação da cláusula não alcança o emitente, e a NT não criou outro procedimento.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Final
 
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.erro_seguro import cnpj_recebido
+from app.core.fiscal import FUSO_BRASILIA
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
@@ -34,6 +42,10 @@ X_SERV: Final = "INUTILIZAR"
 MIN_JUSTIFICATIVA: Final = 15
 MAX_JUSTIFICATIVA: Final = 255
 MODELOS: Final = {"55", "65"}
+
+#: NT 2023.002 v1.02, §2.5 e cronograma: produção em 11/11/2026, homologação "até" essa data.
+INUTILIZACAO_ENCERRADA: Final = {uf: date(2026, 11, 11) for uf in ("AC", "BA", "SP")}
+FONTE_INUTILIZACAO_ENCERRADA: Final = "NT 2023.002 v1.02, §2.5 e regra I01a (rejeição 998); Ajuste SINIEF 07/05, cl. 14ª, §6º, e 19/16, cl. 16ª, §6º"
 
 #: 102 = inutilização de número homologada. É o único desfecho que vale como sucesso.
 CSTAT_HOMOLOGADA: Final = "102"
@@ -60,6 +72,25 @@ class Inutilizacao:
         return (
             f"ID{self.cuf}{self.ano}{self.cnpj}{self.modelo}"
             f"{int(self.serie):03d}{int(self.numero_inicial):09d}{int(self.numero_final):09d}"
+        )
+
+
+def tem_inutilizacao(uf: str, *, hoje: date | None = None) -> bool:
+    fim = INUTILIZACAO_ENCERRADA.get(uf.upper())
+    return fim is None or (hoje or datetime.now(FUSO_BRASILIA).date()) < fim
+
+
+def exigir_inutilizacao(uf: str) -> None:
+    """Recusa antes de tocar o certificado: o pedido iria a um serviço que a SEFAZ da UF desligou."""
+    if not tem_inutilizacao(uf):
+        raise ErroDeCliente(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            detalhe=(
+                f"a inutilização de NF-e e NFC-e foi eliminada em {uf.upper()} em "
+                f"{INUTILIZACAO_ENCERRADA[uf.upper()]:%d/%m/%Y}; nada foi enviado"
+            ),
+            fonte=FONTE_INUTILIZACAO_ENCERRADA,
+            proxima_acao="não peça nada: nessa UF o número pulado não exige pedido de inutilização",
         )
 
 

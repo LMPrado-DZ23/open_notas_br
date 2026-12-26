@@ -103,7 +103,7 @@ async def _reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingen
         .with_for_update(skip_locked=True)
     )
     if linha is not None:
-        linha.proxima_tentativa = agora + RESERVA
+        contingencia.reservar_para_o_worker(linha, ate=agora + RESERVA)
     return linha
 
 

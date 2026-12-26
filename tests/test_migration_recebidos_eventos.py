@@ -1,4 +1,4 @@
-"""Migrations 0081 (`nfe_manifestacoes.proc_evento`) e 0082 (`pedidos_evento_recebido`) no banco dedicado.
+"""Migrations 0081 (`nfe_manifestacoes.proc_evento`) e 0082 (`pedidos_evento_recebido`, `ultimo_envio_em`) no banco dedicado.
 
 O que já existia atravessa a subida sem mudar, o `alembic check` fica limpo, a descida recusa quando apagaria prova ou
 pedido e, sem eles, desfaz e refaz.
@@ -63,6 +63,19 @@ def _tem_tabela() -> bool:
     return bool(_rodar(_valor("select to_regclass('pedidos_evento_recebido') is not null")))
 
 
+def _tem_o_instante_do_envio() -> bool:
+    """A coluna nas duas tabelas de evento e o índice da trilha: vêm e vão juntos."""
+    colunas = _rodar(
+        _valor(
+            "select count(*) from information_schema.columns where table_schema = current_schema() "
+            "and column_name = 'ultimo_envio_em'"
+        )
+    )
+    indice = _rodar(_valor("select to_regclass('ix_auditoria_eventos_tenant_recurso') is not null"))
+    assert (colunas, indice) in ((0, False), (2, True))
+    return bool(indice)
+
+
 def _recusa(destino: str) -> None:
     recusada = _alembic("downgrade", destino)
     assert recusada.returncode != 0
@@ -81,7 +94,7 @@ def test_migrations_0081_e_0082_preservam_o_dado_e_recusam_apagar_prova() -> Non
     # O banco dedicado pode já estar na cabeça, deixado por outro teste de migration.
     assert _alembic("upgrade", "head").returncode == 0
     assert _alembic("downgrade", ANTERIOR).returncode == 0
-    assert not _tem_coluna() and not _tem_tabela()
+    assert not _tem_coluna() and not _tem_tabela() and not _tem_o_instante_do_envio()
     try:
         _rodar(
             _executar(
@@ -106,11 +119,29 @@ def test_migrations_0081_e_0082_preservam_o_dado_e_recusam_apagar_prova() -> Non
                     "values ($1, $2, $3, '610110', 1)",
                     (EVENTO, TENANT, DOCUMENTO),
                 ),
+                (
+                    "insert into eventos_recebido (id, tenant_id, documento_recebido_id, tipo_evento, sequencia, "
+                    "cstat, proc_evento) values ($1, $1, $2, '610110', 2, '135', '<p/>')",
+                    (TENANT, DOCUMENTO),
+                ),
+                ("update eventos_recebido set created_at = now() - interval '1 day'", ()),
             )
         )
         antes = _manifestacao()
         assert _alembic("upgrade", "head").returncode == 0
-        assert _tem_coluna() and _tem_tabela()
+        assert _tem_coluna() and _tem_tabela() and _tem_o_instante_do_envio()
+        # Sem prova, o último envio da versão anterior é desconhecido e não é posterior à subida; com prova, nada a decidir.
+        assert _rodar(
+            _valor(
+                "select array_agg(ultimo_envio_em > now() - interval '10 minutes' order by sequencia) "
+                "from eventos_recebido"
+            )
+        ) == [True, None]
+        assert _rodar(
+            _valor(
+                "select bool_and(created_at < now() - interval '23 hours') from eventos_recebido"
+            )
+        )
         assert _manifestacao() == antes
         # A ordem do que já existia é a da gravação, e a mesma sequência cabe em cada ambiente.
         assert _rodar(_valor("select bool_and(enviado_em = created_at) from nfe_manifestacoes"))
@@ -139,8 +170,10 @@ def test_migrations_0081_e_0082_preservam_o_dado_e_recusam_apagar_prova() -> Non
         _recusa("0081")
         assert _tem_tabela()
         _rodar(_executar(("delete from pedidos_evento_recebido", ())))
+        assert _tem_o_instante_do_envio()
         assert _alembic("downgrade", "0081").returncode == 0
-        assert not _tem_tabela()
+        assert not _tem_tabela() and not _tem_o_instante_do_envio()
+        assert _rodar(_valor("select count(*) from eventos_recebido")) == 2
         _recusa(ANTERIOR)
         assert _tem_coluna()
         # Tentativa sem desfecho também prende a descida: pode já estar registrada no autorizador.
@@ -151,6 +184,6 @@ def test_migrations_0081_e_0082_preservam_o_dado_e_recusam_apagar_prova() -> Non
         assert not _tem_coluna()
         assert _manifestacao() == antes
         assert _alembic("upgrade", "head").returncode == 0
-        assert _tem_coluna() and _tem_tabela()
+        assert _tem_coluna() and _tem_tabela() and _tem_o_instante_do_envio()
     finally:
         _rodar(_executar(("delete from tenants where id = $1", (TENANT,))))

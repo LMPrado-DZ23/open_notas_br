@@ -51,6 +51,8 @@ class TestPersistencia:
         await cliente.put(
             "/v1/me/config-fiscal",
             json={
+                "simples_nacional": True,
+                "regime_tributario": 1,
                 "municipio_ibge": "5200258",
                 "regime_inicio": "2020-01-01",
                 "uf": "GO",

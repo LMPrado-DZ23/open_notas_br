@@ -1,7 +1,7 @@
 """Distribuição de DF-e por documento, interessado e ambiente: o que chegou e o controle de NSU.
 
-Por que não as tabelas da NF-e (`dfe_documentos`/`dfe_controle`, migration 0020): elas são **por tenant só** —
-`UNIQUE (tenant_id, nsu)` e `UNIQUE (tenant_id)` no controle. O NSU do MDF-e é uma sequência própria do Ambiente
+Por que não as tabelas da NF-e (`dfe_documentos`/`dfe_controle`, migration 0020): nasceram **por tenant só** —
+`UNIQUE (tenant_id, nsu)` e `UNIQUE (tenant_id)` no controle (a 0088 lhes deu interessado e ambiente, sem o documento). O NSU do MDF-e é uma sequência própria do Ambiente
 Nacional do MDF-e (NT MDF-e 2015.002 §3.6), então NSU 1 do MDF-e e NSU 1 da NF-e colidiriam no mesmo tenant; e
 o código de leitura da NF-e (`app.nfe.dfe_repositorio`, `select ... where tenant_id = ...`) passaria a ler a
 linha de outro documento. Separar por documento ali exigiria mudar a NF-e. Aqui a chave já nasce completa:
@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -86,6 +87,32 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
     lacunas: Mapped[list[Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+    #: Intervalos de NSU (`{de, ate}`) que a retomada pelo `ultNSU` de um 656 deixou sem buscar.
+    intervalos_pulados: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    #: NSU que o cliente declarou em `/v2/recebidos/configurar`, enquanto nenhum documento chegou depois.
+    nsu_informado: Mapped[str | None] = mapped_column(String(15))
+    #: Última resposta do AN (137 ou 138) a um `distNSU` deste controle que **comprova** o que ele tem.
+    consultado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Última vez que o AN respondeu um `distNSU` deste controle, comprovando ou não.
+    an_respondeu_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Já chegou documento gravado pela fila: o NSU inicial não se declara mais.
+    recebeu_da_fila: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    #: O número que o AN negou; a negativa se basta, não depende de `nsu_informado`.
+    nsu_negado_declarado: Mapped[str | None] = mapped_column(String(15))
+    #: O AN negou o NSU declarado: o `cStat` e o texto da resposta, o maior número que ele informou e desde quando.
+    nsu_negado_cstat: Mapped[str | None] = mapped_column(String(4))
+    nsu_negado_motivo: Mapped[str | None] = mapped_column(String(255))
+    nsu_negado_max: Mapped[str | None] = mapped_column(String(15))
+    #: Maior NSU que o AN pode ter pelo que negou: decide se outro número declarado continua negado.
+    nsu_negado_teto: Mapped[str | None] = mapped_column(String(15))
+    nsu_negado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Desde quando o pedido é recusado antes de sair por consulta que não é deste controle, e por quê.
+    barrado_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    barrado_motivo: Mapped[str | None] = mapped_column(String(32))
     #: Antes disto o autorizador não deve ser consultado de novo (NT §3.5 e §3.11).
     proxima_consulta_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     motivo_espera: Mapped[str | None] = mapped_column(String(20))
@@ -108,6 +135,30 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
             name="motivo_espera",
         ),
     )
+
+
+class DistribuicaoDfeInteressado(Base, MixinTimestamps):
+    """O que o Ambiente Nacional conta por interessado, sem tenant (`app.recebidos.uso_do_an`)."""
+
+    __tablename__ = "dfe_uso_por_interessado"
+
+    documento: Mapped[str] = mapped_column(String(8), primary_key=True)
+    interessado: Mapped[str] = mapped_column(String(14), primary_key=True)
+    ambiente: Mapped[str] = mapped_column(String(1), primary_key=True)
+    #: Instantes (ISO 8601) das consultas por NSU ou chave dentro da janela.
+    consultas_pontuais: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    #: Antes disto nenhuma consulta do interessado sai (656).
+    bloqueado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Antes disto nenhuma distribuição contínua sai (137, "nenhum documento").
+    sem_documentos_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Há uma consulta do interessado em curso até aqui: a próxima espera a vez.
+    transmitindo_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Último `distNSU` do interessado que o AN respondeu.
+    respondida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Identificador da consulta que marcou: só ela devolve a vez.
+    transmitindo_por: Mapped[str | None] = mapped_column(String(32))
 
 
 class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):

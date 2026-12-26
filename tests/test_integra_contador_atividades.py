@@ -309,7 +309,7 @@ def test_de_2027_em_diante_nunca_sai_valor(atividade: int, anexo: str, pa: int) 
         assert motivo == "TRIBUTO_SEM_CODIGO_NO_PGDASD"
 
 
-@pytest.mark.parametrize("pa", [202701, 202703])
+@pytest.mark.parametrize("pa", [202703, 202712])
 @pytest.mark.parametrize(("anexo", "confere"), [("I", True), ("II", True), ("III", False)])
 def test_industria_de_2027_em_diante_vai_ao_anexo_i_ou_ao_ii_com_ipi_mantido(
     anexo: str, confere: bool, pa: int
@@ -317,6 +317,16 @@ def test_industria_de_2027_em_diante_vai_ao_anexo_i_ou_ao_ii_com_ipi_mantido(
     with pytest.raises(ConferenciaNaoSuportada) as erro:
         _conferir(4, anexo, pa=pa)
     assert erro.value.motivo == ("TRIBUTO_SEM_CODIGO_NO_PGDASD" if confere else "ANEXO_DIVERGENTE")
+
+
+@pytest.mark.parametrize("pa", [202701, 202702])
+def test_industria_em_janeiro_e_fevereiro_de_2027_segue_a_regra_de_2026(pa: int) -> None:
+    """A incidência da CBS e do IBS começa em 01/03/2027 (`app.tributario.incidencia`): antes dela, só o Anexo II."""
+    assert _conferir(4, "II", pa=pa) == _conferir(4, "II", pa=202612)
+    for anexo in ("I", "III"):
+        with pytest.raises(ConferenciaNaoSuportada) as erro:
+            _conferir(4, anexo, pa=pa)
+        assert erro.value.motivo == "ANEXO_DIVERGENTE"
 
 
 # ------------------------------------------------------------------------------ inventário contra o catálogo oficial

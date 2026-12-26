@@ -18,6 +18,7 @@ from app.nf3e import SCHEMA_PROC, SCHEMA_PROC_EVENTO, ler_xml, validar_no_schema
 from app.nfe.transporte import ErroSefazDefinitivo
 from sqlalchemy import select, update
 
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.nf3e_comum import (
     AutorizadorFalso,
     endpoints,
@@ -101,6 +102,8 @@ class TestCatalogo:
             "series": True,
             "status_servico": True,
             "contingencia_transmitida": False,
+            "inutilizacao_encerrada": {},
+            "inutilizacao_fonte": None,
         }
         assert {e["tipo"]: e["implementado"] for e in nf3e["eventos"]} == {
             "cancelamento": True,
@@ -785,6 +788,7 @@ class TestEventos:
             await sessao.execute(
                 update(EventoV2).values(created_at=datetime.now(UTC) - timedelta(hours=1))
             )
+            await envelhecer_envios(sessao)
             await sessao.commit()
         assert (await cliente.post(rota, headers=emissor["cabecalho"])).json()[
             "estado"

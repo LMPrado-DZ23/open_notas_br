@@ -25,7 +25,7 @@ from typing import Annotated, Any, Literal, cast
 from fastapi import APIRouter, Depends, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -33,7 +33,7 @@ from app.api.v1 import transportes_consulta
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_tomador import CancelamentoDesacordoIn, DesacordoIn
 from app.api.v2 import transportes
-from app.api.v2.documentos import EVENTO_ATIVO_MAXIMO, _exigir_producao
+from app.api.v2.documentos import _exigir_producao
 from app.api.v2.recebidos import (
     AmbienteDaChave,
     AmbienteV2,
@@ -46,6 +46,7 @@ from app.api.v2.recebidos import (
     obter_transporte,
     prova_do_evento,
 )
+from app.certificates.cofre import ErroCertificado
 from app.contrato_v2.modelos import EVENTOS_DO_RECEBIDO, EventoModelo, ModeloV2
 from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
@@ -53,6 +54,7 @@ from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
+from app.core.retorno_de_evento import AUSENTE, enviado_desde, limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
@@ -90,8 +92,6 @@ _DOCUMENTOS: dict[ModeloV2, transportes._Doc] = {
     if doc.modelo in (ModeloV2.CTE, ModeloV2.CTEOS)
 }
 _PERFIS = {ModeloV2.CTE: tomador.PERFIL_CTE, ModeloV2.CTEOS: tomador.PERFIL_CTEOS}
-#: O pedido não chegou a registrar nada: SOAP Fault, ou sequência ocupada por evento de outra origem.
-_NAO_REGISTRADO = frozenset({CodigoErro.AUTORIZADOR_RECUSOU, CodigoErro.EVENTO_SEQUENCIA_EM_USO})
 
 
 class EventoRecebidoV2In(BaseModel):
@@ -228,6 +228,41 @@ def _decidir(item: PedidoEventoRecebido, evento: EventoRecebido) -> None:
         item.rejeicao = {"cStat": evento.cstat, "xMotivo": evento.motivo}
 
 
+#: O que volta ao pedido repetido quando o novo envio não saiu.
+_DO_PEDIDO_ANTERIOR = ("id", "evento_id", "detalhe", "rejeicao", "created_at")
+
+
+async def _pedido_nao_saiu(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    linha_id: uuid.UUID,
+    pedido: EventoRecebidoV2In,
+    hash_pedido: str,
+    anterior: dict[str, Any] | None,
+) -> None:
+    """Nada chegou ao autorizador: o pedido volta ao que era antes desta requisição (ou some, se ela o criou)."""
+    await travar(db, tenant_id, f"v2rec:{linha_id}:{pedido.idempotencia}")
+    atual = await _pedido_gravado(db, linha_id, pedido.idempotencia)
+    if atual is None or atual.estado == "situacao_incerta":
+        if atual is not None:
+            await db.delete(atual)
+            await db.flush()
+        if anterior is not None:
+            # Recriado, e não atualizado: a intenção desta tentativa, apagada, leva junto o pedido que apontava para ela.
+            db.add(
+                PedidoEventoRecebido(
+                    tenant_id=tenant_id,
+                    documento_recebido_id=linha_id,
+                    tipo=pedido.tipo,
+                    idempotencia=pedido.idempotencia,
+                    hash_pedido=hash_pedido,
+                    estado="nao_registrado",
+                    **anterior,
+                )
+            )
+    await db.commit()
+
+
 def _detalhe(xml_evento: str) -> str:
     return evento_cte.detalhe_canonico(xml_evento).decode("utf-8")
 
@@ -281,6 +316,11 @@ async def pedir_evento(
         idempotencia=pedido.idempotencia,
         hash_pedido=hash_pedido,
     )
+    anterior = (
+        {campo: getattr(existente, campo) for campo in _DO_PEDIDO_ANTERIOR}
+        if existente is not None
+        else None
+    )
     enviado = False
 
     def ligar(evento: EventoRecebido) -> None:
@@ -309,20 +349,23 @@ async def pedir_evento(
         )
     except evento_cte.ErroLeiauteEventoCTe as exc:
         raise recusa_de_leiaute(exc, regra=evento_cte.REGRA_XSD) from exc
+    except ErroCertificado:
+        # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
+        await db.rollback()
+        if enviado:
+            await _pedido_nao_saiu(db, tenant_id, linha_id, pedido, hash_pedido, anterior)
+        raise
     except ErroDeCliente as exc:
         await db.rollback()
         if not enviado or exc.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
             raise
-        if exc.codigo in _NAO_REGISTRADO:
-            # A mesma `idempotencia` fica livre para ir de novo.
-            await db.execute(
-                delete(PedidoEventoRecebido).where(
-                    PedidoEventoRecebido.documento_recebido_id == linha_id,
-                    PedidoEventoRecebido.idempotencia == pedido.idempotencia,
-                    PedidoEventoRecebido.estado == "situacao_incerta",
-                )
-            )
-            await db.commit()
+        if (
+            exc.codigo is CodigoErro.EVENTO_SEQUENCIA_EM_USO
+            or exc.extras.get("pode_ter_sido_processada") is False
+        ):
+            # Sequência ocupada por evento de outra origem, ou circuito aberto (nada saiu): a mesma `idempotencia` pode ir
+            # de novo. O SOAP Fault não entra: fica sem desfecho, como a queda.
+            await _pedido_nao_saiu(db, tenant_id, linha_id, pedido, hash_pedido, anterior)
             raise
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -383,6 +426,7 @@ async def reconsultar_evento(
     alvo = await transportes_consulta.destino(
         db, documento=documento, chave=chave, uf=sigla_de(chave[:2]), ambiente=tp_amb
     )
+    limite = await limite_da_ausencia(db)
     await db.commit()
     elemento = await transportes_consulta.perguntar(alvo, transporte)
     try:
@@ -399,11 +443,11 @@ async def reconsultar_evento(
     evento = await db.get(
         EventoRecebido, item.evento_id, populate_existing=True, with_for_update=True
     )
-    assert evento is not None  # ligado antes da rede (`ligar`)
     if item.estado != "situacao_incerta":
         # Outra requisição decidiu enquanto esta esperava a resposta.
         await db.commit()
         return await _saida(db, item, ja_existia=True)
+    assert evento is not None  # ligado antes da rede (`ligar`)
     _decidir(item, evento)
     # As duas tabelas têm as mesmas colunas de registro (`app.cte.evento_registro.EventoGravado`).
     gravado = cast(NfeEvento, evento)
@@ -416,10 +460,12 @@ async def reconsultar_evento(
             evento.cstat is None
             and situacao.protocolo_xml is not None
             and not transportes._pode_listar(doc, elemento, gravado)
-            and await _sem_envio_recente(db, evento)
+            and await _sem_envio_recente(db, evento, limite)
         ):
             # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
             item.estado = "nao_registrado"
+            # A linha fica (os pedidos e a lista a leem), marcada: a próxima recusa deste evento volta a ser final.
+            evento.motivo = AUSENTE
     await auditoria.registrar(
         db,
         acao="v2.recebidos.evento.reconsultar",
@@ -440,17 +486,18 @@ async def reconsultar_evento(
     return await _saida(db, item, ja_existia=False)
 
 
-async def _sem_envio_recente(db: AsyncSession, evento: EventoRecebido) -> bool:
-    """Nenhuma tentativa deste evento, de qualquer pedido, pode ainda estar a caminho do autorizador."""
-    agora = datetime.now(UTC)
-    if evento.reservado_ate is not None and evento.reservado_ate > agora:
+async def _sem_envio_recente(db: AsyncSession, evento: EventoRecebido, limite: datetime) -> bool:
+    """Nenhum envio deste evento, da `/v1` ou de qualquer pedido, é posterior ao `limite` da consulta."""
+    if enviado_desde(evento, limite) or (
+        evento.reservado_ate is not None and evento.reservado_ate > datetime.now(UTC)
+    ):
         return False
     recentes = await db.scalar(
         select(func.count())
         .select_from(PedidoEventoRecebido)
         .where(
             PedidoEventoRecebido.evento_id == evento.id,
-            PedidoEventoRecebido.created_at > agora - EVENTO_ATIVO_MAXIMO,
+            PedidoEventoRecebido.created_at >= limite,
         )
     )
     return not recentes

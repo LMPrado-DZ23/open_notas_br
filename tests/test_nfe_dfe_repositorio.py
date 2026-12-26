@@ -22,11 +22,13 @@ from app.nfe.dfe import DocumentoDFe, ResultadoDistDFe, interpretar_retorno
 from app.nfe.dfe_repositorio import (
     NSU_INICIAL,
     chave_do_xml,
-    controle_do_tenant,
+    controle_do_par,
     documentos_do_tenant,
     guardar,
 )
 from sqlalchemy import func, select
+
+from tests.test_fase2_certificado import CNPJ as CNPJ_DO_A1
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 CHAVE = "52261211222333000181550010000000011000000019"
@@ -65,14 +67,14 @@ async def _tenant(sessao_db) -> Tenant:
 class TestControle:
     async def test_cria_no_inicial(self, sessao_db) -> None:
         tenant = await _tenant(sessao_db)
-        controle = await controle_do_tenant(sessao_db, tenant.id)
+        controle = await controle_do_par(sessao_db, tenant.id, cnpj=CNPJ_DO_A1, ambiente="2")
         assert controle.ultimo_nsu == NSU_INICIAL
         assert controle.max_nsu == NSU_INICIAL
 
     async def test_reaproveita_o_existente(self, sessao_db) -> None:
         tenant = await _tenant(sessao_db)
-        primeiro = await controle_do_tenant(sessao_db, tenant.id)
-        segundo = await controle_do_tenant(sessao_db, tenant.id)
+        primeiro = await controle_do_par(sessao_db, tenant.id, cnpj=CNPJ_DO_A1, ambiente="2")
+        segundo = await controle_do_par(sessao_db, tenant.id, cnpj=CNPJ_DO_A1, ambiente="2")
         assert primeiro.id == segundo.id
 
 
@@ -87,7 +89,9 @@ class TestGuardar:
             )
         )
 
-        resumo = await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        resumo = await guardar(
+            sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
 
         assert resumo.novos == 1
         assert resumo.repetidos == 0
@@ -108,8 +112,12 @@ class TestGuardar:
                 documentos=(("000000000000002", res_nfe()),),
             )
         )
-        await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
-        resumo = await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        await guardar(
+            sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
+        resumo = await guardar(
+            sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
 
         assert resumo.novos == 0
         assert resumo.repetidos == 1
@@ -124,9 +132,15 @@ class TestGuardar:
             ultimo_nsu="000000000000003",
             max_nsu="000000000000005",
             documentos=(DocumentoDFe(nsu="000000000000003", schema="resNFe", xml=res_nfe()),),
+            nsus=tuple(
+                d.nsu
+                for d in (DocumentoDFe(nsu="000000000000003", schema="resNFe", xml=res_nfe()),)
+            ),
         )
 
-        resumo = await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        resumo = await guardar(
+            sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
 
         assert resumo.lacunas == ("4", "5")
         assert resumo.ha_lacuna is True
@@ -137,15 +151,27 @@ class TestGuardar:
         await guardar(
             sessao_db,
             tenant_id=tenant.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=ResultadoDistDFe(
-                cstat="138", motivo="ok", ultimo_nsu="000000000000010", max_nsu="000000000000010"
+                cstat="138",
+                motivo="ok",
+                ultimo_nsu="000000000000010",
+                max_nsu="000000000000010",
+                nsus=(),
             ),
         )
         resumo = await guardar(
             sessao_db,
             tenant_id=tenant.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=ResultadoDistDFe(
-                cstat="137", motivo="sem", ultimo_nsu="000000000000004", max_nsu="000000000000004"
+                cstat="137",
+                motivo="sem",
+                ultimo_nsu="000000000000004",
+                max_nsu="000000000000004",
+                nsus=(),
             ),
         )
         assert resumo.ultimo_nsu == "000000000000010"
@@ -153,8 +179,12 @@ class TestGuardar:
 
     async def test_nsu_invalido_vira_inicial(self, sessao_db) -> None:
         tenant = await _tenant(sessao_db)
-        resultado = ResultadoDistDFe(cstat="137", motivo="sem", ultimo_nsu="abc", max_nsu="xyz")
-        resumo = await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        resultado = ResultadoDistDFe(
+            cstat="137", motivo="sem", ultimo_nsu="abc", max_nsu="xyz", nsus=()
+        )
+        resumo = await guardar(
+            sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
         assert resumo.ultimo_nsu == NSU_INICIAL
 
     async def test_documento_sem_chave_e_guardado_assim(self, sessao_db) -> None:
@@ -166,7 +196,9 @@ class TestGuardar:
                 documentos=(("000000000000007", f'<resNFe xmlns="{NS}"/>'.encode()),),
             )
         )
-        await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        await guardar(
+            sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
         documentos = await documentos_do_tenant(sessao_db, tenant.id)
         assert documentos[0].chave is None
 
@@ -185,7 +217,9 @@ class TestGuardar:
                 documentos=(("000000000000001", res_nfe()),),
             )
         )
-        await guardar(sessao_db, tenant_id=primeiro.id, resultado=resultado)
+        await guardar(
+            sessao_db, tenant_id=primeiro.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
 
         assert await documentos_do_tenant(sessao_db, segundo.id) == []
         controle = await sessao_db.scalar(
@@ -225,7 +259,9 @@ class TestListagem:
                 ),
             )
         )
-        await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        await guardar(
+            sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
         documentos = await documentos_do_tenant(sessao_db, tenant.id)
         assert [documento.nsu for documento in documentos] == [
             "000000000000002",
@@ -241,7 +277,9 @@ class TestListagem:
                 documentos=tuple((f"00000000000000{indice}", res_nfe()) for indice in (1, 2, 3)),
             )
         )
-        await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        await guardar(
+            sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
+        )
         assert len(await documentos_do_tenant(sessao_db, tenant.id, limite=2)) == 2
 
 
@@ -273,6 +311,12 @@ def _lote(*nsus: int, ult: str, max_nsu: str | None = None) -> ResultadoDistDFe:
         documentos=tuple(
             DocumentoDFe(nsu=f"{nsu:015d}", schema="resNFe", xml=res_nfe()) for nsu in nsus
         ),
+        nsus=tuple(
+            d.nsu
+            for d in tuple(
+                DocumentoDFe(nsu=f"{nsu:015d}", schema="resNFe", xml=res_nfe()) for nsu in nsus
+            )
+        ),
     )
 
 
@@ -290,6 +334,8 @@ class TestLoteInconsistente:
             await guardar(
                 sessao_db,
                 tenant_id=tenant_id,
+                cnpj=CNPJ_DO_A1,
+                ambiente="2",
                 resultado=_lote(1, 2, ult=NSU_ABSURDO),
                 nsu_pedido=NSU_INICIAL,
             )
@@ -305,11 +351,23 @@ class TestLoteInconsistente:
 
         tenant = await _tenant(sessao_db)
         tenant_id = tenant.id  # o rollback expira o objeto; o id fica guardado antes
-        await guardar(sessao_db, tenant_id=tenant_id, resultado=_lote(1, 2, ult="000000000000002"))
+        await guardar(
+            sessao_db,
+            tenant_id=tenant_id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
+            resultado=_lote(1, 2, ult="000000000000002"),
+        )
         await sessao_db.commit()
 
         with pytest.raises(LoteDFeInconsistente):
-            await guardar(sessao_db, tenant_id=tenant_id, resultado=_lote(3, ult=NSU_ABSURDO))
+            await guardar(
+                sessao_db,
+                tenant_id=tenant_id,
+                cnpj=CNPJ_DO_A1,
+                ambiente="2",
+                resultado=_lote(3, ult=NSU_ABSURDO),
+            )
         await sessao_db.rollback()
 
         documentos, controle = await _contagens(sessao_db, tenant_id)
@@ -325,6 +383,8 @@ class TestLoteInconsistente:
         resumo = await guardar(
             sessao_db,
             tenant_id=tenant_id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=_lote(1, ult="000000000000001", max_nsu=NSU_ABSURDO),
             nsu_pedido=NSU_INICIAL,
         )
@@ -342,6 +402,8 @@ class TestLacunaLegitima:
         resumo = await guardar(
             sessao_db,
             tenant_id=tenant_id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=_lote(1, 2, 4, 5, ult="000000000000005"),
             nsu_pedido=NSU_INICIAL,
         )
@@ -367,13 +429,25 @@ class TestLacunaLegitima:
         monkeypatch.setattr(dfe_repositorio, "chave_do_xml", falha_no_segundo)
         lote = _lote(1, 2, 4, ult="000000000000004")
         with pytest.raises(RuntimeError, match="meio do lote"):
-            await guardar(sessao_db, tenant_id=tenant_id, resultado=lote, nsu_pedido=NSU_INICIAL)
+            await guardar(
+                sessao_db,
+                tenant_id=tenant_id,
+                cnpj=CNPJ_DO_A1,
+                ambiente="2",
+                resultado=lote,
+                nsu_pedido=NSU_INICIAL,
+            )
         await sessao_db.rollback()
         assert await _contagens(sessao_db, tenant_id) == (0, None)
 
         monkeypatch.setattr(dfe_repositorio, "chave_do_xml", original)
         resumo = await guardar(
-            sessao_db, tenant_id=tenant_id, resultado=lote, nsu_pedido=NSU_INICIAL
+            sessao_db,
+            tenant_id=tenant_id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
+            resultado=lote,
+            nsu_pedido=NSU_INICIAL,
         )
         await sessao_db.commit()
         assert resumo.novos == 3
@@ -381,7 +455,11 @@ class TestLacunaLegitima:
 
         # `consNSU` do buraco: a resposta pontual não recua o controle e não abre lacuna nova.
         fechado = await guardar(
-            sessao_db, tenant_id=tenant_id, resultado=_lote(3, ult="000000000000003")
+            sessao_db,
+            tenant_id=tenant_id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
+            resultado=_lote(3, ult="000000000000003"),
         )
         await sessao_db.commit()
         assert fechado.novos == 1
@@ -400,6 +478,8 @@ class TestTetoDaRespostaDeLacunas:
         resumo = await guardar(
             sessao_db,
             tenant_id=tenant.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=_lote(ult="000000000000050", max_nsu="000000000000200"),
             nsu_pedido=NSU_INICIAL,
         )
@@ -412,6 +492,8 @@ class TestTetoDaRespostaDeLacunas:
         resumo = await guardar(
             sessao_db,
             tenant_id=tenant.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=_lote(1, 2, 4, 5, ult="000000000000005", max_nsu="000000000000007"),
             nsu_pedido=NSU_INICIAL,
         )
@@ -427,6 +509,8 @@ class TestRepeticaoDeIntervaloJaGravado:
         await guardar(
             sessao_db,
             tenant_id=tenant_id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=_lote(1, 2, 3, 4, 5, ult="000000000000005"),
             nsu_pedido=NSU_INICIAL,
         )
@@ -440,6 +524,8 @@ class TestRepeticaoDeIntervaloJaGravado:
         resumo = await guardar(
             sessao_db,
             tenant_id=tenant.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=_lote(1, 2, 4, 5, ult="000000000000005"),
             nsu_pedido=NSU_INICIAL,
         )
@@ -461,6 +547,8 @@ class TestRepeticaoDeIntervaloJaGravado:
         resumo = await guardar(
             sessao_db,
             tenant_id=tenant.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=_lote(1, 2, 4, 5, ult="000000000000005"),
             nsu_pedido=NSU_INICIAL,
         )
@@ -486,6 +574,8 @@ class TestRepeticaoDeIntervaloJaGravado:
             await guardar(
                 sessao_db,
                 tenant_id=tenant_id,
+                cnpj=CNPJ_DO_A1,
+                ambiente="2",
                 resultado=_lote(1, 2, 4, 5, ult=NSU_ABSURDO),
                 nsu_pedido=NSU_INICIAL,
             )

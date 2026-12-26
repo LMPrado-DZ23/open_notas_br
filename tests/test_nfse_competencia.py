@@ -481,9 +481,9 @@ class TestV2EVenda:
 
         assert (await self._emitir(cliente, quem, pedido_v2())).status_code == 201
         antes = await self._emitir(cliente, quem, pedido_v2(data_competencia="2026-10-31"))
-        # A rota municipal tem modelo próprio no v2: a recusa aponta para ele.
+        # Rota municipal sem driver registrado para o município: nem o modelo municipal o atende (ONB-080).
         assert antes.status_code == 422, antes.text
-        assert antes.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE"
+        assert antes.json()["codigo"] == "MUNICIPIO_SEM_DRIVER"
 
     async def test_venda_de_outro_mes_so_entra_com_a_data(self, cliente, quem, sessao_db) -> None:
         data = no_mes_anterior()

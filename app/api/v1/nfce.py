@@ -790,7 +790,14 @@ async def gerar_nfce_assinada(
             transmitido=False,
             contingencia=contingencia.para_saida(emitido.linha),
         )
-    numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
+    numero = await numeracao.reservar(
+        db,
+        tenant.id,
+        emitente=pedido.emitente.identificador,
+        ambiente=tp_amb(ambiente),
+        serie=pedido.serie,
+        modelo=65,
+    )
     responsavel = await responsavel_tecnico_servico.do_tenant(db, tenant.id, uf=pedido.emitente.uf)
     chave, xml = gerar_nfce_assinado(
         pedido,

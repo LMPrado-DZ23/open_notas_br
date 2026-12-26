@@ -40,6 +40,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from lxml import etree
+from sqlalchemy import inspect as inspecionar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -807,6 +808,8 @@ async def registrar_evento(
     exigir_producao_habilitada(
         tenant, modelo=da_raiz(documento.xml_assinado).slug, ambiente=documento.ambiente
     )
+    #: A linha nasce nesta tentativa: se o A1 não abre a conexão, ela some (`transmitir`).
+    nova = False
     if pendente is not None:
         # Reenviado igual: os bytes da tentativa que pode ter chegado ao autorizador (um 631 fala dela).
         registro, sequencia = pendente, pendente.sequencia
@@ -830,6 +833,7 @@ async def registrar_evento(
             tipo_evento=definicao.codigo,
             sequencia=sequencia,
         )
+        nova = inspecionar(registro).transient
         cnpj = _cnpj_emitente(documento)
         certificado = await certificado_do_emitente(db, tenant, cnpj)
         assinado = evento.assinar(
@@ -884,7 +888,7 @@ async def registrar_evento(
         return travar(db, tenant_id, trava)
 
     resultado, proc = await transmitir_evento(
-        db, registro, retomar_trava=retomar_trava, enviar=enviar, dono=dono
+        db, registro, retomar_trava=retomar_trava, enviar=enviar, dono=dono, nova=nova
     )
     async with concluindo(db, registro, retomar_trava, dono):
         # A trava voltou e a linha foi relida: o desfecho que outra transação gravou nunca é sobrescrito. O

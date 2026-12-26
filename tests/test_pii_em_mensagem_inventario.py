@@ -78,6 +78,10 @@ EXCECOES: dict[tuple[str, str], str] = {
         "app/nfse/dps.py",
         "doc.doc_fiscal_outro.c_mun",
     ): "código IBGE do município do documento fiscal (`doc` é docAjusteBC)",
+    (
+        "app/nfse/servico.py",
+        "', '.join((c.cnpj_prestador or 'titular do certificado' for c in configs))",
+    ): "CNPJ dos prestadores na configuração do próprio tenant, conferido como CNPJ ao gravar",
     ("app/recebidos/distribuicao.py", "MAX_DOCUMENTOS_POR_LOTE"): "constante numérica do lote",
     ("app/recebidos/leitura_cte.py", "documento"): _TIPO_DOC,
     ("app/api/v1/nfe_emissao.py", "cnpj_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,

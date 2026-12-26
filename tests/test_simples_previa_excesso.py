@@ -49,7 +49,7 @@ def test_st_e_monofasica_juntas() -> None:
 
 
 def test_monofasica_de_2027_tira_cbs_e_ibs() -> None:
-    previa = _previa("I", "300000", "100000", "2027-02", monofasico=True)
+    previa = _previa("I", "300000", "100000", "2027-03", monofasico=True)
     assert set(_partes(previa)) == {"IRPJ", "CSLL", "CPP", "ICMS"}
 
 

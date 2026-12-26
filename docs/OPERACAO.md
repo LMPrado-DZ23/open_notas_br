@@ -79,6 +79,83 @@ Verificação mínima depois do restore (nesta ordem):
 Ou seja: rollback de schema **não** é rollback de dados. Antes de descer, faça backup — o
 downgrade de uma tabela criada é irreversível para o conteúdo.
 
+### 4.1 Migration 0076: pare a versão anterior, e confira as séries que saltaram ou nasceram sem histórico
+
+A 0076 troca o contador de NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e (`numeracao_nfe`, por tenant e série) por
+um por CNPJ, série e ambiente (`numeracao_identidade`).
+
+1. Pare **todos** os processos da versão anterior (`docker compose stop api worker`, ou o equivalente com réplicas). Não há
+   troca gradual nesta migration.
+2. Backup (§2), `alembic upgrade head`, e só então suba a versão nova.
+
+Se um processo antigo continuar no ar, um gatilho recusa a reserva dele em `numeracao_nfe` ("a versão anterior do serviço
+ainda está no ar; pare-a"): a emissão falha com 500 antes de assinar, e nenhum número sai duas vezes. A rota de transporte
+da v1 em que o cliente escolhe o número não usa contador e não é barrada.
+
+Quando há número abaixo do contador antigo sem documento nem emissão na trilha, não se sabe quem o usou, e todo CNPJ
+conhecido do tenant parte do contador antigo, nos dois ambientes. As séries que saltaram:
+
+```sql
+SELECT tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero, nota
+  FROM numeracao_identidade
+ WHERE nota LIKE '0076 salto%' AND ambiente = '1'
+ ORDER BY tenant_id, modelo, serie, cnpj_emitente;
+
+-- de onde parte o CNPJ, ou o produtor, que aparecer depois na mesma série
+SELECT tenant_id, modelo, serie, piso FROM numeracao_nfe WHERE piso IS NOT NULL;
+```
+
+As séries de produção que nascem sem histórico próprio: a série tinha o contador antigo adiante do 1, com todo número
+registrado, mas a identidade não tem nenhum número em produção (por exemplo, homologação usou de 1 a 200, e a produção do
+mesmo CNPJ não emitiu aqui). Ela parte do 1. Se emitiu a série em outro sistema, o autorizador recusa a repetição (539):
+**antes de emitir**, fixe o número de migração, a próxima nota com `numero` e `finalidade_numero: "migracao"` no `/v2`.
+
+```sql
+SELECT tenant_id, cnpj_emitente, modelo, serie, proximo_numero, nota
+  FROM numeracao_identidade
+ WHERE nota LIKE '0076 produção sem histórico%'
+ ORDER BY tenant_id, modelo, serie, cnpj_emitente;
+```
+
+A marca só lista: a emissão não é barrada até a fixação.
+
+A `nota` do salto diz a faixa (`salto de 101 a 4999`). Em NF-e e NFC-e, se o emitente não a usou em outro sistema, ela é quebra de
+sequência: inutilize, se a UF ainda tem o serviço. Em AC, BA e SP ele acabou em 11/11/2026 (NT 2023.002 v1.02), e o
+número pulado não gera pedido. CT-e 4.00 e MDF-e não têm inutilização. Se o número anterior do emitente era outro, maior,
+emita a próxima nota com o número explícito (`numero` e `finalidade_numero` no `/v2`).
+
+**Publicação da 0082.** Pare todo processo da versão anterior antes da migration e só suba a nova depois dela: o antigo não grava
+`ultimo_envio_em`, e a reconsulta poderia dar por ausente um evento que ele acabou de enviar. Criar o índice da trilha
+bloqueia a gravação em `auditoria_eventos` enquanto dura; com trilha grande, publique fora do horário de emissão.
+
+**Volta.** `alembic downgrade 0068` leva cada contador antigo ao maior número entre as identidades, e a sequência única
+continua sem repetir. Pare antes a versão nova. Subir de novo, com números novos, faz mais séries saltarem.
+
+O mesmo comando desfaz antes as que vieram depois:
+
+- **0084** apaga `tenants.papeis_dce`: os papéis da DC-e declarados pelo operador voltam a não declarados, e o operador os
+  grava de novo depois de subir.
+- **0079** recusa a descida se alguma configuração fiscal tem `regime_inicio` ou `regimes_anteriores`: apagá-los faria a
+  nota retroativa perder o regime declarado. Limpe os dois campos pela API (`PUT /v1/me/config-fiscal`) só se o tenant
+  concordar, e repita o comando.
+- **0082** recusa a descida se há pedido em `pedidos_evento_recebido`: sem ele, repetir o pedido deixa de ser reconhecido.
+- **0081** recusa a descida se `nfe_manifestacoes` tem prova de registro ou tentativa sem desfecho.
+- **0080** apaga os RNTRC, TAF e registros estaduais do cofre, que o dono grava de novo.
+
+Depois delas vêm a 0088 e a 0083, que mexem na distribuição DF-e. Guarde antes `intervalos_pulados` de
+`dfe_controle` e `dfe_distribuicao_controle`: depois da volta o controle não sabe mais quais intervalos de NSU faltam
+buscar.
+
+- **0088** junta os controles do `/v1` da NF-e num só por tenant (menor `ultimo_nsu` entre os pares) e apaga os demais e
+  o `cnpj` e o `ambiente` dos documentos. É recusada, sem apagar documento, se dois pares têm o mesmo NSU ou um tenant
+  tem mais de um documento sem NSU. Nesse caso, exporte os documentos citados na mensagem (`GET /v1/nfe/dfe/recebidos`,
+  com `?chave=` para os sem NSU), remova do banco os que o esquema antigo não representa e repita o comando.
+- **0083** apaga `dfe_uso_por_interessado` (contagem da última hora e as esperas recebidas só pelo `/v1` da NF-e),
+  `intervalos_pulados`, o bloqueio, os cursores e a negativa de `nsu_inicial`.
+- **0077** devolve `cancelamento_pendente` a `autorizado`.
+- **0078** recusa a descida se há duas filiais com configuração de NFS-e no mesmo município e ambiente: o comando falha
+  inteiro, numa transação só, e o banco fica onde estava, sem perda.
+
 ## 5. Chaves
 
 ### 5.1 Chave de API do tenant
@@ -222,3 +299,17 @@ FastAPI, regenere o `openapi.json` no mesmo PR.
 - **`signxml`.** O teto da faixa só sobe depois de rodar os testes de assinatura na versão nova (DECISOES, 2026-12-23).
 
 Para montar um ambiente local igual ao da CI: `scripts/bootstrap_dev.sh`, ou só as dependências com `uv sync --locked --extra app --extra dev --group construcao`.
+
+## 11. Rede: TLS ou rede privada
+
+A API fala HTTP sem cifra e recebe chave de API, certificado A1 e senha. **Nunca a publique em HTTP aberto na
+internet** (ONB-074): ou ela fica em rede privada, ou um proxy com TLS fica na frente.
+
+- O `docker-compose.yml` publica a API só em `127.0.0.1`. Para outra máquina alcançá-la, defina `API_HOST_BIND`
+  com o IP da interface da **rede privada** (nunca uma interface pública).
+- Com proxy de TLS no mesmo host, mantenha o padrão e aponte o proxy para `127.0.0.1:8081`.
+- O corpo da requisição vai até 1 MiB (413 `CORPO_GRANDE_DEMAIS`); as rotas de arquivo têm teto próprio
+  (`app/core/middleware_corpo.py`). O proxy precisa aceitar o maior deles, 15 MiB.
+
+- O Prometheus de `ops/observability` lê `host.docker.internal:8081`. No Docker Desktop isso alcança o loopback; num
+  Linux, defina `API_HOST_BIND` com o IP da ponte do Docker.

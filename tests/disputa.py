@@ -13,7 +13,11 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Awaitable, Callable
+from datetime import timedelta
+from typing import Any
 
+from app.core import retorno_de_evento
 from app.db.base import Base
 from app.db.models.invoice import FiscalDocument
 from app.db.session import obter_engine, obter_sessionmaker
@@ -83,4 +87,37 @@ async def situacao_gravada(documento_id: uuid.UUID) -> tuple[str | None, str | N
         return documento.codigo_status, documento.protocolo, documento.xml_autorizado
 
 
-__all__ = ["GravacaoConcorrente", "gravar", "remover", "situacao_gravada"]
+def outro_envio_no_meio(
+    monkeypatch, transporte_falso: dict, outro: Callable[[], Awaitable[Any]], respostas: list
+) -> tuple[list[bytes], list[Any]]:
+    """O primeiro envio passa do prazo da reserva na rede: o relógio anda e `outro()` corre inteiro antes da resposta dele.
+
+    `respostas` na ordem dos envios (o primeiro responde `respostas[0]`, já depois de `outro`); exceção é queda. Devolve o
+    que foi enviado e o que `outro` respondeu.
+    """
+    enviados: list[bytes] = []
+    do_outro: list[Any] = []
+
+    async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        enviados.append(corpo)
+        minha: bytes | Exception = respostas[len(enviados) - 1]
+        if len(enviados) == 1:
+            real = retorno_de_evento.agora
+            passou = retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1)
+            monkeypatch.setattr(retorno_de_evento, "agora", lambda: real() + passou)
+            do_outro.append(await outro())
+        if isinstance(minha, Exception):
+            raise minha
+        return minha
+
+    transporte_falso["impl"] = impl
+    return enviados, do_outro
+
+
+__all__ = [
+    "GravacaoConcorrente",
+    "gravar",
+    "outro_envio_no_meio",
+    "remover",
+    "situacao_gravada",
+]

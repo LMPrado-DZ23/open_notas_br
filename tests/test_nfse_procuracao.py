@@ -355,6 +355,8 @@ class TestEmissaoComProcuracao:
         config = await cliente.put(
             "/v1/me/config-fiscal",
             json={
+                "simples_nacional": True,
+                "regime_tributario": 1,
                 "municipio_ibge": "3550308",
                 "regime_inicio": "2020-01-01",
                 "uf": "SP",
@@ -509,7 +511,12 @@ class TestCnpjPrestadorNaConfig:
     def test_aceita_formatado_e_normaliza(self) -> None:
         from app.tenants.schemas import TenantFiscalConfigIn
 
-        dados = TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="11.222.333/0001-66")
+        dados = TenantFiscalConfigIn(
+            simples_nacional=True,
+            regime_tributario=1,
+            municipio_ibge="3550308",
+            cnpj_prestador="11.222.333/0001-66",
+        )
         assert dados.cnpj_prestador == "11222333000166"
 
     def test_recusa_curto(self) -> None:
@@ -518,7 +525,12 @@ class TestCnpjPrestadorNaConfig:
         from pydantic import ValidationError
 
         with pytest.raises(ValidationError):
-            TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="1122233300016")
+            TenantFiscalConfigIn(
+                simples_nacional=True,
+                regime_tributario=1,
+                municipio_ibge="3550308",
+                cnpj_prestador="1122233300016",
+            )
 
     def test_recusa_sem_14_digitos(self) -> None:
         """Comprido o bastante, mas fora da forma do CNPJ (DV com letra): é o validador que barra."""
@@ -526,16 +538,31 @@ class TestCnpjPrestadorNaConfig:
         from pydantic import ValidationError
 
         with pytest.raises(ValidationError, match="CNPJ deve ter 14 posições"):
-            TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="abcdefghijklmn")
+            TenantFiscalConfigIn(
+                simples_nacional=True,
+                regime_tributario=1,
+                municipio_ibge="3550308",
+                cnpj_prestador="abcdefghijklmn",
+            )
 
     def test_aceita_alfanumerico_na_forma_canonica(self) -> None:
         """CNPJ alfanumérico (NT 2025.001): letras nas 12 primeiras posições; minúscula e máscara normalizadas."""
         from app.tenants.schemas import TenantFiscalConfigIn
 
-        dados = TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="12.abc.345/01de-35")
+        dados = TenantFiscalConfigIn(
+            simples_nacional=True,
+            regime_tributario=1,
+            municipio_ibge="3550308",
+            cnpj_prestador="12.abc.345/01de-35",
+        )
         assert dados.cnpj_prestador == "12ABC34501DE35"
 
     def test_ausente_e_permitido(self) -> None:
         from app.tenants.schemas import TenantFiscalConfigIn
 
-        assert TenantFiscalConfigIn(municipio_ibge="3550308").cnpj_prestador is None
+        assert (
+            TenantFiscalConfigIn(
+                simples_nacional=True, regime_tributario=1, municipio_ibge="3550308"
+            ).cnpj_prestador
+            is None
+        )

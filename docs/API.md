@@ -61,6 +61,7 @@ Corpo: `application/json`: ProducaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`
 
@@ -76,6 +77,7 @@ Corpo: `application/json`: PapeisDCeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## apuracao
 
@@ -87,6 +89,7 @@ Corpo: `application/json`: ApuracaoIn
 
 - `200`: Successful Response
 - `422`: Competência inválida
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/apuracoes`
 
@@ -170,6 +173,7 @@ Corpo: `application/json`: BPeIn
 - `200`: BP-e assinado e validado no XSD oficial
 - `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
 - `422`: Pedido, regra do leiaute, tributo ou valor divergente
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/bpe/emitir`
 
@@ -186,6 +190,7 @@ Corpo: `application/json`: BPeEmitirIn
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/bpe/status`
 
@@ -257,9 +262,9 @@ Corpo: `application/json`: EventoBPeIn
 
 - `200`: Successful Response
 - `409`: BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/bpe/{chave}/eventos`
 
@@ -283,6 +288,7 @@ Corpo: `application/json`: PedidoBpeTaIn
 - `200`: BP-e TA assinado e validado no XSD oficial
 - `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
 - `422`: Pedido, regra do leiaute, tributo ou valor divergente
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/bpe-ta/emitir`
 
@@ -299,6 +305,7 @@ Corpo: `application/json`: EmitirBpeTaIn
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/bpe-ta/{chave}`
 
@@ -369,8 +376,8 @@ Corpo: `application/json`: EventoBPeIn
 - `200`: Successful Response
 - `409`: Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso
 - `422`: Evento que o BP-e TA não aceita
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/bpe-ta/{chave}/eventos`
 
@@ -394,6 +401,7 @@ Corpo: `application/json`: PedidoBpeTmIn
 - `200`: BP-e TM assinado e validado no XSD oficial
 - `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
 - `422`: Pedido, regra do leiaute, tributo ou valor divergente
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/bpe-tm/emitir`
 
@@ -410,6 +418,7 @@ Corpo: `application/json`: EmitirBpeTmIn
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/bpe-tm/{chave}`
 
@@ -458,8 +467,8 @@ Corpo: `application/json`: EventoBPeIn
 - `200`: Successful Response
 - `409`: Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso
 - `422`: Evento que o BP-e TM não aceita
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/bpe-tm/{chave}/eventos`
 
@@ -537,6 +546,7 @@ Corpo: `multipart/form-data`: Body_enviar_certificado_v1_me_certificados_post
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/certificados`
 
@@ -641,6 +651,7 @@ Corpo: `application/json`: CredencialConsumidorIn
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `DELETE /v1/consumidor/credenciais/{credencial_id}`
 
@@ -661,6 +672,7 @@ Corpo: `application/json`: WebhookConfigIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/consumidor/webhook`
 
@@ -695,6 +707,7 @@ Corpo: `application/json`: TenantCreate
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/consumidor/tenants`
 
@@ -726,6 +739,7 @@ Corpo: `application/json`: EmpresaIn
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/consumidor/tenants/{tenant_id}/empresas`
 
@@ -763,6 +777,7 @@ Corpo: `application/json`: EstabelecimentoIn
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos`
 
@@ -843,6 +858,7 @@ Corpo: `application/json`: ConsumidorCreate
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/admin/consumidores/{consumidor_id}/credenciais`
 
@@ -858,6 +874,7 @@ Corpo: `application/json`: CredencialConsumidorIn
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `PATCH /v1/admin/consumidores/{consumidor_id}`
 
@@ -873,6 +890,7 @@ Corpo: `application/json`: ConsumidorAjusteIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/me/vinculos`
 
@@ -882,6 +900,7 @@ Corpo: `application/json`: VinculoIn
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/vinculos`
 
@@ -950,8 +969,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 - `200`: Successful Response
 - `409`: NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está na rede por outra requisição, e nada foi reenviado
-- `502`: SOAP Fault no AN; nada gravado
-- `504`: AN inacessível; repetir é seguro (573 = já registrado)
+- `504`: AN inacessível ou SOAP Fault (o Fault não prova que o EPEC ficou de fora): repita o mesmo pedido (573 = já registrado)
 - `422`: Validation Error
 
 ### `GET /v1/contingencia/{chave}/representacao`
@@ -984,6 +1002,7 @@ Corpo: `application/json`: PedidoBPeV2In
 - `409`: Referência com outro corpo, capacidade fora desta entrega
 - `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/bpe/documentos/{referencia}`
 
@@ -1046,6 +1065,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/bpe/documentos/{referencia}/eventos`
 
@@ -1086,6 +1106,7 @@ Corpo: `application/json`: PedidoBPeTMV2In
 - `409`: Referência com outro corpo, capacidade fora desta entrega
 - `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/bpe-tm/documentos/{referencia}`
 
@@ -1133,6 +1154,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/bpe-tm/documentos/{referencia}/eventos`
 
@@ -1173,6 +1195,7 @@ Corpo: `application/json`: PedidoBPeTAV2In
 - `409`: Referência com outro corpo, capacidade fora desta entrega
 - `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/bpe-ta/documentos/{referencia}`
 
@@ -1246,6 +1269,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/bpe-ta/documentos/{referencia}/eventos`
 
@@ -1286,6 +1310,7 @@ Corpo: `application/json`: NF3eV2In
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Pedido inválido, total ou tributo divergente, fora do leiaute
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nf3e/documentos/{referencia}`
 
@@ -1345,6 +1370,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nf3e/documentos/{referencia}/eventos`
 
@@ -1397,6 +1423,7 @@ Corpo: `application/json`: CTeTagsV2In ou CTeV2In
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Pedido inválido ou fora do leiaute
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/cte/documentos/{referencia}`
 
@@ -1460,6 +1487,7 @@ Corpo: `application/json`: EventoTransporteV2In
 - `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
 - `409`: Idempotência com outro corpo, ou estado que não permite evento
 - `422`: Evento inexistente no modelo ou `dados` inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/cte/documentos/{referencia}/eventos`
 
@@ -1513,6 +1541,7 @@ Corpo: `application/json`: CTeOSTagsV2In ou CTeOSV2In
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Pedido inválido ou fora do leiaute
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/cteos/documentos/{referencia}`
 
@@ -1576,6 +1605,7 @@ Corpo: `application/json`: EventoTransporteV2In
 - `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
 - `409`: Idempotência com outro corpo, ou estado que não permite evento
 - `422`: Evento inexistente no modelo ou `dados` inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/cteos/documentos/{referencia}/eventos`
 
@@ -1629,6 +1659,7 @@ Corpo: `application/json`: CTeSimplificadoTagsV2In ou CTeSimplificadoV2In
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Pedido inválido ou fora do leiaute
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/cte-simplificado/documentos/{referencia}`
 
@@ -1692,6 +1723,7 @@ Corpo: `application/json`: EventoTransporteV2In
 - `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
 - `409`: Idempotência com outro corpo, ou estado que não permite evento
 - `422`: Evento inexistente no modelo ou `dados` inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/cte-simplificado/documentos/{referencia}/eventos`
 
@@ -1745,6 +1777,7 @@ Corpo: `application/json`: MDFeTagsV2In ou MDFeV2In
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Pedido inválido ou fora do leiaute
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/mdfe/documentos/{referencia}`
 
@@ -1808,6 +1841,7 @@ Corpo: `application/json`: EventoTransporteV2In
 - `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
 - `409`: Idempotência com outro corpo, ou estado que não permite evento
 - `422`: Evento inexistente no modelo ou `dados` inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/mdfe/documentos/{referencia}/eventos`
 
@@ -1877,6 +1911,7 @@ Corpo: `application/json`: PedidoNfseV2In ou NfseNacionalV2In
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Pedido inválido, configuração fiscal ou certificado ausente
 - `504`: SEFIN sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`
 
@@ -1894,6 +1929,7 @@ Corpo: `application/json`: SubstituicaoNfseV2In
 - `409`: Referência com outro corpo, ou nota que não pode ser substituída no estado em que está
 - `422`: Conteúdo inválido, ou campo que a substituição não deixa mudar (E0059 a E0064)
 - `504`: SEFIN sem resposta: reconsulte a referência nova antes de repetir
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfse-nacional/documentos/{referencia}`
 
@@ -1957,6 +1993,7 @@ Corpo: `application/json`: EventoTransporteV2In
 - `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
 - `409`: Idempotência com outro corpo, ou estado que não permite evento
 - `422`: Evento inexistente no modelo ou `dados` inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfse-nacional/documentos/{referencia}/eventos`
 
@@ -2010,6 +2047,7 @@ Corpo: `application/json`: PedidoNfseMunicipalV2In
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Campo que o RPS não comporta, MUNICIPIO_SEM_DRIVER, configuração fiscal ou certificado ausente
 - `504`: Município sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfse-municipal/documentos/{referencia}`
 
@@ -2071,6 +2109,7 @@ Corpo: `application/json`: EventoTransporteV2In
 - `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
 - `409`: Idempotência com outro corpo, ou estado que não permite evento
 - `422`: Evento inexistente no modelo ou `dados` inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfse-municipal/documentos/{referencia}/eventos`
 
@@ -2125,6 +2164,7 @@ Corpo: `application/json`: SubstituicaoV2In
 - `409`: Nota não autorizada, já substituída ou com troca a confirmar
 - `504`: Município sem resposta: reconsulte a substituta
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v2/nfse-municipal/lotes`
 
@@ -2140,6 +2180,7 @@ Corpo: `application/json`: LoteNfseV2In
 - `200`: Mesma referência e mesmo corpo: o mesmo lote, sem retransmitir
 - `409`: Referência do lote com outro corpo, ou item com referência já usada
 - `422`: Item que não pode sair: o lote inteiro é recusado, sem enviar nada
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfse-municipal/lotes/{referencia}`
 
@@ -2190,6 +2231,7 @@ Corpo: `application/json`: PedidoNFComV2In
 - `409`: Referência com outro corpo, capacidade fora desta entrega
 - `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfcom/documentos/{referencia}`
 
@@ -2263,6 +2305,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfcom/documentos/{referencia}/eventos`
 
@@ -2315,6 +2358,7 @@ Corpo: `application/json`: PedidoNFAgV2In
 - `409`: Referência com outro corpo, capacidade fora desta entrega
 - `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfag/documentos/{referencia}`
 
@@ -2388,6 +2432,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfag/documentos/{referencia}/eventos`
 
@@ -2440,6 +2485,7 @@ Corpo: `application/json`: PedidoNFGasV2In
 - `409`: Referência com outro corpo, capacidade fora desta entrega
 - `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfgas/documentos/{referencia}`
 
@@ -2513,6 +2559,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfgas/documentos/{referencia}/eventos`
 
@@ -2553,6 +2600,7 @@ Corpo: `application/json`: PedidoDCeV2In
 - `409`: Referência com outro corpo, emissor fora desta entrega
 - `422`: Pedido inválido, regra do leiaute (inclusive C02-30) ou total divergente
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/dce/documentos/{referencia}`
 
@@ -2615,6 +2663,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/dce/documentos/{referencia}/eventos`
 
@@ -2689,6 +2738,7 @@ Corpo: `application/json`: PedidoV2NumeradoIn
 - `422`: Pedido inválido, total ou tributo divergente
 - `501`: Modelo sem motor no contrato v2
 - `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/{modelo}/documentos/{referencia}`
 
@@ -2740,6 +2790,7 @@ Corpo: `application/json`: EventoV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/{modelo}/documentos/{referencia}/eventos`
 
@@ -2837,6 +2888,7 @@ Corpo: `application/json`: InutilizacaoV2In
 - `409`: Referência com outro corpo
 - `504`: Autorizador sem resposta: repita a mesma referência
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/{modelo}/series/{serie}`
 
@@ -2846,8 +2898,8 @@ Próximo número, último autorizado e lacunas conhecidas da série
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `serie` | path | sim | integer |  |
-| `cnpj` | query | não | string | emitente; dispensável quando só um usa a série. Recusado onde o contador é do tenant |
-| `ambiente` | query | não | simulacao\|homologacao\|producao | dispensável quando a série só tem uso num deles. Recusado onde o contador é do tenant |
+| `cnpj` | query | não | string | emitente; dispensável quando só um usa a série |
+| `ambiente` | query | não | simulacao\|homologacao\|producao | dispensável quando a série só tem uso num deles |
 
 - `200`: Successful Response
 - `422`: A série tem mais de uma sequência: faltam `cnpj` e `ambiente`
@@ -2915,6 +2967,7 @@ Corpo: `application/json`: CscIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfce/credenciais/csc`
 
@@ -2931,6 +2984,7 @@ Corpo: `application/json`: TransportadorIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/transportador/credenciais`
 
@@ -2947,6 +3001,17 @@ Corpo: `application/json`: SincronizarRecebidosIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/recebidos/configurar`
+
+Informa o último NSU que o interessado já recebeu em outro sistema
+
+Corpo: `application/json`: ConfigurarDistribuicaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/recebidos`
 
@@ -3042,6 +3107,7 @@ Corpo: `application/json`: ManifestacaoRecebidoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v2/recebidos/{chave}/eventos`
 
@@ -3060,6 +3126,7 @@ Corpo: `application/json`: EventoRecebidoV2In
 - `409`: Idempotência com outro corpo, prazo vencido ou estado que não permite
 - `422`: Evento inexistente no modelo ou `dados` inválido
 - `504`: Autorizador sem resposta: reconsulte o evento antes de repetir
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/recebidos/{chave}/eventos`
 
@@ -3134,6 +3201,7 @@ Corpo: `application/json`: CredencialIn
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `DELETE /v1/credenciais-municipais/{codigo_ibge}`
 
@@ -3157,6 +3225,7 @@ Corpo: `application/json`: DCeIn
 - `200`: DC-e assinada e validada no XSD oficial
 - `409`: Emissor fora desta entrega (fisco, ECT)
 - `422`: Pedido, regra do leiaute (inclusive a de aplicabilidade C02-30) ou total divergente
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/dce/emitir`
 
@@ -3175,6 +3244,7 @@ Corpo: `application/json`: DCeEmitirIn
 - `503`: Cota de emissão sem contagem (limitador fora do ar): nada foi emitido
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/dce/status`
 
@@ -3249,9 +3319,9 @@ Corpo: `application/json`: CancelamentoDCeIn
 
 - `200`: Successful Response
 - `409`: Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## emissao
 
@@ -3271,6 +3341,7 @@ Corpo: `application/json`: EmissaoIn
 - `409`: IDEMPOTENCIA_EM_ANDAMENTO (a mesma chave já foi enviada e a resposta da SEFIN ou do município ainda não chegou: nada é reenviado), a chave com outro corpo, ou representação bloqueada
 - `422`: Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS)
 - `502`: A SEFIN recusou ou está indisponível
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/emissoes`
 
@@ -3353,6 +3424,7 @@ Corpo: `application/json`: app__api__v1__emissoes__CancelamentoIn
 - `404`: Emissão não encontrada
 - `409`: Emissão não está autorizada ou já está cancelada; ou IDEMPOTENCIA_EM_ANDAMENTO: outro pedido de cancelamento desta nota está na rede, e nada foi reenviado
 - `422`: Motivo inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/emissoes/eventos/tipos`
 
@@ -3386,6 +3458,7 @@ Corpo: `application/json`: EventoIn
 - `404`: Emissão não encontrada
 - `409`: Emissão sem documento autorizado
 - `422`: Tipo reservado, de ofício ou campo inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/emissoes/{invoice_id}/substituicao`
 
@@ -3405,6 +3478,7 @@ Corpo: `application/json`: app__nfse__schemas__SubstituicaoIn
 - `409`: NFS-e não substituível (cancelada, já substituída, com substituta sem desfecho, fora do prazo, com confirmação registrada), chave reutilizada com outro corpo ou sem procuração
 - `422`: Configuração, certificado, DPS ou RPS inválido, `codigo_cancelamento` fora do domínio do caminho (nacional ou municipal) ou campo que a regra do Anexo I não deixa mudar (E0059 a E0064)
 - `502`: A SEFIN ou o município recusou ou não confirmou a substituição
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## erros
 
@@ -3443,6 +3517,7 @@ Corpo: `application/json`: ExportacaoIn
 - `403`: Pedido fora do acesso delegado (EXPORTACAO_FORA_DA_DELEGACAO)
 - `429`: O tenant já tem o máximo de exportações em andamento
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/exportacoes`
 
@@ -3538,6 +3613,7 @@ Corpo: `application/json`: CotacaoIn
 - `409`: Melhor Envio não autorizado para este tenant
 - `502`: Falha na cotação junto ao Melhor Envio
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## health
 
@@ -3593,6 +3669,7 @@ Corpo: `application/json`: IntegraCredencialIn
 
 - `200`: Successful Response
 - `422`: CNPJ do contratante inválido (o segredo recebido não é ecoado)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/integra-contador/credencial`
 
@@ -3637,6 +3714,7 @@ Corpo: `application/json`: DeclaracaoIn
 - `409`: Chave com outro corpo, operação em aberto no período ou tipo divergente
 - `422`: Sem confirmação, conferência não suportada ou recusa da Receita
 - `504`: Resultado indeterminado: reconciliar, nunca reenviar
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/integra-contador/pgdasd/declaracoes/ultima`
 
@@ -3685,6 +3763,7 @@ Corpo: `application/json`: DeclaracaoIn
 
 - `200`: Successful Response
 - `422`: Conferência que o motor não cobre, ou recusa da Receita
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/integra-contador/pgdasd/das`
 
@@ -3701,6 +3780,7 @@ Corpo: `application/json`: DasIn
 - `409`: Chave com outro corpo ou operação em aberto no período
 - `422`: Recusa da Receita
 - `504`: Resultado indeterminado: reconciliar, nunca gerar outro às cegas
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/integra-contador/operacoes/{operacao_id}`
 
@@ -3725,6 +3805,7 @@ Corpo: `application/json`: ReconciliarIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `PUT /v1/me/integra-contador/limites`
 
@@ -3734,6 +3815,7 @@ Corpo: `application/json`: IntegraLimitesIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/integra-contador/limites`
 
@@ -3757,6 +3839,7 @@ Corpo: `application/json`: TermoProcuradorIn
 
 - `200`: Successful Response
 - `422`: Termo que não é XML base64 com raiz termoDeAutorizacao
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/integra-contador/consultas`
 
@@ -3766,6 +3849,7 @@ Corpo: `application/json`: IntegraConsultaIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/integra-contador/transmissoes`
 
@@ -3782,6 +3866,7 @@ Corpo: `application/json`: TransmissaoIn
 - `409`: Chave com outro corpo ou operação em aberto na referência
 - `422`: Sem confirmação, ou recusa da Receita
 - `504`: Resultado indeterminado: reconciliar, nunca reenviar
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/integra-contador/emissoes`
 
@@ -3798,6 +3883,7 @@ Corpo: `application/json`: IntegraEmissaoIn
 - `409`: Chave com outro corpo ou operação em aberto no período
 - `422`: Recusa da Receita
 - `504`: Resultado indeterminado: reconciliar, nunca gerar outro às cegas
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## integracoes
 
@@ -3811,6 +3897,7 @@ Corpo: `application/json`: object
 - `200`: Evento já processado (idempotente)
 - `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
 - `422`: Payload inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/integracoes/brizu/atendimentos`
 
@@ -3822,6 +3909,7 @@ Corpo: `application/json`: object
 - `200`: Evento já processado (idempotente)
 - `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
 - `422`: Payload inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## lotes
 
@@ -3870,6 +3958,7 @@ Corpo: `application/json`: WebhookConfigIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/webhook`
 
@@ -4009,6 +4098,7 @@ Corpo: `application/json`: NF3eEmissaoIn
 - `501`: Sem endpoint da NF3e para a UF e o ambiente
 - `502`: O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido
 - `504`: Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nf3e/{chave}`
 
@@ -4066,6 +4156,7 @@ Corpo: `application/json`: CancelamentoNF3eIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## nfag
 
@@ -4078,6 +4169,7 @@ Corpo: `application/json`: NFAgIn
 - `200`: NFAg assinada e validada no XSD oficial
 - `409`: Capacidade fora desta entrega
 - `422`: Pedido, regra do leiaute, tributo ou total divergente
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfag/emitir`
 
@@ -4096,6 +4188,7 @@ Corpo: `application/json`: NFAgEmitirIn
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfag/status-servico`
 
@@ -4169,9 +4262,9 @@ Corpo: `application/json`: CancelamentoNFAgIn
 
 - `200`: Successful Response
 - `409`: NFAg sem protocolo ou já cancelada
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfag/{chave}/vincular-pagamento`
 
@@ -4187,6 +4280,7 @@ Corpo: `application/json`: VinculacaoIn
 - `409`: NFAg não autorizada ou cancelada (L04, 218)
 - `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
 - `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfag/{chave}/cancelar-vinculacao`
 
@@ -4202,6 +4296,7 @@ Corpo: `application/json`: CancelamentoVinculacaoIn
 - `409`: Sem vinculação registrada com esse protocolo (Q05)
 - `504`: Sem resposta: repita o mesmo pedido
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## nfce
 
@@ -4229,6 +4324,7 @@ Corpo: `application/json`: PedidoNfceIn
 - `422`: Pedido inválido ou certificado ausente
 - `501`: Sem endpoint de autorização para a UF/ambiente
 - `504`: Autorizador inacessível — repetir a mesma chave
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfce/gerar`
 
@@ -4239,6 +4335,7 @@ Corpo: `application/json`: PedidoNfceIn
 - `201`: Successful Response
 - `422`: Pedido NFC-e inválido
 - `409`: Pré-requisito do tenant (certificado)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfce/{chave}/regularizacao`
 
@@ -4277,6 +4374,7 @@ Corpo: `application/json`: RegularizacaoSimuladaIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfce/{chave}/cancelamento`
 
@@ -4293,6 +4391,7 @@ Corpo: `application/json`: CancelamentoNfceIn
 - `409`: Outra justificativa já pedida, ou NFC-e cancelada por outro evento (110112)
 - `422`: NFC-e sem autorização, ou evento recusado pela autoridade (cStat literal)
 - `504`: Autorizador inacessível; repetir o mesmo pedido é seguro
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfce/{chave}/cancelamento`
 
@@ -4328,6 +4427,7 @@ Corpo: `application/json`: CancelamentoNfceSimuladaIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfce/{chave}/recibo`
 
@@ -4341,6 +4441,7 @@ Corpo: `application/json`: ConsultaReciboNfceIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfce/{chave}/recibo`
 
@@ -4365,6 +4466,7 @@ Corpo: `application/json`: ConsultaReciboNfceSimuladaIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfce/{chave}/situacao`
 
@@ -4406,8 +4508,8 @@ Corpo: `application/json`: CancelamentoSubstituicaoIn
 - `404`: NFC-e inexistente para este tenant
 - `409`: Prazo de 168 h vencido, NFC-e sem autorização / já cancelada, ou IDEMPOTENCIA_EM_ANDAMENTO (outro cancelamento desta nota está na rede)
 - `422`: Regra da NT 2018.004 violada ou evento recusado pela autoridade
-- `502`: SOAP Fault: o autorizador recusou o envelope; nada registrado
-- `504`: Autorizador inacessível; repetir é seguro
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## nfcom
 
@@ -4420,6 +4522,7 @@ Corpo: `application/json`: NFComIn
 - `200`: NFCom assinada e validada no XSD oficial
 - `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
 - `422`: Pedido, regra do leiaute, tributo ou total divergente
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfcom/emitir`
 
@@ -4438,6 +4541,7 @@ Corpo: `application/json`: NFComEmitirIn
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfcom/status-servico`
 
@@ -4512,9 +4616,9 @@ Corpo: `application/json`: CancelamentoNFComIn
 
 - `200`: Successful Response
 - `409`: NFCom sem protocolo ou já cancelada
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfcom/{chave}/vincular-pagamento`
 
@@ -4530,6 +4634,7 @@ Corpo: `application/json`: VinculacaoIn
 - `409`: NFCom não autorizada ou cancelada (L04, 218)
 - `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
 - `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfcom/{chave}/cancelar-vinculacao`
 
@@ -4545,6 +4650,7 @@ Corpo: `application/json`: CancelamentoVinculacaoIn
 - `409`: Sem vinculação registrada com esse protocolo (Q05)
 - `504`: Sem resposta: repita o mesmo pedido
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## nfe
 
@@ -4557,6 +4663,7 @@ Corpo: `application/json`: PedidoNfeIn
 - `201`: Successful Response
 - `422`: Pedido inválido, modelo 65, frete ou IBS/CBS pedidos
 - `409`: Pré-requisito do tenant (certificado)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfe/{chave}/situacao`
 
@@ -4605,6 +4712,7 @@ Corpo: `application/json`: ConsultaIn
 - `200`: Successful Response
 - `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfe/dfe/recebidos`
 
@@ -4613,13 +4721,18 @@ Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `limite` | query | não | integer |  |
+| `chave` | query | não | string | chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não se aplica |
 
 - `200`: Successful Response
 - `422`: Validation Error
 
 ### `GET /v1/nfe/dfe/controle`
 
-Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa
+Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | não | string | 1 produção, 2 homologação; sem ele, o da consulta mais recente |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -4637,6 +4750,7 @@ Corpo: `application/json`: ManifestacaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfe/{chave}/manifestacoes`
 
@@ -4663,6 +4777,7 @@ Corpo: `application/json`: EventoRTCIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfe/{chave}/eventos-rtc`
 
@@ -4701,6 +4816,7 @@ Corpo: `application/json`: app__api__v1__nfe_eventos__CancelamentoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfe/{chave}/carta-correcao`
 
@@ -4715,6 +4831,7 @@ Corpo: `application/json`: app__api__v1__nfe_eventos__CartaCorrecaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfe/inutilizacao`
 
@@ -4724,6 +4841,7 @@ Corpo: `application/json`: InutilizacaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfe/recibos/{recibo}`
 
@@ -4756,6 +4874,7 @@ Corpo: `application/json`: PedidoNfeIn
 - `422`: Pedido inválido ou certificado ausente
 - `501`: Sem endpoint de autorização para a UF/ambiente
 - `504`: Autorizador inacessível — repetir a mesma chave
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfe/status`
 
@@ -4781,6 +4900,7 @@ Corpo: `application/json`: NFGasIn
 - `200`: NFGás assinada e validada no XSD oficial
 - `409`: Capacidade fora desta entrega
 - `422`: Pedido, regra do leiaute, tributo ou total divergente
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfgas/emitir`
 
@@ -4799,6 +4919,7 @@ Corpo: `application/json`: NFGasEmitirIn
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfgas/status-servico`
 
@@ -4872,9 +4993,9 @@ Corpo: `application/json`: CancelamentoNFGasIn
 
 - `200`: Successful Response
 - `409`: NFGás sem protocolo ou já cancelada
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfgas/{chave}/vincular-pagamento`
 
@@ -4890,6 +5011,7 @@ Corpo: `application/json`: VinculacaoIn
 - `409`: NFGás não autorizada ou cancelada (L04, 218)
 - `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
 - `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/nfgas/{chave}/cancelar-vinculacao`
 
@@ -4905,6 +5027,7 @@ Corpo: `application/json`: CancelamentoVinculacaoIn
 - `409`: Sem vinculação registrada com esse protocolo (Q05)
 - `504`: Sem resposta: repita o mesmo pedido
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## nfse-municipal
 
@@ -4922,6 +5045,7 @@ Corpo: `application/json`: LoteRpsIn
 - `200`: A Idempotency-Key já havia criado este lote
 - `409`: Chave reutilizada com outro conteúdo, certificado ambíguo ou sem procuração
 - `422`: Rota não municipal, configuração, certificado ou RPS inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfse/lotes-rps/{lote_id}`
 
@@ -5038,6 +5162,7 @@ Corpo: `application/json`: ProdutorRuralIn
 - `200`: Successful Response
 - `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada e o emitente dela é outro
 - `422`: CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `DELETE /v1/me/produtores-rurais/{serie}`
 
@@ -5120,6 +5245,7 @@ Corpo: `application/json`: ResponsavelTecnicoIn
 
 - `200`: Successful Response
 - `422`: Campo fora do tipo do XSD ou CNPJ com dígito inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/responsavel-tecnico`
 
@@ -5137,6 +5263,7 @@ Corpo: `application/json`: CsrtIn
 - `200`: Successful Response
 - `409`: CSRT_LIMITE_DA_UF: a UF já tem 5 CSRT
 - `422`: UF, idCSRT ou CSRT fora do formato (o valor recebido não é ecoado)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}`
 
@@ -5238,6 +5365,7 @@ Corpo: `application/json`: TenantCreate
 
 - `201`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/tenants`
 
@@ -5268,15 +5396,17 @@ Corpo: `application/json`: RotacionarChaveIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `PUT /v1/me/config-fiscal`
 
-Cria ou atualiza a configuração fiscal de um município
+Cria ou atualiza a configuração fiscal de um prestador num município
 
 Corpo: `application/json`: TenantFiscalConfigIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/config-fiscal`
 
@@ -5311,6 +5441,7 @@ Corpo: `application/json`: CTeIn
 
 - `200`: XML do CT-e assinado e validado
 - `422`: Dados inválidos, certificado ausente ou CT-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe`
 
@@ -5324,6 +5455,7 @@ Corpo: `application/json`: MDFeIn
 
 - `200`: XML do MDF-e assinado e validado
 - `422`: Dados inválidos, certificado ausente ou MDF-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento, XSD do modal rodoviário ou regra do MOC)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/cancelar`
 
@@ -5337,6 +5469,7 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CancelamentoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/carta-correcao`
 
@@ -5350,6 +5483,7 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/registro-multimodal`
 
@@ -5363,6 +5497,7 @@ Corpo: `application/json`: RegistroMultimodalIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/comprovante-entrega`
 
@@ -5376,6 +5511,7 @@ Corpo: `application/json`: ComprovanteEntregaIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar`
 
@@ -5389,6 +5525,7 @@ Corpo: `application/json`: CancelamentoComprovanteIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/insucesso-entrega`
 
@@ -5402,6 +5539,7 @@ Corpo: `application/json`: InsucessoEntregaIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar`
 
@@ -5415,6 +5553,7 @@ Corpo: `application/json`: CancelamentoInsucessoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe/{chave}/cancelar`
 
@@ -5428,6 +5567,7 @@ Corpo: `application/json`: CancelamentoMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe/{chave}/encerrar`
 
@@ -5441,6 +5581,7 @@ Corpo: `application/json`: EncerramentoMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe/{chave}/condutores`
 
@@ -5454,6 +5595,7 @@ Corpo: `application/json`: CondutorMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe/{chave}/dfe`
 
@@ -5467,6 +5609,7 @@ Corpo: `application/json`: InclusaoDFeMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe/{chave}/pagamento-operacao`
 
@@ -5480,6 +5623,7 @@ Corpo: `application/json`: PagamentoOperacaoMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe/{chave}/alteracao-pagamento`
 
@@ -5493,6 +5637,7 @@ Corpo: `application/json`: AlteracaoPagamentoMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe/{chave}/confirmacao-servico`
 
@@ -5506,6 +5651,7 @@ Corpo: `application/json`: ConfirmacaoServicoMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/emitir`
 
@@ -5519,6 +5665,7 @@ Corpo: `application/json`: CTeTransmissaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/mdfe/emitir`
 
@@ -5532,6 +5679,7 @@ Corpo: `application/json`: MDFeTransmissaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte-os`
 
@@ -5545,6 +5693,7 @@ Corpo: `application/json`: CTeOSIn
 
 - `200`: XML do CT-e OS assinado e validado
 - `422`: Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte-os/emitir`
 
@@ -5558,6 +5707,7 @@ Corpo: `application/json`: CTeOSTransmissaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte-os/{chave}/cancelar`
 
@@ -5571,6 +5721,7 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CancelamentoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte-os/{chave}/carta-correcao`
 
@@ -5584,6 +5735,7 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte-os/{chave}/gtv`
 
@@ -5597,6 +5749,7 @@ Corpo: `application/json`: GTVIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/transportes/cte-os/{chave}`
 
@@ -5634,6 +5787,7 @@ Corpo: `application/json`: CTeSimplificadoIn
 
 - `200`: XML do CTeSimp assinado e validado
 - `422`: Dados inválidos (regra da NT CT-e 2024.002 com o código de rejeição), certificado ausente ou CT-e Simplificado fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte-simplificado/emitir`
 
@@ -5647,6 +5801,7 @@ Corpo: `application/json`: CTeSimplificadoTransmissaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/desacordo`
 
@@ -5660,6 +5815,7 @@ Corpo: `application/json`: DesacordoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte/{chave}/desacordo/cancelar`
 
@@ -5673,6 +5829,7 @@ Corpo: `application/json`: CancelamentoDesacordoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte-os/{chave}/desacordo`
 
@@ -5686,6 +5843,7 @@ Corpo: `application/json`: DesacordoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/transportes/cte-os/{chave}/desacordo/cancelar`
 
@@ -5699,6 +5857,7 @@ Corpo: `application/json`: CancelamentoDesacordoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/transportes/status`
 
@@ -5754,6 +5913,7 @@ Corpo: `application/json`: ConsultaDistribuicaoIn
 - `200`: Successful Response
 - `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/transportes/mdfe/distribuicao/recebidos`
 
@@ -5796,6 +5956,7 @@ Corpo: `application/json`: app__tax__schemas__SimulacaoIn
 
 - `200`: Successful Response
 - `422`: Parâmetro inválido, base negativa ou ALIQUOTA_REFERENCIA_AUSENTE (ano sem alíquota de referência e sem `aliquota_cbs`/`aliquota_ibs` informadas)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/tax/aliquotas/{ano}`
 
@@ -5853,6 +6014,7 @@ Corpo: `application/json`: AliquotaIbsCbsIn
 - `200`: Successful Response
 - `409`: ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE: o ano tem referência oficial
 - `422`: Ano fora de 2026..2100, alíquota fora de 0..1 ou `fonte_ato` vazio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/aliquotas-ibscbs/{ano}`
 
@@ -5888,6 +6050,7 @@ Corpo: `application/json`: CalculoRegimeIn
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/tributario/simples/apuracao`
 
@@ -5897,6 +6060,7 @@ Corpo: `application/json`: ApuracaoSimplesIn
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/tributario/simples/previa`
 
@@ -5906,6 +6070,7 @@ Corpo: `application/json`: PreviaSimplesIn
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/tributario/calcular`
 
@@ -5915,6 +6080,7 @@ Corpo: `application/json`: app__api__v1__tributario__CalculoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/tributario/simular`
 
@@ -5924,6 +6090,7 @@ Corpo: `application/json`: app__api__v1__tributario__SimulacaoIn
 
 - `200`: Successful Response
 - `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/tributario/codigos/{grupo}`
 
@@ -5958,6 +6125,7 @@ Corpo: `application/json`: RegrasIn
 
 - `200`: Successful Response
 - `422`: Regra com campo, operador ou valor incoerente
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/regras-documento`
 
@@ -5980,6 +6148,7 @@ Corpo: `application/json`: VendaIn
 - `200`: Mesma referência e mesmo corpo: a mesma venda, sem emitir de novo
 - `409`: Referência com outro corpo, ou outra requisição da mesma venda em andamento
 - `422`: Venda inválida, ou a regra decidiu um modelo cujo corpo não veio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v2/vendas/{referencia}/pagamento-confirmado`
 
@@ -5994,6 +6163,7 @@ Corpo: `application/json`: PagamentoConfirmadoIn
 - `200`: Successful Response
 - `404`: VENDA_NAO_ENCONTRADA
 - `422`: A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/vendas/{referencia}`
 

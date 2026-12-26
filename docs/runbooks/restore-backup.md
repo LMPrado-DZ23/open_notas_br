@@ -68,7 +68,7 @@ dentro dele, sem essas opções. Qualquer outra opção na URL é recusada, em v
   e os bancos `ensaio_*` do `ensaio`;
 - depois do `pg_restore`, o banco novo é comparado ao manifesto: revisão do Alembic, contagem de **cada**
   tabela, hash de **cada** XML (assinado, autorizado e de evento) e **os contadores de numeração**
-  (`numeracao_nfe.proximo_numero`, `credenciais_municipais.ultimo_numero_rps`,
+  (`numeracao_identidade.proximo_numero`, `credenciais_municipais.ultimo_numero_rps`,
   `tenant_fiscal_configs.proximo_numero_dps`): contador atrás do que já foi emitido repetiria número fiscal;
 - `tests/test_backup_restore.py` prova a ida e a volta com documentos autorizados, cancelados e eventos gerados
   pelas **rotas reais**: o banco é destruído, restaurado num banco novo, o XML volta byte a byte e a **próxima

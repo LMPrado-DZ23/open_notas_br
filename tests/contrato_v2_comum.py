@@ -7,6 +7,8 @@ import uuid
 from datetime import UTC, datetime, timedelta, timezone
 
 from lxml import etree
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 EMITENTE = {
     "cnpj": "11222333000181",
@@ -23,6 +25,7 @@ EMITENTE = {
 }
 DESTINATARIO = {
     "documento": "11144477735",
+    "indIEDest": "9",
     "nome": "Consumidor Teste",
     "logradouro": "Rua B",
     "numero": "2",
@@ -38,6 +41,14 @@ def referencia() -> str:
     return uuid.uuid4().hex
 
 
+async def envelhecer_envios(sessao: AsyncSession) -> None:
+    """O último envio de cada evento foi há mais de dez minutos (quem chama confirma a transação)."""
+    for tabela in ("nfe_eventos", "eventos_recebido"):
+        await sessao.execute(
+            text(f"UPDATE {tabela} SET ultimo_envio_em = ultimo_envio_em - interval '1 hour'")
+        )
+
+
 def item(**extra) -> dict:
     """Item de R$ 100,00 com ICMS 17%, PIS 1,65% e COFINS 7,6%, calculados como o DZ23 manda."""
     base = {
@@ -49,6 +60,7 @@ def item(**extra) -> dict:
         "qCom_dec": "2.0000",
         "vUnCom_cents": 5000,
         "vProd_cents": 10000,
+        "indTot": "1",
         "ICMS": {
             "orig": "0",
             "CST": "00",
@@ -81,6 +93,20 @@ def totais(itens: list[dict]) -> dict:
     }
 
 
+#: O que o pedido v2 exige que o emissor declare, além dos itens e das partes.
+IDE_DECLARADO = {
+    "natOp": "VENDA DE MERCADORIA",
+    "tpNF": "1",
+    "finNFe": "1",
+    "indFinal": "1",
+    "indPres": "1",
+}
+
+
+def dinheiro(centavos: int) -> dict:
+    return {"detPag": [{"tPag": "01", "vPag_cents": centavos}]}
+
+
 def pedido(*, ambiente: str = "simulacao", itens: list[dict] | None = None, **extra) -> dict:
     itens = itens if itens is not None else [item()]
     corpo = {
@@ -91,12 +117,15 @@ def pedido(*, ambiente: str = "simulacao", itens: list[dict] | None = None, **ex
             "motor": "fiscal-engine:v1",
             "arredondamento": "nbr5891-half-even-v1",
         },
+        **IDE_DECLARADO,
+        "transp": {"modFrete": "9"},
         "emitente": copy.deepcopy(EMITENTE),
         "destinatario": copy.deepcopy(DESTINATARIO),
         "itens": itens,
         "total": totais(itens),
     }
     corpo.update(extra)
+    corpo.setdefault("pag", dinheiro(corpo["total"]["vNF_cents"]))
     return corpo
 
 

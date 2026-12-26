@@ -133,14 +133,16 @@ async def conferir_municipio(
             )
         except ErroDeCliente as exc:
             # A rota sai do regime que o pedido declara: a recusa diz qual campo a decidiu.
-            raise ErroDeCliente(
+            recusa = ErroDeCliente(
                 exc.codigo,
                 detalhe=(
                     f"{documento}`emitente.regTrib.opSimpNac` {opcao} na competência "
                     f"{conteudo.documento.dCompet}: {exc}"
                 ),
-                **exc.extras,
-            ) from exc
+                retry_after=exc.retry_after,
+            )
+            recusa.extras = exc.extras
+            raise recusa from exc
     try:
         await registro_utilizavel(db, municipio, fiscal)
     except ErroRotaMunicipal as exc:

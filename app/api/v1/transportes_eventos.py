@@ -10,7 +10,7 @@ Duas rotas pequenas sobre o serviço `app.cte.evento_servico`. O que a rota **n�
 
 O registro é o mesmo do CT-e OS (`app.cte.evento_registro`, MOC CT-e 4.00): cancelamento sempre com
 `nSeqEvento = 1`, duplicidade é 631, a intenção é gravada antes do envio e o pedido repetido não retransmite.
-XML do evento fora do XSD é 422 `REGRA_LEIAUTE`; SOAP Fault é 502 `AUTORIZADOR_RECUSOU`.
+XML do evento fora do XSD é 422 `REGRA_LEIAUTE`; SOAP Fault é 504 `AUTORIZADOR_INACESSIVEL`, como a queda: não prova que o evento ficou de fora.
 """
 
 from __future__ import annotations
@@ -122,6 +122,15 @@ class EventoOut(BaseModel):
     comprovado: bool = Field(
         default=False,
         description="true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+    )
+    desfecho_pendente: bool = Field(
+        default=False,
+        description=(
+            "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
+            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já "
+            "registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se "
+            "decide em POST .../eventos/{idempotencia}/reconsultar"
+        ),
     )
 
 

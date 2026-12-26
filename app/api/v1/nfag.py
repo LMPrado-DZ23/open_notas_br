@@ -44,6 +44,7 @@ from app.nfag import servico
 from app.nfag.pedido import DocumentoNFAgIn, EmitenteNFAgIn, conferir
 from app.nfag.perfil import PERFIL
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, ComAvisos
 
 router = APIRouter(prefix="/nfag", tags=["nfag"])
 #: `POST /v1/nfag` gera em homologação (`v1.gerar_xml`): o ambiente das regras é o dela. A emissão usa `_motor`.
@@ -72,7 +73,7 @@ class NFAgEmitirIn(NFAgIn, EmissaoV1):
     """Emissão: o pedido da NFAg com ambiente e forma de emissão (normal ou off-line, MOC §11)."""
 
 
-class NFAgOut(BaseModel):
+class NFAgOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -158,7 +159,11 @@ class EventoNFAgOut(BaseModel):
     summary="Gera e assina uma NFAg em homologação (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "NFAg assinada e validada no XSD oficial"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "NFAg assinada e validada no XSD oficial",
+        },
         409: {"description": "Capacidade fora desta entrega"},
         422: {"description": "Pedido, regra do leiaute, tributo ou total divergente"},
     },
@@ -302,8 +307,9 @@ async def danfag(
     summary="Cancela a NFAg (evento 110111, sequência 1) e grava o procEventoNFAg",
     responses={
         409: {"description": "NFAg sem protocolo ou já cancelada"},
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def cancelar_nfag(
