@@ -109,6 +109,8 @@ class Settings(BaseSettings):
     #: trilha de auditoria (`auditoria_cadeia.verificar`): não abrem cofre e não assinam nada.
     master_encryption_keys_anteriores: str = ""
     admin_api_token: str = ""
+    #: Credencial de `/metrics` (`Authorization: Bearer`). Vazia: a rota só existe em development e test.
+    metricas_token: str = ""
     # -- identidade (token OIDC/JWT dos sistemas DZ23) -----------------
     #: Emissor esperado (`iss`). Vazio desliga a autenticação por token.
     oidc_issuer: str = ""
@@ -174,6 +176,11 @@ class Settings(BaseSettings):
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.
     nfe_schemas_dir: str = ""
 
+    #: Geração de PDF (`app.danfe.fora_do_laco`): processos por processo da API, criados no primeiro uso, e o prazo de cada
+    #: PDF em segundos. Passou, a geração é interrompida.
+    pdf_geracoes_simultaneas: int = Field(default=2, ge=1, le=16)
+    pdf_prazo_segundos: float = Field(default=30.0, ge=1, le=300)
+
     #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
     #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
     exportacao_max_ativas_por_tenant: int = 2
@@ -218,8 +225,9 @@ class Settings(BaseSettings):
     rtc_ibs_aliquota_2026: Decimal = Field(default=Decimal("0.001"))
 
     # -- webhooks (Fase 5) --------------------------------------------
-    webhook_timeout_seconds: int = 10
-    webhook_max_attempts: int = 5
+    #: Prazo **total** de uma entrega, em segundos: resolver o nome, conectar, enviar e receber o status. As tentativas não
+    #: são configuráveis: são as 72 h da ONB-060 (`app.webhooks.service.BACKOFF_SEGUNDOS`).
+    webhook_timeout_seconds: int = Field(default=10, ge=1, le=60)
 
     # -- cofre do A1: conferência ICP-Brasil (ADR 0040) ---------------
     #: Pacote oficial das ACs credenciadas (AC Raiz/ITI). Relativo à raiz do projeto ou absoluto.

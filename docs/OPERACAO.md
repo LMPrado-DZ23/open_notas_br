@@ -162,6 +162,10 @@ buscar.
 
 - `POST /v1/me/rotacionar-chave` emite chave nova e invalida a anterior; o valor aparece **uma
   vez** e o banco guarda apenas o hash.
+- A chave nova nunca pode mais que a atual: escopos contidos nos dela e prazo não maior; sem corpo, herda os dois.
+  Pedido maior responde `403 ESCOPO_INSUFICIENTE`. **Chave com prazo não se renova sozinha**: ainda não há rota de
+  plataforma que emita chave nova para um tenant que já existe; planeje o prazo sabendo disso.
+- Rotação, revogação e emissão ficam na trilha, com os prefixos, os escopos e o prazo; nunca a chave.
 - Rotação não afeta dados nem documentos já emitidos.
 
 ### 5.2 Chave-mestra (`MASTER_ENCRYPTION_KEY`)
@@ -219,7 +223,8 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 | Emissão retorna **502** com `cStat` | rejeição ou erro do autorizador | ler `cStat`/`xMotivo` no corpo; rejeição fiscal **não** deve ser repetida |
 | Webhooks parados | `opennotas_worker_batimento 0` ou `worker.ok: false` em `/health` | subir/reiniciar o worker; conferir Redis |
 | Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `Authorization: Bearer` de um `SUPER_ADMIN` (em produção) ou `X-Admin-Key` (fora de produção); rota **404** se `ADMIN_HABILITADO=false` — ver `docs/SEGURANCA/admin-producao.md` |
-| Rate limit não bloqueia | Redis indisponível | **fail-open por desenho** (`app/core/ratelimit.py`: storage fora ⇒ permite) |
+| **503 `rate-limit-indisponivel`** | Redis indisponível | restaurar o Redis; `RATE_LIMIT_FAIL_CLOSED=false` atende sem cota enquanto isso |
+| `GET .../pdf` devolve **503 `GERADOR_DE_PDF_OCUPADO`** | as vagas de geração estão tomadas, ou o processo gerador caiu (falta de memória) | repetir depois do `Retry-After`; se persistir, ver a memória e `PDF_GERACOES_SIMULTANEAS` |
 | Certificado não abre | chave-mestra trocada ou ausente | reenviar o A1 (ver 5.2) |
 | **503 `TRILHA_INDISPONIVEL`** (log `trilha_indisponivel`) | o banco não gravou o uso do certificado em segundos: fora do ar, sem conexão livre (`max_connections`) ou tabela travada por uma rotação de chave | nada foi assinado nem enviado; conferir o banco e repetir. O processo usa até `DB_POOL_SIZE + DB_MAX_OVERFLOW + DB_TRILHA_POOL_SIZE` conexões (35 no padrão) |
 
@@ -227,7 +232,7 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 
 | Componente | Com a dependência fora | Efeito |
 |---|---|---|
-| Rate limit | **fail-open** | permite a requisição; não protege |
+| Rate limit | **fail-closed** | 503 com `Retry-After`; `RATE_LIMIT_FAIL_CLOSED=false` inverte: permite e não protege |
 | Health/readiness | **fail-closed** | 503 quando banco ou Redis não respondem (worker só reprova se `READINESS_EXIGE_WORKER=true`) |
 | Circuito | **fail-closed** | 503 sem chamar a SEFAZ |
 | Métricas | degrada | `/metrics` responde com o que sabe; Redis fora ⇒ `opennotas_worker_batimento 0` |
@@ -308,6 +313,11 @@ internet** (ONB-074): ou ela fica em rede privada, ou um proxy com TLS fica na f
 - O `docker-compose.yml` publica a API só em `127.0.0.1`. Para outra máquina alcançá-la, defina `API_HOST_BIND`
   com o IP da interface da **rede privada** (nunca uma interface pública).
 - Com proxy de TLS no mesmo host, mantenha o padrão e aponte o proxy para `127.0.0.1:8081`.
+- **`/metrics`**: defina `METRICAS_TOKEN` e o mesmo valor no Prometheus (`authorization`, em
+  `ops/observability/prometheus.yml`). Sem ele a rota só existe com `ENVIRONMENT` `development` ou `test`.
+- **`/health`** diz versão, ambiente, adaptador e estado do banco, do Redis e do worker, sem credencial, porque a sonda do
+  orquestrador depende dele. No proxy, publique só `/health/live` (diz que o processo está de pé) e deixe `/health`,
+  `/health/circuitos` e `/metrics` na rede interna.
 - O corpo da requisição vai até 1 MiB (413 `CORPO_GRANDE_DEMAIS`); as rotas de arquivo têm teto próprio
   (`app/core/middleware_corpo.py`). O proxy precisa aceitar o maior deles, 15 MiB.
 

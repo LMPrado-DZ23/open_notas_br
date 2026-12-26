@@ -64,15 +64,15 @@ Lista honesta, verificada no código (detalhe em `docs/ONBOARDING-HOSPEDADO.md`)
 | Escopos por credencial de API | ✅ implementado (§75) — `leitura`/`emissao`; granularidade por recurso ainda não |
 | Expiração de chave de API | ✅ implementada (§73) — prazo definido na rotação |
 | Revogação de chave sem emitir outra | ✅ implementada (§73) — rota de admin, hash substituído |
-| Auditoria de uso do certificado | **não implementada** (não há registro de "quem usou qual A1, quando, para quê") |
+| Auditoria de uso do certificado | ✅ implementada — cada uso fica na trilha; `GET /v1/me/certificados/{id}/usos` |
 | Exclusão/exportação de tenant pela API | **não implementada** (só cascata por FK) |
-| Múltiplos usuários por tenant, papéis | **não implementado** — o modelo é um tenant, uma chave |
+| Múltiplos usuários por tenant, papéis | ✅ implementado com provedor OIDC (`OIDC_*`); sem ele, o acesso é só por chave |
 | Alta disponibilidade, réplica, PITR | não implementados (dependem da operação) |
 
 Ou seja: **o software permite operar o modo hospedado hoje** com isolamento por tenant provado em
-testes, mas **não oferece** o conjunto de controles que um serviço comercial exige — escopos,
-expiração, revogação sem substituição e auditoria de uso de certificado. Afirmar "serviço hospedado
-pronto" sem isso seria falso.
+testes, mas **não oferece** tudo o que um serviço comercial exige: exclusão de tenant pela API, emissão de chave nova
+pela plataforma para tenant que já existe, alta disponibilidade e PITR. Afirmar "serviço hospedado pronto" sem isso
+seria falso.
 
 ## 4. Integrações de parceiro: entrada opcional, não dependência
 

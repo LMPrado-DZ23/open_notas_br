@@ -310,9 +310,15 @@ def test_o_detector_pega_instalacao_fora_da_trava(comando: str) -> None:
 
 def test_dependabot_e_release_please_mantem_a_trava() -> None:
     ecossistemas = [
-        u["package-ecosystem"] for u in yaml.safe_load(_texto(".github/dependabot.yml"))["updates"]
+        (u["package-ecosystem"], u["directory"])
+        for u in yaml.safe_load(_texto(".github/dependabot.yml"))["updates"]
     ]
-    assert ecossistemas == ["uv", "github-actions", "docker"]
+    assert ecossistemas == [
+        ("uv", "/"),
+        ("npm", "/clients/typescript"),
+        ("github-actions", "/"),
+        ("docker", "/"),
+    ]
     # A versão do projeto também está na trava: sem isto o PR de release a deixaria fora de sincronia.
     pacote = json.loads(_texto("release-please-config.json"))["packages"]["."]
     assert pacote["extra-files"] == [
