@@ -260,7 +260,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="a chave de API não tem o escopo exigido por este método",
         proxima_acao=(
             "use uma chave com `emissao` para escrever, ou `leitura` para consultar; "
-            "ou rotacione a chave com os escopos necessários"
+            "se a sua não tem, só a administração da plataforma emite uma com mais escopos ou mais prazo"
         ),
     ),
     CodigoErro.CERTIFICADO_AUSENTE: Definicao(

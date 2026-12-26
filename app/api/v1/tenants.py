@@ -146,22 +146,13 @@ async def rotacionar_chave(
             detail=str(exc),
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
-    escopos = atualizado.api_key_escopos
-    expira_em = atualizado.api_key_expira_em
-    await auditoria.registrar(
+    await service.registrar_troca_de_chave(
         db,
+        atualizado,
         acao="tenant.rotacionar_chave",
-        recurso_tipo="tenant",
-        recurso_id=str(atualizado.id),
-        tenant_id=atualizado.id,
-        ator=anterior,
         resultado="rotacionada",
-        detalhe={
-            "prefixo_anterior": anterior,
-            "prefixo_novo": atualizado.api_key_prefix,
-            "escopos": "sem restrição" if escopos is None else ", ".join(escopos),
-            "expira_em": "sem prazo" if expira_em is None else expira_em.isoformat(),
-        },
+        ator=anterior,
+        anterior=anterior,
     )
     await db.commit()
     return TenantKeyRotacionadaOut(

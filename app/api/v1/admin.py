@@ -26,6 +26,7 @@ from app.core import auditoria, auditoria_cadeia
 from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
 from app.db.session import get_session
 from app.dce.pedido import PapelDCe
+from app.tenants.schemas import EmitirChaveIn, TenantKeyRotacionadaOut
 from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
 
@@ -33,6 +34,12 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 exigir_admin = exigir_operador_da_plataforma
+
+#: Como o replay de cada fila de webhook devolve o aviso ao worker.
+REENFILEIRAR = {
+    webhook_service.FILA_DLQ: webhook_service.reenfileirar_entrega_esgotada,
+    webhook_service.FILA_AVISO_VINCULADO: webhook_service.reenfileirar_aviso_do_vinculado,
+}
 
 
 @router.post("/dlq/{item_id}/replay", dependencies=[Depends(exigir_admin)])
@@ -55,7 +62,8 @@ async def reprocessar_dlq(
     continua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.
 
     Não executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é
-    legítimo (o serviço recusa replay duplo e item descartado).
+    legítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do
+    worker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda.
 
     Item de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem
     nada do item no corpo.
@@ -66,11 +74,9 @@ async def reprocessar_dlq(
         )
     except dlq_service.ErroDLQ as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    if item.fila == webhook_service.FILA_AVISO_VINCULADO:
-        # Aviso ao vinculado que nem virou entrega: o replay o refaz agora (o worker de webhook entrega). Sem vínculo
-        # ativo, nada muda — nem a marca de reprocessado.
+    if (reenfileirar := REENFILEIRAR.get(item.fila)) is not None:
         try:
-            await webhook_service.reenfileirar_aviso_do_vinculado(db, item)
+            await reenfileirar(db, item)
         except webhook_service.ErroWebhook as exc:
             await db.rollback()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
@@ -158,6 +164,46 @@ async def revogar_chave_do_tenant(
         raise HTTPException(status_code=404, detail="tenant não encontrado") from exc
 
 
+@router.post(
+    "/tenants/{tenant_id}/chave",
+    response_model=TenantKeyRotacionadaOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(exigir_admin)],
+    summary="Emite uma API key nova para um tenant que já existe (operação de plataforma)",
+    responses={404: {"description": "Tenant inexistente, ou administração desligada"}},
+)
+async def emitir_chave_do_tenant(
+    tenant_id: uuid.UUID,
+    corpo: EmitirChaveIn,
+    db: AsyncSession = Depends(get_session),
+) -> TenantKeyRotacionadaOut:
+    """A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.
+
+    A anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em
+    produção: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).
+    """
+    from app.tenants import service as tenant_service
+
+    try:
+        tenant, chave = await tenant_service.emitir_chave(
+            db,
+            tenant_id,
+            ator="admin",
+            dias_validade=corpo.dias_validade,
+            escopos=None if corpo.escopos is None else [str(e) for e in corpo.escopos],
+        )
+    except tenant_service.ErroDeTenant as exc:
+        raise HTTPException(status_code=404, detail="tenant não encontrado") from exc
+    await db.commit()
+    return TenantKeyRotacionadaOut(
+        tenant_id=tenant.id,
+        api_key=chave,
+        api_key_prefix=tenant.api_key_prefix,
+        api_key_expira_em=tenant.api_key_expira_em,
+        api_key_escopos=tenant.api_key_escopos,
+    )
+
+
 class ProducaoIn(Estrito):
     """Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.
 
@@ -183,7 +229,7 @@ async def habilitar_producao(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo
-    `producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e
+    `producao` (ONB-074; `POST /v1/admin/tenants/{tenant_id}/chave` se a atual não tem), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e
     (`nfse-nacional`, `nfse-municipal`) as duas chaves bastam."""
     from app.db.models.tenant import Tenant
 

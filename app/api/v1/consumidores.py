@@ -48,6 +48,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.tenants import service as tenant_service
 from app.tenants.schemas import TenantCreate
 from app.tenants.service import SlugJaExiste
 from app.webhooks import service as webhook_service
@@ -239,7 +240,8 @@ async def listar_credenciais(
     summary="Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem",
     description=(
         "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a "
-        "mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: "
+        "mais, ou prazo maior que o dela, responde `403 ESCOPO_INSUFICIENTE` e não cria credencial; sem "
+        "`dias_validade`, a nova herda o prazo. Ampliar é operação de plataforma: "
         "`POST /v1/admin/consumidores/{consumidor_id}/credenciais`."
     ),
 )
@@ -248,18 +250,15 @@ async def emitir_credencial(
     acesso: AcessoConsumidor = Depends(_credenciais),
     db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorEmitidaOut:
-    a_mais = sorted(set(dados.escopos) - set(acesso.credencial.escopos))
-    if a_mais:
-        # Sem esta checagem, uma credencial só com `credenciais` emitia outra com `tenants` e `vinculos`.
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe=(
-                "a credencial nova só pode ter escopos que esta credencial já tem; ampliar escopo é operação "
-                f"de plataforma. Escopos a mais: {', '.join(a_mais)}"
-            ),
-            escopos_a_mais=a_mais,
-            escopos=sorted(acesso.credencial.escopos),
-        )
+    # Sem este limite, uma credencial só com `credenciais` emitia outra com `tenants` e `vinculos`.
+    expira_em = tenant_service.limitar_a_credencial(
+        acesso.credencial.escopos,
+        acesso.credencial.expira_em,
+        escopos=dados.escopos,
+        expira_em=datetime.now(UTC) + timedelta(days=dados.dias_validade)
+        if dados.dias_validade
+        else None,
+    )
     credencial, chave = await service.emitir_credencial(
         db,
         acesso.consumidor.id,
@@ -267,6 +266,7 @@ async def emitir_credencial(
         escopos=dados.escopos,
         dias_validade=dados.dias_validade,
     )
+    credencial.expira_em = expira_em
     await auditoria.registrar(
         db,
         acao="consumidor.credencial.emitir",

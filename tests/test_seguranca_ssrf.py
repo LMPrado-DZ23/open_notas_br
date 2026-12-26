@@ -94,6 +94,7 @@ class TestIpv6ComDestinoInterno:
             "::ffff:0:10.0.0.5",
             "64:ff9b:1::a00:5",
             "fec0::1",
+            "5f00::1",  # SRv6: existe só dentro da rede de quem o usa
         ],
     )
     async def test_recusado_na_url_e_na_resolucao(self, endereco: str, monkeypatch) -> None:

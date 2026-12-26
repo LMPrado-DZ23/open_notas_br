@@ -49,6 +49,11 @@ válido para sempre. 72h é o meio-termo.
 | `408`, `429`, `5xx` ou sem resposta | retenta com espera crescente (30 s, 2 min, 10 min, 30 min, 1 h, 2 h, 4 h, 8 h, 12 h, 18 h, 26 h) por até **72 horas** da primeira tentativa, depois DLQ |
 | outro `4xx` | **não retenta** — a recusa é do pedido, não indisponibilidade; vai para DLQ |
 
+**Reentrega pedida por uma pessoa.** Aviso que falhou volta para a fila por `POST /v2/webhooks/entregas/{id}/reprocessar` (a
+empresa) ou pelo replay da DLQ (a administração da plataforma, a única que alcança o aviso do consumidor vinculado). É a mesma
+entrega, com o mesmo id e o mesmo corpo, e **as tentativas recomeçam do zero: são outras 72 horas**. Aviso que já chegou não
+sai de novo.
+
 Responda rápido: processe depois de responder. A entrega inteira tem **10 segundos** (`WEBHOOK_TIMEOUT_SECONDS`): resolver
 o nome, conectar, enviar e receber o seu status. O corpo da resposta não é lido. Passar do prazo é falha transitória. A
 tentativa conta a partir do envio: se o motor parar no meio, o aviso volta na espera seguinte. Cada tentativa leva o mesmo

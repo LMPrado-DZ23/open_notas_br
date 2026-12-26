@@ -310,13 +310,13 @@ async def tenant_atual(
         # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial revogada; emita outra antes de continuar",
+            detail="credencial revogada; peça outra à administração da plataforma",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
     except CredencialExpirada as exc:
         cota_consumidor.recusar_se_ip_esgotado(request)
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial expirada; rotacione para obter outra",
+            detail="credencial expirada; peça outra à administração da plataforma",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc

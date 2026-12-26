@@ -125,7 +125,9 @@ class TestLoteNoWorker:
         assert fatura is not None and fatura.consumidor_id == uuid.UUID(cenario["a"]["id"])
 
 
-async def _item(sessao_db, tenant_id: str, consumidor_id: str, fila: str = "webhook") -> ItemDLQ:
+async def _item(
+    sessao_db, tenant_id: str, consumidor_id: str, fila: str = "emitir_nfse"
+) -> ItemDLQ:
     with contexto_consumidor.usando(uuid.UUID(consumidor_id), uuid.UUID(tenant_id)):
         item = await dlq_service.enfileirar(
             sessao_db, tenant_id=uuid.UUID(tenant_id), fila=fila, payload={"ref": consumidor_id}

@@ -78,6 +78,8 @@ BACKOFF_SEGUNDOS: tuple[int, ...] = (
     94650,
 )
 MAX_TENTATIVAS = len(BACKOFF_SEGUNDOS)
+#: Estados terminados sem entrega: só eles voltam para a fila (`reabrir_entrega`).
+REPROCESSAVEIS = frozenset({StatusWebhook.FALHOU, StatusWebhook.ESGOTADO})
 FALHA_DE_REDE = "falha de rede"
 #: Quanto tempo um aviso em mãos fica fora da fila. Bem maior que uma entrega: só vence se o worker caiu no meio.
 RESERVA_DE_ENTREGA = timedelta(minutes=5)
@@ -139,10 +141,10 @@ def _endereco_literal(host: str) -> Endereco | None:
 #: Prefixo NAT64 público (RFC 6052): o IPv4 de destino são os 32 bits finais.
 _NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
 #: Faixas que `is_global` aceita e que só existem dentro de uma rede: IPv4 compatível (`::/96`) e site-local, obsoletas;
-#: IPv4 traduzido (RFC 2765) e NAT64 de uso local (RFC 8215).
+#: IPv4 traduzido (RFC 2765), NAT64 de uso local (RFC 8215) e SRv6 (RFC 9602).
 _FAIXAS_IPV6_INTERNAS = tuple(
     ipaddress.IPv6Network(faixa)
-    for faixa in ("::/96", "::ffff:0:0:0/96", "64:ff9b:1::/48", "fec0::/10")
+    for faixa in ("::/96", "::ffff:0:0:0/96", "64:ff9b:1::/48", "fec0::/10", "5f00::/16")
 )
 
 
@@ -568,7 +570,51 @@ async def reenfileirar_aviso_do_vinculado(sessao: AsyncSession, item: ItemDLQ) -
     )
     if entrega is None:
         raise ErroWebhook("o consumidor não tem mais vínculo ativo com o tenant ou não tem webhook")
+    # Nova, já nasce na fila. O mesmo fato pode ter virado entrega depois de o aviso falhar, e essa pode ter esgotado.
+    return await _reabrir_ou_recusar(sessao, entrega)
+
+
+async def reenfileirar_entrega_esgotada(sessao: AsyncSession, item: ItemDLQ) -> WebhookDelivery:
+    """Replay de um item de `FILA_DLQ`: a mesma entrega volta para a fila do worker de webhook.
+
+    Entrega já feita, apagada, ou de vínculo revogado recusa com `ErroWebhook`, e nada muda.
+    """
+    entrega = await sessao.scalar(
+        select(WebhookDelivery).where(
+            WebhookDelivery.id == uuid.UUID(item.payload["entrega_id"]),
+            WebhookDelivery.tenant_id == item.tenant_id,
+        )
+    )
+    if entrega is None:
+        raise ErroWebhook("a entrega deste item não existe mais")
+    if entrega.consumidor_id is not None:
+        tenant = await sessao.get(Tenant, item.tenant_id)
+        assert tenant is not None, "o item de DLQ pertence a um tenant que existe (FK)"
+        if await _consumidor_vinculado(sessao, tenant, entrega.consumidor_id) is None:
+            raise ErroWebhook("o consumidor não tem mais vínculo ativo com o tenant")
+    return await _reabrir_ou_recusar(sessao, entrega)
+
+
+async def _reabrir_ou_recusar(sessao: AsyncSession, entrega: WebhookDelivery) -> WebhookDelivery:
+    await sessao.refresh(entrega, with_for_update=True)
+    if entrega.status is StatusWebhook.ENTREGUE:
+        raise ErroWebhook("o aviso já foi entregue ao destino")
+    reabrir_entrega(entrega)
     return entrega
+
+
+def reabrir_entrega(entrega: WebhookDelivery) -> bool:
+    """Reentrega pedida por uma pessoa: a mesma entrega volta para a fila, com as tentativas do zero.
+
+    São outras 72 h (ONB-060). Sem zerar, a esgotada seria só encerrada de novo, sem sair. Devolve `False`, sem mudar nada,
+    para a que está na fila ou já foi entregue. Todo caminho de reentrega passa por aqui.
+    """
+    if entrega.status not in REPROCESSAVEIS:
+        return False
+    entrega.status = StatusWebhook.PENDENTE
+    entrega.tentativas = 0
+    entrega.proxima_tentativa = _agora()
+    return True
 
 
 async def _consumidor_vinculado(

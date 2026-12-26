@@ -104,7 +104,8 @@ async def tenant_com_escopo(cliente) -> dict:
 async def chave_emitida_pelo_operador(tenant_id: str, escopos: list[str]) -> dict[str, str]:
     """Cabeçalho de uma chave nova com escopos que a atual pode não ter.
 
-    A rota do próprio tenant não amplia (`403 ESCOPO_INSUFICIENTE`), e a de plataforma não existe: direto no serviço.
+    A rota do próprio tenant não amplia (`403 ESCOPO_INSUFICIENTE`). Direto no serviço, para o teste não precisar ligar a
+    administração; a rota da plataforma tem o teste dela (`tests/test_admin_emitir_chave.py`).
     """
     from app.db.session import obter_sessionmaker
     from app.tenants import service

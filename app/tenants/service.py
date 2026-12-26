@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.security import (
     gerar_api_key,
@@ -146,7 +148,8 @@ async def rotacionar_chave(
     dias_validade: int | None = None,
     escopos: list[str] | None = None,
 ) -> tuple[Tenant, str]:
-    """Gera nova API key e invalida a anterior. Sem limite: quem pede com a própria chave usa `rotacionar_pela_chave`.
+    """Gera nova API key e invalida a anterior. Sem limite: quem pede com a própria chave usa `rotacionar_pela_chave`,
+    quem está acima dela (plataforma ou dono) usa `emitir_chave`.
 
     `dias_validade` define prazo (None = sem prazo). A rotação **limpa a revogação**: chave nova é
     credencial nova, e manter o carimbo de revogação faria a chave recém-emitida nascer morta.
@@ -180,7 +183,7 @@ async def rotacionar_pela_chave(
     """Rotação pedida com a própria chave (`tenant` como a autenticação o leu): a nova nunca pode mais que a atual.
 
     O que não for pedido é herdado, prazo e escopos. Escopo que a atual não tem, ou prazo além do dela, é recusado com
-    `ESCOPO_INSUFICIENTE`, a mesma regra da credencial de consumidor. Chave sem restrição pode tudo.
+    `ESCOPO_INSUFICIENTE`. Chave sem restrição pode tudo.
 
     A linha é travada e relida: se a chave que autenticou foi trocada ou revogada enquanto isso, `CredencialInvalida`,
     para a rotação não desfazer a revogação.
@@ -190,39 +193,110 @@ async def rotacionar_pela_chave(
     if tenant.api_key_hash != autenticada:
         raise CredencialInvalida("a chave foi trocada ou revogada durante a rotação")
 
-    atuais, expira_em = tenant.api_key_escopos, tenant.api_key_expira_em
-    if atuais is not None and (a_mais := sorted(set(escopos or ()) - set(atuais))):
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe=(
-                "a chave nova só pode ter escopos que a atual já tem. Escopos a mais: "
-                + ", ".join(a_mais)
-            ),
-            escopos_a_mais=a_mais,
-            escopos=sorted(atuais),
-        )
-    if (
-        expira_em is not None
-        and dias_validade is not None
-        and datetime.now(UTC) + timedelta(days=dias_validade) > expira_em
-    ):
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe=(
-                "a chave nova não pode valer por mais tempo que a atual; sem `dias_validade`, ela herda o prazo"
-            ),
-            expira_em=expira_em.isoformat(),
-        )
-
+    atuais = tenant.api_key_escopos
+    expira_em = limitar_a_credencial(
+        atuais,
+        tenant.api_key_expira_em,
+        escopos=escopos or (),
+        expira_em=datetime.now(UTC) + timedelta(days=dias_validade) if dias_validade else None,
+    )
     _, chave = await rotacionar_chave(
         sessao,
         tenant.id,
         dias_validade=dias_validade,
         escopos=atuais if escopos is None else escopos,
     )
-    if dias_validade is None:
-        tenant.api_key_expira_em = expira_em
+    tenant.api_key_expira_em = expira_em
     return tenant, chave
+
+
+def limitar_a_credencial(
+    escopos_atuais: Collection[str] | None,
+    expira_atual: datetime | None,
+    *,
+    escopos: Collection[str],
+    expira_em: datetime | None,
+) -> datetime | None:
+    """O que uma credencial cria com ela mesma (chave, vínculo, outra credencial) nunca pode mais que ela.
+
+    Escopo a mais ou prazo maior é `ESCOPO_INSUFICIENTE`. Devolve o prazo a gravar: o pedido ou, sem pedido, o da
+    credencial. `escopos_atuais` nulo é a chave sem restrição.
+    """
+    if escopos_atuais is not None and (a_mais := sorted(set(escopos) - set(escopos_atuais))):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "só dá para conceder escopos que a credencial em uso já tem; ampliar é operação de plataforma. "
+                "Escopos a mais: " + ", ".join(a_mais)
+            ),
+            escopos_a_mais=a_mais,
+            escopos=sorted(escopos_atuais),
+        )
+    if expira_em is None or expira_atual is None:
+        return expira_em or expira_atual
+    if expira_em > expira_atual:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "não dá para conceder mais tempo que o da credencial em uso; sem prazo no pedido, vale o dela"
+            ),
+            expira_em=expira_atual.isoformat(),
+        )
+    return expira_em
+
+
+async def emitir_chave(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    ator: str,
+    dias_validade: int | None,
+    escopos: list[str] | None,
+) -> tuple[Tenant, str]:
+    """Chave nova para um tenant que já existe, por quem está **acima** da chave: pode ampliar escopo e prazo.
+
+    Não limita nem confere quem pede: isso é da rota. A anterior deixa de valer no commit, inclusive se estava vencida ou
+    revogada. A trilha leva `ator`, os dois prefixos, os escopos e o prazo. Tenant inexistente: `ErroDeTenant`.
+    """
+    # A trava põe em fila a rotação do próprio tenant, que relê a linha e recusa: a chave que vale é a daqui.
+    atual = await sessao.get(Tenant, tenant_id, with_for_update=True, populate_existing=True)
+    if atual is None:
+        raise ErroDeTenant(f"tenant {tenant_id} não encontrado")
+    anterior = atual.api_key_prefix
+    tenant, chave = await rotacionar_chave(
+        sessao, tenant_id, dias_validade=dias_validade, escopos=escopos
+    )
+    await registrar_troca_de_chave(
+        sessao,
+        tenant,
+        acao="tenant.emitir_chave",
+        resultado="emitida",
+        ator=ator,
+        anterior=anterior,
+    )
+    return tenant, chave
+
+
+async def registrar_troca_de_chave(
+    sessao: AsyncSession, tenant: Tenant, *, acao: str, resultado: str, ator: str, anterior: str
+) -> None:
+    """A troca na trilha: prefixos, escopos e prazo. Nunca a chave nem o hash."""
+    escopos, expira_em = tenant.api_key_escopos, tenant.api_key_expira_em
+    await auditoria.registrar(
+        sessao,
+        acao=acao,
+        recurso_tipo="tenant",
+        recurso_id=str(tenant.id),
+        tenant_id=tenant.id,
+        ator=ator,
+        resultado=resultado,
+        detalhe={
+            "prefixo_anterior": anterior,
+            "prefixo_novo": tenant.api_key_prefix,
+            "escopos": "sem restrição" if escopos is None else ", ".join(escopos),
+            "expira_em": "sem prazo" if expira_em is None else expira_em.isoformat(),
+        },
+    )
 
 
 async def revogar_chave(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant:

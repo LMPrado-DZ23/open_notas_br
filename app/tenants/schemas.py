@@ -102,6 +102,9 @@ class TenantCriadoOut(TenantOut):
     )
 
 
+EscopoDeChave = Literal["leitura", "emissao", "eventos", "recebidos", "producao"]
+
+
 class RotacionarChaveIn(Estrito):
     """Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.
 
@@ -114,7 +117,18 @@ class RotacionarChaveIn(Estrito):
     """
 
     dias_validade: int | None = Field(default=None, ge=1, le=3650)
-    escopos: list[Literal["leitura", "emissao", "eventos", "recebidos", "producao"]] | None = None
+    escopos: list[EscopoDeChave] | None = None
+
+
+class EmitirChaveIn(Estrito):
+    """Chave nova emitida pela plataforma para um tenant que já existe. Pode ampliar o que a atual tem.
+
+    Os dois campos são obrigatórios, para ninguém dar acesso amplo por esquecimento: `null` em `escopos` é chave sem
+    restrição, e em `dias_validade`, sem prazo. Lista vazia é "nenhum escopo".
+    """
+
+    dias_validade: int | None = Field(ge=1, le=3650)
+    escopos: list[EscopoDeChave] | None
 
 
 class TenantKeyRotacionadaOut(BaseModel):
