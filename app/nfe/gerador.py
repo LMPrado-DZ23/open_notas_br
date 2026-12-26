@@ -143,6 +143,9 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
 
     total_bruto = Decimal("0")
     total_icms = Decimal("0")
+    total_frete = Decimal("0")
+    total_seguro = Decimal("0")
+    total_outras = Decimal("0")
     tributos_reforma: list[reforma.TributoReforma] = []
     total_desconto = Decimal("0")
     total_bc_icms = Decimal("0")
@@ -165,14 +168,21 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         _sub(prod, "uTrib", item.unidade)
         _sub(prod, "qTrib", _t(item.quantidade, 4))
         _sub(prod, "vUnTrib", _t(item.valor_unitario, 10))
-        if item.desconto:
-            # Ordem do XSD 4.00: `vDesc` vem depois de `vUnTrib` (e de `vFrete`/`vSeg`), não de `vProd`.
-            # Na posição antiga, toda NF-e com desconto era recusada pelo schema.
-            _sub(prod, "vDesc", _t(item.desconto))
+        # Ordem do XSD 4.00, depois de `vUnTrib`. São `TDec_1302Opc`: zero fica de fora.
+        for tag, valor in (
+            ("vFrete", item.frete),
+            ("vSeg", item.seguro),
+            ("vDesc", item.desconto),
+            ("vOutro", item.outras_despesas),
+        ):
+            if valor:
+                _sub(prod, tag, _t(valor))
         _sub(prod, "indTot", "1")
         total_bruto += item.valor_total
         total_desconto += item.desconto
-        total_icms += item.valor_icms
+        total_frete += item.frete
+        total_seguro += item.seguro
+        total_outras += item.outras_despesas
 
         imposto = _sub(det, "imposto", None)
         icms = _sub(imposto, "ICMS", None)
@@ -186,9 +196,12 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         if item.icms_situacao == "00":
             _sub(situacao, "CST", "00")
             _sub(situacao, "modBC", "3")
-            _sub(situacao, "vBC", _t(item.valor_total))
+            base_icms = item.base_icms(nota.modalidade_frete)
+            _sub(situacao, "vBC", _t(base_icms))
             _sub(situacao, "pICMS", _t(item.aliquota_icms))
             _sub(situacao, "vICMS", _t(item.valor_icms))
+            total_bc_icms += base_icms
+            total_icms += item.valor_icms
         else:
             # CSOSN (Simples): sem grupo de base/alíquota, que não existe no leiaute.
             _sub(situacao, "CSOSN", item.icms_situacao)
@@ -214,20 +227,18 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     _sub(icms_tot, "vFCPST", _t(Decimal("0")))
     _sub(icms_tot, "vFCPSTRet", _t(Decimal("0")))
     _sub(icms_tot, "vProd", _t(total_bruto))
-    _sub(icms_tot, "vFrete", _t(nota.valor_frete))
-    _sub(icms_tot, "vSeg", _t(nota.valor_seguro))
+    _sub(icms_tot, "vFrete", _t(total_frete))
+    _sub(icms_tot, "vSeg", _t(total_seguro))
     _sub(icms_tot, "vDesc", _t(total_desconto))
     _sub(icms_tot, "vII", _t(Decimal("0")))
     _sub(icms_tot, "vIPI", _t(Decimal("0")))
     _sub(icms_tot, "vIPIDevol", _t(Decimal("0")))
     _sub(icms_tot, "vPIS", _t(total_pis))
     _sub(icms_tot, "vCOFINS", _t(total_cofins))
-    _sub(icms_tot, "vOutro", _t(nota.outras_despesas))
+    _sub(icms_tot, "vOutro", _t(total_outras))
     # `vNF = vProd - vDesc + vFrete + vSeg + vOutro` (leiaute 4.00). Fechar diferente aqui faria a
     # SEFAZ rejeitar por total divergente — e o erro só apareceria depois do envio.
-    total_nf = (
-        total_bruto - total_desconto + nota.valor_frete + nota.valor_seguro + nota.outras_despesas
-    )
+    total_nf = total_bruto - total_desconto + total_frete + total_seguro + total_outras
     _sub(icms_tot, "vNF", _t(total_nf))
     reforma.montar_total(total, tributos_reforma, ns=NS)
 

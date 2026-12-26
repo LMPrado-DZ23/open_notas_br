@@ -6,8 +6,11 @@ O que o pedido aceita é exatamente o que o gerador e o leiaute 4.00 expressam:
 
 - item: `ncm`, `cfop`, `unidade`, `quantidade`, `valor_unitario`, `desconto`;
 - `desconto` vira `vDesc` **do item** e entra em `ICMSTot.vDesc`, com `vNF = vProd - vDesc`;
-- frete, seguro e outras despesas **entram no total** (`vNF`), com regra de coerência do leiaute:
-  frete > 0 exige modalidade de frete diferente de 9 ("sem ocorrência de transporte");
+- `frete`, `seguro` e `outras_despesas` são **do item** (`vFrete`, `vSeg`, `vOutro`), e o total é a soma deles (MOC 7.0,
+  Anexo I, W08-10, W09-10 e W15-10: 535, 536 e 604). O valor do cabeçalho vai para o item quando ele é único; com vários
+  itens é recusado, porque o motor não escolhe o rateio. Entram no `vNF` e na base do ICMS (`_acrescimos`);
+- frete > 0 exige modalidade de frete diferente de 9 ("sem ocorrência de transporte"). A NFC-e deste contrato é sempre
+  presencial (`indPres` 1) e só aceita a modalidade 9 (X02-10, 753): seguro e outras despesas sim, frete não;
 - `incluir_ibscbs` recusa com `NFE_REFORMA_SEM_FONTE` (falta PL oficial com hash);
 - modelo 65 recusa com `NFCE_NAO_SUPORTADA`.
 
@@ -26,13 +29,29 @@ from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import CnpjNormalizado
-from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
+from app.nfe.base import (
+    ConteudoPronto,
+    Destinatario,
+    Emitente,
+    ErroDeNFe,
+    Item,
+    NotaFiscal,
+    centavos,
+)
 from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
 from app.rtc.nfe import conferir_regime_do_emitente, conferir_suframa_do_emitente
 from notasbr.cadastros import PADRAO_CPF
 from notasbr.chave import forma_chave
+
+MOC = "MOC 7.0, Anexo I"
+#: Acréscimo do pedido -> tag do item e regra do total.
+ACRESCIMOS = {
+    "frete": ("vFrete", "W08-10 (535)"),
+    "seguro": ("vSeg", "W09-10 (536)"),
+    "outras_despesas": ("vOutro", "W15-10 (604)"),
+}
 
 
 class _Endereco(Estrito):
@@ -93,6 +112,10 @@ class DestinatarioIn(_Endereco):
     nome: str = Field(min_length=1, max_length=60)
 
 
+#: Acréscimo do item em reais, com centavos. Omitido não entra na impressão da `Idempotency-Key`.
+Acrescimo = Annotated[Decimal | None, Field(ge=0, max_digits=15, decimal_places=2)]
+
+
 class ItemIn(Estrito):
     codigo: str = Field(default="SKU", min_length=1, max_length=60)
     descricao: str = Field(min_length=1, max_length=120)
@@ -102,6 +125,9 @@ class ItemIn(Estrito):
     quantidade: Annotated[Decimal, Field(gt=0)]
     valor_unitario: Annotated[Decimal, Field(ge=0)]
     desconto: Annotated[Decimal, Field(ge=0)] = Decimal("0")
+    frete: Acrescimo = Field(default=None, description="`vFrete` do item")
+    seguro: Acrescimo = Field(default=None, description="`vSeg` do item")
+    outras_despesas: Acrescimo = Field(default=None, description="`vOutro` do item")
     #: CST do ICMS no item. Padrão `00`; CSOSN não é suportado por este contrato.
     cst: str = Field(default="00", min_length=2, max_length=3)
     aliquota_icms: Annotated[Decimal, Field(ge=0, le=100)] = Decimal("0")
@@ -147,10 +173,21 @@ class PedidoNfeIn(Estrito):
     serie: int = Field(default=1, ge=1, le=999)
     modalidade_frete: str = Field(default="9", min_length=1, max_length=1)
     informacoes_adicionais: str | None = Field(default=None, max_length=5000)
-    #: Frete/seguro/outras despesas **não** são rateados: qualquer valor > 0 recusa.
-    frete: Annotated[Decimal, Field(ge=0)] = Decimal("0")
-    seguro: Annotated[Decimal, Field(ge=0)] = Decimal("0")
-    outras_despesas: Annotated[Decimal, Field(ge=0)] = Decimal("0")
+    #: Totais da nota. Não há rateio: zero é o mesmo que omitido, e o total sai da soma dos itens.
+    frete: Annotated[Decimal, Field(ge=0)] = Field(
+        default=Decimal("0"),
+        description=(
+            "total do frete: com um item, vai para ele; com vários, informe `frete` em cada item (só no total é 422) e, "
+            "se vier também aqui, tem de ser a soma"
+        ),
+    )
+    seguro: Annotated[Decimal, Field(ge=0)] = Field(
+        default=Decimal("0"), description="total do seguro, com a mesma regra do `frete`"
+    )
+    outras_despesas: Annotated[Decimal, Field(ge=0)] = Field(
+        default=Decimal("0"),
+        description="total de outras despesas acessórias, com a mesma regra do `frete`",
+    )
     incluir_ibscbs: bool = False
     validar_ncm: bool = False
     #: `tpEmis` da NF-e: 1 normal, 4 EPEC, 5 FS-DA, 6 SVC-AN, 7 SVC-RS (MOC 7.0 Anexo III §2.1). Faz parte da chave.
@@ -259,10 +296,24 @@ class NfeGeradaOut(BaseModel):
 
 
 def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None:
-    # Frete/seguro/outras passam a valer (F1): entram em `ICMSTot` e no `vNF`.
     # Regra do leiaute, não invenção nossa: `modFrete=9` significa "sem ocorrência de transporte", então
     # cobrar frete com modalidade 9 é pedido contraditório — recusar é mais honesto que emitir assim.
-    if pedido.frete > 0 and pedido.modalidade_frete == "9":
+    com_frete = pedido.frete > 0 or any(item.frete for item in pedido.itens)
+    pronto = getattr(pedido, "conteudo", None) is not None
+    if pedido.modelo == "65" and not pronto and (com_frete or pedido.modalidade_frete != "9"):
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe="a NFC-e deste contrato é presencial (indPres 1): sem frete e com modalidade de frete 9",
+            detalhes=[
+                {
+                    "tag": "transp/modFrete",
+                    "regra": f"{MOC}, X02-10 (753): NFC-e com frete e não é entrega a domicílio",
+                    "esperado": "9, sem frete",
+                    "recebido": pedido.modalidade_frete,
+                }
+            ],
+        )
+    if com_frete and pedido.modalidade_frete == "9":
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
@@ -301,6 +352,79 @@ def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None
         raise ErroDeCliente(
             CodigoErro.REGRA_LEIAUTE,
             detalhe="SUFRAMA ou regime do IBS/CBS do emitente recusado; veja `detalhes`",
+            detalhes=detalhes,
+        )
+
+
+def _acrescimos(pedido: PedidoNfeIn) -> list[dict[str, Decimal]]:
+    """`frete`, `seguro` e `outras_despesas` de cada item, sem rateio: o motor não escolhe como dividir o total."""
+    por_item: list[dict[str, Decimal]] = [{} for _ in pedido.itens]
+    for campo, (tag, regra) in ACRESCIMOS.items():
+        total = centavos(getattr(pedido, campo))
+        informados = [getattr(item, campo) for item in pedido.itens]
+        if all(valor is None for valor in informados):
+            if total and len(pedido.itens) > 1:
+                raise ErroDeCliente(
+                    CodigoErro.REGRA_LEIAUTE,
+                    detalhe=(
+                        f"`{campo}` só no total, com {len(pedido.itens)} itens: informe `{campo}` em cada item "
+                        "(o motor não rateia)"
+                    ),
+                    detalhes=[
+                        {
+                            "tag": f"det/prod/{tag}",
+                            "regra": f"{MOC}, {regra}: total difere do somatório dos itens",
+                            "esperado": f"`{campo}` por item, somando {total}",
+                            "recebido": None,
+                        }
+                    ],
+                )
+            informados[0] = total
+        valores = [valor or Decimal("0") for valor in informados]
+        soma = sum(valores, Decimal("0"))
+        if total and total != soma:
+            raise ErroDeCliente(
+                CodigoErro.TOTAL_DIVERGENTE,
+                detalhe=f"`{campo}` do pedido ({total}) difere da soma dos itens ({soma})",
+                detalhes=[
+                    {
+                        "tag": f"ICMSTot/{tag}",
+                        "regra": f"{MOC}, {regra}: total difere do somatório dos itens",
+                        "esperado": str(soma),
+                        "recebido": str(total),
+                        "diferenca_cents": int((total - soma) * 100),
+                    }
+                ],
+            )
+        for destino, valor in zip(por_item, valores, strict=True):
+            destino[campo] = valor
+    return por_item
+
+
+def _conferir_icms(nota: NotaFiscal) -> None:
+    """N17-10 (528) nos itens com acréscimo, em que a base deixa de ser o `vProd` (`Item.base_icms`). Os demais seguem
+    como sempre: o `valor_icms` sai como veio."""
+    detalhes: list[dict[str, object]] = []
+    for numero, item in enumerate(nota.itens, start=1):
+        base = item.base_icms(nota.modalidade_frete)
+        esperado = centavos(base * item.aliquota_icms / 100)
+        if base != item.valor_total and abs(esperado - item.valor_icms) > Decimal("0.01"):
+            detalhes.append(
+                {
+                    "item": numero,
+                    "tag": "ICMS/ICMS00/vICMS",
+                    "regra": (
+                        f"{MOC}, N17-10 (528), com a base da LC 87/1996, art. 13, § 1º, II: vProd + vSeg + vOutro "
+                        f"(+ vFrete nas modalidades 0 e 3) = {base}"
+                    ),
+                    "esperado": str(esperado),
+                    "recebido": str(item.valor_icms),
+                }
+            )
+    if detalhes:
+        raise ErroDeCliente(
+            CodigoErro.TRIBUTO_INCONSISTENTE,
+            detalhe="`valor_icms` difere de base x alíquota em item com frete, seguro ou outras despesas",
             detalhes=detalhes,
         )
 
@@ -363,12 +487,15 @@ def montar_nota(
                 valor_unitario=item.valor_unitario,
                 # `valor_total` é o BRUTO (vProd); o desconto viaja separado e vira `vDesc`.
                 valor_total=(item.quantidade * item.valor_unitario).quantize(Decimal("0.01")),
-                desconto=item.desconto,
+                desconto=centavos(item.desconto),
                 cst=item.cst,
                 aliquota_icms=item.aliquota_icms,
-                valor_icms=item.valor_icms,
+                valor_icms=centavos(item.valor_icms),
+                frete=acrescimos["frete"],
+                seguro=acrescimos["seguro"],
+                outras_despesas=acrescimos["outras_despesas"],
             )
-            for item in pedido.itens
+            for item, acrescimos in zip(pedido.itens, _acrescimos(pedido), strict=True)
         ],
         natureza_operacao=pedido.natureza_operacao,
         modelo=pedido.modelo,
@@ -382,9 +509,6 @@ def montar_nota(
             pedido.contingencia.justificativa if pedido.contingencia else None
         ),
         modalidade_frete=pedido.modalidade_frete,
-        valor_frete=pedido.frete,
-        valor_seguro=pedido.seguro,
-        outras_despesas=pedido.outras_despesas,
         informacoes_adicionais=pedido.informacoes_adicionais,
         validar_ncm=pedido.validar_ncm,
         conteudo=conteudo,
@@ -393,6 +517,8 @@ def montar_nota(
         nota.validar()
     except ErroDeNFe as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    if conteudo is None:
+        _conferir_icms(nota)
     return nota
 
 

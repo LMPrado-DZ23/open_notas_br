@@ -51,6 +51,11 @@ class ErroDeNFe(Exception):
     """Dados insuficientes ou inconsistentes para montar a NF-e."""
 
 
+def centavos(valor: Decimal) -> Decimal:
+    """O valor como sai no XML: quem soma usa este, e o total fecha com os itens."""
+    return Decimal(_t(valor))
+
+
 def _t(valor: Decimal, casas: int = 2) -> str:
     """Formata decimal com o número de casas que o leiaute exige."""
     return f"{Decimal(valor).quantize(Decimal(1).scaleb(-casas)):.{casas}f}"
@@ -140,6 +145,10 @@ class ConteudoPronto:
     gPgtoVinc: Mapping[str, object] | None = None
 
 
+#: `modFrete` contratado pelo remetente (0, CIF) ou com transporte próprio dele (3).
+FRETE_DO_REMETENTE = frozenset({"0", "3"})
+
+
 @dataclass(slots=True)
 class Item:
     codigo: str
@@ -160,6 +169,17 @@ class Item:
     valor_icms: Decimal = Decimal("0")
     #: IBS/CBS do item (reforma tributária). `None` = item sem grupo de reforma, que continua válido no leiaute.
     reforma: TributoReforma | None = None
+    #: `vFrete`, `vSeg` e `vOutro` do item. O total (`ICMSTot`) é a soma deles.
+    frete: Decimal = Decimal("0")
+    seguro: Decimal = Decimal("0")
+    outras_despesas: Decimal = Decimal("0")
+
+    def base_icms(self, modalidade_frete: str) -> Decimal:
+        """`vBC` do CST 00. LC 87/1996, art. 13, § 1º, II: integram a base o seguro e as demais importâncias cobradas (a)
+        e o frete, "caso o transporte seja efetuado pelo próprio remetente ou por sua conta e ordem" (b): `modFrete` 0 e
+        3. O desconto não é deduzido: o contrato não diz se é condicionado (docs/DECISOES.md)."""
+        frete = self.frete if modalidade_frete in FRETE_DO_REMETENTE else Decimal("0")
+        return self.valor_total + self.seguro + self.outras_despesas + frete
 
 
 @dataclass(slots=True)
@@ -198,13 +218,6 @@ class NotaFiscal:
     nome_transportadora: str | None = None
     informacoes_adicionais: str | None = field(default=None)
     dh_emissao: datetime | None = None
-    #: Frete, seguro e outras despesas acessórias. Entram em `ICMSTot` e no `vNF`
-    #: (`vNF = vProd - vDesc + vFrete + vSeg + vOutro`), como o leiaute define. Zero preserva o
-    #: comportamento anterior, e não há rateio por item: o leiaute aceita o valor no total.
-    valor_frete: Decimal = Decimal("0")
-    valor_seguro: Decimal = Decimal("0")
-    outras_despesas: Decimal = Decimal("0")
-
     #: Exige que **todos** os itens tragam os dados da reforma (`Item.reforma`). Ligado, item sem `CST`/
     #: `cClassTrib` recusa a emissão em vez de sair silenciosamente sem o grupo. Desligado (padrão), item sem
     #: reforma continua válido — o leiaute trata o grupo como opcional.

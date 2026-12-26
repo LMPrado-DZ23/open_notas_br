@@ -2688,3 +2688,33 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
 - **Hash de idempotência.** Os campos novos, quando ausentes, não entram no hash: o pedido gravado antes deste lote e
   repetido agora devolve o mesmo documento (`app/contrato_v2/numeracao.py`).
 - **Adiamento da CBS/IBS.** Nada aqui escolhe regime: os dois continuam decididos pela data do fato gerador, onde já estavam.
+
+
+## 2026-12-25 — Frete, seguro e outras despesas por item na NF-e e na NFC-e da v1; base do ICMS e totais
+
+- **Defeito.** `/v1/nfe/emitir`, `/v1/nfe/gerar` e as rotas da NFC-e punham `frete`, `seguro` e `outras_despesas` só no
+  `ICMSTot`, sem `vFrete`, `vSeg` ou `vOutro` em item nenhum. Contraria o MOC 7.0, Anexo I, p. 121: W08-10 (535), W09-10
+  (536) e W15-10 (604). O XSD não confere soma, e os testes só olhavam o total.
+- **Correção, sem rateio.** Os três campos passam a existir no item, e o total é a soma deles. Só no total: com um item, vai
+  para ele; com vários, `REGRA_LEIAUTE`. Nos dois lugares e diferentes, `TOTAL_DIVERGENTE`. Zero no total é o mesmo que
+  omitido, como já era na impressão da `Idempotency-Key`.
+- **A aplicação das três regras é facultativa** ("Facul." na coluna do MOC): uma UF pode ter autorizado nota com o valor só no
+  total. O pedido assim, com vários itens, passa a ser recusado também nela. A nota já gravada não muda.
+- **`ICMSTot/vBC` saía sempre 0,00**, com os itens mostrando base: rejeição 531 (p. 120, facultativa). Achado pelo teste novo e corrigido: é a
+  soma do `vBC` dos itens.
+- **Fração de centavo.** `desconto` e `valor_icms` com mais de duas casas eram arredondados no item e somados sem
+  arredondar no total. Agora o total soma o que o item mostra.
+- **Base do ICMS (CST 00).** O motor escrevia `vBC` = `vProd`. Com acréscimo no item vale a LC 87/1996, art. 13, § 1º, II
+  (`sources/oficiais/motor-tributario-2026-12-13/lcp87-1996-compilado.htm`): integram a base o seguro e as demais
+  importâncias cobradas (alínea a) e o frete, "caso o transporte seja efetuado pelo próprio remetente ou por sua conta e
+  ordem" (alínea b), que é `modFrete` 0 e 3. Nesses itens, `valor_icms` que não é base x alíquota, com um centavo de
+  tolerância, é `TRIBUTO_INCONSISTENTE` (N17-10, 528). O motor não calcula o ICMS: confere o informado. Item sem acréscimo não
+  mudou, nem na base nem na conferência.
+- **Desconto na base: não mudou, pendente.** A mesma alínea a manda integrar só o desconto **condicionado**. O contrato da v1 não
+  pergunta qual é, e a base continua sem deduzir o desconto. Quem dá desconto incondicional e calcula o ICMS sobre o valor
+  líquido tem `vICMS` diferente de `vBC` x `pICMS` (528). Decidir com o dono antes de mudar.
+- **PIS.** O grupo da v1 sai com alíquota zero: `vPIS` é zero com qualquer base. Não mudou.
+- **NFC-e.** A da v1 sai sempre com `indPres` 1, então `modFrete` diferente de 9 é a X02-10 (753, obrigatória, p. 123): agora é
+  recusada antes de gastar número, com ou sem frete. Seguro e outras despesas não têm regra que os vede e seguem como na NF-e.
+- **Teste da classe toda:** `tests/test_nfe_totais_dos_itens.py` soma os itens do XML assinado e compara com cada campo do
+  `ICMSTot`, na v1 e no `/v2`, nos dois modelos, com pedidos aleatórios. No `/v2` nada divergiu.
