@@ -142,7 +142,9 @@ EVENTOS_V1 = (
 
 async def _passo_v1(sessao, tenant_id, evento: str, m: int) -> int:
     """Um pedido do `/v1` contra o AN simulado; devolve o maior NSU existente depois dele."""
-    controle = await dfe_repositorio.controle_do_tenant(sessao, tenant_id, persistir=False)
+    controle = await dfe_repositorio.controle_do_par(
+        sessao, tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2", persistir=False
+    )
     c = int(controle.ultimo_nsu)
     pedido = PedidoDFe(ult_nsu=f"{c:015d}")
     documentos: tuple = ()
@@ -218,8 +220,8 @@ async def test_onb_221_sequencias_do_v1_mantem_os_invariantes(sessao_db, tenant_
         for _ in range(8):
             trilha.append(sorteio.choice(EVENTOS_V1))
             m = await _passo_v1(sessao_db, tenant_id, trilha[-1], m)
-            controle = await dfe_repositorio.controle_do_tenant(
-                sessao_db, tenant_id, persistir=False
+            controle = await dfe_repositorio.controle_do_par(
+                sessao_db, tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2", persistir=False
             )
             gravados = {int(n) for n in await sessao_db.scalars(select(DfeDocumento.nsu))}
             pulados = sorted(

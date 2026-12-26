@@ -34,6 +34,7 @@ FONTES = (
     "app/webhooks/avisos.py",
     "app/webhooks/proativos.py",
     "app/contingencia/regularizacao_nfce.py",
+    "app/recebidos/uso_do_an.py",
 )
 METODOS = ("get", "post", "put", "delete", "patch")
 
@@ -139,6 +140,9 @@ def _estados() -> list[str]:
     return [
         "**Documento:** " + ", ".join(f"`{e}`" for e in ESTADOS_DOCUMENTO) + ".",
         "",
+        "`em_contingencia`: documento emitido em contingência, até a transmissão. `cancelamento_pendente` (todo modelo):",
+        "o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o documento ou o evento.",
+        "",
         "**Evento:** " + ", ".join(f"`{e}`" for e in eventos) + ".",
     ]
 
@@ -229,6 +233,16 @@ def montar() -> str:
         "`nsu` (consNSU) e `chave` gravam o documento e **não andam mais `ultimo_nsu`**. Quem fazia laço com",
         "`nsu = ultimo_nsu + 1` passa a receber sempre o mesmo número. Siga a fila com `ult_nsu = ultimo_nsu`",
         "(distNSU), enquanto `deve_continuar`; use `nsu` só para os números de `lacunas` e `intervalos_pulados`.",
+        "",
+        "O NSU é do interessado (o CNPJ do A1 ativo) e do ambiente. Cursor, `max_nsu`, lacunas, intervalos pulados,",
+        "intervalo mínimo entre consultas e `barrado_desde` valem para esse par. `GET /v1/nfe/dfe/controle` mostra o do",
+        "CNPJ do A1 ativo, no ambiente consultado por último, ou no de `?ambiente=1|2`. `GET /v1/nfe/dfe/recebidos`",
+        "lista os documentos de todos os pares do tenant; dois documentos podem ter o mesmo `nsu`.",
+        "O tenant de antes dessa separação vê o `ultimo_nsu` antigo até o primeiro `ult_nsu` aceito; esse aceite, de um",
+        "par, zera a vista dos outros que ainda não têm cursor: quem usa dois pares parte, em cada um, do último NSU que",
+        "guardou. Na consulta por `chave`, o documento sem `NSU` é gravado com `000000000000000` (sem número) e se lê por",
+        "`GET /v1/nfe/dfe/recebidos?chave=`, que traz todos os documentos da chave. Na consulta por `nsu`, o documento",
+        "único sem `NSU` é gravado com o número pedido.",
         "",
         "## Chave de idempotência da `/v1` anterior à declaração obrigatória (NF-e e NFC-e)",
         "",

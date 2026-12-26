@@ -390,7 +390,9 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="não foi possível obter resposta do autorizador",
         proxima_acao=(
             "se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma "
-            "Idempotency-Key. Nos demais casos, consulte a situação antes de reenviar"
+            "Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
+            "o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação "
+            "antes de reenviar"
         ),
         retryable=True,
     ),
@@ -1069,12 +1071,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Lote DF-e inconsistente",
         mensagem=(
             "o Ambiente Nacional devolveu um lote que não confere com o pedido (NSU fora do intervalo ou da ordem, "
-            "`docZip` da NF-e sem NSU, ou mais NSUs faltando do que um lote comporta); nada do lote foi gravado"
+            "NSU repetido com documentos diferentes, documento da NF-e sem NSU onde o número é necessário, ou mais "
+            "NSUs faltando do que um lote comporta); nenhum documento do lote foi gravado"
         ),
         proxima_acao=(
             "não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, "
             "se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, "
-            "a buscar com consNSU. Se persistir, registre o caso com o autorizador"
+            "a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o "
+            "autorizador"
         ),
         retryable=False,
     ),

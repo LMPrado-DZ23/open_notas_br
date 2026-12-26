@@ -1153,6 +1153,9 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 
 **Documento:** `recebido`, `processando`, `autorizado`, `rejeitado`, `denegado`, `em_contingencia`, `cancelamento_pendente`, `cancelado`, `encerrado`, `situacao_incerta`, `erro_envio`.
 
+`em_contingencia`: documento emitido em contingência, até a transmissão. `cancelamento_pendente` (todo modelo):
+o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o documento ou o evento.
+
 **Evento:** `registrado`, `rejeitado`, `situacao_incerta`, `nao_registrado`.
 
 ## Uma venda, uma nota
@@ -1205,6 +1208,16 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 `nsu = ultimo_nsu + 1` passa a receber sempre o mesmo número. Siga a fila com `ult_nsu = ultimo_nsu`
 (distNSU), enquanto `deve_continuar`; use `nsu` só para os números de `lacunas` e `intervalos_pulados`.
 
+O NSU é do interessado (o CNPJ do A1 ativo) e do ambiente. Cursor, `max_nsu`, lacunas, intervalos pulados,
+intervalo mínimo entre consultas e `barrado_desde` valem para esse par. `GET /v1/nfe/dfe/controle` mostra o do
+CNPJ do A1 ativo, no ambiente consultado por último, ou no de `?ambiente=1|2`. `GET /v1/nfe/dfe/recebidos`
+lista os documentos de todos os pares do tenant; dois documentos podem ter o mesmo `nsu`.
+O tenant de antes dessa separação vê o `ultimo_nsu` antigo até o primeiro `ult_nsu` aceito; esse aceite, de um
+par, zera a vista dos outros que ainda não têm cursor: quem usa dois pares parte, em cada um, do último NSU que
+guardou. Na consulta por `chave`, o documento sem `NSU` é gravado com `000000000000000` (sem número) e se lê por
+`GET /v1/nfe/dfe/recebidos?chave=`, que traz todos os documentos da chave. Na consulta por `nsu`, o documento
+único sem `NSU` é gravado com o número pedido.
+
 ## Chave de idempotência da `/v1` anterior à declaração obrigatória (NF-e e NFC-e)
 
 A nota gravada sem `tipo_operacao`, `origem`, `forma_pagamento`, `pis`, `cofins` e os outros campos que
@@ -1218,7 +1231,7 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 |---|---|---|---|
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, bpe, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal, nfcom, nfag, nfgas, nf3e, dce, integra-contador) e do escopo `producao` na chave |
 | `AUTORIZACAO_DE_OUTRO_XML` | 409 | não | não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o caso com o suporte; o documento fica como está, com a causa e o protocolo recebido em `rejeicao` |
-| `AUTORIZADOR_INACESSIVEL` | 504 | sim | se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma Idempotency-Key. Nos demais casos, consulte a situação antes de reenviar |
+| `AUTORIZADOR_INACESSIVEL` | 504 | sim | se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação antes de reenviar |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
@@ -1228,6 +1241,7 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | não | aguarde a fonte oficial de contingência por documento; nenhum modo alternativo é ativado por parâmetro |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
+| `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DISTRIBUICAO_JA_CONFIGURADA` | 409 | não | siga com POST /v2/recebidos/sincronizar; um NSU anterior ao atual se busca um a um, com `nsu` |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
@@ -1242,7 +1256,7 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | sim | aguarde e repita a mesma requisição; a chave de idempotência garante um só documento |
 | `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
-| `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. Se persistir, registre o caso com o autorizador |
+| `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o autorizador |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
 | `MUNICIPIO_NAO_ADERENTE` | 422 | não | confirme `municipio_ibge` na configuração fiscal; município fora do padrão nacional só emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse` |

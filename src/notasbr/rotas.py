@@ -2823,12 +2823,14 @@ class Rotas:
     def get_v1_nfe_dfe_controle(
         self,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v1/nfe/dfe/controle` — Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta"""
         return self._chamar(
             "GET",
             "/v1/nfe/dfe/controle",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 

@@ -12952,6 +12952,25 @@
             }
           },
           {
+            "name": "chave",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não se aplica",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não se aplica"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -13002,6 +13021,25 @@
         "summary": "Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
         "operationId": "consultar_controle_v1_nfe_dfe_controle_get",
         "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[12]$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "1 produção, 2 homologação; sem ele, o da consulta mais recente",
+              "title": "Ambiente"
+            },
+            "description": "1 produção, 2 homologação; sem ele, o da consulta mais recente"
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -46452,7 +46490,7 @@
               }
             ],
             "title": "Ultima Consulta Em",
-            "description": "quando o AN respondeu o último `distNSU` deste tenant"
+            "description": "quando o AN respondeu o último `distNSU` deste interessado no ambiente"
           },
           "barrado_desde": {
             "anyOf": [

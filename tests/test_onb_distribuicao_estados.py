@@ -374,6 +374,12 @@ def _producao(ret: bytes) -> bytes:
     return ret.replace(b"<tpAmb>2<", b"<tpAmb>1<")
 
 
+async def _linhas_v1(sessao_db) -> dict[str, DfeControle]:
+    """Os controles do `/v1`, um por ambiente."""
+    consulta = select(DfeControle).execution_options(populate_existing=True)
+    return {linha.ambiente: linha for linha in (await sessao_db.scalars(consulta)).all()}
+
+
 async def _linha_v1(sessao_db) -> DfeControle:
     return await sessao_db.scalar(select(DfeControle).execution_options(populate_existing=True))
 
@@ -443,12 +449,20 @@ async def test_onb_221_consultas_simultaneas_do_v1_nos_dois_ambientes_nao_se_apa
     segurado.liberar.set()
     assert (await primeira).status_code == 200
 
-    linha = await _linha_v1(sessao_db)
-    por_ambiente = [(i["ambiente"], int(i["ate"])) for i in linha.intervalos_pulados]
-    esperado = [("1", 300), ("2", 500)] if homologacao == "656" else [("1", 300)]
-    assert sorted(por_ambiente) == esperado
-    assert set(linha.cursores) == {f"1:{CNPJ_INTERESSADO}", f"2:{CNPJ_INTERESSADO}"}
-    assert int(linha.ultimo_nsu) == (500 if homologacao == "656" else 300)
+    linhas = await _linhas_v1(sessao_db)
+    assert {
+        a: [int(i["ate"]) for i in linha.intervalos_pulados] for a, linha in linhas.items()
+    } == {
+        "1": [300],
+        "2": [500] if homologacao == "656" else [],
+    }
+    assert {a: set(linha.cursores) for a, linha in linhas.items()} == {
+        a: {f"{a}:{CNPJ_INTERESSADO}"} for a in ("1", "2")
+    }
+    assert {a: int(linha.ultimo_nsu) for a, linha in linhas.items()} == {
+        "1": 300,
+        "2": 500 if homologacao == "656" else 4,
+    }
 
 
 async def test_onb_221_o_cursor_do_v1_e_o_do_par_nao_regridem(
@@ -642,11 +656,10 @@ async def test_onb_221_duas_respostas_do_v1_gravadas_ao_mesmo_tempo_nao_se_apaga
     await asyncio.wait({segunda}, timeout=3)
     seguir.set()
     assert [(await t).status_code for t in (primeira, segunda)] == [200, 200]
-    linha = await _linha_v1(sessao_db)
-    assert sorted((i["ambiente"], int(i["ate"])) for i in linha.intervalos_pulados) == [
-        ("1", 300),
-        ("2", 500),
-    ]
+    linhas = await _linhas_v1(sessao_db)
+    assert sorted(
+        (i["ambiente"], int(i["ate"])) for x in linhas.values() for i in x.intervalos_pulados
+    ) == [("1", 300), ("2", 500)]
 
 
 async def test_onb_221_consulta_pelo_v1_tira_o_completo_de_quem_usa_o_v2(
@@ -984,7 +997,8 @@ async def test_onb_221_a_espera_do_v1_e_gravada_sobre_o_controle_relido(
     assert (await _consultar_v1(cliente, cab, ambiente="1", ult_nsu="0")).status_code == 200
     seguir.set()
     assert (await primeira).status_code == 200
-    cursores = (await _linha_v1(sessao_db)).cursores
+    linhas = await _linhas_v1(sessao_db)
+    cursores = {k: v for linha in linhas.values() for k, v in linha.cursores.items()}
     assert {k[0]: (int(v["nsu"]), bool(v.get("espera_ate"))) for k, v in cursores.items()} == {
         "1": (300, True),
         "2": (500, True),
@@ -1469,7 +1483,9 @@ async def test_onb_221_lacuna_nao_lista_o_que_ja_esta_gravado(
 
 
 async def test_onb_221_o_v1_guarda_um_numero_limitado_de_avulsos(sessao_db, tenant_id) -> None:
-    controle = await dfe_repositorio.controle_do_tenant(sessao_db, tenant_id)
+    controle = await dfe_repositorio.controle_do_par(
+        sessao_db, tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2"
+    )
     controle.cursores = {f"2:{CNPJ_INTERESSADO}": {"avulsos": list(range(1, 1001))}}
     await sessao_db.commit()
     resposta = ret_dist("138", ult=5000, maximo=5000, docs=((5000, res_nfe(chave(1))),))
@@ -1487,7 +1503,9 @@ async def test_onb_221_o_v1_guarda_um_numero_limitado_de_avulsos(sessao_db, tena
         ambiente="2",
         transporte=Transporte(),
     )
-    controle = await dfe_repositorio.controle_do_tenant(sessao_db, tenant_id)
+    controle = await dfe_repositorio.controle_do_par(
+        sessao_db, tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2"
+    )
     avulsos = controle.cursores[f"2:{CNPJ_INTERESSADO}"]["avulsos"]
     assert (len(avulsos), avulsos[-1], avulsos[0]) == (1000, 5000, 2)
 
@@ -1504,7 +1522,9 @@ async def test_onb_221_o_ilegivel_da_fila_do_v1_respeita_o_que_ja_se_sabe_do_nsu
 ) -> None:
     """Já obtido por `consNSU`, não vira pendência; dentro de um intervalo, fica sozinho e com o motivo."""
     marca = {"ambiente": "2", "interessado": CNPJ_INTERESSADO}
-    controle = await dfe_repositorio.controle_do_tenant(sessao_db, tenant_id)
+    controle = await dfe_repositorio.controle_do_par(
+        sessao_db, tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2"
+    )
     if antes == "obtido_por_consulta":
         controle.cursores = {f"2:{CNPJ_INTERESSADO}": {"avulsos": [2]}}
     else:
@@ -1527,7 +1547,9 @@ async def test_onb_221_o_ilegivel_da_fila_do_v1_respeita_o_que_ja_se_sabe_do_nsu
         ambiente="2",
         transporte=Transporte(),
     )
-    controle = await dfe_repositorio.controle_do_tenant(sessao_db, tenant_id)
+    controle = await dfe_repositorio.controle_do_par(
+        sessao_db, tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2"
+    )
     assert [
         (int(i["de"]), int(i["ate"]), i.get("motivo")) for i in controle.intervalos_pulados
     ] == esperado
@@ -1618,6 +1640,29 @@ async def test_onb_221_lote_recusado_pela_rota_derruba_a_prova(
         assert recusado.json()["retryable"] is True
         assert recusado.headers["Retry-After"] == "3600"
     (depois,) = await _controle_v2(cliente, cab, modelo=nome)
+    assert (depois["ultimo_nsu"], depois["completo"]) == (antes["ultimo_nsu"], False)
+
+
+async def test_onb_221_lote_recusado_no_mdfe_do_v1_derruba_o_completo(
+    cliente, tenant_pronto, endpoints_an, catalogo_mdfe, app_teste, an
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    modelo = _modelo("mdfe")
+    fila = _Fila(modelo.resposta("137", 0, 0))
+    app_teste.dependency_overrides[rota.obter_transporte] = lambda: fila
+    assert (await _sincronizar(cliente, cab, modelo="mdfe")).status_code == 200
+    (antes,) = await _controle_v2(cliente, cab, modelo="mdfe")
+    assert antes["completo"] is True
+
+    depois_da_espera = an.relogio["agora"] + HORA_E_POUCO
+    app_teste.dependency_overrides[rota_mdfe.agora] = lambda: depois_da_espera
+    app_teste.dependency_overrides[rota_mdfe.relogio_da_resposta] = lambda: lambda: depois_da_espera
+    duble = DubleMdfe()
+    duble.respostas.append(ret_mdfe("138", ult=4, maximo=4, nsus=(4, 4)))
+    app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: duble
+    recusado = await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab)
+    assert recusado.status_code == 504, recusado.text
+    (depois,) = await _controle_v2(cliente, cab, modelo="mdfe")
     assert (depois["ultimo_nsu"], depois["completo"]) == (antes["ultimo_nsu"], False)
 
 
@@ -1738,6 +1783,8 @@ async def test_onb_221_gravado_de_outro_ambiente_nao_tira_lacuna(
     producao = Escopo(tenant_id=tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="1", modelo=nome)
     assert await servico.gravados_entre_as(sessao_db, homologacao, {_n(5)}) == {_n(5)}
     assert await servico.gravados_entre_as(sessao_db, producao, {_n(5)}) == set()
+    outro_cnpj = Escopo(tenant_id=tenant_id, cnpj="11444777000161", ambiente="2", modelo=nome)
+    assert await servico.gravados_entre_as(sessao_db, outro_cnpj, {_n(5)}) == set()
     assert await servico.nsus_gravados(sessao_db, producao, _n(1), _n(9)) == []
 
 

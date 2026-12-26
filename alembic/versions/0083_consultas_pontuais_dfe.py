@@ -3,7 +3,7 @@
 `dfe_uso_por_interessado`: por documento, interessado e ambiente, sem tenant (NT NF-e 2014.002 v1.40
 §3.11.4: o limite e as esperas são do CNPJ). Os controles de NSU ganham `intervalos_pulados`, o que a retomada pelo
 `ultNSU` de um 656 deixou sem buscar (p. 15). As esperas ainda em curso nos controles por tenant são copiadas. Não há
-contagem de consultas a copiar: no esquema 0068 nada a guardava.
+contagem de consultas a copiar: o esquema anterior a ela não a guardava.
 
 Revision ID: 0083
 Revises: 0078

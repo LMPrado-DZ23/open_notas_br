@@ -413,11 +413,21 @@ class TestSaltoDeNSU:
     def test_limite_exato_ainda_passa(self) -> None:
         """50 lacunas cabem; 51 não (NT §3.5: 50 por lote)."""
         cabe = dfe.ResultadoDistMDFe(
-            cstat="138", motivo=None, ambiente="2", ultimo_nsu=f"{51:015d}", max_nsu=f"{51:015d}"
+            cstat="138",
+            motivo=None,
+            ambiente="2",
+            ultimo_nsu=f"{51:015d}",
+            max_nsu=f"{51:015d}",
+            nsus=(),
         )
         assert len(servico._conferir_lote(cabe, pedido=1, por_nsu=None)) == 50
         passa = dfe.ResultadoDistMDFe(
-            cstat="138", motivo=None, ambiente="2", ultimo_nsu=f"{52:015d}", max_nsu=f"{52:015d}"
+            cstat="138",
+            motivo=None,
+            ambiente="2",
+            ultimo_nsu=f"{52:015d}",
+            max_nsu=f"{52:015d}",
+            nsus=(),
         )
         with pytest.raises(dfe.ErroDistribuicao, match="51 NSUs sem documento"):
             servico._conferir_lote(passa, pedido=1, por_nsu=None)
