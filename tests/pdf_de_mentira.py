@@ -14,6 +14,11 @@ def pid() -> bytes:
     return str(os.getpid()).encode()
 
 
+def ambiente() -> bytes:
+    """O que o filho ainda enxerga do ambiente, fora o que o próprio sistema põe."""
+    return " ".join(sorted(os.environ)).encode()
+
+
 def esperar(sinal: str, *_args: Any, **_kwargs: Any) -> bytes:
     """Só devolve depois que o arquivo existe; ao lado dele, avisa que começou."""
     Path(f"{sinal}.comecou").touch()

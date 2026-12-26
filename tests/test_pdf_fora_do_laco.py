@@ -9,14 +9,18 @@ from __future__ import annotations
 import ast
 import asyncio
 import contextlib
+import os
 import signal
+import uuid
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
 from app.api.v1 import representacoes
+from app.consumidores import contexto
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.config import get_settings
 from app.danfe import ErroRepresentacao, fora_do_laco, gerar
 from app.danfe.comum import InfoContingencia
 from app.danfe.fora_do_laco import Gerador, gerar_pdf
@@ -126,7 +130,7 @@ class TestPrazoEVagas:
 
         assert erro.value.codigo is CodigoErro.GERADOR_DE_PDF_OCUPADO
         assert erro.value.retry_after == 5
-        assert gerador._pedidos == 0
+        assert not gerador._pedidos
 
     async def test_filho_ocioso_que_morreu_e_trocado(self, gerador) -> None:
         antes = await gerador.gerar(pdf_de_mentira.pid)
@@ -183,7 +187,7 @@ class TestPrazoEVagas:
         assert await ocupa == b"%PDF-1.4 fim"
         assert await gerador.gerar(pdf_de_mentira.pid)
         assert not Path(f"{nunca}.comecou").exists(), "quem saiu da fila não gera"
-        assert gerador._pedidos == 0
+        assert not gerador._pedidos
         await asyncio.to_thread(gerador.encerrar)
 
     async def test_encerrar_acaba_com_os_filhos_e_o_proximo_pedido_cria_outros(
@@ -199,8 +203,162 @@ class TestPrazoEVagas:
         assert await gerar_pdf(pdf_de_mentira.pid) != antes
 
 
+class TestVagasPorEmpresa:
+    """Uma empresa não ocupa todas as vagas: a vaga que sobra atende as outras, e a recusa é só de quem passou do limite."""
+
+    @pytest.fixture
+    def duas_vagas(self):
+        criado = Gerador(2, 60.0)
+        yield criado
+        criado.encerrar()
+
+    @staticmethod
+    def _pedir(gerador: Gerador, empresa: uuid.UUID, *pedido: Any) -> asyncio.Task[bytes]:
+        async def pedir() -> bytes:
+            contexto.definir(None, empresa)
+            return await gerador.gerar(*pedido)
+
+        return asyncio.create_task(pedir())
+
+    async def test_uma_empresa_no_limite_nao_fecha_a_porta_das_outras(
+        self, duas_vagas, tmp_path
+    ) -> None:
+        empresa, outra = uuid.uuid4(), uuid.uuid4()
+        sinal, segundo = tmp_path / "sinal", tmp_path / "segundo"
+        dela = [self._pedir(duas_vagas, empresa, pdf_de_mentira.esperar, str(sinal))]
+        try:
+            await _comecou(sinal)
+            dela += [
+                self._pedir(duas_vagas, empresa, pdf_de_mentira.esperar, str(segundo))
+                for _ in range(fora_do_laco.FILA_POR_EMPRESA)
+            ]
+            await asyncio.sleep(0)
+
+            with pytest.raises(ErroDeCliente) as recusa:
+                await self._pedir(duas_vagas, empresa, pdf_de_mentira.pid)
+            assert recusa.value.codigo is CodigoErro.GERADOR_DE_PDF_OCUPADO
+            assert recusa.value.retry_after == 5
+
+            assert await self._pedir(duas_vagas, outra, pdf_de_mentira.pid)
+            assert not any(pedido.done() for pedido in dela)
+            assert not Path(f"{segundo}.comecou").exists(), "a segunda vaga não é dela"
+        finally:
+            sinal.touch()
+            segundo.touch()
+        assert await asyncio.gather(*dela) == [b"%PDF-1.4 fim"] * len(dela)
+        assert (duas_vagas._pedidos, duas_vagas._vagas) == ({}, {}), "nada fica por empresa"
+
+    async def test_a_espera_pela_vaga_da_empresa_conta_no_mesmo_limite(
+        self, duas_vagas, tmp_path, monkeypatch
+    ) -> None:
+        empresa, sinal = uuid.uuid4(), tmp_path / "sinal"
+        ocupa = self._pedir(duas_vagas, empresa, pdf_de_mentira.esperar, str(sinal))
+        try:
+            await _comecou(sinal)
+            monkeypatch.setattr(fora_do_laco, "ESPERA_POR_VAGA_S", 0.05)
+            with pytest.raises(ErroDeCliente):
+                await self._pedir(duas_vagas, empresa, pdf_de_mentira.pid)
+        finally:
+            sinal.touch()
+        assert await ocupa == b"%PDF-1.4 fim"
+
+    async def test_com_o_total_tomado_por_outras_a_espera_tambem_tem_fim(
+        self, duas_vagas, tmp_path, monkeypatch
+    ) -> None:
+        sinais = [tmp_path / "a", tmp_path / "b"]
+        ocupam = [
+            self._pedir(duas_vagas, uuid.uuid4(), pdf_de_mentira.esperar, str(sinal))
+            for sinal in sinais
+        ]
+        try:
+            for sinal in sinais:
+                await _comecou(sinal)
+            monkeypatch.setattr(fora_do_laco, "ESPERA_POR_VAGA_S", 0.05)
+            with pytest.raises(ErroDeCliente):
+                await self._pedir(duas_vagas, uuid.uuid4(), pdf_de_mentira.pid)
+        finally:
+            for sinal in sinais:
+                sinal.touch()
+        assert await asyncio.gather(*ocupam) == [b"%PDF-1.4 fim"] * 2
+
+    async def test_mais_vagas_por_empresa_quando_configurado(self, tmp_path) -> None:
+        gerador, empresa = Gerador(3, 60.0, por_empresa=2), uuid.uuid4()
+        sinais = [tmp_path / "a", tmp_path / "b"]
+        pedidos = [
+            self._pedir(gerador, empresa, pdf_de_mentira.esperar, str(sinal)) for sinal in sinais
+        ]
+        try:
+            for sinal in sinais:
+                await _comecou(sinal)
+        finally:
+            for sinal in sinais:
+                sinal.touch()
+        await asyncio.gather(*pedidos)
+        await asyncio.to_thread(gerador.encerrar)
+
+    def test_as_vagas_vem_da_configuracao(self, monkeypatch) -> None:
+        conf = get_settings().model_copy(
+            update={"pdf_geracoes_simultaneas": 4, "pdf_geracoes_por_empresa": 3}
+        )
+        monkeypatch.setattr(fora_do_laco, "get_settings", lambda: conf)
+        fora_do_laco.encerrar()
+
+        gerador = fora_do_laco._gerador()
+
+        assert (gerador._limite, gerador._por_empresa) == (4 + fora_do_laco.FILA_MAXIMA, 3)
+        fora_do_laco.encerrar()
+
+    async def test_pela_rota_a_outra_empresa_recebe_o_pdf(
+        self, cliente, monkeypatch, no_processo, tmp_path
+    ) -> None:
+        sinal = tmp_path / "sinal"
+        dela, da_outra = [
+            {"X-API-Key": (await cliente.post("/v1/tenants", json=corpo)).json()["api_key"]}
+            for corpo in (
+                {"slug": "pdf-a", "nome": "Empresa A"},
+                {"slug": "pdf-b", "nome": "Empresa B"},
+            )
+        ]
+
+        def pedir(cab: dict[str, str]) -> Any:
+            return cliente.post(
+                "/v1/representacoes?formato=danfe",
+                files={"arquivo": ("nfe.xml", nfe(), "application/xml")},
+                headers=cab,
+            )
+
+        original = representacoes.obter
+        monkeypatch.setattr(representacoes, "obter", lambda *_a: _Lenta(str(sinal)))
+        presos = [
+            asyncio.create_task(pedir(dela)) for _ in range(fora_do_laco.FILA_POR_EMPRESA + 1)
+        ]
+        try:
+            await _comecou(sinal)
+            async with asyncio.timeout(60):
+                while fora_do_laco._gerador()._pedidos.total() < len(presos):
+                    await asyncio.sleep(0.01)
+            recusada = await pedir(dela)
+            assert (recusada.status_code, recusada.headers["retry-after"]) == (503, "5")
+            assert recusada.json()["codigo"] == "GERADOR_DE_PDF_OCUPADO"
+
+            monkeypatch.setattr(representacoes, "obter", original)
+            atendida = await pedir(da_outra)
+            assert atendida.status_code == 200, atendida.text
+            assert atendida.content.startswith(b"%PDF")
+        finally:
+            sinal.touch()
+        assert {r.status_code for r in await asyncio.gather(*presos)} == {200}
+
+
 class TestCorpoDoFilho:
-    def test_atende_ate_o_cano_fechar(self) -> None:
+    async def test_o_filho_nao_fica_com_o_ambiente_da_api(self, gerador, monkeypatch) -> None:
+        """O gerador só desenha: chave-mestra, senha do banco e tokens não são dele."""
+        monkeypatch.setenv("MASTER_ENCRYPTION_KEY", "valor-de-sonda")
+        monkeypatch.setenv("QUALQUER_OUTRO_SEGREDO", "valor-de-sonda")
+
+        assert (await gerador.gerar(pdf_de_mentira.ambiente)).split() == []
+
+    def test_atende_ate_o_cano_fechar(self, monkeypatch) -> None:
         pedidos: list[Any] = [
             (pdf_de_mentira.pid, (), {}),
             (pdf_de_mentira.levantar, ("outra",), {}),
@@ -217,9 +375,11 @@ class TestCorpoDoFilho:
                 respostas.append(valor)
 
         antes = signal.getsignal(signal.SIGINT)
+        monkeypatch.setattr(os, "environ", {"MASTER_ENCRYPTION_KEY": "valor-de-sonda"})
         try:
             fora_do_laco._atender(Cano())  # type: ignore[arg-type]
             assert signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+            assert os.environ == {}
         finally:
             signal.signal(signal.SIGINT, antes)
 

@@ -14,10 +14,10 @@ import hashlib
 import logging
 from decimal import Decimal
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -177,9 +177,12 @@ class Settings(BaseSettings):
     nfe_schemas_dir: str = ""
 
     #: Geração de PDF (`app.danfe.fora_do_laco`): processos por processo da API, criados no primeiro uso, e o prazo de cada
-    #: PDF em segundos. Passou, a geração é interrompida.
+    #: PDF em segundos. Passou, a geração é interrompida. O teto do prazo, somado à espera por vaga, fica abaixo de
+    #: `db_idle_tx_timeout_ms`: a requisição segura a conexão do banco enquanto o PDF sai.
     pdf_geracoes_simultaneas: int = Field(default=2, ge=1, le=16)
-    pdf_prazo_segundos: float = Field(default=30.0, ge=1, le=300)
+    pdf_prazo_segundos: float = Field(default=30.0, ge=1, le=90)
+    #: Quantas dessas vagas uma empresa ocupa ao mesmo tempo: menos que o total, para sobrar vaga às outras.
+    pdf_geracoes_por_empresa: int = Field(default=1, ge=1)
 
     #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
     #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
@@ -249,6 +252,30 @@ class Settings(BaseSettings):
     certificado_revogacao_cache_falha_s: int = 300
 
     # -- derivados ----------------------------------------------------
+    @model_validator(mode="before")
+    @classmethod
+    def _vazia_vale_o_padrao(cls, dados: dict[str, Any]) -> dict[str, Any]:
+        """`VARIAVEL=` no `.env` é variável não preenchida. Só em campo que não é texto: em texto, vazio é valor."""
+        return {
+            nome: valor
+            for nome, valor in dados.items()
+            if not (
+                isinstance(valor, str)
+                and not valor.strip()
+                and (campo := cls.model_fields.get(nome)) is not None
+                and campo.default is not None
+                and not isinstance(campo.default, str)
+            )
+        }
+
+    @field_validator("pdf_geracoes_por_empresa")
+    @classmethod
+    def _sobra_vaga_para_as_outras(cls, valor: int, info: ValidationInfo) -> int:
+        total = info.data.get("pdf_geracoes_simultaneas", valor + 1)
+        if valor > max(1, total - 1):
+            raise ValueError(f"precisa ser menor que PDF_GERACOES_SIMULTANEAS ({total})")
+        return valor
+
     @field_validator("log_level")
     @classmethod
     def _normalizar_nivel(cls, valor: str) -> str:
@@ -347,8 +374,15 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Configuração em cache (uma leitura de ambiente por processo)."""
-    return Settings()
+    """Configuração em cache (uma leitura de ambiente por processo).
+
+    Valor inválido impede a subida, com o nome da variável como ela está no `.env` e sem repetir o valor.
+    """
+    try:
+        return Settings()
+    except ValidationError as exc:
+        erros = "; ".join(f"{str(e['loc'][0]).upper()}: {e['msg']}" for e in exc.errors())
+        raise ValueError(f"configuração inválida: {erros}") from None
 
 
 def reload_settings() -> Settings:

@@ -17,8 +17,11 @@ from __future__ import annotations
 import asyncio
 import importlib
 import multiprocessing
+import os
 import pickle
 import signal
+import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -28,6 +31,7 @@ from typing import Any
 
 from lxml import etree
 
+from app.consumidores import contexto as contexto_consumidor
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.danfe.base import ErroRepresentacao
@@ -38,6 +42,8 @@ PRAZO_DE_PARTIDA_S = 60.0
 #: conexão do banco: a fila fica bem abaixo do pool.
 ESPERA_POR_VAGA_S = 20.0
 FILA_MAXIMA = 8
+#: Quantos pedidos de uma empresa esperam além dos que ela já está gerando: poucos, para a fila não ser toda dela.
+FILA_POR_EMPRESA = 3
 
 
 class _FilhoParado(Exception):
@@ -57,6 +63,7 @@ def _enviavel(exc: Exception) -> Exception:
 
 def _atender(cano: Connection) -> None:
     """Corpo do filho: um pedido por vez, até o cano fechar."""
+    os.environ.clear()  # o gerador só desenha: chave-mestra, senha do banco e tokens não são dele
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C é da API, que fecha o cano
     # Antes do primeiro pedido, para a importação não contar no prazo dele.
     importlib.import_module("app.danfe")
@@ -112,14 +119,20 @@ class _Filho:
 
 
 class Gerador:
-    """As vagas de geração de um processo da API: uma thread espera por um filho."""
+    """As vagas de geração de um processo da API: uma thread espera por um filho.
 
-    def __init__(self, vagas: int, prazo_s: float) -> None:
+    Cada empresa usa até `por_empresa` vagas e espera na própria fila: a vaga que sobra atende as outras.
+    """
+
+    def __init__(self, vagas: int, prazo_s: float, *, por_empresa: int = 1) -> None:
         self._limite = vagas + FILA_MAXIMA
+        self._por_empresa = por_empresa
         self._prazo_s = prazo_s
         self._threads = ThreadPoolExecutor(vagas, thread_name_prefix="gerador-de-pdf")
         self._livres: list[_Filho] = []
-        self._pedidos = 0
+        #: Pedidos em curso (gerando ou esperando) e vagas de cada empresa; só enquanto ela tem pedido.
+        self._pedidos: Counter[uuid.UUID | None] = Counter()
+        self._vagas: dict[uuid.UUID | None, asyncio.Semaphore] = {}
 
     def _filho(self) -> _Filho:
         with suppress(IndexError):  # lista vazia: nenhum filho livre
@@ -139,13 +152,37 @@ class Gerador:
         return resposta
 
     async def gerar(self, funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) -> bytes:
-        if self._pedidos >= self._limite:
+        empresa = contexto_consumidor.tenant_atual()
+        if (
+            self._pedidos.total() >= self._limite
+            or self._pedidos[empresa] >= self._por_empresa + FILA_POR_EMPRESA
+        ):
             raise _ocupado()
-        self._pedidos += 1
-        pedido = self._threads.submit(self._no_filho, (funcao, args, kwargs))
+        self._pedidos[empresa] += 1
+        vaga = self._vagas.setdefault(empresa, asyncio.Semaphore(self._por_empresa))
+        ate = asyncio.get_running_loop().time() + ESPERA_POR_VAGA_S
+        try:
+            try:
+                async with asyncio.timeout_at(ate):
+                    await vaga.acquire()
+            except TimeoutError as exc:
+                raise _ocupado() from exc
+            try:
+                return await self._gerar(ate, (funcao, args, kwargs))
+            finally:
+                vaga.release()
+        finally:
+            self._pedidos[empresa] -= 1
+            if not self._pedidos[empresa]:
+                del self._pedidos[empresa], self._vagas[empresa]
+
+    async def _gerar(self, ate: float, chamada: tuple[Any, ...]) -> bytes:
+        pedido = self._threads.submit(self._no_filho, chamada)
         try:
             resposta = asyncio.wrap_future(pedido)
-            await asyncio.wait({resposta}, timeout=ESPERA_POR_VAGA_S)
+            await asyncio.wait(
+                {resposta}, timeout=max(0.0, ate - asyncio.get_running_loop().time())
+            )
             # Só cancela quem ainda está na fila; o que já começou é esperado abaixo, com o prazo dele.
             if pedido.cancel():
                 raise _ocupado()
@@ -158,7 +195,6 @@ class Gerador:
             raise _ocupado() from exc
         finally:
             pedido.cancel()
-            self._pedidos -= 1
         if not deu_certo:
             raise valor
         pdf: bytes = valor
@@ -177,7 +213,11 @@ def _ocupado() -> ErroDeCliente:
 @lru_cache(maxsize=1)
 def _gerador() -> Gerador:
     conf = get_settings()
-    return Gerador(conf.pdf_geracoes_simultaneas, conf.pdf_prazo_segundos)
+    return Gerador(
+        conf.pdf_geracoes_simultaneas,
+        conf.pdf_prazo_segundos,
+        por_empresa=conf.pdf_geracoes_por_empresa,
+    )
 
 
 async def no_processo(funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) -> bytes:
@@ -191,7 +231,8 @@ executar: Callable[..., Awaitable[bytes]] = no_processo
 async def gerar_pdf(funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) -> bytes:
     """`funcao(*args, **kwargs)` num processo à parte. **Toda** rota que devolve PDF passa por aqui.
 
-    As exceções da função sobem como subiriam aqui. Passar do prazo é `ErroRepresentacao`; sem vaga, 503.
+    As exceções da função sobem como subiriam aqui. Passar do prazo é `ErroRepresentacao`; sem vaga, no processo ou no
+    limite da empresa, 503.
     """
     return await executar(funcao, *args, **kwargs)
 
