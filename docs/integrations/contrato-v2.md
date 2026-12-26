@@ -821,7 +821,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `chave_substituido` | string ou null | não |
 | `chave_cancelado` | string ou null | não |
 | `seguros` | lista de SeguroCTeOSIn ou null | não |
-| `cobranca` | app__cteos__schemas__CobrancaIn ou null | não |
+| `cobranca` | CobrancaIn ou null | não |
 | `gtves` | lista de GTVeIn ou null | não |
 | `autorizados_xml` | lista de string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
