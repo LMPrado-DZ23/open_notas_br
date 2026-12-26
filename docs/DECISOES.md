@@ -2466,7 +2466,8 @@ três consultas; o que muda é a NT:
 
 * `consNSU`: devolve um único documento, "referente ao NSU informado" (§3.6, p. 9). Sem número (atributo ausente ou 15
   zeros) e sozinho na resposta, ele é gravado com o número **pedido** e fecha a lacuna, sem mover o cursor, desde que o
-  `ultNSU` venha zero ou igual ao pedido (campo B08, p. 6: "Último NSU pesquisado"). Com mais de
+  `ultNSU` venha zero ou igual ao pedido (campo B08, p. 6: "Último NSU pesquisado"). Com outro `ultNSU`, os 15 zeros
+  entram sem número e o atributo ausente recusa o lote (422). Com mais de
   um `docZip` não há como saber qual é o pedido: nada se atribui, e o legível sem número recusa o lote.
 * `distNSU`: o lote é de documentos "e seu respectivo NSU" (§3.5, p. 8), e o documento sem o atributo recusa o lote,
   porque gravá-lo deixaria o cursor afirmar uma posição que ninguém informou. A saída: se o AN responder 656 ao pedido

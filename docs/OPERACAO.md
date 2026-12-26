@@ -133,7 +133,8 @@ buscar.
 
 - **0088** junta os controles do `/v1` da NF-e num só por tenant (menor `ultimo_nsu` entre os pares) e apaga os demais e
   o `cnpj` e o `ambiente` dos documentos. É recusada, sem apagar documento, se dois pares têm o mesmo NSU ou um tenant
-  tem mais de um documento sem NSU.
+  tem mais de um documento sem NSU. Nesse caso, exporte os documentos citados na mensagem (`GET /v1/nfe/dfe/recebidos`,
+  com `?chave=` para os sem NSU), remova do banco os que o esquema antigo não representa e repita o comando.
 - **0083** apaga `dfe_uso_por_interessado` (contagem da última hora e as esperas recebidas só pelo `/v1` da NF-e),
   `intervalos_pulados`, o bloqueio, os cursores e a negativa de `nsu_inicial`.
 - **0077** devolve `cancelamento_pendente` a `autorizado`.

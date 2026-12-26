@@ -60,6 +60,7 @@ from app.recebidos.uso_do_an import (
     vez_no_an,
 )
 from notasbr.cadastros import normalizar_cnpj
+from notasbr.chave import PADRAO_CHAVE
 
 router = APIRouter(prefix="/nfe/dfe", tags=["nfe"])
 
@@ -401,7 +402,7 @@ async def listar_recebidos(
     limite: int = Query(default=LIMITE_PADRAO, ge=1, le=LIMITE_MAXIMO),
     chave: str | None = Query(
         default=None,
-        pattern="^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+        pattern=f"^{PADRAO_CHAVE}$",
         description=(
             "chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não "
             "se aplica"
