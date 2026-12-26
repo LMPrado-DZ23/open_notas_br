@@ -984,11 +984,14 @@ async def test_onb_221_vez_abandonada_por_processo_morto_vence(sessao_db) -> Non
 
 
 async def test_onb_074_pedacos_minusculos_nao_custam_tempo_quadratico() -> None:
-    """200 mil pedaços de 1 byte: linear leva menos de 1 s; com `list.pop(0)` passava de 20 s."""
-    inicio = time.monotonic()
+    """200 mil pedaços de 1 byte: linear leva menos de 1 s; com `list.pop(0)` passava de 20 s.
+
+    Tempo de CPU da thread, e não de relógio: máquina ocupada não muda o custo do código.
+    """
+    inicio = time.thread_time()
     status, lidos = await _cru([], [b"x"] * 200_000)
     assert (status, lidos) == (200, 200_000)
-    assert time.monotonic() - inicio < 8
+    assert time.thread_time() - inicio < 8
 
 
 @pytest.mark.parametrize("primeiro", ["v1", "v2"])
