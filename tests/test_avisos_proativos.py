@@ -2203,3 +2203,85 @@ async def test_conferencia_com_o_circuito_ja_aberto_nao_grava(sessao_db, monkeyp
     await _sucesso(_CHAVE)
     await avisos.esperar_avisos()
     assert len(await _avisos(sessao_db, DEGRADADO, tenant)) == 1
+
+
+@pytest.mark.parametrize("descarte", [False, True])
+async def test_simulador_esquece_o_retido_depois_de_conferir(
+    sessao_db, monkeypatch, descarte
+) -> None:
+    um, outro = await _tenant(sessao_db), await _tenant(sessao_db)
+    relogio = _relogio(monkeypatch)
+    chave = "simulador:autorizacao"
+    gravar = avisos._gravar_aviso
+    gravacoes = []
+
+    async def contada(*args) -> None:
+        gravacoes.append(args)
+        await gravar(*args)
+
+    monkeypatch.setattr(avisos, "_gravar_aviso", contada)
+    _quase_aberto(chave)
+    with contexto.usando(None, um.id):
+        await _falha(chave)
+        await avisos.esperar_avisos()
+        _passou_a_espera(chave)
+        await _sucesso(chave)  # a volta fica retida
+        await avisos.esperar_avisos()
+    _fim_da_janela(relogio)
+    if descarte:
+        # O circuito reabriu sem chamada dele: o estado voltou a ser o do último aviso.
+        _quase_aberto(chave)
+        registro_padrao.obter(chave).registrar_falha()
+    gravacoes.clear()
+    with contexto.usando(None, outro.id):
+        if not descarte:
+            await _sucesso(chave)
+        await avisos.esperar_avisos()
+    assert gravacoes == []
+    with contexto.usando(None, um.id):
+        if descarte:
+            await avisos.ao_mudar_de_circuito(chave, "fechado", "fechado", True)
+        else:
+            await _sucesso(chave)
+        await avisos.esperar_avisos()
+        assert len(gravacoes) == 1
+        for _ in range(5):
+            await avisos.ao_mudar_de_circuito(chave, "fechado", "fechado", True)
+            await avisos.esperar_avisos()
+    assert len(gravacoes) == 1
+    assert len(await _avisos(sessao_db, DEGRADADO, um)) == (1 if descarte else 2)
+
+
+async def test_o_retido_e_varrido_uma_vez_so(sessao_db, monkeypatch) -> None:
+    await _muitos_tenants(sessao_db, 2, ha=timedelta(minutes=10))
+    relogio = _relogio(monkeypatch)
+    _quase_aberto(_CHAVE)
+    await _falha(_CHAVE)
+    await avisos.esperar_avisos()
+    _passou_a_espera(_CHAVE)
+    await _sucesso(_CHAVE)
+    await avisos.esperar_avisos()
+    listar = avisos._desmentidos
+    varreduras = []
+
+    async def contada(*args):
+        varreduras.append(args)
+        return await listar(*args)
+
+    monkeypatch.setattr(avisos, "_desmentidos", contada)
+    relogio[0] += timedelta(minutes=6)
+    for _ in range(5):
+        await _sucesso(_CHAVE)
+        await avisos.esperar_avisos()
+    assert len(varreduras) == 1
+
+
+async def test_retomada_do_simulador_nao_rebaixa_a_chamada_na_fila() -> None:
+    chave, tenant_id = "simulador:autorizacao", uuid.uuid4()
+    fila = avisos._filas.setdefault(chave, avisos._Fila())
+    fila.chamadores[tenant_id] = avisos._Motivo.CHAMADA
+    avisos._reter(avisos._chave_do_retido(chave, tenant_id), datetime.now(UTC))
+    with contexto.usando(None, tenant_id):
+        await avisos.ao_mudar_de_circuito(chave, "fechado", "fechado", True)
+    assert fila.chamadores == {tenant_id: avisos._Motivo.CHAMADA}
+    await avisos.esperar_avisos()

@@ -191,6 +191,13 @@ class _Motivo(StrEnum):
     CONFERENCIA = "conferencia"
 
 
+def _chave_do_retido(chave_circuito: str, tenant_id: uuid.UUID | None) -> str:
+    """O simulador não tem varredura: o retido é de cada tenant, e só a chamada dele o confere."""
+    if not chave_circuito.startswith("simulador:"):
+        return chave_circuito
+    return f"{chave_circuito}|{tenant_id}"
+
+
 def _reter(chave_circuito: str, ate: datetime) -> None:
     """Há o que avisar quando a janela acabar: a primeira chamada depois de `ate` confere."""
     _pendentes[chave_circuito] = min(_pendentes.get(chave_circuito, ate), ate)
@@ -253,7 +260,7 @@ async def _gravar_aviso(tenant_id: uuid.UUID, chave_circuito: str, motivo: _Moti
                 return
         livre = await avisar_circuito(sessao, tenant, chave_circuito=chave_circuito, estado=estado)
         if livre is not None:
-            _reter(chave_circuito, livre)
+            _reter(_chave_do_retido(chave_circuito, tenant_id), livre)
         await sessao.commit()
 
 
@@ -357,15 +364,18 @@ async def ao_mudar_de_circuito(chave_circuito: str, antes: str, depois: str, suc
     """
     momento = datetime.now(UTC)
     mudou = antes != depois or depois != "fechado"
-    prazo = _pendentes.get(chave_circuito)
-    devido = prazo is not None and momento >= prazo
-    # O circuito do simulador é de teste: o que um tenant simula não é notícia para outro. Sem varredura, o que a
-    # janela reteve sai na chamada seguinte do próprio tenant.
+    # O circuito do simulador é de teste: o que um tenant simula não é notícia para outro.
     simulador = chave_circuito.startswith("simulador:")
-    chamador = contexto.tenant_atual() if mudou or (devido and simulador) else None
+    tenant_id = contexto.tenant_atual()
+    retido = _chave_do_retido(chave_circuito, tenant_id)
+    prazo = _pendentes.get(retido)
+    devido = prazo is not None and momento >= prazo
+    chamador = tenant_id if mudou or (devido and simulador) else None
     varredura = None
     if simulador:
-        pass
+        # Esquece o que vai conferir agora; a gravação retém de novo o que ainda estiver na janela.
+        if chamador is not None:
+            _pendentes.pop(retido, None)
     elif mudou or devido:
         varredura = _Motivo.MUDANCA
         # Quem varre já conferiu: a conferência por sucesso só volta depois de uma janela.

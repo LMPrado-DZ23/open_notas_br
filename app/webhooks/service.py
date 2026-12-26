@@ -864,6 +864,7 @@ async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant
 
 #: O aviso de serviço vai depois dos de documento, mas tem uma vaga a cada `COTA_DO_SERVICO` da rodada: uma fila cheia
 #: de avisos de documento não o deixa sem sair.
+#: Vale para lote (`limite`) de `COTA_DO_SERVICO` ou mais; o worker usa 50.
 COTA_DO_SERVICO = 10
 
 
