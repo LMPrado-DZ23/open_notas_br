@@ -33,6 +33,7 @@ async def _eventos(sessao, acao: str) -> list[dict]:
             AuditoriaEvento.ator,
             AuditoriaEvento.resultado,
             AuditoriaEvento.tenant_id,
+            AuditoriaEvento.detalhe,
         ).where(AuditoriaEvento.acao == acao)
     )
     return [dict(linha._mapping) for linha in resultado.all()]
@@ -58,6 +59,7 @@ async def test_revogar_chave_gera_evento(cliente, com_admin, sessao_db) -> None:
     tenant = await criar_tenant(sessao_db, "auditoria-revoga")
     await sessao_db.commit()
 
+    prefixo = tenant.api_key_prefix
     resposta = await cliente.post(
         f"/v1/admin/tenants/{tenant.id}/revogar-chave",
         headers={"X-Admin-Key": CHAVE_ADMIN},
@@ -69,6 +71,7 @@ async def test_revogar_chave_gera_evento(cliente, com_admin, sessao_db) -> None:
     assert eventos[-1]["recurso_id"] == str(tenant.id)
     assert eventos[-1]["resultado"] == "revogada"
     assert eventos[-1]["ator"] == "admin"
+    assert eventos[-1]["detalhe"] == {"prefixo_anterior": prefixo}
 
 
 async def test_replay_de_dlq_gera_evento(cliente, com_admin, sessao_db) -> None:
