@@ -680,8 +680,9 @@ async def _transmitir_evento(
         retorno, proc = await transmitir(
             db, evento, retomar_trava=retomar, enviar=enviar, dono=dono
         )
-    except (CircuitoAberto, ErroSefazDefinitivo):
-        # Nada foi recebido pelo autorizador: a intenção criada agora sai, e a sequência dela volta.
+    except CircuitoAberto:
+        # Nada foi enviado: a intenção criada agora sai, e a sequência dela volta. O SOAP Fault não prova isso: a
+        # intenção fica, sem desfecho, até a consulta.
         await retomar()
         await db.refresh(evento, with_for_update=True)
         if nova and evento.cstat is None and evento.reservado_ate is None:

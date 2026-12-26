@@ -10,9 +10,10 @@ O endpoint é o `NFeRecepcaoEvento` do **Ambiente Nacional** (`webservices_sefaz
 `RecepcaoEvento` 4.00 na seção Ambiente Nacional (`data/endpoints_an.json`). A rota v1 usa a UF da chave; aqui
 vale o AN, que é quem processa o evento de `cOrgao` 90.
 
-Idempotência: a mesma manifestação (tipo e justificativa) já aceita no mesmo ambiente devolve o registro gravado
-sem transmitir de novo e sem mexer na manifestação atual da linha (só a preenche se estiver vazia — caso de queda
-entre o aceite e a atualização). Outra justificativa é outro evento (o autorizador decide se aceita).
+Idempotência: a manifestação igual (tipo e justificativa) à que vale hoje no mesmo ambiente devolve o registro gravado
+sem transmitir de novo (e preenche a linha se ela estiver vazia: caso de queda entre o aceite e a atualização). Igual a
+uma anterior, já substituída por outra, é um evento novo: a NT 2020.001 v1.60 (3.E) dá o exemplo de confirmar,
+desconhecer e confirmar de novo. O limite é de dois por tipo, e o prazo, o da cláusula 15ª-C (`manifestacao_servico`).
 
 Depois do aceite a linha recebida passa a mostrar a manifestação. A NF-e completa não vem daqui: o AN a entrega
 na **próxima distribuição** depois da ciência (NT 2014.002 v1.40, §2, nota 1), e é a sincronização que
@@ -31,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.invoice import NfeManifestacao
 from app.nfe.manifestacao import (
+    CONCLUSIVAS,
     TIPO_CIENCIA,
     TIPO_CONFIRMACAO,
     TIPO_DESCONHECIMENTO,
@@ -69,21 +71,27 @@ def _justificativa(xml_evento: str) -> str:
 async def _ja_aceita(
     sessao: AsyncSession, linha: DocumentoRecebido, *, tipo_evento: str, justificativa: str
 ) -> NfeManifestacao | None:
-    registros = await sessao.execute(
+    """A manifestação que vale hoje, se for a pedida. A ciência não disputa com as finais: é comparada só com ciência."""
+    tipos = CONCLUSIVAS if tipo_evento in CONCLUSIVAS else {tipo_evento}
+    atual = await sessao.scalar(
         select(NfeManifestacao)
         .where(
             NfeManifestacao.tenant_id == linha.tenant_id,
             NfeManifestacao.chave == linha.chave,
-            NfeManifestacao.tipo_evento == tipo_evento,
+            NfeManifestacao.tipo_evento.in_(tipos),
             NfeManifestacao.ambiente == linha.ambiente,
             NfeManifestacao.cstat.in_(CSTAT_SUCESSO | CSTAT_JA_REGISTRADO),
         )
-        .order_by(NfeManifestacao.sequencia.desc())
+        .order_by(NfeManifestacao.created_at.desc(), NfeManifestacao.sequencia.desc())
+        .limit(1)
     )
-    alvo = " ".join(justificativa.split())
-    return next(
-        (item for item in registros.scalars() if _justificativa(item.xml_evento) == alvo), None
-    )
+    if (
+        atual is None
+        or atual.tipo_evento != tipo_evento
+        or _justificativa(atual.xml_evento) != " ".join(justificativa.split())
+    ):
+        return None
+    return atual
 
 
 async def manifestar_recebido(

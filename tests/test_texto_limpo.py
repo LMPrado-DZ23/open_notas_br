@@ -22,7 +22,7 @@ from app.core.texto_limpo import (
     campo_invalido,
     texto_invalido,
 )
-from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from httpx import ASGITransport, AsyncClient
@@ -87,7 +87,7 @@ def _com(corpo: dict[str, Any], caminho: tuple[str | int, ...], valor: str) -> d
 async def _gravado(sessao) -> tuple[int, ...]:
     numeros = [
         await sessao.scalar(select(func.count()).select_from(tabela))
-        for tabela in (NumeracaoIdentidade, NumeracaoNFe)
+        for tabela in (NumeracaoIdentidade,)
     ]
     return (*await _contar(sessao), *numeros)
 

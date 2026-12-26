@@ -484,8 +484,8 @@ class TestEventos:
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
         """A tentativa perdeu a reserva (outra a retomou): o envio termina em `rollback()`, que expira `tenant`,
-        `registro` e `item` mesmo com `expire_on_commit=False`. O SOAP Fault da primeira tentativa segue para a
-        resposta `AUTORIZADOR_RECUSOU` e o pedido de evento fica rejeitado, em vez de `MissingGreenlet`."""
+        `registro` e `item` mesmo com `expire_on_commit=False`. O SOAP Fault segue como a queda (`AUTORIZADOR_TIMEOUT`,
+        pedido sem desfecho), em vez de `MissingGreenlet`."""
         from datetime import UTC, datetime, timedelta
 
         from app.db.models.invoice import NfeEvento
@@ -509,12 +509,12 @@ class TestEventos:
         transporte_falso["impl"] = fault_com_reserva_roubada
         resposta = await self._evento(cliente, tenant, corpo["referencia"])
 
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_TIMEOUT"
         linha = await cliente.get(
             f"/v2/bpe/documentos/{corpo['referencia']}/eventos", headers=tenant["cabecalho"]
         )
-        assert [item["estado"] for item in linha.json()] == ["rejeitado"]
+        assert [item["estado"] for item in linha.json()] == ["situacao_incerta"]
 
     async def test_onb_040_041_052_cancelamento_com_prova_e_xml_do_evento(
         self, cliente, tenant
@@ -686,7 +686,8 @@ class TestEventos:
             b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
             b"</soap:Envelope>"
         )
-        assert (await self._evento(cliente, tenant, ref)).json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault na repetição também fica sem desfecho, como a queda.
+        assert (await self._evento(cliente, tenant, ref)).json()["codigo"] == "AUTORIZADOR_TIMEOUT"
 
         from app.bpe import servico
         from app.core.circuit import CircuitoAberto
@@ -840,7 +841,7 @@ async def test_evento_134_registra_sem_cancelar_o_bpe(cliente, tenant, transport
     assert documento.json()["estado"] == "autorizado"
 
 
-async def test_soap_fault_na_primeira_tentativa_do_evento_e_rejeicao_gravada(
+async def test_soap_fault_na_primeira_tentativa_do_evento_fica_sem_desfecho(
     cliente, tenant, transporte_falso
 ) -> None:
     _autorizador(transporte_falso, lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)))
@@ -855,12 +856,13 @@ async def test_soap_fault_na_primeira_tentativa_do_evento_e_rejeicao_gravada(
 
     fault = await TestEventos()._evento(cliente, tenant, ref)
 
-    assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-    repetido = await TestEventos()._evento(cliente, tenant, ref)
-    assert repetido.status_code == 200 and repetido.json()["estado"] == "rejeitado"
-    assert repetido.json()["rejeicao"]["cStat"] is None
+    # Regra única do Fault: não prova que o autorizador não registrou. Fica sem desfecho, como a queda.
+    assert (fault.status_code, fault.json()["codigo"]) == (504, "AUTORIZADOR_TIMEOUT")
+    assert fault.json()["pode_ter_sido_processada"] is True
+    eventos = await cliente.get(f"/v2/bpe/documentos/{ref}/eventos", headers=tenant["cabecalho"])
+    assert [e["estado"] for e in eventos.json()] == ["situacao_incerta"]
     documento = await cliente.get(f"/v2/bpe/documentos/{ref}", headers=tenant["cabecalho"])
-    assert documento.json()["estado"] == "autorizado"
+    assert documento.json()["estado"] == "cancelamento_pendente"
 
 
 async def test_reconsulta_de_bpe_ja_cancelado_nao_o_da_como_autorizado(

@@ -52,6 +52,7 @@ async def pronto(cliente, app_teste):
             "serie_dps": "1",
             "aliquota_iss": 0.05,
             "simples_nacional": False,
+            "regime_tributario": 3,
         },
         headers=cabecalho,
     )

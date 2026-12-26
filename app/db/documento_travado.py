@@ -13,6 +13,7 @@ from typing import Any, cast
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 
@@ -41,7 +42,22 @@ async def reler_linha_com_trava[Linha](
 async def reler_com_trava(
     sessao: AsyncSession, tenant_id: uuid.UUID, *condicoes: ColumnElement[bool]
 ) -> FiscalDocument | None:
-    """Documento fiscal do tenant travado até o fim da transação; `None` se não existe (mais)."""
+    """Documento fiscal do tenant travado até o fim da transação; `None` se não existe (mais).
+
+    A linha da contingência do documento, se houver, é travada antes dele: é a ordem única das travas de linha
+    (`app.api.v2.documentos.travar_cadeia`), e quem grava a prova (`app.nfe.reconciliacao.registrar_autorizacao`) leva a
+    linha junto sem inverter a ordem de quem já a travou (regularização, envio da substituta pela SVC). Só a trava: o
+    objeto da linha na sessão não é relido."""
+    documentos = select(FiscalDocument.id).where(FiscalDocument.tenant_id == tenant_id, *condicoes)
+    # Um documento tem no máximo uma linha (única por tenant e documento).
+    await sessao.scalar(
+        select(DocumentoContingencia.id)
+        .where(
+            DocumentoContingencia.tenant_id == tenant_id,
+            DocumentoContingencia.fiscal_document_id.in_(documentos.scalar_subquery()),
+        )
+        .with_for_update()
+    )
     return await reler_linha_com_trava(sessao, FiscalDocument, tenant_id, *condicoes)
 
 

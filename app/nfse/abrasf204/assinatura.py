@@ -10,9 +10,8 @@ Parâmetros tirados da tabela XS01-XS21 do manual, não do assinador da NFS-e Na
   incluir `X509SubjectName`, `X509IssuerSerial`, `X509IssuerName`, `X509SerialNumber`, `X509SKI` e
   evitar `KeyValue`/`RSAKeyValue`.
 
-Por que SHA-1: é o que o leiaute 2.04 (2018) fixa. O `signxml` recusa SHA-1 "na configuração padrão"
-por meio do método `check_deprecated_methods`; sobrescrevê-lo numa subclasse habilita SHA-1 **só** neste
-assinador. O assinador da NFS-e Nacional (SHA-256) continua com a recusa padrão.
+Por que SHA-1: é o que o leiaute 2.04 (2018) fixa. A montagem é a de `app.core.xmldsig_sha1`, a mesma da NF-e. O
+assinador da NFS-e Nacional (SHA-256) é outro (`app.nfse.signer`).
 
 Onde a `Signature` fica: como filho do elemento passado, depois do elemento referenciado. É exatamente
 o que o XSD pede em `tcDeclaracaoPrestacaoServico` (`InfDeclaracaoPrestacaoServico`, `Signature`),
@@ -28,27 +27,15 @@ from __future__ import annotations
 import logging
 
 from lxml import etree
-from signxml import CanonicalizationMethod, DigestAlgorithm, SignatureMethod, XMLSigner
 
 from app.certificates.cofre import CertificadoA1
-from app.nfse.abrasf204.esquema import NS_DSIG
+from app.core.xmldsig_sha1 import assinar_rsa_sha1
 
 logger = logging.getLogger(__name__)
-
-C14N = CanonicalizationMethod.CANONICAL_XML_1_0
-METODO = SignatureMethod.RSA_SHA1
-DIGEST = DigestAlgorithm.SHA1
 
 
 class ErroAssinaturaAbrasf(Exception):
     """Falha ao assinar a mensagem: erro nosso (certificado, XML), não do município."""
-
-
-class _AssinadorAbrasf204(XMLSigner):
-    """`XMLSigner` com SHA-1 habilitado, só para o leiaute ABRASF 2.04."""
-
-    def check_deprecated_methods(self) -> None:
-        """O manual 2.04 fixa rsa-sha1/sha1; a recusa padrão do signxml impediria o leiaute."""
 
 
 def assinar(
@@ -60,20 +47,11 @@ def assinar(
     validação XSD seguinte não a enxerga.
     """
     chave_pem, cadeia = certificado.material_para_assinatura()
-    assinador = _AssinadorAbrasf204(
-        signature_algorithm=METODO, digest_algorithm=DIGEST, c14n_algorithm=C14N
-    )
-    # Sem prefixo (`<Signature xmlns="...xmldsig#">`), como nos exemplos do manual.
-    assinador.namespaces = {None: NS_DSIG}  # type: ignore[dict-item]
     try:
-        assinado = assinador.sign(
-            raiz,
-            key=chave_pem,
-            cert=cadeia[:1],
-            reference_uri=f"#{id_referencia}",
-            always_add_key_value=False,
+        assinado = assinar_rsa_sha1(
+            raiz, id_referencia=id_referencia, chave_pem=chave_pem, certificado_pem=cadeia[0]
         )
-    except Exception as exc:  # o signxml levanta tipos próprios e de `cryptography`
+    except Exception as exc:  # `cryptography` e `lxml` levantam tipos próprios
         logger.warning("abrasf204_assinatura_falhou", extra={"id_referencia": id_referencia})
         raise ErroAssinaturaAbrasf(
             f"não foi possível assinar #{id_referencia} ({type(exc).__name__})"

@@ -103,7 +103,7 @@ async def test_v2_retorno_sem_prova_do_evento_fica_incerto_e_a_consulta_fecha(
     assert resposta.status_code == 504, resposta.text
     assert (await sessao_db.scalars(select(EventoV2))).one().estado == "situacao_incerta"
     estado = await cliente.get(f"/v2/dce/documentos/{referencia}", headers=tenant["cabecalho"])
-    assert estado.json()["estado"] == "autorizado"
+    assert estado.json()["estado"] == "cancelamento_pendente"
 
     await _consulta_completa(cliente, tenant, transporte_falso, sessao_db, chave)
     repetido = await v2.TestEventos()._evento(cliente, tenant, referencia)

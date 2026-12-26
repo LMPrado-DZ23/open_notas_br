@@ -535,9 +535,14 @@ async def registrar(
             servico=servicos_soap.NFE_RECEPCAO_EVENTO,
         )
         resultado = interpretar_retorno(resposta.elemento)
-    except (ErroSefazDefinitivo, ErroDeCliente, ErroCertificado):
-        # SOAP Fault recusa o envelope; A1 que não abre para o mTLS nem conecta: o evento não existe lá.
+    except (ErroDeCliente, ErroCertificado):
+        # Recusa local e A1 que não abre para o mTLS nem conecta: o evento não saiu, e a intenção sai.
         await tentativa.desistir()
+        raise
+    except ErroSefazDefinitivo:
+        # SOAP Fault: não prova que o evento ficou de fora (`soap:Receiver`). A intenção fica, com a reserva solta, e a
+        # consulta (ou a repetição do mesmo pedido) decide.
+        await tentativa.soltar()
         raise
     except Exception:
         # Queda ou resposta ilegível: o evento pode estar registrado, e a linha pendente guarda o XML dele.

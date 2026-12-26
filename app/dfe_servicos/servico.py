@@ -17,13 +17,14 @@ requisição pode ter autorizado ou cancelado o documento enquanto esta esperava
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from lxml import etree
-from sqlalchemy import or_, select
+from sqlalchemy import inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
@@ -805,8 +806,12 @@ async def cancelar(
     transporte: TransporteSOAP,
     url: str,
     url_consulta: str,
+    ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
 ) -> Cancelamento:
     """Registra o cancelamento (110111, sequência 1) e grava a prova. Commit próprio, como o MDF-e.
+
+    `ao_registrar_intencao` recebe a linha do evento na transação que a grava, logo antes da rede: recusa anterior a
+    ela não saiu.
 
     A intenção é gravada **antes** do envio (linha com o evento assinado e `cstat` nulo): sem resposta, o pedido
     repetido reenvia **o mesmo** evento assinado (mesmo `dhEvento`). Já registrado com prova, devolve o gravado sem
@@ -878,6 +883,7 @@ async def cancelar(
         assinado = registro.xml_evento.encode("utf-8")
     else:
         assinado = await _assinar_cancelamento(perfil, db, tenant, documento, justificativa)
+    nova = registro is None
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant.id,
@@ -890,6 +896,9 @@ async def cancelar(
     registro.motivo = None
     registro.xml_evento = assinado.decode("utf-8")
     dono = reservar(registro)
+    if ao_registrar_intencao is not None:
+        await db.flush()
+        ao_registrar_intencao(registro)
     await db.commit()
 
     enviado = await enviar_evento(
@@ -902,6 +911,7 @@ async def cancelar(
         transporte=transporte,
         url=url,
         dono=dono,
+        nova=nova,
     )
     if enviado is None:
         return Cancelamento(
@@ -978,6 +988,7 @@ async def enviar_evento(
     transporte: TransporteSOAP,
     url: str,
     dono: datetime,
+    nova: bool = False,
 ) -> tuple[evento.ResultadoEvento, str | None] | None:
     """Envia a intenção reservada SEM trava (`app.core.retorno_de_evento.transmitir`) e devolve o desfecho com a trava
     retomada, o documento e a linha relidos e a reserva solta; `None` quando outra requisição gravou a prova
@@ -1023,7 +1034,7 @@ async def enviar_evento(
 
     try:
         resultado, proc = await retorno_de_evento.transmitir(
-            db, registro, retomar_trava=retomar, enviar=enviar, dono=dono
+            db, registro, retomar_trava=retomar, enviar=enviar, dono=dono, nova=nova
         )
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -1036,7 +1047,10 @@ async def enviar_evento(
             raise
         await db.commit()
         return None
-    except Exception:
+    except Exception as erro:
+        if nova and retorno_de_evento.nada_saiu(erro) and not await _intencao_existe(db, registro):
+            # Nada saiu, e a linha criada nesta tentativa já saiu (`transmitir`): não há o que reler.
+            raise
         # A falha da rede pode encontrar a linha já de outra tentativa, e o `rollback` de
         # `app.core.retorno_de_evento` expira a sessão inteira: relê tudo que quem chama ainda usa. Se outra
         # requisição gravou a prova, ela vale, e a falha desta tentativa não a desmente.
@@ -1047,6 +1061,16 @@ async def enviar_evento(
         await db.commit()
         return None
     return resultado, proc.decode("utf-8") if proc is not None else None
+
+
+async def _intencao_existe(db: AsyncSession, registro: NfeEvento) -> bool:
+    """A linha do evento ainda está no banco (`retorno_de_evento.transmitir` apaga a intenção que certamente não saiu).
+    Pela identidade: o objeto da sessão expirou no commit, e ler um atributo dele iria ao banco fora do `await`."""
+    identidade = cast(tuple[uuid.UUID], inspect(registro).identity)
+    encontrada: uuid.UUID | None = await db.scalar(
+        select(NfeEvento.id).where(NfeEvento.id == identidade[0])
+    )
+    return encontrada is not None
 
 
 def proc_do_evento(

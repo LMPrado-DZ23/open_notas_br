@@ -61,7 +61,7 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
     assert preparar.returncode == 0, preparar.stderr
     assert _alembic("upgrade", "head").returncode == 0
     _apagar()
-    assert _alembic("downgrade", "0068").returncode == 0
+    assert _alembic("downgrade", "0078").returncode == 0
     try:
         for indice, tenant in enumerate(TENANTS):
             _rodar(
@@ -119,7 +119,7 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
         andado = next(i for i, linha in enumerate(depois) if "33000167000101" in linha)
         assert novas == [("[]", *(None,) * 11, i == andado) for i in range(len(antes))]
 
-        descida = _alembic("downgrade", "0068")
+        descida = _alembic("downgrade", "0078")
         assert descida.returncode == 0, descida.stderr
         assert _controles() == antes
         assert _rodar(_executar("select to_regclass('dfe_uso_por_interessado') as t"))[0][0] is None

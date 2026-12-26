@@ -154,8 +154,8 @@ def test_checks_da_numeracao_por_identidade_tem_o_nome_do_modelo_e_restringem() 
     _limpar()
     _semear_tenant()
     try:
-        # TCnpj (tiposGeralNFCom_v1.00.xsd): 12 alfanuméricos maiúsculos e 2 dígitos.
-        assert _rodar(_recusa_reserva("11222333000181", 55)) is True
+        # TCnpj (tiposGeralNFCom_v1.00.xsd): 12 alfanuméricos maiúsculos e 2 dígitos. 64 (GTV-e) não tem motor nem contador.
+        assert _rodar(_recusa_reserva("11222333000181", 64)) is True
         assert _rodar(_recusa_reserva("1122233300018", 62)) is True
         assert _rodar(_recusa_reserva("ab222333000181", 62)) is True
         assert _rodar(_recusa_reserva("AB222333000181", 62)) is False

@@ -6,7 +6,7 @@
 contagem de consultas a copiar: no esquema 0068 nada a guardava.
 
 Revision ID: 0083
-Revises: 0068
+Revises: 0078
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0083"
-down_revision: str | None = "0068"
+down_revision: str | None = "0078"
 branch_labels: str | None = None
 depends_on: str | None = None
 

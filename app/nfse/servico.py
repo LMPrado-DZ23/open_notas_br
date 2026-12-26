@@ -41,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.core.config import Settings, get_settings
-from app.core.erro_seguro import descrever_erro
+from app.core.erro_seguro import cnpj_recebido, descrever_erro
 from app.core.fiscal import em_brasilia, hoje_em_brasilia
 from app.core.transmissao import (
     MODELO_NFSE_MUNICIPAL,
@@ -77,13 +77,13 @@ from app.nfse.executor import em_thread
 from app.nfse.factory import cliente_sefin
 from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.leitura import conferir_serie_na_chave, ler_nfse
-from app.nfse.procuracao import ResultadoProcuracao, avaliar
+from app.nfse.procuracao import ResultadoProcuracao, SituacaoProcuracao, avaliar
 from app.nfse.roteamento import DecisaoRota, decidir_rota
 from app.nfse.schemas import GruposNt009In
 from app.nfse.signer import ErroAssinatura, assinar_dps
 from app.tax import indicadores_operacao
 from app.tax.indicadores_operacao import Situacao
-from notasbr.cadastros import normalizar_cnpj
+from notasbr.cadastros import mesma_raiz, normalizar_cnpj
 
 logger = logging.getLogger(__name__)
 
@@ -195,14 +195,19 @@ async def _config_do_tenant(
     tenant_id: Any,
     ambiente: AmbienteFiscal,
     municipio_ibge: str | None = None,
+    *,
+    prestador_cnpj: str | None = None,
+    preferir_cnpj: str | None = None,
 ) -> TenantFiscalConfig:
     """Configuração fiscal a usar na emissão.
 
-    Um tenant pode ter configuração por município (o `upsert` é por
-    município+ambiente). Quando existe **mais de uma** para o mesmo ambiente e o
-    chamador não diz qual, escolher uma em silêncio é o pior resultado possível:
-    a nota sai com o município errado, com chave e tudo, e o erro só aparece na
-    apuração. Por isso aqui levanta erro pedindo o município.
+    Um tenant pode ter configuração por prestador, município e ambiente (duas filiais no mesmo município, ONB-071).
+    `prestador_cnpj` é o do pedido: vale a configuração dele, ou a que não diz CNPJ (o do certificado, que quem emite
+    confere). `preferir_cnpj` só desempata: o titular do A1 na rota municipal e o prestador da nota na substituição.
+
+    Quando existe **mais de uma** para o mesmo ambiente e o chamador não diz qual, escolher uma em silêncio é o pior
+    resultado possível: a nota sai com o município ou a filial errada, com chave e tudo, e o erro só aparece na
+    apuração. Por isso aqui levanta erro pedindo o que falta.
     """
     consulta = select(TenantFiscalConfig).where(
         TenantFiscalConfig.tenant_id == tenant_id,
@@ -213,14 +218,28 @@ async def _config_do_tenant(
 
     resultado = await sessao.execute(consulta.order_by(TenantFiscalConfig.created_at))
     configs = list(resultado.scalars().all())
+    if prestador_cnpj is not None:
+        configs = [c for c in configs if c.cnpj_prestador == prestador_cnpj] or [
+            c for c in configs if not c.cnpj_prestador
+        ]
+    elif preferir_cnpj and len({c.municipio_ibge for c in configs}) == 1 < len(configs):
+        configs = [c for c in configs if c.cnpj_prestador == preferir_cnpj] or configs
 
     if not configs:
         alvo = f" no município {municipio_ibge}" if municipio_ibge else ""
+        if prestador_cnpj is not None:
+            alvo += f" para o prestador {cnpj_recebido(prestador_cnpj)}"
         raise ConfiguracaoFiscalAusente(
             f"nenhuma configuração fiscal para o ambiente {ambiente.value!r}{alvo}. "
             "Cadastre com PUT /v1/me/config-fiscal antes de emitir."
         )
 
+    if len(configs) > 1 and len({c.municipio_ibge for c in configs}) == 1:
+        raise ConfiguracaoFiscalAmbigua(
+            f"este tenant tem mais de um prestador no município {configs[0].municipio_ibge} e ambiente "
+            f"{ambiente.value!r} ({', '.join(c.cnpj_prestador or 'titular do certificado' for c in configs)}). "
+            "Informe `prestador_cnpj` na emissão: a nota não escolhe a filial por conta própria."
+        )
     if len(configs) > 1:
         municipios = ", ".join(sorted(c.municipio_ibge for c in configs))
         raise ConfiguracaoFiscalAmbigua(
@@ -264,9 +283,13 @@ async def _notificar_autorizacao(
     e o erro vai para o log — o inverso seria perder nota porque o cliente tem
     endpoint mal configurado.
     """
+    from app.api.v2.nfse import acompanhar_fatura
     from app.webhooks import service as webhook_service
 
     try:
+        if await acompanhar_fatura(sessao, tenant, invoice):
+            # ONB-060/126: um aviso só, o do contrato v2, sem valor nem competência.
+            return
         await webhook_service.enfileirar(
             sessao,
             tenant,
@@ -307,7 +330,20 @@ async def _decidir_procuracao(
     procurador: str,
     data_emissao: date,
 ) -> ResultadoProcuracao:
-    """Carrega as procurações do par no tenant e decide. Consulta escopada: outro tenant não vaza autorização."""
+    """Carrega as procurações do par no tenant e decide. Consulta escopada: outro tenant não vaza autorização.
+
+    Matriz e filial não precisam de procuração: a regra E0718 ("Validar CNPJ BASE - Uma matriz pode representar uma filial e
+    vice-versa") compara as 8 primeiras posições. O texto é o mesmo no Anexo I v1.01 (RN DPS_NFS-e 1.01 #662) e no v1.02
+    (aba "RN DPS_NFS-e 1.02", linha 692). O resto é a ADR-016 (docs/DECISOES.md, 2026-12-04).
+    """
+    if mesma_raiz(outorgante, procurador):
+        return ResultadoProcuracao(
+            situacao=SituacaoProcuracao.TITULAR,
+            outorgante=outorgante,
+            procurador=procurador,
+            permite=True,
+            motivo="o certificado é de outro estabelecimento da mesma empresa (CNPJ-base, E0718)",
+        )
     registros = (
         await sessao.execute(
             select(Procuracao).where(
@@ -479,8 +515,12 @@ def _montar_entrada(
 
     tomador = None
     if invoice.tomador_documento or invoice.tomador_nome:
+        if not invoice.tomador_nome:
+            raise ErroDeEmissao(
+                "tomador com documento e sem nome: informe `tomador.nome` (toma/xNome)"
+            )
         tomador = Tomador(
-            nome=invoice.tomador_nome or "Consumidor não identificado",
+            nome=invoice.tomador_nome,
             documento=invoice.tomador_documento,
             email=invoice.tomador_email,
         )
@@ -554,6 +594,7 @@ async def emitir(
     invoice: Invoice,
     *,
     municipio_ibge: str | None = None,
+    prestador_cnpj: str | None = None,
     adapter: SefinAdapter | None = None,
     settings: Settings | None = None,
     transporte_municipal: TransporteSoapAbrasf | None = None,
@@ -589,7 +630,9 @@ async def emitir(
             transporte_municipal=transporte_municipal,
         )
 
-    config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente, municipio_ibge)
+    config = await _config_do_tenant(
+        sessao, tenant.id, invoice.ambiente, municipio_ibge, prestador_cnpj=prestador_cnpj
+    )
 
     # Um instante só para a emissão inteira: competência, vigência do cIndOp, versão do leiaute, `dhEmi` e RPS.
     agora = datetime.now(FUSO_BR)
@@ -672,9 +715,16 @@ async def emitir(
     # 2) Quem responde pelo documento é o CNPJ do tenant; quem assina é o titular do certificado. Enquanto os dois
     # são iguais isto é o caso normal. Quando divergem, só a procuração autoriza (ADR-016) — e ela pode estar
     # ausente, vencida, revogada ou ainda não vigente, e o operador precisa saber qual.
+    pedido_para = prestador_cnpj
     prestador_cnpj = (
         (getattr(config, "cnpj_prestador", None) or "").strip() or certificado.cnpj or ""
     )
+    if pedido_para is not None and pedido_para != normalizar_cnpj(prestador_cnpj):
+        raise ConfiguracaoFiscalAusente(
+            f"a configuração do município {config.municipio_ibge} não diz o prestador e vale para o titular do "
+            f"certificado, que não é o pedido ({cnpj_recebido(pedido_para)}). Cadastre a filial com `cnpj_prestador` em "
+            "PUT /v1/me/config-fiscal."
+        )
     if normalizar_cnpj(prestador_cnpj) != normalizar_cnpj(certificado.cnpj):
         if emissor is not None:
             # O padrão ABRASF 2.04 não tem procurador: o pedido é assinado pelo próprio prestador. A

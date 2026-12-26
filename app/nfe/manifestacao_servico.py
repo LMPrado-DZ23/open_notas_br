@@ -7,8 +7,7 @@ manifestação para outro autorizador, a linha da tabela é que muda; o código 
 
 A célula da matriz fica em `TESTED_LOCAL` até haver protocolo real: sem isso, `HOMOLOGATED` seria mentira.
 
-Duas sequências diferentes convivem aqui: `nSeqEvento` do evento (1..20) e `sequencia` da nossa tabela. A segunda
-é a nossa contagem por (tenant, chave, tipo), que evita repetir o mesmo pedido.
+`nSeqEvento` é a nossa contagem por (tenant, chave, tipo): até 2 de cada tipo, e vale a última (cl. 15ª-C, §2º).
 """
 
 from __future__ import annotations
@@ -21,18 +20,25 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import servicos_soap
-from app.core.fiscal import dh_emi
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.fiscal import dh_emi, em_brasilia
 from app.core.idempotencia import travar
+from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.invoice import NfeManifestacao
 from app.nfe.evento import exigir_retorno_do_evento
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.manifestacao import (
+    CONCLUSIVAS,
     DESCRICOES,
+    FONTE_LIMITE,
+    FONTE_PRAZO,
+    MAXIMO_POR_TIPO,
     ErroManifestacao,
     assinar_env_evento,
     interpretar_retorno,
     montar_env_evento,
     montar_evento,
+    ultimo_dia,
 )
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 
@@ -70,6 +76,42 @@ async def _proxima_sequencia(
     return int(maior or 0) + 1
 
 
+async def _exigir_prazo(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, tipo: str, momento: datetime
+) -> None:
+    """Recusa local da manifestação que passou do prazo da fonte.
+
+    A data da autorização vem do documento recebido pela distribuição. Nota que o tenant não recebeu por ali não a tem,
+    e o prazo fica com o autorizador (rejeição 596).
+    """
+    autorizada_em = await sessao.scalar(
+        select(DocumentoRecebido.autorizado_em)
+        .where(
+            DocumentoRecebido.tenant_id == tenant_id,
+            DocumentoRecebido.chave == chave,
+            DocumentoRecebido.autorizado_em.is_not(None),
+        )
+        .limit(1)
+    )
+    if autorizada_em is None:
+        return
+    primeira_em = await sessao.scalar(
+        select(func.min(NfeManifestacao.created_at)).where(
+            NfeManifestacao.tenant_id == tenant_id,
+            NfeManifestacao.chave == chave,
+            NfeManifestacao.tipo_evento.in_(CONCLUSIVAS),
+        )
+    )
+    limite = ultimo_dia(tipo, autorizada_em, primeira_em)
+    if em_brasilia(momento).date() > limite:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_FORA_DO_PRAZO,
+            detalhe=f"o prazo de {DESCRICOES[tipo]!r} desta NF-e acabou em {limite:%d/%m/%Y}; nada foi enviado",
+            prazo=limite.isoformat(),
+            fonte=FONTE_PRAZO,
+        )
+
+
 async def manifestar(
     sessao: AsyncSession,
     *,
@@ -90,6 +132,15 @@ async def manifestar(
 
     await travar(sessao, tenant_id, chave)
     sequencia = await _proxima_sequencia(sessao, tenant_id=tenant_id, chave=chave, tipo=tipo)
+    if sequencia > MAXIMO_POR_TIPO:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=(
+                f"a NF-e já tem {MAXIMO_POR_TIPO} eventos de {DESCRICOES[tipo]!r}, o máximo de cada tipo; nada foi enviado"
+            ),
+            fonte=FONTE_LIMITE,
+            proxima_acao="consulte as manifestações da nota: vale a última registrada",
+        )
     momento = quando or datetime.now(UTC)
     evento = montar_evento(
         chave=chave,
@@ -100,6 +151,7 @@ async def manifestar(
         justificativa=justificativa,
         dh_evento=dh_emi(momento),
     )
+    await _exigir_prazo(sessao, tenant_id=tenant_id, chave=chave, tipo=tipo, momento=momento)
     assinado = assinar_env_evento(
         montar_env_evento((evento,), id_lote=str(int(momento.timestamp()))), certificado
     )

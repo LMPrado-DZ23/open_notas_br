@@ -228,11 +228,14 @@ async def test_inutilizacao_sem_certificado(cliente, transporte_falso):
     assert resposta.status_code == 422 and resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
 
 
-@pytest.mark.parametrize(("modelo", "status"), [("gtve", 501), ("cte", 409)])
-async def test_inutilizacao_de_modelo_sem_motor_ou_sem_o_servico(
+@pytest.mark.parametrize(
+    ("modelo", "status"),
+    [("gtve", 501), *((m, 409) for m in ("cte", "cteos", "cte-simplificado", "mdfe"))],
+)
+async def test_onb_042_inutilizacao_de_modelo_sem_motor_ou_sem_o_servico(
     modelo, status, cliente, tenant_pronto
 ):
-    """ONB-042: sem motor é 501; o CT-e tem motor, e a inutilização não existe no 4.00 (409, sem fingir)."""
+    """ONB-042: sem motor é 501; CT-e e MDF-e têm motor, e a inutilização não existe neles (409, sem fingir)."""
     resposta = await _inutilizar(cliente, tenant_pronto, _pedido_inut(), modelo=modelo)
     assert resposta.status_code == status
 
@@ -276,6 +279,9 @@ async def test_serie_vazia(cliente, tenant_pronto):
     assert serie == {
         "modelo": "nfce",
         "serie": 0,
+        "emitente": None,
+        "tp_amb": None,
+        "inutilizacao_disponivel": None,
         "proximo_numero": 1,
         "ultimo_autorizado": None,
         "denegados": [],

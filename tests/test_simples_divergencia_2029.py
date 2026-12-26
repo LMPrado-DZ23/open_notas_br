@@ -168,7 +168,7 @@ async def test_rotas_devolvem_o_codigo_do_catalogo(cliente, tenant_pronto) -> No
         ("III", "2031-05", SEXTA),
         ("V", "2033-01", SEXTA),
         ("I", "2028-12", SEXTA),  # Anexo I, 6ª faixa, 2027-2028: lei e resolução iguais (18,90%)
-        ("I", "2027-01", SEXTA),
+        ("I", "2027-03", SEXTA),
         ("I", "2026-12", SEXTA),
     ],
 )

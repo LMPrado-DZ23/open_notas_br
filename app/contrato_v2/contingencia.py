@@ -45,7 +45,7 @@ TPEMIS_NORMAL = "1"
 TPEMIS_EPEC = "4"
 XJUST_MIN = 15
 XJUST_MAX = 256
-#: O EPEC já está no autorizador, mas a resposta não trouxe o protocolo: 573 (NF-e) e 485 (NFC-e de SP).
+#: O EPEC já está no autorizador, mas a resposta não trouxe o protocolo: 573 (NF-e) e 485 (NF-e e NFC-e de SP).
 CSTAT_EPEC_JA_REGISTRADO = frozenset({"573", "485"})
 
 ModalidadeV2 = Literal["svc", "epec", "fs_da", "offline"]
@@ -221,15 +221,21 @@ def pendencias(codigo: str, tp_emis: str) -> list[str]:
 # ---------------------------------------------------------------------------- estado
 
 
-async def linha_de(db: AsyncSession, registro: DocumentoV2) -> DocumentoContingencia | None:
+async def linha_de(
+    db: AsyncSession, registro: DocumentoV2, *, travar: bool = False
+) -> DocumentoContingencia | None:
+    """A linha da contingência do documento do registro. `travar`: relida com trava, na ordem única (antes do documento
+    e do registro; `app.api.v2.documentos.travar_cadeia`)."""
     if registro.fiscal_document_id is None:
         return None
-    linha: DocumentoContingencia | None = await db.scalar(
-        select(DocumentoContingencia).where(
-            DocumentoContingencia.tenant_id == registro.tenant_id,
-            DocumentoContingencia.fiscal_document_id == registro.fiscal_document_id,
-        )
+    consulta = select(DocumentoContingencia).where(
+        DocumentoContingencia.tenant_id == registro.tenant_id,
+        DocumentoContingencia.fiscal_document_id == registro.fiscal_document_id,
     )
+    consulta = (
+        consulta.with_for_update().execution_options(populate_existing=True) if travar else consulta
+    )
+    linha: DocumentoContingencia | None = await db.scalar(consulta)
     return linha
 
 
@@ -298,9 +304,10 @@ async def linha_da_anterior(
 
 def numero_volta(documento: FiscalDocument, *, tp_emis: str) -> bool:
     """O número da tentativa anterior pode ir na nova? Sim no mesmo `tpEmis`, no que não chegou a ser transmitido e na
-    emissão normal que refaz a nota sem autorização prévia; não no transmitido em outro `tpEmis`."""
+    emissão normal que refaz a nota sem autorização prévia; não no transmitido em outro `tpEmis`. O documento que já
+    cedeu o número fica sem chave: quem responde por ele é `numeracao.numero_reaproveitavel`."""
     anterior = (documento.chave or "")[34:35]
-    if anterior == tp_emis or documento.codigo_status is None:
+    if not anterior or anterior == tp_emis or documento.codigo_status is None:
         return True
     modelo = (documento.chave or "")[20:22]
     regra = regras.MODALIDADES.get((modelo, anterior))

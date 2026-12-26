@@ -1,8 +1,7 @@
 """Verificação XMLDSig e XSD **independente** do código de produção, para as provas de integração da matriz.
 
-Por que não usar `signxml.XMLVerifier`: é a mesma biblioteca que assina em produção (`app/nfe/assinatura.py`,
-`app/nfse/signer.py`). Um defeito compartilhado — canonicalização errada, referência para o elemento errado —
-passaria nos dois lados. Aqui a conferência é refeita só com `lxml` (C14N) e `cryptography` (RSA):
+Por que não usar `signxml.XMLVerifier`: é a mesma biblioteca que assina a NFS-e em produção (`app/nfse/signer.py`).
+Um defeito compartilhado — canonicalização errada, referência para o elemento errado — passaria nos dois lados. Aqui a conferência é refeita só com `lxml` (C14N) e `cryptography` (RSA):
 
 1. uma única `Signature`, com uma única `Reference` para um `Id` que existe uma vez no documento;
 2. `DigestValue` recalculado sobre o elemento referenciado, canonicalizado pelo algoritmo declarado;
@@ -18,7 +17,6 @@ from __future__ import annotations
 import base64
 import hashlib
 from collections.abc import Callable
-from copy import deepcopy
 from functools import cache
 from pathlib import Path
 
@@ -65,9 +63,9 @@ def _c14n(elemento: etree._Element, algoritmo: str) -> bytes:
     exclusivo, comentarios = _C14N[algoritmo]
     # Cópia como raiz de documento próprio, com os namespaces em escopo: o C14N inclusivo do lxml 6 /
     # libxml2 2.11 sobre um **subelemento** emite `xmlns=""` falso em cada filho de namespace padrão herdado
-    # (medido: 127 declarações vazias numa NF-e). A cópia preserva o que o C14N exige — os namespaces
-    # herdados dos ancestrais — sem o defeito.
-    copia = deepcopy(elemento)
+    # (medido: 127 declarações vazias numa NF-e). A cópia relida do texto preserva o que o C14N exige — os
+    # namespaces herdados dos ancestrais, inclusive os não usados, que o `deepcopy` perde — sem o defeito.
+    copia = etree.fromstring(etree.tostring(elemento, with_tail=False))
     return etree.tostring(copia, method="c14n", exclusive=exclusivo, with_comments=comentarios)
 
 

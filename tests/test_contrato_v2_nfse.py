@@ -423,6 +423,10 @@ async def test_onb_074_106_producao_travada(cliente, pronto, sefin, sessao_db) -
         ('Id="NFS', 'Id="XXX', "", ""),
         ("<nNFSe>", "<nNFSe>X", "", ""),
         ('versao="1.0', 'versao="9.0', "", ""),
+        # ONB-031: a inscrição na chave (posições 10 a 23) é a de outro CNPJ.
+        ("211222333000181", "211444777000161", "", ""),
+        # E a de outra filial da mesma empresa.
+        ("211222333000181", "211222333000262", "", ""),
         ("<cStat>100</cStat>", "<cStat>101</cStat>", "", ""),
         ("<cStat>100</cStat>", "", "", ""),
     ],
@@ -548,6 +552,9 @@ async def test_onb_040_evento_incerto_provado_ou_negado_pela_consulta(
     assert caiu.status_code == 504 and caiu.json()["codigo"] == "AUTORIZADOR_TIMEOUT", caiu.text
     outro = await pedir(cliente, pronto, ref, tipo, dados, idem="evento-0002")
     assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+    # ONB-030: o cancelamento sem desfecho tira a nota de `autorizado`; a confirmação do prestador não.
+    enquanto = "cancelamento_pendente" if tipo == "cancelamento" else "autorizado"
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == enquanto
 
     reconsulta = f"{ref}/eventos/evento-0001/reconsultar"
     sefin.erro_da_consulta_do_evento = _ambiguo()
@@ -558,6 +565,7 @@ async def test_onb_040_evento_incerto_provado_ou_negado_pela_consulta(
     await _envelhecer()
     negado = await ler(cliente, pronto, reconsulta, "post")
     assert negado.json()["estado"] == "nao_registrado"
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == "autorizado"
 
     # A mesma chave vai de novo, cai de novo, e desta vez a SEFIN registrou.
     sefin.processa = True
@@ -579,8 +587,9 @@ async def test_onb_040_cancelamento_provado_so_pela_reconsulta(cliente, pronto, 
     sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
     assert (await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)).status_code == 504
     sefin.erro_da_consulta_do_evento = None
-    feito = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
-    assert feito.status_code == 200 and feito.json()["estado"] == "registrado", feito.text
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == "cancelamento_pendente"
+    feito = await ler(cliente, pronto, f"{ref}/reconsultar", "post")
+    assert feito.status_code == 200 and feito.json()["estado"] == "cancelado", feito.text
     assert (await ler(cliente, pronto, ref)).json()["estado"] == "cancelado"
     gravado = await linha(FiscalDocument)
     assert gravado.cancelado_em is not None
@@ -778,7 +787,8 @@ async def test_onb_031_xml_que_nao_prova_o_evento_fica_incerto(
     for _ in range(2):
         reconsulta = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
         assert reconsulta.status_code == 504, reconsulta.text
-    assert (await ler(cliente, pronto, ref)).json()["estado"] == "autorizado"
+    esperado = "cancelamento_pendente" if tipo == "cancelamento" else "autorizado"
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == esperado
     xml = await ler(cliente, pronto, f"{ref}/eventos/{tipo}/1/xml")
     assert xml.status_code == 409
     async with obter_sessionmaker()() as sessao:
@@ -966,6 +976,49 @@ async def test_evento_barrado_pela_producao_ou_pelo_circuito_nao_deixa_rastro(
     assert await contar(EventoV2) == 0 and sefin.chamadas["evento"] == 0
 
 
+async def test_onb_040_repeticao_do_nao_registrado_guarda_o_pedido_e_confere_o_estado(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """Circuito aberto devolve o pedido ao que era; cancelada por outro pedido, a repetição não transmite."""
+    from app.api.v1 import emissoes
+
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    sefin.processa, sefin.erro_do_evento = False, _ambiguo()
+    await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    await _envelhecer()
+    rota = f"{ref}/eventos/evento-0001/reconsultar"
+    assert (await ler(cliente, pronto, rota, "post")).json()["estado"] == "nao_registrado"
+    sefin.processa, sefin.erro_do_evento = True, None
+    antes = await linha(EventoV2)
+
+    async def aberto(*_a: Any, **_k: Any) -> None:
+        raise CircuitoAberto(30)
+
+    with monkeypatch.context() as troca:
+        troca.setattr(emissoes, "executar_com_circuito", aberto)
+        barrado = await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    assert barrado.status_code == 504 and "nada foi enviado" in barrado.text
+    depois = await linha(EventoV2)
+    assert (depois.id, depois.estado, depois.created_at) == (
+        antes.id,
+        "nao_registrado",
+        antes.created_at,
+    )
+
+    outro = await cliente.post(
+        f"{BASE}/{ref}/eventos",
+        json={"tipo": "cancelamento", "idempotencia": "evento-0002", "dados": CANCELAR},
+        headers=cabecalho(pronto),
+    )
+    assert outro.json()["estado"] == "registrado", outro.text
+    enviados = sefin.chamadas["evento"]
+    repetido = await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    assert repetido.status_code == 409, repetido.text
+    assert repetido.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    assert sefin.chamadas["evento"] == enviados
+
+
 async def test_evento_decidido_enquanto_a_reconsulta_esperava(
     cliente, pronto, sefin, monkeypatch
 ) -> None:
@@ -998,3 +1051,91 @@ async def test_capacidades_da_nfse(cliente, pronto) -> None:
     }
     assert modelos["nfse-municipal"]["motor_v2"] is False
     assert modelos["nfse-municipal"]["motor_v1"] is True
+
+
+# ---------------------------------------------------------------------------- leiaute e avisos
+
+
+async def test_onb_032_124_o_leiaute_informado_e_o_do_xml_da_nota(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    """Homologação sai em 1.01 (único com endpoint publicado), e é isso que a resposta diz; sem XML, a versão que sairia."""
+    doc = await autorizada(cliente, pronto)
+    xml = (await linha(FiscalDocument)).xml_autorizado
+    assert 'versao="1.01"' in xml and doc["leiaute"]["versao"] == "1.01"
+    assert (await ler(cliente, pronto, doc["referencia"])).json()["leiaute"] == doc["leiaute"]
+
+    await sessao_db.execute(
+        update(FiscalDocument).values(xml_autorizado=xml.replace('versao="1.01"', 'versao="1.02"'))
+    )
+    await sessao_db.commit()
+    assert (await ler(cliente, pronto, doc["referencia"])).json()["leiaute"]["versao"] == "1.02"
+
+    sefin.erro, sefin.processa = _rejeicao(), False
+    rejeitada = await emitir(cliente, pronto, pedido())
+    assert rejeitada.json()["estado"] == "rejeitado"
+    assert rejeitada.json()["leiaute"]["versao"] == "1.01"
+
+
+async def _avisos(sessao_db) -> list[tuple[str, dict[str, Any]]]:
+    from app.db.models.ops import WebhookDelivery
+    from sqlalchemy import select
+
+    entregas = await sessao_db.scalars(select(WebhookDelivery).order_by(WebhookDelivery.created_at))
+    return [(e.tipo_evento, e.payload) for e in entregas]
+
+
+async def test_onb_060_126_um_aviso_por_mudanca_com_o_corpo_minimo_do_v2(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    configurado = await cliente.post(
+        "/v1/me/webhook", json={"url": "https://erp.example.com/webhook"}, headers=cabecalho(pronto)
+    )
+    assert configurado.status_code in (200, 201), configurado.text
+    doc = await autorizada(cliente, pronto)
+    await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
+    avisos = await _avisos(sessao_db)
+    assert [(tipo, a["estado"]) for tipo, a in avisos] == [
+        ("documento.estado_alterado", "autorizado"),
+        ("evento.registrado", "autorizado"),
+        ("documento.estado_alterado", "cancelado"),
+    ]
+    assert [a["sequencia_aviso"] for _, a in avisos] == [1, 2, 3]
+
+    sefin.erro, sefin.processa = _rejeicao(), False
+    recusada = pedido()
+    assert (await emitir(cliente, pronto, recusada)).json()["estado"] == "rejeitado"
+    (tipo, aviso) = (await _avisos(sessao_db))[-1]
+    assert (tipo, aviso["estado"], aviso["referencia"]) == (
+        "documento.estado_alterado",
+        "rejeitado",
+        recusada["referencia"],
+    )
+    assert set(avisos[0][1]) == {"modelo", "referencia", "estado", "sequencia_aviso", "ocorrido_em"}
+
+
+async def test_onb_126_nota_do_v2_concluida_pelo_varredor_gera_o_aviso_do_v2(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    """Quem conclui é a reconciliação da v1: o aviso é o do v2, e o registro já sai `autorizado`."""
+    from app.db.models.invoice import Invoice as Fatura
+    from app.nfse import servico
+    from sqlalchemy import select
+
+    await cliente.post(
+        "/v1/me/webhook", json={"url": "https://erp.example.com/webhook"}, headers=cabecalho(pronto)
+    )
+    sefin.erro, sefin.erro_da_consulta = _ambiguo(), _indisponivel()
+    corpo = pedido()
+    assert (await emitir(cliente, pronto, corpo)).status_code == 504
+    sefin.erro_da_consulta = None
+    fatura = await sessao_db.scalar(select(Fatura))
+    tenant = await sessao_db.get(Tenant, fatura.tenant_id)
+    await servico.reconciliar_emissao(
+        sessao_db, tenant=tenant, invoice_id=fatura.id, adapter=SefinMockAdapter(fatura.ambiente)
+    )
+    await sessao_db.commit()
+    avisos = await _avisos(sessao_db)
+    assert [t for t, _ in avisos] == ["documento.estado_alterado"] * 2
+    assert avisos[-1][1]["estado"] == "autorizado"
+    assert (await linha(DocumentoV2)).estado == "autorizado"

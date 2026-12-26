@@ -22,7 +22,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, or_, select
+from sqlalchemy import case, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -323,14 +323,25 @@ async def _responsavel_tecnico(db: AsyncSession, tenant: Tenant, modelo: str, uf
 
 
 async def _config_fiscal(
-    db: AsyncSession, tenant: Tenant, ambiente: str, municipio: str
+    db: AsyncSession, tenant: Tenant, ambiente: str, municipio: str, cnpj: str
 ) -> TenantFiscalConfig | None:
+    """A configuração do estabelecimento conferido; sem uma dele, a que não diz o prestador, e por fim outra."""
     return await db.scalar(
-        select(TenantFiscalConfig).where(
+        select(TenantFiscalConfig)
+        .where(
             TenantFiscalConfig.tenant_id == tenant.id,
             TenantFiscalConfig.ambiente == AmbienteFiscal(ambiente),
             TenantFiscalConfig.municipio_ibge == municipio,
         )
+        .order_by(
+            case(
+                (TenantFiscalConfig.cnpj_prestador == cnpj, 0),
+                (TenantFiscalConfig.cnpj_prestador.is_(None), 1),
+                else_=2,
+            ),
+            TenantFiscalConfig.created_at,
+        )
+        .limit(1)
     )
 
 
@@ -391,10 +402,18 @@ async def _serie(
     modelo: str,
     serie: int,
     config: TenantFiscalConfig | None,
+    *,
+    cnpj: str,
+    ambiente: str,
 ) -> ItemOut:
     if modelo != "nfse":
         proximo = await numeracao.proximo(
-            db, tenant.id, serie=serie, modelo=int(CODIGO_DO_MODELO[modelo])
+            db,
+            tenant.id,
+            emitente=cnpj,
+            ambiente=tp_amb_do_contrato_v2(ambiente),
+            serie=serie,
+            modelo=int(CODIGO_DO_MODELO[modelo]),
         )
         return _item("serie", "ok", f"série {serie}: próximo número {proximo} (nada foi reservado)")
     if config is None:
@@ -494,13 +513,13 @@ async def preflight(
         if uf is not None and uf.upper() != sigla:
             raise _invalido(f"NFS-e: a UF {uf.upper()} não é a do município {municipio} ({sigla})")
         if ambiente != "simulacao":
-            config = await _config_fiscal(db, tenant, ambiente, municipio)
+            config = await _config_fiscal(db, tenant, ambiente, municipio, cnpj)
         itens = [
             _ambiente(modelo, ambiente, tenant, settings, config),
             await _certificado(db, tenant, cnpj),
             _adesao_municipal(municipio),
             await _cadastro_municipal(db, tenant, config, municipio),
-            await _serie(db, tenant, modelo, serie, config),
+            await _serie(db, tenant, modelo, serie, config, cnpj=cnpj, ambiente=ambiente),
         ]
     else:
         if uf is None or uf.upper() not in siglas():
@@ -512,7 +531,7 @@ async def preflight(
             _credenciamento_uf(modelo, sigla),
             await _csc(db, tenant, modelo, sigla, ambiente, versao_qrcode),
             await _responsavel_tecnico(db, tenant, modelo, sigla),
-            await _serie(db, tenant, modelo, serie, config),
+            await _serie(db, tenant, modelo, serie, config, cnpj=cnpj, ambiente=ambiente),
         ]
     return PreflightOut(
         modelo=modelo,

@@ -68,7 +68,7 @@ async def test_nfce_com_consumidor_sem_nome_autoriza_na_simulacao(
 ):
     """Revisão do PR #174 (P2-a): consumidor só com documento passa na conversão **e** na emissão."""
     corpo, modelo = _corpo("nfce_pagamentos")
-    corpo["destinatario"] = destinatario
+    corpo["destinatario"] = {**destinatario, "indIEDest": "9"}
     resposta = await _emitir(cliente, tenant_pronto, corpo, modelo)
     assert resposta.status_code == 201, resposta.text
     assert resposta.json()["estado"] == "autorizado"

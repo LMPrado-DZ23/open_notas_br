@@ -48,6 +48,7 @@ DESTINATARIO = {
     "codigo_municipio": "5208707",
     "uf": "GO",
     "cep": "74000000",
+    "indIEDest": "9",
 }
 
 
@@ -58,6 +59,7 @@ def pedido_de_teste(cnpj: str) -> dict:
         "xProd": "ITEM DE ENSAIO LOCAL - SEM VALOR FISCAL",
         "NCM": "22030000",
         "CFOP": "5102",
+        "indTot": "1",
         "uCom": "UN",
         "qCom_dec": "1",
         "vUnCom_cents": 10000,
@@ -94,6 +96,13 @@ def pedido_de_teste(cnpj: str) -> dict:
             "uf": "GO",
             "cep": "74000000",
         },
+        "natOp": "VENDA DE MERCADORIA",
+        "tpNF": "1",
+        "finNFe": "1",
+        "indFinal": "1",
+        "indPres": "1",
+        "transp": {"modFrete": "9"},
+        "pag": {"detPag": [{"tPag": "01", "vPag_cents": 10000}]},
         "destinatario": DESTINATARIO,
         "itens": [item],
         "total": {

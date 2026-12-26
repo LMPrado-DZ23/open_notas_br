@@ -24,6 +24,7 @@ from app.nfse.signer import assinar_bytes
 from lxml import etree
 
 from notasbr.chave import calcular_dv
+from tests.nfe_comum import ITEM_DOMINIO, NOTA_DOMINIO
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
@@ -47,6 +48,7 @@ EMITENTE = Emitente(
 )
 DESTINATARIO = Destinatario(
     documento="11144477735",
+    ind_ie_dest="9",
     nome="Consumidor Teste",
     logradouro="Rua B",
     numero="2",
@@ -61,6 +63,7 @@ DESTINATARIO = Destinatario(
 def _item(codigo: str, valor: Decimal) -> Item:
     return Item(
         codigo=codigo,
+        **ITEM_DOMINIO,
         descricao=f"Produto {codigo}",
         ncm="12345678",
         cfop="5102",
@@ -103,6 +106,7 @@ def test_total_da_nfe_e_a_soma_dos_itens() -> None:
     nota = NotaFiscal(
         numero=1,
         serie=1,
+        **NOTA_DOMINIO,
         emitente=EMITENTE,
         destinatario=DESTINATARIO,
         itens=[_item(f"SKU-{i}", valor) for i, valor in enumerate(valores, start=1)],
@@ -148,6 +152,7 @@ def test_algoritmos_de_assinatura_sao_fixos_por_documento() -> None:
     nota = NotaFiscal(
         numero=7,
         serie=1,
+        **NOTA_DOMINIO,
         emitente=EMITENTE,
         destinatario=DESTINATARIO,
         itens=[_item("SKU-1", Decimal("100.00"))],

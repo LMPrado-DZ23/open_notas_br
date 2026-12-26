@@ -469,7 +469,7 @@ class TestTrilhaFiscal:
         NF-e: mesma numeração (`numeracao_nfe`), cada evento com o consumidor e o prefixo de quem agiu.
         """
         from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
-        from app.db.models.numeracao import NumeracaoNFe
+        from app.db.models.numeracao import NumeracaoIdentidade
 
         from tests.nfe_comum import autorizar_enviado
         from tests.test_nfe_emitir_rota import _corpo
@@ -510,8 +510,8 @@ class TestTrilhaFiscal:
         contadores = (
             (
                 await sessao_db.execute(
-                    select(NumeracaoNFe.proximo_numero).where(
-                        NumeracaoNFe.tenant_id == uuid.UUID(tenant["id"])
+                    select(NumeracaoIdentidade.proximo_numero).where(
+                        NumeracaoIdentidade.tenant_id == uuid.UUID(tenant["id"])
                     )
                 )
             )
@@ -939,6 +939,8 @@ CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {
     **dict.fromkeys(_CATALOGOS, OPERACAO),
     **dict.fromkeys(_OPERACOES, OPERACAO),
     **dict.fromkeys(_OPERACOES_V2_PROPRIAS, OPERACAO),
+    # Regularização da contingência (`app/api/v2/contingencia.py`): só a rota genérica, sem par nos motores próprios.
+    "POST /v2/{modelo}/documentos/{referencia}/regularizar": OPERACAO,
     **dict.fromkeys(_ADMINISTRACAO, ADMINISTRACAO),
 }
 

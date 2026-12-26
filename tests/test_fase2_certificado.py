@@ -7,6 +7,8 @@ conhecida é vazamento permanente e acostuma o time a ignorar `.gitignore`.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from app.certificates.cofre import (
     CertificadoA1,
@@ -40,7 +42,14 @@ def gerar_pfx(
     A1 de teste agora tem o perfil de um e-CNPJ: AC emissora, uso da chave, autenticação de cliente e CNPJ no SAN.
     """
     chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    certificado = PADRAO.titular(chave, cnpj=cnpj, apenas_cn=apenas_cn, dias_validade=dias_validade)
+    # Vigente desde antes das datas fixas dos documentos sintéticos: a conferência usa a data do documento.
+    certificado = PADRAO.titular(
+        chave,
+        cnpj=cnpj,
+        apenas_cn=apenas_cn,
+        dias_validade=dias_validade,
+        inicio=datetime(2025, 1, 1, tzinfo=UTC),
+    )
 
     algoritmo = BestAvailableEncryption(senha) if senha else NoEncryption()
     return pkcs12.serialize_key_and_certificates(

@@ -424,7 +424,7 @@ class TestCancelamento:
         assert resposta.status_code == 504, resposta.text
         assert (await _documento(sessao_db)).cancelado_em is None
 
-    async def test_soap_fault_e_recusa_502_nao_retentavel(
+    async def test_soap_fault_fica_sem_desfecho_como_a_queda(
         self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
     ) -> None:
         estado, _enviados = capturar
@@ -437,10 +437,11 @@ class TestCancelamento:
 
         resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
 
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert resposta.json()["retryable"] is False
-        assert "SOAP Fault" in resposta.json()["detail"]
+        # O Fault no evento não prova que ele ficou de fora: como a queda, desfecho desconhecido e retentável.
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["retryable"] is True
+        assert "desfecho desconhecido" in resposta.json()["detail"]
         assert (await _documento(sessao_db)).cancelado_em is None
 
     async def test_cancelamento_nao_segura_a_trava_na_rede(

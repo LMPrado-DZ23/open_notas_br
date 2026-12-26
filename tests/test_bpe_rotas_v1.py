@@ -1097,7 +1097,9 @@ class TestEventos:
         chave = await _autorizado(cliente, tenant, transporte_falso)
         transporte_falso["impl"] = None
         transporte_falso["resposta"] = FAULT
-        assert (await _evento(cliente, tenant, chave)).status_code == 502
+        # O Fault no evento não prova que ele ficou de fora: 504, como a queda, e pode ter sido processado.
+        falhou = await _evento(cliente, tenant, chave)
+        assert falhou.status_code == 504 and falhou.json()["pode_ter_sido_processada"] is True
 
         from app.bpe import servico
         from app.core.circuit import CircuitoAberto

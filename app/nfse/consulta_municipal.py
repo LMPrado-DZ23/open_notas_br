@@ -51,7 +51,14 @@ async def preparar(
 ) -> tuple[DriverAbrasf204, IdentificacaoPessoa]:
     """O driver do município da configuração fiscal e o prestador (o próprio tenant) que consulta."""
     exigir_escopo_de_consulta(tenant, ambiente=ambiente)
-    config = await _config_do_tenant(sessao, tenant.id, ambiente, municipio_ibge)
+    titular = await certificados.ativo(sessao, tenant.id)
+    config = await _config_do_tenant(
+        sessao,
+        tenant.id,
+        ambiente,
+        municipio_ibge,
+        preferir_cnpj=titular.cnpj if titular is not None else None,
+    )
     emissor = await emissor_do_registro(
         sessao,
         codigo_ibge=config.municipio_ibge,

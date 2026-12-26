@@ -10,6 +10,8 @@
 
 # Empacotamento do projeto (`pip install .`)
 !pyproject.toml
+!uv.lock
+!ops/uv-requirements.txt
 !README.md
 !LICENSE
 

@@ -274,10 +274,9 @@ async def test_573_da_carta_nao_pega_a_prova_de_outra(cliente, tenant_pronto, se
     [
         {"cstat": "594"},
         {"cstat": "594", "cstat_lote": "215"},
-        {"resposta": FAULT},
         {"resposta": ErroCertificado("não carregou")},
     ],
-    ids=["recusado", "lote", "fault", "a1"],
+    ids=["recusado", "lote", "a1"],
 )
 async def test_evento_que_nao_existe_la_nao_deixa_linha(
     falha, pedido, cliente, tenant_pronto, sefaz
@@ -287,6 +286,21 @@ async def test_evento_que_nao_existe_la_nao_deixa_linha(
     sefaz.processa = False
     assert (await PEDIDOS[pedido](cliente, tenant_pronto)).status_code >= 400
     assert await _eventos() == []
+    sefaz.processa, sefaz.cstat, sefaz.cstat_lote, sefaz.resposta = True, "135", "128", None
+    assert (await PEDIDOS[pedido](cliente, tenant_pronto)).json()["sequencia"] == 1
+
+
+@pytest.mark.parametrize("pedido", PEDIDOS)
+async def test_fault_no_evento_guarda_a_linha_e_a_repeticao_reenvia_a_mesma(
+    pedido, cliente, tenant_pronto, sefaz
+) -> None:
+    """O SOAP Fault não prova que o evento ficou de fora: a linha fica, sem desfecho e sem reserva, e a repetição reenvia
+    a mesma intenção (mesma sequência), que agora é registrada."""
+    sefaz.resposta = FAULT
+    sefaz.processa = False
+    assert (await PEDIDOS[pedido](cliente, tenant_pronto)).status_code == 504
+    [linha] = await _eventos()
+    assert linha.cstat is None and linha.reservado_ate is None
     sefaz.processa, sefaz.cstat, sefaz.cstat_lote, sefaz.resposta = True, "135", "128", None
     assert (await PEDIDOS[pedido](cliente, tenant_pronto)).json()["sequencia"] == 1
 
@@ -629,7 +643,7 @@ async def test_v2_reconsultas_simultaneas_nao_travam_a_rede(
         assert (await sessao.scalars(select(EventoV2.estado))).all() == ["registrado"]
 
 
-async def test_v2_soap_fault_nao_prende_a_idempotencia(
+async def test_v2_soap_fault_deixa_o_pedido_sem_desfecho(
     cliente, tenant_pronto, transporte_falso
 ) -> None:
     corpo, _ = await _emitido(cliente, tenant_pronto, transporte_falso)
@@ -647,11 +661,13 @@ async def test_v2_soap_fault_nao_prende_a_idempotencia(
         },
         headers=tenant_pronto["cabecalho"],
     )
-    assert resposta.status_code == 502, resposta.text
-    assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-    assert await _eventos() == []
+    # Regra única do Fault: o evento pode ter sido registrado; a intenção e o pedido ficam, sem desfecho.
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["codigo"] == "AUTORIZADOR_TIMEOUT"
+    [linha] = await _eventos()
+    assert linha.cstat is None and linha.reservado_ate is None
     async with obter_sessionmaker()() as sessao:
-        assert (await sessao.scalars(select(EventoV2))).all() == []
+        assert (await sessao.scalar(select(EventoV2.estado))) == "situacao_incerta"
 
 
 async def test_v2_cancelamento_155_com_prova_fica_registrado(
@@ -705,4 +721,4 @@ async def test_v2_cancelamento_155_sem_prova_fica_incerto(
     )
     assert resposta.json()["estado"] == "situacao_incerta", resposta.text
     estado = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
-    assert estado.json()["estado"] == "autorizado"
+    assert estado.json()["estado"] == "cancelamento_pendente"

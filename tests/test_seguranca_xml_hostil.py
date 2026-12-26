@@ -265,7 +265,9 @@ class TestEntradaDoCliente:
 # lê é adulterado.
 
 
-def _procnfe_assinado() -> tuple[bytes, str]:
+def _procnfe_assinado(
+    certificado=None, *, recebido: str = "2026-12-02T10:00:01-03:00"
+) -> tuple[bytes, str]:
     from app.nfe.assinatura import assinar_nfe
     from app.nfe.gerador import gerar_nfe
     from app.nfe.pedido import PedidoNfeIn, montar_nota
@@ -275,14 +277,14 @@ def _procnfe_assinado() -> tuple[bytes, str]:
     from tests.test_nfe_pedido import PEDIDO, _certificado
 
     nota = montar_nota(PedidoNfeIn.model_validate(PEDIDO), numero=1, serie=1)
-    assinada = assinar_nfe(gerar_nfe(nota), _certificado())
+    assinada = assinar_nfe(gerar_nfe(nota), certificado or _certificado())
     raiz = etree.fromstring(assinada)
     chave = raiz.find(f".//{{{NS_NFE}}}infNFe").get("Id")[3:]
     digest = raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
     protocolo = (
         f'<protNFe xmlns="{NS_NFE}" versao="4.00"><infProt>'
         f"<tpAmb>2</tpAmb><verAplic>SVRS</verAplic><chNFe>{chave}</chNFe>"
-        f"<dhRecbto>2026-12-02T10:00:01-03:00</dhRecbto><nProt>135260000000001</nProt>"
+        f"<dhRecbto>{recebido}</dhRecbto><nProt>135260000000001</nProt>"
         f"<digVal>{digest}</digVal><cStat>100</cStat>"
         f"<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     ).encode()

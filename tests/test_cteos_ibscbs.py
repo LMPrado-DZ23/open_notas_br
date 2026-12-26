@@ -25,7 +25,7 @@ from app.cteos.gerador import gerar, gerar_assinado, validar_regras
 from app.cteos.schemas import CTeOSIn
 from app.danfe.cteos import extrair_dacte_os, gerar_dacte_os
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from lxml import etree
 from sqlalchemy import func, select
 
@@ -360,7 +360,7 @@ async def test_rota_recusa_antes_do_certificado_do_numero_e_da_rede(
             "recebido": "410015",
         }
     ]
-    for tabela in (FiscalDocument, NumeracaoNFe):
+    for tabela in (FiscalDocument, NumeracaoIdentidade):
         assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
     for valido in (pedido(), os_.pedido()):
         resposta = await cliente.post(f"{ROTA}{sufixo}", json=valido, headers=cab)

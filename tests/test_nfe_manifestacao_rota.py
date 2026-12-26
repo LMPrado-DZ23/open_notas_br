@@ -6,7 +6,7 @@ O que se prova, e por que importa:
   "falhou" quando o evento já estava lá seria mentira;
 - **recusa do autorizador** vira resposta com o `cStat` dele, não 500 nem "sucesso vazio";
 - **sem endpoint cadastrado** a rota recusa com `TRANSMISSAO_NAO_DISPONIVEL` em vez de inventar host;
-- **justificativa** é exigida em 210220/210240 e recusada nos outros dois (o XSD não tem `xJust` lá);
+- **justificativa** é exigida em 210240, opcional em 210220 e recusada nos outros dois (o XSD não tem `xJust` lá);
 - **isolamento entre tenants**: o histórico de um não mostra o do outro.
 """
 
@@ -137,6 +137,27 @@ class TestRegistro:
         ]
         assert ids[0] != ids[1]
 
+    async def test_onb_222_a_terceira_do_mesmo_tipo_nao_sai(
+        self, cliente, tenant_pronto, transporte_manifestacao
+    ) -> None:
+        for _ in range(2):
+            assert (
+                await cliente.post(
+                    f"/v1/nfe/{CHAVE}/manifestar",
+                    json={"tipo": "210210"},
+                    headers=tenant_pronto["cabecalho"],
+                )
+            ).status_code == 200
+        terceira = await cliente.post(
+            f"/v1/nfe/{CHAVE}/manifestar",
+            json={"tipo": "210210"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert terceira.status_code == 409, terceira.text
+        assert terceira.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "15ª-C, §2º" in terceira.json()["fonte"]
+        assert len(transporte_manifestacao["enviados"]) == 2
+
     async def test_573_marca_ja_registrada(
         self, cliente, sessao_db, tenant_pronto, transporte_manifestacao
     ) -> None:
@@ -172,11 +193,10 @@ class TestRegistro:
             )
         ) is None
 
-    @pytest.mark.parametrize("tipo", ["210220", "210240"])
-    async def test_justificativa_obrigatoria(self, cliente, tenant_pronto, tipo: str) -> None:
+    async def test_justificativa_obrigatoria(self, cliente, tenant_pronto) -> None:
         resposta = await cliente.post(
             f"/v1/nfe/{CHAVE}/manifestar",
-            json={"tipo": tipo},
+            json={"tipo": "210240"},
             headers=tenant_pronto["cabecalho"],
         )
         assert resposta.status_code == 422, resposta.text

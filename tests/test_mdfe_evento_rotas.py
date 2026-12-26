@@ -526,10 +526,10 @@ class TestCancelamento:
             ("dfe", INCLUSAO_DFE),
         ],
     )
-    async def test_soap_fault_e_502_autorizador_recusou(
+    async def test_soap_fault_fica_sem_desfecho_como_a_queda(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, rota, corpo
     ) -> None:
-        """SOAP Fault é recusa do autorizador (502, não retentável), não queda de transporte (504)."""
+        """SOAP Fault no evento é tratado como a queda (504, retentável): não prova que o evento ficou de fora."""
         transporte_falso["resposta"] = (
             b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
             b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
@@ -541,9 +541,9 @@ class TestCancelamento:
             f"{BASE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
         )
 
-        assert retorno.status_code == 502, retorno.text
-        assert retorno.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert retorno.json()["retryable"] is False
+        assert retorno.status_code == 504, retorno.text
+        assert retorno.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert retorno.json()["retryable"] is True
         assert "SOAP Fault" in retorno.json()["detail"]
         # A tentativa fica gravada sem aceite, e o documento não muda.
         assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
@@ -2269,7 +2269,7 @@ class TestPagamentoOperacao:
 
         assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, False)
 
-    async def test_soap_fault_e_502(
+    async def test_soap_fault_e_504_como_a_queda(
         self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
     ) -> None:
         estado, _enviados = capturar
@@ -2280,7 +2280,9 @@ class TestPagamentoOperacao:
             b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
             b"</soap:Fault></soap:Body></soap:Envelope>"
         )
-        assert (await pagar(cliente, tenant_pronto["cabecalho"])).status_code == 502
+        assert (
+            await pagar(cliente, tenant_pronto["cabecalho"])
+        ).status_code == 504  # Fault como a queda
 
     @pytest.mark.parametrize(
         "troca",
@@ -2588,7 +2590,7 @@ class TestAlteracaoDoPagamento:
         )
         assert (
             await alterar(cliente, tenant_pronto["cabecalho"], pix="terceira-chave")
-        ).status_code == 502
+        ).status_code == 504  # Fault como a queda
 
     @pytest.mark.parametrize(
         "troca",
@@ -2909,7 +2911,9 @@ class TestConfirmacaoDoServico:
             b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
             b"</soap:Fault></soap:Body></soap:Envelope>"
         )
-        assert (await confirmar(cliente, tenant_pronto["cabecalho"])).status_code == 502
+        assert (
+            await confirmar(cliente, tenant_pronto["cabecalho"])
+        ).status_code == 504  # Fault como a queda
 
     async def test_so_modal_rodoviario_747(
         self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar

@@ -67,9 +67,9 @@ class Emitente:
     municipio_ibge: str
     municipio: str
     uf: str
-    logradouro: str = "RUA A"
-    numero: str = "S/N"
-    bairro: str = "CENTRO"
+    logradouro: str
+    numero: str
+    bairro: str
     nome_fantasia: str | None = None
     complemento: str | None = None
     cep: str | None = None

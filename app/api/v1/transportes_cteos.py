@@ -92,6 +92,12 @@ from app.nfe.reconciliacao import (
     tem_autorizacao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from app.tributario.aviso_total_dfe import (
+    CABECALHO_OPENAPI,
+    ComAvisos,
+    avisos_do_xml,
+    cabecalho_do_xml,
+)
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 logger = logging.getLogger(__name__)
@@ -183,7 +189,11 @@ def _conferir_pedido(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
     summary="Gera e assina um CT-e OS (modelo 67; não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "XML do CT-e OS assinado e validado"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "XML do CT-e OS assinado e validado",
+        },
         HTTP_422: {
             "description": (
                 "Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do "
@@ -209,7 +219,9 @@ async def gerar_cteos_assinado(
     )
     if idem is not None and idem.existente is not None:
         return Response(
-            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(idem.existente.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(idem.existente.xml_assinado),
         )
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
@@ -251,7 +263,7 @@ async def gerar_cteos_assinado(
         "CT-e OS gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
     )
-    return Response(content=xml, media_type=MEDIA_XML)
+    return Response(content=xml, media_type=MEDIA_XML, headers=cabecalho_do_xml(xml.decode()))
 
 
 @router.post(
@@ -453,7 +465,7 @@ class EventoGravadoOut(BaseModel):
     comprovado: bool = Field(description="há procEventoCTe gravado")
 
 
-class CTeOSGravadoOut(BaseModel):
+class CTeOSGravadoOut(ComAvisos):
     chave: str
     numero: str | None = None
     serie: str | None = None
@@ -555,6 +567,7 @@ async def obter_cteos(
             )
             for evento in eventos
         ],
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 

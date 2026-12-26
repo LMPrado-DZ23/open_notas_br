@@ -49,6 +49,7 @@ CONFIG = {
     "serie_dps": "7",
     "aliquota_iss": 0.05,
     "simples_nacional": False,
+    "regime_tributario": 3,
 }
 PEDIDO = {
     "valor": "1234.56",

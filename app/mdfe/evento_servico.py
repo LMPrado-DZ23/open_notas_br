@@ -405,23 +405,18 @@ async def enviar_e_ler(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
-                "o autorizador não respondeu; a tentativa ficou gravada com desfecho desconhecido. "
-                "Repita o MESMO pedido para conferir o desfecho"
+                "o autorizador não respondeu ou respondeu SOAP Fault; a tentativa ficou gravada com desfecho "
+                "desconhecido. Repita o MESMO pedido para conferir o desfecho"
             ),
+            pode_ter_sido_processada=True,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador respondeu e recusou o envelope. Não é queda de transporte, e repetir o
-        # mesmo pedido daria a mesma recusa. A tentativa fica gravada sem aceite (cstat nulo), como a do CT-e OS.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o pedido de evento (SOAP Fault); nada foi registrado como aceite",
-            motivo=str(exc),
-        ) from None
 
     try:
         resultado = interpretar_retorno(resposta.elemento)

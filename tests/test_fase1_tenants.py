@@ -131,7 +131,13 @@ class TestIsolamento:
         a = await criar_tenant(cliente, slug="config-a")
         b = await criar_tenant(cliente, slug="config-b")
 
-        corpo = {"municipio_ibge": "3550308", "municipio_nome": "São Paulo", "uf": "sp"}
+        corpo = {
+            "municipio_ibge": "3550308",
+            "municipio_nome": "São Paulo",
+            "uf": "sp",
+            "simples_nacional": True,
+            "regime_tributario": 1,
+        }
         criado = await cliente.put(
             "/v1/me/config-fiscal", json=corpo, headers=cabecalho(a["api_key"])
         )
@@ -152,12 +158,12 @@ class TestIsolamento:
 
         primeiro = await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": "3550308", "regime_tributario": 1},
+            json={"simples_nacional": True, "municipio_ibge": "3550308", "regime_tributario": 1},
             headers=chave,
         )
         segundo = await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": "3550308", "regime_tributario": 3},
+            json={"simples_nacional": True, "municipio_ibge": "3550308", "regime_tributario": 3},
             headers=chave,
         )
 

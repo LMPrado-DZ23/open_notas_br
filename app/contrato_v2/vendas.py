@@ -18,6 +18,7 @@ from pydantic import Field, model_validator
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.pedido import REFERENCIA, NfceV2In
 from app.core.ufs import siglas
+from app.nfse.competencia import DataCompetencia
 
 Gatilho = Literal["venda_registrada", "pagamento_confirmado"]
 Acao = Literal["emitir_nfe", "emitir_nfce", "emitir_nfse"]
@@ -63,6 +64,20 @@ class RegraIn(Estrito):
 
 class RegrasIn(Estrito):
     regras: list[RegraIn] = Field(max_length=50, description="em ordem: a primeira que casa decide")
+
+
+class PagamentoConfirmadoIn(Estrito):
+    """Corpo opcional da confirmação de pagamento."""
+
+    data_competencia: DataCompetencia | None = Field(
+        default=None,
+        description=(
+            "AAAA-MM-DD, a data da prestação do serviço. Só para venda de serviço gravada sem `data_competencia`: "
+            "obrigatória quando a `competencia` gravada não é mais o mês corrente (venda registrada antes da regra "
+            "que exige a data); tem de ser do mesmo mês. Venda que já tem a data não a troca."
+        ),
+        examples=["2026-12-31"],
+    )
 
 
 class VendaIn(Estrito):

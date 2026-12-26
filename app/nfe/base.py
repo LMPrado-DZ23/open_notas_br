@@ -16,7 +16,8 @@ SEFAZ por regra de negócio, e é assim que deve ser.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+import secrets
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -101,7 +102,7 @@ class Destinatario:
     cep: str
     ie: str | None = None
     email: str | None = None
-    #: `indIEDest` informado pelo chamador; `None` mantém a regra antiga (1 com IE, 9 sem IE).
+    #: `indIEDest` (E16a), sempre declarado pelo chamador.
     ind_ie_dest: str | None = None
     #: Destinatário estrangeiro (`idEstrangeiro`, operação com o exterior); `documento` fica vazio.
     id_estrangeiro: str | None = None
@@ -129,9 +130,21 @@ class ConteudoPronto:
     #: Grupo `total` já somado pelo motor (`app.nfe.totais`).
     total: Mapping[str, object]
     transp: Mapping[str, object]
-    #: `None` = pagamento padrão do gerador (compatibilidade com o pedido que não informa `pag`).
-    pag: Mapping[str, object] | None = None
+    pag: Mapping[str, object]
     infIntermed: Mapping[str, object] | None = None
+
+
+#: CST de PIS e COFINS sem base, alíquota e valor (grupos `PISNT` e `COFINSNT` do leiaute 4.00).
+CST_NAO_TRIBUTADO = frozenset({"04", "05", "06", "07", "08", "09"})
+
+
+@dataclass(frozen=True, slots=True)
+class PisCofins:
+    """PIS ou COFINS do item, como o emissor declarou. Sem alíquota e valor só nos CST não tributados."""
+
+    cst: str
+    aliquota: Decimal | None = None
+    valor: Decimal | None = None
 
 
 @dataclass(slots=True)
@@ -144,14 +157,18 @@ class Item:
     quantidade: Decimal
     valor_unitario: Decimal
     valor_total: Decimal
-    cst: str
+    # Os campos `None` abaixo são do contrato v1, que os exige; no v2 o tributo do item vem em `conteudo`.
+    #: CST `00` ou CSOSN do grupo `ICMSSN102`.
+    cst: str | None = None
+    origem: str | None = None
     #: Desconto comercial do item. `valor_total` continua sendo o **bruto** (`vProd`); o desconto vira
     #: `vDesc` no item e é somado em `ICMSTot.vDesc`, com `vNF = vProd - vDesc`.
     desconto: Decimal = Decimal("0")
-    icms_situacao: str = "00"  # CST ou CSOSN
-    #: Alíquota do ICMS em percentual (ex.: 18.00). Zero para isento/ST.
-    aliquota_icms: Decimal = Decimal("0")
-    valor_icms: Decimal = Decimal("0")
+    #: Alíquota do ICMS em percentual (ex.: 18.00), só com CST `00`.
+    aliquota_icms: Decimal | None = None
+    valor_icms: Decimal | None = None
+    pis: PisCofins | None = None
+    cofins: PisCofins | None = None
     #: IBS/CBS do item (reforma tributária). `None` = item sem grupo de reforma, que continua válido no leiaute.
     reforma: TributoReforma | None = None
 
@@ -166,10 +183,18 @@ class NotaFiscal:
     #: `None` só na NFC-e de consumidor não identificado (contrato v2).
     destinatario: Destinatario | None
     itens: list[Item]
+    #: `cNF`; `None` = sorteado na geração.
+    codigo_numerico: str | None = field(default=None, kw_only=True)
     #: 55 = NF-e; 65 = NFC-e. O contrato de pedido da NF-e continua recusando
     #: 65 até que a rota NFC-e forneça os campos próprios do consumidor.
     modelo: str = "55"
-    natureza_operacao: str = "VENDA DE MERCADORIA"
+    natureza_operacao: str = field(kw_only=True)
+    #: `tpNF`, `finNFe`, `indFinal`, `indPres` e `tPag` do contrato v1; no v2 estão em `conteudo`.
+    tipo_operacao: str | None = None
+    finalidade: str | None = None
+    consumidor_final: str | None = None
+    presenca: str | None = None
+    forma_pagamento: str | None = None
     #: `tpAmb`: 1=produção, 2=homologação. Sem padrão (só por nome): quem monta a nota decide o ambiente.
     ambiente: str = field(kw_only=True)
     #: URL pública que compõe o QR Code da UF. Obrigatória somente para modelo 65.
@@ -186,8 +211,8 @@ class NotaFiscal:
     #: Anexo IV §3: "Nos casos de contingências 4 e 9 o contribuinte deverá preencher, obrigatoriamente").
     dh_contingencia: datetime | None = None
     justificativa_contingencia: str | None = None
-    #: Presencial=1, internet=2, teleatendimento=3, outros=9.
-    modalidade_frete: str = "9"
+    #: `modFrete` do contrato v1.
+    modalidade_frete: str | None = None
     cnpj_transportadora: str | None = None
     nome_transportadora: str | None = None
     informacoes_adicionais: str | None = field(default=None)
@@ -239,7 +264,9 @@ class NotaFiscal:
             recusar_sem_fonte()
         if not self.itens:
             raise ErroDeNFe("a nota precisa de ao menos um item")
-        if self.conteudo is not None and len(self.conteudo.det) != len(self.itens):
+        if self.conteudo is None:
+            self._exigir_declaracoes()
+        elif len(self.conteudo.det) != len(self.itens):
             raise ErroDeNFe(
                 f"conteúdo pronto com {len(self.conteudo.det)} item(ns) para {len(self.itens)} itens da nota"
             )
@@ -280,6 +307,30 @@ class NotaFiscal:
                     )
             if not re.fullmatch(r"[0-9]{4}", item.cfop):
                 raise ErroDeNFe(f"item {indice}: CFOP deve ter 4 dígitos")
+
+    def _exigir_declaracoes(self) -> None:
+        """O que é declaração do emissor não tem padrão: falta, a nota não sai."""
+        faltam = [
+            campo
+            for campo in (
+                "tipo_operacao",
+                "finalidade",
+                "consumidor_final",
+                "presenca",
+                "forma_pagamento",
+                "modalidade_frete",
+            )
+            if getattr(self, campo) is None
+        ]
+        for n, item in enumerate(self.itens, start=1):
+            campos = ["origem", "cst", "pis", "cofins"]
+            if item.cst == "00":
+                campos += ["aliquota_icms", "valor_icms"]
+            faltam += [f"itens[{n}].{c}" for c in campos if getattr(item, c) is None]
+        if self.destinatario is not None and self.destinatario.ind_ie_dest is None:
+            faltam.append("destinatario.indicador_ie")
+        if faltam:
+            raise ErroDeNFe(f"sem declaração do emissor: {', '.join(faltam)}")
 
     def _validar_emitente_cpf(self) -> None:
         """NT 2018.001 v1.10 (NF-e) e NT 2023.002 v1.00 da NFC-e: CPF válido, sem CNPJ, série 920-969, IE real."""
@@ -364,6 +415,22 @@ class NotaFiscal:
 def _emissao(nota: NotaFiscal) -> datetime:
     """Instante da emissão no fuso do `dhEmi`: a chave (AAMM) e as vigências usam o mesmo mês e dia que ele."""
     return em_brasilia(nota.dh_emissao or datetime.now(UTC))
+
+
+#: B03-10 (NT 2019.001 v1.70, rejeição 897): `cNF` que o autorizador recusa, além do igual ao `nNF`.
+CNF_PROIBIDOS = frozenset(
+    {*(str(d) * 8 for d in range(10)), "12345678", "23456789", "34567890", "45678901", "56789012"}
+    | {"67890123", "78901234", "89012345", "90123456", "01234567"}
+)
+
+
+def sortear_cnf(numero: int, *, sortear: Callable[[int], int] = secrets.randbelow) -> str:
+    """Código numérico da chave. Aleatório também porque homologação e produção têm sequências próprias: o mesmo número
+    nos dois ambientes, com `cNF` derivado dele, daria a mesma chave a dois documentos."""
+    while True:
+        cnf = f"{sortear(10**8):08d}"
+        if cnf not in CNF_PROIBIDOS and int(cnf) != numero:
+            return cnf
 
 
 def _chave_de_acesso(nota: NotaFiscal, cnf: str) -> str:

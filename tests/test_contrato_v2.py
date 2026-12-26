@@ -1043,7 +1043,7 @@ async def test_aviso_de_webhook_tem_corpo_minimo_e_sequencia_crescente(
     ).all()
     avisos = [e.payload for e in entregas if e.payload.get("referencia") == corpo["referencia"]]
     assert [a["sequencia_aviso"] for a in avisos] == [1, 2, 3]
-    assert [a["estado"] for a in avisos] == ["autorizado", "autorizado", "cancelado"]
+    assert [a["estado"] for a in avisos] == ["autorizado", "cancelamento_pendente", "cancelado"]
     assert {e.tipo_evento for e in entregas} >= {"documento.estado_alterado", "evento.registrado"}
     # Corpo mínimo: sem XML, sem dado de pessoa, só o que manda reconsultar.
     assert set(avisos[0]) == {"modelo", "referencia", "estado", "sequencia_aviso", "ocorrido_em"}
@@ -1081,4 +1081,4 @@ async def test_evento_sem_prova_gravada_fica_incerto_e_nao_cancela(
     consulta = await cliente.get(
         f"/v2/nfe/documentos/{corpo['referencia']}", headers=tenant_pronto["cabecalho"]
     )
-    assert consulta.json()["estado"] == "autorizado"
+    assert consulta.json()["estado"] == "cancelamento_pendente"

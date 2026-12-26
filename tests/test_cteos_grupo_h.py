@@ -16,7 +16,7 @@ from app.cteos.gerador import validar_regras
 from app.cteos.grupo_h import conferir_chave_do_bpe
 from app.cteos.schemas import CTeOSIn
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from sqlalchemy import func, select
 
 from tests.cteos_comum import chave_bpe, pedido
@@ -188,7 +188,7 @@ async def test_rota_recusa_a_regra_e_aceita_o_vizinho(
     assert detalhes[0]["campo"] == campo, detalhes
     assert f"rejeição {caso.split('-')[0]}:" in detalhes[0]["regra"]
     assert fonte in detalhes[0]["regra"]
-    for tabela in (FiscalDocument, NumeracaoNFe):
+    for tabela in (FiscalDocument, NumeracaoIdentidade):
         assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
     resposta = await cliente.post(f"{ROTA}{sufixo}", json=aceito(), headers=cab)
     assert resposta.status_code == 422 and "rejeição" not in resposta.text, resposta.text

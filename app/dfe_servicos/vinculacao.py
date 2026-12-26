@@ -181,8 +181,10 @@ async def _transmitir(
     transporte: TransporteSOAP,
     url: str,
     dono: datetime,
+    nova: bool,
 ) -> Registro:
-    """Envia a intenção reservada sem trava e grava o desfecho com documento e evento relidos com trava."""
+    """Envia a intenção reservada sem trava e grava o desfecho com documento e evento relidos com trava. `nova`: a
+    intenção nasceu nesta tentativa (sai se nada sair)."""
     chave = documento.chave or ""
     enviado = await servico.enviar_evento(
         perfil,
@@ -194,6 +196,7 @@ async def _transmitir(
         transporte=transporte,
         url=url,
         dono=dono,
+        nova=nova,
     )
     if enviado is None:
         return Registro(registro, aceito=True, duplicado=True)
@@ -318,6 +321,7 @@ async def _registrar(
         transporte=transporte,
         url=url,
         dono=dono,
+        nova=anterior is None,
     )
 
 

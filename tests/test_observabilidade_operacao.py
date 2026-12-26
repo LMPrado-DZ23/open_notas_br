@@ -10,7 +10,7 @@ O que se prova aqui:
   sob `LOG_LEVEL=DEBUG` e o formatador de produção não deixa CPF, CNPJ, e-mail, chave de API, senha de
   certificado nem o `.pfx` no log;
 - a própria varredura enxerga: cada categoria tem controle positivo, e religar o log do `signxml` em DEBUG
-  (o vazamento que existia) faz a mesma emissão reprovar.
+  (o vazamento que existia) faz a conferência da mesma nota reprovar.
 
 Não se prova: tracing (ADR 0003 mantém a decisão de não instalar OpenTelemetry sem coletor), nem o conteúdo
 de log de infraestrutura fora do processo (proxy, banco, contêiner).
@@ -26,11 +26,14 @@ import re
 import pytest
 from app.core.logging import BIBLIOTECAS_QUE_VAZAM_DADO, FormatadorJSON, configurar_logging
 from app.core.metrics import FAIXAS_SEGUNDOS, ROTA_DESCONHECIDA, Registro, registro
+from app.db.models.invoice import FiscalDocument
 from app.db.session import obter_engine
 from app.main import MiddlewareRequisicao, criar_app
 from fastapi import APIRouter, FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
+from notasbr import Severidade, auditar_bytes
 from tests.operacao_comum import (
     CNPJ_SINTETICO,
     CPF_SINTETICO,
@@ -397,12 +400,17 @@ class TestLogSemPiiNaEmissao:
         assert achados_de_pii(saida, literais) == []
 
     async def test_controle_negativo_log_do_signxml_em_debug_reprova_a_varredura(
-        self, cliente, tenant_pronto, transporte_falso, capturar_log
+        self, cliente, tenant_pronto, transporte_falso, capturar_log, sessao_db
     ) -> None:
-        """É o vazamento que existia: `signxml` em DEBUG imprime o XML canonicalizado inteiro."""
+        """É o vazamento que existia: `signxml` em DEBUG imprime o XML canonicalizado inteiro.
+
+        A NF-e já não é assinada por ele, mas ainda é conferida (auditoria e `procNFe` recebido).
+        """
         logging.getLogger("signxml").setLevel(logging.DEBUG)
 
         await _emissao_sintetica_completa(cliente, tenant_pronto, transporte_falso)
+        assinado = (await sessao_db.execute(select(FiscalDocument.xml_assinado))).scalar_one()
+        assert auditar_bytes(assinado.encode()).por_severidade(Severidade.ERRO) == []
 
         achados = achados_de_pii(capturar_log.getvalue(), LITERAIS)
         assert {"cnpj", "cpf_literal", "nome_do_destinatario"} <= set(achados)

@@ -52,6 +52,15 @@ def certificado():
     return CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
 
 
+#: O emissor declara o IBS e a CBS do evento, inclusive quando são zero.
+_ZERO = {"valor_ibs": "0", "valor_cbs": "0"}
+SEM_VALOR = {
+    "112120": _ZERO,
+    "112130": {**_ZERO, "valor_ibs_estorno": "0", "valor_cbs_estorno": "0"},
+    "112140": _ZERO,
+}
+
+
 def evento(tipo: str, **extra: object) -> etree._Element:
     base: dict[str, object] = {
         "tipo": tipo,
@@ -61,7 +70,7 @@ def evento(tipo: str, **extra: object) -> etree._Element:
         "ambiente": "2",
     }
     if tipo in {"112120", "112130", "112140"}:
-        base |= {"numero_item": "1", "quantidade": "1.0000", "unidade": "UN"}
+        base |= {"numero_item": "1", "quantidade": "1.0000", "unidade": "UN", **SEM_VALOR[tipo]}
     if tipo == "112150":
         base |= {"data_previsao_entrega": "2026-12-20"}
     if (
@@ -200,6 +209,7 @@ class TestRecusas:
                 quantidade="1",
                 unidade="UN",
                 ambiente="2",
+                **_ZERO,
             )
 
     def test_sem_quantidade(self) -> None:
@@ -212,6 +222,7 @@ class TestRecusas:
                 numero_item="1",
                 unidade="UN",
                 ambiente="2",
+                **_ZERO,
             )
 
     def test_quantidade_zero(self) -> None:
@@ -225,6 +236,7 @@ class TestRecusas:
                 quantidade="0",
                 unidade="UN",
                 ambiente="2",
+                **_ZERO,
             )
 
     def test_quantidade_nao_numerica(self) -> None:
@@ -238,6 +250,7 @@ class TestRecusas:
                 quantidade="abc",
                 unidade="UN",
                 ambiente="2",
+                **_ZERO,
             )
 
     def test_sem_unidade(self) -> None:
@@ -250,6 +263,7 @@ class TestRecusas:
                 numero_item="1",
                 quantidade="1",
                 ambiente="2",
+                **_ZERO,
             )
 
     def test_valor_nao_numerico(self) -> None:

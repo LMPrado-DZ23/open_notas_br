@@ -74,6 +74,7 @@ async def _preparar_a(cliente, cab: dict) -> None:
             "serie_dps": "1",
             "aliquota_iss": 0.05,
             "simples_nacional": False,
+            "regime_tributario": 3,
         },
         headers=cab,
     )
