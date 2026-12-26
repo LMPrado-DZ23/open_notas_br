@@ -486,10 +486,21 @@ async def consultar_nf3e(
         # Na chamada: o `/v2` importa esta rota.
         from app.api.v2.documentos import descartar_ausentes_da_consulta
 
+        # A trava de cada evento pendente, como a de quem o envia: o cancelamento que relê a linha não a vê sumir no meio.
+        # O commit antes solta a do documento: quem cancela trava o evento e depois o documento, nessa ordem.
+        documento_id, tenant_id = documento.id, documento.tenant_id
+        await db.commit()
+        pendentes = await db.scalars(
+            select(NfeEvento.tipo_evento)
+            .where(NfeEvento.fiscal_document_id == documento_id, NfeEvento.cstat.is_(None))
+            .distinct()
+        )
+        for tipo in sorted(pendentes.all()):
+            await travar(db, tenant_id, f"evento:nf3e:{chave}:{tipo}")
         # A NF3e autorizada, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
         await descartar_ausentes_da_consulta(
             db,
-            documento.id,
+            documento_id,
             listados={(item.tipo, item.sequencia) for item in situacao.eventos},
             limite=limite,
         )

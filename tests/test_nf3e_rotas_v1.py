@@ -898,6 +898,51 @@ class TestCancelamento:
         (linha,) = await _eventos()
         assert linha.xml_evento == primeiro.xml_evento
 
+    async def test_a_consulta_que_solta_a_intencao_tem_a_trava_do_evento(
+        self, cliente, emissor, autorizador, monkeypatch
+    ) -> None:
+        """A consulta da v1 que apaga a intenção ausente segura a trava do evento, a mesma de quem cancela: o cancelamento
+        que relê a linha não a vê sumir no meio (antes, `IntegrityError` cru). A trava é conferida de outra conexão."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.api.v2 import documentos
+        from app.core.idempotencia import identificador
+        from app.db.models.invoice import NfeEvento
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import text, update
+
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("não chegou")
+        assert (await self._cancelar(cliente, emissor, chave)).status_code == 504
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(NfeEvento).values(
+                    created_at=datetime.now(UTC) - timedelta(days=1),
+                    ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+                )
+            )
+            await sessao.commit()
+        livre: list[bool] = []
+        original = documentos.descartar_ausentes_da_consulta
+
+        async def conferido(*args, **kwargs):
+            async with obter_sessionmaker()() as outra:
+                obtida = await outra.scalar(
+                    text("select pg_try_advisory_xact_lock(:chave)"),
+                    {"chave": identificador(emissor["tenant_id"], f"evento:nf3e:{chave}:110111")},
+                )
+                await outra.rollback()
+            livre.append(bool(obtida))
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(documentos, "descartar_ausentes_da_consulta", conferido)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(chave)
+        assert (
+            await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
+        ).status_code == 200
+        assert livre == [False]
+        assert await _eventos() == []
+
     async def test_queda_deixa_pendente_e_repete(self, cliente, emissor, autorizador) -> None:
         chave = await _autorizada(cliente, emissor)
         autorizador.respostas["evento"] = TimeoutError("caiu")

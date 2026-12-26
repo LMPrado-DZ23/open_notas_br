@@ -210,6 +210,8 @@ async def _protegido(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
             motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
         ) from None
     except (ErroTransporte, RetentativasEsgotadas) as exc:
         raise ErroDeCliente(
@@ -218,6 +220,32 @@ async def _protegido(
             pode_ter_sido_processada=False,
         ) from exc
     return resposta.xml_fiscal
+
+
+def falha_da_consulta(exc: Exception, *, consultar: str) -> ErroDeCliente:
+    """A falha do autorizador numa consulta, que só lê: nada foi enviado para registrar, e repetir é seguro. Circuito
+    aberto, queda ou resposta que não se lê (HTML) são 504 com `pode_ter_sido_processada` falso; o SOAP Fault é 502
+    `AUTORIZADOR_RECUSOU`, retentável. O texto do Fault não chega aqui (só o código, `ClienteSefaz`)."""
+    if isinstance(exc, ErroSefazDefinitivo):
+        return ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
+            motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
+            retryable=True,
+            proxima_acao=f"repita a consulta ({consultar}): ela só lê, e nada foi gravado",
+        )
+    if isinstance(exc, CircuitoAberto):
+        return ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
+        )
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=str(exc) or "o autorizador não respondeu",
+        pode_ter_sido_processada=False,
+        proxima_acao=f"repita a consulta ({consultar}): ela só lê, e nada foi gravado",
+    )
 
 
 @router.get(
@@ -305,6 +333,8 @@ async def reconciliar_nfe(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe="a chave não pertence a documento deste tenant",
         ) from exc
+    except (CircuitoAberto, ErroSefazDefinitivo, ErroTransporte, RetentativasEsgotadas) as exc:
+        raise falha_da_consulta(exc, consultar=f"POST /v1/nfe/{chave}/reconciliar") from None
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 

@@ -594,3 +594,93 @@ def test_validar_xml_recusa_fora_do_leiaute() -> None:
             b'<consSitNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"/>',
             arquivo="consSitNFe_v4.00.xsd",
         )
+
+
+_FAULT = (
+    b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+    b"<soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+    b"<soap:Reason><soap:Text>falha</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>"
+)
+
+
+class _Falha:
+    def __init__(self, modo: str) -> None:
+        self.modo = modo
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        if self.modo == "queda":
+            raise TimeoutError("sem resposta")
+        return _FAULT if self.modo == "fault" else b"<html><body>503</body></html>"
+
+
+@pytest.mark.parametrize(("modo", "status"), [("fault", 502), ("queda", 504), ("html", 504)])
+async def test_reconciliar_com_o_autorizador_falhando_nao_e_500(
+    modo, status, cliente, tenant_pronto, app_teste, sessao_db
+) -> None:
+    """O `reconciliar` é consulta: nada foi enviado para registrar. Fault é 502 retentável; queda e HTML, 504 com
+    `pode_ter_sido_processada` falso (antes, 500)."""
+    from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+
+    await _documento(sessao_db, uuid.UUID(tenant_pronto["tenant"]["id"]))
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="GO",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+            url="https://homologacao.sefaz.invalida/nfe/consulta",
+            versao_soap="1.2",
+            versao_layout="4.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+        )
+    )
+    await sessao_db.commit()
+    registro_padrao.resetar()
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: _Falha(modo)
+    try:
+        resposta = await cliente.post(
+            f"/v1/nfe/{CHAVE}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+        )
+    finally:
+        app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+        registro_padrao.resetar()
+    assert resposta.status_code == status, resposta.text
+    corpo = resposta.json()
+    if modo == "fault":
+        assert (corpo["codigo"], corpo["retryable"]) == ("AUTORIZADOR_RECUSOU", True)
+    else:
+        assert corpo["pode_ter_sido_processada"] is False
+
+
+async def test_situacao_com_soap_fault_e_502_retentavel(
+    cliente, tenant_pronto, app_teste, sessao_db
+) -> None:
+    """A `situacao` só lê: o Fault é 502 com `retryable: true`, como nas outras consultas (antes, `false`)."""
+    from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+
+    await _documento(sessao_db, uuid.UUID(tenant_pronto["tenant"]["id"]))
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="GO",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+            url="https://homologacao.sefaz.invalida/nfe/consulta",
+            versao_soap="1.2",
+            versao_layout="4.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+        )
+    )
+    await sessao_db.commit()
+    registro_padrao.resetar()
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: _Falha("fault")
+    try:
+        resposta = await cliente.get(
+            f"/v1/nfe/{CHAVE}/situacao?uf=GO", headers=tenant_pronto["cabecalho"]
+        )
+    finally:
+        app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+        registro_padrao.resetar()
+    assert resposta.status_code == 502, resposta.text
+    assert (resposta.json()["codigo"], resposta.json()["retryable"]) == (
+        "AUTORIZADOR_RECUSOU",
+        True,
+    )

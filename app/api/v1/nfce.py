@@ -23,6 +23,7 @@ from app.api.v1.nfe_consulta import (
     _validar_resposta,
     ambiente_da_consulta,
     ambiente_gravado,
+    falha_da_consulta,
 )
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
@@ -1395,6 +1396,8 @@ async def reconciliar_nfce(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe="a chave não pertence a uma NFC-e deste tenant",
         ) from exc
+    except (CircuitoAberto, ErroSefazDefinitivo, ErroTransporte) as exc:
+        raise falha_da_consulta(exc, consultar=f"POST /v1/nfce/{chave}/reconciliar") from None
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 

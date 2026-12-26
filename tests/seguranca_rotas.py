@@ -1279,12 +1279,15 @@ async def cenario(cliente, app_teste, sessao_db):
         prestador={"cnpj": CNPJ, "inscricao_municipal": "12345"},
     )
     referencia_venda = uuid.uuid4().hex
+    from tests.test_vendas import venda as corpo_da_venda
+
     venda_a = Venda(
         tenant_id=tenant_a,
         referencia=referencia_venda,
         hash_pedido="0" * 64,
         estado="aguardando_gatilho",
-        corpo={},
+        # Um pedido válido, como a rota o grava: com o corpo vazio, a confirmação do pagamento falhava ao lê-lo.
+        corpo={**corpo_da_venda(), "referencia": referencia_venda},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
     operacao_a = OperacaoIntegraContador(

@@ -2752,6 +2752,15 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
     - Conteúdo do evento: uma comparação só, `detalhe_do_evento` (`detEvento` em C14N exclusiva), usada pela reconsulta
       da carta da NF-e, pela prova dos eventos do BP-e e pela dos transportes; a vinculação da NFCom, NFAg e NFGás
       confere a própria assinatura, que é mais estrita.
+    - Revisão fault3 (`2026-12-26-fault3-claude.md` e `2026-12-26-17-00-fault3-codex.md`): o `reconciliar` da NF-e e da
+      NFC-e na v1 trata a falha do autorizador como consulta (`falha_da_consulta`): SOAP Fault é 502 retentável, queda,
+      HTML e circuito aberto são 504 com `pode_ter_sido_processada` falso; a `situacao` também dá o Fault retentável.
+      Um inventário pelo comportamento chama cada rota com identificador com o autorizador em Fault, queda e HTML e
+      recusa 500 (`tests/test_rotas_sem_500_na_falha_do_autorizador.py`); o estático exige o campo explícito, sem
+      aceitar `**kwargs`. A consulta da NF3e na v1 toma a trava de cada evento pendente antes de soltar a intenção.
+    - Recusa da NF-e com `tpAmb` divergente (aceito): uma recusa cujo `tpAmb` é o do autorizador, e não o do pedido,
+      fica em dúvida (504). É o lado seguro; um endpoint mal configurado repete 504 na v1 até a configuração ser
+      corrigida.
   - **Mudança de comportamento (v1):** a recusa em dúvida é 504 `AUTORIZADOR_INACESSIVEL` com `desfecho_pendente`,
     `cstat`, `motivo`, `pode_ter_sido_processada: true` e a rota de consulta, em todo modelo deste lote (NF-e, NFC-e,
     NF3e, NFCom, NFAg, NFGás e BP-e). Antes, NFCom, NFAg, NFGás e BP-e devolviam 200 com `desfecho_pendente`, e quem

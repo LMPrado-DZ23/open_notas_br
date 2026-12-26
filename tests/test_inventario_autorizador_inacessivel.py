@@ -33,8 +33,9 @@ def test_todo_autorizador_inacessivel_diz_se_pode_ter_sido_processado() -> None:
     assert len(chamadas) > 100, "o inventário não achou as chamadas: a busca quebrou"
     sem_campo = []
     for arquivo, linha, no, _trecho in chamadas:
-        if any(k.arg in ("pode_ter_sido_processada", None) for k in no.keywords):
-            # Constante, expressão ou `**extras` de quem já o recebeu: o campo está lá.
+        if any(k.arg == "pode_ter_sido_processada" for k in no.keywords):
+            # O campo explícito, constante ou expressão. `**extras` não conta: o mapeamento pode não trazer o campo
+            # (revisão fault3, Codex), e hoje nenhuma chamada depende dele.
             continue
         sem_campo.append(f"app/{arquivo}:{linha}")
     assert sem_campo == []

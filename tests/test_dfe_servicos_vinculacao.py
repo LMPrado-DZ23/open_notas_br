@@ -674,3 +674,30 @@ async def test_v1_a_consulta_nao_solta_a_sequencia_listada(
         await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
     ).status_code == 200
     assert len(await _eventos("110300")) == 1
+
+
+async def test_duvida_que_nasce_na_rede_segura_a_recusa(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    """No meio da rede, a reserva desta tentativa venceu e outra tentativa a tomou (e enviou o mesmo cancelamento). A
+    recusa que esta recebe não decide o envio da outra: a linha segue pendente, com a reserva da outra intacta, e a
+    resposta é a dúvida (`Duvida` ligada por `transmitir`)."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+    da_outra = datetime(2100, 1, 1, tzinfo=UTC)
+
+    async def sefaz(*, url, corpo, timeout_s):
+        await _executar_sql(update(NfeEvento).values(reservado_ate=da_outra))
+        return _retorno(doc, corpo, cstat="108", protocolo=None)
+
+    transporte_falso["impl"] = sefaz
+    resposta = await cliente.post(
+        f"/v1/{doc.slug}/{chave}/cancelar",
+        json={"justificativa": JUSTIFICATIVA},
+        headers=tenant["cabecalho"],
+    )
+    assert resposta.status_code == 504 and resposta.json()["desfecho_pendente"] is True, (
+        resposta.text
+    )
+    [linha] = await _eventos("110111")
+    assert (linha.cstat, linha.reservado_ate) == (None, da_outra)
