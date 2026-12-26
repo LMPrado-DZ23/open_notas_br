@@ -1017,7 +1017,9 @@ _CELULAS_NFE = (
             "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
-            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
+            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. CFOP pela tabela do "
+            "Portal v2.10 (app/tax/data/cfop.json, scripts.extrair_cfop --check): 770 no /v1 e no /v2; 722, 327, 328, "
+            "508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py)"
         ),
     ),
     *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
@@ -1254,7 +1256,8 @@ _CELULAS_NFCE = (
             "(data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, "
             "RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); "
             "preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da "
-            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
+            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido. CFOP pela tabela "
+            "do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py)"
         ),
     ),
     *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
