@@ -181,9 +181,14 @@ class Vez:
         return ate
 
     async def distribuiu(self, instante: datetime) -> None:
-        """O AN respondeu um `distNSU` do interessado: a sequência dele andou. Entra no `flush` do lote."""
+        """O AN respondeu um `distNSU` do interessado: a sequência dele andou. Grava e **confirma**.
+
+        É chamada assim que a resposta chega: o lote recusado não a desfaz, e a prova de `completo` dos outros tenants
+        do interessado cai com ele. A confirmação solta as travas da sessão, como em `respondida`.
+        """
         registro = await _travado(self.sessao, self.quem)
         registro.respondida_em = max(instante, registro.respondida_em or instante)
+        await self.sessao.commit()
 
     async def fila_esgotada(self, *, instante: datetime, espera: timedelta) -> datetime:
         """O lote entregou o último NSU: a mesma espera do 137, na transação do lote (recusado, ela vai junto)."""
