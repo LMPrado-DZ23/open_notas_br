@@ -19,7 +19,7 @@ from app.db.models.ops import WebhookDelivery
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfe.validacao import validar_xml
 from lxml import etree
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from tests.contrato_v2_comum import (
     NS,
@@ -278,6 +278,39 @@ async def test_onb_102_vinculacoes_simultaneas_ganham_sequencias_diferentes(
     assert [r.json().get("estado") for _, r in pedidos] == ["registrado"] * 4
     assert sorted(r.json()["sequencia"] for _, r in pedidos) == [1, 2, 3, 4]
     assert await _gravados(sessao_db) == [("110300", n, "135") for n in (1, 2, 3, 4)]
+
+
+@pytest.mark.parametrize("tabela", [FiscalDocument, DocumentoV2])
+async def test_onb_102_registro_da_vinculacao_espera_quem_esta_mudando_a_nota(
+    cliente, tenant_pronto, svrs, sessao_db, tabela
+):
+    """Uma mudança que chegue durante a transmissão termina antes, e o aviso dela não perde o número."""
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    avisos = select(DocumentoV2.sequencia_aviso)
+    antes = await sessao_db.scalar(avisos)
+    presa = asyncio.Event()
+
+    async def prender() -> None:
+        await sessao_db.execute(select(tabela.id).with_for_update())
+        presa.set()
+
+    svrs.durante = prender
+    pedindo = asyncio.create_task(_pedir(cliente, tenant_pronto, ref))
+    await presa.wait()
+    esperando = text(
+        "SELECT count(*) FROM pg_locks WHERE NOT granted AND transactionid IN "
+        "(SELECT transactionid FROM pg_locks WHERE pid = pg_backend_pid())"
+    )
+    while not pedindo.done() and not await sessao_db.scalar(esperando):
+        await asyncio.sleep(0.05)
+    assert not pedindo.done()
+    await sessao_db.execute(
+        update(DocumentoV2).values(sequencia_aviso=DocumentoV2.sequencia_aviso + 1)
+    )
+    await sessao_db.commit()
+    _, resposta = await pedindo
+    assert resposta.json()["estado"] == "registrado", resposta.text
+    assert await sessao_db.scalar(avisos) == antes + 2
 
 
 async def test_onb_102_vinculacao_na_simulacao(cliente, tenant_pronto, svrs, sessao_db):
