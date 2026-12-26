@@ -420,6 +420,23 @@ ROTAS_COM_METODO = {
         "baixarExportacao",
         "/v1/exportacoes/${encodeURIComponent(exportacaoId)}/arquivo",
     ),
+    "/v2/{modelo}/importacoes": ("enviarImportacao", "/v2/${modelo}/importacoes`"),
+    "/v2/{modelo}/importacoes/{importacao_id}": (
+        "importacao",
+        "/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}`",
+    ),
+    "/v2/{modelo}/importacoes/{importacao_id}/linhas": (
+        "linhasDaImportacao",
+        "/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/linhas",
+    ),
+    "/v2/{modelo}/importacoes/{importacao_id}/confirmar": (
+        "confirmarImportacao",
+        "/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/confirmar",
+    ),
+    "/v2/{modelo}/importacoes/{importacao_id}/recusadas": (
+        "baixarRecusadas",
+        "/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/recusadas",
+    ),
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
@@ -430,6 +447,7 @@ FAMILIAS = (
     "/v1/transportes/",
     "/v2/recebidos",
     "/v1/exportacoes",
+    "/v2/{modelo}/importacoes",
 )
 
 

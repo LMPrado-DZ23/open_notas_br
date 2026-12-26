@@ -30,6 +30,8 @@ LIMITES_DE_ARQUIVO: tuple[tuple[re.Pattern[str], int], ...] = (
     (re.compile(r"/v1/me/certificados$"), 2 * UM_MIB),
     # CSV e XML autorizado de até 5 MiB.
     (re.compile(r"/v1/(lotes|representacoes)$"), 6 * UM_MIB),
+    # Importação em lote da NFS-e: CSV ou TXT de até 5 MiB.
+    (re.compile(r"/v2/nfse-(nacional|municipal)/importacoes$"), 6 * UM_MIB),
     # Termo de até 2.000.000 caracteres em base64.
     (re.compile(r"/v1/integra-contador/procuradores/termo$"), 3 * UM_MIB),
     # XML assinado em base64: o mesmo teto do `docZip`.

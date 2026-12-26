@@ -1,0 +1,586 @@
+"""Prévia e confirmação da importação em lote da NFS-e do contrato v2.
+
+**A prévia valida com o que a emissão unitária valida**: o mesmo esquema (`PedidoNfseV2In`, `PedidoNfseMunicipalV2In`),
+o mesmo hash, a mesma busca da referência e as mesmas conferências (`app.api.v2.nfse` e `nfse_municipal`). Aqui não há
+regra fiscal. Ela não emite, não abre certificado, não reserva número e não usa a rede; o que só a emissão sabe está em
+`NAO_CONFERIDO` e volta na resposta.
+
+**A confirmação vale uma vez**, com a linha da importação travada, e cita o hash do que a prévia mostrou. Quem emite é
+o worker (`app.importacao.processamento`).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from collections import Counter
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Final
+
+from pydantic import ValidationError
+from sqlalchemy import Select, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.v2 import nfse, nfse_municipal
+from app.api.v2.documentos import (
+    buscar_registro,
+    cancelamentos_incertos,
+    exigir_ambiente,
+)
+from app.api.v2.transportes import conferir_hash
+from app.contrato_v2 import nfse_municipal as corpo_municipal
+from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.nfse import PedidoNfseV2In
+from app.contrato_v2.nfse_municipal import PedidoNfseMunicipalV2In
+from app.contrato_v2.pedido import hash_canonico
+from app.core import auditoria
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, definicao
+from app.core.config import Settings
+from app.core.idempotencia import travar
+from app.core.transmissao import exigir_escopo_de_emissao
+from app.db.models.consumidor import VinculoConsumidor
+from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.enums import StatusFatura
+from app.db.models.importacao import ESTADOS_ABERTOS, Importacao, ImportacaoLinha
+from app.db.models.tenant import Tenant
+from app.importacao import colunas, leitura
+from app.importacao.colunas import ErroDaLinha, campo_do_caminho, erro
+from app.nfse import tentativa
+
+CONTRATOS: Final[dict[str, type[PedidoNfseV2In]]] = {
+    str(ModeloV2.NFSE_NACIONAL): PedidoNfseV2In,
+    str(ModeloV2.NFSE_MUNICIPAL): PedidoNfseMunicipalV2In,
+}
+#: O que a prévia não tem como dizer. A emissão confere tudo de novo, inclusive o que a prévia já conferiu.
+NAO_CONFERIDO: Final = (
+    "certificado A1: existência, validade, cadeia e titular",
+    "cota de emissão por minuto e disponibilidade da autoridade",
+    "série e número, reservados só na emissão",
+    "regras que só a autoridade aplica (cadastro do município, situação cadastral do tomador, benefícios e convênios)",
+    "mudança de cadastro, de escopo da credencial, de data ou de outra emissão entre a prévia e a emissão da linha",
+)
+#: `calculo` do pedido: o arquivo já traz os valores calculados, e o rastreio aponta para a linha.
+MOTOR: Final = "importacao-arquivo:v1"
+ARREDONDAMENTO: Final = "informado-no-arquivo"
+_MAIOR_REFERENCIA: Final = 64
+
+
+@dataclass(frozen=True, slots=True)
+class Contexto:
+    """O que vale para o arquivo inteiro e não vem nas linhas."""
+
+    modelo: str
+    ambiente: str
+    emitente: dict[str, Any]
+    municipio: str
+
+    @classmethod
+    def de(cls, importacao: Importacao) -> Contexto:
+        return cls(
+            importacao.modelo, importacao.ambiente, importacao.emitente, importacao.municipio
+        )
+
+
+# ------------------------------------------------------------------------------------------- a linha
+
+
+def montar_pedido(
+    contexto: Contexto, celulas: dict[str, str]
+) -> tuple[PedidoNfseV2In | None, list[ErroDaLinha]]:
+    """O pedido unitário da linha, validado pelo esquema do contrato, ou tudo o que o impede de existir."""
+    dados, erros = colunas.montar(contexto.modelo, celulas)
+    dados["documento"]["cLocEmi"] = contexto.municipio
+    dados |= {
+        "ambiente": contexto.ambiente,
+        "emitente": contexto.emitente,
+        "calculo": {
+            "id": celulas.get("referencia", "")[:_MAIOR_REFERENCIA] or "-",
+            "motor": MOTOR,
+            "arredondamento": ARREDONDAMENTO,
+        },
+    }
+    try:
+        pedido = CONTRATOS[contexto.modelo].model_validate(dados)
+    except ValidationError as exc:
+        ja_ditos = {e["campo"] for e in erros}
+        for item in exc.errors(include_input=False, include_url=False):
+            campo = campo_do_caminho(".".join(str(parte) for parte in item["loc"]))
+            if campo not in ja_ditos:
+                motivo = "campo obrigatório" if item["type"] == "missing" else item["msg"]
+                erros.append(erro(CodigoErro.PEDIDO_INVALIDO, campo, motivo))
+        return None, erros
+    return (None if erros else pedido), erros
+
+
+def _motivo(detalhe: dict[str, Any], exc: ErroDeCliente) -> str:
+    if detalhe.get("motivo"):
+        motivo = str(detalhe["motivo"])
+    elif "esperado" in detalhe:
+        motivo = f"esperado {detalhe['esperado']}, recebido {detalhe['recebido']}"
+    else:
+        motivo = str(exc)
+    return f"{detalhe['regra']}: {motivo}" if detalhe.get("regra") else motivo
+
+
+def erros_do_contrato(exc: ErroDeCliente) -> list[ErroDaLinha]:
+    """A recusa do contrato v2 por coluna: um erro por item de `detalhes`, ou um só para a linha."""
+    detalhes = exc.extras.get("detalhes")
+    itens = [
+        erro(
+            exc.codigo,
+            campo_do_caminho(str(detalhe.get("campo") or detalhe["tag"])),
+            _motivo(detalhe, exc),
+        )
+        for detalhe in (detalhes if isinstance(detalhes, list) else [])
+        if detalhe.get("campo") or detalhe.get("tag")
+    ]
+    return itens or [erro(exc.codigo, None, str(exc))]
+
+
+async def _conferir(
+    db: AsyncSession, tenant: Tenant, contexto: Contexto, pedido: PedidoNfseV2In, settings: Settings
+) -> bool:
+    """As conferências da emissão unitária, na ordem dela. `True`: a referência já tem este mesmo documento."""
+    modelo = ModeloV2(contexto.modelo)
+    existente = await buscar_registro(db, tenant, modelo, pedido.referencia)
+    if existente is not None:
+        conferir_hash(existente.hash_pedido, nfse.hash_do_pedido(pedido))
+        return True
+    if pedido.substitui_referencia is not None:
+        await nfse._conferir_anterior(db, tenant, modelo, pedido.substitui_referencia)
+    if modelo is ModeloV2.NFSE_NACIONAL:
+        await nfse._conferir_rota(db, tenant, pedido, settings)
+    else:
+        corpo_municipal.conferir(pedido)
+        corpo_municipal.emissao(pedido)
+        await nfse_municipal.conferir_municipio(db, tenant, contexto.ambiente, [pedido])
+    return False
+
+
+def _repetidas(linhas: list[leitura.LinhaLida]) -> None:
+    """Referência repetida no arquivo: não há como saber qual é a certa, e as duas (ou mais) são recusadas."""
+    for coluna in ("referencia", "substitui_referencia"):
+        contagem = Counter(linha.celulas.get(coluna, "") for linha in linhas)
+        for linha in linhas:
+            valor = linha.celulas.get(coluna, "")
+            if valor and contagem[valor] > 1:
+                onde = [str(o.numero) for o in linhas if o.celulas.get(coluna) == valor][:10]
+                linha.erros.append(
+                    erro(
+                        CodigoErro.PEDIDO_INVALIDO,
+                        coluna,
+                        f"repetida no arquivo, linhas {', '.join(onde)}",
+                    )
+                )
+
+
+async def _linha_da_previa(
+    db: AsyncSession,
+    tenant: Tenant,
+    contexto: Contexto,
+    lida: leitura.LinhaLida,
+    settings: Settings,
+) -> ImportacaoLinha:
+    linha = ImportacaoLinha(
+        tenant_id=tenant.id,
+        linha=lida.numero,
+        referencia=lida.celulas.get("referencia", "")[:_MAIOR_REFERENCIA] or None,
+        situacao="recusada",
+        ja_existia=False,
+        celulas=lida.celulas,
+        erros=[],
+    )
+    pedido, erros = montar_pedido(contexto, lida.celulas)
+    erros = [*lida.erros, *(e for e in erros if e["campo"] not in {o["campo"] for o in lida.erros})]
+    if pedido is not None and not erros:
+        try:
+            linha.ja_existia = await _conferir(db, tenant, contexto, pedido, settings)
+            linha.situacao = "valida"
+            linha.valor_cents = pedido.documento.valores.vServPrest.vServ_cents
+            linha.hash_pedido = nfse.hash_do_pedido(pedido)
+        except ErroDeCliente as exc:
+            if definicao(exc.codigo).retryable:
+                raise  # passageiro (outra requisição com a mesma referência): não é defeito da linha
+            erros = erros_do_contrato(exc)
+        if pedido.substitui_referencia is not None:
+            # Solta a trava da referência anterior: a prévia não segura a emissão unitária de ninguém.
+            await db.commit()
+    linha.erros = [dict(e) for e in erros]
+    return linha
+
+
+# ------------------------------------------------------------------------------------------- prévia
+
+
+def _hash_da_previa(contexto: Contexto, sha256: str, linhas: list[ImportacaoLinha]) -> str:
+    return hash_canonico(
+        {
+            "modelo": contexto.modelo,
+            "ambiente": contexto.ambiente,
+            "emitente": contexto.emitente,
+            "municipio": contexto.municipio,
+            "arquivo_sha256": sha256,
+            "linhas": [
+                {
+                    "linha": linha.linha,
+                    "referencia": linha.referencia,
+                    "situacao": linha.situacao,
+                    "valor_cents": linha.valor_cents,
+                    "hash_pedido": linha.hash_pedido,
+                    "ja_existia": linha.ja_existia,
+                    "erros": linha.erros,
+                }
+                for linha in linhas
+            ],
+        }
+    )
+
+
+async def _auditar(
+    db: AsyncSession, importacao: Importacao, acao: str, ator: str, itens: int, **detalhe: object
+) -> None:
+    await auditoria.registrar(
+        db,
+        acao=f"importacao.{acao}",
+        recurso_tipo="importacao",
+        recurso_id=str(importacao.id),
+        tenant_id=importacao.tenant_id,
+        ator=ator,
+        resultado=importacao.estado,
+        detalhe={
+            "modelo": importacao.modelo,
+            "ambiente": importacao.ambiente,
+            "itens": itens,
+            **detalhe,
+        },
+    )
+
+
+async def criar_previa(
+    db: AsyncSession,
+    tenant: Tenant,
+    vinculo: VinculoConsumidor | None,
+    contexto: Contexto,
+    *,
+    nome_arquivo: str,
+    conteudo: bytes,
+    settings: Settings,
+) -> tuple[Importacao, list[ImportacaoLinha]]:
+    exigir_ambiente(contexto.ambiente, settings, tenant, ModeloV2(contexto.modelo))
+    exigir_escopo_de_emissao(tenant)
+    arquivo = leitura.ler(
+        nome_arquivo, conteudo, modelo=contexto.modelo, max_linhas=settings.importacao_max_linhas
+    )
+    _repetidas(arquivo.linhas)
+    linhas = [
+        await _linha_da_previa(db, tenant, contexto, lida, settings) for lida in arquivo.linhas
+    ]
+    sha256 = hashlib.sha256(conteudo).hexdigest()
+    validas = [linha for linha in linhas if linha.situacao == "valida"]
+    # Uma trava por tenant: envios simultâneos contam o limite em fila.
+    await travar(db, tenant.id, "importacao:previa")
+    abertas = await db.scalar(
+        select(func.count())
+        .select_from(Importacao)
+        .where(
+            Importacao.tenant_id == tenant.id,
+            Importacao.estado.in_(ESTADOS_ABERTOS),
+            (Importacao.estado == "confirmada") | (Importacao.expira_em > func.now()),
+        )
+    )
+    if (abertas or 0) >= settings.importacao_max_abertas_por_tenant:
+        raise ErroDeCliente(
+            CodigoErro.IMPORTACAO_LIMITE,
+            detalhe=f"limite de {settings.importacao_max_abertas_por_tenant} importações abertas",
+        )
+    importacao = Importacao(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        vinculo_id=vinculo.id if vinculo is not None else None,
+        solicitante=tenant.api_key_prefix,
+        modelo=contexto.modelo,
+        ambiente=contexto.ambiente,
+        emitente=contexto.emitente,
+        municipio=contexto.municipio,
+        nome_arquivo=nome_arquivo,
+        arquivo_sha256=sha256,
+        formato=arquivo.formato,
+        codificacao=arquivo.codificacao,
+        separador=arquivo.separador,
+        colunas=arquivo.colunas,
+        colunas_ignoradas=arquivo.colunas_ignoradas,
+        linhas_em_branco=arquivo.linhas_em_branco,
+        hash_previa=_hash_da_previa(contexto, sha256, linhas),
+        total_linhas=len(linhas),
+        validas=len(validas),
+        valor_total_cents=sum(linha.valor_cents or 0 for linha in validas),
+        estado="previa",
+        expira_em=func.now() + timedelta(hours=settings.importacao_previa_validade_horas),
+    )
+    db.add(importacao)
+    await db.flush()
+    await db.refresh(importacao)
+    for linha in linhas:
+        linha.importacao_id = importacao.id
+    db.add_all(linhas)
+    await db.flush()
+    await _auditar(
+        db,
+        importacao,
+        "previa",
+        tenant.api_key_prefix,
+        len(linhas),
+        sha256=sha256,
+        bytes=len(conteudo),
+    )
+    return importacao, linhas
+
+
+# ------------------------------------------------------------------------------------------- leitura
+
+
+def _alcance(
+    tenant_id: uuid.UUID, vinculo: VinculoConsumidor | None, modelo: str
+) -> Select[Importacao]:
+    """O que a credencial enxerga: o dono, tudo do tenant; o vinculado, só o que o vínculo dele pediu."""
+    consulta = select(Importacao).where(
+        Importacao.tenant_id == tenant_id, Importacao.modelo == modelo
+    )
+    if vinculo is not None:
+        consulta = consulta.where(Importacao.vinculo_id == vinculo.id)
+    return consulta
+
+
+async def obter(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    vinculo: VinculoConsumidor | None,
+    modelo: str,
+    importacao_id: uuid.UUID,
+    *,
+    travar_linha: bool = False,
+) -> Importacao:
+    consulta = _alcance(tenant_id, vinculo, modelo).where(Importacao.id == importacao_id)
+    importacao = await db.scalar(consulta.with_for_update() if travar_linha else consulta)
+    if importacao is None:
+        raise ErroDeCliente(CodigoErro.IMPORTACAO_NAO_ENCONTRADA)
+    return importacao
+
+
+async def documentos(
+    db: AsyncSession, tenant_id: uuid.UUID, modelo: str, referencias: Collection[str]
+) -> dict[str, tuple[DocumentoV2, str, str | None]]:
+    """`referencia -> (registro, estado, chave)`, com o estado que a fatura prova **agora** (o da leitura unitária)."""
+    registros = list(
+        await db.scalars(
+            select(DocumentoV2).where(
+                DocumentoV2.tenant_id == tenant_id,
+                DocumentoV2.modelo == modelo,
+                DocumentoV2.referencia.in_(referencias),
+            )
+        )
+    )
+    faturas = await nfse.faturas(db, tenant_id, registros)
+    tentativas = await tentativa.ultimas(
+        db, [f.id for f, _ in faturas.values() if f.status is StatusFatura.PROCESSANDO]
+    )
+    incertos = await cancelamentos_incertos(db, [registro.id for registro in registros])
+    achados = {}
+    for registro in registros:
+        fatura, documento = faturas.get(registro.id, (None, None))
+        estado = nfse.estado_de(
+            registro,
+            fatura,
+            documento,
+            tentativa_em_voo=fatura is not None and nfse.em_voo(tentativas.get(fatura.id)),
+            cancelamento_incerto=registro.id in incertos,
+        )
+        # A chave da municipal é interna do motor: a leitura unitária também não a mostra.
+        nacional = modelo == ModeloV2.NFSE_NACIONAL
+        chave = documento.chave if documento is not None and nacional else None
+        achados[registro.referencia] = (registro, estado, chave)
+    return achados
+
+
+async def situacoes(db: AsyncSession, importacao: Importacao) -> dict[str, int]:
+    linhas = await db.execute(
+        select(ImportacaoLinha.situacao, func.count())
+        .where(ImportacaoLinha.importacao_id == importacao.id)
+        .group_by(ImportacaoLinha.situacao)
+    )
+    return {situacao: total for situacao, total in linhas}
+
+
+async def linhas_de(
+    db: AsyncSession,
+    importacao: Importacao,
+    situacao: str | None = None,
+    *,
+    limite: int | None = None,
+    deslocamento: int = 0,
+) -> list[ImportacaoLinha]:
+    consulta = select(ImportacaoLinha).where(ImportacaoLinha.importacao_id == importacao.id)
+    if situacao is not None:
+        consulta = consulta.where(ImportacaoLinha.situacao == situacao)
+    return list(
+        await db.scalars(
+            consulta.order_by(ImportacaoLinha.linha).limit(limite).offset(deslocamento)
+        )
+    )
+
+
+async def estados_dos_documentos(db: AsyncSession, importacao: Importacao) -> dict[str, int]:
+    """Quantas linhas enviadas estão em cada estado do documento. O desfecho gravado basta; o pendente é lido agora."""
+    registros = (
+        await db.execute(
+            select(DocumentoV2.referencia, DocumentoV2.estado)
+            .join(
+                ImportacaoLinha,
+                (ImportacaoLinha.tenant_id == DocumentoV2.tenant_id)
+                & (ImportacaoLinha.referencia == DocumentoV2.referencia),
+            )
+            .where(
+                ImportacaoLinha.importacao_id == importacao.id,
+                ImportacaoLinha.situacao == "enviada",
+                DocumentoV2.modelo == importacao.modelo,
+            )
+        )
+    ).all()
+    pendentes = [ref for ref, estado in registros if estado in ESTADOS_SEM_DESFECHO]
+    agora = await documentos(db, importacao.tenant_id, importacao.modelo, pendentes)
+    return dict(Counter(agora[ref][1] if ref in agora else estado for ref, estado in registros))
+
+
+#: Estados gravados que a reconsulta, o varredor ou a `/v1` ainda podem mudar sem regravar o registro.
+ESTADOS_SEM_DESFECHO: Final = ("processando", "situacao_incerta", "cancelamento_pendente")
+
+
+# ------------------------------------------------------------------------------------------- confirmação
+
+
+def exigir_celulas(importacao: Importacao) -> None:
+    """O conteúdo das linhas ainda está guardado? O prazo vale na hora, sem esperar o worker apagar."""
+    if importacao.estado == "expirada" or (
+        importacao.expira_em is not None and importacao.expira_em <= datetime.now(UTC)
+    ):
+        raise ErroDeCliente(CodigoErro.IMPORTACAO_EXPIRADA)
+
+
+async def confirmar(
+    db: AsyncSession,
+    tenant: Tenant,
+    vinculo: VinculoConsumidor | None,
+    modelo: str,
+    importacao_id: uuid.UUID,
+    hash_previa: str,
+    settings: Settings,
+) -> Importacao:
+    """Põe as linhas válidas na fila do worker, uma vez só: a segunda confirmação espera a trava e é recusada."""
+    importacao = await obter(db, tenant.id, vinculo, modelo, importacao_id, travar_linha=True)
+    if importacao.estado in ("confirmada", "concluida"):
+        raise ErroDeCliente(CodigoErro.IMPORTACAO_JA_CONFIRMADA)
+    exigir_celulas(importacao)
+    if hash_previa != importacao.hash_previa:
+        raise ErroDeCliente(CodigoErro.IMPORTACAO_HASH_DIVERGENTE)
+    if not importacao.validas:
+        raise ErroDeCliente(CodigoErro.IMPORTACAO_SEM_LINHA_VALIDA)
+    exigir_ambiente(importacao.ambiente, settings, tenant, ModeloV2(modelo))
+    exigir_escopo_de_emissao(tenant)
+    await db.execute(
+        update(ImportacaoLinha)
+        .where(ImportacaoLinha.importacao_id == importacao.id, ImportacaoLinha.situacao == "valida")
+        .values(situacao="na_fila")
+    )
+    importacao.estado = "confirmada"
+    importacao.confirmada_em = func.now()
+    importacao.expira_em = None
+    await db.flush()
+    await db.refresh(importacao)
+    await _auditar(db, importacao, "confirmar", tenant.api_key_prefix, importacao.validas)
+    return importacao
+
+
+# ------------------------------------------------------------------------------------------- recusadas
+
+
+def _nova_referencia(linha: ImportacaoLinha) -> str:
+    """Referência da nova tentativa: a mesma a cada download, para o arquivo corrigido não emitir duas vezes."""
+    return hashlib.sha256(f"{linha.id}:nova-tentativa".encode()).hexdigest()[:32]
+
+
+async def recusadas_em_csv(db: AsyncSession, importacao: Importacao, ator: str) -> bytes:
+    """As linhas sem nota, com o motivo, nas colunas do arquivo: corrigir e enviar de novo.
+
+    - A que não chegou à autoridade (recusada na prévia ou não emitida) mantém a `referencia`.
+    - A que a autoridade recusou ou não recebeu já gastou a referência: sai com uma nova e com a antiga em
+      `substitui_referencia`, como o contrato unitário pede. A de desfecho incerto **não** sai: a reconsulta decide.
+    """
+    exigir_celulas(importacao)
+    linhas = await linhas_de(db, importacao)
+    enviadas = [linha.referencia or "" for linha in linhas if linha.situacao == "enviada"]
+    achados = await documentos(db, importacao.tenant_id, importacao.modelo, enviadas)
+    saida: list[dict[str, str]] = []
+    for linha in linhas:
+        celulas = dict(linha.celulas or {})
+        erros: list[dict[str, Any]] = linha.erros
+        if linha.situacao == "enviada":
+            registro, estado, _ = achados[linha.referencia or ""]
+            if estado not in ("rejeitado", "erro_envio"):
+                continue
+            celulas["substitui_referencia"] = registro.referencia
+            celulas["referencia"] = _nova_referencia(linha)
+            erros = [dict(erro_do_documento(registro, estado))]
+        elif linha.situacao not in ("recusada", "nao_emitida"):
+            continue
+        saida.append(
+            {
+                **celulas,
+                "recusa_linha": str(linha.linha),
+                "recusa_codigo": " | ".join(str(e["codigo"]) for e in erros),
+                "recusa_campo": " | ".join(str(e["campo"] or "") for e in erros),
+                "recusa_motivo": " | ".join(str(e["motivo"]) for e in erros),
+            }
+        )
+    nomes = list(importacao.colunas)
+    if "substitui_referencia" not in nomes:
+        nomes.append("substitui_referencia")
+    await _auditar(db, importacao, "baixar_recusadas", ator, len(saida))
+    return leitura.escrever([*nomes, *colunas.COLUNAS_DA_RECUSA], saida)
+
+
+def erro_do_documento(registro: DocumentoV2, estado: str) -> ErroDaLinha:
+    """O motivo literal da autoridade, quando ela respondeu; no envio que não chegou a ela, o código do catálogo."""
+    if estado == "rejeitado":
+        rejeicao = registro.rejeicao or {}
+        return erro(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            None,
+            f"{rejeicao.get('cStat', 'sem código')}: {rejeicao.get('xMotivo', 'veja o documento pela referência')}",
+        )
+    return erro(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        None,
+        "a autoridade não recebeu o documento; nada foi autorizado",
+    )
+
+
+__all__ = [
+    "ARREDONDAMENTO",
+    "MOTOR",
+    "NAO_CONFERIDO",
+    "Contexto",
+    "confirmar",
+    "criar_previa",
+    "documentos",
+    "erro_do_documento",
+    "erros_do_contrato",
+    "estados_dos_documentos",
+    "exigir_celulas",
+    "linhas_de",
+    "montar_pedido",
+    "obter",
+    "recusadas_em_csv",
+    "situacoes",
+]

@@ -3377,3 +3377,29 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Aviso único da autorização** (ONB-060/126): `acompanhar_fatura` reconhece a fatura das duas vias do v2.
 - **Série.** Com a numeração por emitente e ambiente em todo modelo (trem 1), `cnpj` e `ambiente` escolhem a sequência
   também no transporte e na NF-e; a recusa do recorte, que valia para o contador do tenant, saiu.
+
+## 2026-12-26 — Importação em lote da NFS-e no `/v2`, com prévia
+
+- **Escopo.** `POST /v2/{nfse-nacional,nfse-municipal}/importacoes`. NF-e, NFC-e e os outros modelos **ficam fora desta versão**,
+  assim como obra, exportação de serviço, evento, intermediário, dedução da base e cancelar uma importação confirmada. O arquivo
+  não tem coluna para eles, e coluna desconhecida é recusada. A importação da `/v1` (`POST /v1/lotes`) não muda.
+- **A prévia usa as funções da emissão.** Cada linha vira o `PedidoNfseV2In` (ou o municipal) da rota unitária e passa pelo mesmo
+  esquema e pelas mesmas conferências locais (`nfse._conferir_rota`, `corpo_municipal.conferir`, `nfse_municipal.conferir_municipio`).
+  Não há regra fiscal copiada. Só a leitura do arquivo é própria. O que depende da hora da emissão (A1, numeração, cota, cadastro na
+  prefeitura) sai em `nao_conferido`. A prévia não numera, não registra documento e não usa a rede.
+- **A chave é a `referencia` da linha**, com o hash do pedido, como na unitária. Reenviar o arquivo, confirmar outra prévia dele ou
+  repetir a linha depois de uma queda acha o mesmo documento. Referência repetida no arquivo recusa todas as ocorrências: escolher
+  uma seria adivinhar.
+- **Confirmação.** Cita o `hash_previa`, que cobre o emitente, o arquivo e o resultado de cada linha, e vale uma vez, sob trava de linha.
+  Na emissão tudo é conferido de novo: acesso de quem pediu, ambiente, cadastro, data e o hash do pedido.
+- **Quem decide a linha é o que ficou gravado.** Depois de cada tentativa, com erro ou sem, o worker procura o documento com o hash
+  da linha. Existindo, ela fica `enviada` e nunca volta à fila: a incerta é resolvida pela reconsulta ou pelo varredor. Não existindo,
+  nada saiu, e a linha pode tentar de novo.
+- **CSV das recusadas.** Traz só o que comprovadamente não tem nota. A linha que a autoridade recusou sai com nova `referencia`, igual a
+  cada download, e a antiga em `substitui_referencia`. A incerta não sai: reenviá-la com outra referência arriscaria duas notas.
+- **Fórmula de planilha.** A célula que começa com `=`, `+`, `-`, `@`, tabulação ou CR sai com apóstrofo, e a leitura o tira. O dado
+  que já começava com apóstrofo e fórmula ganha outro, para a volta ser exata.
+- **Número ambíguo é recusado.** `1.234` e `1,234` podem ser mil ou um e pouco. Aceita `1234`, `1234,56`, `1234.56` e `1.234,56`.
+- **Uma empresa não segura as outras.** Uma linha por vez, na ordem de quem espera há mais tempo, e no máximo uma importação por empresa
+  em emissão. Cada processo do worker usa até 3 das vagas de job com importação. O lote consome a cota de emissão da própria empresa.
+- **TXT** é texto delimitado com cabeçalho (`;`, tabulação ou `|`) e as mesmas colunas. Leiaute posicional de prefeitura não é aceito.

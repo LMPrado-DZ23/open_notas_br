@@ -36,3 +36,7 @@ LGPD (F7), e o que ela **não** pode fazer já está definido aqui.
 `detalhe`) fica **fora** do HMAC: entra só um compromisso com sal aleatório por evento. Fora do prazo acima,
 `app/core/auditoria_cadeia.eliminar_dados_pessoais` anula esses campos e o sal sem quebrar a cadeia; dentro do prazo,
 recusa com o texto de `motivo_da_recusa`. O banco aceita essa alteração e nenhuma outra. A rota pública continua na F7.
+
+**Importação em lote da NFS-e (`/v2/{modelo}/importacoes`).** As células das linhas não são documento fiscal: são o rascunho do
+pedido, com dado do tomador. O arquivo não é guardado, e as células são apagadas pelo worker (prévia sem confirmação em 24 h, importação
+concluída em 168 h). A nota emitida segue o prazo de 5 anos. A trilha guarda contagens e SHA-256, nunca o conteúdo.

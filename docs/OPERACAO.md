@@ -234,13 +234,26 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 
 ## 7. Retenção, exportação e exclusão
 
-- **Não há rotina automática de expurgo.** Verificado: nenhum `retencao|retention|expurgar|purgar`
-  em `app/`. O dado fica até alguém apagar.
+- **Não há rotina automática de expurgo do documento fiscal.** Ele fica até alguém apagar. Só cópias de trabalho vencem sozinhas:
+  o ZIP da exportação em lote e o conteúdo das linhas da importação em lote.
+- **Importação em lote da NFS-e** (`/v2/{modelo}/importacoes`): o arquivo enviado não é guardado, só o SHA-256 dele. As células das
+  linhas, que têm dado do tomador, são apagadas 24 h depois de uma prévia não confirmada e 168 h depois de concluída
+  (`IMPORTACAO_PREVIA_VALIDADE_HORAS`, `IMPORTACAO_RETENCAO_HORAS`). Ficam a referência, a situação e o motivo de cada linha.
 - Exclusão em cascata existe por foreign key (`tenant_id … ondelete="CASCADE"` em documentos e
   eventos): remover o tenant remove o que é dele. **Não** existe rota de exclusão de tenant na API.
 - Exportação: há download de XML e de PDF por documento; não há exportação em lote.
 - Guarda do documento fiscal e prazo legal: **decisão do operador com o contador**. O sistema não
   afirma prazo — inventar prazo seria pior que não ter.
+
+### Importação em lote: acompanhar a fila
+
+- O job `processar_importacoes` roda a cada 10 s e atende uma linha por vez, em rodízio entre as empresas. O log `job_importacoes` diz
+  quantas linhas e quantas vencidas.
+- Quando a autoridade não responde, a importação espera 60 s antes da próxima linha. Linha `enviada` com documento
+  `situacao_incerta` é resolvida pela reconsulta, nunca por novo envio.
+- Worker morto no meio: a trava vence em 600 s e outro worker continua. Não reduza `IMPORTACAO_TRAVA_SEGUNDOS` abaixo dos 300 s do teto
+  do job.
+- A migration 0090 não desce enquanto houver importação `confirmada`: a fila se perderia.
 
 ## 8. O que este documento NÃO cobre
 

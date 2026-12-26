@@ -33,6 +33,7 @@ from app.db.models.enums import (
     TipoDocumento,
 )
 from app.db.models.exportacao import Exportacao, ExportacaoParte
+from app.db.models.importacao import Importacao
 from app.db.models.integra_contador import OperacaoIntegraContador
 from app.db.models.invoice import DfeDocumento, FiscalDocument, Invoice, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
@@ -421,6 +422,19 @@ CASOS.update(
         ),
         "GET /v2/nfse-municipal/lotes/{referencia}": Caso("lote_nfse_v2"),
         "POST /v2/nfse-municipal/lotes/{referencia}/reconsultar": Caso("lote_nfse_v2"),
+        # Importação em lote: a de outro tenant é igual a inexistente, inclusive para confirmar e baixar o CSV.
+        "GET /v2/{modelo}/importacoes/{importacao_id}": Caso(
+            "importacao", fixos={"modelo": "nfse-nacional"}
+        ),
+        "GET /v2/{modelo}/importacoes/{importacao_id}/linhas": Caso(
+            "importacao", fixos={"modelo": "nfse-nacional"}
+        ),
+        "GET /v2/{modelo}/importacoes/{importacao_id}/recusadas": Caso(
+            "importacao", fixos={"modelo": "nfse-nacional"}
+        ),
+        "POST /v2/{modelo}/importacoes/{importacao_id}/confirmar": Caso(
+            "importacao", fixos={"modelo": "nfse-nacional"}, json={"hash_previa": "0" * 64}
+        ),
         # A série é a da configuração fiscal do tenant: B não vê a de A.
         "GET /v2/nfse-nacional/series/{serie}": Caso("serie_v2", espera_404=False),
         "GET /v2/nfse-municipal/series/{serie}": Caso("serie_v2", espera_404=False),
@@ -1348,6 +1362,27 @@ async def cenario(cliente, app_teste, sessao_db):
         arquivo_sha256="0" * 64,
         expira_em=datetime(2099, 1, 1, tzinfo=UTC),
     )
+    importacao_a = Importacao(
+        tenant_id=tenant_a,
+        solicitante="nb_a",
+        modelo="nfse-nacional",
+        ambiente="homologacao",
+        emitente={"CNPJ": "11222333000181"},
+        municipio="3550308",
+        nome_arquivo="notas.csv",
+        arquivo_sha256="0" * 64,
+        formato="csv",
+        codificacao="utf-8",
+        separador=";",
+        colunas=["referencia"],
+        colunas_ignoradas=[],
+        linhas_em_branco=0,
+        hash_previa="1" * 64,
+        total_linhas=0,
+        validas=0,
+        valor_total_cents=0,
+        expira_em=datetime(2099, 1, 1, tzinfo=UTC),
+    )
     sessao_db.add_all(
         [
             documento_v2,
@@ -1367,6 +1402,7 @@ async def cenario(cliente, app_teste, sessao_db):
             lote_rps_a,
             lote_nfse_v2,
             exportacao_a,
+            importacao_a,
             operacao_a,
             nf3e_v2,
             *literais_v2,
@@ -1448,6 +1484,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "das_pgdasd": ("07000000000000001", "07999999999999999"),
             "produtor": ("920", "969"),
             "exportacao": (str(exportacao_a.id), str(uuid.uuid4())),
+            "importacao": (str(importacao_a.id), str(uuid.uuid4())),
         },
     }
     registro_padrao.resetar()

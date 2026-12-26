@@ -236,6 +236,15 @@ class CodigoErro(StrEnum):
     EXPORTACAO_EXPIRADA = "EXPORTACAO_EXPIRADA"
     #: O pedido do acesso delegado sai dos documentos, direções ou período que o tenant concedeu.
     EXPORTACAO_FORA_DA_DELEGACAO = "EXPORTACAO_FORA_DA_DELEGACAO"
+    #: Importação em lote de NFS-e com prévia (`/v2/{nfse-nacional,nfse-municipal}/importacoes`).
+    IMPORTACAO_NAO_ENCONTRADA = "IMPORTACAO_NAO_ENCONTRADA"
+    IMPORTACAO_ARQUIVO_INVALIDO = "IMPORTACAO_ARQUIVO_INVALIDO"
+    IMPORTACAO_LIMITE = "IMPORTACAO_LIMITE"
+    IMPORTACAO_EXPIRADA = "IMPORTACAO_EXPIRADA"
+    IMPORTACAO_JA_CONFIRMADA = "IMPORTACAO_JA_CONFIRMADA"
+    IMPORTACAO_HASH_DIVERGENTE = "IMPORTACAO_HASH_DIVERGENTE"
+    IMPORTACAO_SEM_LINHA_VALIDA = "IMPORTACAO_SEM_LINHA_VALIDA"
+    IMPORTACAO_LINHA_NAO_EMITIDA = "IMPORTACAO_LINHA_NAO_EMITIDA"
 
 
 @dataclass(frozen=True, slots=True)
@@ -880,6 +889,63 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Exportação fora do acesso delegado",
         mensagem="o pedido inclui documento, direção ou período que o tenant não concedeu a este acesso",
         proxima_acao="consulte a delegação do vínculo e peça só o que ela cobre; ampliar é ato do tenant",
+    ),
+    CodigoErro.IMPORTACAO_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Importação não encontrada",
+        mensagem="não há importação com este identificador para esta credencial neste modelo",
+        proxima_acao="use o `id` devolvido pela prévia, com a credencial que a pediu",
+    ),
+    CodigoErro.IMPORTACAO_ARQUIVO_INVALIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Arquivo de importação inválido",
+        mensagem="o arquivo não pôde ser lido com segurança; nenhuma prévia foi criada",
+        proxima_acao="corrija o que `detail` aponta (cabeçalho, separador, codificação, aspas ou tamanho) e envie de novo",
+    ),
+    CodigoErro.IMPORTACAO_LIMITE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=429,
+        titulo="Limite de importações abertas",
+        mensagem="o tenant já tem o máximo de prévias e importações em andamento; nada foi criado",
+        proxima_acao="aguarde uma importação terminar ou uma prévia vencer antes de enviar outro arquivo",
+        retryable=True,
+    ),
+    CodigoErro.IMPORTACAO_EXPIRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=410,
+        titulo="Importação expirada",
+        mensagem="a prévia venceu ou o conteúdo das linhas passou do prazo de guarda e foi apagado",
+        proxima_acao="envie o arquivo de novo: a referência de cada linha impede nota repetida",
+    ),
+    CodigoErro.IMPORTACAO_JA_CONFIRMADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Importação já confirmada",
+        mensagem="esta importação já foi confirmada; a confirmação vale uma vez só e nada foi repetido",
+        proxima_acao="acompanhe a emissão em GET /v2/{modelo}/importacoes/{id}",
+    ),
+    CodigoErro.IMPORTACAO_HASH_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Hash diferente do da prévia",
+        mensagem="o hash informado não é o da prévia desta importação; nada foi emitido",
+        proxima_acao="leia a prévia, confira o conteúdo e confirme com o `hash_previa` que ela devolveu",
+    ),
+    CodigoErro.IMPORTACAO_SEM_LINHA_VALIDA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Prévia sem linha válida",
+        mensagem="nenhuma linha desta prévia pode ser emitida",
+        proxima_acao="baixe as recusadas, corrija e envie um arquivo novo",
+    ),
+    CodigoErro.IMPORTACAO_LINHA_NAO_EMITIDA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Linha da importação não emitida",
+        mensagem="a linha não chegou à autoridade fiscal: a credencial perdeu o acesso ou o processamento falhou repetidas vezes",
+        proxima_acao="veja o motivo na linha e reenvie-a com a mesma referência depois de resolver a causa",
     ),
     CodigoErro.CSRT_LIMITE_DA_UF: Definicao(
         origem=OrigemErro.VALIDACAO,

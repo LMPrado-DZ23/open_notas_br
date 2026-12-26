@@ -844,6 +844,13 @@ _OPERACOES = [
     "GET /v2/nfse-nacional/series/{serie}",
     "GET /v2/nfse-municipal/series/{serie}",
     "POST /v2/nfse-municipal/documentos/{referencia}/substituicao",
+    # Importação em lote da NFS-e: emite como a unitária; o vinculado só enxerga a que o vínculo dele pediu
+    # (`tests/test_importacao_emissao.py`).
+    "POST /v2/{modelo}/importacoes",
+    "GET /v2/{modelo}/importacoes/{importacao_id}",
+    "GET /v2/{modelo}/importacoes/{importacao_id}/linhas",
+    "POST /v2/{modelo}/importacoes/{importacao_id}/confirmar",
+    "GET /v2/{modelo}/importacoes/{importacao_id}/recusadas",
     "POST /v2/nfse-municipal/lotes",
     "GET /v2/nfse-municipal/lotes/{referencia}",
     "POST /v2/nfse-municipal/lotes/{referencia}/reconsultar",
