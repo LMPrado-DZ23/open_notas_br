@@ -90,7 +90,7 @@ from app.nfe.pedido import (
     erro_de_leiaute,
     gerar_nfce_assinado,
 )
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -585,7 +585,8 @@ async def emitir_nfce(
             ),
             pode_ter_sido_processada=False,
         ) from exc
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que a NFC-e ficou de fora.
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="ambigua")
         await auditoria.registrar(
             db,

@@ -2484,7 +2484,10 @@ opcional), a própria nota autorizada decide: `tribISSQN` diferente de 1 é ISS 
   `ilegiveis`, a conferência parte do menor NSU **mandado** (§3.5) e ele vira lacuna (`/v2`) ou intervalo com motivo
   (`/v1` da NF-e). `docZip` sem `NSU` numa consulta por NSU recusa o lote. Todo lote recusado desmente a prova anterior:
   o controle deixa de se afirmar `completo`. Vale para todo tenant do mesmo interessado: a hora da resposta a um
-  `distNSU` é confirmada assim que ela chega, antes de ser interpretada, e não com o lote.
+  `distNSU` é confirmada assim que ela chega, antes de ser interpretada, e não com o lote. Só conta o que chega como
+  `retDistDFeInt`: SOAP Fault, HTML, bytes inválidos, retorno de outro elemento e tempo esgotado não são resposta (o
+  `ClienteSefaz` levanta erro antes), e o `completo` de outro tenant continua. No tempo esgotado o AN pode ter respondido
+  sem sabermos: incerteza declarada, como a de qualquer leitura sem resposta. O `consNSU` também não conta.
 - **Declarar de novo.** O mesmo número não muda nada. A negativa do AN não se apaga por uma declaração menor: fica
   suspensa e volta a valer quando é declarado um número acima do que o AN pode ter (`nsu_negado_teto`: o `maxNSU` que
   ele informou ou, num 589 sem `maxNSU`, o anterior ao número negado, até ele informar um). O `maxNSU` de um 656 (678 no

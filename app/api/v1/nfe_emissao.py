@@ -946,6 +946,15 @@ async def status_nfe(
             detalhe=str(exc) or "o autorizador não respondeu",
             pode_ter_sido_processada=False,
         ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault no status: ele só lê, nada muda; repetir é seguro.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou o pedido de status (SOAP Fault)",
+            motivo=str(exc),
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+        ) from exc
 
     return NfeStatusOut(
         uf=uf.upper(),

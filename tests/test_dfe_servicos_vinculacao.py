@@ -613,6 +613,12 @@ async def test_v1_a_consulta_solta_o_cancelamento_que_nao_chegou(
         await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
     ).status_code == 200
     assert len(await _eventos("110111")) == 1
+    # Linha velha com reenvio recente: o envio de 10 minutos para cá ainda pode chegar, e a linha fica.
+    await _executar_sql(update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1)))
+    assert (
+        await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
+    ).status_code == 200
+    assert len(await _eventos("110111")) == 1
     await _executar_sql(
         update(NfeEvento).values(
             created_at=datetime.now(UTC) - timedelta(days=1),

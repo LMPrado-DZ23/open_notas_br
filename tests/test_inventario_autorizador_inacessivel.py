@@ -52,3 +52,31 @@ def test_circuito_aberto_diz_que_nada_saiu() -> None:
         ):
             erradas.append(f"app/{arquivo}:{linha}")
     assert erradas == []
+
+
+def _nomes(tipo: ast.expr | None) -> set[str]:
+    if isinstance(tipo, ast.Tuple):
+        return set().union(*(_nomes(elemento) for elemento in tipo.elts))
+    if isinstance(tipo, ast.Name):
+        return {tipo.id}
+    if isinstance(tipo, ast.Attribute):
+        return {tipo.attr}
+    return set()
+
+
+def test_toda_rota_que_trata_a_queda_trata_tambem_o_soap_fault() -> None:
+    """`ErroSefazDefinitivo` não é subclasse de `ErroTransporte` nem tem tratador global: o `try` de rota que trata só a
+    queda deixa o Fault sair cru (500). A revisão dfe6 achou a distribuição da NF-e na v1; a varredura, a emissão da NFC-e,
+    o status da NF-e e a inutilização e o status do `/v2`."""
+    sem_fault = []
+    for pasta in ("api", "dfe_servicos"):
+        for arquivo in sorted((RAIZ / pasta).rglob("*.py")):
+            for no in ast.walk(ast.parse(arquivo.read_text(encoding="utf-8"))):
+                if isinstance(no, ast.Try):
+                    tratados = set().union(*(_nomes(h.type) for h in no.handlers))
+                    if "ErroTransporte" in tratados and not tratados & {
+                        "ErroSefazDefinitivo",
+                        "Exception",
+                    }:
+                        sem_fault.append(f"app/{arquivo.relative_to(RAIZ).as_posix()}:{no.lineno}")
+    assert sem_fault == []

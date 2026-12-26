@@ -43,7 +43,7 @@ from app.nfe.dfe_repositorio import (
     travar_controle,
 )
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar, par
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.recebidos import distribuicao_nfe, intervalos
 from app.recebidos.distribuicao import (
@@ -309,6 +309,13 @@ async def consultar_dfe(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"falha de transporte no DF-e: {exc}",
             pode_ter_sido_processada=False,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o AN recusou o pedido, e nada foi gravado; a mesma resposta do `/v2/recebidos`. A vez já voltou.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="distribuição DF-e: o autorizador recusou o pedido (SOAP Fault)",
+            motivo=str(exc),
         ) from exc
     except LoteDFeInconsistente as exc:
         # Determinístico: o mesmo pedido devolve o mesmo lote. Código próprio e não retentável — não é falha de
