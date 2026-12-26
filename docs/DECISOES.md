@@ -1848,3 +1848,30 @@ repetir, e o cliente prudente ficava esperando para sempre. Declarar `false` sem
 - **Não coberto:** banco restaurado de cópia antiga esquece o que veio depois dela, e o cliente deve reconsultar a
   autoridade antes de repetir. `TRUNCATE` não aciona o gatilho.
 - Cada problema com referência custa uma sessão curta a mais no banco.
+
+## ADR-026 — Capacidades do `/v2` com data e fonte (2026-12-26)
+
+Status: aceita. Código: `app/contrato_v2/vigencias.py`, `GET /v2/capacidades`. Testes:
+`tests/test_contrato_v2_capacidades_data.py`. Pedido: ONB-R27-12.
+
+### Contexto
+
+A NF-e e a NFC-e de 2027 sem PIS e COFINS já eram aceitas, mas nada dizia isso ao cliente, que então não mandava a nota.
+A dispensa é da norma: NT 2025.002-RTC v1.61, Q01-20 (745) e S01-20 (748), exceção 2; ADCT, art. 126, II (EC 132/2023); e LC
+214/2025, art. 542, com o art. 544, III, na redação da LC 227/2026. Vale para a emissão a partir de 01/01/2027, em Brasília.
+
+### Decisão
+
+1. `conteudo_fiscal` ganha, na NF-e e na NFC-e, `pis_cofins_opcional`, `vitem_com_ibs_cbs`, `tpRegimeIBSCBS`, `cAtivSN`,
+   `preco_comercial_danfe`, `nota_debito` e `nota_credito`; na NFS-e nacional, `nfse_total_com_tributos`. Cada uma com
+   `disponivel`, `desde` e `fonte`.
+2. A consulta aceita `ambiente` e `data`. Sem `data`, `disponivel` diz o que o emissor faz e o cliente compara `desde` com a
+   emissão; com `data`, diz também se já vale nela.
+3. A data declarada é a mesma constante que a conferência usa.
+4. Na NFC-e, a Q01-20 e a S01-20 nunca valeram (são do modelo 55). A data declarada é a da extinção dos tributos.
+5. Os nomes das finalidades indisponíveis foram corrigidos: `finNFe` 5 é crédito e 6 é débito.
+
+### Consequências
+
+- Contrato `/v2`: só acréscimos. PIS e COFINS informados em 2027 continuam aceitos: a norma dispensa, não proíbe.
+- Sem data na norma, `desde` é `null` (NT 2026.010 e a homologação da NT 2026.005).

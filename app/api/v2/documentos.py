@@ -32,10 +32,10 @@ import os
 import re
 import uuid
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -63,6 +63,7 @@ from app.contrato_v2.modelos import (
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import CAPACIDADES, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
+from app.contrato_v2.vigencias import capacidades_na_data
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -499,7 +500,26 @@ def _leiaute(cfg: Modelo) -> dict[str, str] | None:
 
 
 @router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
-async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
+async def capacidades(
+    ambiente: Literal["simulacao", "homologacao", "producao"] = Query(
+        default="producao",
+        description="ambiente de que se quer a data (`desde`) de cada capacidade",
+    ),
+    data: date | None = Query(
+        default=None,
+        description="data de emissão, em Brasília: `disponivel` passa a dizer se a capacidade já vale nela",
+    ),
+    tenant: Tenant = Depends(tenant_atual),
+) -> dict[str, Any]:
+    def conteudo(cfg: Modelo) -> dict[str, Any] | None:
+        if cfg.slug in MOTORES_PROPRIOS:
+            fixo = MOTORES_PROPRIOS[cfg.slug].conteudo_fiscal
+        elif cfg.motor_v2:
+            fixo = CAPACIDADES
+        else:
+            return None
+        return {**fixo, **capacidades_na_data(str(cfg.slug), ambiente=ambiente, data=data)}
+
     return {
         "contrato": 2,
         "modelos": [
@@ -521,13 +541,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                     or (cfg.slug in MOTORES_PROPRIOS and MOTORES_PROPRIOS[cfg.slug].status_servico),
                     "contingencia_transmitida": False,
                 },
-                "conteudo_fiscal": (
-                    MOTORES_PROPRIOS[cfg.slug].conteudo_fiscal
-                    if cfg.slug in MOTORES_PROPRIOS
-                    else CAPACIDADES
-                    if cfg.motor_v2
-                    else None
-                ),
+                "conteudo_fiscal": conteudo(cfg),
                 "eventos": [
                     {
                         "tipo": evento.tipo,

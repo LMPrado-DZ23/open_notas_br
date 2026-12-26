@@ -2446,6 +2446,11 @@ Versão da API e do contrato
 
 O que cada modelo faz no contrato v2
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | não | simulacao\|homologacao\|producao | ambiente de que se quer a data (`desde`) de cada capacidade |
+| `data` | query | não | string | data de emissão, em Brasília: `disponivel` passa a dizer se a capacidade já vale nela |
+
 - `200`: Successful Response
 - `422`: Validation Error
 

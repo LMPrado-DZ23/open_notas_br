@@ -31,7 +31,7 @@ async def test_capacidades_descrevem_o_conteudo_fiscal_aceito(cliente, tenant_pr
     por_modelo = {m["modelo"]: m for m in corpo["modelos"]}
     conteudo = por_modelo["nfe"]["conteudo_fiscal"]
     assert any(g.startswith("ICMS") for g in conteudo["grupos"])
-    assert {"capacidade": "finNFe=5", "motivo": "nota de débito (tpNFDebito)"} in conteudo[
+    assert {"capacidade": "finNFe=5", "motivo": "nota de crédito (tpNFCredito)"} in conteudo[
         "indisponiveis"
     ]
     assert por_modelo["cte"]["conteudo_fiscal"]["tributos"] == "pedido"

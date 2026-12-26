@@ -29293,6 +29293,42 @@
         "operationId": "capacidades_v2_capacidades_get",
         "parameters": [
           {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "description": "ambiente de que se quer a data (`desde`) de cada capacidade",
+              "default": "producao",
+              "title": "Ambiente"
+            },
+            "description": "ambiente de que se quer a data (`desde`) de cada capacidade"
+          },
+          {
+            "name": "data",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "data de emissão, em Brasília: `disponivel` passa a dizer se a capacidade já vale nela",
+              "title": "Data"
+            },
+            "description": "data de emissão, em Brasília: `disponivel` passa a dizer se a capacidade já vale nela"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,

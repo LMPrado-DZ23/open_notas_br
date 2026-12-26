@@ -112,8 +112,8 @@ INDISPONIVEIS_ITEM = {
 #: Finalidades do XSD que o motor ainda não monta: nota de débito e de crédito exigem `tpNFDebito` e
 #: `tpNFCredito` (NT 2025.002), que o pedido não tem.
 FINALIDADES_INDISPONIVEIS = {
-    "5": "nota de débito (tpNFDebito)",
-    "6": "nota de crédito (tpNFCredito)",
+    "5": "nota de crédito (tpNFCredito)",
+    "6": "nota de débito (tpNFDebito)",
 }
 #: Grupos do `IBSCBS` que o pedido monta, mas cujo cClassTrib só existe em nota de débito ou de crédito (UB14-60,
 #: 1202): sem as finalidades 5 e 6, o pedido que os traz é recusado com `422 REGRA_LEIAUTE` (`app.rtc.nfe`).
