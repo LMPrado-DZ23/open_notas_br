@@ -24,6 +24,7 @@ from lxml import etree
 from app.core.fiscal import FUSO_BRASILIA, em_brasilia
 from app.cte import EMISSAO_OFFLINE
 from app.danfse.localidades import municipio
+from app.tax import cfop as tabela_cfop
 from notasbr.cadastros import cnpj_valido, cpf_valido, exigir_cnpj_alfa_vigente
 from notasbr.chave import (
     MENSAGEM_CHAVE_INVALIDA,
@@ -297,19 +298,26 @@ def conferir_chave(
     return lida
 
 
-def conferir_cfop_de_transporte(cfop: str) -> None:
-    """Regra 676: CFOP na relação do MOC CT-e 4.00, Visão Geral, item 12."""
-    if cfop not in CFOP_DE_TRANSPORTE:
+def conferir_cfop_de_transporte(cfop: str, emissao: datetime) -> None:
+    """Regra 676: CFOP na relação do MOC CT-e 4.00, Visão Geral, item 12, e vigente na emissão em Brasília."""
+    motivo = tabela_cfop.recusa(cfop, em_brasilia(emissao).date(), relacao=CFOP_DE_TRANSPORTE)
+    if motivo is not None:
         raise ValueError(
-            f"rejeição 676: CFOP {cfop} inválido para CT-e (MOC CT-e 4.00, Visão Geral, item 12)"
+            f"rejeição 676: CFOP {cfop} inválido para CT-e (MOC CT-e 4.00, Visão Geral, item 12): {motivo}"
         )
 
 
 def conferir_cfop(
-    cfop: str, *, uf_inicio: str, uf_fim: str, uf_emitente: str, regra_uf_diversa_indevida: str
+    cfop: str,
+    *,
+    emissao: datetime,
+    uf_inicio: str,
+    uf_fim: str,
+    uf_emitente: str,
+    regra_uf_diversa_indevida: str,
 ) -> None:
     """Regras 676, 519 e 524, e a do 5932/6932 indevido (908 no CT-e; 954 no CT-e Simplificado, NT 2024.002)."""
-    conferir_cfop_de_transporte(cfop)
+    conferir_cfop_de_transporte(cfop, emissao)
     if uf_fim == UF_EXTERIOR:
         esperado = "7"
     elif uf_inicio == uf_fim:

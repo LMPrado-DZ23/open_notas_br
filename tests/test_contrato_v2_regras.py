@@ -444,7 +444,8 @@ def test_devolucao_por_cfop_dispensado_nao_exige_referencia():
 def test_operacao_interestadual_do_proprio_cnpj_nao_cai_na_772():
     corpo = c.venda_interna()
     corpo["idDest"] = "2"
-    corpo["itens"][0]["CFOP"] = corpo["itens"][1]["CFOP"] = "6102"
+    # Retorno de depósito fechado do próprio emitente: a venda a não contribuinte pediria o ICMSUFDest (694).
+    corpo["itens"][0]["CFOP"] = corpo["itens"][1]["CFOP"] = "6906"
     corpo["destinatario"]["documento"] = c.EMITENTE["cnpj"]
     _aceita(corpo, "55")
 
@@ -477,17 +478,26 @@ ARITMETICA = [
     (
         "ICMS/vICMSOp",
         "venda_interna",
-        _icms_novo(orig="0", CST="51", vBC_cents=10000, pICMS_ppm=170000, vICMSOp_cents=1701),
+        _varios(
+            _dest(**DEST_CONTRIBUINTE),
+            _icms_novo(orig="0", CST="51", vBC_cents=10000, pICMS_ppm=170000, vICMSOp_cents=1701),
+        ),
     ),
     (
         "ICMS/vICMSDif",
         "venda_interna",
-        _icms_novo(orig="0", CST="51", vICMSOp_cents=1000, pDif_ppm=500000, vICMSDif_cents=499),
+        _varios(
+            _dest(**DEST_CONTRIBUINTE),
+            _icms_novo(orig="0", CST="51", vICMSOp_cents=1000, pDif_ppm=500000, vICMSDif_cents=499),
+        ),
     ),
     (
         "353",
         "venda_interna",
-        _icms_novo(orig="0", CST="51", vICMSOp_cents=1000, vICMSDif_cents=400, vICMS_cents=601),
+        _varios(
+            _dest(**DEST_CONTRIBUINTE),
+            _icms_novo(orig="0", CST="51", vICMSOp_cents=1000, vICMSDif_cents=400, vICMS_cents=601),
+        ),
     ),
     (
         "PIS/vPIS",

@@ -24,6 +24,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from app.core.fiscal import em_brasilia
+from app.tax import cfop as tabela_cfop
 
 if TYPE_CHECKING:  # pragma: no cover - só tipagem
     from app.nfe.csc import CscAberto
@@ -307,6 +308,12 @@ class NotaFiscal:
                     )
             if not re.fullmatch(r"[0-9]{4}", item.cfop):
                 raise ErroDeNFe(f"item {indice}: CFOP deve ter 4 dígitos")
+            motivo = tabela_cfop.recusa(item.cfop, _emissao(self).date(), exige="indNFe")
+            # Com conteúdo pronto quem recusa é `contrato_v2/regras_cfop.py`: aqui o `dhEmi` do pedido ainda não chegou.
+            if motivo is not None and self.conteudo is None:
+                raise ErroDeNFe(
+                    f"item {indice}: CFOP {item.cfop} {motivo} (MOC 7.0, Anexo I, I08-04, rejeição 770)"
+                )
 
     def _exigir_declaracoes(self) -> None:
         """O que é declaração do emissor não tem padrão: falta, a nota não sai."""

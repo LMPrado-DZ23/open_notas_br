@@ -27,7 +27,7 @@ Portal NF3e para a UF do emitente; UF sem endereço publicado recusa (ver `QRCOD
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -38,9 +38,11 @@ from app.contingencia.assinatura import assinar_chave
 from app.contrato_v2.pedido import _Coletor
 from app.contrato_v2.tipos import arredonda_par
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.fiscal import em_brasilia
 from app.nf3e import MODELO, NS, VERSAO, ErroNF3e, validar
 from app.nf3e.pedido import IcmsNF3eIn, ItemNF3eIn, NF3eIn
 from app.nfe.assinatura import assinar_nfe
+from app.tax import cfop as tabela_cfop
 from app.versao import APP_VERSION
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
 from notasbr.chave import calcular_dv, codigo_uf
@@ -62,6 +64,8 @@ QRCODE: dict[tuple[str, str], str] = {
 #: Tolerância de G110 (Anexo I, 435): "Considerar uma tolerância de R$ 0,10 para mais ou para menos".
 TOLERANCIA_VPROD = Decimal("0.10")
 _MOC = "MOC NF3e 1.00a, Anexo I"
+#: CFOP aceitos na NF3e: MOC NF3e 1.00a, Visão Geral, item 7.8 (rejeição 433). O 5250 é de grupo na tabela de CFOP.
+CFOP_NF3E = frozenset({"5250", "5251", "5252", "5253", "5254", "5255", "5256", "5257", "5258"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +153,21 @@ def _conta(
             esperado=esperado,
             recebido=valor,
             regra=f"nbr5891-half-even-v1 ({regra})",
+        )
+
+
+def _conferir_cfop(n: int, item: ItemNF3eIn, dia: date, erros: _Coletor) -> None:
+    if item.CFOP is None:
+        return
+    motivo = tabela_cfop.recusa(item.CFOP, dia, relacao=CFOP_NF3E)
+    if motivo is not None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            item=n,
+            tag="prod/CFOP",
+            regra=f"{_MOC} (433), e Visão Geral, item 7.8: CFOP {motivo}",
+            esperado=sorted(CFOP_NF3E),
+            recebido=item.CFOP,
         )
 
 
@@ -271,6 +290,7 @@ def conferir(pedido: NF3eIn, identidade: Identidade) -> None:
             regra=f"{_MOC}, G51 (412): gSub não deve ser informado na NF3e normal",
         )
     for n, item in enumerate(pedido.itens, start=1):
+        _conferir_cfop(n, item, em_brasilia(pedido.dhEmi).date(), erros)
         _conferir_item(n, item, erros)
     soma = sum(item.vProd_cents for item in pedido.itens)
     if soma != pedido.vNF_cents:

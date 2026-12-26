@@ -55,6 +55,7 @@ from app.nfgas.perfil import PERFIL
 from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
+from app.tax import cfop as tabela_cfop
 from notasbr.chave import cnpj_da_chave
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
@@ -1036,8 +1037,16 @@ def _conferir_item(
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G67 (rejeição 541)")
     if not imposto.indSemCST and prod.CFOP is None:
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G66 (rejeição 540)")
-    if prod.CFOP is not None and prod.CFOP not in CFOP_NFGAS:
-        erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G66a (rejeição 433)")
+    if prod.CFOP is not None:
+        motivo = tabela_cfop.recusa(prod.CFOP, contexto.emissao, relacao=CFOP_NFGAS)
+        if motivo is not None:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.CFOP",
+                regra="G66a (rejeição 433)",
+                motivo=f"CFOP {motivo}",
+            )
     previsto = imposto.gICMSPrevistoPagtoAntecip
     regra_previsto = "NT 2026.004 v1.02, pp. 5-6 (rejeições 1051 a 1053)"
     # "Implantação em homologação em 01/02/2027. Implantação em produção em 01/03/2027." (NT 2026.004 v1.02, p. 6)

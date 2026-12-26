@@ -35,7 +35,7 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.contrato_v2 import regras, regras_rtc
+from app.contrato_v2 import regras, regras_cfop, regras_rtc
 from app.contrato_v2.contingencia import EntradaEmContingencia
 from app.contrato_v2.grupos import (
     MILHAO,
@@ -951,24 +951,23 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         _conferir_v_item(item_det, n, erros)
     _divergencias(leiaute.conferir(leiaute.elemento("total"), totais.grupo, onde="total"), erros)
     ide_efetivo = {**ide, "idDest": _id_dest_efetivo(pedido)}
-    regras.conferir(
-        regras.Contexto(
-            modelo=modelo_codigo,
-            crt=pedido.emitente.crt,
-            uf_emitente=pedido.emitente.uf,
-            cnpj_emitente=pedido.emitente.identificador,
-            ide=ide_efetivo,
-            destinatario=dest,
-            det=det,
-            nfref=nfref,
-            transp=transp,
-            pag=pag,
-            inf_intermed=intermed is not None,
-            total_a_pagar=total_a_pagar,
-        ),
-        erros.add,
+    contexto = regras.Contexto(
+        modelo=modelo_codigo,
+        crt=pedido.emitente.crt,
+        uf_emitente=pedido.emitente.uf,
+        cnpj_emitente=pedido.emitente.identificador,
+        ide=ide_efetivo,
+        destinatario=dest,
+        det=det,
+        nfref=nfref,
+        transp=transp,
+        pag=pag,
+        inf_intermed=intermed is not None,
+        total_a_pagar=total_a_pagar,
     )
+    regras.conferir(contexto, erros.add)
     emissao = _data_emissao(pedido)
+    regras_cfop.conferir(contexto, emissao, erros.add)
     regras_rtc.conferir(
         regras_rtc.ContextoRtc(
             modelo=modelo_codigo,

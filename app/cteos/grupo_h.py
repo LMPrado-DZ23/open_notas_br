@@ -158,7 +158,11 @@ def recusas(pedido: PedidoH) -> list[dict[str, object]]:
 
     if falta_fim_da_prestacao(pedido):
         achadas.append({"campo": "fim", "regra": REGRA_FIM_DA_PRESTACAO, "esperado": "informado"})
-    conferir("cfop", {"676": f"{MOC}, H058"}, partial(conferir_cfop_de_transporte, pedido.cfop))
+    conferir(
+        "cfop",
+        {"676": f"{MOC}, H058"},
+        partial(conferir_cfop_de_transporte, pedido.cfop, pedido.emissao),
+    )
     municipio(
         "emitente.endereco.municipio_ibge",
         pedido.emitente.municipio_ibge,
