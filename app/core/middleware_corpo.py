@@ -14,6 +14,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.contrato_v2 import processamento
 from app.core.catalogo_erros import CodigoErro, problema
 from app.core.errors import Problema, validacao
 from app.nfe.dfe import MAX_DOCZIP_B64
@@ -57,10 +58,11 @@ def _declarado(valores: list[str]) -> int | None:
     return int(valor)
 
 
-async def _recusar(corpo: Problema, scope: Scope, receive: Receive, send: Send) -> None:
-    resposta = JSONResponse(
-        corpo.para_dict(), status_code=corpo.status, media_type="application/problem+json"
-    )
+async def _recusar(recusa: Problema, scope: Scope, receive: Receive, send: Send) -> None:
+    """A recusa sai antes da autenticação: sem saber a conta, o `/v2` não tem como provar nada (ONB-080)."""
+    corpo = recusa.para_dict()
+    processamento.declarar_sem_prova(scope["method"], scope["path"], corpo, status=recusa.status)
+    resposta = JSONResponse(corpo, status_code=recusa.status, media_type="application/problem+json")
     await resposta(scope, receive, send)
 
 

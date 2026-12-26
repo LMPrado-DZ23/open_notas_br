@@ -129,11 +129,12 @@ class TributoReforma:
 def _grupo(dados: TributoReforma) -> SimpleNamespace:
     """O `IBSCBS` que `montar_grupo` escreve, com os nomes que `app.rtc.nfe` lê (só o `gIBSCBS` simples)."""
 
-    def parcela(tag: str, percentual: Decimal) -> SimpleNamespace:
+    def parcela(tag: str, percentual: Decimal, valor: Decimal) -> SimpleNamespace:
         return SimpleNamespace(
-            **{f"p{tag}_ppm": int(percentual * 10_000), f"v{tag}_cents": None},
+            **{f"p{tag}_ppm": int(percentual * 10_000), f"v{tag}_cents": int(valor * 100)},
             gRed=None,
             gDif=None,
+            gDevTrib=None,
             gALCZFMCBS=None,
             indTransicao408=None,
         )
@@ -142,9 +143,11 @@ def _grupo(dados: TributoReforma) -> SimpleNamespace:
         CST=dados.cst,
         cClassTrib=dados.c_class_trib,
         gIBSCBS=SimpleNamespace(
-            gIBSUF=parcela("IBSUF", dados.p_ibs_uf),
-            gIBSMun=parcela("IBSMun", dados.p_ibs_mun),
-            gCBS=parcela("CBS", dados.p_cbs),
+            vBC_cents=arredonda_par(dados.base * 100),
+            vIBS_cents=int(dados.valor_ibs * 100),
+            gIBSUF=parcela("IBSUF", dados.p_ibs_uf, dados.valor_ibs_uf),
+            gIBSMun=parcela("IBSMun", dados.p_ibs_mun, dados.valor_ibs_mun),
+            gCBS=parcela("CBS", dados.p_cbs, dados.valor_cbs),
             gTribRegular=None,
             gTribCompraGov=None,
         ),

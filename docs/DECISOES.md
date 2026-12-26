@@ -3398,3 +3398,165 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   por `nfse_municipal.conteudo_da_fatura`. DANFSe, avisos e substituição não dependem do `payload`.
 - **Filial no municipal (ONB-071):** a configuração é a do `emitente.CNPJ` na conferência do município e na emissão. A
   série da NFS-e aceita `cnpj` quando duas configurações do município usam a mesma série.
+## ADR-024 — NF-e e NFC-e de 2027: `vItem` com IBS e CBS, Simples Nacional e CBS de 10,4% (2026-12-22)
+
+Status: aceita. Código: `app/nfe/vigencias.py`, `app/nfe/totais.py`, `app/contrato_v2/pedido.py`,
+`app/contrato_v2/avisos.py`, `app/rtc/nfe.py`, `app/rtc/simples_nfe.py`, `app/tributario/reforma.py`. Testes:
+`tests/test_nfe_nfce_2027.py` (um por caso, ONB-R27-01 a 07, 11, 13, 14 e 16). Fontes: NT 2025.002-RTC v1.61, NT
+2026.005 v1.01, NT 2026.008 v1.02, Resolução do Senado 61/2026 e PL 010i v1.03.
+
+### Contexto
+
+A nota do regime regular emitida em 2027 com o total certo era recusada (o motor não somava IBS e CBS no `vItem`, e pedia
+troco do que faltava), e a errada era aceita. O PIS e a COFINS, que deixam de existir em 2027, continuavam exigidos na
+NF-e. `tpRegimeIBSCBS` e `cAtivSN` eram campos desconhecidos.
+
+### Decisão
+
+1. **Uma tabela de vigência** (`app.nfe.vigencias`), pela data de emissão em Brasília. Nada muda na nota de 2026.
+2. `vItem` soma `vIBS`, `vCBS`, `vIS` e os monofásicos desde 01/01/2027, exceto na importação, que deixa de ser conferida.
+   Com `vItem` ou `vNFTot` errado, a recusa é a do total: o pagamento não é comparado com um total já recusado.
+3. PIS e COFINS dispensados na NF-e de 2027: ausentes são aceitos, informados também.
+4. `emitente.tpRegimeIBSCBS` e `itens[].cAtivSN` são opcionais. O valor vedado para o CRT é recusado em qualquer data.
+5. Grupos do `IBSCBS` pela tabela do item 2.3 da NT 2026.005, só para o que ela **veda** e só na nota normal de 2027: a
+   NT não traz número de rejeição, e a recusa cita o item. A devolução espelha a original (2.4) e não é conferida.
+6. Valor do IBS e da CBS com R$ 0,01 de tolerância (UB35-10, UB54-10, UB67-10). As somas continuam exatas.
+7. CBS de 2027: 10,4% (10,5% da resolução menos 0,1 ponto, LC 214/2025, art. 347), conferida **só** na NF-e e na NFC-e.
+   `aliquota_cbs(2027)` continua recusando: os outros documentos não mudam nesta decisão.
+8. Total zero informado sem grupo nos itens é igual a ausente. O XML leva o total calculado.
+9. A resposta do `POST` ganha `avisos`: o que a norma pede e ainda não é recusado. É função do pedido, sem guardar nada.
+
+### Consequências
+
+- Contrato `/v2`: só acréscimos. A nota de 2027 que antes passava com CBS de 0,9% ou de 9% passa a ser recusada (1037).
+- O motor não calcula a alíquota efetiva do `gTribSN`: a NT 2026.005 não publica o algoritmo por item.
+- Não confirmado: se a SEFAZ aplica a UB16-10 até 22/03/2027 (a NT 2026.008 a remove; o motor não a tem).
+- A YA03-10 (865) na NF-e é "implementação futura" na NT; o motor já a conferia e continua conferindo.
+
+## ADR-025 — Todo problema do `/v2` diz se o pedido pode ter sido processado (2026-12-26)
+
+Status: aceita. Código: `app/contrato_v2/processamento.py`, tratadores de erro em `app/main.py`,
+`app/core/middleware_ratelimit.py`, `app/core/middleware_corpo.py`, migration 0091. Testes: `tests/test_contrato_v2_processamento.py`,
+`tests/test_migration_0091.py`. Pedido: ONB-R27-20.
+
+### Contexto
+
+Quem perde a resposta de um envio consulta pela referência. O `404 DOCUMENTO_NAO_ENCONTRADO` não dizia se era seguro
+repetir, e o cliente prudente ficava esperando para sempre. Declarar `false` sem prova é pior: vira nota em dobro.
+
+### Decisão
+
+1. **Um ponto só.** O campo entra na saída dos problemas, não em cada rota: rota nova já nasce com ele, e um teste varre o
+   OpenAPI. O valor que a rota declarou, porque viu a transmissão, nunca é trocado.
+2. **`false` só com prova**, numa sessão nova: banco primário; travas da referência livres (a mesma da emissão, em modo
+   compartilhado e sem espera); e só depois delas a leitura do que está confirmado: registro do v2 em qualquer ambiente,
+   referência apagada, venda, fatura e lote pendente das rotas v1 com a mesma chave. Falha, demora (3 s), réplica, corpo
+   ilegível, credencial desconhecida ou erro 500 dão `true`.
+3. **O alcance é a conta e o modelo**, o mesmo da unicidade do contrato. Outra conta não responde por esta.
+4. **Evento** responde pela `idempotencia` dele: quando nada saiu, o serviço já apagava o pedido de evento, então ausência
+   é prova.
+5. **Expurgo não apaga a memória.** Gatilho no banco guarda conta, modelo e referência do registro apagado, também para o
+   `DELETE` feito por fora do serviço.
+
+### Consequências
+
+- `false` autoriza repetir **com a mesma referência**. O pedido que ainda não chegou à trava não é visível para ninguém;
+  repetido, os dois se encontram nela e sai um documento. Com referência nova não há essa garantia.
+- Consulta, XML e PDF de documento que existe respondem `true`: a referência chegou.
+- **Não coberto:** banco restaurado de cópia antiga esquece o que veio depois dela, e o cliente deve reconsultar a
+  autoridade antes de repetir. `TRUNCATE` não aciona o gatilho.
+- Cada problema com referência custa uma sessão curta a mais no banco.
+
+## ADR-026 — Capacidades do `/v2` com data e fonte (2026-12-26)
+
+Status: aceita. Código: `app/contrato_v2/vigencias.py`, `GET /v2/capacidades`. Testes:
+`tests/test_contrato_v2_capacidades_data.py`. Pedido: ONB-R27-12.
+
+### Contexto
+
+A NF-e e a NFC-e de 2027 sem PIS e COFINS já eram aceitas, mas nada dizia isso ao cliente, que então não mandava a nota.
+A dispensa é da norma: NT 2025.002-RTC v1.61, Q01-20 (745) e S01-20 (748), exceção 2; ADCT, art. 126, II (EC 132/2023); e LC
+214/2025, art. 542, com o art. 544, III, na redação da LC 227/2026. Vale para a emissão a partir de 01/01/2027, em Brasília.
+
+### Decisão
+
+1. `conteudo_fiscal` ganha, na NF-e e na NFC-e, `pis_cofins_opcional`, `vitem_com_ibs_cbs`, `tpRegimeIBSCBS`, `cAtivSN`,
+   `preco_comercial_danfe`, `nota_debito` e `nota_credito`; na NFS-e nacional, `nfse_total_com_tributos`. Cada uma com
+   `disponivel`, `desde` e `fonte`.
+2. A consulta aceita `ambiente` e `data`. Sem `data`, `disponivel` diz o que o emissor faz e o cliente compara `desde` com a
+   emissão; com `data`, diz também se já vale nela.
+3. A data declarada é a mesma constante que a conferência usa.
+4. Na NFC-e, a Q01-20 e a S01-20 nunca valeram (são do modelo 55). A data declarada é a da extinção dos tributos.
+5. Os nomes das finalidades indisponíveis foram corrigidos: `finNFe` 5 é crédito e 6 é débito.
+
+### Consequências
+
+- Contrato `/v2`: só acréscimos. PIS e COFINS informados em 2027 continuam aceitos: a norma dispensa, não proíbe.
+- Sem data na norma, `desde` é `null` (NT 2026.010 e a homologação da NT 2026.005).
+
+## ADR-027 — Compra governamental na NF-e do `/v2` (2026-12-26)
+
+Status: aceita. Código: `app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `app/contrato_v2/pedido.py`. Testes:
+`tests/test_nfe_compra_gov.py`. Fontes: NT 2025.002-RTC v1.61, NT 2026.008 v1.02 e Resolução do Senado Federal 61/2026.
+
+### Decisão
+
+1. **Só na NF-e.** `gCompraGov` deixa de responder `409` e passa a ser montado no modelo 55. Na NFC-e a recusa é a da norma:
+   `422 REGRA_LEIAUTE` com a BB01-10 (rejeição 1006). `GET /v2/capacidades` diz isso por modelo.
+2. **O emissor confere, não calcula.** Alíquotas, valores e `gTribCompraGov` vêm no pedido.
+3. **Compra da União em 2027 e 2028.** A CBS é a soma das alíquotas vigentes de IBSUF, IBSMun e CBS (UB56-20, exceção 6):
+   10,5% em 2027. Quem lê só o art. 372 da LC 214/2025 esperaria 10,4%, mas a norma do documento soma, e sem a soma o
+   `gTribCompraGov` não fecharia (UB82a-20, 1142).
+4. **`pRedutor` é o informado.** A Resolução 61/2026 publica 39,7%, e nenhuma regra da NT compara o campo com ela.
+5. **Alíquota efetiva** (1035, 1047, 1064): conferida só nestas notas. No empate da quinta casa valem os dois lados, porque a
+   NT não diz o critério.
+6. **BB02-10 (1008)** vale também para a complementar e a devolução, que estão fora das regras de alíquota do ano.
+7. **ICMS previsto** (`ICMSPrevistoPagtoAntecip`) entra como campo próprio do item, no lugar do `ICMS`.
+
+### Consequências
+
+- Contrato `/v2`: só acréscimos. O XML de quem não informa o grupo não muda.
+- Ficam com o autorizador as regras que dependem da base dele: 1212, 1214, 1216 e 1217.
+- Não confirmado na SEFAZ. NFS-e: não montada.
+
+## ADR-028 — Devolução aceita até 5 centavos no IPI de cada item (2026-12-26)
+
+Status: aceita. Código: `app/contrato_v2/regras.py` (`TOLERANCIA_IPI_DEVOLUCAO`). Testes: `tests/test_contrato_v2_regras.py`.
+Fontes: MOC 7.0, Anexo I, grupo O (p. 118), W12-10 (538) e W16-10 (610); NT 2025.002-RTC v1.61 e NT 2026.008 v1.02.
+
+### Contexto
+
+Na devolução em partes, a última parte leva o que resta da nota de venda. O IPI dela pode ficar 1 ou 2 centavos diferente da
+base vezes a alíquota, e o emissor recusava a nota. O MOC não tem regra que confira essa conta por item, em nenhuma finalidade:
+no grupo O só há as regras O01-10, O06-10 e O09-10, e as duas notas técnicas não criaram outra.
+
+### Decisão
+
+1. Só com `finNFe` 4, o `vIPI` do item pode diferir da conta em até 5 centavos, para mais ou para menos. Vale para o IPI por
+   alíquota e por unidade. Acima disso, `TRIBUTO_INCONSISTENTE`, como antes.
+2. A soma do IPI e o total da nota continuam exatos. Os outros tributos e as outras finalidades não mudam.
+3. O valor enviado vai ao XML sem correção.
+
+### Consequências
+
+- O limite de 5 centavos é escolha do emissor, para pegar erro de digitação; não vem da norma.
+- Não confirmado na SEFAZ.
+
+## 2026-12-26 — Junção dos pedidos da R27 (ADR-024 a ADR-028) no trem 2
+
+- **`pode_ter_sido_processada` nas rotas que só existiam no trem 2.** Lote municipal, substituição da NFS-e, evento do
+  tomador e manifestação do destinatário têm trava e tabela próprias, e a prova é feita nelas. A substituição responde
+  pela nota **nova**; a manifestação, pela chave da nota (não tem `idempotencia`). O 413 e o 400 do tamanho do corpo saem
+  antes da autenticação: com referência possível, `true`.
+- **Impressão do pedido.** `tpRegimeIBSCBS`, `cAtivSN` e `ICMSPrevistoPagtoAntecip` ausentes não entram no hash, como os
+  campos de número e de contingência: a repetição de referência gravada antes deles continua sendo o mesmo pedido.
+- **`avisos`.** O da NF-e de 2027 (ADR-024) e o do total da NT 2026.010 usam o mesmo formato: `codigo`, `mensagem` e
+  `fonte`, e o primeiro acrescenta `item`, `tag`, `regra` e as datas de obrigatoriedade.
+- **`GET /v2/capacidades` sem `ambiente`** segue em `homologacao`, como na conferência do município; só muda o `desde` de
+  `tpRegimeIBSCBS` e de `cAtivSN`, que a norma não dá para a homologação. `pis_cofins_opcional` é igual nos dois.
+- **Adiamento da incidência para 01/03/2027.** As datas da ADR-024 são as das notas técnicas (01/01/2027), pela regra da
+  decisão de 2026-12-24: o autorizador segue o texto publicado. O PIS e a COFINS continuam devidos até 28/02/2027; o que
+  muda em 01/01 é a obrigação dos grupos na NF-e, e informá-los continua aceito.
+- **CBS de 10,4%.** A Resolução do Senado 61/2026, que faltava nas fontes na decisão de 2026-12-24, agora está versionada. A NF-e
+  e a NFC-e do `/v2` conferem o número por ela (`cbs_fixada_por_ato`).
+- **`CompraGovIn`** passou a `app/rtc/grupos.py`: a NF-e, a NFAg e a NFGás usam o mesmo grupo.

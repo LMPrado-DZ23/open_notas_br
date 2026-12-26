@@ -321,12 +321,16 @@ def _ibscbs_tot(det: Sequence[Arvore]) -> dict[str, object]:
     return total
 
 
-def valor_item(det: Arvore) -> Decimal:
+def valor_item(det: Arvore, *, com_ibs_cbs: bool = False) -> Decimal:
     """`vItem` pela VB01-10 (NT 2025.002-RTC v1.61), operação que não é faturamento direto de veículo novo.
 
     `vProd - vDesc - vICMSDeson (se indDeduzDeson=1) + vICMSST + vICMSMonoReten + vFCPST + vFrete + vSeg + vOutro +
     vII + vIPI + vIPIDevol + vServ + PISST/vPIS (se indSomaPISST=1) + COFINSST/vCOFINS (se indSomaCOFINSST=1)`.
     O `vServ` do item de serviço é o próprio `vProd` (W07-10): conta uma vez só.
+
+    `com_ibs_cbs` soma também `vIBS + vCBS + vIS + vTotIBSMonoItem + vTotCBSMonoItem` (NT 2026.008 v1.02, item 1): a nota
+    emitida desde 2027 (`app.nfe.vigencias.ITEM_SOMA_IBS_CBS_IS`). O `vProd` não traz esses tributos, e o `gTribSN` do
+    Simples (que já está no preço) não entra.
     """
     icms = _icms(det)
     somados = (
@@ -340,6 +344,15 @@ def valor_item(det: Arvore) -> Decimal:
         _st_somado(det, "PIS"),
         _st_somado(det, "COFINS"),
     )
+    if com_ibs_cbs:
+        ibscbs = _ibscbs(det)
+        somados += (
+            caminho(ibscbs, "gIBSCBS", "vIBS"),
+            caminho(ibscbs, "gIBSCBS", "gCBS", "vCBS"),
+            caminho(det, "imposto", "IS", "vIS"),
+            caminho(ibscbs, "gIBSCBSMono", "vTotIBSMonoItem"),
+            caminho(ibscbs, "gIBSCBSMono", "vTotCBSMonoItem"),
+        )
     return (
         _ou_zero(caminho(det, "prod", "vProd"))
         - _ou_zero(caminho(det, "prod", "vDesc"))

@@ -78,19 +78,25 @@ class PedidoV2NumeradoIn(PedidoV2In):
 
 #: Campos que esta versão acrescentou ao pedido (ONB-023). Ausentes, não entram no hash de idempotência.
 CAMPOS_OPCIONAIS = ("numero", "finalidade_numero")
+#: Idem, dentro do emitente e de cada item (NT 2026.005 v1.01 e NT 2026.008 v1.02).
+CAMPOS_OPCIONAIS_DO_EMITENTE = ("tpRegimeIBSCBS",)
+CAMPOS_OPCIONAIS_DO_ITEM = ("cAtivSN", "ICMSPrevistoPagtoAntecip")
 
 
-def representacao_canonica(dados: dict[str, object]) -> dict[str, object]:
-    """O pedido como entra no hash: sem os campos de número e de contingência quando não foram informados.
+def _sem_ausentes(dados: dict[str, Any], opcionais: tuple[str, ...]) -> dict[str, Any]:
+    return {c: v for c, v in dados.items() if not (c in opcionais and v is None)}
+
+
+def representacao_canonica(dados: dict[str, Any]) -> dict[str, Any]:
+    """O pedido como entra no hash: sem os campos que o contrato ganhou depois, quando não foram informados.
 
     Referências gravadas antes desta versão têm o hash do pedido sem essas chaves; com elas em `None` a mesma
-    repetição viraria `IDEMPOTENCIA_CONFLITO`. Informado, o número entra no hash e muda o pedido.
+    repetição viraria `IDEMPOTENCIA_CONFLITO`. Informado, o campo entra no hash e muda o pedido.
     """
-    return {
-        campo: valor
-        for campo, valor in sem_campos_de_contingencia(dados).items()
-        if not (campo in CAMPOS_OPCIONAIS and valor is None)
-    }
+    canonica = _sem_ausentes(sem_campos_de_contingencia(dados), CAMPOS_OPCIONAIS)
+    canonica["emitente"] = _sem_ausentes(dados["emitente"], CAMPOS_OPCIONAIS_DO_EMITENTE)
+    canonica["itens"] = [_sem_ausentes(i, CAMPOS_OPCIONAIS_DO_ITEM) for i in dados["itens"]]
+    return canonica
 
 
 def representacao_anterior(dados: dict[str, Any]) -> dict[str, object]:

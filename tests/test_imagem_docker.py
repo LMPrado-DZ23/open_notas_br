@@ -58,6 +58,9 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm": (
         "app/tributario/reforma.py: `sha256_da_lei()` só é chamado por teste e pelo gate"
     ),
+    "sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf": (
+        "app/tributario/reforma.py: `fonte` da CBS de 2027 em `cbs_fixada_por_ato()`, texto de procedência, nunca aberto"
+    ),
     "sources/oficiais/insumos-2026-12-04/lgpd-l13709-compilado.htm": (
         "app/fiscal/retencao.py: campo `fonte` da tabela de prazos, texto de procedência, nunca aberto"
     ),

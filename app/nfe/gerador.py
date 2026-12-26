@@ -95,6 +95,7 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
             cmun_emit=nota.emitente.codigo_municipio,
             cmun_dest=(destinatario.codigo_municipio or None) if destinatario is not None else None,
             isuf_emit=nota.emitente.inscricao_suframa,
+            tp_regime=nota.emitente.tp_regime_ibscbs,
         ),
     )
     inf = _sub(raiz, "infNFe", None)
@@ -135,6 +136,8 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     _endereco(emit, "enderEmit", nota.emitente)
     _sub(emit, "IE", nota.emitente.ie)
     _sub(emit, "CRT", nota.emitente.crt)
+    if nota.emitente.tp_regime_ibscbs is not None:
+        _sub(emit, "tpRegimeIBSCBS", nota.emitente.tp_regime_ibscbs)
     if nota.emitente.inscricao_suframa is not None:
         _sub(emit, "ISUFEmit", nota.emitente.inscricao_suframa)
 
@@ -437,6 +440,11 @@ def _infnfe_pronto(
             },
             "IE": emitente.ie,
             "CRT": emitente.crt,
+            **(
+                {"tpRegimeIBSCBS": regime}
+                if (regime := emitente.tp_regime_ibscbs) is not None
+                else {}
+            ),
             **({"ISUFEmit": isuf} if (isuf := emitente.inscricao_suframa) is not None else {}),
         },
         "det": [{"@nItem": str(n), **det} for n, det in enumerate(conteudo.det, start=1)],

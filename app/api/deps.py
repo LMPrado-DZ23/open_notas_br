@@ -287,6 +287,8 @@ async def tenant_atual(
         )
     try:
         tenant, vinculo, consumidor = await _autenticar_chave_de_tenant(db, x_api_key)
+        # Id, não objeto: a recusa daqui em diante (escopo, cota) ainda responde se a referência já chegou (ONB-080).
+        request.state.tenant_da_credencial = tenant.id
         if vinculo is not None:
             _recusar_rota_do_dono(request.url.path)
             _recusar_fora_da_delegacao(vinculo, request.url.path)

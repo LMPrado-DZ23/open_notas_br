@@ -119,6 +119,14 @@ class IcmsIn(Estrito):
     vCredICMSSN_cents: Centavos | None = None
 
 
+class IcmsPrevistoIn(Estrito):
+    """`ICMS/ICMSPrevistoPagtoAntecip` (NB01, NT 2026.008 v1.02): o ICMS que incidirá no fornecimento futuro."""
+
+    vICMSPrevisto_cents: Centavos = Field(
+        description="0 quando o fornecimento não terá ICMS devido (NB02, observação 1)"
+    )
+
+
 class IcmsUfDestIn(Estrito):
     """Grupo `ICMSUFDest` (DIFAL a consumidor final não contribuinte, NT 2015.003)."""
 
@@ -520,6 +528,7 @@ __all__ = [
     "IbsSnIn",
     "IbsUfIn",
     "IcmsIn",
+    "IcmsPrevistoIn",
     "IcmsUfDestIn",
     "IiIn",
     "ImpostoDevolIn",

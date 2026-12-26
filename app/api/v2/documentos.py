@@ -58,6 +58,7 @@ from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2 import status_servico as status_por_modelo
+from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido
 from app.contrato_v2.contingencia import ContingenciaV2Out
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
@@ -75,9 +76,16 @@ from app.contrato_v2.modelos import (
     ModeloV2,
 )
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
-from app.contrato_v2.pedido import CAPACIDADES, PedidoConvertido, converter, hash_canonico
+from app.contrato_v2.pedido import (
+    CAPACIDADES,
+    CAPACIDADES_NFCE,
+    PedidoConvertido,
+    converter,
+    hash_canonico,
+)
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
+from app.contrato_v2.vigencias import capacidades_na_data
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -227,6 +235,17 @@ class DocumentoV2Out(ComAvisos):
         ),
     )
     sequencia_aviso: int
+
+
+class EmissaoV2Out(DocumentoV2Out):
+    """Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem."""
+
+    avisos: list[AvisoV2Out] = Field(  # type: ignore[assignment]
+        default_factory=list,
+        description=(
+            "o que a norma pede e a nota não trouxe, sem ter sido recusada por isso; só na resposta da emissão"
+        ),
+    )
 
 
 class EventoV2In(BaseModel):
@@ -1000,6 +1019,10 @@ async def _outra_nota_da_venda(
     return None
 
 
+def _emitido(pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out) -> EmissaoV2Out:
+    return EmissaoV2Out(**saida.model_dump(exclude={"avisos"}), avisos=avisos_do_pedido(pedido))
+
+
 async def _certificado_ativo(db: AsyncSession, tenant: Tenant):
     """A1 ativo do tenant, aberto para assinar; quem chama confere o titular com o emitente."""
     registro = await certificados.ativo(db, tenant.id)
@@ -1071,6 +1094,18 @@ def _leiaute_na_data(modelo: ModeloV2, quando: date) -> dict[str, dict[str, Any]
             }
         )
     return saida
+
+
+def _conteudo_fiscal(cfg: Modelo, *, ambiente: str, data: date | None) -> dict[str, Any] | None:
+    """O que o modelo aceita, com a data de cada recurso (`app.contrato_v2.vigencias`)."""
+    motor = MOTORES_PROPRIOS.get(cfg.slug)
+    if motor is not None:
+        fixo = motor.conteudo_fiscal
+    elif cfg.motor_v2:
+        fixo = CAPACIDADES_NFCE if cfg.codigo == "65" else CAPACIDADES
+    else:
+        return None
+    return {**fixo, **capacidades_na_data(str(cfg.slug), ambiente=ambiente, data=data)}
 
 
 def _evento_declarado(evento: EventoModelo) -> dict[str, Any]:
@@ -1180,13 +1215,7 @@ async def capacidades(
                 # Serviços do autorizador da UF no catálogo, como em GET /v1/capacidades; nulo sem `uf` e em modelo
                 # sem autorizador por UF (DC-e e NFS-e).
                 "servicos_registrados": await servicos_da_uf(db, str(cfg.codigo), sigla, tp),
-                "conteudo_fiscal": (
-                    motor.conteudo_fiscal
-                    if motor is not None
-                    else CAPACIDADES
-                    if cfg.motor_v2
-                    else None
-                ),
+                "conteudo_fiscal": _conteudo_fiscal(cfg, ambiente=ambiente, data=data),
                 "atende_o_municipio": (
                     recorte.atende(cfg.slug, nfse)
                     if cfg.slug in (ModeloV2.NFSE_NACIONAL, ModeloV2.NFSE_MUNICIPAL)
@@ -1229,7 +1258,7 @@ async def capacidades(
 @router.post(
     "/{modelo}/documentos",
     dependencies=[Depends(tolerar_texto)],
-    response_model=DocumentoV2Out,
+    response_model=EmissaoV2Out,
     status_code=HTTP_201,
     summary="Emite o documento: valida, monta, assina, valida no XSD e transmite",
     responses={
@@ -1250,7 +1279,7 @@ async def emitir_documento(
     settings: Settings = Depends(get_settings),
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
     cota: EmissaoCota = Depends(nfe_emissao.obter_cota),
-) -> DocumentoV2Out:
+) -> EmissaoV2Out:
     cfg = _modelo_com_motor(modelo)
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
@@ -1271,7 +1300,8 @@ async def emitir_documento(
                 hash_recebido=hash_pedido,
             )
         response.status_code = HTTP_200
-        return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+        saida = await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+        return _emitido(pedido, saida)
     exigir_inteiros(pedido)
 
     numeracao_v2.conferir_numero_explicito(pedido)
@@ -1511,7 +1541,7 @@ async def emitir_documento(
             )
 
     if posterior:
-        return await _emitir_sem_autorizacao(
+        saida = await _emitir_sem_autorizacao(
             db,
             tenant,
             registro,
@@ -1528,6 +1558,7 @@ async def emitir_documento(
                 else None
             ),
         )
+        return _emitido(pedido, saida)
 
     async def emitir_numerado() -> emissao.ResultadoEmissao:
         # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
@@ -1598,7 +1629,7 @@ async def emitir_documento(
         ):
             raise
         await db.commit()
-        return await _saida(db, registro, await _documento(db, registro))
+        return _emitido(pedido, await _saida(db, registro, await _documento(db, registro)))
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador recusou o envelope, e a nota não foi recebida. A linha da SVC antes do registro.
         await _travar_linhas(db, linhas_svc)
@@ -1694,7 +1725,7 @@ async def emitir_documento(
         await avisar(db, tenant, registro)
     await avisar_circuito()
     await db.commit()
-    return await _saida(db, registro, await _documento(db, registro))
+    return _emitido(pedido, await _saida(db, registro, await _documento(db, registro)))
 
 
 #: `tpEmis` de cada modelo do router genérico (MOC 7.0 Anexo III §2.1.5 e Anexo IV §3).

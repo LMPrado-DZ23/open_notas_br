@@ -543,6 +543,73 @@ def test_aritmetica_recusa_e_diz_o_esperado(tag, cenario, mudar):
     assert tag in str(erro.extras["detalhes"])
 
 
+def _devolucao_com_ipi(vipi: int, *, por_unidade: bool = False) -> dict:
+    """Devolução (finNFe 4) de 50,00 com IPI destacado: 50,00 x 10 % = 2,0000 x 2,5000 = 5,00."""
+    corpo = c.devolucao()
+    item = _i(corpo)
+    item.pop("impostoDevol")
+    conta = (
+        {"qUnid_dec": "2.0000", "vUnid_dec": "2.5000"}
+        if por_unidade
+        else {"vBC_cents": 5000, "pIPI_ppm": 100000}
+    )
+    item["IPI"] = {"cEnq": "999", "CST": "99", **conta, "vIPI_cents": vipi}
+    corpo["total"].pop("vIPIDevol_cents")
+    corpo["total"].update(vIPI_cents=vipi, vNF_cents=5000 + vipi)
+    return corpo
+
+
+@pytest.mark.parametrize("por_unidade", [False, True], ids=["por-aliquota", "por-unidade"])
+@pytest.mark.parametrize("diferenca", [-5, -1, 0, 1, 5])
+def test_devolucao_aceita_ate_cinco_centavos_no_ipi_do_item(diferenca, por_unidade):
+    pedido = _aceita(_devolucao_com_ipi(500 + diferenca, por_unidade=por_unidade), "55")
+    trib = pedido.conteudo.det[0]["imposto"]["IPI"]["IPITrib"]
+    assert trib["vIPI"] == Decimal(500 + diferenca) / 100  # o valor enviado, sem correção
+
+
+@pytest.mark.parametrize("por_unidade", [False, True], ids=["por-aliquota", "por-unidade"])
+@pytest.mark.parametrize("diferenca", [-6, 6])
+def test_devolucao_recusa_ipi_do_item_acima_de_cinco_centavos(diferenca, por_unidade):
+    erro = _recusa(_devolucao_com_ipi(500 + diferenca, por_unidade=por_unidade), "55")
+    assert erro.codigo == T, erro.extras
+    (detalhe,) = [d for d in erro.extras["detalhes"] if d.get("tag") == "IPI/vIPI"]
+    assert (detalhe["esperado"], detalhe["recebido"]) == (500, 500 + diferenca)
+
+
+@pytest.mark.parametrize("finalidade", ["1", "2", "3"])
+def test_ipi_do_item_continua_exato_fora_da_devolucao(finalidade):
+    corpo = _devolucao_com_ipi(501)
+    corpo["finNFe"] = finalidade
+    corpo["NFref"] = [
+        {"refNFe": REF_PROPRIA}
+    ]  # a complementar referencia nota do mesmo emitente (269)
+    detalhes = _recusa(corpo, "55").extras["detalhes"]
+    assert [d for d in detalhes if d.get("tag") == "IPI/vIPI" and d.get("esperado") == 500]
+
+
+@pytest.mark.parametrize("campo", ["vIPI_cents", "vNF_cents"])
+def test_devolucao_com_ipi_continua_conferindo_soma_e_total(campo):
+    corpo = _devolucao_com_ipi(502)
+    corpo["total"][campo] -= 1  # W12-10 (538) e W16-10 (610)
+    erro = _recusa(corpo, "55")
+    assert erro.codigo == TOT, erro.extras
+    assert campo.removesuffix("_cents") in str(erro.extras["detalhes"])
+
+
+def test_tolerancia_da_devolucao_e_so_do_ipi():
+    corpo = _devolucao_com_ipi(500)
+    _i(corpo)["PIS"] = {
+        "CST": "01",
+        "vBC_cents": 5000,
+        "pPIS_ppm": 10000,
+        "vPIS_cents": 51,
+    }
+    corpo["total"]["vPIS_cents"] = 51
+    erro = _recusa(corpo, "55")
+    assert erro.codigo == T, erro.extras
+    assert "PIS/vPIS" in str(erro.extras["detalhes"])
+
+
 def test_issqn_confere_valor_e_totais_do_servico():
     corpo = c.venda_interna()
     servico = {
@@ -597,10 +664,10 @@ def test_total_aplicavel_nao_informado_diverge_sem_virar_zero():
 
 def test_total_informado_sem_item_correspondente_diverge():
     corpo = c.venda_interna()
-    corpo["total"]["ISTot"] = {"vIS_cents": 0}
+    corpo["total"]["ISTot"] = {"vIS_cents": 3}
     corpo["total"]["vII_cents"] = 5
     detalhes = _recusa(corpo, "55").extras["detalhes"]
-    assert {"tag": "ISTot/vIS", "esperado": None, "recebido": 0} in detalhes
+    assert {"tag": "ISTot/vIS", "esperado": None, "recebido": 3, "diferenca_cents": 3} in detalhes
     assert {"tag": "vII", "esperado": 0, "recebido": 5, "diferenca_cents": 5} in detalhes
 
 

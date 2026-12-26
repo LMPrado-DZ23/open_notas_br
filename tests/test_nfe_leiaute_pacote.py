@@ -2,13 +2,14 @@
 
 `/v2/version` e `/v2/capacidades` declaram o pacote; a validação usa os XSD de `src/notasbr/schemas/nfe-4.00/`. O valor
 sai de uma constante só (`app.nfe.validacao.PACOTE_LEIAUTE`) e este teste a confere contra os bytes: o ZIP oficial
-registrado em `sources/manifest.yaml` com a pasta raiz daquele pacote tem de trazer o `leiauteNFe_v4.00.xsd` idêntico ao
-instalado. Trocar o XSD sem trocar a constante (ou o contrário) quebra aqui.
+mais novo registrado em `sources/manifest.yaml` com a pasta raiz daquele pacote tem de trazer o `leiauteNFe_v4.00.xsd`
+idêntico ao instalado. Trocar o XSD sem trocar a constante (ou o contrário) quebra aqui.
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
 import zipfile
 from pathlib import Path
 
@@ -21,16 +22,19 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 
 def _zip_do_pacote(pacote: str) -> Path:
+    """O ZIP da versão mais nova: os anteriores continuam registrados como fonte."""
     fontes = yaml.safe_load((RAIZ / "sources" / "manifest.yaml").read_text(encoding="utf-8"))[
         "fontes"
     ]
-    candidatos = [
-        RAIZ / fonte["arquivo"]
-        for fonte in fontes
-        if str(fonte.get("versao_declarada", "")).startswith(f"{pacote}_v")
-    ]
-    assert len(candidatos) == 1, f"esperado um ZIP registrado do {pacote}, achei {candidatos}"
-    return candidatos[0]
+    por_versao: dict[tuple[int, int], Path] = {}
+    for fonte in fontes:
+        achado = re.match(rf"{pacote}_v(\d+)\.(\d+)", str(fonte.get("versao_declarada", "")))
+        if achado is not None:
+            versao = (int(achado[1]), int(achado[2]))
+            assert versao not in por_versao, f"{pacote} v{versao} registrado duas vezes"
+            por_versao[versao] = RAIZ / fonte["arquivo"]
+    assert por_versao, f"nenhum ZIP registrado do {pacote}"
+    return por_versao[max(por_versao)]
 
 
 def test_xsd_instalado_e_o_do_pacote_declarado() -> None:

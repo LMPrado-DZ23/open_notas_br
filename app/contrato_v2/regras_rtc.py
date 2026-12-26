@@ -75,7 +75,7 @@ class ContextoRtc:
     data_emissao: date
     #: `homologacao`, `producao` ou `simulacao` (como o pedido v2).
     ambiente: str
-    #: `vNFTot` informado no total.
+    #: `vNFTot` no XML (o zero informado sem nenhum `vItem` não vira tag, e a nota segue sem ele).
     vnftot_informado: bool
 
 
@@ -299,7 +299,13 @@ def _item_produto(ctx: ContextoRtc, n: int, det: Arvore, registrar: Registrar) -
             recebido=usado,
         )
     icms = grupo_unico(caminho(det, "imposto"), "ICMS")
-    if icms is not None and ctx.crt != "4" and ctx.fin_nfe not in {"5", "6"} and "orig" not in icms:
+    if (
+        icms is not None
+        and "vICMSPrevisto" not in icms  # o grupo NB01 não tem origem
+        and ctx.crt != "4"
+        and ctx.fin_nfe not in {"5", "6"}
+        and "orig" not in icms
+    ):
         _regra(
             registrar,
             f"{NT}, N11-10 (966): origem da mercadoria obrigatória quando o CRT não é 4 (alterada na v1.61)",

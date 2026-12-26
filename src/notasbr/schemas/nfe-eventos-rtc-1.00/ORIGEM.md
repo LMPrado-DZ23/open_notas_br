@@ -1,8 +1,8 @@
 # Schemas dos eventos RTC da NF-e — origem e versão
 
-Parte específica (`detEvento`) dos eventos da Reforma Tributária, pasta `Evento/` do **PL 010i v1.02** (NT 2025.002
-v1.60 e NT 2026.011 v1.00), baixado do Portal Nacional da NF-e em 2026-12-14 (fonte `F-XSD-NFE-PL-010I-V1-02` em
-`sources/manifest.yaml`). Substitui os arquivos do pacote de eventos da NT 2025.002 v1.40.
+Parte específica (`detEvento`) dos eventos da Reforma Tributária, pasta `Evento/` do **PL 010i v1.03** (NT 2025.002
+e NT 2026.011 v1.00), baixado do Portal Nacional da NF-e em 2026-12-22 (fonte `F-XSD-NFE-PL-010I-V1-03` em
+`sources/manifest.yaml`). Da v1.02 para a v1.03 só mudou o `e110001`, que ganha o evento 110300 na enumeração. Substitui os arquivos do pacote de eventos da NT 2025.002 v1.40.
 
 - 20 schemas de evento e `tiposBasico_v1.03.xsd`, bytes do ZIP sem normalização (`*.xsd -text`);
 - novos no 010i: `e211122` (apropriação de crédito de CBS na devolução de venda anterior a 2027, autorizado no

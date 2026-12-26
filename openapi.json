@@ -31329,7 +31329,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentoV2Out"
+                  "$ref": "#/components/schemas/EmissaoV2Out"
                 }
               }
             }
@@ -37519,6 +37519,80 @@
           "fonte"
         ],
         "title": "AvisoOut"
+      },
+      "AvisoV2Out": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "identificador estável do aviso"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "fonte": {
+            "type": "string",
+            "title": "Fonte",
+            "description": "ato oficial que sustenta o aviso"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item",
+            "description": "item da nota; `null` quando é do documento"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag",
+            "description": "campo do leiaute de que o aviso fala"
+          },
+          "regra": {
+            "type": "string",
+            "title": "Regra",
+            "description": "norma que pede o campo; o mesmo texto de `fonte`"
+          },
+          "obrigatorio_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obrigatorio Desde",
+            "description": "data em que a produção passa a recusar a falta; `null` sem data publicada"
+          },
+          "obrigatorio_desde_homologacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obrigatorio Desde Homologacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensagem",
+          "fonte",
+          "tag",
+          "regra"
+        ],
+        "title": "AvisoV2Out"
       },
       "BPeEmitirIn": {
         "properties": {
@@ -57515,6 +57589,161 @@
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
       },
+      "EmissaoV2Out": {
+        "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoV2Out"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "o que a norma pede e a nota não trouxe, sem ter sido recusada por isso; só na resposta da emissão"
+          },
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "vocabulário da ONB-030"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "sefaz",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao",
+            "description": "cStat e xMotivo literais da autoridade"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "presente no documento emitido em contingência: modalidade, dhCont, xJust, prazo e situação (ONB-043)"
+          },
+          "leiaute": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Leiaute"
+          },
+          "calculo": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Calculo"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "outra_nota_da_venda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outra Nota Da Venda",
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+          },
+          "sequencia_aviso": {
+            "type": "integer",
+            "title": "Sequencia Aviso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "estado",
+          "ambiente",
+          "autoridade",
+          "prova",
+          "leiaute",
+          "calculo",
+          "sequencia_aviso"
+        ],
+        "title": "EmissaoV2Out",
+        "description": "Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem."
+      },
       "EmissorDCeIn": {
         "properties": {
           "tipo": {
@@ -71280,23 +71509,6 @@
         ],
         "title": "IcmsOutraUfTag"
       },
-      "IcmsPrevistoIn": {
-        "properties": {
-          "vICMSPrevisto_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vicmsprevisto Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "vICMSPrevisto_cents"
-        ],
-        "title": "IcmsPrevistoIn",
-        "description": "`gICMSPrevistoPagtoAntecip`: ICMS a incidir no fornecimento futuro (NT 2026.004 v1.02, pp. 5-6)."
-      },
       "IcmsRegimeIn": {
         "properties": {
           "origem": {
@@ -74193,7 +74405,7 @@
           "gICMSPrevistoPagtoAntecip": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IcmsPrevistoIn"
+                "$ref": "#/components/schemas/app__nfgas__pedido__IcmsPrevistoIn"
               },
               {
                 "type": "null"
@@ -79438,6 +79650,25 @@
             "title": "Indbemmovelusado",
             "description": "1 bem móvel usado (art. 171), 2 venda e 3 revenda de bem de capital usado (arts. 406/407)"
           },
+          "cAtivSN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "01",
+                  "02",
+                  "03",
+                  "04",
+                  "90"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cativsn",
+            "description": "código de atividade do Simples (NT 2026.005 v1.01, I17d): 01 revenda ou venda de industrializado próprio (Anexo I), 02 outros bens sem ICMS (Anexo I), 03 e 04 os mesmos com industrialização incentivada na ZFM (Anexo II), 90 operação não tributável. Só CRT 1 ou 2, ou CRT 3 com tpRegimeIBSCBS 2, 3 ou 4"
+          },
           "indEscala": {
             "anyOf": [
               {
@@ -79648,6 +79879,17 @@
                 "type": "null"
               }
             ]
+          },
+          "ICMSPrevistoPagtoAntecip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contrato_v2__grupos__IcmsPrevistoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "no lugar do ICMS, só com gCompraGov/tpOperGov 4 (NT 2026.008 v1.02, NB01)"
           },
           "IPI": {
             "anyOf": [
@@ -79864,7 +80106,7 @@
               }
             ],
             "title": "Vitem Cents",
-            "description": "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
+            "description": "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e IS na nota emitida desde 01/01/2027 (NT 2026.008 v1.02); não conferido na importação (CFOP 3xxx) desde 2027; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
           },
           "vProdLiq_cents": {
             "anyOf": [
@@ -89782,13 +90024,14 @@
           },
           "gCompraGov": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/CompraGovIn"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Gcompragov",
-            "description": "não montado: 409"
+            "description": "compra governamental (NT 2025.002-RTC v1.61, BB01): só na NF-e; na NFC-e, 422 (rejeição 1006)"
           },
           "gPagAntecipado": {
             "anyOf": [
@@ -106357,6 +106600,24 @@
         "title": "IbsCbsIn",
         "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
       },
+      "app__contrato_v2__grupos__IcmsPrevistoIn": {
+        "properties": {
+          "vICMSPrevisto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicmsprevisto Cents",
+            "description": "0 quando o fornecimento não terá ICMS devido (NB02, observação 1)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vICMSPrevisto_cents"
+        ],
+        "title": "IcmsPrevistoIn",
+        "description": "`ICMS/ICMSPrevistoPagtoAntecip` (NB01, NT 2026.008 v1.02): o ICMS que incidirá no fornecimento futuro."
+      },
       "app__contrato_v2__grupos__ValoresIbsCbsIn": {
         "properties": {
           "competApur": {
@@ -107431,6 +107692,24 @@
             ],
             "title": "Inscricao Suframa",
             "description": "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito válido (1186); exigida com gALCZFMCBS (1190)"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs",
+            "description": "C21a (NT 2026.005 v1.01, 2.1): 1 = Simples (CRT 1 ou 2) com opção pelo regime regular do IBS e da CBS; 2, 3 e 4 = regime normal (CRT 3) com opção pelo Simples pendente. Fora disso, não informar"
           }
         },
         "additionalProperties": false,
@@ -107448,6 +107727,23 @@
           "crt"
         ],
         "title": "EmitenteIn"
+      },
+      "app__nfgas__pedido__IcmsPrevistoIn": {
+        "properties": {
+          "vICMSPrevisto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicmsprevisto Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vICMSPrevisto_cents"
+        ],
+        "title": "IcmsPrevistoIn",
+        "description": "`gICMSPrevistoPagtoAntecip`: ICMS a incidir no fornecimento futuro (NT 2026.004 v1.02, pp. 5-6)."
       },
       "app__nfse__schemas__DocumentoOut": {
         "properties": {

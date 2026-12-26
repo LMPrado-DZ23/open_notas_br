@@ -76,6 +76,8 @@ class Emitente:
     cpf: str | None = None
     #: `ISUFEmit` (C22): inscrição do emitente na SUFRAMA.
     inscricao_suframa: str | None = None
+    #: `tpRegimeIBSCBS` (C21a, NT 2026.005 v1.01): opção do Simples pelo regime regular do IBS e da CBS.
+    tp_regime_ibscbs: str | None = None
 
     @property
     def identificador_chave(self) -> str:
@@ -121,7 +123,7 @@ class ConteudoPronto:
     """
 
     #: Campos do `ide` decididos pelo chamador (`tpNF`, `idDest`, `finNFe`, `indFinal`, `indPres`,
-    #: `indIntermed`) e a lista `NFref`.
+    #: `indIntermed`), a lista `NFref` e o grupo `gCompraGov`.
     ide: Mapping[str, object]
     #: `None` só no modelo 65 (consumidor não identificado, MOC 7.0 Anexo I, regra E01-20 só para o 55).
     destinatario: Destinatario | None

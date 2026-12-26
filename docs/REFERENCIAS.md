@@ -1689,12 +1689,17 @@ são byte-idênticos aos do 010h) e os 16 schemas de evento RTC, e traz quatro e
 
 **Pendências nomeadas (sem fonte versionada ou sem grupo montado).** As regras das tabelas de CST, de `cClassTrib` e de
 crédito presumido deixaram de ser pendência em 2026-12-17 (`app/rtc/nfe.py`, item 37). Continuam: UB62-10, UB116-40,
-UB118a-10, UB18-20 e UB37-20 (`gCompraGov` não é montado); Tabela de Combustíveis Monofásicos
+UB118a-10; Tabela de Combustíveis Monofásicos
 (N12-110, UB89b-10, UB99b-10, estas duas também "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
 `409 CAPACIDADE_INDISPONIVEL`, então `tpNFDebito` 09 e a B25.1-30/1289 dos tipos 03 e 08 não têm onde ser aplicadas);
 grupos ainda não montados: `emit`/`dest` `gIdentificacaoAdicional`, `gContranotaPR`, `cCIBObra` (C24 a C27, E22, E23),
 `DFeReferenciado` com `indRefPerda` (VC01 a VC04) e `det/gPagAntecipado` (VD01 a VD03); `comb/identProd` (o grupo
 `comb` não é montado). A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
+
+**Compra governamental na NF-e (desde 2026-12-26).** `ide/gCompraGov`, `gTribCompraGov` e `ICMSPrevistoPagtoAntecip` são
+montados na NF-e 55 pelo `/v2` (`app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `tests/test_nfe_compra_gov.py`): BB01-10, BB02-10,
+BB05-10 a BB05-180, B34-10, B25-80, UB18-20, UB37-20, UB56-20 (exceção 6), UB28-10, UB47-10, UB66-10, UB82a-10/20/30 e,
+da NT 2026.008 v1.02, NB01-10/20/30. A nota não tem regra que confira o valor de `pRedutor`: o motor usa o informado.
 
 **Motor tributário (não alterado neste lote).** A v1.60 cria a redução de base dos arts. 406/407 (`gRedBC`) e o
 enquadramento do art. 408 (`indTransicao408`, CBS com alíquota zero aceita); o cálculo de `app/tributario/` não produz
@@ -1733,3 +1738,20 @@ a extração. O código 620003 tem só `IndMonoDif` ("com diferimento"), sem gru
 **Regras ligadas.** A lista com número e rejeição está em `app/rtc/nfe.py` (NT 2025.002-RTC v1.61) e em `app/cte/ibscbs.py`
 (NT CT-e 2025.001 v1.14b §5, 2026.004 v1.02 §3 e 2026.005 SN v1.01 §6), com o que fica com o autorizador. Testes:
 `tests/test_rtc_documentos.py` e `tests/test_rtc_documentos_cte_rotas.py`.
+
+## 38. NF-e e NFC-e de 2027: NT 2026.008 v1.02, Resolução do Senado 61/2026 e PL 010i v1.03 (2026-12-22)
+
+**Fontes** em `sources/oficiais/nfe-2027-2026-12-22/`: `F-NFE-NT-2026-008-V1-02`, `F-SENADO-RSF-61-2026` e
+`F-XSD-NFE-PL-010I-V1-03`. Já estavam no repositório a NT 2025.002-RTC v1.61 e a NT 2026.005 v1.01.
+
+**Schemas.** O PL 010i v1.03 (21/12/2026) troca três arquivos em relação à v1.02: `leiauteNFe_v4.00.xsd` (`cIdentProd` até
+500), `DFeTiposBasicos_v1.00.xsd` (`IBSCBSTot/vBCIBSCBS` opcional) e `e110001_v1.00.xsd` (evento 110300 na lista). Nenhum
+XML válido na v1.02 deixa de ser válido. O ZIP anterior fica como histórico.
+
+**Regras** (ADR-024): as que têm data estão em `app/nfe/vigencias.py`; as do Simples Nacional, em `app/rtc/simples_nfe.py`.
+A UB56-20 (CBS de 2027 em diante) não repete a exceção de ZFM/ALC da UB56-10: na área incentivada, a CBS zero de 2027 pede
+o `gALCZFMCBS`.
+
+**Alíquota efetiva do `gTribSN`.** A NT 2026.005 traz os campos, não a conta ("O CGIBS e RFB usarão os mesmos algoritmos").
+Os Anexos XVIII a XXII da LC 214/2025 dão a partilha do mês (`POST /v1/tributario/simples/previa`), não a do item. O valor
+por item é informado por quem emite; o motor não o confere.
