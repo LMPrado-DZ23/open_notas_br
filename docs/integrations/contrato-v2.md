@@ -1189,6 +1189,10 @@ Simplificado), o mesmo código vem no cabeçalho `X-Aviso`.
 
 Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_proximo`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `numeracao.lacuna`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
 
+`servico.degradado` sai no máximo uma mudança por tenant e circuito a cada 15 minutos: o último aviso pode estar
+atrasado por essa janela. Vale o de maior `sequencia_aviso`, porque uma nova tentativa de um aviso antigo pode
+chegar depois do mais novo (ver [`WEBHOOKS.md`](../WEBHOOKS.md)).
+
 ## Limites da distribuição DF-e
 
 - `nsu_inicial` (`POST /v2/recebidos/configurar`) é declaração do cliente. Acima do que o AN tem, a negativa

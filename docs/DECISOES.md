@@ -2831,7 +2831,7 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   sucesso.
 - **Aviso de documento sai antes do de serviço.** A entrega escolhe primeiro os avisos que não são `servico.degradado`,
   cada grupo por ordem de vencimento; a cada 10 entregas da rodada, uma é do aviso de serviço, para a fila cheia não o
-  deixar sem sair.
+  deixar sem sair (vale para lote de 10 ou mais; o worker usa 50).
 - **Limites do circuito.** Não há agendador: o que a janela reteve, e a regra 2, dependem de chamada; circuito sem
   tráfego fica com o último aviso. O que estava retido num processo que reiniciou só volta pela regra 2 (`degradado`) ou
   pela próxima mudança. Com um processo na queda há mais de 15 min, o sucesso de outro pode dizer `normalizado` até a

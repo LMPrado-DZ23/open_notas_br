@@ -62,6 +62,14 @@ ou da v1. `documento.autorizacao_divergente` sai uma vez quando a chave do docum
 nenhuma tentativa da venda assinou (o `409 AUTORIZACAO_DE_OUTRO_XML` da reconsulta). A lista dos tipos está em
 [`integrations/contrato-v2.md`](integrations/contrato-v2.md).
 
+## Aviso de serviço (`servico.degradado`)
+
+O corpo traz `servico` (o circuito), `estado` (`degradado` ou `normalizado`), `sequencia_aviso` e `ocorrido_em`. Sai no
+máximo uma mudança por tenant e circuito a cada 15 minutos, por isso o último aviso pode estar atrasado por essa janela
+em relação ao serviço; a mudança retida é conferida na primeira chamada ao autorizador depois dela. Vale o aviso de
+**maior `sequencia_aviso`**: uma nova tentativa de um aviso antigo pode chegar depois do mais novo. O estado atual se lê
+em `GET /v1/health/circuitos`.
+
 ## Compatibilidade
 
 Durante a transição, o mesmo POST traz também o cabeçalho legado `X-Notasbr-Signature: t=...,v1=<hmac-hex>`
