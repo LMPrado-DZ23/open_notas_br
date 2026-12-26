@@ -15,6 +15,7 @@ import pytest
 from app.api.v2 import importacoes as rota
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
+from app.core.idempotencia import travar
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.importacao import Importacao, ImportacaoLinha
@@ -169,6 +170,29 @@ async def test_trava_da_referencia_anterior_ocupada_recusa_o_pedido_e_nao_a_linh
     assert (resposta.status_code, resposta.json()["codigo"]) == (409, "IDEMPOTENCIA_EM_ANDAMENTO")
 
 
+async def test_previa_solta_a_trava_da_referencia_anterior_antes_da_linha_seguinte(
+    cliente, pronto, sessao_db, monkeypatch
+) -> None:
+    """A prévia de um arquivo grande não segura, linha após linha, a emissão unitária das referências que ele cita."""
+    anterior = referencia()
+    livres: list[bool] = []
+    original = servico._conferir
+
+    async def confere(db, tenant_, contexto, pedido, settings):
+        if pedido.substitui_referencia is None:
+            await travar(sessao_db, tenant_.id, f"{contexto.modelo}:{anterior}")
+            await sessao_db.rollback()
+            livres.append(True)
+        else:
+            await travar(db, tenant_.id, f"{contexto.modelo}:{anterior}")
+            return False
+        return await original(db, tenant_, contexto, pedido, settings)
+
+    monkeypatch.setattr(servico, "_conferir", confere)
+    saida = await previa(cliente, pronto, nota(substitui_referencia=anterior), nota())
+    assert saida["validas"] == 2 and livres == [True]
+
+
 async def test_linha_com_defeito_de_leitura_soma_os_outros_erros_sem_repetir_a_coluna(
     cliente, pronto
 ) -> None:
@@ -251,6 +275,32 @@ async def test_duas_confirmacoes_ao_mesmo_tempo_so_uma_vale(cliente, pronto) -> 
     uma = await previa(cliente, pronto, nota())
     respostas = await asyncio.gather(*(confirmar(cliente, pronto, uma) for _ in range(4)))
     assert sorted(r.status_code for r in respostas) == [202, 409, 409, 409]
+
+
+async def test_a_segunda_confirmacao_espera_a_primeira_gravar(cliente, pronto, sessao_db) -> None:
+    """A primeira ainda não fez commit: a segunda fica na trava da importação e, solta, a vê confirmada."""
+    uma = await previa(cliente, pronto, nota())
+    dono = await sessao_db.get(Tenant, uuid.UUID(pronto["id"]))
+    await servico.confirmar(
+        sessao_db, dono, None, uma["modelo"], uuid.UUID(uma["id"]), uma["hash_previa"], opcoes()
+    )
+    segunda = asyncio.create_task(confirmar(cliente, pronto, uma))
+    await asyncio.sleep(0.5)
+    assert not segunda.done()
+    await sessao_db.commit()
+    resposta = await segunda
+    assert (resposta.status_code, resposta.json()["codigo"]) == (409, "IMPORTACAO_JA_CONFIRMADA")
+
+
+async def test_chave_sem_escopo_declarado_recebe_a_recusa_da_emissao(
+    cliente, pronto, sessao_db
+) -> None:
+    await sessao_db.execute(update(Tenant).values(api_key_escopos=None))
+    await sessao_db.commit()
+    unitaria = await emitir(cliente, pronto, corpo())
+    em_lote = await enviar(cliente, pronto, arquivo(nota()))
+    assert unitaria.status_code == em_lote.status_code == 403, unitaria.text
+    assert unitaria.json()["codigo"] == em_lote.json()["codigo"]
 
 
 async def test_previa_vencida_ou_sem_linha_valida_nao_confirma(cliente, pronto, sessao_db) -> None:

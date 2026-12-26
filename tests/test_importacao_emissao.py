@@ -32,7 +32,7 @@ from app.importacao.processamento import (
     apagar_vencidas,
     pegar_proxima,
 )
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
 
 from tests.importacao_comum import (
     confirmada,
@@ -402,6 +402,35 @@ async def test_dois_workers_ao_mesmo_tempo_nao_duplicam(cliente, pronto, sefin: 
     assert sefin.chamadas["emitir"] == 12 and await contar_documentos() == 12
 
 
+async def test_trava_gravada_depois_do_retrato_da_consulta_e_vista(cliente, pronto) -> None:
+    """Um worker lê a fila, o outro pega a linha e grava, e só então o primeiro tenta bloqueá-la: ele não a leva.
+
+    A espera entra na própria consulta do primeiro, depois do retrato dela e antes do bloqueio.
+    """
+    await confirmada(cliente, pronto, nota())
+    motor = obter_sessionmaker().kw["bind"].sync_engine
+    atrasar = [True]
+
+    def com_espera(_con, _cur, comando, parametros, _ctx, _muitos):
+        if atrasar and "SKIP LOCKED" in comando:
+            atrasar.clear()
+            assert comando.count("WHERE importacoes.estado") == 1
+            comando = comando.replace(
+                "WHERE importacoes.estado",
+                "WHERE (SELECT pg_sleep(1)) IS NOT NULL AND importacoes.estado",
+            )
+        return comando, parametros
+
+    event.listen(motor, "before_cursor_execute", com_espera, retval=True)
+    try:
+        lento = asyncio.create_task(_pegar())
+        await asyncio.sleep(0.4)
+        assert not atrasar and await _pegar() is not None
+        assert await lento is None
+    finally:
+        event.remove(motor, "before_cursor_execute", com_espera)
+
+
 async def test_a_mesma_linha_pega_duas_vezes_emite_uma(cliente, pronto, sefin, sessao_db) -> None:
     """Trava vencida com o primeiro ainda vivo: os dois emitem a mesma referência ao mesmo tempo."""
     uma = await confirmada(cliente, pronto, nota())
@@ -476,8 +505,23 @@ async def test_empresa_com_lote_grande_nao_segura_a_outra(cliente, pronto, sessa
         )
     )
     await sessao_db.commit()
+    # A linha da grande acabou e a trava foi solta: a ordem, e não a trava, é que dá a vez à outra.
+    async with obter_sessionmaker()() as sessao:
+        assert await processamento._soltar(sessao, primeira, Desfecho("enviada"))
     segunda = await _pegar()
     assert segunda is not None and segunda.tenant_id == pequena.id
+    terceira = await _pegar()
+    assert terceira is not None and terceira.tenant_id == primeira.tenant_id
+
+
+async def test_importacao_presa_por_outra_transacao_e_pulada(cliente, pronto, sessao_db) -> None:
+    """Outro worker está escolhendo esta importação agora: este segue em frente, sem esperar nem pegar a mesma linha."""
+    await confirmada(cliente, pronto, nota())
+    await sessao_db.scalar(select(Importacao).with_for_update())
+    async with asyncio.timeout(5):
+        assert await _pegar() is None
+    await sessao_db.rollback()
+    assert await _pegar() is not None
 
 
 async def test_uma_empresa_nao_ocupa_duas_vagas(cliente, pronto) -> None:

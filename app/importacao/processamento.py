@@ -128,6 +128,9 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
             select(Importacao)
             .where(
                 Importacao.estado == "confirmada",
+                # As duas: só a condição da própria linha é reavaliada quando outro worker a travou entre o retrato
+                # da consulta e o bloqueio dela; a subconsulta continua com o retrato antigo.
+                or_(Importacao.travada_ate.is_(None), Importacao.travada_ate < func.now()),
                 ~tenant_em_emissao,
                 or_(Importacao.retomar_em.is_(None), Importacao.retomar_em <= func.now()),
             )
