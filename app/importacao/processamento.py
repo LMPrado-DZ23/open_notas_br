@@ -131,8 +131,8 @@ class Desfecho:
 async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
     """A próxima linha do tenant que espera há mais tempo, com a trava gravada. Faz commit.
 
-    O tenant com uma importação em emissão agora não ocupa outra vaga. O retrato da busca pode ser anterior à trava que
-    outro worker gravou em outra importação dele; por isso a conferência se repete sob a trava consultiva do tenant.
+    O tenant com uma importação em emissão agora não ocupa outra vaga. Isso é conferido depois da busca, sob a trava
+    consultiva do tenant: o retrato da busca pode ser anterior à trava que outro worker gravou.
     A importação sem linha na fila é concluída aqui, e a busca continua.
     """
     outra = aliased(Importacao)
@@ -141,21 +141,12 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
         .where(outra.tenant_id == Importacao.tenant_id)
         .scalar_subquery()
     )
-    tenant_em_emissao = (
-        select(outra.id)
-        .where(outra.tenant_id == Importacao.tenant_id, outra.travada_ate >= func.now())
-        .exists()
-    )
     ocupados: set[uuid.UUID] = set()
     while True:
         importacao = await db.scalar(
             select(Importacao)
             .where(
                 Importacao.estado == "confirmada",
-                # As duas: só a condição da própria linha é reavaliada quando outro worker a travou entre o retrato
-                # da consulta e o bloqueio dela; a subconsulta continua com o retrato antigo.
-                or_(Importacao.travada_ate.is_(None), Importacao.travada_ate < func.now()),
-                ~tenant_em_emissao,
                 Importacao.tenant_id.not_in(ocupados),
                 or_(Importacao.retomar_em.is_(None), Importacao.retomar_em <= func.now()),
             )
