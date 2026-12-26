@@ -460,5 +460,6 @@ async def test_rota_nfce_reconciliar_com_o_autorizador_falhando_nao_e_500(
     corpo = resposta.json()
     if modo == "fault":
         assert (corpo["codigo"], corpo["retryable"]) == ("AUTORIZADOR_RECUSOU", True)
-    else:
-        assert corpo["pode_ter_sido_processada"] is False
+    # A consulta só lê: sem resposta, a nota pode estar no autorizador (revisão fault4, R2).
+    assert corpo["pode_ter_sido_processada"] is True
+    assert "não emita de novo" in corpo["proxima_acao"]

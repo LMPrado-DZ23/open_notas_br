@@ -1932,6 +1932,40 @@ class TestRecusaEmDuvida:
         registrado = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="16")
         assert registrado.json()["comprovado"] is True, registrado.text
 
+    async def test_a_consulta_descarta_com_o_documento_travado(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """O descarte da intenção ausente pela consulta da v1 acontece com o bilhete travado, de outra conexão: quem
+        envia o evento espera (revisão fault4)."""
+        from datetime import timedelta
+
+        from tests.trava_do_documento import vigiar_o_descarte
+
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+
+        def cai(corpo: bytes) -> bytes:
+            raise TimeoutError("não chegou")
+
+        _autorizador(transporte_falso, evento=cai)
+        assert (
+            await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        ).status_code == 504
+        await sessao_db.execute(
+            update(NfeEvento).values(
+                created_at=datetime.now(UTC) - timedelta(days=1),
+                ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+            )
+        )
+        await sessao_db.commit()
+        vistos = vigiar_o_descarte(monkeypatch)
+        _autorizador(transporte_falso, consulta=lambda corpo: c.ret_cons_sit(chave, cstat="100"))
+        assert (
+            await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+        ).status_code == 200
+        assert vistos == [True]
+        sessao_db.expire_all()
+        assert (await sessao_db.scalars(select(NfeEvento))).all() == []
+
     async def test_recusa_sem_duvida_anterior_continua_encerrando(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:

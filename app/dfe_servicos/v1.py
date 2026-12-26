@@ -536,13 +536,15 @@ async def consultar(
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
+            pode_ter_sido_processada=True,
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"consulta sem resposta: {exc}",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=True,
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     if situacao.cstat in CSTAT_AUTORIZADA:
         # Na chamada: o `/v2` importa esta rota.
@@ -608,7 +610,7 @@ async def status(
             detalhe=f"o autorizador recusou a consulta de status ({exc})",
             motivo=str(exc),
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(

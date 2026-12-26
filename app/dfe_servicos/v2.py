@@ -515,7 +515,8 @@ async def reconsultar(
             motivo=str(exc),
             referencia=referencia,
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
+            pode_ter_sido_processada=True,
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -677,7 +678,7 @@ async def status_servico(
             detalhe=f"o autorizador recusou a consulta de status ({exc})",
             motivo=str(exc),
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(

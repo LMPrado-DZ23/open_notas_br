@@ -701,3 +701,36 @@ async def test_duvida_que_nasce_na_rede_segura_a_recusa(
     )
     [linha] = await _eventos("110111")
     assert (linha.cstat, linha.reservado_ate) == (None, da_outra)
+
+
+async def test_a_consulta_descarta_com_o_documento_travado(
+    cliente, sessao_db, transporte_falso, doc, monkeypatch
+) -> None:
+    """O descarte da intenção ausente pela consulta da v1 acontece com o documento travado, de outra conexão: quem envia
+    o evento espera. Se `servico.consultar` soltasse o documento antes (commit), o envio leria a linha que o descarte
+    apaga (a sonda da fault4 deu `StaleDataError`)."""
+    from datetime import timedelta
+
+    from tests.trava_do_documento import vigiar_o_descarte
+
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+
+    def cai(corpo: bytes) -> bytes:
+        raise TimeoutError("não chegou")
+
+    doc.autorizador(transporte_falso, evento=cai)
+    assert (await _vincular(cliente, tenant, doc, chave)).status_code == 504
+    await _executar_sql(
+        update(NfeEvento).values(
+            created_at=datetime.now(UTC) - timedelta(days=1),
+            ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+        )
+    )
+    vistos = vigiar_o_descarte(monkeypatch)
+    doc.autorizador(transporte_falso, consulta=lambda corpo: doc.comum.ret_cons_sit(chave))
+    assert (
+        await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
+    ).status_code == 200
+    assert vistos == [True]
+    assert await _eventos("110300") == []

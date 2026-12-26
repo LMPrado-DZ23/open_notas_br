@@ -532,7 +532,8 @@ async def reconsultar(
             motivo=str(exc),
             referencia=referencia,
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
+            pode_ter_sido_processada=True,
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(

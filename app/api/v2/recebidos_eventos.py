@@ -435,7 +435,8 @@ async def reconsultar_evento(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"consulta com resposta inválida ({exc}); nada foi gravado",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=True,
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
 
     # A mesma trava de quem envia o evento: a prova não disputa a linha com o desfecho de outra tentativa.

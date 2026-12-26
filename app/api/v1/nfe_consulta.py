@@ -200,7 +200,8 @@ async def _protegido(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf_circuito.upper()}; tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=True,
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou. Não é repetido e nada é gravado. A exceção já vem só com o
@@ -211,40 +212,45 @@ async def _protegido(
             detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
             motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
+            pode_ter_sido_processada=True,
         ) from None
     except (ErroTransporte, RetentativasEsgotadas) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=True,
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     return resposta.xml_fiscal
 
 
 def falha_da_consulta(exc: Exception, *, consultar: str) -> ErroDeCliente:
-    """A falha do autorizador numa consulta, que só lê: nada foi enviado para registrar, e repetir é seguro. Circuito
-    aberto, queda ou resposta que não se lê (HTML) são 504 com `pode_ter_sido_processada` falso; o SOAP Fault é 502
-    `AUTORIZADOR_RECUSOU`, retentável. O texto do Fault não chega aqui (só o código, `ClienteSefaz`)."""
+    """A falha do autorizador numa consulta, que só lê e pode ser repetida. `pode_ter_sido_processada` fala da operação
+    fiscal da nota, não desta consulta: sem resposta, a nota pode estar no autorizador, então é verdadeiro, e não se emite
+    de novo até a consulta responder. Circuito aberto, queda ou resposta que não se lê (HTML) são 504; o SOAP Fault é
+    502 `AUTORIZADOR_RECUSOU`, retentável. O texto do Fault não chega aqui (só o código, `ClienteSefaz`)."""
     if isinstance(exc, ErroSefazDefinitivo):
         return ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
             motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
             retryable=True,
-            proxima_acao=f"repita a consulta ({consultar}): ela só lê, e nada foi gravado",
+            proxima_acao=f"a consulta só lê e pode ser repetida; não emita de novo até ela responder ({consultar})",
+            pode_ter_sido_processada=True,
         )
     if isinstance(exc, CircuitoAberto):
         return ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=True,
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         )
     return ErroDeCliente(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
         detalhe=str(exc) or "o autorizador não respondeu",
-        pode_ter_sido_processada=False,
-        proxima_acao=f"repita a consulta ({consultar}): ela só lê, e nada foi gravado",
+        pode_ter_sido_processada=True,
+        proxima_acao=f"a consulta só lê e pode ser repetida; não emita de novo até ela responder ({consultar})",
     )
 
 

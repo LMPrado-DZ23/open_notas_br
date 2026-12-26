@@ -42,16 +42,35 @@ def test_todo_autorizador_inacessivel_diz_se_pode_ter_sido_processado() -> None:
 
 
 def test_circuito_aberto_diz_que_nada_saiu() -> None:
-    """No circuito aberto nada foi enviado: o campo é falso, nunca verdadeiro."""
+    """No circuito aberto de um envio nada foi enviado: o campo é falso, nunca verdadeiro. Na consulta de um documento,
+    o circuito aberto não prova nada sobre a nota, e o campo é verdadeiro (revisão fault4, R2)."""
     erradas = []
-    for arquivo, linha, no, trecho in _chamadas():
-        if "circuito aberto" not in trecho:
-            continue
-        valores = [k.value for k in no.keywords if k.arg == "pode_ter_sido_processada"]
-        if not (
-            len(valores) == 1 and isinstance(valores[0], ast.Constant) and valores[0].value is False
-        ):
-            erradas.append(f"app/{arquivo}:{linha}")
+    for arquivo in sorted(RAIZ.rglob("*.py")):
+        fonte = arquivo.read_text(encoding="utf-8")
+        for funcao in ast.walk(ast.parse(fonte)):
+            if not isinstance(funcao, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            consulta = any(p in funcao.name.lower() for p in _CONSULTA_DE_DOCUMENTO) and not any(
+                p in funcao.name.lower() or p in arquivo.name for p in _LEITURAS_SEM_DOCUMENTO
+            )
+            for no in ast.walk(funcao):
+                if not (
+                    isinstance(no, ast.Call)
+                    and any(
+                        isinstance(arg, ast.Attribute) and arg.attr == "AUTORIZADOR_INACESSIVEL"
+                        for arg in no.args
+                    )
+                    and "circuito aberto" in (ast.get_source_segment(fonte, no) or "")
+                ):
+                    continue
+                valores = [k.value for k in no.keywords if k.arg == "pode_ter_sido_processada"]
+                esperado = consulta
+                if not (
+                    len(valores) == 1
+                    and isinstance(valores[0], ast.Constant)
+                    and valores[0].value is esperado
+                ):
+                    erradas.append(f"app/{arquivo.relative_to(RAIZ).as_posix()}:{no.lineno}")
     assert erradas == []
 
 
@@ -81,3 +100,46 @@ def test_toda_rota_que_trata_a_queda_trata_tambem_o_soap_fault() -> None:
                     }:
                         sem_fault.append(f"app/{arquivo.relative_to(RAIZ).as_posix()}:{no.lineno}")
     assert sem_fault == []
+
+
+#: Consultas que não falam de um documento nosso que possa estar no autorizador: o status do serviço, a distribuição
+#: DF-e e os MDF-e não encerrados do emitente. Nelas não há operação fiscal em dúvida.
+_LEITURAS_SEM_DOCUMENTO = ("status", "distrib", "nao_encerrad", "nfe_dfe")
+_CONSULTA_DE_DOCUMENTO = ("consult", "reconcil", "situacao", "protegido", "falha_da_consulta")
+
+
+def test_consulta_de_documento_nunca_diz_que_nada_foi_processado() -> None:
+    """`pode_ter_sido_processada` fala da operação fiscal da nota, e só é falso com prova de que nada foi enviado. Uma
+    consulta (situação, reconciliação, reconsulta) que fica sem resposta não prova nada sobre a nota: o campo é
+    verdadeiro, em toda versão e todo modelo (decisão da revisão fault4, R2)."""
+    falsos = []
+    for pasta in ("api", "dfe_servicos"):
+        for arquivo in sorted((RAIZ / pasta).rglob("*.py")):
+            if any(parte in arquivo.name for parte in _LEITURAS_SEM_DOCUMENTO):
+                continue
+            for funcao in ast.walk(ast.parse(arquivo.read_text(encoding="utf-8"))):
+                if not isinstance(funcao, ast.FunctionDef | ast.AsyncFunctionDef):
+                    continue
+                nome = funcao.name.lower()
+                if not any(p in nome for p in _CONSULTA_DE_DOCUMENTO) or any(
+                    p in nome for p in _LEITURAS_SEM_DOCUMENTO
+                ):
+                    continue
+                for no in ast.walk(funcao):
+                    if not (
+                        isinstance(no, ast.Call)
+                        and any(
+                            isinstance(arg, ast.Attribute)
+                            and arg.attr in ("AUTORIZADOR_INACESSIVEL", "AUTORIZADOR_RECUSOU")
+                            for arg in no.args
+                        )
+                    ):
+                        continue
+                    valores = [k.value for k in no.keywords if k.arg == "pode_ter_sido_processada"]
+                    if not valores or (
+                        isinstance(valores[0], ast.Constant) and valores[0].value is False
+                    ):
+                        falsos.append(
+                            f"app/{arquivo.relative_to(RAIZ).as_posix()}:{no.lineno} {funcao.name}"
+                        )
+    assert falsos == []

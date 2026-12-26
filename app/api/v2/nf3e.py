@@ -443,7 +443,8 @@ async def reconsultar_nf3e(
             motivo=str(exc),
             referencia=referencia,
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
+            pode_ter_sido_processada=True,
         ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
@@ -906,6 +907,7 @@ async def reconsultar_evento_nf3e(
     assert (
         documento is not None and documento.chave
     )  # evento só é gravado para documento autorizado
+    chave_do_documento, tenant_id = documento.chave, tenant.id
     url = await _url(
         db,
         ambiente=registro.ambiente,
@@ -928,7 +930,8 @@ async def reconsultar_evento_nf3e(
             motivo=str(exc),
             referencia=referencia,
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
+            pode_ter_sido_processada=True,
         ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
@@ -937,6 +940,11 @@ async def reconsultar_evento_nf3e(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
+    # A trava de quem envia o evento (a mesma do serviço), antes do documento, como nos transportes: o cancelamento pela
+    # v1, que relê a linha sem travar o documento, não a vê sumir no meio. O tipo vem da intenção ligada, lida sem trava.
+    ligada = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    if ligada is not None:
+        await travar(db, tenant_id, f"evento:nf3e:{chave_do_documento}:{ligada.tipo_evento}")
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)

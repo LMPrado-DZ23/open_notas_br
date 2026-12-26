@@ -432,8 +432,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Autorizador inacessível",
         mensagem="não foi possível obter resposta do autorizador",
         proxima_acao=(
-            "se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma "
-            "Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
+            "`pode_ter_sido_processada` fala da operação fiscal da nota e só é false com prova de que nada foi enviado "
+            "(recusa do motor antes de qualquer envio): então repita a MESMA requisição, com a mesma Idempotency-Key. Numa "
+            "consulta sem resposta ele é true: a consulta só lê e pode ser repetida; não emita de novo até ela responder. No `/v2`, "
+            "documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
             "o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação "
             "antes de reenviar"
         ),

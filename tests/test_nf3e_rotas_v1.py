@@ -663,7 +663,8 @@ class TestConsulta:
         assert resposta.status_code == 504, resposta.text
         corpo = resposta.json()
         assert corpo["codigo"] == "AUTORIZADOR_INACESSIVEL" and "nada gravado" in corpo["detail"]
-        assert corpo.get("pode_ter_sido_processada") is not True
+        # A nota segue sem confirmação: pode estar no autorizador (revisão fault4, R2).
+        assert corpo["pode_ter_sido_processada"] is True
         (documento,) = await _documentos()
         assert (documento.xml_autorizado, documento.codigo_status) == (None, "SEM_CONF")
 

@@ -471,6 +471,7 @@ async def consultar_nf3e(
             motivo=str(exc),
             proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
             retryable=True,
+            pode_ter_sido_processada=True,
         ) from None
     except ErroTransporte as exc:
         raise _incerto(exc, chave) from exc
@@ -480,7 +481,7 @@ async def consultar_nf3e(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta da consulta fora do leiaute ou de outra NF3e, nada gravado: {exc}",
             proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=True,
         ) from exc
     if situacao.cstat in CSTAT_COM_AUTORIZACAO and not situacao.ilegiveis:
         # Na chamada: o `/v2` importa esta rota.

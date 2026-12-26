@@ -808,6 +808,51 @@ class TestEventos:
         resposta = await cliente.post(rota, headers=emissor["cabecalho"])
         assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
 
+    async def test_reconsulta_do_evento_toma_a_trava_do_evento_antes_do_documento(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """Revisão fault4, R1: a reconsulta do evento pelo `/v2` toma a trava de quem envia o evento antes da do
+        documento, como a v1 e os transportes. Com a trava do evento em outra conexão, ela espera sem segurar o
+        documento; antes, seguia direto, travava o documento e podia descartar a linha sob quem a reservava."""
+        import asyncio
+
+        from app.core.idempotencia import travar
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy.exc import DBAPIError
+
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        evento = _evento()
+        await self._pedir(cliente, emissor, corpo["referencia"], evento)
+        async with obter_sessionmaker()() as sessao:
+            gravado = await sessao.scalar(select(NfeEvento))
+            documento = await sessao.get(FiscalDocument, gravado.fiscal_document_id)
+            chave, tenant_id, documento_id = documento.chave, documento.tenant_id, documento.id
+            tipo = gravado.tipo_evento
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "100")
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{evento['idempotencia']}/reconsultar"
+
+        async with obter_sessionmaker()() as dono:
+            await travar(dono, tenant_id, f"evento:nf3e:{chave}:{tipo}")
+            tarefa = asyncio.create_task(cliente.post(rota, headers=emissor["cabecalho"]))
+            await asyncio.sleep(1.5)
+            esperando = not tarefa.done()
+            async with obter_sessionmaker()() as outra:
+                try:
+                    await outra.execute(
+                        select(FiscalDocument.id)
+                        .where(FiscalDocument.id == documento_id)
+                        .with_for_update(nowait=True)
+                    )
+                    documento_livre = True
+                except DBAPIError:
+                    documento_livre = False
+                await outra.rollback()
+            await dono.rollback()
+        resposta = await tarefa
+        assert esperando and documento_livre
+        assert resposta.status_code == 200, resposta.text
+
     async def _envelhecer(self) -> None:
         from app.db.session import obter_sessionmaker
 

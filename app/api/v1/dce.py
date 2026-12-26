@@ -510,12 +510,16 @@ async def consultar_dce(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
+            retryable=True,
+            pode_ter_sido_processada=True,
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=True,
+            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     await db.commit()
     return _saida(documento)

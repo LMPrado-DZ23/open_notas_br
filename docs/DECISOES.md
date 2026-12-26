@@ -2758,6 +2758,27 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
       Um inventário pelo comportamento chama cada rota com identificador com o autorizador em Fault, queda e HTML e
       recusa 500 (`tests/test_rotas_sem_500_na_falha_do_autorizador.py`); o estático exige o campo explícito, sem
       aceitar `**kwargs`. A consulta da NF3e na v1 toma a trava de cada evento pendente antes de soltar a intenção.
+    - Revisão fault4 (`2026-12-26-fault4-claude.md`):
+      - `pode_ter_sido_processada` fala da operação fiscal da nota e só é falso com prova de que nada foi enviado (o
+        circuito aberto antes de um envio, a recusa local). Uma consulta de documento (situação, `reconciliar`,
+        reconsulta, consulta pela v1) que fica sem resposta (queda, HTML, circuito aberto, resposta fora do leiaute, SOAP
+        Fault) não prova nada sobre a nota: o campo é verdadeiro, com a ação "a consulta só lê e pode ser repetida; não
+        emita de novo até ela responder". Status do serviço, distribuição DF-e e MDF-e não encerrados não falam de um
+        documento nosso e seguem falsos. O inventário `test_consulta_de_documento_nunca_diz_que_nada_foi_processado` impede
+        o falso numa consulta de documento. Rotas que mudaram de falso para verdadeiro: `GET /v1/nfe/{chave}/situacao`,
+        `GET /v1/nfce/{chave}/situacao`, `GET /v1/nfce/{chave}/recibo`, `POST /v1/nfe/{chave}/reconciliar`,
+        `POST /v1/nfce/{chave}/reconciliar`, `POST /v1/{nfcom,nfag,nfgas}/{chave}/consultar`, `POST /v1/bpe/{chave}/consultar`
+        (e TM, TA), `POST /v1/dce/{chave}/consultar`, `POST /v1/nf3e/{chave}/consultar` (resposta fora do leiaute),
+        `POST /v1/{cte,cteos,ctesimp,mdfe}/{chave}/consultar` e a reconsulta do evento recebido
+        (`POST /v2/recebidos/.../eventos/{id}/reconsultar`); o SOAP Fault da consulta ganhou o campo verdadeiro nessas e nas
+        reconsultas do `/v2` (NF-e, NFC-e, NF3e, BP-e, NFCom, NFAg, NFGás e DC-e).
+      - O alto do Codex (descarte sem a trava do evento em NFCom, NFAg, NFGás e BP-e) não procede: `servico.consultar`
+        relê o documento com trava e não confirma; o commit é o da rota, depois do descarte, e quem envia relê o
+        documento com trava antes de ler a linha. Fixado por teste de duas conexões (`tests/trava_do_documento.py`).
+      - A reconsulta do evento da NF3e no `/v2` toma a trava do evento antes da do documento, como os transportes. A da
+        DC-e não precisa: o cancelamento trava o documento, que `servico.consultar` segura.
+      - Venda de serviço antiga fora do contrato (`competencia` inválida, `servico` nulo): a confirmação do pagamento
+        responde `PEDIDO_INVALIDO`, guarda o pagamento informado e desfaz o resto.
     - Recusa da NF-e com `tpAmb` divergente (aceito): uma recusa cujo `tpAmb` é o do autorizador, e não o do pedido,
       fica em dúvida (504). É o lado seguro; um endpoint mal configurado repete 504 na v1 até a configuração ser
       corrigida.
