@@ -141,6 +141,7 @@ def _grupo(dados: TributoReforma) -> SimpleNamespace:
     return SimpleNamespace(
         CST=dados.cst,
         cClassTrib=dados.c_class_trib,
+        gTribSN=None,
         gIBSCBS=SimpleNamespace(
             gIBSUF=parcela("IBSUF", dados.p_ibs_uf),
             gIBSMun=parcela("IBSMun", dados.p_ibs_mun),

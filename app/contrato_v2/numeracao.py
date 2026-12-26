@@ -73,18 +73,33 @@ class PedidoV2NumeradoIn(PedidoV2In):
     )
 
 
-#: Campos que esta versão acrescentou ao pedido (ONB-023). Ausentes, não entram no hash de idempotência.
-CAMPOS_OPCIONAIS = ("numero", "finalidade_numero")
+#: Campos acrescentados ao pedido depois de haver referências gravadas (ONB-023, ONB-102 e ONB-103). Ausentes, não
+#: entram no hash de idempotência.
+CAMPOS_OPCIONAIS = ("numero", "finalidade_numero", "gPgtoVinc")
+CAMPOS_OPCIONAIS_DO_GRUPO = {
+    "emitente": ("tpRegimeIBSCBS",),
+    "itens": ("vUnComLiq_dec", "cAtivSN"),
+    "total": ("vProdLiqTot_cents",),
+}
+
+
+def _sem_ausentes(valor: object, campos: tuple[str, ...]) -> object:
+    if isinstance(valor, list):
+        return [_sem_ausentes(item, campos) for item in valor]
+    if not isinstance(valor, dict):
+        return valor
+    return {c: v for c, v in valor.items() if not (c in campos and v is None)}
 
 
 def representacao_canonica(dados: dict[str, object]) -> dict[str, object]:
-    """O pedido como entra no hash: sem os campos de número e de contingência quando não foram informados.
+    """O pedido como entra no hash: sem os campos acrescentados depois (número, contingência, ONB-102 e ONB-103) quando
+    não foram informados.
 
     Referências gravadas antes desta versão têm o hash do pedido sem essas chaves; com elas em `None` a mesma
     repetição viraria `IDEMPOTENCIA_CONFLITO`. Informado, o número entra no hash e muda o pedido.
     """
     return {
-        campo: valor
+        campo: _sem_ausentes(valor, CAMPOS_OPCIONAIS_DO_GRUPO.get(campo, ()))
         for campo, valor in sem_campos_de_contingencia(dados).items()
         if not (campo in CAMPOS_OPCIONAIS and valor is None)
     }

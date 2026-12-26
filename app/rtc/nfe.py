@@ -27,11 +27,11 @@ estão, quando conferidas, no contrato v2 (`app.contrato_v2.regras` e `regras_rt
 Fica com o autorizador, por falta de fonte ou de dado:
 
 - UB13-40 (1116, `gIBSCBSMono` exigido pelo CST): "Implementação futura" nos dois ambientes;
-- UB13-30 para CRT 1 sem `tpRegimeIBSCBS` é exceção da norma, e para CRT 2 e 4 a NT remete a orientação futura
-  ("serão publicadas em NT futura"): só o CRT 3 é conferido;
+- a falta de `cAtivSN`, de `tpRegimeIBSCBS` e de `gTribSN` (NT 2026.005 v1.01, §2): a NT os pede no texto, mas os deixa
+  opcionais e sem rejeição; aqui só se recusa o que contraria a tabela da §2.3;
 - CBS em homologação em 2026 (UB56-10, exceção 6 aceita também a alíquota de 2027, não publicada) e a CBS de 2027 em
   diante, salvo os casos de alíquota zero: a lei não dá o número;
-- UB56-10/20 com CRT 2 (exceção 4: o pedido não tem `tpRegimeIBSCBS`) e na NFC-e de emitente em ZFM/ALC sem
+- UB56-10/20 com CRT 2 sem `tpRegimeIBSCBS` (exceção 4) e na NFC-e de emitente em ZFM/ALC sem
   destinatário identificado (a condição 02 da exceção 3 compara os dois municípios);
 - `indDoacao`: a NT da NF-e não tem regra que o compare com o `tpDoacao` do cClassTrib (a 1056 e a 1057 são do CT-e e
   dos documentos da SVRS); a compatibilidade entre `CSTReg` e `cClassTribReg` também não é regra da NT;
@@ -49,9 +49,13 @@ from typing import Any
 from app.contrato_v2.regras_rtc import ETAPA_2, ETAPA_3, Etapa
 from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
-from app.rtc import regras, tabelas
+from app.rtc import regras, simples, tabelas
+from app.rtc.simples import Quebra
 
 NT = "NT 2025.002-RTC v1.61"
+NT_SN = "NT 2026.005 v1.01"
+#: Tributação monofásica de combustíveis: fora da tabela da §2.3 da NT 2026.005 v1.01.
+CST_MONOFASICO = "620"
 #: Coluna da tabela de cClassTrib de cada modelo (`indNFe` e `indNFCe`).
 DOCUMENTO = {"55": "nfe", "65": "nfce"}
 
@@ -203,6 +207,8 @@ class ContextoNfe:
     cmun_dest: str | None
     #: `ISUFEmit`.
     isuf_emit: str | None = None
+    #: `tpRegimeIBSCBS` do emitente.
+    regime_ibscbs: str | None = None
     #: `NFref/refNFe` e `refNFeSig`.
     chaves_referenciadas: tuple[str, ...] = ()
 
@@ -241,6 +247,36 @@ def conferir_suframa_do_emitente(
         )
 
 
+def conferir_regime_do_emitente(registrar: regras.Registrar, crt: str, regime: str | None) -> None:
+    """`tpRegimeIBSCBS` só nas situações da §2.1: "a tag não deve ser informada para situações diversas"."""
+    if simples.regime_cabe(crt, regime):
+        return
+    registrar(
+        CodigoErro.REGRA_LEIAUTE,
+        tag="emit/tpRegimeIBSCBS",
+        regra=f"{NT_SN}, §2.1 (p. 5): tpRegimeIBSCBS que não cabe no CRT {crt}",
+        esperado=sorted(simples.REGIMES.get(crt, ())) or "ausente",
+        recebido=regime,
+    )
+
+
+def conferir_atividade_do_simples(
+    registrar: regras.Registrar, item: int, atividade: str | None, crt: str, regime: str | None
+) -> None:
+    """`cAtivSN` "somente quando o emitente for optante do Simples Nacional ou estiver com opção pendente" (I17d). A
+    falta não é recusada: o campo é opcional no XSD e a NT não tem regra que o exija."""
+    if atividade is None or simples.optante_ou_pendente(crt, regime):
+        return
+    registrar(
+        CodigoErro.REGRA_LEIAUTE,
+        item=item,
+        tag="cAtivSN",
+        regra=f"{NT_SN}, I17d (p. 8): só de optante do Simples Nacional ou com a opção pendente",
+        esperado="ausente (CRT 3 sem tpRegimeIBSCBS)",
+        recebido=atividade,
+    )
+
+
 def ncm_permite_cbs_zero(ncm: str) -> bool:
     """Condição 01 da exceção 3 da UB56-10 (NT 2025.002-RTC v1.61, p. 60), a mesma lista da UB66a-20.
 
@@ -261,7 +297,7 @@ def _entes_fora(ctx: ContextoNfe) -> frozenset[str]:
     if ctx.fin_nfe in {"2", "4"}:
         # Exceção 2 da UB18-10, da UB37-10 e da UB56-20; a UB56-10 (CBS de 2026) não a tem.
         fora |= {"UF", "Mun"} | ({"CBS"} if ano >= 2027 else set())
-    if ctx.crt == "2" or (ano == 2026 and ctx.homologacao):
+    if (ctx.crt == "2" and ctx.regime_ibscbs is None) or (ano == 2026 and ctx.homologacao):
         fora.add("CBS")
     if ctx.cmun_dest is None and ctx.cmun_emit in regras.AREA_INCENTIVADA:
         fora.add("CBS")
@@ -363,6 +399,65 @@ class _Conferencia:
         if self._classe is not None:
             self._monofasico(self._classe)
         self._credito_presumido(nfe=nfe)
+        # §2.4: na devolução o IBSCBS espelha o item da nota do fornecedor, que tem o regime dele.
+        if self._ctx.fin_nfe != "4":
+            self._simples_nacional()
+
+    def _simples_nacional(self) -> None:
+        """Tabela da §2.3 (p. 6). A NT não dá rejeição a nenhuma linha e os grupos são 0-1 no XSD: recusa-se o grupo
+        que ela manda **não** informar; o que falta passa, porque o autorizador o aceita (docs/DECISOES.md, ONB-103)."""
+        ctx, ibscbs = self._ctx, self._ibscbs
+        if ctx.crt == "4":
+            self._fora_da_tabela("", "o MEI não informa o grupo IBSCBS", p=7)
+            return
+        sn, g = ibscbs.gTribSN, ibscbs.gIBSCBS
+        if ibscbs.CST == CST_MONOFASICO:
+            if sn is not None:
+                self._fora_da_tabela("/gTribSN", "com o CST 620, gTribSN não é preenchido", p=7)
+            return
+        for quebra in simples.quebras_dos_grupos(
+            ctx.crt,
+            ctx.regime_ibscbs,
+            gibscbs=g is not None,
+            gtribsn=sn is not None,
+            ibs_sn=sn is not None and sn.gIBSSN is not None,
+            cbs_sn=sn is not None,
+        ):
+            if quebra is Quebra.GIBSCBS_INDEVIDO:
+                self._fora_da_tabela("/gIBSCBS", "optante sem o regime regular não informa gIBSCBS")
+            elif quebra is Quebra.SIMPLES_INDEVIDO:
+                self._fora_da_tabela("/gTribSN", "no regime regular, gTribSN não é informado")
+            elif quebra is Quebra.IBS_DO_SIMPLES_INDEVIDO:
+                self._fora_da_tabela("/gTribSN/gIBSSN", "gTribSN só com gCBSSN")
+            elif sn is not None and sn.gIBSSN is None:
+                self._fora_da_tabela("/gTribSN/gIBSSN", "gTribSN leva gIBSSN e gCBSSN", falta=True)
+        # A NT da NF-e não data a alíquota zerada; a do CT-e, com a mesma tabela, a exige desde 2027 (§6, 06).
+        if (
+            (ctx.crt, ctx.regime_ibscbs) == ("2", None)
+            and ctx.emissao.year >= 2027
+            and g is not None
+            and g.gCBS.pCBS_ppm
+        ):
+            self._registrar(
+                CodigoErro.REGRA_LEIAUTE,
+                item=self._item,
+                tag="IBSCBS/gIBSCBS/gCBS/pCBS",
+                regra=f"{NT_SN}, §2.3 (p. 6): excesso de sublimite sem o regime regular leva a CBS com alíquota zerada",
+                esperado=0,
+                recebido=g.gCBS.pCBS_ppm,
+            )
+
+    def _fora_da_tabela(self, tag: str, motivo: str, *, p: int = 6, falta: bool = False) -> None:
+        ctx = self._ctx
+        caso = f"CRT {ctx.crt}, tpRegimeIBSCBS {ctx.regime_ibscbs or 'ausente'}"
+        self._registrar(
+            CodigoErro.REGRA_LEIAUTE,
+            item=self._item,
+            tag=f"IBSCBS{tag}",
+            regra=f"{NT_SN}, §2.3 (p. {p}): {motivo} ({caso})",
+            esperado="informado" if falta else "ausente",
+            recebido=None if falta else "informado",
+        )
 
     def _comuns(self) -> None:
         ctx, ibscbs = self._ctx, self._ibscbs
@@ -384,7 +479,10 @@ class _Conferencia:
             ibscbs,
             contexto,
             ROTULOS if ctx.modelo == "55" else ROTULOS_NFCE,
-            exige_gibscbs=ctx.crt == "3" and ctx.fin_nfe != "4",
+            # UB13-30: exceção 1 (devolução) e 2 (CRT 1 sem tpRegimeIBSCBS); o MEI não leva o grupo IBSCBS.
+            exige_gibscbs=ctx.fin_nfe != "4"
+            and ctx.crt != "4"
+            and (ctx.crt, ctx.regime_ibscbs) != ("1", None),
             alczfm=cbs is not None and cbs.gALCZFMCBS is not None,
             # UB56-10: exceção 5 (indTransicao408) ou exceção 3 (NCM e os dois municípios na mesma ZFM/ALC).
             cbs_zero=(cbs is not None and cbs.indTransicao408 is not None)

@@ -75,6 +75,8 @@ class Emitente:
     cpf: str | None = None
     #: `ISUFEmit` (C22): inscrição do emitente na SUFRAMA.
     inscricao_suframa: str | None = None
+    #: `tpRegimeIBSCBS` (C21a, NT 2026.005 v1.01, §2.1).
+    regime_ibscbs: str | None = None
 
     @property
     def identificador_chave(self) -> str:
@@ -132,6 +134,10 @@ class ConteudoPronto:
     #: `None` = pagamento padrão do gerador (compatibilidade com o pedido que não informa `pag`).
     pag: Mapping[str, object] | None = None
     infIntermed: Mapping[str, object] | None = None
+    #: Cobrança (grupo Y): fatura e duplicatas.
+    cobr: Mapping[str, object] | None = None
+    #: Vinculação com a transação de pagamento (grupo YC, NT 2026.006 v1.02).
+    gPgtoVinc: Mapping[str, object] | None = None
 
 
 @dataclass(slots=True)

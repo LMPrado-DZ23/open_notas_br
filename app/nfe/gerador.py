@@ -92,6 +92,7 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
             cmun_emit=nota.emitente.codigo_municipio,
             cmun_dest=(destinatario.codigo_municipio or None) if destinatario is not None else None,
             isuf_emit=nota.emitente.inscricao_suframa,
+            regime_ibscbs=nota.emitente.regime_ibscbs,
         ),
     )
     inf = _sub(raiz, "infNFe", None)
@@ -132,6 +133,8 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     _endereco(emit, "enderEmit", nota.emitente)
     _sub(emit, "IE", nota.emitente.ie)
     _sub(emit, "CRT", nota.emitente.crt)
+    if nota.emitente.regime_ibscbs is not None:
+        _sub(emit, "tpRegimeIBSCBS", nota.emitente.regime_ibscbs)
     if nota.emitente.inscricao_suframa is not None:
         _sub(emit, "ISUFEmit", nota.emitente.inscricao_suframa)
 
@@ -428,6 +431,9 @@ def _infnfe_pronto(
             },
             "IE": emitente.ie,
             "CRT": emitente.crt,
+            **(
+                {"tpRegimeIBSCBS": regime} if (regime := emitente.regime_ibscbs) is not None else {}
+            ),
             **({"ISUFEmit": isuf} if (isuf := emitente.inscricao_suframa) is not None else {}),
         },
         "det": [{"@nItem": str(n), **det} for n, det in enumerate(conteudo.det, start=1)],
@@ -441,8 +447,10 @@ def _infnfe_pronto(
     total_nf = icms_tot["vNF"]
     assert isinstance(total_nf, Decimal)
     dados["pag"] = conteudo.pag or {"detPag": [{"tPag": "01", "vPag": total_nf}]}
-    if conteudo.infIntermed is not None:
-        dados["infIntermed"] = conteudo.infIntermed
+    for tag in ("infIntermed", "cobr", "gPgtoVinc"):
+        grupo = getattr(conteudo, tag)
+        if grupo is not None:
+            dados[tag] = grupo
     if nota.informacoes_adicionais:
         dados["infAdic"] = {"infCpl": nota.informacoes_adicionais}
     if nota.responsavel_tecnico is not None:

@@ -16,11 +16,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
+from app.rtc.pagamento import MEIOS_DE_PAGAMENTO
 from notasbr.cadastros import cnpj_valido, cpf_valido
 from notasbr.chave import cnpj_da_chave
 
@@ -67,6 +69,11 @@ class Contexto:
     #: Total que os pagamentos têm de fechar: `vNFTot` quando ele vai no XML, senão `vNF` (YA03 e YA09, NT 2025.002-RTC
     #: v1.61, em produção desde 14/12/2026). Os dois já somados pelo motor (`app.nfe.totais`).
     total_a_pagar: Decimal
+    #: Data do `dhEmi` em Brasília, e a data de hoje (Y09-50 conta da "data atual").
+    emissao: date
+    hoje: date
+    cobr: Arvore | None = None
+    gpgtovinc: Arvore | None = None
 
 
 Registrar = Callable[..., None]
@@ -1062,13 +1069,215 @@ def _crt(ctx: Contexto, registrar: Registrar) -> None:
             )
 
 
+# ----------------------------------------------------------------------------------- cobrança e vinculação
+
+NT_COBRANCA = "NT 2025.001 v1.03"
+NT_VINCULACAO = "NT 2026.006 v1.02"
+NT_LIQUIDO = "NT 2026.008 v1.02"
+CENTAVO = Decimal("0.01")
+#: Obrigatórios no `fat` quando há `cobr`. O `vDesc` saiu da regra na NT 2016.002 v1.61.
+FATURA_OBRIGATORIA = ("nFat", "vOrig", "vLiq")
+
+
+def _cobranca(ctx: Contexto, registrar: Registrar) -> None:
+    """Grupo Y do MOC 7.0, Anexo I (p. 124 e 125), com a Y09-40 e a Y09-50 da NT 2025.001 v1.03 (p. 10)."""
+    cobr = ctx.cobr
+    if cobr is None:
+        return
+    if ctx.modelo == "65":
+        _regra(
+            registrar,
+            f"{MOC}, Y01-10 (760): NFC-e com dados de cobrança",
+            tag="cobr",
+            recebido="informado",
+        )
+        return
+    fat = cobr.get("fat")
+    completa = True
+    for campo in FATURA_OBRIGATORIA:
+        if caminho(fat, campo) is None:
+            completa = False
+            _regra(
+                registrar,
+                f"{MOC}, Y01-20 (905): com cobr, a fatura informa nFat, vOrig e vLiq",
+                tag="cobr/fat" if fat is None else f"cobr/fat/{campo}",
+                recebido=None,
+                esperado="informado",
+            )
+            if fat is None:
+                break
+    dups = cobr.get("dup") or []
+    assert isinstance(dups, Sequence)
+    if completa:
+        _fatura(fat, dups, registrar)
+    _parcelas(ctx, dups, registrar)
+
+
+def _fatura(fat: object, dups: Sequence[Arvore], registrar: Registrar) -> None:
+    original, desconto, liquido = (_dec(caminho(fat, t)) for t in ("vOrig", "vDesc", "vLiq"))
+    if desconto > original:
+        _regra(
+            registrar,
+            f"{MOC}, Y05-10 (901): desconto maior que o valor original da fatura",
+            tag="cobr/fat/vDesc",
+            recebido=str(desconto),
+            esperado=f"<= {original}",
+        )
+    elif liquido != original - desconto:
+        _regra(
+            registrar,
+            f"{MOC}, Y06-10 (902): vLiq = vOrig - vDesc",
+            tag="cobr/fat/vLiq",
+            recebido=str(liquido),
+            esperado=str(original - desconto),
+        )
+    parcelas = sum((_dec(d.get("vDup")) for d in dups), Decimal(0))
+    if dups and parcelas != liquido:
+        _regra(
+            registrar,
+            f"{MOC}, Y10-10 (851): a soma das parcelas é o valor líquido da fatura",
+            tag="cobr/dup/vDup",
+            recebido=str(parcelas),
+            esperado=str(liquido),
+        )
+
+
+def _parcelas(ctx: Contexto, dups: Sequence[Arvore], registrar: Registrar) -> None:
+    # `AAAA-MM-DD` ordena como texto; a data já passou pelo tipo `TData` do XSD.
+    emissao = ctx.emissao.isoformat()
+    limite = f"{ctx.hoje.year + 10:04d}{ctx.hoje.isoformat()[4:]}"
+    anterior = ""
+    for n, dup in enumerate(dups, start=1):
+        numero, vencimento = _texto(dup.get("nDup")), _texto(dup.get("dVenc"))
+        if numero != f"{n:03d}":
+            _regra(
+                registrar,
+                f"{MOC}, Y08-10 (852): parcela com três algarismos, em sequência desde 001",
+                tag=f"cobr/dup[{n}]/nDup",
+                recebido=numero or None,
+                esperado=f"{n:03d}",
+            )
+        if vencimento < emissao:
+            _regra(
+                registrar,
+                f"{MOC}, Y09-20 (900): vencimento informado e não anterior à emissão",
+                tag=f"cobr/dup[{n}]/dVenc",
+                recebido=vencimento or None,
+                esperado=f">= {emissao}",
+            )
+        elif vencimento < anterior:
+            _regra(
+                registrar,
+                f"{MOC}, Y09-30 (850): vencimento não anterior ao da parcela anterior",
+                tag=f"cobr/dup[{n}]/dVenc",
+                recebido=vencimento,
+                esperado=f">= {anterior}",
+            )
+        elif vencimento > limite:
+            _regra(
+                registrar,
+                f"{NT_COBRANCA}, Y09-50 (797): vencimento a mais de 10 anos da data atual",
+                tag=f"cobr/dup[{n}]/dVenc",
+                recebido=vencimento,
+                esperado=f"<= {limite}",
+            )
+        anterior = max(anterior, vencimento)
+    if len(dups) == 1 and dups[0].get("dVenc") == emissao:
+        _regra(
+            registrar,
+            f"{NT_COBRANCA}, Y09-40 (853): uma parcela que vence na emissão é pagamento à vista, sem cobr",
+            tag="cobr/dup/dVenc",
+            recebido=emissao,
+            esperado=f"> {emissao}",
+        )
+
+
+def conferir_transacao(
+    registrar: Registrar,
+    pagamento: Arvore,
+    *,
+    meio: str,
+    recebedor: str,
+    onde: str,
+    sufixo: str = "",
+) -> None:
+    """Meio de pagamento (1273) e CNPJ do recebedor (1274) da transação vinculada, na nota e no evento 110300."""
+    if pagamento["tpMeioPgto"] not in MEIOS_DE_PAGAMENTO:
+        _regra(
+            registrar,
+            f"{NT_VINCULACAO}, {meio} (1273){sufixo}: meio de pagamento fora da tabela da IT 2026.001 v1.01",
+            tag=f"{onde}/tpMeioPgto",
+            recebido=pagamento["tpMeioPgto"],
+            esperado=sorted(MEIOS_DE_PAGAMENTO),
+        )
+    if not cnpj_valido(_texto(pagamento["CNPJReceb"])):
+        _regra(
+            registrar,
+            f"{NT_VINCULACAO}, {recebedor} (1274){sufixo}: CNPJ do recebedor inválido",
+            tag=f"{onde}/CNPJReceb",
+            recebido=pagamento["CNPJReceb"],
+            esperado="CNPJ com dígito verificador válido",
+        )
+
+
+def _vinculacao(ctx: Contexto, registrar: Registrar) -> None:
+    """Grupo YC (NT 2026.006 v1.02, p. 7 e 8), nos modelos 55 e 65."""
+    pagamentos = caminho(ctx.gpgtovinc, "gPgto") or []
+    assert isinstance(pagamentos, Sequence)
+    vistos: set[tuple[str, object]] = set()
+    for n, pagamento in enumerate(pagamentos, start=1):
+        onde = f"gPgtoVinc/gPgto[{n}]"
+        for atributo, regra in (("@nPag", "YC03-10"), ("@idTransacao", "YC04-20")):
+            par = (atributo, pagamento[atributo])
+            if par in vistos:
+                _regra(
+                    registrar,
+                    f"{NT_VINCULACAO}, {regra} (215): {atributo[1:]} repetido",
+                    tag=f"{onde}/{atributo}",
+                    recebido=pagamento[atributo],
+                    esperado="único na nota",
+                )
+            vistos.add(par)
+        conferir_transacao(
+            registrar,
+            pagamento,
+            meio="YC05-10",
+            recebedor="YC06-10",
+            onde=onde,
+            sufixo=f" [nPag: {pagamento['@nPag']}]",
+        )
+
+
+def _valor_liquido(ctx: Contexto, registrar: Registrar) -> None:
+    """I11c-20 (1279), só na NF-e normal. A I11c-10 (1278, valor líquido obrigatório) é "Implementação futura"."""
+    if ctx.ide.get("finNFe") != "1":
+        return
+    for n, det in enumerate(ctx.det, start=1):
+        informado, unitario = (caminho(det, "prod", t) for t in ("vProdLiq", "vUnComLiq"))
+        if informado is None or unitario is None:
+            continue
+        calculado = _dec(unitario) * _dec(caminho(det, "prod", "qCom"))
+        if abs(_dec(informado) - calculado) > CENTAVO:
+            _regra(
+                registrar,
+                f"{NT_LIQUIDO}, I11c-20 (1279): vProdLiq = vUnComLiq x qCom, com tolerância de 0,01",
+                item=n,
+                tag="vProdLiq",
+                recebido=str(informado),
+                esperado=str(calculado.quantize(CENTAVO, rounding=ROUND_HALF_EVEN)),
+            )
+
+
 def conferir(ctx: Contexto, registrar: Registrar) -> None:
     """Aplica todas as regras; cada divergência vai para `registrar(codigo, **detalhe)`."""
     _crt(ctx, registrar)
     (_nfce if ctx.modelo == "65" else _nfe)(ctx, registrar)
     _comuns(ctx, registrar)
+    _cobranca(ctx, registrar)
+    _vinculacao(ctx, registrar)
+    _valor_liquido(ctx, registrar)
     for n, det in enumerate(ctx.det, start=1):
         _aritmetica_item(ctx, n, det, registrar)
 
 
-__all__ = ["Contexto", "conferir"]
+__all__ = ["Contexto", "conferir", "conferir_transacao"]

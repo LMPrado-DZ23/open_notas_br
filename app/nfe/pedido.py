@@ -30,7 +30,7 @@ from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item
 from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
-from app.rtc.nfe import conferir_suframa_do_emitente
+from app.rtc.nfe import conferir_regime_do_emitente, conferir_suframa_do_emitente
 from notasbr.cadastros import PADRAO_CPF
 from notasbr.chave import forma_chave
 
@@ -63,6 +63,15 @@ class EmitenteIn(_Endereco):
         description=(
             "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito "
             "válido (1186); exigida com gALCZFMCBS (1190)"
+        ),
+    )
+    tpRegimeIBSCBS: str | None = Field(
+        default=None,
+        pattern=r"^[1-4]$",
+        description=(
+            "regime de apuração do IBS e da CBS (C21a, NT 2026.005 v1.01, §2.1): 1 = optante do Simples (CRT 1 ou 2) no "
+            "regime regular; CRT 3 com a opção pendente: 2 (CRT 1) e 3 (CRT 2) sem o regime regular, 4 com ele. Nas "
+            "demais situações não é informado"
         ),
     )
 
@@ -283,10 +292,15 @@ def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None
         pedido.emitente.inscricao_suframa,
         pedido.emitente.codigo_municipio,
     )
+    conferir_regime_do_emitente(
+        lambda _codigo, **detalhe: detalhes.append(detalhe),
+        pedido.emitente.crt,
+        pedido.emitente.tpRegimeIBSCBS,
+    )
     if detalhes:
         raise ErroDeCliente(
             CodigoErro.REGRA_LEIAUTE,
-            detalhe="inscrição do emitente na SUFRAMA recusada; veja `detalhes`",
+            detalhe="SUFRAMA ou regime do IBS/CBS do emitente recusado; veja `detalhes`",
             detalhes=detalhes,
         )
 
@@ -335,6 +349,7 @@ def montar_nota(
             cep=pedido.emitente.cep,
             telefone=pedido.emitente.telefone,
             inscricao_suframa=pedido.emitente.inscricao_suframa,
+            regime_ibscbs=pedido.emitente.tpRegimeIBSCBS,
         ),
         destinatario=destinatario,
         itens=[

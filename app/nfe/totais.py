@@ -19,6 +19,7 @@ Fonte de cada soma (MOC 7.0, Anexo I, seção 4, grupo W, salvo indicação):
 | `vTotTrib` | `vTotTrib` do item | W16a-10 (685) |
 | `ISSQNtot` | itens com `ISSQN` | 605 a 609, 364 a 368 |
 | `ISTot`, `IBSCBSTot` | grupos `IS` e `IBSCBS` do item | NT 2025.002-RTC v1.61, W31 a W59g |
+| `vProdLiqTot` | `vProdLiq` dos itens (só quando algum item o informa) | NT 2026.008 v1.02, W01a-10 (1282) e W01a-20 (1283) |
 | `vNFTot` | `vItem` dos itens (só quando algum item tem `vItem`) | NT 2025.002-RTC v1.61, W60-10 (1094) |
 
 Internação (NT 2025.002-RTC v1.61, `nDPI` informado em algum item): o total `vII` é zero (W11-10, exceção) e o
@@ -352,6 +353,8 @@ def calcular(det: Sequence[Arvore], *, issqn: Arvore | None = None) -> Totais:
     """Grupo `total` a partir dos itens. `issqn` traz o que não é soma (`dCompet`, `cRegTrib`)."""
     servicos = any(_tem_issqn(d) for d in det)
     grupo: dict[str, object] = {}
+    if _algum(det, lambda d: caminho(d, "prod", "vProdLiq")):
+        grupo["vProdLiqTot"] = _soma(det, lambda d: caminho(d, "prod", "vProdLiq"))
     issqn_tot = _issqn_tot(det, issqn or {}) if servicos else None
     grupo["ICMSTot"] = _icms_tot(det, _decimal(caminho(issqn_tot, "vServ")) or ZERO)
     if issqn_tot is not None:

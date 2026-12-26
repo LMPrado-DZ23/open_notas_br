@@ -40,6 +40,7 @@ from app.contrato_v2.contingencia import EntradaEmContingencia
 from app.contrato_v2.grupos import (
     MILHAO,
     Centavos,
+    CobrIn,
     CofinsIn,
     CofinsStIn,
     Decimal_,
@@ -55,6 +56,7 @@ from app.contrato_v2.grupos import (
     IsIn,
     IssqnIn,
     NfRefIn,
+    PagamentosVinculadosIn,
     PagIn,
     PisIn,
     PisStIn,
@@ -80,7 +82,6 @@ CENTAVO = Decimal("0.01")
 #: Grupos do leiaute 4.00 que o motor **não** monta: o pedido que os traz recebe `409 CAPACIDADE_INDISPONIVEL`
 #: com o nome da capacidade (nunca é emitido pela metade). Chave = campo do pedido; valor = motivo.
 INDISPONIVEIS_DOCUMENTO = {
-    "cobr": "cobrança (fatura e duplicatas, grupo Y) ainda não montada",
     "retirada": "local de retirada (grupo F) ainda não montado",
     "entrega": "local de entrega (grupo G) ainda não montado",
     "autXML": "autorização para obter XML (grupo GA) ainda não montada",
@@ -105,7 +106,6 @@ INDISPONIVEIS_ITEM = {
     "detExport": "exportação do item (grupo I03) ainda não montada",
     "gCred": "crédito presumido do ICMS (gCred) ainda não montado",
     "DFeReferenciado": "documento referenciado no item (NT 2025.002-RTC v1.61, VC01 a VC04) ainda não montado",
-    "vProdLiq_cents": "valor líquido do produto (NT 2026.008) ainda não montado",
 }
 #: Finalidades do XSD que o motor ainda não monta: nota de débito e de crédito exigem `tpNFDebito` e
 #: `tpNFCredito` (NT 2025.002), que o pedido não tem.
@@ -141,7 +141,11 @@ CAPACIDADES = {
         "impostoDevol",
         "vFrete, vSeg, vDesc, vOutro por item",
         "transp (transporta, retTransp, veicTransp, reboque, vagao, balsa, vol)",
+        "vUnComLiq, vProdLiq e vProdLiqTot (NT 2026.008 v1.02)",
+        "emit/tpRegimeIBSCBS e cAtivSN por item, com a tabela CRT x regime x grupos (NT 2026.005 v1.01)",
         "pag (detPag com card, vTroco)",
+        "cobr (fat e dup; só NF-e)",
+        "gPgtoVinc (vinculação com a transação de pagamento, NT 2026.006 v1.02)",
         "NFref",
         "finNFe 1 a 4, tpNF, idDest, indFinal, indPres, indIntermed, infIntermed",
         "NFC-e sem destinatário (consumidor não identificado)",
@@ -260,7 +264,25 @@ class ItemV2In(Estrito):
             "com gIBSCBS a partir de 26/04/2027 (VB01-05)"
         ),
     )
-    vProdLiq_cents: Any | None = Field(default=None, description="não montado: 409")
+    vUnComLiq_dec: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{1,11}(\.[0-9]{1,10})?$",
+        description="valor unitário sem tributos (NT 2026.008 v1.02, I11b); vai junto com vProdLiq_cents",
+    )
+    vProdLiq_cents: Centavos | None = Field(
+        default=None,
+        description=(
+            "valor líquido do item, sem tributos (NT 2026.008 v1.02, I11c): vUnComLiq x qCom, com tolerância de um "
+            "centavo na NF-e normal (1279); com ele, total.vProdLiqTot_cents é a soma dos itens (1282 e 1283)"
+        ),
+    )
+    cAtivSN: Literal["01", "02", "03", "04", "90"] | None = Field(
+        default=None,
+        description=(
+            "atividade do Simples Nacional (NT 2026.005 v1.01, I17d): só de optante (CRT 1, 2 ou 4) ou do CRT 3 com "
+            "tpRegimeIBSCBS"
+        ),
+    )
 
 
 class IssqnTotIn(Estrito):
@@ -287,6 +309,10 @@ class IsTotIn(Estrito):
 class TotalV2In(Estrito):
     """Totais **informados** pelo cliente; o motor soma os itens e confere cada um (nunca corrige)."""
 
+    vProdLiqTot_cents: Centavos | None = Field(
+        default=None,
+        description="soma dos vProdLiq dos itens (NT 2026.008 v1.02, W01a); obrigatório quando algum item o informa",
+    )
     vBC_cents: Centavos
     vICMS_cents: Centavos
     vICMSDeson_cents: Centavos | None = None
@@ -395,7 +421,8 @@ class PedidoV2In(EntradaEmContingencia):
     nfce: NfceV2In | None = None
     #: Só em `simulacao`: escolhe o desfecho da SEFAZ simulada (para o cliente testar cada caminho).
     cenario_simulacao: Literal["autorizar", "rejeitar", "denegar", "sem_resposta"] | None = None
-    cobr: Any | None = Field(default=None, description="não montado: 409 CAPACIDADE_INDISPONIVEL")
+    cobr: CobrIn | None = None
+    gPgtoVinc: PagamentosVinculadosIn | None = None
     retirada: Any | None = Field(default=None, description="não montado: 409")
     entrega: Any | None = Field(default=None, description="não montado: 409")
     autXML: Any | None = Field(default=None, description="não montado: 409")
@@ -571,7 +598,7 @@ def _prod(item: ItemV2In, unitario: Decimal, erros: _Coletor, n: int) -> dict[st
         "indTot": item.indTot,
     }
     campos = ("CEST", "indEscala", "CNPJFab", "cBenef", "EXTIPI", "nDPI", "xPed", "nItemPed")
-    for campo in (*campos, "indBemMovelUsado"):
+    for campo in (*campos, "indBemMovelUsado", "cAtivSN"):
         valor = getattr(item, campo)
         if valor is not None:
             prod[campo] = valor
@@ -580,6 +607,10 @@ def _prod(item: ItemV2In, unitario: Decimal, erros: _Coletor, n: int) -> dict[st
         valor = getattr(item, f"{campo}_cents")
         if valor:
             prod[campo] = Decimal(valor).scaleb(-2)
+    if item.vUnComLiq_dec is not None:
+        prod["vUnComLiq"] = Decimal(item.vUnComLiq_dec)
+    if item.vProdLiq_cents is not None:
+        prod["vProdLiq"] = Decimal(item.vProdLiq_cents).scaleb(-2)
     if item.DI:
         prod["DI"] = [
             _arvore(di.model_dump(exclude_none=True), f"itens[{n}].DI", erros) for di in item.DI
@@ -839,6 +870,23 @@ def _indisponiveis(pedido: PedidoV2In, erros: _Coletor) -> None:
         )
 
 
+def _pagamentos_vinculados(
+    grupo: PagamentosVinculadosIn | None,
+) -> dict[str, object] | None:
+    if grupo is None:
+        return None
+    return {
+        "gPgto": [
+            {
+                "@nPag": str(p.nPag),
+                "@idTransacao": p.idTransacao,
+                **p.model_dump(include={"tpMeioPgto", "CNPJReceb", "CNPJBasePSP"}),
+            }
+            for p in grupo.gPgto
+        ]
+    }
+
+
 def _conferir_ide(ide: Mapping[str, str], erros: _Coletor) -> None:
     for tag, valor in ide.items():
         simples = leiaute.elemento(f"ide/{tag}").simples
@@ -907,8 +955,14 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             leiaute.conferir(leiaute.elemento("infIntermed"), intermed, onde="infIntermed"), erros
         )
 
+    cobr = _modelo(pedido.cobr, "cobr", erros)
+    vinculados = _pagamentos_vinculados(pedido.gPgtoVinc)
+    for tag, grupo in (("cobr", cobr), ("gPgtoVinc", vinculados)):
+        if grupo is not None:
+            _divergencias(leiaute.conferir(leiaute.elemento(tag), grupo, onde=tag), erros)
+
     informado = _modelo(pedido.total, "total", erros) or {}
-    grupos_total = ("ISSQNtot", "ISTot", "IBSCBSTot", "vNFTot")
+    grupos_total = ("vProdLiqTot", "ISSQNtot", "ISTot", "IBSCBSTot", "vNFTot")
     arvore_informada = {
         "ICMSTot": {k: v for k, v in informado.items() if k not in grupos_total},
         **{k: v for k, v in informado.items() if k in grupos_total},
@@ -946,6 +1000,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         _conferir_v_item(item_det, n, erros)
     _divergencias(leiaute.conferir(leiaute.elemento("total"), totais.grupo, onde="total"), erros)
     ide_efetivo = {**ide, "idDest": _id_dest_efetivo(pedido)}
+    emissao = _data_emissao(pedido)
     regras.conferir(
         regras.Contexto(
             modelo=modelo_codigo,
@@ -960,10 +1015,13 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             pag=pag,
             inf_intermed=intermed is not None,
             total_a_pagar=total_a_pagar,
+            emissao=emissao,
+            hoje=datetime.now(FUSO_BRASILIA).date(),
+            cobr=cobr,
+            gpgtovinc=vinculados,
         ),
         erros.add,
     )
-    emissao = _data_emissao(pedido)
     regras_rtc.conferir(
         regras_rtc.ContextoRtc(
             modelo=modelo_codigo,
@@ -985,12 +1043,17 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         cmun_emit=pedido.emitente.codigo_municipio,
         cmun_dest=(destinatario.codigo_municipio or None) if destinatario is not None else None,
         isuf_emit=pedido.emitente.inscricao_suframa,
+        regime_ibscbs=pedido.emitente.tpRegimeIBSCBS,
         chaves_referenciadas=tuple(
             chave for r in pedido.NFref or [] if (chave := r.refNFe or r.refNFeSig)
         ),
     )
     rtc_nfe.conferir_suframa_do_emitente(erros.add, contexto_rtc.isuf_emit, contexto_rtc.cmun_emit)
+    rtc_nfe.conferir_regime_do_emitente(erros.add, contexto_rtc.crt, contexto_rtc.regime_ibscbs)
     for n, item in enumerate(pedido.itens, start=1):
+        rtc_nfe.conferir_atividade_do_simples(
+            erros.add, n, item.cAtivSN, contexto_rtc.crt, contexto_rtc.regime_ibscbs
+        )
         if item.IBSCBS is not None:
             rtc_nfe.conferir_item(
                 erros.add,
@@ -1023,6 +1086,8 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         transp=transp,
         pag=pag,
         infIntermed=intermed,
+        cobr=cobr,
+        gPgtoVinc=vinculados,
     )
     comum: dict[str, Any] = {
         "emitente": pedido.emitente,

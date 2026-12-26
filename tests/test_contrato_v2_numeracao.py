@@ -392,8 +392,13 @@ async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
         "tpEmis",
         "dhCont",
         "xJust",
-    ):  # a contingência pelo /v2 é mais nova que o número
+        "gPgtoVinc",
+    ):  # a contingência pelo /v2 e a vinculação de pagamento são mais novas que o número
         del antigo[posterior]
+    # Campos da ONB-103, também posteriores.
+    del antigo["emitente"]["tpRegimeIBSCBS"], antigo["total"]["vProdLiqTot_cents"]
+    for item in antigo["itens"]:
+        del item["vUnComLiq_dec"], item["cAtivSN"]
     hash_antigo = hash_canonico(antigo)
     await sessao_db.execute(
         update(DocumentoV2)

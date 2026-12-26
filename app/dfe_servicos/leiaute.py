@@ -30,6 +30,7 @@ from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
 from app.dfe_servicos.v1 import PagamentoDfeIn
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
+from app.rtc.pagamento import MEIOS_DE_PAGAMENTO
 from notasbr.cadastros import cnpj_valido, forma_cnpj, mesma_raiz, raiz_cnpj
 from notasbr.chave import calcular_dv, chave_valida, cnpj_da_chave, modelo_da_chave
 
@@ -512,10 +513,6 @@ class PgtoVincIn(Estrito):
     """`pgtoVinc` (NT 2026.001 v1.01 §2): os pagamentos iniciados antes da emissão (`pgto` do `TPagamentoRTC`)."""
 
     pgto: list[PagamentoDfeIn] = Field(min_length=1, max_length=99)
-
-
-#: IT 2026.001 v1.01, p. 3: meios de pagamento aceitos na vinculação (regra 02 da NT 2026.001, rejeição 1003).
-MEIOS_DE_PAGAMENTO = frozenset({"15", "17", "18", "20", "23", "24"})
 
 
 def conferir_pgto_vinc(erros: Coletor, grupo: PgtoVincIn, *, fonte: str) -> None:

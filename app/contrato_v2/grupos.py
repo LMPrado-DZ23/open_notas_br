@@ -497,6 +497,55 @@ class PagIn(Estrito):
     vTroco_cents: Centavos | None = None
 
 
+class FatIn(Estrito):
+    """Fatura (Y02). `nFat`, `vOrig` e `vLiq` são opcionais no XSD, mas a Y01-20 (905) os exige."""
+
+    nFat: Codigo | None = None
+    vOrig_cents: Centavos | None = None
+    vDesc_cents: Centavos | None = None
+    vLiq_cents: Centavos | None = None
+
+
+class DupIn(Estrito):
+    """Parcela (Y07): `nDup` com três algarismos, em sequência desde 001 (Y08-10), e `dVenc` (Y09-20)."""
+
+    nDup: Codigo | None = None
+    dVenc: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    vDup_cents: Centavos
+
+
+class CobrIn(Estrito):
+    """Cobrança (grupo Y): fatura e duplicatas. Só na NF-e: a NFC-e a recusa (Y01-10, 760)."""
+
+    fat: FatIn | None = None
+    dup: list[DupIn] | None = Field(default=None, max_length=120)
+
+
+class TransacaoPagamentoIn(Estrito):
+    """A transação financeira vinculada à nota (NT 2026.006 v1.02): na emissão (`gPgto`) e no evento 110300."""
+
+    idTransacao: str = Field(min_length=2, max_length=35, pattern=r"^[!-ÿ][ -ÿ]*[!-ÿ]$")
+    tpMeioPgto: str = Field(
+        pattern=r"^[0-9]{2}$",
+        description="meio de pagamento da IT 2026.001 v1.01: 15, 17, 18, 20, 23 ou 24 (outro código: 1273)",
+    )
+    CNPJReceb: Cnpj = Field(description="quem recebe do adquirente (pode não ser o emitente)")
+    CNPJBasePSP: str = Field(
+        pattern=r"^[0-9A-Z]{8}$",
+        description="CNPJ base da instituição usada pelo recebedor",
+    )
+
+
+class PagamentoVinculadoIn(TransacaoPagamentoIn):
+    nPag: int = Field(ge=1, le=990, description="numerador único do pagamento na nota")
+
+
+class PagamentosVinculadosIn(Estrito):
+    """`gPgtoVinc` (grupo YC): pagamentos iniciados antes da emissão. Não substitui o grupo `pag`."""
+
+    gPgto: list[PagamentoVinculadoIn] = Field(min_length=1, max_length=99)
+
+
 class InfIntermedIn(Estrito):
     CNPJ: Cnpj
     idCadIntTran: str = Field(min_length=2, max_length=60)
@@ -506,6 +555,7 @@ __all__ = [
     "MILHAO",
     "CbsSnIn",
     "Centavos",
+    "CobrIn",
     "Codigo",
     "CofinsIn",
     "CofinsStIn",
@@ -514,7 +564,9 @@ __all__ = [
     "DevTribIn",
     "DiIn",
     "DifIn",
+    "DupIn",
     "Estrito",
+    "FatIn",
     "IbsCbsIn",
     "IbsMunIn",
     "IbsSnIn",
@@ -529,12 +581,15 @@ __all__ = [
     "IssqnIn",
     "NfRefIn",
     "PagIn",
+    "PagamentoVinculadoIn",
+    "PagamentosVinculadosIn",
     "PisIn",
     "PisStIn",
     "Ppm",
     "PpmMva",
     "RedIn",
     "Texto",
+    "TransacaoPagamentoIn",
     "TranspIn",
     "TribCompraGovIn",
     "TribRegularIn",

@@ -2658,3 +2658,33 @@ uso; a recusa local não gasta número.
   teste. As contagens de travas dos testes de rede livre olham só o banco do teste (`TRAVAS_ADVISORY_DO_BANCO`; a espera
   por linha, pela conexão que espera): outra suíte no mesmo servidor PostgreSQL não derruba o teste.
 - **Cadeia de migrations** linear a partir da cabeça do trem: 0082 → 0079 (regime com vigência) → 0084 (papéis da DC-e).
+
+
+## 2026-12-25 — NF-e e NFC-e no `/v2`: cobrança, vinculação de pagamento, valor líquido e Simples no IBS/CBS (ONB-102, ONB-103)
+
+Fontes, todas em `sources/oficiais/`: MOC 7.0 Anexo I; NT 2025.001 v1.03; NT 2026.005 v1.01, NT 2026.006 v1.02 e
+NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-RTC v1.61 e NT 2026.011-RTC v1.00
+(`nfe-rtc-v161-2026-12-14/`); IT 2026.001 v1.01 (tabela de meios de pagamento, p. 3).
+
+- **`cobr` só na NF-e.** A NFC-e é recusada (Y01-10, 760). Conferidas antes de numerar: Y01-20 (905), Y05-10 (901), Y06-10
+  (902), Y08-10 (852), Y09-20 (900), Y09-30 (850) e Y10-10 (851), do MOC 7.0 Anexo I, p. 124 e 125; Y09-40 (853) e Y09-50
+  (797), da NT 2025.001 v1.03, p. 10. O `vDesc` não é exigido: a NT 2016.002 v1.61 o tirou da Y01-20. O MOC não tem regra
+  que obrigue `tPag` 14 (duplicata) quando há `cobr`, e nada disso é recusado.
+- **`gPgtoVinc` (grupo YC, NT 2026.006 v1.02, p. 7 e 8)** é opcional e não substitui o `pag`. Recusas: `nPag` repetido
+  (YC03-10, 215), `idTransacao` repetido (YC04-20, 215), meio fora de 15, 17, 18, 20, 23 e 24 (YC05-10, 1273) e DV do
+  CNPJ do recebedor (YC06-10, 1274).
+- **Valor líquido (NT 2026.008 v1.02).** `vUnComLiq` e `vProdLiq` são opcionais. Conferidas: I11c-20 (1279, só `finNFe` 1,
+  tolerância de R$ 0,01), 1282 e 1283 (total). Não conferidas, por serem "implementação futura": I11c-10 (1278), VB01-10 e
+  VB01-20.
+- **Simples no IBS/CBS (NT 2026.005 v1.01).** A tabela CRT x `tpRegimeIBSCBS` x grupos (§2.3, p. 6) é a mesma da NT do
+  CT-e, e agora mora em `app/rtc/simples.py`, lida pelos dois. O efeito difere: o CT-e tem rejeição para cada linha (1090 a
+  1107); a NF-e não tem nenhuma. Por isso a NF-e recusa só o que a tabela manda **não** informar (e `tpRegimeIBSCBS` fora do
+  CRT, §2.1, p. 5; `cAtivSN` fora do Simples, I17d, p. 8; `gTribSN` com CST 620 e MEI com IBSCBS, p. 7). A falta de
+  `gTribSN`, `cAtivSN` ou `tpRegimeIBSCBS` passa, porque o autorizador a aceita. CRT 3 sem regime e com `gTribSN` não está
+  na tabela: fica com o autorizador.
+- **CBS zerada do CRT 2 sem o regime regular, só desde 2027.** A NT da NF-e não dá a data; a do CT-e (2026.005, §6, regra
+  06), com a mesma tabela, dá 2027. Emissão de 2026 não é recusada.
+- **Totais do Simples.** W59h-10 (1275), W59h-20 (1276), W59i-10 (1277) e W59j-10 (1284) saem como `TOTAL_DIVERGENTE`.
+- **Hash de idempotência.** Os campos novos, quando ausentes, não entram no hash: o pedido gravado antes deste lote e
+  repetido agora devolve o mesmo documento (`app/contrato_v2/numeracao.py`).
+- **Adiamento da CBS/IBS.** Nada aqui escolhe regime: os dois continuam decididos pela data do fato gerador, onde já estavam.

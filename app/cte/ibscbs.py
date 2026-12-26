@@ -69,6 +69,8 @@ from lxml import etree
 from app.core.catalogo_erros import CodigoErro
 from app.cte.comum import TOLERANCIA, sub
 from app.rtc import regras
+from app.rtc import simples as simples_nacional
+from app.rtc.simples import Quebra
 
 NT = "NT CT-e 2025.001 v1.14b"
 NT_VL = "NT CT-e 2026.004 v1.02"
@@ -602,18 +604,45 @@ def conferir_documento(
         )
 
 
+#: §4: rejeição do `tpRegimeIBSCBS` que não cabe no CRT.
+_REGIME_FORA_DO_CRT = {
+    "1": "1090: tpRegimeIBSCBS de optante do Simples só pode ser 1",
+    "2": "1090: tpRegimeIBSCBS de optante do Simples só pode ser 1",
+    "3": "1091: tpRegimeIBSCBS do regime normal só pode ser 2, 3 ou 4",
+    "4": "1092: tpRegimeIBSCBS não deve ser informado para MEI",
+}
+#: §6: (rejeição do optante, rejeição do CRT 3, motivo).
+_GRUPOS_FORA_DA_TABELA = {
+    Quebra.MEI_COM_GRUPOS: ("1107", "1107", "gIBSCBS e gTribSN não devem ser informados para MEI"),
+    Quebra.GIBSCBS_INDEVIDO: (
+        "1100",
+        "1100",
+        "gIBSCBS não pode ser informado para optante sem regime regular",
+    ),
+    Quebra.SIMPLES_INCOMPLETO: (
+        "1101",
+        "1101",
+        "gTribSN com gIBSSN e gCBSSN é obrigatório para optante sem regime regular",
+    ),
+    Quebra.SIMPLES_INDEVIDO: (
+        "1102",
+        "1102",
+        "gTribSN não deve ser informado para contribuinte no regime regular",
+    ),
+    Quebra.SEM_CBS_DO_SIMPLES: ("1103", "1106", "gTribSN deve trazer gCBSSN"),
+    Quebra.IBS_DO_SIMPLES_INDEVIDO: ("1104", "1106", "gIBSSN não deve ser informado"),
+    Quebra.PENDENTE_INCOMPLETO: (
+        "1105",
+        "1105",
+        "opção pendente pelo Simples exige gIBSCBS e gTribSN com gIBSSN e gCBSSN",
+    ),
+}
+
+
 def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> None:
     """`tpRegimeIBSCBS` x CRT (§4) e os grupos que cada caso leva (§6), quando o grupo IBSCBS é informado."""
-    if crt in ("1", "2") and regime not in (None, "1"):
-        raise ValueError(
-            f"{NT_SN}, rejeição 1090: tpRegimeIBSCBS de optante do Simples só pode ser 1"
-        )
-    if crt == "3" and regime not in (None, "2", "3", "4"):
-        raise ValueError(
-            f"{NT_SN}, rejeição 1091: tpRegimeIBSCBS do regime normal só pode ser 2, 3 ou 4"
-        )
-    if crt == "4" and regime is not None:
-        raise ValueError(f"{NT_SN}, rejeição 1092: tpRegimeIBSCBS não deve ser informado para MEI")
+    if crt in _REGIME_FORA_DO_CRT and not simples_nacional.regime_cabe(crt, regime):
+        raise ValueError(f"{NT_SN}, rejeição {_REGIME_FORA_DO_CRT[crt]}")
     if ibscbs is None:
         return
     valores, simples = ibscbs.valores, ibscbs.simples
@@ -630,36 +659,16 @@ def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> No
                 )
     tem_ibs_sn = simples is not None and simples.aliquota_ibs is not None
     tem_cbs_sn = simples is not None and simples.aliquota_cbs is not None
-    if crt == "4" and (valores is not None or simples is not None):
-        raise ValueError(
-            f"{NT_SN}, rejeição 1107: gIBSCBS e gTribSN não devem ser informados para MEI"
-        )
-    if crt == "1" and regime is None:
-        if valores is not None:
-            raise ValueError(
-                f"{NT_SN}, rejeição 1100: gIBSCBS não pode ser informado para optante sem regime regular"
-            )
-        if not (tem_ibs_sn and tem_cbs_sn):
-            raise ValueError(
-                f"{NT_SN}, rejeição 1101: gTribSN com gIBSSN e gCBSSN é obrigatório para optante sem regime regular"
-            )
-    regular = (crt in ("1", "2") and regime == "1") or (crt == "3" and regime == "4")
-    if regular and simples is not None:
-        raise ValueError(
-            f"{NT_SN}, rejeição 1102: gTribSN não deve ser informado para contribuinte no regime regular"
-        )
-    if (crt == "2" and regime is None) or (crt == "3" and regime == "3"):
-        regra = "1103" if crt == "2" else "1106"
-        if not tem_cbs_sn:
-            raise ValueError(f"{NT_SN}, rejeição {regra}: gTribSN deve trazer gCBSSN")
-        if tem_ibs_sn:
-            raise ValueError(
-                f"{NT_SN}, rejeição {'1104' if crt == '2' else '1106'}: gIBSSN não deve ser informado"
-            )
-    if crt == "3" and regime == "2" and not (valores is not None and tem_ibs_sn and tem_cbs_sn):
-        raise ValueError(
-            f"{NT_SN}, rejeição 1105: opção pendente pelo Simples exige gIBSCBS e gTribSN com gIBSSN e gCBSSN"
-        )
+    for quebra in simples_nacional.quebras_dos_grupos(
+        crt,
+        regime,
+        gibscbs=valores is not None,
+        gtribsn=simples is not None,
+        ibs_sn=tem_ibs_sn,
+        cbs_sn=tem_cbs_sn,
+    ):
+        do_crt_2, do_crt_3, motivo = _GRUPOS_FORA_DA_TABELA[quebra]
+        raise ValueError(f"{NT_SN}, rejeição {do_crt_3 if crt == '3' else do_crt_2}: {motivo}")
 
 
 # ---------------------------------------------------------------------------

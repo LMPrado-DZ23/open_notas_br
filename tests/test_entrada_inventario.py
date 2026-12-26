@@ -46,14 +46,14 @@ ABERTOS = {
     **{
         f"app.contrato_v2.numeracao.PedidoV2NumeradoIn.{campo}": _NAO_MONTADO
         for campo in (
-            "cobr", "retirada", "entrega", "autXML", "exporta", "compra", "infRespTec", "gCompraGov",
+            "retirada", "entrega", "autXML", "exporta", "compra", "infRespTec", "gCompraGov",
             "gPagAntecipado",
         )
     },
     **{
         f"app.contrato_v2.pedido.ItemV2In.{campo}": _NAO_MONTADO
         for campo in (
-            "comb", "veicProd", "med", "arma", "rastro", "detExport", "gCred", "DFeReferenciado", "vProdLiq_cents",
+            "comb", "veicProd", "med", "arma", "rastro", "detExport", "gCred", "DFeReferenciado",
         )
     },
     # Transportes em tags: o motivo é o da marca `Indisponivel`, e test_contrato_v2_tags.py prova a recusa de cada uma.
