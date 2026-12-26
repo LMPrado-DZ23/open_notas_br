@@ -72,6 +72,8 @@ class Contexto:
     total_a_pagar: Decimal | None
     #: Data da emissão em Brasília (`app.nfe.vigencias`).
     data_emissao: date
+    #: `gCompraGov/tpOperGov`; `None`: nota sem compra governamental.
+    tp_oper_gov: str | None = None
 
 
 Registrar = Callable[..., None]
@@ -521,7 +523,8 @@ def _nfe_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
         ("PIS", "Q01 (745): NF-e sem grupo do PIS"),
         ("COFINS", "S01 (748): NF-e sem grupo da COFINS"),
     ):
-        dispensado = PIS_COFINS_DISPENSADOS.vale_em(ctx.data_emissao)
+        # Exceção 1 das duas regras (NT 2025.002-RTC v1.61): o recebimento do pagamento leva só IBS e CBS.
+        dispensado = PIS_COFINS_DISPENSADOS.vale_em(ctx.data_emissao) or ctx.tp_oper_gov == "2"
         if caminho(imposto, tag) is None and not dispensado:
             _regra(
                 registrar, f"{MOC}, {regra}", item=n, tag=tag, recebido=None, esperado="informado"

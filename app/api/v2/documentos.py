@@ -61,7 +61,7 @@ from app.contrato_v2.modelos import (
     ModeloV2,
 )
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
-from app.contrato_v2.pedido import CAPACIDADES, converter, hash_canonico
+from app.contrato_v2.pedido import CAPACIDADES, CAPACIDADES_NFCE, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.vigencias import capacidades_na_data
 from app.core import auditoria
@@ -515,7 +515,7 @@ async def capacidades(
         if cfg.slug in MOTORES_PROPRIOS:
             fixo = MOTORES_PROPRIOS[cfg.slug].conteudo_fiscal
         elif cfg.motor_v2:
-            fixo = CAPACIDADES
+            fixo = CAPACIDADES_NFCE if cfg.codigo == "65" else CAPACIDADES
         else:
             return None
         return {**fixo, **capacidades_na_data(str(cfg.slug), ambiente=ambiente, data=data)}

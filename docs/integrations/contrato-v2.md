@@ -581,7 +581,7 @@
 | `exporta` | objeto ou null | não |
 | `compra` | objeto ou null | não |
 | `infRespTec` | objeto ou null | não |
-| `gCompraGov` | objeto ou null | não |
+| `gCompraGov` | CompraGovIn ou null | não |
 | `gPagAntecipado` | objeto ou null | não |
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |

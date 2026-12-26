@@ -60616,23 +60616,6 @@
         ],
         "title": "IcmsOutraUFIn"
       },
-      "IcmsPrevistoIn": {
-        "properties": {
-          "vICMSPrevisto_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vicmsprevisto Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "vICMSPrevisto_cents"
-        ],
-        "title": "IcmsPrevistoIn",
-        "description": "`gICMSPrevistoPagtoAntecip`: ICMS a incidir no fornecimento futuro (NT 2026.004 v1.02, pp. 5-6)."
-      },
       "IcmsRegimeIn": {
         "properties": {
           "origem": {
@@ -62180,7 +62163,7 @@
           "gICMSPrevistoPagtoAntecip": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IcmsPrevistoIn"
+                "$ref": "#/components/schemas/app__nfgas__pedido__IcmsPrevistoIn"
               },
               {
                 "type": "null"
@@ -65909,6 +65892,17 @@
                 "type": "null"
               }
             ]
+          },
+          "ICMSPrevistoPagtoAntecip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contrato_v2__grupos__IcmsPrevistoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "no lugar do ICMS, só com gCompraGov/tpOperGov 4 (NT 2026.008 v1.02, NB01)"
           },
           "IPI": {
             "anyOf": [
@@ -73867,13 +73861,14 @@
           },
           "gCompraGov": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/CompraGovIn"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Gcompragov",
-            "description": "não montado: 409"
+            "description": "compra governamental (NT 2025.002-RTC v1.61, BB01): só na NF-e; na NFC-e, 422 (rejeição 1006)"
           },
           "gPagAntecipado": {
             "anyOf": [
@@ -86683,6 +86678,24 @@
         "title": "IbsCbsIn",
         "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
       },
+      "app__contrato_v2__grupos__IcmsPrevistoIn": {
+        "properties": {
+          "vICMSPrevisto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicmsprevisto Cents",
+            "description": "0 quando o fornecimento não terá ICMS devido (NB02, observação 1)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vICMSPrevisto_cents"
+        ],
+        "title": "IcmsPrevistoIn",
+        "description": "`ICMS/ICMSPrevistoPagtoAntecip` (NB01, NT 2026.008 v1.02): o ICMS que incidirá no fornecimento futuro."
+      },
       "app__contrato_v2__grupos__ValoresIbsCbsIn": {
         "properties": {
           "competApur": {
@@ -87518,6 +87531,23 @@
           "crt"
         ],
         "title": "EmitenteIn"
+      },
+      "app__nfgas__pedido__IcmsPrevistoIn": {
+        "properties": {
+          "vICMSPrevisto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicmsprevisto Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vICMSPrevisto_cents"
+        ],
+        "title": "IcmsPrevistoIn",
+        "description": "`gICMSPrevistoPagtoAntecip`: ICMS a incidir no fornecimento futuro (NT 2026.004 v1.02, pp. 5-6)."
       },
       "app__nfse__schemas__DocumentoOut": {
         "properties": {

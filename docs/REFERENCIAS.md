@@ -1681,12 +1681,17 @@ são byte-idênticos aos do 010h) e os 16 schemas de evento RTC, e traz quatro e
 
 **Pendências nomeadas (sem fonte versionada ou sem grupo montado).** As regras das tabelas de CST, de `cClassTrib` e de
 crédito presumido deixaram de ser pendência em 2026-12-17 (`app/rtc/nfe.py`, item 37). Continuam: UB62-10, UB116-40,
-UB118a-10, UB18-20 e UB37-20 (`gCompraGov` não é montado); Tabela de Combustíveis Monofásicos
+UB118a-10; Tabela de Combustíveis Monofásicos
 (N12-110, UB89b-10, UB99b-10, estas duas também "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
 `409 CAPACIDADE_INDISPONIVEL`, então `tpNFDebito` 09 e a B25.1-30/1289 dos tipos 03 e 08 não têm onde ser aplicadas);
 grupos ainda não montados: `emit`/`dest` `gIdentificacaoAdicional`, `gContranotaPR`, `cCIBObra` (C24 a C27, E22, E23),
 `DFeReferenciado` com `indRefPerda` (VC01 a VC04) e `det/gPagAntecipado` (VD01 a VD03); `comb/identProd` (o grupo
 `comb` não é montado). A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
+
+**Compra governamental na NF-e (desde 2026-12-26).** `ide/gCompraGov`, `gTribCompraGov` e `ICMSPrevistoPagtoAntecip` são
+montados na NF-e 55 pelo `/v2` (`app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `tests/test_nfe_compra_gov.py`): BB01-10, BB02-10,
+BB05-10 a BB05-180, B34-10, B25-80, UB18-20, UB37-20, UB56-20 (exceção 6), UB28-10, UB47-10, UB66-10, UB82a-10/20/30 e,
+da NT 2026.008 v1.02, NB01-10/20/30. A nota não tem regra que confira o valor de `pRedutor`: o motor usa o informado.
 
 **Motor tributário (não alterado neste lote).** A v1.60 cria a redução de base dos arts. 406/407 (`gRedBC`) e o
 enquadramento do art. 408 (`indTransicao408`, CBS com alíquota zero aceita); o cálculo de `app/tributario/` não produz

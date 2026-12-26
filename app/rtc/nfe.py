@@ -16,7 +16,7 @@ em `app.rtc.simples_nfe`.
 | alíquota do ano e do ambiente | UB18-10 (1026), UB37-10 (1036), UB56-10/20 (1037) |
 | valor do IBS e da CBS (desde 2027) | UB35-10 (1041), UB54-10 (1052), UB54a-10 (1150), UB67-10 (1069) |
 | tributação regular | UB68-10/11 (1065, 1114), UB69-10 (1066), UB70-10 (1067) |
-| compra governamental | UB82a-30 (1144) |
+| compra governamental | BB02-10 (1008), UB18-20 (1313), UB37-20 (1314), UB56-20 (1037, exceção 6), UB28-10 (1035), UB47-10 (1047), UB66-10 (1064), UB82a-10/20/30 (1141, 1142, 1144); o cabeçalho em `app.nfe.compra_gov` |
 | CBS zero em ZFM/ALC (`gALCZFMCBS`) | UB66a-10/20 (1190, 1191), UB66c-10 (1192), UB66e-10 (1218) |
 | inscrição do emitente na SUFRAMA (`ISUFEmit`) | C22-10/20 (1185, 1186); DV do MOC 7.0, Anexo XI.01 |
 | monofásico | UB13-39 (1151) e `MONOFASICO` (UB85a-10 a UB104-20) |
@@ -39,15 +39,16 @@ Fica com o autorizador, por falta de fonte ou de dado:
   tem;
 - `indDoacao`: a NT da NF-e não tem regra que o compare com o `tpDoacao` do cClassTrib (a 1056 e a 1057 são do CT-e e
   dos documentos da SVRS); a compatibilidade entre `CSTReg` e `cClassTribReg` também não é regra da NT;
-- compra governamental (`gCompraGov`): o pedido não a monta (409), então UB18-20, UB37-20, UB82a-10 e UB82a-20 não se
-  aplicam; `gMonoDif` ("com diferimento" na tabela) não existe no leiaute da v1.61.
+- alíquota efetiva (UB28-10, UB47-10, UB66-10) fora da compra governamental;
+- `gMonoDif` ("com diferimento" na tabela) não existe no leiaute da v1.61.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from app.contrato_v2.regras_rtc import ETAPA_2, ETAPA_3, Etapa
@@ -55,7 +56,7 @@ from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
 from app.nfe.vigencias import CONTA_DO_IBS_E_DA_CBS, VIRADA
 from app.rtc import regras, tabelas
-from app.tributario.reforma import cbs_fixada_por_ato
+from app.tributario.reforma import aliquota_ibs, cbs_fixada_por_ato
 
 NT = "NT 2025.002-RTC v1.61"
 #: Coluna da tabela de cClassTrib de cada modelo (`indNFe` e `indNFCe`).
@@ -94,6 +95,7 @@ ROTULOS = regras.Rotulos(
         "aliquota.UF": _cita("UB18-10", "1026"),
         "aliquota.Mun": _cita("UB37-10", "1036"),
         "aliquota.CBS": _cita("UB56-10/UB56-20", "1037"),
+        "compra_gov_zero": _cita("BB02-10", "1008"),
         "regular_exigido": _cita("UB68-10", "1065"),
         "regular_vedado": _cita("UB68-11", "1114"),
         "estorno_vedado": _cita("UB116-10", "1172"),
@@ -113,6 +115,16 @@ ROTULOS_NFCE = regras.Rotulos(
     sem_regra=ROTULOS.sem_regra | {"estorno_exigido"},
 )
 
+#: Compra da União, de Estado, do Distrito Federal ou de Município em 2027 e 2028: a alíquota do IBS tem regra própria.
+ROTULOS_COMPRA_GOV = replace(
+    ROTULOS,
+    regra={
+        **ROTULOS.regra,
+        "aliquota.UF": _cita("UB18-20", "1313"),
+        "aliquota.Mun": _cita("UB37-20", "1314"),
+    },
+)
+
 #: UB14-60 (1202): cClassTrib que só existe com um `tpNFDebito` ou `tpNFCredito`. O motor não emite nota de débito nem
 #: de crédito (finNFe 5 e 6: 409), então nenhum deles é aceito.
 SO_DEBITO_OU_CREDITO = frozenset(
@@ -126,6 +138,14 @@ CONTA_DO_ENTE = {
     "Mun": ("UB54-10", "1052"),
     "CBS": ("UB67-10", "1069"),
 }
+#: Regra da alíquota efetiva de cada parcela.
+EFETIVA_DO_ENTE = {
+    "UF": ("UB28-10", "1035"),
+    "Mun": ("UB47-10", "1047"),
+    "CBS": ("UB66-10", "1064"),
+}
+#: UB82a-20: a soma das três parcelas aceita R$ 0,04.
+TOLERANCIA_COMPRA_GOV_CENTS = 4
 
 #: UB120-20, exceção 2.
 CREDITOS_DE_AREA_INCENTIVADA = frozenset({"07", "10", "11", "13"})
@@ -220,6 +240,16 @@ class ContextoNfe:
     chaves_referenciadas: tuple[str, ...] = ()
     #: `tpRegimeIBSCBS` (C21a, NT 2026.005 v1.01).
     tp_regime: str | None = None
+    #: `ide/gCompraGov`.
+    compra_gov: regras.CompraGov | None = None
+
+    @property
+    def ente_na_transicao(self) -> str | None:
+        """`tpEnteGov` 1 a 4 em 2027 e 2028, quando a compra governamental muda a alíquota de cada ente."""
+        if self.compra_gov is None or self.emissao.year not in (2027, 2028):
+            return None
+        ente = self.compra_gov.tpEnteGov
+        return ente if ente in regras.ENTES_GOVERNAMENTAIS else None
 
     @property
     def exige_gibscbs(self) -> bool:
@@ -375,9 +405,14 @@ class _Conferencia:
                 recebido=self._ibscbs.cClassTrib,
             )
         g = self._ibscbs.gIBSCBS
-        if nfe and g is not None and g.gTribCompraGov is not None:
+        compra = self._ctx.compra_gov
+        if nfe and g is not None and compra is None and g.gTribCompraGov is not None:
             self._vedado("gIBSCBS/gTribCompraGov", ("UB82a-30", "1144"))
-        if g is not None and CONTA_DO_IBS_E_DA_CBS.vale_em(self._ctx.emissao):
+        if g is not None and compra is not None:
+            self._compra_gov(g, compra)
+        if g is not None and (
+            compra is not None or CONTA_DO_IBS_E_DA_CBS.vale_em(self._ctx.emissao)
+        ):
             self._contas(g)
         if g is not None and g.gCBS.gALCZFMCBS is not None:
             self._area_incentivada(g.vBC_cents, g.gCBS.gALCZFMCBS)
@@ -392,6 +427,11 @@ class _Conferencia:
         g = ibscbs.gIBSCBS
         cbs = g.gCBS if g is not None else None
         do_ato = cbs_fixada_por_ato(ctx.emissao)
+        cbs_do_ano = do_ato.valor if do_ato is not None else None
+        if cbs_do_ano is not None and ctx.ente_na_transicao == "1":
+            # UB56-20, exceção 6: na compra da União, a CBS é a soma das alíquotas de IBSUF, IBSMun e CBS vigentes.
+            cbs_do_ano += aliquota_ibs(ctx.emissao).valor
+        rotulos = ROTULOS if ctx.modelo == "55" else ROTULOS_NFCE
         contexto = regras.Contexto(
             emissao=ctx.emissao,
             homologacao=ctx.homologacao,
@@ -400,15 +440,16 @@ class _Conferencia:
             isuf_emit=ctx.isuf_emit,
             cnpj_emit="",
             cnpj_dest=None,
+            compra_gov=ctx.compra_gov,
             modelo=DOCUMENTO[ctx.modelo],
-            cbs_do_ato_ppm=int(do_ato.valor * 10_000) if do_ato is not None else None,
+            cbs_do_ato_ppm=int(cbs_do_ano * 10_000) if cbs_do_ano is not None else None,
         )
         regras.conferir_pelas_tabelas(
             self._das_comuns,
             self._item,
             ibscbs,
             contexto,
-            ROTULOS if ctx.modelo == "55" else ROTULOS_NFCE,
+            ROTULOS_COMPRA_GOV if ctx.ente_na_transicao is not None else rotulos,
             exige_gibscbs=ctx.exige_gibscbs,
             alczfm=cbs is not None and cbs.gALCZFMCBS is not None,
             # UB56-10: exceção 5 (indTransicao408) ou exceção 3 (NCM e os dois municípios na mesma ZFM/ALC). A UB56-20, de
@@ -421,6 +462,53 @@ class _Conferencia:
             ),
             fora=_entes_fora(ctx),
         )
+
+    def _compra_gov(self, g: Any, compra: regras.CompraGov) -> None:
+        """BB02-10 onde a regra de alíquota não alcança, alíquota efetiva com o redutor e o `gTribCompraGov`."""
+        ctx = self._ctx
+        fora = _entes_fora(ctx)
+        zerados = regras.entes_zerados(compra, ctx.emissao.year)
+        for ente, grupo, aliquota, _valor in regras.parcelas(g):
+            nome = "gCBS" if ente == "CBS" else f"gIBS{ente}"
+            # A complementar e a devolução não têm regra de alíquota (exceção 2 da UB18-20), mas têm a BB02-10.
+            if ente in zerados and ente in fora and aliquota != 0:
+                self._regra(
+                    f"gIBSCBS/{nome}/p{nome[1:]}",
+                    ("BB02-10", "1008"),
+                    esperado=0,
+                    recebido=aliquota,
+                )
+            if grupo.gRed is None:
+                continue
+            efetiva = regras.aliquota_efetiva(
+                aliquota, reducao=grupo.gRed.pRedAliq_ppm, redutor=compra.pRedutor_ppm
+            )
+            # Quatro casas "com arredondamento na última": meio ponto da última casa é o empate, aceito dos dois lados.
+            if abs(grupo.gRed.pAliqEfet_ppm - efetiva) > Decimal("0.5"):
+                self._regra(
+                    f"gIBSCBS/{nome}/gRed/pAliqEfet",
+                    EFETIVA_DO_ENTE[ente],
+                    esperado=round(efetiva),
+                    recebido=grupo.gRed.pAliqEfet_ppm,
+                    codigo=CodigoErro.TRIBUTO_INCONSISTENTE,
+                )
+        composicao = g.gTribCompraGov
+        if composicao is None:
+            # Exceção da UB82a-10: o CST que não admite o gIBSCBS já é recusado pela UB13-20.
+            if self._cst is None or self._cst.exige_gibscbs:
+                self._exigido("gIBSCBS/gTribCompraGov", ("UB82a-10", "1141"))
+            return
+        informado = composicao.vTribIBSUF_cents + composicao.vTribIBSMun_cents
+        informado += composicao.vTribCBS_cents
+        devido = g.gIBSUF.vIBSUF_cents + g.gIBSMun.vIBSMun_cents + g.gCBS.vCBS_cents
+        if abs(informado - devido) > TOLERANCIA_COMPRA_GOV_CENTS:
+            self._regra(
+                "gIBSCBS/gTribCompraGov",
+                ("UB82a-20", "1142"),
+                esperado=devido,
+                recebido=informado,
+                codigo=CodigoErro.TRIBUTO_INCONSISTENTE,
+            )
 
     def _contas(self, g: Any) -> None:
         """Valor de cada tributo = (vBC - vRedBC) x alíquota (a efetiva, com `gRed`) - vDif - vDevTrib, com R$ 0,01 de
@@ -615,6 +703,7 @@ __all__ = [
     "MONOFASICO",
     "NT",
     "ROTULOS",
+    "ROTULOS_COMPRA_GOV",
     "ROTULOS_NFCE",
     "SO_DEBITO_OU_CREDITO",
     "ContextoNfe",

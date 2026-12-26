@@ -122,6 +122,11 @@ def valor_da_conta(base_cents: int, ppm: int | Decimal) -> int:
     return arredonda_par(Decimal(base_cents) * Decimal(ppm) / MILHAO)
 
 
+def aliquota_efetiva(aliquota: int, *, reducao: int, redutor: int) -> Decimal:
+    """`p x (1 - pRedAliq/100) x (1 - pRedutor/100)`, em ppm e sem arredondar."""
+    return Decimal(aliquota) * (1 - Decimal(reducao) / MILHAO) * (1 - Decimal(redutor) / MILHAO)
+
+
 def mesma_area_incentivada(a: str, b: str) -> bool:
     """Os dois municípios na ZFM, ou na mesma ALC."""
     return (a in ZFM and b in ZFM) or any(a in area and b in area for area in ALC)
@@ -158,11 +163,7 @@ def _conferir_parcela(
     nome = f"g{'IBS' if ente != 'CBS' else ''}{ente}"
     aplicada = Decimal(aliquota)
     if grupo.gRed is not None:
-        efetiva = (
-            Decimal(aliquota)
-            * (1 - Decimal(grupo.gRed.pRedAliq_ppm) / MILHAO)
-            * (1 - Decimal(redutor) / MILHAO)
-        )
+        efetiva = aliquota_efetiva(aliquota, reducao=grupo.gRed.pRedAliq_ppm, redutor=redutor)
         if abs(Decimal(grupo.gRed.pAliqEfet_ppm) - efetiva) > PRECISAO_ALIQUOTA_PPM:
             _registrar(
                 registrar,
@@ -276,12 +277,17 @@ ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
+def entes_zerados(compra: CompraGov, ano: int) -> tuple[str, ...]:
+    """Entes com alíquota zero na compra governamental, de 2027 em diante."""
+    if compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2027:
+        return ()
+    return ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
+
+
 def _zerados_na_compra_gov(compra: CompraGov | None, ano: int) -> tuple[str, ...]:
     """Entes com alíquota zero pela compra governamental (rejeição 347) desde 2029. Em 2027 e 2028 a NT 2026.004 §3 já
     dá a alíquota de cada ente (`_aceitas_no_ano`)."""
-    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2029:
-        return ()
-    return ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
+    return entes_zerados(compra, ano) if compra is not None and ano >= 2029 else ()
 
 
 def conferir_aliquotas(
@@ -813,12 +819,14 @@ __all__ = [
     "CompraGov",
     "Contexto",
     "Rotulos",
+    "aliquota_efetiva",
     "conferir_classificacao",
     "conferir_doacao",
     "conferir_documento",
     "conferir_gibscbs",
     "conferir_indicadores",
     "conferir_pelas_tabelas",
+    "entes_zerados",
     "mesma_area_incentivada",
     "valor_da_conta",
 ]

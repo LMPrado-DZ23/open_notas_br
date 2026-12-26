@@ -1875,3 +1875,28 @@ A dispensa é da norma: NT 2025.002-RTC v1.61, Q01-20 (745) e S01-20 (748), exce
 
 - Contrato `/v2`: só acréscimos. PIS e COFINS informados em 2027 continuam aceitos: a norma dispensa, não proíbe.
 - Sem data na norma, `desde` é `null` (NT 2026.010 e a homologação da NT 2026.005).
+
+## ADR-027 — Compra governamental na NF-e do `/v2` (2026-12-26)
+
+Status: aceita. Código: `app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `app/contrato_v2/pedido.py`. Testes:
+`tests/test_nfe_compra_gov.py`. Fontes: NT 2025.002-RTC v1.61, NT 2026.008 v1.02 e Resolução do Senado Federal 61/2026.
+
+### Decisão
+
+1. **Só na NF-e.** `gCompraGov` deixa de responder `409` e passa a ser montado no modelo 55. Na NFC-e a recusa é a da norma:
+   `422 REGRA_LEIAUTE` com a BB01-10 (rejeição 1006). `GET /v2/capacidades` diz isso por modelo.
+2. **O emissor confere, não calcula.** Alíquotas, valores e `gTribCompraGov` vêm no pedido.
+3. **Compra da União em 2027 e 2028.** A CBS é a soma das alíquotas vigentes de IBSUF, IBSMun e CBS (UB56-20, exceção 6):
+   10,5% em 2027. Quem lê só o art. 372 da LC 214/2025 esperaria 10,4%, mas a norma do documento soma, e sem a soma o
+   `gTribCompraGov` não fecharia (UB82a-20, 1142).
+4. **`pRedutor` é o informado.** A Resolução 61/2026 publica 39,7%, e nenhuma regra da NT compara o campo com ela.
+5. **Alíquota efetiva** (1035, 1047, 1064): conferida só nestas notas. No empate da quinta casa valem os dois lados, porque a
+   NT não diz o critério.
+6. **BB02-10 (1008)** vale também para a complementar e a devolução, que estão fora das regras de alíquota do ano.
+7. **ICMS previsto** (`ICMSPrevistoPagtoAntecip`) entra como campo próprio do item, no lugar do `ICMS`.
+
+### Consequências
+
+- Contrato `/v2`: só acréscimos. O XML de quem não informa o grupo não muda.
+- Ficam com o autorizador as regras que dependem da base dele: 1212, 1214, 1216 e 1217.
+- Não confirmado na SEFAZ. NFS-e: não montada.

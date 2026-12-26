@@ -46,6 +46,7 @@ from app.contrato_v2.grupos import (
     Estrito,
     IbsCbsIn,
     IcmsIn,
+    IcmsPrevistoIn,
     IcmsUfDestIn,
     IiIn,
     ImpostoDevolIn,
@@ -65,6 +66,8 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.identificadores import Cnpj, CnpjOuCpf
 from app.db.models.enums import AmbienteFiscal
+from app.dfe_servicos.leiaute import CompraGovIn
+from app.nfe import compra_gov as compra_governamental
 from app.nfe import leiaute
 from app.nfe.base import ConteudoPronto, Destinatario
 from app.nfe.gerador import dados_destinatario
@@ -73,6 +76,7 @@ from app.nfe.totais import ZERO, calcular, valor_item
 from app.nfe.totais import caminho as valor_em
 from app.nfe.vigencias import ITEM_SOMA_IBS_CBS_IS
 from app.rtc import nfe as rtc_nfe
+from app.rtc.regras import CompraGov
 from app.rtc.simples_nfe import conferir_item_pelo_regime, conferir_regime_do_emitente
 
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
@@ -92,7 +96,6 @@ INDISPONIVEIS_DOCUMENTO = {
         "responsável técnico (grupo ZD) não vem no pedido: o motor monta com os dados do tenant "
         "(PUT /v1/me/responsavel-tecnico)"
     ),
-    "gCompraGov": "compra governamental (NT 2025.002) ainda não montada",
     "gPagAntecipado": (
         "grupo de antecipação de pagamento do cabeçalho: não deve mais ser preenchido (NT 2025.002-RTC v1.61, BC01-10, "
         "1290); o grupo do item (det/gPagAntecipado, VD01) ainda não é montado"
@@ -127,7 +130,11 @@ SO_EM_DEBITO_OU_CREDITO = {
     "gCredPresIBSZFM": _MOTIVO_UB14_60.format("810001"),
 }
 
-CAPACIDADES = {
+COMPRA_GOV_NFE = (
+    "gCompraGov (tpEnteGov 1 a 6, tpOperGov 1 a 4, refDFeAnt) com gTribCompraGov no item e ICMSPrevistoPagtoAntecip no "
+    "tpOperGov 4 (NT 2025.002-RTC v1.61, BB e UB82a; NT 2026.008 v1.02, NB01)"
+)
+CAPACIDADES: dict[str, list[Any]] = {
     "grupos": [
         "ICMS (todos os grupos por CST e CSOSN do leiaute 4.00, ICMSPart, ICMSST)",
         "ICMSUFDest",
@@ -146,6 +153,7 @@ CAPACIDADES = {
         "transp (transporta, retTransp, veicTransp, reboque, vagao, balsa, vol)",
         "pag (detPag com card, vTroco)",
         "NFref",
+        COMPRA_GOV_NFE,
         "finNFe 1 a 4, tpNF, idDest, indFinal, indPres, indIntermed, infIntermed",
         "NFC-e sem destinatário (consumidor não identificado)",
     ],
@@ -162,10 +170,18 @@ CAPACIDADES = {
             {"capacidade": f"finNFe={codigo}", "motivo": motivo}
             for codigo, motivo in FINALIDADES_INDISPONIVEIS.items()
         ),
-        {
-            "capacidade": "ICMSPrevistoPagtoAntecip",
-            "motivo": "grupo sem CST/CSOSN; o pedido não tem como escolhê-lo",
-        },
+    ],
+}
+#: O que a NFC-e não aceita do que a NF-e aceita, com a regra que o veda.
+VEDADOS_NFCE = {
+    "gCompraGov": "vedado na NFC-e: NT 2025.002-RTC v1.61, BB01-10 (rejeição 1006)",
+    "ICMSPrevistoPagtoAntecip": "vedado na NFC-e: NT 2026.008 v1.02, NB01-10 (rejeição 1280)",
+}
+CAPACIDADES_NFCE = {
+    "grupos": [grupo for grupo in CAPACIDADES["grupos"] if grupo != COMPRA_GOV_NFE],
+    "indisponiveis": [
+        *CAPACIDADES["indisponiveis"],
+        *({"capacidade": nome, "motivo": motivo} for nome, motivo in VEDADOS_NFCE.items()),
     ],
 }
 
@@ -244,6 +260,10 @@ class ItemV2In(Estrito):
     nItemPed: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
     vTotTrib_cents: Centavos | None = None
     ICMS: IcmsIn | None = None
+    ICMSPrevistoPagtoAntecip: IcmsPrevistoIn | None = Field(
+        default=None,
+        description="no lugar do ICMS, só com gCompraGov/tpOperGov 4 (NT 2026.008 v1.02, NB01)",
+    )
     IPI: IpiIn | None = None
     II: IiIn | None = None
     ISSQN: IssqnIn | None = None
@@ -410,7 +430,10 @@ class PedidoV2In(Estrito):
         default=None,
         description="vem da configuração do tenant (PUT /v1/me/responsavel-tecnico); no pedido: 409",
     )
-    gCompraGov: Any | None = Field(default=None, description="não montado: 409")
+    gCompraGov: CompraGovIn | None = Field(
+        default=None,
+        description="compra governamental (NT 2025.002-RTC v1.61, BB01): só na NF-e; na NFC-e, 422 (rejeição 1006)",
+    )
     gPagAntecipado: Any | None = Field(default=None, description="não montado: 409")
 
 
@@ -628,6 +651,16 @@ def _imposto(item: ItemV2In, n: int, erros: _Coletor) -> dict[str, object]:
             grupo = _escolher("det/imposto/ICMS", campo, icms, n, erros)
             if grupo is not None:
                 imposto["ICMS"] = {grupo: icms}
+    previsto = _modelo(item.ICMSPrevistoPagtoAntecip, f"{onde}.ICMSPrevistoPagtoAntecip", erros)
+    if previsto is not None:
+        if item.ICMS is not None:
+            erros.add(
+                CodigoErro.PEDIDO_INVALIDO,
+                item=n,
+                campo="ICMSPrevistoPagtoAntecip",
+                esperado="só um de ICMS ou ICMSPrevistoPagtoAntecip",
+            )
+        imposto["ICMS"] = {"ICMSPrevistoPagtoAntecip": previsto}
     if item.IPI is not None:
         ipi = _modelo(item.IPI, f"{onde}.IPI", erros) or {}
         grupo = _escolher("det/imposto/IPI", "CST", ipi, n, erros)
@@ -895,6 +928,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         _divergencias(
             leiaute.conferir(leiaute.elemento("ide/NFref"), ref, onde=f"NFref[{indice}]"), erros
         )
+    compra_gov = _modelo(pedido.gCompraGov, "gCompraGov", erros)
     if pedido.destinatario is not None and (pedido.destinatario.documento is None) == (
         pedido.destinatario.idEstrangeiro is None
     ):
@@ -985,8 +1019,28 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             inf_intermed=intermed is not None,
             total_a_pagar=total_a_pagar,
             data_emissao=emissao,
+            tp_oper_gov=pedido.gCompraGov.tpOperGov if pedido.gCompraGov is not None else None,
         ),
         erros.add,
+    )
+    if pedido.gCompraGov is not None:
+        if eh_nfce:
+            compra_governamental.recusar_na_nfce(erros.add)
+        else:
+            compra_governamental.conferir(
+                erros.add,
+                pedido.gCompraGov,
+                emitente=pedido.emitente.identificador,
+                emissao=emissao,
+                nfref=nfref,
+            )
+    compra_governamental.conferir_impostos(
+        erros.add,
+        det,
+        modelo=modelo_codigo,
+        operacao=pedido.gCompraGov.tpOperGov if pedido.gCompraGov is not None else None,
+        emissao=emissao,
+        ambiente=pedido.ambiente,
     )
     regras_rtc.conferir(
         regras_rtc.ContextoRtc(
@@ -1013,6 +1067,13 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             chave for r in pedido.NFref or [] if (chave := r.refNFe or r.refNFeSig)
         ),
         tp_regime=pedido.emitente.tpRegimeIBSCBS,
+        compra_gov=(
+            CompraGov(
+                tpEnteGov=pedido.gCompraGov.tpEnteGov, pRedutor_ppm=pedido.gCompraGov.pRedutor_ppm
+            )
+            if pedido.gCompraGov is not None and not eh_nfce
+            else None
+        ),
     )
     conferir_regime_do_emitente(erros.add, pedido.emitente.crt, pedido.emitente.tpRegimeIBSCBS)
     rtc_nfe.conferir_suframa_do_emitente(erros.add, contexto_rtc.isuf_emit, contexto_rtc.cmun_emit)
@@ -1045,7 +1106,11 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         for item, unitario in zip(pedido.itens, unitarios, strict=True)
     ]
     conteudo = ConteudoPronto(
-        ide={**ide_efetivo, **({"NFref": nfref} if nfref else {})},
+        ide={
+            **ide_efetivo,
+            **({"NFref": nfref} if nfref else {}),
+            **({"gCompraGov": compra_gov} if compra_gov is not None else {}),
+        },
         destinatario=destinatario,
         det=tuple(det),
         total=totais.grupo,
@@ -1073,6 +1138,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
 
 __all__ = [
     "CAPACIDADES",
+    "CAPACIDADES_NFCE",
     "CalculoIn",
     "PedidoConvertido",
     "PedidoV2In",
