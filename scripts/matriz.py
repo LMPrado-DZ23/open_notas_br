@@ -1015,7 +1015,8 @@ _CELULAS_NFE = (
             "está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, "
             "tests/test_rtc_documentos_cte_rotas.py; "
             "compra governamental (gCompraGov, gTribCompraGov, ICMSPrevistoPagtoAntecip) pelo /v2 em "
-            "tests/test_nfe_compra_gov.py; "
+            "tests/test_nfe_compra_gov.py, com o aviso COMPRA_GOV_FORA_DO_ART_473 na alíquota contrária ao art. 473 da LC "
+            "214/2025 que nenhuma regra da NT recusa; "
             "NT 2025.002-RTC v1.62 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
@@ -4117,8 +4118,8 @@ _NAO_APLICAVEL_REFORMA_MEI = {
     ),
 }
 _IBS_CBS_REGULAR = (
-    "base do art. 12 da LC 214/2025 menos ICMS, FCP, DIFAL, FCP do destino, PIS, COFINS e ISS do pedido (NT "
-    "2025.002, UB16-10); o não pedido sem declaração em ibs_cbs.nao_incidentes nem regra do regime ou da "
+    "base do art. 12 da LC 214/2025 menos ICMS, FCP, DIFAL, FCP do destino, PIS, COFINS e ISS do pedido (§2º, "
+    "V); o não pedido sem declaração em ibs_cbs.nao_incidentes nem regra do regime ou da "
     "operação deixa IBS e CBS pendentes; 2026: IBS 0,1% estadual (art. 343) e CBS 0,9% (art. 346); 2027-2028: IBS 0,05% + 0,05% "
     "(art. 344) e CBS com a alíquota informada (art. 347); sem ela, 10,4% em 2027 (comunicado conjunto RFB/CGIBS de "
     "23/12/2026) e pendente em 2028; em 01 e 02/2027 o destaque é teste, sem incidência; 2029 em diante pendente (art. 18, "

@@ -1365,6 +1365,11 @@ Na NFC-e com `vNFTot`, o autorizador exige pagamento que cubra o `vNFTot` (865).
 sem `vItem` e sem `vNFTot`, aceitos até a data em `obrigatorio_desde`. Na NF-e a 865 não tem data e não é aplicada.
 Até 28/02/2027 a NF-e e a NFC-e aceitam as alíquotas de 2026 e as de 2027: IBS da UF de 0,1% ou 0,05%, IBS do
 município de 0% ou 0,05% e CBS de 0,9% ou 10,4% (NT 2025.002-RTC v1.62, p. 7). Desde 01/03/2027, só as de 2027.
+Na NF-e com `gCompraGov` de União, Estado, Distrito Federal ou Município (`tpEnteGov` 1 a 4), a resposta da emissão
+traz `COMPRA_GOV_FORA_DO_ART_473` por item e alíquota que contraria o art. 473 da LC 214/2025 sem que a nota
+técnica a recuse: o IBS até a data em `obrigatorio_desde` (em 2027), e de 2029 em diante o IBS e, desde 2033, a CBS
+do ente que deveria estar zerado. A `mensagem` diz qual ente é. A compra presencial dispensada de licitação (§ 2º)
+não segue o artigo, e o pedido não informa esse caso: nela, desconsidere o aviso.
 Nas rotas da v1 que devolvem só o XML gerado (BP-e e variantes, NFCom, NFAg, NFGás, CT-e, CT-e OS e CT-e
 Simplificado), o mesmo código vem no cabeçalho `X-Aviso`.
 

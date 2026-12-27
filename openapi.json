@@ -57801,7 +57801,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão: o que a norma pede e a nota não trouxe (só na resposta da emissão) e `TOTAL_COM_CBS_IBS_DE_TESTE`, quando o vNFTot de 01/01 a 28/02/2027 soma IBS ou CBS, ainda não cobrados (também na consulta)"
+            "description": "não impedem a emissão: o que a norma pede e a nota não trouxe, `COMPRA_GOV_FORA_DO_ART_473`, quando a alíquota da compra governamental contraria o art. 473 da LC 214/2025 e nenhuma regra de validação a recusa (os dois só na resposta da emissão), e `TOTAL_COM_CBS_IBS_DE_TESTE`, quando o vNFTot de 01/01 a 28/02/2027 soma IBS ou CBS, ainda não cobrados (também na consulta)"
           },
           "modelo": {
             "type": "string",
@@ -106466,7 +106466,7 @@
             "type": "array",
             "uniqueItems": true,
             "title": "Nao Incidentes",
-            "description": "tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, UB16-10) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`"
+            "description": "tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`"
           }
         },
         "additionalProperties": false,

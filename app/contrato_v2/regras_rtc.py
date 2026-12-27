@@ -10,10 +10,10 @@ Fonte: `sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2025.002-v1.62-rtc-nf-e-ibs-
 | 2 | 22/02/2027 | 22/03/2027 | I07-10/20/30, UB16a-20/30, UB16b-10, UB16c-10, UB56a-10/20, UB118a-20/30/40 |
 | 3 | 29/03/2027 | 26/04/2027 | VB01-05, W60-05, I17c-10, UB12-05, UB122-20/30/40 |
 
-A v1.61 (imediata) altera N11-10, W11-10 e W16-10; as duas últimas estão nos totais (`app.nfe.totais`, exceção do
-`nDPI`) e a N11-10 está aqui. A v1.62 (imediata) não muda nenhuma destas regras nem as datas das etapas. A data comparada é a da emissão (`dhEmi`) no fuso do documento: antes da data a regra
-não recusa, a partir dela recusa. Homologação e simulação usam a data de teste (a simulação responde como
-homologação, `app.core.ambiente`); produção usa a de produção.
+A v1.61 (imediata) altera N11-10, que está aqui, e W11-10, que está nos totais (`app.nfe.totais`, exceção do `nDPI`). A
+exceção 4 da W16-10, sobre o mesmo `vII`, está riscada na v1.62. A v1.62 (imediata) não muda as datas das etapas. A data
+comparada é a da emissão (`dhEmi`) em Brasília: antes da data a regra não recusa, a partir dela recusa. Homologação e
+simulação usam a data de teste (a simulação responde como homologação, `app.core.ambiente`); produção usa a de produção.
 
 As regras que saem das tabelas de CST, de `cClassTrib` e de crédito presumido (UB13-10 a UB14-60, indicadores, alíquota
 do ano, monofásico, UB120-20, UB122-10/12, UB122a-10/20) estão em `app.rtc.nfe`.

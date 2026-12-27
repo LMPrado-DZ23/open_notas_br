@@ -1,4 +1,4 @@
-"""Avisos da emissão da NF-e e da NFC-e: o documento foi aceito, mas a norma pede algo que ainda não é cobrado.
+"""Avisos da emissão da NF-e e da NFC-e: o documento foi aceito, mas a norma pede algo que nenhuma validação cobra na data.
 
 Aviso não muda o documento nem o desfecho. O do total sai do XML gravado (`app.tributario.aviso_total_dfe`); os outros são
 função do pedido. Por isso a repetição da mesma referência devolve os mesmos avisos sem que nada precise ser guardado. Só a
@@ -9,12 +9,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
+from decimal import Decimal
 
 from pydantic import Field
 
+from app.contrato_v2.grupos import IbsCbsIn
 from app.contrato_v2.pedido import PedidoV2In, data_emissao
 from app.contrato_v2.regras_rtc import ETAPA_3, NT
 from app.nfe.vigencias import VIRADA
+from app.rtc.regras import CompraGov, aliquotas_do_art_473, parcelas
 from app.rtc.simples_nfe import NT_SIMPLES, informa_ativ_sn
 from app.tributario.aviso_total_dfe import AvisoOut, ressalva_do_vnftot
 
@@ -48,6 +51,69 @@ def _da_etapa_3(
     )
 
 
+#: tpEnteGov -> comprador e inciso do art. 473, § 1º, da LC 214/2025.
+_COMPRADOR = {
+    "1": ("da União", "I"),
+    "2": ("de Estado", "II"),
+    "3": ("do Distrito Federal", "IV"),
+    "4": ("de Município", "III"),
+}
+_TRIBUTO = {
+    "UF": ("o IBS estadual", "zerado", "gIBSUF/pIBSUF"),
+    "Mun": ("o IBS municipal", "zerado", "gIBSMun/pIBSMun"),
+    "CBS": ("a CBS", "zerada", "gCBS/pCBS"),
+}
+
+
+def _percentual(ppm: int) -> str:
+    return f"{(Decimal(ppm) / 10_000).normalize():f}%".replace(".", ",")
+
+
+def _fora_do_art_473(
+    ibscbs: IbsCbsIn, compra: CompraGov, item: int, *, emissao: date
+) -> list[AvisoV2Out]:
+    """Alíquota contrária ao art. 473 que a NT não recusa: até a etapa 3 a UB18-20 e a UB37-20 não valem, e desde 2029
+    não há regra para a compra governamental."""
+    g = ibscbs.gIBSCBS
+    if g is None:
+        return []
+    devidas = aliquotas_do_art_473(compra, emissao.year)
+    if not devidas:
+        return []
+    comprador, inciso = _COMPRADOR[compra.tpEnteGov]
+    fonte = f"LC 214/2025, art. 473, § 1º, {inciso}, e art. 372"
+    recusa = ETAPA_3 if emissao < ETAPA_3.producao else None
+    avisos: list[AvisoV2Out] = []
+    for ente, _grupo, aliquota, _valor in parcelas(g):
+        devida = devidas.get(ente)
+        # Na tributação regular a alíquota da operação é zero também para o comprador (UB18-20 e UB37-20, exceção 1).
+        if devida is None or aliquota == devida or (aliquota == 0 and g.gTribRegular is not None):
+            continue
+        tributo, zerado, tag = _TRIBUTO[ente]
+        certo = (
+            f"ser {_percentual(devida)}, a soma das alíquotas do IBS"
+            if devida
+            else f"estar {zerado}"
+        )
+        avisos.append(
+            AvisoV2Out(
+                codigo="COMPRA_GOV_FORA_DO_ART_473",
+                item=item,
+                tag=f"imposto/IBSCBS/gIBSCBS/{tag}",
+                regra=fonte,
+                fonte=fonte,
+                mensagem=(
+                    f"compra {comprador} (tpEnteGov {compra.tpEnteGov}): {tributo} deveria {certo}, e a nota traz "
+                    f"{_percentual(aliquota)}. Nenhuma regra de validação recusa esta nota na data dela; confira a "
+                    "alíquota, a não ser que a compra seja presencial e dispensada de licitação (art. 473, § 2º)"
+                ),
+                obrigatorio_desde=recusa and recusa.producao,
+                obrigatorio_desde_homologacao=recusa and recusa.homologacao,
+            )
+        )
+    return avisos
+
+
 def avisos_do_pedido(pedido: PedidoV2In) -> list[AvisoV2Out]:
     """Avisos de um pedido **aceito** pela conferência (`app.contrato_v2.pedido.converter`)."""
     emissao = data_emissao(pedido)
@@ -55,7 +121,15 @@ def avisos_do_pedido(pedido: PedidoV2In) -> list[AvisoV2Out]:
         return []
     avisos: list[AvisoV2Out] = []
     simples = informa_ativ_sn(pedido.emitente.crt, pedido.emitente.tpRegimeIBSCBS)
+    # Complementar e devolução seguem a nota de origem, e a NT as dispensa (UB18-20 e UB37-20, exceção 2).
+    compra = (
+        CompraGov(pedido.gCompraGov.tpEnteGov, pedido.gCompraGov.pRedutor_ppm)
+        if pedido.gCompraGov is not None and pedido.finNFe not in {"2", "4"}
+        else None
+    )
     for n, item in enumerate(pedido.itens, start=1):
+        if compra is not None and item.IBSCBS is not None:
+            avisos += _fora_do_art_473(item.IBSCBS, compra, n, emissao=emissao)
         if simples and item.cAtivSN is None:
             avisos.append(
                 AvisoV2Out(

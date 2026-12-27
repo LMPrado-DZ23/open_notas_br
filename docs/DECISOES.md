@@ -3644,7 +3644,7 @@ as páginas 39, 40, 66, 89 e 91 foram conferidas na imagem. O histórico da v1.6
 |---|---|
 | B34-10 (1140), BB02-10 (1008) | sim, na compra governamental; retiradas |
 | B25.2-40 (1152), W35-10 (1076), UB62a-10 (1188), UB63-10 (1189), VC02-50 (708), 11BC01-10 (1146) | não |
-| UB16-10 (removida pela v1.60 e pela NT 2026.008) | não na nota; citada no cálculo por regime, cuja base é a do art. 12 da LC 214 |
+| UB16-10 (removida pela v1.60 e pela NT 2026.008) | não na nota; o cálculo por regime cita só a LC 214, art. 12, que dá a mesma base |
 | grupo BC do cabeçalho | não: a v1.60 o levou para o item (VD01) |
 
 Riscadas em parte: W16-10, exceção 4 (`vII` na internação; sem efeito no número, porque o total `vII` já é zero pela exceção da
@@ -3655,7 +3655,25 @@ com o `vNF` na YA03-10, YA03-20 e YA09-10. A v1.62 apagou do texto as regras ris
 grupo BC, e riscou só os trechos do quadro acima. VC02-04/05/07/10/14 e 11BC01-20/30 só trocaram de número.
 
 Sem a BB02-10, nenhuma regra da NT confere a alíquota do IBS da compra governamental a partir de 2029 (a UB18-20 e a UB37-20
-vão até 2028), nem a CBS zero do ente comprador a partir de 2033: ficam com o autorizador.
+vão até 2028), nem a CBS zero na compra de Estado, DF e Município a partir de 2033.
+
+**Decisão: aceitar com aviso, sem repor a recusa.** Uma auditoria apontou que a nota contrária ao art. 473 da LC 214/2025
+passava calada e sugeriu manter a validação do zero. O motor não recusa porque a regra foi removida pela NT e porque o § 2º do
+artigo exclui a compra presencial dispensada de licitação, que o leiaute não informa. A resposta da emissão traz
+`COMPRA_GOV_FORA_DO_ART_473` por item e alíquota, dizendo qual ente deveria estar zerado:
+
+| Emissão em produção | União | Estado e DF | Município | Quem confere |
+|---|---|---|---|---|
+| 01/01/2027 a 25/04/2027 | IBS estadual e municipal zero | IBS municipal zero, estadual = 0,1% | IBS estadual zero, municipal = 0,1% | aviso |
+| 26/04/2027 a 31/12/2028 | o mesmo | o mesmo | o mesmo | recusa (UB18-20 e UB37-20) |
+| 2029 a 2032 | IBS estadual e municipal zero | IBS municipal zero | IBS estadual zero | aviso |
+| 2033 em diante | o mesmo | IBS municipal e CBS zero | IBS estadual e CBS zero | aviso |
+
+- O zero e a soma saem de `app/rtc/regras.py` (`aliquotas_do_art_473`), a mesma fonte da conferência dos outros documentos.
+- A CBS só entra inteira em 2033 (art. 372): antes, CBS maior que zero na compra de Estado, DF ou Município não tem aviso.
+- A soma do comprador só é conferida em 2027 e 2028, quando a lei fixa o IBS. Desde 2029 ela depende das alíquotas do ano.
+- Sem aviso: complementar e devolução (exceção 2 das duas regras), tributação regular com alíquota zero (exceção 1) e
+  `tpEnteGov` 5 e 6, que a NT confere com a alíquota geral, embora os §§ 4º e 6º os equiparem ao Município da sede.
 
 ### Regras sem data, ou antes dela
 
@@ -3668,6 +3686,12 @@ vão até 2028), nem a CBS zero do ente comprador a partir de 2033: ficam com o 
 - Com a mesma marca e não aplicadas: UB01-10 a UB11-10, UB12-10, UB13-40, UB88a-10, UB89b-10, UB93a-10, UB94b-10, UB98a-10,
   UB99b-10, UB103a-10, UB104b-10, UB105a-10, UB105b-10, W33-10, I05k-30, VC02-20, VC03-20, 11VD03-20, 5E17-90 e 5E17-100. A
   UB12-05 traz a marca na regra e a data de 26/04/2027 no cronograma; o motor segue o cronograma.
+
+### Fuso da data nas regras de 2027 (pendente)
+
+O motor compara a data da emissão em Brasília (`data_emissao`). Uma nota do Acre de 28/02/2027 às 22:30 (-05:00) já é 01/03 em
+Brasília, e as alíquotas de 2026 são recusadas nela. A NT 2025.002 não diz em que fuso a data vale. Não muda aqui: a correção
+vai para o lote que trata o fuso de todos os modelos.
 
 ### Referência com o registro apagado
 

@@ -15,6 +15,7 @@ from datetime import date
 from typing import Any
 
 import pytest
+from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido
 from app.contrato_v2.grupos import IbsCbsIn
 from app.contrato_v2.pedido import CAPACIDADES, CAPACIDADES_NFCE, PedidoV2In, converter
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -656,6 +657,211 @@ def test_tributacao_regular_em_2029_nao_confere_a_aliquota_do_ibs() -> None:
     assert item_rtc(g, codigo="550001", redutor=0, emissao=date(2029, 1, 1)) == []
 
 
+def compra_livre(
+    ente: str, aliquotas: tuple[int, int, int], dia: str, *, ambiente: str = "producao"
+) -> dict:
+    """Nota de R$ 1.000,00 sem redutor, com as alíquotas dadas, emitida ao meio-dia de Brasília."""
+    corpo = {**nota(ente, dh=f"{dia}T12:00:00-03:00"), "ambiente": ambiente}
+    g = livre(*aliquotas)
+    tributos = g["vIBS_cents"] + g["gCBS"]["vCBS_cents"]
+    item = corpo["itens"][0]
+    item["IBSCBS"]["gIBSCBS"] = g
+    item["vItem_cents"] = 100_000 + tributos
+    corpo["gCompraGov"]["pRedutor_ppm"] = 0
+    corpo["total"].update(
+        vNFTot_cents=100_000 + tributos,
+        IBSCBSTot=_ibscbs_tot(
+            100_000,
+            g["gCBS"]["vCBS_cents"],
+            g["gIBSUF"]["vIBSUF_cents"],
+            g["gIBSMun"]["vIBSMun_cents"],
+        ),
+    )
+    return corpo
+
+
+def avisos_473(corpo: dict) -> list[AvisoV2Out]:
+    avisos = avisos_do_pedido(PedidoV2In.model_validate(corpo))
+    return [a for a in avisos if a.codigo == "COMPRA_GOV_FORA_DO_ART_473"]
+
+
+#: Dias de produção com a CBS de cada um: em janeiro ainda não há soma na compra da União; 2028 e 2029 não têm CBS fixada.
+SEM_REGRA_DO_IBS = [("2027-01-15", 104_000), ("2027-03-01", 104_000), ("2027-04-25", 104_000)]
+COM_REGRA_DO_IBS = [("2027-04-26", 104_000), ("2028-06-01", 90_000)]
+#: tpEnteGov -> parcela do comprador ("CBS" na União) e parcelas do IBS que o art. 473, § 1º, zera.
+ENTES = {
+    "1": ("CBS", {"UF", "Mun"}),
+    "2": ("UF", {"Mun"}),
+    "3": ("UF", {"Mun"}),
+    "4": ("Mun", {"UF"}),
+}
+INCISO = {"1": "I", "2": "II", "3": "IV", "4": "III"}
+
+
+@pytest.mark.parametrize("ente", sorted(ENTES))
+@pytest.mark.parametrize(("dia", "cbs"), [*SEM_REGRA_DO_IBS, *COM_REGRA_DO_IBS])
+def test_compra_pelo_art_473_em_2027_e_2028_nao_tem_aviso(ente, dia, cbs) -> None:
+    uf, mun = {"UF": (1000, 0), "Mun": (0, 1000), "CBS": (0, 0)}[ENTES[ente][0]]
+    if ente == "1" and "2027-03-01" <= dia < "2028":
+        cbs = 105_000  # UB56-20, exceção 6
+    corpo = compra_livre(ente, (uf, mun, cbs), dia)
+    aceita(corpo)
+    assert avisos_473(corpo) == []
+
+
+@pytest.mark.parametrize("ente", sorted(ENTES))
+@pytest.mark.parametrize(("dia", "cbs"), SEM_REGRA_DO_IBS)
+def test_aliquota_geral_antes_da_regra_do_ibs_tem_aviso(ente, dia, cbs) -> None:
+    """Até 25/04/2027 a produção não confere o IBS da compra (UB18-20 e UB37-20, etapa 3)."""
+    if ente == "1" and dia >= "2027-03-01":
+        cbs = 105_000
+    corpo = compra_livre(ente, (500, 500, cbs), dia)
+    aceita(corpo)
+    comprador, zerados = ENTES[ente]
+    fora = zerados | ({comprador} - {"CBS"})
+    avisos = avisos_473(corpo)
+    assert [a.tag for a in avisos] == [
+        f"imposto/IBSCBS/gIBSCBS/gIBS{e}/pIBS{e}" for e in ("UF", "Mun") if e in fora
+    ]
+    for aviso in avisos:
+        assert aviso.item == 1
+        assert aviso.regra == aviso.fonte
+        assert f"LC 214/2025, art. 473, § 1º, {INCISO[ente]}," in aviso.fonte
+        assert "0,05%" in aviso.mensagem
+        zerado = any(f"gIBS{e}/" in aviso.tag for e in zerados)
+        assert ("deveria estar zerad" in aviso.mensagem) is zerado
+        assert ("0,1%" in aviso.mensagem) is not zerado
+        assert (aviso.obrigatorio_desde, aviso.obrigatorio_desde_homologacao) == (
+            date(2027, 4, 26),
+            date(2027, 3, 29),
+        )
+
+
+@pytest.mark.parametrize("ente", sorted(ENTES))
+@pytest.mark.parametrize(("dia", "cbs"), COM_REGRA_DO_IBS)
+def test_aliquota_geral_com_a_regra_do_ibs_e_recusa(ente, dia, cbs) -> None:
+    if ente == "1" and dia < "2028":
+        cbs = 105_000
+    assert recusa(compra_livre(ente, (500, 500, cbs), dia)) == [UF, MUN]
+
+
+@pytest.mark.parametrize(
+    ("dia", "ente", "aliquotas", "fora"),
+    [
+        ("2029-01-02", "1", (0, 0, 90_000), []),
+        ("2029-01-02", "1", (7000, 7000, 90_000), ["UF", "Mun"]),
+        ("2029-01-02", "2", (14_000, 0, 90_000), []),
+        ("2029-01-02", "2", (7000, 7000, 90_000), ["Mun"]),
+        ("2029-01-02", "3", (14_000, 0, 90_000), []),
+        ("2029-01-02", "3", (0, 14_000, 90_000), ["Mun"]),
+        ("2029-01-02", "4", (0, 14_000, 90_000), []),
+        ("2029-01-02", "4", (7000, 7000, 90_000), ["UF"]),
+        # Até 2032 parte da CBS ainda é da União (art. 372, parágrafo único); em 2033 ela vai a zero.
+        ("2032-12-31", "4", (0, 14_000, 90_000), []),
+        ("2033-01-01", "1", (0, 0, 260_000), []),
+        ("2033-01-01", "1", (90_000, 90_000, 80_000), ["UF", "Mun"]),
+        ("2033-01-01", "2", (260_000, 0, 0), []),
+        ("2033-01-01", "2", (90_000, 90_000, 80_000), ["Mun", "CBS"]),
+        ("2033-01-01", "3", (260_000, 0, 0), []),
+        ("2033-01-01", "3", (180_000, 0, 80_000), ["CBS"]),
+        ("2033-01-01", "4", (0, 260_000, 0), []),
+        ("2033-01-01", "4", (90_000, 90_000, 80_000), ["UF", "CBS"]),
+    ],
+)
+def test_ente_que_o_art_473_zera_desde_2029(dia, ente, aliquotas, fora) -> None:
+    """Nenhuma regra da NT confere a compra governamental de 2029 em diante: a nota passa, com aviso."""
+    corpo = compra_livre(ente, aliquotas, dia)
+    aceita(corpo)
+    avisos = avisos_473(corpo)
+    grupos = [a.tag.split("/")[3] for a in avisos]
+    assert grupos == ["gCBS" if e == "CBS" else f"gIBS{e}" for e in fora]
+    for aviso in avisos:
+        assert "deveria estar zerad" in aviso.mensagem
+        assert f"§ 1º, {INCISO[ente]}," in aviso.fonte
+        assert aviso.obrigatorio_desde is None
+        assert aviso.obrigatorio_desde_homologacao is None
+
+
+def test_em_homologacao_a_recusa_do_ibs_da_compra_comeca_em_29_de_marco() -> None:
+    def corpo(dia: str) -> dict:
+        return compra_livre("4", (500, 1000, 104_000), dia, ambiente="homologacao")
+
+    aceita(corpo("2027-03-28"))
+    assert [a.tag for a in avisos_473(corpo("2027-03-28"))] == [
+        "imposto/IBSCBS/gIBSCBS/gIBSUF/pIBSUF"
+    ]
+    assert recusa(corpo("2027-03-29")) == [UF]
+
+
+def test_mensagem_do_aviso_diz_o_comprador_o_ente_e_as_excecoes() -> None:
+    (aviso,) = avisos_473(compra_livre("4", (0, 90_000, 80_000), "2033-01-01"))
+    assert aviso.tag == "imposto/IBSCBS/gIBSCBS/gCBS/pCBS"
+    assert aviso.fonte == "LC 214/2025, art. 473, § 1º, III, e art. 372"
+    assert aviso.mensagem == (
+        "compra de Município (tpEnteGov 4): a CBS deveria estar zerada, e a nota traz 8%. Nenhuma regra de validação "
+        "recusa esta nota na data dela; confira a alíquota, a não ser que a compra seja presencial e dispensada de licitação "
+        "(art. 473, § 2º)"
+    )
+    (inteira,) = avisos_473(compra_livre("4", (0, 90_000, 100_000), "2033-01-01"))
+    assert "a nota traz 10%." in inteira.mensagem
+    uf, mun = avisos_473(compra_livre("2", (500, 500, 104_000), "2027-03-01"))
+    assert (
+        "o IBS estadual deveria ser 0,1%, a soma das alíquotas do IBS, e a nota traz 0,05%"
+        in uf.mensagem
+    )
+    assert "o IBS municipal deveria estar zerado, e a nota traz 0,05%" in mun.mensagem
+
+
+def test_aviso_do_art_473_vale_por_item() -> None:
+    corpo = compra_livre("4", (0, 90_000, 0), "2033-01-01")
+    outro = compra_livre("4", (90_000, 90_000, 0), "2033-01-01")["itens"][0]
+    semgrupo = copy.deepcopy(corpo["itens"][0])
+    semgrupo["IBSCBS"].pop("gIBSCBS")
+    sem_ibscbs = copy.deepcopy(corpo["itens"][0])
+    sem_ibscbs.pop("IBSCBS")
+    corpo["itens"] += [semgrupo, sem_ibscbs, outro]
+    assert [(a.item, a.tag.split("/")[3]) for a in avisos_473(corpo)] == [(4, "gIBSUF")]
+
+
+@pytest.mark.parametrize(
+    "muda",
+    [
+        pytest.param({"finNFe": "2"}, id="complementar"),
+        pytest.param({"finNFe": "4"}, id="devolucao"),
+        pytest.param({"gCompraGov": None}, id="sem-compra"),
+        pytest.param({"dhEmi": "2026-12-31T23:59:59-03:00"}, id="2026"),
+    ],
+)
+def test_quando_o_art_473_nao_se_confere_nao_ha_aviso(muda) -> None:
+    corpo = compra_livre("4", (500, 500, 104_000), "2027-01-15")
+    assert avisos_473(corpo) != []
+    assert avisos_473({**corpo, **muda}) == []
+
+
+@pytest.mark.parametrize("ente", ["5", "6"])
+def test_consorcio_e_comite_gestor_nao_tem_aviso(ente) -> None:
+    """A NT só trata dos entes 1 a 4; nos outros confere a alíquota de todos."""
+    assert avisos_473(compra_livre(ente, (500, 500, 104_000), "2027-04-26")) == []
+
+
+def test_tributacao_regular_com_aliquota_zero_nao_tem_aviso() -> None:
+    corpo = compra_livre("4", (0, 0, 0), "2027-01-15")
+    assert [a.tag for a in avisos_473(corpo)] == ["imposto/IBSCBS/gIBSCBS/gIBSMun/pIBSMun"]
+    corpo["itens"][0]["IBSCBS"]["gIBSCBS"]["gTribRegular"] = REGULAR
+    assert avisos_473(corpo) == []
+    # Só a alíquota zero é a da tributação regular: a outra continua contrária ao art. 473.
+    corpo = compra_livre("4", (500, 500, 0), "2027-01-15")
+    corpo["itens"][0]["IBSCBS"]["gIBSCBS"]["gTribRegular"] = REGULAR
+    assert [a.tag.split("/")[3] for a in avisos_473(corpo)] == ["gIBSUF", "gIBSMun"]
+
+
+def test_art_473_so_se_aplica_desde_2027() -> None:
+    """LC 214/2025, art. 372, I e II."""
+    compra = regras.CompraGov("2", 0)
+    assert regras.aliquotas_do_art_473(compra, 2026) == {}
+    assert regras.aliquotas_do_art_473(compra, 2027) == {"UF": 1000, "Mun": 0}
+
+
 @pytest.mark.parametrize("finalidade", ["2", "4"])
 @pytest.mark.parametrize("ano", [2026, 2027, 2029, 2033])
 def test_complementar_e_devolucao_nao_tem_regra_de_aliquota(finalidade, ano) -> None:
@@ -818,3 +1024,17 @@ async def test_pela_rota_a_nota_e_autorizada_e_a_nfce_recusada(cliente, tenant_p
     assert resposta.status_code == 201, resposta.text
     baixado = await cliente.get(f"/v2/nfe/documentos/{corpo['referencia']}/xml", headers=cab)
     assert etree.fromstring(baixado.content).findtext(f".//{NS}gCompraGov/{NS}tpEnteGov") == "4"
+
+
+async def test_pela_rota_a_compra_fora_do_art_473_sai_com_aviso(cliente, tenant_pronto) -> None:
+    cab = tenant_pronto["cabecalho"]
+    corpo = {
+        **compra_livre("4", (500, 500, 104_000), "2027-01-15", ambiente="homologacao"),
+        "referencia": uuid.uuid4().hex,
+    }
+    emitida = await cliente.post("/v2/nfe/documentos", json=corpo, headers=cabecalho(cab, corpo))
+    assert emitida.status_code == 201, emitida.text
+    avisos = emitida.json()["avisos"]
+    assert [a["codigo"] for a in avisos].count("COMPRA_GOV_FORA_DO_ART_473") == 2
+    repetida = await cliente.post("/v2/nfe/documentos", json=corpo, headers=cabecalho(cab, corpo))
+    assert (repetida.status_code, repetida.json()["avisos"]) == (200, avisos)

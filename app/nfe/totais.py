@@ -21,8 +21,8 @@ Fonte de cada soma (MOC 7.0, Anexo I, seção 4, grupo W, salvo indicação):
 | `ISTot`, `IBSCBSTot` | grupos `IS` e `IBSCBS` do item | NT 2025.002-RTC v1.62, W31 a W59g |
 | `vNFTot` | `vItem` dos itens (só quando algum item tem `vItem`) | NT 2025.002-RTC v1.62, W60-10 (1094) |
 
-Internação (NT 2025.002-RTC v1.62, `nDPI` informado em algum item): o total `vII` é zero (W11-10, exceção) e o
-`vII` não entra no `vNF` (W16-10, exceção 4). O `vItem` de cada item segue a fórmula da VB01-10 (`valor_item`).
+Internação (NT 2025.002-RTC v1.62, `nDPI` informado em algum item): o total `vII` é zero (W11-10, exceção) e
+por isso não soma no `vNF`. O `vItem` de cada item segue a fórmula da VB01-10 (`valor_item`).
 
 `vNF` (W16-10, NT 2023.004 v1.20): `vProd - vDesc - vICMSDeson + vST + vFCPST + vICMSMonoReten + vFrete +
 vSeg + vOutro + vII + vIPI + vIPIDevol + vServ + PISST/vPIS (se indSomaPISST=1) + COFINSST/vCOFINS (se
@@ -179,7 +179,7 @@ def _icms_tot(det: Sequence[Arvore], v_serv: Decimal) -> dict[str, object]:
     for tag in ("vFrete", "vSeg", "vDesc", "vOutro"):
         total[tag] = _soma(det, _em("prod", tag))
     internacao = any(caminho(d, "prod", "nDPI") is not None for d in det)
-    # W11-10 (v1.61): na internação (nDPI informado) o total do II é zero; por isso também sai do vNF (W16-10, exc. 4).
+    # W11-10, exceção: na internação (nDPI informado) o total do II é zero, e por isso ele não soma no vNF.
     total["vII"] = ZERO if internacao else _soma(det, lambda d: caminho(d, "imposto", "II", "vII"))
     total["vIPI"] = _soma(det, lambda d: caminho(d, "imposto", "IPI", "IPITrib", "vIPI"))
     total["vIPIDevol"] = _soma(det, lambda d: caminho(d, "impostoDevol", "IPI", "vIPIDevol"))

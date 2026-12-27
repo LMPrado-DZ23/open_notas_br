@@ -262,13 +262,12 @@ def _aceitas_no_ano(
         if ente == "UF" and not rotulos.compra_gov_uf:
             return None
         # NT 2026.004 §3: na compra do próprio ente vale a soma das alíquotas do IBS; nos outros, zero.
-        proprio = {"UF": {"2", "3"}, "Mun": {"4"}}[ente]
-        soma = sum(_ppm(v) for v in partes.values())
-        return frozenset({soma if compra_gov.tpEnteGov in proprio else 0})
+        return frozenset({aliquotas_do_art_473(compra_gov, ano)[ente]})
     return frozenset(aceitas)
 
 
-#: Anexo I, rejeição 347: entes com alíquota zero na compra governamental, por período (art. 473, § 1º, LC 214/25).
+#: Anexo I, rejeição 347: entes com alíquota zero na compra governamental, por período (art. 473, § 1º, LC 214/25; a CBS só
+#: entra inteira em 2033, art. 372).
 ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
     "ate_2032": {"1": ("UF", "Mun"), "2": ("Mun",), "3": ("Mun",), "4": ("UF",)},
     "desde_2033": {
@@ -280,12 +279,24 @@ ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
+def aliquotas_do_art_473(compra: CompraGov | None, ano: int) -> dict[str, int]:
+    """Alíquotas (ppm) que o art. 473 da LC 214/25 já determina na compra dos entes 1 a 4: zero para quem não compra e, em
+    2027 e 2028, a soma do IBS para o comprador. O ente que falta não tem número: de 2029 em diante a soma depende das
+    alíquotas do ano, e a CBS da União é conferida pela regra de cada documento."""
+    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2027:
+        return {}
+    periodo = "ate_2032" if ano <= 2032 else "desde_2033"
+    fixadas = dict.fromkeys(ZERO_NA_COMPRA_GOV[periodo][compra.tpEnteGov], 0)
+    if ano <= 2028:
+        soma = sum(_ppm(v) for v in ibs_por_ente(ano).values())
+        fixadas = {"UF": soma, "Mun": soma} | fixadas
+    return fixadas
+
+
 def _zerados_na_compra_gov(compra: CompraGov | None, ano: int) -> tuple[str, ...]:
     """Entes com alíquota zero pela compra governamental (rejeição 347) desde 2029. Em 2027 e 2028 a NT 2026.004 §3 já
     dá a alíquota de cada ente (`_aceitas_no_ano`)."""
-    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2029:
-        return ()
-    return ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
+    return tuple(aliquotas_do_art_473(compra, ano)) if ano >= 2029 else ()
 
 
 def conferir_aliquotas(

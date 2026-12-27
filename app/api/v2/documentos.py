@@ -244,7 +244,9 @@ class EmissaoV2Out(DocumentoV2Out):
     avisos: list[AvisoV2Out] = Field(  # type: ignore[assignment]
         default_factory=list,
         description=(
-            "não impedem a emissão: o que a norma pede e a nota não trouxe (só na resposta da emissão) e "
+            "não impedem a emissão: o que a norma pede e a nota não trouxe, `COMPRA_GOV_FORA_DO_ART_473`, quando a "
+            "alíquota da compra governamental contraria o art. 473 da LC 214/2025 e nenhuma regra de validação a recusa "
+            "(os dois só na resposta da emissão), e "
             "`TOTAL_COM_CBS_IBS_DE_TESTE`, quando o vNFTot de 01/01 a 28/02/2027 soma IBS ou CBS, ainda não cobrados "
             "(também na consulta)"
         ),
