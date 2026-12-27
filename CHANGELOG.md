@@ -9,6 +9,12 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 * CBS de 2027 conferida antes do envio (rejeições 1037 e 326): no cClassTrib de alíquota padrão só passa 10,4%, com as exceções
   de cada nota técnica (tributação regular, `gALCZFMCBS`, compra da União e Simples em excesso de sublimite).
+* NFAg e NFGás com CBS zero em 2027: decide o regime de `PUT /v1/me/config-fiscal` com `regime_inicio`. Regime normal, Simples
+  (CRT 1) e MEI: 422 (326). Excesso de sublimite, sem cadastro ou sem vigência declarada: aceita com o aviso `CBS_ZERO_SEM_REGRA`.
+* `gTribSN` e `tpRegimeIBSCBS` na NFCom, no BP-e, no BP-e TA e no BP-e TM (NT 2026.005 v1.01), com as rejeições 1090, 1091, 1100 a 1106 e
+  1110 a 1112 antes do envio. **Emitente do Simples que manda `gIBSCBS` sem `gTribSN` passa a receber 422**, em homologação e, em
+  produção, desde 14/12/2026. O BP-e TM aceita `IBSCBS` e `IBSCBSTot`. Item sem o grupo sai com o aviso `SIMPLES_SEM_GTRIBSN`.
+* `X-Aviso` pode trazer mais de um código, separados por vírgula.
 * NFAg e NFGás recusam `gCompraGov` com redutor diferente do publicado (39,7% em 2027) ou de zero no fornecimento que inicia a operação.
   `GET /v1/tax/aliquotas` ganha `redutor_compra_governamental`.
 * `GET /v1/tabelas/cclasstrib/{codigo}` (IT 2025.002 v1.80) e `GET /v1/tabelas/imposto-seletivo/*`: classificações, NCM e

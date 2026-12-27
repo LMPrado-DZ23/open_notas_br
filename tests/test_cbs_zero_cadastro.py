@@ -55,7 +55,7 @@ CADASTROS: dict[str, tuple[list[dict[str, Any]], str | None]] = {
     "divergentes": (
         [
             NORMAL | {"regime_inicio": INICIO},
-            EXCESSO | {"regime_inicio": INICIO, "municipio_ibge": "4304606"},
+            SIMPLES | {"regime_inicio": INICIO, "municipio_ibge": "4304606"},
         ],
         None,
     ),

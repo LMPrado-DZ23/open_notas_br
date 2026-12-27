@@ -3398,17 +3398,50 @@ Fontes em `sources/oficiais/portal-nfe-2026-12-26/` e `sources/oficiais/lei-1558
 - **Simples em excesso de sublimite (CRT 2 sem `tpRegimeIBSCBS`).** Cada NT resolve de um jeito, e o motor segue a do documento:
   - NF-e e NFC-e: "A regra não se aplica" (UB56-20, exceção 4). A CBS não é conferida.
   - CT-e, CT-e OS e NFCom: "o pCBS deve ser igual a zero" desde 2027 (NT 2026.005, §6, regra 06, exceção 3) e "pode ser igual a
-    zero" em 2026 (regra 05, exceção 2). O pedido da NFCom não tem `tpRegimeIBSCBS`, então todo CRT 2 cai aqui.
-  - NFAg e NFGás: o leiaute não traz o CRT, e a NT 2026.004 não fala do Simples. O zero não se distingue de erro: em 2027 passam
-    zero e a alíquota vigente; outro número é recusado.
-- **Lacuna da NFCom: `gTribSN`.** A NT 2026.005 v1.01 (§6, em produção desde 14/12/2026) exige o grupo do emitente do Simples sem
-  regime regular: rejeição 1101 com CRT 1, 1103 com CRT 2. O motor não monta o `gTribSN` nem o `tpRegimeIBSCBS` na NFCom, e o
-  autorizador recusa esse documento. Está em `indisponiveis` das capacidades e na matriz; fica para lote próprio.
+    zero" em 2026 (regra 05, exceção 2). O BP-e segue o mesmo texto em 2027. Com `tpRegimeIBSCBS` 1, vale a alíquota do ano.
+  - NFAg e NFGás: o leiaute não traz o CRT, e a NT 2026.004 não fala do Simples. Ver o item 1-A.
 - **Homologação de 2026.** A NT diz que, publicada a alíquota de 2027, "ela também será aceita para testes ainda em 2026":
   0,9% e 10,4% passam.
 - **Texto da resolução.** `sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf`, os mesmos bytes do lote da NF-e de
   2027.
 - **Documento já emitido** não é reconferido: a regra roda na montagem, pela data de emissão.
+
+**1-A. CBS zero na NFAg e na NFGás em 2027.** A NT 2026.004 v1.02 (§3, rejeição 326; regras G103 e G97) exige a alíquota vigente
+desde 2027, com três exceções: tributação regular, `gALCZFMCBS` e compra da União. O Simples não é uma delas. Como o leiaute não
+leva o CRT, decide o regime do cadastro fiscal, na data de emissão:
+
+| O que o cadastro afirma | CBS zero em 2027 | Por quê |
+|---|---|---|
+| Regime normal (CRT 3) | 422, rejeição 326 | é a regra da NT |
+| Excesso de sublimite (CRT 2) | aceita com `CBS_ZERO_SEM_REGRA` | analogia com a NFCom, em que esse emitente leva a CBS zerada; o aviso diz que o autorizador pode rejeitar |
+| Simples (CRT 1) e MEI | 422, rejeição 326 | nem a NT nem a analogia dão zero: a regra do `gIBSCBS` (315) só os dispensa do grupo. A saída é não informar o `gIBSCBS` |
+| Nada (sem cadastro ou regime que não se pode afirmar) | aceita com `CBS_ZERO_SEM_REGRA` | sem saber quem é, o motor não recusa |
+
+- **Quando o cadastro afirma.** Só com vigência declarada (`regime_inicio` até a data, ou um dos `regimes_anteriores`) e campos que
+  concordam (CRT 3 sem Simples, 1 e 2 com Simples, 4 com MEI). O cadastro nasce como Simples por padrão: sem `regime_inicio`,
+  nada se afirma. Configurações do mesmo emitente e ambiente que se contradizem também não. Do Simples anterior não se sabe se houve
+  excesso de sublimite. O CNPJ se compara pela raiz.
+- **Em 2026 nada disso vale**: a NT fixa 0,90%, com zero só na tributação regular e na área incentivada. O zero é 326 em todos os
+  regimes, como antes.
+- O aviso sai do XML, igual na emissão, na consulta e na repetição, e no `X-Aviso`.
+
+**1-B. `gTribSN` e `tpRegimeIBSCBS` do Simples (NT 2026.005 v1.01).** Em vigor na homologação e, na produção, desde 14/12/2026.
+
+- **NFCom, BP-e, BP-e TA e BP-e TM** montam os dois. As regras do §6 estão em `app.dfe_servicos.simples` (1100 a 1106), as do emitente
+  no §4 (1090 e 1091), as dos totais (1110 a 1112) no total de cada documento. O TM passou a montar também o `IBSCBS` e o
+  `IBSCBSTot`, que o motor não tinha: sem eles não há onde pôr o `gTribSN`. Desde 2027, o `vTotDFe` do TM soma IBS e CBS.
+- **Alíquotas e valores do `gTribSN` vêm do pedido.** A NT não dá a conta (`vIBSSN` = base x `pIBSSN` não é regra dela), então o
+  motor não calcula nem confere. O impresso não muda: nenhuma NT o manda.
+- **Item sem o grupo `IBSCBS`** não é recusado: a regra 001 das NT 2025.001 RTC dispensa o Simples e manda aplicar as demais "se o
+  grupo for informado". A resposta leva `SIMPLES_SEM_GTRIBSN`. Leitura alternativa, a do §2.2 ("deve informar"), fica no aviso.
+- **CRT 3 sem `tpRegimeIBSCBS` e com `gTribSN`**: nenhuma regra cobre, e o motor não recusa.
+- **Produção até 13/12/2026**: só se confere o documento que já usa uma das tags.
+- **CT-e, CT-e OS e CT-e Simplificado** já montavam. Correção: na opção pendente pelo CRT 1 (`tpRegimeIBSCBS` 2) a 1105 exigia o
+  `gIBSCBS` mesmo com CST de imunidade, em que a 314 o proíbe, e o documento não tinha saída. Agora o exige só quando o CST pede.
+- **NFAg**: o `gTribSN` é montado como informado, sem as regras da NT.
+- **O que falta de fonte.** A NT 2026.005 (Simples Nacional) da NF3e, da NFAg e da NFGás não está em `sources/`. No XSD versionado, o
+  `TTribNF3e` e o `TTribNFGas` não têm `gTribSN`; a DC-e não tem `gTribSN` nem CRT. Na NF-e e na NFC-e o grupo já existia.
+- **Lacuna registrada:** as alíquotas do IBS e da CBS do BP-e (316, 321 e 326) só são conferidas no caso do excesso de sublimite.
 
 **2. Compra da União em 2027: 10,5% ou 10,4%?** As fontes não dizem a mesma coisa, e o motor não concilia.
 

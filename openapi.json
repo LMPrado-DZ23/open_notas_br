@@ -120,12 +120,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -728,12 +726,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -1192,12 +1188,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -16597,12 +16591,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -17986,12 +17978,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -18504,12 +18494,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -19506,12 +19494,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -20207,12 +20193,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -20908,12 +20892,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
                 }
               }
             }
@@ -38266,7 +38248,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "chave": {
             "type": "string",
@@ -39442,7 +39424,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "chave": {
             "type": "string",
@@ -56404,7 +56386,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "chave": {
             "type": "string",
@@ -57026,7 +57008,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "modelo": {
             "type": "string",
@@ -57213,7 +57195,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "modelo": {
             "type": "string",
@@ -57670,7 +57652,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "modelo": {
             "type": "string",
@@ -59218,6 +59200,23 @@
           },
           "enderEmit": {
             "$ref": "#/components/schemas/EnderecoNFComIn"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs"
           }
         },
         "additionalProperties": false,
@@ -63334,7 +63333,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "chave": {
             "type": "string",
@@ -68178,6 +68177,16 @@
                 "type": "null"
               }
             ]
+          },
+          "gTribSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribSnDFeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -68251,7 +68260,7 @@
           "cClassTrib"
         ],
         "title": "IbsCbsComSnIn",
-        "description": "`TTribNFAg`: o da NFGás e o `gTribSN`."
+        "description": "`TTribNFAg`, `TTribNFCom` e `TTribBPe`: o da NFGás e o `gTribSN`."
       },
       "IbsCbsCteTag": {
         "properties": {
@@ -68613,6 +68622,16 @@
           },
           "gCBS": {
             "$ref": "#/components/schemas/CbsTotIn"
+          },
+          "gTribSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "gEstornoCred": {
             "anyOf": [
@@ -75006,12 +75025,22 @@
               }
             ],
             "title": "Infadfisco"
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsBpeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "ImpTMIn",
-        "description": "`det/imp`: exatamente um grupo de ICMS (`TImp`) e `infAdFisco`; sem IBS/CBS (indisponível)."
+        "description": "`det/imp`: exatamente um grupo de ICMS (`TImp`), `infAdFisco` e o `IBSCBS` do trecho."
       },
       "ImpostoDevolIn": {
         "properties": {
@@ -75215,7 +75244,7 @@
           "IBSCBS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IbsCbsDfeIn"
+                "$ref": "#/components/schemas/IbsCbsComSnIn"
               },
               {
                 "type": "null"
@@ -85404,7 +85433,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "chave": {
             "type": "string",
@@ -85809,7 +85838,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "chave": {
             "type": "string",
@@ -86052,7 +86081,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "chave": {
             "type": "string",
@@ -86295,7 +86324,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
           },
           "chave": {
             "type": "string",
@@ -102205,6 +102234,16 @@
             "maximum": 1000000000000000.0,
             "minimum": 0.0,
             "title": "Vicms Cents"
+          },
+          "IBSCBSTot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsTotDfeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "vTotDFe_cents": {
             "anyOf": [

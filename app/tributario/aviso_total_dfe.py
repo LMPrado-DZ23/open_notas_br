@@ -89,7 +89,7 @@ def _momento(xml: str) -> date | None:
 
 def _cbs_zero_sem_regra(xml: str, dia: date) -> list[AvisoOut]:
     """NFAg e NFGás com CBS zero na alíquota padrão do ano: aceita sem o regime do cadastro ou por analogia (CRT 2)."""
-    if _RE_SEM_CRT.search(xml) is None or dia.year < 2027 or cbs_publicada(dia) is None:
+    if _RE_SEM_CRT.search(xml) is None or cbs_publicada(dia) is None:
         return []
     itens = []
     for det in etree.fromstring(xml.encode(), PARSER_SEGURO).iter("{*}det"):

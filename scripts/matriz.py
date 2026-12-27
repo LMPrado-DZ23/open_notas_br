@@ -2401,8 +2401,9 @@ _CELULAS_NFCOM = (
             "(tests/test_nfcom_ibscbs.py); DV do CNPJ do destinatário (G22, tests/test_dfe_servicos_cnpj_destinatario.py); CNPJ com letras da emissão ao cancelamento, no QR Code "
             "e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 "
             "p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, "
-            "ICMSUFDest, retTrib, gCompraGov, ISUFEmit, gTribSN (rejeições 1101 e 1103, NT NFCom 2026.005 v1.01 §6) e gDif "
-            "(nenhum cClassTrib da NFCom o permite)" + _NOTA_UFS_NFCOM
+            "ICMSUFDest, retTrib, gCompraGov, ISUFEmit e gDif (nenhum cClassTrib da NFCom o permite). gTribSN e "
+            "tpRegimeIBSCBS do Simples, com os totais (NT 2026.005 v1.01, 1090, 1091, 1100 a 1106 e 1110 a 1112; "
+            "tests/test_simples_gtribsn.py)" + _NOTA_UFS_NFCOM
         ),
     ),
     _nfcom(
@@ -3283,7 +3284,9 @@ _CELULAS_BPE = (
             "regras F07 a F104 do §5.3 antes de montar, base x alíquota NBR 5891 e somas exatas (tests/"
             "test_bpe_gerador.py). CNPJ numérico ou alfanumérico (NT Conjunta DF-e 2025.001: aceito do pedido ao cancelamento, "
             "422 CNPJ_ALFANUMERICO_NAO_ACEITO antes da implantação do ambiente; o TA sem data, docs/DECISOES.md). "
-            "Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409); tpBPe fora da tabela é 422"
+            "gTribSN e tpRegimeIBSCBS do Simples (NT 2026.005 v1.01, 1090, 1091 e 1100 a 1106; tests/test_simples_gtribsn.py). "
+            "Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409); tpBPe fora da tabela é 422; as "
+            "alíquotas do IBS e da CBS só são conferidas no excesso de sublimite de 2027 (326)"
             + _NOTA_UFS_BPE
         ),
         fonte="docs/adr/0043-bpe-pacote-xsd-e-vigencias.md",
@@ -3557,7 +3560,8 @@ _CELULAS_BPE_TM = _variante_bpe(
         "geração": (
             "POST /v1/bpe-tm e /v2/bpe-tm/documentos (tpBPe 4, modais 1, 3 e 4): viagens agregadas por equipamento "
             "contador (detBPeTM/det), regras H12 a H43 antes de montar, ICMS NBR 5891, somas exatas (tests/"
-            "test_bpe_tm_gerador.py). Fora: IBS/CBS do TM e gCompraGov (409)"
+            "test_bpe_tm_gerador.py); IBS/CBS, gTribSN e tpRegimeIBSCBS do trecho, com IBSCBSTot e vTotDFe (NT 2026.005 "
+            "v1.01; tests/test_simples_gtribsn.py). Fora: gCompraGov (409)"
         ),
         "xsd": "XML da rota validado no bpeTM_v1.00.xsd e o processado no procBPeTM_v1.00.xsd (pacote oficial)",
         "transmissão": (
@@ -3632,7 +3636,8 @@ _CELULAS_BPE_TA = _variante_bpe(
         "geração": (
             "POST /v1/bpe-ta e /v2/bpe-ta/documentos (modal 2, tpBPe 0, tpCompra 0 e 1): voo, aeroportos IATA, "
             "IBS/CBS obrigatório sem ICMS, vTotDFe sempre montado, regras F12 a F73 e F140 (tests/"
-            "test_bpe_ta_gerador.py). Fora: tpBPe 3, tpCompra 2, gMultaJuros, gCompraGov e diferimento, redução, "
+            "test_bpe_ta_gerador.py); gTribSN e tpRegimeIBSCBS do Simples (NT 2026.005 v1.01, tests/"
+            "test_simples_gtribsn.py). Fora: tpBPe 3, tpCompra 2, gMultaJuros, gCompraGov e diferimento, redução, "
             "devolução e tributação regular do IBS/CBS (409)"
         ),
         "xsd": "XML da rota validado no bpeTA_v1.00.xsd (pacote oficial); o processado não tem XSD publicado",
@@ -5840,7 +5845,7 @@ _EVIDENCIA_PUBLICADAS = "tests/test_aliquotas_publicadas.py"
 #: Regras que seguem o ato publicado, com a data antiga: prontas, mas sem confirmação para 01 e 02/2027.
 _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
     "vTotDFe com IBS e CBS por fora": (
-        "BP-e, BP-e TA, evento de excesso de bagagem, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás somam IBS "
+        "BP-e, BP-e TA, BP-e TM, evento de excesso de bagagem, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás somam IBS "
         "e CBS ao total desde 01/01/2027, como as NT publicadas mandam; a resposta de 01/01 a 28/02/2027 traz o aviso "
         "TOTAL_COM_CBS_IBS_DE_TESTE (tests/test_aviso_total_dfe.py)",
         "NT 2026.004 v1.02, §4 (rejeição 365), e NT CT-e 2025.001 v1.14b, §7",
@@ -5886,9 +5891,10 @@ _CELULAS_ADIAMENTO = (
             "NF-e, NFC-e, CT-e, CT-e OS, NFAg, NFGás e NFCom recusam CBS diferente de 10,4% no cClassTrib de alíquota padrão, "
             "com as exceções da NT (tributação regular e gALCZFMCBS, zero; compra da União, 10,5%); homologação de 2026 "
             "aceita também a de 2027. CRT 2 sem tpRegimeIBSCBS: CBS zero no CT-e, no CT-e OS e na NFCom, sem conferência na "
-            "NF-e e na NFC-e (exceção 4). NFAg e NFGás não têm CRT no leiaute: aceitam também o zero. Lacuna: a NFCom não "
-            "monta o gTribSN, que o Simples sem regime regular tem de informar (rejeições 1101 e 1103). Alíquota uniforme "
-            "ou fixa e o ano de 2028 ficam com o autorizador: a tabela não traz o número"
+            "NF-e e na NFC-e (exceção 4). NFAg e NFGás não têm CRT no leiaute: decide o regime do cadastro com vigência "
+            "declarada. O zero é recusado no regime normal, no Simples e no MEI, e aceito com o aviso CBS_ZERO_SEM_REGRA no "
+            "excesso de sublimite (analogia com a NFCom) e quando o cadastro não afirma o regime "
+            "(tests/test_cbs_zero_cadastro.py). Alíquota uniforme ou fixa e o ano de 2028 ficam com o autorizador: a tabela não traz o número"
         ),
         fonte="NT 2025.002 v1.61, UB56-20 (rejeição 1037); NT 2026.004 v1.02, §3, e NT 2026.005, §6 (rejeição 326)",
         escopo=Escopo(vigencia="2027"),

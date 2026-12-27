@@ -141,7 +141,7 @@ def _rejeicoes(chamada) -> set[str]:
     assert erro.value.codigo == "REGRA_LEIAUTE"
     detalhes = erro.value.extras["detalhes"]
     assert all("2026.005 v1.01 §" in d["regra"] for d in detalhes), detalhes
-    return {d["regra"].split("rejeição ")[1][:4] for d in detalhes}
+    return {d["regra"].split("rejeição ")[1].split(")")[0] for d in detalhes}
 
 
 class TestNFCom:
@@ -443,6 +443,21 @@ class TestBPe:
         assert "§6 (rejeição 315)" in detalhe["regra"]
         _ibscbs(documento).update(CST="410", cClassTrib="410999")
         _conferir_bpe(modelo, emitente, documento)
+
+    def test_em_producao_a_315_tambem_comeca_em_14_12_2026(self, modelo: str) -> None:
+        pedido = BPE[modelo][0]("3", None, VESPERA_DA_NT, (False, False, False))
+        _conferir_bpe(modelo, *pedido, VESPERA_DA_NT, "producao")
+        assert _rejeicoes(lambda: _conferir_bpe(modelo, *pedido)) == {"315"}
+
+    @pytest.mark.parametrize("diferenca", [-1, 1])
+    def test_vibs_e_a_soma_da_uf_e_do_municipio(self, modelo: str, diferenca: int) -> None:
+        emitente, documento = BPE[modelo][0]("3", "4")
+        soma = _ibscbs(documento)["gIBSCBS"]["vIBS_cents"]
+        _ibscbs(documento)["gIBSCBS"]["vIBS_cents"] = soma + diferenca
+        with pytest.raises(ErroDeCliente) as erro:
+            _conferir_bpe(modelo, emitente, documento)
+        [detalhe] = [d for d in erro.value.extras["detalhes"] if "vIBSUF + vIBSMun" in d["regra"]]
+        assert (detalhe["esperado"], detalhe["recebido"]) == (soma, soma + diferenca)
 
     @pytest.mark.parametrize(
         ("quando", "ppm", "passa"),
