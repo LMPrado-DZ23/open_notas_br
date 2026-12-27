@@ -3427,8 +3427,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   interrompe: o prazo por PDF só existe com processo. Custo: um processo por vaga, com os geradores carregados, e alguns
   segundos no primeiro PDF depois de a API subir. O PDF é o mesmo, byte a byte (`tests/test_pdf_fora_do_laco.py`).
 - **PDF por empresa.** Cada uma ocupa até `PDF_GERACOES_POR_EMPRESA` vagas (1, e sempre menos que o total) e tem 3 pedidos em
-  espera, na fila dela: a vaga que sobra atende as outras. Contra várias empresas ao mesmo tempo o limite que vale é o total.
-  Tudo por processo da API, não global.
+  espera, na fila dela: a vaga que sobra atende as outras. O total segue valendo para todas juntas. Os limites são por
+  processo da API, não globais.
 - **O processo do PDF limpa o próprio ambiente** ao começar: ele só desenha e não precisa de chave-mestra nem de senha.
 - **`PDF_PRAZO_SEGUNDOS` vai até 90.** A requisição segura a transação enquanto espera, e o banco derruba a ociosa aos 120 s
   (`DB_IDLE_TX_TIMEOUT_MS`): 20 s de espera por vaga mais 90 s cabem.
