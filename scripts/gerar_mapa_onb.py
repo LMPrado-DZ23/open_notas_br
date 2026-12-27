@@ -65,8 +65,8 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "020": (ATENDIDO, "NF-e e NFC-e"),
     "021": (
         ATENDIDO,
-        "todo modelo que aceita `substitui_referencia`, com a regra da venda inteira (uma venda, uma nota); a NFS-e "
-        "municipal não aceita o campo (`docs/DECISOES.md`, 2026-12-24)",
+        "todo modelo que aceita `substitui_referencia`, com a regra da venda inteira (uma venda, uma nota); o lote da "
+        "NFS-e municipal não aceita o campo (`docs/DECISOES.md`, 2026-12-24)",
     ),
     "022": (ATENDIDO, "NF-e e NFC-e"),
     "023": (

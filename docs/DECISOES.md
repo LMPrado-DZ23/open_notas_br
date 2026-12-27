@@ -2691,10 +2691,8 @@ Desenho, para esse lote:
   `rejeitado` ou `erro_envio` (`SUBSTITUIVEIS`). Viagens e tabelas diferentes da mesma origem são referências sem
   `substitui_referencia` e não se barram. Duas autorizadas na mesma cadeia são o mesmo manifesto ou a mesma declaração do
   TM duas vezes (passageiros contados em dobro), o que a regra evita. O MDF-e encerrado continua autorizado e barra.
-- **NFS-e municipal fica fora**: ela não aceita `substitui_referencia` (o campo é `None` no contrato,
-  `app/api/v2/nfse_municipal.py`); a repetição é por referência nova, e a substituição é a do ABRASF (`substitui_nfse`,
-  com o cancelamento da substituída pela prefeitura). Risco que sobra: duas referências novas para o mesmo serviço
-  saem as duas (o serviço não tem como saber que são a mesma venda); quem integra usa a substituição ou cancela uma.
+- **NFS-e municipal**: a emissão aceita `substitui_referencia` e segue a mesma regra. Só o lote municipal não tem o campo:
+  cada item é uma venda. (Aqui se dizia que a municipal não aceitava o campo; era a substituição do ABRASF.)
 - **Feito por família**: NFCom, NFAg e NFGás (`app/dfe_servicos/v2.py`); BP-e, BP-e TM e BP-e TA, DC-e e NF3e;
   CT-e, CT-e OS, CT-e Simplificado e MDF-e (`app/api/v2/transportes.py`); NFS-e nacional (`app/api/v2/nfse.py`).
 - **Barrada no envio** (`app.api.v2.documentos.reconferir_no_envio`): a conferência corre depois do commit que grava a
@@ -2707,9 +2705,8 @@ Desenho, para esse lote:
   registro em `erro_envio`. O cancelamento sem o `procEvento*` (recusa 631) barra, mas não é a outra nota.
 - **217 do CT-e e do MDF-e não é definitivo**: `/reconsultar` pergunta de novo em `erro_envio` quando o documento foi
   transmitido. O mesmo 217 não muda nada nem avisa; a autorização tardia grava a prova e leva o registro a `autorizado`.
-- **NFS-e nacional**: a rejeitada não tem documento fiscal, então a prova é procurada pela fatura da referência, e é a fatura
-  que a conferência do envio trava. Barrada ali, a fatura termina `ERRO` com o evento `erro_local`. Limite: a nota que foi
-  substituída de forma fiscal (`/substituicao`) conta como cancelada, e a substituta fiscal não está na cadeia.
+- **NFS-e**: a rejeitada não tem documento fiscal, então a prova é procurada pela fatura da referência, e é a fatura
+  que a conferência do envio trava. Barrada ali, a fatura termina `ERRO` com o evento `erro_local`.
 - **Transmissão posterior** (rota, worker do `/v2`, fila da NFC-e e EPEC): a venda é conferida de novo depois da reserva
   da linha e antes da rede (`conferir_documento_e_soltar`). Barrada, nada sai, e o registro **continua `em_contingencia`** e
   na fila, em vez de ir a `erro_envio`: o documento já circula com o cliente, e `erro_envio` o deixaria substituível.
@@ -2722,6 +2719,29 @@ Desenho, para esse lote:
   linha do registro.
 - **NF3e**: a irmã que terminou sem nota deixou de barrar (antes: "já foi substituída"); a nova substituta recebe número
   novo, como nos outros modelos.
+
+**Depois da auditoria vend1 (2026-12-27).**
+
+- **"Pode estar na rede" tem uma fonte só: a linha da contingência.** Transmissão posterior (rota e worker), EPEC,
+  regularização e reenvio do transporte pela v1 gravam a marca do envio em transação própria e só depois conferem a venda.
+  Se o processo cai depois de o autorizador receber, a marca continua barrando até a reconsulta provar o contrário. Vale nos
+  dois sentidos: a rejeitada que já foi substituída também não volta.
+- **Retransmitir uma rejeitada** continua permitido (corrige-se cadastro, e o mesmo XML passa). A denegada não: o
+  autorizador já decidiu sobre aquela chave.
+- **A substituição fiscal pertence à venda** (`_ligadas` em `venda.py`): na NFS-e (nacional e municipal) e na NFC-e (110112)
+  a nota substituída é cancelada, e quem barra é a que entrou no lugar dela, em qualquer altura da sequência de trocas.
+  `outra_nota_da_venda` a mostra dos dois lados. Nos outros modelos a substituída continua autorizada e é ela que barra. A
+  substituição em si nunca é barrada. Quando a nota no lugar é só da v1, sem referência, a recusa aponta a que ela trocou.
+- **NFS-e conferida dentro do serviço que transmite** (`conferir_fatura_e_soltar`), depois de a tentativa ser gravada:
+  cobre a emissão do `/v2`, a repetição da chave pela v1, a retomada do mesmo XML e o lote que emite de novo.
+- **Rotas `/v1`**: não têm identificador de venda. O documento que nasce só nelas não pertence a nenhuma; o que nasceu no
+  `/v2` e é reenviado por elas é conferido.
+- **217 em BP-e, DC-e, NF3e, NFCom, NFAg e NFGás** também não é definitivo: `/reconsultar` pergunta de novo em `erro_envio`
+  com o 217 gravado. O `erro_envio` de quem não chegou a sair (circuito aberto, barrada pela venda) não tem `cStat` e não
+  pergunta. A resposta que passa a constar sem trazer a prova volta a `situacao_incerta`, que barra.
+- **Eventos na ordem das travas**: o evento antes das linhas também em BP-e, DC-e e NF3e. No BP-e a repetição do pedido no
+  meio do envio fazia o primeiro responder 409 com o cancelamento registrado.
+- **Índice** `ix_documentos_v2_tenant_modelo_substitui` (migration 0099, `CONCURRENTLY`): a leitura da cadeia varria a tabela.
 
 Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lote:
 
