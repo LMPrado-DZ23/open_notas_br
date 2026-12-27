@@ -346,7 +346,7 @@ CAMPOS: tuple[Campo, ...] = (
 )
 
 #: Campo oficial -> (código no nosso modelo, tabela da NT 008 com as descrições que as fixtures usam).
-#: `""` -> `"-"`: campo ausente no XML, que o oficial preenche com traço (NT 008 v1.03, nota 14).
+#: `""` -> `"-"`: campo ausente no XML, que o oficial preenche com traço (NT 008 v1.03.01, nota 14).
 CODIGOS: dict[str, tuple[Callable[[DanfseData], str], dict[str, str]]] = {
     "Acesso.Situacao": (lambda d: d.situacao, {"100": "NFS-e Regular"}),
     "Acesso.TipoEmitente": (lambda d: d.emitente, {"1": "Prestador"}),
@@ -709,7 +709,7 @@ def _variante(tmp_path: Path, nome: str, xml: str) -> tuple[dict[str, Any], Danf
 
 
 def test_pis_cofins_retidos_somam_nas_contribuicoes_como_no_oficial(tmp_path: Path) -> None:
-    """NT 008 v1.03 (2.4.5, página 20), `tpRetPisCofins = 1`: CSLL + PIS + COFINS num campo só, e débito próprio zero."""
+    """NT 008 v1.03.01 (2.4.5, página 20), `tpRetPisCofins = 1`: CSLL + PIS + COFINS num campo só, e débito próprio zero."""
     xml = FIXTURE_PRE.replace(
         "<tpRetPisCofins>2</tpRetPisCofins>", "<tpRetPisCofins>1</tpRetPisCofins>"
     )
@@ -730,7 +730,7 @@ def test_pis_cofins_retidos_somam_nas_contribuicoes_como_no_oficial(tmp_path: Pa
 
 
 def test_sem_valor_de_tributos_o_oficial_imprime_zero_o_nosso_traco(tmp_path: Path) -> None:
-    """`indTotTrib = 0` (não informar): o oficial imprime R$ 0,00; o nosso, traço (NT 008 v1.03, nota 14)."""
+    """`indTotTrib = 0` (não informar): o oficial imprime R$ 0,00; o nosso, traço (NT 008 v1.03.01, nota 14)."""
     xml = re.sub(
         r"<vTotTrib>.*?</vTotTrib>", "<indTotTrib>0</indTotTrib>", FIXTURE_NT009, flags=re.S
     )

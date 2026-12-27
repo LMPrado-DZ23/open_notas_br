@@ -34,7 +34,7 @@ def gerar_do_xml(
 
     Só o XML **autorizado** serve: o DANFSe representa documento autorizado, não
     rascunho. Se o documento ainda não foi autorizado, o erro diz isso em vez de
-    gerar PDF de nota inexistente. `situacao` é a marca d'água (NT 008 v1.03, itens 2.5.1 e 2.5.2).
+    gerar PDF de nota inexistente. `situacao` é a marca d'água (NT 008 v1.03.01, itens 2.5.1 e 2.5.2).
     """
     if not xml:
         raise ErroDanfse(

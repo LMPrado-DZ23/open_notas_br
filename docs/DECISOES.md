@@ -3486,7 +3486,7 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 
 **Defeito (alto).** O PDF de documento cancelado ou substituído saía igual ao do válido, em todo modelo.
 
-- **NFS-e:** marca "CANCELADA" e "SUBSTITUÍDA" pela NT 008 v1.03, itens 2.5.1 e 2.5.2 (diagonal, 50 pontos ou mais,
+- **NFS-e:** marca "CANCELADA" e "SUBSTITUÍDA" pela NT 008 v1.03.01, itens 2.5.1 e 2.5.2 (diagonal, 50 pontos ou mais,
   Arial, cinza K35). A Helvetica do PDF tem as medidas da Arial e não exige arquivo de fonte.
 - **Demais modelos: regra do produto.** Nenhum manual em `sources/` (NF-e, NFC-e, CT-e, CT-e OS, MDF-e, BP-e, NFCom, NFAg,
   NFGás, NF3e e DC-e) pede marca de cancelamento. O MOC 7.0 (Anexo II, 3.10.1) e o MOC CT-e 4.00 (Anexo II, 2.21.1)
@@ -3528,7 +3528,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   retorno não decide: o `dhRecbto` mais novo pode vir de quem ainda não sabe, e `retConsSitCTe` e `retConsSitMDFe` não têm data no
   XSD. A gravação trava a linha relida depois da rede.
 - **Consulta só fala do documento do mesmo ambiente.** `tpAmb` ausente ou diferente do pedido na resposta não grava nada, e a chave
-  consultada em outro ambiente não alcança o documento gravado.
+  consultada em outro ambiente não alcança o documento gravado. Vale em NF-e, NFC-e, CT-e, CT-e OS, MDF-e, NFCom, NFAg, NFGás e NF3e;
+  o BP-e e a DC-e já conferiam.
 - **Cópia antiga.** O PDF não é guardado: sai do XML a cada pedido. A exportação e os webhooks levam XML, não PDF. O `/v1`
   responde `Cache-Control: no-store`; o `/v2`, `no-cache` com `ETag` do conteúdo, que muda com a marca. PDF que o cliente
   já baixou não tem como ser recolhido.
@@ -3551,7 +3552,7 @@ de altura (MOC CT-e 4.00, 2.17; MOC MDF-e 3.00b, 2.2). O módulo passa a 0,265 m
 0,03 cm, com dez módulos de silêncio, dentro dos 9 cm da área. Na chave com letras o módulo diminui para caber, sem passar
 do mínimo. O teste mede as barras no PDF e decodifica o código com um leitor próprio.
 
-**DANFSe (NT 008 v1.03, 2.4.5).** Código sai com a descrição do Anexo I v1.02; data, valor, percentual, CNPJ (inclusive
+**DANFSe (NT 008 v1.03.01, 2.4.5).** Código sai com a descrição do Anexo I v1.02; data, valor, percentual, CNPJ (inclusive
 alfanumérico), CPF, CEP, telefone, código de tributação e NBS, com máscara. Código que o Anexo I não descreve sai como
 veio; NIF também.
 
@@ -3571,6 +3572,12 @@ veio; NIF também.
   não foi ajustada. Leitura adotada: até 31/12/2026 a linha sai sempre; em 01 e 02/2027, só se o XML informa algum dos três campos,
   para não esconder valor devido; de 01/03/2027 em diante não sai. IRRF, contribuição previdenciária e a soma das contribuições
   retidas não têm a nota e continuam. Competência ilegível não suprime nada.
+- **Total de Ajustes (Deduções/Reduções) do ISSQN (2.4.5, p. 20).** A versão 1.03.01 (15/12/2026) corrige a fórmula: é
+  `vAjusteBCISSQN` + `vCalcAjusteBCISSQN`, sem a parcela do IBS/CBS (`vCalcAjusteBCIBSCBS`), que a 1.03 somava. O motor imprimia só
+  uma das duas, a da SEFIN antes da informada. Somar não conta em dobro: o Anexo I v1.02 define `vCalcAjusteBCISSQN` como o
+  percentual calculado ou a soma dos documentos, nunca o valor informado, e o `vBC` (E1295; NT 009, p. 8) usa a mesma soma. No leiaute
+  anterior à NT 009, que a nota não cita, vale `vCalcDR` ou, sem ele, `vDedRed/vDR`. Nenhuma das parcelas presente: traço (nota 14).
+  Parcela ilegível recusa o PDF (422). O DANFSe Especial não tem esse campo, e "Ajustes da base de cálculo" (IBS/CBS) não mudou.
 - **Pendente por falta de leiaute:** `regApIBSCBSSN`, `cAtvSN`, `gTribSN` e `vReceitaBrutaSN` não existem no XSD v1.02
   (`docs/REFERENCIAS.md` §3).
 

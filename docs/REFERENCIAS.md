@@ -112,6 +112,10 @@ Release 4 (ADR 0017); (c) o DANFSe Especial (seção 3, fatos geradores 99.02 a 
 oficial fixado no oráculo (`calculadora-rtc-gerador-danfse` tag 1.0.0, 22/10/2026, única tag em 14/12/2026) não
 implementa: sem oráculo, fica pendente. Nota 99.0x continua saindo no DANFSe Padrão.
 
+**Atualização de 2026-12-27 (NT 008 v1.03.01, fonte `F-NFSE-NT008-V1.03.01`, de 15/12/2026):** substitui a 1.03. A única mudança de
+conteúdo é a fórmula do Total de Ajustes (Deduções/Reduções) do ISSQN: `vAjusteBCISSQN` + `vCalcAjusteBCISSQN` (item 2.4.5,
+página 20), aplicada em `app/danfse/parser.py`. O texto acima sobre a 1.03 continua valendo.
+
 ### 3.1 Oráculos do DANFSe (2026-12-12)
 
 Dois geradores de terceiros conferem o nosso DANFSe no CI, sobre as mesmas fixtures
@@ -190,13 +194,13 @@ O mock da SEFIN (`app/nfse/adapter.py`) passou a montar o XML nos mesmos caminho
   dois; o teste item a item exige exatamente essa diferença.
 - **Escolha nossa:** "Total IBS/CBS" e "Exclusões/Reduções da BC" são somas que o oficial
   calcula; o nosso não recalcula nada (o XML prevalece) e imprime as parcelas.
-- **PIS, COFINS e CSLL retidos:** com `tpRetPisCofins = 1`, a NT 008 v1.03 (2.4.5, página 20)
+- **PIS, COFINS e CSLL retidos:** com `tpRetPisCofins = 1`, a NT 008 v1.03.01 (2.4.5, página 20)
   manda somar `vRetCSLL`, `vPis` e `vCofins` em "Contribuições sociais - retidas" e zerar o
   débito de apuração própria; nos demais valores, cada campo sai com o próprio valor. O
   nosso faz como o oficial, e o teste exige o mesmo total. Destinatário igual ao tomador
   também roda, e os dois imprimem só a mensagem da nota 3.
 - **Diferença mantida:** com `indTotTrib` (nenhum valor de tributos aproximados) o oficial
-  imprime "R$ 0,00"; o nosso imprime traço (NT 008 v1.03, nota 14). O teste roda o oficial
+  imprime "R$ 0,00"; o nosso imprime traço (NT 008 v1.03.01, nota 14). O teste roda o oficial
   sobre uma variante da fixture e exige a diferença.
 - **Não coberto (nem pelo oficial):** endereço no exterior (`endExt`: `xCidade`,
   `cEndPost`), que a NT 008 manda imprimir no lugar de município e CEP; a regra da nota 7

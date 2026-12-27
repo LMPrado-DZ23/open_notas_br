@@ -285,7 +285,7 @@ class TestLeiauteCompleto:
             "123456789012345678901234567890",
         )
         assert (issqn.beneficio_municipal, issqn.calculo_bm) == ("3", "10,00")
-        assert issqn.total_deducoes == "5,00"
+        assert issqn.total_deducoes == "10,00"  # vAjusteBCISSQN 5,00 + vCalcAjusteBCISSQN 5,00
         assert issqn.regime_especial == "0"
 
     def test_beneficio_informado_so_na_dps(self) -> None:
@@ -305,7 +305,7 @@ class TestLeiauteCompleto:
         assert (federal.contribuicoes_retidas, federal.ret_pis_cofins) == ("1,90", "2")
 
     def test_pis_cofins_retidos_nao_sao_debito_proprio(self) -> None:
-        """NT 008 v1.03, página 20 (`tpRetPisCofins = 1`): soma nas contribuições retidas; o débito próprio é zero."""
+        """NT 008 v1.03.01, página 20 (`tpRetPisCofins = 1`): soma nas contribuições retidas; o débito próprio é zero."""
         xml = FIXTURE_PRE_NT009.read_text(encoding="utf-8").replace(
             "<tpRetPisCofins>2</tpRetPisCofins>", "<tpRetPisCofins>1</tpRetPisCofins>"
         )

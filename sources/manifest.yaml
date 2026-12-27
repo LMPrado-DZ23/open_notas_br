@@ -5417,6 +5417,25 @@ fontes:
       ajustes pontuais; Especificação do DANFSe Especial, para os Novos Fatos Geradores". Cabeçalho "DANFSe v2.1"
       (item 2.4.3), bloco "Simples Nacional" (2.1.11, supressão em 2.3.3) e seção 3 (DANFSe Especial).
     limitacao: >
+      SUBSTITUÍDA pela 1.03.01 (F-NFSE-NT008-V1.03.01, 15/12/2026); fica como histórico.
+  - id: F-NFSE-NT008-V1.03.01
+    requisito: [REQ-1]
+    orgao: cgnfs-e
+    titulo: "Nota Técnica SE/CGNFS-e nº 008 versão 1.03.01 — Especificações Técnicas do DANFSe (15/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20261215-v-1-03-01.pdf"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/nt-008-se-cgnfse-danfse-20261215-v-1-03-01.pdf
+    bytes: 1745289
+    sha256: 3a40559653db1cf789497efb5498fc9f40aab5d4ec24006274128a66a4b75949
+    data_acesso: "2026-12-27"
+    versao_declarada: "1.03.01 / 15/12/2026"
+    tipo: "PDF, 43 páginas"
+    status_coleta: coletado
+    conteudo: >
+      Histórico 1.03.01: "Correção da fórmula do Total de Ajustes (Deduções/Reduções) para o ISSQN": passa a
+      vAjusteBCISSQN + vCalcAjusteBCISSQN (item 2.4.5, página 20) e perde a parcela vCalcAjusteBCIBSCBS. Comparadas palavra a
+      palavra, as duas versões não têm outra mudança de conteúdo. A capa ainda diz "Versão 1.03", com a data nova.
+    limitacao: >
       Os campos do bloco Simples Nacional (vReceitaBrutaSN, gTribSN, regApIBSCBSSN, cAtvSN) não existem no XSD
       v1.02; o gerador oficial fixado no oráculo (calculadora-rtc-gerador-danfse, tag 1.0.0 de 22/10/2026) é
       anterior a esta versão da NT.

@@ -1,6 +1,6 @@
 """Marca d'água da situação do documento no impresso: "CANCELADA", "SUBSTITUÍDA" ou "SITUAÇÃO A CONFIRMAR".
 
-NFS-e: NT 008 v1.03, itens 2.5.1 e 2.5.2: marca "na diagonal, impressa em formato normal, com tamanho mínimo de
+NFS-e: NT 008 v1.03.01, itens 2.5.1 e 2.5.2: marca "na diagonal, impressa em formato normal, com tamanho mínimo de
 cinquenta (50) pontos, fonte Arial e em cinza (K35)". Nenhum manual dos demais modelos pede marca de cancelamento; o
 MOC 7.0 (Anexo II, 3.10.1) e o MOC CT-e 4.00 (Anexo II, 2.21.1) só admitem marca d'água que "não prejudique a
 legibilidade dos dados impressos". Neles a mesma marca é regra do produto (`docs/DECISOES.md`).

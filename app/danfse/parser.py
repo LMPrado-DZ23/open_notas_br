@@ -123,13 +123,11 @@ CAMINHOS: dict[str, tuple[str, ...]] = {
     "issqn_beneficio": ("infNFSe/valores/tpBM",),
     # O valor apurado pela SEFIN prevalece sobre o informado na DPS.
     "issqn_calculo_bm": ("infNFSe/valores/vCalcBM", f"{_TRIB_MUN}/BM/vRedBCBM"),
-    # Leiaute anterior: `vDedRed/vDR` (SEFIN: `vCalcDR`). NT 009: `vAjusteBC` (`vCalcAjusteBCISSQN`).
-    "issqn_deducoes": (
-        "infNFSe/valores/vCalcDR",
-        "infNFSe/valores/vCalcAjusteBCISSQN",
-        f"{_DPS}/valores/vDedRed/vDR",
-        f"{_DPS}/valores/vAjusteBC/vAjusteBCISSQN",
-    ),
+    # As duas parcelas do Total de Ajustes (`_total_de_ajustes`).
+    "issqn_ajuste": (f"{_DPS}/valores/vAjusteBC/vAjusteBCISSQN",),
+    "issqn_ajuste_calculado": ("infNFSe/valores/vCalcAjusteBCISSQN",),
+    # Leiaute anterior à NT 009.
+    "issqn_deducoes": ("infNFSe/valores/vCalcDR", f"{_DPS}/valores/vDedRed/vDR"),
     # A alíquota aplicada pela SEFIN prevalece sobre a informada na DPS (opcional).
     "issqn_aliq": ("infNFSe/valores/pAliqAplic", f"{_TRIB_MUN}/pAliq"),
     "issqn_base": ("infNFSe/valores/vBC",),
@@ -299,7 +297,7 @@ def _pais(codigo_pais: str | None, codigo_municipio: str | None) -> str:
 
 
 def _imprime_pis_cofins(competencia: str, *, informado: bool) -> bool:
-    """NT 008 v1.03 (2.4.5, nota 7, página 23): a linha sai "para as NFS-e emitidas com data de competência até o final do
+    """NT 008 v1.03.01 (2.4.5, nota 7, página 23): a linha sai "para as NFS-e emitidas com data de competência até o final do
     ano-calendário de 2026".
 
     De 01/01 a 28/02/2027 o comunicado conjunto RFB/CGIBS de 23/12/2026 (item 2) mantém PIS/Cofins devidos, e a nota ainda
@@ -315,19 +313,34 @@ def _imprime_pis_cofins(competencia: str, *, informado: bool) -> bool:
     )
 
 
+def _soma(parcelas: dict[str, str]) -> str | Decimal:
+    """A soma das parcelas que o XML informa; nenhuma informada é vazio, que o impresso mostra como traço."""
+    informadas = [exigir_decimal(lido, campo) for campo, lido in parcelas.items() if lido]
+    return sum(informadas, Decimal(0)) if informadas else ""
+
+
+def _total_de_ajustes(valor: Callable[[str], str]) -> str | Decimal:
+    """NT 008 v1.03.01 (2.4.5, página 20): `vAjusteBCISSQN` + `vCalcAjusteBCISSQN`, sem o ajuste do IBS/CBS.
+
+    A SEFIN calcula o segundo do percentual ou dos documentos (Anexo I v1.02), nunca do valor informado no primeiro.
+    """
+    ajustes = _soma(
+        {
+            "vAjusteBCISSQN": valor("issqn_ajuste"),
+            "vCalcAjusteBCISSQN": valor("issqn_ajuste_calculado"),
+        }
+    )
+    return valor("issqn_deducoes") if ajustes == "" else ajustes
+
+
 def _tributacao_federal(valor: Callable[[str], str]) -> TributacaoFederal:
-    """NT 008 v1.03 (2.4.5, página 20): "Quando tpRetPisCofins = 1 (PIS/COFINS Retido)", as contribuições sociais
+    """NT 008 v1.03.01 (2.4.5, página 20): "Quando tpRetPisCofins = 1 (PIS/COFINS Retido)", as contribuições sociais
     retidas são "o somatório dos valores informados nos campos vRetCSLL, vPis e vCofins" e o débito de apuração própria
     é "0,00 (zero)". "Nos demais casos", cada campo sai com o próprio valor."""
     csll, pis, cofins = valor("ret_csll"), valor("pis"), valor("cofins")
     contribuicoes: str | Decimal = csll
     if valor("ret_pis_cofins") == PIS_COFINS_RETIDOS:
-        parcelas = {"vRetCSLL": csll, "vPis": pis, "vCofins": cofins}
-        if any(parcelas.values()):
-            contribuicoes = sum(
-                (exigir_decimal(lido, campo) for campo, lido in parcelas.items() if lido),
-                Decimal(0),
-            )
+        contribuicoes = _soma({"vRetCSLL": csll, "vPis": pis, "vCofins": cofins})
         pis = cofins = "0"
     return TributacaoFederal(
         ret_irrf=moeda(valor("ret_irrf")),
@@ -454,7 +467,7 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         processo_suspensao=valor("issqn_processo_suspensao"),
         beneficio_municipal=valor("issqn_beneficio"),
         calculo_bm=moeda(valor("issqn_calculo_bm")),
-        total_deducoes=moeda(valor("issqn_deducoes")),
+        total_deducoes=moeda(_total_de_ajustes(valor)),
         retencao=valor("issqn_ret"),
         aliquota=valor("issqn_aliq"),
         base_calculo=moeda(valor("issqn_base")),

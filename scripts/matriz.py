@@ -531,7 +531,7 @@ _CELULAS_NFSE_NACIONAL = (
         nota=(
             "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, "
             "descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador "
-            "oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); "
+            "oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03.01); "
             "bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
             + _NOTA_SITUACAO_IMPRESSA
         ),

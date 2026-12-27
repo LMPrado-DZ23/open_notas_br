@@ -1,4 +1,4 @@
-"""Como o DANFSe escreve o que está no XML: descrição no lugar do código e máscaras brasileiras (NT 008 v1.03, 2.4.5).
+"""Como o DANFSe escreve o que está no XML: descrição no lugar do código e máscaras brasileiras (NT 008 v1.03.01, 2.4.5).
 
 A NT manda "utilizar a descrição das opções previstas no leiaute". As descrições abaixo são as do Anexo I da NFS-e
 nacional v1.02 (`sources/oficiais/nfse-nacional-v102-2026-12-14/`, aba "LEIAUTE DPS_NFS-e 1.02"). **Código que não está
@@ -68,7 +68,7 @@ IMUNIDADE = {
     "arquivos digitais que os contenham, salvo na etapa de replicação industrial de mídias ópticas de leitura a laser. "
     "(CF88, Art 150, VI, e)",
 }
-#: Texto da própria NT 008 v1.03 (2.4.5, página 19), que difere do Anexo I ("Exigibilidade do ISSQN Suspensa por...").
+#: Texto da própria NT 008 v1.03.01 (2.4.5, página 19), que difere do Anexo I ("Exigibilidade do ISSQN Suspensa por...").
 SUSPENSAO = {
     "1": "Exigibilidade Suspensa por Decisão Judicial",
     "2": "Exigibilidade Suspensa por Processo Administrativo",

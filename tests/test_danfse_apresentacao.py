@@ -1,4 +1,4 @@
-"""DANFSe com descrição no lugar do código e no formato brasileiro (NT 008 v1.03, item 2.4.5).
+"""DANFSe com descrição no lugar do código e no formato brasileiro (NT 008 v1.03.01, item 2.4.5).
 
 As tabelas são conferidas com o Anexo I da NFS-e nacional v1.02 guardado em `sources/`, linha a linha.
 """
@@ -109,7 +109,7 @@ def test_descricao_e_a_do_anexo_i(leiaute, campo) -> None:
         # Depois da lista, a mesma célula pode numerar observações: vale a primeira ocorrência.
         opcoes.setdefault(codigo, _comparavel(descricao))
     if campo == "tpSusp":
-        # A NT 008 v1.03 dá o texto deste campo por extenso (2.4.5, página 19), sem o "do ISSQN" do Anexo I.
+        # A NT 008 v1.03.01 dá o texto deste campo por extenso (2.4.5, página 19), sem o "do ISSQN" do Anexo I.
         opcoes = {
             c: d.replace("Exigibilidade do ISSQN", "Exigibilidade") for c, d in opcoes.items()
         }
@@ -219,7 +219,7 @@ FEDERAL = "<vRetCSLL>1.90</vRetCSLL>", "<vPis>1.24</vPis>", "<vCofins>5.70</vCof
 
 @pytest.mark.parametrize("codigo", ["", *nt.RETENCAO_PIS_COFINS])
 def test_contribuicoes_retidas_e_debito_proprio_pelo_tp_ret_pis_cofins(codigo) -> None:
-    """NT 008 v1.03, 2.4.5, página 20: só o 1 soma PIS e COFINS e zera o débito próprio; "nos demais casos", cada campo
+    """NT 008 v1.03.01, 2.4.5, página 20: só o 1 soma PIS e COFINS e zera o débito próprio; "nos demais casos", cada campo
     sai com o valor informado."""
     assert all(campo in PRE for campo in FEDERAL)
     xml = _trocar(PRE, "tpRetPisCofins", codigo)
@@ -247,6 +247,62 @@ def test_retidos_somam_so_o_que_o_xml_informa(presentes, soma) -> None:
     assert f"Contribuições sociais - retidas {soma}" in _texto(xml)
 
 
+INFORMADO = "<vAjusteBC><vAjusteBCISSQN>5.00</vAjusteBCISSQN></vAjusteBC>"
+CALCULADO = "<vCalcAjusteBCISSQN>5.00</vCalcAjusteBCISSQN>"
+IBS_CBS = "<vCalcAjusteBCIBSCBS>7.00</vCalcAjusteBCIBSCBS>"
+
+
+def _com_ajustes(*, informado: str = "", calculado: str = "", ibs_cbs: str = "") -> str:
+    assert INFORMADO in XML and CALCULADO in XML and "vCalcAjusteBCIBSCBS" not in XML
+    xml = XML.replace(INFORMADO, informado).replace(CALCULADO, calculado)
+    return re.sub(
+        r"(<IBSCBS>.*?<valores>\s*<vBC>[^<]*</vBC>)", rf"\g<1>{ibs_cbs}", xml, count=1, flags=re.S
+    )
+
+
+@pytest.mark.parametrize(
+    ("ajustes", "total"),
+    [
+        ({"informado": INFORMADO, "calculado": CALCULADO.replace("5.00", "3.10")}, "8,10"),
+        (
+            {
+                "informado": INFORMADO,
+                "calculado": CALCULADO.replace("5.00", "3.10"),
+                "ibs_cbs": IBS_CBS,
+            },
+            "8,10",
+        ),
+        ({"informado": INFORMADO}, "5,00"),
+        ({"calculado": CALCULADO.replace("5.00", "3.10")}, "3,10"),
+        ({"calculado": CALCULADO.replace("5.00", "3.10"), "ibs_cbs": IBS_CBS}, "3,10"),
+        ({"ibs_cbs": IBS_CBS}, "-"),
+        ({}, "-"),
+        ({"informado": INFORMADO.replace("5.00", "0.00")}, "0,00"),
+    ],
+    ids=[
+        "informado-e-calculado",
+        "os-tres",
+        "so-informado",
+        "so-calculado",
+        "calculado-e-ibs-cbs",
+        "so-ibs-cbs",
+        "nenhum",
+        "zero",
+    ],
+)
+def test_total_de_ajustes_soma_so_as_parcelas_do_issqn(ajustes, total) -> None:
+    """NT 008 v1.03.01, 2.4.5, página 20: `vAjusteBCISSQN` + `vCalcAjusteBCISSQN`; o ajuste do IBS/CBS não entra."""
+    xml = _com_ajustes(**ajustes)
+    assert ("vCalcAjusteBCIBSCBS" in xml) is ("ibs_cbs" in ajustes)
+    assert f"Deduções / reduções {total} " in _texto(xml)
+
+
+@pytest.mark.parametrize("campo", ["vAjusteBCISSQN", "vCalcAjusteBCISSQN"])
+def test_ajuste_ilegivel_nao_vira_soma_errada(campo) -> None:
+    with pytest.raises(ErroRepresentacao, match=f"{campo} ausente ou inválido no XML"):
+        parse_danfse(_trocar(XML, campo, "1E+1000"))
+
+
 def test_parcela_ilegivel_nao_vira_soma_errada() -> None:
     xml = _trocar(_trocar(PRE, "tpRetPisCofins", "1"), "vPis", "1E+1000")
     with pytest.raises(ErroRepresentacao, match="vPis ausente ou inválido no XML"):
@@ -254,7 +310,7 @@ def test_parcela_ilegivel_nao_vira_soma_errada() -> None:
 
 
 def test_aliquota_do_simples_no_lugar_dos_totais_aproximados() -> None:
-    """NT 008 v1.03, nota 12: os totais em valor ou percentual, "ou" a alíquota no Simples Nacional."""
+    """NT 008 v1.03.01, nota 12: os totais em valor ou percentual, "ou" a alíquota no Simples Nacional."""
     xml = re.sub(r"<vTotTrib>.*?</vTotTrib>", "<pTotTribSN>6.00</pTotTribSN>", XML, flags=re.S)
     assert xml != XML
     texto = _texto(xml)
@@ -301,7 +357,7 @@ CAMPOS_PIS_COFINS = ("vPis", "vCofins", "tpRetPisCofins")
     ],
 )
 def test_linha_do_pis_e_da_cofins_segue_a_competencia(competencia, informa, sai) -> None:
-    """NT 008 v1.03, 2.4.5, nota 7: até a competência de 2026. Em 01 e 02/2027 o devido (comunicado de 23/12/2026) não se
+    """NT 008 v1.03.01, 2.4.5, nota 7: até a competência de 2026. Em 01 e 02/2027 o devido (comunicado de 23/12/2026) não se
     esconde."""
     xml = _trocar(PRE, "dCompet", competencia)
     for campo in CAMPOS_PIS_COFINS:
@@ -320,7 +376,7 @@ def test_linha_do_pis_e_da_cofins_segue_a_competencia(competencia, informa, sai)
 
 
 def test_sem_a_linha_do_pis_o_total_retido_continua_o_mesmo() -> None:
-    """`tpRetPisCofins` 1 soma as três contribuições na célula que fica (NT 008 v1.03, 2.4.5, página 20)."""
+    """`tpRetPisCofins` 1 soma as três contribuições na célula que fica (NT 008 v1.03.01, 2.4.5, página 20)."""
     depois = parse_danfse(_trocar(_trocar(PRE, "dCompet", "2027-03-01"), "tpRetPisCofins", "1"))
     antes = parse_danfse(_trocar(PRE, "tpRetPisCofins", "1"))
     assert depois.federal.contribuicoes_retidas == antes.federal.contribuicoes_retidas != ""

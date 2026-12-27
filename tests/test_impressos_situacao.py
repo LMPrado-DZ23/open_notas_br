@@ -1,6 +1,6 @@
 """A marca do impresso de documento cancelado, substituído ou de situação incerta, em todo modelo e em toda rota de PDF.
 
-NFS-e: NT 008 v1.03, itens 2.5.1 e 2.5.2 (diagonal, 50 pontos ou mais, Arial, cinza K35). Nos demais modelos o manual
+NFS-e: NT 008 v1.03.01, itens 2.5.1 e 2.5.2 (diagonal, 50 pontos ou mais, Arial, cinza K35). Nos demais modelos o manual
 não pede a marca: é regra do produto (`docs/DECISOES.md`). As linhas são gravadas direto no banco, no formato que as
 versões anteriores deixaram, e o PDF é pedido pela rota antes e depois do evento.
 """

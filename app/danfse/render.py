@@ -9,9 +9,9 @@ fixas — o modelo de canvas do ReportLab encaixa melhor que HTML/CSS.
 Regras do produto:
 
 - **Toda informação vem do XML.** Nenhum campo é recalculado aqui; se o XML não
-  tem o dado, a célula mostra traço (NT 008 v1.03, nota 14) e o rodapé lista o que faltou.
+  tem o dado, a célula mostra traço (NT 008 v1.03.01, nota 14) e o rodapé lista o que faltou.
 - **Código sai com a descrição do leiaute, e data, valor e documento no formato brasileiro**
-  (NT 008 v1.03, item 2.4.5): `app/danfse/apresentacao.py`.
+  (NT 008 v1.03.01, item 2.4.5): `app/danfse/apresentacao.py`.
 - **O XML prevalece sobre o PDF.** Se divergirem, vale o autorizado.
 - Nota sem IBS/CBS imprime o bloco com "não informado", em vez de omitir a seção —
   a NT 008 v2 prevê a seção, e seção ausente é ambígua para quem confere.
@@ -19,7 +19,7 @@ Regras do produto:
 Leiaute: blocos da NT 008 (identificação, prestador, tomador, destinatário,
 intermediário, serviço, ISSQN, federal, IBS/CBS, totais, informações complementares),
 em linhas de células com o rótulo sobre o valor. Linha sem nenhum valor é suprimida
-(NT 008 v1.03, nota 6). Valor maior que a célula quebra linha dentro dela — dado de
+(NT 008 v1.03.01, nota 6). Valor maior que a célula quebra linha dentro dela — dado de
 documento fiscal nunca é cortado; reticências só em rótulo. Conteúdo que não cabe na
 página continua na seguinte, que abre com "DANFSe — continuação", a chave de acesso e,
 em homologação, o aviso de sem validade; com mais de uma página, todas são numeradas.
@@ -614,8 +614,8 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
         MARGEM,
         rodape_y - 3 * mm,
         # O oráculo (gerador oficial, tag 1.0.0) confere os CAMPOS do DANFSe Padrão; ele é da NT 008 v1.02 e
-        # imprime "v2.0". O rótulo v2.1 vem só da NT 008 v1.03, item 2.4.3 — o rodapé diz as duas coisas.
-        "DANFSe v2.1 (NT 008 v1.03, item 2.4.3); campos do Padrão conferidos com o gerador oficial 1.0.0 (NT 008 v1.02).",
+        # imprime "v2.0". O rótulo v2.1 vem só da NT 008 v1.03.01, item 2.4.3 — o rodapé diz as duas coisas.
+        "DANFSe v2.1 (NT 008 v1.03.01, item 2.4.3); campos do Padrão conferidos com o gerador oficial 1.0.0 (NT 008 v1.02).",
     )
     if dados.ausentes:
         pdf.drawString(

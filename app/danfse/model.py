@@ -67,7 +67,7 @@ class TributacaoIssqn:
 
 @dataclass(slots=True)
 class TributacaoFederal:
-    """Bloco federal exceto CBS, já com a regra do `tpRetPisCofins` da NT 008 v1.03 (2.4.5, página 20) aplicada."""
+    """Bloco federal exceto CBS, já com a regra do `tpRetPisCofins` da NT 008 v1.03.01 (2.4.5, página 20) aplicada."""
 
     ret_irrf: str = ""
     ret_cp: str = ""
@@ -75,7 +75,7 @@ class TributacaoFederal:
     pis_debito: str = ""
     cofins_debito: str = ""
     ret_pis_cofins: str = ""
-    #: A linha de PIS, COFINS e descrição das contribuições retidas sai? (NT 008 v1.03, 2.4.5, nota 7)
+    #: A linha de PIS, COFINS e descrição das contribuições retidas sai? (NT 008 v1.03.01, 2.4.5, nota 7)
     imprime_pis_cofins: bool = True
 
 
@@ -131,7 +131,7 @@ class Totais:
 class TributosAproximados:
     """Totais aproximados de tributos da Lei 12.741/2012 (`totTrib`), já com `R$` ou `%`.
 
-    `simples_nacional` é a alíquota do `pTotTribSN`, a outra forma da mesma informação (NT 008 v1.03, nota 12). Vazio
+    `simples_nacional` é a alíquota do `pTotTribSN`, a outra forma da mesma informação (NT 008 v1.03.01, nota 12). Vazio
     quando a DPS não informa valor (`indTotTrib`): o PDF imprime traço (nota 14), e não zero.
     """
 
