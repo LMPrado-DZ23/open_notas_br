@@ -331,6 +331,26 @@ async def test_desfecho_de_outra_requisicao_nao_e_sobrescrito(
     )
 
 
+async def test_nada_enviado_nao_desfaz_o_que_outra_requisicao_gravou(
+    cliente, tenant_pronto, chave, transporte_falso
+) -> None:
+    """O A1 não abriu, mas a linha já é de outra requisição: o erro sobe e o desfecho dela fica."""
+
+    async def sem_a1(**_: Any) -> bytes:
+        await _assumir(chave)(chave)
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE)
+
+    transporte_falso["impl"] = sem_a1
+    resposta = await _transmitir(cliente, tenant_pronto, chave)
+    assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
+    linha = await _linha(chave)
+    assert (linha.status, linha.ultimo_cstat, linha.ultimo_motivo) == (
+        "rejeitada",
+        "539",
+        "da outra",
+    )
+
+
 async def test_autorizacao_com_prova_vale_sobre_o_desfecho_de_outra(
     cliente, tenant_pronto, chave, sefaz
 ) -> None:
@@ -463,6 +483,30 @@ async def test_rota_em_voo_enquanto_a_consulta_do_worker_falha(
     assert (await _rodar(Cai(), datetime.now(UTC)))["adiadas"] == 1  # type: ignore[arg-type]
     linha = await _linha(chave)
     assert (linha.ultimo_motivo, linha.proxima_tentativa) == (EM_VOO, OUTRO)
+
+
+async def test_worker_sem_envio_nao_desfaz_o_que_outra_requisicao_gravou(
+    cliente, tenant_pronto, chave, sefaz, monkeypatch
+) -> None:
+    """Circuito aberto depois de a reserva do worker passar a outra requisição: nada sai, e o desfecho dela fica."""
+    circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
+    for _ in range(circuito.limite_falhas):
+        circuito.registrar_falha()
+    original = regularizacao_nfce.executar
+
+    async def assumida_antes(*args: Any, **opcoes: Any) -> Any:
+        await _assumir(chave)(chave)
+        return await original(*args, **opcoes)
+
+    monkeypatch.setattr(regularizacao_nfce, "executar", assumida_antes)
+    assert (await _rodar(sefaz, datetime.now(UTC)))["adiadas"] == 1
+    assert sefaz.envios[chave] == 0
+    linha = await _linha(chave)
+    assert (linha.status, linha.ultimo_motivo, linha.proxima_tentativa) == (
+        "rejeitada",
+        "da outra",
+        None,
+    )
 
 
 @pytest.mark.parametrize("modo", ["rejeitar", "cair", "fault"])

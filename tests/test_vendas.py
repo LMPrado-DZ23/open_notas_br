@@ -861,3 +861,29 @@ async def test_venda_de_servico_antiga_fora_do_contrato_recusa_sem_500_e_guarda_
     estado = (await cliente.get(f"/v2/vendas/{ref}", headers=cab)).json()
     assert estado["pagamento_confirmado_em"] is not None
     assert estado["estado"] == "aguardando_gatilho" and estado["documento"] is None
+
+
+async def test_venda_gravada_sem_campo_hoje_obrigatorio_diz_o_campo_e_guarda_o_pagamento(
+    cliente, sessao_db
+) -> None:
+    """O próprio corpo da venda, e não o da nota, está fora do contrato de hoje: 422 com o campo, nunca 500."""
+    from sqlalchemy import update
+
+    dados = await tenant_com_escopo(cliente)
+    cab = dados["cabecalho"]
+    await _regras(cliente, cab, REGRA_NFSE)
+    corpo = venda(natureza="servico", mercadoria=False, nfce=False, servico=True)
+    ref = corpo["referencia"]
+    assert (await _registrar(cliente, cab, corpo)).status_code in (200, 201)
+    gravado = {campo: valor for campo, valor in corpo.items() if campo != "presencial"}
+    await sessao_db.execute(update(Venda).where(Venda.referencia == ref).values(corpo=gravado))
+    await sessao_db.commit()
+
+    recusada = await _pagar(cliente, cab, ref)
+
+    assert recusada.status_code == 422, recusada.text
+    assert recusada.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert [d["campo"] for d in recusada.json()["detalhes"]] == ["venda.presencial"]
+    estado = (await cliente.get(f"/v2/vendas/{ref}", headers=cab)).json()
+    assert estado["pagamento_confirmado_em"] is not None
+    assert estado["estado"] == "aguardando_gatilho" and estado["documento"] is None

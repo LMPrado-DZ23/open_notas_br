@@ -511,6 +511,8 @@ class TestCorpoDoFilho:
         pedidos: list[Any] = [
             (pdf_de_mentira.pid, (), {}),
             (pdf_de_mentira.levantar, ("outra",), {}),
+            (pdf_de_mentira.levantar, ("xml",), {}),
+            (int, ("x",), {}),
         ]
         respostas: list[Any] = []
 
@@ -535,6 +537,9 @@ class TestCorpoDoFilho:
         assert respostas[0] is None, "avisa que está pronto antes do primeiro pedido"
         assert respostas[1] == (True, pdf_de_mentira.pid())
         assert respostas[2][0] is False and isinstance(respostas[2][1], RuntimeError)
+        assert str(respostas[2][1]) == "a geração do PDF falhou: SoAqui", "sem o dado do cliente"
+        assert respostas[3][0] is False and isinstance(respostas[3][1], ErroRepresentacao)
+        assert respostas[4][0] is False and type(respostas[4][1]) is ValueError, "volta a própria"
 
 
 async def test_a_api_responde_enquanto_um_pdf_e_gerado(

@@ -115,7 +115,7 @@ class TestProcessarLote:
     async def test_lote_valido_processa_e_resume(self, monkeypatch) -> None:
         from app.db.models import ops
 
-        tenant = SimpleNamespace(id=uuid.uuid4())
+        tenant = SimpleNamespace(id=uuid.uuid4(), consumidor_id=uuid.uuid4())
         job = SimpleNamespace(
             id=uuid.uuid4(),
             tenant_id=tenant.id,
@@ -144,7 +144,7 @@ class TestProcessarLote:
     async def test_relatorio_vazio_ainda_processa(self, monkeypatch) -> None:
         from app.db.models import ops
 
-        tenant = SimpleNamespace(id=uuid.uuid4())
+        tenant = SimpleNamespace(id=uuid.uuid4(), consumidor_id=uuid.uuid4())
         job = SimpleNamespace(
             id=uuid.uuid4(),
             tenant_id=tenant.id,

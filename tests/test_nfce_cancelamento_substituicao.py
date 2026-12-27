@@ -16,6 +16,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.resiliencia import registro_padrao
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import StatusFatura
@@ -331,6 +332,16 @@ async def test_queda_de_rede_e_504_e_a_repeticao_com_573_nao_inventa_prova(
     assert [(g.sequencia, g.cstat) for g in gravados] == [(1, "135")]
 
 
+async def _linhas(sessao_db, chave: str) -> list[tuple]:
+    documento = await _documento(sessao_db, chave)
+    gravadas = await sessao_db.scalars(
+        select(NfeEvento)
+        .where(NfeEvento.fiscal_document_id == documento.id)
+        .execution_options(populate_existing=True)
+    )
+    return [(g.sequencia, g.cstat, g.motivo, g.xml_evento, g.reservado_ate) for g in gravadas]
+
+
 @pytest.mark.parametrize("falha", ["queda", "soap_fault"])
 async def test_tentativa_sem_desfecho_depois_do_573_nao_apaga_o_573(
     cliente, tenant_pronto, endpoints, sefaz, transporte_falso, sessao_db, falha
@@ -342,16 +353,7 @@ async def test_tentativa_sem_desfecho_depois_do_573_nao_apaga_o_573(
     sefaz.cstat = "573"
     assert (await _cancelar(cliente, tenant_pronto, chave, substituta)).json()["cstat"] == "573"
 
-    async def linhas() -> list[tuple]:
-        documento = await _documento(sessao_db, chave)
-        gravadas = await sessao_db.scalars(
-            select(NfeEvento)
-            .where(NfeEvento.fiscal_document_id == documento.id)
-            .execution_options(populate_existing=True)
-        )
-        return [(g.sequencia, g.cstat, g.motivo, g.xml_evento, g.reservado_ate) for g in gravadas]
-
-    antes = await linhas()
+    antes = await _linhas(sessao_db, chave)
     assert [(linha[0], linha[1]) for linha in antes] == [(1, "573")]
     if falha == "queda":
         sefaz.cair = True
@@ -363,7 +365,34 @@ async def test_tentativa_sem_desfecho_depois_do_573_nao_apaga_o_573(
         transporte_falso["impl"] = fault
     resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
     assert resposta.status_code == 504, resposta.text
-    assert await linhas() == antes
+    assert await _linhas(sessao_db, chave) == antes
+
+
+@pytest.mark.parametrize("anterior", ["queda", "573"])
+async def test_a1_que_nao_abre_deixa_a_tentativa_anterior_como_estava(
+    cliente, tenant_pronto, endpoints, sefaz, transporte_falso, sessao_db, anterior
+) -> None:
+    """O A1 não abriu: nada saiu agora, e isso não diz nada do envio anterior. A dúvida dele fica, sem reserva presa."""
+    chave, substituta = await _par(cliente, tenant_pronto)
+    sefaz.cair, sefaz.cstat = anterior == "queda", "573"
+    primeira = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert primeira.status_code == (504 if anterior == "queda" else 201), primeira.text
+    antes = await _linhas(sessao_db, chave)
+    [(sequencia, cstat, _motivo, _xml, reservado_ate)] = antes
+    assert (sequencia, cstat) == (1, None if anterior == "queda" else "573")
+    assert reservado_ate is None
+
+    async def sem_a1(**_) -> bytes:
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE)
+
+    transporte_falso["impl"] = sem_a1
+    recusada = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert recusada.json()["codigo"] == "CERTIFICADO_AUSENTE", recusada.text
+    assert await _linhas(sessao_db, chave) == antes
+
+    transporte_falso["impl"] = sefaz
+    sefaz.cair, sefaz.cstat = False, "135"
+    assert (await _cancelar(cliente, tenant_pronto, chave, substituta)).json()["cstat"] == "135"
 
 
 async def test_dois_pedidos_ao_mesmo_tempo_enviam_um_so_evento(
