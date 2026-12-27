@@ -24,12 +24,12 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from reportlab.graphics.barcode import code128
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
+    ALTURA_CODIGO,
     TEXTO_DCE_CONTINGENCIA,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
@@ -37,6 +37,7 @@ from app.danfe.comum import (
     data_hora_completa,
     dce_em_contingencia,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -249,10 +250,12 @@ def _cabecalho(f: Folhas, dados: DadosDace, resumida: bool) -> float:
         y=y,
         tamanho_maximo=8,
     )
-    code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(pdf, margem, y - 13 * mm)
+    if dados.chave:
+        desenhar_codigo_da_chave(pdf, dados.chave, margem, y - 6 * mm, ALTURA_CODIGO)
     pdf.setFont("Helvetica", 7)
-    pdf.drawString(margem + 110 * mm, y - 10 * mm, chave_em_blocos(dados.chave))
-    return y - 18 * mm
+    pdf.setFillColor(ESCURO)
+    pdf.drawString(margem + 110 * mm, y - 11.8 * mm, chave_em_blocos(dados.chave))
+    return y - 19 * mm
 
 
 def _rodape(f: Folhas) -> None:

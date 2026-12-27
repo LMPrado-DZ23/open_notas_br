@@ -31,6 +31,7 @@ from app.danfe.comum import (
     contingencia_atual,
     data_hora_completa,
     desenhar_avisos,
+    desenhar_qr,
     em_contingencia_offline,
     epec_registrado,
     protocolo_com_data,
@@ -402,14 +403,7 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     qr = qr_para_imagem(dados.qr_code)
     if qr is not None:
         tamanho_qr = 26 * mm
-        pdf.drawImage(
-            qr,
-            (largura - tamanho_qr) / 2,
-            y - tamanho_qr,
-            width=tamanho_qr,
-            height=tamanho_qr,
-            mask="auto",
-        )
+        desenhar_qr(pdf, qr, (largura - tamanho_qr) / 2, y - tamanho_qr, tamanho_qr)
         y -= tamanho_qr + 3 * mm
     else:
         centralizado("QR Code não presente no XML autorizado", 6, negrito=True)

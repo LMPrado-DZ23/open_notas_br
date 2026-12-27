@@ -235,8 +235,8 @@ class TestDanfeA4Ramos:
     def test_muitos_itens_continuam_em_nova_folha(self) -> None:
         # Nenhum item pode sumir calado: o que não cabe continua na folha seguinte (MOC 7.0
         # Anexo II, item 3.5), e cada folha informa "FOLHA n/N".
-        dados = extrair_danfe_a4(_clonar_itens(nfe(), 15))
-        assert len(dados.itens) == 15
+        dados = extrair_danfe_a4(_clonar_itens(nfe(), 40))
+        assert len(dados.itens) == 40
         corpo = texto_do_pdf(gerar_danfe_a4(dados))
         assert "FOLHA 01/" in corpo
         assert "FOLHA 02/" in corpo

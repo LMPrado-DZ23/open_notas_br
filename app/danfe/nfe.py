@@ -27,14 +27,16 @@ from io import BytesIO
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.lib.utils import simpleSplit
 
 from app.danfe.base import ErroRepresentacao, TipoRepresentacao
 from app.danfe.comum import (
+    ALTURA_CODIGO,
     TIPO_EMISSAO_EPEC,
     TIPO_EMISSAO_FSDA,
-    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
 )
 from app.danfe.deterministico import novo_canvas
 from notasbr.cadastros import formatar_documento
@@ -237,11 +239,10 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     y -= 4 * mm
     if dados.chave:
         pdf.setStrokeColor(LINHA)
-        pdf.rect(MARGEM, y - 13 * mm, largura_util, 15 * mm, fill=0, stroke=1)
-        codigo = CodigoDeBarrasChave(dados.chave, barHeight=10 * mm, barWidth=0.42)
-        codigo.drawOn(pdf, MARGEM + 3 * mm, y - 11.5 * mm)
+        pdf.rect(MARGEM, y - 14.5 * mm, largura_util, 16.5 * mm, fill=0, stroke=1)
+        desenhar_codigo_da_chave(pdf, dados.chave, MARGEM + 1 * mm, y + 1 * mm, ALTURA_CODIGO)
         pdf.setFont("Times-Roman", 7)
-        pdf.drawCentredString(LARGURA / 2, y - 14 * mm, _chave_formatada(dados.chave))
+        pdf.drawCentredString(LARGURA / 2, y - 12.8 * mm, _chave_formatada(dados.chave))
     y -= 18 * mm
 
     # Protocolo
@@ -251,31 +252,31 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     pdf.drawString(MARGEM + 62 * mm, y, dados.protocolo or "—")
     y -= 5 * mm
 
-    def bloco(titulo: str, linhas: list[tuple[str, str]], altura: float) -> None:
+    def bloco(titulo: str, linhas: list[tuple[str, str]]) -> None:
         nonlocal y
         pdf.setFillColor(CINZA)
         pdf.rect(MARGEM, y - 4.6 * mm, largura_util, 5 * mm, fill=1, stroke=0)
         pdf.setFillColor(ESCURO)
         pdf.setFont("Times-Bold", 7.5)
         pdf.drawString(MARGEM + 1.5 * mm, y - 3.4 * mm, titulo)
-        y -= 6 * mm
-        pdf.setFont("Times-Roman", 7.5)
-        inicio = y + 3 * mm
+        topo = y - 4.6 * mm
+        y = topo - 3 * mm
         for rotulo, valor in linhas:
-            if not valor:
-                continue
-            pdf.setFont(
-                "Times-Bold", 6.5
-            )  # item 3.11.3: títulos dos campos em negrito e caixa alta
-            pdf.setFillColor(colors.HexColor("#555555"))
-            pdf.drawString(MARGEM + 1.5 * mm, y, rotulo)
-            pdf.setFont("Times-Bold", 7.5)
-            pdf.setFillColor(ESCURO)
-            pdf.drawString(MARGEM + 34 * mm, y, valor[:100])
-            y -= 4 * mm
+            partes = simpleSplit(valor, "Times-Bold", 7.5, largura_util - 36 * mm)
+            for indice, parte in enumerate(partes):
+                if indice == 0:
+                    # item 3.11.3: títulos dos campos em negrito e caixa alta
+                    pdf.setFont("Times-Bold", 6.5)
+                    pdf.setFillColor(colors.HexColor("#555555"))
+                    pdf.drawString(MARGEM + 1.5 * mm, y, rotulo)
+                pdf.setFont("Times-Bold", 7.5)
+                pdf.setFillColor(ESCURO)
+                pdf.drawString(MARGEM + 34 * mm, y, parte)
+                y -= 4 * mm
+        base = y + 2.6 * mm
         pdf.setStrokeColor(LINHA)
-        pdf.rect(MARGEM, inicio - altura * mm + 2 * mm, largura_util, altura * mm, fill=0, stroke=1)
-        y -= 3 * mm
+        pdf.rect(MARGEM, base, largura_util, topo - base, fill=0, stroke=1)
+        y = base - 2 * mm
 
     bloco(
         "EMITENTE",
@@ -285,7 +286,6 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
             ("UF", dados.emitente_uf),
             ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
         ],
-        22,
     )
 
     bloco(
@@ -296,7 +296,6 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
             ("EMISSÃO", dados.emissao),
             ("OPERAÇÃO", dados.operacao),
         ],
-        20,
     )
 
     bloco(
@@ -308,9 +307,9 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
             ("ENDEREÇO", dados.destinatario_endereco),
             ("UF", dados.destinatario_uf),
         ],
-        26,
     )
 
+    y -= 2 * mm
     pdf.setFillColor(CINZA)
     pdf.rect(MARGEM, y - 7 * mm, largura_util, 9 * mm, fill=1, stroke=0)
     pdf.setFillColor(ESCURO)

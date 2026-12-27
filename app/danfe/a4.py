@@ -25,8 +25,7 @@ Paginação (Anexo II itens 3.5 e 3.10.2): o que não cabe numa folha continua n
 cabeçalho repetido, "FOLHA n/N" e o cabeçalho do quadro de produtos; nenhum item é cortado.
 
 Não implementa: modais específicos (combustível, medicamento, veículos), código
-de barras do protocolo em Code128 do padrão oficial, nem as marcas d'água do
-manual. O leiaute exato (medidas, posições, fontes) é **[A VALIDAR]** contra o
+de barras do protocolo em Code128 do padrão oficial. O leiaute exato (medidas, posições, fontes) é **[A VALIDAR]** contra o
 Manual de Orientação do Contribuinte vigente — o que existe aqui é o conteúdo
 completo em layout legível e estável, não uma réplica homologada.
 
@@ -48,16 +47,17 @@ from reportlab.pdfgen import canvas
 
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe.comum import (
+    ALTURA_CODIGO,
     ROTULO_DADOS_DA_NFE,
     ROTULO_PROTOCOLO_EPEC,
     TIPO_EMISSAO_FSDA,
     ZONA_AVISO_PAISAGEM,
-    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     contingencia_atual,
     data_hora_completa,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
     epec_registrado,
     fsda_em_contingencia,
     protocolo_com_data,
@@ -548,6 +548,8 @@ COLUNAS = [
     ("ALÍQ. ICMS", 14, "aliquota_icms"),
 ]
 ALTURA_ITEM = 3.4 * mm
+#: Campos lado a lado nos quadros: com um por linha, a nota de um item passava de uma folha.
+COLUNAS_DO_QUADRO = 3
 
 
 def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
@@ -608,8 +610,8 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
     elif dados.dados_da_nfe:
         # Campos 1 e 2 do DANFE em FS-DA: o segundo código de barras e os mesmos 36 dígitos em blocos (Anexo II §3.9.2).
         rotulo, protocolo = ROTULO_DADOS_DA_NFE, chave_em_blocos(dados.dados_da_nfe)
-        CodigoDeBarrasChave(dados.dados_da_nfe, barHeight=8 * mm, barWidth=0.42).drawOn(
-            pdf, margem + 150 * mm, y - 13.5 * mm
+        desenhar_codigo_da_chave(
+            pdf, dados.dados_da_nfe, margem + 150 * mm, y - 5.5 * mm, ALTURA_CODIGO
         )
     else:
         rotulo = "PROTOCOLO DE AUTORIZAÇÃO DE USO"
@@ -620,9 +622,8 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
     pdf.drawString(margem + 150 * mm, y - 4 * mm, protocolo or "—")
     y -= 4 * mm
     if dados.chave:
-        barra = CodigoDeBarrasChave(dados.chave, barHeight=8 * mm, barWidth=0.42)
-        barra.drawOn(pdf, margem, y - 8 * mm)
-        y -= 10 * mm
+        desenhar_codigo_da_chave(pdf, dados.chave, margem, y + 1.5 * mm, ALTURA_CODIGO)
+        y -= 10.5 * mm
     pdf.setFont(NORMAL, 10)
     pdf.setFillColor(ESCURO)
     if not dados.dados_da_nfe:
@@ -692,12 +693,12 @@ def _cabecalho_tabela(f: Folhas) -> None:
     for rotulo, largura, _ in COLUNAS:
         f.pdf.drawString(x, f.y - 3.2 * mm, rotulo)
         x += largura * mm
-    f.y -= 6 * mm
+    f.y -= 6.9 * mm
 
 
 def _tabela_itens(f: Folhas, itens: list[ItemNfe]) -> None:
     """Quadro de produtos: quebra o texto das células e continua em nova folha, com o cabeçalho."""
-    f.garantir(6 * mm + 2 * ALTURA_ITEM)
+    f.garantir(6.9 * mm + 2 * ALTURA_ITEM)
     _cabecalho_tabela(f)
     f.pdf.setFont(NORMAL, 6.8)
     for item in itens:
@@ -725,7 +726,6 @@ def _tabela_itens(f: Folhas, itens: list[ItemNfe]) -> None:
         f.pdf.setDash(0.6, 1.2)
         f.pdf.line(f.margem, f.y + 2.2 * mm, f.margem + f.util, f.y + 2.2 * mm)
         f.pdf.setDash()
-    f.y -= 2 * mm
 
 
 def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
@@ -740,7 +740,8 @@ def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
             ("MUNICÍPIO/UF", f"{dados.emitente_municipio_uf}  CEP {dados.emitente_cep}".strip()),
             ("TELEFONE", dados.emitente_telefone),
         ],
-        tamanho_valor=12,  # item 3.7.6: razão social, no mínimo 12 pt; demais dados, 8 pt
+        colunas=COLUNAS_DO_QUADRO,
+        tamanho_do_primeiro=12,  # item 3.7.6: razão social, no mínimo 12 pt; demais dados, 8 pt
     )
     f.bloco(
         "DESTINATÁRIO / REMETENTE",
@@ -757,6 +758,7 @@ def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
             ("DATA/HORA DA SAÍDA", dados.saida),
             ("NATUREZA DA OPERAÇÃO", dados.natureza),
         ],
+        colunas=COLUNAS_DO_QUADRO,
     )
     if dados.fatura or dados.duplicatas:
         f.bloco(
@@ -778,9 +780,10 @@ def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
             ("VALOR IPI", dados.valor_ipi),
             ("VALOR TOTAL DA NOTA", dados.valor_total),
         ],
+        colunas=4,
     )
     if dados.totais_rtc:
-        f.bloco("TOTAL DO IBS/CBS/IS", dados.totais_rtc)
+        f.bloco("TOTAL DO IBS/CBS/IS", dados.totais_rtc, colunas=COLUNAS_DO_QUADRO)
     f.bloco(
         "TRANSPORTADOR / VOLUMES TRANSPORTADOS",
         [
@@ -794,6 +797,7 @@ def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
             ("PLACA DO VEÍCULO", " ".join(filter(None, [dados.veiculo_placa, dados.veiculo_uf]))),
             ("VOLUMES", "; ".join(_volume(volume) for volume in dados.volumes)),
         ],
+        colunas=COLUNAS_DO_QUADRO,
     )
     _tabela_itens(f, dados.itens)
     if (
@@ -810,7 +814,7 @@ def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
                 ("BASE DE CÁLCULO DO ISSQN", dados.issqn_base),
                 ("VALOR DO ISSQN", dados.issqn_valor),
             ],
-            recuo=42,
+            colunas=COLUNAS_DO_QUADRO,
         )
     if dados.informacoes_adicionais:
         f.bloco(

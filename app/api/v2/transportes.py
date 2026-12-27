@@ -111,6 +111,7 @@ from app.cteos import evento_servico as servico_cteos
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
+from app.danfe.situacao import situacao_do_documento
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS_PENDENTE,
@@ -869,7 +870,7 @@ async def _reconsultar(
 def com_sha(corpo: bytes, media: str, if_none_match: str | None = None) -> Response:
     """Corpo com `ETag` e `X-Sha256` (ONB-050); `If-None-Match` igual devolve 304 sem corpo."""
     resumo = hashlib.sha256(corpo).hexdigest()
-    cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo}
+    cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"}
     if if_none_match == cabecalhos["ETag"]:
         return Response(status_code=304, headers=cabecalhos)
     return Response(content=corpo, media_type=media, headers=cabecalhos)
@@ -904,6 +905,7 @@ async def _pdf(
             corpo if documento.xml_autorizado else xml_do_impresso(doc.codigo, corpo),
             formato=formato,
             simulacao=registro.ambiente == "simulacao",
+            situacao=await situacao_do_documento(db, documento),
         )
     except (ErroRepresentacao, XmlInvalido, etree.XMLSyntaxError) as exc:
         raise ErroDeCliente(

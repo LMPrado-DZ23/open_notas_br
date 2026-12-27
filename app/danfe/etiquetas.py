@@ -34,10 +34,15 @@ from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
 
-from app.danfe.comum import avisos_sem_valor_fiscal, desenhar_avisos
+from app.danfe.comum import (
+    MODULO,
+    avisos_sem_valor_fiscal,
+    desenhar_avisos,
+    desenhar_codigo_de_barras,
+)
 from app.danfe.deterministico import novo_canvas
+from app.danfe.marca_dagua import CanvasComMarca
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA, ALTURA = A4
@@ -247,9 +252,11 @@ def codigo_do_volume(dados: DadosEtiqueta, volume: Volume) -> str:
 
 
 def _desenhar_etiqueta(
-    pdf: canvas.Canvas, dados: DadosEtiqueta, volume: Volume, topo: float
+    pdf: CanvasComMarca, dados: DadosEtiqueta, volume: Volume, topo: float
 ) -> None:
     base = topo - ALTURA_ETIQUETA
+    # As etiquetas são recortadas: cada uma leva a sua marca d'água.
+    pdf.areas_da_marca.append((MARGEM, base, LARGURA_UTIL, ALTURA_ETIQUETA))
     pdf.setStrokeColor(LINHA)
     pdf.rect(MARGEM, base, LARGURA_UTIL, ALTURA_ETIQUETA, fill=0, stroke=1)
     y = topo - 7 * mm
@@ -297,8 +304,8 @@ def _desenhar_etiqueta(
 
     # Código de barras
     codigo = codigo_do_volume(dados, volume)
-    barra = code128.Code128(codigo, barHeight=11 * mm, barWidth=0.62)
-    barra.drawOn(pdf, MARGEM + 4 * mm, y - 11 * mm)
+    barra = code128.Code128(codigo, barHeight=11 * mm, barWidth=MODULO, quiet=0)
+    desenhar_codigo_de_barras(pdf, barra, MARGEM + 4 * mm, y)
     pdf.setFont("Helvetica", 8)
     pdf.setFillColor(ESCURO)
     pdf.drawString(MARGEM + 4 * mm, y - 14.5 * mm, codigo)

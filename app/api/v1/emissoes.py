@@ -41,6 +41,7 @@ from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
+from app.danfe.situacao import situacao_do_documento
 from app.danfse.service import ErroDanfse, obter_danfse
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -663,10 +664,13 @@ async def baixar_danfse(
         raise HTTPException(status_code=HTTP_422, detail="emissão sem documento fiscal")
 
     _recusar_representacao_municipal(documento)
-    fonte = await danfse_adn.fonte_do_adn(db, tenant, invoice, documento, settings)
+    situacao = await situacao_do_documento(db, documento)
+    fonte = await danfse_adn.fonte_do_adn(
+        db, tenant, invoice, documento, settings, situacao=situacao
+    )
     try:
         if fonte.cliente is None:
-            obtido = obter_danfse(documento, None, sem_fonte=fonte.motivo)
+            obtido = obter_danfse(documento, None, sem_fonte=fonte.motivo, situacao=situacao)
         else:
             obtido = await em_thread(obter_danfse, documento, fonte.cliente)
     except ErroDanfse as exc:
@@ -679,6 +683,7 @@ async def baixar_danfse(
     cabecalhos = {
         "Content-Disposition": f'inline; filename="{nome}"',
         "X-DANFSe-Origem": obtido.origem,
+        "Cache-Control": "no-store",
     }
     if obtido.motivo_reserva is not None:
         cabecalhos["X-DANFSe-Reserva"] = obtido.motivo_reserva
@@ -728,6 +733,7 @@ async def baixar_representacao(
             documento.tipo_documento.value,
             documento.xml_autorizado.encode("utf-8"),
             formato=formato,
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
@@ -736,7 +742,10 @@ async def baixar_representacao(
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{nome}"'},
+        headers={
+            "Content-Disposition": f'inline; filename="{nome}"',
+            "Cache-Control": "no-store",
+        },
     )
 
 

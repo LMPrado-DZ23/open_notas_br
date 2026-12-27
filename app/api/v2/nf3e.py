@@ -80,6 +80,7 @@ from app.core.transmissao import (
 )
 from app.danfe import ErroRepresentacao
 from app.danfe.nf3e import gerar_danf3e
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -486,7 +487,9 @@ async def reconsultar_nf3e(
 def _com_sha(corpo: bytes, media: str) -> Response:
     resumo = hashlib.sha256(corpo).hexdigest()
     return Response(
-        content=corpo, media_type=media, headers={"ETag": f'"{resumo}"', "X-Sha256": resumo}
+        content=corpo,
+        media_type=media,
+        headers={"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"},
     )
 
 
@@ -530,7 +533,11 @@ async def pdf_nf3e(
     com_prova = registro.estado in COM_XML and documento.xml_autorizado
     xml = documento.xml_autorizado if com_prova else documento.xml_assinado
     try:
-        pdf = gerar_danf3e((xml or "").encode("utf-8"), simulacao=registro.ambiente == "simulacao")
+        pdf = gerar_danf3e(
+            (xml or "").encode("utf-8"),
+            simulacao=registro.ambiente == "simulacao",
+            situacao=await situacao_do_documento(db, documento),
+        )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"

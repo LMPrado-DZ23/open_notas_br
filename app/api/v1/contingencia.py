@@ -66,6 +66,7 @@ from app.core.transmissao import (
 from app.cte.autorizacao import TAG_CTE_SIMP
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
+from app.danfe.situacao import situacao_do_documento
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS,
@@ -653,6 +654,7 @@ async def representacao(
         formato=formato,
         simulacao=await contingencia_v2.e_simulada(db, linha),
         contingencia=info,
+        situacao=await situacao_do_documento(db, documento),
     )
     sufixo = "-via-estabelecimento" if info.via_estabelecimento else ""
     return Response(

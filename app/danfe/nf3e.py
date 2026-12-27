@@ -44,6 +44,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.marca_dagua import SituacaoImpressa
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nf3e import ErroNF3e, ler_xml
 from notasbr.cadastros import formatar_cnpj, formatar_cpf
@@ -393,10 +394,15 @@ class Danf3e:
 base.registrar(Danf3e())
 
 
-def gerar_danf3e(xml: bytes, *, simulacao: bool = False) -> bytes:
+def gerar_danf3e(
+    xml: bytes,
+    *,
+    simulacao: bool = False,
+    situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
+) -> bytes:
     """DANF3E pelo catálogo de representações: data do PDF tirada do XML (bytes estáveis) e, no ambiente
     `simulacao` do contrato v2, a marca de simulação no lugar da de homologação."""
-    return base.gerar("nf3e", xml, formato="danf3e", simulacao=simulacao)
+    return base.gerar("nf3e", xml, formato="danf3e", simulacao=simulacao, situacao=situacao)
 
 
 __all__ = ["TITULO", "Danf3e", "gerar_danf3e"]

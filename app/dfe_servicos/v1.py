@@ -48,6 +48,7 @@ from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.situacao import situacao_do_documento
 from app.db.documento_travado import fechar_fatura
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -630,13 +631,18 @@ async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSe
         )
     try:
         pdf = gerar_representacao(
-            motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
+            motor.perfil.slug,
+            conteudo.encode("utf-8"),
+            formato=motor.perfil.formato_pdf,
+            situacao=await situacao_do_documento(db, gravado),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc
-    return Response(content=pdf, media_type="application/pdf")
+    return Response(
+        content=pdf, media_type="application/pdf", headers={"Cache-Control": "no-store"}
+    )
 
 
 async def cancelar(

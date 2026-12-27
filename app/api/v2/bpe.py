@@ -89,6 +89,7 @@ from app.core.retorno_de_evento import limite_da_ausencia, nada_saiu
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -703,6 +704,7 @@ def montar_router(
                     servico.xml_da_representacao(documento),
                     formato=formato or "dabpe",
                     simulacao=_simulacao(registro),
+                    situacao=await situacao_do_documento(db, documento),
                 )
             except ErroRepresentacao as exc:
                 raise ErroDeCliente(

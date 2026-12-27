@@ -38,6 +38,7 @@ from lxml import etree
 from sqlalchemy import select, update
 
 from tests import bpe_comum as c
+from tests.impressos_comum import ler_paginas, marcas
 from tests.test_fase2_certificado import SENHA
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
@@ -547,6 +548,18 @@ class TestContingencia:
         assert (await cliente.get(f"/v1/bpe/{corpo['chave']}", headers=tenant["cabecalho"])).json()[
             "autorizado"
         ]
+
+        documento.cancelado_em = datetime.now(UTC)
+        await sessao_db.commit()
+        for via in ("consumidor", "estabelecimento"):
+            cancelado = await cliente.get(
+                f"/v1/contingencia/{corpo['chave']}/representacao",
+                params={"via": via},
+                headers=tenant["cabecalho"],
+            )
+            assert {m.texto for p in ler_paginas(cancelado.content) for m in marcas(p)} == {
+                "CANCELADA"
+            }
 
     @pytest.mark.parametrize(
         ("resposta", "status"),

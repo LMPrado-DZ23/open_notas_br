@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from app.danfe.comum import InfoContingencia
+from app.danfe.marca_dagua import SituacaoImpressa, com_situacao
 
 
 class ErroRepresentacao(Exception):
@@ -82,12 +83,14 @@ def gerar(
     formato: str,
     simulacao: bool = False,
     contingencia: InfoContingencia | None = None,
+    situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
 ) -> bytes:
     """Atalho: gera a representação pedida, com a data do PDF tirada do próprio XML (bytes estáveis).
 
     `simulacao=True` (documento do ambiente `simulacao` do contrato v2) troca a marca de homologação pela de
     simulação em todos os geradores. `contingencia` leva o que o impresso em contingência exige e o XML não traz
-    (protocolo do EPEC, 2ª via da NFC-e off-line).
+    (protocolo do EPEC, 2ª via da NFC-e off-line). `situacao` estampa a marca d'água do documento cancelado,
+    substituído ou de situação incerta (`app.danfe.situacao` a decide pelo que está gravado).
     """
     from app.danfe.comum import dados_de_contingencia, marca_de_simulacao
     from app.danfe.deterministico import com_momento_do_xml
@@ -97,5 +100,6 @@ def gerar(
         com_momento_do_xml(xml),
         marca_de_simulacao(simulacao),
         dados_de_contingencia(contingencia),
+        com_situacao(situacao),
     ):
         return representacao.gerar(xml)

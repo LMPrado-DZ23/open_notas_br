@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from app.danfe.deterministico import com_momento_do_xml
+from app.danfe.marca_dagua import SituacaoImpressa, com_situacao
 from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
 from app.db.models.invoice import FiscalDocument
@@ -24,12 +25,14 @@ class ErroDanfse(Exception):
     """Não foi possível gerar o DANFSe."""
 
 
-def gerar_pdf_do_documento(documento: FiscalDocument) -> bytes:
+def gerar_pdf_do_documento(
+    documento: FiscalDocument, *, situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE
+) -> bytes:
     """Gera o PDF a partir do XML autorizado do documento.
 
     Só o XML **autorizado** serve: o DANFSe representa documento autorizado, não
     rascunho. Se o documento ainda não foi autorizado, o erro diz isso em vez de
-    gerar PDF de nota inexistente.
+    gerar PDF de nota inexistente. `situacao` é a marca d'água (NT 008 v1.03, itens 2.5.1 e 2.5.2).
     """
     xml = documento.xml_autorizado
     if not xml:
@@ -41,7 +44,7 @@ def gerar_pdf_do_documento(documento: FiscalDocument) -> bytes:
         dados = parse_danfse(xml)
     except XmlInvalido as exc:
         raise ErroDanfse("o XML autorizado guardado é ilegível: não há DANFSe a gerar") from exc
-    with com_momento_do_xml(xml):
+    with com_momento_do_xml(xml), com_situacao(situacao):
         return gerar_danfse(dados)
 
 
@@ -56,7 +59,7 @@ class DanfseObtido:
     """O PDF e de onde ele veio; `motivo_reserva` diz por que não foi o do ADN.
 
     O motivo é um código curto em ASCII porque viaja em cabeçalho HTTP: os de `app/nfse/danfse_adn.py` (sem consulta),
-    `sem-chave`, `adn-sem-nfse` ou `adn-<tipo do erro>` (`adn-indisponivel`, `adn-autenticacao`, `adn-rejeicao`...).
+    `sem-chave`, `nota-nao-vigente`, `adn-sem-nfse` ou `adn-<tipo do erro>` (`adn-indisponivel`, `adn-autenticacao`, `adn-rejeicao`...).
     """
 
     pdf: bytes
@@ -65,7 +68,11 @@ class DanfseObtido:
 
 
 def obter_danfse(
-    documento: FiscalDocument, fonte: FonteDanfse | None, *, sem_fonte: str = ""
+    documento: FiscalDocument,
+    fonte: FonteDanfse | None,
+    *,
+    sem_fonte: str = "",
+    situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
 ) -> DanfseObtido:
     """O DANFSe do ADN; se ele falhar ou não tiver a nota, o gerado aqui a partir do XML autorizado.
 
@@ -85,4 +92,4 @@ def obter_danfse(
             if oficial is not None:
                 return DanfseObtido(oficial, "adn")
             motivo = "adn-sem-nfse"
-    return DanfseObtido(gerar_pdf_do_documento(documento), "propria", motivo)
+    return DanfseObtido(gerar_pdf_do_documento(documento, situacao=situacao), "propria", motivo)

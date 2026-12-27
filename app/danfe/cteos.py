@@ -24,12 +24,13 @@ from reportlab.pdfgen import canvas
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
+    ALTURA_CODIGO_TRANSPORTE,
     ZONA_AVISO_PAISAGEM,
-    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
     linhas_contingencia,
     protocolo_com_data,
     qr_para_imagem,
@@ -339,10 +340,8 @@ def _cabecalho(f: Folhas, dados: DadosDacteOS) -> float:
     )
     y -= 4 * mm
     if dados.chave:
-        CodigoDeBarrasChave(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(
-            pdf, margem, y - 7 * mm
-        )
-        y -= 9 * mm
+        desenhar_codigo_da_chave(pdf, dados.chave, margem, y + 1.5 * mm, ALTURA_CODIGO_TRANSPORTE)
+        y -= 16.5 * mm
     if f.folha > 1:
         pdf.setFont("Helvetica-Bold", 7)
         pdf.setFillColor(ESCURO)
