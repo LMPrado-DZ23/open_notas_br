@@ -98,6 +98,10 @@ SETATTR_VARIAVEL: dict[tuple[str, str], str] = {
         "app/nfe/evento_servico.py",
         "registrar",
     ): "colunas do desfecho da linha do evento (`NfeEvento`)",
+    (
+        "app/nfe/evento_servico.py",
+        "soltar",
+    ): "colunas do desfecho da linha do evento (`NfeEvento`)",
     ("app/tenants/repository.py", "upsert_config"): "campos da configuração do tenant",
 }
 

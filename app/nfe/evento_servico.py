@@ -311,10 +311,13 @@ class _Tentativa:
         return linha, dona
 
     async def soltar(self) -> None:
-        """Sem desfecho: a linha fica pendente, e a repetição do pedido a retoma sem esperar o prazo."""
+        """Sem desfecho: a linha fica pendente, ou volta ao 573 sem prova que já tinha, e a repetição do pedido a retoma
+        sem esperar o prazo."""
         linha, dona = await self.retomar()
         if linha is not None and dona:
             linha.reservado_ate = None
+            for campo, valor in (self.antes or {}).items():
+                setattr(linha, campo, valor)
         await self.sessao.commit()
 
     async def manter_duvida(self) -> None:

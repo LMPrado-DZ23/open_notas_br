@@ -331,6 +331,41 @@ async def test_queda_de_rede_e_504_e_a_repeticao_com_573_nao_inventa_prova(
     assert [(g.sequencia, g.cstat) for g in gravados] == [(1, "135")]
 
 
+@pytest.mark.parametrize("falha", ["queda", "soap_fault"])
+async def test_tentativa_sem_desfecho_depois_do_573_nao_apaga_o_573(
+    cliente, tenant_pronto, endpoints, sefaz, transporte_falso, sessao_db, falha
+) -> None:
+    """O 573 diz que o evento existe no autorizador: uma tentativa nova que cai não pode levar a linha de volta a "nunca saiu"."""
+    from tests.test_nfce_regularizacao_worker import FAULT
+
+    chave, substituta = await _par(cliente, tenant_pronto)
+    sefaz.cstat = "573"
+    assert (await _cancelar(cliente, tenant_pronto, chave, substituta)).json()["cstat"] == "573"
+
+    async def linhas() -> list[tuple]:
+        documento = await _documento(sessao_db, chave)
+        gravadas = await sessao_db.scalars(
+            select(NfeEvento)
+            .where(NfeEvento.fiscal_document_id == documento.id)
+            .execution_options(populate_existing=True)
+        )
+        return [(g.sequencia, g.cstat, g.motivo, g.xml_evento, g.reservado_ate) for g in gravadas]
+
+    antes = await linhas()
+    assert [(linha[0], linha[1]) for linha in antes] == [(1, "573")]
+    if falha == "queda":
+        sefaz.cair = True
+    else:
+
+        async def fault(*, url, corpo, timeout_s):
+            return FAULT
+
+        transporte_falso["impl"] = fault
+    resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert resposta.status_code == 504, resposta.text
+    assert await linhas() == antes
+
+
 async def test_dois_pedidos_ao_mesmo_tempo_enviam_um_so_evento(
     cliente, tenant_pronto, endpoints, sefaz, transporte_falso
 ) -> None:
