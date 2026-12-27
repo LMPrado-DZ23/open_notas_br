@@ -1,11 +1,13 @@
 """Evento Ator Interessado na NF-e, Transportador (110150): NT 2020.007 v1.10.
 
 O emitente autoriza um transportador a baixar o XML de uma NF-e já autorizada. Só a NF-e tem, e quem recebe é o Ambiente
-Nacional. Aqui só o emitente é autor (`tpAutor` 1): o destinatário e o transportador geram o deles sobre nota que receberam.
+Nacional. O emitente (`tpAutor` 1) o gera sobre a nota que emitiu; o destinatário e o transportador, sobre a que receberam
+(`app.nfe.ator_recebido`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Final
 
 from lxml import etree
@@ -36,7 +38,7 @@ CONDICAO_DE_USO: Final = (
 )
 
 
-def _documentos(raiz: etree._Element, grupo: str) -> set[str]:
+def documentos(raiz: etree._Element, grupo: str) -> set[str]:
     """CNPJ e CPF de cada `grupo` da nota ou do evento."""
     return {
         no.text or ""
@@ -46,8 +48,10 @@ def _documentos(raiz: etree._Element, grupo: str) -> set[str]:
     }
 
 
-async def conferir_autorizado(contexto: Contexto, tag: str, documento: str) -> None:
-    """Regras de P24 e P25: documento válido, que não é parte da nota nem já está autorizado."""
+def conferir_autorizado(
+    nota: etree._Element, tag: str, documento: str, *, eventos: Iterable[str | None]
+) -> None:
+    """Regras de P24 e P25: documento válido, que não é parte da nota nem já está autorizado nela ou nos `eventos` registrados."""
     tipo = ATOR_INTERESSADO
     if tag == "CNPJ":
         cnpj_do_leiaute_numerico(documento, leiaute=tipo.leiaute)
@@ -56,29 +60,44 @@ async def conferir_autorizado(contexto: Contexto, tag: str, documento: str) -> N
         valido, regra = cpf_valido(documento), "P25-10 (325)"
     if not valido:
         raise tipo.recusa(regra, f"autXML.{tag} tem dígito verificador inválido ou só zeros")
-    if documento in _documentos(contexto.nota, "emit"):
+    if documento in documentos(nota, "emit"):
         raise tipo.recusa("2P24-10 (421)", f"autXML.{tag} é o do emitente da NF-e")
-    if documento in _documentos(contexto.nota, "dest"):
+    if documento in documentos(nota, "dest"):
         raise tipo.recusa("P24-14 (422)", f"autXML.{tag} é o do destinatário da NF-e")
-    if documento in _documentos(contexto.nota, "autXML"):
+    if documento in documentos(nota, "autXML"):
         raise tipo.recusa("P24-18 (423)", f"autXML.{tag} já está autorizado na própria NF-e")
-    registrados = await contexto.sessao.scalars(
-        select(NfeEvento.xml_evento).where(
-            NfeEvento.fiscal_document_id == contexto.documento.id,
-            NfeEvento.tipo_evento == tipo.codigo,
-            NfeEvento.protocolo_evento.is_not(None),
-        )
-    )
-    if any(documento in _documentos(ler_nota(xml), "autXML") for xml in registrados if xml):
+    if any(documento in documentos(ler_nota(xml), "autXML") for xml in eventos if xml):
         raise tipo.recusa("3P15-10 (423)", f"autXML.{tag} já foi autorizado por outro evento")
 
 
-def detalhe(tag: str, documento: str, tipo_de_autorizacao: str) -> Detalhe:
-    """`xCondUso` só existe com `tpAutorizacao` 1 (P27-10 e P27-20, 829 e 830)."""
-    campos: Detalhe = {"autXML": [{tag: documento}], "tpAutorizacao": tipo_de_autorizacao}
+async def autorizados_na_emitida(contexto: Contexto) -> list[str | None]:
+    """O XML de cada autorização já registrada sobre a nota emitida."""
+    return list(
+        await contexto.sessao.scalars(
+            select(NfeEvento.xml_evento).where(
+                NfeEvento.fiscal_document_id == contexto.documento.id,
+                NfeEvento.tipo_evento == ATOR_INTERESSADO.codigo,
+                NfeEvento.protocolo_evento.is_not(None),
+            )
+        )
+    )
+
+
+def detalhe(tag: str, documento: str, tipo_de_autorizacao: str | None) -> Detalhe:
+    """`xCondUso` só existe com `tpAutorizacao` 1 (P27-10 e P27-20, 829 e 830); o transportador não leva nenhum dos dois."""
+    campos: Detalhe = {"autXML": [{tag: documento}]}
+    if tipo_de_autorizacao is not None:
+        campos["tpAutorizacao"] = tipo_de_autorizacao
     if tipo_de_autorizacao == PERMITE:
         campos["xCondUso"] = CONDICAO_DE_USO
     return campos
 
 
-__all__ = ["ATOR_INTERESSADO", "CONDICAO_DE_USO", "conferir_autorizado", "detalhe"]
+__all__ = [
+    "ATOR_INTERESSADO",
+    "CONDICAO_DE_USO",
+    "autorizados_na_emitida",
+    "conferir_autorizado",
+    "detalhe",
+    "documentos",
+]

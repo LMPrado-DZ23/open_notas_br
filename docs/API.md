@@ -3145,7 +3145,7 @@ Corpo: `application/json`: ManifestacaoRecebidoIn
 
 ### `POST /v2/recebidos/{chave}/eventos`
 
-Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)
+Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -3159,12 +3159,12 @@ Corpo: `application/json`: EventoRecebidoV2In
 - `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
 - `409`: Idempotência com outro corpo, prazo vencido ou estado que não permite
 - `422`: Evento inexistente no modelo ou `dados` inválido
-- `504`: Autorizador sem resposta: reconsulte o evento antes de repetir
+- `504`: Autorizador sem resposta: no CT-e, reconsulte o evento antes de repetir; na NF-e, repita o mesmo pedido
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/recebidos/{chave}/eventos`
 
-Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova
+Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -3177,7 +3177,7 @@ Eventos que o tenant registrou sobre o documento recebido (manifestação, desac
 
 ### `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar`
 
-Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)
+Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

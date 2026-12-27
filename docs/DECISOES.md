@@ -4150,8 +4150,7 @@ registro de `app/nfe/evento_servico.py`, o mesmo do cancelamento e da carta de c
 **Fontes.** NT 2020.007 v1.10 (teste 01/11/2021, produção 30/11/2021) e o pacote `Evento_AtorInteressado_PL_v1.01`, em `sources/oficiais/nfe-eventos-2026-12-27/`.
 
 1. **Destino.** O Ambiente Nacional, com `cOrgao` 91: a NT §2.1 diz que o evento existe "unicamente" lá. A tabela do leiaute (P08) também admite a UF do emitente; vale o §2.1.
-2. **Autor só o emitente** (`tpAutor` 1). O destinatário (2) e o transportador contratado (3) geram o evento sobre nota que receberam, e a rota é a da nota emitida. Fica
-   pendente e nomeado na matriz.
+2. **Autor.** Na nota emitida é o emitente (`tpAutor` 1). O destinatário (2) e o transportador contratado (3) geram o evento sobre nota que receberam: seção própria, abaixo.
 3. **A declaração vai pelo `tpAutorizacao`.** Com `1` o leiaute exige `xCondUso`, texto fixo em que o emitente declara a permissão. O motor o põe, como faz com a condição de
    uso da carta de correção, e o contrato e o guia dizem que `1` leva a declaração.
 4. **423 é conferida antes do envio.** O evento não tem cancelamento: quem foi autorizado por este motor continua autorizado, e a recusa local não erra. As regras 371 e 448
@@ -4207,4 +4206,21 @@ Vale para os eventos que a repetição reenvia (ECONF, insucesso, comprovante, a
 4. **Cancelamento disputado.** Dois pedidos para cancelar o mesmo evento usam a mesma sequência. "Já cancelado" é conferido de novo com a trava do evento na mão: o segundo recebe 409,
    nada sai, e o protocolo do primeiro fica. Nenhum desfecho sem prova toca linha com prova.
 5. **Ordem das travas:** pedido, evento (chave e tipo), contingência, documento fiscal, documento v2 e, por fim, as linhas do evento. A reconsulta segue a mesma.
-6. **Eventos antigos não mudam.** Cancelamento da nota e carta de correção seguem no fluxo de antes: a repetição do pedido incerto só devolve o estado.
+6. **Eventos antigos.** No cancelamento da nota e na carta de correção, a repetição do pedido incerto continua só devolvendo o estado. Mudou a ordem das travas: a linha do
+   documento v2 é travada antes de gravar o pedido, porque a chave estrangeira já a trava, e dois pedidos diferentes se esperavam até o banco derrubar um.
+
+## 2026-12-27 — Ator Interessado sobre NF-e recebida: 110150 pelo destinatário e pelo transportador
+
+**Fonte.** NT 2020.007 v1.10, P20 a P27 e regras de negócio (p. 9 a 11).
+
+1. **Rota de quem recebe**, `POST /v2/recebidos/{chave}/eventos`, nas tabelas do desacordo do CT-e: sem migration. O registro usa as peças de
+   `app/core/retorno_de_evento.py`, as mesmas dos outros eventos de quem recebe.
+2. **O autor não vem do pedido.** É o CNPJ ou CPF que recebeu a nota, com o certificado dele. Igual ao destinatário da nota, `tpAutor` 2. Outro estabelecimento do emitente ou do
+   destinatário é recusado (574 e 575): assinaria como transportador sem ser. Os demais são `tpAutor` 3, porque o Ambiente Nacional só entrega a nota inteira a terceiro
+   autorizado. O motor não sabe distinguir o transportador do contador autorizado no `autXML`: o guia avisa, e a regra 448 (emitente de CT-e) é do autorizador.
+3. **`cOrgaoAutor` é a UF do autor** (P20). A do destinatário vem da nota; a do transportador vem do `transporta`, quando é ele, ou do campo `ufAutor`. A regra que prende o campo à UF da
+   chave (455) só vale para o emitente.
+4. **`tpAutorizacao`** é obrigatório para o destinatário (827) e proibido ao transportador (828). O `tpAutorizacao` 0 de quem autorizou o transportador (831) fica com o autorizador: o
+   evento pode não ter chegado aqui.
+5. **Repetir reenvia o mesmo XML**, ao contrário do desacordo: quem registra é o Ambiente Nacional, e a consulta da nota é da UF. A reconsulta grava a prova se a UF listar o evento, e
+   nunca o dá por não registrado. Depois de um 573 na repetição nada mais sai.

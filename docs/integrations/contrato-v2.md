@@ -151,9 +151,9 @@
 | `GET` | `/v2/recebidos/controle` | Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente | `modelo` (query), `ambiente` (query), `interessado` (query) |
 | `POST` | `/v2/recebidos/sincronizar` | Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio | — |
 | `GET` | `/v2/recebidos/{chave}` | Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
-| `GET` | `/v2/recebidos/{chave}/eventos` | Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
-| `POST` | `/v2/recebidos/{chave}/eventos` | Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
-| `POST` | `/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` | Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia) | `chave` (path, obrigatório), `idempotencia` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `GET` | `/v2/recebidos/{chave}/eventos` | Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `POST` | `/v2/recebidos/{chave}/eventos` | Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `POST` | `/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` | Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia) | `chave` (path, obrigatório), `idempotencia` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `GET` | `/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256 | `chave` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `POST` | `/v2/recebidos/{chave}/manifestacao` | Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `GET` | `/v2/recebidos/{chave}/pdf` | DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `formato` (query), `If-None-Match` (header) |
@@ -1496,11 +1496,22 @@ de DF-e do Ambiente Nacional. Só a NF-e tem, e pela NT é facultativo.
   emitente que o leiaute exige (`xCondUso`)**; com `0`, não permite.
 - Não existe cancelamento: autorizado, fica autorizado.
 - O CNPJ precisa ser de emitente de CT-e ativo na UF: quem confere é o autorizador (371).
-- Aqui o autor é sempre o emitente da nota. O evento do destinatário e o do transportador, sobre nota que receberam, ainda
-  não são gerados pela API.
+- Aqui o autor é o emitente da nota.
 
 Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
 mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.
+
+**Sobre nota recebida**, o mesmo evento sai em `POST /v2/recebidos/{chave}/eventos`, com o XML completo já recebido. O autor
+é o CNPJ que a recebeu, e o motor lê da nota se ele é o destinatário ou outro:
+
+- **destinatário**: só com frete por conta dele (`modFrete` 1 ou 4; 449), e com `tpAutorizacao`, como acima;
+- **transportador contratado**, que autoriza o subcontratado ou o redespachado: **sem** `tpAutorizacao` (828) e com `ufAutor`
+  se a nota não traz a UF dele. Quem recebeu a nota sem ser emitente nem destinatário assina como transportador: não use
+  se você a recebeu por outro motivo (contador, por exemplo). O autorizador confere se ele é emitente de CT-e (448) e se quem
+  o autorizou deixou (831).
+
+Repetir o pedido sem resposta reenvia o mesmo evento, na mesma sequência. Se o autorizador responde 573 a essa repetição, o
+evento fica `situacao_incerta`, nada mais é enviado, e a reconsulta o fecha quando a consulta da nota o lista.
 
 ## Prorrogação da suspensão do ICMS na remessa para industrialização
 

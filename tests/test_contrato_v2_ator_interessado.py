@@ -6,17 +6,16 @@ O autorizador é o dublê de `tests/test_contrato_v2_econf.py`, onde está prova
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
 
 import pytest
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import EventoV2
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.invoice import NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import ator_interessado
-from app.nfe.evento_proprio import Contexto, ler_nota
+from app.nfe.evento_proprio import ler_nota
 from app.nfe.validacao import validar_xml
 from lxml import etree
 from sqlalchemy import select, update
@@ -135,16 +134,13 @@ async def test_regras_do_autorizado_antes_do_envio(
     assert (await sessao_db.scalars(select(EventoV2))).all() == []
 
 
-async def test_quem_ja_esta_no_aut_xml_da_nota(sessao_db) -> None:
+def test_quem_ja_esta_no_aut_xml_da_nota() -> None:
     nota = ler_nota(
         f'<NFe xmlns="{NS}"><infNFe><emit><CNPJ>{CNPJ_LOJA}</CNPJ></emit>'
         f"<autXML><CNPJ>{TRANSPORTADORA}</CNPJ></autXML></infNFe></NFe>"
     )
-    contexto = Contexto(
-        sessao=sessao_db, documento=FiscalDocument(), nota=nota, agora=datetime.now(UTC)
-    )
     with pytest.raises(ErroDeCliente) as erro:
-        await ator_interessado.conferir_autorizado(contexto, "CNPJ", TRANSPORTADORA)
+        ator_interessado.conferir_autorizado(nota, "CNPJ", TRANSPORTADORA, eventos=())
     assert erro.value.extras["detalhes"][0]["regra"] == "P24-18 (423)"
 
 

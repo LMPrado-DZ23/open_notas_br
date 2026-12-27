@@ -84,14 +84,16 @@ class TipoProprio:
         detalhe: Detalhe,
         sequencia: int,
         quando: datetime,
+        tp_autor: str = AUTOR_EMITENTE,
+        orgao_autor: str | None = None,
     ) -> Evento:
-        """O evento com o começo comum do `detEvento`; `cOrgaoAutor` é a UF da chave (P20-10, 455)."""
+        """O evento com o começo comum do `detEvento`; o `cOrgaoAutor` do emitente é a UF da chave (P20-10, 455)."""
         validar_comum(chave, cnpj, sequencia, tp_amb, maximo=self.max_sequencia)
         inicio: Detalhe = {}
         if self.com_orgao_autor:
-            inicio["cOrgaoAutor"] = chave[:2]
+            inicio["cOrgaoAutor"] = orgao_autor or chave[:2]
         if self.com_tipo_autor:
-            inicio["tpAutor"] = AUTOR_EMITENTE
+            inicio["tpAutor"] = tp_autor
         if self.com_aplicativo:
             inicio["verAplic"] = VERSAO_APLICATIVO
         return Evento(

@@ -1268,11 +1268,16 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "ator interessado (transportador)",
-        Implementacao.IMPLEMENTATION_PENDING,
-        fonte="NT 2020.007 v1.10, P21 e regras P26-10 e P26-20",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        fonte="NT 2020.007 v1.10, P21 e regras 2P21-10, 2P21-14, P26-10 e P26-20",
+        evidencia="tests/test_contrato_v2_ator_recebido.py",
         nota=(
-            "evento 110150 gerado pelo destinatário (tpAutor 2) ou pelo transportador já autorizado (tpAutor 3), sobre nota que "
-            "receberam: a fonte existe e falta construir; a rota de eventos é a da nota emitida"
+            "evento 110150 em POST /v2/recebidos/{chave}/eventos, pelo destinatário (tpAutor 2) ou pelo transportador (tpAutor 3), "
+            "sobre a nota que receberam; o autor sai da nota e do CNPJ que a recebeu; 323, 325, 421 a 423, 449, 574, 575, 577, "
+            "579, 580, 594, 827 e 828 conferidas antes do envio; 371, 448 e 831 são do autorizador; HOMOLOGATED depende de "
+            "credenciamento (D2)"
         ),
         escopo=Escopo(
             identidade="autor destinatário ou transportador",

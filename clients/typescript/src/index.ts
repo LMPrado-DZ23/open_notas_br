@@ -3934,15 +3934,16 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v2/recebidos/{chave}/eventos` — evento do tomador sobre o CT-e recebido: `desacordo` (610110, `dados.observacao`)
-   * ou `cancelamento_desacordo` (610111, `dados.protocolo_desacordo`). Idempotente pela `idempotencia`.
+   * `POST /v2/recebidos/{chave}/eventos` — evento de quem recebeu o documento. CT-e, do tomador: `desacordo` (610110,
+   * `dados.observacao`) ou `cancelamento_desacordo` (610111, `dados.protocolo_desacordo`). NF-e, do destinatário ou do
+   * transportador: `ator_interessado` (110150, `dados.autXML`, `tpAutorizacao`, `ufAutor`). Idempotente pela `idempotencia`.
    */
   pedirEventoRecebido(
     chave: string,
     pedido: {
-      tipo: "desacordo" | "cancelamento_desacordo";
+      tipo: "desacordo" | "cancelamento_desacordo" | "ator_interessado";
       idempotencia: string;
-      dados: Record<string, string>;
+      dados: Record<string, unknown>;
     },
     escopo: EscopoRecebido = {},
   ): Promise<EventoV2> {
@@ -3954,7 +3955,7 @@ export class ClienteNotas {
     });
   }
 
-  /** `GET /v2/recebidos/{chave}/eventos` — o que o tenant registrou sobre o recebido (manifestação, desacordo), com prova. */
+  /** `GET /v2/recebidos/{chave}/eventos` — o que o tenant registrou sobre o recebido (manifestação, ator interessado, desacordo), com prova. */
   eventosRecebido(
     chave: string,
     escopo: EscopoRecebido = {},
@@ -6435,17 +6436,17 @@ export class Rotas {
     return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}`, opcoes);
   }
 
-  /** `GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova */
+  /** `GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova */
   getV2RecebidosPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/eventos`, opcoes);
   }
 
-  /** `POST /v2/recebidos/{chave}/eventos` — Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111) */
+  /** `POST /v2/recebidos/{chave}/eventos` — Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e */
   postV2RecebidosPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/recebidos/${encodeURIComponent(chave)}/eventos`, opcoes);
   }
 
-  /** `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia) */
+  /** `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia) */
   postV2RecebidosPorChaveEventosPorIdempotenciaReconsultar(chave: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
   }

@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **544 células cadastradas** — 15 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 393/450 células concluídas** (87.33%); 94 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 544/544 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 394/450 células concluídas** (87.56%); 94 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 544/544 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,23 +15,23 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 9 |
-| implementacao | `IMPLEMENTED` | 410 |
+| implementacao | `IMPLEMENTATION_PENDING` | 8 |
+| implementacao | `IMPLEMENTED` | 411 |
 | implementacao | `IN_PROGRESS` | 6 |
 | implementacao | `NOT_APPLICABLE` | 94 |
 | implementacao | `NOT_STARTED` | 25 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 128 |
-| validacao | `TESTED_INTEGRATION` | 391 |
+| validacao | `NONE` | 127 |
+| validacao | `TESTED_INTEGRATION` | 392 |
 | validacao | `TESTED_LOCAL` | 19 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 8 |
 | dependencia | `CERTIFICADO_A1` | 20 |
 | dependencia | `CONTRATO_MUNICIPAL` | 19 |
 | dependencia | `CONTRATO_SERPRO` | 48 |
-| dependencia | `CREDENCIAMENTO` | 94 |
+| dependencia | `CREDENCIAMENTO` | 95 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 37 |
-| dependencia | `NONE` | 316 |
+| dependencia | `NONE` | 315 |
 | dependencia | `OUTRA_DEPENDENCIA` | 1 |
 
 ## 2. Células
@@ -130,7 +130,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | cancelamento do comprovante de entrega da NF-e | operacao=evento 110131 (cancelamento do comprovante de entrega da NF-e) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_contrato_v2_comprovante_entrega.py`](../tests/test_contrato_v2_comprovante_entrega.py) | evento 110131 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_comprovante); sempre no Ambiente Nacional, com cOrgao 91; na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação |
 | prorrogação do ICMS na remessa para industrialização | operacao=evento 111500 (1º prazo) ou 111501 (2º prazo) (prorrogação do ICMS na remessa para industrialização) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_contrato_v2_prorrogacao.py`](../tests/test_contrato_v2_prorrogacao.py) | evento 111500 (1º prazo) ou 111501 (2º prazo) da NT 2015.001 v1.30 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=prorrogacao_1_prazo ou prorrogacao_2_prazo); na recepção de eventos da UF, só em MG e SP, as que adotaram a NT; item e quantidade da nota, pedido completo em MG, 222, 577 e 579 conferidos antes do envio; o deferimento é do Fisco (411500 e 411501), chega pela distribuição de DF-e e ainda não aparece junto da nota emitida. Transporte falso; sem homologação |
 | cancelamento da prorrogação do ICMS na remessa para industrialização | operacao=evento 111502 (1º prazo) ou 111503 (2º prazo) (cancelamento da prorrogação do ICMS na remessa para industrialização) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_contrato_v2_prorrogacao.py`](../tests/test_contrato_v2_prorrogacao.py) | evento 111502 (1º prazo) ou 111503 (2º prazo) da NT 2015.001 v1.30 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_prorrogacao_1 ou cancelamento_prorrogacao_2); na recepção de eventos da UF, só em MG e SP, as que adotaram a NT; pelo Id e protocolo do pedido, em sequência própria; 640, 636, 222, 577 e 579 conferidas antes do envio; o deferimento é do Fisco (411502 e 411503). Transporte falso; sem homologação |
-| ator interessado (transportador) | identidade=autor destinatário ou transportador; operacao=evento 110150 (ator interessado (transportador)) | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  | evento 110150 gerado pelo destinatário (tpAutor 2) ou pelo transportador já autorizado (tpAutor 3), sobre nota que receberam: a fonte existe e falta construir; a rota de eventos é a da nota emitida |
+| ator interessado (transportador) | identidade=autor destinatário ou transportador; operacao=evento 110150 (ator interessado (transportador)) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_contrato_v2_ator_recebido.py`](../tests/test_contrato_v2_ator_recebido.py) | evento 110150 em POST /v2/recebidos/{chave}/eventos, pelo destinatário (tpAutor 2) ou pelo transportador (tpAutor 3), sobre a nota que receberam; o autor sai da nota e do CNPJ que a recebeu; 323, 325, 421 a 423, 449, 574, 575, 577, 579, 580, 594, 827 e 828 conferidas antes do envio; 371, 448 e 831 são do autorizador; HOMOLOGATED depende de credenciamento (D2) |
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | rota com faixa única no banco, cUF pela tabela do IBGE e 102/256 tratados; HOMOLOGATED depende de credenciamento (D2). AC, BA e SP: eliminada em 11/11/2026 (NT 2023.002 v1.02), recusa local com a fonte em v1, v2 e MCP (tests/test_inutilizacao_encerrada.py) |
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_recebidos_integracao.py`](../tests/test_nfe_recebidos_integracao.py) | POST /v2/recebidos/{chave}/manifestacao nos 4 eventos (210200/210210/210220/210240): envEvento que sai validado no envConfRecebto_v1.00.xsd, assinatura conferida sem signxml contra o A1 de teste do tenant (byte adulterado e outro certificado invalidam), retEnvEvento do XSD, registro relido depois de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py; até 2 de cada tipo (H02), intenção gravada antes da rede, 573 sem prova é situacao_incerta e só sai de novo com registrar_nova_sequencia (pendência externa MANIFESTACAO-573-SEM-PROVA) e o procEventoNFe sai por rota (tests/test_onb_manifestacao_pela_rota.py); e a rota v1 em tests/test_nfe_manifestacao_rota.py. Transporte falso; falta A1 ICP-Brasil para transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas oficiais de produção e de homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave. Dois eventos de cada tipo, 10 dias da autorização para a ciência (o prazo das finais é do autorizador, 596) e justificativa só na não realizada (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60): tests/test_onb_recebidos_pela_rota.py |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_recebidos_integracao.py`](../tests/test_nfe_recebidos_integracao.py) | POST /v2/recebidos/sincronizar com PostgreSQL real e retDistDFeInt do XSD 1.01: distNSU parte do ultNSU gravado (0 → 2 → 4) e não volta com o 137 zerado; queda no meio do lote não deixa nada e o mesmo pedido grava tudo; 137 grava a espera e 656 barra distNSU e consNSU sem tocar o transporte; o 656 de um distNSU retoma do ultNSU dele e registra o intervalo pulado (NT 2014.002 §3.11.4.1); duas instâncias da aplicação ao mesmo tempo, a segunda esperando a vez (evento observado, sem relógio), sem NSU em dobro nem regresso. PENDENTE (lote do cursor único): com dois tenants no mesmo CNPJ a sequência de NSU é por tenant e um deles pode não receber nada pela distribuição. consChNFe e o docZip com teto em tests/test_nfe_dfe_servico.py. Namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto; WSDL oficial 403); transporte falso, sem AN real |

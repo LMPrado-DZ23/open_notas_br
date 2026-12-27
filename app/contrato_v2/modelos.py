@@ -387,6 +387,8 @@ EVENTOS_DO_RECEBIDO: dict[ModeloV2, tuple[EventoModelo, ...]] = {
         EventoModelo("confirmacao", "210200", True),
         EventoModelo("desconhecimento", "210220", True),
         EventoModelo("nao_realizada", "210240", True),
+        # NT 2020.007: do destinatário e do transportador, em POST /v2/recebidos/{chave}/eventos.
+        EventoModelo("ator_interessado", "110150", True),
     ),
     ModeloV2.CTE: _EVENTOS_DO_TOMADOR,
     ModeloV2.CTE_SIMPLIFICADO: _EVENTOS_DO_TOMADOR,
