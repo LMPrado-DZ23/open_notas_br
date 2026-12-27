@@ -21,6 +21,7 @@ from sqlalchemy import select, update
 
 from tests.dfe_servicos_comum import DOCUMENTOS, IDS, Doc
 from tests.idempotencia_comum import com_chave
+from tests.venda_comum import referencias_gravadas
 
 pytestmark = pytest.mark.parametrize("doc", DOCUMENTOS, ids=IDS)
 
@@ -95,6 +96,7 @@ async def test_segunda_substituta_da_mesma_venda_e_recusada(
     assert autorizada.json()["estado"] == "autorizado", autorizada.text
     _, segunda = await _v2(cliente, tenant, doc, substitui_referencia=a)
     _barrada(segunda, b)
+    assert await referencias_gravadas() == {a, b}
 
 
 async def test_prova_tardia_da_primeira_tentativa_barra_a_cadeia(

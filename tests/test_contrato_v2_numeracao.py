@@ -20,6 +20,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from sqlalchemy import select, update
 
 from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+from tests.venda_comum import referencias_gravadas
 
 
 @pytest.fixture(autouse=True)
@@ -696,11 +697,13 @@ async def test_numero_explicito_diferente_na_substituta_nao_tira_a_chave_da_ante
     assert de_novo.status_code == 409 and de_novo.json()["codigo"] == "NUMERO_EM_USO"
 
 
+@pytest.mark.parametrize("serie_da_outra", [20, 21])
 async def test_substitutas_simultaneas_de_pontos_diferentes_da_cadeia(
-    cliente, tenant_pronto, monkeypatch
+    serie_da_outra, cliente, tenant_pronto, monkeypatch
 ):
     """C substitui B e D substitui A, ao mesmo tempo, na mesma venda (A e B rejeitadas). As travas das referências são
-    outras; a da venda é a mesma, e só uma sai."""
+    outras; a da venda é a mesma, e só uma sai. Na mesma série, o contador da numeração também as põe em fila; em séries
+    diferentes, só a trava da venda."""
     from app.contrato_v2 import venda
 
     a = await _rejeitado(cliente, tenant_pronto, serie=20)
@@ -719,6 +722,13 @@ async def test_substitutas_simultaneas_de_pontos_diferentes_da_cadeia(
     monkeypatch.setattr(venda, "tentativas_da_cadeia", junto)
     respostas = await asyncio.gather(
         _emitir(cliente, tenant_pronto, pedido(serie=20, substitui_referencia=b["referencia"])),
-        _emitir(cliente, tenant_pronto, pedido(serie=20, substitui_referencia=a["referencia"])),
+        _emitir(
+            cliente,
+            tenant_pronto,
+            pedido(serie=serie_da_outra, substitui_referencia=a["referencia"]),
+        ),
     )
     assert sorted(r.status_code for r in respostas) == [201, 409], [r.text for r in respostas]
+    # A recusada nem é gravada.
+    saiu = next(r.json()["referencia"] for r in respostas if r.status_code == 201)
+    assert await referencias_gravadas() == {a["referencia"], b["referencia"], saiu}
