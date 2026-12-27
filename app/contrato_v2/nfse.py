@@ -346,7 +346,7 @@ class TribMunIn(Estrito):
     pAliq_ppm: Percentual | None = None
 
 
-class PisCofinsIn(Estrito):
+class PisCofinsNfseIn(Estrito):
     CST: str = Field(pattern=r"^[0-9]{2}$")
     vBCPisCofins_cents: Centavos | None = None
     pAliqPis_ppm: Percentual | None = None
@@ -357,7 +357,7 @@ class PisCofinsIn(Estrito):
 
 
 class TribFedIn(Estrito):
-    piscofins: PisCofinsIn | None = None
+    piscofins: PisCofinsNfseIn | None = None
     vRetCP_cents: Centavos | None = None
     vRetIRRF_cents: Centavos | None = None
     vRetCSLL_cents: Centavos | None = Field(
@@ -472,7 +472,7 @@ class DetCobrancaIn(Estrito):
     vDetCobranca_cents: Centavos
 
 
-class CobrancaIn(Estrito):
+class CobrancaNfseIn(Estrito):
     tpCobranca: Literal["01", "02", "03", "04", "05", "99"]
     xTpCobranca: str | None = Field(default=None, min_length=1, max_length=150)
     vCobranca_cents: Centavos
@@ -487,7 +487,7 @@ class DescontoIn(Estrito):
 
 class CondominiosNfseIn(Estrito):
     dVencOrig: date
-    gCobranca: list[CobrancaIn] = Field(min_length=1, max_length=20)
+    gCobranca: list[CobrancaNfseIn] = Field(min_length=1, max_length=20)
     gDesconto: list[DescontoIn] = Field(default_factory=list, max_length=10)
 
 
@@ -514,7 +514,7 @@ class TribIbsCbsIn(Estrito):
     gIBSCBS: GIbsCbsNfseIn | None = None
 
 
-class ValoresIbsCbsIn(Estrito):
+class ValoresIbsCbsNfseIn(Estrito):
     trib: TribIbsCbsIn
 
 
@@ -533,7 +533,7 @@ class IbsCbsNfseIn(Estrito):
     imovel: ImovelNfseIn | None = None
     bensMoveis: list[BemMovelNfseIn] = Field(default_factory=list, max_length=1000)
     condominios: CondominiosNfseIn | None = None
-    valores: ValoresIbsCbsIn
+    valores: ValoresIbsCbsNfseIn
 
 
 # ------------------------------------------------------------------------------------------- pedido

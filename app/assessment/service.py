@@ -303,8 +303,11 @@ async def consolidar(
                 quem = "pelo município (`ValorIss`)" if municipal else "pela SEFIN (`vISSQN`)"
                 detalhe = (
                     f"a NFS-e saiu com os tributos do pedido e a nota autorizada guardada não traz o ISS apurado {quem}: "
-                    "o ISS da fatura é indeterminado, e o IBS/CBS (que tem o ISS na base) não foi calculado; "
-                    "reconsulte a nota e consolide de novo"
+                    "o ISS da fatura é indeterminado, e o IBS/CBS (que tem o ISS na base) não foi calculado. A nota vem "
+                    "sem o valor, e reconsultar não o traz, no optante do Simples sem retenção (o ISS é recolhido no "
+                    "DAS), nos regimes especiais de valor fixo ou estimativa e na tributação fora do município (o "
+                    "valor é o que o prestador declara ao município de incidência): apure esse ISS fora desta "
+                    "apuração. Fora desses casos, reconsulte a nota e consolide de novo"
                 )
                 avisos.append(f"fatura {fatura.id}: {detalhe}")
                 pendencias.append(
