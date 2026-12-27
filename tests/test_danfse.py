@@ -416,18 +416,20 @@ class TestPDF:
 
     def test_prestador_aparece(self, texto: str) -> None:
         assert NOME_PRESTADOR in texto
-        assert CNPJ_PRESTADOR in texto
+        assert "11.222.333/0001-81" in texto
+        assert CNPJ_PRESTADOR not in texto
 
     def test_tomador_aparece(self, texto: str) -> None:
         assert NOME_TOMADOR in texto
 
     def test_numero_e_competencia(self, texto: str) -> None:
         assert "152" in texto
-        assert "2026-11-25" in texto
+        assert "25/11/2026" in texto
+        assert "2026-11-25" not in texto
 
     def test_servico_aparece(self, texto: str) -> None:
         assert "Corte de cabelo masculino" in texto
-        assert "060101" in texto
+        assert "06.01.01" in texto
 
     def test_secao_ibscbs_renderizada(self, texto: str) -> None:
         assert "NÃO INFORMADO" not in texto
@@ -493,7 +495,7 @@ class TestLeiauteImpresso:
         colapsado = " ".join(texto.split())
         for trecho in (
             "Rio de Janeiro / RJ",
-            "3304557 / 20040002",
+            "3304557 / 20.040-002",
             "Belo Horizonte / MG",
             "INTERMEDIARIO EXEMPLO DOS SANTOS",
             "DESTINATARIO EXEMPLO LTDA",

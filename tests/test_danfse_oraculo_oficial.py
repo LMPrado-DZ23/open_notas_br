@@ -9,8 +9,9 @@ O que se compara são **valores fiscais por campo**, não pixels: cada campo do 
 está em uma das listas abaixo, e um teste garante que nenhum campo fica de fora.
 
 - `CAMPOS`: comparados nos dois leiautes; divergência reprova.
-- `CODIGOS`: o nosso PDF imprime o código do XML, o oficial a descrição da NT 008; compara-se o
-  código decodificado pela tabela da NT, que pega caminho de extração errado.
+- `CODIGOS`: o modelo guarda o código do XML e o oficial traz a descrição; compara-se o código
+  decodificado pela tabela do oficial, que pega caminho de extração errado. No nosso PDF sai a
+  descrição do Anexo I v1.02 (`app.danfse.apresentacao`), que em `REDACAO_DIFERENTE` não é a do oficial.
 - `LIMITACOES_DO_OFICIAL`: o gerador oficial (commit fixado) não lê o campo no leiaute da NT 009;
   o teste exige o valor vazio que ele mostra hoje (a correção dele aparece como falha aqui) e
   compara o valor na fixture do leiaute anterior.
@@ -19,7 +20,8 @@ está em uma das listas abaixo, e um teste garante que nenhum campo fica de fora
 - `COMPARADOS_A_PARTE`: campo composto que tem teste próprio (informações complementares).
 - `_estrutura`: o que é só diagramação (título, visibilidade, marca d'água) ou cópia de outro campo.
 
-Além disso, todo valor comparado tem de sair no texto do **nosso** PDF (não basta o parser ler), e
+Além disso, todo valor comparado tem de sair no texto do **nosso** PDF **no formato do oficial** (data,
+valor, alíquota, CNPJ, CPF, CEP, telefone e códigos), e todo código, com a descrição; e
 três casos que as fixtures não exercitam rodam o oficial sobre uma variante da fixture, para que a
 diferença de regra fique explícita e testada: PIS/COFINS retidos (`tpRetPisCofins = 1`), nota sem
 valor de tributos aproximados (`indTotTrib`) e destinatário igual ao tomador.
@@ -44,6 +46,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app.danfse import apresentacao as nt
 from app.danfse.model import DanfseData, Pessoa
 from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
@@ -564,18 +567,78 @@ def test_campo_que_o_oficial_le_so_no_leiaute_anterior(execucao: Execucao, campo
 
 
 def test_todo_valor_comparado_sai_no_nosso_pdf(execucao: Execucao) -> None:
-    """Não basta o parser ler: o valor tem de estar impresso no nosso DANFSe."""
+    """Não basta o parser ler: o que o oficial imprime tem de estar no nosso DANFSe, escrito igual."""
     texto = execucao.texto_nosso_pdf
-    valores = [
-        (campo.oficial, campo.nosso(execucao.nosso))
-        for campo in (*CAMPOS, *CAMPOS_SO_NO_LEIAUTE_ANTERIOR)
-    ] + [(caminho, extrair(execucao.nosso)) for caminho, (extrair, _) in CODIGOS.items()]
-    faltando = [
-        (caminho, valor)
-        for caminho, valor in valores
-        if valor and " ".join(valor.split()) not in texto
-    ]
+    valores = []
+    for campo in (*CAMPOS, *CAMPOS_SO_NO_LEIAUTE_ANTERIOR):
+        nosso = campo.nosso(execucao.nosso)
+        oficial = _texto(campo.valor_oficial(execucao.oficial)).removeprefix("R$").strip()
+        # Sem o valor do oficial (limitação dele na NT 009), exige-se o nosso, já comparado no outro leiaute.
+        if nosso:
+            valores.append((campo.oficial, oficial or _formatado(campo, nosso)))
+    assert len(valores) > 60
+    faltando = [(caminho, v) for caminho, v in valores if " ".join(v.split()) not in texto]
     assert faltando == []
+
+
+def _formatado(campo: Campo, valor: str) -> str:
+    folha = campo.oficial.rsplit(".", 1)[-1]
+    if folha == "CNPJCPFNIF":
+        return nt.documento(valor)
+    if folha == "Telefone":
+        return nt.telefone(valor)
+    if folha.startswith("Aliq"):
+        return nt.percentual(valor)
+    return nt.cep(valor) if folha == "CodigoIBGECEP" and campo.parte == 1 else valor
+
+
+#: Campo oficial -> tabela do Anexo I v1.02 que o nosso PDF usa.
+TABELAS: dict[str, dict[str, str]] = {
+    "Acesso.Situacao": nt.SITUACAO,
+    "Acesso.TipoEmitente": nt.EMITENTE,
+    "Cabecalho.AmbienteGerador": nt.AMBIENTE_GERADOR,
+    "Cabecalho.TipoAmbiente": nt.TIPO_AMBIENTE,
+    "Partes.Emitente.SimplesNacional": nt.SIMPLES_NACIONAL,
+    "Partes.Emitente.RegimeApuracaoSN": nt.REGIME_DO_SIMPLES,
+    "Tributacoes.Municipal.TribISSQN": nt.TRIBUTACAO_ISSQN,
+    "Tributacoes.Municipal.RegEspTrib": nt.REGIME_ESPECIAL,
+    "Tributacoes.Municipal.TpImunidade": nt.IMUNIDADE,
+    "Tributacoes.Municipal.SuspensaoExig": nt.SUSPENSAO,
+    "Tributacoes.Municipal.BeneficioMunicipal": nt.BENEFICIO_MUNICIPAL,
+    "Tributacoes.Municipal.RetISSQN": nt.RETENCAO_ISSQN,
+    "Tributacoes.Federal.DescContribRet": nt.RETENCAO_PIS_COFINS,
+}
+
+#: Onde a descrição do gerador oficial não é a do Anexo I v1.02, que é a que a NT 008 (2.4.5) manda usar.
+REDACAO_DIFERENTE = {
+    ("Acesso.Situacao", "100"),
+    ("Cabecalho.AmbienteGerador", "2"),
+    ("Partes.Emitente.SimplesNacional", "1"),
+    ("Partes.Emitente.SimplesNacional", "3"),
+    ("Partes.Emitente.RegimeApuracaoSN", "2"),
+    ("Tributacoes.Municipal.TribISSQN", "1"),
+    ("Tributacoes.Municipal.BeneficioMunicipal", "3"),
+    ("Tributacoes.Municipal.SuspensaoExig", "2"),
+    ("Tributacoes.Federal.DescContribRet", "2"),
+}
+
+
+def test_todo_codigo_sai_com_a_descricao(execucao: Execucao) -> None:
+    assert set(TABELAS) == set(CODIGOS)
+    for caminho, (extrair, _) in CODIGOS.items():
+        codigo = extrair(execucao.nosso)
+        if codigo:
+            assert TABELAS[caminho][codigo] in execucao.texto_nosso_pdf, caminho
+
+
+def test_descricao_so_difere_do_oficial_onde_o_anexo_i_difere() -> None:
+    diferentes = {
+        (caminho, codigo)
+        for caminho, (_, tabela) in CODIGOS.items()
+        for codigo, descricao in tabela.items()
+        if codigo and TABELAS[caminho][codigo] != descricao
+    }
+    assert diferentes == REDACAO_DIFERENTE
 
 
 # --------------------------------------------------------------------------- informações complementares

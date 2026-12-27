@@ -235,7 +235,9 @@ def _todos(raiz, caminho: str) -> list[str]:
 
 def _pessoa(raiz, prefixo: str) -> Pessoa | None:
     """Monta uma pessoa a partir dos campos com o prefixo informado."""
-    documento = _procurar(raiz, CAMINHOS.get(f"{prefixo}_doc", ())) or ""
+    caminhos = CAMINHOS[f"{prefixo}_doc"]
+    nacional = _procurar(raiz, tuple(c for c in caminhos if not c.endswith("/NIF")))
+    documento = nacional or _procurar(raiz, caminhos) or ""
     nome = _procurar(raiz, CAMINHOS.get(f"{prefixo}_nome", ())) or ""
     if not documento and not nome:
         return None
@@ -262,6 +264,7 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
 
     return Pessoa(
         documento=documento,
+        documento_e_nif=bool(documento) and not nacional,
         nome=nome,
         inscricao_municipal=_procurar(raiz, CAMINHOS.get(f"{prefixo}_im", ())) or "",
         telefone=_procurar(raiz, CAMINHOS.get(f"{prefixo}_telefone", ())) or "",
@@ -275,12 +278,15 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
     )
 
 
+_SEPARADORES = str.maketrans(",.", ".,")
+
+
 def _moeda(valor: str | None) -> str:
-    """Normaliza número para exibição com 2 casas, sem inventar valor."""
+    """Valor em reais: ponto no milhar, vírgula e 2 casas (`1.234,56`). O que não é número volta como veio."""
     if not valor:
         return ""
     try:
-        return f"{Decimal(valor):.2f}".replace(".", ",")
+        return f"{Decimal(valor):,.2f}".translate(_SEPARADORES)
     except (InvalidOperation, ValueError):
         return valor
 

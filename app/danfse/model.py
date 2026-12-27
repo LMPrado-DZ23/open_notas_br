@@ -8,9 +8,10 @@ está registrada em `docs/REFERENCIAS.md`.
 
 Regra do produto que o modelo respeita: **o XML autorizado prevalece sobre o
 PDF**. Todo campo aqui é derivado do XML; nada é calculado a partir de outro
-campo do PDF, para que conferência seja possível. Códigos ficam como estão no XML
-(o PDF imprime o código); a única decodificação é a do código IBGE do município
-para nome e UF, que a NT 008 exige (`app/danfse/localidades.py`).
+campo do PDF, para que conferência seja possível. Códigos, datas e
+documentos ficam como estão no XML, e `app/danfse/apresentacao.py` os escreve com a
+descrição e a máscara da NT 008 na hora de imprimir; aqui a única decodificação é a do
+código IBGE do município para nome e UF (`app/danfse/localidades.py`).
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ class Pessoa:
     """Prestador, tomador, destinatário ou intermediário."""
 
     documento: str = ""
+    #: O documento é um NIF (estrangeiro): sai como veio, sem a máscara de CNPJ ou CPF.
+    documento_e_nif: bool = False
     nome: str = ""
     inscricao_municipal: str = ""
     telefone: str = ""
