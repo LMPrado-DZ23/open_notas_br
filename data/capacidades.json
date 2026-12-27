@@ -274,7 +274,7 @@
           "dependencia": "CERTIFICADO_A1",
           "evidencia": "tests/test_contrato_v2_ator_interessado.py",
           "fonte": "",
-          "nota": "evento 110150 da NT 2020.007 v1.10 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=ator_interessado); sempre no Ambiente Nacional, com cOrgao 91; autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio; destinatário e transportador como autores (tpAutor 2 e 3), sobre nota recebida, não estão construídos. Transporte falso; sem homologação"
+          "nota": "evento 110150 da NT 2020.007 v1.10 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=ator_interessado); sempre no Ambiente Nacional, com cOrgao 91; autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
         },
         {
           "capacidade": "comprovante de entrega da NF-e",
@@ -299,6 +299,43 @@
           "evidencia": "tests/test_contrato_v2_comprovante_entrega.py",
           "fonte": "",
           "nota": "evento 110131 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_comprovante); sempre no Ambiente Nacional, com cOrgao 91; na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "ator interessado (transportador)",
+          "escopo": {
+            "identidade": "autor destinatário ou transportador",
+            "operacao": "evento 110150 (ator interessado (transportador))"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "",
+          "fonte": "NT 2020.007 v1.10, P21 e regras P26-10 e P26-20",
+          "nota": "evento 110150 gerado pelo destinatário (tpAutor 2) ou pelo transportador já autorizado (tpAutor 3), sobre nota que receberam: a fonte existe e falta construir; a rota de eventos é a da nota emitida"
+        },
+        {
+          "capacidade": "prorrogação do ICMS na remessa para industrialização",
+          "escopo": {
+            "operacao": "eventos 111500 e 111501 (prorrogação do ICMS na remessa para industrialização)"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "",
+          "fonte": "Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
+          "nota": "eventos 111500 e 111501: o pacote de XSD remete a um 'item 5.6' que não está nele. Falta a Nota Técnica com o destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
+        },
+        {
+          "capacidade": "cancelamento da prorrogação do ICMS na remessa para industrialização",
+          "escopo": {
+            "operacao": "eventos 111502 e 111503 (cancelamento da prorrogação do ICMS na remessa para industrialização)"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "",
+          "fonte": "Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
+          "nota": "eventos 111502 e 111503: o pacote de XSD remete a um 'item 5.6' que não está nele. Falta a Nota Técnica com o destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
         },
         {
           "capacidade": "inutilização",

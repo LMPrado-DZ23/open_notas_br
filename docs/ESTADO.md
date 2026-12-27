@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `58e53e9` (58e53e90998b4228cd447522c5ef95b57ae4de3b) |
+| Commit | `936b9dc` (936b9dc40b2673f1d86857301a3f2965a030b69b) |
 | Data da medição | 2026-12-27 |
 | Testes coletados | 28339 |
 | Rotas na API | 445 |
 | Tabelas ORM | 70 |
 | Migrations | 75 (head `0091`) |
-| Escopo fiscal universal V7 | 87.47%; 541 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 391/447, 94 N/A oficiais |
+| Escopo fiscal universal V7 | 86.89%; 544 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 391/450, 94 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -45,7 +45,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 |---|---|---|---|---|---|
 | **NFS-e nacional** | 27 | 18 | 2 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 25 | 19 | 0 | 2 | 0 |
-| **NF-e (55)** | 33 | 30 | 1 | 0 | 0 |
+| **NF-e (55)** | 36 | 30 | 4 | 0 | 0 |
 | **NFC-e (65)** | 24 | 20 | 0 | 1 | 0 |
 | **CT-e (57)** | 39 | 33 | 0 | 0 | 0 |
 | **CT-e OS (67)** | 25 | 17 | 1 | 0 | 0 |

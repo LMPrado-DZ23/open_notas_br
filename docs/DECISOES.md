@@ -4171,3 +4171,13 @@ registro de `app/nfe/evento_servico.py`, o mesmo do cancelamento e da carta de c
 4. **825 e 826** seguem a decisão do insucesso: quem recusa é o autorizador, e a simulação repete. A 826 vale para os dois eventos de entrega, e a 825 é por tipo.
 5. **Repetir reenvia o mesmo XML**, pela razão do ECONF: quem registra é o Ambiente Nacional, a consulta da nota é da UF, e a regra 3P15-10 (573) impede o registro duplo.
 6. **Dado de quem recebeu** (`nDoc`, `xNome`, coordenada) fica só no XML do evento, que é a prova fiscal: fora de log, trilha, webhook e mensagem de erro.
+
+## 2026-12-27 — Prorrogação do ICMS na remessa para industrialização: 111500 a 111503, não construída
+
+**Fonte que existe.** Só o pacote `Evento_Prorrog_Indust_1.0.zip` (XSD e dois XML de exemplo), em `sources/oficiais/nfe-eventos-2026-12-27/`. Ele dá o leiaute: pedido de
+prorrogação (111500 e 111501), cancelamento do pedido (111502 e 111503) e as respostas do Fisco (411500 a 411503).
+
+**O que falta.** A Nota Técnica do evento. Sem ela não há fonte para o destino, o `cOrgao`, os prazos do primeiro e do segundo pedido, as regras de rejeição, a vigência nem para
+como a resposta do Fisco chega. O próprio XSD remete a um "item 5.6" que não está no pacote.
+
+**Decisão.** Não construir a transmissão. As duas células ficam pendentes na matriz por falta de fonte, e a API recusa o tipo de evento como inexistente no modelo.

@@ -130,6 +130,8 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "ator interessado (transportador)",
     "comprovante de entrega da NF-e",
     "cancelamento do comprovante de entrega da NF-e",
+    "prorrogação do ICMS na remessa para industrialização",
+    "cancelamento da prorrogação do ICMS na remessa para industrialização",
 )
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
@@ -1219,8 +1221,7 @@ _CELULAS_NFE = (
                 "ator_interessado",
                 "NT 2020.007 v1.10",
                 "sempre no Ambiente Nacional, com cOrgao 91",
-                "autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio; "
-                "destinatário e transportador como autores (tpAutor 2 e 3), sobre nota recebida, não estão construídos",
+                "autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio",
                 "tests/test_contrato_v2_ator_interessado.py",
             ),
             (
@@ -1241,6 +1242,41 @@ _CELULAS_NFE = (
                 "sempre no Ambiente Nacional, com cOrgao 91",
                 "na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
                 "tests/test_contrato_v2_comprovante_entrega.py",
+            ),
+        )
+    ),
+    _c(
+        "NF-e (55)",
+        "ator interessado (transportador)",
+        Implementacao.IMPLEMENTATION_PENDING,
+        fonte="NT 2020.007 v1.10, P21 e regras P26-10 e P26-20",
+        nota=(
+            "evento 110150 gerado pelo destinatário (tpAutor 2) ou pelo transportador já autorizado (tpAutor 3), sobre nota que "
+            "receberam: a fonte existe e falta construir; a rota de eventos é a da nota emitida"
+        ),
+        escopo=Escopo(
+            identidade="autor destinatário ou transportador",
+            operacao="evento 110150 (ator interessado (transportador))",
+        ),
+    ),
+    *(
+        _c(
+            "NF-e (55)",
+            capacidade,
+            Implementacao.IMPLEMENTATION_PENDING,
+            dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            fonte="Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
+            nota=(
+                f"eventos {codigos}: o pacote de XSD remete a um 'item 5.6' que não está nele. Falta a Nota Técnica com o "
+                "destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
+            ),
+            escopo=Escopo(operacao=f"eventos {codigos} ({capacidade})"),
+        )
+        for capacidade, codigos in (
+            ("prorrogação do ICMS na remessa para industrialização", "111500 e 111501"),
+            (
+                "cancelamento da prorrogação do ICMS na remessa para industrialização",
+                "111502 e 111503",
             ),
         )
     ),
