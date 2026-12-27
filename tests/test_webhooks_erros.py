@@ -35,6 +35,9 @@ class SessaoFalsa:
     async def execute(self, consulta: object):
         return ResultadoFalso(self._tenant)
 
+    async def scalar(self, consulta: object) -> None:
+        """Nenhum item desta entrega na DLQ."""
+
     async def get(self, modelo: object, pk: object):
         return self._tenant
 
