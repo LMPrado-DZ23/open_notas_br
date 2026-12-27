@@ -323,7 +323,7 @@
           "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
           "evidencia": "",
           "fonte": "Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
-          "nota": "eventos 111500 e 111501: o pacote de XSD remete a um 'item 5.6' que não está nele. Falta a Nota Técnica com o destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
+          "nota": "eventos 111500 e 111501: falta versionar a NT 2015.001 v1.30 ('NT 2015.001 - v 1.30.pdf', portal DF-e da SVRS), com o destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
         },
         {
           "capacidade": "cancelamento da prorrogação do ICMS na remessa para industrialização",
@@ -335,7 +335,7 @@
           "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
           "evidencia": "",
           "fonte": "Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
-          "nota": "eventos 111502 e 111503: o pacote de XSD remete a um 'item 5.6' que não está nele. Falta a Nota Técnica com o destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
+          "nota": "eventos 111502 e 111503: falta versionar a NT 2015.001 v1.30 ('NT 2015.001 - v 1.30.pdf', portal DF-e da SVRS), com o destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
         },
         {
           "capacidade": "inutilização",

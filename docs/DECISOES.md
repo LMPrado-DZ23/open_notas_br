@@ -4177,7 +4177,8 @@ registro de `app/nfe/evento_servico.py`, o mesmo do cancelamento e da carta de c
 **Fonte que existe.** Só o pacote `Evento_Prorrog_Indust_1.0.zip` (XSD e dois XML de exemplo), em `sources/oficiais/nfe-eventos-2026-12-27/`. Ele dá o leiaute: pedido de
 prorrogação (111500 e 111501), cancelamento do pedido (111502 e 111503) e as respostas do Fisco (411500 a 411503).
 
-**O que falta.** A Nota Técnica do evento. Sem ela não há fonte para o destino, o `cOrgao`, os prazos do primeiro e do segundo pedido, as regras de rejeição, a vigência nem para
-como a resposta do Fisco chega. O próprio XSD remete a um "item 5.6" que não está no pacote.
+**O que falta.** A NT 2015.001 v1.30, publicada em 07/12/2024 no portal DF-e da SVRS como `NT 2015.001 - v 1.30.pdf` (a página está em
+`sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html`, e o aviso em `docs/BACKLOG-NT.yaml`). O PDF não está versionado. Sem ela não
+há fonte para o destino, o `cOrgao`, os prazos do primeiro e do segundo pedido, as regras de rejeição, a vigência nem para como a resposta do Fisco chega. O próprio XSD remete a um "item 5.6" que não está no pacote.
 
 **Decisão.** Não construir a transmissão. As duas células ficam pendentes na matriz por falta de fonte, e a API recusa o tipo de evento como inexistente no modelo.

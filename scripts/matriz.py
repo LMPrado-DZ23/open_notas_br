@@ -1267,7 +1267,7 @@ _CELULAS_NFE = (
             dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
             fonte="Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
             nota=(
-                f"eventos {codigos}: o pacote de XSD remete a um 'item 5.6' que não está nele. Falta a Nota Técnica com o "
+                f"eventos {codigos}: falta versionar a NT 2015.001 v1.30 ('NT 2015.001 - v 1.30.pdf', portal DF-e da SVRS), com o "
                 "destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
             ),
             escopo=Escopo(operacao=f"eventos {codigos} ({capacidade})"),
