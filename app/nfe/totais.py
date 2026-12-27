@@ -18,10 +18,10 @@ Fonte de cada soma (MOC 7.0, Anexo I, seção 4, grupo W, salvo indicação):
 | `vNF` | fórmula da W16-10 (NT 2023.004 v1.20) | 610 |
 | `vTotTrib` | `vTotTrib` do item | W16a-10 (685) |
 | `ISSQNtot` | itens com `ISSQN` | 605 a 609, 364 a 368 |
-| `ISTot`, `IBSCBSTot` | grupos `IS` e `IBSCBS` do item | NT 2025.002-RTC v1.61, W31 a W59g |
-| `vNFTot` | `vItem` dos itens (só quando algum item tem `vItem`) | NT 2025.002-RTC v1.61, W60-10 (1094) |
+| `ISTot`, `IBSCBSTot` | grupos `IS` e `IBSCBS` do item | NT 2025.002-RTC v1.62, W31 a W59g |
+| `vNFTot` | `vItem` dos itens (só quando algum item tem `vItem`) | NT 2025.002-RTC v1.62, W60-10 (1094) |
 
-Internação (NT 2025.002-RTC v1.61, `nDPI` informado em algum item): o total `vII` é zero (W11-10, exceção) e o
+Internação (NT 2025.002-RTC v1.62, `nDPI` informado em algum item): o total `vII` é zero (W11-10, exceção) e o
 `vII` não entra no `vNF` (W16-10, exceção 4). O `vItem` de cada item segue a fórmula da VB01-10 (`valor_item`).
 
 `vNF` (W16-10, NT 2023.004 v1.20): `vProd - vDesc - vICMSDeson + vST + vFCPST + vICMSMonoReten + vFrete +
@@ -322,7 +322,7 @@ def _ibscbs_tot(det: Sequence[Arvore]) -> dict[str, object]:
 
 
 def valor_item(det: Arvore, *, com_ibs_cbs: bool = False) -> Decimal:
-    """`vItem` pela VB01-10 (NT 2025.002-RTC v1.61), operação que não é faturamento direto de veículo novo.
+    """`vItem` pela VB01-10 (NT 2025.002-RTC v1.62), operação que não é faturamento direto de veículo novo.
 
     `vProd - vDesc - vICMSDeson (se indDeduzDeson=1) + vICMSST + vICMSMonoReten + vFCPST + vFrete + vSeg + vOutro +
     vII + vIPI + vIPIDevol + vServ + PISST/vPIS (se indSomaPISST=1) + COFINSST/vCOFINS (se indSomaCOFINSST=1)`.

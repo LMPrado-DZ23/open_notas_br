@@ -40,7 +40,9 @@ async def test_sem_data_diz_o_que_o_emissor_faz_e_desde_quando(cliente, tenant_p
     conteudo = (await _conteudos(cliente, tenant_pronto))[modelo]
     assert conteudo["pis_cofins_opcional"]["disponivel"] is True
     assert conteudo["pis_cofins_opcional"]["desde"] == "2027-01-01"
-    assert "art. 542" in conteudo["pis_cofins_opcional"]["fonte"]
+    fonte = conteudo["pis_cofins_opcional"]["fonte"]
+    assert "art. 542" in fonte
+    assert "PIS e Cofins seguem devidos até 28/02/2027" in fonte and "23/12/2026" in fonte
     assert {nome for nome in NOTA if conteudo[nome]["disponivel"]} == {
         "pis_cofins_opcional",
         "vitem_com_ibs_cbs",

@@ -57,6 +57,7 @@ from app.api.v2.documentos import (
     evento_cabe,
     exigir_ambiente,
     pedido_anterior,
+    registro_da_emissao,
     registro_obrigatorio,
     verificar_cota,
 )
@@ -116,6 +117,7 @@ from app.nfse.errors import ErroSefin
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.schemas import EmissaoIn
+from app.tributario.aviso_total_dfe import avisos_do_xml
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
 BASE = "/v2/nfse-nacional/documentos"
@@ -227,7 +229,8 @@ class ApuradoNfseOut(BaseModel):
         default=None,
         description=(
             "total da nota (`IBSCBS/totCIBS/vTotNF`): igual a `vLiq` nas competências de 2026, e `vLiq` + `vCBS` + "
-            "`vIBSTot` a partir de 2027 (Anexo I v1.02, linha 73, E1555)"
+            "`vIBSTot` a partir de 2027 (Anexo I v1.02, linha 73, E1555). Até 28/02/2027 a CBS e o IBS são destaque de "
+            "teste, sem cobrança: o valor a cobrar é `vLiq_cents`, e a resposta traz o aviso `TOTAL_COM_CBS_IBS_DE_TESTE`"
         ),
     )
     IBSCBS: dict[str, Any] | None = Field(
@@ -504,6 +507,7 @@ async def _saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(xml),
         **extras,
     )
 
@@ -784,7 +788,7 @@ async def aceitar(
     exigir_ambiente(pedido.ambiente, settings, tenant, via.modelo)
     exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, f"v2:{via.modelo}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, via.modelo, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, via.modelo, pedido.referencia)
     if existente is not None:
         conferir_hash(existente.hash_pedido, hash_do_pedido(pedido))
         response.status_code = HTTP_200
@@ -1023,7 +1027,7 @@ async def substituir_nfse_v2(
         {"substitui": referencia, **pedido.model_dump(mode="json", exclude_none=True)}
     )
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
         conferir_hash(existente.hash_pedido, hash_pedido)
         response.status_code = HTTP_200

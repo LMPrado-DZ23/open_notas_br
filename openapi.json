@@ -36864,7 +36864,7 @@
               }
             ],
             "title": "Vtotnf Cents",
-            "description": "total da nota (`IBSCBS/totCIBS/vTotNF`): igual a `vLiq` nas competências de 2026, e `vLiq` + `vCBS` + `vIBSTot` a partir de 2027 (Anexo I v1.02, linha 73, E1555)"
+            "description": "total da nota (`IBSCBS/totCIBS/vTotNF`): igual a `vLiq` nas competências de 2026, e `vLiq` + `vCBS` + `vIBSTot` a partir de 2027 (Anexo I v1.02, linha 73, E1555). Até 28/02/2027 a CBS e o IBS são destaque de teste, sem cobrança: o valor a cobrar é `vLiq_cents`, e a resposta traz o aviso `TOTAL_COM_CBS_IBS_DE_TESTE`"
           },
           "IBSCBS": {
             "anyOf": [
@@ -37831,7 +37831,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -38947,7 +38947,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -55567,7 +55567,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -56189,7 +56189,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "modelo": {
             "type": "string",
@@ -56374,7 +56374,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "modelo": {
             "type": "string",
@@ -56829,7 +56829,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "modelo": {
             "type": "string",
@@ -57801,7 +57801,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "o que a norma pede e a nota não trouxe, sem ter sido recusada por isso; só na resposta da emissão"
+            "description": "não impedem a emissão: o que a norma pede e a nota não trouxe (só na resposta da emissão) e `TOTAL_COM_CBS_IBS_DE_TESTE`, quando o vNFTot de 01/01 a 28/02/2027 soma IBS ou CBS, ainda não cobrados (também na consulta)"
           },
           "modelo": {
             "type": "string",
@@ -57946,7 +57946,7 @@
           "sequencia_aviso"
         ],
         "title": "EmissaoV2Out",
-        "description": "Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem."
+        "description": "Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem, junto do aviso do\ntotal, que elas repetem."
       },
       "EmissorDCeIn": {
         "properties": {
@@ -62648,7 +62648,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -79874,7 +79874,7 @@
               }
             ],
             "title": "Ndpi",
-            "description": "número do DPI na internação (NT 2025.002-RTC v1.61, I07); só NF-e, com grupo II"
+            "description": "número do DPI na internação (NT 2025.002-RTC v1.62, I07); só NF-e, com grupo II"
           },
           "indBemMovelUsado": {
             "anyOf": [
@@ -80345,7 +80345,7 @@
               }
             ],
             "title": "Vitem Cents",
-            "description": "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e IS na nota emitida desde 01/01/2027 (NT 2026.008 v1.02); não conferido na importação (CFOP 3xxx) desde 2027; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
+            "description": "valor total do item (NT 2025.002-RTC v1.62, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e IS na nota emitida desde 01/01/2027 (NT 2026.008 v1.02); não conferido na importação (CFOP 3xxx) desde 2027; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
           },
           "vProdLiq_cents": {
             "anyOf": [
@@ -84473,7 +84473,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -84878,7 +84878,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -85121,7 +85121,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -85364,7 +85364,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vTotDFe, vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -90270,7 +90270,7 @@
                 "type": "null"
               }
             ],
-            "description": "compra governamental (NT 2025.002-RTC v1.61, BB01): só na NF-e; na NFC-e, 422 (rejeição 1006)"
+            "description": "compra governamental (NT 2025.002-RTC v1.62, BB01): só na NF-e; na NFC-e, 422 (rejeição 1006)"
           },
           "gPagAntecipado": {
             "anyOf": [
@@ -94927,7 +94927,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RedBcIn",
-        "description": "`gRedBC` (UB16a, NT 2025.002-RTC v1.61): redução da base dos arts. 406 e 407 da LC 214/25.\n\nSó com `indBemMovelUsado` 2 ou 3 (regra UB16a-10, conferida em `app.contrato_v2.regras_rtc`)."
+        "description": "`gRedBC` (UB16a, NT 2025.002-RTC v1.62): redução da base dos arts. 406 e 407 da LC 214/25.\n\nSó com `indBemMovelUsado` 2 ou 3 (regra UB16a-10, conferida em `app.contrato_v2.regras_rtc`)."
       },
       "RedIn": {
         "properties": {
@@ -101632,7 +101632,7 @@
               }
             ],
             "title": "Vnftot Cents",
-            "description": "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002-RTC v1.61, W60-10); obrigatório com IBSCBSTot a partir de 26/04/2027 (W60-05)"
+            "description": "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002-RTC v1.62, W60-10); obrigatório com IBSCBSTot a partir de 26/04/2027 (W60-05)"
           }
         },
         "additionalProperties": false,
@@ -106980,7 +106980,7 @@
           "vCBS_cents"
         ],
         "title": "ValoresIbsCbsIn",
-        "description": "`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.\n\n`competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.61) como **obrigatório** no XSD. Fica opcional aqui\npara que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD."
+        "description": "`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.\n\n`competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.62) como **obrigatório** no XSD. Fica opcional aqui\npara que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD."
       },
       "app__contrato_v2__grupos__VeiculoIn": {
         "properties": {

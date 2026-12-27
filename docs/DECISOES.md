@@ -3189,7 +3189,8 @@ homologado no STF com eficácia imediata e sujeito a referendo do Plenário. Fon
 - Item 3.2: o destaque de CBS e IBS "continuará como teste até 28/02/2027, sem incidência ou recolhimento".
 - Perguntas e respostas, "Atenção!": a partir de 01/01/2027 os documentos destacam a CBS a 10,4% e o IBS a 0,1%,
   "aplicando-se eventuais redutores". O Simples sem a opção pelo regime regular não é obrigado a destacar até 28/02/2027.
-- Item 5: os atos normativos e técnicos já publicados serão ajustados "nos próximos dias". Ainda não foram.
+- Item 5: os atos normativos e técnicos já publicados serão ajustados "nos próximos dias". O da NF-e e da NFC-e já foi: ver "NT
+  2025.002-RTC v1.62", na entrada de 2026-12-26 sobre o total com tributo de teste.
 
 **Decisão.** Nada do regime novo sai. A data fica em um lugar só, `INICIO_DA_INCIDENCIA` em `app/tributario/incidencia.py`, e o
 regime é escolhido pelo fato gerador ou pela competência. Se a data mudar de novo, troca-se a constante e a fonte:
@@ -3212,7 +3213,8 @@ regime é escolhido pelo fato gerador ou pela competência. Se a data mudar de n
 
 ### B. Depende do ajuste dos atos técnicos anunciado no item 5: não mudou
 
-Todos seguem o texto publicado. A matriz tem uma célula por grupo, no domínio "Adiamento da CBS, do IBS e do IS (01 e 02/2027)".
+Na NF-e e na NFC-e, a v1.62 da NT 2025.002 respondeu às linhas de alíquota, compra governamental e etapas (que não mudaram de data).
+Nos outros documentos, todos seguem o texto publicado. A matriz tem uma célula por grupo, no domínio "Adiamento da CBS, do IBS e do IS (01 e 02/2027)".
 
 | Ponto | Onde | O que falta saber |
 |---|---|---|
@@ -3259,7 +3261,9 @@ Todos seguem o texto publicado. A matriz tem uma célula por grupo, no domínio 
    Anexo II, e texto que não está no XML poria no documento oficial algo que o autorizador não viu. Quem quiser a observação
    impressa a envia em `infCpl` (ou no campo de observação do modelo), que o impresso já mostra.
 6. **O ato que fixa a alíquota de referência da CBS de 2027 é pendência nomeada**: célula própria na matriz e aviso em toda
-   resposta que usa os 10,4%. Sai quando a resolução do Senado estiver versionada.
+   resposta que usa os 10,4%. Sai quando a resolução do Senado estiver versionada. (Resolvida em 2026-12-26: a Resolução
+   61/2026 está em `sources/oficiais/nfe-2027-2026-12-22/`. O aviso continua, agora dizendo o ato, porque a alíquota
+   informada pelo contribuinte ainda prevalece.)
 
 ### Contrato
 
@@ -3437,7 +3441,8 @@ NF-e. `tpRegimeIBSCBS` e `cAtivSN` eram campos desconhecidos.
 
 ### Consequências
 
-- Contrato `/v2`: só acréscimos. A nota de 2027 que antes passava com CBS de 0,9% ou de 9% passa a ser recusada (1037).
+- Contrato `/v2`: só acréscimos. A nota de 2027 que antes passava com CBS de 9% passa a ser recusada (1037). A de 0,9% só desde
+  01/03/2027 (NT 2025.002-RTC v1.62, exceção 7 da UB56-20).
 - O motor não calcula a alíquota efetiva do `gTribSN`: a NT 2026.005 não publica o algoritmo por item.
 - Não confirmado: se a SEFAZ aplica a UB16-10 até 22/03/2027 (a NT 2026.008 a remove; o motor não a tem).
 - A YA03-10 (865) na NF-e é "implementação futura" na NT; o motor já a conferia e continua conferindo.
@@ -3513,13 +3518,14 @@ Status: aceita. Código: `app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `app/contrat
 1. **Só na NF-e.** `gCompraGov` deixa de responder `409` e passa a ser montado no modelo 55. Na NFC-e a recusa é a da norma:
    `422 REGRA_LEIAUTE` com a BB01-10 (rejeição 1006). `GET /v2/capacidades` diz isso por modelo.
 2. **O emissor confere, não calcula.** Alíquotas, valores e `gTribCompraGov` vêm no pedido.
-3. **Compra da União em 2027 e 2028.** A CBS é a soma das alíquotas vigentes de IBSUF, IBSMun e CBS (UB56-20, exceção 6):
-   10,5% em 2027. Quem lê só o art. 372 da LC 214/2025 esperaria 10,4%, mas a norma do documento soma, e sem a soma o
+3. **Compra da União de 01/03/2027 a 2028.** A CBS é a soma das alíquotas vigentes de IBSUF, IBSMun e CBS (UB56-20, exceção 6):
+   10,5% em 2027. Até 28/02/2027 não há soma (v1.62): vale 0,9% ou 10,4%. Quem lê só o art. 372 da LC 214/2025 esperaria 10,4%, mas a norma do documento soma, e sem a soma o
    `gTribCompraGov` não fecharia (UB82a-20, 1142).
 4. **`pRedutor` é o informado.** A Resolução 61/2026 publica 39,7%, e nenhuma regra da NT compara o campo com ela.
 5. **Alíquota efetiva** (1035, 1047, 1064): conferida só nestas notas. No empate da quinta casa valem os dois lados, porque a
    NT não diz o critério.
-6. **BB02-10 (1008)** vale também para a complementar e a devolução, que estão fora das regras de alíquota do ano.
+6. **Complementar e devolução** não têm regra de alíquota (exceção 2 da UB18-20 e da UB37-20). A BB02-10 (1008), que a
+   primeira versão aplicava a elas, está riscada na v1.61, assim como a B34-10 (1140): ver "Regras riscadas" abaixo.
 7. **ICMS previsto** (`ICMSPrevistoPagtoAntecip`) entra como campo próprio do item, no lugar do `ICMS`.
 
 ### Consequências
@@ -3595,3 +3601,79 @@ linhas 5 e 43 a 90; E1263, E1302 a E1311, E1515, E1517 e E1555) e os XSD 1.01 e 
   devolve) e `opSimpNac` 4 estão na NT 009 v1.02 e não estão no Anexo I nem no XSD publicados com ela; um teste cai quando o
   XSD os trouxer.
 - **Sem fonte:** data para desligar o 1.01, o que o MEI declara em 2027 e os pesos do dígito verificador da chave.
+
+## 2026-12-26 — Total com tributo de teste, regras riscadas e regras sem data na NF-e de 2027
+
+Fontes: NT 2025.002-RTC v1.61 e v1.62 (lidas na imagem das páginas, não só no texto extraído), NT 2026.008 v1.02 e comunicado conjunto
+RFB/CGIBS de 23/12/2026. Sem migration.
+
+### Aviso do total (NF-e, NFC-e e NFS-e nacional)
+
+- De 01/01 a 28/02/2027 o `vNFTot` e o `vTotNF` somam CBS e IBS que ninguém cobra (comunicado, itens 1 e 3.2). O número não
+  muda: é o que a NT 2026.008 e o Anexo I v1.02 (10/12/2026, a versão mais nova entre as versionadas) mandam. A resposta traz `TOTAL_COM_CBS_IBS_DE_TESTE`, o mesmo código dos
+  modelos com `vTotDFe`, com o valor a cobrar: o `vNF` ou o `vLiq`.
+- Sai do XML gravado, então emissão, consulta, repetição e simulação respondem igual. Na NFS-e a data é a competência.
+- Na NFC-e com `vNFTot`, o autorizador exige pagamento que cubra o `vNFTot` (YA03-10, 865). O aviso diz a saída: até a VB01-05 e a
+  W60-05 valerem, a nota sem `vItem` e sem `vNFTot` é aceita. O aviso da falta deles diz que o total informado será o maior.
+
+### NT 2025.002-RTC v1.62 (23/12/2026, aplicação imediata)
+
+| Regra | O que a v1.62 diz | No motor |
+|---|---|---|
+| UB18-10 e UB37-10, exceção 4 (p. 53 e 56) | nota até 28/02/2027 aceita o IBS de 2026 e o de 2027 | aceita os dois, em produção e homologação |
+| UB56-20, exceção 7 (p. 60) | até 28/02/2027 aceita a CBS de 2026 e a de 2027 | 0,9% ou 10,4% de 01/01 a 28/02/2027 |
+| UB56-20, exceção 6 (p. 60) | a soma na compra da União vale desde 01/03/2027 | 10,5% só desde 01/03/2027; antes, 0,9% ou 10,4% |
+| UB18-10 e UB37-10 (p. 53 e 56) | riscado "ano da emissão menor que 2027 ou" | a compra de ente 1 a 4 sai dessas regras também em 2026 |
+| UB95a-20 e UB100-10 (p. 72 e 75) | "Implementação em Produção em 01/03/2027" | em produção, até lá, o ad rem não é exigido nem o ad valorem vedado; em homologação valem desde 01/01/2027 |
+| B25-80, exceção 2 (p. 38) | PIS e COFINS no pagamento antecipado (`tpNFDebito` 06) até 28/02/2027 | sem efeito: o motor não emite nota de débito |
+
+- Cada alíquota tem a sua exceção, então o motor não exige que IBS e CBS sejam do mesmo ano.
+- A exceção 4 não tem data inicial. Lida como está escrita, a nota de 2026 em produção também aceita 0,05%, o que a exceção 3 só dava
+  à homologação. A CBS de 2026 é da UB56-10, que não mudou: só 0,9% em produção.
+- A data sai de `app/tributario/incidencia.py`, por `app.nfe.vigencias.em_teste`. As outras notas técnicas continuam sem ler essa data.
+- **`vNFTot` de janeiro e fevereiro soma IBS e CBS.** A VB01-10 só deixa de somar "em 2025 e 2026" (NT 2026.008 v1.02, p. 7; NT
+  2025.002 v1.62, p. 83), e a W60-10 é a soma dos `vItem` (v1.62, p. 90; NT 2026.008, p. 4). A observação 2 da p. 7 da v1.62 diz que os
+  valores "não devem compor o valor a pagar, nem ser cobrados", sem mudar a fórmula. Por isso o motor mantém a soma e avisa.
+
+### Regras riscadas
+
+O texto extraído do PDF não mostra o risco. Um script cruzou as linhas e os retângulos do desenho com a posição do texto, e
+as páginas 39, 40, 66, 89 e 91 foram conferidas na imagem. O histórico da v1.60 e da v1.61 (p. 6 e 7) confirma.
+
+| Regra riscada por inteiro | O motor aplicava? |
+|---|---|
+| B34-10 (1140), BB02-10 (1008) | sim, na compra governamental; retiradas |
+| B25.2-40 (1152), W35-10 (1076), UB62a-10 (1188), UB63-10 (1189), VC02-50 (708), 11BC01-10 (1146) | não |
+| UB16-10 (removida pela v1.60 e pela NT 2026.008) | não na nota; citada no cálculo por regime, cuja base é a do art. 12 da LC 214 |
+| grupo BC do cabeçalho | não: a v1.60 o levou para o item (VD01) |
+
+Riscadas em parte: W16-10, exceção 4 (`vII` na internação; sem efeito no número, porque o total `vII` já é zero pela exceção da
+W11-10); exceção da UB82a-10 (a regra passou a começar por "se informado grupo gIBSCBS"); exceções antigas da UB26-10,
+UB45-10 e UB64-10; redação da UB27-10, UB46-10, UB56-20, UB62-10, UB65-10, UB68-10, UB116-10/20, VC02-20/30/40 e VC03-20;
+"Implementação futura" da VB01-05, W60-05 e W60-10, trocada por 29/03/2027 (homologação) e 26/04/2027 (produção); e a comparação
+com o `vNF` na YA03-10, YA03-20 e YA09-10. A v1.62 apagou do texto as regras riscadas por inteiro, menos UB62a-10, UB63-10 e o
+grupo BC, e riscou só os trechos do quadro acima. VC02-04/05/07/10/14 e 11BC01-20/30 só trocaram de número.
+
+Sem a BB02-10, nenhuma regra da NT confere a alíquota do IBS da compra governamental a partir de 2029 (a UB18-20 e a UB37-20
+vão até 2028), nem a CBS zero do ente comprador a partir de 2033: ficam com o autorizador.
+
+### Regras sem data, ou antes dela
+
+- **YA03-10 (865) na NF-e:** "implementação futura para modelo 55" (v1.62, p. 90). O motor não recusa mais pagamento menor que o total no
+  modelo 55. Na NFC-e a recusa continua. A YA03-20 (866) e a YA09-10 (869) não têm a marca e valem nos dois.
+- **UB18-20 (1313) e UB37-20 (1314):** criadas para 29/03/2027 na homologação e 26/04/2027 na produção (p. 7); antes disso o
+  IBS da compra governamental não é conferido. A alíquota certa já é a do art. 473 da LC 214/2025.
+- **VB01-10 e VB01-20 (1105), "implementação futura", e W60-10 (1094), com data:** o motor recusa antes delas `vItem` e `vNFTot` que não
+  fecham com a própria nota (`TOTAL_DIVERGENTE`). É a conta exata do contrato `/v2`, e não a antecipação da rejeição.
+- Com a mesma marca e não aplicadas: UB01-10 a UB11-10, UB12-10, UB13-40, UB88a-10, UB89b-10, UB93a-10, UB94b-10, UB98a-10,
+  UB99b-10, UB103a-10, UB104b-10, UB105a-10, UB105b-10, W33-10, I05k-30, VC02-20, VC03-20, 11VD03-20, 5E17-90 e 5E17-100. A
+  UB12-05 traz a marca na regra e a data de 26/04/2027 no cronograma; o motor segue o cronograma.
+
+### Referência com o registro apagado
+
+O `GET` já dizia que a referência chegou (0091), mas o `POST` igual emitia uma segunda nota. Agora toda rota de emissão do `/v2`
+(e a substituição e o lote da NFS-e) responde `409 IDEMPOTENCIA_CONFLITO`. Não há com o que comparar o corpo, então nem o
+pedido idêntico passa: quem integra confere no autorizador antes de usar outra referência.
+
+Testes: `tests/test_nfe_nfce_2027.py`, `tests/test_nfse_nacional_2027.py`, `tests/test_aviso_total_dfe.py`,
+`tests/test_nfe_compra_gov.py` e `tests/test_contrato_v2_referencia_removida.py`.

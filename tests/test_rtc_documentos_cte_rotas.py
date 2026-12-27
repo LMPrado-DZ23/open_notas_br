@@ -279,12 +279,16 @@ async def test_rota_v2_recusa_antes_do_certificado_do_numero_e_da_rede(
 
 
 async def test_rota_v2_vale_a_data_da_emissao_e_nao_a_do_servidor(cliente, tenant_pronto) -> None:
-    """A mesma nota, com o IBS e a CBS de 2026, é aceita com `dhEmi` de 2026 e recusada com `dhEmi` de 2027."""
+    """A mesma nota, com o IBS e a CBS de 2026, é aceita com `dhEmi` até 28/02/2027 e recusada desde 01/03."""
     cab = tenant_pronto["cabecalho"]
     resposta = await _emitir_v2(cliente, cab, "nfe", _nfe_v2("nfe", ambiente="simulacao"))
     assert resposta.status_code == 201, resposta.text
     corpo = _nfe_v2("nfe", ambiente="simulacao")
-    corpo["dhEmi"] = "2027-01-04T10:00:00-03:00"
+    corpo["dhEmi"] = "2027-02-28T23:59:59-03:00"
+    resposta = await _emitir_v2(cliente, cab, "nfe", corpo)
+    assert resposta.status_code == 201, resposta.text
+    corpo = _nfe_v2("nfe", ambiente="simulacao")
+    corpo["dhEmi"] = "2027-03-01T00:00:00-03:00"
     resposta = await _emitir_v2(cliente, cab, "nfe", corpo)
     assert resposta.status_code == 422, resposta.text
     assert {d["tag"] for d in resposta.json()["detalhes"]} == {
@@ -327,7 +331,7 @@ async def test_rota_v2_galczfmcbs_exige_a_inscricao_do_emitente_na_suframa(
     resposta = await _emitir_v2(cliente, cab, "nfe", sem)
     assert resposta.status_code == 422, resposta.text
     assert [d["regra"] for d in resposta.json()["detalhes"]] == [
-        "NT 2025.002-RTC v1.61, UB66a-10 (rejeição 1190)"
+        "NT 2025.002-RTC v1.62, UB66a-10 (rejeição 1190)"
     ]
     com = _na_zfm(_nfe_v2("nfe", ambiente="simulacao"), suframa="201234017")
     resposta = await _emitir_v2(cliente, cab, "nfe", com)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import re
 import uuid
 from datetime import date
 from pathlib import Path
@@ -29,6 +30,7 @@ from pydantic import ValidationError
 
 from tests import nfe_conteudo_comum as c
 from tests.contrato_v2_comum import cabecalho
+from tests.nfe_comum import tenant_com_escopo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -310,7 +312,26 @@ def test_ate_31_12_2026_em_brasilia_vale_a_regra_de_2026(dh) -> None:
 
 def test_primeiro_minuto_de_2027_em_brasilia_ja_e_a_regra_nova() -> None:
     _aceito(_pedido([_item(E1)], "2027-01-01T00:00:00-03:00"))
-    assert "1026" in _codigos(_recusa(_de_2026(100000, "2027-01-01T03:00:00Z"), L))
+    # As alíquotas de 2026 seguem aceitas até 28/02 (NT 2025.002-RTC v1.62, p. 7), e o `vItem` já soma os tributos.
+    _aceito(_de_2026(100820, "2027-01-01T03:00:00Z"))
+    vitem = [d for d in _recusa(_de_2026(100000, "2027-01-01T03:00:00Z"), T) if d["tag"] == "vItem"]
+    assert vitem[0]["esperado"] == 100820
+
+
+@pytest.mark.parametrize(
+    ("dh", "recusadas"),
+    [
+        pytest.param("2027-02-28T23:59:59-03:00", [], id="ultimo-segundo-do-teste"),
+        pytest.param("2027-03-01T02:59:59Z", [], id="ainda-fevereiro-em-brasilia"),
+        pytest.param("2027-03-01T00:00:00-03:00", ["1026", "1036", "1037"], id="marco"),
+    ],
+)
+def test_aliquotas_de_2026_valem_ate_o_fim_de_fevereiro_em_brasilia(dh, recusadas) -> None:
+    corpo = _de_2026(100820, dh)
+    if recusadas:
+        assert re.findall(r"rejeição (\d+)", _codigos(_recusa(corpo, L))) == recusadas
+    else:
+        _aceito(corpo)
 
 
 @pytest.mark.parametrize("v_item", [100000, 132000, 123456])
@@ -395,6 +416,24 @@ def test_ONB_R27_02_d_nfce_paga_pelo_vnf_e_recusada() -> None:
     corpo = _com_pis_cofins(_pedido([_item(E1)], modelo="65"))
     corpo["pag"]["detPag"][0]["vPag_cents"] = 100000
     assert "865" in _codigos(_recusa(corpo, L, "65"))
+
+
+@pytest.mark.parametrize("dh", [JANEIRO, ABRIL_27])
+@pytest.mark.parametrize("pago", [1, 100000, 108609])
+def test_nfe_paga_por_menos_que_o_total_e_aceita(dh, pago) -> None:
+    """YA03-10 (865): "implementação futura para modelo 55" (NT 2025.002-RTC v1.62, p. 90), sem data."""
+    corpo = _pedido([_item(E1)], dh)
+    assert corpo["total"]["vNFTot_cents"] > pago
+    corpo["pag"]["detPag"][0]["vPag_cents"] = pago
+    _aceito(corpo)
+    corpo["pag"]["vTroco_cents"] = 1
+    assert _codigos(_recusa(corpo, L)).count("869") == 1
+
+
+def test_nfe_paga_a_mais_sem_troco_continua_recusada() -> None:
+    corpo = _pedido([_item(E1)])
+    corpo["pag"]["detPag"][0]["vPag_cents"] += 1
+    assert "866" in _codigos(_recusa(corpo, L))
 
 
 def _nfce_dois_itens(troco: int | None = 1015) -> dict:
@@ -969,6 +1008,74 @@ async def test_ONB_R27_02_h_e_05_d_avisos_na_resposta_e_na_repeticao(
         f"/v2/nfe/documentos/{corpo['referencia']}", headers=tenant_pronto["cabecalho"]
     )
     assert consulta.json()["avisos"] == []
+
+
+@pytest.mark.parametrize(
+    ("dh", "avisa"),
+    [
+        ("2027-01-01T00:00:00-03:00", True),
+        ("2027-02-28T23:59:00-03:00", True),
+        ("2027-03-01T02:59:00+00:00", True),
+        ("2027-03-01T00:00:00-03:00", False),
+    ],
+)
+@pytest.mark.parametrize("modelo", ["55", "65"])
+async def test_total_com_tributo_de_teste_avisa_na_emissao_na_repeticao_e_na_consulta(
+    cliente, tenant_pronto, modelo, dh, avisa
+) -> None:
+    """Comunicado RFB/CGIBS de 23/12/2026, itens 1 e 3.2: destaque de teste até 28/02/2027. O total não muda."""
+    rota = {"55": "nfe", "65": "nfce"}[modelo]
+    corpo = _com_pis_cofins(_pedido([_item(E1)], dh, modelo=modelo))
+    corpo["referencia"] = uuid.uuid4().hex
+    emitida = await _emitir(cliente, tenant_pronto, corpo, rota)
+    assert emitida.status_code == 201, emitida.text
+    avisos = emitida.json()["avisos"]
+    assert [(a["codigo"], a["tag"]) for a in avisos] == [
+        ("TOTAL_COM_CBS_IBS_DE_TESTE", "total/vNFTot")
+    ] * avisa
+    base = f"/v2/{rota}/documentos/{corpo['referencia']}"
+    lida = (await cliente.get(base, headers=tenant_pronto["cabecalho"])).json()["avisos"]
+    comuns = ("codigo", "mensagem", "fonte")
+    assert lida == [{campo: a[campo] for campo in comuns} for a in avisos]
+    for aviso in lida:
+        assert "não há cobrança de CBS e IBS até 28/02/2027" in aviso["mensagem"]
+        assert "vNF, R$ 1000,00" in aviso["mensagem"]
+        assert ("rejeição 865" in aviso["mensagem"]) is (modelo == "65")
+        assert "23/12/2026" in aviso["fonte"] and "itens 1 e 3.2" in aviso["fonte"]
+        # A NT da NF-e já foi ajustada ao adiamento e continua somando: não há mudança a anunciar.
+        assert "NT 2025.002-RTC v1.62, p. 7, observação 2" in aviso["fonte"]
+        assert "pode mudar" not in aviso["mensagem"] and "ajuste" not in aviso["fonte"]
+    repetida = await _emitir(cliente, tenant_pronto, corpo, rota)
+    assert (repetida.status_code, repetida.json()["avisos"]) == (200, avisos)
+    xml = await cliente.get(f"{base}/xml", headers=tenant_pronto["cabecalho"])
+    raiz = etree.fromstring(xml.content)
+    assert _texto(raiz, "total/vNFTot") == "1086.10"
+    outra = await tenant_com_escopo(cliente)
+    alheia = await cliente.get(base, headers=outra["cabecalho"])
+    assert alheia.status_code == 404 and "avisos" not in alheia.json()
+
+
+async def test_simples_sem_tributo_no_total_nao_tem_o_aviso(cliente, tenant_pronto) -> None:
+    """O Simples não destaca: o total é o preço, e não há o que avisar."""
+    corpo = _simples({**SO_CST, "gTribSN": TRIB_SN}, completo=True, cAtivSN="01")
+    corpo["referencia"] = uuid.uuid4().hex
+    emitida = await _emitir(cliente, tenant_pronto, corpo)
+    assert emitida.status_code == 201, emitida.text
+    assert emitida.json()["avisos"] == []
+
+
+@pytest.mark.parametrize("modelo", ["55", "65"])
+def test_aviso_do_vitem_diz_que_o_total_maior_nao_e_o_valor_a_cobrar(modelo) -> None:
+    corpo = _sem_v_item(_com_pis_cofins(_pedido([_item(E1)], modelo=modelo)))
+    for dh, transicao in (
+        ("2027-02-28T23:59:00-03:00", True),
+        ("2027-03-01T00:00:00-03:00", False),
+    ):
+        corpo["dhEmi"] = dh
+        avisos = avisos_do_pedido(PedidoV2In.model_validate(corpo))
+        assert len(avisos) == 2
+        for aviso in avisos:
+            assert ("o valor a cobrar é o vNF" in aviso.mensagem) is transicao
 
 
 async def test_nota_de_2026_responde_sem_aviso(cliente, tenant_pronto) -> None:

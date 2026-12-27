@@ -187,7 +187,10 @@ async def test_a_rota_avisa_que_a_cbs_de_2027_vem_do_comunicado(cliente, tenant_
     corpo = await _calcular(cliente, tenant_pronto, pedido)
     assert _valores(corpo)["CBS"] == ("calculado", "10.40")
     [aviso] = corpo["avisos"]
-    assert aviso.startswith("CBS de 10,4% em 2027") and "não foi localizado" in aviso
+    assert (
+        aviso.startswith("CBS de 10,4% em 2027") and "Resolução do Senado Federal 61/2026" in aviso
+    )
+    assert "não foi localizado" not in aviso
     pedido["ibs_cbs"]["aliquota_cbs"] = "8.8"
     assert (await _calcular(cliente, tenant_pronto, pedido))["avisos"] == []
 

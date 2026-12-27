@@ -63,6 +63,7 @@ from app.api.v2.documentos import (
     fechar_cancelamento,
     pedido_anterior,
     refletir_cancelamento,
+    registro_da_emissao,
     registro_obrigatorio,
     rotas_de_contingencia,
     verificar_cota,
@@ -344,7 +345,7 @@ async def emitir(
     dados = pedido.model_dump(mode="json", exclude_none=True)
     hash_pedido = hash_canonico(contingencia_v2.sem_campos_de_contingencia(dados))
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(

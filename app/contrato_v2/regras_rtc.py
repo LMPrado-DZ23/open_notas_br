@@ -1,4 +1,4 @@
-"""Regras da NT 2025.002-RTC v1.60/v1.61 conferíveis sem a autoridade, **aplicadas pela data de emissão**.
+"""Regras da NT 2025.002-RTC v1.60 a v1.62 conferíveis sem a autoridade, **aplicadas pela data de emissão**.
 
 Fonte: `sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf` (manifesto `F-NFE-NT-2025-002-RTC-V1-61`),
 "Histórico de Alterações / Cronograma" e seção 7 (Regras de Validação). A v1.60 tem três etapas:
@@ -10,7 +10,7 @@ Fonte: `sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf` (man
 | 3 | 29/03/2027 | 26/04/2027 | VB01-05, W60-05, I17c-10, UB12-05, UB122-20/30/40 |
 
 A v1.61 (imediata) altera N11-10, W11-10 e W16-10; as duas últimas estão nos totais (`app.nfe.totais`, exceção do
-`nDPI`) e a N11-10 está aqui. A data comparada é a da emissão (`dhEmi`) no fuso do documento: antes da data a regra
+`nDPI`) e a N11-10 está aqui. A v1.62 (imediata) não muda nenhuma destas regras nem as datas das etapas. A data comparada é a da emissão (`dhEmi`) no fuso do documento: antes da data a regra
 não recusa, a partir dela recusa. Homologação e simulação usam a data de teste (a simulação responde como
 homologação, `app.core.ambiente`); produção usa a de produção.
 
@@ -20,7 +20,7 @@ do ano, monofásico, UB120-20, UB122-10/12, UB122a-10/20) estão em `app.rtc.nfe
 Fora daqui, porque dependem da Tabela de Combustíveis Sujeitos à Tributação Monofásica ou de grupo que o pedido não
 monta (`finNFe` 5/6, `DFeReferenciado`, `gPagAntecipado`, `emit/dest` adicionais): UB62-10, UB89b-10, UB99b-10, N12-110,
 B25.1-30, C24 a C27, E22, E23, VC01 a VC04, VD01 a VD03, UB116-40, UB118a-10. A lista nomeada está em
-`docs/REFERENCIAS.md` (NT 2025.002 v1.61).
+`docs/REFERENCIAS.md` (NT 2025.002 v1.62).
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from app.nfe.totais import caminho, grupo_unico
 
 Arvore = Mapping[str, object]
 Registrar = Callable[..., None]
-NT = "NT 2025.002-RTC v1.61"
+NT = "NT 2025.002-RTC v1.62"
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +53,7 @@ class Etapa:
         return data_emissao >= inicio
 
 
-#: Cronograma da v1.60 (NT 2025.002-RTC v1.61, página 6/7).
+#: Cronograma da v1.60 (NT 2025.002-RTC v1.62, página 6/7).
 ETAPA_2 = Etapa("etapa 2 da v1.60", homologacao=date(2027, 2, 22), producao=date(2027, 3, 22))
 ETAPA_3 = Etapa("etapa 3 da v1.60", homologacao=date(2027, 3, 29), producao=date(2027, 4, 26))
 

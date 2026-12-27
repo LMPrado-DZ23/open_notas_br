@@ -232,11 +232,11 @@ def _internacao_com_ii(pago: int, **pag: object) -> dict:
 
 
 def test_pagamento_e_conferido_contra_o_vnftot_quando_informado():
-    """YA03-10, YA03-20 e YA09-10 da v1.60, em produção desde 14/12/2026."""
+    """YA03-20 e YA09-10 da v1.60, em produção desde 14/12/2026; a YA03-10 (865) é "implementação futura" no 55."""
+    _converter(_internacao_com_ii(10000))
     _converter(_internacao_com_ii(10500))
     _converter(_internacao_com_ii(11000, vTroco_cents=500))
     for pago, pag, regra in (
-        (10000, {}, "YA03-10"),
         (10600, {}, "YA03-20"),
         (11000, {"vTroco_cents": 1000}, "YA09-10"),
     ):
@@ -671,7 +671,7 @@ def test_achado_9_citacao_padronizada_da_nt():
     corpo["itens"][0]["vItem_cents"] = 10001
     corpo["total"]["vNFTot_cents"] = 10001
     regras = [d.get("regra", "") for d in _recusa(corpo).extras["detalhes"]]
-    assert any(r.startswith("NT 2025.002-RTC v1.61, VB01-10") for r in regras)
+    assert any(r.startswith("NT 2025.002-RTC v1.62, VB01-10") for r in regras)
     import inspect
 
     from app.contrato_v2 import pedido

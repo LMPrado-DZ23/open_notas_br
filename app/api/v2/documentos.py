@@ -58,7 +58,7 @@ from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2 import status_servico as status_por_modelo
-from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido
+from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido, avisos_do_total
 from app.contrato_v2.contingencia import ContingenciaV2Out
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
@@ -106,7 +106,7 @@ from app.core.ufs import siglas
 from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
-from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2, ReferenciaV2Removida
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -142,7 +142,7 @@ from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSO
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.nfse.atendimento import Atendimento
 from app.transportes import registro as registro_do_transportador
-from app.tributario.aviso_total_dfe import ComAvisos
+from app.tributario.aviso_total_dfe import ComAvisos, avisos_do_xml
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
@@ -238,12 +238,15 @@ class DocumentoV2Out(ComAvisos):
 
 
 class EmissaoV2Out(DocumentoV2Out):
-    """Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem."""
+    """Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem, junto do aviso do
+    total, que elas repetem."""
 
     avisos: list[AvisoV2Out] = Field(  # type: ignore[assignment]
         default_factory=list,
         description=(
-            "o que a norma pede e a nota não trouxe, sem ter sido recusada por isso; só na resposta da emissão"
+            "não impedem a emissão: o que a norma pede e a nota não trouxe (só na resposta da emissão) e "
+            "`TOTAL_COM_CBS_IBS_DE_TESTE`, quando o vNFTot de 01/01 a 28/02/2027 soma IBS ou CBS, ainda não cobrados "
+            "(também na consulta)"
         ),
     )
 
@@ -424,6 +427,29 @@ async def buscar_registro(
             DocumentoV2.referencia == referencia,
         )
     )
+
+
+async def registro_da_emissao(
+    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, referencia: str
+) -> DocumentoV2 | None:
+    """O registro da referência de um pedido novo. Recusa a que teve o registro apagado: o pedido que ela emitiu pode ter
+    virado documento, e não resta com o que comparar o corpo."""
+    registro = await buscar_registro(db, tenant, modelo, referencia)
+    if registro is None and await db.scalar(
+        select(ReferenciaV2Removida.referencia).where(
+            ReferenciaV2Removida.tenant_id == tenant.id,
+            ReferenciaV2Removida.modelo == str(modelo),
+            ReferenciaV2Removida.referencia == referencia,
+        )
+    ):
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_CONFLITO,
+            detalhe=(
+                f"a referência {referencia} já foi usada e o registro dela foi apagado: confira no autorizador se o "
+                "documento saiu antes de emitir com outra referência; nada foi enviado"
+            ),
+        )
+    return registro
 
 
 async def registro_obrigatorio(
@@ -997,6 +1023,7 @@ async def _saida(
         substitui_referencia=registro.substitui_referencia,
         outra_nota_da_venda=await _outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
 
 
@@ -1020,7 +1047,8 @@ async def _outra_nota_da_venda(
 
 
 def _emitido(pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out) -> EmissaoV2Out:
-    return EmissaoV2Out(**saida.model_dump(exclude={"avisos"}), avisos=avisos_do_pedido(pedido))
+    avisos = [*avisos_do_pedido(pedido), *avisos_do_total(saida.avisos)]
+    return EmissaoV2Out(**saida.model_dump(exclude={"avisos"}), avisos=avisos)
 
 
 async def _certificado_ativo(db: AsyncSession, tenant: Tenant):
@@ -1290,7 +1318,7 @@ async def emitir_documento(
     hash_pedido = hash_canonico(numeracao_v2.representacao_canonica(dados))
     await travar(db, tenant.id, f"v2:{modelo}:{pedido.referencia}")
 
-    existente = await buscar_registro(db, tenant, modelo, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, modelo, pedido.referencia)
     if existente is not None:
         antes = numeracao_v2.representacao_canonica(numeracao_v2.representacao_anterior(dados))
         if existente.hash_pedido not in (hash_pedido, hash_canonico(antes)):
@@ -3200,6 +3228,7 @@ __all__ = [
     "estado_provado",
     "exigir_ambiente",
     "fechado_por_outra_requisicao",
+    "registro_da_emissao",
     "registro_obrigatorio",
     "rotas_de_contingencia",
     "router",

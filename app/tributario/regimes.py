@@ -1708,7 +1708,7 @@ def _ibs_cbs(
 
 
 def _avisos_da_cbs(p: ParamIbsCbs | None, linhas: tuple[Memoria, ...]) -> tuple[str, ...]:
-    """A CBS calculada com o número do comunicado, sem o ato que o fixa."""
+    """De onde sai a CBS calculada sem alíquota informada."""
     if p is None or p.data_fato_gerador is None or p.aliquota_cbs is not None:
         return ()
     if not any(linha.tributo == "CBS" and linha.calculado for linha in linhas):

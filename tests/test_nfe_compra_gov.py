@@ -1,6 +1,6 @@
 """Compra governamental na NF-e: `ide/gCompraGov`, `gTribCompraGov` no item e o que muda no resto da nota.
 
-Fonte: NT 2025.002-RTC v1.61, grupos BB, B25-80, B34-10, UB18-20 a UB82a-30, e NT 2026.008 v1.02, NB01. Cada caso diz a
+Fonte: NT 2025.002-RTC v1.62, grupos BB, B25-80, UB18-20 a UB82a-30, e NT 2026.008 v1.02, NB01. Cada caso diz a
 regra e a rejeição da norma. As contas estão feitas à mão nas tabelas; a CBS de 2027 é 10,4% e o redutor é o da Resolução
 do Senado Federal 61/2026 (39,7%). Sem banco e sem rede, menos o caso da rota.
 """
@@ -36,7 +36,7 @@ __all__ = ["certificado"]
 REDUTOR = 397_000
 CNPJ = EMITENTE["cnpj"]
 CPF = "11144477735"
-#: tpEnteGov -> alíquotas de IBSUF, IBSMun e CBS em 2027 (UB18-20, UB37-20 e UB56-20, exceção 6).
+#: tpEnteGov -> alíquotas de IBSUF, IBSMun e CBS desde 01/03/2027 (UB18-20, UB37-20 e UB56-20, exceção 6).
 ALIQUOTAS = {
     "1": (0, 0, 105_000),
     "2": (1000, 0, 104_000),
@@ -202,7 +202,7 @@ def test_o_grupo_fica_depois_da_nota_referenciada_e_leva_as_chaves(certificado) 
 
 @pytest.mark.parametrize("ente", sorted(ALIQUOTAS))
 def test_cada_ente_comprador_em_2027(ente, certificado) -> None:
-    raiz = xml(nota(ente), certificado)
+    raiz = xml(nota(ente, dh="2027-03-01T00:00:00-03:00"), certificado)
     assert raiz.findtext(f".//{NS}tpEnteGov") == ente
 
 
@@ -260,9 +260,9 @@ def test_recebimento_do_pagamento_tem_uma_nota_anterior() -> None:
 
 
 @pytest.mark.parametrize("nfref", [None, [{"refCTe": chave(modelo="57")}]])
-def test_recebimento_do_pagamento_exige_a_nota_referenciada(nfref) -> None:
-    corpo = {**recebimento(), "NFref": nfref}
-    assert recusa(corpo) == ["B34-10/1140"]
+def test_recebimento_do_pagamento_nao_pede_nota_no_nfref(nfref) -> None:
+    """A B34-10 (1140) foi riscada na v1.61 (p. 39) e não existe na v1.62: a nota anterior vai só em `refDFeAnt` (BB05-20)."""
+    aceita({**recebimento(), "NFref": nfref})
 
 
 def _dv_errado(valor: str) -> str:
@@ -339,13 +339,12 @@ def test_emitente_cpf_referencia_a_propria_nota(serie) -> None:
             ),
             emitente=f"000{CPF}",
             emissao=date(2027, 1, 4),
-            nfref=[],
         )
         return list(achadas)
 
     assert conferir(CPF) == []
     outro = CPF[:8] + "8"
-    assert conferir(outro + dv_cpf(outro)) == ["NT 2025.002-RTC v1.61, BB05-180 (rejeição 1215)"]
+    assert conferir(outro + dv_cpf(outro)) == ["NT 2025.002-RTC v1.62, BB05-180 (rejeição 1215)"]
 
 
 @pytest.mark.parametrize(
@@ -501,7 +500,7 @@ def item_rtc(
     achadas: list[str] = []
 
     def registrar(_codigo: CodigoErro, **d: Any) -> None:
-        achado = re.fullmatch(r"NT 2025\.002-RTC v1\.61, (\S+) \(rejeição (\d+)\)", d["regra"])
+        achado = re.fullmatch(r"NT 2025\.002-RTC v1\.62, (\S+) \(rejeição (\d+)\)", d["regra"])
         assert achado is not None, d["regra"]
         achadas.append("/".join(achado.groups()))
 
@@ -548,7 +547,17 @@ def livre(uf: int, mun: int, cbs: int) -> dict[str, Any]:
     }
 
 
-UF, MUN, CBS, ZERO = "UB18-20/1313", "UB37-20/1314", "UB56-10/UB56-20/1037", "BB02-10/1008"
+REGULAR = {
+    "CSTReg": "000",
+    "cClassTribReg": "000001",
+    "pAliqEfetRegIBSUF_ppm": 0,
+    "vTribRegIBSUF_cents": 0,
+    "pAliqEfetRegIBSMun_ppm": 1000,
+    "vTribRegIBSMun_cents": 100,
+    "pAliqEfetRegCBS_ppm": 104_000,
+    "vTribRegCBS_cents": 10_400,
+}
+UF, MUN, CBS = "UB18-20/1313", "UB37-20/1314", "UB56-10/UB56-20/1037"
 
 
 @pytest.mark.parametrize(
@@ -576,58 +585,91 @@ UF, MUN, CBS, ZERO = "UB18-20/1313", "UB37-20/1314", "UB56-10/UB56-20/1037", "BB
         (2028, "4", (0, 1000, 70), []),
         (2028, "1", (0, 0, 70), []),
         (2028, "1", (1000, 0, 70), [UF]),
-        # 2029 a 2032: só o zero dos outros entes; o número ainda não existe.
+        # 2029 em diante: a UB18-20 e a UB37-20 acabam em 2028, e a BB02-10 (1008), do zero, não existe mais.
         (2029, "1", (0, 0, 70), []),
-        (2029, "1", (70, 70, 70), [ZERO, ZERO]),
-        (2029, "2", (70, 0, 70), []),
-        (2032, "2", (70, 70, 70), [ZERO]),
-        (2032, "3", (70, 70, 70), [ZERO]),
-        (2032, "4", (70, 70, 70), [ZERO]),
+        (2029, "1", (70, 70, 70), []),
+        (2032, "4", (70, 70, 70), []),
         (2029, "5", (70, 70, 70), []),
-        # 2033 em diante: a CBS também vai ao Estado, ao DF e ao Município.
-        (2033, "1", (0, 0, 70), []),
-        (2033, "1", (70, 70, 70), [ZERO, ZERO]),
-        (2033, "2", (70, 0, 0), []),
-        (2033, "2", (70, 0, 70), [ZERO]),
-        (2033, "3", (70, 70, 70), [ZERO, ZERO]),
-        (2033, "4", (0, 70, 0), []),
-        (2033, "4", (70, 70, 70), [ZERO, ZERO]),
-        (2033, "6", (70, 70, 70), []),
-        # 2026: antes da transição, a alíquota de teste vale para qualquer comprador.
+        (2033, "2", (70, 0, 70), []),
+        (2033, "4", (70, 70, 70), []),
+        # 2026: a UB18-10 e a UB37-10 não alcançam a compra do ente público em ano nenhum (v1.62, p. 53 e 56).
         (2026, "4", (1000, 0, 9000), []),
-        (2026, "4", (0, 1000, 9000), ["UB18-10/1026", "UB37-10/1036"]),
+        (2026, "4", (0, 1000, 9000), []),
+        (2026, "1", (70, 70, 9000), []),
+        (2026, "4", (0, 1000, 104_000), ["UB56-10/UB56-20/1037"]),
+        (2026, "5", (0, 1000, 9000), ["UB18-10/1026", "UB37-10/1036"]),
     ],
 )
 def test_aliquota_de_cada_ente(ano, ente, aliquotas, esperadas) -> None:
-    dia = date(ano, 12, 20) if ano == 2026 else date(ano, 1, 4)
+    dia = date(ano, 12, 20) if ano == 2026 else date(ano, 4, 26)
     assert item_rtc(livre(*aliquotas), ente=ente, redutor=0, emissao=dia) == esperadas
 
 
-@pytest.mark.parametrize("finalidade", ["2", "4"])
 @pytest.mark.parametrize(
-    ("ano", "esperadas"), [(2026, []), (2027, [ZERO]), (2029, [ZERO]), (2033, [ZERO, ZERO])]
+    ("homologacao", "dia", "recusada"),
+    [
+        (True, date(2027, 1, 1), False),
+        (True, date(2027, 3, 28), False),
+        (True, date(2027, 3, 29), True),
+        (False, date(2027, 3, 29), False),
+        (False, date(2027, 4, 25), False),
+        (False, date(2027, 4, 26), True),
+        (False, date(2028, 12, 31), True),
+    ],
 )
-def test_complementar_e_devolucao_so_tem_a_regra_do_zero(finalidade, ano, esperadas) -> None:
-    """A exceção 2 da UB18-20 e da UB37-20 as dispensa da alíquota do ano; a BB02-10 não tem exceção."""
-    dia = date(ano, 12, 20) if ano == 2026 else date(ano, 1, 4)
+def test_aliquota_do_ibs_da_compra_so_e_recusada_desde_a_data_da_norma(
+    homologacao, dia, recusada
+) -> None:
+    """UB18-20 e UB37-20: criadas para 29/03/2027 na homologação e 26/04/2027 na produção (NT, p. 7)."""
+    achadas = item_rtc(livre(500, 500, 104_000), redutor=0, emissao=dia, homologacao=homologacao)
+    assert achadas == ([UF, MUN] if recusada else [])
+
+
+def test_cbs_da_compra_continua_conferida_antes_da_data_do_ibs() -> None:
+    assert item_rtc(livre(500, 500, 90_000), redutor=0, emissao=date(2027, 1, 1)) == [CBS]
+
+
+@pytest.mark.parametrize("homologacao", [False, True])
+@pytest.mark.parametrize(
+    ("cbs", "ate_fevereiro", "desde_marco"),
+    [(9000, [], [CBS]), (104_000, [], [CBS]), (105_000, [CBS], []), (10_000, [CBS], [CBS])],
+)
+def test_cbs_da_uniao_so_soma_o_ibs_desde_marco(
+    cbs, ate_fevereiro, desde_marco, homologacao
+) -> None:
+    """UB56-20 da v1.62 (p. 60): exceção 6, "maior ou igual a 01/03/2027", e exceção 7, até 28/02/2027."""
+    for dia, esperadas in (
+        (date(2027, 1, 1), ate_fevereiro),
+        (date(2027, 2, 28), ate_fevereiro),
+        (date(2027, 3, 1), desde_marco),
+    ):
+        achadas = item_rtc(
+            livre(0, 0, cbs), ente="1", redutor=0, emissao=dia, homologacao=homologacao
+        )
+        assert achadas == esperadas, dia
+
+
+def test_tributacao_regular_em_2029_nao_confere_a_aliquota_do_ibs() -> None:
+    """A UB18-10 e a UB37-10 excluem a compra do ente público, e a UB18-20 e a UB37-20 acabam em 2028."""
+    g = livre(70, 70, 0)
+    g["gTribRegular"] = REGULAR
+    assert item_rtc(g, codigo="550001", redutor=0, emissao=date(2029, 1, 1)) == []
+
+
+@pytest.mark.parametrize("finalidade", ["2", "4"])
+@pytest.mark.parametrize("ano", [2026, 2027, 2029, 2033])
+def test_complementar_e_devolucao_nao_tem_regra_de_aliquota(finalidade, ano) -> None:
+    """Exceção 2 da UB18-20 e da UB37-20."""
+    dia = date(ano, 12, 20) if ano == 2026 else date(ano, 4, 26)
     g = livre(7000, 7000, 9000 if ano == 2026 else 7000)
     achadas = item_rtc(g, ente="4", redutor=0, emissao=dia, fin_nfe=finalidade)
-    assert achadas == esperadas
+    assert achadas == []
 
 
 def test_tributacao_regular_leva_aliquota_zero_ao_comprador() -> None:
     g = livre(0, 0, 0)
-    g["gTribRegular"] = {
-        "CSTReg": "000",
-        "cClassTribReg": "000001",
-        "pAliqEfetRegIBSUF_ppm": 0,
-        "vTribRegIBSUF_cents": 0,
-        "pAliqEfetRegIBSMun_ppm": 1000,
-        "vTribRegIBSMun_cents": 100,
-        "pAliqEfetRegCBS_ppm": 104_000,
-        "vTribRegCBS_cents": 10_400,
-    }
-    assert item_rtc(g, codigo="550001", redutor=0) == []
+    g["gTribRegular"] = REGULAR
+    assert item_rtc(g, codigo="550001", redutor=0, emissao=date(2027, 4, 26)) == []
 
 
 def test_reducao_exigida_nas_tres_parcelas_mesmo_com_cst_que_a_veda() -> None:

@@ -50,8 +50,8 @@ DA_NOTA = {
     "tpRegimeIBSCBS": Capacidade(True, f"{NT_SIMPLES}, item 2.1", producao=PRODUCAO_DO_SIMPLES),
     "cAtivSN": Capacidade(True, f"{NT_SIMPLES}, item 2.2", producao=PRODUCAO_DO_SIMPLES),
     "preco_comercial_danfe": Capacidade(False, "NT 2026.010 v1.10, itens 4.8 a 4.13"),
-    "nota_debito": Capacidade(False, "finNFe 6 e tpNFDebito, NT 2025.002-RTC v1.61"),
-    "nota_credito": Capacidade(False, "finNFe 5 e tpNFCredito, NT 2025.002-RTC v1.61"),
+    "nota_debito": Capacidade(False, "finNFe 6 e tpNFDebito, NT 2025.002-RTC v1.62"),
+    "nota_credito": Capacidade(False, "finNFe 5 e tpNFCredito, NT 2025.002-RTC v1.62"),
 }
 LEIAUTE_NFSE = "Anexo I v1.02 da NFS-e nacional (10/12/2026)"
 DA_NFSE_NACIONAL = {

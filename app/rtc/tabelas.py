@@ -69,7 +69,7 @@ class CreditoPresumido:
     declaracao_pagamento: bool
 
 
-#: Indicador do cClassTrib -> subgrupo do `gIBSCBSMono` (NT 2025.002-RTC v1.61, UB86 a UB104).
+#: Indicador do cClassTrib -> subgrupo do `gIBSCBSMono` (NT 2025.002-RTC v1.62, UB86 a UB104).
 MONOFASICOS = {
     "IndMonoVal": "gMonoPadrao",
     "IndMonoRetem": "gMonoReten",

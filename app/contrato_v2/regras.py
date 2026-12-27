@@ -515,7 +515,7 @@ def _nfe_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
         ("PIS", "Q01 (745): NF-e sem grupo do PIS"),
         ("COFINS", "S01 (748): NF-e sem grupo da COFINS"),
     ):
-        # Exceção 1 das duas regras (NT 2025.002-RTC v1.61): o recebimento do pagamento leva só IBS e CBS.
+        # Exceção 1 das duas regras (NT 2025.002-RTC v1.62): o recebimento do pagamento leva só IBS e CBS.
         dispensado = PIS_COFINS_DISPENSADOS.vale_em(ctx.data_emissao) or ctx.tp_oper_gov == "2"
         if caminho(imposto, tag) is None and not dispensado:
             _regra(
@@ -860,7 +860,8 @@ def _pagamento(ctx: Contexto, registrar: Registrar) -> None:
     # YA03-10, exceção 2: sem pagamento (90) ou pagamento posterior (91).
     posterior = any(p.get("tPag") == "91" for p in pagamentos)
     dispensado = ctx.ide["finNFe"] in {"3", "4"} or sem_pagamento or posterior
-    if not dispensado and total < ctx.total_a_pagar:
+    # YA03-10: "implementação futura para modelo 55" (NT 2025.002-RTC v1.62, p. 90), sem data.
+    if ctx.modelo == "65" and not dispensado and total < ctx.total_a_pagar:
         _regra(
             registrar,
             f"{MOC}, YA03-10 (865): total dos pagamentos menor que o total da nota",

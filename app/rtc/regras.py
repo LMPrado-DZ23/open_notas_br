@@ -33,7 +33,7 @@ não conferida, até a NT ajustada trazer o número que o autorizador usa; compr
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -112,6 +112,8 @@ class Contexto:
     #: CBS do ano que não está em número na lei, mas em ato que a norma do documento manda aplicar (ppm). `None`: sem
     #: número na lei, a alíquota não é conferida.
     cbs_do_ato_ppm: int | None = None
+    #: Alíquotas (ppm) que a norma do documento aceita além da do ano, por ente ("UF", "Mun", "CBS").
+    tambem_aceitas: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
 
 def _ppm(percentual: Decimal) -> int:
@@ -278,17 +280,12 @@ ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
-def entes_zerados(compra: CompraGov, ano: int) -> tuple[str, ...]:
-    """Entes com alíquota zero na compra governamental, de 2027 em diante."""
-    if compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2027:
-        return ()
-    return ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
-
-
 def _zerados_na_compra_gov(compra: CompraGov | None, ano: int) -> tuple[str, ...]:
     """Entes com alíquota zero pela compra governamental (rejeição 347) desde 2029. Em 2027 e 2028 a NT 2026.004 §3 já
     dá a alíquota de cada ente (`_aceitas_no_ano`)."""
-    return entes_zerados(compra, ano) if compra is not None and ano >= 2029 else ()
+    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2029:
+        return ()
+    return ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
 
 
 def conferir_aliquotas(
@@ -315,7 +312,8 @@ def conferir_aliquotas(
     r = rotulos.regra
     compra = contexto.compra_gov
     ano = contexto.emissao.year
-    zerados = _zerados_na_compra_gov(compra, ano)
+    sem_zero = "compra_gov_zero" in rotulos.sem_regra
+    zerados = () if sem_zero else _zerados_na_compra_gov(compra, ano)
     if cbs_zero is None:
         cbs_zero = cbs_zero_cclass is not False and mesma_area_incentivada(
             contexto.cmun_fg, contexto.cmun_emit
@@ -345,6 +343,8 @@ def conferir_aliquotas(
             )
         if ente == "CBS" and aceitas is None and contexto.cbs_do_ato_ppm is not None:
             aceitas = frozenset({contexto.cbs_do_ato_ppm})
+        if aceitas is not None and not regular:
+            aceitas |= contexto.tambem_aceitas.get(ente, frozenset())
         if ente == "CBS" and not regular:
             if alczfm and ano >= 2027:
                 aceitas = frozenset({0})  # NT 2026.002, regra 002 da CBS, exceção 2
@@ -827,7 +827,6 @@ __all__ = [
     "conferir_gibscbs",
     "conferir_indicadores",
     "conferir_pelas_tabelas",
-    "entes_zerados",
     "mesma_area_incentivada",
     "valor_da_conta",
 ]

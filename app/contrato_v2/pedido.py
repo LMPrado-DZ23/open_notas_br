@@ -105,7 +105,7 @@ INDISPONIVEIS_DOCUMENTO = {
         "(PUT /v1/me/responsavel-tecnico)"
     ),
     "gPagAntecipado": (
-        "grupo de antecipação de pagamento do cabeçalho: não deve mais ser preenchido (NT 2025.002-RTC v1.61, BC01-10, "
+        "grupo de antecipação de pagamento do cabeçalho: não deve mais ser preenchido (NT 2025.002-RTC v1.62, BC01-10, "
         "1290); o grupo do item (det/gPagAntecipado, VD01) ainda não é montado"
     ),
 }
@@ -117,7 +117,7 @@ INDISPONIVEIS_ITEM = {
     "rastro": "rastreabilidade (grupo I80) ainda não montada",
     "detExport": "exportação do item (grupo I03) ainda não montada",
     "gCred": "crédito presumido do ICMS (gCred) ainda não montado",
-    "DFeReferenciado": "documento referenciado no item (NT 2025.002-RTC v1.61, VC01 a VC04) ainda não montado",
+    "DFeReferenciado": "documento referenciado no item (NT 2025.002-RTC v1.62, VC01 a VC04) ainda não montado",
     "vProdLiq_cents": "valor líquido do produto (NT 2026.008) ainda não montado",
 }
 #: Finalidades do XSD que o motor ainda não monta: nota de débito e de crédito exigem `tpNFDebito` e
@@ -129,7 +129,7 @@ FINALIDADES_INDISPONIVEIS = {
 #: Grupos do `IBSCBS` que o pedido monta, mas cujo cClassTrib só existe em nota de débito ou de crédito (UB14-60,
 #: 1202): sem as finalidades 5 e 6, o pedido que os traz é recusado com `422 REGRA_LEIAUTE` (`app.rtc.nfe`).
 _MOTIVO_UB14_60 = (
-    "só na nota de débito ou de crédito (finNFe 5 e 6), ainda não montada: cClassTrib {} (NT 2025.002-RTC v1.61, "
+    "só na nota de débito ou de crédito (finNFe 5 e 6), ainda não montada: cClassTrib {} (NT 2025.002-RTC v1.62, "
     "UB14-60, 1202)"
 )
 SO_EM_DEBITO_OU_CREDITO = {
@@ -140,7 +140,7 @@ SO_EM_DEBITO_OU_CREDITO = {
 
 COMPRA_GOV_NFE = (
     "gCompraGov (tpEnteGov 1 a 6, tpOperGov 1 a 4, refDFeAnt) com gTribCompraGov no item e ICMSPrevistoPagtoAntecip no "
-    "tpOperGov 4 (NT 2025.002-RTC v1.61, BB e UB82a; NT 2026.008 v1.02, NB01)"
+    "tpOperGov 4 (NT 2025.002-RTC v1.62, BB e UB82a; NT 2026.008 v1.02, NB01)"
 )
 CAPACIDADES: dict[str, list[Any]] = {
     "grupos": [
@@ -153,8 +153,8 @@ CAPACIDADES: dict[str, list[Any]] = {
         "IS e ISTot",
         "IBSCBS (gIBSCBS com gRedBC e indTransicao408, gIBSCBSMono, gTribSN, gEstornoCred com dPerda, gCredPresOper "
         "com xDecPag) e IBSCBSTot, com CST, cClassTrib e alíquota conferidos nas tabelas oficiais",
-        "vItem por item e vNFTot (NT 2025.002-RTC v1.61: obrigatórios com IBS/CBS a partir de 26/04/2027)",
-        "nDPI e indBemMovelUsado 1 a 3 no produto (NT 2025.002-RTC v1.61)",
+        "vItem por item e vNFTot (NT 2025.002-RTC v1.62: obrigatórios com IBS/CBS a partir de 26/04/2027)",
+        "nDPI e indBemMovelUsado 1 a 3 no produto (NT 2025.002-RTC v1.62)",
         "tpRegimeIBSCBS no emitente e cAtivSN no produto (NT 2026.005 v1.01, Simples Nacional)",
         "impostoDevol",
         "vFrete, vSeg, vDesc, vOutro por item",
@@ -182,7 +182,7 @@ CAPACIDADES: dict[str, list[Any]] = {
 }
 #: O que a NFC-e não aceita do que a NF-e aceita, com a regra que o veda.
 VEDADOS_NFCE = {
-    "gCompraGov": "vedado na NFC-e: NT 2025.002-RTC v1.61, BB01-10 (rejeição 1006)",
+    "gCompraGov": "vedado na NFC-e: NT 2025.002-RTC v1.62, BB01-10 (rejeição 1006)",
     "ICMSPrevistoPagtoAntecip": "vedado na NFC-e: NT 2026.008 v1.02, NB01-10 (rejeição 1280)",
 }
 CAPACIDADES_NFCE = {
@@ -233,7 +233,7 @@ class ItemV2In(Estrito):
     nDPI: str | None = Field(
         default=None,
         pattern=r"^20[0-9]{13}$",
-        description="número do DPI na internação (NT 2025.002-RTC v1.61, I07); só NF-e, com grupo II",
+        description="número do DPI na internação (NT 2025.002-RTC v1.62, I07); só NF-e, com grupo II",
     )
     indBemMovelUsado: str | None = Field(
         default=None,
@@ -295,7 +295,7 @@ class ItemV2In(Estrito):
     vItem_cents: Centavos | None = Field(
         default=None,
         description=(
-            "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e "
+            "valor total do item (NT 2025.002-RTC v1.62, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e "
             "IS na nota emitida desde 01/01/2027 (NT 2026.008 v1.02); não conferido na importação (CFOP 3xxx) desde "
             "2027; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
         ),
@@ -364,7 +364,7 @@ class TotalV2In(Estrito):
     vNFTot_cents: Centavos | None = Field(
         default=None,
         description=(
-            "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002-RTC v1.61, W60-10); obrigatório com IBSCBSTot "
+            "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002-RTC v1.62, W60-10); obrigatório com IBSCBSTot "
             "a partir de 26/04/2027 (W60-05)"
         ),
     )
@@ -447,7 +447,7 @@ class PedidoV2In(EntradaEmContingencia):
     )
     gCompraGov: CompraGovIn | None = Field(
         default=None,
-        description="compra governamental (NT 2025.002-RTC v1.61, BB01): só na NF-e; na NFC-e, 422 (rejeição 1006)",
+        description="compra governamental (NT 2025.002-RTC v1.62, BB01): só na NF-e; na NFC-e, 422 (rejeição 1006)",
     )
     gPagAntecipado: Any | None = Field(default=None, description="não montado: 409")
 
@@ -852,7 +852,7 @@ def _v_item_devido(det: Mapping[str, object], emissao: date) -> Decimal:
 
 
 def _conferir_v_item(det: Mapping[str, object], n: int, emissao: date, erros: _Coletor) -> None:
-    """VB01-10 (NT 2025.002-RTC v1.61): `vItem` informado é a soma dos valores que compõem o item."""
+    """VB01-10 (NT 2025.002-RTC v1.62): `vItem` informado é a soma dos valores que compõem o item."""
     recebido = det.get("vItem")
     if not isinstance(recebido, Decimal):
         return
@@ -862,7 +862,7 @@ def _conferir_v_item(det: Mapping[str, object], n: int, emissao: date, erros: _C
             CodigoErro.TOTAL_DIVERGENTE,
             item=n,
             tag="vItem",
-            regra="NT 2025.002-RTC v1.61, VB01-10 (1105): vItem difere da soma dos valores do item",
+            regra="NT 2025.002-RTC v1.62, VB01-10 (1105): vItem difere da soma dos valores do item",
             esperado=_unidade(esperado, quantidade=False),
             recebido=_unidade(recebido, quantidade=False),
             diferenca_cents=int((recebido - esperado) * 100),
@@ -1046,7 +1046,6 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
                 pedido.gCompraGov,
                 emitente=pedido.emitente.identificador,
                 emissao=emissao,
-                nfref=nfref,
             )
     compra_governamental.conferir_impostos(
         erros.add,

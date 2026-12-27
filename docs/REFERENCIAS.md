@@ -1697,9 +1697,14 @@ grupos ainda não montados: `emit`/`dest` `gIdentificacaoAdicional`, `gContranot
 `comb` não é montado). A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
 
 **Compra governamental na NF-e (desde 2026-12-26).** `ide/gCompraGov`, `gTribCompraGov` e `ICMSPrevistoPagtoAntecip` são
-montados na NF-e 55 pelo `/v2` (`app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `tests/test_nfe_compra_gov.py`): BB01-10, BB02-10,
-BB05-10 a BB05-180, B34-10, B25-80, UB18-20, UB37-20, UB56-20 (exceção 6), UB28-10, UB47-10, UB66-10, UB82a-10/20/30 e,
+montados na NF-e 55 pelo `/v2` (`app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `tests/test_nfe_compra_gov.py`): BB01-10,
+BB05-10 a BB05-180, B25-80, UB18-20 e UB37-20 (homologação 29/03/2027, produção 26/04/2027), UB56-20 (exceção 6), UB28-10, UB47-10, UB66-10, UB82a-10/20/30 e,
 da NT 2026.008 v1.02, NB01-10/20/30. A nota não tem regra que confira o valor de `pRedutor`: o motor usa o informado.
+A BB02-10 (1008) e a B34-10 (1140) estão riscadas na v1.61, não existem na v1.62 e não são aplicadas (`docs/DECISOES.md`,
+"Regras riscadas").
+
+**NT 2025.002-RTC v1.62 (23/12/2026, imediata).** Ajusta a NF-e e a NFC-e ao adiamento para 01/03/2027: B25-80, UB18-10, UB37-10,
+UB56-20, UB95a-20 e UB100-10. O que muda no motor está em `docs/DECISOES.md` ("NT 2025.002-RTC v1.62").
 
 **Motor tributário (não alterado neste lote).** A v1.60 cria a redução de base dos arts. 406/407 (`gRedBC`) e o
 enquadramento do art. 408 (`indTransicao408`, CBS com alíquota zero aceita); o cálculo de `app/tributario/` não produz

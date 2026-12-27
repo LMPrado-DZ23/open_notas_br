@@ -480,6 +480,53 @@ async def test_onb_r27_09_valores_na_emissao_e_na_consulta(
     assert f"<vTotNF>{Decimal(total) / 100:.2f}</vTotNF>" in xml
 
 
+@pytest.mark.parametrize("ambiente", ["simulacao", "homologacao"])
+@pytest.mark.parametrize(
+    ("competencia", "avisa"),
+    [("2026-12-31", False), ("2027-01-01", True), ("2027-02-28", True), ("2027-03-01", False)],
+)
+async def test_total_com_tributo_de_teste_avisa_pela_competencia(
+    cliente, normal, sefin, monkeypatch, ambiente, competencia, avisa
+) -> None:
+    """A nota sai em 01/03/2027 nos quatro casos: o que decide é a competência, que é a do fato gerador."""
+    marco = datetime(2027, 3, 1, 9, 0, tzinfo=FUSO_BR)
+    acertar_relogio(monkeypatch, marco)
+    _rota_no_dia(monkeypatch, marco)
+    pedido = corpo(
+        ambiente=ambiente,
+        dhEmi=marco.isoformat(),
+        documento__dCompet=competencia,
+        documento__valores__vServPrest__vServ_cents=100000,
+        documento__valores__trib__tribMun__pAliq_ppm=50000,
+        documento__IBSCBS={
+            "indFinal": "0",
+            "cIndOp": "100301",
+            "valores": {"trib": {"CST": "000", "cClassTrib": "000001"}},
+        },
+    )
+    emitida = await emitir(cliente, normal, pedido)
+    assert emitida.status_code == 201, emitida.text
+    lida = (await ler(cliente, normal, pedido["referencia"])).json()
+    repetida = await emitir(cliente, normal, pedido)
+    assert lida["avisos"] == emitida.json()["avisos"] == repetida.json()["avisos"]
+    assert [a["codigo"] for a in lida["avisos"]] == ["TOTAL_COM_CBS_IBS_DE_TESTE"] * avisa
+    for aviso in lida["avisos"]:
+        assert "não há cobrança de CBS e IBS até 28/02/2027" in aviso["mensagem"]
+        assert "vLiq, R$ 1000,00" in aviso["mensagem"]
+        assert "23/12/2026" in aviso["fonte"] and "itens 1 e 3.2" in aviso["fonte"]
+    apurado = lida["apurado_pela_autoridade"]
+    assert apurado["vLiq_cents"] == 100000
+    assert apurado["vTotNF_cents"] == (109976 if competencia >= "2027" else 100000)
+
+
+def test_o_openapi_diz_de_que_e_a_base_e_que_o_total_nao_e_o_valor_a_cobrar(app_teste) -> None:
+    campos = app_teste.openapi()["components"]["schemas"]["ApuradoNfseOut"]["properties"]
+    base = campos["vBC_cents"]["description"]
+    assert "base do ISSQN" in base and "IBSCBS.valores.vBC_cents" in base
+    total = campos["vTotNF_cents"]["description"]
+    assert "28/02/2027" in total and "`vLiq_cents`" in total
+
+
 async def test_onb_r27_09_valor_fora_do_xml_e_nulo_e_nunca_zero(cliente, normal, sefin) -> None:
     pedido = corpo()
     resposta = await emitir(cliente, normal, pedido)

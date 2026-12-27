@@ -1,6 +1,6 @@
 """Compra governamental na NF-e (`ide/gCompraGov`, grupo BB) e o que ela muda no resto da nota.
 
-Norma: NT 2025.002-RTC v1.61, seção 7, e NT 2026.008 v1.02, seção 3 (`sources/oficiais/nfe-rtc-v161-2026-12-14/` e
+Norma: NT 2025.002-RTC v1.62, seção 7, e NT 2026.008 v1.02, seção 3 (`sources/oficiais/nfe-rtc-v161-2026-12-14/` e
 `sources/oficiais/nfe-2027-2026-12-22/`). As regras do IBS e da CBS do item estão em `app.rtc.nfe`.
 
 | Assunto | Regra (rejeição) |
@@ -8,7 +8,7 @@ Norma: NT 2025.002-RTC v1.61, seção 7, e NT 2026.008 v1.02, seção 3 (`source
 | grupo vedado na NFC-e | BB01-10 (1006) |
 | `refDFeAnt` pelo tipo da operação | BB05-10 a BB05-50 (1195 a 1199) |
 | chave do documento anterior | BB05-70 a BB05-140 (1204 a 1211), BB05-160 (1213), BB05-180 (1215) |
-| recebimento do pagamento (`tpOperGov` 2): nota referenciada, e só IBS e CBS | B34-10 (1140), B25-80 (1001) |
+| recebimento do pagamento (`tpOperGov` 2): só IBS e CBS | B25-80 (1001) |
 | ICMS previsto (`tpOperGov` 4) | NB01-10/20 (1280), NB01-30 (1281) |
 
 O tamanho da chave (BB05-60, 1203) é do esquema do pedido. Ficam com o autorizador, por dependerem da base dele: nota
@@ -30,7 +30,7 @@ from app.rtc.grupos import CompraGovIn
 from notasbr.cadastros import cnpj_valido, cpf_valido, mesma_raiz
 from notasbr.chave import chave_valida, cnpj_da_chave, modelo_da_chave
 
-NT = "NT 2025.002-RTC v1.61"
+NT = "NT 2025.002-RTC v1.62"
 NT_ICMS_PREVISTO = "NT 2026.008 v1.02"
 #: NB01-30, observações 1 e 2.
 ICMS_PREVISTO_EXIGIDO = Etapa("NB01-30", homologacao=date(2027, 2, 1), producao=date(2027, 3, 1))
@@ -180,7 +180,6 @@ def conferir(
     *,
     emitente: str,
     emissao: date,
-    nfref: Sequence[Mapping[str, object]],
 ) -> None:
     """O grupo do cabeçalho da NF-e. `emitente`: CNPJ, ou CPF com zeros à esquerda, como na chave de acesso."""
     chaves = compra.refDFeAnt or []
@@ -196,15 +195,6 @@ def conferir(
                 esperado="cada chave uma só vez",
                 recebido=chave,
             )
-    if compra.tpOperGov == "2" and not any("refNFe" in ref for ref in nfref):
-        _regra(
-            registrar,
-            "B34-10",
-            "1140",
-            tag="NFref/refNFe",
-            esperado="a nota do fornecimento",
-            recebido=None,
-        )
 
 
 def _icms_previsto(

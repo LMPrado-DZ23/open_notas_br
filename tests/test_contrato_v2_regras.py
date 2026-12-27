@@ -126,6 +126,7 @@ REF_PROPRIA = c.chave(c.EMITENTE["cnpj"], 6)
 CRT1 = _set(emitente={**c.EMITENTE, "crt": "1"})
 
 NFCE = [
+    ("865", _pag({"tPag": "01", "vPag_cents": 1})),
     ("706", _set(tpNF="0")),
     ("707", _set(idDest="2")),
     ("715", _set(finNFe="2")),
@@ -401,7 +402,6 @@ NFE = [
         ),
     ),
     ("961", _pag({"tPag": "01", "vPag_cents": 13500, "CNPJPag": "11444777000100", "UFPag": "GO"})),
-    ("865", _pag({"tPag": "01", "vPag_cents": 13499})),
     ("866", _pag({"tPag": "01", "vPag_cents": 13501})),
     ("869", _pag({"tPag": "01", "vPag_cents": 13600}, vTroco_cents=99)),
     ("590/591", CRT1),

@@ -1,6 +1,6 @@
 """Classificação do IBS/CBS do item da NF-e (55) e da NFC-e (65) pelas tabelas oficiais.
 
-Norma: NT 2025.002-RTC v1.61, seção 7 (`sources/oficiais/nfe-rtc-v161-2026-12-14/`); as regras daqui já estavam na
+Norma: NT 2025.002-RTC v1.62, seção 7 (`sources/oficiais/nfe-rtc-v161-2026-12-14/`); as regras daqui já estavam na
 v1.53 (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/`), com a implantação em produção até 14/12/2026. Só o
 que sai da tabela (`app.rtc.tabelas`) e do calendário, e a conta de cada tributo com a tolerância de R$ 0,01 da NT (notas de 2027
 em diante, `app.nfe.vigencias`). As regras por etapa estão no contrato v2 (`app.contrato_v2.regras_rtc`) e as do Simples
@@ -16,7 +16,7 @@ em `app.rtc.simples_nfe`.
 | alíquota do ano e do ambiente | UB18-10 (1026), UB37-10 (1036), UB56-10/20 (1037) |
 | valor do IBS e da CBS (desde 2027) | UB35-10 (1041), UB54-10 (1052), UB54a-10 (1150), UB67-10 (1069) |
 | tributação regular | UB68-10/11 (1065, 1114), UB69-10 (1066), UB70-10 (1067) |
-| compra governamental | BB02-10 (1008), UB18-20 (1313), UB37-20 (1314), UB56-20 (1037, exceção 6), UB28-10 (1035), UB47-10 (1047), UB66-10 (1064), UB82a-10/20/30 (1141, 1142, 1144); o cabeçalho em `app.nfe.compra_gov` |
+| compra governamental | UB18-20 (1313) e UB37-20 (1314) desde a etapa 3, UB56-20 (1037, exceção 6), UB28-10 (1035), UB47-10 (1047), UB66-10 (1064), UB82a-10/20/30 (1141, 1142, 1144); o cabeçalho em `app.nfe.compra_gov` |
 | CBS zero em ZFM/ALC (`gALCZFMCBS`) | UB66a-10/20 (1190, 1191), UB66c-10 (1192), UB66e-10 (1218) |
 | inscrição do emitente na SUFRAMA (`ISUFEmit`) | C22-10/20 (1185, 1186); DV do MOC 7.0, Anexo XI.01 |
 | monofásico | UB13-39 (1151) e `MONOFASICO` (UB85a-10 a UB104-20) |
@@ -54,11 +54,11 @@ from typing import Any
 from app.contrato_v2.regras_rtc import ETAPA_2, ETAPA_3, Etapa
 from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
-from app.nfe.vigencias import CONTA_DO_IBS_E_DA_CBS, VIRADA
+from app.nfe.vigencias import CONTA_DO_IBS_E_DA_CBS, VIRADA, em_teste
 from app.rtc import regras, tabelas
-from app.tributario.reforma import aliquota_ibs, cbs_fixada_por_ato
+from app.tributario.reforma import aliquota_cbs, aliquota_ibs, cbs_fixada_por_ato, ibs_por_ente
 
-NT = "NT 2025.002-RTC v1.61"
+NT = "NT 2025.002-RTC v1.62"
 #: Coluna da tabela de cClassTrib de cada modelo (`indNFe` e `indNFCe`).
 DOCUMENTO = {"55": "nfe", "65": "nfce"}
 
@@ -95,7 +95,6 @@ ROTULOS = regras.Rotulos(
         "aliquota.UF": _cita("UB18-10", "1026"),
         "aliquota.Mun": _cita("UB37-10", "1036"),
         "aliquota.CBS": _cita("UB56-10/UB56-20", "1037"),
-        "compra_gov_zero": _cita("BB02-10", "1008"),
         "regular_exigido": _cita("UB68-10", "1065"),
         "regular_vedado": _cita("UB68-11", "1114"),
         "estorno_vedado": _cita("UB116-10", "1172"),
@@ -104,7 +103,7 @@ ROTULOS = regras.Rotulos(
     reducao_vedada_sem_aliquota=False,
     reducao_compra_gov_so_com_aliquota=False,
     compra_gov_uf=True,
-    sem_regra=frozenset({"doacao", "classificacao_cst_regular"}),
+    sem_regra=frozenset({"doacao", "classificacao_cst_regular", "compra_gov_zero"}),
 )
 #: A UB116-20 (estorno exigido) é só do modelo 55.
 ROTULOS_NFCE = regras.Rotulos(
@@ -259,7 +258,7 @@ class ContextoNfe:
 
     @property
     def de_nota_anterior_a_2027(self) -> bool:
-        """Exceção 1 da UB95a-20 e da UB100-10 (NT 2025.002-RTC v1.61): complementar ou devolução com NF-e ou NFC-e
+        """Exceção 1 da UB95a-20 e da UB100-10 (NT 2025.002-RTC v1.62): complementar ou devolução com NF-e ou NFC-e
         referenciada no cabeçalho emitida antes de 2027. O ano é o `AAMM` da chave (posições 3 e 4)."""
         return self.fin_nfe in {"2", "4"} and any(
             chave[2:4] < "27" for chave in self.chaves_referenciadas
@@ -293,7 +292,7 @@ def conferir_suframa_do_emitente(
 
 
 def ncm_permite_cbs_zero(ncm: str) -> bool:
-    """Condição 01 da exceção 3 da UB56-10 (NT 2025.002-RTC v1.61, p. 60), a mesma lista da UB66a-20.
+    """Condição 01 da exceção 3 da UB56-10 (NT 2025.002-RTC v1.62, p. 59), a mesma lista da UB66a-20.
 
     A CBS zero é permitida quando o NCM **não** inicia por: "a) 93 (armas e munições); b) 24 (fumos e derivados); c) 2203 a
     2208 (bebidas alcoólicas); d) 8703 (automóveis de passageiros); e) 33, exceto 3303 a 3307 (produtos de perfumaria ou
@@ -303,6 +302,25 @@ def ncm_permite_cbs_zero(ncm: str) -> bool:
     if ncm.startswith("33"):
         return "3303" <= ncm[:4] <= "3307"
     return not (ncm.startswith(("93", "24", "8703")) or "2203" <= ncm[:4] <= "2208")
+
+
+def _ppm(percentual: Decimal) -> int:
+    return int(percentual * 10_000)
+
+
+def _aliquotas_de_teste(emissao: date) -> dict[str, frozenset[int]]:
+    """Alíquotas de 2026 e de 2027 aceitas enquanto o destaque é de teste (`em_teste`).
+
+    A exceção do IBS (UB18-10 e UB37-10) não tem data inicial e alcança também a nota de 2026. A da CBS (UB56-20) só começa
+    em 2027, por isso aqui entra apenas a de 2026, que naquele ano já é a única."""
+    if not em_teste(emissao):
+        return {}
+    anos = [ibs_por_ente(ano) for ano in (2026, 2027)]
+    return {
+        "UF": frozenset(_ppm(partes["estadual"]) for partes in anos),
+        "Mun": frozenset(_ppm(partes["municipal"]) for partes in anos),
+        "CBS": frozenset({_ppm(aliquota_cbs(2026).valor)}),
+    }
 
 
 def _entes_fora(ctx: ContextoNfe) -> frozenset[str]:
@@ -316,6 +334,12 @@ def _entes_fora(ctx: ContextoNfe) -> frozenset[str]:
         fora.add("CBS")
     if ano < 2027 and ctx.cmun_dest is None and ctx.cmun_emit in regras.AREA_INCENTIVADA:
         fora.add("CBS")
+    if ctx.compra_gov is not None and ctx.compra_gov.tpEnteGov in regras.ENTES_GOVERNAMENTAIS:
+        # A UB18-10 e a UB37-10 excluem esta compra (o trecho "ano da emissão menor que 2027 ou" está riscado na v1.62, p. 53
+        # e 56); a UB18-20 e a UB37-20 começam na etapa 3 e vão até 2028.
+        ambiente = "homologacao" if ctx.homologacao else "producao"
+        if ano > 2028 or not ETAPA_3.vigente(ctx.emissao, ambiente):
+            fora |= {"UF", "Mun"}
     return frozenset(fora)
 
 
@@ -428,7 +452,7 @@ class _Conferencia:
         cbs = g.gCBS if g is not None else None
         do_ato = cbs_fixada_por_ato(ctx.emissao)
         cbs_do_ano = do_ato.valor if do_ato is not None else None
-        if cbs_do_ano is not None and ctx.ente_na_transicao == "1":
+        if cbs_do_ano is not None and ctx.ente_na_transicao == "1" and not em_teste(ctx.emissao):
             # UB56-20, exceção 6: na compra da União, a CBS é a soma das alíquotas de IBSUF, IBSMun e CBS vigentes.
             cbs_do_ano += aliquota_ibs(ctx.emissao).valor
         rotulos = ROTULOS if ctx.modelo == "55" else ROTULOS_NFCE
@@ -442,7 +466,8 @@ class _Conferencia:
             cnpj_dest=None,
             compra_gov=ctx.compra_gov,
             modelo=DOCUMENTO[ctx.modelo],
-            cbs_do_ato_ppm=int(cbs_do_ano * 10_000) if cbs_do_ano is not None else None,
+            cbs_do_ato_ppm=_ppm(cbs_do_ano) if cbs_do_ano is not None else None,
+            tambem_aceitas=_aliquotas_de_teste(ctx.emissao),
         )
         regras.conferir_pelas_tabelas(
             self._das_comuns,
@@ -464,20 +489,9 @@ class _Conferencia:
         )
 
     def _compra_gov(self, g: Any, compra: regras.CompraGov) -> None:
-        """BB02-10 onde a regra de alíquota não alcança, alíquota efetiva com o redutor e o `gTribCompraGov`."""
-        ctx = self._ctx
-        fora = _entes_fora(ctx)
-        zerados = regras.entes_zerados(compra, ctx.emissao.year)
+        """Alíquota efetiva com o redutor e o `gTribCompraGov`."""
         for ente, grupo, aliquota, _valor in regras.parcelas(g):
             nome = "gCBS" if ente == "CBS" else f"gIBS{ente}"
-            # A complementar e a devolução não têm regra de alíquota (exceção 2 da UB18-20), mas têm a BB02-10.
-            if ente in zerados and ente in fora and aliquota != 0:
-                self._regra(
-                    f"gIBSCBS/{nome}/p{nome[1:]}",
-                    ("BB02-10", "1008"),
-                    esperado=0,
-                    recebido=aliquota,
-                )
             if grupo.gRed is None:
                 continue
             efetiva = regras.aliquota_efetiva(
@@ -494,7 +508,7 @@ class _Conferencia:
                 )
         composicao = g.gTribCompraGov
         if composicao is None:
-            # Exceção da UB82a-10: o CST que não admite o gIBSCBS já é recusado pela UB13-20.
+            # UB82a-10: "se informado grupo gIBSCBS". O CST que não admite o gIBSCBS já é recusado pela UB13-20.
             if self._cst is None or self._cst.exige_gibscbs:
                 self._exigido("gIBSCBS/gTribCompraGov", ("UB82a-10", "1141"))
             return
@@ -611,14 +625,17 @@ class _Conferencia:
         if mono is None:
             return
         ano, homologacao = self._ctx.emissao.year, self._ctx.homologacao
-        de_nota_anterior = self._ctx.de_nota_anterior_a_2027
+        # A UB95a-20 e a UB100-10 têm "Implementação em Produção em 01/03/2027" (v1.62, p. 72 e 75).
+        aceita_ad_valorem = self._ctx.de_nota_anterior_a_2027 or (
+            not homologacao and em_teste(self._ctx.emissao)
+        )
         for nome, grupo in MONOFASICO.items():
             informado = mono.get(nome)
             tag = f"gIBSCBSMono/{nome}"
             if informado is None:
                 if not classe.monofasicos or not grupo.vale_em(ano):
                     continue
-                if nome == "gCBSMonoAdRem" and de_nota_anterior:
+                if nome == "gCBSMonoAdRem" and aceita_ad_valorem:
                     continue
                 if nome == "gCBSMonoAdValorem" and homologacao and mono.get("gCBSMonoAdRem"):
                     continue
@@ -627,7 +644,7 @@ class _Conferencia:
             if (
                 not grupo.vale_em(ano)
                 and not (nome == "gCBSMonoAdRem" and homologacao)
-                and not (nome == "gCBSMonoAdValorem" and de_nota_anterior)
+                and not (nome == "gCBSMonoAdValorem" and aceita_ad_valorem)
             ):
                 self._vedado(tag, grupo.vedado)
             for subgrupo, (exige, veda) in grupo.subgrupos.items():
