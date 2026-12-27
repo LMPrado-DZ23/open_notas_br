@@ -366,7 +366,7 @@ def conferir(
     documento: DocumentoTAIn,
     *,
     dh_emissao: datetime,
-    ambiente: str = "homologacao",
+    ambiente: str,
     contingencia: ContingenciaBPeIn | None = None,
 ) -> TotaisTA:
     """Confere o pedido inteiro e devolve o que o motor monta; qualquer divergência recusa (nunca corrige). `ambiente`:

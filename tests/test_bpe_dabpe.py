@@ -40,7 +40,7 @@ def _xml(
     emit = EmitenteBPeIn.model_validate(c.emitente())
     doc = DocumentoBPeIn.model_validate(documento or c.documento())
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
-    totais = conferir(emit, doc, dh_emissao=momento, contingencia=cont)
+    totais = conferir(emit, doc, dh_emissao=momento, ambiente="homologacao", contingencia=cont)
     identificacao = gerador.Identificacao(
         serie=1,
         numero=42,

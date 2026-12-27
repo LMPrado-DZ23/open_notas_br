@@ -55,7 +55,7 @@ def _modelos(emitente: dict, documento: dict) -> tuple[EmitenteBPeIn, DocumentoB
 def _gerar(emitente: dict, documento: dict, certificado, *, ambiente: str = "2", contingencia=None):
     emit, doc = _modelos(emitente, documento)
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
-    totais = conferir(emit, doc, dh_emissao=MOMENTO, contingencia=cont)
+    totais = conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao", contingencia=cont)
     identificacao = gerador.Identificacao(
         serie=7,
         numero=123456789,
@@ -332,7 +332,7 @@ def _recusa(
     emit, doc = _modelos(emitente, documento)
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
     with pytest.raises(ErroDeCliente) as erro:
-        conferir(emit, doc, dh_emissao=momento, contingencia=cont)
+        conferir(emit, doc, dh_emissao=momento, ambiente="homologacao", contingencia=cont)
     return erro.value
 
 
@@ -622,7 +622,7 @@ def test_icms_maior_que_o_bilhete_e_f66() -> None:
         imp={"ICMS90": {"CST": "90", "vBC_cents": 8500, "pICMS_ppm": 1000000, "vICMS_cents": 8500}}
     )
     emit, doc = _modelos(c.emitente(), igual)
-    assert conferir(emit, doc, dh_emissao=MOMENTO).vTotDFe is None
+    assert conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao").vTotDFe is None
     documento = _com(
         imp={"ICMS90": {"CST": "90", "vBC_cents": 9000, "pICMS_ppm": 1000000, "vICMS_cents": 9000}}
     )
@@ -649,16 +649,16 @@ def test_ibscbs_conferido_e_vtotdfe_por_ano() -> None:
     assert erro.extras["detalhes"][0]["esperado"] == 8500 + 8 + 76
     documento["imp"]["vTotDFe_cents"] = 8584
     emit, doc = _modelos(c.emitente(), documento)
-    assert conferir(emit, doc, dh_emissao=em_2027).vTotDFe == 8584
+    assert conferir(emit, doc, dh_emissao=em_2027, ambiente="homologacao").vTotDFe == 8584
 
 
 def test_vtotdfe_sem_ibscbs_so_quando_informado() -> None:
     emit, doc = _modelos(c.emitente(), c.documento())
-    assert conferir(emit, doc, dh_emissao=MOMENTO).vTotDFe is None
+    assert conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao").vTotDFe is None
     documento = c.documento()
     documento["imp"]["vTotDFe_cents"] = 8500
     emit, doc = _modelos(c.emitente(), documento)
-    assert conferir(emit, doc, dh_emissao=MOMENTO).vTotDFe == 8500
+    assert conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao").vTotDFe == 8500
     documento["imp"]["vTotDFe_cents"] = 8501
     assert _recusa(c.emitente(), documento).codigo.value == "TOTAL_DIVERGENTE"
 

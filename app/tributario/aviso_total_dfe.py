@@ -22,7 +22,9 @@ from lxml import etree
 from pydantic import BaseModel, Field
 
 from app.contrato_v2.prova import PARSER_SEGURO
+from app.core.ambiente import ambiente_fiscal
 from app.core.fiscal import FUSO_BRASILIA
+from app.db.models.enums import AmbienteFiscal
 from app.dfe_servicos import simples
 from app.rtc import tabelas
 from app.tributario import incidencia
@@ -125,9 +127,10 @@ def _simples_sem_gtribsn(xml: str, dia: date) -> list[AvisoOut]:
     `gTribSN` que a NT 2026.005 pede."""
     if _RE_CRT_SIMPLES.search(xml) is None or "<tpRegimeIBSCBS>" in xml:
         return []
-    if not simples.exigido(dia, homologacao="<tpAmb>2</tpAmb>" in xml):
-        return []
     raiz = etree.fromstring(xml.encode(), PARSER_SEGURO)
+    ambiente = ambiente_fiscal(raiz.findtext(".//{*}tpAmb"))
+    if not simples.exigido(dia, homologacao=ambiente is AmbienteFiscal.HOMOLOGACAO):
+        return []
     grupos = [e for e in raiz.iter("{*}imposto", "{*}imp")]
     if all(e.find("{*}IBSCBS") is not None for e in grupos):
         return []

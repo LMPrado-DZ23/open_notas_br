@@ -640,7 +640,7 @@ def conferir(
     documento: DocumentoBPeIn,
     *,
     dh_emissao: datetime,
-    ambiente: str = "homologacao",
+    ambiente: str,
     contingencia: ContingenciaBPeIn | None = None,
 ) -> Totais:
     """Confere o pedido inteiro e devolve o que o motor calcula; qualquer divergência recusa (nunca corrige).

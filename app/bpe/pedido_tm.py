@@ -270,7 +270,7 @@ def conferir(
     documento: DocumentoTMIn,
     *,
     dh_emissao: datetime,
-    ambiente: str = "homologacao",
+    ambiente: str,
     contingencia: ContingenciaBPeIn | None = None,
 ) -> TotaisTM:
     """Confere o pedido inteiro; qualquer divergência recusa (nunca corrige). Devolve o `vTotDFe` e o `IBSCBSTot` a

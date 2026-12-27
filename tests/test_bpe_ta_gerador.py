@@ -49,7 +49,7 @@ def _gerar(certificado, emitente=None, documento=None, *, contingencia=None, mom
     emit = EmitenteTAIn.model_validate(emitente or v.emitente_ta())
     doc = DocumentoTAIn.model_validate(documento or v.documento_ta())
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
-    totais = conferir(emit, doc, dh_emissao=momento, contingencia=cont)
+    totais = conferir(emit, doc, dh_emissao=momento, ambiente="homologacao", contingencia=cont)
     ident = gerador.Identificacao(
         serie=3, numero=77, cbp="12345678", ambiente="2", dh_emissao=momento, contingencia=cont
     )
@@ -60,7 +60,7 @@ def _recusa(documento=None, emitente=None, momento=c.MOMENTO, **kw) -> ErroDeCli
     emit = EmitenteTAIn.model_validate(emitente or v.emitente_ta())
     doc = DocumentoTAIn.model_validate(documento or v.documento_ta())
     with pytest.raises(ErroDeCliente) as exc:
-        conferir(emit, doc, dh_emissao=momento, **kw)
+        conferir(emit, doc, dh_emissao=momento, ambiente="homologacao", **kw)
     return exc.value
 
 
@@ -181,6 +181,7 @@ def test_ta_f13_nao_e_aplicada_uf_de_inicio_diferente_do_emitente() -> None:
         EmitenteTAIn.model_validate(v.emitente_ta()),
         DocumentoTAIn.model_validate(doc),
         dh_emissao=c.MOMENTO,
+        ambiente="homologacao",
     )
 
 
@@ -239,6 +240,7 @@ def test_ta_tipo_de_compra_f50_f51_f52() -> None:
         EmitenteTAIn.model_validate(v.emitente_ta()),
         DocumentoTAIn.model_validate(doc),
         dh_emissao=c.MOMENTO,
+        ambiente="homologacao",
     )
 
 
@@ -427,6 +429,7 @@ def test_ta_limite_do_vbp_e_o_da_regra_f63_e_nao_o_do_bpe_normal() -> None:
         EmitenteTAIn.model_validate(v.emitente_ta()),
         DocumentoTAIn.model_validate(doc),
         dh_emissao=c.MOMENTO,
+        ambiente="homologacao",
     )
     doc["infValorBPe"].update({"vBP_cents": 1_000_000_000})
     assert "F63" in _regras(_recusa(doc))
