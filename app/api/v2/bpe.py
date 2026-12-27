@@ -58,6 +58,7 @@ from app.api.v2.documentos import (
     desfazer_pedido,
     emissao_pode_estar_ativa,
     evento_cabe,
+    evento_sem_desfecho,
     exigir_ambiente,
     fechar_cancelamento,
     pedido_anterior,
@@ -68,7 +69,7 @@ from app.api.v2.documentos import (
 )
 from app.bpe import ErroBPe, gerador, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servico
 from app.bpe.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA, NUMERO_GUARDADO_NO_AUTORIZADOR
-from app.bpe.consulta import CSTAT_NAO_CONSTA
+from app.bpe.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA
 from app.bpe.pedido import DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.simulador import URL_SIMULADOR, SefazSimuladaBPe
 from app.bpe.variante import COMUM, TA, TM, Variante
@@ -80,7 +81,7 @@ from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -95,7 +96,6 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
-from app.nfe.reconciliacao import tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.tributario.aviso_total_dfe import avisos_do_xml
 
@@ -449,22 +449,8 @@ def montar_router(
                 pode_ter_sido_processada=False,
                 referencia=pedido.referencia,
             ) from exc
-        except ErroSefazDefinitivo as exc:
-            await _retomar(db, tenant, registro)
-            # Prova gravada por outra transação durante a rede vence o Fault: o estado sai do documento.
-            if tem_autorizacao(documento):
-                registro.estado = _estado(documento, registro)
-            else:
-                registro.estado = "erro_envio"
-                registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-            await avisar(db, tenant, registro)
-            await db.commit()
-            raise ErroDeCliente(
-                CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe="o autorizador recusou o envelope do BP-e (SOAP Fault); o BP-e não foi recebido",
-                motivo=str(exc),
-            ) from None
-        except ErroTransporte as exc:
+        except (ErroSefazDefinitivo, ErroTransporte) as exc:
+            # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
             await _retomar(db, tenant, registro)
             registro.estado = _estado(documento, registro)
             await avisar(db, tenant, registro)
@@ -534,6 +520,9 @@ def montar_router(
         exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
         documento = await _documento(db, registro)
         a_decidir = A_RECONSULTAR | {"cancelamento_pendente"}
+        if await evento_sem_desfecho(db, registro):
+            # Evento sem desfecho num bilhete autorizado: a consulta traz a prova dele, ou mostra que não está lá.
+            a_decidir = a_decidir | {"autorizado", "cancelado"}
         if registro.estado not in a_decidir or documento is None:
             return _saida(registro, documento)
         uf = servico.uf_do_documento(documento)
@@ -544,11 +533,12 @@ def montar_router(
             situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
         except ErroSefazDefinitivo as exc:
             # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
-            raise ErroDeCliente(
+            raise consulta_sem_resposta(
                 CodigoErro.AUTORIZADOR_RECUSOU,
                 detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
                 motivo=str(exc),
                 referencia=referencia,
+                retryable=True,
             ) from None
         except ErroTransporte as exc:
             raise ErroDeCliente(
@@ -573,6 +563,11 @@ def montar_router(
                 documento,
                 ausente=situacao.cstat in CSTAT_AUTORIZADA
                 and all(item.tipo != CODIGO_CANCELAMENTO for item in situacao.eventos),
+                listados=(
+                    [(item.tipo, item.sequencia) for item in situacao.eventos]
+                    if situacao.cstat in CSTAT_AUTORIZADA | {CSTAT_CANCELADA}
+                    else None
+                ),
                 limite=limite,
             )
         elif situacao.cstat == CSTAT_NAO_CONSTA and not emissao_pode_estar_ativa(registro):
@@ -906,6 +901,10 @@ def montar_router(
             if resultado.cancelou and registro.estado != "cancelado":
                 registro.estado = "cancelado"
                 await avisar(db, tenant, registro)
+        elif resultado.desfecho_pendente:
+            # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+            item.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+            await fechar_cancelamento(db, tenant, registro, antes=antes)
         else:
             item.estado = "rejeitado"
             item.rejeicao = {

@@ -200,10 +200,11 @@ class TestAutorizacao:
         ).scalar_one()
         assert documento.codigo_status == "SEM_CONF"
 
-    async def test_soap_fault_e_502_autorizador_recusou_sem_gravar(
+    async def test_soap_fault_fica_sem_confirmacao_como_a_queda(
         self, cliente, tenant_pronto, endpoint_mdfe, transporte_falso, sessao_db
     ) -> None:
-        """SOAP Fault: o autorizador respondeu e recusou. Não é desfecho desconhecido: nada é gravado."""
+        """SOAP Fault: não prova que o MDF-e não foi recebido. Como a queda: desfecho desconhecido, gravado sem
+        confirmação, e a consulta pela chave decide."""
         transporte_falso["resposta"] = (
             b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
             b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
@@ -215,14 +216,13 @@ class TestAutorizacao:
             "/v1/transportes/mdfe/emitir", json=payload(), headers=tenant_pronto["cabecalho"]
         )
 
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert resposta.json()["retryable"] is False
-        assert "SOAP Fault" in resposta.json()["detail"]
-        gravados = (
-            await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
-        ).all()
-        assert gravados == []
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["retryable"] is True
+        gravado = await sessao_db.scalar(
+            select(FiscalDocument).where(FiscalDocument.chave == CHAVE)
+        )
+        assert gravado is not None and gravado.codigo_status == "SEM_CONF"
 
 
 class TestRecusas:

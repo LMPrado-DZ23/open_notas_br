@@ -203,8 +203,9 @@ def montar_router(
                     "(IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
                 )
             },
-            502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-            504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+            504: {
+                "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
+            },
         },
     )
     async def emitir(

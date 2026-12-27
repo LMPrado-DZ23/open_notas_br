@@ -281,11 +281,13 @@ async def registrar_evento(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {circuito}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador de eventos não respondeu",
+            pode_ter_sido_processada=True,
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: não prova que o evento ficou de fora; a intenção fica, sem desfecho, até a consulta.
@@ -325,10 +327,13 @@ async def registrar_evento(
             recurso_id=chave,
             ator=tenant.api_key_prefix,
             tenant_id=tenant.id,
-            resultado="recusado",
+            resultado="desfecho_pendente" if exc.desfecho_pendente else "recusado",
             detalhe={"cstat": exc.cstat, "motivo": exc.motivo},
         )
         await db.commit()
+        if exc.desfecho_pendente:
+            rota_da_consulta = "nfce" if tipo_documento == "nfce" else "nfe"
+            raise exc.em_duvida(consultar=f"GET /v1/{rota_da_consulta}/{chave}/situacao") from exc
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"evento recusado pela SEFAZ (cStat {exc.cstat}): {exc.motivo or ''}".strip(),

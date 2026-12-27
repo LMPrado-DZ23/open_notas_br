@@ -837,13 +837,16 @@ async def sincronizar(
         raise _recusou("distribuição DF-e", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"distribuição DF-e: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"distribuição DF-e: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
     except distribuicao.RetornoForaDoLeiaute as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta fora do leiaute, nada gravado; {distribuicao.ESPERE_ANTES_DE_REPETIR}: {exc}",
             retry_after=distribuicao.ESPERA_DO_LOTE_RECUSADO_S,
+            pode_ter_sido_processada=False,
         ) from exc
     except distribuicao.LoteIncoerente as exc:
         raise ErroDeCliente(

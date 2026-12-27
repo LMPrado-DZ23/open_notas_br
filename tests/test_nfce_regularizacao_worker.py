@@ -273,18 +273,25 @@ async def test_duplicidade_fica_sem_confirmacao_para_consultar(
     assert linha.proxima_tentativa == agora + timedelta(minutes=1)
 
 
-@pytest.mark.parametrize("motivo", ["fault", "circuito"])
-async def test_nada_enviado_volta_a_pendente(
-    cliente, tenant_pronto, endpoints_nfce, sefaz, motivo
+async def test_soap_fault_fica_sem_confirmacao_como_a_queda(
+    cliente, tenant_pronto, endpoints_nfce, sefaz
 ) -> None:
+    """O SOAP Fault não prova que a NFC-e não foi recebida: a linha fica sem confirmação, com a tentativa contada, e a
+    próxima rodada consulta antes de reenviar."""
     (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
     agora = await _agora(chave)
-    if motivo == "fault":
-        sefaz.modo = "fault"
-    else:
-        circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
-        for _ in range(circuito.limite_falhas):
-            circuito.registrar_falha()
+    sefaz.modo = "fault"
+    assert (await _rodar(sefaz, agora))["sem_confirmacao"] == 1
+    linha = await _linha(chave)
+    assert (linha.status, linha.tentativas) == ("sem_confirmacao", 1)
+
+
+async def test_nada_enviado_volta_a_pendente(cliente, tenant_pronto, endpoints_nfce, sefaz) -> None:
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    agora = await _agora(chave)
+    circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
+    for _ in range(circuito.limite_falhas):
+        circuito.registrar_falha()
 
     assert (await _rodar(sefaz, agora))["adiadas"] == 1
 

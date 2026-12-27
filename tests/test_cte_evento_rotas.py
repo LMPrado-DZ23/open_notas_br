@@ -302,7 +302,6 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
-            "desfecho_pendente": False,
         }
         evento = evento_enviado(enviados[0]["corpo"])
         assert schema(SCHEMA_EVENTO).validate(evento)
@@ -1082,11 +1081,11 @@ class TestRecusaDaRepeticao:
             "108", tipo="110110", protocolo=None, motivo="Servico paralisado"
         )
         recusada = await corrigir(cliente, cab)
-        assert recusada.status_code == 200, recusada.text
+        # A v1 nunca devolve a dúvida com status de sucesso: 504, em todo modelo.
+        assert recusada.status_code == 504, recusada.text
         corpo = recusada.json()
         assert (corpo["cstat"], corpo["motivo"]) == ("108", "Servico paralisado")
-        assert (corpo["aceito"], corpo["duplicado"], corpo["comprovado"]) == (False, False, False)
-        assert corpo["desfecho_pendente"] is True
+        assert (corpo["desfecho_pendente"], corpo["pode_ter_sido_processada"]) == (True, True)
         [linha] = await _eventos(sessao_db)
         assert (linha.sequencia, linha.cstat, linha.reservado_ate) == (1, None, None)
         assert linha.xml_evento == xml, "o que pode estar no autorizador é a primeira tentativa"
@@ -1095,7 +1094,7 @@ class TestRecusaDaRepeticao:
         repetida = await corrigir(cliente, cab)
         assert repetida.status_code == 200, repetida.text
         assert (repetida.json()["aceito"], repetida.json()["duplicado"]) == (True, True)
-        assert repetida.json()["desfecho_pendente"] is False
+        assert "desfecho_pendente" not in repetida.json()
 
         estado["resposta"] = ret_evento(tipo="110110", sequencia=2)
         assert (await corrigir(cliente, cab)).json()["sequencia"] == 1
@@ -1113,7 +1112,9 @@ class TestRecusaDaRepeticao:
         assert (await cancelar(cliente, cab)).status_code == 504
         estado["resposta"] = ret_evento("108", protocolo=None)
         recusado = await cancelar(cliente, cab, justificativa="outro motivo, com tamanho bastante")
-        assert recusado.json()["desfecho_pendente"] is True, recusado.text
+        assert recusado.status_code == 504 and recusado.json()["desfecho_pendente"] is True, (
+            recusado.text
+        )
         [linha] = await _eventos(sessao_db)
         assert linha.cstat is None and JUSTIFICATIVA in (linha.xml_evento or "")
         assert (await _documento(sessao_db)).cancelado_em is None
@@ -1133,7 +1134,7 @@ class TestRecusaDaRepeticao:
         estado, enviados = capturar
         estado["resposta"] = ret_evento("108", tipo="110110", protocolo=None)
         primeira = await corrigir(cliente, cab)
-        assert primeira.json()["desfecho_pendente"] is False, "não havia tentativa sem resposta"
+        assert "desfecho_pendente" not in primeira.json(), "não havia tentativa sem resposta"
         [recusada] = await _eventos(sessao_db)
         antes = (recusada.cstat, recusada.motivo, recusada.xml_evento)
 
@@ -1170,7 +1171,7 @@ class TestRecusaDaRepeticao:
         assert await _eventos(sessao_db) == []
         estado, _enviados = capturar
         estado["resposta"] = ret_evento("108", tipo="110110", protocolo=None)
-        assert (await corrigir(cliente, cab)).json()["desfecho_pendente"] is False
+        assert "desfecho_pendente" not in (await corrigir(cliente, cab)).json()
 
     async def test_linha_recusada_reenviada_sem_resposta_vira_duvida(
         self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
@@ -1216,8 +1217,8 @@ class TestRecusaDaRepeticao:
         )
         primeira = await corrigir(cliente, cab)
         assert do_outro[0].status_code == 504
-        assert primeira.status_code == 200, primeira.text
-        assert (primeira.json()["cstat"], primeira.json()["desfecho_pendente"]) == (
+        assert primeira.status_code == (504 if da_primeira == "108" else 200), primeira.text
+        assert (primeira.json()["cstat"], primeira.json().get("desfecho_pendente", False)) == (
             da_primeira,
             da_primeira == "108",
         )

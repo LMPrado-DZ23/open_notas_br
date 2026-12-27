@@ -24,7 +24,7 @@ from app.api.v1.nfe_emissao import obter_transporte
 from app.contingencia import svc
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import chave_da_rota
 from app.core.metrics import registro as metricas
@@ -197,7 +197,7 @@ async def _protegido(
             erros_transitorios=(ErroTransporte, RetentativasEsgotadas),
         )
     except CircuitoAberto as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf_circuito.upper()}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
@@ -205,17 +205,43 @@ async def _protegido(
         # SOAP Fault: o autorizador respondeu e recusou. Não é repetido e nada é gravado. A exceção já vem só com o
         # código do Fault, desde `app/nfe/transporte.py` (`ClienteSefaz`): o texto, que pode repetir a chave com CPF,
         # não chega aqui.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
             motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
+            retryable=True,
         ) from None
     except (ErroTransporte, RetentativasEsgotadas) as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
         ) from exc
     return resposta.xml_fiscal
+
+
+def falha_da_consulta(exc: Exception, *, consultar: str) -> ErroDeCliente:
+    """A falha do autorizador numa consulta, que só lê e pode ser repetida. `pode_ter_sido_processada` fala da operação
+    fiscal da nota, não desta consulta: sem resposta, a nota pode estar no autorizador, então é verdadeiro, e não se emite
+    de novo até a consulta responder. Circuito aberto, queda ou resposta que não se lê (HTML) são 504; o SOAP Fault é
+    502 `AUTORIZADOR_RECUSOU`, retentável. O texto do Fault não chega aqui (só o código, `ClienteSefaz`)."""
+    if isinstance(exc, ErroSefazDefinitivo):
+        return consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
+            motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
+            retryable=True,
+            rota=consultar,
+        )
+    if isinstance(exc, CircuitoAberto):
+        return consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto; tente em {exc.retry_after_s:.0f}s",
+        )
+    return consulta_sem_resposta(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=str(exc) or "o autorizador não respondeu",
+        rota=consultar,
+    )
 
 
 @router.get(
@@ -303,6 +329,8 @@ async def reconciliar_nfe(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe="a chave não pertence a documento deste tenant",
         ) from exc
+    except (CircuitoAberto, ErroSefazDefinitivo, ErroTransporte, RetentativasEsgotadas) as exc:
+        raise falha_da_consulta(exc, consultar=f"POST /v1/nfe/{chave}/reconciliar") from None
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 

@@ -64,7 +64,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import numeracao
 from app.nfe.pedido import ContingenciaIn
-from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from app.nfe.transporte import TransporteSOAP
 from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, cabecalho_do_xml
 
 logger = logging.getLogger(__name__)
@@ -82,7 +82,6 @@ PERFIL_CTE_SIMPLIFICADO = _Perfil(
     erros_de_leiaute=(ErroCTeSimp,),
     regra_leiaute=REGRA_XSD,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 

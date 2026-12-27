@@ -101,7 +101,7 @@ from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
 from app.core.identificadores import Cnpj
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import limite_da_ausencia
+from app.core.retorno_de_evento import detalhe_do_evento, limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
@@ -1242,12 +1242,6 @@ async def _auditar_evento(
     )
 
 
-def _detalhe(evento: etree._Element | None, ns: str) -> bytes:
-    """`detEvento` em C14N exclusiva: a mesma coisa pedida, dentro ou fora do envelope do autorizador."""
-    detalhe = None if evento is None else evento.find(f"{{{ns}}}infEvento/{{{ns}}}detEvento")
-    return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
-
-
 def _prova_na_consulta(
     doc: _Doc, elemento: etree._Element, gravado: NfeEvento, *, chave: str, tp_amb: str
 ) -> etree._Element | None:
@@ -1255,9 +1249,7 @@ def _prova_na_consulta(
     `cStat` de registro e protocolo. Fora do XSD, ou divergindo em qualquer um, não prova nada."""
     leiaute = doc.leiaute
     ns = leiaute.ns
-    nosso = _detalhe(
-        etree.fromstring((gravado.xml_evento or "").encode("utf-8"), provas.PARSER_SEGURO), ns
-    )
+    nosso = detalhe_do_evento(gravado.xml_evento)
     esperado = {
         leiaute.tag_chave: chave,
         "tpAmb": tp_amb,
@@ -1273,7 +1265,7 @@ def _prova_na_consulta(
             recebido != {tag: valor.lstrip("0") for tag, valor in esperado.items()}
             or item.findtext(f"{prefixo}cStat") not in leiaute.registrado
             or not item.findtext(f"{prefixo}nProt")
-            or _detalhe(item.find(f"{{{ns}}}{leiaute.evento}"), ns) != nosso
+            or detalhe_do_evento(item.find(f"{{{ns}}}{leiaute.evento}")) != nosso
         ):
             continue
         try:

@@ -572,3 +572,30 @@ async def test_produtor_rural_cancela_por_substituicao_com_o_e_cpf_dele(
     inf = etree.fromstring(envelope).find(f".//{{{NS}}}infEvento")
     assert inf.findtext(f"{{{NS}}}CPF") == CPF and inf.find(f"{{{NS}}}CNPJ") is None
     assert (await _documento(sessao_db, chave)).codigo_status == "CANCELADA"
+
+
+async def test_recusa_da_repeticao_depois_da_queda_nao_encerra_o_cancelamento(
+    cliente, tenant_pronto, endpoints, sefaz, sessao_db
+) -> None:
+    """O 110112 ficou sem resposta; a repetição recebe 915, que não diz se o primeiro foi registrado: 504 com
+    `desfecho_pendente`, a linha segue pendente (nunca 422 de recusa) e o pedido seguinte reenvia a mesma tentativa."""
+    chave, substituta = await _par(cliente, tenant_pronto)
+    sefaz.cair = True
+    assert (await _cancelar(cliente, tenant_pronto, chave, substituta)).status_code == 504
+    sefaz.cair, sefaz.cstat = False, "915"
+    duvida = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert duvida.status_code == 504, duvida.text
+    assert duvida.json()["desfecho_pendente"] is True and duvida.json()["cstat"] == "915"
+    documento = await _documento(sessao_db, chave)
+    [linha] = (
+        await sessao_db.scalars(
+            select(NfeEvento)
+            .where(NfeEvento.fiscal_document_id == documento.id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    assert (linha.cstat, linha.reservado_ate) == (None, None)
+    sefaz.cstat = "135"
+    registrado = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert registrado.status_code == 201, registrado.text
+    assert (await _documento(sessao_db, chave)).codigo_status == "CANCELADA"

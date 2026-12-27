@@ -204,11 +204,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -812,11 +809,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -1276,11 +1270,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -1801,11 +1792,8 @@
           "501": {
             "description": "Sem endpoint da NF3e para a UF e o ambiente"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
-          },
           "504": {
-            "description": "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
+            "description": "Sem resposta válida (queda, SOAP Fault ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -12566,11 +12554,8 @@
           "409": {
             "description": "Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado"
           },
-          "502": {
-            "description": "SOAP Fault: o autorizador recusou o envelope; nada gravado"
-          },
           "504": {
-            "description": "Autorizador inacessível; a linha fica em sem_confirmacao"
+            "description": "Autorizador inacessível ou SOAP Fault: pode ter sido recebido; a linha fica em sem_confirmacao"
           },
           "422": {
             "description": "Validation Error",
@@ -18925,14 +18910,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -19626,14 +19608,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -20327,14 +20306,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -21016,14 +20992,11 @@
           "429": {
             "description": "Cota de emissão excedida; a repetição da mesma chave não gasta cota"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Cota de emissão sem contagem (limitador fora do ar): nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -62779,12 +62752,6 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
-            "default": false
           }
         },
         "type": "object",
@@ -62856,12 +62823,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "há procEventoDCe gravado: só com ele o cancelamento é aceito"
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de um cancelamento que ficou sem resposta: ela não prova que o anterior ficou de fora, e só a consulta decide",
-            "default": false
           },
           "proxima_acao": {
             "anyOf": [
@@ -63192,12 +63153,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) diz que o evento existe no autorizador, mas vem sem protocolo e sem prova",
-            "default": false
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
             "default": false
           }
         },
@@ -106346,12 +106301,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
-            "default": false
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
             "default": false
           }
         },

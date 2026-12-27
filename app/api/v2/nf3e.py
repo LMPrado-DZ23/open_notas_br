@@ -49,6 +49,7 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_pendentes,
+    descartar_intencao_ausente,
     desfazer_pedido,
     emissao_pode_estar_ativa,
     evento_cabe,
@@ -67,7 +68,7 @@ from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -287,18 +288,8 @@ async def emitir_nf3e(
             pode_ter_sido_processada=False,
             referencia=pedido.referencia,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
-        registro.estado = "erro_envio"
-        registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-        await avisar(db, tenant, registro)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "situacao_incerta"
         await avisar(db, tenant, registro)
@@ -444,6 +435,16 @@ async def reconsultar_nf3e(
         situacao = await servico.reconsultar(
             db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+            retryable=True,
+        ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -801,6 +802,10 @@ async def pedir_evento_nf3e(
         pass
     elif gravado.proc_evento:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
+    elif resultado.desfecho_pendente:
+        # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+        evento.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     elif gravado.cstat != evento_nf3e.CSTAT_DUPLICADO:
         # 631 (duplicidade) fica incerto: o evento existe no autorizador e a reconsulta traz a prova.
         evento.estado = "rejeitado"
@@ -901,6 +906,7 @@ async def reconsultar_evento_nf3e(
     assert (
         documento is not None and documento.chave
     )  # evento só é gravado para documento autorizado
+    chave_do_documento, tenant_id = documento.chave, tenant.id
     url = await _url(
         db,
         ambiente=registro.ambiente,
@@ -914,6 +920,16 @@ async def reconsultar_evento_nf3e(
         situacao = await servico.reconsultar(
             db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+            retryable=True,
+        ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -921,6 +937,11 @@ async def reconsultar_evento_nf3e(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
+    # A trava de quem envia o evento (a mesma do serviço), antes do documento, como nos transportes: o cancelamento pela
+    # v1, que relê a linha sem travar o documento, não a vê sumir no meio. O tipo vem da intenção ligada, lida sem trava.
+    ligada = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    if ligada is not None:
+        await travar(db, tenant_id, f"evento:nf3e:{chave_do_documento}:{ligada.tipo_evento}")
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
@@ -938,6 +959,14 @@ async def reconsultar_evento_nf3e(
         and not situacao.pode_listar(gravado.tipo_evento, gravado.sequencia)
         and evento.created_at < limite
         and await _ninguem_enviando(db, gravado.id, limite)
+        # A intenção do cancelamento não chegou lá: sai, com os pedidos ligados a ela, como nos outros modelos. Ficando,
+        # o pedido seguinte a reenviava como dúvida, e a recusa dele voltava a ficar incerta.
+        and (
+            gravado.tipo_evento != evento_nf3e.TIPO_CANCELAMENTO
+            or await descartar_intencao_ausente(
+                db, gravado.id, limite=limite, duplicidade=evento_nf3e.CSTAT_DUPLICADO
+            )
+        )
     ):
         evento.estado = "nao_registrado"
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)

@@ -1340,8 +1340,6 @@ export interface EventoTransporte {
    * com `false`.
    */
   comprovado?: boolean;
-  /** Esta recusa é da repetição de uma tentativa que ficou sem resposta: o evento segue sem desfecho. */
-  desfecho_pendente?: boolean;
 }
 
 /** Evento de marcação do Fisco (240140, 240160 a 240162, 240170; 240150/240151 só na NFCom). */
@@ -1437,8 +1435,6 @@ export interface EventoDCe {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
-  /** Esta recusa é da repetição de uma tentativa que ficou sem resposta: o evento segue sem desfecho. */
-  desfecho_pendente?: boolean;
   proxima_acao?: string | null;
 }
 

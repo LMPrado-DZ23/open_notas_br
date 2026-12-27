@@ -271,7 +271,8 @@ class TestSemRespostaEReconsulta:
             b"</soap:Envelope>"
         )
         fault = await _emitir(cliente, tenant, pedido(ambiente="homologacao"))
-        assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault não prova que o documento não foi recebido: sem desfecho, como a queda.
+        assert fault.status_code == 504 and fault.json()["pode_ter_sido_processada"] is True
 
         _autorizador(
             transporte_falso,

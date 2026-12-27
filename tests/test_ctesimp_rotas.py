@@ -429,14 +429,17 @@ class TestEmissao:
         assert segunda.json()["protocolo"] == PROTOCOLO
         assert len(roteador.para(URL_RECEPCAO)) == 1
 
-    async def test_soap_fault_nao_grava(self, cliente, tenant_pronto, endpoints, roteador) -> None:
+    async def test_soap_fault_grava_sem_confirmacao(
+        self, cliente, tenant_pronto, endpoints, roteador
+    ) -> None:
         from app.nfe.transporte import ErroSefazDefinitivo
 
         roteador.respostas[URL_RECEPCAO] = ErroSefazDefinitivo("soap:Sender")
         resposta = await _emitir(cliente, tenant_pronto)
-        assert resposta.status_code == 502
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert await _contar() == 0
+        # O Fault não prova que o CT-e Simplificado não foi recebido: fica gravado sem confirmação, como a queda.
+        assert resposta.status_code == 504
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert await _contar() == 1
 
     async def test_circuito_aberto_nao_grava(
         self, cliente, tenant_pronto, endpoints, roteador
@@ -924,12 +927,13 @@ class TestGeradoDepoisEmitido:
     async def test_nada_enviado_devolve_a_linha_ao_estado_de_gerada(
         self, cliente, tenant_pronto, endpoints, roteador
     ) -> None:
-        from app.nfe.transporte import ErroSefazDefinitivo
 
         gerado = await _gerar(cliente, tenant_pronto["cabecalho"])
         antes = await _documento()
-        roteador.respostas[URL_RECEPCAO] = ErroSefazDefinitivo("soap:Sender")
-        assert (await _emitir(cliente, tenant_pronto)).status_code == 502
+        from app.core.circuit import CircuitoAberto
+
+        roteador.respostas[URL_RECEPCAO] = CircuitoAberto(30)
+        assert (await _emitir(cliente, tenant_pronto)).status_code == 504
         documento = await _documento()
         assert (
             documento.codigo_status,

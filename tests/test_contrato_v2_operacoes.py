@@ -117,6 +117,29 @@ async def test_inutilizacao_recusada_vira_estado_e_nao_retransmite(
     assert repetida.status_code == 200 and repetida.json()["estado"] == "rejeitada"
 
 
+async def test_inutilizacao_com_soap_fault_fica_incerta_como_a_queda(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """O Fault não prova que a inutilização ficou de fora: incerta, 504 com `pode_ter_sido_processada` (antes, 500)."""
+
+    async def fault(*, url, corpo, timeout_s):
+        return (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+            b"<soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b"<soap:Reason><soap:Text>falha</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>"
+        )
+
+    transporte_falso["impl"] = fault
+    corpo = _pedido_inut(ambiente="homologacao")
+    resposta = await _inutilizar(cliente, tenant_pronto, corpo)
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["pode_ter_sido_processada"] is True
+    gravado = await sessao_db.scalar(
+        select(InutilizacaoV2.estado).where(InutilizacaoV2.referencia == corpo["referencia"])
+    )
+    assert gravado == "situacao_incerta"
+
+
 async def test_inutilizacao_sem_resposta_e_incerta_e_a_repeticao_resolve(
     cliente, tenant_pronto, transporte_falso, sessao_db
 ):
@@ -324,6 +347,29 @@ async def test_status_servico_em_homologacao(cliente, tenant_pronto, transporte_
         )
     ).json()
     assert dados["autoridade"] == "sefaz" and dados["xMotivo"] == "Servico em Operacao"
+
+
+async def test_status_servico_com_soap_fault_e_502_e_repetir_e_seguro(
+    cliente, tenant_pronto, transporte_falso
+):
+    """O status só lê: o Fault é 502, com `retryable` e a próxima ação de repetir (antes, a exceção saía crua: 500)."""
+
+    async def fault(*, url, corpo, timeout_s):
+        return (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+            b"<soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b"<soap:Reason><soap:Text>falha</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>"
+        )
+
+    transporte_falso["impl"] = fault
+    resposta = await cliente.get(
+        "/v2/nfe/status-servico", params={"uf": "GO"}, headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.status_code == 502, resposta.text
+    assert (resposta.json()["codigo"], resposta.json()["retryable"]) == (
+        "AUTORIZADOR_RECUSOU",
+        True,
+    )
 
 
 async def test_status_servico_sem_resposta_e_504(cliente, tenant_pronto, transporte_falso):

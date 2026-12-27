@@ -831,3 +831,33 @@ def test_comparacao_da_venda_so_converte_os_campos_de_valor() -> None:
         "l": [{"b_cents": 7}, "8"],
         "x_cents": "z",
     }
+
+
+@pytest.mark.parametrize("estrago", ["competencia_invalida", "servico_nulo"])
+async def test_venda_de_servico_antiga_fora_do_contrato_recusa_sem_500_e_guarda_o_pagamento(
+    cliente, sessao_db, estrago
+) -> None:
+    """Venda de serviço gravada antes das regras da competência (13/12 e 19/12), com `competencia` inválida ou sem o
+    `servico`: a confirmação do pagamento responde erro do catálogo (422), nunca 500, e o pagamento informado fica."""
+    from app.db.models.vendas import Venda
+    from sqlalchemy import update
+
+    dados = await tenant_com_escopo(cliente)
+    cab = dados["cabecalho"]
+    await _regras(cliente, cab, REGRA_NFSE)
+    corpo = venda(natureza="servico", mercadoria=False, nfce=False, servico=True)
+    ref = corpo["referencia"]
+    assert (await _registrar(cliente, cab, corpo)).status_code in (200, 201)
+    gravado = dict(corpo)
+    gravado["servico"] = (
+        None if estrago == "servico_nulo" else {**corpo["servico"], "competencia": "2026-13"}
+    )
+    await sessao_db.execute(update(Venda).where(Venda.referencia == ref).values(corpo=gravado))
+    await sessao_db.commit()
+
+    recusada = await _pagar(cliente, cab, ref)
+    assert recusada.status_code == 422, recusada.text
+    assert recusada.json()["codigo"] == "PEDIDO_INVALIDO"
+    estado = (await cliente.get(f"/v2/vendas/{ref}", headers=cab)).json()
+    assert estado["pagamento_confirmado_em"] is not None
+    assert estado["estado"] == "aguardando_gatilho" and estado["documento"] is None

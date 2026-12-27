@@ -289,7 +289,6 @@ class TestRegistroComum:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
-            "desfecho_pendente": False,
         }
         evento = evento_enviado(enviados[0]["corpo"])
         assert evento.findtext(f".//{{{NS}}}tpEvento") == tipo

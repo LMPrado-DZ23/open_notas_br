@@ -453,6 +453,23 @@ class TestResiliencia:
         assert resposta.status_code == 504
         assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
 
+    async def test_soap_fault_e_504_e_pode_ter_sido_registrada(
+        self, cliente, tenant_pronto, transporte_falso
+    ) -> None:
+        """O SOAP Fault não prova que a inutilização ficou de fora: 504, nunca 500; a repetição recebe 563 se ficou."""
+        from tests.test_contingencia_nfe import FAULT
+
+        async def fault(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            return FAULT
+
+        transporte_falso["impl"] = fault
+        resposta = await cliente.post(
+            "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["pode_ter_sido_processada"] is True
+
 
 class TestUfOficial:
     """A tabela UF vem do IBGE: sem ela, `cUF` e sigla se confundem e o pedido vai ao autorizador errado."""

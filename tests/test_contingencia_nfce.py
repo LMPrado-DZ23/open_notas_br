@@ -382,7 +382,7 @@ async def test_queda_na_transmissao_vira_sem_confirmacao_e_a_repeticao_resolve(
     assert resolvida.json()["autorizado"] is True
 
 
-async def test_soap_fault_e_502_e_nao_grava_tentativa(
+async def test_soap_fault_fica_sem_confirmacao_como_a_queda(
     cliente, tenant_pronto, endpoints_nfce, transporte_falso
 ) -> None:
     chave = (await _emitir_offline(cliente, tenant_pronto))["chave"]
@@ -399,10 +399,11 @@ async def test_soap_fault_e_502_e_nao_grava_tentativa(
     resposta = await cliente.post(
         f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
     )
-    assert resposta.status_code == 502
-    assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    # O Fault não prova que a NFC-e não foi recebida: como a queda, a tentativa conta e a linha fica sem confirmação.
+    assert resposta.status_code == 504
+    assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
     estado = await cliente.get(f"/v1/contingencia/{chave}", headers=tenant_pronto["cabecalho"])
-    assert estado.json()["tentativas"] == 0 and estado.json()["status"] == "pendente"
+    assert estado.json()["tentativas"] == 1 and estado.json()["status"] == "sem_confirmacao"
 
 
 async def test_circuito_aberto_nao_chama_o_autorizador(

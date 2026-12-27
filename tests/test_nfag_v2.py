@@ -15,6 +15,7 @@ from app.db.models.invoice import NfeEvento
 from sqlalchemy import select
 
 from tests import nfag_comum as c
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -384,6 +385,293 @@ class TestEventos:
             f"/v2/nfag/documentos/{corpo['referencia']}/eventos", headers=tenant["cabecalho"]
         )
         assert lista.json()[0]["estado"] == "situacao_incerta"
+
+    @pytest.mark.parametrize("tipo", ["vinculacao_pagamento", "cancelamento"])
+    async def test_dois_pedidos_da_mesma_linha_sao_decididos_juntos(
+        self, cliente, tenant, transporte_falso, sessao_db, tipo
+    ) -> None:
+        """O pedido A ficou sem resposta há uma hora; o B (outra `idempotencia`) reenviou a mesma intenção, também sem
+        resposta. A reconsulta não decide A pela idade dele: B ainda pode estar a caminho. Antes, A virava
+        `nao_registrado`, a linha sumia e B ficava sem saída. Depois da janela, os dois são decididos juntos."""
+        from datetime import timedelta
+
+        from app.db.models.contrato_v2 import EventoV2
+        from app.db.models.invoice import NfeEvento
+        from sqlalchemy import update
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        chave = (await _emitir(cliente, tenant, corpo)).json()["chave"]
+
+        def cai(_corpo):
+            raise TimeoutError("sem resposta")
+
+        dados = (
+            PAGAMENTO
+            if tipo == "vinculacao_pagamento"
+            else {"justificativa": "erro de faturamento do periodo"}
+        )
+        _autorizador(transporte_falso, cai)
+        assert (
+            await _evento(cliente, tenant, corpo["referencia"], tipo, dados, "pedido-a-0001")
+        ).status_code == 504
+        await sessao_db.execute(
+            update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
+        )
+        await envelhecer_envios(sessao_db)
+        await sessao_db.commit()
+        assert (
+            await _evento(cliente, tenant, corpo["referencia"], tipo, dados, "pedido-b-0001")
+        ).status_code == 504
+        _autorizador(transporte_falso, lambda _corpo: c.ret_cons_sit(chave))
+        rota = f"/v2/nfag/documentos/{corpo['referencia']}"
+        await cliente.post(f"{rota}/reconsultar", headers=tenant["cabecalho"])
+        estados = [
+            e["estado"]
+            for e in (await cliente.get(f"{rota}/eventos", headers=tenant["cabecalho"])).json()
+        ]
+        assert estados == ["situacao_incerta", "situacao_incerta"]
+        sessao_db.expire_all()
+        assert len((await sessao_db.scalars(select(NfeEvento))).all()) == 1
+        # Passada a janela do mais recente, a consulta que conhece a nota sem o evento decide os dois.
+        await sessao_db.execute(
+            update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
+        )
+        await envelhecer_envios(sessao_db)
+        await sessao_db.commit()
+        await cliente.post(f"{rota}/reconsultar", headers=tenant["cabecalho"])
+        estados = [
+            e["estado"]
+            for e in (await cliente.get(f"{rota}/eventos", headers=tenant["cabecalho"])).json()
+        ]
+        assert estados == ["nao_registrado", "nao_registrado"]
+        sessao_db.expire_all()
+        assert (await sessao_db.scalars(select(NfeEvento))).all() == []
+
+    async def test_vinculacao_sem_desfecho_em_nota_cancelada_depois_e_decidida(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """A vinculação ficou sem resposta e a nota foi cancelada depois. A reconsulta ainda consulta (antes, `cancelado`
+        não era consultado e o pedido ficava `situacao_incerta` para sempre) e grava a prova que a consulta lista."""
+        from app.db.models.invoice import NfeEvento
+        from lxml import etree
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        chave = (await _emitir(cliente, tenant, corpo)).json()["chave"]
+
+        def cai(_corpo):
+            raise TimeoutError("sem resposta")
+
+        _autorizador(transporte_falso, cai)
+        await _evento(cliente, tenant, corpo["referencia"], "vinculacao_pagamento", PAGAMENTO)
+        vinculo = (await sessao_db.scalars(select(NfeEvento))).one()
+        _autorizador(transporte_falso, lambda corpo: c.ret_do_evento_enviado(corpo))
+        cancelado = await _evento(
+            cliente,
+            tenant,
+            corpo["referencia"],
+            "cancelamento",
+            {"justificativa": "erro de faturamento do periodo"},
+        )
+        assert cancelado.json()["estado"] == "registrado", cancelado.text
+        evento = etree.tostring(etree.fromstring(vinculo.xml_evento.encode())).decode()
+        retorno = (
+            c.ret_evento(chave, tpEvento=vinculo.tipo_evento, nSeqEvento=str(vinculo.sequencia))
+            .decode()
+            .split("<nfagResultMsg", 1)[1]
+            .split(">", 1)[1]
+            .rsplit("</nfagResultMsg>", 1)[0]
+        )
+        proc = f'<procEventoNFAg xmlns="{c.NS}" versao="1.00">{evento}{retorno}</procEventoNFAg>'
+        consultas: list[bytes] = []
+
+        def consulta(corpo_consulta: bytes) -> bytes:
+            consultas.append(corpo_consulta)
+            return c.ret_cons_sit(chave, cstat="101", eventos=proc)
+
+        _autorizador(transporte_falso, consulta)
+        rota = f"/v2/nfag/documentos/{corpo['referencia']}"
+        assert (await cliente.post(f"{rota}/reconsultar", headers=tenant["cabecalho"])).json()[
+            "estado"
+        ] == ("cancelado")
+        assert len(consultas) == 1
+        lista = (await cliente.get(f"{rota}/eventos", headers=tenant["cabecalho"])).json()
+        assert [(e["tipo"], e["estado"]) for e in lista] == [
+            ("vinculacao_pagamento", "registrado"),
+            ("cancelamento", "registrado"),
+        ]
+
+    async def test_consulta_da_v1_nao_solta_a_linha_de_pedido_v2_recente(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """A linha da vinculação é velha, mas um pedido do `/v2` recente está ligado a ela (a repetição reenviou a mesma
+        intenção): a consulta da v1 não a solta."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.db.models.invoice import NfeEvento
+        from sqlalchemy import update
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        chave = (await _emitir(cliente, tenant, corpo)).json()["chave"]
+
+        def cai(_corpo):
+            raise TimeoutError("sem resposta")
+
+        _autorizador(transporte_falso, cai)
+        await _evento(cliente, tenant, corpo["referencia"], "vinculacao_pagamento", PAGAMENTO)
+        await sessao_db.execute(
+            update(NfeEvento).values(
+                created_at=datetime.now(UTC) - timedelta(days=1),
+                ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+            )
+        )
+        await sessao_db.commit()
+        _autorizador(transporte_falso, lambda _corpo: c.ret_cons_sit(chave))
+        resposta = await cliente.post(f"/v1/nfag/{chave}/consultar", headers=tenant["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        sessao_db.expire_all()
+        assert len((await sessao_db.scalars(select(NfeEvento))).all()) == 1
+
+    async def test_631_gravado_nunca_vira_nao_registrado(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """A vinculação recebeu 631 sem a prova: o autorizador diz que ela está lá. A consulta que ainda não a lista não
+        a dá por ausente, nem depois da janela."""
+        from datetime import timedelta
+
+        from app.db.models.contrato_v2 import EventoV2
+        from sqlalchemy import update
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        chave = (await _emitir(cliente, tenant, corpo)).json()["chave"]
+        _autorizador(transporte_falso, lambda corpo: c.ret_do_evento_enviado(corpo, cstat="631"))
+        primeiro = await _evento(
+            cliente, tenant, corpo["referencia"], "vinculacao_pagamento", PAGAMENTO
+        )
+        assert primeiro.json()["estado"] == "situacao_incerta", primeiro.text
+        await sessao_db.execute(
+            update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
+        )
+        await envelhecer_envios(sessao_db)
+        await sessao_db.commit()
+        _autorizador(transporte_falso, lambda _corpo: c.ret_cons_sit(chave))
+        rota = f"/v2/nfag/documentos/{corpo['referencia']}"
+        await cliente.post(f"{rota}/reconsultar", headers=tenant["cabecalho"])
+        lista = (await cliente.get(f"{rota}/eventos", headers=tenant["cabecalho"])).json()
+        assert [e["estado"] for e in lista] == ["situacao_incerta"]
+
+    async def test_recusa_da_repeticao_sem_resposta_deixa_o_pedido_incerto(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """A vinculação ficou sem resposta; o pedido seguinte do mesmo pagamento reenvia e recebe 108, que não diz se
+        a primeira foi registrada: o pedido segue `situacao_incerta`, com o cStat da recusa, nunca `rejeitado`."""
+        _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        await _emitir(cliente, tenant, corpo)
+
+        def cai(_corpo):
+            raise TimeoutError("sem resposta")
+
+        _autorizador(transporte_falso, cai)
+        caiu = await _evento(
+            cliente, tenant, corpo["referencia"], "vinculacao_pagamento", PAGAMENTO
+        )
+        assert caiu.status_code == 504, caiu.text
+        _autorizador(transporte_falso, lambda corpo: c.ret_do_evento_enviado(corpo, cstat="108"))
+        outro = await _evento(
+            cliente, tenant, corpo["referencia"], "vinculacao_pagamento", PAGAMENTO
+        )
+        assert outro.json()["estado"] == "situacao_incerta", outro.text
+        assert outro.json()["rejeicao"]["cStat"] == "108"
+
+    @pytest.mark.parametrize(
+        ("caso", "estado"),
+        [
+            ("listado", "registrado"),
+            ("ausente", "nao_registrado"),
+            # A sequência listada com outro conteúdo: não é a prova deste pedido, nem a ausência dele.
+            ("outro", "situacao_incerta"),
+            # Tentativa ainda reservada (em voo): nada é decidido, nem a linha é apagada.
+            ("reservado", "situacao_incerta"),
+            # Dentro da janela de evento ativo, a ausência ainda não prova nada.
+            ("recente", "situacao_incerta"),
+            # Pedido sem linha ligada (de antes da intenção gravada): a idade dele decide.
+            ("sem_linha", "nao_registrado"),
+        ],
+    )
+    async def test_reconsulta_decide_a_vinculacao_sem_desfecho(
+        self, cliente, tenant, transporte_falso, sessao_db, caso, estado
+    ) -> None:
+        """A vinculação (evento que não é cancelamento) ficou sem desfecho. A reconsulta do documento a decide: a consulta
+        lista o `procEventoNFAg` dela, `registrado`; conhece a NFAg sem listar o evento, depois da janela,
+        `nao_registrado`."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.db.models.contrato_v2 import EventoV2
+        from app.db.models.invoice import NfeEvento
+        from lxml import etree
+        from sqlalchemy import delete, update
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        chave = (await _emitir(cliente, tenant, corpo)).json()["chave"]
+
+        def cai(_corpo):
+            raise TimeoutError("sem resposta")
+
+        _autorizador(transporte_falso, cai)
+        await _evento(
+            cliente,
+            tenant,
+            corpo["referencia"],
+            "vinculacao_pagamento",
+            PAGAMENTO,
+            "vinc-0000000008",
+        )
+        gravado = (await sessao_db.scalars(select(NfeEvento))).one()
+        evento = etree.tostring(etree.fromstring(gravado.xml_evento.encode())).decode()
+        if caso == "outro":
+            inicio = evento.index("<SignatureValue>") + len("<SignatureValue>")
+            evento = (
+                evento[:inicio] + ("B" if evento[inicio] == "A" else "A") + evento[inicio + 1 :]
+            )
+        retorno = (
+            c.ret_evento(chave, tpEvento=gravado.tipo_evento, nSeqEvento=str(gravado.sequencia))
+            .decode()
+            .split("<nfagResultMsg", 1)[1]
+            .split(">", 1)[1]
+            .rsplit("</nfagResultMsg>", 1)[0]
+        )
+        proc = f'<procEventoNFAg xmlns="{c.NS}" versao="1.00">{evento}{retorno}</procEventoNFAg>'
+        listado = caso in ("listado", "outro")
+        _autorizador(
+            transporte_falso, lambda _corpo: c.ret_cons_sit(chave, eventos=proc if listado else "")
+        )
+        if caso != "recente":
+            await sessao_db.execute(
+                update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
+            )
+            await envelhecer_envios(sessao_db)
+        if caso == "reservado":
+            await sessao_db.execute(
+                update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=5))
+            )
+        if caso == "sem_linha":
+            await sessao_db.execute(delete(NfeEvento))
+        await sessao_db.commit()
+        await cliente.post(
+            f"/v2/nfag/documentos/{corpo['referencia']}/reconsultar", headers=tenant["cabecalho"]
+        )
+        lista = await cliente.get(
+            f"/v2/nfag/documentos/{corpo['referencia']}/eventos", headers=tenant["cabecalho"]
+        )
+        assert lista.json()[0]["estado"] == estado
+        sessao_db.expire_all()
+        linhas = (await sessao_db.scalars(select(NfeEvento))).all()
+        assert len(linhas) == (0 if caso in ("ausente", "sem_linha") else 1)
 
     async def test_rejeicao_do_evento_e_gravada(self, cliente, tenant, transporte_falso) -> None:
         _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))

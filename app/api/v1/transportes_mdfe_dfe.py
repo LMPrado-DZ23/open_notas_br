@@ -200,6 +200,7 @@ async def consultar_distribuicao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para o autorizador; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou. Nada é gravado nem o NSU anda, e repetir o mesmo pedido
@@ -210,12 +211,15 @@ async def consultar_distribuicao(
             motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc), pode_ter_sido_processada=False
+        ) from exc
     except dfe.ErroDistribuicao as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"lote recusado, nada gravado; {ESPERE_ANTES_DE_REPETIR}: {exc}",
             retry_after=ESPERA_DO_LOTE_RECUSADO_S,
+            pode_ter_sido_processada=False,
         ) from exc
     await sessao.commit()
     return ConsultaDistribuicaoOut(

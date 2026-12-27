@@ -243,7 +243,8 @@ class TestEmissao:
         transporte_falso["impl"] = None
         transporte_falso["resposta"] = FAULT
         falha = await _emitir(cliente, tenant)
-        assert falha.status_code == 502 and falha.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault não prova que a DC-e não foi recebida: 504, como a queda.
+        assert falha.status_code == 504 and falha.json()["pode_ter_sido_processada"] is True
         gravada = await cliente.get(f"/v1/dce/{falha.json()['chave']}", headers=tenant["cabecalho"])
         assert gravada.json()["motivo"].startswith("SOAP Fault")
 
@@ -431,7 +432,6 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
-            "desfecho_pendente": False,
             "proxima_acao": None,
         }
         assert enviados[0]["url"] == f"{URL_HOMOLOGACAO}/DCeRecepcaoEvento"
@@ -526,10 +526,11 @@ class TestCancelamento:
         xml = (await sessao_db.scalars(select(NfeEvento))).one().xml_evento
 
         recusado = await self._cancelar(cliente, tenant, chave)
-        assert recusado.status_code == 200, recusado.text
+        # A v1 nunca devolve a dúvida com status de sucesso: 504, em todo modelo.
+        assert recusado.status_code == 504, recusado.text
         corpo = recusado.json()
-        assert (corpo["cstat"], corpo["aceito"], corpo["desfecho_pendente"]) == ("108", False, True)
-        assert corpo["proxima_acao"] == f"POST /v1/dce/{chave}/consultar"
+        assert (corpo["cstat"], corpo["desfecho_pendente"]) == ("108", True)
+        assert "repita o MESMO pedido" in corpo["proxima_acao"]
         sessao_db.expire_all()
         linha = (await sessao_db.scalars(select(NfeEvento))).one()
         assert (linha.cstat, linha.xml_evento, linha.reservado_ate) == (None, xml, None)
@@ -548,7 +549,7 @@ class TestCancelamento:
         primeira = await self._cancelar(cliente, tenant, chave)
         assert do_outro[0].status_code == 504 and len(enviados) == 2
         assert primeira.json()["cstat"] == "108", primeira.text
-        assert primeira.json()["desfecho_pendente"] is True
+        assert primeira.status_code == 504 and primeira.json()["desfecho_pendente"] is True
         sessao_db.expire_all()
         linha = (await sessao_db.scalars(select(NfeEvento))).one()
         assert (linha.cstat, linha.reservado_ate) == (None, None)
@@ -563,7 +564,7 @@ class TestCancelamento:
             transporte_falso,
             evento=lambda corpo: c.ret_evento(_chave_evento(corpo), cstat="501", protocolo=None),
         )
-        assert (await self._cancelar(cliente, tenant, chave)).json()["desfecho_pendente"] is False
+        assert "desfecho_pendente" not in (await self._cancelar(cliente, tenant, chave)).json()
         linha = (await sessao_db.scalars(select(NfeEvento))).one()
         antes = (linha.cstat, linha.motivo, linha.xml_evento)
 

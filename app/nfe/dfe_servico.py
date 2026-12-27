@@ -106,7 +106,8 @@ async def consultar(
 ) -> ResumoConsulta:
     """Monta o pedido, envia ao autorizador, interpreta o retorno e persiste o que veio.
 
-    `ao_chegar` roda com a resposta na mão, antes de interpretá-la: o retorno ilegível também conta. `ao_responder` vê
+    `ao_chegar` roda com o `retDistDFeInt` na mão, antes de interpretá-lo; Fault, HTML, bytes inválidos e tempo
+    esgotado não chegam até ele. `ao_responder` vê
     o retorno antes de qualquer conferência do lote. No consumo indevido (656) nada do lote é gravado; o `ultNSU` de um
     `distNSU` é o ponto de retomada (NT 2014.002 §3.11.4.1, p. 15) e o controle o adota, registrando o intervalo pulado
     (`app.recebidos.intervalos`).

@@ -16,7 +16,7 @@ comum:
 - `GET /v1/contingencia/{chave}/representacao` imprime o documento em contingência (antes da autorização, com o
   texto que o manual manda), ou o autorizado depois.
 
-Erros do catálogo, como nas demais transmissões: SOAP Fault é 502 `AUTORIZADOR_RECUSOU` (nada gravado); queda é
+Erros do catálogo, como nas demais transmissões: queda e SOAP Fault (que não prova que o documento ficou de fora) são
 504 `AUTORIZADOR_INACESSIVEL` com a linha em `sem_confirmacao` — repetir é seguro: a chave é consultada antes, e o
 documento só é reenviado se o autorizador responder que ela não consta (217).
 
@@ -247,8 +247,9 @@ async def consultar(
                 "está transmitindo este documento, e nada foi reenviado"
             )
         },
-        502: {"description": "SOAP Fault: o autorizador recusou o envelope; nada gravado"},
-        504: {"description": "Autorizador inacessível; a linha fica em sem_confirmacao"},
+        504: {
+            "description": "Autorizador inacessível ou SOAP Fault: pode ter sido recebido; a linha fica em sem_confirmacao"
+        },
     },
 )
 async def transmitir(
@@ -365,6 +366,7 @@ async def transmitir_linha(
                         f"o envio anterior ficou sem desfecho e a consulta da chave {achado}; nada foi reenviado"
                     ),
                     proxima_acao=f"repita o pedido, ou consulte a chave: {como_consultar}",
+                    pode_ter_sido_processada=True,
                 )
             )
         linha, documento, autorizada = await retomar()
@@ -389,19 +391,13 @@ async def transmitir_linha(
             ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
                 detalhe=f"circuito aberto para {uf}; tente em {exc.retry_after_s:.0f}s",
-            )
-        )
-    except ErroSefazDefinitivo as exc:
-        return await sem_envio(
-            ErroDeCliente(
-                CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe=f"o autorizador recusou o {perfil.rotulo} (SOAP Fault); nada foi gravado",
-                motivo=str(exc),
+                pode_ter_sido_processada=False,
             )
         )
     except (ErroDeCliente, ErroCertificado) as exc:
         return await sem_envio(exc)
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: não prova que o documento não foi recebido; a linha fica sem confirmação.
         linha, documento, autorizada = await retomar()
         if autorizada:
             return _ja_autorizada(linha, documento)
@@ -428,6 +424,7 @@ async def transmitir_linha(
                 "o autorizador não respondeu; repetir esta transmissão é seguro: a chave é consultada antes de "
                 "qualquer reenvio"
             ),
+            pode_ter_sido_processada=True,
         ) from exc
 
     retorno = perfil.interpretar(resposta, assinado, chave)

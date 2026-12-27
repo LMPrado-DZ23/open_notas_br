@@ -676,7 +676,7 @@ class TestRota:
     async def test_soap_fault_e_recusa_definitiva_sem_corpo_bruto_e_sem_gravar(
         self, cliente, tenant_pronto, app_teste, sessao_db
     ) -> None:
-        """A SEFAZ responde com SOAP Fault: 502 `AUTORIZADOR_RECUSOU`, não retentável, uma chamada só, e o documento
+        """A SEFAZ responde com SOAP Fault: 502 `AUTORIZADOR_RECUSOU`, retentável pelo cliente, uma chamada só, e o documento
         fica como estava. O texto do Fault (que pode repetir o que foi enviado) não volta na resposta."""
         from tests.test_nfe_transporte import TransporteFalso
 
@@ -696,7 +696,9 @@ class TestRota:
         assert resposta.status_code == 502, resposta.text
         corpo = resposta.json()
         assert corpo["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert corpo["retryable"] is False
+        # A consulta só lê: o cliente pode repeti-la (revisão fault3), e a nota pode estar no autorizador (fault4, R2).
+        # Dentro da chamada o Fault não é repetido (abaixo).
+        assert (corpo["retryable"], corpo["pode_ter_sido_processada"]) == (True, True)
         assert "SOAP Fault" in corpo["detail"] and "soap:Sender" in corpo["motivo"]
         assert "11144477735" not in resposta.text and "sem cadastro" not in resposta.text
         assert len(transporte.chamadas) == 1, "recusa definitiva não é repetida"

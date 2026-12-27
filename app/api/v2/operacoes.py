@@ -52,7 +52,7 @@ from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.simulador import SefazSimulada
 from app.core import auditoria
 from app.core.ambiente import tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.fiscal import FUSO_BRASILIA
@@ -81,7 +81,7 @@ from app.nfe.inutilizacao import (
     tem_inutilizacao,
 )
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(tags=["contrato-v2"])
@@ -339,7 +339,8 @@ async def inutilizar_faixa(
             pode_ter_sido_processada=False,
             referencia=pedido.referencia,
         ) from exc
-    except (ErroTransporte, ErroValidacaoNFe) as exc:
+    # SOAP Fault como a queda: não prova que a inutilização ficou de fora.
+    except (ErroSefazDefinitivo, ErroTransporte, ErroValidacaoNFe) as exc:
         # Sem resposta, ou resposta que não se lê: o pedido saiu. Fica incerto; repetir é seguro (256).
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -781,6 +782,15 @@ async def status_servico(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"status de {uf.upper()} indisponível: {exc}",
             pode_ter_sido_processada=False,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault no status: ele só lê, nada muda; repetir é seguro.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"status de {uf.upper()}: o autorizador recusou o pedido (SOAP Fault)",
+            motivo=str(exc),
+            retryable=True,
+            proxima_acao=LEITURA_SO_LE,
         ) from exc
     return StatusServicoOut(
         modelo=str(modelo),

@@ -294,24 +294,28 @@ async def test_onb_104_svc_rejeitada_e_refeita_com_o_mesmo_numero(
     assert await _quantos(sessao_db, DocumentoContingencia) == 1
 
 
-async def test_onb_104_soap_fault_na_svc_nao_deixa_a_linha_pendente(
+async def test_onb_104_soap_fault_na_svc_fica_sem_confirmacao(
     cliente, tenant_pronto, sefaz
 ) -> None:
+    """O SOAP Fault não prova que a SVC não recebeu a NF-e: sem desfecho, a linha sem confirmação, como a queda."""
     sefaz.envio = lambda _corpo: FAULT
     corpo = corpo_em_contingencia("nfe", "7")
     resposta = await emitir(cliente, tenant_pronto, "nfe", corpo)
-    assert resposta.status_code == 502 and resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    assert resposta.status_code == 504 and resposta.json()["pode_ter_sido_processada"] is True
     doc = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
-    assert doc["estado"] == "erro_envio" and doc["contingencia"]["situacao"] == "rejeitada"
+    assert doc["estado"] == "situacao_incerta"
+    assert doc["contingencia"]["situacao"] == "sem_confirmacao"
 
 
-async def test_soap_fault_na_emissao_normal_termina_sem_nota(cliente, tenant_pronto, sefaz) -> None:
+async def test_soap_fault_na_emissao_normal_fica_sem_desfecho(
+    cliente, tenant_pronto, sefaz
+) -> None:
     sefaz.envio = lambda _corpo: FAULT
     corpo = pedido(ambiente="homologacao")
     resposta = await emitir(cliente, tenant_pronto, "nfe", corpo)
-    assert resposta.status_code == 502, resposta.text
+    assert resposta.status_code == 504, resposta.text
     doc = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
-    assert doc["estado"] == "erro_envio" and doc["contingencia"] is None
+    assert doc["estado"] == "situacao_incerta" and doc["contingencia"] is None
 
 
 async def test_soap_fault_atrasado_nao_apaga_a_autorizacao_que_a_consulta_provou(
@@ -329,7 +333,7 @@ async def test_soap_fault_atrasado_nao_apaga_a_autorizacao_que_a_consulta_provou
         return FAULT
 
     transporte_falso["impl"] = autoriza_pela_consulta
-    assert (await emitir(cliente, tenant_pronto, "nfe", corpo)).status_code == 502
+    assert (await emitir(cliente, tenant_pronto, "nfe", corpo)).status_code == 504
     doc = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
     assert doc["estado"] == "autorizado" and doc["rejeicao"] is None
 

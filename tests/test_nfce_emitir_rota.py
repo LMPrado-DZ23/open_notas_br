@@ -238,6 +238,36 @@ async def test_nfce_limitador_indisponivel_falha_fechada(cliente, tenant_pronto,
     assert resposta.json()["codigo"] == "LIMITADOR_INDISPONIVEL"
 
 
+async def test_nfce_soap_fault_e_504_como_a_queda(
+    cliente, tenant_pronto, sessao_db, app_teste
+) -> None:
+    """O Fault na emissão da NFC-e pela v1 não prova que ela ficou de fora: 504 com `pode_ter_sido_processada` (antes,
+    a exceção saía crua: 500)."""
+    await _endpoint_nfce(sessao_db)
+    registro_padrao.resetar()
+
+    class ComFault:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            return (
+                b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+                b"<soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+                b"<soap:Reason><soap:Text>falha</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>"
+            )
+
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: ComFault()
+    try:
+        resposta = await cliente.post(
+            "/v1/nfce/emitir",
+            json=_pedido_nfce(),
+            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "nfce-fault-0001"},
+        )
+    finally:
+        app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+        registro_padrao.resetar()
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["pode_ter_sido_processada"] is True
+
+
 async def test_nfce_circuito_aberto_e_timeout_nao_reenvia_as_cegas(
     cliente, tenant_pronto, sessao_db, app_teste
 ) -> None:

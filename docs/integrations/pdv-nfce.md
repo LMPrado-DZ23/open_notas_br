@@ -280,7 +280,10 @@ local; o contrato de resposta foi mantido e ganhou os campos do evento):
 
 - `cancelamento_a_confirmar` `true`: o autorizador respondeu 573 (já consta) e a consulta não trouxe a prova; a nota
   não foi dada como cancelada. Repita o pedido.
-- Rejeição: 422 com o `cStat` literal no `detail`. Queda: 504, e repetir o mesmo pedido é seguro.
+- Rejeição: 422 com o `cStat` literal no `detail`. Queda ou SOAP Fault: 504, e repetir o mesmo pedido é seguro.
+- Recusa da repetição de um pedido que ficou sem resposta: 504 com `desfecho_pendente: true` e o `cStat` dessa recusa.
+  Ela não diz se o primeiro envio foi registrado: o cancelamento segue sem desfecho. Repita o mesmo pedido ou consulte
+  a nota; não trate como rejeição.
 - NFC-e já cancelada por substituição: 409 `EVENTO_NAO_PERMITIDO_NO_ESTADO`.
 
 ## 8. Repetir pedido
@@ -291,6 +294,7 @@ local; o contrato de resposta foi mantido e ganhou os campos do evento):
 | desfecho não confirmado | repetir manda consultar | nunca reemite às cegas |
 | cancelamento repetido | repetir o mesmo corpo | devolve o evento gravado (`ja_estava_registrado`), sem rede |
 | outra justificativa para a mesma nota | não repita com texto diferente | 409 `CANCELAMENTO_NFCE_CONFLITO` |
+| repetição recusada depois de um envio sem resposta | repetir o mesmo pedido ou consultar | 504 com `desfecho_pendente`: o cancelamento segue sem desfecho, nunca dado por recusado |
 | transmissão da off-line repetida | `POST /v1/contingencia/{chave}/transmitir` | mesma chave: o autorizador não autoriza duas vezes |
 
 ## Erros que o PDV precisa tratar
@@ -299,7 +303,7 @@ Corpo de erro (RFC 9457, `application/problem+json`), com `codigo` estável:
 
 | `codigo` | HTTP | O que significa no caixa |
 |---|---|---|
-| `AUTORIZADOR_INACESSIVEL` | 504 | rede ou SEFAZ fora: repita o mesmo pedido ou emita off-line |
+| `AUTORIZADOR_INACESSIVEL` | 504 | rede, SEFAZ fora ou SOAP Fault. Com `pode_ter_sido_processada: true` a nota pode ter sido autorizada: repita o mesmo pedido (mesma `Idempotency-Key`). Se emitir off-line para não parar o caixa, a tentativa normal ainda pode sair autorizada: resolva-a pelo passo 6 (cancelamento por substituição), ou a venda fica com duas notas. O campo fala da nota, e só é `false` com prova de que nada foi enviado (recusa do motor antes de qualquer envio). Na consulta e no `reconciliar` sem resposta ele é `true`: a consulta só lê e pode ser repetida; não emita de novo até ela responder |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | a mesma `Idempotency-Key` ainda está sendo processada: espere e repita |
 | `PEDIDO_INVALIDO` | 422 | corpo fora do contrato (inclui QR Code fora do registry da UF) |
 | `REGRA_LEIAUTE` | 422 | o XML montado não passou no XSD oficial: nada saiu |
@@ -307,7 +311,7 @@ Corpo de erro (RFC 9457, `application/problem+json`), com `codigo` estável:
 | `CERTIFICADO_AUSENTE` | 422 | sem A1 ativo |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | produção não habilitada para o tenant e o modelo |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | sem endpoint oficial da UF |
-| `AUTORIZADOR_RECUSOU` | 502 | SOAP Fault na emissão: o autorizador recusou o envelope; nada gravado. No evento (cancelamento, cancelamento por substituição) o Fault é 504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`: repita o mesmo pedido |
+| `AUTORIZADOR_RECUSOU` | 502 | SOAP Fault na consulta: nada gravado, repita a consulta. Na emissão e no evento (cancelamento, cancelamento por substituição) o Fault não prova que nada foi recebido: é 504 com `pode_ter_sido_processada`, a nota ou o pedido ficam sem desfecho e o número fica preso; consulte ou repita o mesmo pedido, nunca emita outra nota para a mesma venda antes da consulta |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave inexistente para este tenant |
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | nota já cancelada por outro evento |
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | outra justificativa já pedida para a mesma nota |

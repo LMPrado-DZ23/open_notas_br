@@ -300,7 +300,8 @@ class TestIdempotenciaEEnvioUnico:
         recusada = await emitir(cliente, tenant, "idem-dce-fault")
         chave = (await unico(FiscalDocument)).chave
         rota = f"/v1/dce/{chave}/consultar"
-        assert recusada.status_code == 502, recusada.text
+        assert recusada.status_code == 504, recusada.text
+        assert recusada.json()["pode_ter_sido_processada"] is True
         assert recusada.json()["proxima_acao"] == f"POST {rota}"
         assert (await unico(Invoice)).status == StatusFatura.PENDENTE
         repetida = (await emitir(cliente, tenant, "idem-dce-fault")).json()

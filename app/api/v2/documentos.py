@@ -88,7 +88,7 @@ from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.vigencias import capacidades_na_data
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota, exigir_cota
@@ -98,6 +98,7 @@ from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
     RESERVA_DO_EVENTO,
+    detalhe_do_evento,
     enviado_desde,
     limite_da_ausencia,
 )
@@ -747,6 +748,30 @@ async def descartar_intencao_ausente(
     return True
 
 
+async def descartar_ausentes_da_consulta(
+    db: AsyncSession,
+    documento_id: uuid.UUID,
+    *,
+    listados: Collection[tuple[str, int | None]],
+    limite: datetime,
+) -> None:
+    """A consulta da v1 mostrou o documento autorizado: cada intenção sem desfecho cuja sequência ela não lista sai, nas
+    condições de `descartar_intencao_ausente`. É a saída da v1 para a tentativa sem resposta que só recebe recusas
+    (`desfecho_pendente`). `limite`: o de `limite_da_ausencia`, tirado antes de a consulta sair."""
+    pendentes = (
+        await db.execute(
+            select(NfeEvento.id, NfeEvento.tipo_evento, NfeEvento.sequencia).where(
+                NfeEvento.fiscal_document_id == documento_id,
+                NfeEvento.cstat.is_(None),
+                NfeEvento.proc_evento.is_(None),
+            )
+        )
+    ).all()
+    for intencao_id, tipo, sequencia in pendentes:
+        if (tipo, sequencia) not in listados:
+            await descartar_intencao_ausente(db, intencao_id, limite=limite)
+
+
 async def envio_recente(
     db: AsyncSession, documento_id: uuid.UUID, tipo_evento: str, limite: datetime
 ) -> bool:
@@ -772,6 +797,7 @@ async def decidir_cancelamentos(
     *,
     ausente: bool,
     limite: datetime | None = None,
+    listados: Collection[tuple[str, int | None]] | None = None,
 ) -> None:
     """Depois da consulta de situação, nos modelos sem rota de reconsulta do evento (NFCom, NFAg, NFGás e BP-e).
 
@@ -780,9 +806,15 @@ async def decidir_cancelamentos(
     antes de a consulta sair): `nao_registrado`. Sem o `limite`, a consulta conta como de `RESERVA_DO_EVENTO` atrás, seis
     vezes o que ela pode durar. O resto continua sem desfecho. O estado
     do registro, que quem chama acabou de derivar do documento, acompanha.
+
+    Os outros eventos (vinculação de pagamento, eventos do BP-e) seguem a mesma régua com o que a consulta trouxe:
+    `listados` são os eventos que ela lista, (código, sequência), e o serviço já gravou a prova de cada um que combina
+    com o pedido (`app.dfe_servicos.servico`, `app.bpe.servico`). Sem `listados`, eles não são decididos aqui.
     """
     if limite is None:
         limite = await limite_da_ausencia(db) - RESERVA_DO_EVENTO
+    if listados is not None:
+        await _decidir_outros_eventos(db, tenant, registro, documento, listados, limite=limite)
     for pedido in await db.scalars(
         select(EventoV2)
         .where(
@@ -827,6 +859,69 @@ async def decidir_cancelamentos(
             if all(descartadas):
                 pedido.estado = "nao_registrado"
     await refletir_cancelamento(db, registro)
+
+
+async def evento_sem_desfecho(db: AsyncSession, registro: DocumentoV2) -> bool:
+    """O documento tem pedido de evento em `situacao_incerta`: a reconsulta pergunta mesmo com o documento autorizado."""
+    encontrado = await db.scalar(
+        select(EventoV2.id)
+        .where(EventoV2.documento_id == registro.id, EventoV2.estado == "situacao_incerta")
+        .limit(1)
+    )
+    return encontrado is not None
+
+
+async def _decidir_outros_eventos(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    listados: Collection[tuple[str, int | None]],
+    *,
+    limite: datetime,
+) -> None:
+    """Pedido de evento que não é cancelamento, sem desfecho: com a prova gravada (a consulta a trouxe), `registrado`;
+    com a consulta conhecendo o documento sem listar o evento, nenhum envio dele nem pedido ligado depois do `limite`,
+    `nao_registrado`, e a intenção sem desfecho sai (`descartar_intencao_ausente`, que decide juntos os pedidos da mesma
+    linha). O 631 gravado diz que o evento está lá: nunca `nao_registrado`."""
+    pedidos = (
+        await db.scalars(
+            select(EventoV2)
+            .where(
+                EventoV2.documento_id == registro.id,
+                EventoV2.tipo.not_in(EVENTOS_DE_CANCELAMENTO),
+                EventoV2.estado == "situacao_incerta",
+            )
+            .with_for_update()
+        )
+    ).all()
+    for pedido in pedidos:
+        if pedido.estado != "situacao_incerta":
+            continue  # decidido junto com outro pedido da mesma linha
+        gravado = (
+            await db.get(NfeEvento, pedido.nfe_evento_id, populate_existing=True)
+            if pedido.nfe_evento_id
+            else None
+        )
+        if gravado is not None and gravado.proc_evento is not None:
+            pedido.estado = "registrado"
+            pedido.rejeicao = None
+            await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+            continue
+        if pedido.created_at >= limite:
+            continue
+        if gravado is not None and (
+            (gravado.tipo_evento, gravado.sequencia) in set(listados)
+            # 631: `CSTAT_DUPLICADO` da NFCom, NFAg, NFGás e BP-e.
+            or gravado.cstat == "631"
+        ):
+            # Listado sem a prova que combina com este pedido, ou acusado em duplicidade: não está ausente.
+            continue
+        if gravado is None:
+            pedido.estado = "nao_registrado"
+        else:
+            # Falso com reserva viva, envio ou pedido ligado posterior ao `limite`: segue sem desfecho.
+            await descartar_intencao_ausente(db, gravado.id, limite=limite)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1660,29 +1755,10 @@ async def emitir_documento(
             raise
         await db.commit()
         return _emitido(pedido, await _saida(db, registro, await _documento(db, registro)))
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador recusou o envelope, e a nota não foi recebida. A linha da SVC antes do registro.
-        await _travar_linhas(db, linhas_svc)
-        if not await fechado_por_outra_requisicao(db, registro):
-            for linha in linhas_svc:
-                contingencia.anotar_tentativa(linha, cstat="", motivo=str(exc), autorizada=False)
-            registro.estado = "erro_envio"
-            registro.rejeicao = sem_apagar_divergencia(
-                registro, {"cStat": None, "xMotivo": str(exc)[:255]}
-            )
-            await avisar(db, tenant, registro)
-        else:
-            _anotar_transmissao_sobre_a_prova(linhas_svc, motivo=str(exc))
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o envelope (SOAP Fault); a nota não foi recebida",
-            motivo=str(exc),
-            referencia=pedido.referencia,
-        ) from None
-    except ErroTransporte as exc:
-        # Fechado por outra requisição (a devolução da chave, por exemplo), nem o registro nem a linha mudam. A linha da
-        # SVC antes do registro.
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que a nota não foi recebida (`soap:Receiver` acusa o servidor), e o
+        # número fica preso até a reconsulta decidir. Fechado por outra requisição (a devolução da chave, por exemplo),
+        # nem o registro nem a linha mudam. A linha da SVC antes do registro.
         await _travar_linhas(db, linhas_svc)
         if not await fechado_por_outra_requisicao(db, registro):
             for linha in linhas_svc:
@@ -1705,6 +1781,8 @@ async def emitir_documento(
     )
     # O documento está travado pelo serviço (documento antes do registro). Outro caminho que decidiu o registro enquanto
     # este estava na rede (a prova gravada por `registrar_autorizacao`, a devolução da chave) o tirou de `processando`.
+    # A rejeição que chega depois de a reconsulta ter dado o 217 (`erro_envio`) também é descartada: os dois estados são
+    # substituíveis, e a autorização, se vier, já levou o registro junto (`registro_acompanha_prova`).
     fechado = await fechado_por_outra_requisicao(db, registro) or registro.estado != "processando"
     prova_ok = provas.prova_completa(
         prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
@@ -2032,6 +2110,16 @@ async def _reconsultar(
         return await _chave_de_outra_tentativa(
             db, tenant, modelo, registro, documento, exc, referencia=referencia
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+            retryable=True,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -2478,6 +2566,16 @@ async def _consultar_situacao(
             chave=documento.chave or "",
             tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+            retryable=True,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -2831,10 +2929,13 @@ async def pedir_evento(
         await db.commit()
         raise
     except evento_servico.EventoRecusado as exc:
-        evento.estado = "rejeitado"
         evento.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
+        # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+        if not exc.desfecho_pendente:
+            evento.estado = "rejeitado"
         await fechar_cancelamento(db, tenant, registro, antes=antes)
-        await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+        if not exc.desfecho_pendente:
+            await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=False)
     except ErroValidacaoNFe as exc:
@@ -2983,20 +3084,32 @@ async def _registro_local_orfao(
             .order_by(NfeEvento.sequencia)
         )
     ).all()
-    campos = _CAMPOS_DO_PEDIDO[evento.tipo]
     for candidato in candidatos:
-        raiz = etree.fromstring(
-            (candidato.xml_evento or "<x/>").encode("utf-8"), provas.PARSER_SEGURO
-        )
-        dados = {campo: raiz.findtext(f".//{{{NS}}}{tag}") for campo, tag in campos}
-        pedido: dict[str, object] = {
-            "tipo": evento.tipo,
-            "idempotencia": evento.idempotencia,
-            "dados": dados,
-        }
-        if None not in dados.values() and hash_canonico(pedido) == evento.hash_pedido:
+        if _reproduz_o_pedido(evento, candidato.xml_evento):
             return candidato
     return None
+
+
+def _mesmo_pedido(evento: EventoV2, gravado: NfeEvento | None, xml: str | None) -> bool:
+    """O evento listado (`xml`) é o deste pedido? Com a intenção gravada, o mesmo `detEvento` dela
+    (`detalhe_do_evento`, a comparação única); sem ela, o texto que reproduz o hash do pedido."""
+    if gravado is not None and gravado.xml_evento:
+        return detalhe_do_evento(xml) == detalhe_do_evento(gravado.xml_evento)
+    return _reproduz_o_pedido(evento, xml)
+
+
+def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
+    """O texto do evento no XML (justificativa, correção, chave substituta) reproduz o hash deste pedido."""
+    raiz = etree.fromstring((xml or "<x/>").encode("utf-8"), provas.PARSER_SEGURO)
+    dados = {
+        campo: raiz.findtext(f".//{{{NS}}}{tag}") for campo, tag in _CAMPOS_DO_PEDIDO[evento.tipo]
+    }
+    pedido: dict[str, object] = {
+        "tipo": evento.tipo,
+        "idempotencia": evento.idempotencia,
+        "dados": dados,
+    }
+    return None not in dados.values() and hash_canonico(pedido) == evento.hash_pedido
 
 
 def _com_prova_local(gravado: NfeEvento) -> bool:
@@ -3103,17 +3216,46 @@ async def reconsultar_evento(
             # O registro local deste pedido (o 573 sem prova) não é "outro evento já gravado": a prova da consulta
             # na mesma sequência é a dele.
             conhecidas.discard(orfao.sequencia)
+        #: A carta de correção é registro deste pedido só com o mesmo texto: a sequência pode ter a de outro sistema.
+        carta = evento.tipo == "carta_correcao"
         candidato = min(
             (
                 item
                 for item in situacao.eventos
-                if item.tp_evento == definicao.codigo and item.sequencia not in conhecidas
+                if item.tp_evento == definicao.codigo
+                and item.sequencia not in conhecidas
+                and (not carta or _mesmo_pedido(evento, orfao, item.xml_evento))
             ),
             # O que prova vem antes: um evento listado que não confere não esconde o que confere.
             key=lambda item: (not item.com_prova, item.sequencia),
             default=None,
         )
-        if candidato is not None and candidato.com_prova:
+        outra_carta = next(
+            (
+                item
+                for item in situacao.eventos
+                if carta
+                and orfao is not None
+                and item.com_prova
+                and item.tp_evento == definicao.codigo
+                and item.sequencia == orfao.sequencia
+                and not _mesmo_pedido(evento, orfao, item.xml_evento)
+            ),
+            None,
+        )
+        if (candidato is None or not candidato.com_prova) and outra_carta is not None:
+            # A sequência deste pedido é de outra carta, com prova: este texto não foi registrado nela (o 573 falava da
+            # outra). A carta de lá fica gravada na sequência, e o pedido sai livre para a seguinte.
+            await evento_servico.gravar_prova(
+                db, tenant_id=tenant.id, documento=documento, prova=outra_carta
+            )
+            evento.estado = "nao_registrado"
+            evento.nfe_evento_id = None
+            evento.rejeicao = {
+                "cStat": "573",
+                "xMotivo": "a sequência já tem carta de correção de outro texto",
+            }
+        elif candidato is not None and candidato.com_prova:
             gravado = await evento_servico.gravar_prova(
                 db, tenant_id=tenant.id, documento=documento, prova=candidato
             )

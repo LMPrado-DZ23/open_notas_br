@@ -1872,3 +1872,48 @@ def test_onb_221_o_ilegivel_nao_gasta_o_teto_da_lista_de_lacunas() -> None:
         recebidos=("53",), nsu_pedido="0", ultimo_nsu="53", ilegiveis=("1", "2")
     )
     assert faltam == tuple(str(n) for n in range(1, 53))
+
+
+# ---------------------------------------------------------------- dfe6: só o distNSU marca a resposta da fila
+
+
+async def test_onb_221_cons_nsu_pelo_v2_nao_tira_o_completo_de_outro_tenant(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    """O `consNSU` de outro tenant do mesmo CNPJ, pelo `/v2`, não é resposta da fila (`distribuiu` só no `distNSU`): o
+    `completo` de quem está em dia continua."""
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    an.relogio["agora"] = datetime.now(UTC) - timedelta(hours=2)
+    an.distribuicao.append(_sem_documento(0))
+    await _sincronizar(cliente, cab_a)
+    (antes,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+    assert antes["completo"] is True
+    # Duas horas depois: se o `consNSU` contasse como resposta da fila, ela seria mais nova que a consulta de A.
+    an.relogio["agora"] = datetime.now(UTC)
+    an.distribuicao.append(_sem_documento(7))
+    assert (await _sincronizar(cliente, cab_b, nsu="7")).status_code == 200
+    (a,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+    assert a["completo"] is True
+
+
+async def test_onb_221_cons_nsu_do_mdfe_pelo_v1_nao_tira_o_completo_de_outro_tenant(
+    cliente, catalogo_mdfe, app_teste
+) -> None:
+    """O mesmo no MDF-e da v1: o `consNSU` de outro tenant do mesmo CNPJ não tira o `completo` de quem está em dia."""
+    cab_a = (await tenant_com_escopo(cliente))["cabecalho"]
+    await _enviar_a1(cliente, cab_a)
+    duble = DubleMdfe()
+    duble.respostas.extend([ret_mdfe("137", ult=0, maximo=0), ret_mdfe("137", ult=7, maximo=7)])
+    app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: duble
+    continua = await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab_a)
+    assert continua.status_code == 200, continua.text
+    (antes,) = await _controle_v2(cliente, cab_a, modelo="mdfe")
+    assert antes["completo"] is True
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    pontual = await cliente.post(
+        f"{ROTA_MDFE}/consultar", json={"uf": "GO", "nsu": "7"}, headers=cab_b
+    )
+    assert pontual.status_code == 200, pontual.text
+    (a,) = await _controle_v2(cliente, cab_a, modelo="mdfe")
+    assert a["completo"] is True

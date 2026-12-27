@@ -679,7 +679,9 @@ class TestEmissao:
             raise ErroSefazDefinitivo("soap:Receiver")
 
         _autorizador(transporte_falso, recepcao=fault)
-        assert (await _emitir(cliente, tenant)).json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert (await _emitir(cliente, tenant)).json()[
+            "codigo"
+        ] == "AUTORIZADOR_INACESSIVEL"  # Fault como a queda
 
         async def aberto(*args, **kwargs):
             raise CircuitoAberto(30)

@@ -315,15 +315,26 @@ class TestEmissao:
         )
         assert resposta.status_code == 201, resposta.text
 
-    async def test_fault_soap_marca_recusa_de_envelope(self, cliente, emissor, autorizador) -> None:
+    async def test_consulta_com_soap_fault_e_502(self, cliente, emissor, autorizador) -> None:
+        """SOAP Fault na consulta da v1: ela só lê; 502 e repetir é seguro (antes, 500)."""
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        await _emitir(cliente, emissor)
+        (documento,) = await _documentos()
+        autorizador.respostas["consulta"] = ErroSefazDefinitivo("soap:Receiver")
+        resposta = await cliente.post(
+            f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"]
+        )
+        assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
+
+    async def test_fault_soap_fica_sem_confirmacao(self, cliente, emissor, autorizador) -> None:
+        """O SOAP Fault não prova que a NF3e não foi recebida: sem confirmação, e a consulta da chave decide."""
         autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
         resposta = await _emitir(cliente, emissor)
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.status_code == 504, resposta.text
         (documento,) = await _documentos()
-        assert documento.codigo_status == "FAULT"
+        assert documento.codigo_status == "SEM_CONF"
         situacao = await cliente.get(f"/v1/nf3e/{documento.chave}", headers=emissor["cabecalho"])
-        assert situacao.json()["situacao"] == "nao_autorizado"
+        assert situacao.json()["situacao"] == "sem_confirmacao"
 
     async def test_circuito_aberto_nao_grava_nem_consome_numero(
         self, cliente, emissor, autorizador
@@ -652,7 +663,8 @@ class TestConsulta:
         assert resposta.status_code == 504, resposta.text
         corpo = resposta.json()
         assert corpo["codigo"] == "AUTORIZADOR_INACESSIVEL" and "nada gravado" in corpo["detail"]
-        assert corpo.get("pode_ter_sido_processada") is not True
+        # A nota segue sem confirmação: pode estar no autorizador (revisão fault4, R2).
+        assert corpo["pode_ter_sido_processada"] is True
         (documento,) = await _documentos()
         assert (documento.xml_autorizado, documento.codigo_status) == (None, "SEM_CONF")
 
@@ -814,6 +826,124 @@ class TestCancelamento:
         assert segunda.json()["situacao"] == "cancelado"
         assert len(await _eventos()) == 1
 
+    async def test_recusa_da_repeticao_nao_encerra_e_a_consulta_prova_a_primeira(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """Sem resposta (registrado lá); a repetição recebe 108, que não diz se o primeiro foi registrado: 504 com
+        `desfecho_pendente`, e a linha guarda o XML do primeiro. A seguinte ouve 631, e a consulta prova o primeiro."""
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        assert (await self._cancelar(cliente, emissor, chave)).status_code == 504
+        (primeiro,) = await _eventos()
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "108", protocolo=None)
+        duvida = await self._cancelar(cliente, emissor, chave)
+        assert duvida.status_code == 504, duvida.text
+        assert (duvida.json()["desfecho_pendente"], duvida.json()["cstat"]) == (True, "108")
+        (linha,) = await _eventos()
+        assert (linha.cstat, linha.xml_evento) == (None, primeiro.xml_evento)
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "631", protocolo=None)
+        await self._cancelar(cliente, emissor, chave)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(
+            chave, eventos=_proc_evento(primeiro.xml_evento, chave)
+        )
+        consultada = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
+        assert consultada.json()["situacao"] == "cancelado", consultada.text
+        assert len(await _eventos()) == 1
+
+    async def test_v1_a_consulta_solta_o_cancelamento_que_nao_chegou(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """O cancelamento caiu e não chegou; a repetição só recebe recusa. A consulta que mostra a NF3e autorizada e
+        sem o evento, fora da janela, solta a tentativa, e o pedido seguinte sai de novo."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.db.models.invoice import NfeEvento
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import update
+
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("não chegou")
+        assert (await self._cancelar(cliente, emissor, chave)).status_code == 504
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "290", protocolo=None)
+        assert (await self._cancelar(cliente, emissor, chave)).json()["desfecho_pendente"] is True
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(chave)
+        consultar = f"/v1/nf3e/{chave}/consultar"
+        assert (await cliente.post(consultar, headers=emissor["cabecalho"])).status_code == 200
+        assert len(await _eventos()) == 1, "dentro da janela, fica"
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(NfeEvento).values(
+                    created_at=datetime.now(UTC) - timedelta(days=1),
+                    ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+                )
+            )
+            await sessao.commit()
+        assert (await cliente.post(consultar, headers=emissor["cabecalho"])).status_code == 200
+        assert await _eventos() == []
+        autorizador.respostas["evento"] = lambda c: ret_evento(c)
+        assert (await self._cancelar(cliente, emissor, chave)).json()["situacao"] == "cancelado"
+
+    async def test_631_conta_como_duvida_e_a_recusa_seguinte_nao_encerra(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """O 631 diz que um cancelamento já está lá, sem a prova: a recusa da repetição não o desmente (504 com
+        `desfecho_pendente`), e a linha guarda o XML do primeiro."""
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "631", protocolo=None)
+        await self._cancelar(cliente, emissor, chave)
+        (primeiro,) = await _eventos()
+        assert primeiro.cstat == "631"
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "108", protocolo=None)
+        duvida = await self._cancelar(cliente, emissor, chave)
+        assert duvida.status_code == 504 and duvida.json()["desfecho_pendente"] is True, duvida.text
+        (linha,) = await _eventos()
+        assert linha.xml_evento == primeiro.xml_evento
+
+    async def test_a_consulta_que_solta_a_intencao_tem_a_trava_do_evento(
+        self, cliente, emissor, autorizador, monkeypatch
+    ) -> None:
+        """A consulta da v1 que apaga a intenção ausente segura a trava do evento, a mesma de quem cancela: o cancelamento
+        que relê a linha não a vê sumir no meio (antes, `IntegrityError` cru). A trava é conferida de outra conexão."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.api.v2 import documentos
+        from app.core.idempotencia import identificador
+        from app.db.models.invoice import NfeEvento
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import text, update
+
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("não chegou")
+        assert (await self._cancelar(cliente, emissor, chave)).status_code == 504
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(NfeEvento).values(
+                    created_at=datetime.now(UTC) - timedelta(days=1),
+                    ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+                )
+            )
+            await sessao.commit()
+        livre: list[bool] = []
+        original = documentos.descartar_ausentes_da_consulta
+
+        async def conferido(*args, **kwargs):
+            async with obter_sessionmaker()() as outra:
+                obtida = await outra.scalar(
+                    text("select pg_try_advisory_xact_lock(:chave)"),
+                    {"chave": identificador(emissor["tenant_id"], f"evento:nf3e:{chave}:110111")},
+                )
+                await outra.rollback()
+            livre.append(bool(obtida))
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(documentos, "descartar_ausentes_da_consulta", conferido)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(chave)
+        assert (
+            await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
+        ).status_code == 200
+        assert livre == [False]
+        assert await _eventos() == []
+
     async def test_queda_deixa_pendente_e_repete(self, cliente, emissor, autorizador) -> None:
         chave = await _autorizada(cliente, emissor)
         autorizador.respostas["evento"] = TimeoutError("caiu")
@@ -897,6 +1027,31 @@ class TestCancelamento:
         assert resposta.status_code == 504
         assert resposta.json()["pode_ter_sido_processada"] is False
         assert autorizador.servicos().count("evento") == 0
+
+    async def test_circuito_aberto_nao_apaga_a_linha_que_outra_tentativa_tomou(
+        self, cliente, emissor, autorizador, monkeypatch
+    ) -> None:
+        """A linha nasceu nesta tentativa, mas, no meio da rede, a reserva venceu e outra tentativa a tomou, enviou e ficou
+        sem resposta. O circuito aberto desta não a apaga: só a linha que ainda é desta tentativa sai (`transmitir`).
+        Antes, o bloco próprio da NF3e apagava a linha de qualquer reserva solta."""
+        from app.core.circuit import CircuitoAberto
+        from app.db.models.invoice import NfeEvento
+        from app.db.session import obter_sessionmaker
+        from app.nf3e import servico as servico_nf3e
+        from sqlalchemy import update
+
+        chave = await _autorizada(cliente, emissor)
+
+        async def aberto(*args, **kwargs):
+            async with obter_sessionmaker()() as outra:
+                await outra.execute(update(NfeEvento).values(reservado_ate=None))
+                await outra.commit()
+            raise CircuitoAberto(30)
+
+        monkeypatch.setattr(servico_nf3e, "executar", aberto)
+        assert (await self._cancelar(cliente, emissor, chave)).status_code == 504
+        (linha,) = await _eventos()
+        assert linha.cstat is None and linha.xml_evento
 
     async def test_justificativa_curta_e_422(self, cliente, emissor, autorizador) -> None:
         chave = await _autorizada(cliente, emissor)
@@ -1101,7 +1256,7 @@ class TestRespostaAtrasada:
         autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
         await _emitir(cliente, emissor)
         (documento,) = await _documentos()
-        assert documento.codigo_status == "FAULT"
+        assert documento.codigo_status == "SEM_CONF"
         situacao = await cliente.get(f"/v1/nf3e/{documento.chave}", headers=emissor["cabecalho"])
         assert situacao.json()["cstat"] is None
 
