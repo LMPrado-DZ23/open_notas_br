@@ -700,10 +700,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         status=409,
         titulo="A venda já tem nota, ou tentativa sem desfecho",
         mensagem=(
-            "`substitui_referencia` só vale para documento rejeitado ou com erro de envio. Na NF-e e na NFC-e, também só "
+            "`substitui_referencia` só vale para documento rejeitado ou com erro de envio. Na NF-e, na NFC-e, na NFCom, "
+            "na NFAg e na NFGás, também só "
             "se nenhuma tentativa da mesma venda (a cadeia de substitui_referencia, no mesmo ambiente) está autorizada, "
             "sem desfecho ou com a chave autorizada para outro XML; duas substitutas simultâneas: uma sai, a outra recebe "
-            "este 409. Nos outros modelos o serviço confere só a tentativa anterior direta"
+            "este 409. Documento fiscal novo (sem substitui_referencia), como a substituição, o ajuste ou o complemento "
+            "fiscal, não é tentativa da venda e não é barrado. Nos outros modelos o serviço confere só a tentativa anterior "
+            "direta"
         ),
         proxima_acao=(
             "reconsulte a tentativa citada em `referencia` (pode não ser a anterior); se ela estiver autorizada, a venda "

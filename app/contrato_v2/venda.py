@@ -4,6 +4,19 @@ A venda é a cadeia de tentativas ligadas por `substitui_referencia`, a partir d
 nenhuma). No máximo uma nota dela pode estar autorizada; a substituta que daria a segunda recebe 409
 `TENTATIVA_ANTERIOR_NAO_FINAL`. Movido de `app.api.v2.documentos` (lote `onb-venda-modelos`), sem mudar o comportamento
 da NF-e e da NFC-e.
+
+Ordem única das travas, em todo modelo (`ORDEM_DAS_TRAVAS`; `tests/test_venda_ordem_das_travas.py` a confere):
+
+1. a referência nova (`v2:<modelo>:<nova>`), que ninguém mais enxerga enquanto a transação que a cria não termina;
+2. a venda (`v2cadeia:<modelo>:<raiz>`);
+3. as referências que já existem na cadeia (`v2:<modelo>:<ref>`: a anterior, a dona da assinatura);
+4. o evento (`evento:...`, `v2ev:...`);
+5. as linhas: os documentos fiscais (na ordem de `tentativas_da_cadeia`), os registros, a fatura e a trilha.
+
+A referência anterior vem depois da venda, e não antes: quem já segura a venda (a devolução da chave da NF-e, que só
+descobre a dona da assinatura lendo sob a trava da venda) trava referências existentes depois dela, e a anterior antes
+da venda inverteria a ordem com esse caminho. A anterior ainda em criação (revisão def7) é coberta de outro jeito: travada
+a anterior, a raiz é calculada de novo (`conferir_raiz`), e se mudou a substituta recebe 409 retentável.
 """
 
 from __future__ import annotations
@@ -97,7 +110,14 @@ async def tentativas_da_cadeia(
     return tentativas
 
 
+#: Os degraus da ordem das travas, do primeiro ao último (ver o cabeçalho do módulo).
+ORDEM_DAS_TRAVAS = ("referencia_nova", "venda", "referencia_existente", "evento", "documento")
+
 AUTORIZADA_NA_VENDA = "está autorizada"
+#: O núcleo de serviços (NFCom, NFAg, NFGás), o BP-e e a DC-e gravam 101 quando a consulta diz "cancelada" sem trazer o
+#: `procEvento*`: nem autorizada nem cancelada. Barra a venda (pode estar autorizada), mas não é "a outra nota".
+CANCELAMENTO_SEM_PROVA = "tem o cancelamento informado pela consulta, sem a prova gravada"
+_CSTAT_CANCELADA = "101"
 
 
 async def conferir_venda(
@@ -145,7 +165,11 @@ async def situacao_na_venda(
     )
     documento = await db.scalar(consulta.with_for_update() if travar else consulta)
     if documento is not None and tem_autorizacao(documento):
-        return None if foi_cancelada(documento) else AUTORIZADA_NA_VENDA
+        if foi_cancelada(documento):
+            return None
+        if documento.codigo_status == _CSTAT_CANCELADA and documento.cancelado_em is None:
+            return CANCELAMENTO_SEM_PROVA
+        return AUTORIZADA_NA_VENDA
     divergente = (tentativa.rejeicao or {}).get(
         "codigo"
     ) == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
@@ -175,13 +199,60 @@ async def outra_nota_da_venda(
     return None
 
 
+async def conferir_raiz(
+    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, anterior: str, raiz: str
+) -> None:
+    """Depois de travar a referência anterior: a raiz calculada antes da trava ainda é a dela. Se a anterior estava sendo
+    criada (substituída antes de a resposta dela chegar), a raiz era a própria anterior e a venda travada não é a dela:
+    409 retentável, e a repetição trava a venda certa (revisão def7)."""
+    atual = await raiz_da_cadeia(db, tenant.id, modelo, anterior)
+    if atual != raiz:
+        raise ErroDeCliente(
+            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
+            detalhe=(
+                f"a tentativa {anterior} acabou de entrar na venda de {atual}: repita o pedido, que confere a venda "
+                "inteira"
+            ),
+            referencia=anterior,
+            retryable=True,
+        )
+
+
+async def travar_anterior(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, anterior: str) -> str:
+    """A venda e a referência anterior, nessa ordem, com a raiz conferida de novo. Devolve a raiz."""
+    raiz = await travar_cadeia(db, tenant, modelo, anterior)
+    await _travar(db, tenant.id, f"v2:{modelo}:{anterior}")
+    await conferir_raiz(db, tenant, modelo, anterior, raiz)
+    return raiz
+
+
+async def reconferir_antes_do_envio(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2
+) -> None:
+    """Logo antes de transmitir a substituta, na transação do envio: a venda travada de novo e os documentos da cadeia
+    lidos com trava. A prova que outra rota gravou (v1, consulta, recibo) depois da primeira conferência barra aqui, e
+    quem grava a prova espera o fim do envio: não sai a segunda nota."""
+    if not registro.substitui_referencia:
+        return
+    modelo = ModeloV2(registro.modelo)
+    raiz = await travar_cadeia(db, tenant, modelo, registro.referencia)
+    await conferir_venda(
+        db, tenant, modelo, raiz, ambiente=registro.ambiente, exceto=registro.id, travar=True
+    )
+
+
 __all__ = [
     "AUTORIZADA_NA_VENDA",
+    "CANCELAMENTO_SEM_PROVA",
+    "ORDEM_DAS_TRAVAS",
     "SUBSTITUIVEIS",
+    "conferir_raiz",
     "conferir_venda",
     "outra_nota_da_venda",
     "raiz_da_cadeia",
+    "reconferir_antes_do_envio",
     "situacao_na_venda",
     "tentativas_da_cadeia",
+    "travar_anterior",
     "travar_cadeia",
 ]

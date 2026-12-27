@@ -80,6 +80,7 @@ from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.venda import (
     SUBSTITUIVEIS,
+    conferir_raiz,
     conferir_venda,
     outra_nota_da_venda,
     travar_cadeia,
@@ -229,7 +230,8 @@ class DocumentoV2Out(ComAvisos):
             "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
             "disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em "
             "contingência, os dois "
-            "lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+            "lados vêm nulos. Preenchido na NF-e, na NFC-e, na NFCom, na NFAg e na NFGás; nos outros modelos é sempre "
+            "nulo, mesmo com duas notas"
         ),
     )
     sequencia_aviso: int
@@ -1264,6 +1266,8 @@ async def emitir_documento(
         # cadeia é conferida de novo, com os documentos travados, logo antes do envio (`reconferir_venda`).
         raiz = await travar_cadeia(db, tenant, modelo, pedido.substitui_referencia)
         await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
+        # A anterior podia estar em criação quando a raiz foi calculada (revisão def7): conferida de novo, já travada.
+        await conferir_raiz(db, tenant, modelo, pedido.substitui_referencia, raiz)
         anterior = await buscar_registro(db, tenant, modelo, pedido.substitui_referencia)
         if anterior is None:
             raise ErroDeCliente(

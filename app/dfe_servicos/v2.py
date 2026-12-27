@@ -70,6 +70,13 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros
+from app.contrato_v2.venda import (
+    conferir_venda,
+    outra_nota_da_venda,
+    raiz_da_cadeia,
+    reconferir_antes_do_envio,
+    travar_anterior,
+)
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente, consulta_sem_resposta
@@ -209,6 +216,7 @@ async def saida(
         leiaute=motor.leiaute,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
         avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
@@ -257,7 +265,8 @@ async def _numero_reaproveitado(
     """ONB-021/022: confere a tentativa anterior e devolve o número dela, se ainda puder ser usado."""
     if pedido.substitui_referencia is None:
         return None
-    await travar(db, tenant.id, f"v2:{motor.modelo}:{pedido.substitui_referencia}")
+    # A venda e a anterior, na ordem única (`app.contrato_v2.venda`): duas substitutas da mesma venda não se cruzam.
+    raiz = await travar_anterior(db, tenant, motor.modelo, pedido.substitui_referencia)
     anterior = await buscar_registro(db, tenant, motor.modelo, pedido.substitui_referencia)
     if anterior is None:
         raise ErroDeCliente(
@@ -269,6 +278,8 @@ async def _numero_reaproveitado(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=f"a referência anterior está em {anterior.estado}",
         )
+    # Uma venda, uma nota: a cadeia inteira, não só a anterior direta.
+    await conferir_venda(db, tenant, motor.modelo, raiz, ambiente=pedido.ambiente)
     documento = await documento_do_registro(db, anterior)
     await contingencia_v2.linha_da_anterior(db, tenant.id, documento, tp_emis=pedido.tpEmis)
     ja_reaproveitado = await db.scalar(
@@ -382,6 +393,19 @@ async def emitir(
             dh_cont=pedido.dhCont,
             justificativa=pedido.xJust.strip(),
         )
+        # Off-line não há envio agora: a venda é conferida de novo, com os documentos travados, antes do commit que grava.
+        if registro.substitui_referencia:
+            # A leitura da cadeia relê os registros do banco (`populate_existing`): o que está só na sessão vai antes.
+            await db.flush()
+            await conferir_venda(
+                db,
+                tenant,
+                motor.modelo,
+                await raiz_da_cadeia(db, tenant.id, motor.modelo, registro.referencia),
+                ambiente=registro.ambiente,
+                exceto=registro.id,
+                travar=True,
+            )
         await emitido_offline(db, tenant, registro, documento)
         return await saida(db, motor, registro, documento)
     registro.estado = "processando"
@@ -391,6 +415,15 @@ async def emitir(
     transporte = _transporte(
         perfil, registro, transporte_real, pedido.cenario_simulacao or "autorizar"
     )
+    try:
+        # A prova de outra tentativa gravada depois do commit (v1, consulta) barra aqui, antes de qualquer envio.
+        await reconferir_antes_do_envio(db, tenant, registro)
+    except ErroDeCliente:
+        # Nada foi enviado: a tentativa termina sem nota.
+        registro.estado = "erro_envio"
+        await avisar(db, tenant, registro)
+        await db.commit()
+        raise
     try:
         await servico.transmitir(
             perfil,

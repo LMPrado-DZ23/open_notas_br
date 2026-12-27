@@ -2663,6 +2663,41 @@ Desenho, para esse lote:
 8. **Testes por modelo**: duas substitutas em sequência e simultâneas, cadeia A, B, C com a prova tardia de A, prova
    durante o certificado, cancelada e outro ambiente que não barram.
 
+**Construção (2026-12-27, branch `claude/onb-venda-modelos`).**
+
+- **Módulo comum** `app/contrato_v2/venda.py`, primeiro commit só movendo o código de `app.api.v2.documentos`; os testes
+  da NF-e e da NFC-e passaram sem mudança. Os modelos entram por família, um commit cada.
+- **Substituição fiscal não é tentativa.** A regra só olha a cadeia de `substitui_referencia`, que o contrato define como
+  "tentativa anterior que terminou sem nota" e "não é substituição fiscal de documento". A substituição oficial da NFS-e
+  nacional (`/substituicao`) grava o registro sem `substitui_referencia`; o CT-e de substituição e o complementar, a nota
+  complementar, o ajuste e o estorno são documentos novos (finalidade no XML), sem `substitui_referencia`: não entram
+  na cadeia e não são barrados. Teste por família: documento novo com a anterior autorizada sai.
+- **Ordem das travas** (cabeçalho de `venda.py`, `ORDEM_DAS_TRAVAS`): referência nova, venda, referências existentes
+  (anterior, dona da assinatura), evento, documento. Diferente da ordem pedida (anterior antes da venda) de propósito:
+  a devolução da chave da NF-e já segura a venda quando descobre e trava a dona da assinatura, que pode ser a anterior de
+  outra substituta; a anterior antes da venda inverteria a ordem com esse caminho (o impasse que a revisão def7 já
+  apontou). A anterior ainda em criação (def7) é coberta por `conferir_raiz`: travada a anterior, a raiz é recalculada,
+  e se mudou a substituta recebe 409 retentável. O teste `tests/test_venda_ordem_das_travas.py` anota cada trava e cada
+  `FOR UPDATE` dos documentos por conexão e transação e acusa a inversão; os simultâneos usam duas conexões e tempo
+  limite.
+- **Reconferência**: na entrada, a venda inteira (sem travar documentos, antes da contingência e da numeração); no envio
+  (`reconferir_antes_do_envio`, na transação que transmite, com os documentos da cadeia travados, antes de qualquer
+  byte sair) e, off-line, antes do commit que grava. A tentativa barrada no envio termina `erro_envio`: nada saiu.
+- **Prova por modelo**: o documento fiscal, não o registro. Transporte: só o XML (`tem_autorizacao`). O 101 da consulta
+  sem o `procEvento*` (núcleo de serviços, BP-e, DC-e) barra como "cancelamento informado pela consulta, sem a prova
+  gravada", mas não é a outra nota. Cancelada com prova e outro ambiente não barram.
+- **MDF-e e BP-e TM**: a regra cabe. A cadeia não agrupa por origem (viagem, veículo, equipamento contador ou período da
+  tabela do TM): só liga a tentativa que terminou sem nota à seguinte, e a substituta só nasce de uma anterior
+  `rejeitado` ou `erro_envio` (`SUBSTITUIVEIS`). Viagens e tabelas diferentes da mesma origem são referências sem
+  `substitui_referencia` e não se barram. Duas autorizadas na mesma cadeia são o mesmo manifesto ou a mesma declaração do
+  TM duas vezes (passageiros contados em dobro), o que a regra evita. O MDF-e encerrado continua autorizado e barra.
+- **NFS-e municipal fica fora**: ela não aceita `substitui_referencia` (o campo é `None` no contrato,
+  `app/api/v2/nfse_municipal.py`); a repetição é por referência nova, e a substituição é a do ABRASF (`substitui_nfse`,
+  com o cancelamento da substituída pela prefeitura). Risco que sobra: duas referências novas para o mesmo serviço
+  saem as duas (o serviço não tem como saber que são a mesma venda); quem integra usa a substituição ou cancela uma.
+- **Feito por família**: NFCom, NFAg e NFGás (`app/dfe_servicos/v2.py`). Os demais (BP-e e variantes, DC-e, NF3e,
+  transportes, NFS-e nacional) e o 217 de CT-e e MDF-e seguem nos commits seguintes deste lote.
+
 Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lote:
 
 - **Raiz da venda calculada sem a anterior ainda em criação.** Se B substitui A antes de a transação que cria A terminar,
