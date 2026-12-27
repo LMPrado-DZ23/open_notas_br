@@ -47,6 +47,7 @@ from app.nfe.base import (
     NotaFiscal,
     PisCofins,
     centavos,
+    tributo_confere,
 )
 from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
@@ -75,7 +76,10 @@ REGRA_DO_ICMS = (
     f"{MOC}, N17-10 (528), com a base da LC 87/1996, art. 13, § 1º, II: vProd - vDesc + vSeg + vOutro (+ vFrete nas "
     "modalidades 0 e 3)"
 )
-REGRA_DA_CONTRIBUICAO = "receita da operação (Leis 9.718/1998, 10.637/2002 e 10.833/2003): vProd - vDesc + vFrete + vSeg + vOutro"
+REGRA_DA_CONTRIBUICAO = (
+    "receita da operação (Leis 9.718/1998, 10.637/2002 e 10.833/2003): vProd - vDesc + vFrete + vSeg + vOutro, inteira ou "
+    "sem o ICMS da operação (Lei 10.637/2002, art. 1º, § 3º, XIV; Lei 10.833/2003, art. 1º, § 3º, XIII), a mesma no PIS e na COFINS"
+)
 
 
 class _Endereco(Estrito):
@@ -143,7 +147,13 @@ class PisCofinsDoItemIn(Estrito):
 
     cst: str = Field(pattern=r"^(01|02|0[4-9]|49|[5-9][0-9])$", description="CST (menos 03)")
     aliquota: Annotated[Decimal, Field(ge=0, le=100)] | None = None
-    valor: Annotated[Decimal, Field(ge=0)] | None = None
+    valor: Annotated[Decimal, Field(ge=0)] | None = Field(
+        default=None,
+        description=(
+            "sobre a receita do item inteira ou sem o `valor_icms` (Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º), a "
+            "mesma no PIS e na COFINS: o `vBC` sai com a base que o valor prova"
+        ),
+    )
 
     @model_validator(mode="after")
     def _conforme_o_grupo(self) -> PisCofinsDoItemIn:
@@ -553,27 +563,43 @@ def _conferir_tributos(nota: NotaFiscal) -> None:
     for numero, item in enumerate(nota.itens, start=1):
         if not (item.desconto or item.frete or item.seguro or item.outras_despesas):
             continue
-        icms = item.base_icms(nota.modalidade_frete)
-        receita = item.base_contribuicao
-        for tag, regra, base, aliquota, valor in (
+        icms = (item.base_icms(nota.modalidade_frete),)
+        contribuicoes = [
+            (
+                f"{sigla}/v{sigla}",
+                REGRA_DA_CONTRIBUICAO,
+                item.bases_contribuicao,
+                c.aliquota,
+                c.valor,
+            )
+            for sigla, c in (("PIS", item.pis), ("COFINS", item.cofins))
+            if c is not None
+        ]
+        #: Cada um confere com uma base, e a base não é a mesma: nenhum dos dois está certo sozinho.
+        divergem = item.base_provada is None and all(
+            aliquota is None
+            or valor is None
+            or any(tributo_confere(base, aliquota, valor) for base in legais)
+            for _, _, legais, aliquota, valor in contribuicoes
+        )
+        for tag, regra, legais, aliquota, valor in (
             ("ICMS/ICMS00/vICMS", REGRA_DO_ICMS, icms, item.aliquota_icms, item.valor_icms),
-            *(
-                (f"{sigla}/v{sigla}", REGRA_DA_CONTRIBUICAO, receita, c.aliquota, c.valor)
-                for sigla, c in (("PIS", item.pis), ("COFINS", item.cofins))
-                if c is not None
-            ),
+            *contribuicoes,
         ):
             if aliquota is None or valor is None:
                 continue  # CST 04 a 09 do PIS e da COFINS: sem base, alíquota e valor
-            esperado = centavos(base * aliquota / 100)
-            if abs(esperado - valor) > Decimal("0.01"):
-                bases.append(f"item {numero}, {tag}: {base}")
+            confere = any(tributo_confere(base, aliquota, valor) for base in legais)
+            if not confere or (divergem and legais is not icms):
+                ou = " ou ".join(str(base) for base in legais)
+                bases.append(f"item {numero}, {tag}: {ou}")
                 detalhes.append(
                     {
                         "item": numero,
                         "tag": tag,
-                        "regra": f"{regra} = {base}",
-                        "esperado": str(esperado),
+                        "regra": f"{regra} = {ou}",
+                        "esperado": " ou ".join(
+                            str(centavos(base * aliquota / 100)) for base in legais
+                        ),
                         "recebido": str(valor),
                     }
                 )

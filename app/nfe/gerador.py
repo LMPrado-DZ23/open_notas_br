@@ -279,7 +279,9 @@ def _contribuicao(imposto: etree._Element, sigla: str, declarada: PisCofins, ite
     _sub(grupo, "CST", declarada.cst)
     if declarada.aliquota is None or declarada.valor is None:
         return Decimal("0")
-    _sub(grupo, "vBC", _t(item.base_contribuicao))
+    # Sem base que prove o valor (só no item sem desconto nem acréscimo, que não é conferido), a receita inteira.
+    base = item.base_provada
+    _sub(grupo, "vBC", _t(item.bases_contribuicao[0] if base is None else base))
     _sub(grupo, f"p{sigla}", _t(declarada.aliquota, 4))
     _sub(grupo, f"v{sigla}", _t(declarada.valor))
     return declarada.valor

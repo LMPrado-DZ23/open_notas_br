@@ -673,3 +673,111 @@ async def test_v2_rota_com_acrescimos_fecha_com_os_itens(cliente, tenant_pronto,
     raiz = etree.fromstring(xml.content)
     nota = raiz if raiz.tag == f"{NS}NFe" else raiz.find(f"{NS}NFe")
     conferir_totais(etree.tostring(nota))
+
+
+# ------------------------------------------------------------------ PIS e COFINS sem o ICMS na base
+
+
+def _contribuicoes(pis: str, cofins: str) -> dict[str, Any]:
+    return {
+        "pis": {"cst": "01", "aliquota": "1.65", "valor": pis},
+        "cofins": {"cst": "01", "aliquota": "7.6", "valor": cofins},
+    }
+
+
+@pytest.mark.parametrize(
+    ("linha", "icms", "contribuicoes", "base"),
+    [
+        # 90,00 com ICMS de 16,20: a receita inteira, ou 73,80.
+        ({"desconto": "10"}, "16.20", ("1.48", "6.84"), "90.00"),
+        ({"desconto": "10"}, "16.20", ("1.22", "5.61"), "73.80"),
+        # Com um centavo de tolerância.
+        ({"desconto": "10"}, "16.20", ("1.21", "5.60"), "73.80"),
+        ({"seguro": "5"}, "18.90", ("1.73", "7.98"), "105.00"),
+        ({"seguro": "5"}, "18.90", ("1.42", "6.54"), "86.10"),
+        # Sem desconto nem acréscimo o valor não é conferido, mas o `vBC` acompanha o que ele prova.
+        ({}, "18.00", ("1.65", "7.60"), "100.00"),
+        ({}, "18.00", ("1.35", "6.23"), "82.00"),
+        # Sem ICMS as duas são a mesma, e com alíquota zero nada prova a exclusão.
+        ({"desconto": "10", "aliquota_icms": "0"}, "0.00", ("1.48", "6.84"), "90.00"),
+    ],
+)
+def test_v1_pis_e_cofins_com_ou_sem_o_icms_na_base(linha, icms, contribuicoes, base) -> None:
+    """Lei 10.637/2002, art. 1º, § 3º, XIV, e Lei 10.833/2003, art. 1º, § 3º, XIII: não integra a base o "valor do ICMS
+    que tenha incidido sobre a operação". O XML leva a base que os valores declarados provam."""
+    linha = {"valor_unitario": "100", "aliquota_icms": "18", **linha, "valor_icms": icms}
+    inf = conferir_totais(
+        _assinar_v1({"modelo": "55", **_pedido(1, {**linha, **_contribuicoes(*contribuicoes)})})
+    )
+    for sigla in ("PIS", "COFINS"):
+        assert inf.findtext(_caminho(f"det/imposto/{sigla}/{sigla}Aliq/vBC")) == base
+
+
+@pytest.mark.parametrize(("icms", "pis"), [("18.00", "9.99"), ("100.00", "0"), ("500.00", "0")])
+def test_v1_sem_base_que_prove_o_vbc_e_a_receita(icms, pis) -> None:
+    """Item sem desconto nem acréscimo não é conferido: o `vBC` segue a receita, e nunca fica zerado ou negativo."""
+    linha = {"valor_unitario": "100", "aliquota_icms": "18", "valor_icms": icms}
+    contribuicoes = {"pis": {"cst": "01", "aliquota": "0.001", "valor": pis}}
+    xml = _assinar_v1({"modelo": "55", **_pedido(1, {**linha, **contribuicoes})})
+    inf = etree.fromstring(xml).find(f"{NS}infNFe")
+    assert inf.findtext(_caminho("det/imposto/PIS/PISAliq/vBC")) == "100.00"
+
+
+def test_v1_pis_e_cofins_tem_a_mesma_base() -> None:
+    linha = {
+        "valor_unitario": "100",
+        "desconto": "10",
+        "aliquota_icms": "18",
+        "valor_icms": "16.20",
+    }
+    # O PIS sobre 73,80 e a COFINS sobre 90,00: um dos dois está errado, e o motor não escolhe qual.
+    erro = _recusa(_pedido(1, {**linha, **_contribuicoes("1.22", "6.84")}))
+    assert erro.codigo is CodigoErro.TRIBUTO_INCONSISTENTE
+    assert [(d["tag"], d["esperado"], d["recebido"]) for d in erro.extras["detalhes"]] == [
+        ("PIS/vPIS", "1.48 ou 1.22", "1.22"),
+        ("COFINS/vCOFINS", "6.84 ou 5.61", "6.84"),
+    ]
+    assert "item 1, PIS/vPIS: 90.00 ou 73.80" in str(erro)
+    # Valor que nenhuma das duas explica: só ele é apontado.
+    erro = _recusa(_pedido(1, {**linha, **_contribuicoes("1.22", "6.00")}))
+    assert [d["tag"] for d in erro.extras["detalhes"]] == ["COFINS/vCOFINS"]
+    # O ICMS errado não some por trás do PIS e da COFINS certos.
+    erro = _recusa(_pedido(1, {**linha, "valor_icms": "18", **_contribuicoes("1.19", "5.47")}))
+    assert [d["tag"] for d in erro.extras["detalhes"]] == ["ICMS/ICMS00/vICMS"]
+
+
+def test_v1_valor_pequeno_fica_com_a_base_mais_proxima() -> None:
+    """Num item de 1,00 com ICMS de 0,18 o centavo de tolerância cabe nas duas bases: decide a conta sem arredondar."""
+
+    def base(pis: str, cofins: str, extra: dict[str, Any] | None = None) -> str | None:
+        linha = {
+            "desconto": "1",
+            "valor_unitario": "2",
+            "aliquota_icms": "18",
+            "valor_icms": "0.18",
+        }
+        corpo = _pedido(1, {**linha, **(extra or _contribuicoes(pis, cofins))})
+        inf = conferir_totais(_assinar_v1({"modelo": "55", **corpo}))
+        return inf.findtext(_caminho("det/imposto/PIS/PISAliq/vBC"))
+
+    assert (base("0.02", "0.08"), base("0.01", "0.06")) == ("1.00", "0.82")
+    # Estes dois cabem nas duas bases.
+    assert (base("0.02", "0.07"), base("0.01", "0.07")) == ("1.00", "0.82")
+    zerada = {"cst": "01", "aliquota": "0", "valor": "0"}
+    assert base("0", "0", {"pis": zerada, "cofins": zerada}) == "1.00"  # empate: a receita inteira
+
+
+def test_v1_cst_sem_valor_nao_prova_base() -> None:
+    linha = {
+        "valor_unitario": "100",
+        "desconto": "10",
+        "aliquota_icms": "18",
+        "valor_icms": "16.20",
+    }
+    isento = {"pis": {"cst": "06"}, "cofins": {"cst": "01", "aliquota": "7.6", "valor": "5.61"}}
+    inf = conferir_totais(_assinar_v1({"modelo": "55", **_pedido(1, {**linha, **isento})}))
+    assert inf.findtext(_caminho("det/imposto/COFINS/COFINSAliq/vBC")) == "73.80"
+    assert inf.find(_caminho("det/imposto/PIS/PISNT/vBC")) is None
+    isento["cofins"]["valor"] = "6.00"
+    erro = _recusa(_pedido(1, {**linha, **isento}))
+    assert [d["tag"] for d in erro.extras["detalhes"]] == ["COFINS/vCOFINS"]

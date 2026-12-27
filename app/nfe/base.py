@@ -53,6 +53,11 @@ class ErroDeNFe(Exception):
     """Dados insuficientes ou inconsistentes para montar a NF-e."""
 
 
+def tributo_confere(base: Decimal, aliquota: Decimal, valor: Decimal) -> bool:
+    """`valor` = `base` x `aliquota`, com um centavo de tolerância."""
+    return abs(centavos(base * aliquota / 100) - valor) <= Decimal("0.01")
+
+
 def centavos(valor: Decimal) -> Decimal:
     """O valor como sai no XML: quem soma usa este, e o total fecha com os itens."""
     return Decimal(_t(valor))
@@ -200,12 +205,34 @@ class Item:
         return self.valor_total - self.desconto + self.seguro + self.outras_despesas + frete
 
     @property
-    def base_contribuicao(self) -> Decimal:
-        """`vBC` do PIS e da COFINS: a receita da operação, com os acréscimos e sem o desconto incondicional (Leis
-        10.637/2002 e 10.833/2003, art. 1º, § 3º, V, a; Lei 9.718/1998, art. 3º, § 2º, I), como em
-        `app.tributario.regimes`. A exclusão do ICMS fica com o `/v2`, que recebe a base pronta."""
+    def bases_contribuicao(self) -> tuple[Decimal, ...]:
+        """As duas bases legais do PIS e da COFINS: a receita da operação, com os acréscimos e sem o desconto incondicional
+        (Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º, V, a; Lei 9.718/1998, art. 3º, § 2º, I), e ela sem o "valor do ICMS
+        que tenha incidido sobre a operação" (Lei 10.637, art. 1º, § 3º, XIV; Lei 10.833, art. 1º, § 3º, XIII)."""
         acrescimos = self.frete + self.seguro + self.outras_despesas
-        return self.valor_total - self.desconto + acrescimos
+        receita = self.valor_total - self.desconto + acrescimos
+        icms = self.valor_icms or Decimal("0")
+        return (receita, receita - icms) if 0 < icms < receita else (receita,)
+
+    @property
+    def base_provada(self) -> Decimal | None:
+        """A base legal que explica o PIS e a COFINS declarados, a mesma para os dois, com um centavo de tolerância em cada
+        um. Valor pequeno cabe nas duas: fica a mais próxima da conta sem arredondar e, empatada, a receita inteira."""
+        declaradas = [
+            (c.aliquota, c.valor)
+            for c in (self.pis, self.cofins)
+            if c is not None and c.aliquota is not None and c.valor is not None
+        ]
+        servem = [
+            base
+            for base in self.bases_contribuicao
+            if all(tributo_confere(base, aliquota, valor) for aliquota, valor in declaradas)
+        ]
+        return min(
+            servem,
+            key=lambda base: sum(abs(base * aliq / 100 - valor) for aliq, valor in declaradas),
+            default=None,
+        )
 
 
 @dataclass(slots=True)
