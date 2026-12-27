@@ -23,16 +23,24 @@ from contextvars import ContextVar
 
 _CONSUMIDOR: ContextVar[uuid.UUID | None] = ContextVar("consumidor_da_requisicao", default=None)
 _TENANT: ContextVar[uuid.UUID | None] = ContextVar("tenant_da_requisicao", default=None)
+_DONO: ContextVar[uuid.UUID | None] = ContextVar("dono_do_tenant_da_requisicao", default=None)
 
 
-def definir(consumidor_id: uuid.UUID | None, tenant_id: uuid.UUID | None) -> None:
+def definir(
+    consumidor_id: uuid.UUID | None,
+    tenant_id: uuid.UUID | None,
+    dono_id: uuid.UUID | None = None,
+) -> None:
     """Grava o consumidor e o tenant da requisição em curso (tenant `None` = credencial de consumidor).
 
-    Os dois são obrigatórios: com o tenant opcional, quem gravasse só o consumidor zeraria em silêncio o tenant que
+    `dono_id` é o consumidor dono do tenant: difere de `consumidor_id` quando quem age é um vinculado.
+
+    Os dois primeiros são obrigatórios: com o tenant opcional, quem gravasse só o consumidor zeraria em silêncio o tenant que
     outra autenticação da mesma requisição já tinha posto, e o log e a atribuição perderiam o tenant sem erro.
     """
     _CONSUMIDOR.set(consumidor_id)
     _TENANT.set(tenant_id)
+    _DONO.set(dono_id)
 
 
 def atual() -> uuid.UUID | None:
@@ -43,6 +51,11 @@ def atual() -> uuid.UUID | None:
 def tenant_atual() -> uuid.UUID | None:
     """Tenant da credencial da requisição em curso, ou `None` (credencial de consumidor ou fora de requisição)."""
     return _TENANT.get()
+
+
+def dono_atual() -> uuid.UUID | None:
+    """Consumidor dono do tenant da requisição em curso, ou `None` sem tenant ou fora de requisição."""
+    return _DONO.get()
 
 
 @contextmanager
@@ -61,4 +74,4 @@ def usando(consumidor_id: uuid.UUID | None, tenant_id: uuid.UUID | None) -> Iter
         _CONSUMIDOR.reset(marca_consumidor)
 
 
-__all__ = ["atual", "definir", "tenant_atual", "usando"]
+__all__ = ["atual", "definir", "dono_atual", "tenant_atual", "usando"]

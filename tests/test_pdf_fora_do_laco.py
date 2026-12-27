@@ -31,6 +31,7 @@ from app.main import app as aplicacao
 from notasbr.erros import XmlInvalido
 from tests import pdf_de_mentira
 from tests.construir import nfe
+from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
 from tests.test_emissoes_ramos import NFSE_XML
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -130,7 +131,7 @@ class TestPrazoEVagas:
 
         assert erro.value.codigo is CodigoErro.GERADOR_DE_PDF_OCUPADO
         assert erro.value.retry_after == 5
-        assert not gerador._pedidos
+        assert (gerador._pedidos, gerador._cotas) == (0, {})
 
     async def test_filho_ocioso_que_morreu_e_trocado(self, gerador) -> None:
         antes = await gerador.gerar(pdf_de_mentira.pid)
@@ -187,7 +188,7 @@ class TestPrazoEVagas:
         assert await ocupa == b"%PDF-1.4 fim"
         assert await gerador.gerar(pdf_de_mentira.pid)
         assert not Path(f"{nunca}.comecou").exists(), "quem saiu da fila não gera"
-        assert not gerador._pedidos
+        assert (gerador._pedidos, gerador._cotas) == (0, {})
         await asyncio.to_thread(gerador.encerrar)
 
     async def test_encerrar_acaba_com_os_filhos_e_o_proximo_pedido_cria_outros(
@@ -213,9 +214,15 @@ class TestVagasPorEmpresa:
         criado.encerrar()
 
     @staticmethod
-    def _pedir(gerador: Gerador, empresa: uuid.UUID, *pedido: Any) -> asyncio.Task[bytes]:
+    def _pedir(
+        gerador: Gerador,
+        empresa: uuid.UUID,
+        *pedido: Any,
+        dono: uuid.UUID | None = None,
+        age: uuid.UUID | None = None,
+    ) -> asyncio.Task[bytes]:
         async def pedir() -> bytes:
-            contexto.definir(None, empresa)
+            contexto.definir(age or dono, empresa, dono)
             return await gerador.gerar(*pedido)
 
         return asyncio.create_task(pedir())
@@ -246,7 +253,106 @@ class TestVagasPorEmpresa:
             sinal.touch()
             segundo.touch()
         assert await asyncio.gather(*dela) == [b"%PDF-1.4 fim"] * len(dela)
-        assert (duas_vagas._pedidos, duas_vagas._vagas) == ({}, {}), "nada fica por empresa"
+        assert (duas_vagas._pedidos, duas_vagas._cotas) == (0, {}), "nada fica por empresa"
+
+    @pytest.mark.parametrize("quem", ["dono", "vinculado"])
+    async def test_um_consumidor_com_varias_empresas_nao_fecha_a_porta_dos_outros(
+        self, duas_vagas, tmp_path, quem
+    ) -> None:
+        """Empresa por empresa caberia: é a soma das do mesmo dono, ou de quem age por vínculo, que tem limite."""
+        consumidor = uuid.uuid4()
+        sinal, segundo = tmp_path / "sinal", tmp_path / "segundo"
+
+        def pedir(*pedido: Any) -> asyncio.Task[bytes]:
+            de_quem = (
+                {"dono": consumidor}
+                if quem == "dono"
+                else {"dono": uuid.uuid4(), "age": consumidor}
+            )
+            return self._pedir(duas_vagas, uuid.uuid4(), *pedido, **de_quem)
+
+        dele = [pedir(pdf_de_mentira.esperar, str(sinal))]
+        try:
+            await _comecou(sinal)
+            dele += [
+                pedir(pdf_de_mentira.esperar, str(segundo))
+                for _ in range(fora_do_laco.FILA_POR_CONSUMIDOR)
+            ]
+            await asyncio.sleep(0)
+
+            with pytest.raises(ErroDeCliente) as recusa:
+                await pedir(pdf_de_mentira.pid)
+            assert recusa.value.codigo is CodigoErro.GERADOR_DE_PDF_OCUPADO
+            assert recusa.value.retry_after == 5
+
+            outro = uuid.uuid4()
+            assert await self._pedir(duas_vagas, uuid.uuid4(), pdf_de_mentira.pid, dono=outro)
+            assert await self._pedir(duas_vagas, uuid.uuid4(), pdf_de_mentira.pid)
+            assert not any(pedido.done() for pedido in dele)
+            assert not Path(f"{segundo}.comecou").exists(), "a segunda vaga não é dele"
+        finally:
+            sinal.touch()
+            segundo.touch()
+        assert await asyncio.gather(*dele) == [b"%PDF-1.4 fim"] * len(dele)
+        assert (duas_vagas._pedidos, duas_vagas._cotas) == (0, {})
+
+    def test_na_configuracao_padrao_cabe_a_fila_de_outra_empresa(self) -> None:
+        conf = get_settings()
+        do_consumidor = conf.pdf_geracoes_por_consumidor + fora_do_laco.FILA_POR_CONSUMIDOR
+        de_outra = conf.pdf_geracoes_por_empresa + fora_do_laco.FILA_POR_EMPRESA
+
+        assert do_consumidor + de_outra <= conf.pdf_geracoes_simultaneas + fora_do_laco.FILA_MAXIMA
+
+    async def test_empresa_esperando_a_vaga_dela_nao_segura_a_do_consumidor(self, tmp_path) -> None:
+        gerador, dono, empresa = Gerador(3, 60.0, por_consumidor=2), uuid.uuid4(), uuid.uuid4()
+        sinal = tmp_path / "sinal"
+        dela = [self._pedir(gerador, empresa, pdf_de_mentira.esperar, str(sinal), dono=dono)]
+        try:
+            await _comecou(sinal)
+            dela.append(self._pedir(gerador, empresa, pdf_de_mentira.pid, dono=dono))
+            await asyncio.sleep(0)
+
+            assert await self._pedir(gerador, uuid.uuid4(), pdf_de_mentira.pid, dono=dono)
+            assert not dela[1].done()
+        finally:
+            sinal.touch()
+        await asyncio.gather(*dela)
+        await asyncio.to_thread(gerador.encerrar)
+
+    async def test_quem_desiste_so_devolve_a_vaga_quando_o_filho_termina(
+        self, duas_vagas, tmp_path, monkeypatch
+    ) -> None:
+        empresa, sinal = uuid.uuid4(), tmp_path / "sinal"
+        desistiu = self._pedir(duas_vagas, empresa, pdf_de_mentira.esperar, str(sinal))
+        try:
+            await _comecou(sinal)
+            desistiu.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await desistiu
+            assert duas_vagas._pedidos == 1, "o filho segue ocupado"
+            with monkeypatch.context() as curta:
+                curta.setattr(fora_do_laco, "ESPERA_POR_VAGA_S", 0.05)
+                with pytest.raises(ErroDeCliente):
+                    await self._pedir(duas_vagas, empresa, pdf_de_mentira.pid)
+        finally:
+            sinal.touch()
+        assert await self._pedir(duas_vagas, empresa, pdf_de_mentira.pid)
+        assert (duas_vagas._pedidos, duas_vagas._cotas) == (0, {})
+
+    async def test_quem_desiste_na_fila_da_empresa_sai_dela(self, duas_vagas, tmp_path) -> None:
+        empresa, sinal = uuid.uuid4(), tmp_path / "sinal"
+        ocupa = self._pedir(duas_vagas, empresa, pdf_de_mentira.esperar, str(sinal))
+        try:
+            await _comecou(sinal)
+            na_fila = self._pedir(duas_vagas, empresa, pdf_de_mentira.pid)
+            await asyncio.sleep(0)
+            na_fila.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await na_fila
+            assert duas_vagas._pedidos == 1
+        finally:
+            sinal.touch()
+        assert await ocupa == b"%PDF-1.4 fim"
 
     async def test_a_espera_pela_vaga_da_empresa_conta_no_mesmo_limite(
         self, duas_vagas, tmp_path, monkeypatch
@@ -298,27 +404,49 @@ class TestVagasPorEmpresa:
 
     def test_as_vagas_vem_da_configuracao(self, monkeypatch) -> None:
         conf = get_settings().model_copy(
-            update={"pdf_geracoes_simultaneas": 4, "pdf_geracoes_por_empresa": 3}
+            update={
+                "pdf_geracoes_simultaneas": 5,
+                "pdf_geracoes_por_empresa": 3,
+                "pdf_geracoes_por_consumidor": 4,
+            }
         )
         monkeypatch.setattr(fora_do_laco, "get_settings", lambda: conf)
         fora_do_laco.encerrar()
 
         gerador = fora_do_laco._gerador()
 
-        assert (gerador._limite, gerador._por_empresa) == (4 + fora_do_laco.FILA_MAXIMA, 3)
+        assert gerador._limite == 5 + fora_do_laco.FILA_MAXIMA
+        assert (gerador._por_empresa, gerador._por_consumidor) == (3, 4)
         fora_do_laco.encerrar()
 
+    @pytest.mark.parametrize("de_quem", ["empresa", "consumidor"])
     async def test_pela_rota_a_outra_empresa_recebe_o_pdf(
-        self, cliente, monkeypatch, no_processo, tmp_path
+        self, cliente, app_teste, monkeypatch, no_processo, tmp_path, de_quem
     ) -> None:
+        """`empresa`: as duas sem consumidor próprio, que contam sozinhas. `consumidor`: a conta com várias empresas."""
         sinal = tmp_path / "sinal"
-        dela, da_outra = [
-            {"X-API-Key": (await cliente.post("/v1/tenants", json=corpo)).json()["api_key"]}
-            for corpo in (
-                {"slug": "pdf-a", "nome": "Empresa A"},
-                {"slug": "pdf-b", "nome": "Empresa B"},
-            )
-        ]
+        if de_quem == "empresa":
+            dela, da_outra = [
+                {"X-API-Key": (await cliente.post("/v1/tenants", json=corpo)).json()["api_key"]}
+                for corpo in (
+                    {"slug": "pdf-a", "nome": "Empresa A"},
+                    {"slug": "pdf-b", "nome": "Empresa B"},
+                )
+            ]
+            ocupam, passou = [dela] * (1 + fora_do_laco.FILA_POR_EMPRESA), dela
+        else:
+            ligar_admin(app_teste)
+            dono, vinculado = await criar_consumidor(cliente), await criar_consumidor(cliente)
+            empresas = [
+                await criar_tenant(cliente, dono)
+                for _ in range(1 + fora_do_laco.FILA_POR_CONSUMIDOR)
+            ]
+            ocupam = [empresa["cab"] for empresa in empresas]
+            # A empresa é do dono, seja quem for que age nela.
+            passou = (await vincular(cliente, empresas[0], vinculado, ["leitura", "emissao"]))[
+                "cab"
+            ]
+            da_outra = (await criar_tenant(cliente, vinculado))["cab"]
 
         def pedir(cab: dict[str, str]) -> Any:
             return cliente.post(
@@ -329,15 +457,13 @@ class TestVagasPorEmpresa:
 
         original = representacoes.obter
         monkeypatch.setattr(representacoes, "obter", lambda *_a: _Lenta(str(sinal)))
-        presos = [
-            asyncio.create_task(pedir(dela)) for _ in range(fora_do_laco.FILA_POR_EMPRESA + 1)
-        ]
+        presos = [asyncio.create_task(pedir(cab)) for cab in ocupam]
         try:
             await _comecou(sinal)
             async with asyncio.timeout(60):
-                while fora_do_laco._gerador()._pedidos.total() < len(presos):
+                while fora_do_laco._gerador()._pedidos < len(presos):
                     await asyncio.sleep(0.01)
-            recusada = await pedir(dela)
+            recusada = await pedir(passou)
             assert (recusada.status_code, recusada.headers["retry-after"]) == (503, "5")
             assert recusada.json()["codigo"] == "GERADOR_DE_PDF_OCUPADO"
 
@@ -348,6 +474,7 @@ class TestVagasPorEmpresa:
         finally:
             sinal.touch()
         assert {r.status_code for r in await asyncio.gather(*presos)} == {200}
+        app_teste.dependency_overrides.clear()
 
 
 class TestCorpoDoFilho:

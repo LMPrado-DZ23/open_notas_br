@@ -183,6 +183,8 @@ class Settings(BaseSettings):
     pdf_prazo_segundos: float = Field(default=30.0, ge=1, le=90)
     #: Quantas dessas vagas uma empresa ocupa ao mesmo tempo: menos que o total, para sobrar vaga às outras.
     pdf_geracoes_por_empresa: int = Field(default=1, ge=1)
+    #: O mesmo para um consumidor, somadas as empresas dele: também menos que o total, e não menos que por empresa.
+    pdf_geracoes_por_consumidor: int = Field(default=1, ge=1)
 
     #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
     #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
@@ -230,7 +232,8 @@ class Settings(BaseSettings):
     # -- webhooks (Fase 5) --------------------------------------------
     #: Prazo **total** de uma entrega, em segundos: resolver o nome, conectar, enviar e receber o status. As tentativas não
     #: são configuráveis: são as 72 h da ONB-060 (`app.webhooks.service.BACKOFF_SEGUNDOS`).
-    webhook_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    #: Fora de 1 a 60, vale o limite mais próximo (`_prazo_do_webhook_na_faixa`).
+    webhook_timeout_seconds: int = 10
 
     # -- cofre do A1: conferência ICP-Brasil (ADR 0040) ---------------
     #: Pacote oficial das ACs credenciadas (AC Raiz/ITI). Relativo à raiz do projeto ou absoluto.
@@ -268,7 +271,27 @@ class Settings(BaseSettings):
             )
         }
 
-    @field_validator("pdf_geracoes_por_empresa")
+    @field_validator("webhook_timeout_seconds")
+    @classmethod
+    def _prazo_do_webhook_na_faixa(cls, valor: int) -> int:
+        """Qualquer número subia antes de a faixa existir: quem já tem um fora dela continua subindo, com aviso."""
+        usado = min(max(valor, 1), 60)
+        if usado != valor:
+            # Tudo no texto: na partida o log ainda não tem o formato que mostra `extra`.
+            logger.warning(
+                "WEBHOOK_TIMEOUT_SECONDS=%d está fora da faixa de 1 a 60: vale %d", valor, usado
+            )
+        return usado
+
+    @field_validator("pdf_geracoes_por_consumidor")
+    @classmethod
+    def _cabe_a_empresa(cls, valor: int, info: ValidationInfo) -> int:
+        por_empresa = info.data.get("pdf_geracoes_por_empresa", valor)
+        if valor < por_empresa:
+            raise ValueError(f"não pode ser menor que PDF_GERACOES_POR_EMPRESA ({por_empresa})")
+        return valor
+
+    @field_validator("pdf_geracoes_por_empresa", "pdf_geracoes_por_consumidor")
     @classmethod
     def _sobra_vaga_para_as_outras(cls, valor: int, info: ValidationInfo) -> int:
         total = info.data.get("pdf_geracoes_simultaneas", valor + 1)

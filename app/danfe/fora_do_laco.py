@@ -21,10 +21,10 @@ import os
 import pickle
 import signal
 import uuid
-from collections import Counter
 from collections.abc import Awaitable, Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
+from dataclasses import dataclass
 from functools import lru_cache
 from multiprocessing.connection import Connection
 from typing import Any
@@ -35,6 +35,7 @@ from app.consumidores import contexto as contexto_consumidor
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.danfe.base import ErroRepresentacao
+from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
 
 #: Quanto a importação dos geradores pode levar num filho novo.
 PRAZO_DE_PARTIDA_S = 60.0
@@ -44,6 +45,11 @@ ESPERA_POR_VAGA_S = 20.0
 FILA_MAXIMA = 8
 #: Quantos pedidos de uma empresa esperam além dos que ela já está gerando: poucos, para a fila não ser toda dela.
 FILA_POR_EMPRESA = 3
+#: O mesmo para o consumidor, somadas as empresas dele. Com as vagas padrão, sobra na fila do processo o lugar de outra empresa.
+FILA_POR_CONSUMIDOR = 5
+
+#: `("empresa", id)` ou `("consumidor", id)`. Fora de requisição autenticada a empresa é `None`.
+_Chave = tuple[str, uuid.UUID | None]
 
 
 class _FilhoParado(Exception):
@@ -118,21 +124,33 @@ class _Filho:
         self._cano.close()
 
 
+@dataclass
+class _Cota:
+    """O que uma empresa ou um consumidor ocupa: vagas de geração e pedidos em curso (gerando ou esperando)."""
+
+    vagas: asyncio.Semaphore
+    pedidos: int = 0
+
+
 class Gerador:
     """As vagas de geração de um processo da API: uma thread espera por um filho.
 
-    Cada empresa usa até `por_empresa` vagas e espera na própria fila: a vaga que sobra atende as outras.
+    Cada empresa usa até `por_empresa` vagas e cada consumidor até `por_consumidor`, somadas as empresas dele, e esperam na
+    própria fila: a vaga que sobra atende os outros.
     """
 
-    def __init__(self, vagas: int, prazo_s: float, *, por_empresa: int = 1) -> None:
+    def __init__(
+        self, vagas: int, prazo_s: float, *, por_empresa: int = 1, por_consumidor: int = 1
+    ) -> None:
         self._limite = vagas + FILA_MAXIMA
         self._por_empresa = por_empresa
+        self._por_consumidor = por_consumidor
         self._prazo_s = prazo_s
         self._threads = ThreadPoolExecutor(vagas, thread_name_prefix="gerador-de-pdf")
         self._livres: list[_Filho] = []
-        #: Pedidos em curso (gerando ou esperando) e vagas de cada empresa; só enquanto ela tem pedido.
-        self._pedidos: Counter[uuid.UUID | None] = Counter()
-        self._vagas: dict[uuid.UUID | None, asyncio.Semaphore] = {}
+        self._pedidos = 0
+        #: Só de quem tem pedido em curso.
+        self._cotas: dict[_Chave, _Cota] = {}
 
     def _filho(self) -> _Filho:
         with suppress(IndexError):  # lista vazia: nenhum filho livre
@@ -151,42 +169,80 @@ class Gerador:
         self._livres.append(filho)
         return resposta
 
+    def _limites(self) -> dict[_Chave, tuple[int, int]]:
+        """Vagas e fila de cada cota deste pedido: a da empresa, a do dono dela e a do vinculado que age, se for um.
+
+        A ordem é a mesma em todo pedido, para dois deles não esperarem um pelo outro, e a empresa vem primeiro, para quem
+        espera por ela não segurar vaga do consumidor.
+        """
+        # Empresa do consumidor padrão não tem consumidor de verdade: ele reúne todas as que não disseram o seu.
+        consumidores = {contexto_consumidor.dono_atual(), contexto_consumidor.atual()} - {
+            None,
+            CONSUMIDOR_PADRAO_ID,
+        }
+        return {
+            ("empresa", contexto_consumidor.tenant_atual()): (self._por_empresa, FILA_POR_EMPRESA)
+        } | {
+            ("consumidor", c): (self._por_consumidor, FILA_POR_CONSUMIDOR)
+            for c in sorted(consumidores, key=str)
+        }
+
     async def gerar(self, funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) -> bytes:
-        empresa = contexto_consumidor.tenant_atual()
-        if (
-            self._pedidos.total() >= self._limite
-            or self._pedidos[empresa] >= self._por_empresa + FILA_POR_EMPRESA
+        limites = self._limites()
+        if self._pedidos >= self._limite or any(
+            chave in self._cotas and self._cotas[chave].pedidos >= vagas + fila
+            for chave, (vagas, fila) in limites.items()
         ):
             raise _ocupado()
-        self._pedidos[empresa] += 1
-        vaga = self._vagas.setdefault(empresa, asyncio.Semaphore(self._por_empresa))
+        self._pedidos += 1
+        cotas = [
+            self._cotas.setdefault(chave, _Cota(asyncio.Semaphore(vagas)))
+            for chave, (vagas, _) in limites.items()
+        ]
+        for cota in cotas:
+            cota.pedidos += 1
         ate = asyncio.get_running_loop().time() + ESPERA_POR_VAGA_S
-        try:
-            try:
-                async with asyncio.timeout_at(ate):
-                    await vaga.acquire()
-            except TimeoutError as exc:
-                raise _ocupado() from exc
-            try:
-                return await self._gerar(ate, (funcao, args, kwargs))
-            finally:
-                vaga.release()
-        finally:
-            self._pedidos[empresa] -= 1
-            if not self._pedidos[empresa]:
-                del self._pedidos[empresa], self._vagas[empresa]
+        tomadas: list[_Cota] = []
 
-    async def _gerar(self, ate: float, chamada: tuple[Any, ...]) -> bytes:
-        pedido = self._threads.submit(self._no_filho, chamada)
+        def soltar(fim: asyncio.Future[Any] | None = None) -> None:
+            if fim is not None and not fim.cancelled():
+                fim.exception()  # quem pediu pode ter ido embora: o erro não fica sem leitor
+            for cota in tomadas:
+                cota.vagas.release()
+            self._pedidos -= 1
+            for chave, cota in zip(limites, cotas, strict=True):
+                cota.pedidos -= 1
+                if not cota.pedidos:
+                    del self._cotas[chave]
+
         try:
-            resposta = asyncio.wrap_future(pedido)
-            await asyncio.wait(
-                {resposta}, timeout=max(0.0, ate - asyncio.get_running_loop().time())
-            )
-            # Só cancela quem ainda está na fila; o que já começou é esperado abaixo, com o prazo dele.
-            if pedido.cancel():
+            async with asyncio.timeout_at(ate):
+                for cota in cotas:
+                    await cota.vagas.acquire()
+                    tomadas.append(cota)
+            pedido = self._threads.submit(self._no_filho, (funcao, args, kwargs))
+        except TimeoutError as exc:
+            soltar()
+            raise _ocupado() from exc
+        except BaseException:
+            soltar()
+            raise
+        # A vaga volta quando o filho termina, e não quando quem pediu desiste: até lá o filho segue ocupado.
+        fim = asyncio.wrap_future(pedido)
+        fim.add_done_callback(soltar)
+        return await self._resultado(pedido, fim, ate)
+
+    async def _resultado(
+        self, pedido: Future[tuple[bool, Any]], fim: asyncio.Future[tuple[bool, Any]], ate: float
+    ) -> bytes:
+        try:
+            await asyncio.wait({fim}, timeout=max(0.0, ate - asyncio.get_running_loop().time()))
+            # Só cancela quem ainda está na fila; o que já começou é esperado, com o prazo dele.
+            na_fila = pedido.cancel()
+            await asyncio.wait({fim})
+            if na_fila:
                 raise _ocupado()
-            deu_certo, valor = await resposta
+            deu_certo, valor = fim.result()
         except TimeoutError as exc:
             raise ErroRepresentacao(
                 f"a geração do PDF passou de {self._prazo_s:g} s e foi interrompida"
@@ -217,6 +273,7 @@ def _gerador() -> Gerador:
         conf.pdf_geracoes_simultaneas,
         conf.pdf_prazo_segundos,
         por_empresa=conf.pdf_geracoes_por_empresa,
+        por_consumidor=conf.pdf_geracoes_por_consumidor,
     )
 
 
@@ -232,7 +289,7 @@ async def gerar_pdf(funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) 
     """`funcao(*args, **kwargs)` num processo à parte. **Toda** rota que devolve PDF passa por aqui.
 
     As exceções da função sobem como subiriam aqui. Passar do prazo é `ErroRepresentacao`; sem vaga, no processo ou no
-    limite da empresa, 503.
+    limite da empresa ou do consumidor, 503.
     """
     return await executar(funcao, *args, **kwargs)
 

@@ -210,7 +210,7 @@ async def sujeito_atual(
             consumidor = await consumidor_ativo(db, tenant.consumidor_id)
         except TenantSuspenso as exc:
             raise HTTPException(status_code=HTTP_403, detail="conta suspensa") from exc
-        await marcar_consumidor(request, db, consumidor, tenant.id, settings)
+        await marcar_consumidor(request, db, consumidor, tenant, settings)
         return Sujeito(tenant=tenant, contexto=contexto, identidade=identidade)
 
     if x_api_key:
