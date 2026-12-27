@@ -24,7 +24,7 @@ from app.api.v1.nfe_emissao import obter_transporte
 from app.contingencia import svc
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import chave_da_rota
 from app.core.metrics import registro as metricas
@@ -197,30 +197,24 @@ async def _protegido(
             erros_transitorios=(ErroTransporte, RetentativasEsgotadas),
         )
     except CircuitoAberto as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf_circuito.upper()}; tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou. Não é repetido e nada é gravado. A exceção já vem só com o
         # código do Fault, desde `app/nfe/transporte.py` (`ClienteSefaz`): o texto, que pode repetir a chave com CPF,
         # não chega aqui.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
             motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
             retryable=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
-            pode_ter_sido_processada=True,
         ) from None
     except (ErroTransporte, RetentativasEsgotadas) as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
-            pode_ter_sido_processada=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     return resposta.xml_fiscal
 
@@ -231,26 +225,22 @@ def falha_da_consulta(exc: Exception, *, consultar: str) -> ErroDeCliente:
     de novo até a consulta responder. Circuito aberto, queda ou resposta que não se lê (HTML) são 504; o SOAP Fault é
     502 `AUTORIZADOR_RECUSOU`, retentável. O texto do Fault não chega aqui (só o código, `ClienteSefaz`)."""
     if isinstance(exc, ErroSefazDefinitivo):
-        return ErroDeCliente(
+        return consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
             motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
             retryable=True,
-            proxima_acao=f"a consulta só lê e pode ser repetida; não emita de novo até ela responder ({consultar})",
-            pode_ter_sido_processada=True,
+            rota=consultar,
         )
     if isinstance(exc, CircuitoAberto):
-        return ErroDeCliente(
+        return consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         )
-    return ErroDeCliente(
+    return consulta_sem_resposta(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
         detalhe=str(exc) or "o autorizador não respondeu",
-        pode_ter_sido_processada=True,
-        proxima_acao=f"a consulta só lê e pode ser repetida; não emita de novo até ela responder ({consultar})",
+        rota=consultar,
     )
 
 

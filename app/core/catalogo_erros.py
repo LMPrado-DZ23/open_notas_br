@@ -250,6 +250,13 @@ class Definicao:
     origem: OrigemErro = OrigemErro.VALIDACAO
 
 
+#: A ação de toda consulta de documento sem resposta: ela não prova nada sobre a nota (revisão fault4, R2).
+CONSULTA_SO_LE = "a consulta só lê e pode ser repetida; não emita de novo até ela responder"
+#: A ação das leituras que não falam de documento nosso (status do serviço, distribuição DF-e, MDF-e não encerrados):
+#: só repetir. "Não emita de novo" não cabe nelas (revisão fault5).
+LEITURA_SO_LE = "repita a consulta: ela só lê, e nada foi gravado"
+
+
 CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.ESCOPO_INSUFICIENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -434,7 +441,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "`pode_ter_sido_processada` fala da operação fiscal da nota e só é false com prova de que nada foi enviado "
             "(recusa do motor antes de qualquer envio): então repita a MESMA requisição, com a mesma Idempotency-Key. Numa "
-            "consulta sem resposta ele é true: a consulta só lê e pode ser repetida; não emita de novo até ela responder. No `/v2`, "
+            f"consulta sem resposta ele é true: {CONSULTA_SO_LE}. No `/v2`, "
             "documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
             "o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação "
             "antes de reenviar"
@@ -1329,6 +1336,31 @@ class ErroDeCliente(Exception):
         self.extras = extras
 
 
+def proxima_da_consulta(rota: str | None = None) -> str:
+    """`CONSULTA_SO_LE`, citando a rota que repete a consulta quando há uma."""
+    return CONSULTA_SO_LE if rota is None else f"{CONSULTA_SO_LE} ({rota})"
+
+
+def consulta_sem_resposta(
+    codigo: CodigoErro,
+    *,
+    detalhe: str | None = None,
+    rota: str | None = None,
+    retry_after: int | None = None,
+    **extras: object,
+) -> ErroDeCliente:
+    """A consulta de um documento que ficou sem resposta (queda, HTML, circuito, fora do leiaute, SOAP Fault): a nota
+    pode estar no autorizador, então `pode_ter_sido_processada` é verdadeiro e a ação é repetir a consulta."""
+    return ErroDeCliente(
+        codigo,
+        detalhe=detalhe,
+        retry_after=retry_after,
+        pode_ter_sido_processada=True,
+        proxima_acao=proxima_da_consulta(rota),
+        **extras,
+    )
+
+
 def definicao(codigo: CodigoErro) -> Definicao:
     return CATALOGO[codigo]
 
@@ -1368,8 +1400,12 @@ def problema(
 
 __all__ = [
     "CATALOGO",
+    "CONSULTA_SO_LE",
+    "LEITURA_SO_LE",
     "CodigoErro",
     "Definicao",
     "ErroDeCliente",
     "OrigemErro",
+    "consulta_sem_resposta",
+    "proxima_da_consulta",
 ]

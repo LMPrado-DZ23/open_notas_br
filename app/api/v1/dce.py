@@ -38,7 +38,7 @@ from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
@@ -506,20 +506,16 @@ async def consultar_dce(
     try:
         await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             retryable=True,
-            pode_ter_sido_processada=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
-            pode_ter_sido_processada=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     await db.commit()
     return _saida(documento)

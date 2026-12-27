@@ -807,6 +807,15 @@ class TestEventos:
         rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{evento['idempotencia']}/reconsultar"
         resposta = await cliente.post(rota, headers=emissor["cabecalho"])
         assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
+        # O Fault não prova nada sobre o evento: pode estar registrado (revisão fault4, R2).
+        assert (resposta.json()["pode_ter_sido_processada"], resposta.json()["retryable"]) == (
+            True,
+            True,
+        )
+        lista = await cliente.get(
+            f"/v2/nf3e/documentos/{corpo['referencia']}/eventos", headers=emissor["cabecalho"]
+        )
+        assert [e["estado"] for e in lista.json()] == ["situacao_incerta"]
 
     async def test_reconsulta_do_evento_toma_a_trava_do_evento_antes_do_documento(
         self, cliente, emissor, autorizador

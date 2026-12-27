@@ -2772,6 +2772,15 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
         `POST /v1/{cte,cteos,ctesimp,mdfe}/{chave}/consultar` e a reconsulta do evento recebido
         (`POST /v2/recebidos/.../eventos/{id}/reconsultar`); o SOAP Fault da consulta ganhou o campo verdadeiro nessas e nas
         reconsultas do `/v2` (NF-e, NFC-e, NF3e, BP-e, NFCom, NFAg, NFGás e DC-e).
+      - Acabamento (fault4 e fault5): duas orientações, uma constante cada em `app/core/catalogo_erros.py`.
+        `CONSULTA_SO_LE` ("a consulta só lê e pode ser repetida; não emita de novo até ela responder"), pelo construtor
+        `consulta_sem_resposta`, que também põe `pode_ter_sido_processada` verdadeiro, só na consulta de documento;
+        `LEITURA_SO_LE` ("repita a consulta: ela só lê, e nada foi gravado") no status do serviço, na distribuição DF-e
+        e nos MDF-e não encerrados. O inventário confere cada uma no seu lugar e proíbe o texto escrito à mão; o teste
+        `tests/test_consulta_sem_resposta_pela_rota.py` chama a rota de cada família com queda e Fault. Ele achou o
+        Fault da consulta dos transportes (`perguntar`: v1 de CT-e, CT-e OS e MDF-e e as reconsultas do `/v2` de CT-e,
+        CT-e OS, CT-e Simplificado e MDF-e) sem o campo e não retentável, fora do inventário por nome; corrigido, e o
+        inventário passou a olhar também o texto da falha.
       - O alto do Codex (descarte sem a trava do evento em NFCom, NFAg, NFGás e BP-e) não procede: `servico.consultar`
         relê o documento com trava e não confirma; o commit é o da rota, depois do descarte, e quem envia relê o
         documento com trava antes de ler a linha. Fixado por teste de duas conexões (`tests/trava_do_documento.py`).

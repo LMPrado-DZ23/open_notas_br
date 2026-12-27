@@ -33,7 +33,7 @@ from app.contingencia.servico import ContingenciaOut
 from app.contingencia.svc import url_na_svc
 from app.core import auditoria, idempotencia_corpo, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import (
     COTA_PADRAO,
@@ -953,7 +953,7 @@ async def status_nfe(
             detalhe="o autorizador recusou o pedido de status (SOAP Fault)",
             motivo=str(exc),
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao=LEITURA_SO_LE,
         ) from exc
 
     return NfeStatusOut(

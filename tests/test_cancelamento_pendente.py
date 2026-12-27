@@ -227,6 +227,36 @@ async def test_onb_030_consulta_que_nao_conhece_o_documento_nao_decide(
     assert await documento.reconsultar() == "cancelamento_pendente"
 
 
+@pytest.mark.parametrize("falha", ["queda", "fault"])
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_reconsulta_do_documento_sem_resposta_diz_que_a_nota_pode_ter_sido_processada(
+    modelo, falha, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Revisão fault4 (R2), pela rota do `/v2`: a emissão ficou sem resposta, e a reconsulta também (queda ou SOAP
+    Fault). A nota pode estar no autorizador: `pode_ter_sido_processada` verdadeiro, retentável, e o documento segue
+    `situacao_incerta`."""
+    corpo = PEDIDOS[modelo]()
+    rede.cai = True
+    emitido = await cliente.post(
+        f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
+    )
+    assert emitido.status_code == 504, emitido.text
+    rota = f"/v2/{modelo}/documentos/{corpo['referencia']}"
+    rede.cai, rede.fault = falha == "queda", falha == "fault"
+    resposta = await cliente.post(f"{rota}/reconsultar", headers=tenant_pronto["cabecalho"])
+    esperado = (
+        (504, "AUTORIZADOR_INACESSIVEL") if falha == "queda" else (502, "AUTORIZADOR_RECUSOU")
+    )
+    assert (resposta.status_code, resposta.json()["codigo"]) == esperado, resposta.text
+    assert (resposta.json()["pode_ter_sido_processada"], resposta.json()["retryable"]) == (
+        True,
+        True,
+    )
+    rede.cai = rede.fault = False
+    estado = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
+    assert estado.json()["estado"] == "situacao_incerta"
+
+
 @pytest.mark.parametrize("modelo", sorted(PEDIDOS))
 async def test_onb_030_o_documento_ja_esta_pendente_com_o_pedido_na_rede(
     modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede

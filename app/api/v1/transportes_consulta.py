@@ -33,7 +33,7 @@ from app.api.deps import get_session, tenant_atual
 from app.contingencia import cte as contingencia_cte
 from app.contrato_v2.simulador_transporte import URL_SIMULADOR
 from app.core.ambiente import ambiente_fiscal
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.config import Settings, get_settings
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -165,17 +165,17 @@ async def perguntar(alvo: Destino, transporte: TransporteSOAP) -> etree._Element
             registro_padrao, alvo.circuito, chamada, erros_transitorios=(ErroTransporte,)
         )
     except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
+        # A consulta só lê: o Fault não prova nada sobre a nota, e repetir é seguro (revisão fault4, R2).
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"o autorizador recusou a consulta de {alvo.documento.upper()} (SOAP Fault); nada foi gravado",
             motivo=str(exc),
+            retryable=True,
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc),
-            pode_ter_sido_processada=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     except ValueError as exc:
         # Pedido de consulta recusado pelo próprio leiaute antes de sair (ex.: chave fora do `TChDFe`).

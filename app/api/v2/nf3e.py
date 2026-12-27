@@ -67,7 +67,7 @@ from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -437,14 +437,12 @@ async def reconsultar_nf3e(
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
         # modelos).
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
             motivo=str(exc),
             referencia=referencia,
             retryable=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
-            pode_ter_sido_processada=True,
         ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
@@ -924,14 +922,12 @@ async def reconsultar_evento_nf3e(
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
         # modelos).
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
             motivo=str(exc),
             referencia=referencia,
             retryable=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
-            pode_ter_sido_processada=True,
         ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(

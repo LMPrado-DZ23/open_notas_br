@@ -51,7 +51,7 @@ from app.contrato_v2.modelos import EVENTOS_DO_RECEBIDO, EventoModelo, ModeloV2
 from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
 from app.core.ambiente import ambiente_fiscal
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.retorno_de_evento import AUSENTE, enviado_desde, limite_da_ausencia
@@ -432,11 +432,9 @@ async def reconsultar_evento(
     try:
         situacao = transportes_consulta.interpretar(documento, elemento, chave=chave)
     except ValueError as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"consulta com resposta inválida ({exc}); nada foi gravado",
-            pode_ter_sido_processada=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
 
     # A mesma trava de quem envia o evento: a prova não disputa a linha com o desfecho de outra tentativa.

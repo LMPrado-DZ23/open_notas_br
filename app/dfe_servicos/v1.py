@@ -38,7 +38,7 @@ from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
@@ -531,20 +531,16 @@ async def consultar(
         situacao = await servico.consultar(perfil, db, gravado, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             retryable=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
-            pode_ter_sido_processada=True,
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"consulta sem resposta: {exc}",
-            pode_ter_sido_processada=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
         ) from exc
     if situacao.cstat in CSTAT_AUTORIZADA:
         # Na chamada: o `/v2` importa esta rota.
@@ -610,7 +606,7 @@ async def status(
             detalhe=f"o autorizador recusou a consulta de status ({exc})",
             motivo=str(exc),
             retryable=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
+            proxima_acao=LEITURA_SO_LE,
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(

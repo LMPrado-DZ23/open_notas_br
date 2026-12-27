@@ -52,7 +52,7 @@ from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.simulador import SefazSimulada
 from app.core import auditoria
 from app.core.ambiente import tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.fiscal import FUSO_BRASILIA
@@ -790,7 +790,7 @@ async def status_servico(
             detalhe=f"status de {uf.upper()}: o autorizador recusou o pedido (SOAP Fault)",
             motivo=str(exc),
             retryable=True,
-            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
+            proxima_acao=LEITURA_SO_LE,
         ) from exc
     return StatusServicoOut(
         modelo=str(modelo),

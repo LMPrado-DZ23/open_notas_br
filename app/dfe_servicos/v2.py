@@ -72,7 +72,7 @@ from app.contrato_v2.pedido import hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings
 from app.core.cota_emissao import EmissaoCota
@@ -509,14 +509,12 @@ async def reconsultar(
         )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             referencia=referencia,
             retryable=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
-            pode_ter_sido_processada=True,
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -678,7 +676,7 @@ async def status_servico(
             detalhe=f"o autorizador recusou a consulta de status ({exc})",
             motivo=str(exc),
             retryable=True,
-            proxima_acao="a consulta só lê e pode ser repetida; não emita de novo até ela responder",
+            proxima_acao=LEITURA_SO_LE,
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(

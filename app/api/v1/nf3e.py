@@ -38,7 +38,7 @@ from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
@@ -465,23 +465,27 @@ async def consultar_nf3e(
         situacao = await servico.reconsultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê e nada muda; repetir é seguro.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="a consulta recebeu SOAP Fault; nada foi gravado",
             motivo=str(exc),
-            proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
             retryable=True,
-            pode_ter_sido_processada=True,
+            rota=f"POST /v1/nf3e/{chave}/consultar",
         ) from None
     except ErroTransporte as exc:
-        raise _incerto(exc, chave) from exc
+        # A queda da consulta: a mesma orientação das outras consultas, não a do envio (`_incerto`).
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="sem resposta válida do autorizador (sem resposta); nada foi gravado",
+            chave=chave,
+            rota=f"POST /v1/nf3e/{chave}/consultar",
+        ) from exc
     except ErroNF3e as exc:
         # A consulta é leitura: resposta inválida não muda nada, nem lá nem aqui. Repetir é seguro.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta da consulta fora do leiaute ou de outra NF3e, nada gravado: {exc}",
-            proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
-            pode_ter_sido_processada=True,
+            rota=f"POST /v1/nf3e/{chave}/consultar",
         ) from exc
     if situacao.cstat in CSTAT_COM_AUTORIZACAO and not situacao.ilegiveis:
         # Na chamada: o `/v2` importa esta rota.
