@@ -76,7 +76,7 @@ async def mundo(cliente, app_teste, transporte_falso):
     """Dois tenants que emitem (A e B, de consumidores diferentes) e credenciais de vínculo no tenant A."""
     ligar_admin(app_teste)
     dono_a, dono_b, terceiro = [await criar_consumidor(cliente) for _ in range(3)]
-    tenant_a = await criar_tenant(cliente, dono_a, escopos=["leitura", "emissao"])
+    tenant_a = await criar_tenant(cliente, dono_a, escopos=["leitura", "emissao", "eventos"])
     tenant_b = await criar_tenant(cliente, dono_b, escopos=["leitura", "emissao"])
     for tenant in (tenant_a, tenant_b):
         await _com_certificado(cliente, tenant["cab"])
