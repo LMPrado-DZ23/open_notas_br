@@ -662,6 +662,17 @@ def _nfe(ctx: Contexto, registrar: Registrar) -> None:
 
 
 def _comuns(ctx: Contexto, registrar: Registrar) -> None:
+    # A exceção 2 (NT 2026.007) é da nota sem a IE do emitente, que o pedido não monta; `finNFe` 5 e 6 também não.
+    if ctx.tp_oper_gov != "2" and not any(
+        caminho(det, "imposto", tag) is not None for det in ctx.det for tag in ("ICMS", "ISSQN")
+    ):
+        _regra(
+            registrar,
+            "NT 2025.002-RTC v1.62, B25-90 (1002): NF-e sem informação de ICMS / ISSQN",
+            tag="det/imposto",
+            recebido=None,
+            esperado="ICMS ou ISSQN",
+        )
     ide = ctx.ide
     if (
         caminho(ctx.destinatario, "idEstrangeiro") is not None

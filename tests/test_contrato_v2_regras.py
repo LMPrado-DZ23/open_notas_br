@@ -786,12 +786,25 @@ def test_campos_opcionais_do_item_e_do_documento_vao_para_o_xml():
     assert det["imposto"]["IPI"] == {"cEnq": "301", "IPINT": {"CST": "52"}}
 
 
-def test_nfce_com_item_sem_icms_mas_com_ibs_cbs():
-    corpo = c.nfce_pagamentos()
+@pytest.mark.parametrize("modelo", ["55", "65"])
+def test_nota_so_com_ibs_cbs_e_recusada_sem_icms_nem_issqn(modelo):
+    """B25-90 (1002), NT 2025.002-RTC v1.62. A regra fala da nota: basta um item com ICMS ou ISSQN."""
+    corpo = c.nfce_pagamentos() if modelo == "65" else c.venda_interna()
+    com_icms = copy.deepcopy(corpo["itens"][0])
+    corpo["itens"] = corpo["itens"][:1]
     corpo["itens"][0].pop("ICMS")
     corpo["itens"][0]["IBSCBS"] = {"CST": "410", "cClassTrib": "410001"}
     corpo["total"].update(vBC_cents=0, vICMS_cents=0, IBSCBSTot={"vBCIBSCBS_cents": 0})
-    _aceita(corpo, "65")
+
+    def da_regra() -> list[dict]:
+        detalhes = _recusa(corpo, modelo).extras["detalhes"]
+        return [d for d in detalhes if "(1002)" in d.get("regra", "")]
+
+    [detalhe] = da_regra()
+    assert (detalhe["tag"], detalhe["esperado"]) == ("det/imposto", "ICMS ou ISSQN")
+    # Os totais do pedido não acompanham o item novo: a recusa que resta é a deles.
+    corpo["itens"].append(com_icms)
+    assert da_regra() == []
 
 
 @pytest.mark.parametrize("campo", ["refNFe", "refNFeSig", "refCTe"])
