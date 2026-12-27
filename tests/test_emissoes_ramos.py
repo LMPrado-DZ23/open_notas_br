@@ -184,6 +184,9 @@ class SessaoFalsa:
         """Nenhum evento registrado antes: o dublê da SEFIN começa sem memória."""
         return []
 
+    async def get(self, _modelo: object, _id: object) -> None:
+        """A situação do impresso relê a fatura: o dublê não a tem, e a nota sai sem marca."""
+
     async def execute(self, consulta: Any, *_a: Any, **_k: Any) -> ResultadoFalso:
         # A trava de idempotência é respondida à parte: `True` (adquirida), sem consumir a fila de
         # resultados. A fila continua sendo, em cada teste, exatamente a sequência das consultas de dados.
@@ -963,7 +966,9 @@ class TestDanfseHandler:
     async def test_pdf_gerado(self, monkeypatch) -> None:
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice)
-        monkeypatch.setattr(danfse_service, "gerar_pdf_do_documento", lambda _doc: b"%PDF-1.4 fake")
+        monkeypatch.setattr(
+            danfse_service, "gerar_pdf_do_documento", lambda _doc, **_k: b"%PDF-1.4 fake"
+        )
 
         resposta = await emissoes.baixar_danfse(
             invoice.id,
@@ -1000,7 +1005,7 @@ class TestDanfseHandler:
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice, xml_autorizado=None)
 
-        def falhar(_doc):
+        def falhar(_doc, **_k: Any):
             raise ErroDanfse("documento sem XML autorizado")
 
         monkeypatch.setattr(danfse_service, "gerar_pdf_do_documento", falhar)
@@ -1023,7 +1028,7 @@ class TestRepresentacaoHandler:
         doc = documento_da(invoice)
         chamadas: list[tuple[Any, ...]] = []
 
-        def gerar(tipo: str, xml: bytes, *, formato: str) -> bytes:
+        def gerar(tipo: str, xml: bytes, *, formato: str, situacao: Any) -> bytes:
             chamadas.append((tipo, xml, formato))
             return b"%PDF-1.4 repr"
 
