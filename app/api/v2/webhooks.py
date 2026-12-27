@@ -63,7 +63,7 @@ async def reprocessar_entrega(
             CodigoErro.ENTREGA_NAO_ENCONTRADA,
             detalhe=f"entrega {entrega_id} não existe para este tenant",
         )
-    reprocessada = webhook_service.reabrir_entrega(entrega)
+    reprocessada = await webhook_service.reabrir_entrega(db, entrega)
     if reprocessada:
         await auditoria.registrar(
             db,

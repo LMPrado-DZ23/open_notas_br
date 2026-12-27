@@ -144,7 +144,7 @@ class TestPeloTenant:
         )
         await sessao_db.commit()
         assert len(await _rodar(500)) == 1
-        assert await _item(sessao_db, aviso), "continua um item pendente, não dois"
+        assert await _item(sessao_db, aviso), "um item pendente só: o da primeira vez fechou"
 
     async def test_ultima_tentativa_interrompida_tambem_volta(
         self, cliente, sessao_db, cenario
@@ -217,8 +217,12 @@ class TestPelaPlataforma:
         await _esgotar(sessao_db)
         aviso = cenario["entregas"][URL_TENANT]
         item = await _item(sessao_db, aviso)
-        await TestPeloTenant()._reprocessar(cliente, cenario)
-        assert len(await _rodar(204)) == 1
+        await sessao_db.execute(
+            update(WebhookDelivery)
+            .where(WebhookDelivery.id == aviso)
+            .values(status=StatusWebhook.ENTREGUE)
+        )
+        await sessao_db.commit()
 
         resposta = await _replay(cliente, cenario, item)
 

@@ -14,6 +14,7 @@ fila morta.
 
 from __future__ import annotations
 
+import enum
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -21,9 +22,11 @@ from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_operador_da_plataforma
+from app.api.deps import resposta_com_segredo
 from app.contrato_v2.tipos import Estrito
 from app.core import auditoria, auditoria_cadeia
 from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
+from app.db.models.dlq import ItemDLQ
 from app.db.session import get_session
 from app.dce.pedido import PapelDCe
 from app.tenants.schemas import EmitirChaveIn, TenantKeyRotacionadaOut
@@ -40,6 +43,16 @@ REENFILEIRAR = {
     webhook_service.FILA_DLQ: webhook_service.reenfileirar_entrega_esgotada,
     webhook_service.FILA_AVISO_VINCULADO: webhook_service.reenfileirar_aviso_do_vinculado,
 }
+
+
+def _item_out(item: ItemDLQ) -> dict:
+    return {
+        "id": str(item.id),
+        "consumidor_id": str(item.consumidor_id) if item.consumidor_id else None,
+        "fila": item.fila,
+        "status": str(item.status),
+        "tentativas": item.tentativas,
+    }
 
 
 @router.post("/dlq/{item_id}/replay", dependencies=[Depends(exigir_admin)])
@@ -63,7 +76,8 @@ async def reprocessar_dlq(
 
     Não executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é
     legítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do
-    worker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda.
+    worker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda;
+    quem o encerra é `POST /v1/admin/dlq/{item_id}/descartar`.
 
     Item de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem
     nada do item no corpo.
@@ -73,6 +87,7 @@ async def reprocessar_dlq(
             db, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id
         )
     except dlq_service.ErroDLQ as exc:
+        await db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if (reenfileirar := REENFILEIRAR.get(item.fila)) is not None:
         try:
@@ -93,13 +108,67 @@ async def reprocessar_dlq(
         consumidor_id=item.consumidor_id,
     )
     await db.commit()
-    return {
-        "id": str(item.id),
-        "consumidor_id": str(item.consumidor_id) if item.consumidor_id else None,
-        "fila": item.fila,
-        "status": str(item.status),
-        "tentativas": item.tentativas,
-    }
+    return _item_out(item)
+
+
+class MotivoDoDescarte(enum.StrEnum):
+    """Lista fechada: o motivo fica na trilha, que não se apaga, e texto livre poderia levar dado pessoal."""
+
+    JA_ENTREGUE = "ja_entregue"
+    ENTREGA_APAGADA = "entrega_apagada"
+    VINCULO_REVOGADO = "vinculo_revogado"
+    DESTINO_DESATIVADO = "destino_desativado"
+    REFEITO_NA_ORIGEM = "refeito_na_origem"
+    SEM_EFEITO = "sem_efeito"
+
+
+class DescartarDlqIn(Estrito):
+    motivo: MotivoDoDescarte = Field(
+        ...,
+        description="Por que o trabalho não será refeito. Declarado por quem encerra; vai para a trilha de auditoria",
+    )
+
+
+@router.post(
+    "/dlq/{item_id}/descartar",
+    dependencies=[Depends(exigir_admin)],
+    summary="Encerra um item da DLQ sem refazer o trabalho, com motivo",
+    responses={409: {"description": "Item inexistente neste tenant, ou já encerrado"}},
+)
+async def descartar_dlq(
+    item_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    corpo: DescartarDlqIn,
+    consumidor_id: uuid.UUID | None = Query(
+        default=None, description="Como no replay: informado, o item precisa ser dele"
+    ),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    """A saída do item que o replay recusa (aviso já entregue, entrega apagada, vínculo revogado) ou que não vale refazer.
+
+    Vale para qualquer fila. Nada é enviado e a entrega não muda. Item encerrado não volta: `409`, igual para o de outro
+    tenant e para o inexistente.
+    """
+    try:
+        item = await dlq_service.descartar(
+            db, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id
+        )
+    except dlq_service.ErroDLQ as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    await auditoria.registrar(
+        db,
+        acao="dlq.descartar",
+        recurso_tipo="dlq_item",
+        recurso_id=str(item.id),
+        tenant_id=tenant_id,
+        ator="admin",
+        resultado=str(item.status),
+        detalhe={"motivo": corpo.motivo.value},
+        consumidor_id=item.consumidor_id,
+    )
+    await db.commit()
+    return _item_out(item)
 
 
 @router.get(
@@ -168,7 +237,7 @@ async def revogar_chave_do_tenant(
     "/tenants/{tenant_id}/chave",
     response_model=TenantKeyRotacionadaOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(exigir_admin)],
+    dependencies=[Depends(exigir_admin), Depends(resposta_com_segredo)],
     summary="Emite uma API key nova para um tenant que já existe (operação de plataforma)",
     responses={404: {"description": "Tenant inexistente, ou administração desligada"}},
 )

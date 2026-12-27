@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_bootstrap_ou_operador
-from app.api.deps import tenant_atual
+from app.api.deps import resposta_com_segredo, tenant_atual
 from app.core import auditoria
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.session import get_session
@@ -47,7 +47,7 @@ router = APIRouter(tags=["tenants"])
     response_model=TenantCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um tenant e devolve a API key (uma única vez)",
-    dependencies=[Depends(exigir_bootstrap_ou_operador)],
+    dependencies=[Depends(exigir_bootstrap_ou_operador), Depends(resposta_com_segredo)],
 )
 async def criar_tenant(
     dados: TenantCreate,
@@ -114,6 +114,7 @@ async def meu_tenant(tenant: Tenant = Depends(tenant_atual)) -> TenantOut:
     "/me/rotacionar-chave",
     response_model=TenantKeyRotacionadaOut,
     summary="Gera nova API key e invalida a anterior",
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def rotacionar_chave(
     tenant: Tenant = Depends(tenant_atual),

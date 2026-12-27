@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_operador_da_plataforma
+from app.api.deps import resposta_com_segredo
 from app.consumidores import service
 from app.consumidores.deps import exigir_escopo_consumidor
 from app.consumidores.schemas import (
@@ -107,7 +108,7 @@ def _credencial_emitida(credencial: object, chave: str) -> CredencialConsumidorE
     response_model=ConsumidorCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um consumidor e a primeira credencial (operação de plataforma)",
-    dependencies=[Depends(exigir_operador_da_plataforma)],
+    dependencies=[Depends(exigir_operador_da_plataforma), Depends(resposta_com_segredo)],
 )
 async def criar_consumidor(
     dados: ConsumidorCreate, db: AsyncSession = Depends(get_session)
@@ -140,7 +141,7 @@ async def criar_consumidor(
     status_code=status.HTTP_201_CREATED,
     summary="Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
     description="Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
-    dependencies=[Depends(exigir_operador_da_plataforma)],
+    dependencies=[Depends(exigir_operador_da_plataforma), Depends(resposta_com_segredo)],
 )
 async def emitir_credencial_admin(
     consumidor_id: uuid.UUID, dados: CredencialConsumidorIn, db: AsyncSession = Depends(get_session)
@@ -244,6 +245,7 @@ async def listar_credenciais(
         "`dias_validade`, a nova herda o prazo. Ampliar é operação de plataforma: "
         "`POST /v1/admin/consumidores/{consumidor_id}/credenciais`."
     ),
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def emitir_credencial(
     dados: CredencialConsumidorIn,
@@ -328,6 +330,7 @@ def _webhook_out(acesso: AcessoConsumidor, segredo: str | None, aviso: str) -> W
         "enquanto o vínculo estiver ativo, assinados com o segredo dele. Avisos de documentos do dono do tenant e "
         "avisos do tenant (certificado, documento recebido) não chegam aqui: continuam só no webhook do tenant."
     ),
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def configurar_webhook(
     dados: WebhookConfigIn,
@@ -437,6 +440,7 @@ async def listar_entregas(
     response_model=TenantDoConsumidorCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)",
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def criar_tenant(
     dados: TenantCreate,
@@ -659,6 +663,7 @@ async def listar_vinculos(
         "mesmo vínculo são serializadas; cada uma responde com a sua chave, e só a da última a gravar continua "
         "valendo."
     ),
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def emitir_credencial_de_vinculo(
     vinculo_id: uuid.UUID,
