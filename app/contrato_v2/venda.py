@@ -31,7 +31,7 @@ from app.contrato_v2.modelos import ModeloV2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar as _travar
 from app.db.models.contrato_v2 import DocumentoV2
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
 from app.nfe.reconciliacao import TIPOS_TRANSPORTE, foi_cancelada, tem_autorizacao
 
@@ -169,6 +169,20 @@ async def situacao_na_venda(
         .where(FiscalDocument.id == tentativa.fiscal_document_id)
         .execution_options(populate_existing=True)
     )
+    if tentativa.modelo == ModeloV2.NFSE_NACIONAL:
+        # O documento da NFS-e só nasce com a nota: quem está gravando a prova agora segura a fatura.
+        fatura = select(Invoice.id).where(
+            Invoice.tenant_id == tentativa.tenant_id,
+            Invoice.idempotency_key == f"v2:{tentativa.modelo}:{tentativa.referencia}",
+        )
+        consulta = (
+            select(FiscalDocument)
+            .where(
+                FiscalDocument.invoice_id
+                == await db.scalar(fatura.with_for_update() if travar else fatura)
+            )
+            .execution_options(populate_existing=True)
+        )
     documento = await db.scalar(consulta.with_for_update() if travar else consulta)
     if documento is not None and tem_autorizacao(documento):
         if foi_cancelada(documento):
@@ -264,6 +278,26 @@ async def conferir_e_soltar(db: AsyncSession, tenant: Tenant, registro: Document
         await db.commit()
 
 
+async def conferir_documento_e_soltar(
+    db: AsyncSession, tenant_id: uuid.UUID, fiscal_document_id: uuid.UUID
+) -> None:
+    """A venda do documento em contingência, conferida de novo quando ele vai ao autorizador (transmissão posterior e
+    EPEC, pela rota ou pelo worker). Barrada, a transação também termina, sem nada gravado: quem chama devolve a linha à
+    fila, e o registro continua `em_contingencia`, porque o documento já circula. O documento da v1 não tem venda."""
+    registro = await db.scalar(
+        select(DocumentoV2).where(
+            DocumentoV2.tenant_id == tenant_id,
+            DocumentoV2.fiscal_document_id == fiscal_document_id,
+        )
+    )
+    tenant = await db.get_one(Tenant, tenant_id, populate_existing=True)
+    try:
+        if registro is not None:
+            await reconferir_antes_do_envio(db, tenant, registro)
+    finally:
+        await db.commit()
+
+
 async def reconferir_antes_do_envio(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2
 ) -> None:
@@ -286,6 +320,7 @@ __all__ = [
     "CANCELAMENTO_SEM_PROVA",
     "ORDEM_DAS_TRAVAS",
     "SUBSTITUIVEIS",
+    "conferir_documento_e_soltar",
     "conferir_e_soltar",
     "conferir_raiz",
     "conferir_venda",

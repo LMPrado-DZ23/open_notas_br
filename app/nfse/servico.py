@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -41,6 +42,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.erro_seguro import cnpj_recebido, descrever_erro
 from app.core.fiscal import em_brasilia, hoje_em_brasilia
@@ -739,8 +741,12 @@ async def emitir(
     adapter: SefinAdapter | None = None,
     settings: Settings | None = None,
     transporte_municipal: TransporteSoapAbrasf | None = None,
+    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> FiscalDocument:
     """Emite a NFS-e da fatura e devolve o documento autorizado.
+
+    `antes_de_enviar` (só na DPS nacional) corre depois do commit que grava a tentativa e termina a transação dele: o que
+    ele recusar não é transmitido, e a fatura fica `ERRO`, sem nota.
 
     Levanta :class:`ErroDeEmissao` para falha local,
     :class:`~app.nfse.errors.ErroSefin` para recusa/falha do autorizador (SEFIN ou município) e
@@ -1002,6 +1008,15 @@ async def emitir(
             xml=dps_assinada.decode("utf-8"),
             mensagem="intenção gravada antes do envio da DPS à SEFIN",
         )
+        if antes_de_enviar is not None:
+            try:
+                await antes_de_enviar()
+            except ErroDeCliente as exc:
+                await _registrar_evento(sessao, invoice, "erro_local", mensagem=str(exc))
+                invoice.status = StatusFatura.ERRO
+                invoice.erro = str(exc)
+                await sessao.commit()
+                raise
         return await _transmitir_dps(
             sessao,
             tenant,

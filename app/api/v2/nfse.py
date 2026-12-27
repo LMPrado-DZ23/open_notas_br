@@ -79,6 +79,12 @@ from app.contrato_v2 import vigencia
 from app.contrato_v2.modelos import MODELOS, EventoModelo, ModeloV2
 from app.contrato_v2.nfse import ConteudoNfseV2In, PedidoNfseV2In
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.venda import (
+    conferir_e_soltar,
+    conferir_venda,
+    outra_nota_da_venda,
+    travar_anterior,
+)
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -450,6 +456,7 @@ async def _saida(
             "leiaute": await _leiaute_usado(db, fatura, documento),
             "apurado_pela_autoridade": provas.apurado_pela_autoridade_nfse(xml),
             "substituicao": vinculo,
+            "outra_nota_da_venda": await outra_nota_da_venda(db, registro, documento),
         }
     saida = DocumentoNfseMunicipalV2Out if municipal else DocumentoNfseV2Out
     return saida(
@@ -693,10 +700,10 @@ async def _exigir_certificado(db: AsyncSession, tenant: Tenant) -> None:
 
 
 async def _conferir_anterior(
-    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, substitui: str
+    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, substitui: str, *, ambiente: str
 ) -> None:
-    """ONB-021/121: só tentativa terminada sem nota e ainda não substituída."""
-    await travar(db, tenant.id, f"v2:{modelo}:{substitui}")
+    """ONB-021/121: só tentativa terminada sem nota, numa venda (a cadeia inteira) sem outra nota."""
+    raiz = await travar_anterior(db, tenant, modelo, substitui)
     anterior = await buscar_registro(db, tenant, modelo, substitui)
     if anterior is None:
         raise ErroDeCliente(
@@ -713,22 +720,12 @@ async def _conferir_anterior(
             ),
         )
     estado = await _estado(db, anterior, fatura, documento)
-    ja_substituida = await db.scalar(
-        select(DocumentoV2.referencia).where(
-            DocumentoV2.tenant_id == tenant.id,
-            DocumentoV2.modelo == str(modelo),
-            DocumentoV2.substitui_referencia == substitui,
-        )
-    )
-    if estado not in SUBSTITUIVEIS or ja_substituida is not None:
+    if estado not in SUBSTITUIVEIS:
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-            detalhe=(
-                f"a referência anterior está em {estado}"
-                if ja_substituida is None
-                else f"a referência {substitui} já foi substituída por {ja_substituida}"
-            ),
+            detalhe=f"a referência anterior está em {estado}",
         )
+    await conferir_venda(db, tenant, modelo, raiz, ambiente=ambiente)
 
 
 async def aceitar(
@@ -753,7 +750,9 @@ async def aceitar(
         response.status_code = HTTP_200
         return existente
     if pedido.substitui_referencia is not None:
-        await _conferir_anterior(db, tenant, via.modelo, pedido.substitui_referencia)
+        await _conferir_anterior(
+            db, tenant, via.modelo, pedido.substitui_referencia, ambiente=pedido.ambiente
+        )
     return None
 
 
@@ -761,22 +760,22 @@ def hash_do_pedido(pedido: BaseModel) -> str:
     return hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
 
 
-async def registrar(via: Via, db: AsyncSession, tenant: Tenant, pedido: Any) -> None:
+async def registrar(via: Via, db: AsyncSession, tenant: Tenant, pedido: Any) -> DocumentoV2:
     """Nasce `processando` e vai ao banco no commit que precede a rede, junto da fatura e do documento assinado."""
-    db.add(
-        DocumentoV2(
-            tenant_id=tenant.id,
-            modelo=str(via.modelo),
-            referencia=pedido.referencia,
-            hash_pedido=hash_do_pedido(pedido),
-            substitui_referencia=pedido.substitui_referencia,
-            ambiente=pedido.ambiente,
-            estado="processando",
-            calculo=pedido.calculo.model_dump(mode="json"),
-            sequencia_aviso=0,
-        )
+    registro = DocumentoV2(
+        tenant_id=tenant.id,
+        modelo=str(via.modelo),
+        referencia=pedido.referencia,
+        hash_pedido=hash_do_pedido(pedido),
+        substitui_referencia=pedido.substitui_referencia,
+        ambiente=pedido.ambiente,
+        estado="processando",
+        calculo=pedido.calculo.model_dump(mode="json"),
+        sequencia_aviso=0,
     )
+    db.add(registro)
     await db.flush()
+    return registro
 
 
 async def enviar(
@@ -861,6 +860,9 @@ async def concluir(
     if isinstance(falha, ErroCertificado):
         # O A1 não abriu para a conexão: nada saiu, e a resposta diz o que há com ele.
         raise falha
+    if isinstance(falha, ErroDeCliente) and falha.codigo is CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL:
+        # Barrada na conferência do envio: nada saiu, e a resposta diz qual tentativa da venda barra.
+        raise falha
     if falha is not None and registro.estado == "erro_envio":
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -899,7 +901,7 @@ async def emitir_nfse_v2(
         return await _saida(db, existente, ja_existia=True)
     await verificar_cota(cota, tenant)
     await _conferir_rota(db, tenant, pedido, settings)
-    await registrar(NACIONAL, db, tenant, pedido)
+    registro = await registrar(NACIONAL, db, tenant, pedido)
     falha, recusa = await enviar(
         NACIONAL,
         pedido.referencia,
@@ -911,6 +913,7 @@ async def emitir_nfse_v2(
             settings=_settings(settings, pedido.ambiente),
             transporte_municipal=emissoes.obter_transporte_municipal(tenant, db),
             confirmar_falha_local=False,
+            antes_de_enviar=lambda: conferir_e_soltar(db, tenant, registro),
         ),
     )
     return await _saida(
