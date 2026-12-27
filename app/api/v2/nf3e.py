@@ -909,6 +909,8 @@ async def reconsultar_evento_nf3e(
     assert (
         documento is not None and documento.chave
     )  # evento só é gravado para documento autorizado
+    definicao = CONFIG.evento(evento.tipo)
+    assert definicao is not None  # evento só é gravado com tipo do catálogo do modelo
     chave_do_documento, tenant_id = documento.chave, tenant.id
     url = await _url(
         db,
@@ -941,33 +943,40 @@ async def reconsultar_evento_nf3e(
             referencia=referencia,
         ) from exc
     # A trava de quem envia o evento (a mesma do serviço), antes do documento, como nos transportes: o cancelamento pela
-    # v1, que relê a linha sem travar o documento, não a vê sumir no meio. O tipo vem da intenção ligada, lida sem trava.
-    ligada = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
-    if ligada is not None:
-        await travar(db, tenant_id, f"evento:nf3e:{chave_do_documento}:{ligada.tipo_evento}")
+    # v1, que relê a linha sem travar o documento, não a vê sumir no meio.
+    await travar(db, tenant_id, f"evento:nf3e:{chave_do_documento}:{definicao.codigo}")
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
     if evento.estado != "situacao_incerta":
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=True)
-    # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`).
-    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
-    assert gravado is not None
-    if gravado.proc_evento is not None:
+    # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`). Sem ligação, o serviço a apagou
+    # porque nada saiu, e o processo caiu antes de desfazer o pedido.
+    gravado = (
+        await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
+        if evento.nfe_evento_id
+        else None
+    )
+    if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif (
         situacao.cstat in CSTAT_COM_AUTORIZACAO
-        # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
-        and not situacao.pode_listar(gravado.tipo_evento, gravado.sequencia)
         and evento.created_at < limite
-        and await _ninguem_enviando(db, gravado.id, limite)
-        # A intenção do cancelamento não chegou lá: sai, com os pedidos ligados a ela, como nos outros modelos. Ficando,
-        # o pedido seguinte a reenviava como dúvida, e a recusa dele voltava a ficar incerta.
+        # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
+        and not situacao.pode_listar(str(definicao.codigo), gravado.sequencia if gravado else None)
         and (
-            gravado.tipo_evento != evento_nf3e.TIPO_CANCELAMENTO
-            or await descartar_intencao_ausente(
-                db, gravado.id, limite=limite, duplicidade=evento_nf3e.CSTAT_DUPLICADO
+            gravado is None
+            or (
+                await _ninguem_enviando(db, gravado.id, limite)
+                # A intenção do cancelamento não chegou lá: sai, com os pedidos ligados a ela, como nos outros modelos.
+                # Ficando, o pedido seguinte a reenviava como dúvida, e a recusa dele voltava a ficar incerta.
+                and (
+                    gravado.tipo_evento != evento_nf3e.TIPO_CANCELAMENTO
+                    or await descartar_intencao_ausente(
+                        db, gravado.id, limite=limite, duplicidade=evento_nf3e.CSTAT_DUPLICADO
+                    )
+                )
             )
         )
     ):

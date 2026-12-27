@@ -459,7 +459,7 @@ async def reconsultar_evento(
         elif (
             evento.cstat is None
             and situacao.protocolo_xml is not None
-            and not transportes._pode_listar(doc, elemento, gravado)
+            and not transportes._pode_listar(doc, elemento, evento.tipo_evento, evento.sequencia)
             and await _sem_envio_recente(db, evento, limite)
         ):
             # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.

@@ -1272,6 +1272,50 @@ async def test_onb_031_prova_da_consulta_que_nao_e_deste_evento_nao_vale(
     assert resposta.json()["estado"] == "situacao_incerta", resposta.text
 
 
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_queda_ao_desfazer_o_pedido_que_nao_saiu_fica_reconsultavel(
+    modelo, cliente, tenant_pronto, sefaz, monkeypatch
+) -> None:
+    """Circuito aberto: a intenção já saiu do banco e o processo cai antes de o pedido sair. O pedido fica incerto e sem
+    linha ligada, e a reconsulta o decide: `nao_registrado`, passada a janela do envio."""
+    from app.api.v2 import transportes
+
+    from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
+
+    doc = await autorizado(cliente, tenant_pronto, modelo)
+    obter = resiliencia.registro_padrao.obter
+
+    def aberto(chave: str):
+        circuito = obter(chave)
+        for _ in range(circuito.limite_falhas):
+            circuito.registrar_falha()
+        return circuito
+
+    async def cai(*_a, **_k) -> None:
+        raise QuedaDoProcesso()
+
+    with monkeypatch.context() as queda:
+        queda.setattr(resiliencia.registro_padrao, "obter", aberto)
+        queda.setattr(transportes, "desfazer_pedido", cai)
+        await derrubada(
+            pedir(cliente, tenant_pronto, modelo, doc["referencia"], "cancelamento", CANCELAR)
+        )
+    resiliencia.registro_padrao.resetar()
+    assert sefaz.envios["evento"] == 0 and await contar(NfeEvento) == 0
+
+    rota = f"/v2/{modelo}/documentos/{doc['referencia']}/eventos/evento-0001/reconsultar"
+    recente = await ler(cliente, tenant_pronto, rota, "post")
+    assert recente.status_code == 200, recente.text
+    assert recente.json()["estado"] == "situacao_incerta"
+    await envelhecer()
+    decidido = await ler(cliente, tenant_pronto, rota, "post")
+    assert decidido.json()["estado"] == "nao_registrado", decidido.text
+    repetido = await pedir(
+        cliente, tenant_pronto, modelo, doc["referencia"], "cancelamento", CANCELAR
+    )
+    assert repetido.json()["estado"] == "registrado", repetido.text
+
+
 async def test_onb_040_reconsulta_do_evento_sem_resposta_valida(
     cliente, tenant_pronto, sefaz
 ) -> None:

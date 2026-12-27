@@ -540,6 +540,36 @@ class TestEmissao:
         registro = await _registro(corpo["referencia"])
         assert registro.estado == "situacao_incerta"
 
+    async def test_erro_envio_de_antes_do_fault_sem_desfecho_que_a_consulta_desmente(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """Nota gravada quando o SOAP Fault da emissão era `erro_envio` (documento `FAULT`): a consulta diz que ela existe,
+        sem o protocolo. Deixa de ser "não saiu", e o número não pode ir para outra nota."""
+        from app.db.session import obter_sessionmaker
+
+        autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
+        corpo = _corpo()
+        await _emitir(cliente, emissor, corpo)
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(DocumentoV2).values(estado="erro_envio", rejeicao={"cStat": "FAULT"})
+            )
+            await sessao.execute(update(FiscalDocument).values(codigo_status="FAULT"))
+            await sessao.commit()
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, com_protocolo=False)
+
+        saida = await cliente.post(
+            f"/v2/nf3e/documentos/{corpo['referencia']}/reconsultar", headers=emissor["cabecalho"]
+        )
+
+        assert saida.status_code == 200, saida.text
+        assert (saida.json()["estado"], saida.json()["rejeicao"]) == ("situacao_incerta", None)
+        substituta = await _emitir(
+            cliente, emissor, _corpo(substitui_referencia=corpo["referencia"])
+        )
+        assert substituta.status_code == 409, substituta.text
+        assert substituta.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+
     async def test_circuito_aberto_nao_grava(self, cliente, emissor, autorizador) -> None:
         from app.core.resiliencia import chave_sefaz
 
@@ -894,6 +924,47 @@ class TestEventos:
             f"/v2/nf3e/documentos/{corpo['referencia']}", headers=emissor["cabecalho"]
         )
         assert documento.json()["estado"] == "autorizado"
+
+    async def test_queda_ao_desfazer_o_pedido_que_nao_saiu_fica_reconsultavel(
+        self, cliente, emissor, autorizador, monkeypatch
+    ) -> None:
+        """Circuito aberto: a intenção já saiu do banco e o processo cai antes de o pedido sair. O pedido fica incerto e
+        sem linha ligada, e a reconsulta o decide como nos outros modelos: `nao_registrado`, passada a janela do envio."""
+        from app.api.v2 import nf3e as rota_nf3e
+        from app.core.resiliencia import chave_sefaz
+
+        from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
+
+        corpo = await _autorizada(cliente, emissor)
+        circuito = registro_padrao.obter(
+            chave_sefaz("RS", "nf3e-evento", ambiente="2", modelo="66")
+        )
+        for _ in range(10):
+            circuito.registrar_falha()
+
+        async def cai(*_a, **_k) -> None:
+            raise QuedaDoProcesso()
+
+        evento = _evento()
+        with monkeypatch.context() as queda:
+            queda.setattr(rota_nf3e, "desfazer_pedido", cai)
+            await derrubada(self._pedir(cliente, emissor, corpo["referencia"], evento))
+        assert "evento" not in autorizador.servicos(), "nada saiu"
+
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{evento['idempotencia']}/reconsultar"
+        recente = await cliente.post(rota, headers=emissor["cabecalho"])
+        assert recente.status_code == 200, recente.text
+        assert recente.json()["estado"] == "situacao_incerta"
+        await self._envelhecer()
+        decidido = await cliente.post(rota, headers=emissor["cabecalho"])
+        assert decidido.json()["estado"] == "nao_registrado", decidido.text
+        documento = await cliente.get(
+            f"/v2/nf3e/documentos/{corpo['referencia']}", headers=emissor["cabecalho"]
+        )
+        assert documento.json()["estado"] == "autorizado"
+        registro_padrao.resetar()
+        repetido = await self._pedir(cliente, emissor, corpo["referencia"], evento)
+        assert repetido.json()["estado"] == "registrado", repetido.text
 
     async def test_dois_pedidos_da_mesma_intencao_sao_decididos_juntos(
         self, cliente, emissor, autorizador

@@ -3444,6 +3444,9 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   pedido em dúvida, com menos de 10 minutos, aponta para a mesma linha, ou se há reserva vigente, nada se decide: a linha e o pedido
   seguem como estão. Os outros pedidos antigos em dúvida da mesma linha ficam `nao_registrado` junto. Na DC-e isso vale para o 573 sem
   prova: o cancelamento é único, e a consulta diz que ela segue autorizada. A resposta de `nao_registrado` deixa de trazer `sequencia`.
+- **Pedido incerto sem linha de evento.** Quando nada sai, o serviço apaga a intenção e a rota desfaz o pedido, em dois commits. Se o
+  processo cai entre eles, o pedido fica `situacao_incerta` sem linha. A reconsulta da NF3e, do CT-e, do CT-e OS e do MDF-e o decide
+  como a dos outros modelos: `nao_registrado`, passada a janela do envio, se a consulta não lista nenhum evento do mesmo tipo.
 - **O que é prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, por rota nenhuma (`/v1`,
   `/v2` ou worker), começou nos 10 minutos antes de ela sair, ou depois. O pedido do `/v2` não basta: o envio da `/v1` que cai solta a
   reserva e não deixa pedido, e a consulta apagava a linha dele. O instante fica na linha do evento (`ultimo_envio_em`, em `nfe_eventos`

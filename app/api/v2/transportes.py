@@ -1221,7 +1221,7 @@ async def _auditar_evento(
     tenant: Tenant,
     doc: _Doc,
     evento: EventoV2,
-    gravado: NfeEvento,
+    gravado: NfeEvento | None,
     *,
     chave: str,
     acao: str,
@@ -1236,9 +1236,9 @@ async def _auditar_evento(
         resultado=evento.estado,
         detalhe={
             "chave": chave,
-            "tipo_evento": gravado.tipo_evento,
-            "sequencia": gravado.sequencia,
-            "cstat": gravado.cstat,
+            "tipo_evento": gravado.tipo_evento if gravado else None,
+            "sequencia": gravado.sequencia if gravado else None,
+            "cstat": gravado.cstat if gravado else None,
             "idempotency_key": evento.idempotencia,
         },
     )
@@ -1278,8 +1278,11 @@ def _prova_na_consulta(
     return None
 
 
-def _pode_listar(doc: _Doc, elemento: etree._Element, gravado: NfeEvento) -> bool:
-    """A consulta fala deste evento, com prova ou sem, ou lista um que não se lê: ele não está ausente."""
+def _pode_listar(
+    doc: _Doc, elemento: etree._Element, tipo_evento: str, sequencia_evento: int | None
+) -> bool:
+    """A consulta fala deste evento, com prova ou sem, ou lista um que não se lê: ele não está ausente. Sem a
+    `sequencia_evento`, vale qualquer evento do `tipo_evento`."""
     ns, leiaute = doc.leiaute.ns, doc.leiaute
     proc = f"{{{ns}}}{leiaute.proc}"
     for item in elemento.iter(proc):
@@ -1290,7 +1293,7 @@ def _pode_listar(doc: _Doc, elemento: etree._Element, gravado: NfeEvento) -> boo
         sequencia = (item.findtext(f"{inf}nSeqEvento") or "").strip().lstrip("0")
         if not tipo or not sequencia:
             return True
-        if (tipo, sequencia) == (gravado.tipo_evento, str(gravado.sequencia)):
+        if tipo == tipo_evento and (sequencia_evento is None or sequencia == str(sequencia_evento)):
             return True
     return False
 
@@ -1333,11 +1336,17 @@ async def _reconsultar_evento(
         # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou), e pode ter apagado a linha.
         await db.commit()
         return await _saida_evento(db, doc, evento, ja_existia=True)
-    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
-    assert documento is not None and gravado is not None  # ligados antes da rede (`ligar`)
+    assert documento is not None  # evento só é gravado para documento autorizado
+    # Toda intenção é ligada antes da rede (`ligar`). Sem ligação, o serviço a apagou porque nada saiu, e o processo caiu
+    # antes de desfazer o pedido.
+    gravado = (
+        await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
+        if evento.nfe_evento_id
+        else None
+    )
     # Sem XML, a sequência é de um evento de outra origem (631): o deste pedido foi recusado, e não há o que procurar.
-    alheio = gravado.proc_evento is None and not gravado.xml_evento
-    if gravado.proc_evento is None and not alheio:
+    alheio = gravado is not None and gravado.proc_evento is None and not gravado.xml_evento
+    if gravado is not None and gravado.proc_evento is None and not alheio:
         item = _prova_na_consulta(
             doc,
             elemento,
@@ -1348,16 +1357,18 @@ async def _reconsultar_evento(
         if item is not None:
             _gravar_prova(doc, documento, gravado, item)
             await db.flush()
-    if gravado.proc_evento is not None:
+    if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento)
         await _gravar_estado(db, tenant, registro, documento)
     elif alheio or (
         # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
-        gravado.cstat is None
+        (gravado is None or gravado.cstat is None)
         and situacao.protocolo_xml is not None
-        and not _pode_listar(doc, elemento, gravado)
+        and not _pode_listar(
+            doc, elemento, str(definicao.codigo), gravado.sequencia if gravado else None
+        )
         and evento.created_at < limite
-        and await descartar_intencao_ausente(db, gravado.id, limite=limite)
+        and await descartar_intencao_ausente(db, evento.nfe_evento_id, limite=limite)
     ):
         evento.estado = "nao_registrado"
         await db.flush()
