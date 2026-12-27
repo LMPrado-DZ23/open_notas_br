@@ -178,7 +178,7 @@ async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
         lote = lote_service.linhas_do_job(job)
         # O consumidor que criou o lote volta ao contexto (ADR 0015): a trilha, as faturas e o log do processamento
         # assíncrono ficam atribuídos a ele — o worker não tem requisição de onde tirar isso.
-        with contexto_consumidor.usando(job.consumidor_id, job.tenant_id):
+        with contexto_consumidor.usando(job.consumidor_id, job.tenant_id, tenant.consumidor_id):
             await lote_service.processar(sessao, job, lote, tenant, adapter=adapter)
             # Trilha do processamento assíncrono: sem consumidor explícito, `registrar` lê o do contexto acima.
             await auditoria.registrar(

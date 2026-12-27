@@ -26,7 +26,7 @@ from app.worker import dlq as dlq_service
 from sqlalchemy import delete, select, text, update
 
 from tests import test_webhook_reentrega as reentrega
-from tests.consumidor_comum import CAB_ADMIN
+from tests.consumidor_comum import CAB_ADMIN, ajustar_consumidor
 from tests.test_identidade_api import AUDIENCE, ISSUER, PUBLICA, _vincular, token
 from tests.test_webhook_reentrega import URL_TENANT, URL_VINCULADO, _replay, _rodar
 
@@ -35,8 +35,20 @@ cenario = reentrega.cenario
 PENDENTE, REPROCESSADO, DESCARTADO = StatusDLQ
 FILA, CHEGOU, FALHOU, ESGOTADO = StatusWebhook
 
-#: Estado da entrega. `apagada`: a linha não existe mais; `revogada`: era do vinculado, e o vínculo acabou.
-ENTREGAS = ("fila", "chegou", "falhou", "esgotado", "apagada", "revogada")
+#: Estado da entrega. `apagada`: a linha não existe mais; `revogada`: era do vinculado, e o vínculo acabou;
+#: `fila_revogada`: o vínculo acabou com o aviso ainda na fila (por exemplo, depois de um replay); `suspensa` e
+#: `fila_suspensa`: o mesmo com o consumidor suspenso, que pode ser reativado.
+ENTREGAS = (
+    "fila",
+    "chegou",
+    "falhou",
+    "esgotado",
+    "apagada",
+    "revogada",
+    "fila_revogada",
+    "suspensa",
+    "fila_suspensa",
+)
 _ESTADO = {
     "fila": FILA,
     "chegou": CHEGOU,
@@ -44,6 +56,9 @@ _ESTADO = {
     "esgotado": ESGOTADO,
     "apagada": None,
     "revogada": FALHOU,
+    "fila_revogada": FILA,
+    "suspensa": FALHOU,
+    "fila_suspensa": FILA,
 }
 
 #: Com o item **pendente**: (quem age, entrega) -> (HTTP, entrega depois, itens depois).
@@ -56,36 +71,54 @@ ITEM_PENDENTE: dict[tuple[str, str], tuple[int | None, StatusWebhook | None, lis
     ("tenant", "esgotado"): (200, FILA, [REPROCESSADO]),
     ("tenant", "apagada"): (404, None, [PENDENTE]),
     ("tenant", "revogada"): (404, FALHOU, [PENDENTE]),
+    ("tenant", "fila_revogada"): (404, FILA, [PENDENTE]),
+    ("tenant", "suspensa"): (404, FALHOU, [PENDENTE]),
+    ("tenant", "fila_suspensa"): (404, FILA, [PENDENTE]),
     ("replay", "fila"): (200, FILA, [REPROCESSADO]),
     ("replay", "chegou"): (409, CHEGOU, [PENDENTE]),
     ("replay", "falhou"): (200, FILA, [REPROCESSADO]),
     ("replay", "esgotado"): (200, FILA, [REPROCESSADO]),
     ("replay", "apagada"): (409, None, [PENDENTE]),
     ("replay", "revogada"): (409, FALHOU, [PENDENTE]),
+    ("replay", "fila_revogada"): (409, FILA, [PENDENTE]),
+    ("replay", "suspensa"): (409, FALHOU, [PENDENTE]),
+    ("replay", "fila_suspensa"): (409, FILA, [PENDENTE]),
     ("descarte", "fila"): (200, FILA, [DESCARTADO]),
     ("descarte", "chegou"): (200, CHEGOU, [DESCARTADO]),
     ("descarte", "falhou"): (200, FALHOU, [DESCARTADO]),
     ("descarte", "esgotado"): (200, ESGOTADO, [DESCARTADO]),
     ("descarte", "apagada"): (200, None, [DESCARTADO]),
     ("descarte", "revogada"): (200, FALHOU, [DESCARTADO]),
+    ("descarte", "fila_revogada"): (200, FILA, [DESCARTADO]),
+    ("descarte", "suspensa"): (200, FALHOU, [DESCARTADO]),
+    ("descarte", "fila_suspensa"): (200, FILA, [DESCARTADO]),
     ("worker_ok", "fila"): (None, CHEGOU, [REPROCESSADO]),
     ("worker_ok", "chegou"): (None, CHEGOU, [PENDENTE]),
     ("worker_ok", "falhou"): (None, FALHOU, [PENDENTE]),
     ("worker_ok", "esgotado"): (None, ESGOTADO, [PENDENTE]),
     ("worker_ok", "apagada"): (None, None, [PENDENTE]),
     ("worker_ok", "revogada"): (None, FALHOU, [PENDENTE]),
+    ("worker_ok", "fila_revogada"): (None, FALHOU, [REPROCESSADO]),
+    ("worker_ok", "suspensa"): (None, FALHOU, [PENDENTE]),
+    ("worker_ok", "fila_suspensa"): (None, FALHOU, [PENDENTE]),
     ("worker_erro", "fila"): (None, FALHOU, [PENDENTE]),
     ("worker_erro", "chegou"): (None, CHEGOU, [PENDENTE]),
     ("worker_erro", "falhou"): (None, FALHOU, [PENDENTE]),
     ("worker_erro", "esgotado"): (None, ESGOTADO, [PENDENTE]),
     ("worker_erro", "apagada"): (None, None, [PENDENTE]),
     ("worker_erro", "revogada"): (None, FALHOU, [PENDENTE]),
+    ("worker_erro", "fila_revogada"): (None, FALHOU, [REPROCESSADO]),
+    ("worker_erro", "suspensa"): (None, FALHOU, [PENDENTE]),
+    ("worker_erro", "fila_suspensa"): (None, FALHOU, [PENDENTE]),
     ("worker_recusa", "fila"): (None, FALHOU, [PENDENTE]),
     ("worker_recusa", "chegou"): (None, CHEGOU, [PENDENTE]),
     ("worker_recusa", "falhou"): (None, FALHOU, [PENDENTE]),
     ("worker_recusa", "esgotado"): (None, ESGOTADO, [PENDENTE]),
     ("worker_recusa", "apagada"): (None, None, [PENDENTE]),
     ("worker_recusa", "revogada"): (None, FALHOU, [PENDENTE]),
+    ("worker_recusa", "fila_revogada"): (None, FALHOU, [REPROCESSADO]),
+    ("worker_recusa", "suspensa"): (None, FALHOU, [PENDENTE]),
+    ("worker_recusa", "fila_suspensa"): (None, FALHOU, [PENDENTE]),
 }
 AGENTES = ("tenant", "replay", "descarte", "worker_ok", "worker_erro", "worker_recusa")
 
@@ -99,18 +132,23 @@ def _esperado(
         return http, depois, itens
     if quem in ("replay", "descarte"):
         return 409, _ESTADO[entrega], [item]
-    volta = entrega == "fila" and quem in ("worker_erro", "worker_recusa")
+    volta = (entrega == "fila" and quem in ("worker_erro", "worker_recusa")) or (
+        entrega == "fila_suspensa" and quem.startswith("worker")
+    )
     return http, depois, [item, PENDENTE] if volta else [item]
 
 
 async def _montar(cliente, sessao_db, cenario, entrega: str, item: StatusDLQ) -> tuple[Any, Any]:
     destino, outro = URL_TENANT, URL_VINCULADO
-    if entrega == "revogada":
+    if entrega.endswith("revogada"):
         destino, outro = outro, destino
         revogado = await cliente.delete(
             f"/v1/me/vinculos/{cenario['vinculo']['id']}", headers=cenario["tenant"]["cab"]
         )
         assert revogado.status_code == 200
+    if entrega.endswith("suspensa"):
+        destino, outro = outro, destino
+        await ajustar_consumidor(cliente, cenario["vinculado"], status="suspenso")
     aviso = cenario["entregas"][destino]
     await sessao_db.execute(delete(WebhookDelivery).where(WebhookDelivery.url_destino == outro))
     guardado = await dlq_service.enfileirar(
@@ -127,7 +165,7 @@ async def _montar(cliente, sessao_db, cenario, entrega: str, item: StatusDLQ) ->
             update(WebhookDelivery).values(
                 status=_ESTADO[entrega],
                 tentativas=MAX_TENTATIVAS - 1,
-                proxima_tentativa=webhook_service._agora() if entrega == "fila" else None,
+                proxima_tentativa=webhook_service._agora() if _ESTADO[entrega] is FILA else None,
             )
         )
     await sessao_db.commit()
@@ -266,6 +304,74 @@ async def test_recusado_antes_de_sair_so_volta_a_dlq_se_ja_esteve_la(
     assert await _rodar(204) == []
 
     assert await _estados(sessao_db) == (FALHOU, [REPROCESSADO, PENDENTE] if ja_esteve else [])
+
+
+async def test_vinculo_revogado_depois_do_replay_e_fim_pretendido(
+    cliente, sessao_db, cenario
+) -> None:
+    """Ninguém mais pode receber o aviso: ele não volta à DLQ, onde seria um alerta sem solução."""
+    await reentrega._esgotar(sessao_db)
+    aviso = cenario["entregas"][URL_VINCULADO]
+    item = await reentrega._item(sessao_db, aviso)
+    assert (await _replay(cliente, cenario, item)).status_code == 200
+    revogado = await cliente.delete(
+        f"/v1/me/vinculos/{cenario['vinculo']['id']}", headers=cenario["tenant"]["cab"]
+    )
+    assert revogado.status_code == 200
+
+    assert await _rodar(204) == []
+
+    entrega = (
+        await sessao_db.execute(
+            select(
+                WebhookDelivery.status,
+                WebhookDelivery.ultimo_erro,
+                WebhookDelivery.proxima_tentativa,
+            ).where(WebhookDelivery.id == aviso)
+        )
+    ).one()
+    assert (entrega.status, entrega.proxima_tentativa) == (FALHOU, None)
+    assert "vínculo do consumidor revogado" in entrega.ultimo_erro
+    itens = await sessao_db.scalars(
+        select(ItemDLQ.status).where(ItemDLQ.payload["entrega_id"].as_string() == str(aviso))
+    )
+    assert list(itens) == [REPROCESSADO]
+    de_novo = await _replay(cliente, cenario, item)
+    assert de_novo.status_code == 409
+    assert "já foi reprocessado" in de_novo.json()["detail"]
+    assert "vínculo do consumidor revogado" in de_novo.json()["detail"]
+
+
+async def test_consumidor_suspenso_depois_do_replay_volta_a_dlq_e_sai_ao_ser_reativado(
+    cliente, sessao_db, cenario
+) -> None:
+    """A suspensão se desfaz: o aviso espera na DLQ, e não some do alerta."""
+    await reentrega._esgotar(sessao_db)
+    aviso = cenario["entregas"][URL_VINCULADO]
+    item = await reentrega._item(sessao_db, aviso)
+    assert (await _replay(cliente, cenario, item)).status_code == 200
+    await ajustar_consumidor(cliente, cenario["vinculado"], status="suspenso")
+
+    assert await _rodar(204) == []
+
+    entrega = (
+        await sessao_db.execute(
+            select(WebhookDelivery.status, WebhookDelivery.ultimo_erro).where(
+                WebhookDelivery.id == aviso
+            )
+        )
+    ).one()
+    assert entrega.status is FALHOU
+    assert entrega.ultimo_erro.startswith("consumidor suspenso")
+    novo = await reentrega._item(sessao_db, aviso)
+    assert novo != item
+    suspenso = await _replay(cliente, cenario, novo)
+    assert suspenso.status_code == 409
+    assert "o consumidor está suspenso" in suspenso.json()["detail"]
+
+    await ajustar_consumidor(cliente, cenario["vinculado"], status="ativo")
+    assert (await _replay(cliente, cenario, novo)).status_code == 200
+    assert await _rodar(204) == [(URL_VINCULADO, str(aviso))]
 
 
 async def test_so_o_item_do_proprio_aviso_fecha(cliente, sessao_db, cenario) -> None:

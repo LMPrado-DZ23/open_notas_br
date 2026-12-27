@@ -17,7 +17,8 @@ Entrega de webhook (ou lote) que esgotou tentativas. O cliente **não recebeu** 
 
 - `POST /v1/admin/dlq/{id}/replay` — uma vez, com o alvo já corrigido. Nas filas `webhook` e `webhook_vinculado` o aviso volta
   para a fila do worker com outras 72 horas de tentativas; `409` diz por que não voltou (já entregue, vínculo revogado, entrega
-  apagada), e o item continua pendente: encerre-o como abaixo. Nas outras filas o replay só marca o item: refaça a operação de origem.
+  apagada), e o item continua pendente: encerre-o como abaixo. Com o consumidor suspenso também é `409`, mas não encerre: reative-o e
+  repita o replay. Nas outras filas o replay só marca o item: refaça a operação de origem.
 - `POST /v1/admin/dlq/{id}/descartar?tenant_id=…` com `{"motivo": "..."}` encerra o item sem refazer nada: `ja_entregue`,
   `entrega_apagada`, `vinculo_revogado`, `destino_desativado`, `refeito_na_origem` (outras filas) ou `sem_efeito`. A trilha guarda quem
   encerrou (`usuario:<id>`), quando e o motivo.

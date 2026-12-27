@@ -47,10 +47,11 @@ router = APIRouter(tags=["tenants"])
     response_model=TenantCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um tenant e devolve a API key (uma única vez)",
-    dependencies=[Depends(exigir_bootstrap_ou_operador), Depends(resposta_com_segredo)],
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def criar_tenant(
     dados: TenantCreate,
+    ator: str = Depends(exigir_bootstrap_ou_operador),
     db: AsyncSession = Depends(get_session),
 ) -> TenantCriadoOut:
     try:
@@ -62,7 +63,7 @@ async def criar_tenant(
             recurso_tipo="tenant",
             recurso_id=str(tenant.id),
             tenant_id=tenant.id,
-            ator="admin",
+            ator=ator,
             resultado="criado",
             detalhe={"prefixo_novo": tenant.api_key_prefix},
         )

@@ -339,6 +339,26 @@ class TestVagasPorEmpresa:
         assert await self._pedir(duas_vagas, empresa, pdf_de_mentira.pid)
         assert (duas_vagas._pedidos, duas_vagas._cotas) == (0, {})
 
+    async def test_quem_desiste_na_fila_do_processo_nao_gera(self, tmp_path) -> None:
+        gerador = Gerador(1, 60.0)
+        sinal, nunca = tmp_path / "sinal", tmp_path / "nunca"
+        ocupa = self._pedir(gerador, uuid.uuid4(), pdf_de_mentira.esperar, str(sinal))
+        try:
+            await _comecou(sinal)
+            na_fila = self._pedir(gerador, uuid.uuid4(), pdf_de_mentira.esperar, str(nunca))
+            while not gerador._threads._work_queue.qsize():
+                await asyncio.sleep(0)
+            na_fila.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await na_fila
+        finally:
+            sinal.touch()
+        assert await ocupa == b"%PDF-1.4 fim"
+        assert await self._pedir(gerador, uuid.uuid4(), pdf_de_mentira.pid)
+        assert not Path(f"{nunca}.comecou").exists()
+        assert (gerador._pedidos, gerador._cotas) == (0, {})
+        await asyncio.to_thread(gerador.encerrar)
+
     async def test_quem_desiste_na_fila_da_empresa_sai_dela(self, duas_vagas, tmp_path) -> None:
         empresa, sinal = uuid.uuid4(), tmp_path / "sinal"
         ocupa = self._pedir(duas_vagas, empresa, pdf_de_mentira.esperar, str(sinal))

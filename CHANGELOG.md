@@ -58,6 +58,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   atendidos durante a geração. Os padrões são 3 vagas por processo da API, 2 por consumidor e
   1 por empresa; limites que não combinam são ajustados, com aviso na partida.
 * Trilha de auditoria com a rotação de chave e com os prefixos na emissão e na revogação.
+* Trilha de auditoria com quem agiu: `ator` passa a ser `usuario:<id>` nas ações de plataforma e nos eventos de NF-e pedidos com
+  token de pessoa. **Quem filtra por `ator` igual a `admin` precisa aceitar os dois valores**; os registros antigos não mudam.
 * `docker-compose.yml` repassa toda variável do `.env.example`; antes, as de OIDC, limite de requisições e administração não
   chegavam ao contêiner. **Confira o seu `.env`: o que estava preenchido sem efeito passa a valer.** Num arquivo copiado do
   exemplo antigo, mudam de valor:

@@ -108,9 +108,10 @@ async def travar_pendente(
     item = await por_id(sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id)
     if item is None:
         raise ErroDLQ("item de DLQ não encontrado")
+    falha = None
     if entrega_id := item.payload.get("entrega_id"):
-        await sessao.execute(
-            select(WebhookDelivery.id)
+        falha = await sessao.scalar(
+            select(WebhookDelivery.ultimo_erro)
             .where(
                 WebhookDelivery.id == uuid.UUID(entrega_id), WebhookDelivery.tenant_id == tenant_id
             )
@@ -118,7 +119,9 @@ async def travar_pendente(
         )
     await sessao.refresh(item, with_for_update=True)
     if item.status is StatusDLQ.REPROCESSADO:
-        raise ErroDLQ("item já foi reprocessado; replay duplo reenviaria a nota")
+        # O aviso reenviado pode ter parado de novo (vínculo revogado, por exemplo): quem repete o pedido fica sabendo.
+        depois = f". Última falha do aviso: {falha}" if falha else ""
+        raise ErroDLQ(f"item já foi reprocessado; replay duplo reenviaria a nota{depois}")
     if item.status is StatusDLQ.DESCARTADO:
         raise ErroDLQ("item foi descartado e não pode ser reprocessado")
     return item

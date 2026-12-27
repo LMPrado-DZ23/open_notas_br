@@ -71,6 +71,13 @@ class Sujeito:
     def tenant_id(self) -> str:
         return self.contexto.tenant_id
 
+    @property
+    def ator(self) -> str:
+        """Quem agiu, para a trilha: `usuario:<id>` da pessoa, ou o prefixo da chave de API que o serviço usou."""
+        if self.contexto.servico is not None and self.tenant is not None:
+            return self.tenant.api_key_prefix
+        return f"usuario:{self.contexto.usuario_id}"
+
 
 def configuracao_do_provedor(settings: Settings) -> ConfiguracaoProvedor:
     """Configuração de validação do token, do ambiente. Sem `issuer`/`audience`, o caminho de token não existe."""

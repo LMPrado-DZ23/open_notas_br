@@ -569,7 +569,9 @@ async def reenfileirar_aviso_do_vinculado(sessao: AsyncSession, item: ItemDLQ) -
         chave_evento=dados.get("chave_evento"),
     )
     if entrega is None:
-        raise ErroWebhook("o consumidor não tem mais vínculo ativo com o tenant ou não tem webhook")
+        raise ErroWebhook(
+            "o consumidor não tem mais vínculo ativo com o tenant, está suspenso ou não tem webhook"
+        )
     # Nova, já nasce na fila. O mesmo fato pode ter virado entrega depois de o aviso falhar, e essa pode ter esgotado.
     return await _reabrir_ou_recusar(sessao, entrega)
 
@@ -577,7 +579,7 @@ async def reenfileirar_aviso_do_vinculado(sessao: AsyncSession, item: ItemDLQ) -
 async def reenfileirar_entrega_esgotada(sessao: AsyncSession, item: ItemDLQ) -> WebhookDelivery:
     """Replay de um item de `FILA_DLQ`: a mesma entrega volta para a fila do worker de webhook.
 
-    Entrega já feita, apagada, ou de vínculo revogado recusa com `ErroWebhook`, e nada muda.
+    Entrega já feita, apagada, de vínculo revogado ou de consumidor suspenso recusa com `ErroWebhook`, e nada muda.
     """
     entrega = await sessao.scalar(
         select(WebhookDelivery).where(
@@ -591,6 +593,8 @@ async def reenfileirar_entrega_esgotada(sessao: AsyncSession, item: ItemDLQ) -> 
         tenant = await sessao.get(Tenant, item.tenant_id)
         assert tenant is not None, "o item de DLQ pertence a um tenant que existe (FK)"
         if await _consumidor_vinculado(sessao, tenant, entrega.consumidor_id) is None:
+            if await _tem_vinculo(sessao, tenant, entrega.consumidor_id):
+                raise ErroWebhook("o consumidor está suspenso: reative-o antes de reenviar o aviso")
             raise ErroWebhook("o consumidor não tem mais vínculo ativo com o tenant")
     return await _reabrir_ou_recusar(sessao, entrega)
 
@@ -635,6 +639,20 @@ async def _consumidor_vinculado(
             vinculo_vigente(),
         )
     )
+
+
+async def _tem_vinculo(sessao: AsyncSession, tenant: Tenant, consumidor_id: uuid.UUID) -> bool:
+    """O vínculo segue de pé. Quem mesmo assim não recebe está suspenso, e a suspensão se desfaz; a revogação, não."""
+    vinculo = await sessao.scalar(
+        select(VinculoConsumidor.id)
+        .where(
+            VinculoConsumidor.consumidor_id == consumidor_id,
+            VinculoConsumidor.tenant_id == tenant.id,
+            vinculo_vigente(),
+        )
+        .limit(1)
+    )
+    return vinculo is not None
 
 
 async def _registrar(
@@ -743,9 +761,19 @@ async def entregar(
         vinculado = await _consumidor_vinculado(sessao, tenant, entrega.consumidor_id)
         if vinculado is None:
             entrega.status = StatusWebhook.FALHOU
-            entrega.ultimo_erro = "vínculo do consumidor revogado ou consumidor suspenso: o aviso não é mais entregue a ele"
             entrega.proxima_tentativa = None
-            await sessao.flush()
+            if await _tem_vinculo(sessao, tenant, entrega.consumidor_id):
+                entrega.ultimo_erro = (
+                    "consumidor suspenso: o aviso não é entregue a ele enquanto durar a suspensão"
+                )
+                await _voltar_a_dlq(sessao, entrega, tenant)
+                logger.warning("webhook_consumidor_suspenso", extra={"entrega_id": str(entrega.id)})
+                return entrega
+            entrega.ultimo_erro = (
+                "vínculo do consumidor revogado: o aviso não é mais entregue a ele"
+            )
+            # Fim pretendido: ninguém mais pode receber o aviso. Não vai nem volta à DLQ, onde seria um alerta sem solução.
+            await _fechar_item_da_entrega(sessao, entrega)
             logger.warning("webhook_vinculo_revogado", extra={"entrega_id": str(entrega.id)})
             return entrega
         titular = vinculado
@@ -938,7 +966,7 @@ def _item_pendente(entrega: WebhookDelivery) -> tuple[ColumnElement[bool], ...]:
 
 
 async def _fechar_item_da_entrega(sessao: AsyncSession, entrega: WebhookDelivery) -> None:
-    """O aviso voltou para a fila ou chegou: o item dele na DLQ deixa de estar pendente."""
+    """O aviso voltou para a fila, chegou ou não tem mais a quem ir: o item dele na DLQ deixa de estar pendente."""
     await sessao.flush()  # trava a entrega antes do item, na ordem de `dlq.travar_pendente`
     await sessao.execute(
         update(ItemDLQ)
@@ -953,7 +981,7 @@ async def _fechar_item_da_entrega(sessao: AsyncSession, entrega: WebhookDelivery
 
 
 async def _voltar_a_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant: Tenant) -> None:
-    """Aviso recusado antes de sair (destino ou segredo) não vai para a DLQ, mas o que já esteve lá volta.
+    """Aviso recusado antes de sair (destino, segredo ou consumidor suspenso) não vai para a DLQ, mas o que já esteve lá volta.
 
     O item dele fechou quando uma pessoa o reabriu: sem isto, a plataforma ficaria sem saber que ele não chegou.
     """

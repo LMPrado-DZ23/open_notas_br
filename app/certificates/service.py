@@ -40,6 +40,9 @@ from app.db.trilha import transacao_da_trilha
 
 logger = logging.getLogger(__name__)
 
+#: A conferência que o próprio motor faz ao usar o certificado: não é ato de quem chama.
+ATOR_DO_COFRE = "sistema:cofre"
+
 
 class ErroDeCertificadoDeTenant(Exception):
     """Base dos erros de domínio do cofre por tenant."""
@@ -65,8 +68,9 @@ async def registrar(
     pfx: bytes,
     senha: str | None = None,
     settings: Settings | None = None,
+    ator: str = ATOR_DO_COFRE,
 ) -> TenantCertificate:
-    """Abre, valida e guarda o certificado selado. Devolve o registro persistido."""
+    """Abre, valida e guarda o certificado selado. Devolve o registro persistido. `ator`: quem enviou, para a trilha."""
     conf = settings or get_settings()
 
     certificado = CertificadoA1.de_pfx(pfx, senha)
@@ -114,7 +118,7 @@ async def registrar(
     )
     sessao.add(registro)
     await sessao.flush()
-    await _registrar_conferencia(sessao, registro, resultado, momento="envio")
+    await _registrar_conferencia(sessao, registro, resultado, momento="envio", ator=ator)
 
     if certificado.expirado:
         logger.warning(
@@ -136,6 +140,7 @@ async def _registrar_conferencia(
     resultado: conferencia_icp.Conferencia,
     *,
     momento: str,
+    ator: str = ATOR_DO_COFRE,
 ) -> None:
     """Trilha da conferência. No envio, sempre; no uso, só quando a revogação ficou indeterminada.
 
@@ -162,7 +167,7 @@ async def _registrar_conferencia(
         "recurso_tipo": "certificado",
         "recurso_id": str(registro.id),
         "tenant_id": registro.tenant_id,
-        "ator": "sistema:cofre",
+        "ator": ator,
         "resultado": str(resultado.revogacao),
         "detalhe": {"motivo": resultado.motivo},
     }

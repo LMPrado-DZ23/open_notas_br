@@ -108,10 +108,12 @@ def _credencial_emitida(credencial: object, chave: str) -> CredencialConsumidorE
     response_model=ConsumidorCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um consumidor e a primeira credencial (operação de plataforma)",
-    dependencies=[Depends(exigir_operador_da_plataforma), Depends(resposta_com_segredo)],
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def criar_consumidor(
-    dados: ConsumidorCreate, db: AsyncSession = Depends(get_session)
+    dados: ConsumidorCreate,
+    ator: str = Depends(exigir_operador_da_plataforma),
+    db: AsyncSession = Depends(get_session),
 ) -> ConsumidorCriadoOut:
     try:
         consumidor, credencial, chave = await service.criar_consumidor(
@@ -124,7 +126,7 @@ async def criar_consumidor(
         acao="consumidor.criar",
         recurso_tipo="consumidor",
         recurso_id=str(consumidor.id),
-        ator="admin",
+        ator=ator,
         resultado="criado",
         consumidor_id=consumidor.id,
     )
@@ -141,10 +143,13 @@ async def criar_consumidor(
     status_code=status.HTTP_201_CREATED,
     summary="Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
     description="Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
-    dependencies=[Depends(exigir_operador_da_plataforma), Depends(resposta_com_segredo)],
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def emitir_credencial_admin(
-    consumidor_id: uuid.UUID, dados: CredencialConsumidorIn, db: AsyncSession = Depends(get_session)
+    consumidor_id: uuid.UUID,
+    dados: CredencialConsumidorIn,
+    ator: str = Depends(exigir_operador_da_plataforma),
+    db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorEmitidaOut:
     try:
         consumidor = await service.obter_consumidor(db, consumidor_id)
@@ -158,7 +163,7 @@ async def emitir_credencial_admin(
         acao="consumidor.credencial.emitir",
         recurso_tipo="credencial_consumidor",
         recurso_id=str(credencial.id),
-        ator="admin",
+        ator=ator,
         resultado="emitida",
         consumidor_id=consumidor.id,
     )
@@ -175,10 +180,12 @@ async def emitir_credencial_admin(
         "credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para "
         "o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração."
     ),
-    dependencies=[Depends(exigir_operador_da_plataforma)],
 )
 async def ajustar_consumidor(
-    consumidor_id: uuid.UUID, dados: ConsumidorAjusteIn, db: AsyncSession = Depends(get_session)
+    consumidor_id: uuid.UUID,
+    dados: ConsumidorAjusteIn,
+    ator: str = Depends(exigir_operador_da_plataforma),
+    db: AsyncSession = Depends(get_session),
 ) -> ConsumidorOut:
     try:
         consumidor = await service.obter_consumidor(db, consumidor_id)
@@ -196,7 +203,7 @@ async def ajustar_consumidor(
         acao="consumidor.ajustar",
         recurso_tipo="consumidor",
         recurso_id=str(consumidor.id),
-        ator="admin",
+        ator=ator,
         resultado=consumidor.status,
         consumidor_id=consumidor.id,
         detalhe={

@@ -59,17 +59,24 @@ def dono_atual() -> uuid.UUID | None:
 
 
 @contextmanager
-def usando(consumidor_id: uuid.UUID | None, tenant_id: uuid.UUID | None) -> Iterator[None]:
+def usando(
+    consumidor_id: uuid.UUID | None,
+    tenant_id: uuid.UUID | None,
+    dono_id: uuid.UUID | None = None,
+) -> Iterator[None]:
     """Contexto do trabalho assíncrono: restaura quem originou e devolve o valor anterior ao sair.
 
     O worker processa trabalhos de consumidores diferentes na mesma tarefa; sem devolver o anterior, o consumidor
-    de um lote ficaria grudado no trabalho seguinte.
+    de um lote ficaria grudado no trabalho seguinte. `dono_id` é o consumidor dono do tenant, para quem já o tem sem consulta
+    nova; omitido, vale `None` lá dentro, e não o do trabalho anterior.
     """
     marca_consumidor = _CONSUMIDOR.set(consumidor_id)
     marca_tenant = _TENANT.set(tenant_id)
+    marca_dono = _DONO.set(dono_id)
     try:
         yield
     finally:
+        _DONO.reset(marca_dono)
         _TENANT.reset(marca_tenant)
         _CONSUMIDOR.reset(marca_consumidor)
 

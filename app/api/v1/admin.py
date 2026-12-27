@@ -55,7 +55,7 @@ def _item_out(item: ItemDLQ) -> dict:
     }
 
 
-@router.post("/dlq/{item_id}/replay", dependencies=[Depends(exigir_admin)])
+@router.post("/dlq/{item_id}/replay")
 async def reprocessar_dlq(
     item_id: uuid.UUID,
     tenant_id: uuid.UUID,
@@ -66,6 +66,7 @@ async def reprocessar_dlq(
             "num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro"
         ),
     ),
+    ator: str = Depends(exigir_admin),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Marca o item para replay.
@@ -103,7 +104,7 @@ async def reprocessar_dlq(
         recurso_tipo="dlq_item",
         recurso_id=str(item.id),
         tenant_id=tenant_id,
-        ator="admin",
+        ator=ator,
         resultado=str(item.status),
         consumidor_id=item.consumidor_id,
     )
@@ -195,11 +196,11 @@ async def integridade_da_auditoria(
 @router.post(
     "/tenants/{tenant_id}/revogar-chave",
     status_code=204,
-    dependencies=[Depends(exigir_admin)],
     summary="Revoga a API key de um tenant (operação de plataforma)",
 )
 async def revogar_chave_do_tenant(
     tenant_id: uuid.UUID,
+    ator: str = Depends(exigir_admin),
     db: AsyncSession = Depends(get_session),
 ) -> None:
     """Mata a credencial sem emitir outra (adendo §5).
@@ -223,7 +224,7 @@ async def revogar_chave_do_tenant(
             recurso_tipo="tenant",
             recurso_id=str(tenant_id),
             tenant_id=tenant_id,
-            ator="admin",
+            ator=ator,
             resultado="revogada",
             detalhe={"prefixo_anterior": tenant.api_key_prefix},
         )
@@ -237,13 +238,14 @@ async def revogar_chave_do_tenant(
     "/tenants/{tenant_id}/chave",
     response_model=TenantKeyRotacionadaOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(exigir_admin), Depends(resposta_com_segredo)],
+    dependencies=[Depends(resposta_com_segredo)],
     summary="Emite uma API key nova para um tenant que já existe (operação de plataforma)",
     responses={404: {"description": "Tenant inexistente, ou administração desligada"}},
 )
 async def emitir_chave_do_tenant(
     tenant_id: uuid.UUID,
     corpo: EmitirChaveIn,
+    ator: str = Depends(exigir_admin),
     db: AsyncSession = Depends(get_session),
 ) -> TenantKeyRotacionadaOut:
     """A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.
@@ -257,7 +259,7 @@ async def emitir_chave_do_tenant(
         tenant, chave = await tenant_service.emitir_chave(
             db,
             tenant_id,
-            ator="admin",
+            ator=ator,
             dias_validade=corpo.dias_validade,
             escopos=None if corpo.escopos is None else [str(e) for e in corpo.escopos],
         )
@@ -289,12 +291,12 @@ class ProducaoIn(Estrito):
 
 @router.put(
     "/tenants/{tenant_id}/producao",
-    dependencies=[Depends(exigir_admin)],
     summary="Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e",
 )
 async def habilitar_producao(
     tenant_id: uuid.UUID,
     corpo: ProducaoIn,
+    ator: str = Depends(exigir_admin),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo
@@ -312,7 +314,7 @@ async def habilitar_producao(
         recurso_tipo="tenant",
         recurso_id=str(tenant_id),
         tenant_id=tenant_id,
-        ator="admin",
+        ator=ator,
         resultado=",".join(tenant.producao_modelos or []) or "nenhum",
     )
     await db.commit()
@@ -334,12 +336,12 @@ class PapeisDCeIn(Estrito):
 
 @router.put(
     "/tenants/{tenant_id}/papeis-dce",
-    dependencies=[Depends(exigir_admin)],
     summary="Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão",
 )
 async def declarar_papeis_dce(
     tenant_id: uuid.UUID,
     corpo: PapeisDCeIn,
+    ator: str = Depends(exigir_admin),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """O manual não exige credenciamento formal: o papel é declaração do operador, não consulta ao fisco."""
@@ -355,7 +357,7 @@ async def declarar_papeis_dce(
         recurso_tipo="tenant",
         recurso_id=str(tenant_id),
         tenant_id=tenant_id,
-        ator="admin",
+        ator=ator,
         resultado="nao_declarado"
         if tenant.papeis_dce is None
         else ",".join(tenant.papeis_dce) or "nenhum",

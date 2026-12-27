@@ -3429,7 +3429,13 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   motivo é declarado por quem encerra, de uma lista fechada, porque a trilha não se apaga e texto livre poderia levar dado
   pessoal. A tabela de estados inteira está em `tests/test_dlq_tabela_de_estados.py`. Recusa do próprio destino (URL interna,
   segredo ausente ou ilegível) continua sem item na DLQ, com a entrega `failed` e o erro, mas o aviso que já esteve lá e foi
-  reaberto ganha item novo. Vínculo revogado não gera item em nenhum caso (ADR 0015).
+  reaberto ganha item novo.
+- **Vínculo revogado é fim pretendido, não falha a resolver.** Ninguém mais pode receber o aviso, então ele não vai nem volta à
+  DLQ (ADR 0015), onde só geraria um alerta sem solução. Se a revogação vem depois do replay, a entrega fica `failed` com o motivo, o
+  item fica fechado e outro replay responde `409` com esse motivo. Item ainda pendente na hora da revogação, com a entrega parada, só
+  sai por descarte.
+- **Consumidor suspenso é diferente, porque a suspensão se desfaz.** O aviso que já esteve na DLQ e foi reaberto volta a ela como item
+  pendente. Enquanto durar a suspensão, o replay responde `409`; reativado o consumidor, o replay reenvia.
 - **PDF em processo, não em thread.** Com NF-e de 2.500 itens (1,7 MB), num protótipo, outra requisição esperou 3.076 ms com a
   geração no laço, 84 ms com thread e 5 ms com processo. Na aplicação completa, o pior `/health/live` foi de 4.153 ms para
   510 ms no PDF que cria o processo, e de 3.453 ms para 6 ms no seguinte. Thread também não se
@@ -3439,7 +3445,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   espera, na fila dela: a vaga que sobra atende as outras. O total segue valendo para todas juntas. Os limites são por
   processo da API, não globais. Com o total em 1 não sobra vaga: as outras esperam a que existe.
 - **PDF por consumidor.** As empresas de um mesmo dono somam em `PDF_GERACOES_POR_CONSUMIDOR` vagas (2; menos que o total e não
-  menos que por empresa) e 5 pedidos em espera, o que deixa lugar na fila para outra empresa. O pedido por vínculo conta para o
+  menos que por empresa) e 5 pedidos em espera: uma conta sozinha não toma a fila. A fila do processo
+  continua finita: sob carga alta, qualquer empresa pode receber `503`. Reservar lugar entre contas fica para depois. O pedido por vínculo conta para o
   dono e para o vinculado que age. Empresa sem consumidor próprio (a do consumidor padrão) conta sozinha.
 - **Vagas de PDF: 3 no total, 2 por consumidor e 1 por empresa.** Com 2 no total, os dois limites valeriam 1, e uma conta com
   muitas empresas geraria um PDF por vez em cada processo. Custo medido em Linux: 82 MB por processo gerador, com pico de 99 MB
@@ -3447,8 +3454,14 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Limites de PDF que não combinam não impedem a subida.** O total manda no consumidor (no máximo o total menos 1, e ao menos 1),
   e o consumidor manda na empresa. O que não cabe desce ao maior valor que cabe, com aviso na partida se foi escrito por alguém;
   o padrão se ajusta calado. Zero, negativo ou total acima de 16 continuam impedindo a subida, com o nome da variável.
-- **O descarte da DLQ guarda quem encerrou:** a trilha leva `usuario:<id>` da pessoa que se identificou, além da hora e do motivo.
-  Com a chave administrativa estática, que só vale fora de produção, fica `admin`.
+- **A trilha guarda quem agiu, e o valor de `ator` muda.** Toda ação de plataforma (DLQ, chave, produção, papéis da DC-e, consumidor,
+  credencial e criação de empresa) gravava `admin`, mesmo com a pessoa identificada. Agora grava `usuario:<id>`, e `admin` só quando a
+  credencial não diz quem é: chave administrativa estática, token de bootstrap e criação de empresa aberta em desenvolvimento.
+  Cancelamento, carta de correção e manifestação pedidos com token de pessoa gravavam o prefixo da chave da empresa, que ninguém
+  usou; agora gravam a pessoa. O envio de certificado grava a chave que enviou. O autor sai de um lugar só, `Sujeito.ator`.
+  Os registros antigos não são reescritos: a trilha é encadeada, e quem consulta ou filtra por `ator` deve aceitar os dois valores.
+  Continuam fixos, porque é o motor que age: `worker`, `worker:regularizacao-*`, `sistema` e `sistema:cofre`. A lista fechada está em
+  `tests/test_trilha_autor.py`, que reprova rota de plataforma nova sem autor e ator fixo novo.
 - **A vaga de PDF volta quando o filho termina**, e não quando quem pediu desiste.
 - **`Cache-Control: no-store`** em toda resposta que mostra chave ou segredo (`resposta_com_segredo`, com inventário no teste).
 - **O processo do PDF limpa o próprio ambiente** ao começar: ele só desenha e não precisa de chave-mestra nem de senha.

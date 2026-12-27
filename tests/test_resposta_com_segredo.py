@@ -42,13 +42,14 @@ def _mostra_segredo(rota: APIRoute) -> bool:
 
 def test_inventario_toda_rota_que_mostra_segredo_usa_a_dependencia() -> None:
     rotas = list(_rotas(aplicacao.routes))
-    # `GET` do webhook usa o mesmo modelo, com o segredo sempre nulo.
+    # Usam o mesmo modelo, com o segredo sempre nulo: a consulta do webhook e o descarte do segredo anterior.
     mostram = {
-        f"{metodo} {r.path}"
-        for r in rotas
-        for metodo in r.methods
-        if metodo != "GET" and _mostra_segredo(r)
-    } - {"POST /consumidor/webhook/confirmar-rotacao"}  # descarta o anterior; não mostra nenhum
+        f"{metodo} {r.path}" for r in rotas for metodo in r.methods if _mostra_segredo(r)
+    } - {
+        "GET /me/webhook",
+        "GET /consumidor/webhook",
+        "POST /consumidor/webhook/confirmar-rotacao",
+    }
     protegidas = {
         f"{metodo} {r.path}"
         for r in rotas

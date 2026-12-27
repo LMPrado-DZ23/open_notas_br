@@ -16,6 +16,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from app.batches import service as lote_service
 from app.consumidores import contexto as contexto_consumidor
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.dlq import ItemDLQ, StatusDLQ
@@ -65,6 +66,22 @@ async def _criar_lote(cliente, cab: dict, chave: str) -> str:
 
 
 class TestLoteNoWorker:
+    async def test_o_lote_do_vinculado_roda_com_o_dono_do_tenant_no_contexto(
+        self, cliente, cenario, monkeypatch
+    ) -> None:
+        lote = await _criar_lote(cliente, cenario["vinculo_c"]["cab"], "fila-dono-001")
+        vistos = []
+
+        async def ver(*_args, **_nomeados) -> None:
+            vistos.append((contexto_consumidor.atual(), contexto_consumidor.dono_atual()))
+
+        monkeypatch.setattr(lote_service, "processar", ver)
+
+        await worker.processar_lote({}, lote)
+
+        assert vistos == [(uuid.UUID(cenario["c"]["id"]), uuid.UUID(cenario["a"]["id"]))]
+        assert contexto_consumidor.dono_atual() is None
+
     async def test_worker_atribui_o_processamento_a_quem_criou_o_lote(
         self, cliente, sessao_db, cenario
     ) -> None:
