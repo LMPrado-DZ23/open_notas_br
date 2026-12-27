@@ -19,7 +19,7 @@ depends_on: str | None = None
 
 INDICE = "ix_fiscal_documents_chave_substituida"
 #: A mesma expressão de `app.db.models.invoice.CHAVE_SUBSTITUIDA`: o PostgreSQL só usa o índice se forem iguais.
-CHAVE = "substring(xml_assinado, 'Sub><ch[A-Za-z0-9]+>([0-9A-Z]{44})<')"
+CHAVE = "substring(xml_assinado, 'Sub><ch[A-Za-z0-9]+>([^<]{1,60})<')"
 
 
 def upgrade() -> None:

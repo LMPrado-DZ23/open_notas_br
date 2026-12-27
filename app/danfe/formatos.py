@@ -14,6 +14,7 @@ from xml.etree import ElementTree as ET
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from app.danfe.base import ErroRepresentacao
+from notasbr.chave import forma_chave
 from notasbr.xml_util import local, primeiro, texto_em
 
 #: O maior decimal dos XSD em `sources/`: 15 inteiros (`TSDec15V2`, NFS-e) e 10 casas (`TDec_1110v`, NF-e), sem expoente
@@ -56,7 +57,7 @@ def moeda(valor: str | Decimal, *, sinal: int = 1) -> str:
 def numero_da_chave(chave: str) -> str:
     """Número do documento (posições 26 a 34 da chave), sem zeros à esquerda."""
     numero = chave[25:34]
-    return str(int(numero)) if numero.isascii() and numero.isdigit() else como_veio(numero)
+    return str(int(numero)) if forma_chave(chave) else como_veio(numero)
 
 
 @lru_cache(maxsize=4096)
