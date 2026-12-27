@@ -45,9 +45,10 @@ from app.core import retorno_de_evento, servicos_soap, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
-from app.db.documento_travado import fechar_fatura
-from app.db.models.enums import StatusFatura
+from app.db.documento_travado import fechar_fatura, reler_com_trava
+from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.nfe.consulta import interpretar_retorno as interpretar_situacao
 from app.nfe.evento import (
     TP_CANCELAMENTO,
     TP_CANCELAMENTO_SUBSTITUICAO,
@@ -65,7 +66,12 @@ from app.nfe.evento import (
     validar_env_evento,
     validar_env_evento_substituicao,
 )
-from app.nfe.reconciliacao import foi_cancelada
+from app.nfe.reconciliacao import (
+    anotar_consulta,
+    autorizacao_vigente,
+    foi_cancelada,
+    protocolo_diverge,
+)
 from app.nfe.transporte import (
     ClienteSefaz,
     ErroSefazDefinitivo,
@@ -250,6 +256,86 @@ async def gravar_prova(
     registro.proc_evento = prova.xml_retorno
     registro.reservado_ate = None
     return registro
+
+
+def _cancelamentos(
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+) -> list[reconsulta.EventoConsultado]:
+    return [item for item in eventos if item.tp_evento in TIPOS_CANCELAMENTO]
+
+
+async def travar_para_a_consulta(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    chave: str,
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+) -> None:
+    """A trava dos cancelamentos da nota, quando a consulta lista algum. Antes da linha do documento, como em `registrar`.
+    Sem cancelamento a consulta não grava evento e não espera quem está transmitindo um."""
+    if _cancelamentos(eventos):
+        await travar(sessao, tenant_id, f"evento:{chave}:{_trava(TP_CANCELAMENTO)}")
+
+
+async def aplicar_consulta(
+    sessao: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    cstat: str,
+    protocolo: str | None,
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+) -> bool:
+    """O que uma consulta de situação prova sobre a nota já autorizada aqui: o cancelamento listado (110111 ou 110112) com
+    prova é gravado e cancela a nota, a fatura e o registro do `/v2`; sem ele, o 101 só deixa o sinal (`anotar_consulta`).
+    Resposta com o protocolo de outra autorização não grava nada.
+
+    Quem chama tem a trava do cancelamento (`travar_para_a_consulta`) e a do documento, e faz o commit. Responde se a
+    consulta lista algum cancelamento, com prova ou sem.
+    """
+    listados = _cancelamentos(eventos)
+    if not autorizacao_vigente(documento) or protocolo_diverge(documento, protocolo):
+        return bool(listados)
+    prova = min(
+        (item for item in listados if item.com_prova), key=lambda item: item.sequencia, default=None
+    )
+    if prova is None:
+        anotar_consulta(documento, cstat)
+        return bool(listados)
+    await gravar_prova(sessao, tenant_id=documento.tenant_id, documento=documento, prova=prova)
+    documento.codigo_status = "CANCELADA"
+    # Importado na chamada: o `/v2` depende deste módulo.
+    from app.api.v2.documentos import registro_acompanha_cancelamento
+
+    # Documento, registro do /v2, fatura: a ordem das travas (`fechar_fatura`).
+    await registro_acompanha_cancelamento(sessao, documento)
+    await _cancelar(sessao, documento, motivo=prova.motivo)
+    return True
+
+
+async def registrar_consulta(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    ambiente: AmbienteFiscal,
+    resposta: bytes,
+) -> None:
+    """`aplicar_consulta` no documento do tenant com esta chave e ambiente, se houver, relido depois da rede. Quem chama já
+    conferiu que o `retConsSitNFe` é desta chave e deste ambiente."""
+    situacao = interpretar_situacao(resposta)
+    eventos = reconsulta.eventos_da_resposta(resposta, chave=chave, tp_amb=tp_amb(ambiente))
+    await travar_para_a_consulta(sessao, tenant_id, chave, eventos)
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.chave == chave, FiscalDocument.ambiente == ambiente
+    )
+    if documento is not None:
+        await aplicar_consulta(
+            sessao,
+            documento,
+            cstat=situacao.cstat,
+            protocolo=situacao.protocolo,
+            eventos=eventos,
+        )
+    await sessao.commit()
 
 
 async def cancelamento_com_prova(

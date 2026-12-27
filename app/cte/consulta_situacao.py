@@ -37,6 +37,7 @@ VERSAO = "4.00"
 #: "CTe de Substituição": marcação que o Fisco gera na original quando autoriza a substituta (MOC CT-e 4.00, Visão
 #: Geral, p. 27 e §3.7.2, p. 28), nos modelos 57 e 67.
 EVENTO_SUBSTITUICAO = "240140"
+EVENTO_CANCELAMENTO = "110111"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 SCHEMA_PEDIDO = raiz_schemas() / "cte-4.00" / "consSitCTe_v4.00.xsd"
 
@@ -59,8 +60,9 @@ class SituacaoCTe:
     #: `cStat` e `xMotivo` da própria consulta; `cstat` é o do protocolo, que segue 100 depois do cancelamento.
     cstat_consulta: str = ""
     motivo_consulta: str | None = None
-    #: `procEventoCTe` do 240140 (CT-e de Substituição autorizado) que a consulta listou, ainda sem conferir.
-    substituicoes: tuple[bytes, ...] = ()
+    #: `procEventoCTe` do cancelamento e do 240140 (CT-e de Substituição autorizado) que a consulta listou, e o que não diz
+    #: de que evento fala. Ainda sem conferir.
+    encerramentos: tuple[bytes, ...] = ()
 
     @property
     def autorizada(self) -> bool:
@@ -151,10 +153,11 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str, ambiente: 
         protocolo_xml=protocolo_xml,
         cstat_consulta=cstat_consulta,
         motivo_consulta=motivo_consulta,
-        substituicoes=tuple(
+        encerramentos=tuple(
             etree.tostring(item)
             for item in raiz.xpath(
-                f".//cte:procEventoCTe[cte:eventoCTe/cte:infEvento/cte:tpEvento='{EVENTO_SUBSTITUICAO}']",
+                f".//cte:procEventoCTe[not(.//cte:eventoCTe/cte:infEvento/cte:tpEvento)"
+                f" or cte:eventoCTe/cte:infEvento/cte:tpEvento[.='{EVENTO_CANCELAMENTO}' or .='{EVENTO_SUBSTITUICAO}']]",
                 namespaces=ns,
             )
         ),
@@ -163,6 +166,7 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str, ambiente: 
 
 __all__ = [
     "CSTAT_AUTORIZADA",
+    "EVENTO_CANCELAMENTO",
     "EVENTO_SUBSTITUICAO",
     "SCHEMA_PEDIDO",
     "SERVICO",

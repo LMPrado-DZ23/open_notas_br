@@ -3515,18 +3515,38 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   evento, consulta 101, 102, 151 ou 155 sem a prova gravada, substituição da NFS-e a confirmar. O papel não se diz
   cancelado nem se passa por válido. A alternativa de recusar o PDF deixaria sem impresso quem pode ter nota válida.
 - **Consulta que contradiz a nota autorizada.** 101, 102, 151 ou 155 sem o evento não provam o cancelamento: a autorização, o
-  protocolo e o estado ficam, e o sinal vai para `resposta_bruta.consulta_encerrada`. Vale na consulta da NF-e, da NFC-e, do CT-e,
+  protocolo e o estado ficam, e o sinal vai para `resposta_bruta.consulta_encerrada`, com o instante da última consulta que o
+  disse. Vale na consulta da NF-e, da NFC-e, do CT-e,
   do CT-e OS e do MDF-e e na reconsulta de evento do `/v2`. No CT-e e no MDF-e a
   resposta traz o protocolo da autorização (100) junto do 101 da consulta, e vale o da consulta: a rota passa a responder
   `cstat` 101 e `autorizada: false`, em vez de 100 ou de recusa. O `/reconsultar` do `/v2` não pergunta por documento `autorizado`,
   então não descobre o cancelamento feito em outro sistema; o contrato diz isso e aponta a consulta do `/v1`.
-- **O sinal da consulta é terminal: um 100 ou 150 posterior não o apaga.** Só a prova do evento o resolve (o papel passa a
-  "CANCELADA" ou "SUBSTITUÍDA"). O cancelamento e a substituição não se desfazem: a lista de eventos do MOC CT-e 4.00, Visão
+- **A consulta que lista o cancelamento registrado resolve o estado.** O `procEvento` listado com chave, `tpAmb`, `tpEvento` e
+  `nSeqEvento` iguais no pedido e no retorno, `cStat` de registro (135 ou 155 na NF-e e na NFC-e; 135 no CT-e, no CT-e OS e no
+  MDF-e) e `nProt` é gravado como o evento pedido aqui, e o documento passa a cancelado, com a fatura e o registro do `/v2`. Valem
+  o 110111 e, na NF-e e na NFC-e, o 110112; no MDF-e o 110112 é o encerramento e não cancela. O 240140 do CT-e e do CT-e OS segue
+  o mesmo caminho e deixa "SUBSTITUÍDA". Evento que não confere não prova nada: fica só o sinal do 101. A resposta fora do XSD
+  não prova evento. No CT-e e no MDF-e, se a sequência tem aqui, sem prova, um pedido de outro teor, o evento gravado é o do autorizador e o
+  pedido do `/v2` termina `nao_registrado`; na NF-e e na NFC-e vale a regra que a reconsulta do evento já tinha, em que o evento
+  registrado na sequência do pedido é a prova dele.
+- **Protocolo de outra autorização.** Se a consulta traz `nProt` diferente do gravado, a resposta não fala desta autorização: na
+  NF-e e na NFC-e nada dela é gravado, nem o sinal nem o evento, e o log leva só o identificador interno do documento. O CT-e, o
+  CT-e OS e o MDF-e já recusavam a resposta. Sem `nProt`, o 101 marca.
+- **Um 100 ou 150 posterior, sozinho, não apaga o sinal.** Ele acaba com a prova do evento (o papel passa a
+  "CANCELADA" ou "SUBSTITUÍDA") ou com a confirmação do item seguinte. O cancelamento e a substituição não se desfazem: a lista de eventos do MOC CT-e 4.00, Visão
   Geral, 3.7.1 (p. 27 e 28), e o MOC 7.0, 3.4.2 (p. 43), têm evento que desfaz outro (110181, 240131, 610111 e a prorrogação da
   suspensão do ICMS), e nenhum desfaz o 110111 ou o 240140. O 100 que chega depois é resposta mais velha ou de ambiente de
   autorização ainda sem o evento: o MOC 7.0, 3.3.17.2 (p. 41), diz que o compartilhamento entre eles leva tempo. Por isso a data do
   retorno não decide: o `dhRecbto` mais novo pode vir de quem ainda não sabe, e `retConsSitCTe` e `retConsSitMDFe` não têm data no
   XSD. A gravação trava a linha relida depois da rede.
+- **Saída da nota válida marcada por engano: confirmação pedida pelo emitente.** Na NF-e e na NFC-e é o
+  `POST /v1/{nfe,nfce}/{chave}/reconciliar`, que já existia e recusava a nota autorizada; no CT-e, no CT-e OS e no MDF-e, que não têm
+  essa rota, o parâmetro `confirmar` de `GET /v1/transportes/consulta`. O sinal só sai se uma consulta nova responde 100 ou 150, com
+  o protocolo gravado, e não lista cancelamento nem substituição, nem mesmo sem prova. A carta de correção e os outros eventos não
+  impedem, porque não encerram o documento. Se outra consulta tornou a dizer encerrado enquanto esta esperava a rede, o sinal fica. O
+  pedido exige escopo de emissão, não vale sem o sinal (422, sem consultar) e deixa `marca_retirada`, `marca_mantida`, `cancelada` ou
+  `substituida` na trilha. As filas internas, que usam o mesmo serviço, não confirmam. Risco que resta: o 100 pode vir de ambiente
+  de autorização ainda sem o evento; por isso a confirmação é ato do emitente, e a consulta seguinte que disser 101 marca de novo.
 - **Consulta só fala do documento do mesmo ambiente.** `tpAmb` ausente ou diferente do pedido na resposta não grava nada, e a chave
   consultada em outro ambiente não alcança o documento gravado. Vale em NF-e, NFC-e, CT-e, CT-e OS, MDF-e, NFCom, NFAg, NFGás e NF3e;
   o BP-e e a DC-e já conferiam.

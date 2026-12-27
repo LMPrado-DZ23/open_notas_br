@@ -30,6 +30,7 @@ from app.nfe.evento import TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO, fala_d
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from app.nfe.reconciliacao import montar_procnfe
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 #: Evento registrado (135), registrado sem vínculo (136) e registrado fora do prazo (155): MOC 7.0, tabela de
@@ -53,7 +54,9 @@ DESCRICAO_RECONSULTAR = (
     "autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem "
     "marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, "
     "`GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou "
-    "`POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
+    "`POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). "
+    "Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a "
+    "`cancelado` também aqui."
 )
 
 
@@ -136,6 +139,17 @@ def _eventos(raiz: etree._Element, *, chave: str, tp_amb: str) -> tuple[EventoCo
     return tuple(lidos)
 
 
+def eventos_da_resposta(
+    xml_fiscal: bytes, *, chave: str, tp_amb: str
+) -> tuple[EventoConsultado, ...]:
+    """Os eventos que o `retConsSitNFe` lista; nenhum, se ele não passa no XSD: resposta fora do leiaute não prova evento."""
+    try:
+        validar_retorno(xml_fiscal)
+    except ErroValidacaoNFe:
+        return ()
+    return _eventos(etree.fromstring(xml_fiscal, PARSER_SEGURO), chave=chave, tp_amb=tp_amb)
+
+
 async def consultar(
     transporte: TransporteSOAP, *, url: str, chave: str, tp_amb: str
 ) -> SituacaoConsultada:
@@ -193,5 +207,6 @@ __all__ = [
     "SituacaoConsultada",
     "consultar",
     "cstat_registrado",
+    "eventos_da_resposta",
     "nfeproc_da_consulta",
 ]

@@ -15,6 +15,8 @@ NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
 SERVICO = servicos_soap.MDFE_CONSULTA
 VERSAO = "3.00"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
+#: O 110112 do MDF-e é o encerramento, que não invalida o documento.
+EVENTO_CANCELAMENTO = "110111"
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +29,8 @@ class SituacaoMDFe:
     #: `cStat` e `xMotivo` da própria consulta; `cstat` é o do protocolo, que segue 100 depois do cancelamento.
     cstat_consulta: str = ""
     motivo_consulta: str | None = None
+    #: `procEventoMDFe` do cancelamento que a consulta listou, e o que não diz de que evento fala. Ainda sem conferir.
+    encerramentos: tuple[bytes, ...] = ()
 
     @property
     def autorizada(self) -> bool:
@@ -114,11 +118,20 @@ def interpretar_retorno(
         protocolo_xml=protocolo_xml,
         cstat_consulta=cstat_consulta,
         motivo_consulta=motivo_consulta,
+        encerramentos=tuple(
+            etree.tostring(item)
+            for item in raiz.xpath(
+                ".//mdfe:procEventoMDFe[not(.//mdfe:eventoMDFe/mdfe:infEvento/mdfe:tpEvento)"
+                f" or mdfe:eventoMDFe/mdfe:infEvento/mdfe:tpEvento='{EVENTO_CANCELAMENTO}']",
+                namespaces=ns,
+            )
+        ),
     )
 
 
 __all__ = [
     "CSTAT_AUTORIZADA",
+    "EVENTO_CANCELAMENTO",
     "SERVICO",
     "SituacaoMDFe",
     "interpretar_retorno",

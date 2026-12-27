@@ -1,7 +1,8 @@
 """O impresso depois de uma consulta que diz encerrado (101, 102, 151, 155) o documento que está autorizado aqui.
 
 A resposta entra pela rota de consulta. Sem o evento ela não prova o cancelamento: a autorização e o estado ficam, e o
-PDF sai "SITUAÇÃO A CONFIRMAR" até o evento ter prova: o 100 de outra consulta não tira a marca.
+PDF sai "SITUAÇÃO A CONFIRMAR": o 100 de outra consulta não tira a marca. O que a tira está em
+`tests/test_impressos_sinal_da_consulta.py`.
 """
 
 from __future__ import annotations
@@ -52,6 +53,14 @@ async def _gravado(chave: str) -> FiscalDocument:
         return (
             await sessao.scalars(select(FiscalDocument).where(FiscalDocument.chave == chave))
         ).one()
+
+
+def _sem_o_instante(resposta_bruta: dict[str, Any] | None) -> dict[str, Any] | None:
+    """O que a consulta deixou, conferido que o instante dela veio junto do sinal."""
+    if resposta_bruta is None:
+        return None
+    assert ("consulta_encerrada" in resposta_bruta) == ("consulta_encerrada_em" in resposta_bruta)
+    return {c: v for c, v in resposta_bruta.items() if c != "consulta_encerrada_em"}
 
 
 def _prova(documento: FiscalDocument) -> tuple[Any, ...]:
@@ -142,7 +151,7 @@ async def test_a_consulta_preserva_o_retorno_ja_guardado(
     ):
         _sefaz_responde(transporte_falso, chave, cstat)
         await _consultar_nota(cliente, tenant_pronto, "nfe", chave)
-        assert (await _gravado(chave)).resposta_bruta == esperado
+        assert _sem_o_instante((await _gravado(chave)).resposta_bruta) == esperado
 
 
 @pytest.mark.parametrize(
@@ -176,12 +185,14 @@ async def test_chave_que_nao_e_do_tenant_so_responde(
 
 async def test_consulta_de_homologacao_nao_marca_nota_de_producao(sessao_db, tenant_pronto) -> None:
     """A rota já consulta no ambiente gravado; a gravação confere outra vez."""
-    from app.nfe.reconciliacao import registrar_consulta
+    from app.nfe.evento_servico import registrar_consulta
 
     tipo, xml, _ = PDF_V2["nfe"]
     documento = await _documento(
         sessao_db, tenant_pronto, tipo, xml(), ambiente=AmbienteFiscal.PRODUCAO
     )
+    envelope = etree.fromstring(ret_cons_sit_nfe(documento.chave or "", cstat="101"))
+    resposta = etree.tostring(envelope.find(".//{*}retConsSitNFe"))
     for ambiente, esperado in (
         (AmbienteFiscal.HOMOLOGACAO, None),
         (AmbienteFiscal.PRODUCAO, {"consulta_encerrada": "101"}),
@@ -191,9 +202,10 @@ async def test_consulta_de_homologacao_nao_marca_nota_de_producao(sessao_db, ten
             tenant_id=documento.tenant_id,
             chave=documento.chave or "",
             ambiente=ambiente,
-            cstat="101",
+            resposta=resposta,
         )
-        assert (await _gravado(documento.chave or "")).resposta_bruta == esperado
+        gravado = await _gravado(documento.chave or "")
+        assert _sem_o_instante(gravado.resposta_bruta) == esperado
 
 
 def _de_outro_ambiente(transporte_falso) -> None:
@@ -524,7 +536,7 @@ async def test_reconsulta_do_evento_nao_desfaz_o_que_outro_gravou_durante_a_cons
         headers=tenant_pronto["cabecalho"],
     )
     assert resposta.status_code == 200, resposta.text
-    assert (await _gravado(doc["chave"])).resposta_bruta == {
+    assert _sem_o_instante((await _gravado(doc["chave"])).resposta_bruta) == {
         "de_outro": "1",
         "consulta_encerrada": "101",
     }
@@ -575,7 +587,7 @@ async def test_prova_completada_por_consulta_que_diz_cancelada_nasce_a_confirmar
     await r._consulta_cadastrada(sessao_db)
     corpo, doc = await r._incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
     protocolo = r.prot_nfe(
-        doc["chave"], await r._digest(sessao_db, doc["chave"]), nprot="152260000000003"
+        doc["chave"], await r._digest(sessao_db, doc["chave"]), nprot=doc["prova"]["nProt"]
     )
     r._responder(transporte_falso, ret_cons_sit_nfe(doc["chave"], cstat="101", protocolo=protocolo))
     base = f"/v2/nfe/documentos/{corpo['referencia']}"
@@ -590,11 +602,13 @@ async def test_autorizacao_gravada_durante_a_consulta_101_guarda_o_sinal(
 
     tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
     documento = await c._documento(sessao_db, tenant_id)
-    await c._reconciliar(
+    resultado = await c._reconciliar(
         sessao_db,
         tenant_id,
         c.Transporte(lambda: c.gravar(documento.id, **c.AUTORIZADA), c._consulta("101")),
     )
+    # O resultado descreve a autorização gravada, como sempre: aqui ninguém pediu a confirmação.
+    assert (resultado.autorizada, resultado.confirmacao) == (True, False)
     gravado = await _gravado(c.CHAVE_CONSULTA)
     assert gravado.codigo_status == "AUTORIZADA" and gravado.protocolo == c.PROTOCOLO
     assert (gravado.resposta_bruta or {}).get("consulta_encerrada") == "101"

@@ -32,12 +32,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session, tenant_atual
 from app.contingencia import cte as contingencia_cte
 from app.contrato_v2.simulador_transporte import URL_SIMULADOR
+from app.core import auditoria
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import RESPOSTA_SEM_PRODUCAO, exigir_escopo_de_consulta
+from app.core.transmissao import (
+    RESPOSTA_SEM_PRODUCAO,
+    exigir_escopo_de_consulta,
+    exigir_escopo_de_emissao,
+)
 from app.cte import autorizacao as cte_autorizacao
 from app.cte import consulta_situacao as cte_consulta
 from app.cteos import autorizacao as cteos_autorizacao
@@ -62,6 +67,13 @@ _PERFIS = {
     "cteos": ("67", ServicoSefaz.CTE_CONSULTA_PROTOCOLO, cte_consulta, cteos_autorizacao),
     "mdfe": ("58", ServicoSefaz.MDFE_CONSULTA_PROTOCOLO, mdfe_consulta, mdfe_autorizacao),
 }
+
+
+DESCRICAO_CONFIRMAR = (
+    'Pede para tirar a marca "SITUAÇÃO A CONFIRMAR" que uma consulta anterior deixou no documento autorizado. Ela só sai se '
+    "esta consulta responde 100 ou 150 com o protocolo gravado e não lista cancelamento nem substituição; senão a resposta "
+    "traz o código da marca com `autorizada` falso. Exige o escopo `emissao`, fica na trilha de auditoria e, sem marca, é 422."
+)
 
 
 class TransporteConsultaOut(BaseModel):
@@ -197,6 +209,7 @@ async def aplicar(
     chave: str,
     ambiente: str,
     elemento: etree._Element,
+    marca: tuple[str, str] | None = None,
 ) -> reconciliacao.ResultadoReconciliacaoLocal:
     """Grava no documento deste tenant e do ambiente consultado o que o retorno prova (`app.transportes.reconciliacao`)."""
     autorizacao = _PERFIS[documento][3]
@@ -209,6 +222,39 @@ async def aplicar(
         retorno=interpretar(documento, elemento, chave=chave, ambiente=ambiente),
         montar_proc=autorizacao.montar_proc,
         validar_proc=autorizacao.validar_proc,
+        marca=marca,
+    )
+
+
+async def _marca_a_confirmar(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    *,
+    documento: Literal["cte", "cteos", "mdfe"],
+    chave: str,
+    ambiente: str,
+) -> tuple[str, str]:
+    exigir_escopo_de_emissao(
+        tenant, detalhe="confirmar a situação do documento exige o escopo `emissao` na chave de API"
+    )
+    try:
+        marca = await reconciliacao.marca_a_confirmar(
+            sessao, tenant_id=tenant.id, tipo_documento=documento, chave=chave, ambiente=ambiente
+        )
+    except reconciliacao.DocumentoNaoEncontrado as exc:
+        raise _nao_encontrado() from exc
+    if marca is None:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="nenhuma consulta disse este documento encerrado: não há o que confirmar, e nada foi consultado",
+        )
+    return marca
+
+
+def _nao_encontrado() -> ErroDeCliente:
+    return ErroDeCliente(
+        CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+        detalhe="a chave não pertence a documento deste tenant no ambiente consultado",
     )
 
 
@@ -226,8 +272,18 @@ async def consultar_por_chave(
     chave: Annotated[ChaveDeAcesso, Query()],
     uf: Annotated[str, Query(min_length=2, max_length=2)],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
+    confirmar: Annotated[bool, Query(description=DESCRICAO_CONFIRMAR)] = False,
 ) -> TransporteConsultaOut:
+    """A consulta que lista o cancelamento registrado (110111) ou, no CT-e e no CT-e OS, a marcação de substituição (240140)
+    grava a prova: o documento passa a cancelado ou substituído. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF
+    passa a sair com "SITUAÇÃO A CONFIRMAR", e o 100 de outra consulta não tira a marca. Para o documento válido marcado
+    por engano, `confirmar=true`."""
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_fiscal(ambiente))
+    marca = None
+    if confirmar:
+        marca = await _marca_a_confirmar(
+            sessao, tenant, documento=documento, chave=chave, ambiente=ambiente
+        )
     alvo = await destino(sessao, documento=documento, chave=chave, uf=uf, ambiente=ambiente)
     elemento = await perguntar(alvo, transporte)
     try:
@@ -238,15 +294,25 @@ async def consultar_por_chave(
             chave=chave,
             ambiente=ambiente,
             elemento=elemento,
+            marca=marca,
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
-        raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-            detalhe="a chave não pertence a documento deste tenant no ambiente consultado",
-        ) from exc
+        raise _nao_encontrado() from exc
     except (ValueError, reconciliacao.RetornoInconsistente) as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
+    if confirmar:
+        await auditoria.registrar(
+            sessao,
+            acao="transportes.confirmar",
+            recurso_tipo="fiscal_document",
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            recurso_id=chave,
+            resultado=resultado.desfecho_da_confirmacao,
+            detalhe={"chave": chave, "cstat": resultado.cstat, "modelo": documento},
+        )
+        await sessao.commit()
     logger.info(
         "consulta de transporte reconciliada",
         extra={

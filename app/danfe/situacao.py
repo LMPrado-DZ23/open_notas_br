@@ -9,7 +9,8 @@ impressão muda a impressão seguinte (e o `ETag` dela).
 - **SUBSTITUÍDA** também quando a substituta está autorizada aqui, na mesma empresa e no mesmo ambiente, e aponta para a
   chave: o Fisco marca a original no momento em que autoriza a substituta (`SUBSTITUIVEIS`).
 - **SITUAÇÃO A CONFIRMAR**: pedido de cancelamento sem desfecho, duplicidade sem o evento, ou consulta que diz 101, 102,
-  151 ou 155 sem a prova gravada. O impresso não se diz cancelado nem se passa por válido.
+  151 ou 155 sem a prova gravada. O impresso não se diz cancelado nem se passa por válido. O sinal da consulta acaba com a
+  prova do evento ou com a confirmação pedida pelo emitente (`app.nfe.reconciliacao.retirar_marca`).
 - O resto sai sem marca. Documento sem autorização já leva o aviso de sem valor fiscal.
 """
 

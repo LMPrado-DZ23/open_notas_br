@@ -108,7 +108,6 @@ from app.cte import evento as evento_cte
 from app.cte import evento_retorno as retorno_cte
 from app.cte import evento_servico as servico_cte
 from app.cte.pedido_comum import UF as UF_DO_EMITENTE
-from app.cte.substituicao import gravar_substituicao
 from app.cteos import evento_servico as servico_cteos
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -130,9 +129,14 @@ from app.mdfe import evento as evento_mdfe
 from app.mdfe import evento_retorno as retorno_mdfe
 from app.mdfe import evento_servico as servico_mdfe
 from app.nfe import numeracao
-from app.nfe.reconciliacao import anotar_consulta, veredito_gravado
+from app.nfe.reconciliacao import anotar_consulta, protocolo_diverge, veredito_gravado
 from app.nfe.transporte import TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
+from app.transportes.eventos_da_consulta import (
+    detalhe_do_evento,
+    gravar_eventos,
+    travar_cancelamento,
+)
 from app.transportes.reconciliacao import DocumentoNaoEncontrado, RetornoInconsistente
 from app.tributario.aviso_total_dfe import avisos_do_xml
 from notasbr.chave import cnpj_da_chave, codigo_uf, montar_chave
@@ -1252,12 +1256,6 @@ async def _auditar_evento(
     )
 
 
-def _detalhe(evento: etree._Element | None, ns: str) -> bytes:
-    """`detEvento` em C14N exclusiva: a mesma coisa pedida, dentro ou fora do envelope do autorizador."""
-    detalhe = None if evento is None else evento.find(f"{{{ns}}}infEvento/{{{ns}}}detEvento")
-    return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
-
-
 def _prova_na_consulta(
     doc: _Doc, elemento: etree._Element, gravado: NfeEvento, *, chave: str, tp_amb: str
 ) -> etree._Element | None:
@@ -1265,7 +1263,7 @@ def _prova_na_consulta(
     `cStat` de registro e protocolo. Fora do XSD, ou divergindo em qualquer um, não prova nada."""
     leiaute = doc.leiaute
     ns = leiaute.ns
-    nosso = _detalhe(
+    nosso = detalhe_do_evento(
         etree.fromstring((gravado.xml_evento or "").encode("utf-8"), provas.PARSER_SEGURO), ns
     )
     esperado = {
@@ -1283,7 +1281,7 @@ def _prova_na_consulta(
             recebido != {tag: valor.lstrip("0") for tag, valor in esperado.items()}
             or item.findtext(f"{prefixo}cStat") not in leiaute.registrado
             or not item.findtext(f"{prefixo}nProt")
-            or _detalhe(item.find(f"{{{ns}}}{leiaute.evento}"), ns) != nosso
+            or detalhe_do_evento(item.find(f"{{{ns}}}{leiaute.evento}"), ns) != nosso
         ):
             continue
         try:
@@ -1348,6 +1346,9 @@ async def _reconsultar_evento(
 
     # A trava de quem envia o evento, antes do documento, como lá: a linha não some sob uma tentativa que a esteja reservando.
     await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{definicao.codigo}")
+    # A consulta pode listar o cancelamento feito em outro sistema, seja qual for o evento deste pedido.
+    if situacao.encerramentos:
+        await travar_cancelamento(db, tenant.id, documento.tipo_documento, chave)
     documento = await _reler(db, registro)
     await db.refresh(evento, with_for_update=True)
     if evento.estado != "situacao_incerta":
@@ -1356,8 +1357,6 @@ async def _reconsultar_evento(
         return await _saida_evento(db, doc, evento, ja_existia=True)
     gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
     assert documento is not None and gravado is not None  # ligados antes da rede (`ligar`)
-    anotar_consulta(documento, situacao.cstat_consulta)
-    await gravar_substituicao(db, documento, getattr(situacao, "substituicoes", ()))
     # Sem XML, a sequência é de um evento de outra origem (631): o deste pedido foi recusado, e não há o que procurar.
     alheio = gravado.proc_evento is None and not gravado.xml_evento
     if gravado.proc_evento is None and not alheio:
@@ -1384,6 +1383,11 @@ async def _reconsultar_evento(
     ):
         evento.estado = "nao_registrado"
         await db.flush()
+        await _gravar_estado(db, tenant, registro, documento)
+    # Depois do evento deste pedido: o cancelamento de outro sistema na mesma sequência não é o dele.
+    if not protocolo_diverge(documento, situacao.protocolo):
+        await gravar_eventos(db, documento, situacao.encerramentos)
+        anotar_consulta(documento, situacao.cstat_consulta)
         await _gravar_estado(db, tenant, registro, documento)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento.reconsultar")
     await db.commit()
