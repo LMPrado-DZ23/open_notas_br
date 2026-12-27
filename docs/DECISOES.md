@@ -3507,7 +3507,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   - NFAg: MOC NFAg 1.00l, Anexo I, 2.3, p. 24; NFGás: MOC NFGas 1.00g, Anexo I, 2.3, p. 25 (o mesmo texto);
   - NF3e: MOC NF3e 1.00a, Visão Geral, p. 25 (eventos de marcação) e p. 65 (código 208, "A NF3e foi Substituída - Documento
     Inválido - Sem Valor Fiscal").
-  A substituta não pode ser cancelada; se ainda assim estiver marcada aqui como cancelada, a original sai a confirmar. A busca usa
+  A substituta não pode ser cancelada; se ainda assim estiver cancelada aqui, ou uma consulta a disser encerrada, a original sai a
+  confirmar. A busca usa
   o índice de expressão da migration 0098, sem coluna nova, e vale para o que já estava gravado. No BP-e a substituição
   (`tpBPe` 3) não é emitida por este motor.
 - **Situação incerta sai com "SITUAÇÃO A CONFIRMAR":** pedido de cancelamento sem desfecho, duplicidade (573, 631) sem o
@@ -3515,10 +3516,19 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   cancelado nem se passa por válido. A alternativa de recusar o PDF deixaria sem impresso quem pode ter nota válida.
 - **Consulta que contradiz a nota autorizada.** 101, 102, 151 ou 155 sem o evento não provam o cancelamento: a autorização, o
   protocolo e o estado ficam, e o sinal vai para `resposta_bruta.consulta_encerrada`. Vale na consulta da NF-e, da NFC-e, do CT-e,
-  do CT-e OS e do MDF-e e na reconsulta de evento do `/v2`. Só 100 ou 150 em consulta posterior o apaga. No CT-e e no MDF-e a
+  do CT-e OS e do MDF-e e na reconsulta de evento do `/v2`. No CT-e e no MDF-e a
   resposta traz o protocolo da autorização (100) junto do 101 da consulta, e vale o da consulta: a rota passa a responder
   `cstat` 101 e `autorizada: false`, em vez de 100 ou de recusa. O `/reconsultar` do `/v2` não pergunta por documento `autorizado`,
-  então não descobre o cancelamento feito em outro sistema.
+  então não descobre o cancelamento feito em outro sistema; o contrato diz isso e aponta a consulta do `/v1`.
+- **O sinal da consulta é terminal: um 100 ou 150 posterior não o apaga.** Só a prova do evento o resolve (o papel passa a
+  "CANCELADA" ou "SUBSTITUÍDA"). O cancelamento e a substituição não se desfazem: a lista de eventos do MOC CT-e 4.00, Visão
+  Geral, 3.7.1 (p. 27 e 28), e o MOC 7.0, 3.4.2 (p. 43), têm evento que desfaz outro (110181, 240131, 610111 e a prorrogação da
+  suspensão do ICMS), e nenhum desfaz o 110111 ou o 240140. O 100 que chega depois é resposta mais velha ou de ambiente de
+  autorização ainda sem o evento: o MOC 7.0, 3.3.17.2 (p. 41), diz que o compartilhamento entre eles leva tempo. Por isso a data do
+  retorno não decide: o `dhRecbto` mais novo pode vir de quem ainda não sabe, e `retConsSitCTe` e `retConsSitMDFe` não têm data no
+  XSD. A gravação trava a linha relida depois da rede.
+- **Consulta só fala do documento do mesmo ambiente.** `tpAmb` ausente ou diferente do pedido na resposta não grava nada, e a chave
+  consultada em outro ambiente não alcança o documento gravado.
 - **Cópia antiga.** O PDF não é guardado: sai do XML a cada pedido. A exportação e os webhooks levam XML, não PDF. O `/v1`
   responde `Cache-Control: no-store`; o `/v2`, `no-cache` com `ETag` do conteúdo, que muda com a marca. PDF que o cliente
   já baixou não tem como ser recolhido.
@@ -3527,8 +3537,12 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   documento (ou de nenhum) é recusado com 422 em todos os formatos. O PDF é gerado fora do laço de eventos.
 - **Número que não é do leiaute.** Os impressos só formatam decimal dentro do maior tamanho dos XSD (15 inteiros e 10 casas, sem
   expoente); o resto sai como veio, até 30 caracteres. Parcela ilegível de uma soma impressa recusa o PDF (422), porque não há
-  total a mostrar; no cupom da NFC-e a linha de acréscimos não sai. `qVol` aceita 15 dígitos: acima de 2.000 etiquetas o pedido é
-  recusado e o cliente informa `volumes`.
+  total a mostrar; no cupom da NFC-e a linha de acréscimos não sai.
+- **Etiquetas de documento grande.** `qVol` aceita 15 dígitos, e cada pedido gera até 2.000 etiquetas. `volume_inicial` e
+  `quantidade` pedem uma parte, sempre numerada pelo total do documento ("Volume 201/2500"), e o 422 diz os pedidos que faltam. Até
+  2.000 volumes, `volumes` continua a valer sobre o XML; acima, o total é o declarado, e um `volumes` menor só limita quantas saem.
+- **O que se repete em cada folha tem limite de 400 caracteres por campo** (o maior texto do XSD que cabe no cabeçalho, o endereço, é
+  menor). O valor inteiro sai uma vez, no quadro dele. Conteúdo de QR Code que não cabe num QR Code recusa o PDF (422).
 - **DANFSe do ADN:** nota que não está vigente sai sempre da geração própria (`X-DANFSe-Reserva: nota-nao-vigente`): não há
   fonte que diga se o PDF do ADN traz a marca.
 
@@ -3551,6 +3565,12 @@ veio; NIF também.
   "apenas" a frase da nota 4 (p. 23).
 - As reticências depois de 37, 77 ou 167 caracteres são opção para o campo que não comporta o texto (2.1): aqui o texto quebra
   de linha e sai inteiro.
+- **PIS e COFINS por competência (2.4.5, nota 7, p. 23; também 2.1.9, p. 10).** A nota manda imprimir PIS, COFINS e "Descrição
+  contrib. sociais - retidas" "para as NFS-e emitidas com data de competência até o final do ano-calendário de 2026". Lida na
+  página renderizada, sem trecho riscado. O comunicado de 23/12/2026 (item 2) mantém PIS e COFINS devidos até 28/02/2027, e a nota
+  não foi ajustada. Leitura adotada: até 31/12/2026 a linha sai sempre; em 01 e 02/2027, só se o XML informa algum dos três campos,
+  para não esconder valor devido; de 01/03/2027 em diante não sai. IRRF, contribuição previdenciária e a soma das contribuições
+  retidas não têm a nota e continuam. Competência ilegível não suprime nada.
 - **Pendente por falta de leiaute:** `regApIBSCBSSN`, `cAtvSN`, `gTribSN` e `vReceitaBrutaSN` não existem no XSD v1.02
   (`docs/REFERENCIAS.md` §3).
 

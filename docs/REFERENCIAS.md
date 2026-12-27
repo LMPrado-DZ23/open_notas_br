@@ -200,8 +200,8 @@ O mock da SEFIN (`app/nfse/adapter.py`) passou a montar o XML nos mesmos caminho
   sobre uma variante da fixture e exige a diferença.
 - **Não coberto (nem pelo oficial):** endereço no exterior (`endExt`: `xCidade`,
   `cEndPost`), que a NT 008 manda imprimir no lugar de município e CEP; a regra da nota 7
-  (PIS/COFINS só até a competência de 2026), que o nosso não aplica: imprime o que o XML
-  trouxer. O percentual do Simples (`pTotTribSN`) sai com a frase da nota 12 da v1.03
+  (PIS/COFINS só até a competência de 2026), que o nosso aplica com a transição de 01 e
+  02/2027 (`docs/DECISOES.md`, 2026-12-26). O percentual do Simples (`pTotTribSN`) sai com a frase da nota 12 da v1.03
   ("Alíquota no Simples Nacional: %"), que a v1.02 do oficial não tem.
 
 **NT 008.** O repositório oficial traz `docs/nt-008-se-cgnfse-danfse-20260714-v1-02.pdf` e
