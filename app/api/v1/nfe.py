@@ -1,8 +1,8 @@
 """`POST /v1/nfe/gerar` — NF-e de pedido até XML assinado, **sem transmissão**.
 
 A rota é de **geração**. Não existe autorização, não existe SEFAZ: o XML assinado volta no corpo e o ERP
-decide o que faz com ele. Se alguém pedir transmissão, não há endpoint — o contrato
-(`docs/integrations/dz23.md`) diz o código que o cliente deve tratar.
+decide o que faz com ele. Se alguém pedir transmissão, não há endpoint: o catálogo
+(`GET /v1/erros`) diz o código que o cliente deve tratar.
 
 Pré-requisito: certificado A1 ativo do tenant. Sem ele, `CERTIFICADO_AUSENTE` (422), nunca 500.
 """

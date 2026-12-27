@@ -121,7 +121,7 @@ def _calculo(valor_total: Decimal, erros: list[str] | None = None) -> SimpleName
 def _aliquota_informada() -> SimpleNamespace:
     """Dublê de `TenantAliquotaIbsCbs` como o banco devolve (Numeric(7, 6))."""
     return SimpleNamespace(
-        ano=2027,
+        ano=2028,
         aliquota_cbs=Decimal("0.088000"),
         aliquota_ibs=Decimal("0.001000"),
         fonte_ato="LC 214/2025, art. 294, III, a",
@@ -304,15 +304,15 @@ class TestConsolidar:
         assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
         assert "maior que zero" in pendencia["detalhe"]
 
-    async def test_competencia_2027_registra_pendencia_sem_inventar_tributo(self) -> None:
-        # Sem monkeypatch: o motor real, com a tabela que a calculadora oficial tem hoje (só 2026).
+    async def test_competencia_2028_registra_pendencia_sem_inventar_tributo(self) -> None:
+        # Sem monkeypatch: o motor real, com a tabela que tem número oficial hoje (2026 e 2027).
         fatura = _fatura("1000.00")
         sessao = SessaoFila([fatura], [SimpleNamespace(aliquota_iss="0.05")], [])
 
         apuracao = await service.consolidar(
             sessao,
             uuid.uuid4(),
-            "2027-01",
+            "2028-01",
             ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
 
@@ -320,11 +320,11 @@ class TestConsolidar:
         assert apuracao.status == StatusApuracao.PENDENTE
         assert apuracao.total_tributos is None
         assert apuracao.total_iss == Decimal("50.00")
-        assert apuracao.payload["ano_fato_gerador"] == 2027
+        assert apuracao.payload["ano_fato_gerador"] == 2028
         # A pendência aponta o caminho da apuração (a alíquota informada), não o parâmetro do simulador.
         detalhe = (
-            "não há alíquota de referência oficial nem alíquota informada pelo contribuinte para 2027; "
-            "grave-as com o ato que as sustenta em PUT /v1/me/aliquotas-ibscbs/2027 e consolide de novo"
+            "não há alíquota de referência oficial nem alíquota informada pelo contribuinte para 2028; "
+            "grave-as com o ato que as sustenta em PUT /v1/me/aliquotas-ibscbs/2028 e consolide de novo"
         )
         assert apuracao.payload["pendencias"] == [
             {
@@ -343,7 +343,7 @@ class TestConsolidar:
 
         def calcular(base, ano_fato_gerador):
             if base.valor_servico == Decimal("200.00"):
-                raise SemAliquotaDeReferencia("não há alíquota de referência para 2027")
+                raise SemAliquotaDeReferencia("não há alíquota de referência para 2028")
             if base.valor_servico == Decimal("1"):
                 raise ErroCalculoTributario("informe as duas alíquotas (CBS e IBS) ou nenhuma")
             return _calculo(Decimal("9.99"))
@@ -356,7 +356,7 @@ class TestConsolidar:
         apuracao = await service.consolidar(
             sessao,
             uuid.uuid4(),
-            "2027-01",
+            "2028-01",
             ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
 
@@ -439,13 +439,13 @@ class TestConsolidar:
         assert apuracao.payload["pendencias"][0]["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
 
     async def test_base_de_iss_negativa_em_ano_sem_aliquota_aponta_o_dado(self) -> None:
-        # Sem a checagem do ISS, o motor real de 2027 diria ALIQUOTA_REFERENCIA_AUSENTE e esconderia o erro
+        # Sem a checagem do ISS, o motor real de 2028 diria ALIQUOTA_REFERENCIA_AUSENTE e esconderia o erro
         # do dado: informar a alíquota e reconsolidar só então revelaria a base negativa.
         fatura = _fatura("100.00", "150.00")
         sessao = SessaoFila([fatura], [SimpleNamespace(aliquota_iss="0.05")], [], [])
 
         apuracao = await service.consolidar(
-            sessao, uuid.uuid4(), "2027-01", ambiente=AmbienteFiscal.HOMOLOGACAO
+            sessao, uuid.uuid4(), "2028-01", ambiente=AmbienteFiscal.HOMOLOGACAO
         )
 
         [pendencia] = apuracao.payload["pendencias"]
@@ -523,14 +523,14 @@ class TestConsolidar:
         assert (fonte["aliquota_cbs"], fonte["aliquota_ibs"]) == ("0.0090", "0.0010")
         assert fonte["fonte_ato"] is None
 
-    async def test_competencia_2027_com_aliquota_informada_fecha_com_a_fonte(self) -> None:
+    async def test_competencia_2028_com_aliquota_informada_fecha_com_a_fonte(self) -> None:
         # Motor real. Base 950,00 (1000 - ISS 50): CBS 8,8% = 83,60 e IBS 0,1% = 0,95.
         fatura = _fatura("1000.00")
         informada = _aliquota_informada()
         sessao = SessaoFila([fatura], [SimpleNamespace(aliquota_iss="0.05")], [informada], [])
 
         apuracao = await service.consolidar(
-            sessao, uuid.uuid4(), "2027-01", ambiente=AmbienteFiscal.HOMOLOGACAO
+            sessao, uuid.uuid4(), "2028-01", ambiente=AmbienteFiscal.HOMOLOGACAO
         )
 
         assert apuracao.status == StatusApuracao.FECHADA
@@ -538,7 +538,7 @@ class TestConsolidar:
         assert apuracao.payload["pendencias"] == []
         assert apuracao.payload["fonte_aliquota_ibscbs"] == {
             "origem": "informada_pelo_contribuinte",
-            "ano": 2027,
+            "ano": 2028,
             "aliquota_cbs": "0.088",
             "aliquota_ibs": "0.001",
             "fonte": "LC 214/2025, art. 294, III, a",
@@ -560,12 +560,12 @@ class TestConsolidar:
         )
 
         await service.consolidar(
-            sessao, uuid.uuid4(), "2027-03", ambiente=AmbienteFiscal.HOMOLOGACAO
+            sessao, uuid.uuid4(), "2028-03", ambiente=AmbienteFiscal.HOMOLOGACAO
         )
 
         assert chamadas == [
             {
-                "ano_fato_gerador": 2027,
+                "ano_fato_gerador": 2028,
                 "aliquota_cbs": Decimal("0.088"),
                 "aliquota_ibs": Decimal("0.001"),
             }
@@ -668,13 +668,13 @@ class TestGerarGuia:
     async def test_apuracao_pendente_nao_gera_guia(self, monkeypatch, provedor) -> None:
         apuracao = _apuracao()
         apuracao.provedor = provedor
-        apuracao.competencia = "2027-01"
+        apuracao.competencia = "2028-01"
         apuracao.status = StatusApuracao.PENDENTE
         apuracao.total_tributos = None
         pendencia = {
             "fatura_id": str(uuid.uuid4()),
             "codigo": "ALIQUOTA_REFERENCIA_AUSENTE",
-            "detalhe": "não há alíquota de referência para 2027",
+            "detalhe": "não há alíquota de referência para 2028",
         }
         apuracao.payload = {"pendencias": [pendencia]}
 
@@ -752,3 +752,43 @@ def test_iss_da_nota_do_pedido_e_o_que_a_sefin_apurou(
 ) -> None:
     """`vISSQN` da NFS-e; sem ele, a própria nota autorizada diz se não é tributável (ISS zero) ou se falta o valor."""
     assert service.iss_apurado(xml) == esperado
+
+
+def _comp_nfse(valores: str, exigibilidade: str | None = "1") -> str:
+    """`CompNfse` ABRASF 2.04 só com o que a apuração lê: `ValoresNfse` e a `ExigibilidadeISS` da declaração."""
+    exig = "" if exigibilidade is None else f"<ExigibilidadeISS>{exigibilidade}</ExigibilidadeISS>"
+    return (
+        '<CompNfse xmlns="http://www.abrasf.org.br/nfse.xsd"><Nfse versao="2.04"><InfNfse>'
+        f"<ValoresNfse><BaseCalculo>10.00</BaseCalculo>{valores}<ValorLiquidoNfse>10.00</ValorLiquidoNfse>"
+        "</ValoresNfse><DeclaracaoPrestacaoServico><InfDeclaracaoPrestacaoServico>"
+        f"<Servico>{exig}</Servico></InfDeclaracaoPrestacaoServico></DeclaracaoPrestacaoServico>"
+        "</InfNfse></Nfse></CompNfse>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("xml", "esperado"),
+    [
+        (_comp_nfse("<ValorIss>0.50</ValorIss>"), Decimal("0.50")),
+        (_comp_nfse("<ValorIss>0.00</ValorIss>", exigibilidade="3"), Decimal("0.00")),
+        # Sem `ValorIss`: o manual ABRASF 2.04 (p. 9) só dá ISS zero à imunidade, isenção, exportação e não incidência.
+        (_comp_nfse(""), None),
+        (_comp_nfse("", exigibilidade="2"), Decimal("0.00")),
+        (_comp_nfse("", exigibilidade="3"), Decimal("0.00")),
+        (_comp_nfse("", exigibilidade="4"), Decimal("0.00")),
+        (_comp_nfse("", exigibilidade="5"), Decimal("0.00")),
+        (_comp_nfse("", exigibilidade="6"), None),
+        (_comp_nfse("", exigibilidade="7"), None),
+        (_comp_nfse("", exigibilidade=None), None),
+        # Valor fora do `tsValor` não é lido: indeterminado, nunca a alíquota do cadastro.
+        (_comp_nfse("<ValorIss>0,50</ValorIss>"), None),
+        (_comp_nfse("<ValorIss>-1.00</ValorIss>"), None),
+        ("<CompNfse", None),
+        (None, None),
+    ],
+)
+def test_iss_da_nota_municipal_e_o_que_o_municipio_apurou(
+    xml: str | None, esperado: Decimal | None
+) -> None:
+    """`ValorIss` da NFS-e ABRASF; sem ele, a exigibilidade da nota diz se o ISS é zero ou se falta o valor."""
+    assert service.iss_apurado_municipal(xml) == esperado

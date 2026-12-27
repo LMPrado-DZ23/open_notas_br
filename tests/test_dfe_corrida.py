@@ -23,6 +23,7 @@ from app.nfe import dfe_repositorio
 from app.nfe.dfe import DocumentoDFe, ResultadoDistDFe
 from sqlalchemy import func, select
 
+from tests.test_fase2_certificado import CNPJ as CNPJ_DO_A1
 from tests.trava_controlada import controlar_trava
 
 NSU = "000000000000010"
@@ -35,6 +36,7 @@ def _resultado() -> ResultadoDistDFe:
         ultimo_nsu=NSU,
         max_nsu=NSU,
         documentos=(DocumentoDFe(nsu=NSU, schema="resNFe", xml=b"<resNFe/>"),),
+        nsus=(NSU,),
     )
 
 
@@ -57,12 +59,16 @@ async def test_consulta_dfe_concorrente_nao_estoura(tenant_dfe, sessao_db, monke
     fabrica = obter_sessionmaker()
 
     async with fabrica() as a, fabrica() as b:
-        resumo_a = await dfe_repositorio.guardar(a, tenant_id=tenant_dfe.id, resultado=_resultado())
+        resumo_a = await dfe_repositorio.guardar(
+            a, tenant_id=tenant_dfe.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=_resultado()
+        )
         assert resumo_a.novos == 1
 
         # B chega antes do commit de A. Sem a trava, ele inseriria o mesmo NSU e estouraria.
         tarefa_b = asyncio.create_task(
-            dfe_repositorio.guardar(b, tenant_id=tenant_dfe.id, resultado=_resultado())
+            dfe_repositorio.guardar(
+                b, tenant_id=tenant_dfe.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=_resultado()
+            )
         )
         await trava.ate_ficar_ocupada(tarefa_b)
         await a.commit()

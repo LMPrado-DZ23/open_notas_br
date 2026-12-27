@@ -49,8 +49,16 @@ válido para sempre. 72h é o meio-termo.
 | `408`, `429`, `5xx` ou sem resposta | retenta com espera crescente (30 s, 2 min, 10 min, 30 min, 1 h, 2 h, 4 h, 8 h, 12 h, 18 h, 26 h) por até **72 horas** da primeira tentativa, depois DLQ |
 | outro `4xx` | **não retenta** — a recusa é do pedido, não indisponibilidade; vai para DLQ |
 
-Responda rápido: processe depois de responder. Timeout é tratado como falha transitória. Cada tentativa leva o mesmo
-`webhook-id` e o mesmo corpo, com carimbo e assinatura novos. Destino que não responde sai da rodada: os outros avisos dele
+**Reentrega pedida por uma pessoa.** Aviso que falhou volta para a fila por `POST /v2/webhooks/entregas/{id}/reprocessar` (a
+empresa) ou pelo replay da DLQ (a administração da plataforma, a única que alcança o aviso do consumidor vinculado). É a mesma
+entrega, com o mesmo id e o mesmo corpo, e **as tentativas recomeçam do zero: são outras 72 horas**. Aviso que já chegou não
+sai de novo.
+
+Responda rápido: processe depois de responder. A entrega inteira tem **10 segundos** (`WEBHOOK_TIMEOUT_SECONDS`): resolver
+o nome, conectar, enviar e receber o seu status. O corpo da resposta não é lido. Passar do prazo é falha transitória. A
+tentativa conta a partir do envio: se o motor parar no meio, o aviso volta na espera seguinte. Cada tentativa leva o mesmo
+`webhook-id` e o mesmo corpo, com carimbo e assinatura novos. Cada empresa e cada
+destino têm no máximo duas entregas ao mesmo tempo por processo. Destino que não responde sai da rodada: os outros avisos dele
 esperam a próxima, sem atrasar os dos demais.
 
 ## Avisos do contrato `/v2`
@@ -58,7 +66,9 @@ esperam a próxima, sem atrasar os dos demais.
 O corpo é mínimo (`modelo`, `referencia`, `estado`, `sequencia_aviso`, `ocorrido_em`): reconsulte o documento, nunca mude
 estado pelo aviso. `contingencia.entrou` e `contingencia.saiu` acompanham o `documento.estado_alterado` da mudança que leva o
 documento a `em_contingencia` ou o tira dele, uma vez por mudança, venha ela da emissão, da rota de regularização, do worker
-ou da v1. A lista dos tipos está em [`integrations/contrato-v2.md`](integrations/contrato-v2.md).
+ou da v1. `documento.autorizacao_divergente` sai uma vez quando a chave do documento aparece autorizada para um XML que
+nenhuma tentativa da venda assinou (o `409 AUTORIZACAO_DE_OUTRO_XML` da reconsulta). A lista dos tipos está em
+[`integrations/contrato-v2.md`](integrations/contrato-v2.md).
 
 ## Compatibilidade
 

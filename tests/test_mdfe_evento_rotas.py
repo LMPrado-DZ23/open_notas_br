@@ -8,8 +8,7 @@ O que se prova, além do caminho feliz de cada evento:
   cancelamento e encerramento (itens 6.1.1 e 6.2.1), então a nova tentativa tem de sair com a mesma sequência;
 - **evento único já aceito é devolvido sem nova chamada** ao autorizador;
 - **chave de outro tenant é 404**, chave torta é 422, sem credencial é 401;
-- **timeout, circuito aberto e resposta ilegível são 504** e não gravam aceite; **SOAP Fault é 502
-  `AUTORIZADOR_RECUSOU`** (não retentável), também sem aceite, nos quatro eventos;
+- **timeout, SOAP Fault, circuito aberto e resposta ilegível são 504** e não gravam aceite, nos quatro eventos;
 - **sem endpoint de `MDFeRecepcaoEvento` é 501**, com o que falta dito na mensagem;
 - **o ambiente é o do documento gravado**, não um campo do pedido.
 
@@ -35,6 +34,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from tests.contrato_v2_tags_comum import chave_impossivel
+from tests.disputa import outro_envio_no_meio
 from tests.nfe_comum import habilitar_producao
 from tests.test_mdfe_evento import ret_evento
 from tests.test_mdfe_transmissao import payload, ret_mdfe
@@ -528,10 +528,10 @@ class TestCancelamento:
             ("dfe", INCLUSAO_DFE),
         ],
     )
-    async def test_soap_fault_e_502_autorizador_recusou(
+    async def test_soap_fault_fica_sem_desfecho_como_a_queda(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, rota, corpo
     ) -> None:
-        """SOAP Fault é recusa do autorizador (502, não retentável), não queda de transporte (504)."""
+        """SOAP Fault no evento é tratado como a queda (504, retentável): não prova que o evento ficou de fora."""
         transporte_falso["resposta"] = (
             b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
             b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
@@ -543,9 +543,9 @@ class TestCancelamento:
             f"{BASE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
         )
 
-        assert retorno.status_code == 502, retorno.text
-        assert retorno.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert retorno.json()["retryable"] is False
+        assert retorno.status_code == 504, retorno.text
+        assert retorno.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert retorno.json()["retryable"] is True
         assert "SOAP Fault" in retorno.json()["detail"]
         # A tentativa fica gravada sem aceite, e o documento não muda.
         assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
@@ -1808,7 +1808,7 @@ class TestReservaDaTentativa:
         monkeypatch,
         sem_prova,
     ) -> None:
-        """A primeira estoura a reserva (ainda em voo); a segunda reenvia e grava 631 ou rejeição; a prova da
+        """A primeira estoura a reserva (ainda em voo); a segunda reenvia e recebe 631 ou rejeição; a prova da
         primeira vale."""
         from app.core import retorno_de_evento
 
@@ -1828,7 +1828,11 @@ class TestReservaDaTentativa:
         liberacoes[1].set()
         assert (await segunda).json()["cstat"] == sem_prova
         [linha] = await _eventos(sessao_db)
-        assert (linha.cstat, linha.proc_evento) == (sem_prova, None)
+        # A recusa fala só da segunda: a primeira segue sem desfecho, e a linha, pendente.
+        assert (linha.cstat, linha.proc_evento) == (
+            None if sem_prova == "999" else sem_prova,
+            None,
+        )
 
         liberacoes[0].set()
         retorno = await primeira
@@ -1922,6 +1926,25 @@ class TestReservaDaTentativa:
             cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch, resposta_de_a=_queda()
         )
         assert (await a).status_code == 504
+        await self._c_nao_entra_e_b_conclui(
+            cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
+        )
+
+    async def test_recusa_tardia_de_a_nao_solta_a_reserva_nem_encerra_a_duvida_de_b(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        a, b, lib, chamadas, reserva_de_b = await self._a_vence_b_reserva_c_tenta(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            sessao_db,
+            monkeypatch,
+            resposta_de_a=_ret("110111", cstat="108", protocolo=None),
+        )
+        resposta_de_a = await a
+        assert (
+            resposta_de_a.status_code == 504 and resposta_de_a.json()["desfecho_pendente"] is True
+        )
         await self._c_nao_entra_e_b_conclui(
             cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
         )
@@ -2285,7 +2308,7 @@ class TestPagamentoOperacao:
 
         assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, False)
 
-    async def test_soap_fault_e_502(
+    async def test_soap_fault_e_504_como_a_queda(
         self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
     ) -> None:
         estado, _enviados = capturar
@@ -2296,7 +2319,9 @@ class TestPagamentoOperacao:
             b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
             b"</soap:Fault></soap:Body></soap:Envelope>"
         )
-        assert (await pagar(cliente, tenant_pronto["cabecalho"])).status_code == 502
+        assert (
+            await pagar(cliente, tenant_pronto["cabecalho"])
+        ).status_code == 504  # Fault como a queda
 
     @pytest.mark.parametrize(
         "troca",
@@ -2604,7 +2629,7 @@ class TestAlteracaoDoPagamento:
         )
         assert (
             await alterar(cliente, tenant_pronto["cabecalho"], pix="terceira-chave")
-        ).status_code == 502
+        ).status_code == 504  # Fault como a queda
 
     @pytest.mark.parametrize(
         "troca",
@@ -2925,7 +2950,9 @@ class TestConfirmacaoDoServico:
             b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
             b"</soap:Fault></soap:Body></soap:Envelope>"
         )
-        assert (await confirmar(cliente, tenant_pronto["cabecalho"])).status_code == 502
+        assert (
+            await confirmar(cliente, tenant_pronto["cabecalho"])
+        ).status_code == 504  # Fault como a queda
 
     async def test_so_modal_rodoviario_747(
         self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
@@ -3143,3 +3170,210 @@ class TestConfirmacaoDoServico:
         resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"], ambiente="producao")
         assert resposta_http.json()["codigo"] == "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO"
         assert enviados == []
+
+
+class TestRecusaDaRepeticao:
+    """A recusa da repetição fala só dela: a tentativa sem resposta segue em dúvida, com o XML dela."""
+
+    async def test_evento_de_serie_sem_resposta_108_631_e_novo_pedido_e_um_evento_so(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        fila, enviados = roteiro
+        fila.extend(
+            [
+                _queda(),
+                _ret("110118", cstat="108", protocolo=None, motivo="Servico paralisado"),
+                _ret("110118", cstat="631"),
+            ]
+        )
+        assert (await alterar(cliente, cab)).status_code == 504
+        xml = (await _eventos(sessao_db))[0].xml_evento
+
+        recusada = await alterar(cliente, cab)
+        # A v1 nunca devolve a dúvida com status de sucesso: 504, em todo modelo.
+        assert recusada.status_code == 504, recusada.text
+        corpo = recusada.json()
+        assert (corpo["cstat"], corpo["motivo"]) == ("108", "Servico paralisado")
+        assert corpo["desfecho_pendente"] is True
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.xml_evento, linha.reservado_ate) == (None, xml, None)
+
+        repetida = await alterar(cliente, cab)
+        assert repetida.status_code == 200, repetida.text
+        assert repetida.json()["aceito"] is True and "desfecho_pendente" not in repetida.json()
+        assert (await alterar(cliente, cab)).json()["sequencia"] == 1
+        assert _sequencias(enviados) == ["1", "1", "1"]
+        assert [(e.sequencia, e.cstat, e.xml_evento) for e in await _eventos(sessao_db)] == [
+            (1, "631", xml)
+        ]
+
+    @pytest.mark.parametrize(
+        ("rota", "corpo", "tipo", "efeito"),
+        [
+            ("cancelar", {"justificativa": JUSTIFICATIVA}, "110111", "cancelado_em"),
+            ("encerrar", ENCERRAMENTO, "110112", "encerrado_em"),
+        ],
+    )
+    async def test_evento_unico_so_tem_efeito_quando_aceito(
+        self,
+        cliente,
+        tenant_pronto,
+        documento_mdfe,
+        roteiro,
+        sessao_db,
+        rota,
+        corpo,
+        tipo,
+        efeito,
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        fila, _enviados = roteiro
+        fila.extend([_queda(), _ret(tipo, cstat="108", protocolo=None), _ret(tipo, cstat="631")])
+        assert (await cliente.post(f"{BASE}/{rota}", json=corpo, headers=cab)).status_code == 504
+        xml = (await _eventos(sessao_db))[0].xml_evento
+
+        recusado = await cliente.post(f"{BASE}/{rota}", json=corpo, headers=cab)
+        assert recusado.status_code == 504 and recusado.json()["desfecho_pendente"] is True, (
+            recusado.text
+        )
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.xml_evento) == (None, xml)
+        assert getattr(await _documento(sessao_db), efeito) is None
+
+        aceito = await cliente.post(f"{BASE}/{rota}", json=corpo, headers=cab)
+        assert (aceito.json()["aceito"], aceito.json()["comprovado"]) == (True, False), aceito.text
+        assert getattr(await _documento(sessao_db), efeito) is not None
+
+    async def test_confirmacao_do_contratante_sem_resposta_108_631_e_novo_pedido(
+        self, cliente, tenant_pronto, mdfe_recebido, roteiro, sessao_db
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        fila, enviados = roteiro
+        fila.extend(
+            [_queda(), _ret("110117", cstat="108", protocolo=None), _ret("110117", cstat="631")]
+        )
+        assert (await confirmar(cliente, cab)).status_code == 504
+        xml = (await _eventos_recebido(sessao_db))[0].xml_evento
+
+        recusada = await confirmar(cliente, cab)
+        assert recusada.status_code == 504, recusada.text
+        assert (recusada.json()["cstat"], recusada.json()["desfecho_pendente"]) == ("108", True)
+        [linha] = await _eventos_recebido(sessao_db)
+        assert (linha.cstat, linha.xml_evento, linha.reservado_ate) == (None, xml, None)
+
+        repetida = await confirmar(cliente, cab)
+        assert repetida.status_code == 200, repetida.text
+        assert repetida.json()["aceito"] is True and "desfecho_pendente" not in repetida.json()
+        assert (await confirmar(cliente, cab)).json()["sequencia"] == 1
+        assert _sequencias(enviados) == ["1", "1", "1"]
+        assert [
+            (e.sequencia, e.cstat, e.xml_evento) for e in await _eventos_recebido(sessao_db)
+        ] == [(1, "631", xml)]
+
+    @pytest.mark.parametrize("servico", ["evento_servico", "evento_contratante"])
+    async def test_circuito_aberto_devolve_a_linha_recusada_ao_que_era(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db, monkeypatch, servico
+    ) -> None:
+        """Nada saiu: a linha recusada não vira dúvida, e o 631 seguinte segue sendo evento de outra origem."""
+        from app.core.circuit import CircuitoAberto
+        from app.mdfe import evento_servico
+
+        cab = tenant_pronto["cabecalho"]
+        fila, _enviados = roteiro
+        do_contratante = servico == "evento_contratante"
+        if do_contratante:
+            await _receber_mdfe(sessao_db, await _tenant_do_cabecalho(sessao_db, tenant_pronto))
+        pedir, tipo, ler = (
+            (confirmar, "110117", _eventos_recebido)
+            if do_contratante
+            else (alterar, "110118", _eventos)
+        )
+        fila.append(_ret(tipo, cstat="108", protocolo=None))
+        assert "desfecho_pendente" not in (await pedir(cliente, cab)).json()
+        [recusada] = await ler(sessao_db)
+        antes = (recusada.cstat, recusada.motivo, recusada.xml_evento)
+
+        async def abre(*_args, **_kwargs):
+            raise CircuitoAberto(30.0)
+
+        with monkeypatch.context() as remendo:
+            remendo.setattr(evento_servico, "executar", abre)
+            assert (await pedir(cliente, cab)).status_code == 504
+        [linha] = await ler(sessao_db)
+        assert (linha.cstat, linha.motivo, linha.xml_evento) == antes
+        assert linha.reservado_ate is None
+
+        fila.extend([_ret(tipo, cstat="631"), _ret(tipo, sequencia=2)])
+        assert (await pedir(cliente, cab)).json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO"
+        seguinte = await pedir(cliente, cab)
+        assert (seguinte.json()["sequencia"], seguinte.json()["comprovado"]) == (2, True)
+
+    @pytest.mark.parametrize("da_primeira", ["108", "631"])
+    @pytest.mark.parametrize("do_contratante", [False, True])
+    async def test_resposta_de_quem_perdeu_a_reserva_nao_encerra_a_duvida_da_outra(
+        self,
+        cliente,
+        tenant_pronto,
+        documento_mdfe,
+        transporte_falso,
+        sessao_db,
+        monkeypatch,
+        do_contratante,
+        da_primeira,
+    ) -> None:
+        """A primeira passa do prazo na rede; a segunda envia e fica sem resposta. A recusa da primeira não fala da
+        segunda, e o 631 que ela recebe é o da segunda: um evento só, na sequência 1."""
+        cab = tenant_pronto["cabecalho"]
+        if do_contratante:
+            await _receber_mdfe(sessao_db, await _tenant_do_cabecalho(sessao_db, tenant_pronto))
+        pedir, tipo, ler = (
+            (confirmar, "110117", _eventos_recebido)
+            if do_contratante
+            else (alterar, "110118", _eventos)
+        )
+        enviados, do_outro = outro_envio_no_meio(
+            monkeypatch,
+            transporte_falso,
+            lambda: pedir(cliente, cab),
+            [_ret(tipo, cstat=da_primeira, protocolo=None), _queda(), _ret(tipo, cstat="631")],
+        )
+        primeira = await pedir(cliente, cab)
+        assert do_outro[0].status_code == 504
+        assert primeira.status_code == (504 if da_primeira == "108" else 200), primeira.text
+        assert (primeira.json()["cstat"], primeira.json().get("desfecho_pendente", False)) == (
+            da_primeira,
+            da_primeira == "108",
+        )
+        assert (await pedir(cliente, cab)).json()["aceito"] is True
+        assert (await pedir(cliente, cab)).json()["sequencia"] == 1
+        assert len(enviados) == (3 if da_primeira == "108" else 2)
+        assert [(e.sequencia, e.cstat) for e in await ler(sessao_db)] == [(1, "631")]
+
+    @pytest.mark.parametrize("do_contratante", [False, True])
+    async def test_631_de_outra_origem_gravado_antes_com_xml_nao_vira_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db, do_contratante
+    ) -> None:
+        """A versão anterior deixava na linha o XML do pedido recusado com 409. A trilha diz que ele não foi aceito."""
+        from app.db.models.documento_recebido import EventoRecebido
+        from sqlalchemy import update
+
+        cab = tenant_pronto["cabecalho"]
+        fila, enviados = roteiro
+        if do_contratante:
+            await _receber_mdfe(sessao_db, await _tenant_do_cabecalho(sessao_db, tenant_pronto))
+        pedir, tipo, modelo = (
+            (confirmar, "110117", EventoRecebido)
+            if do_contratante
+            else (alterar, "110118", NfeEvento)
+        )
+        fila.extend([_ret(tipo, cstat="631"), _ret(tipo, sequencia=2)])
+        assert (await pedir(cliente, cab)).json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO"
+        no = evento_enviado(enviados[0])
+        etree.cleanup_namespaces(no)  # sem o prefixo do envelope, como ele foi gravado
+        xml = etree.tostring(no, encoding="unicode")
+        await sessao_db.execute(update(modelo).values(xml_evento=xml))
+        await sessao_db.commit()
+        seguinte = await pedir(cliente, cab)
+        assert (seguinte.json()["sequencia"], seguinte.json()["comprovado"]) == (2, True)
+        assert (await pedir(cliente, cab)).json()["sequencia"] == 2 and len(enviados) == 2

@@ -16,6 +16,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.tax import classificacoes
 from app.tax.rtc import (
     TABELA_ALIQUOTAS,
+    AliquotaReferencia,
     BaseCalculoNfse,
     ErroCalculoTributario,
     SemAliquotaDeReferencia,
@@ -30,7 +31,12 @@ from app.tax.schemas import (
     SimulacaoIn,
     SimulacaoOut,
 )
-from app.tributario.regimes import LC214
+from app.tributario.aliquotas_publicadas import (
+    CBS_PUBLICADA,
+    TABELA_CBS,
+    redutor_compra_governamental,
+)
+from app.tributario.regimes import COMUNICADO, LC214
 
 HTTP_422 = 422
 
@@ -38,6 +44,19 @@ HTTP_422 = 422
 def _percentual(fracao: Decimal) -> str:
     """`0.009` -> `0.9%`, como o `/v1/tributario` mostra a alíquota."""
     return f"{(fracao * 100).normalize():f}%"
+
+
+def _aliquota_out(referencia: AliquotaReferencia) -> AliquotaOut:
+    redutor = redutor_compra_governamental(referencia.ano)
+    return AliquotaOut(
+        ano=referencia.ano,
+        cbs=str(referencia.cbs),
+        ibs=str(referencia.ibs),
+        ibs_uf=str(referencia.ibs_uf),
+        ibs_mun=str(referencia.ibs_mun),
+        fonte=referencia.fonte,
+        redutor_compra_governamental=str(redutor.percentual / 100) if redutor else None,
+    )
 
 
 VERSAO_REGRA = "ibscbs-nfse-rtc-1.7.3"
@@ -58,17 +77,7 @@ router = APIRouter(tags=["tributacao"], dependencies=[Depends(tenant_atual)])
     summary="Alíquotas de referência de IBS/CBS por ano",
 )
 async def listar_aliquotas() -> list[AliquotaOut]:
-    return [
-        AliquotaOut(
-            ano=a.ano,
-            cbs=str(a.cbs),
-            ibs=str(a.ibs),
-            ibs_uf=str(a.ibs_uf),
-            ibs_mun=str(a.ibs_mun),
-            fonte=a.fonte,
-        )
-        for a in sorted(TABELA_ALIQUOTAS.values(), key=lambda x: x.ano)
-    ]
+    return [_aliquota_out(a) for a in sorted(TABELA_ALIQUOTAS.values(), key=lambda x: x.ano)]
 
 
 @router.post(
@@ -115,6 +124,7 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
         )
 
     corpo = resultado.to_dict()
+    publicada = dados.aliquota_cbs is None and dados.ano_fato_gerador in CBS_PUBLICADA
     return SimulacaoOut(
         base_calculo=str(corpo["base_calculo"]),
         ano_fato_gerador=resultado.ano_fato_gerador,
@@ -142,11 +152,12 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
         ],
         versao_regra=VERSAO_REGRA,
         fontes=[
-            FonteRegimeOut(documento=LC214.documento, arquivo=LC214.arquivo, sha256=LC214.sha256)
+            FonteRegimeOut(documento=f.documento, arquivo=f.arquivo, sha256=f.sha256)
+            for f in ((LC214, TABELA_CBS, COMUNICADO) if publicada else (LC214,))
         ],
         fonte_faltante=(
             FONTE_FALTANTE_REFERENCIA
-            if dados.aliquota_cbs is None or dados.aliquota_ibs is None
+            if (dados.aliquota_cbs is None or dados.aliquota_ibs is None) and not publicada
             else None
         ),
     )
@@ -167,14 +178,7 @@ async def aliquota_do_ano(ano: int) -> AliquotaOut:
                 "explicitamente em POST /v1/tax/simular"
             ),
         )
-    return AliquotaOut(
-        ano=referencia.ano,
-        cbs=str(referencia.cbs),
-        ibs=str(referencia.ibs),
-        ibs_uf=str(referencia.ibs_uf),
-        ibs_mun=str(referencia.ibs_mun),
-        fonte=referencia.fonte,
-    )
+    return _aliquota_out(referencia)
 
 
 @router.get(
@@ -183,7 +187,7 @@ async def aliquota_do_ano(ano: int) -> AliquotaOut:
     summary="Catálogo de classificação tributária do IBS/CBS (cClassTrib)",
 )
 async def listar_classificacoes(
-    ano: int | None = Query(default=None, description="Filtra pela vigência do ano"),
+    ano: int | None = Query(default=None, ge=1, le=9999, description="Filtra pela vigência do ano"),
     busca: str | None = Query(default=None, description="Trecho da descrição ou o código"),
     limite: int = Query(default=50, ge=1, le=200),
 ) -> list[ClassificacaoOut]:
@@ -216,7 +220,7 @@ async def catalogo_classificacoes() -> CatalogoOut:
 )
 async def obter_classificacao(
     codigo: str,
-    ano: int | None = Query(default=None, description="Ano de vigência desejado"),
+    ano: int | None = Query(default=None, ge=1, le=9999, description="Ano de vigência desejado"),
 ) -> ClassificacaoOut:
     achada = classificacoes.buscar(codigo, quando=date(ano, 1, 1) if ano else None)
     if achada is None:

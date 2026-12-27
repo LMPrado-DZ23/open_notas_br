@@ -3,14 +3,15 @@
 Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
 
 - `POST /v2/{modelo}/inutilizacoes` chama `app.nfe.inutilizacao_servico.inutilizar` (o mesmo do
-  `POST /v1/nfe/inutilizacao`) e acrescenta a idempotência por `referencia` e o bloco `prova`. A rota existe
-  enquanto o autorizador aceitar o serviço (MOC 7.0 §5.3; a NT 2023.002 prevê eliminá-lo, data a confirmar).
+  `POST /v1/nfe/inutilizacao`) e acrescenta a idempotência por `referencia` e o bloco `prova`. Em AC, BA e SP o serviço
+  acabou em 11/11/2026 (NT 2023.002 v1.02): recusa local, e a série não sugere inutilizar (ONB-042).
   Repetir a mesma referência depois de um timeout é seguro: o autorizador responde 256 ("já inutilizado"), que
   o serviço do v1 já trata como o mesmo fato registrado;
 - `GET /v2/{modelo}/series/{serie}` lê o contador de `app/nfe/numeracao.py` e os documentos e inutilizações da
-  série: próximo número, último autorizado, denegados (número consumido no autorizador, MOC 7.0 §5.1.6) e as
-  **lacunas** — números reservados que o autorizador não guardou (rejeitados) nem foram inutilizados. Nos modelos com
-  motor próprio, a sequência é a de `app.contrato_v2.series`; a da NFS-e responde no router dela;
+  série, que é do emitente e do ambiente onde a numeração tem os dois (NF-e e NFC-e): próximo número, último autorizado,
+  denegados (número consumido no autorizador, MOC 7.0 §5.1.6) e as **lacunas** — números reservados que o autorizador
+  não guardou (rejeitados) nem foram inutilizados. Nos modelos com motor próprio, a sequência é a de
+  `app.contrato_v2.series`; a da NFS-e responde no router dela;
 - `GET /v2/{modelo}/status-servico` monta o `consStatServ*` do modelo (`app.contrato_v2.status_servico`) no
   endpoint do modelo e da UF;
 - `GET /v2/{modelo}/contingencia` expõe o que `app.nfe.contingencia` já sabe: as modalidades da fonte para o
@@ -51,7 +52,7 @@ from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.simulador import SefazSimulada
 from app.core import auditoria
 from app.core.ambiente import tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.fiscal import FUSO_BRASILIA
@@ -60,19 +61,27 @@ from app.core.identificadores import Cnpj
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
-from app.core.ufs import UfDesconhecida, codigo_de
+from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.db.models.contrato_v2 import InutilizacaoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.dce import servicos as servicos_dce
 from app.nfe import contingencia, numeracao
-from app.nfe.identidade import recusar_inutilizacao_de_cpf
-from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, montar_inutilizacao
+from app.nfe.base import SERIES_EMITENTE_CPF
+from app.nfe.identidade import mascarar, recusar_inutilizacao_de_cpf
+from app.nfe.inutilizacao import (
+    MAX_JUSTIFICATIVA,
+    MIN_JUSTIFICATIVA,
+    exigir_inutilizacao,
+    montar_inutilizacao,
+    tem_inutilizacao,
+)
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(tags=["contrato-v2"])
@@ -251,6 +260,7 @@ async def inutilizar_faixa(
             return await _saida_inutilizacao(db, existente, pedido, ja_existia=True)
         # Sem resposta da vez anterior: repetir é seguro (256 = o mesmo fato já registrado).
 
+    exigir_inutilizacao(pedido.uf)
     registro_cert = await certificados.ativo(db, tenant.id)
     if registro_cert is None:
         raise ErroDeCliente(
@@ -329,7 +339,8 @@ async def inutilizar_faixa(
             pode_ter_sido_processada=False,
             referencia=pedido.referencia,
         ) from exc
-    except (ErroTransporte, ErroValidacaoNFe) as exc:
+    # SOAP Fault como a queda: não prova que a inutilização ficou de fora.
+    except (ErroSefazDefinitivo, ErroTransporte, ErroValidacaoNFe) as exc:
         # Sem resposta, ou resposta que não se lê: o pedido saiu. Fica incerto; repetir é seguro (256).
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -395,9 +406,12 @@ class SerieOut(BaseModel):
     modelo: str
     serie: int
     emitente: str | None = Field(
-        default=None, description="dono da sequência, quando a numeração do modelo é por emitente"
+        default=None,
+        description="dono da sequência (CPF mascarado), quando a numeração do modelo é por emitente; nulo na série sem uso",
     )
-    tp_amb: str | None = Field(default=None, description="1 produção, 2 homologação e simulação")
+    tp_amb: Literal["1", "2"] | None = Field(
+        default=None, description="1 produção, 2 homologação e simulação"
+    )
     proximo_numero: int = Field(description="o número que a próxima emissão normal vai reservar")
     ultimo_autorizado: int | None
     denegados: list[int] = Field(description="consumidos no autorizador (uso denegado)")
@@ -406,7 +420,13 @@ class SerieOut(BaseModel):
     lacunas: list[FaixaOut] = Field(
         description=(
             "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: "
-            "reaproveite com `substitui_referencia` ou inutilize"
+            "reaproveite com `substitui_referencia`; sobrando, inutilize só se `inutilizacao_disponivel`"
+        )
+    )
+    inutilizacao_disponivel: bool | None = Field(
+        description=(
+            "a UF do emitente ainda tem o serviço; falso em AC, BA e SP desde 11/11/2026 (NT 2023.002 v1.02), onde o "
+            "número pulado não exige pedido; nulo na série sem documento"
         )
     )
 
@@ -434,6 +454,51 @@ def _lacunas(ate: int, ocupadas: list[tuple[int, int]]) -> list[tuple[int, int]]
     return [(inicio, fim) for inicio, fim in lacunas if inicio <= fim]
 
 
+async def _sequencia(
+    db: AsyncSession,
+    tenant: Tenant,
+    *,
+    modelo: int,
+    serie: int,
+    cnpj: str | None,
+    tp_amb: str | None,
+) -> tuple[str, str] | None:
+    """O emitente e o ambiente da sequência pedida. Sem os dois no pedido, só responde se a série tiver uma só."""
+    filtros = [
+        NumeracaoIdentidade.tenant_id == tenant.id,
+        NumeracaoIdentidade.modelo == modelo,
+        NumeracaoIdentidade.serie == serie,
+    ]
+    if cnpj is not None:
+        filtros.append(NumeracaoIdentidade.cnpj_emitente == cnpj)
+    if tp_amb is not None:
+        filtros.append(NumeracaoIdentidade.ambiente == tp_amb)
+    achadas = (
+        await db.execute(
+            select(NumeracaoIdentidade.cnpj_emitente, NumeracaoIdentidade.ambiente)
+            .where(*filtros)
+            .order_by(NumeracaoIdentidade.cnpj_emitente, NumeracaoIdentidade.ambiente)
+        )
+    ).all()
+    if len(achadas) > 1:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"a série {serie} tem mais de uma sequência: informe `cnpj` e `ambiente`",
+            detalhes=[
+                {"campo": "cnpj, ambiente", "cnpj": _emitente(serie, c), "tp_amb": a}
+                for c, a in achadas
+            ],
+        )
+    if achadas:
+        return achadas[0][0], achadas[0][1]
+    return (cnpj, tp_amb) if cnpj is not None and tp_amb is not None else None
+
+
+def _emitente(serie: int, documento: str) -> str:
+    """O CPF (séries 920 a 969) vai na chave com zeros à esquerda; na resposta, mascarado."""
+    return mascarar(documento[3:]) if serie in SERIES_EMITENTE_CPF else documento
+
+
 @router.get(
     "/{modelo}/series/{serie}",
     response_model=SerieOut,
@@ -451,39 +516,50 @@ async def serie_do_modelo(
     serie: int = Path(ge=0, le=999),
     cnpj: Cnpj | None = Query(
         default=None,
-        description="emitente; dispensável quando só um usa a série. Recusado onde o contador é do tenant",
+        description="emitente; dispensável quando só um usa a série",
     ),
     ambiente: Literal["simulacao", "homologacao", "producao"] | None = Query(
         default=None,
-        description="dispensável quando a série só tem uso num deles. Recusado onde o contador é do tenant",
+        description="dispensável quando a série só tem uso num deles",
     ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> SerieOut:
     _com_motor(modelo)
     codigo = str(MODELOS[modelo].codigo)
+    pedido_tp_amb = tp_amb_do_contrato_v2(ambiente) if ambiente is not None else None
+    da_inutilizacao: tuple[Any, ...] = ()
     if modelo in MOTORES_PROPRIOS:
         sequencia = await series_v2.sequencia(
-            db,
-            tenant.id,
-            codigo=codigo,
-            serie=serie,
-            cnpj=cnpj,
-            tp_amb=tp_amb_do_contrato_v2(ambiente) if ambiente is not None else None,
+            db, tenant.id, codigo=codigo, serie=serie, cnpj=cnpj, tp_amb=pedido_tp_amb
         )
     else:
-        series_v2.recusar_recorte(cnpj, ambiente, modelo=f"modelo {codigo}")
-        sequencia = series_v2.Sequencia(
-            await numeracao.proximo(db, tenant.id, serie=serie, modelo=int(codigo)),
-            None,
-            None,
-            (FiscalDocument.tipo_documento == _tipo(codigo),),
+        # NF-e e NFC-e: a numeração é do emitente e do ambiente (`numeracao_identidades`).
+        identidade = await _sequencia(
+            db, tenant, modelo=int(codigo), serie=serie, cnpj=cnpj, tp_amb=pedido_tp_amb
         )
+        # Sem sequência, vale o que foi pedido, mesmo só um dos dois: nada de outro emitente ou ambiente aparece.
+        dono, tp_amb = identidade or (cnpj, pedido_tp_amb)
+        sequencia = series_v2.Sequencia(
+            await numeracao.proximo(
+                db, tenant.id, emitente=dono, ambiente=tp_amb, serie=serie, modelo=int(codigo)
+            ),
+            _emitente(serie, identidade[0]) if identidade else None,
+            identidade[1] if identidade else None,
+            (
+                FiscalDocument.tipo_documento == _tipo(codigo),
+                numeracao.documento_da_identidade(emitente=dono, ambiente=tp_amb),
+            ),
+        )
+        da_inutilizacao = (numeracao.inutilizacao_da_identidade(emitente=dono, ambiente=tp_amb),)
     proximo = sequencia.proximo
     linhas = (
         await db.execute(
             select(
-                FiscalDocument.numero, FiscalDocument.protocolo, FiscalDocument.codigo_status
+                FiscalDocument.numero,
+                FiscalDocument.protocolo,
+                FiscalDocument.codigo_status,
+                FiscalDocument.chave,
             ).where(
                 FiscalDocument.tenant_id == tenant.id,
                 FiscalDocument.serie == str(serie),
@@ -492,11 +568,13 @@ async def serie_do_modelo(
             )
         )
     ).all()
-    autorizados = [int(n or 0) for n, protocolo, _ in linhas if protocolo]
-    denegados = [int(n or 0) for n, protocolo, s in linhas if not protocolo and s in CSTAT_DENEGADA]
+    autorizados = [int(n or 0) for n, protocolo, *_ in linhas if protocolo]
+    denegados = [
+        int(n or 0) for n, protocolo, s, _ in linhas if not protocolo and s in CSTAT_DENEGADA
+    ]
     em_aberto = [
         int(n or 0)
-        for n, protocolo, s in linhas
+        for n, protocolo, s, _ in linhas
         if not protocolo and (s is None or s in STATUS_EM_ABERTO)
     ]
     inutilizadas = [
@@ -508,10 +586,13 @@ async def serie_do_modelo(
                     NfeInutilizacao.modelo == codigo,
                     cast(NfeInutilizacao.serie, Integer) == serie,
                     NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA),
+                    *da_inutilizacao,
                 )
             )
         ).all()
     ]
+    # A inutilização é só da NF-e e da NFC-e; nos outros modelos o número em `lacunas` fica sem uso.
+    uf = next((sigla_de(chave[:2]) for *_, chave in linhas if chave), None)
     ocupadas = _faixas([*autorizados, *denegados, *em_aberto]) + inutilizadas
     return SerieOut(
         modelo=str(modelo),
@@ -524,6 +605,9 @@ async def serie_do_modelo(
         em_aberto=sorted(em_aberto),
         inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(inutilizadas)],
         lacunas=[FaixaOut(inicio=i, fim=f) for i, f in _lacunas(proximo - 1, ocupadas)],
+        inutilizacao_disponivel=(
+            tem_inutilizacao(uf) if uf and modelo not in MOTORES_PROPRIOS else None
+        ),
     )
 
 
@@ -543,6 +627,10 @@ class SerieNfseOut(BaseModel):
 SerieDaNfse = Annotated[
     str, Path(pattern=r"^[0-9A-Za-z]{1,5}$", description="a da configuração fiscal")
 ]
+CnpjDaSerie = Annotated[
+    Cnpj | None,
+    Query(description="prestador; dispensável quando só uma configuração do município usa a série"),
+]
 MunicipioDaSerie = Annotated[
     str | None,
     Query(
@@ -559,8 +647,11 @@ async def _serie_da_nfse(
     serie: str,
     municipio: str | None,
     ambiente: str,
+    cnpj: str | None,
 ) -> SerieNfseOut:
-    lida = await series_nfse.ler(db, tenant.id, serie=serie, municipio=municipio, ambiente=ambiente)
+    lida = await series_nfse.ler(
+        db, tenant.id, serie=serie, municipio=municipio, ambiente=ambiente, cnpj=cnpj
+    )
     ocupadas = _faixas([*lida.autorizados, *lida.em_aberto])
     return SerieNfseOut(
         modelo=str(modelo),
@@ -578,32 +669,46 @@ async def _serie_da_nfse(
     "/nfse-nacional/series/{serie}",
     response_model=SerieNfseOut,
     summary="Próximo número, último autorizado e lacunas da série da DPS",
-    responses={422: {"description": "Série sem configuração fiscal, ou de mais de um município"}},
+    responses={
+        422: {
+            "description": "Série sem configuração fiscal, de mais de um município ou de mais de um prestador"
+        }
+    },
 )
 async def serie_da_dps(
     serie: SerieDaNfse,
     municipio: MunicipioDaSerie = None,
+    cnpj: CnpjDaSerie = None,
     ambiente: Literal["simulacao", "homologacao", "producao"] = "homologacao",
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> SerieNfseOut:
-    return await _serie_da_nfse(db, tenant, ModeloV2.NFSE_NACIONAL, serie, municipio, ambiente)
+    return await _serie_da_nfse(
+        db, tenant, ModeloV2.NFSE_NACIONAL, serie, municipio, ambiente, cnpj
+    )
 
 
 @router_nfse.get(
     "/nfse-municipal/series/{serie}",
     response_model=SerieNfseOut,
     summary="Próximo número, último autorizado e lacunas da série do RPS",
-    responses={422: {"description": "Série sem configuração fiscal, ou de mais de um município"}},
+    responses={
+        422: {
+            "description": "Série sem configuração fiscal, de mais de um município ou de mais de um prestador"
+        }
+    },
 )
 async def serie_do_rps(
     serie: SerieDaNfse,
     municipio: MunicipioDaSerie = None,
+    cnpj: CnpjDaSerie = None,
     ambiente: Literal["simulacao", "homologacao", "producao"] = "homologacao",
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> SerieNfseOut:
-    return await _serie_da_nfse(db, tenant, ModeloV2.NFSE_MUNICIPAL, serie, municipio, ambiente)
+    return await _serie_da_nfse(
+        db, tenant, ModeloV2.NFSE_MUNICIPAL, serie, municipio, ambiente, cnpj
+    )
 
 
 # ---------------------------------------------------------------------------- status do serviço
@@ -677,6 +782,15 @@ async def status_servico(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"status de {uf.upper()} indisponível: {exc}",
             pode_ter_sido_processada=False,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault no status: ele só lê, nada muda; repetir é seguro.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"status de {uf.upper()}: o autorizador recusou o pedido (SOAP Fault)",
+            motivo=str(exc),
+            retryable=True,
+            proxima_acao=LEITURA_SO_LE,
         ) from exc
     return StatusServicoOut(
         modelo=str(modelo),

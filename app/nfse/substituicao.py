@@ -429,7 +429,9 @@ async def substituir(
     await _conferir_estado(sessao, tenant, original, agora, nota, dados.codigo_cancelamento)
     competencia = _competencia(nota, dados)
 
-    config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, nota.c_loc_emi)
+    config = await _config_do_tenant(
+        sessao, tenant.id, documento.ambiente, nota.c_loc_emi, preferir_cnpj=nota.prestador
+    )
     # A mesma decisão de rota da emissão (`decidir_rota_da_emissao`).
     rota = decidir_rota_da_emissao(
         config,
@@ -486,7 +488,7 @@ async def substituir(
     )
     prestador = await _prestador(sessao, tenant, config, nova, certificado.cnpj)
     # E0042: a chave da substituída tem o município e a inscrição do emitente desta DPS.
-    if nota.prestador is not None and _documento(nota.prestador) != _documento(prestador):
+    if nota.prestador is None or _documento(nota.prestador) != _documento(prestador):
         raise SubstituicaoRecusada(
             "E0042: a substituta tem de ser emitida pelo mesmo prestador da NFS-e substituída"
         )
@@ -550,6 +552,8 @@ async def substituir(
         status="enviando",
         mensagem="substituição: intenção gravada antes do envio à SEFIN",
         requisicao=requisicao,
+        # A DPS enviada: a reconciliação grava a substituta com ela, e a prova confere o prestador nela (ONB-031).
+        xml=dps_assinada.decode("utf-8", errors="replace"),
     )
     # Commit ANTES da rede: interrompido o envio, a substituta (PROCESSANDO, com a DPS e a nota que ela substitui)
     # existe e bloqueia outra substituição da mesma nota; a reconciliação consulta a DPS antes de qualquer reenvio.

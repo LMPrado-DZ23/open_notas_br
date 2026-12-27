@@ -39,6 +39,12 @@ RAIZ = Path(__file__).resolve().parent.parent
 # Referências a arquivo do repositório que existem no código mas **não são leitura em runtime**.
 # Cada uma precisa de justificativa; o teste reprova a entrada que deixar de existir (lista velha engana).
 NAO_E_LEITURA_DE_RUNTIME = {
+    "sources/oficiais/adiamento-rtc-2026-12-24/ato-conjunto-rfb-cgibs-27-2026.pdf": (
+        "app/tributario/regimes.py: citação da fonte na memória de cálculo; só os testes abrem o arquivo"
+    ),
+    "sources/oficiais/adiamento-rtc-2026-12-24/comunicado-conjunto-cgibs-rfb-2026-12-23.html": (
+        "app/tributario/incidencia.py: citação da fonte na memória de cálculo; só os testes abrem o arquivo"
+    ),
     "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf": (
         "app/core/servicos_soap.py: `Fonte.arquivo` dos serviços da DC-e, procedência exibida; só os testes abrem"
     ),
@@ -51,6 +57,9 @@ NAO_E_LEITURA_DE_RUNTIME = {
     ),
     "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm": (
         "app/tributario/reforma.py: `sha256_da_lei()` só é chamado por teste e pelo gate"
+    ),
+    "sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf": (
+        "app/tributario/reforma.py: `fonte` da CBS de 2027 em `cbs_fixada_por_ato()`, texto de procedência, nunca aberto"
     ),
     "sources/oficiais/insumos-2026-12-04/lgpd-l13709-compilado.htm": (
         "app/fiscal/retencao.py: campo `fonte` da tabela de prazos, texto de procedência, nunca aberto"
@@ -118,14 +127,35 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2025.002-v1.53.pdf": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
-    "sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/Tabela-IT-2025.002-v.1.71-cClassTrib.xlsx": (
+    "sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/lei-15588-2026-12-26/lei-15588.htm": (
+        "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/portal-nfe-2026-12-26/cbs-aliquotas-20261224.xlsx": (
+        "app/tributario/aliquotas_publicadas.py: `Publicacao.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/portal-nfe-2026-12-26/cbs-redutor-gov-20261224.xlsx": (
+        "app/tributario/aliquotas_publicadas.py: `Publicacao.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
     "sources/oficiais/confaz-cv142-18-20261201.html": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
     "sources/oficiais/insumos-2026-12-03/legislacao/lcp116-2003-lista-servicos-ISS.htm": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2025.002-v1.62-rtc-nf-e-ibs-cbs-is-261223-1900.pdf": (
+        "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
+    ),
+    "sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2026_005_SN_v1.01.pdf": (
+        "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
+    ),
+    "sources/oficiais/nfcom-2026-12-13/NT-2026.005-v1.01.pdf": (
+        "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
+    ),
+    "sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfse-cronograma-nt009.html": (
+        "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
     ),
     "data/fontes/ACBrNFeServicos.ini": (
         "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
@@ -256,6 +286,7 @@ def test_imagem_nao_leva_segredo_nem_lixo(imagem: Imagem, caminho: str) -> None:
         "app/main.py",
         "app/painel/index.html",
         "app/tax/data/ncm.json.gz",
+        "app/tax/data/cfop.json",
         "src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd",
         "alembic/env.py",
         "alembic.ini",

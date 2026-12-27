@@ -126,6 +126,7 @@ REF_PROPRIA = c.chave(c.EMITENTE["cnpj"], 6)
 CRT1 = _set(emitente={**c.EMITENTE, "crt": "1"})
 
 NFCE = [
+    ("865", _pag({"tPag": "01", "vPag_cents": 1})),
     ("706", _set(tpNF="0")),
     ("707", _set(idDest="2")),
     ("715", _set(finNFe="2")),
@@ -142,7 +143,7 @@ NFCE = [
             _set(
                 indPres="4", indIntermed="0", transp={"modFrete": "0", "transporta": {"xNome": "T"}}
             ),
-            _set(destinatario={"documento": "11144477735", "nome": "Consumidor"}),
+            _set(destinatario={"documento": "11144477735", "nome": "Consumidor", "indIEDest": "9"}),
         ),
     ),
     ("789", _set(destinatario={"documento": "11144477735", "indIEDest": "1", "IE": "1098765432"})),
@@ -278,7 +279,7 @@ NFE = [
         ),
     ),
     ("871", _set(finNFe="3")),
-    ("deve informar pag com tPag=90", _set(finNFe="4", pag=None, NFref=[{"refNFe": REF_OUTRA}])),
+    ("deve usar tPag=90", _set(finNFe="4", NFref=[{"refNFe": REF_OUTRA}])),
     ("354", _item(impostoDevol={"pDevol_ppm": 1000000, "IPI": {"vIPIDevol_cents": 0}})),
     ("254", _set(finNFe="2")),
     (
@@ -401,7 +402,6 @@ NFE = [
         ),
     ),
     ("961", _pag({"tPag": "01", "vPag_cents": 13500, "CNPJPag": "11444777000100", "UFPag": "GO"})),
-    ("865", _pag({"tPag": "01", "vPag_cents": 13499})),
     ("866", _pag({"tPag": "01", "vPag_cents": 13501})),
     ("869", _pag({"tPag": "01", "vPag_cents": 13600}, vTroco_cents=99)),
     ("590/591", CRT1),
@@ -444,7 +444,8 @@ def test_devolucao_por_cfop_dispensado_nao_exige_referencia():
 def test_operacao_interestadual_do_proprio_cnpj_nao_cai_na_772():
     corpo = c.venda_interna()
     corpo["idDest"] = "2"
-    corpo["itens"][0]["CFOP"] = corpo["itens"][1]["CFOP"] = "6102"
+    # Retorno de depósito fechado do próprio emitente: a venda a não contribuinte pediria o ICMSUFDest (694).
+    corpo["itens"][0]["CFOP"] = corpo["itens"][1]["CFOP"] = "6906"
     corpo["destinatario"]["documento"] = c.EMITENTE["cnpj"]
     _aceita(corpo, "55")
 
@@ -477,17 +478,26 @@ ARITMETICA = [
     (
         "ICMS/vICMSOp",
         "venda_interna",
-        _icms_novo(orig="0", CST="51", vBC_cents=10000, pICMS_ppm=170000, vICMSOp_cents=1701),
+        _varios(
+            _dest(**DEST_CONTRIBUINTE),
+            _icms_novo(orig="0", CST="51", vBC_cents=10000, pICMS_ppm=170000, vICMSOp_cents=1701),
+        ),
     ),
     (
         "ICMS/vICMSDif",
         "venda_interna",
-        _icms_novo(orig="0", CST="51", vICMSOp_cents=1000, pDif_ppm=500000, vICMSDif_cents=499),
+        _varios(
+            _dest(**DEST_CONTRIBUINTE),
+            _icms_novo(orig="0", CST="51", vICMSOp_cents=1000, pDif_ppm=500000, vICMSDif_cents=499),
+        ),
     ),
     (
         "353",
         "venda_interna",
-        _icms_novo(orig="0", CST="51", vICMSOp_cents=1000, vICMSDif_cents=400, vICMS_cents=601),
+        _varios(
+            _dest(**DEST_CONTRIBUINTE),
+            _icms_novo(orig="0", CST="51", vICMSOp_cents=1000, vICMSDif_cents=400, vICMS_cents=601),
+        ),
     ),
     (
         "PIS/vPIS",
@@ -535,11 +545,80 @@ ARITMETICA = [
 )
 def test_aritmetica_recusa_e_diz_o_esperado(tag, cenario, mudar):
     corpo = getattr(c, cenario)()
-    corpo.pop("pag")  # sem as regras de pagamento, que olham o vNF
+    # Sem pagamento: as regras do `pag`, que olham o vNF, não entram na conta.
+    corpo["pag"] = {"detPag": [{"tPag": "90", "vPag_cents": 0}]}
     mudar(corpo)
     erro = _recusa(corpo, "55")
     assert erro.codigo == T, erro.extras
     assert tag in str(erro.extras["detalhes"])
+
+
+def _devolucao_com_ipi(vipi: int, *, por_unidade: bool = False) -> dict:
+    """Devolução (finNFe 4) de 50,00 com IPI destacado: 50,00 x 10 % = 2,0000 x 2,5000 = 5,00."""
+    corpo = c.devolucao()
+    item = _i(corpo)
+    item.pop("impostoDevol")
+    conta = (
+        {"qUnid_dec": "2.0000", "vUnid_dec": "2.5000"}
+        if por_unidade
+        else {"vBC_cents": 5000, "pIPI_ppm": 100000}
+    )
+    item["IPI"] = {"cEnq": "999", "CST": "99", **conta, "vIPI_cents": vipi}
+    corpo["total"].pop("vIPIDevol_cents")
+    corpo["total"].update(vIPI_cents=vipi, vNF_cents=5000 + vipi)
+    return corpo
+
+
+@pytest.mark.parametrize("por_unidade", [False, True], ids=["por-aliquota", "por-unidade"])
+@pytest.mark.parametrize("diferenca", [-5, -1, 0, 1, 5])
+def test_devolucao_aceita_ate_cinco_centavos_no_ipi_do_item(diferenca, por_unidade):
+    pedido = _aceita(_devolucao_com_ipi(500 + diferenca, por_unidade=por_unidade), "55")
+    trib = pedido.conteudo.det[0]["imposto"]["IPI"]["IPITrib"]
+    assert trib["vIPI"] == Decimal(500 + diferenca) / 100  # o valor enviado, sem correção
+
+
+@pytest.mark.parametrize("por_unidade", [False, True], ids=["por-aliquota", "por-unidade"])
+@pytest.mark.parametrize("diferenca", [-6, 6])
+def test_devolucao_recusa_ipi_do_item_acima_de_cinco_centavos(diferenca, por_unidade):
+    erro = _recusa(_devolucao_com_ipi(500 + diferenca, por_unidade=por_unidade), "55")
+    assert erro.codigo == T, erro.extras
+    (detalhe,) = [d for d in erro.extras["detalhes"] if d.get("tag") == "IPI/vIPI"]
+    assert (detalhe["esperado"], detalhe["recebido"]) == (500, 500 + diferenca)
+
+
+@pytest.mark.parametrize("finalidade", ["1", "2", "3"])
+def test_ipi_do_item_continua_exato_fora_da_devolucao(finalidade):
+    corpo = _devolucao_com_ipi(501)
+    corpo["finNFe"] = finalidade
+    _i(corpo)["CFOP"] = "5102"  # o 5202, de devolução, só passa em nota de devolução (328)
+    corpo["NFref"] = [
+        {"refNFe": REF_PROPRIA}
+    ]  # a complementar referencia nota do mesmo emitente (269)
+    detalhes = _recusa(corpo, "55").extras["detalhes"]
+    assert [d for d in detalhes if d.get("tag") == "IPI/vIPI" and d.get("esperado") == 500]
+
+
+@pytest.mark.parametrize("campo", ["vIPI_cents", "vNF_cents"])
+def test_devolucao_com_ipi_continua_conferindo_soma_e_total(campo):
+    corpo = _devolucao_com_ipi(502)
+    corpo["total"][campo] -= 1  # W12-10 (538) e W16-10 (610)
+    erro = _recusa(corpo, "55")
+    assert erro.codigo == TOT, erro.extras
+    assert campo.removesuffix("_cents") in str(erro.extras["detalhes"])
+
+
+def test_tolerancia_da_devolucao_e_so_do_ipi():
+    corpo = _devolucao_com_ipi(500)
+    _i(corpo)["PIS"] = {
+        "CST": "01",
+        "vBC_cents": 5000,
+        "pPIS_ppm": 10000,
+        "vPIS_cents": 51,
+    }
+    corpo["total"]["vPIS_cents"] = 51
+    erro = _recusa(corpo, "55")
+    assert erro.codigo == T, erro.extras
+    assert "PIS/vPIS" in str(erro.extras["detalhes"])
 
 
 def test_issqn_confere_valor_e_totais_do_servico():
@@ -596,10 +675,10 @@ def test_total_aplicavel_nao_informado_diverge_sem_virar_zero():
 
 def test_total_informado_sem_item_correspondente_diverge():
     corpo = c.venda_interna()
-    corpo["total"]["ISTot"] = {"vIS_cents": 0}
+    corpo["total"]["ISTot"] = {"vIS_cents": 3}
     corpo["total"]["vII_cents"] = 5
     detalhes = _recusa(corpo, "55").extras["detalhes"]
-    assert {"tag": "ISTot/vIS", "esperado": None, "recebido": 0} in detalhes
+    assert {"tag": "ISTot/vIS", "esperado": None, "recebido": 3, "diferenca_cents": 3} in detalhes
     assert {"tag": "vII", "esperado": 0, "recebido": 5, "diferenca_cents": 5} in detalhes
 
 

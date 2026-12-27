@@ -16,9 +16,9 @@ Cenários (`cenario_simulacao` do pedido): `autorizar` (cStat 100), `rejeitar` (
 catalogado"), `denegar` (cStat 302, uso denegado) e `sem_resposta` (o envio estoura; nada é registrado, e
 a consulta posterior responde 217, "não consta").
 
-Inutilização (`inutNFe`) é sempre homologada (cStat 102, protocolo sintético) e o status do serviço
-(`consStatServ`) responde 107, "em operação". `cenario` vale só para a autorização: as rotas de inutilização
-e de status não recebem cenário, e o simulador não finge desfecho que o pedido não pediu.
+Inutilização (`inutNFe`) é sempre homologada (cStat 102, protocolo sintético). `cenario` vale só para a
+autorização: a rota de inutilização não recebe cenário, e o simulador não finge desfecho que o pedido não pediu.
+O status do serviço simulado é de `status_servico.AutorizadorSimulado`, o mesmo para todos os modelos.
 
 O simulador não guarda estado: a consulta de situação sempre responde 217. Isso é coerente com os
 cenários, porque o único desfecho que pede reconsulta é `sem_resposta`, em que nada chegou à "autoridade".
@@ -81,8 +81,6 @@ class SefazSimulada:
             return self._evento(raiz)
         if raiz.find(f".//{{{NS}}}inutNFe") is not None:
             return self._inutilizar(raiz)
-        if raiz.find(f".//{{{NS}}}consStatServ") is not None:
-            return self._status(raiz)
         return self._consulta(raiz)
 
     def _inutilizar(self, raiz: etree._Element) -> bytes:
@@ -101,15 +99,6 @@ class SefazSimulada:
             "<xMotivo>SIMULACAO: Inutilizacao de numero homologado</xMotivo>"
             f"{campos}<dhRecbto>{_agora()}</dhRecbto>"
             f"<nProt>{_protocolo(inf.attrib.get('Id', ''))}</nProt></infInut></retInutNFe>"
-        )
-
-    def _status(self, raiz: etree._Element) -> bytes:
-        cuf = raiz.findtext(f".//{{{NS}}}cUF") or ""
-        return _envelope(
-            f'<retConsStatServ xmlns="{NS}" versao="4.00"><tpAmb>{TP_AMB}</tpAmb>'
-            f"<verAplic>{VER_APLIC}</verAplic><cStat>107</cStat>"
-            f"<xMotivo>SIMULACAO: Servico em Operacao</xMotivo><cUF>{cuf}</cUF>"
-            f"<dhRecbto>{_agora()}</dhRecbto></retConsStatServ>"
         )
 
     def _autorizar(self, raiz: etree._Element) -> bytes:

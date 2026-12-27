@@ -54,6 +54,7 @@ class TestLista:
             (
                 "SEFAZ",
                 {
+                    "AUTORIZACAO_DE_OUTRO_XML",
                     "AUTORIZADOR_INACESSIVEL",
                     "AUTORIZADOR_RECUSOU",
                     "AUTORIZADOR_TIMEOUT",
@@ -94,6 +95,7 @@ class TestLista:
                     "TRANSMISSAO_NAO_DISPONIVEL",
                     "CONTINGENCIA_NAO_SUPORTADA",
                     "LIMITADOR_INDISPONIVEL",
+                    "GERADOR_DE_PDF_OCUPADO",
                     "TRILHA_INDISPONIVEL",
                     "MODELO_SEM_MOTOR",
                     "CAPACIDADE_INDISPONIVEL",

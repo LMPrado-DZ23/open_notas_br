@@ -55,7 +55,7 @@ def _modelos(emitente: dict, documento: dict) -> tuple[EmitenteBPeIn, DocumentoB
 def _gerar(emitente: dict, documento: dict, certificado, *, ambiente: str = "2", contingencia=None):
     emit, doc = _modelos(emitente, documento)
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
-    totais = conferir(emit, doc, dh_emissao=MOMENTO, contingencia=cont)
+    totais = conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao", contingencia=cont)
     identificacao = gerador.Identificacao(
         serie=7,
         numero=123456789,
@@ -76,7 +76,7 @@ def _completo() -> tuple[dict, dict]:
         IM="12345",
         CNAE="4922101",
         ISUFEmit="123456789",
-        tpRegimeIBSCBS="1",
+        tpRegimeIBSCBS="4",
     )
     emitente["enderEmit"].update(
         {"xCpl": "SALA 2", "fone": "5133334444", "email": "fiscal@viacao.test"}
@@ -170,7 +170,7 @@ def test_documento_completo_passa_no_xsd_e_a_assinatura_confere(pfx, certificado
     assert erros_xsd(xml, "bpe-1.00/bpe_v1.00.xsd") == []
     verificar_assinatura(xml, certificado_der(pfx, SENHA.decode()))
     inf = etree.fromstring(xml).find(f"{NS}infBPe")
-    assert inf.findtext(f"{NS}emit/{NS}tpRegimeIBSCBS") == "1"
+    assert inf.findtext(f"{NS}emit/{NS}tpRegimeIBSCBS") == "4"
     assert inf.findtext(f"{NS}comp/{NS}enderComp/{NS}xMun") == "EXTERIOR"
     assert inf.findtext(f"{NS}agencia/{NS}enderAgencia/{NS}xMun") == "PORTO ALEGRE"
     assert inf.findtext(f"{NS}infPassagem/{NS}dhValidade") == "2027-12-15T10:00:00-03:00"
@@ -332,7 +332,7 @@ def _recusa(
     emit, doc = _modelos(emitente, documento)
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
     with pytest.raises(ErroDeCliente) as erro:
-        conferir(emit, doc, dh_emissao=momento, contingencia=cont)
+        conferir(emit, doc, dh_emissao=momento, ambiente="homologacao", contingencia=cont)
     return erro.value
 
 
@@ -622,14 +622,14 @@ def test_icms_maior_que_o_bilhete_e_f66() -> None:
         imp={"ICMS90": {"CST": "90", "vBC_cents": 8500, "pICMS_ppm": 1000000, "vICMS_cents": 8500}}
     )
     emit, doc = _modelos(c.emitente(), igual)
-    assert conferir(emit, doc, dh_emissao=MOMENTO).vTotDFe is None
+    assert conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao").vTotDFe is None
     documento = _com(
         imp={"ICMS90": {"CST": "90", "vBC_cents": 9000, "pICMS_ppm": 1000000, "vICMS_cents": 9000}}
     )
     assert any(r.startswith("F66") for r in _regras(_recusa(c.emitente(), documento)))
 
 
-def test_ibscbs_conferido_e_vtotdfe_por_ano() -> None:
+def test_ibscbs_conferido_e_vtotdfe_por_data() -> None:
     documento = c.documento()
     documento["imp"]["IBSCBS"] = c.ibscbs()
     documento["imp"]["IBSCBS"]["gIBSCBS"]["gCBS"]["vCBS_cents"] = 77
@@ -638,27 +638,27 @@ def test_ibscbs_conferido_e_vtotdfe_por_ano() -> None:
     grupos = {d["grupo"] for d in erro.extras["detalhes"]}
     assert grupos == {"gCBS", "gIBSCBS.vIBS"}
 
-    # A partir de 2027: vTotDFe = vBP - vDesconto + vIBS + vCBS.
-    em_2027 = datetime(2027, 1, 5, 10, 0, tzinfo=timezone(timedelta(hours=-3)))
+    # A partir de 01/03/2027: vTotDFe = vBP - vDesconto + vIBS + vCBS.
+    em_2027 = datetime(2027, 3, 1, 0, 0, tzinfo=timezone(timedelta(hours=-3)))
     documento = c.documento()
     documento["infPassagem"]["dhEmb"] = (em_2027 + timedelta(days=1)).isoformat()
     documento["infViagem"][0]["dhViagem"] = documento["infPassagem"]["dhEmb"]
-    documento["imp"]["IBSCBS"] = c.ibscbs()
+    documento["imp"]["IBSCBS"] = c.ibscbs_de_2027()
     documento["imp"]["vTotDFe_cents"] = 8500
     erro = _recusa(c.emitente(), documento, momento=em_2027)
-    assert erro.extras["detalhes"][0]["esperado"] == 8500 + 8 + 76
-    documento["imp"]["vTotDFe_cents"] = 8584
+    assert erro.extras["detalhes"][0]["esperado"] == 8500 + 8 + 884
+    documento["imp"]["vTotDFe_cents"] = 9392
     emit, doc = _modelos(c.emitente(), documento)
-    assert conferir(emit, doc, dh_emissao=em_2027).vTotDFe == 8584
+    assert conferir(emit, doc, dh_emissao=em_2027, ambiente="homologacao").vTotDFe == 9392
 
 
 def test_vtotdfe_sem_ibscbs_so_quando_informado() -> None:
     emit, doc = _modelos(c.emitente(), c.documento())
-    assert conferir(emit, doc, dh_emissao=MOMENTO).vTotDFe is None
+    assert conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao").vTotDFe is None
     documento = c.documento()
     documento["imp"]["vTotDFe_cents"] = 8500
     emit, doc = _modelos(c.emitente(), documento)
-    assert conferir(emit, doc, dh_emissao=MOMENTO).vTotDFe == 8500
+    assert conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao").vTotDFe == 8500
     documento["imp"]["vTotDFe_cents"] = 8501
     assert _recusa(c.emitente(), documento).codigo.value == "TOTAL_DIVERGENTE"
 

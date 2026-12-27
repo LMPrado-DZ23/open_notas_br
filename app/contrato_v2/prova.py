@@ -152,6 +152,25 @@ def apurado_pela_autoridade_nfse(xml_autorizado: str | None) -> dict[str, Any] |
     return apurado or None
 
 
+def totais_do_ibs_cbs_nfse(apurado: dict[str, Any]) -> dict[str, int | None]:
+    """`vIBSUF`, `vIBSMun`, `vIBSTot`, `vCBS` e `vTotNF` de `IBSCBS/totCIBS`; o que a nota não traz é `None`, nunca zero."""
+    totais = _grupo(_grupo(apurado, "IBSCBS"), "totCIBS")
+    ibs = _grupo(totais, "gIBS")
+    return {
+        "vIBSUF_cents": _grupo(ibs, "gIBSUFTot").get("vIBSUF_cents"),
+        "vIBSMun_cents": _grupo(ibs, "gIBSMunTot").get("vIBSMun_cents"),
+        "vIBSTot_cents": ibs.get("vIBSTot_cents"),
+        "vCBS_cents": _grupo(totais, "gCBS").get("vCBS_cents"),
+        "vTotNF_cents": totais.get("vTotNF_cents"),
+    }
+
+
+def _grupo(campos: dict[str, Any], nome: str) -> dict[str, Any]:
+    """O grupo filho; vazio quando falta ou quando veio sem filhos (que se lê como texto)."""
+    grupo = campos.get(nome)
+    return grupo if isinstance(grupo, dict) else {}
+
+
 def _com_unidades(grupo: etree._Element) -> dict[str, Any]:
     campos: dict[str, Any] = {}
     for filho in grupo.iterchildren(tag=etree.Element):
@@ -167,8 +186,34 @@ def _com_unidades(grupo: etree._Element) -> dict[str, Any]:
     return campos
 
 
-def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb: str) -> bool:
-    """Chave no padrão `TSChaveNFSe` da versão do XML, situação de nota gerada, número, `dhProc` e o ambiente pedido."""
+def prestador_da_dps(dps: str | None) -> str:
+    """CNPJ ou CPF do prestador na DPS que o motor assinou e enviou; vazio, que não confere com chave nenhuma, sem ela."""
+    if not dps:
+        return ""
+    try:
+        raiz = etree.fromstring(dps.encode("utf-8"), PARSER_SEGURO)
+    except etree.XMLSyntaxError:
+        # DPS gravada ilegível: sem prestador lido, não há prova (como o XML ilegível da nota).
+        return ""
+    prestador = next(raiz.iter("{*}prest"), None)
+    if prestador is None:
+        return ""
+    return (prestador.findtext("{*}CNPJ") or prestador.findtext("{*}CPF") or "").strip()
+
+
+def prova_nfse_completa(
+    prova: dict[str, str | None],
+    *,
+    xml: str | None,
+    tp_amb: str,
+    prestador: str,
+    simulacao: bool = False,
+) -> bool:
+    """Chave no padrão `TSChaveNFSe` da versão do XML, com a inscrição do prestador da DPS enviada nas posições 10 a 23
+    (CPF com zeros à esquerda); situação de nota gerada, número, `dhProc` e o ambiente pedido (ONB-031).
+
+    Sem o prestador não há prova. Só a `simulacao`, declarada por quem chama, dispensa a inscrição: a chave é do dublê e não
+    diz de quem é a nota."""
     try:
         chave_valida_no_leiaute = perfil(versao_do_xml(xml)).chave_valida(prova["chave"] or "")
     except ValueError:
@@ -176,6 +221,7 @@ def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb
         return False
     return (
         chave_valida_no_leiaute
+        and (simulacao or (bool(prestador) and (prova["chave"] or "")[9:23] == prestador.zfill(14)))
         and prova["cStat"] in CSTAT_NFSE_GERADA
         and (prova["nNFSe"] or "").isascii()
         and (prova["nNFSe"] or "").isdigit()
@@ -259,8 +305,10 @@ __all__ = [
     "extrair_prova_nfse",
     "extrair_prova_nfse_municipal",
     "instante",
+    "prestador_da_dps",
     "prova_completa",
     "prova_nfse_completa",
     "prova_nfse_municipal_completa",
     "prova_vazia",
+    "totais_do_ibs_cbs_nfse",
 ]

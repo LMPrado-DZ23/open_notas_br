@@ -55,6 +55,8 @@ from app.nfgas.perfil import PERFIL
 from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
+from app.tax import cfop as tabela_cfop
+from app.tributario import incidencia
 from notasbr.chave import cnpj_da_chave
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
@@ -62,7 +64,8 @@ VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,10})?$"
 MEDIDA = r"^[0-9]{1,13}(\.[0-9]{1,4})?$"
 #: Anexo I, §2.5 (regra G66a, rejeição 433): os CFOP aceitos na NFGás.
 CFOP_NFGAS = frozenset({"5352", "5353", "5651", "5652", "5653", "5654", "5655", "5656"})
-#: G58 (rejeição 435): vItem x qFaturada x fatorPCS x fatorPTZ, tolerância de R$ 0,05 para mais ou para menos.
+#: G58 (rejeição 435): vItem x qFaturada, tolerância de R$ 0,05 para mais ou para menos. A NT 2026.004 v1.02, p. 5, riscou os
+#: fatores `fatorPCS` e `fatorPTZ` da conta, aqui e na 1050: eles seguem no leiaute, só informados.
 TOLERANCIA_G58 = 5
 REGRA_TRIBUTOS = "MOC NFGas 1.00g Anexo I, G61 a G65 (p. 11)"
 ANEXO = "MOC NFGas 1.00g Anexo I"
@@ -107,7 +110,7 @@ ROTULOS_IBSCBS = Rotulos(
         "compra_gov_grupo": f"{ANEXO}, gTribCompraGov com gCompraGov (rejeição 398, p. 18)",
         "compra_gov_vedado": f"{ANEXO}, gTribCompraGov sem gCompraGov (rejeição 399, p. 18)",
         "compra_gov_soma": f"{ANEXO}, soma do gTribCompraGov (rejeição 400, p. 18)",
-        "compra_gov_zero": f"{ANEXO}, compras governamentais (rejeição 347, p. 18)",
+        "compra_gov_zero": f"{ANEXO}, compras governamentais (rejeição 347, p. 18); NT 2027.001 v1.00 §8 (p. 11)",
         "alczfm_suframa": f"{NT_RTC} §8, regra 003 (rejeição 1021, p. 11)",
         "alczfm_area": f"{NT_RTC} §8, regra 004 (rejeição 1022, p. 11)",
         "alczfm_valor": f"{NT_RTC} §8, vTribRegCBS (rejeição 1024, p. 11)",
@@ -970,27 +973,22 @@ def _conferir_cabecalho(
             )
 
 
-def _decimal(texto: str | None, padrao: str = "1") -> Decimal:
-    return Decimal(texto if texto is not None else padrao)
-
-
 def _conferir_item(
-    erros: Coletor, n: int, det: DetNFGasIn, contexto: Contexto, antecipado: bool = False
+    erros: Coletor,
+    n: int,
+    det: DetNFGasIn,
+    contexto: Contexto,
+    antecipado: bool,
+    crt_cadastro: str | None,
 ) -> None:
     prod, imposto = det.prod, det.imposto
-    bruto = (
-        _decimal(prod.vItem_dec)
-        * _decimal(prod.qFaturada_dec)
-        * _decimal(prod.fatorPCS_dec)
-        * _decimal(prod.fatorPTZ_dec)
-        * 100
-    )
+    bruto = Decimal(prod.vItem_dec) * Decimal(prod.qFaturada_dec) * 100
     if abs(prod.vProd_cents - bruto) > TOLERANCIA_G58:
         erros.add(
             CodigoErro.REGRA_LEIAUTE,
             item=n,
             campo="prod.vProd_cents",
-            regra="G58 (rejeição 435): vItem x qFaturada x fatorPCS x fatorPTZ, tolerância de R$ 0,05",
+            regra="G58, NT 2026.004 v1.02 §2, p. 5 (rejeição 435): vItem x qFaturada, tolerância de R$ 0,05",
             esperado=str(bruto.quantize(Decimal(1))),
             recebido=prod.vProd_cents,
         )
@@ -1016,19 +1014,13 @@ def _conferir_item(
                 campo="prod.vItemLiq_dec",
                 regra="NT 2026.004 v1.02 §2: valor líquido não vai em item com indSemCST",
             )
-        liquido = arredonda_par(
-            _decimal(prod.vItemLiq_dec)
-            * _decimal(prod.qFaturada_dec)
-            * _decimal(prod.fatorPCS_dec)
-            * _decimal(prod.fatorPTZ_dec)
-            * 100
-        )
+        liquido = arredonda_par(Decimal(prod.vItemLiq_dec) * Decimal(prod.qFaturada_dec) * 100)
         if prod.vProdLiq_cents != liquido:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
                 campo="prod.vProdLiq_cents",
-                regra="NT 2026.004 v1.02 §2 (rejeição 1050): vProdLiq = vItemLiq x qFaturada x fatorPCS x fatorPTZ",
+                regra="NT 2026.004 v1.02 §2 (rejeição 1050): vProdLiq = vItemLiq x qFaturada",
                 esperado=liquido,
                 recebido=prod.vProdLiq_cents,
             )
@@ -1036,8 +1028,16 @@ def _conferir_item(
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G67 (rejeição 541)")
     if not imposto.indSemCST and prod.CFOP is None:
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G66 (rejeição 540)")
-    if prod.CFOP is not None and prod.CFOP not in CFOP_NFGAS:
-        erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G66a (rejeição 433)")
+    if prod.CFOP is not None:
+        motivo = tabela_cfop.recusa(prod.CFOP, contexto.emissao, relacao=CFOP_NFGAS)
+        if motivo is not None:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.CFOP",
+                regra="G66a (rejeição 433)",
+                motivo=f"CFOP {motivo}",
+            )
     previsto = imposto.gICMSPrevistoPagtoAntecip
     regra_previsto = "NT 2026.004 v1.02, pp. 5-6 (rejeições 1051 a 1053)"
     # "Implantação em homologação em 01/02/2027. Implantação em produção em 01/03/2027." (NT 2026.004 v1.02, p. 6)
@@ -1097,13 +1097,17 @@ def _conferir_item(
             erros, n, "TxReg", t.vBC_cents, t.pTaxa_ppm, t.vTaxa_cents, regra=REGRA_TRIBUTOS
         )
     classe = tabelas.cclass("nfgas", prod.cClass)
+    cbs_zero, rotulos = ibscbs.cbs_zero_pelo_cadastro(
+        contexto, ROTULOS_IBSCBS, imposto.IBSCBS, crt_cadastro
+    )
     ibscbs.conferir_item(
         erros,
         n,
         imposto.IBSCBS,
         contexto=contexto,
-        rotulos=ROTULOS_IBSCBS,
+        rotulos=rotulos,
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
+        cbs_zero=cbs_zero,
     )
 
 
@@ -1116,7 +1120,7 @@ def _icms(det: DetNFGasIn, campo: str) -> int | None:
     return getattr(icms[1], campo, None) if icms else None
 
 
-def calcular_totais(documento: DocumentoNFGasIn, *, ano_emissao: int) -> Totais:
+def calcular_totais(documento: DocumentoNFGasIn, *, emissao: date) -> Totais:
     """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (§7.6 e G125 a G150)."""
     normais = [det for _, det in documento.normais()]
     tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in normais)
@@ -1141,8 +1145,15 @@ def calcular_totais(documento: DocumentoNFGasIn, *, ano_emissao: int) -> Totais:
     # regra 01 (365, p. 9). Sem item normal (G47, rejeição 531), vProd e as retenções somam 0.
     agregadas = sum(det.gAgregadora.vTotDFe_cents for _, det in documento.agregadoras())
     v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf + agregadas
-    # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vNF; a partir de 2027 soma IBS e CBS.
-    v_tot = v_nf + (tributos.vIBS + tributos.vCBS if ano_emissao >= 2027 else 0)
+    # NT 2027.001 v1.00 §7, p. 10 (rejeição 365): até 28/02/2027 vTotDFe = vNF; de 01/03/2027 em diante soma o IBS e a CBS e
+    # tira o vProd do item de ajuste.
+    v_tot = v_nf
+    if incidencia.ha_incidencia(emissao):
+        ajuste = _somar(
+            documento,
+            lambda d: d.prod.vProd_cents if d.prod.cClass == tabelas.CCLASS_AJUSTE else 0,
+        )
+        v_tot += tributos.vIBS + tributos.vCBS - ajuste
     return Totais(
         vProd=v_prod,
         vProdLiq=(
@@ -1234,11 +1245,12 @@ def conferir(
     *,
     dh_emissao: datetime,
     ambiente: str,
+    crt_cadastro: str | None = None,
 ) -> Totais:
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
 
     `dh_emissao` em Brasília e `ambiente` (`homologacao`, `producao` ou `simulacao`) decidem as alíquotas do IBS/CBS
-    aceitas (NT 2026.004 v1.02 §3).
+    aceitas (NT 2026.004 v1.02 §3). `crt_cadastro`: o CRT que o cadastro fiscal afirma, porque o leiaute não o traz.
     """
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento, ano_atual=dh_emissao.year)
@@ -1288,8 +1300,8 @@ def conferir(
         compra is not None and compra.tpOperGov == "4"
     )
     for n, det in documento.normais():
-        _conferir_item(erros, n, det, contexto, antecipado)
-    totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
+        _conferir_item(erros, n, det, contexto, antecipado, crt_cadastro)
+    totais = calcular_totais(documento, emissao=dh_emissao.date())
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()
     return totais

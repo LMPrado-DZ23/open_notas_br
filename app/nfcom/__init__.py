@@ -1,7 +1,8 @@
 """NFCom — Nota Fiscal Fatura de Serviço de Comunicação Eletrônica (modelo 62).
 
 Fontes (bytes em `sources/oficiais/nfcom-2026-12-13/`, sha256 em `sources/manifest.yaml`): MOC NFCom 1.00a (Visão
-Geral, Anexo I, Anexo II), NT 2026.004 v1.02, NT 2026.005 v1.01 e o pacote de liberação PL_NFCOM_1.00 NT 2026.005
+Geral, Anexo I, Anexo II), NT 2026.004 v1.02, NT 2026.005 v1.02 e NT 2027.001 v1.00 (estas em
+`sources/oficiais/leva-dfe-2026-12-23/`) e o pacote de liberação PL_NFCOM_1.00 NT 2026.005
 RTC SN 1.01 (`src/notasbr/schemas/nfcom-1.00/`).
 
 Escopo desta entrega, e por quê:
@@ -39,12 +40,13 @@ CAPACIDADES = {
         "ide (tpEmis 1, e 2 com dhCont/xJust; finNFCom 0, 3 ou 4, tpFat 0; indPrePago, "
         "indCessaoMeiosRede)",
         "gSub (chNFCom ou gNF, motSub 01 a 06) e det/chNFComAnt + nItemAnt (NFCom de substituição e de ajuste)",
-        "emit, dest (CNPJ, CPF ou idOutros), assinante com contrato e terminal principal",
+        "emit (com tpRegimeIBSCBS), dest (CNPJ, CPF ou idOutros), assinante com contrato e terminal principal",
         "det/prod com cClass e sinal de dedução (cClass 5xxxxxx)",
         "ICMS00, ICMS20, ICMS40, ICMS51, ICMS90, ICMSSN ou indSemCST",
         "PIS, COFINS, FUST, FUNTTEL",
-        "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gRed e gDevTrib por ente, gEstornoCred) e IBSCBSTot",
-        "total com vTotDFe (NT 2026.004), gFat com gPIX, infAdic",
+        "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gRed e gDevTrib por ente, gTribSN do Simples, "
+        "gEstornoCred) e IBSCBSTot",
+        "total com vTotDFe (NT 2027.001), gFat com gPIX, infAdic",
     ],
     "indisponiveis": [
         {"capacidade": "tpFat=1/2", "motivo": "faturamento centralizado e cofaturamento ainda não"},

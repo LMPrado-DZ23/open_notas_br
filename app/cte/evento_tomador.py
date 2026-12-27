@@ -31,6 +31,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from lxml import etree
 from sqlalchemy import select
@@ -43,9 +44,13 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar
 from app.core.retorno_de_evento import (
+    Duvida,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
+    sem_os_de_outra_origem,
     transmitir,
 )
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
@@ -347,13 +352,14 @@ async def registrar(
         if isinstance(pedido, Desacordo)
         else frozenset()
     )
-    gravado = ja_registrado(tipo, do_tipo, detalhe, revogados=revogados)
+    proprios = await sem_os_de_outra_origem(db, do_tipo, chave=chave)
+    gravado = ja_registrado(tipo, proprios, detalhe, revogados=revogados)
     if gravado is None:
         # 631 de tentativa nossa: o evento está no autorizador, sem a prova. Enviar de novo o registraria outra vez.
         gravado = next(
             (
                 item
-                for item in do_tipo
+                for item in proprios
                 if item.cstat in CSTAT_DUPLICADO
                 and item.xml_evento
                 and construtor.detalhe_canonico(item.xml_evento) == detalhe
@@ -391,6 +397,10 @@ async def registrar(
 
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
     exigir_sem_reserva_vigente(registro)
+    nova = registro is None
+    # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
+    duvida = Duvida(pode_estar_registrado(registro))
+    recusada: dict[str, Any] | None = None
     if registro is None:
         registro = EventoRecebido(
             tenant_id=tenant_id,
@@ -400,7 +410,8 @@ async def registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
-    elif registro.cstat is not None:
+    elif not duvida.existe:
+        recusada = foto_do_desfecho(registro)
         registro.cstat = None
         registro.motivo = None
         registro.protocolo_evento = None
@@ -434,14 +445,22 @@ async def registrar(
         )
 
     resultado, proc = await transmitir(
-        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
+        db,
+        registro,
+        retomar_trava=lambda: travar(db, tenant_id, trava),
+        enviar=enviar,
+        dono=dono,
+        nova=nova,
+        recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
         registrado, duplicado = resultado.registrado, resultado.duplicado
-        aceito = registrado or (duplicado and repetida is not None)
+        aceito = registrado or (duplicado and (duvida.existe or repetida is not None))
         # A recusa de uma nova tentativa não diz se a anterior, sem resposta, foi registrada: a linha segue pendente.
-        em_duvida = repetida is not None and not aceito
+        em_duvida = duvida.existe and not aceito
         if not em_duvida:
+            registro.reservado_ate = None
             registro.cstat = resultado.cstat
             registro.motivo = resultado.motivo
             registro.protocolo_evento = resultado.protocolo
@@ -481,7 +500,9 @@ async def registrar(
         )
     resposta = resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado)
     if em_duvida:
-        return replace(resposta, cstat=resultado.cstat, motivo=resultado.motivo)
+        return replace(
+            resposta, cstat=resultado.cstat, motivo=resultado.motivo, desfecho_pendente=True
+        )
     return resposta
 
 

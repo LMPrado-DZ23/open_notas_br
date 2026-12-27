@@ -107,6 +107,10 @@ def conferir_totais(xml: bytes) -> etree._Element:
         # O tributo não incide sobre o desconto, que já reduziu o `vNF`.
         cobrado = sum(_valor(det, f"prod/{c}") for c in ("vProd", "vFrete", "vSeg", "vOutro"))
         assert base <= cobrado - _valor(det, "prod/vDesc")
+        for sigla in ("PIS", "COFINS"):
+            base, aliquota = (_valor(det, f"imposto/{sigla}/*/{t}") for t in ("vBC", f"p{sigla}"))
+            informado = _valor(det, f"imposto/{sigla}/*/v{sigla}")
+            assert abs(base * aliquota / 100 - informado) <= CENTAVO
     return inf
 
 
@@ -124,6 +128,7 @@ ITENS = st.lists(
             "seguro": _reais(20_000),
             "outras_despesas": _reais(20_000),
             "aliquota": st.sampled_from(["0", "7", "12", "17", "19.5"]),
+            "contribuicoes": st.sampled_from([("0.65", "3"), ("1.65", "7.6"), None]),
         }
     ),
     min_size=1,
@@ -138,6 +143,7 @@ QUEBRADO = {
     "seguro": Decimal("0.07"),
     "outras_despesas": Decimal("0.03"),
     "aliquota": "19.5",
+    "contribuicoes": ("1.65", "7.6"),
 }
 
 
@@ -150,7 +156,7 @@ def _desconto(item: dict[str, Any]) -> Decimal:
     return (bruto * item["desconto"] / 100).quantize(CENTAVO, rounding="ROUND_DOWN")
 
 
-def _icms(base: Decimal, aliquota: str) -> Decimal:
+def _tributo(base: Decimal, aliquota: str) -> Decimal:
     return (base * Decimal(aliquota) / 100).quantize(CENTAVO)
 
 
@@ -159,7 +165,12 @@ def _v1(itens: list[dict[str, Any]], modelo: str, modalidade: str) -> dict[str, 
     for item in itens:
         frete = item["frete"] if modelo == "55" else Decimal("0")
         base = _bruto(item) - _desconto(item) + item["seguro"] + item["outras_despesas"]
+        receita = base + frete
         base += frete if modalidade in {"0", "3"} else Decimal("0")
+        declaradas = [
+            {"cst": "01", "aliquota": a, "valor": str(_tributo(receita, a))}
+            for a in item["contribuicoes"] or ()
+        ] or [{"cst": "07"}] * 2
         linhas.append(
             {
                 **PEDIDO["itens"][0],
@@ -168,7 +179,8 @@ def _v1(itens: list[dict[str, Any]], modelo: str, modalidade: str) -> dict[str, 
                 "frete": str(frete),
                 "desconto": str(_desconto(item)),
                 "aliquota_icms": item["aliquota"],
-                "valor_icms": str(_icms(base, item["aliquota"])),
+                "valor_icms": str(_tributo(base, item["aliquota"])),
+                **dict(zip(("pis", "cofins"), declaradas, strict=True)),
             }
         )
     corpo = {**copy.deepcopy(PEDIDO), "itens": linhas, "modelo": modelo}
@@ -202,7 +214,7 @@ def _v2(itens: list[dict[str, Any]], modelo: str) -> dict[str, Any]:
             "vOutro": item["outras_despesas"],
         }
         base = bruto - desconto + valores["vFrete"] + valores["vSeg"] + valores["vOutro"]
-        valores |= {"vBC": base, "vICMS": _icms(base, item["aliquota"])}
+        valores |= {"vBC": base, "vICMS": _tributo(base, item["aliquota"])}
         for tag, valor in valores.items():
             total[tag] += _cents(valor)
         linhas.append(
@@ -342,7 +354,7 @@ def test_v1_base_do_icms_com_acrescimos(modalidade, base, icms) -> None:
     assert erro.codigo is CodigoErro.TRIBUTO_INCONSISTENTE
     [detalhe] = erro.extras["detalhes"]
     assert (detalhe["item"], detalhe["esperado"]) == (1, icms)
-    assert f"item 1: {base}" in str(erro)
+    assert f"item 1, ICMS/ICMS00/vICMS: {base}" in str(erro)
 
 
 def test_v1_centavo_de_tolerancia_no_icms_com_acrescimos() -> None:
@@ -377,14 +389,34 @@ def test_v1_desconto_sai_da_base_do_icms(linha, base, icms) -> None:
     corpo["itens"][0]["valor_icms"] = str(Decimal(icms) + Decimal("0.02"))
     erro = _recusa(corpo)
     assert erro.codigo is CodigoErro.TRIBUTO_INCONSISTENTE
-    assert f"item 1: {base}" in str(erro)
+    assert f"item 1, ICMS/ICMS00/vICMS: {base}" in str(erro)
     assert erro.extras["detalhes"][0]["esperado"] == icms
 
 
-def test_v1_desconto_sai_da_base_do_pis() -> None:
-    """Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º, V, a; Lei 9.718/1998, art. 3º, § 2º, I."""
-    inf = conferir_totais(_assinar_v1({"modelo": "55", **_pedido(1, {"desconto": "1.50"})}))
-    assert inf.findtext(_caminho("det/imposto/PIS/PISAliq/vBC")) == "8.50"
+@pytest.mark.parametrize("modalidade", ["0", "1"])
+def test_v1_base_do_pis_e_da_cofins_e_a_receita_da_operacao(modalidade) -> None:
+    """Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º, V, a; Lei 9.718/1998, art. 3º, § 2º, I: o desconto incondicional
+    sai. O frete cobrado é receita em qualquer modalidade, ao contrário da base do ICMS."""
+    linha = {
+        **{"valor_unitario": "100", "desconto": "10", "frete": "4", "seguro": "5"},
+        "outras_despesas": "1",
+        "pis": {"cst": "01", "aliquota": "1.65", "valor": "1.65"},
+        "cofins": {"cst": "01", "aliquota": "7.6", "valor": "7.60"},
+    }
+    corpo = _pedido(1, linha, modalidade_frete=modalidade)
+    inf = conferir_totais(_assinar_v1({"modelo": "55", **corpo}))
+    for sigla in ("PIS", "COFINS"):
+        assert inf.findtext(_caminho(f"det/imposto/{sigla}/{sigla}Aliq/vBC")) == "100.00"
+    for sigla, valor in (("pis", "1.67"), ("cofins", "7.58")):
+        errado = copy.deepcopy(corpo)
+        errado["itens"][0][sigla]["valor"] = valor
+        erro = _recusa(errado)
+        assert erro.codigo is CodigoErro.TRIBUTO_INCONSISTENTE
+        [detalhe] = erro.extras["detalhes"]
+        tag = f"{sigla.upper()}/v{sigla.upper()}"
+        assert (detalhe["item"], detalhe["tag"], detalhe["recebido"]) == (1, tag, valor)
+        assert detalhe["esperado"] == {"pis": "1.65", "cofins": "7.60"}[sigla]
+        assert f"item 1, {tag}: 100.00" in str(erro)
 
 
 def test_v1_sem_desconto_nem_acrescimo_o_icms_segue_como_veio() -> None:
@@ -395,22 +427,15 @@ def test_v1_sem_desconto_nem_acrescimo_o_icms_segue_como_veio() -> None:
     assert inf.findtext(_caminho("total/ICMSTot/vICMS")) == "1.53"
 
 
-@pytest.mark.parametrize("cst", ["10", "20", "40", "41", "60", "90", "102", "XX", "000"])
+@pytest.mark.parametrize(
+    "cst", ["10", "20", "40", "41", "60", "90", "102", "XX", "000", "0", "0000"]
+)
 def test_v1_cst_que_o_xml_nao_leva_e_recusado(cst) -> None:
     corpo = _pedido(2)
     corpo["itens"][1]["cst"] = cst
-    erro = _recusa(corpo)
-    assert erro.codigo is CodigoErro.PEDIDO_INVALIDO and "/v2/nfe/documentos" in str(erro)
-    [detalhe] = erro.extras["detalhes"]
-    assert (detalhe["item"], detalhe["recebido"], detalhe["esperado"]) == (2, cst, "00")
-    assert "/v2/nfce/documentos" in str(_recusa({**corpo, **NFCE}))
-
-
-def test_v1_cst_tem_dois_ou_tres_caracteres() -> None:
-    conferir_totais(_assinar_v1({"modelo": "55", **_pedido(1, {"cst": "00"})}))
-    for cst in ("0", "0000"):
-        with pytest.raises(ValidationError, match="cst"):
-            PedidoNfeIn.model_validate(_pedido(1, {"cst": cst}))
+    for pedido, extras in ((PedidoNfeIn, {}), (PedidoNfceIn, NFCE)):
+        with pytest.raises(ValidationError, match=r"itens\.1\.cst"):
+            pedido.model_validate({**corpo, **extras, "modalidade_frete": "9"})
 
 
 @pytest.mark.parametrize("falta", ["quantidade", "valor_unitario"])
@@ -512,10 +537,27 @@ async def test_v1_nfce_com_frete_recusada_sem_gastar_numero(cliente, tenant_pron
     """X02-10 (753): a NFC-e da v1 é presencial (`indPres` 1)."""
     cab = tenant_pronto["cabecalho"]
     resposta = await cliente.post("/v1/nfce/gerar", json=_pedido(**NFCE, **campos), headers=cab)
-    assert (resposta.status_code, resposta.json()["codigo"]) == (422, "REGRA_LEIAUTE")
-    assert "753" in resposta.json()["detalhes"][0]["regra"]
+    assert resposta.status_code == 422, resposta.text
+    if "modalidade_frete" in campos:
+        # O corpo da NFC-e só tem `modFrete` 9.
+        assert [e["loc"][-1] for e in resposta.json()["detail"]] == ["modalidade_frete"]
+    else:
+        assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+        assert "753" in resposta.json()["detalhes"][0]["regra"]
     seguinte = await cliente.post("/v1/nfce/gerar", json=_pedido(**NFCE), headers=cab)
     assert seguinte.json()["chave"][25:34] == "000000001"
+
+
+#: O que o gerador escrevia fixo no item e na nota, antes de virar declaração obrigatória do pedido.
+ZERADA = {"cst": "01", "aliquota": "0", "valor": "0"}
+COMO_SAIA: dict[str, Any] = {
+    "codigo": "SKU",
+    "origem": "0",
+    "cst": "00",
+    "pis": ZERADA,
+    "cofins": ZERADA,
+}
+NATUREZA_QUE_SAIA = "VENDA DE MERCADORIA"
 
 
 async def test_v1_emitir_recusa_o_total_sem_itens_e_devolve_o_ja_gravado(
@@ -526,7 +568,7 @@ async def test_v1_emitir_recusa_o_total_sem_itens_e_devolve_o_ja_gravado(
     from app.db.models.invoice import FiscalDocument, Invoice
 
     transporte_falso["impl"] = autorizar_enviado
-    antigo = _pedido(2, seguro="5.00")
+    antigo = _pedido(2, COMO_SAIA, seguro="5.00", natureza_operacao=NATUREZA_QUE_SAIA)
 
     async def emitir(corpo: dict[str, Any], chave: str):
         cab = {**tenant_pronto["cabecalho"], "Idempotency-Key": chave}
@@ -553,7 +595,6 @@ async def test_v1_emitir_recusa_o_total_sem_itens_e_devolve_o_ja_gravado(
 
 
 ANTIGOS = {
-    "cst": {"cst": "40"},
     "desconto": {"desconto": "1.00", "aliquota_icms": "17", "valor_icms": "1.70"},
 }
 
@@ -570,7 +611,7 @@ async def test_v1_pedido_antigo_hoje_recusado_devolve_o_gravado(
     extras: dict[str, Any] = NFCE if modelo == "nfce" else {}
     if modelo == "nfce":
         await _endpoint_nfce(sessao_db)
-    antigo = _pedido(2, ANTIGOS[caso], **extras)
+    antigo = _pedido(2, ANTIGOS[caso] | COMO_SAIA, natureza_operacao=NATUREZA_QUE_SAIA, **extras)
     rota = f"/v1/{modelo}/emitir"
 
     async def emitir(corpo: dict[str, Any], chave: str):
@@ -608,10 +649,11 @@ def _impressao_antiga(rota: str, corpo: dict[str, Any]) -> str:
     import hashlib
     import json
 
-    linha = {**corpo["itens"][0]}
+    fixos = {**COMO_SAIA, "aliquota_icms": "0", "valor_icms": "0"}
+    linha = {c: v for c, v in corpo["itens"][0].items() if v != fixos.get(c)}
     canonico = {
         "emitente": corpo["emitente"],
-        "destinatario": corpo["destinatario"],
+        "destinatario": {c: v for c, v in corpo["destinatario"].items() if c != "indicador_ie"},
         "itens": [linha, linha],
         **({"seguro": corpo["seguro"]} if "seguro" in corpo else {}),
     }

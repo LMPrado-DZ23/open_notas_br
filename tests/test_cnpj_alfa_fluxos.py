@@ -482,6 +482,7 @@ async def test_nfse_nacional_emitir_consultar_imprimir_baixar_cancelar(
                 "serie_dps": "7",
                 "aliquota_iss": 0.05,
                 "simples_nacional": False,
+                "regime_tributario": 3,
             },
             headers=cab,
         )

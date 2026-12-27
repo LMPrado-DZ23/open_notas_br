@@ -1,7 +1,7 @@
 """Eventos da reforma tributária (RTC) emitidos pelo **contribuinte**, pela NT 2026.011-RTC v1.00.
 
 Fonte: `sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2026.011-RTC-v1.00.pdf` (manifesto `F-NFE-NT-2026-011-RTC-V1-00`),
-que **substitui** a parte de eventos da NT 2025.002 (removida dela na v1.60). Schemas: PL 010i v1.02, pasta `Evento/`.
+que **substitui** a parte de eventos da NT 2025.002 (removida dela na v1.60). Schemas: PL 010i v1.03, pasta `Evento/`.
 
 Escopo declarado: os cinco eventos do **emitente** (`1121xx`) e dois eventos novos da NT 2026.011 que têm schema no
 PL 010i: `211122` (apropriação de crédito de CBS na devolução de venda anterior a 2027, seção 2.13, autorizado no
@@ -98,8 +98,8 @@ DISPONIBILIDADE: dict[str, tuple[date, date]] = {
 #: P01-01 do 112110 (NT 2026.011, seção 2.3.3, 1354): em produção só a partir deste ano.
 ANO_112110_PRODUCAO = 2028
 
-#: Eventos da NT 2026.011 **sem schema** no PL 010i v1.02: o leiaute da NT existe, a validação oficial não.
-SEM_SCHEMA = "NT 2026.011 v1.00 define o leiaute, mas o PL 010i v1.02 não traz o schema; sem XSD não há validação"
+#: Eventos da NT 2026.011 **sem schema** no PL 010i v1.03: o leiaute da NT existe, a validação oficial não.
+SEM_SCHEMA = "NT 2026.011 v1.00 define o leiaute, mas o PL 010i v1.03 não traz o schema; sem XSD não há validação"
 
 #: Eventos que existem e **não** são gerados por este módulo, com o motivo.
 EVENTOS_PENDENTES: dict[str, str] = {
@@ -174,7 +174,9 @@ def _validar_envelope(xml: bytes) -> None:
         raise ErroEventoRTC(f"envEvento recusado: {falha_do_xsd(schema.error_log.last_error)}")
 
 
-def _dec(valor: Decimal | str | int, *, rotulo: str) -> str:
+def _dec(valor: Decimal | str | int | None, *, rotulo: str) -> str:
+    if valor is None:
+        raise ErroEventoRTC(f"o evento exige {rotulo}: informe 0 quando não houver valor")
     try:
         numero = Decimal(str(valor)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except Exception as exc:
@@ -230,8 +232,8 @@ def montar_evento(
     quantidade: Decimal | str | int | None = None,
     unidade: str | None = None,
     # 112130: valores de crédito a estornar (obrigatórios dentro do controle de estoque)
-    valor_ibs_estorno: Decimal | str | int = "0.00",
-    valor_cbs_estorno: Decimal | str | int = "0.00",
+    valor_ibs_estorno: Decimal | str | int | None = None,
+    valor_cbs_estorno: Decimal | str | int | None = None,
     # 112150
     data_previsao_entrega: str | None = None,
     # 211122 e 211134: autor (1 emitente, 2 destinatário) e a UF dele (`cOrgaoAutor`, P20: "UF do autor")
@@ -311,8 +313,8 @@ def montar_evento(
     elif tipo == "112120":
         consumo = etree.SubElement(det, f"{{{NS}}}gConsumo")
         consumo.set("nItem", _numero_item(numero_item))
-        etree.SubElement(consumo, f"{{{NS}}}vIBS").text = _dec(valor_ibs or 0, rotulo="vIBS")
-        etree.SubElement(consumo, f"{{{NS}}}vCBS").text = _dec(valor_cbs or 0, rotulo="vCBS")
+        etree.SubElement(consumo, f"{{{NS}}}vIBS").text = _dec(valor_ibs, rotulo="vIBS")
+        etree.SubElement(consumo, f"{{{NS}}}vCBS").text = _dec(valor_cbs, rotulo="vCBS")
         # `gControleEstoque` é obrigatório neste evento (XSD): quantidade e unidade do que foi consumido.
         estoque = etree.SubElement(consumo, f"{{{NS}}}gControleEstoque")
         etree.SubElement(estoque, f"{{{NS}}}qtde").text = _quantidade(quantidade, rotulo="qtde")
@@ -320,8 +322,8 @@ def montar_evento(
     elif tipo == "112130":
         perecimento = etree.SubElement(det, f"{{{NS}}}gPerecimento")
         perecimento.set("nItem", _numero_item(numero_item))
-        etree.SubElement(perecimento, f"{{{NS}}}vIBS").text = _dec(valor_ibs or 0, rotulo="vIBS")
-        etree.SubElement(perecimento, f"{{{NS}}}vCBS").text = _dec(valor_cbs or 0, rotulo="vCBS")
+        etree.SubElement(perecimento, f"{{{NS}}}vIBS").text = _dec(valor_ibs, rotulo="vIBS")
+        etree.SubElement(perecimento, f"{{{NS}}}vCBS").text = _dec(valor_cbs, rotulo="vCBS")
         estoque = etree.SubElement(perecimento, f"{{{NS}}}gControleEstoque")
         etree.SubElement(estoque, f"{{{NS}}}qPerecimento").text = _quantidade(
             quantidade, rotulo="qPerecimento"
@@ -337,8 +339,8 @@ def montar_evento(
     elif tipo == "112140":
         item = etree.SubElement(det, f"{{{NS}}}gItemNaoFornecido")
         item.set("nItem", _numero_item(numero_item))
-        etree.SubElement(item, f"{{{NS}}}vIBS").text = _dec(valor_ibs or 0, rotulo="vIBS")
-        etree.SubElement(item, f"{{{NS}}}vCBS").text = _dec(valor_cbs or 0, rotulo="vCBS")
+        etree.SubElement(item, f"{{{NS}}}vIBS").text = _dec(valor_ibs, rotulo="vIBS")
+        etree.SubElement(item, f"{{{NS}}}vCBS").text = _dec(valor_cbs, rotulo="vCBS")
         estoque = etree.SubElement(item, f"{{{NS}}}gControleEstoque")
         etree.SubElement(estoque, f"{{{NS}}}qNaoFornecida").text = _quantidade(
             quantidade, rotulo="qNaoFornecida"

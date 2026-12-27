@@ -47,12 +47,14 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, tem_autorizacao
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, cabecalho_do_xml
 
 MEDIA_XML = "application/xml"
 
@@ -142,7 +144,11 @@ def montar_router(
             variante=variante,
         )
         totais = conferir(
-            pedido.emitente, pedido.documento, dh_emissao=momento, contingencia=contingencia
+            pedido.emitente,
+            pedido.documento,
+            dh_emissao=momento,
+            ambiente=ambiente.value,
+            contingencia=contingencia,
         )
         certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)
         return await servico.gerar_documento(
@@ -167,6 +173,7 @@ def montar_router(
         responses={
             200: {
                 "content": {MEDIA_XML: {}},
+                "headers": CABECALHO_OPENAPI,
                 "description": f"{nome} assinado e validado no XSD oficial",
             },
             409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
@@ -181,7 +188,9 @@ def montar_router(
         documento = await gerar_documento(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
         await db.commit()
         return Response(
-            content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(documento.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(documento.xml_assinado),
         )
 
     @router.post(
@@ -199,8 +208,9 @@ def montar_router(
                     "(IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
                 )
             },
-            502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-            504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+            504: {
+                "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
+            },
         },
     )
     async def emitir(
@@ -321,8 +331,11 @@ def montar_router(
         ) -> Response:
             documento = await buscar_documento(db, tenant, chave, variante)
             try:
-                pdf = gerar_representacao(
-                    "bpe", servico.xml_da_representacao(documento), formato="dabpe"
+                pdf = await gerar_pdf(
+                    gerar_representacao,
+                    "bpe",
+                    servico.xml_da_representacao(documento),
+                    formato="dabpe",
                 )
             except ErroRepresentacao as exc:
                 raise ErroDeCliente(
@@ -340,8 +353,9 @@ def montar_router(
                 "description": "Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso"
             },
             422: {"description": f"Evento que o {nome} não aceita"},
-            502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-            504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+            504: {
+                "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+            },
         },
     )
     async def registrar_evento(

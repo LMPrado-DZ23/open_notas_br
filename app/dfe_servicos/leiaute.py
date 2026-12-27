@@ -20,7 +20,7 @@ from typing import Annotated, Literal
 from lxml import etree
 from pydantic import AfterValidator, Field, model_validator
 
-from app.contrato_v2.tipos import Centavos, Estrito, Ppm
+from app.contrato_v2.tipos import Centavos, Estrito
 from app.core.catalogo_erros import CodigoErro
 from app.core.erro_seguro import cnpj_recebido
 from app.core.identificadores import ChaveDeAcesso, Cnpj
@@ -30,7 +30,9 @@ from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
 from app.dfe_servicos.v1 import PagamentoDfeIn
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
+from app.rtc.grupos import CompraGovIn
 from app.rtc.pagamento import MEIOS_DE_PAGAMENTO
+from app.tributario.aliquotas_publicadas import redutor_compra_governamental, redutor_confere
 from notasbr.cadastros import cnpj_valido, forma_cnpj, mesma_raiz, raiz_cnpj
 from notasbr.chave import calcular_dv, chave_valida, cnpj_da_chave, modelo_da_chave
 
@@ -114,15 +116,6 @@ class InfAdicIn(Estrito):
 
 class PixIn(Estrito):
     urlQRCodePIX: str = Field(min_length=2, max_length=2000)
-
-
-class CompraGovIn(Estrito):
-    """`ide/gCompraGov` (`TCompraGovReduzido` do `DFeTiposBasicos`): ente, redutor, operação e DF-e anteriores."""
-
-    tpEnteGov: Literal["1", "2", "3", "4", "5", "6"]
-    pRedutor_ppm: Ppm
-    tpOperGov: Literal["1", "2", "3", "4"]
-    refDFeAnt: list[ChaveDeAcesso] | None = Field(default=None, min_length=1, max_length=99)
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,14 +300,34 @@ def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoDfeIn, regras
         )
 
 
+def _conferir_redutor(erros: Coletor, compra: CompraGovIn, *, ano: int) -> None:
+    """`pRedutor` da administração direta, autarquias e fundações: o do ano, ou zero nas exceções do art. 472.
+
+    Só no fornecimento e no recebimento que iniciam a operação (`tpOperGov` 1 e 4): os outros seguem o documento anterior,
+    que pode ser de outro ano. Consórcio público e Comitê Gestor (5 e 6) não estão na resolução.
+    """
+    redutor = redutor_compra_governamental(ano)
+    if redutor is None or compra.tpEnteGov in {"5", "6"} or compra.tpOperGov in {"2", "3"}:
+        return
+    if not redutor_confere(compra.pRedutor_ppm, ano):
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="ide.gCompraGov.pRedutor_ppm",
+            regra=f"redutor de compras governamentais de {ano}: {redutor.fundamento} ({redutor.fonte.documento})",
+            esperado=[0, redutor.ppm],
+            recebido=compra.pRedutor_ppm,
+        )
+
+
 def conferir_compra_gov(
     erros: Coletor, compra: CompraGovIn, *, cnpj_emit: str, fonte: str, ano_atual: int
 ) -> None:
-    """Referências da compra governamental pelo tipo da operação e as chaves (Anexo I, rejeições 1004 a 1008 e 1012).
+    """Redutor do ano, referências pelo tipo da operação e as chaves (Anexo I, rejeições 1004 a 1008 e 1012).
 
     Ficam com o autorizador as que dependem da base dele: DF-e referenciado inexistente, com outra chave, em situação
     inválida ou com outro `tpOperGov` (1009 a 1011, 1013 e 1014).
     """
+    _conferir_redutor(erros, compra, ano=ano_atual)
     refs = compra.refDFeAnt or []
     for operacao, permitido, regra in (
         # Anexo I: tpOperGov 1 e 4 "A chave de acesso do DFe anterior (refDFeAnt) NÃO DEVE ser informada"; 2 "Deve

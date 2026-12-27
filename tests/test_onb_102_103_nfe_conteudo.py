@@ -18,7 +18,6 @@ from app.core.catalogo_erros import ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
 from app.db.models.contrato_v2 import DocumentoV2
 from app.nfe.validacao import validar_xsd
-from app.rtc.simples import optante_ou_pendente, quebras_dos_grupos, regime_cabe
 from lxml import etree
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -557,38 +556,36 @@ async def test_onb_103_regime_fora_do_crt_recusado_pela_rota(cliente, tenant_pro
     assert [(d["tag"], d["recebido"]) for d in erro["detalhes"]] == [
         ("emit/tpRegimeIBSCBS", regime)
     ]
-    assert "NT 2026.005 v1.01, §2.1" in erro["detalhes"][0]["regra"]
+    assert "NT 2026.005 v1.01, 2.1" in erro["detalhes"][0]["regra"]
     aceitos = {"1": ["1"], "2": ["1"], "3": ["2", "3", "4"], "4": "ausente"}
     assert erro["detalhes"][0]["esperado"] == aceitos[crt]
 
 
-@pytest.mark.parametrize(
-    ("crt", "regime", "g", "sn", "tag"),
-    [
-        ("1", None, True, AMBOS, "IBSCBS/gIBSCBS"),
-        ("1", None, False, SO_CBS, "IBSCBS/gTribSN/gIBSSN"),
-        ("1", "1", True, AMBOS, "IBSCBS/gTribSN"),
-        ("2", "1", True, SO_CBS, "IBSCBS/gTribSN"),
-        ("3", "4", True, SO_CBS, "IBSCBS/gTribSN"),
-        ("2", None, True, AMBOS, "IBSCBS/gTribSN/gIBSSN"),
-        ("3", "3", True, AMBOS, "IBSCBS/gTribSN/gIBSSN"),
-        ("3", "2", True, SO_CBS, "IBSCBS/gTribSN/gIBSSN"),
-        ("4", None, False, (), "IBSCBS"),
-    ],
-)
-async def test_onb_103_grupo_contrario_a_tabela_recusado_pela_rota(
-    cliente, tenant_pronto, crt, regime, g, sn, tag
+@pytest.mark.parametrize(("crt", "regime"), [("2", None), ("3", "3")])
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_onb_103_excesso_de_sublimite_nao_leva_o_ibs_do_simples(
+    cliente, tenant_pronto, modelo, crt, regime
 ):
-    corpo = com_simples(crt, regime, g=g, sn=sn)
-    erro = await _recusa(cliente, tenant_pronto, corpo, "nfe")
+    """§2.3, p. 6: "gTribSN: gCBSSN". O IBS desses casos sai pelo gIBSCBS; o do Simples contaria duas vezes."""
+    corpo = com_simples(crt, regime, g=True, sn=AMBOS)
+    if modelo == "nfce":
+        corpo["nfce"] = {"url_qrcode": c.URL_QRCODE, "url_consulta": c.URL_CONSULTA}
+    corpo["dhEmi"] = "2026-12-31T23:59:59-03:00"
+    assert _erros(corpo, "65" if modelo == "nfce" else "55") == []
+    c.ibs_cbs_no_ano(corpo, 2027)
+    if crt == "2":
+        corpo["itens"][0]["IBSCBS"]["gIBSCBS"]["gCBS"] = {"pCBS_ppm": 0, "vCBS_cents": 0}
+        corpo["total"]["IBSCBSTot"]["gCBS"]["vCBS_cents"] = 0
+    corpo["dhEmi"] = "2027-01-01T00:00:00-03:00"
+    erro = await _recusa(cliente, tenant_pronto, corpo, modelo)
     assert erro["codigo"] == "REGRA_LEIAUTE"
-    assert [d["tag"] for d in erro["detalhes"]] == [tag]
     [detalhe] = erro["detalhes"]
-    assert f"NT 2026.005 v1.01, §2.3 (p. {7 if crt == '4' else 6})" in detalhe["regra"]
-    assert f"(CRT {crt}, tpRegimeIBSCBS {regime or 'ausente'})" in detalhe["regra"]
-    falta = tag.endswith("gIBSSN") and sn == SO_CBS
-    esperado = ("informado", None) if falta else ("ausente", "informado")
-    assert (detalhe["esperado"], detalhe["recebido"]) == esperado
+    assert (detalhe["item"], detalhe["tag"]) == (1, "IBSCBS/gTribSN/gIBSSN")
+    assert (detalhe["esperado"], detalhe["recebido"]) == ("ausente", "informado")
+    assert "NT 2026.005 v1.01, 2.3" in detalhe["regra"]
+    corpo["itens"][0]["IBSCBS"]["gTribSN"].pop("gIBSSN")
+    corpo["total"]["IBSCBSTot"]["gTribSN"]["vIBSSN_cents"] = 0
+    assert _erros(corpo, "65" if modelo == "nfce" else "55") == []
 
 
 @pytest.mark.parametrize(("ano", "aceita"), [(2026, True), (2027, False)])
@@ -596,6 +593,8 @@ def test_onb_103_cbs_do_excesso_de_sublimite_sai_zerada_desde_2027(ano, aceita):
     corpo = com_simples("2", None, g=True, sn=SO_CBS)
     c.ibs_cbs_no_ano(corpo, ano)
     corpo["dhEmi"] = "2026-12-10T10:00:00-03:00" if ano == 2026 else "2027-01-01T00:00:00-03:00"
+    corpo["itens"][0]["IBSCBS"]["gIBSCBS"]["gCBS"] = {"pCBS_ppm": 0, "vCBS_cents": 0}
+    corpo["total"]["IBSCBSTot"]["gCBS"]["vCBS_cents"] = 0
     assert _erros(corpo) == []
     corpo["itens"][0]["IBSCBS"]["gIBSCBS"]["gCBS"] = {"pCBS_ppm": 9000, "vCBS_cents": 90}
     corpo["total"]["IBSCBSTot"]["gCBS"]["vCBS_cents"] = 90
@@ -615,25 +614,24 @@ def test_onb_103_falta_de_gtribsn_e_de_cativsn_nao_recusa(crt, regime, g):
     assert _erros(corpo) == []
 
 
-@pytest.mark.parametrize(("crt", "regime"), [("2", None), ("1", "1"), ("2", "1"), ("3", "2")])
+@pytest.mark.parametrize(("crt", "regime"), [("1", "1"), ("2", "1"), ("3", "2")])
 def test_onb_103_gibscbs_exigido_pelo_cst_fora_do_optante_puro(crt, regime):
     """UB13-30 (1022): a exceção 2 é só do CRT 1 sem `tpRegimeIBSCBS`."""
     erros = _erros(com_simples(crt, regime, g=False, sn=()))
-    assert [d["regra"] for d in erros] == ["NT 2025.002-RTC v1.61, UB13-30 (rejeição 1022)"]
+    assert [d["regra"] for d in erros] == ["NT 2025.002-RTC v1.62, UB13-30 (rejeição 1022)"]
 
 
 @pytest.mark.parametrize(("crt", "regime"), [("1", "1"), ("2", "1")])
-def test_onb_103_aliquota_da_cbs_conferida_no_simples_com_regime_regular(crt, regime):
+@pytest.mark.parametrize("ambiente", ["producao", "homologacao"])
+def test_onb_103_aliquota_da_cbs_conferida_no_simples_com_regime_regular(ambiente, crt, regime):
     """UB56-10, exceção 4: só o CRT 2 sem `tpRegimeIBSCBS` escapa da alíquota da CBS do ano."""
     corpo = com_simples(crt, regime, g=True, sn=())
-    corpo["ambiente"] = "producao"
+    corpo["ambiente"] = ambiente
     corpo["itens"][0]["IBSCBS"]["gIBSCBS"]["gCBS"] = {"pCBS_ppm": 8000, "vCBS_cents": 80}
     corpo["total"]["IBSCBSTot"]["gCBS"]["vCBS_cents"] = 80
     assert [d["regra"] for d in _erros(corpo)] == [
-        "NT 2025.002-RTC v1.61, UB56-10/UB56-20 (rejeição 1037)"
+        "NT 2025.002-RTC v1.62, UB56-10/UB56-20 (rejeição 1037)"
     ]
-    corpo["ambiente"] = "homologacao"
-    assert _erros(corpo) == []
 
 
 @pytest.mark.parametrize("ambiente", ["producao", "homologacao"])
@@ -656,16 +654,22 @@ def test_onb_103_monofasico_nao_leva_gtribsn():
     """§2.3, p. 7: com CST 620 o gIBSCBSMono é preenchido e o gTribSN não."""
     corpo = c.monofasico()
     _emitente(corpo, crt="3", tpRegimeIBSCBS="2")
-    assert _erros(corpo) == []
+    # A tabela da NT é conferida na emissão desde 2027.
+    corpo["dhEmi"] = "2027-01-01T00:00:00-03:00"
+
+    def do_grupo() -> list[str]:
+        return [d["regra"] for d in _erros(corpo) if d["tag"] == "IBSCBS/gTribSN"]
+
+    assert do_grupo() == []
     corpo["itens"][0]["IBSCBS"]["gTribSN"] = copy.deepcopy(SN)
     corpo["total"]["IBSCBSTot"]["gTribSN"] = dict(TOTAL_SN)
-    [detalhe] = _erros(corpo)
-    assert detalhe["tag"] == "IBSCBS/gTribSN" and "§2.3 (p. 7)" in detalhe["regra"]
+    [regra] = do_grupo()
+    assert "CST 620" in regra
 
 
 @pytest.mark.parametrize(
     ("crt", "regime", "aceito"),
-    [("3", None, False), ("3", "4", True), ("4", None, True), ("1", None, True)],
+    [("3", None, False), ("3", "4", True), ("4", None, False), ("1", None, True)],
 )
 async def test_onb_103_cativsn_so_de_optante_ou_com_opcao_pendente(
     cliente, tenant_pronto, crt, regime, aceito
@@ -680,7 +684,7 @@ async def test_onb_103_cativsn_so_de_optante_ou_com_opcao_pendente(
         assert _t(inf, "det/prod/cAtivSN") == "90"
         return
     erro = await _recusa(cliente, tenant_pronto, corpo, "nfe")
-    assert [(d["item"], d["tag"]) for d in erro["detalhes"]] == [(1, "cAtivSN")]
+    assert [(d["item"], d["tag"]) for d in erro["detalhes"]] == [(1, "prod/cAtivSN")]
 
 
 @pytest.mark.parametrize(
@@ -722,7 +726,8 @@ async def test_onb_102_103_repeticao_de_pedido_gravado_antes_dos_campos_novos(
     antigo["emitente"].pop("tpRegimeIBSCBS")
     antigo["total"].pop("vProdLiqTot_cents")
     for item in antigo["itens"]:
-        item.pop("vUnComLiq_dec"), item.pop("cAtivSN")
+        for campo in ("vUnComLiq_dec", "cAtivSN", "ICMSPrevistoPagtoAntecip"):
+            item.pop(campo)
     registro = await sessao_db.scalar(
         select(DocumentoV2).where(DocumentoV2.referencia == corpo["referencia"])
     )
@@ -765,48 +770,3 @@ async def test_onb_103_regime_do_emitente_na_v1(cliente, tenant_pronto):
     assert resposta.status_code == 422, resposta.text
     [detalhe] = resposta.json()["detalhes"]
     assert (detalhe["tag"], detalhe["recebido"]) == ("emit/tpRegimeIBSCBS", "1")
-
-
-# ------------------------------------------------------------------ tabela CRT x regime x grupos
-
-
-@pytest.mark.parametrize("gibscbs", [False, True])
-@pytest.mark.parametrize(
-    ("gtribsn", "ibs_sn", "cbs_sn"),
-    [(False, False, False), (True, False, True), (True, True, False), (True, True, True)],
-)
-def test_onb_103_tabela_crt_regime_e_grupos(gibscbs, gtribsn, ibs_sn, cbs_sn):
-    """NT 2026.005 v1.01, §2.3 (p. 6): o que cada linha exige ou veda, escrito à mão a partir da tabela."""
-    completo = ibs_sn and cbs_sn
-    so_cbs = {
-        "SEM_CBS_DO_SIMPLES": not cbs_sn,
-        "IBS_DO_SIMPLES_INDEVIDO": ibs_sn,
-    }
-    esperado = {
-        ("1", None): {"GIBSCBS_INDEVIDO": gibscbs, "SIMPLES_INCOMPLETO": not completo},
-        ("1", "1"): {"SIMPLES_INDEVIDO": gtribsn},
-        ("2", "1"): {"SIMPLES_INDEVIDO": gtribsn},
-        ("2", None): so_cbs,
-        ("3", None): {},
-        ("3", "2"): {"PENDENTE_INCOMPLETO": not (gibscbs and completo)},
-        ("3", "3"): so_cbs,
-        ("3", "4"): {"SIMPLES_INDEVIDO": gtribsn},
-        ("4", None): {"MEI_COM_GRUPOS": gibscbs or gtribsn},
-    }
-    for (crt, regime), quebras in esperado.items():
-        achadas = quebras_dos_grupos(
-            crt, regime, gibscbs=gibscbs, gtribsn=gtribsn, ibs_sn=ibs_sn, cbs_sn=cbs_sn
-        )
-        assert [q.name for q in achadas] == [nome for nome, ha in quebras.items() if ha], (
-            crt,
-            regime,
-        )
-
-
-def test_onb_103_regime_aceito_em_cada_crt():
-    """NT 2026.005 v1.01, §2.1 (p. 5)."""
-    aceitos = {crt: "".join(r for r in "1234" if regime_cabe(crt, r)) for crt in "1234"}
-    assert aceitos == {"1": "1", "2": "1", "3": "234", "4": ""}
-    assert all(regime_cabe(crt, None) for crt in "1234")
-    assert [optante_ou_pendente(crt, None) for crt in "1234"] == [True, True, False, True]
-    assert optante_ou_pendente("3", "2")

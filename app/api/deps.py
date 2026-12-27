@@ -12,7 +12,7 @@ import re
 import uuid
 from dataclasses import dataclass
 
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -49,7 +49,7 @@ ESCOPOS_ALTERNATIVOS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^/v2/[^/]+/documentos/[^/]+/eventos(/.*)?$"), "eventos"),
     (re.compile(r"^/v1/nfe/[^/]+/manifestar$"), "recebidos"),
     (re.compile(r"^/v1/nfe/dfe/consultar$"), "recebidos"),
-    (re.compile(r"^/v2/recebidos/sincronizar$"), "recebidos"),
+    (re.compile(r"^/v2/recebidos/(sincronizar|configurar)$"), "recebidos"),
     (re.compile(r"^/v2/recebidos/[^/]+/manifestacao$"), "recebidos"),
     # Exportação em lote (ADR 0025): o acesso delegado do contador pede e cancela com `exportacao`, sem `emissao`.
     (re.compile(r"^/v1/exportacoes(/[^/]+)?$"), "exportacao"),
@@ -115,6 +115,8 @@ ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/v2/nfce/credenciais(/|$)"),
     re.compile(r"^/v2/transportador/credenciais(/|$)"),
     re.compile(r"^/v2/webhooks(/|$)"),
+    # NSU inicial da distribuição DF-e: informado errado, faz pular documentos.
+    re.compile(r"^/v2/recebidos/configurar$"),
     # Integra Contador (ADR 0042): credencial do contrato e atos perante a Receita em nome do contratante.
     re.compile(r"^/v1/integra-contador(/|$)"),
 )
@@ -226,7 +228,7 @@ async def marcar_consumidor(
     request: Request,
     db: AsyncSession,
     consumidor: Consumidor,
-    tenant_id: uuid.UUID | None,
+    tenant: Tenant | None,
     settings: Settings,
 ) -> None:
     """Grava o consumidor que agiu (estado da requisição, trilha e log), aplica a cota dele e soma a requisição
@@ -239,11 +241,19 @@ async def marcar_consumidor(
     """
     request.state.consumidor_id = consumidor.id
     # Ids, não objetos: a linha de log da requisição é escrita depois que a sessão fechou.
+    tenant_id = tenant.id if tenant is not None else None
     request.state.tenant_id = tenant_id
-    contexto_consumidor.definir(consumidor.id, tenant_id)
+    contexto_consumidor.definir(
+        consumidor.id, tenant_id, tenant.consumidor_id if tenant is not None else None
+    )
     await cota_consumidor.verificar(request, consumidor, settings)
     await consumidor_service.registrar_uso(db, consumidor.id, tenant_id, request.method)
     await db.commit()
+
+
+def resposta_com_segredo(response: Response) -> None:
+    """Dependência de toda rota que mostra chave ou segredo na resposta: nada no caminho deve guardá-la."""
+    response.headers["Cache-Control"] = "no-store"
 
 
 def registrar_tenant_autenticado(request: Request, tenant: Tenant) -> None:
@@ -285,13 +295,15 @@ async def tenant_atual(
         )
     try:
         tenant, vinculo, consumidor = await _autenticar_chave_de_tenant(db, x_api_key)
+        # Id, não objeto: a recusa daqui em diante (escopo, cota) ainda responde se a referência já chegou (ONB-080).
+        request.state.tenant_da_credencial = tenant.id
         if vinculo is not None:
             _recusar_rota_do_dono(request.url.path)
             _recusar_fora_da_delegacao(vinculo, request.url.path)
         request.state.vinculo = vinculo
         _exigir_escopo(tenant, request.method, request.url.path)
         registrar_tenant_autenticado(request, tenant)
-        await marcar_consumidor(request, db, consumidor, tenant.id, settings)
+        await marcar_consumidor(request, db, consumidor, tenant, settings)
         return tenant
     except CredencialInvalida as exc:
         cota_consumidor.recusar_se_ip_esgotado(request)
@@ -308,13 +320,13 @@ async def tenant_atual(
         # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial revogada; emita outra antes de continuar",
+            detail="credencial revogada; peça outra à administração da plataforma",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
     except CredencialExpirada as exc:
         cota_consumidor.recusar_se_ip_esgotado(request)
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial expirada; rotacione para obter outra",
+            detail="credencial expirada; peça outra à administração da plataforma",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc

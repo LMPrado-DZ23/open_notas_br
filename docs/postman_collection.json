@@ -60,6 +60,56 @@
           }
         },
         {
+          "name": "Encerra um item da DLQ sem refazer o trabalho, com motivo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/dlq/{item_id}/descartar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "dlq",
+                "{item_id}",
+                "descartar"
+              ]
+            },
+            "description": "A saída do item que o replay recusa (aviso já entregue, entrega apagada, vínculo revogado) ou que não vale refazer.\n\nVale para qualquer fila. Nada é enviado e a entrega não muda. Item encerrado não volta: `409`, igual para o de outro\ntenant e para o inexistente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Reprocessar Dlq",
           "request": {
             "method": "POST",
@@ -97,7 +147,57 @@
                 "replay"
               ]
             },
-            "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado).\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo."
+            "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do\nworker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda;\nquem o encerra é `POST /v1/admin/dlq/{item_id}/descartar`.\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo."
+          }
+        },
+        {
+          "name": "Emite uma API key nova para um tenant que já existe (operação de plataforma)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants/{tenant_id}/chave",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants",
+                "{tenant_id}",
+                "chave"
+              ]
+            },
+            "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dias_validade\": 0,\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
@@ -188,7 +288,7 @@
                 "producao"
               ]
             },
-            "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e\n(`nfse-nacional`, `nfse-municipal`) as duas chaves bastam.",
+            "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074; `POST /v1/admin/tenants/{tenant_id}/chave` se a atual não tem), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e\n(`nfse-nacional`, `nfse-municipal`) as duas chaves bastam.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"modelos\": [\n    \"\"\n  ]\n}",
@@ -271,7 +371,7 @@
                 "apuracoes"
               ]
             },
-            "description": "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
+            "description": "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de 23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano} ou, em 2027, pelo padrão publicado (CBS 10,4% e IBS 0,1%), e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"competencia\": \"2026-11\",\n  \"provedor\": \"man\",\n  \"ambiente\": \"homologacao\"\n}",
@@ -1984,7 +2084,7 @@
                 "credenciais"
               ]
             },
-            "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
+            "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais, ou prazo maior que o dela, responde `403 ESCOPO_INSUFICIENTE` e não cria credencial; sem `dias_validade`, a nova herda o prazo. Ampliar é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
@@ -5343,7 +5443,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"1\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7705,6 +7805,44 @@
           }
         },
         {
+          "name": "Informa o último NSU que o interessado já recebeu em outro sistema",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/configurar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "configurar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modelo\": \"nfe\",\n  \"ambiente\": \"homologacao\",\n  \"interessado\": \"\",\n  \"nsu_inicial\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
           "request": {
             "method": "GET",
@@ -7730,7 +7868,7 @@
                 "controle"
               ]
             },
-            "description": ""
+            "description": "`completo` só é verdadeiro com prova do AN e sem consulta posterior do mesmo CNPJ.\n\nLimitação atual: a sequência de NSU é por tenant, e o Ambiente Nacional a controla por CNPJ. Com dois tenants no\nmesmo CNPJ, um deles pode não receber nada pela distribuição; o que o controle faz é não escondê-lo."
           }
         },
         {
@@ -8231,7 +8369,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": {},\n  \"gPgtoVinc\": {},\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"\",\n  \"serie\": 1,\n  \"tpNF\": \"\",\n  \"idDest\": \"\",\n  \"finNFe\": \"\",\n  \"indFinal\": \"\",\n  \"indPres\": \"\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": {},\n  \"gPgtoVinc\": {},\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": {},\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -9054,7 +9192,7 @@
             "description": "Emite a NFS-e de forma idempotente.\n\nA chave aceita dois lugares por compatibilidade: o header `Idempotency-Key`\n(contrato novo, recomendado) e o campo `idempotency_key` do body (clientes\nexistentes). Se os dois vierem e divergirem, **o header vence** — header é o\ncontrato explícito, e escolher o body permitiria que um cliente com proxy que\ninjeta header mudasse a chave sem perceber. Se nenhum vier, 422: sem chave não\nhá como garantir que um reenvio não duplique a nota.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\",\n  \"prestador_cnpj\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11283,7 +11421,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"1\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11837,7 +11975,7 @@
             "description": "Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"\",\n  \"tipo_operacao\": \"1\",\n  \"finalidade\": \"1\",\n  \"consumidor_final\": \"1\",\n  \"presenca\": \"1\",\n  \"forma_pagamento\": \"\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11905,7 +12043,7 @@
             "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"\",\n  \"tipo_operacao\": \"1\",\n  \"finalidade\": \"1\",\n  \"consumidor_final\": \"1\",\n  \"presenca\": \"1\",\n  \"forma_pagamento\": \"\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12743,7 +12881,7 @@
                 "consultar"
               ]
             },
-            "description": "",
+            "description": "Um pedido por vez: `ult_nsu` (distNSU, a fila), `nsu` (consNSU) ou `chave` (consChNFe).\n\n**Mudança de contrato:** `nsu` e `chave` gravam o documento e **não andam mais `ultimo_nsu`** (o `ultNSU` dessas respostas é o NSU pesquisado, NT 2014.002, campo B08). Quem fazia laço com `nsu = ultimo_nsu + 1` recebe sempre o mesmo número: siga a fila com `ult_nsu = ultimo_nsu`, enquanto `deve_continuar`, e use `nsu` só para os números de `lacunas` e `intervalos_pulados`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"ult_nsu\": \"\",\n  \"nsu\": \"\",\n  \"chave\": \"\",\n  \"ambiente\": \"2\"\n}",
@@ -12756,7 +12894,7 @@
           }
         },
         {
-          "name": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+          "name": "Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
           "request": {
             "method": "GET",
             "header": [
@@ -12877,7 +13015,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"\",\n  \"tipo_operacao\": \"\",\n  \"finalidade\": \"\",\n  \"consumidor_final\": \"\",\n  \"presenca\": \"\",\n  \"forma_pagamento\": \"\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12915,7 +13053,7 @@
             "description": "Monta, assina e devolve o XML. A chave de acesso vai junto para o ERP guardar.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"\",\n  \"tipo_operacao\": \"\",\n  \"finalidade\": \"\",\n  \"consumidor_final\": \"\",\n  \"presenca\": \"\",\n  \"forma_pagamento\": \"\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14304,6 +14442,36 @@
       "name": "tabelas",
       "item": [
         {
+          "name": "Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/cclasstrib/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "cclasstrib",
+                "{codigo}"
+              ]
+            },
+            "description": "A tabela que o motor usa para conferir os documentos; a de `/v1/tax/classificacoes` é a da calculadora."
+          }
+        },
+        {
           "name": "Busca CEST por código, NCM ou descrição (só vigente)",
           "request": {
             "method": "GET",
@@ -14360,6 +14528,187 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Busca CFOP por código ou descrição (só vigente)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/cfop",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "cfop"
+              ]
+            },
+            "description": "Código com ou sem ponto. O de grupo aparece com `grupo=true`; o revogado e o futuro não aparecem."
+          }
+        },
+        {
+          "name": "Consulta um CFOP por código (com vigência; inclui revogado, com a flag)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/cfop/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "cfop",
+                "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Lista CST-IS e cClassTribIS vigentes na data",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/imposto-seletivo/classificacoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "imposto-seletivo",
+                "classificacoes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta um cClassTribIS por código e data",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/imposto-seletivo/classificacoes/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "imposto-seletivo",
+                "classificacoes",
+                "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/imposto-seletivo/conferencia",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "imposto-seletivo",
+                "conferencia"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/imposto-seletivo/ncm/{ncm}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "imposto-seletivo",
+                "ncm",
+                "{ncm}"
+              ]
+            },
+            "description": "Não calcula o imposto: a base e os ajustes de cada produto estão na Lei 15.588/2026."
           }
         },
         {
@@ -14514,7 +14863,7 @@
           }
         },
         {
-          "name": "Cria ou atualiza a configuração fiscal de um município",
+          "name": "Cria ou atualiza a configuração fiscal de um prestador num município",
           "request": {
             "method": "PUT",
             "header": [
@@ -14542,7 +14891,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"municipio_ibge\": \"\",\n  \"municipio_nome\": \"\",\n  \"uf\": \"\",\n  \"aderente_emissor_nacional\": false,\n  \"provedor\": \"nacional\",\n  \"ambiente\": \"homologacao\",\n  \"regime_tributario\": 1,\n  \"simples_nacional\": true,\n  \"optante_mei\": false,\n  \"regime_inicio\": \"\",\n  \"regimes_anteriores\": [\n    {}\n  ],\n  \"aliquota_iss\": 0,\n  \"serie_dps\": \"1\",\n  \"proximo_numero_dps\": 1,\n  \"cnpj_prestador\": \"\",\n  \"inscricao_municipal\": \"\",\n  \"cnae_principal\": \"\",\n  \"codigo_tributacao_nacional\": \"\"\n}",
+              "raw": "{\n  \"municipio_ibge\": \"\",\n  \"municipio_nome\": \"\",\n  \"uf\": \"\",\n  \"aderente_emissor_nacional\": false,\n  \"provedor\": \"nacional\",\n  \"ambiente\": \"homologacao\",\n  \"regime_tributario\": 0,\n  \"simples_nacional\": false,\n  \"optante_mei\": false,\n  \"regime_inicio\": \"\",\n  \"regimes_anteriores\": [\n    {}\n  ],\n  \"aliquota_iss\": 0,\n  \"serie_dps\": \"1\",\n  \"proximo_numero_dps\": 1,\n  \"cnpj_prestador\": \"\",\n  \"inscricao_municipal\": \"\",\n  \"cnae_principal\": \"\",\n  \"codigo_tributacao_nacional\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14635,7 +14984,7 @@
                 "rotacionar-chave"
               ]
             },
-            "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nCorpo é opcional: sem ele, o comportamento antigo continua (chave sem prazo e sem restrição).",
+            "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"dias_validade\": 0,\n  \"escopos\": [\n    \"\"\n  ]\n}",
@@ -16220,10 +16569,10 @@
                 "{ano}"
               ]
             },
-            "description": "A apuração do ano passa a fechar com estas alíquotas, e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
+            "description": "A apuração do ano passa a fechar com estas alíquotas (em 2027, no lugar do padrão publicado, CBS de 10,4% e IBS de 0,1%), e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aliquota_cbs\": \"0.088\",\n  \"aliquota_ibs\": \"0.001\",\n  \"fonte_ato\": \"LC 214/2025, art. 294, III, a\"\n}",
+              "raw": "{\n  \"aliquota_cbs\": \"0.104\",\n  \"aliquota_ibs\": \"0.001\",\n  \"fonte_ato\": \"LC 214/2025, art. 294, III, a\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -24,20 +24,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import MODO_DE_EMISSAO, obter_cota, obter_transporte
 from app.bpe import evento, servico
-from app.bpe.autorizacao import CSTAT_INCERTA
+from app.bpe.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.variante import COMUM, Variante, da_raiz
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import chave_da_rota
 from app.core.retorno_de_evento import RESERVA_DO_EVENTO as RESERVA_DA_EMISSAO
+from app.core.retorno_de_evento import limite_da_ausencia, recusa_em_duvida
 from app.core.transmissao import (
     RESPOSTA_SEM_PRODUCAO,
     exigir_escopo_de_consulta,
@@ -47,6 +48,7 @@ from app.core.transmissao import (
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
@@ -54,6 +56,12 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import (
+    CABECALHO_OPENAPI,
+    ComAvisos,
+    avisos_do_xml,
+    cabecalho_do_xml,
+)
 
 router = APIRouter(prefix="/bpe", tags=["bpe"])
 MEDIA_XML = "application/xml"
@@ -82,7 +90,7 @@ class BPeEmitirIn(BPeIn):
     )
 
 
-class BPeOut(BaseModel):
+class BPeOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -129,7 +137,7 @@ class EventoBPeIn(Estrito):
     )
 
 
-class EventoBPeOut(BaseModel):
+class EventoBPeOut(ComAvisos):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -178,6 +186,7 @@ def saida(
         substituido=substituido,
         proxima_acao=proxima_acao,
         ja_existia=ja_existia,
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 
@@ -210,7 +219,7 @@ async def _gerar(
     *,
     em_voo: bool = False,
 ) -> FiscalDocument:
-    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
+    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e a regra do `vTotDFe` (NT 2027.001 §6).
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     servico.exigir_cnpjs_vigentes(
         pedido.emitente,
@@ -219,7 +228,11 @@ async def _gerar(
         dh_emissao=momento,
     )
     totais = conferir(
-        pedido.emitente, pedido.documento, dh_emissao=momento, contingencia=contingencia
+        pedido.emitente,
+        pedido.documento,
+        dh_emissao=momento,
+        ambiente=ambiente.value,
+        contingencia=contingencia,
     )
     certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)
     return await servico.gerar_documento(
@@ -242,7 +255,11 @@ async def _gerar(
     summary="Gera e assina um BP-e em homologação (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "BP-e assinado e validado no XSD oficial"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "BP-e assinado e validado no XSD oficial",
+        },
         409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
         422: {"description": "Pedido, regra do leiaute, tributo ou valor divergente"},
     },
@@ -254,7 +271,11 @@ async def gerar_bpe(
 ) -> Response:
     documento = await _gerar(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
     await db.commit()
-    return Response(content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
+    return Response(
+        content=(documento.xml_assinado or "").encode("utf-8"),
+        media_type=MEDIA_XML,
+        headers=cabecalho_do_xml(documento.xml_assinado),
+    )
 
 
 async def transmitir_gravado(
@@ -282,22 +303,17 @@ async def transmitir_gravado(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             chave=documento.chave,
+            pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do {variante.nome} (SOAP Fault); o {variante.nome} não foi recebido",
-            motivo=str(exc),
-            chave=documento.chave,
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
             chave=documento.chave,
             proxima_acao=f"POST /v1/{variante.slug}/{documento.chave}/consultar",
+            pode_ter_sido_processada=True,
         ) from exc
     await auditoria.registrar(
         db,
@@ -374,6 +390,7 @@ async def _repeticao(
             ),
             proxima_acao=f"POST /v1/{variante.slug}/{chave}/consultar antes de repetir",
             chave=chave,
+            pode_ter_sido_processada=True,
         )
     # A habilitação pode ter sido retirada depois da primeira tentativa: este é o único caminho da repetição que envia.
     exigir_producao_habilitada(tenant, modelo=variante.slug, ambiente=existente.ambiente)
@@ -501,8 +518,9 @@ async def emitir_com_chave(
                 "(IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
             )
         },
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+        504: {
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
+        },
     },
 )
 async def emitir_bpe(
@@ -556,16 +574,21 @@ async def status_bpe(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {sigla}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"o autorizador recusou o status ({exc})",
             motivo=str(exc),
+            retryable=True,
+            proxima_acao=LEITURA_SO_LE,
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"status sem resposta: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"status sem resposta: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
     return StatusBPeOut(
         uf=sigla,
@@ -608,19 +631,34 @@ async def consultar_documento(
         servico=ServicoSefaz.BPE_CONSULTA,
     )
     # Sem `CircuitoAberto` aqui: a consulta não passa pelo circuito (`servico.consultar` chama o autorizador direto).
+    # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
+            retryable=True,
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"consulta sem resposta: {exc}",
         ) from exc
+    if situacao.cstat in CSTAT_AUTORIZADA:
+        # Na chamada: o `/v2` importa esta rota.
+        from app.api.v2.documentos import descartar_ausentes_da_consulta
+
+        # O bilhete autorizado, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
+        await descartar_ausentes_da_consulta(
+            db,
+            documento.id,
+            listados={(item.tipo, item.sequencia) for item in situacao.eventos},
+            limite=limite,
+        )
     await auditoria.registrar(
         db,
         acao=f"{variante.slug}.consulta",
@@ -683,7 +721,9 @@ async def dabpe(
 ) -> Response:
     documento = await buscar_documento(db, tenant, chave)
     try:
-        pdf = gerar_representacao("bpe", servico.xml_da_representacao(documento), formato="dabpe")
+        pdf = await gerar_pdf(
+            gerar_representacao, "bpe", servico.xml_da_representacao(documento), formato="dabpe"
+        )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
@@ -702,6 +742,7 @@ def evento_saida(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: bo
         aceito=aceito,
         duplicado=duplicado,
         comprovado=registro.proc_evento is not None,
+        avisos=avisos_do_xml(registro.xml_evento),
     )
 
 
@@ -738,18 +779,25 @@ async def registrar_evento_documento(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o envelope do evento (SOAP Fault)",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="o autorizador não respondeu; a tentativa ficou gravada. Repita o MESMO pedido",
+            detalhe=(
+                "o autorizador não respondeu ou respondeu SOAP Fault; a tentativa ficou gravada sem desfecho. "
+                "Repita o MESMO pedido"
+            ),
+            pode_ter_sido_processada=True,
         ) from exc
+    if resultado.desfecho_pendente:
+        # A dúvida nunca sai com status de sucesso na v1 (a mesma regra da NF-e, da NF3e e da NFCom).
+        raise recusa_em_duvida(
+            resultado.cstat,
+            resultado.motivo,
+            consultar=f"POST /v1/{variante.slug}/{chave}/consultar",
+        )
     return evento_saida(
         chave, resultado.registro, aceito=resultado.aceito, duplicado=resultado.duplicado
     )
@@ -765,8 +813,9 @@ async def registrar_evento_documento(
         409: {
             "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
         },
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def registrar_evento_bpe(

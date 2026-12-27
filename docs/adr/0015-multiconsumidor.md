@@ -95,7 +95,7 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
    A entrega extra do vinculado é registrada **depois** da do tenant e em savepoint: erro nesse caminho novo nunca
    derruba a transação da emissão. O aviso não some: vai para a DLQ do vinculado (fila `webhook_vinculado`, com o
    corpo mínimo do aviso), e o replay da plataforma (`POST /v1/admin/dlq/{id}/replay`) refaz a entrega — conferindo o
-   vínculo de novo; sem vínculo ativo, 409 e o item continua pendente. Só se até a DLQ falhar sobra o log
+   vínculo de novo; sem vínculo ativo, 409 e o item continua pendente, até a administração encerrá-lo (`POST /v1/admin/dlq/{id}/descartar`). Só se até a DLQ falhar sobra o log
    `webhook_vinculado_perdido`. O retorno de
    `enfileirar` continua sendo a entrega do tenant (`None` sem endpoint do tenant, mesmo que o vinculado receba), e
    o log `webhook_sem_endpoint` diz de quem é o endpoint ausente (`titular: tenant`).

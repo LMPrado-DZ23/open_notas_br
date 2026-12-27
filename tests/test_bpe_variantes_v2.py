@@ -163,14 +163,14 @@ async def test_prova_de_outra_chave_nao_autoriza_e_reconsulta_resolve(
 
 
 @VAR
-async def test_soap_fault_e_circuito_aberto_ficam_em_erro_de_envio(
+async def test_soap_fault_fica_sem_desfecho_como_a_queda(
     cliente, tenant, transporte_falso, var
 ) -> None:
     from tests.test_bpe_rotas_v1 import FAULT
 
     _autorizador_v1(transporte_falso, recepcao=lambda corpo: FAULT)
     fault = await _emitir(cliente, tenant, var, pedido(var, ambiente="homologacao"))
-    assert fault.status_code == 502
+    assert fault.status_code == 504 and fault.json()["pode_ter_sido_processada"] is True
     registro = (
         await cliente.get(
             f"{_rota(var)}/{fault.json().get('referencia', '')}", headers=tenant["cabecalho"]

@@ -57,24 +57,36 @@ def test_contagens_e_concordancia_com_a_calculadora_sem_escolher() -> None:
 
     assert dados["contagens"] == {
         "cst": 18,
-        "cclasstrib": 173,
-        "cclass_nfag": 25,
-        "cclass_nfgas": 46,
-        "cclass_nfcom": 85,
+        "cclasstrib": 182,
+        "cclass_nfag": 26,
+        "cclass_nfgas": 47,
+        "cclass_nfcom": 86,
     }
     assert len(dados["credito_presumido"]) == 13
     concordancia = dados["concordancia"]
-    assert concordancia["so_svrs"] == []
+    # Os 9 códigos novos do IT 2025.002 v1.80, que a calculadora 1.7.3 ainda não tem.
+    assert concordancia["so_tabela"] == [
+        "200057",
+        "200058",
+        "200059",
+        "410038",
+        "410039",
+        "510002",
+        "550030",
+        "550031",
+        "820010",
+    ]
     assert "000007" in concordancia["so_calculadora"] and len(concordancia["so_calculadora"]) == 14
     assert {
         "codigo": "220001",
-        "svrs": ["2025-05-05", "2026-01-01"],
+        "tabela": ["2025-05-05", "2026-01-01"],
         "calculadora": [["2026-01-01", "2026-01-01"]],
     } in concordancia["vigencia_diferente"]
     assert dados["divergencias_da_fonte"] == [
         "nfag-cclass.html: colunas da tabela de exportação ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', "
         "'Fat Centralizado'] e da tabela visual ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', "
-        "'Fat Agregado']"
+        "'Fat Agregado']",
+        'credito-presumido.html: cCredPres 04 com "Apropria Evento" ativo; a planilha do IT 2025.002 v1.70 traz 0, e vale',
     ]
 
 
@@ -389,3 +401,12 @@ def test_regras_com_cclass_do_proprio_documento_nao_usam_a_tabela_de_outro() -> 
     assert (
         tabelas.cclass("nfgas", "0921001") is None and tabelas.cclass("nfag", "0921001") is not None
     )
+
+
+def test_credito_presumido_04_se_apropria_so_pela_nota() -> None:
+    """A planilha do IT 2025.002 v1.70 traz 0 em "Apropria via evento?"; a página da SVRS marca o evento."""
+    dados = json.loads(extrator.ARQUIVO_VERSIONADO.read_text(encoding="utf-8"))
+    por_evento = {c["cCredPres"] for c in dados["credito_presumido"] if c["apropria_evento"]}
+    por_nota = {c["cCredPres"] for c in dados["credito_presumido"] if c["apropria_dfe"]}
+    assert por_evento == {"01", "02", "03", "08", "09", "12"}
+    assert por_nota == {"04", "05", "06", "07", "10", "11", "13"}

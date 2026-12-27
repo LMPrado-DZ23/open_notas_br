@@ -108,6 +108,7 @@ def _fatura(tenant: Tenant, dados: LoteRpsIn, indice: int, chave: str, hoje: dat
         tipo_documento=TipoDocumento.NFSE,
         ambiente=dados.ambiente,
         valor_servico=item.valor,
+        valor_desconto=item.desconto(),
         descricao_servico=item.descricao,
         competencia=mes_pedido(item.competencia, item.data_competencia, hoje),
         tomador_documento=item.tomador_documento,
@@ -380,7 +381,14 @@ async def enviar(
     dos itens (as do contrato v2); sem elas, a do lote com a posição.
     """
     lote_id = uuid.uuid4()
-    config = await _config_do_tenant(sessao, tenant.id, dados.ambiente, dados.municipio_ibge)
+    titular = await certificados.ativo(sessao, tenant.id)
+    config = await _config_do_tenant(
+        sessao,
+        tenant.id,
+        dados.ambiente,
+        dados.municipio_ibge,
+        preferir_cnpj=titular.cnpj if titular is not None else None,
+    )
     agora = datetime.now(FUSO_BR)
     chaves = chaves or [f"lote-{lote_id}-{i}" for i in range(len(dados.itens))]
     faturas = [_fatura(tenant, dados, i, c, agora.date()) for i, c in enumerate(chaves)]

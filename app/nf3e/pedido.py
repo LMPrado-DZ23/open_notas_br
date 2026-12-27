@@ -21,6 +21,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 
 from app.contrato_v2.tipos import Centavos, Estrito, Ppm
 from app.core.competencia import AnoMes
+from app.core.idempotencia_corpo import Antes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 
 Texto60 = Annotated[str, Field(min_length=2, max_length=60)]
@@ -244,7 +245,7 @@ class NF3eIn(Estrito):
     serie: int = Field(ge=0, le=999)
     dhEmi: AwareDatetime
     cMunFG: str = Field(pattern=r"^[0-9]{7}$")
-    finNF3e: Literal["1", "2", "3"] = "1"
+    finNF3e: Annotated[Literal["1", "2", "3"], Antes("1")]
     emit: EmitenteNF3eIn
     dest: DestinatarioNF3eIn
     acessante: AcessanteNF3eIn
@@ -279,7 +280,7 @@ CAPACIDADES = Capacidades(
         "ide (finNF3e 1 normal e 2 substituição com gSub/chNF3e), emit, dest, acessante, gMed",
         "detItem/prod com ICMS00, ICMS40 (CST 40 e 41) e ICMS90, PIS, PISEfet, COFINS, COFINSEfet",
         "IBSCBS (CST, cClassTrib, gIBSCBS) e IBSCBSTot",
-        "total (vProd, ICMSTot, vRetTribTot, PIS/COFINS, vNF, vTotDFe pela NT 2026.004 §4)",
+        "total (vProd, ICMSTot, vRetTribTot, PIS/COFINS, vNF, vTotDFe pela NT 2027.001 §5)",
         "gFat (débito automático ou banco/agência), gANEEL/gHistFat, infAdic",
     ),
     indisponiveis=(

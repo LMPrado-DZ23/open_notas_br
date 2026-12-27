@@ -43,7 +43,7 @@ def _gerar(certificado, emitente=None, documento=None, *, contingencia=None):
     emit = EmitenteBPeIn.model_validate(emitente or v.emitente_tm())
     doc = DocumentoTMIn.model_validate(documento or v.documento_tm())
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
-    totais = conferir(emit, doc, dh_emissao=c.MOMENTO, contingencia=cont)
+    totais = conferir(emit, doc, dh_emissao=c.MOMENTO, ambiente="homologacao", contingencia=cont)
     ident = gerador.Identificacao(
         serie=3, numero=77, cbp="12345678", ambiente="2", dh_emissao=c.MOMENTO, contingencia=cont
     )
@@ -54,7 +54,7 @@ def _recusa(documento=None, emitente=None, **kw) -> ErroDeCliente:
     emit = EmitenteBPeIn.model_validate(emitente or v.emitente_tm())
     doc = DocumentoTMIn.model_validate(documento or v.documento_tm())
     with pytest.raises(ErroDeCliente) as exc:
-        conferir(emit, doc, dh_emissao=c.MOMENTO, **kw)
+        conferir(emit, doc, dh_emissao=c.MOMENTO, ambiente="homologacao", **kw)
     return exc.value
 
 
@@ -129,7 +129,10 @@ def test_tm_rodoviario_exige_tar_h26() -> None:
     doc["ide"]["modal"] = "3"
     EmitenteBPeIn.model_validate(emit)
     conferir(
-        EmitenteBPeIn.model_validate(emit), DocumentoTMIn.model_validate(doc), dh_emissao=c.MOMENTO
+        EmitenteBPeIn.model_validate(emit),
+        DocumentoTMIn.model_validate(doc),
+        dh_emissao=c.MOMENTO,
+        ambiente="homologacao",
     )
 
 
@@ -164,6 +167,7 @@ def test_tm_sem_uf_fim_o_municipio_de_fim_so_precisa_existir() -> None:
         EmitenteBPeIn.model_validate(v.emitente_tm()),
         DocumentoTMIn.model_validate(doc),
         dh_emissao=c.MOMENTO,
+        ambiente="homologacao",
     )
 
 

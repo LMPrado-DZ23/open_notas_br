@@ -36,14 +36,14 @@ def _identificacao() -> gerador.Identificacao:
 def _ta(certificado) -> bytes:
     emit = pta.EmitenteTAIn.model_validate(v.emitente_ta())
     doc = pta.DocumentoTAIn.model_validate(v.documento_ta())
-    totais = pta.conferir(emit, doc, dh_emissao=c.MOMENTO)
+    totais = pta.conferir(emit, doc, dh_emissao=c.MOMENTO, ambiente="homologacao")
     return gerador_ta.gerar_assinado(emit, doc, _identificacao(), totais, certificado, cuf="43")[1]
 
 
 def _tm(certificado) -> bytes:
     emit = EmitenteBPeIn.model_validate(v.emitente_tm())
     doc = ptm.DocumentoTMIn.model_validate(v.documento_tm())
-    totais = ptm.conferir(emit, doc, dh_emissao=c.MOMENTO)
+    totais = ptm.conferir(emit, doc, dh_emissao=c.MOMENTO, ambiente="homologacao")
     return gerador_tm.gerar_assinado(emit, doc, _identificacao(), totais, certificado, cuf="43")[1]
 
 

@@ -91,6 +91,7 @@ async def exigir_svc_em_operacao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para a {svc}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
@@ -102,6 +103,7 @@ async def exigir_svc_em_operacao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"a {svc} não respondeu ao status; nada foi emitido",
+            pode_ter_sido_processada=False,
         ) from exc
     if resposta.cstat != CSTAT_SVC_EM_OPERACAO:
         motivo = resposta.texto("xMotivo") or ""

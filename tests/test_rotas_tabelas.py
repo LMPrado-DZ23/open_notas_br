@@ -13,7 +13,11 @@ O que estes testes prendem:
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
+
+from tests.cfop_comum import por_vigencia
 
 
 @pytest.fixture
@@ -34,6 +38,8 @@ class TestAutenticacao:
             "/v1/tabelas/ncm?q=cerveja",
             "/v1/tabelas/nbs?q=servico",
             "/v1/tabelas/cest?q=x",
+            "/v1/tabelas/cfop?q=venda",
+            "/v1/tabelas/cfop/5102",
         ):
             resposta = await cliente.get(rota)
             assert resposta.status_code == 401, rota
@@ -141,3 +147,62 @@ class TestCest:
     async def test_cest_inexistente_e_404(self, cliente, cabecalho) -> None:
         resposta = await cliente.get("/v1/tabelas/cest/9999999", headers=cabecalho)
         assert resposta.status_code == 404
+
+
+class TestCfop:
+    async def test_busca_por_texto_sem_acento(self, cliente, cabecalho) -> None:
+        resposta = await cliente.get("/v1/tabelas/cfop?q=devolucao&limite=3", headers=cabecalho)
+        assert resposta.status_code == 200
+        corpo = resposta.json()
+        assert (corpo["total"], corpo["tamanho_tabela"]) == (3, 695)
+        assert all("Devolução" in item["descricao"] for item in corpo["itens"])
+        procedencia = corpo["procedencia"]
+        assert procedencia["sha256_origem"].startswith("577e05ee")
+        assert procedencia["sha256_nota_explicativa"].startswith("2d333c80")
+        assert "Portal da NF-e" in procedencia["fonte"]
+        assert "CONFAZ" in procedencia["fonte_nota_explicativa"]
+
+    @pytest.mark.parametrize("q", ["5102", "5.102"])
+    async def test_busca_por_codigo_com_e_sem_ponto(self, cliente, cabecalho, q) -> None:
+        resposta = await cliente.get(f"/v1/tabelas/cfop?q={q}", headers=cabecalho)
+        assert [item["codigo"] for item in resposta.json()["itens"]] == ["5102"]
+
+    async def test_limite_acima_do_teto_e_recusado(self, cliente, cabecalho) -> None:
+        resposta = await cliente.get("/v1/tabelas/cfop?q=5&limite=101", headers=cabecalho)
+        assert resposta.status_code == 422
+
+    async def test_consulta_por_codigo(self, cliente, cabecalho) -> None:
+        corpo = (await cliente.get("/v1/tabelas/cfop/5.202", headers=cabecalho)).json()
+        assert corpo["codigo"] == "5202"
+        assert (corpo["sentido"], corpo["destino"], corpo["grupo"]) == ("saida", "interna", False)
+        assert (corpo["inicio"], corpo["fim"]) == ("2006-01-01", None)
+        assert (corpo["vigente"], corpo["revogado"]) == (True, False)
+        assert corpo["indicadores"]["indDevol"] == 1
+        assert corpo["redacao"]["ato"] == "Ajuste SINIEF 03/24"
+        assert corpo["redacao"]["nota_explicativa"].startswith("Classificam-se neste código")
+
+    async def test_consulta_na_data(self, cliente, cabecalho) -> None:
+        antes = await cliente.get("/v1/tabelas/cfop/7552?quando=2021-05-31", headers=cabecalho)
+        assert (antes.json()["vigente"], antes.json()["revogado"]) == (False, False)
+        assert antes.json()["redacao"] is None
+        janeiro = await cliente.get("/v1/tabelas/cfop/7667?quando=2026-01-31", headers=cabecalho)
+        assert janeiro.json()["redacao"]["fim"] == "2026-01-31"
+
+    async def test_grupo_tem_vigencia_nula(self, cliente, cabecalho) -> None:
+        corpo = (await cliente.get("/v1/tabelas/cfop/5100", headers=cabecalho)).json()
+        assert (corpo["grupo"], corpo["inicio"], corpo["vigente"]) == (True, None, None)
+        assert corpo["indicadores"] is None
+
+    async def test_revogado_so_na_consulta_por_codigo(
+        self, cliente, cabecalho, monkeypatch
+    ) -> None:
+        por_vigencia(monkeypatch, "5102", date(2006, 1, 1), date(2026, 1, 1))
+        busca = await cliente.get("/v1/tabelas/cfop?q=5102", headers=cabecalho)
+        assert busca.json()["itens"] == []
+        corpo = (await cliente.get("/v1/tabelas/cfop/5102", headers=cabecalho)).json()
+        assert (corpo["vigente"], corpo["revogado"]) == (False, True)
+
+    async def test_inexistente_e_404(self, cliente, cabecalho) -> None:
+        resposta = await cliente.get("/v1/tabelas/cfop/9999", headers=cabecalho)
+        assert resposta.status_code == 404
+        assert "CFOP não encontrado" in resposta.text

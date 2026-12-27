@@ -19,9 +19,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_bootstrap_ou_operador
-from app.api.deps import tenant_atual
+from app.api.deps import resposta_com_segredo, tenant_atual
 from app.core import auditoria
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.session import get_session
 from app.tenants import repository as repo
 from app.tenants import service
@@ -35,7 +35,7 @@ from app.tenants.schemas import (
     TenantKeyRotacionadaOut,
     TenantOut,
 )
-from app.tenants.service import SlugJaExiste
+from app.tenants.service import CredencialInvalida, SlugJaExiste
 
 HTTP_409 = 409
 
@@ -47,10 +47,11 @@ router = APIRouter(tags=["tenants"])
     response_model=TenantCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um tenant e devolve a API key (uma única vez)",
-    dependencies=[Depends(exigir_bootstrap_ou_operador)],
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def criar_tenant(
     dados: TenantCreate,
+    ator: str = Depends(exigir_bootstrap_ou_operador),
     db: AsyncSession = Depends(get_session),
 ) -> TenantCriadoOut:
     try:
@@ -62,8 +63,9 @@ async def criar_tenant(
             recurso_tipo="tenant",
             recurso_id=str(tenant.id),
             tenant_id=tenant.id,
-            ator="admin",
+            ator=ator,
             resultado="criado",
+            detalhe={"prefixo_novo": tenant.api_key_prefix},
         )
         await db.commit()
     except SlugJaExiste as exc:
@@ -113,6 +115,7 @@ async def meu_tenant(tenant: Tenant = Depends(tenant_atual)) -> TenantOut:
     "/me/rotacionar-chave",
     response_model=TenantKeyRotacionadaOut,
     summary="Gera nova API key e invalida a anterior",
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def rotacionar_chave(
     tenant: Tenant = Depends(tenant_atual),
@@ -121,20 +124,37 @@ async def rotacionar_chave(
 ) -> TenantKeyRotacionadaOut:
     """Gera nova chave e define prazo/escopos, se pedido (§73, §75).
 
-    Corpo é opcional: sem ele, o comportamento antigo continua (chave sem prazo e sem restrição).
+    O que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior
+    responde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.
     """
-    atualizado, nova_chave = await service.rotacionar_chave(
+    anterior = tenant.api_key_prefix
+    try:
+        atualizado, nova_chave = await service.rotacionar_pela_chave(
+            db,
+            tenant,
+            dias_validade=(corpo.dias_validade if corpo else None),
+            # `escopos=[]` NÃO pode virar `None`: omitir herda os atuais, mas lista vazia significa "nenhum escopo" e
+            # precisa negar tudo.
+            escopos=(
+                [str(e) for e in corpo.escopos]
+                if corpo is not None and corpo.escopos is not None
+                else None
+            ),
+        )
+    except CredencialInvalida as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "ApiKey"},
+        ) from exc
+    await service.registrar_troca_de_chave(
         db,
-        tenant.id,
-        dias_validade=(corpo.dias_validade if corpo else None),
-        # `escopos=[]` NÃO pode virar `None`: omitir significa "sem restrição" (chave legada), mas lista
-        # vazia significa "nenhum escopo" e precisa negar tudo. A rota convertia as duas em `None` com
-        # `if corpo.escopos`, reabrindo no HTTP o fail-open que o serviço já havia fechado.
-        escopos=(
-            [str(e) for e in corpo.escopos]
-            if corpo is not None and corpo.escopos is not None
-            else None
-        ),
+        atualizado,
+        acao="tenant.rotacionar_chave",
+        resultado="rotacionada",
+        ator=anterior,
+        anterior=anterior,
     )
     await db.commit()
     return TenantKeyRotacionadaOut(
@@ -149,7 +169,7 @@ async def rotacionar_chave(
 @router.put(
     "/me/config-fiscal",
     response_model=TenantFiscalConfigOut,
-    summary="Cria ou atualiza a configuração fiscal de um município",
+    summary="Cria ou atualiza a configuração fiscal de um prestador num município",
 )
 async def definir_config_fiscal(
     dados: TenantFiscalConfigIn,
@@ -161,7 +181,7 @@ async def definir_config_fiscal(
         payload["regimes_anteriores"] = [
             periodo.model_dump(mode="json") for periodo in dados.regimes_anteriores
         ]
-    for campo in ("regime_inicio", "regimes_anteriores"):
+    for campo in ("regime_inicio", "regimes_anteriores", "proximo_numero_dps"):
         if campo not in dados.model_fields_set:
             del payload[campo]
     config = await service.definir_config_fiscal(db, tenant.id, payload)
@@ -191,6 +211,17 @@ async def listar_config_fiscal(
     return [TenantFiscalConfigOut.model_validate(c) for c in configs]
 
 
+def _config_exportada(config: TenantFiscalConfig) -> dict[str, str | None]:
+    return {
+        "municipio_ibge": config.municipio_ibge,
+        "uf": config.uf,
+        "ambiente": str(config.ambiente),
+        "serie_dps": config.serie_dps,
+        "aliquota_iss": str(config.aliquota_iss),
+        "cnpj_prestador": config.cnpj_prestador,
+    }
+
+
 @router.get(
     "/me/exportacao",
     summary="Exporta os dados do tenant (portabilidade)",
@@ -214,13 +245,15 @@ async def exportar_dados(
     from sqlalchemy import func
 
     from app.db.models.invoice import FiscalDocument, Invoice
-    from app.db.models.tenant import TenantCertificate, TenantFiscalConfig
+    from app.db.models.tenant import TenantCertificate
 
-    config = (
-        await db.execute(
-            select(TenantFiscalConfig).where(TenantFiscalConfig.tenant_id == tenant.id)
+    configs = (
+        await db.scalars(
+            select(TenantFiscalConfig)
+            .where(TenantFiscalConfig.tenant_id == tenant.id)
+            .order_by(TenantFiscalConfig.created_at, TenantFiscalConfig.id)
         )
-    ).scalar_one_or_none()
+    ).all()
 
     certificados = (
         (
@@ -250,17 +283,9 @@ async def exportar_dados(
             "status": str(tenant.status),
             "criado_em": tenant.created_at.isoformat() if tenant.created_at else None,
         },
-        "configuracao_fiscal": (
-            {
-                "municipio_ibge": config.municipio_ibge,
-                "uf": config.uf,
-                "ambiente": str(config.ambiente),
-                "serie_dps": config.serie_dps,
-                "aliquota_iss": str(config.aliquota_iss),
-            }
-            if config
-            else None
-        ),
+        # A primeira, no nome de sempre; todas na lista (mais de um município ou mais de uma filial).
+        "configuracao_fiscal": _config_exportada(configs[0]) if configs else None,
+        "configuracoes_fiscais": [_config_exportada(c) for c in configs],
         "certificados": [
             {
                 "id": str(c.id),

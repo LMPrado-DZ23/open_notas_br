@@ -32,13 +32,16 @@ from app.certificates.cofre import (
 )
 from app.certificates.revogacao import SituacaoRevogacao
 from app.core import auditoria
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
 from app.db.models.tenant import TenantCertificate
 from app.db.trilha import transacao_da_trilha
 
 logger = logging.getLogger(__name__)
+
+#: A conferência que o próprio motor faz ao usar o certificado: não é ato de quem chama.
+ATOR_DO_COFRE = "sistema:cofre"
 
 
 class ErroDeCertificadoDeTenant(Exception):
@@ -65,8 +68,9 @@ async def registrar(
     pfx: bytes,
     senha: str | None = None,
     settings: Settings | None = None,
+    ator: str = ATOR_DO_COFRE,
 ) -> TenantCertificate:
-    """Abre, valida e guarda o certificado selado. Devolve o registro persistido."""
+    """Abre, valida e guarda o certificado selado. Devolve o registro persistido. `ator`: quem enviou, para a trilha."""
     conf = settings or get_settings()
 
     certificado = CertificadoA1.de_pfx(pfx, senha)
@@ -114,7 +118,7 @@ async def registrar(
     )
     sessao.add(registro)
     await sessao.flush()
-    await _registrar_conferencia(sessao, registro, resultado, momento="envio")
+    await _registrar_conferencia(sessao, registro, resultado, momento="envio", ator=ator)
 
     if certificado.expirado:
         logger.warning(
@@ -136,6 +140,7 @@ async def _registrar_conferencia(
     resultado: conferencia_icp.Conferencia,
     *,
     momento: str,
+    ator: str = ATOR_DO_COFRE,
 ) -> None:
     """Trilha da conferência. No envio, sempre; no uso, só quando a revogação ficou indeterminada.
 
@@ -162,7 +167,7 @@ async def _registrar_conferencia(
         "recurso_tipo": "certificado",
         "recurso_id": str(registro.id),
         "tenant_id": registro.tenant_id,
-        "ator": "sistema:cofre",
+        "ator": ator,
         "resultado": str(resultado.revogacao),
         "detalhe": {"motivo": resultado.motivo},
     }
@@ -354,10 +359,11 @@ async def registrar_uso(
     try:
         async with transacao_da_trilha() as propria:
             propria.add(uso)
-    except ErroDeCliente:
+    except Exception as falha:
         if sucesso:
             raise
-        # A abertura já falhou, e é esse o erro que o cliente precisa ver. O log fica no lugar da linha.
+        # A abertura já falhou, e é esse o erro que o cliente precisa ver, seja qual for o da trilha. O log fica no
+        # lugar da linha.
         logger.error(
             "certificado_uso_nao_registrado",
             extra={
@@ -365,6 +371,7 @@ async def registrar_uso(
                 "certificado_id": str(registro.id),
                 "operacao": operacao,
                 "erro_tipo": erro_tipo,
+                "falha_da_trilha": type(falha).__name__,
             },
         )
 

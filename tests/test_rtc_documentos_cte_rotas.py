@@ -1,6 +1,6 @@
 """CST, cClassTrib e alíquota do IBS/CBS pelas tabelas oficiais: CT-e regra a regra e as rotas de todos os documentos.
 
-Fontes: NT CT-e 2025.001 v1.14b §5, NT CT-e 2026.004 v1.02 §3 e NT CT-e 2026.005 SN v1.01 §6; tabela da SVRS
+Fontes: NT CT-e 2025.001 v1.14b §5, NT CT-e 2026.004 v1.02 §3 e NT CT-e 2026.005 SN v1.02 §6; tabela da SVRS
 (`sources/oficiais/rtc-tabelas-svrs-2026-12-15`). Pelas rotas, com PostgreSQL real e transporte falso, a recusa vem antes
 do certificado (o tenant não tem nenhum), do número e da rede. NF-e regra a regra: `tests/test_rtc_documentos.py`.
 """
@@ -19,7 +19,7 @@ from app.cte import ibscbs_pedido
 from app.cte.schemas import CTeIn, IbsCbsIn
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.nfe.gerador import gerar_nfe
 from app.nfe.pedido import PedidoNfeIn, montar_nota
 from lxml import etree
@@ -30,10 +30,10 @@ from tests import nfe_conteudo_comum as c
 from tests.contrato_v2_comum import cabecalho
 from tests.cte_comum import ibscbs_2026
 from tests.cte_comum import pedido as pedido_cte
-from tests.nfe_comum import tenant_com_escopo
+from tests.nfe_comum import ITEM_DECLARADO, NOTA_DECLARADA, tenant_com_escopo
 
 DIA = date(2026, 12, 14)
-EM_2027 = {"emissao": date(2027, 1, 4)}
+EM_2027 = {"emissao": date(2027, 3, 1)}
 VENDA = "000001"
 
 
@@ -98,9 +98,11 @@ SUBLIMITE = {"crt": "2"}
         pytest.param(_tributo("410001"), {}, id="imune"),
         pytest.param(_tributo("410026", doacao=True, estorno=ESTORNO), {}, id="estorno"),
         pytest.param(_tributo(VENDA), {"crt": "1"}, id="simples-sem-gibscbs"),
-        pytest.param(_tributo(VENDA), SUBLIMITE, id="sublimite-sem-gibscbs"),
-        pytest.param(_tributo(VENDA, _valores("0.05", "0.05")), EM_2027, id="ibs-de-2027"),
+        pytest.param(_tributo(VENDA, _valores("0.05", "0.05", "10.40")), EM_2027, id="de-2027"),
         pytest.param(_tributo(VENDA, _valores("0.05", "0.05")), {"homologacao": True}, id="homol"),
+        pytest.param(
+            _tributo(VENDA, _valores(cbs="10.40")), {"homologacao": True}, id="homol-cbs-de-2027"
+        ),
         pytest.param(_tributo(VENDA, _valores(cbs="0")), {"uf_emitente": "AM"}, id="area"),
         pytest.param(_tributo(VENDA, _valores(cbs="0")), SUBLIMITE, id="sublimite-cbs-zero"),
         pytest.param(_tributo(VENDA, _valores()), SUBLIMITE, id="sublimite-cbs-do-ano"),
@@ -126,6 +128,9 @@ def test_cte_aceita_o_que_a_norma_aceita(tributo, ctx) -> None:
         (_tributo("400002"), {}, ["388"]),
         (_tributo("410001", _valores()), {}, ["314"]),
         (_tributo(VENDA), {}, ["315"]),
+        # A exceção da 315 para os CRT 1, 2 e 4 está riscada (NT 2026.005 SN v1.02 §6, p. 6): fica a do CRT 1 sem regime.
+        (_tributo(VENDA), SUBLIMITE, ["315"]),
+        (_tributo(VENDA), {"crt": "1", "regime": "1"}, ["315"]),
         (_tributo("200050", _valores()), {}, ["366", "369", "383"]),
         (_tributo(VENDA, _valores(**_red("0"))), {}, ["367", "381", "384"]),
         (_tributo("200050", _valores(**_red("60"))), {}, ["389", "391", "393"]),
@@ -150,6 +155,8 @@ def test_cte_aceita_o_que_a_norma_aceita(tributo, ctx) -> None:
         (_tributo(VENDA, _valores(cbs="0")), {**SUBLIMITE, "regime": "1"}, ["326"]),
         (_tributo(VENDA, _valores(cbs="0.80")), {"uf_emitente": "AM"}, ["326"]),
         (_tributo(VENDA, _valores("0.05", "0.05")), {**SUBLIMITE, **EM_2027}, ["326"]),
+        (_tributo(VENDA, _valores("0.05", "0.05")), EM_2027, ["326"]),
+        (_tributo(VENDA, _valores("0.05", "0.05", "10.50")), EM_2027, ["326"]),
     ],
 )
 def test_cte_recusa_com_a_rejeicao(tributo, ctx, cstats) -> None:
@@ -251,7 +258,7 @@ async def sem_certificado(cliente, transporte_falso) -> dict:
 
 async def _nada_gravado(sessao_db) -> None:
     """Sem documento e sem número reservado em nenhuma sequência."""
-    for tabela in (FiscalDocument, NumeracaoNFe, NumeracaoIdentidade):
+    for tabela in (FiscalDocument, NumeracaoIdentidade):
         assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
 
 
@@ -279,22 +286,28 @@ async def test_rota_v2_recusa_antes_do_certificado_do_numero_e_da_rede(
 
 
 async def test_rota_v2_vale_a_data_da_emissao_e_nao_a_do_servidor(cliente, tenant_pronto) -> None:
-    """A mesma nota, com o IBS de 2026, é aceita com `dhEmi` de 2026 e recusada com `dhEmi` de 2027."""
+    """A mesma nota, com as alíquotas de 2026, é aceita até 28/02/2027 (NT 2025.002 v1.62, p. 7) e recusada desde
+    01/03/2027."""
     cab = tenant_pronto["cabecalho"]
     resposta = await _emitir_v2(cliente, cab, "nfe", _nfe_v2("nfe", ambiente="simulacao"))
     assert resposta.status_code == 201, resposta.text
     corpo = _nfe_v2("nfe", ambiente="simulacao")
-    corpo["dhEmi"] = "2027-01-04T10:00:00-03:00"
+    corpo["dhEmi"] = "2027-02-28T23:59:59-03:00"
+    resposta = await _emitir_v2(cliente, cab, "nfe", corpo)
+    assert resposta.status_code == 201, resposta.text
+    corpo = _nfe_v2("nfe", ambiente="simulacao")
+    corpo["dhEmi"] = "2027-03-01T00:00:00-03:00"
     resposta = await _emitir_v2(cliente, cab, "nfe", corpo)
     assert resposta.status_code == 422, resposta.text
     assert {d["tag"] for d in resposta.json()["detalhes"]} == {
         "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
         "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+        "IBSCBS/gIBSCBS/gCBS/pCBS",
     }
 
 
 def _na_zfm(corpo: dict, *, suframa: str | None) -> dict:
-    """Venda de 2027 em Manaus com CBS zero pelo `gALCZFMCBS`: sem o incentivo, 0,9 % de 100,00 = 0,90."""
+    """Venda de 2027 em Manaus com CBS zero pelo `gALCZFMCBS`: sem o incentivo, 10,4 % de 100,00 = 10,40."""
     manaus = {"municipio": "Manaus", "codigo_municipio": "1302603", "uf": "AM", "cep": "69000000"}
     corpo["dhEmi"] = "2027-01-04T10:00:00-03:00"
     corpo["emitente"].update(manaus)
@@ -308,8 +321,8 @@ def _na_zfm(corpo: dict, *, suframa: str | None) -> dict:
         "pCBS_ppm": 0,
         "gALCZFMCBS": {
             "tpALCZFMCBS": "1",
-            "pAliqEfetRegCBS_ppm": 9000,
-            "vTribRegCBS_cents": 90,
+            "pAliqEfetRegCBS_ppm": 104000,
+            "vTribRegCBS_cents": 1040,
         },
         "vCBS_cents": 0,
     }
@@ -326,7 +339,7 @@ async def test_rota_v2_galczfmcbs_exige_a_inscricao_do_emitente_na_suframa(
     resposta = await _emitir_v2(cliente, cab, "nfe", sem)
     assert resposta.status_code == 422, resposta.text
     assert [d["regra"] for d in resposta.json()["detalhes"]] == [
-        "NT 2025.002-RTC v1.61, UB66a-10 (rejeição 1190)"
+        "NT 2025.002-RTC v1.62, UB66a-10 (rejeição 1190)"
     ]
     com = _na_zfm(_nfe_v2("nfe", ambiente="simulacao"), suframa="201234017")
     resposta = await _emitir_v2(cliente, cab, "nfe", com)
@@ -355,6 +368,7 @@ def test_nfe_v1_leva_a_inscricao_na_suframa_e_recusa_a_invalida() -> None:
     manaus = {"municipio": "Manaus", "codigo_municipio": "1302603", "uf": "AM", "cep": "69000000"}
     emitente = {**c.EMITENTE, **manaus}
     item = {
+        **ITEM_DECLARADO,
         "descricao": "Produto",
         "ncm": "39241000",
         "cfop": "5102",
@@ -366,7 +380,11 @@ def test_nfe_v1_leva_a_inscricao_na_suframa_e_recusa_a_invalida() -> None:
     def montar(suframa: str | None):
         corpo = {
             "emitente": {**emitente, "inscricao_suframa": suframa},
-            "destinatario": c.DESTINATARIO,
+            "destinatario": {
+                **{k: v for k, v in c.DESTINATARIO.items() if k != "indIEDest"},
+                "indicador_ie": "9",
+            },
+            **NOTA_DECLARADA,
             "itens": [item],
         }
         return montar_nota(PedidoNfeIn.model_validate(corpo))
@@ -441,12 +459,12 @@ async def test_rota_do_simplificado_junta_as_recusas_de_todas_as_entregas(
 
 @pytest.mark.parametrize(
     ("emissao", "recusada"),
-    [("2027-01-01T01:00:00+00:00", False), ("2027-01-01T03:00:00+00:00", True)],
+    [("2027-03-01T02:59:00+00:00", False), ("2027-03-01T03:00:00+00:00", True)],
 )
 async def test_rota_do_cte_usa_a_data_de_emissao_em_brasilia(
     cliente, sem_certificado, emissao, recusada
 ) -> None:
-    """01h UTC de 01/01/2027 ainda é 2026 em Brasília, que é a data do `dhEmi` do XML."""
+    """02h59 UTC de 01/03/2027 ainda é fevereiro em Brasília, que é a data do `dhEmi` do XML."""
     corpo = _corpo_cte(ibscbs_2026(), data_emissao=emissao)
     resposta = await cliente.post("/v1/transportes/cte", json=corpo, headers=sem_certificado)
     assert ("rejeição 316" in resposta.text) is recusada, resposta.text

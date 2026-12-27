@@ -141,8 +141,9 @@ def test_sublimite_sem_fonte_e_recusa_com_o_documento(ano: int, falta: str) -> N
     ("pa", "inicio", "primeiro", "ultimo", "quantos"),
     [
         ((2026, 12), (2010, 1, 1), (2025, 12), (2026, 11), 12),
-        ((2027, 1), (2010, 1, 1), (2025, 12), (2026, 11), 12),  # virada: mesma janela do PA 12/2026
-        ((2027, 2), (2010, 1, 1), (2026, 1), (2026, 12), 12),
+        ((2027, 2), (2010, 1, 1), (2026, 2), (2027, 1), 12),
+        ((2027, 3), (2010, 1, 1), (2026, 2), (2027, 1), 12),  # virada: mesma janela do PA 02/2027
+        ((2027, 4), (2010, 1, 1), (2026, 3), (2027, 2), 12),
         ((2026, 7), (2026, 7, 31), (2026, 7), (2026, 7), 1),
         ((2026, 8), (2026, 7, 31), (2026, 7), (2026, 7), 1),
         ((2027, 6), (2026, 7, 1), (2026, 7), (2027, 4), 10),
@@ -160,9 +161,9 @@ def test_janela_da_receita(
     assert (janela[0], janela[-1], len(janela)) == (date(*primeiro, 1), date(*ultimo, 1), quantos)
 
 
-@pytest.mark.parametrize("pa", [date(2027, 1, 1), date(2027, 2, 1)])
+@pytest.mark.parametrize("pa", [date(2027, 3, 1), date(2027, 4, 1)])
 def test_dois_primeiros_meses_de_2027_nao_tem_janela(pa: date) -> None:
-    assert janela_da_receita(pa, date(2027, 1, 15)) == ()
+    assert janela_da_receita(pa, date(2027, 3, 15)) == ()
 
 
 def test_anualizar_com_a_janela_cheia_e_a_propria_soma() -> None:
@@ -329,7 +330,7 @@ def test_texto_das_regras_de_2027_na_resolucao() -> None:
 
 def test_2027_na_sexta_faixa_icms_e_ibs_pela_quinta() -> None:
     """Art. 21, IV: RBT12 4.000.000, (4.000.000 x 14,3% - 87.300) / 4.000.000 = 12,1175%."""
-    p = percentuais_efetivos(tabela_vigente(date(2027, 1, 1)), "I", Fraction(4_000_000))
+    p = percentuais_efetivos(tabela_vigente(date(2027, 3, 1)), "I", Fraction(4_000_000))
     assert p.aliquota_efetiva == Fraction("9.45")
     assert p.tributos["ICMS"] == Fraction("12.1175") * Fraction("33.5") / 100
     assert p.tributos["IBS"] == Fraction("12.1175") * Fraction("0.17") / 100
@@ -338,13 +339,13 @@ def test_2027_na_sexta_faixa_icms_e_ibs_pela_quinta() -> None:
 
 def test_2027_acima_do_teto_usa_a_ultima_faixa_com_a_receita_real() -> None:
     """Art. 22, §5º: (6.000.000 x 18,9% - 378.000) / 6.000.000 = 12,6%."""
-    p = percentuais_efetivos(tabela_vigente(date(2027, 1, 1)), "I", Fraction(6_000_000))
+    p = percentuais_efetivos(tabela_vigente(date(2027, 3, 1)), "I", Fraction(6_000_000))
     assert (p.faixa.numero, p.aliquota_efetiva) == (6, Fraction("12.6"))
 
 
 def test_2027_excedente_do_iss_sem_nota_vai_tambem_ao_ibs() -> None:
     """Anexo V, RBT12 4.800.000: ISS de 5,1009%; o IBS (0,19 de 76,50 na 5ª faixa) recebe a parte dele."""
-    p = percentuais_efetivos(tabela_vigente(date(2027, 1, 1)), "V", Fraction(4_800_000))
+    p = percentuais_efetivos(tabela_vigente(date(2027, 3, 1)), "V", Fraction(4_800_000))
     da_quinta = (Fraction(4_800_000) * 23 - 6_210_000) / 4_800_000
     excedente = da_quinta * Fraction("23.5") / 100 - 5
     assert excedente > 0
@@ -356,13 +357,15 @@ def test_2027_excedente_do_iss_sem_nota_vai_tambem_ao_ibs() -> None:
 
 def test_2027_na_sexta_faixa_impedida_recolhe_so_os_federais() -> None:
     p = percentuais_efetivos(
-        tabela_vigente(date(2027, 1, 1)), "I", Fraction(4_000_000), impedido=True
+        tabela_vigente(date(2027, 3, 1)), "I", Fraction(4_000_000), impedido=True
     )
     assert set(p.tributos) == {"IRPJ", "CSLL", "CBS", "CPP"}
     assert sum(p.tributos.values()) == p.aliquota_efetiva
 
 
-VIGENCIAS = [date(ano, 1, 1) for ano in (2026, 2027, 2029, 2030, 2031, 2032, 2033)]
+VIGENCIAS = [date(2027, 3, 1)] + [
+    date(ano, 1, 1) for ano in (2026, 2027, 2029, 2030, 2031, 2032, 2033)
+]
 
 
 @given(

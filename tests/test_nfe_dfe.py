@@ -319,7 +319,7 @@ class TestLacunas:
 
 class TestResultado:
     def test_ha_mais_com_valor_invalido(self) -> None:
-        resultado = ResultadoDistDFe(cstat="138", motivo=None, ultimo_nsu="x", max_nsu="y")
+        resultado = ResultadoDistDFe(cstat="138", motivo=None, ultimo_nsu="x", max_nsu="y", nsus=())
         assert resultado.ha_mais is False
 
 

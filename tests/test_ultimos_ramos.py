@@ -12,6 +12,8 @@ nenhum certificado real é usado.
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
@@ -19,6 +21,7 @@ from typing import Any
 import httpx
 import pytest
 from app.cnpj.client import BrasilApiCnpj, FonteIndisponivel
+from app.core.config import get_settings
 from app.db import session as db_session
 from app.integrations.base import ErroDeIntegracao
 from app.integrations.brizu.conector import ConectorBrizu
@@ -255,14 +258,17 @@ class TestAdapterNacional:
     def test_valor_nao_numerico_vira_base_zero_na_nfse_do_duble(self) -> None:
         dps = (
             f'<DPS xmlns="{NS_NFSE}"><infDPS Id="DPS1">'
+            "<dCompet>2026-12-01</dCompet>"
             "<valores><vServPrest><vServ>abc</vServ></vServPrest></valores>"
+            "<IBSCBS><valores><trib><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS>"
             "</infDPS></DPS>"
         ).encode()
 
         xml = _nfse_de_dps(dps, "1" * 50)
 
         # O valor original é preservado no documento; só a base de IBS/CBS cai a zero.
-        assert b"<vBC>abc</vBC>" in xml
+        assert b"<vServ>abc</vServ>" in xml
+        assert b"<vBC>0.00</vBC>" in xml
         assert b"<vIBSTot>0.00</vIBSTot>" in xml
         assert b"<vCBS>0.00</vCBS>" in xml
 
@@ -453,11 +459,12 @@ class TestEntregaDeWebhook:
                 self.entregas: list[dict[str, Any]] = []
                 instancias.append(self)
 
-            async def post(
-                self, url: str, *, content: bytes, headers: dict[str, str]
-            ) -> httpx.Response:
+            @asynccontextmanager
+            async def stream(
+                self, metodo: str, url: str, *, content: bytes, headers: dict[str, str]
+            ) -> AsyncIterator[httpx.Response]:
                 self.entregas.append({"url": url, "content": content, "headers": headers})
-                return httpx.Response(204)
+                yield httpx.Response(204)
 
             async def aclose(self) -> None:
                 self.fechado = True
@@ -472,7 +479,7 @@ class TestEntregaDeWebhook:
         assert resultado.codigo_http == 204
         assert len(instancias) == 1
         assert instancias[0].fechado is True, "cliente próprio precisa ser fechado no finally"
-        assert instancias[0].kwargs["timeout"] == webhook_service.TIMEOUT_ENTREGA_SEGUNDOS
+        assert instancias[0].kwargs["timeout"] == get_settings().webhook_timeout_seconds
         assert instancias[0].kwargs["follow_redirects"] is False
         assert isinstance(instancias[0].kwargs["transport"], webhook_service._TransporteFixado)
         assert instancias[0].entregas[0]["url"] == "https://destino.test/hook"

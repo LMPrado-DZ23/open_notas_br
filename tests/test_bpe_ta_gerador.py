@@ -49,7 +49,7 @@ def _gerar(certificado, emitente=None, documento=None, *, contingencia=None, mom
     emit = EmitenteTAIn.model_validate(emitente or v.emitente_ta())
     doc = DocumentoTAIn.model_validate(documento or v.documento_ta())
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
-    totais = conferir(emit, doc, dh_emissao=momento, contingencia=cont)
+    totais = conferir(emit, doc, dh_emissao=momento, ambiente="homologacao", contingencia=cont)
     ident = gerador.Identificacao(
         serie=3, numero=77, cbp="12345678", ambiente="2", dh_emissao=momento, contingencia=cont
     )
@@ -60,7 +60,7 @@ def _recusa(documento=None, emitente=None, momento=c.MOMENTO, **kw) -> ErroDeCli
     emit = EmitenteTAIn.model_validate(emitente or v.emitente_ta())
     doc = DocumentoTAIn.model_validate(documento or v.documento_ta())
     with pytest.raises(ErroDeCliente) as exc:
-        conferir(emit, doc, dh_emissao=momento, **kw)
+        conferir(emit, doc, dh_emissao=momento, ambiente="homologacao", **kw)
     return exc.value
 
 
@@ -90,7 +90,7 @@ def test_ta_contingencia_leva_sign_no_qr_code(certificado) -> None:
 
 def test_ta_completo_com_comprador_agencia_desconto_e_cartao(certificado) -> None:
     emitente = v.emitente_ta(
-        IE="0960012345", xFant="AEREA", ISUFEmit="123456789", tpRegimeIBSCBS="1"
+        IE="0960012345", xFant="AEREA", ISUFEmit="123456789", tpRegimeIBSCBS="4"
     )
     doc = v.documento_ta()
     doc["ide"]["nroBPIATA"] = "9571234567890"
@@ -132,15 +132,21 @@ def test_ta_completo_com_comprador_agencia_desconto_e_cartao(certificado) -> Non
     assert erros_xsd(xml, XSD) == []
 
 
-def test_ta_2027_soma_ibs_e_cbs_no_vtotdfe(certificado) -> None:
-    momento = c.MOMENTO.replace(year=2027)
+def test_ta_desde_a_incidencia_soma_ibs_e_cbs_no_vtotdfe(certificado) -> None:
+    momento = c.MOMENTO.replace(year=2027, month=3, day=1)
     doc = v.documento_ta()
     doc["infPassagem"]["dhEmb"] = (momento + timedelta(days=1)).isoformat()
     doc["infPassagem"]["dhValidade"] = (momento + timedelta(days=366)).isoformat()
     doc["infViagem"][0]["dhViagem"] = doc["infPassagem"]["dhEmb"]
-    doc["imp"]["vTotDFe_cents"] = 50500
+    # Alíquotas de 2027 sobre R$ 500,00: 0,05 % do estado e do município (R$ 0,25 cada) e CBS de 10,4 % (R$ 52,00).
+    doc["imp"]["IBSCBS"]["gIBSCBS"] |= {
+        "gIBSUF": {"pIBSUF_ppm": 500, "vIBSUF_cents": 25},
+        "gIBSMun": {"pIBSMun_ppm": 500, "vIBSMun_cents": 25},
+        "gCBS": {"pCBS_ppm": 104000, "vCBS_cents": 5200},
+    }
+    doc["imp"]["vTotDFe_cents"] = 55250
     _, xml = _gerar(certificado, documento=doc, momento=momento)
-    assert etree.fromstring(xml).findtext(f"{NS}infBPe/{NS}imp/{NS}vTotDFe") == "505.00"
+    assert etree.fromstring(xml).findtext(f"{NS}infBPe/{NS}imp/{NS}vTotDFe") == "552.50"
     doc["imp"]["vTotDFe_cents"] = 50000
     assert CodigoErro.TOTAL_DIVERGENTE is _recusa(doc, momento=momento).codigo
 
@@ -181,6 +187,7 @@ def test_ta_f13_nao_e_aplicada_uf_de_inicio_diferente_do_emitente() -> None:
         EmitenteTAIn.model_validate(v.emitente_ta()),
         DocumentoTAIn.model_validate(doc),
         dh_emissao=c.MOMENTO,
+        ambiente="homologacao",
     )
 
 
@@ -239,6 +246,7 @@ def test_ta_tipo_de_compra_f50_f51_f52() -> None:
         EmitenteTAIn.model_validate(v.emitente_ta()),
         DocumentoTAIn.model_validate(doc),
         dh_emissao=c.MOMENTO,
+        ambiente="homologacao",
     )
 
 
@@ -427,6 +435,7 @@ def test_ta_limite_do_vbp_e_o_da_regra_f63_e_nao_o_do_bpe_normal() -> None:
         EmitenteTAIn.model_validate(v.emitente_ta()),
         DocumentoTAIn.model_validate(doc),
         dh_emissao=c.MOMENTO,
+        ambiente="homologacao",
     )
     doc["infValorBPe"].update({"vBP_cents": 1_000_000_000})
     assert "F63" in _regras(_recusa(doc))

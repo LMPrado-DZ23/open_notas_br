@@ -18,6 +18,7 @@ from app.nfe.transporte import ErroTransporte
 from lxml import etree
 from sqlalchemy import func, select, text
 
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.test_transportes_repeticao import ROTAS, _linha
 
 #: Modelo do v2 → a rota v1 de onde sai o corpo válido.
@@ -287,6 +288,7 @@ async def envelhecer() -> None:
         await sessao.execute(
             text("UPDATE eventos_v2 SET created_at = created_at - interval '11 minutes'")
         )
+        await envelhecer_envios(sessao)
         await sessao.commit()
 
 

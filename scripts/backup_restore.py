@@ -70,7 +70,7 @@ PREFIXO_ENSAIO = "ensaio_"
 #: Colunas que guardam o próximo número a usar. Restaurar com contador atrás do que já foi emitido
 #: repetiria número fiscal; por isso o manifesto os guarda e a conferência os compara.
 CONTADORES: tuple[tuple[str, str], ...] = (
-    ("numeracao_nfe", "proximo_numero"),
+    ("numeracao_identidade", "proximo_numero"),
     ("credenciais_municipais", "ultimo_numero_rps"),
     ("tenant_fiscal_configs", "proximo_numero_dps"),
 )
@@ -738,9 +738,10 @@ async def _semear(
             f"<evento><nNF>{numero}</nNF></evento>",
         )
     await conexao.execute(
-        "INSERT INTO numeracao_nfe (id, tenant_id, serie, modelo, proximo_numero) "
-        "VALUES (gen_random_uuid(), $1, 1, 55, $2) "
-        "ON CONFLICT (tenant_id, serie, modelo) DO UPDATE SET proximo_numero = EXCLUDED.proximo_numero",
+        "INSERT INTO numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero) "
+        "VALUES (gen_random_uuid(), $1, '11222333000181', 55, 1, '2', $2) "
+        "ON CONFLICT ON CONSTRAINT uq_numeracao_identidade_chave "
+        "DO UPDATE SET proximo_numero = EXCLUDED.proximo_numero",
         tenant_id,
         inicio + quantidade,
     )
@@ -793,7 +794,7 @@ async def ensaio(url_admin: str, destino: Path, *, pg: Pg, documentos: int = 200
         conexao = await asyncpg.connect(restaurado.dsn(), timeout=10)
         try:
             presentes = int(await conexao.fetchval("SELECT count(*) FROM fiscal_documents"))
-            proximo = int(await conexao.fetchval("SELECT proximo_numero FROM numeracao_nfe"))
+            proximo = int(await conexao.fetchval("SELECT proximo_numero FROM numeracao_identidade"))
         finally:
             await conexao.close()
     finally:

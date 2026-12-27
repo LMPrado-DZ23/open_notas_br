@@ -12,6 +12,17 @@ evento pode ser reenviado, e o 631 do autorizador resolve a dúvida.
 A única troca permitida é a prova (135 com `procEvento` no XSD) no lugar de um desfecho sem prova (o 631 ou a
 rejeição de outra tentativa do mesmo evento assinado, que respondeu antes).
 
+**Recusa da repetição.** A recusa (108, por exemplo) de um envio que repete tentativa sem resposta fala só dele: não diz
+se o envio anterior foi registrado. A linha segue pendente, com o XML que tinha, e a resposta avisa (`desfecho_pendente`).
+Gravá-la encerraria a dúvida, e o 631 seguinte seria lido como evento de outra origem, com um segundo evento na sequência
+seguinte. O mesmo vale quando a dúvida nasce no meio: a reserva venceu, outra tentativa do mesmo evento a tomou e enviou, e a
+resposta desta chega depois (`Duvida`). A dúvida só acaba com o registro, o 631 ou a consulta que prova a ausência.
+
+**Prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, de rota nenhuma (`/v1`, `/v2`
+ou worker), começou nos 10 minutos antes de ela sair ou depois disso (`limite_da_ausencia`). A reserva não serve para isso: o
+timeout a solta. Por isso `reservar`, por onde todo envio passa, grava também `ultimo_envio_em`, pelo relógio do banco e no commit
+que antecede a rede; quem apaga, marca ou fecha a tentativa relê esse instante sob a trava, depois da resposta (`enviado_desde`).
+
 **Retorno sem prova.** O autorizador respondeu (135/136 sem `procEvento` válido no XSD, retorno de outro evento,
 `retEvento` ilegível): isso não vira aceite, mas o retorno bruto não se perde. Fica na linha pendente (`motivo`,
 `cstat` nulo), para a consulta ou o operador resolverem.
@@ -19,22 +30,32 @@ rejeição de outra tentativa do mesmo evento assinado, que respondeu antes).
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol, cast
 
 from lxml import etree
+from sqlalchemy import delete, func, select
+from sqlalchemy import inspect as inspecionar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.auditoria import AuditoriaEvento
 
 MARCA = "retorno do autorizador sem prova (não é aceite): "
+#: `motivo` da linha sem desfecho que a consulta provou não estar no autorizador, quando ela não pode ser apagada (o pedido
+#: do `/v2/recebidos` depende dela). A tentativa seguinte a reaproveita como linha recusada, e limpa a marca.
+AUSENTE = "a consulta ao autorizador provou que este evento não está registrado"
+CSTAT_DUPLICIDADE = "631"
 #: O retorno de um evento é pequeno; o teto só impede uma resposta absurda de inchar a linha.
 LIMITE = 64_000
 #: Quanto uma tentativa em mãos fica reservada. O timeout do transporte é de 30 s (`ClienteSefaz`) e a chamada não
 #: tem nova tentativa: 3 minutos dão uma margem de seis vezes; só vence se o processo caiu no meio.
 RESERVA_DO_EVENTO = timedelta(minutes=3)
+#: Por quanto tempo um envio que começou ainda pode chegar ao autorizador, ou aparecer na consulta dele.
+JANELA_DO_ENVIO = timedelta(minutes=10)
 #: `mensagem_status` da linha gravada **antes** da rede: a tentativa está com o autorizador. Com `SEM_CONF` (o
 #: desfecho ainda não é conhecido) e `updated_at` dentro de `RESERVA_DA_EMISSAO`, a repetição responde
 #: `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar; vencida (o processo caiu no meio), vale o `SEM_CONF`: consultar a chave.
@@ -53,7 +74,9 @@ class RetornoSemProva(ErroDeCliente):
     """`AUTORIZADOR_INACESSIVEL` (504) mantido pelo contrato, com o retorno bruto para gravar."""
 
     def __init__(self, *, detalhe: str, elemento: etree._Element) -> None:
-        super().__init__(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=detalhe)
+        super().__init__(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=detalhe, pode_ter_sido_processada=True
+        )
         self.bruto = etree.tostring(elemento, encoding="unicode")[:LIMITE]
 
 
@@ -64,11 +87,177 @@ def _concluida_por_outra() -> ErroDeCliente:
     )
 
 
+#: Recusas que o serviço do evento faz antes de qualquer envio: certificado (inclusive o que falta ao abrir o transporte),
+#: trava de produção, estado do documento, leiaute, CNPJ que o leiaute não aceita e texto diferente do pedido sem
+#: desfecho. Nada saiu na tentativa.
+RECUSAS_ANTES_DA_REDE = frozenset(
+    {
+        CodigoErro.CERTIFICADO_AUSENTE,
+        CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+        CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+        CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+        CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
+        CodigoErro.IDEMPOTENCIA_CONFLITO,
+        CodigoErro.REGRA_LEIAUTE,
+        CodigoErro.CAPACIDADE_INDISPONIVEL,
+        CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
+    }
+)
+
+
+def nada_saiu(erro: BaseException) -> bool:
+    """A falha do envio garante que o evento não está no autorizador: o A1 não abriu a conexão (`ErroCertificado`), o
+    circuito estava aberto ou o serviço recusou antes da rede (`RECUSAS_ANTES_DA_REDE`). Queda, timeout, resposta
+    ilegível e SOAP Fault não entram: o evento pode ter chegado. O Fault `soap:Receiver` acusa o processamento no
+    servidor e não diz se o evento foi gravado (SOAP 1.2, parte 1, §5.4.6), e a DC-e já decidiu assim."""
+    # Na chamada: os certificados dependem do núcleo.
+    from app.certificates.cofre import ErroCertificado
+    from app.core.circuit import CircuitoAberto
+
+    if isinstance(erro, ErroCertificado | CircuitoAberto):
+        return True
+    return isinstance(erro, ErroDeCliente) and (
+        erro.codigo in RECUSAS_ANTES_DA_REDE
+        # O circuito aberto que o serviço do evento já traduziu.
+        or erro.extras.get("pode_ter_sido_processada") is False
+    )
+
+
+def detalhe_do_evento(evento: str | bytes | etree._Element | None) -> bytes:
+    """O `detEvento` do pedido em C14N exclusiva: o que o evento pede, igual dentro ou fora do envelope do autorizador
+    (`procEvento*`) e sem `dhEvento`, sequência nem assinatura. A comparação única de conteúdo dos eventos: dois pedidos
+    são o mesmo evento só com o mesmo detalhe (a carta de correção de outro texto, a vinculação de outro pagamento, o
+    desacordo de outro motivo não são). Vazio sem XML legível ou sem `detEvento`."""
+    if evento is None:
+        return b""
+    if isinstance(evento, etree._Element):
+        raiz = evento
+    else:
+        bruto = evento.encode("utf-8") if isinstance(evento, str) else evento
+        try:
+            # Na chamada: o parser endurecido mora fora do núcleo do evento.
+            from app.core.xml_seguro import parser_endurecido
+
+            raiz = etree.fromstring(bruto, parser_endurecido())
+        except etree.XMLSyntaxError:
+            return b""
+    detalhe = next(raiz.iterfind(".//{*}detEvento"), None)
+    return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
+
+
+def recusa_em_duvida(
+    cstat: str | None, motivo: str | None, *, consultar: str | None = None
+) -> ErroDeCliente:
+    """A resposta da v1 à recusa da repetição de uma tentativa sem resposta (`desfecho_pendente`): 504, como a queda.
+
+    Uma regra só para a v1, em todo modelo: a dúvida nunca sai com status de sucesso, que quem olha só o status tomaria
+    por aceite. `consultar` é a rota que consulta o documento e solta a tentativa ausente; sem ela (a consulta do modelo
+    não lê eventos), a saída é repetir o mesmo pedido."""
+    if consultar is not None:
+        acao = (
+            f"repita o MESMO pedido ou consulte o documento ({consultar}): a consulta que mostra o documento autorizado "
+            "sem o evento, 10 minutos depois do último envio, solta a tentativa"
+        )
+    else:
+        acao = (
+            "repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha; o evento pedido "
+            "por /v2 se decide em POST .../eventos/{idempotencia}/reconsultar"
+        )
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=(
+            f"o autorizador recusou a repetição (cStat {cstat}), e a recusa não diz se a tentativa anterior, sem "
+            "resposta, foi registrada: o evento segue sem desfecho"
+        ),
+        cstat=cstat,
+        motivo=motivo,
+        pode_ter_sido_processada=True,
+        desfecho_pendente=True,
+        proxima_acao=acao,
+    )
+
+
+def fault_no_evento(erro: BaseException, **extras: Any) -> ErroDeCliente:
+    """O SOAP Fault no envio de um evento: não prova que o autorizador deixou de registrá-lo (`soap:Receiver` acusa o
+    servidor), então o evento fica sem desfecho, com a intenção guardada, como na queda. Regra única do Fault em evento."""
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=(
+            "o autorizador respondeu SOAP Fault ao evento, e o Fault não prova que ele ficou de fora: o evento ficou "
+            "sem desfecho. Repita o MESMO pedido (reenvia a mesma intenção) ou consulte o documento antes de pedir "
+            "outro texto"
+        ),
+        motivo=str(erro),
+        pode_ter_sido_processada=True,
+        **extras,
+    )
+
+
 class _Linha(Protocol):
     cstat: str | None
     motivo: str | None
     proc_evento: str | None
     reservado_ate: datetime | None
+
+
+class _LinhaEnviada(Protocol):
+    ultimo_envio_em: Any
+    created_at: Any
+
+
+class _LinhaDeEvento(Protocol):
+    tenant_id: Any
+    tipo_evento: str
+    sequencia: int
+    cstat: str | None
+    xml_evento: str | None
+
+
+#: O que a linha recusada tinha antes de a nova tentativa a reaproveitar.
+CAMPOS_DO_DESFECHO = ("cstat", "motivo", "protocolo_evento", "proc_evento", "xml_evento")
+
+
+def foto_do_desfecho(linha: Any) -> dict[str, Any]:
+    """Tirada antes de a linha recusada virar a intenção da nova tentativa; `transmitir` a devolve se nada saiu."""
+    return {campo: getattr(linha, campo) for campo in CAMPOS_DO_DESFECHO}
+
+
+def pode_estar_registrado(linha: _Linha | None) -> bool:
+    """Há tentativa anterior nesta linha, sem desfecho e sem a prova da ausência: o evento pode estar no autorizador."""
+    return linha is not None and linha.cstat is None and linha.motivo != AUSENTE
+
+
+@dataclass(slots=True)
+class Duvida:
+    """Outra tentativa do mesmo evento pode tê-lo registrado: a recusa desta não encerra a linha."""
+
+    #: Começa com `pode_estar_registrado`; `transmitir` a liga se outra tentativa tomou a reserva durante a rede.
+    existe: bool
+
+
+async def sem_os_de_outra_origem[L: _LinhaDeEvento](
+    db: AsyncSession, linhas: Sequence[L], *, chave: str
+) -> list[L]:
+    """As linhas, menos o 631 que a trilha registrou como não aceito: a sequência é de outra origem.
+
+    Hoje essa linha fica sem XML, e isso basta. A gravada antes de 2026-12-25 guardou o XML do pedido recusado, igual ao do
+    631 aceito; quem as separa é o `aceito` da trilha, gravado na mesma transação. Sem a trilha (dado eliminado a pedido
+    do titular), a linha conta como nossa."""
+    em_631 = [item for item in linhas if item.cstat == CSTAT_DUPLICIDADE and item.xml_evento]
+    if not em_631:
+        return list(linhas)
+    alheias = set(
+        await db.scalars(
+            select(AuditoriaEvento.detalhe["sequencia"].as_integer()).where(
+                AuditoriaEvento.tenant_id == em_631[0].tenant_id,
+                AuditoriaEvento.recurso_id == chave,
+                AuditoriaEvento.resultado == CSTAT_DUPLICIDADE,
+                AuditoriaEvento.detalhe["tipo_evento"].as_string() == em_631[0].tipo_evento,
+                AuditoriaEvento.detalhe["aceito"].as_boolean().is_(False),
+            )
+        )
+    )
+    return [item for item in linhas if item not in em_631 or item.sequencia not in alheias]
 
 
 class _Resultado(Protocol):
@@ -98,7 +287,21 @@ def reservar(linha: _Linha) -> datetime:
     """
     dono = agora() + RESERVA_DO_EVENTO
     linha.reservado_ate = dono
+    if hasattr(type(linha), "ultimo_envio_em"):  # a manifestação da NF-e tem o `enviado_em` dela
+        cast(Any, linha).ultimo_envio_em = func.clock_timestamp()
     return dono
+
+
+async def limite_da_ausencia(db: AsyncSession) -> datetime:
+    """Chamar **antes** de perguntar ao autorizador: envio que começou deste instante em diante pode não estar na resposta."""
+    momento: datetime = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+    return momento - JANELA_DO_ENVIO
+
+
+def enviado_desde(linha: _LinhaEnviada, limite: datetime) -> bool:
+    """Algum envio desta linha, de qualquer rota, começou depois do `limite`. A linha tem de vir relida, sob a trava. Sem o
+    instante (gravada por versão anterior), vale a data de criação."""
+    return bool((linha.ultimo_envio_em or linha.created_at) >= limite)
 
 
 def _e_dono(linha: _Linha, dono: datetime) -> bool:
@@ -110,12 +313,16 @@ async def _soltar(
     linha: _Linha,
     retomar_trava: Callable[[], Awaitable[None]],
     dono: datetime,
+    *,
+    volta: Mapping[str, Any] | None = None,
 ) -> None:
     """Fim de uma tentativa que não resolveu a linha: solta a reserva SE ainda for dela, sob a trava e com a linha
-    relida. Reserva de outra tentativa (ou linha já resolvida) não é tocada."""
+    relida. Reserva de outra tentativa (ou linha já resolvida) não é tocada. `volta`: o desfecho a devolver."""
     await retomar_trava()
     await db.refresh(linha)
     if _e_dono(linha, dono):
+        for campo, valor in (volta or {}).items():
+            setattr(linha, campo, valor)
         linha.reservado_ate = None
         await db.commit()
     else:
@@ -175,15 +382,47 @@ async def transmitir[R: _Resultado](
     retomar_trava: Callable[[], Awaitable[None]],
     enviar: Callable[[], Awaitable[tuple[R, bytes | None]]],
     dono: datetime,
+    nova: bool = False,
+    recusada: Mapping[str, Any] | None = None,
+    duvida: Duvida | None = None,
 ) -> tuple[R, bytes | None]:
-    """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta."""
+    """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta.
+
+    `nova`: a linha nasceu nesta tentativa. Se a falha garante que nada saiu (`nada_saiu`), ela some, se a reserva ainda é
+    desta tentativa e ela continua sem desfecho, como na NF-e: só a intenção que a própria tentativa gravou, nunca a de
+    outra nem a que a consulta provou no meio. O que pode ter chegado ao autorizador fica, com a reserva solta.
+
+    `recusada`: o desfecho (`foto_do_desfecho`) da linha que esta tentativa reaproveitou. Se nada saiu, ele volta: sem isso
+    a linha ficaria pendente, e a próxima recusa seria lida como dúvida sobre um envio que não houve.
+
+    `duvida`: ligada aqui se, relida a linha sob a trava, a reserva já não é desta tentativa: outra enviou o mesmo evento.
+    A reserva da outra fica como está; quem chama a limpa se gravar o desfecho."""
+
     try:
         resultado, proc = await enviar()
     except RetornoSemProva as sem_prova:
         await guardar(db, linha, sem_prova, retomar_trava=retomar_trava, dono=dono)
         raise
-    except Exception:
-        await _soltar(db, linha, retomar_trava, dono)
+    except Exception as erro:
+        if nova and nada_saiu(erro):
+            await retomar_trava()
+            estado = inspecionar(linha)
+            modelo = estado.mapper.class_
+            apagada = await db.execute(
+                delete(modelo)
+                .where(
+                    modelo.id == estado.identity[0],
+                    modelo.reservado_ate == dono,
+                    modelo.cstat.is_(None),
+                    modelo.proc_evento.is_(None),
+                )
+                # Quem decide é o banco: a linha da sessão pode estar velha (outra tentativa tomou a reserva).
+                .execution_options(synchronize_session=False)
+            )
+            await db.commit()
+            if cast(Any, apagada).rowcount:
+                raise
+        await _soltar(db, linha, retomar_trava, dono, volta=recusada if nada_saiu(erro) else None)
         raise
     await retomar_e_reler(
         db,
@@ -191,7 +430,10 @@ async def transmitir[R: _Resultado](
         retomar_trava,
         prova=bool(resultado.registrado and proc is not None),
     )
-    linha.reservado_ate = None
+    if duvida is not None and not _e_dono(linha, dono):
+        duvida.existe = True
+    else:
+        linha.reservado_ate = None
     return resultado, proc
 
 
@@ -213,15 +455,25 @@ async def concluindo(
 
 
 __all__ = [
+    "AUSENTE",
     "EM_VOO",
+    "JANELA_DO_ENVIO",
     "RESERVA_DA_EMISSAO",
     "RESERVA_DO_EVENTO",
+    "Duvida",
     "RetornoSemProva",
     "agora",
     "concluindo",
+    "detalhe_do_evento",
+    "enviado_desde",
     "exigir_sem_reserva_vigente",
+    "foto_do_desfecho",
     "guardar",
+    "limite_da_ausencia",
+    "pode_estar_registrado",
+    "recusa_em_duvida",
     "reservar",
     "retomar_e_reler",
+    "sem_os_de_outra_origem",
     "transmitir",
 ]

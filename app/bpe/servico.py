@@ -40,6 +40,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from lxml import etree
+from sqlalchemy import inspect as inspecionar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,9 +59,13 @@ from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
+    Duvida,
     RetornoSemProva,
     concluindo,
+    detalhe_do_evento,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
 )
 from app.core.retorno_de_evento import transmitir as transmitir_evento
@@ -360,9 +365,9 @@ async def transmitir(
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         atual = await _reler(db, documento)
         if not tem_autorizacao(atual):
-            falha = isinstance(exc, ErroSefazDefinitivo)
-            atual.codigo_status = RECUSA_ENVELOPE if falha else SEM_CONFIRMACAO
-            atual.mensagem_status = (f"SOAP Fault: {exc}" if falha else str(exc))[:500] or None
+            # O SOAP Fault não prova que o bilhete não foi recebido: sem confirmação, como a queda.
+            atual.codigo_status = SEM_CONFIRMACAO
+            atual.mensagem_status = str(exc)[:500] or None
         raise
     resultado = interpretar_retorno(resposta.elemento)
     atual = await _reler(db, documento)
@@ -537,9 +542,9 @@ def _pedido_confere(proc: etree._Element, linha: NfeEvento, *, chave: str, ambie
     """O `eventoBPe` do `procEventoBPe` é o pedido **deste** evento: o bilhete e o ambiente (tipo e sequência já
     escolheram a linha, e o retorno os repete: `_confere`) e o mesmo `detEvento` que enviamos. Pedido de outro bilhete,
     de outro ambiente ou com outro conteúdo não prova a linha."""
-    return _pedido_do_bilhete(proc, chave=chave, ambiente=ambiente) and _detalhe(
-        etree.tostring(proc, encoding="unicode")
-    ) == _detalhe(linha.xml_evento)
+    return _pedido_do_bilhete(proc, chave=chave, ambiente=ambiente) and detalhe_do_evento(
+        proc
+    ) == detalhe_do_evento(linha.xml_evento)
 
 
 def _registrado(linha: NfeEvento) -> bool:
@@ -640,6 +645,11 @@ class RegistroEvento:
     #: O BP-e ficou cancelado: cancelamento 135 ou 631 (o evento é único por bilhete). 134 e 136 registram o
     #: evento sem vinculá-lo a um BP-e autorizado (§6, "Final do Processamento") e não cancelam.
     cancelou: bool
+    #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente
+    #: (`app.core.retorno_de_evento`). `cstat` e `motivo` são os desta recusa, que a linha não grava.
+    desfecho_pendente: bool = False
+    cstat: str | None = None
+    motivo: str | None = None
 
 
 def tipo_disponivel(nome: str, variante: Variante = COMUM) -> evento.TipoEvento:
@@ -792,12 +802,18 @@ async def registrar_evento(
         if outra is not pendente:
             exigir_sem_reserva_vigente(outra)
     if pendente is not None:
+        variante = da_raiz(documento.xml_assinado).slug
         if _detalhe(pendente.xml_evento) != pedidos:
             raise ErroDeCliente(
                 CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
                 detalhe=(
                     f"há {definicao.tipo} sequência {pendente.sequencia} sem desfecho: repita o MESMO pedido "
                     "antes de pedir outro"
+                ),
+                proxima_acao=(
+                    f"consulte o bilhete (POST /v1/{variante}/{chave}/consultar): com o "
+                    "BP-e autorizado e sem o evento "
+                    "listado, 10 minutos depois do envio, a tentativa é solta e este pedido pode sair"
                 ),
             )
         # Tentativa em voo (reserva vigente) responde sem enviar: duas requisições iguais enviam uma vez.
@@ -807,6 +823,10 @@ async def registrar_evento(
     exigir_producao_habilitada(
         tenant, modelo=da_raiz(documento.xml_assinado).slug, ambiente=documento.ambiente
     )
+    #: A linha nasce nesta tentativa: se o A1 não abre a conexão, ela some (`transmitir`).
+    nova = False
+    #: O desfecho da linha recusada que esta tentativa reaproveita; volta se nada sair (`transmitir`).
+    recusada: dict[str, Any] | None = None
     if pendente is not None:
         # Reenviado igual: os bytes da tentativa que pode ter chegado ao autorizador (um 631 fala dela).
         registro, sequencia = pendente, pendente.sequencia
@@ -830,6 +850,9 @@ async def registrar_evento(
             tipo_evento=definicao.codigo,
             sequencia=sequencia,
         )
+        nova = inspecionar(registro).transient
+        if not nova:
+            recusada = foto_do_desfecho(registro)
         cnpj = _cnpj_emitente(documento)
         certificado = await certificado_do_emitente(db, tenant, cnpj)
         assinado = evento.assinar(
@@ -883,18 +906,31 @@ async def registrar_evento(
         # `tenant_id` capturado antes: depois de um rollback o objeto `tenant` expira e não se lê sem E/S.
         return travar(db, tenant_id, trava)
 
+    # O reenvio da tentativa sem resposta pode estar registrado; outra que tome a reserva na rede também liga.
+    duvida = Duvida(pendente is not None and pode_estar_registrado(pendente))
     resultado, proc = await transmitir_evento(
-        db, registro, retomar_trava=retomar_trava, enviar=enviar, dono=dono
+        db,
+        registro,
+        retomar_trava=retomar_trava,
+        enviar=enviar,
+        dono=dono,
+        nova=nova,
+        recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, retomar_trava, dono):
         # A trava voltou e a linha foi relida: o desfecho que outra transação gravou nunca é sobrescrito. O
         # documento é relido agora, com trava, antes de marcar o cancelamento.
         atual = await _reler(db, documento)
         aceito = proc is not None
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo if aceito else None
-        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+        # A recusa do reenvio da tentativa sem resposta fala só dele: a linha segue pendente, com o XML que tinha.
+        em_duvida = duvida.existe and not aceito
+        if not em_duvida:
+            registro.reservado_ate = None
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo if aceito else None
+            registro.proc_evento = proc.decode("utf-8") if proc is not None else None
         # Aceite sem prova já levantou `RetornoSemProva` acima: aqui 135 sempre tem `procEventoBPe`.
         cancelou = definicao.cancela and resultado.cstat == evento.CSTAT_VINCULADO
         if cancelou:
@@ -910,7 +946,15 @@ async def registrar_evento(
             detalhe={"chave": chave, "tipo_evento": definicao.codigo, "aceito": aceito},
         )
         await db.commit()
-    return RegistroEvento(registro, aceito=aceito, duplicado=False, cancelou=cancelou)
+    return RegistroEvento(
+        registro,
+        aceito=aceito,
+        duplicado=False,
+        cancelou=cancelou,
+        desfecho_pendente=em_duvida,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+    )
 
 
 async def evento_ja_desfechado(

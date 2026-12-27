@@ -18,6 +18,7 @@ from tests.test_nfe_emissao_servico import (
     _tenant,
 )
 from tests.test_nfe_emissao_servico import certificado as certificado
+from tests.test_numeracao_nfe import CNPJ
 
 
 async def test_emissao_nfce_duas_consecutivas(sessao_db, certificado):
@@ -89,8 +90,12 @@ async def test_nfce_offline_recusa_antes_de_numerar(sessao_db, certificado):
         )
     assert erro.value.codigo is CodigoErro.PEDIDO_INVALIDO
     assert transporte.enviados == []
-    assert await numeracao.proximo(sessao_db, tenant_id, modelo=65) == 1
-    assert await numeracao.proximo(sessao_db, tenant_id, modelo=55) == 1
+    assert (
+        await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2", modelo=65) == 1
+    )
+    assert (
+        await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2", modelo=55) == 1
+    )
 
 
 async def test_pedido_nfe_com_modelo65_continua_recusado(sessao_db, certificado):

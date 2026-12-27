@@ -18,10 +18,13 @@ from app.nfe.base import (
     ConteudoPronto,
     Destinatario,
     ErroDeNFe,
+    Item,
     NotaFiscal,
+    PisCofins,
     _chave_de_acesso,
     _t,
     digito_verificador,
+    sortear_cnf,
 )
 from app.nfe.qrcode import (
     montar_offline_v3,
@@ -64,7 +67,7 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
 
     emissao = nota.dh_emissao or datetime.now(UTC)
     emissao_fiscal = emissao.astimezone(FUSO_BRASILIA) if emissao.tzinfo is not None else emissao
-    cnf = f"{nota.numero % 100000000:08d}"
+    cnf = nota.codigo_numerico or sortear_cnf(nota.numero)
     chave43 = _chave_de_acesso(nota, cnf)
     chave = chave43 + digito_verificador(chave43)
 
@@ -86,13 +89,13 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         ContextoNfe(
             modelo=nota.modelo,
             crt=nota.emitente.crt,
-            fin_nfe="1",
+            fin_nfe=nota.finalidade or "",
             emissao=emissao_fiscal.date(),
             homologacao=ambiente_fiscal(nota.ambiente) is AmbienteFiscal.HOMOLOGACAO,
             cmun_emit=nota.emitente.codigo_municipio,
             cmun_dest=(destinatario.codigo_municipio or None) if destinatario is not None else None,
             isuf_emit=nota.emitente.inscricao_suframa,
-            regime_ibscbs=nota.emitente.regime_ibscbs,
+            tp_regime=nota.emitente.tp_regime_ibscbs,
         ),
     )
     inf = _sub(raiz, "infNFe", None)
@@ -107,16 +110,16 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     _sub(ide, "serie", nota.serie)
     _sub(ide, "nNF", nota.numero)
     _sub(ide, "dhEmi", dh_emi(emissao))
-    _sub(ide, "tpNF", "1")
+    _sub(ide, "tpNF", nota.tipo_operacao)
     _sub(ide, "idDest", _id_dest(nota))
     _sub(ide, "cMunFG", nota.emitente.codigo_municipio)
     _sub(ide, "tpImp", "4" if nota.modelo == "65" else "1")
     _sub(ide, "tpEmis", nota.tipo_emissao)
     _sub(ide, "cDV", chave[-1])
     _sub(ide, "tpAmb", nota.ambiente)
-    _sub(ide, "finNFe", "1")
-    _sub(ide, "indFinal", "1")
-    _sub(ide, "indPres", "1")
+    _sub(ide, "finNFe", nota.finalidade)
+    _sub(ide, "indFinal", nota.consumidor_final)
+    _sub(ide, "indPres", nota.presenca)
     _sub(ide, "procEmi", "0")
     _sub(ide, "verProc", "notasbr-1.0")
     if nota.dh_contingencia is not None:
@@ -133,8 +136,8 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     _endereco(emit, "enderEmit", nota.emitente)
     _sub(emit, "IE", nota.emitente.ie)
     _sub(emit, "CRT", nota.emitente.crt)
-    if nota.emitente.regime_ibscbs is not None:
-        _sub(emit, "tpRegimeIBSCBS", nota.emitente.regime_ibscbs)
+    if nota.emitente.tp_regime_ibscbs is not None:
+        _sub(emit, "tpRegimeIBSCBS", nota.emitente.tp_regime_ibscbs)
     if nota.emitente.inscricao_suframa is not None:
         _sub(emit, "ISUFEmit", nota.emitente.inscricao_suframa)
 
@@ -149,8 +152,7 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     tributos_reforma: list[reforma.TributoReforma] = []
     total_desconto = Decimal("0")
     total_bc_icms = Decimal("0")
-    total_pis = Decimal("0")
-    total_cofins = Decimal("0")
+    total_contribuicao = {"PIS": Decimal("0"), "COFINS": Decimal("0")}
     for numero, item in enumerate(nota.itens, start=1):
         det = _sub(inf, "det", None)
         det.set("nItem", str(numero))
@@ -186,14 +188,10 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
 
         imposto = _sub(det, "imposto", None)
         icms = _sub(imposto, "ICMS", None)
-        grupo = (
-            f"ICMS{item.icms_situacao}"
-            if item.icms_situacao == "00"
-            else f"ICMSSN{item.icms_situacao}"
-        )
-        situacao = _sub(icms, grupo, None)
-        _sub(situacao, "orig", "0")
-        if item.icms_situacao == "00":
+        situacao = _sub(icms, "ICMS00" if item.cst == "00" else f"ICMSSN{item.cst}", None)
+        _sub(situacao, "orig", item.origem)
+        if item.cst == "00":
+            assert item.aliquota_icms is not None and item.valor_icms is not None  # validar()
             _sub(situacao, "CST", "00")
             _sub(situacao, "modBC", "3")
             base_icms = item.base_icms(nota.modalidade_frete)
@@ -204,14 +202,10 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
             total_icms += item.valor_icms
         else:
             # CSOSN (Simples): sem grupo de base/alíquota, que não existe no leiaute.
-            _sub(situacao, "CSOSN", item.icms_situacao)
-        pis = _sub(imposto, "PIS", None)
-        pis_aliq = _sub(pis, "PISAliq", None)
-        _sub(pis_aliq, "CST", "01")
-        # Desconto incondicional fora: Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º, V, a; Lei 9.718/1998, art. 3º, § 2º, I.
-        _sub(pis_aliq, "vBC", _t(item.valor_total - item.desconto))
-        _sub(pis_aliq, "pPIS", _t(Decimal("0")))
-        _sub(pis_aliq, "vPIS", _t(Decimal("0")))
+            _sub(situacao, "CSOSN", item.cst)
+        for sigla, contribuicao in (("PIS", item.pis), ("COFINS", item.cofins)):
+            assert contribuicao is not None  # `NotaFiscal.validar`
+            total_contribuicao[sigla] += _contribuicao(imposto, sigla, contribuicao, item)
         if item.reforma is not None:
             # Ordem do XSD: `IBSCBS` vem depois de `IS` dentro de `imposto`.
             reforma.montar_grupo(imposto, item.reforma, ns=NS)
@@ -234,8 +228,8 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     _sub(icms_tot, "vII", _t(Decimal("0")))
     _sub(icms_tot, "vIPI", _t(Decimal("0")))
     _sub(icms_tot, "vIPIDevol", _t(Decimal("0")))
-    _sub(icms_tot, "vPIS", _t(total_pis))
-    _sub(icms_tot, "vCOFINS", _t(total_cofins))
+    _sub(icms_tot, "vPIS", _t(total_contribuicao["PIS"]))
+    _sub(icms_tot, "vCOFINS", _t(total_contribuicao["COFINS"]))
     _sub(icms_tot, "vOutro", _t(total_outras))
     # `vNF = vProd - vDesc + vFrete + vSeg + vOutro` (leiaute 4.00). Fechar diferente aqui faria a
     # SEFAZ rejeitar por total divergente — e o erro só apareceria depois do envio.
@@ -253,7 +247,7 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
 
     pag = _sub(inf, "pag", None)
     det_pag = _sub(pag, "detPag", None)
-    _sub(det_pag, "tPag", "01")
+    _sub(det_pag, "tPag", nota.forma_pagamento)
     _sub(det_pag, "vPag", _t(total_nf))
     if nota.informacoes_adicionais:
         # UM `infAdic` com `infCpl` dentro. Antes criava dois: um vazio e outro com o
@@ -275,6 +269,20 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         assinar_qrcode=assinar_qrcode,
     )
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+
+
+def _contribuicao(imposto: etree._Element, sigla: str, declarada: PisCofins, item: Item) -> Decimal:
+    """Grupo `PIS` ou `COFINS` do item, pelo CST declarado; devolve o valor, que entra no total."""
+    tributada = declarada.aliquota is not None and declarada.valor is not None
+    nome = "NT" if not tributada else "Aliq" if declarada.cst in ("01", "02") else "Outr"
+    grupo = _sub(_sub(imposto, sigla, None), f"{sigla}{nome}", None)
+    _sub(grupo, "CST", declarada.cst)
+    if declarada.aliquota is None or declarada.valor is None:
+        return Decimal("0")
+    _sub(grupo, "vBC", _t(item.base_contribuicao))
+    _sub(grupo, f"p{sigla}", _t(declarada.aliquota, 4))
+    _sub(grupo, f"v{sigla}", _t(declarada.valor))
+    return declarada.valor
 
 
 def _id_dest(nota: NotaFiscal) -> str:
@@ -315,7 +323,7 @@ def dados_destinatario(destinatario: Destinatario) -> dict[str, object]:
     }
     if endereco:
         dados["enderDest"] = endereco
-    dados["indIEDest"] = destinatario.ind_ie_dest or ("1" if destinatario.ie else "9")
+    dados["indIEDest"] = destinatario.ind_ie_dest
     if destinatario.ie:
         dados["IE"] = destinatario.ie
     if destinatario.email:
@@ -400,8 +408,7 @@ def _infnfe_pronto(
     """`infNFe` do contrato v2 inteiro pelo montador do XSD (`app.nfe.leiaute`); devolve o `vNF`.
 
     Nada é calculado aqui: tributos e totais chegam prontos em `conteudo`. O que o gerador decide é só o
-    que já decidia no contrato v1 (chave, `cNF`, `tpImp`, `procEmi`, `verProc`, o pagamento padrão quando o
-    pedido não traz `pag`).
+    que já decidia no contrato v1 (chave, `cNF`, `tpImp`, `procEmi`, `verProc`).
     """
     ide: dict[str, object] = {
         "cUF": _codigo(nota.emitente.uf),
@@ -444,7 +451,9 @@ def _infnfe_pronto(
             "IE": emitente.ie,
             "CRT": emitente.crt,
             **(
-                {"tpRegimeIBSCBS": regime} if (regime := emitente.regime_ibscbs) is not None else {}
+                {"tpRegimeIBSCBS": regime}
+                if (regime := emitente.tp_regime_ibscbs) is not None
+                else {}
             ),
             **({"ISUFEmit": isuf} if (isuf := emitente.inscricao_suframa) is not None else {}),
         },
@@ -458,7 +467,7 @@ def _infnfe_pronto(
     assert isinstance(icms_tot, dict)  # montado por app.nfe.totais
     total_nf = icms_tot["vNF"]
     assert isinstance(total_nf, Decimal)
-    dados["pag"] = conteudo.pag or {"detPag": [{"tPag": "01", "vPag": total_nf}]}
+    dados["pag"] = conteudo.pag
     for tag in ("infIntermed", "cobr", "gPgtoVinc"):
         grupo = getattr(conteudo, tag)
         if grupo is not None:

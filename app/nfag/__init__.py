@@ -39,7 +39,7 @@ CAPACIDADES = {
         "IBSCBS (CST e cClassTrib na tabela, indDoacao, gIBSCBS com gDif, gDevTrib e gRed por ente, gALCZFMCBS, "
         "gTribRegular e gTribCompraGov; gTribSN e gEstornoCred) e IBSCBSTot completo, conferidos pelo módulo comum "
         "app.rtc (Anexo I G76 a G119, NT 2026.002 e NT 2026.004 §3), PIS, COFINS, TFS, TFU",
-        "retTrib e indDevolucao (com chNFAgAnt, G47, G48 e G53), total com vRetTribTot, IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
+        "retTrib e indDevolucao (com chNFAgAnt, G47, G48 e G53), total com vRetTribTot, IBSCBSTot e vTotDFe (NT 2027.001), gFat com débito automático e gPIX",
         "gSub (G37-G39, G44), infPAA (G54/G55), gFatConjunto (G58-G60, G66), det/gAgregadora no tpFat 5 (NT 2026.004 "
         "§8, regras 01 a 03; vNF = vTotDFe = soma das agregadas), gFat e gAgencia por tpFat (regras 09 a 12), gProcRef "
         "com gIBSCBS (NT 2026.004 §6, informativo)",

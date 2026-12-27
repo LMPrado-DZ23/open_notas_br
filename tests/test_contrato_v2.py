@@ -465,6 +465,7 @@ async def test_cota(cliente, tenant_pronto, app_teste, erro, codigo):
     finally:
         app_teste.dependency_overrides.pop(nfe_emissao.obter_cota, None)
     assert resposta.json()["codigo"] == codigo
+    assert resposta.headers["retry-after"] == str(erro.retry_after_s)
 
 
 # ------------------------------------------------------------------ falha de envio e reconsulta
@@ -506,6 +507,17 @@ async def test_circuito_aberto_e_erro_envio_sem_documento(cliente, tenant_pronto
         f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
     )
     assert reconsulta.json()["estado"] == "erro_envio"
+
+    # Repetir o mesmo pedido só devolve o gravado, sem transmitir: a ação do catálogo precisa dizer o caminho.
+    repetida = await _emitir(cliente, tenant_pronto, corpo)
+    assert repetida.status_code == 200, repetida.text
+    assert (repetida.json()["ja_existia"], repetida.json()["estado"]) == (True, "erro_envio")
+    assert "substitui_referencia" in resposta.json()["proxima_acao"]
+    registro_padrao.obter(
+        "simulador:autorizacao"
+    ).resetar()  # o caminho novo, com o circuito já fechado
+    _, novo = await _emitido(cliente, tenant_pronto, substitui_referencia=corpo["referencia"])
+    assert novo["estado"] == "autorizado"
 
 
 async def test_reconsultar_documento_final_nao_vai_a_autoridade(cliente, tenant_pronto):
@@ -1062,7 +1074,7 @@ async def test_aviso_de_webhook_tem_corpo_minimo_e_sequencia_crescente(
     ).all()
     avisos = [e.payload for e in entregas if e.payload.get("referencia") == corpo["referencia"]]
     assert [a["sequencia_aviso"] for a in avisos] == [1, 2, 3]
-    assert [a["estado"] for a in avisos] == ["autorizado", "autorizado", "cancelado"]
+    assert [a["estado"] for a in avisos] == ["autorizado", "cancelamento_pendente", "cancelado"]
     assert {e.tipo_evento for e in entregas} >= {"documento.estado_alterado", "evento.registrado"}
     # Corpo mínimo: sem XML, sem dado de pessoa, só o que manda reconsultar.
     assert set(avisos[0]) == {"modelo", "referencia", "estado", "sequencia_aviso", "ocorrido_em"}
@@ -1100,4 +1112,4 @@ async def test_evento_sem_prova_gravada_fica_incerto_e_nao_cancela(
     consulta = await cliente.get(
         f"/v2/nfe/documentos/{corpo['referencia']}", headers=tenant_pronto["cabecalho"]
     )
-    assert consulta.json()["estado"] == "autorizado"
+    assert consulta.json()["estado"] == "cancelamento_pendente"

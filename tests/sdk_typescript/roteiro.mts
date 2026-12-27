@@ -40,6 +40,7 @@ await cliente.salvarConfigFiscal({
   aliquota_iss: 0.05,
   simples_nacional: false,
   regime_inicio: "2020-01-01",
+  regime_tributario: 3,
 });
 const pfx = readFileSync(ambiente("NOTASBR_PFX"));
 const certificado = await cliente.enviarCertificado(

@@ -72,6 +72,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.identificadores import ChaveDeAcesso
+from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
 from app.cte import ibscbs_pedido
@@ -93,7 +94,13 @@ from app.nfe.reconciliacao import (
     motivo_gravado,
     tem_autorizacao,
 )
-from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import (
+    CABECALHO_OPENAPI,
+    ComAvisos,
+    avisos_do_xml,
+    cabecalho_do_xml,
+)
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 logger = logging.getLogger(__name__)
@@ -109,7 +116,6 @@ PERFIL_CTE_OS = _Perfil(
     erros_de_leiaute=(ErroCTeOS,),
     regra_leiaute=REGRA_XSD,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 
@@ -185,7 +191,11 @@ def _conferir_pedido(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
     summary="Gera e assina um CT-e OS (modelo 67; não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "XML do CT-e OS assinado e validado"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "XML do CT-e OS assinado e validado",
+        },
         HTTP_422: {
             "description": (
                 "Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do "
@@ -211,7 +221,9 @@ async def gerar_cteos_assinado(
     )
     if idem is not None and idem.existente is not None:
         return Response(
-            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(idem.existente.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(idem.existente.xml_assinado),
         )
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
@@ -253,7 +265,7 @@ async def gerar_cteos_assinado(
         "CT-e OS gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
     )
-    return Response(content=xml, media_type=MEDIA_XML)
+    return Response(content=xml, media_type=MEDIA_XML, headers=cabecalho_do_xml(xml.decode()))
 
 
 @router.post(
@@ -365,6 +377,8 @@ async def _registrar_evento(
     except evento_cte.ErroLeiauteEventoCTe as exc:
         # Fora do XSD do evento: nada foi gravado nem transmitido.
         raise recusa_de_leiaute(exc, regra=evento_cte.REGRA_XSD) from exc
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoCTeOSOut(**asdict(resultado))
 
 
@@ -438,6 +452,8 @@ async def gtv_cteos(
         repete=pedido.repete,
     )
     if gravado is not None:
+        if gravado.desfecho_pendente:
+            raise recusa_em_duvida(gravado.cstat, gravado.motivo)
         return EventoCTeOSOut(**asdict(gravado))
     raise ErroDeCliente(CodigoErro.EVENTO_REVOGADO, detalhe=GTV_REVOGADA)
 
@@ -461,7 +477,7 @@ class EventoGravadoOut(BaseModel):
     comprovado: bool = Field(description="há procEventoCTe gravado")
 
 
-class CTeOSGravadoOut(BaseModel):
+class CTeOSGravadoOut(ComAvisos):
     chave: str
     numero: str | None = None
     serie: str | None = None
@@ -563,6 +579,7 @@ async def obter_cteos(
             )
             for evento in eventos
         ],
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 

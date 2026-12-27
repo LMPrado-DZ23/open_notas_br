@@ -6,8 +6,6 @@ Rota real (`/v1`, `/v2` e contingência), PostgreSQL real e transporte falso. A 
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-
 import pytest
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
@@ -23,8 +21,8 @@ from tests.test_dce_regras_comuns import (
     autorizada_v2,
     cair,
     emitir,
+    envelhecer_evento,
     evento_v2,
-    mudar,
     post,
     responder,
     unico,
@@ -66,7 +64,7 @@ class TestDuplicidadeSemProva:
         )
         duplicado = await evento_v2(cliente, tenant, referencia)
         assert duplicado.json()["estado"] == "situacao_incerta", duplicado.text
-        assert (await unico(DocumentoV2)).estado == "autorizado"
+        assert (await unico(DocumentoV2)).estado == "cancelamento_pendente"
 
         proc = c.proc_evento((await unico(NfeEvento)).xml_evento, chave)
         responder(transporte_falso, lambda _c: c.ret_cons_sit(chave, cstat="101", eventos=proc))
@@ -102,7 +100,7 @@ class TestDuplicidadeSemProva:
         responder(transporte_falso, lambda _c: c.ret_cons_sit(chave))
         recente = await post(cliente, tenant, rota)
         assert recente.json()["estado"] == "situacao_incerta", "o envio pode estar em andamento"
-        await mudar(EventoV2, created_at=datetime.now(UTC) - timedelta(minutes=11))
+        await envelhecer_evento()
         velho = await post(cliente, tenant, rota)
         assert velho.json()["estado"] == "nao_registrado", velho.text
         # Provado não registrado, o MESMO pedido vai de novo.
@@ -121,8 +119,8 @@ class TestDuplicidadeSemProva:
             incerto = await post(cliente, tenant, _rota_do_evento(referencia))
             assert incerto.json()["estado"] == "situacao_incerta"
         registro = await unico(DocumentoV2)
-        # Um aviso da emissão e um da perda do `autorizado`; a segunda reconsulta não avisa de novo.
-        assert (registro.estado, registro.sequencia_aviso) == ("situacao_incerta", 2)
+        # Um aviso da emissão, um do cancelamento pendente e um do 101; a segunda reconsulta não avisa de novo.
+        assert (registro.estado, registro.sequencia_aviso) == ("situacao_incerta", 3)
         # Nem outro cancelamento: a DC-e já não está viva no autorizador.
         v1 = await post(cliente, tenant, f"/v1/dce/{chave}/cancelar", JUSTIFICATIVA)
         assert v1.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO", v1.text

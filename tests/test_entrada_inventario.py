@@ -46,8 +46,7 @@ ABERTOS = {
     **{
         f"app.contrato_v2.numeracao.PedidoV2NumeradoIn.{campo}": _NAO_MONTADO
         for campo in (
-            "retirada", "entrega", "autXML", "exporta", "compra", "infRespTec", "gCompraGov",
-            "gPagAntecipado",
+            "retirada", "entrega", "autXML", "exporta", "compra", "infRespTec", "gPagAntecipado",
         )
     },
     **{

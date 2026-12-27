@@ -24,6 +24,7 @@ from app.contrato_v2.tipos import Estrito
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
+from app.core.retorno_de_evento import fault_no_evento
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import sigla_de
@@ -37,7 +38,7 @@ from app.nfe.eventos_rtc_servico import (
     registrar,
 )
 from app.nfe.identidade import do_certificado, exigir_cpf_cadastrado
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
 from app.rbac.permissoes import Permissao
@@ -93,13 +94,17 @@ class EventoRTCIn(Estrito):
     unidade: str | None = Field(
         default=None, max_length=6, description="obrigatória em 112120/130/140"
     )
-    valor_ibs: Decimal | None = Field(default=None, description="vIBS do item no evento")
-    valor_cbs: Decimal | None = Field(default=None, description="vCBS do item no evento")
+    valor_ibs: Decimal | None = Field(
+        default=None, description="vIBS do item no evento; obrigatório em 112120/130/140"
+    )
+    valor_cbs: Decimal | None = Field(
+        default=None, description="vCBS do item no evento; obrigatório em 112120/130/140"
+    )
     valor_ibs_estorno: Decimal | None = Field(
-        default=None, description="só 112130: crédito a estornar"
+        default=None, description="obrigatório em 112130: crédito a estornar"
     )
     valor_cbs_estorno: Decimal | None = Field(
-        default=None, description="só 112130: crédito a estornar"
+        default=None, description="obrigatório em 112130: crédito a estornar"
     )
     ind_quitacao: str | None = Field(default=None, max_length=1, description="só 112110")
     data_previsao_entrega: str | None = Field(
@@ -289,10 +294,14 @@ async def registrar_evento_rtc(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"autorizador recusou o evento da reforma: {exc.cstat} {exc.motivo or ''}".strip(),
         ) from exc
+    except ErroSefazDefinitivo as exc:
+        # O SOAP Fault não prova que o evento ficou de fora (regra única do Fault no evento).
+        raise fault_no_evento(exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"falha de transporte ao registrar evento da reforma: {exc}",
+            pode_ter_sido_processada=True,
         ) from exc
 
     return EventoRTCOut(

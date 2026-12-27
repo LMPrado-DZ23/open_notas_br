@@ -281,6 +281,7 @@ def gerar(
     _sub(emit, "xNome", emitente.xNome)
     _opcional(emit, "xFant", emitente.xFant)
     _endereco(emit, "enderEmit", emitente.enderEmit)
+    _opcional(emit, "tpRegimeIBSCBS", emitente.tpRegimeIBSCBS)
 
     dest_in = documento.dest
     dest = _sub(inf, "dest")

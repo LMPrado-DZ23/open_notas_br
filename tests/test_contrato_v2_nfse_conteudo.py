@@ -616,7 +616,7 @@ def _com_valores(sefin: SefinMockAdapter, valores: str, depois: str = "") -> Non
 
     def emitir_com(dps: bytes) -> RespostaEmissao:
         nota = original(sefin, dps)
-        antes, _, resto = nota.nfse_xml.decode().rpartition("<valores><vLiq>")
+        antes, _, resto = nota.nfse_xml.decode().partition("<valores>")
         nota.nfse_xml = (
             antes.replace("<cStat>", f"{depois}<cStat>")
             + f"<valores>{valores}</valores>"
@@ -637,7 +637,7 @@ async def test_onb_014_123_apurado_pela_autoridade_separado_do_declarado(
         "<vTotalRet>0.00</vTotalRet><vLiq>150.50</vLiq><tpBM>1</tpBM><vCalcBM>x</vCalcBM>",
         "<cLocIncid>3550308</cLocIncid>",
     )
-    pedido = corpo()
+    pedido = corpo(documento__IBSCBS=IBSCBS)
     resposta = await emitir(cliente, normal, pedido)
     assert resposta.status_code == 201, resposta.text
     doc = resposta.json()
@@ -652,6 +652,11 @@ async def test_onb_014_123_apurado_pela_autoridade_separado_do_declarado(
         "vTotalRet_cents": 0,
         "vLiq_cents": 15050,
         "tpBM": "1",
+        "vIBSUF_cents": 15,
+        "vIBSMun_cents": 0,
+        "vIBSTot_cents": 15,
+        "vCBS_cents": 135,
+        "vTotNF_cents": 15050,
     }
     assert ibscbs["valores"]["fed"] == {"pCBS_ppm": 9000, "pAliqEfetCBS_ppm": 9000}
     assert ibscbs["totCIBS"]["gCBS"] == {"vCBS_cents": 135}
@@ -970,6 +975,7 @@ async def _regime(cliente, quem, **campos: Any):
             "uf": "SP",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
+            "regime_tributario": 3,
             **campos,
         },
         headers=cabecalho(quem),
@@ -1326,7 +1332,7 @@ async def test_apuracao_da_nota_do_pedido_usa_o_iss_que_a_sefin_apurou(
 
     await trocar_xml(
         tributavel,
-        lambda xml: xml.replace("<valores><vLiq>", "<valores><vISSQN>2.93</vISSQN><vLiq>"),
+        lambda xml: xml.replace("<vTotalRet>", "<vISSQN>2.93</vISSQN><vTotalRet>"),
     )
     await trocar_xml(
         imune, lambda xml: xml.replace("<tribISSQN>1</tribISSQN>", "<tribISSQN>2</tribISSQN>")
@@ -1431,3 +1437,51 @@ async def test_onb_122_substituicoes_simultaneas_da_mesma_nota_geram_uma_so_dps(
         if nova["referencia"] != vencedora:
             lida = await ler(cliente, normal, nova["referencia"])
             assert lida.status_code == 404
+
+
+# ---------------------------------------------------------------------------- filiais (ONB-071)
+
+
+async def test_onb_071_o_emitente_do_pedido_escolhe_a_configuracao_da_filial(
+    cliente, normal, sefin, sessao_db
+) -> None:
+    """Duas filiais no município: a configuração (série e número) é a do `emitente.CNPJ`, sem `prestador_cnpj`."""
+    from sqlalchemy import inspect as inspecionar
+
+    filial = "11222333000262"
+    config = await sessao_db.scalar(select(TenantFiscalConfig))
+    config.cnpj_prestador = CNPJ
+    copia = {
+        atributo.key: getattr(config, atributo.key)
+        for atributo in inspecionar(TenantFiscalConfig).column_attrs
+        if atributo.key not in ("id", "created_at", "updated_at")
+    }
+    sessao_db.add(
+        TenantFiscalConfig(**{**copia, "cnpj_prestador": filial, "proximo_numero_dps": 50})
+    )
+    await sessao_db.commit()
+
+    for cnpj in (filial, CNPJ, filial):
+        feita = await emitir(cliente, normal, corpo(emitente__CNPJ=cnpj))
+        assert feita.status_code == 201, feita.text
+    numeros = [(tags(dps)["prest/CNPJ"], tags(dps)["nDPS"]) for dps in dps_enviadas(sefin)]
+    assert numeros == [(filial, "50"), (CNPJ, "1"), (filial, "51")]
+
+
+@pytest.mark.parametrize(
+    ("caminho", "valor"),
+    [
+        ("documento__valores__vServPrest__vServ_cents", "100.00"),
+        ("documento__valores__vServPrest__vServ_cents", 100.0),
+        ("documento__valores__trib__totTrib__pTotTrib__pTotTribFed_ppm", "134500"),
+    ],
+)
+async def test_onb_011_centavos_e_ppm_em_texto_nao_viram_outro_valor(
+    cliente, normal, sefin, caminho, valor
+) -> None:
+    """`"100.00"` era lido como R$ 1,00: é 422 com o campo, sem DPS e sem documento."""
+    resposta = await emitir(cliente, normal, corpo(**{caminho: valor}))
+    assert resposta.status_code == 422, resposta.text
+    (erro,) = resposta.json()["detail"]
+    assert (erro["type"], erro["loc"]) == ("int_type", ["body", "dps", *caminho.split("__")])
+    assert dps_enviadas(sefin) == [] and await contar(DocumentoV2) == 0

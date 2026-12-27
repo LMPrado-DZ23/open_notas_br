@@ -1,6 +1,6 @@
 """Excesso de bagagem (110117) com o grupo `IBSCBS` e o `vTotDFe` do evento: a fonte resolve por completo (XSD
 `evExcessoBagagem_v1.00.xsd`, NT BP-e 2025.001 RTC v1.14a e NT BP-e 2026.004 v1.02 §4), então entram e são
-conferidos: aritmética NBR 5891, `vIBS` = UF + município e `vTotDFe` por ano (2026: `vTotBag`; 2027 em diante soma o
+conferidos: aritmética NBR 5891, `vIBS` = UF + município e `vTotDFe` por data (até 28/02/2027: `vTotBag`; 01/03/2027 em diante soma o
 IBS e a CBS)."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from tests.verificacao_xmldsig import erros_xsd
 
 BRASILIA = timezone(timedelta(hours=-3))
 M2026 = datetime(2026, 12, 15, 10, 0, tzinfo=BRASILIA)
-M2027 = datetime(2027, 1, 5, 10, 0, tzinfo=BRASILIA)
+M2027 = datetime(2027, 3, 1, 0, 0, tzinfo=BRASILIA)
 
 
 def _dados(**extra) -> dict:
@@ -76,6 +76,20 @@ def test_ibscbs_sem_gibscbs_e_com_doacao() -> None:
     assert b"indDoacao" in xml and b"gIBSCBS" not in xml
 
 
+@pytest.mark.parametrize("com_ibs", [True, False], ids=["CRT-1", "CRT-2"])
+def test_gtribsn_do_simples_no_evento(com_ibs: bool) -> None:
+    """O `TTribBPe` do evento é o do bilhete: o `gTribSN` vai depois do `gIBSCBS`, com o que o pedido traz."""
+    simples = {"gCBSSN": {"pCBSSN_ppm": 4560, "vCBSSN_cents": 23}}
+    if com_ibs:
+        simples["gIBSSN"] = {"pIBSSN_ppm": 1230, "vIBSSN_cents": 6}
+    especifico = etree.fromstring(
+        _montar(_dados(IBSCBS={"CST": "000", "cClassTrib": "000001", "gTribSN": simples}))
+    ).find(f".//{{{c.NS}}}detEvento")[0]
+    lidos = [e.text for e in especifico.findall(f".//{{{c.NS}}}gTribSN/*/*")]
+    assert lidos == (["0.1230", "0.06"] if com_ibs else []) + ["0.4560", "0.23"]
+    assert erros_xsd(etree.tostring(especifico), "bpe-1.00/evExcessoBagagem_v1.00.xsd") == []
+
+
 def test_campos_gravados_voltam_ao_mesmo_valor_com_aninhamento() -> None:
     definicao = evento.POR_TIPO["excesso_bagagem"]
     xml = _montar(_dados())
@@ -111,7 +125,7 @@ def test_aritmetica_do_ibscbs_do_evento_e_exata(campo, valor, trecho) -> None:
         evento.POR_TIPO["excesso_bagagem"].campos(dados)
 
 
-def test_vtotdfe_de_2026_e_o_vtotbag_e_de_2027_soma_ibs_e_cbs() -> None:
+def test_vtotdfe_e_o_vtotbag_ate_a_incidencia_e_depois_soma_ibs_e_cbs() -> None:
     evento.conferir_bagagem(_dados(), M2026)
     with pytest.raises(ErroBPe, match="deveria ser 5000"):
         evento.conferir_bagagem(_dados(vTotDFe_cents=5050), M2026)
@@ -197,7 +211,7 @@ def _relogio(monkeypatch, agora: datetime) -> None:
 async def test_centavos_em_texto_no_evento_novo_e_422_e_na_repeticao_reenvia_o_gravado(
     cliente, tenant, sessao_db, transporte_falso, monkeypatch, agora, total
 ) -> None:
-    """De 2027 em diante a conferência do `vTotDFe` relê o `IBSCBS`: o texto continua a ser 422, nunca 500."""
+    """De 01/03/2027 em diante a conferência do `vTotDFe` relê o `IBSCBS`: o texto continua a ser 422, nunca 500."""
     from app.db.models.invoice import NfeEvento
     from sqlalchemy import func, select, update
 

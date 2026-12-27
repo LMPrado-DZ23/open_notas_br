@@ -434,7 +434,7 @@ async def test_v2_101_sem_o_evento_deixa_incerto_e_o_evento_resolve(
     }
     incerto = await cliente.post(f"{ref}/eventos", json=evento, headers=tenant["cabecalho"])
     assert incerto.json()["estado"] == "situacao_incerta", incerto.text
-    assert (await _unico(DocumentoV2)).estado == "autorizado"
+    assert (await _unico(DocumentoV2)).estado == "cancelamento_pendente"
     assinado = (await _unico(NfeEvento)).xml_evento
 
     _sefaz(transporte_falso, doc, chave, enviados, cstat="101")

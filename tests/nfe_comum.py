@@ -8,10 +8,41 @@ from __future__ import annotations
 
 import re
 import uuid
+from decimal import Decimal
 
+from app.nfe.base import PisCofins
 from lxml import etree
 
 NS = "http://www.portalfiscal.inf.br/nfe"
+
+#: O que o contrato v1 exige que o emissor declare: no item, no destinatário (`indicador_ie`) e na nota.
+ITEM_DECLARADO = {
+    "codigo": "SKU",
+    "origem": "0",
+    "cst": "00",
+    "aliquota_icms": "0",
+    "valor_icms": "0",
+    "pis": {"cst": "07"},
+    "cofins": {"cst": "07"},
+}
+NOTA_DECLARADA = {
+    "natureza_operacao": "Venda de mercadoria",
+    "tipo_operacao": "1",
+    "finalidade": "1",
+    "consumidor_final": "1",
+    "presenca": "1",
+    "forma_pagamento": "01",
+    "modalidade_frete": "9",
+}
+#: O mesmo nas classes do domínio (`Item` e `NotaFiscal`).
+ITEM_DOMINIO = {
+    "origem": "0",
+    "aliquota_icms": Decimal("0"),
+    "valor_icms": Decimal("0"),
+    "pis": PisCofins("07"),
+    "cofins": PisCofins("07"),
+}
+NOTA_DOMINIO = NOTA_DECLARADA
 
 
 async def autorizar_enviado(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
@@ -68,6 +99,21 @@ async def tenant_com_escopo(cliente) -> dict:
     )
     assert rotacao.status_code == 200, rotacao.text
     return {"tenant": tenant, "cabecalho": {"X-API-Key": rotacao.json()["api_key"]}}
+
+
+async def chave_emitida_pelo_operador(tenant_id: str, escopos: list[str]) -> dict[str, str]:
+    """Cabeçalho de uma chave nova com escopos que a atual pode não ter.
+
+    A rota do próprio tenant não amplia (`403 ESCOPO_INSUFICIENTE`). Direto no serviço, para o teste não precisar ligar a
+    administração; a rota da plataforma tem o teste dela (`tests/test_admin_emitir_chave.py`).
+    """
+    from app.db.session import obter_sessionmaker
+    from app.tenants import service
+
+    async with obter_sessionmaker()() as sessao:
+        _, chave = await service.rotacionar_chave(sessao, uuid.UUID(tenant_id), escopos=escopos)
+        await sessao.commit()
+    return {"X-API-Key": chave}
 
 
 def retorno_evento(

@@ -27,6 +27,7 @@ from app.nfe.base import (
 from app.nfe.gerador import gerar_nfe
 from lxml import etree
 
+from tests.nfe_comum import ITEM_DOMINIO, NOTA_DOMINIO
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 SCHEMAS = raiz_schemas() / "nfe-4.00"
@@ -64,6 +65,7 @@ def emitente() -> Emitente:
 def destinatario() -> Destinatario:
     return Destinatario(
         documento="11144477735",
+        ind_ie_dest="9",
         nome="CONSUMIDOR TESTE",
         logradouro="RUA B",
         numero="2",
@@ -85,8 +87,8 @@ def item(**extra) -> Item:
         "quantidade": Decimal("1"),
         "valor_unitario": Decimal("100.00"),
         "valor_total": Decimal("100.00"),
-        "cst": "00",
-        "icms_situacao": "102",
+        "cst": "102",
+        **ITEM_DOMINIO,
     }
     base.update(extra)
     return Item(**base)
@@ -99,6 +101,7 @@ def nota(**extra) -> NotaFiscal:
         "emitente": emitente(),
         "destinatario": destinatario(),
         "itens": [item()],
+        **NOTA_DOMINIO,
         "dh_emissao": datetime(2026, 11, 25, 12, 0),
         "ambiente": "2",
     }
@@ -219,11 +222,7 @@ class TestVariantes:
 
     def test_cst_00_emite_grupo_de_base(self, schema: etree.XMLSchema, certificado) -> None:
         n = nota(
-            itens=[
-                item(
-                    icms_situacao="00", aliquota_icms=Decimal("18.00"), valor_icms=Decimal("18.00")
-                )
-            ]
+            itens=[item(cst="00", aliquota_icms=Decimal("18.00"), valor_icms=Decimal("18.00"))]
         )
         assinada = assinar_nfe(gerar_nfe(n), certificado)
         doc = etree.fromstring(assinada)
@@ -232,7 +231,7 @@ class TestVariantes:
         assert doc.find(".//{*}vICMS").text == "18.00"
 
     def test_csosn_nao_emite_grupo_de_base(self, certificado) -> None:
-        n = nota(itens=[item(icms_situacao="102")])
+        n = nota(itens=[item(cst="102")])
         doc = etree.fromstring(assinar_nfe(gerar_nfe(n), certificado))
         assert doc.find(".//{*}ICMSSN102") is not None
         assert doc.find(".//{*}ICMS102") is None

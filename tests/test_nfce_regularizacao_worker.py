@@ -273,18 +273,25 @@ async def test_duplicidade_fica_sem_confirmacao_para_consultar(
     assert linha.proxima_tentativa == agora + timedelta(minutes=1)
 
 
-@pytest.mark.parametrize("motivo", ["fault", "circuito"])
-async def test_nada_enviado_volta_a_pendente(
-    cliente, tenant_pronto, endpoints_nfce, sefaz, motivo
+async def test_soap_fault_fica_sem_confirmacao_como_a_queda(
+    cliente, tenant_pronto, endpoints_nfce, sefaz
 ) -> None:
+    """O SOAP Fault não prova que a NFC-e não foi recebida: a linha fica sem confirmação, com a tentativa contada, e a
+    próxima rodada consulta antes de reenviar."""
     (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
     agora = await _agora(chave)
-    if motivo == "fault":
-        sefaz.modo = "fault"
-    else:
-        circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
-        for _ in range(circuito.limite_falhas):
-            circuito.registrar_falha()
+    sefaz.modo = "fault"
+    assert (await _rodar(sefaz, agora))["sem_confirmacao"] == 1
+    linha = await _linha(chave)
+    assert (linha.status, linha.tentativas) == ("sem_confirmacao", 1)
+
+
+async def test_nada_enviado_volta_a_pendente(cliente, tenant_pronto, endpoints_nfce, sefaz) -> None:
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    agora = await _agora(chave)
+    circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
+    for _ in range(circuito.limite_falhas):
+        circuito.registrar_falha()
 
     assert (await _rodar(sefaz, agora))["adiadas"] == 1
 
@@ -378,6 +385,48 @@ async def test_worker_que_cai_no_meio_devolve_o_item_e_o_outro_consulta_antes(
     contagem = await _rodar(sefaz, agora + worker.RESERVA)
     assert contagem["autorizadas"] == 1
     assert sefaz.envios[chave] == 1 and sefaz.consultas[chave] == 1
+
+
+@pytest.mark.parametrize("retomada_por", ["fila", "chave"])
+async def test_envio_abandonado_na_espera_da_fila_nao_parece_em_voo_para_a_rota(
+    retomada_por, cliente, tenant_pronto, endpoints_nfce, sefaz, transporte_falso, monkeypatch
+) -> None:
+    """A consulta da retomada não respondeu: a linha espera a vez dela, e a rota pode transmitir enquanto isso."""
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    agora = await _agora(chave)
+
+    async def cair_o_processo(_chave: str) -> None:
+        raise asyncio.CancelledError
+
+    sefaz.antes_de_responder = cair_o_processo
+    with pytest.raises(asyncio.CancelledError):
+        await _rodar(sefaz, agora)
+    sefaz.antes_de_responder = None
+    sefaz.consulta = "cair"
+    retomada = agora + worker.RESERVA
+    if retomada_por == "fila":
+        assert (await _rodar(sefaz, retomada))["adiadas"] == 1
+    else:
+        async with obter_sessionmaker()() as sessao:
+            await worker.regularizar_agora(
+                sessao,
+                tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+                chave=chave,
+                transporte=Transporte(sefaz),
+                relogio=lambda: retomada,
+            )
+    linha = await _linha(chave)
+    assert linha.status == "sem_confirmacao"
+    assert linha.proxima_tentativa == retomada + timedelta(minutes=1)
+
+    monkeypatch.setattr("app.core.retorno_de_evento.agora", lambda: retomada)
+    sefaz.consulta = "217"
+    transporte_falso["impl"] = sefaz
+    resposta = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.status_code == 200 and resposta.json()["autorizado"], resposta.text
+    assert sefaz.consultas[chave] == 2 and sefaz.envios[chave] == 2
 
 
 async def test_autorizada_por_outro_caminho_durante_o_envio(

@@ -52,6 +52,19 @@ def test_documento_cita_apenas_rotas_que_existem(caminhos: set[str]) -> None:
     assert not faltando, f"dz23.md cita rota que não existe: {faltando}"
 
 
+@pytest.mark.parametrize("arquivo", [DOC, RAIZ / "docs" / "ENTREGA-DZ23.md"], ids=lambda c: c.name)
+def test_onb_001_documento_a_mao_so_aponta_para_a_pagina_gerada(arquivo: Path) -> None:
+    """ONB-001: estado, rota ausente e código de erro só nas páginas geradas; escrito à mão, divergiria calado."""
+    texto = arquivo.read_text(encoding="utf-8")
+
+    assert "contrato-v2.md" in texto
+    assert not sorted(c for c in CodigoErro if re.search(rf"\b{c}\b", texto))
+    afirmacoes = re.findall(
+        r"(?i)\b(?:501|ainda não|não existem?|não está|BLOCKED|IN_PROGRESS|PASS|placar)\b", texto
+    )
+    assert not afirmacoes, f"{arquivo.name} afirma estado: {afirmacoes}"
+
+
 def test_cliente_ts_usa_apenas_rotas_que_existem(caminhos: set[str]) -> None:
     texto = CLIENTE.read_text(encoding="utf-8")
     usadas = {_normalizar(m) for m in re.findall(r'"/v1/[A-Za-z0-9_{}$/.-]+"', texto)}

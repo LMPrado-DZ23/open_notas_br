@@ -92,7 +92,7 @@ async def test_as_consultas_sql_acham_cada_problema(sessao_db, tenant_id) -> Non
     """Consulta que nunca devolve linha também daria zero: aqui cada uma encontra o defeito plantado."""
     from app.db.models import FiscalDocument
     from app.db.models.enums import TipoDocumento
-    from app.db.models.numeracao import NumeracaoNFe
+    from app.db.models.numeracao import NumeracaoIdentidade
     from app.db.models.tenant import TenantFiscalConfig
     from sqlalchemy import text
 
@@ -121,7 +121,14 @@ async def test_as_consultas_sql_acham_cada_problema(sessao_db, tenant_id) -> Non
     assert set((await achados()).values()) == {0}
     sessao_db.add_all(
         [
-            NumeracaoNFe(tenant_id=tenant_id, serie=1, modelo=55, proximo_numero=4),
+            NumeracaoIdentidade(
+                tenant_id=tenant_id,
+                cnpj_emitente="11222333000181",
+                ambiente="2",
+                serie=1,
+                modelo=55,
+                proximo_numero=4,
+            ),
             TenantFiscalConfig(
                 tenant_id=tenant_id, municipio_ibge="5200258", uf="GO", proximo_numero_dps=4
             ),

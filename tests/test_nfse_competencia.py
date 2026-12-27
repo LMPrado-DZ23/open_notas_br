@@ -481,7 +481,7 @@ class TestV2EVenda:
 
         assert (await self._emitir(cliente, quem, pedido_v2())).status_code == 201
         antes = await self._emitir(cliente, quem, pedido_v2(data_competencia="2026-10-31"))
-        # A rota municipal tem modelo próprio no v2: a recusa aponta para ele.
+        # A rota municipal tem modelo próprio no v2: a recusa aponta para ele, que diz se há driver (ONB-080).
         assert antes.status_code == 422, antes.text
         assert antes.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE"
 

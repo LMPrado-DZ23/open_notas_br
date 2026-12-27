@@ -193,7 +193,7 @@ async def test_v2_evento_consultado_de_outro_continua_incerto(
     assert resposta.status_code == 200, resposta.text
     assert resposta.json()["estado"] == "situacao_incerta"
     documento = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
-    assert documento.json()["estado"] == "autorizado"
+    assert documento.json()["estado"] == "cancelamento_pendente"
 
 
 async def test_v2_evento_que_confere_vale_ao_lado_de_um_que_nao_confere(

@@ -26,6 +26,7 @@ from app.contrato_v2.tipos import Estrito
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
+from app.core.retorno_de_evento import fault_no_evento
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import exigir_producao_habilitada
 from app.db.models.tenant import Tenant
@@ -36,9 +37,10 @@ from app.nfe.manifestacao_servico import (
     ManifestacaoRecusada,
     manifestacoes_da_chave,
     manifestar,
+    orientacao_da_recusa,
     proxima_acao,
 )
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
 from app.rbac.permissoes import Permissao
@@ -68,11 +70,13 @@ class ManifestacaoIn(Estrito):
     tipo: TipoManifestacao = Field(
         description=(
             "210200 confirmação da operação; 210210 ciência da operação; "
-            "210220 desconhecimento (justificativa opcional); 210240 não realizada (exige justificativa)"
+            "210220 desconhecimento (justificativa opcional); 210240 não realizada (exige justificativa). Até 2 de cada"
         )
     )
     justificativa: str | None = Field(
-        default=None, max_length=255, description="obrigatória em 210240, opcional em 210220"
+        default=None,
+        max_length=255,
+        description="15 a 255 caracteres; obrigatória em 210240, opcional em 210220",
     )
     ambiente: Literal["1", "2"] = "2"
     registrar_nova_sequencia: bool = Field(
@@ -81,7 +85,8 @@ class ManifestacaoIn(Estrito):
             "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na "
             "sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. "
             "Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de "
-            "auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput), "
+            "auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput; "
+            "não vale nas situações do Anexo II, §1º), "
             "retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)"
         ),
     )
@@ -197,7 +202,7 @@ async def manifestar_chave(
             certificado=certificado,
             transporte=transporte,
             justificativa=pedido.justificativa,
-            ator=tenant.api_key_prefix,
+            ator=sujeito.ator,
             nova_sequencia=pedido.registrar_nova_sequencia,
         )
         # A mesma nota pode estar entre as recebidas do `/v2`.
@@ -210,9 +215,16 @@ async def manifestar_chave(
         # Recusa do autorizador: 422 com o `cStat` dele. Nem 500 (não é falha nossa) nem 5xx de
         # indisponibilidade (o autorizador respondeu, e responder "volte depois" esconderia o motivo).
         raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
+            CodigoErro.MANIFESTACAO_RECUSADA,
             detalhe=f"autorizador recusou a manifestação: {exc.cstat} {exc.motivo or ''}".strip(),
+            cstat=exc.cstat,
+            motivo=exc.motivo,
+            orientacao=orientacao_da_recusa(exc.cstat),
         ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise fault_no_evento(
+            exc, proxima_acao="repita o mesmo pedido, com a mesma justificativa"
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

@@ -64,7 +64,8 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import numeracao
 from app.nfe.pedido import ContingenciaIn
-from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, cabecalho_do_xml
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,6 @@ PERFIL_CTE_SIMPLIFICADO = _Perfil(
     erros_de_leiaute=(ErroCTeSimp,),
     regra_leiaute=REGRA_XSD,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 
@@ -129,7 +129,11 @@ def _conferir_ibscbs(pedido: CTeSimplificadoIn, ambiente: AmbienteFiscal) -> Non
     summary="Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "XML do CTeSimp assinado e validado"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "XML do CTeSimp assinado e validado",
+        },
         HTTP_422: {
             "description": (
                 "Dados inválidos (regra da NT CT-e 2024.002 com o código de rejeição), certificado ausente ou "
@@ -155,7 +159,9 @@ async def gerar_cte_simplificado(
     )
     if idem.existente is not None:
         return Response(
-            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(idem.existente.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(idem.existente.xml_assinado),
         )
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
@@ -195,7 +201,7 @@ async def gerar_cte_simplificado(
         "CT-e Simplificado gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
     )
-    return Response(content=xml, media_type=MEDIA_XML)
+    return Response(content=xml, media_type=MEDIA_XML, headers=cabecalho_do_xml(xml.decode()))
 
 
 @router.post(

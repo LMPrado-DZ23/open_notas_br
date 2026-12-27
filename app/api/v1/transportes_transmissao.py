@@ -13,8 +13,8 @@ Ordem do fluxo, e por que ela importa:
 4. **URL da tabela oficial** — por UF e ambiente; nenhum endereço literal no código;
 5. **circuito por UF** — autorizador de CT-e/MDF-e caindo não pode derrubar a NF-e;
 6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento.
-   Timeout é 504 `AUTORIZADOR_INACESSIVEL` (grava `SEM_CONF`); SOAP Fault é 502 `AUTORIZADOR_RECUSOU`
-   (não retentável, nada gravado);
+   Timeout e SOAP Fault são 504 `AUTORIZADOR_INACESSIVEL` (grava `SEM_CONF`: o Fault não prova que o documento
+   ficou de fora);
 7. **grava o `proc`** (documento assinado + protocolo) validado no schema, e audita.
 
 Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. Timeout depois do envio grava
@@ -29,9 +29,9 @@ Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. 
 - **off-line** (tpEmis 2 no MDF-e, no CT-e e no CT-e OS): grava o assinado e o prazo, sem transmitir. No CT-e e no
   CT-e OS o `dhCont`/`xJust` do pedido vai no XML e na linha (NT CT-e 2026.004 v1.02 §6).
 
-SOAP Fault (`ErroSefazDefinitivo`) é outra coisa: o autorizador respondeu e recusou o pedido no envelope, sem
-receber o documento. Para CT-e (57), CT-e OS (67) e MDF-e (58) sai 502 `AUTORIZADOR_RECUSOU`, não retentável e
-sem gravar nada (`_Perfil.recusas_definitivas`).
+SOAP Fault (`ErroSefazDefinitivo`) é tratado como a queda: o Fault não prova que o autorizador não recebeu o
+documento (`soap:Receiver` acusa o servidor). O documento fica `SEM_CONF`, com o número preso, e a consulta pela chave
+decide (504 `AUTORIZADOR_INACESSIVEL`).
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
 from lxml import etree
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,6 +71,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
+from app.core.rejeicoes import CSTAT_NAO_CONSTA
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.core.transmissao import (
@@ -106,6 +107,7 @@ from app.nfe.reconciliacao import (
     veredito_gravado,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
+from app.tributario.aviso_total_dfe import ComAvisos, avisos_do_xml
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
@@ -193,7 +195,7 @@ class MDFeTransmissaoIn(MDFeIn):
     )
 
 
-class DocumentoEmitidoOut(BaseModel):
+class DocumentoEmitidoOut(ComAvisos):
     chave: str
     cstat: str
     motivo: str | None = None
@@ -219,9 +221,6 @@ class _Perfil:
     regra_leiaute: str
     #: Demais recusas do gerador (regra local de montagem): `PEDIDO_INVALIDO`.
     erros_de_geracao: tuple[type[Exception], ...]
-    #: Recusa definitiva do autorizador no envelope (SOAP Fault): 502 `AUTORIZADOR_RECUSOU`, sem gravar.
-    #: Vazio = a exceção não é tratada aqui.
-    recusas_definitivas: tuple[type[Exception], ...] = ()
 
 
 PERFIL_CTE = _Perfil(
@@ -232,7 +231,6 @@ PERFIL_CTE = _Perfil(
     erros_de_leiaute=(ErroCTe,),
     regra_leiaute=REGRA_XSD_CTE,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 PERFIL_MDFE = _Perfil(
     tipo="mdfe",
@@ -242,7 +240,6 @@ PERFIL_MDFE = _Perfil(
     erros_de_leiaute=(ErroMDFe,),
     regra_leiaute=REGRA_XSD_MDFE,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 
@@ -285,6 +282,24 @@ def _gerado_sem_envio(documento: FiscalDocument, linha: DocumentoContingencia | 
     )
 
 
+def _nao_consta_no_autorizador(
+    documento: FiscalDocument, linha: DocumentoContingencia | None
+) -> bool:
+    """A tentativa ficou sem desfecho e a consulta, depois dela, respondeu 217: o mesmo XML pode sair de novo.
+
+    É a saída do documento que nunca chegou a sair (processo encerrado entre a reserva e o envio). Não há como duplicar: vai
+    o XML gravado, com a mesma chave, e o autorizador só registra uma vez cada chave. O off-line sai por
+    `/contingencia/transmitir`.
+    """
+    return (
+        documento.codigo_status == CSTAT_NAO_CONSTA
+        and documento.xml_assinado is not None
+        and documento.xml_autorizado is None
+        and documento.cancelado_em is None
+        and (linha is None or linha.autorizador != regras.AUTORIZADOR_NORMAL)
+    )
+
+
 async def _resposta_do_gravado(
     db: AsyncSession,
     *,
@@ -309,6 +324,7 @@ async def _resposta_do_gravado(
             protocolo=existente.protocolo if com_prova else None,
             autorizado=autorizacao_vigente(existente),
             contingencia=saida,
+            avisos=avisos_do_xml(existente.xml_assinado),
         )
     raise ErroDeCliente(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -316,7 +332,10 @@ async def _resposta_do_gravado(
             f"o desfecho da tentativa anterior deste {perfil.rotulo} não está confirmado "
             f"(status gravado: {existente.codigo_status or 'SEM_CONF'}); reenviar pode duplicar"
         ),
-        proxima_acao=f"consulte a chave {chave} antes de reenviar",
+        proxima_acao=(
+            f"consulte a chave {chave}; se o autorizador disser que ela não consta (217), repita o mesmo pedido"
+        ),
+        pode_ter_sido_processada=True,
     )
 
 
@@ -383,7 +402,10 @@ async def _fluxo(
                 ),
             )
         linha_existente = await contingencia.obter(db, tenant_id=tenant_id, chave=chave)
-        if not _gerado_sem_envio(existente, linha_existente):
+        reenvio = _nao_consta_no_autorizador(existente, linha_existente) and (
+            existente.ambiente == ambiente
+        )
+        if not reenvio and not _gerado_sem_envio(existente, linha_existente):
             if idem is not None:
                 # A chave recebida responde por este documento a partir de agora: gravada antes de responder, a
                 # mesma chave com outro corpo é 409, e não uma emissão nova. Nada vai à rede neste caminho.
@@ -395,6 +417,7 @@ async def _fluxo(
         gerado: FiscalDocument | None = existente
     else:
         gerado = None
+        reenvio = False
 
     # Cota depois da repetição (devolver o gravado, ou recusar outro corpo, não gasta cota nem leva 429) e antes da
     # produção, do certificado e da rede.
@@ -432,6 +455,8 @@ async def _fluxo(
         raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
     except perfil.erros_de_geracao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    if reenvio and gerado is not None and gerado.xml_assinado is not None:
+        assinado = gerado.xml_assinado.encode("utf-8")
 
     if regra is not None and regra.transmissao_posterior:
         return await _gravar_em_contingencia(
@@ -465,7 +490,15 @@ async def _fluxo(
     como_gerado = (
         None
         if gerado is None
-        else (gerado.ambiente, gerado.xml_assinado, gerado.numero, gerado.serie, gerado.emitido_em)
+        else (
+            gerado.ambiente,
+            gerado.xml_assinado,
+            gerado.numero,
+            gerado.serie,
+            gerado.emitido_em,
+            gerado.codigo_status,
+            gerado.mensagem_status,
+        )
     )
     reserva = gerado or FiscalDocument(tenant_id=tenant_id, tipo_documento=perfil.tipo, chave=chave)
     reserva.ambiente = ambiente
@@ -507,9 +540,9 @@ async def _fluxo(
                 documento.numero,
                 documento.serie,
                 documento.emitido_em,
+                documento.codigo_status,
+                documento.mensagem_status,
             ) = como_gerado
-            documento.codigo_status = None
-            documento.mensagem_status = None
         await db.commit()
         return erro
 
@@ -536,19 +569,12 @@ async def _fluxo(
             ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
                 detalhe=f"circuito aberto para {svc or uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+                pode_ter_sido_processada=False,
             )
         ) from exc
-    except perfil.recusas_definitivas as exc:
-        # O autorizador respondeu e recusou o envelope: o documento não foi recebido, e repetir o mesmo
-        # pedido daria a mesma recusa. Nada fica gravado (não é `SEM_CONF`: o desfecho é conhecido).
-        raise await desfazer(
-            ErroDeCliente(
-                CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe=f"o autorizador recusou o {perfil.rotulo} ({exc}); nada foi gravado",
-                motivo=str(exc),
-            )
-        ) from exc
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso, e a
+        # consulta pela chave decide.
         documento = await retomar()
         if tem_autorizacao(documento):
             # A consulta por chave gravou a prova enquanto esta aguardava a rede: ela vale.
@@ -558,7 +584,7 @@ async def _fluxo(
             )
         documento.codigo_status = "SEM_CONF"
         documento.mensagem_status = str(exc)[:500]
-        linha_svc = _linha_da_svc(
+        linha_svc = await _linha_da_svc(
             db, documento, perfil=perfil, svc=svc, tp_emis=tp_emis, uf=uf, assinado=assinado
         )
         if linha_svc is not None:
@@ -567,6 +593,7 @@ async def _fluxo(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
+            pode_ter_sido_processada=True,
         ) from exc
 
     resultado = interpretar(resposta.elemento)
@@ -601,6 +628,7 @@ async def _fluxo(
                 f"autorizador respondeu {resultado.cstat} sem protocolo de {perfil.rotulo} desta chave: "
                 "o documento não será marcado como autorizado"
             ),
+            pode_ter_sido_processada=True,
         )
     documento.codigo_status = resultado.cstat
     documento.mensagem_status = resultado.motivo
@@ -608,7 +636,7 @@ async def _fluxo(
         # Só com a prova: a rejeição também pode trazer `nProt`, e a coluna é lida como protocolo de autorização.
         documento.protocolo = resultado.protocolo
         documento.xml_autorizado = proc.decode("utf-8")
-    linha_svc = _linha_da_svc(
+    linha_svc = await _linha_da_svc(
         db, documento, perfil=perfil, svc=svc, tp_emis=tp_emis, uf=uf, assinado=assinado
     )
     if linha_svc is not None:
@@ -648,10 +676,11 @@ async def _fluxo(
         autorizado=resultado.autorizada,
         em_processamento=resultado.em_processamento,
         contingencia=contingencia.para_saida(linha_svc) if linha_svc is not None else None,
+        avisos=avisos_do_xml(assinado.decode()),
     )
 
 
-def _linha_da_svc(
+async def _linha_da_svc(
     db: AsyncSession,
     documento: FiscalDocument,
     *,
@@ -661,10 +690,13 @@ def _linha_da_svc(
     uf: str,
     assinado: bytes,
 ) -> DocumentoContingencia | None:
-    """Na SVC, a linha nasce com o desfecho, na mesma transação que o anota."""
+    """Na SVC, a linha nasce com o desfecho, na mesma transação que o anota; no reenvio, é a que já existe."""
     if svc is None:
         return None
-    return contingencia.registrar(
+    existente = await contingencia.obter(
+        db, tenant_id=documento.tenant_id, chave=documento.chave or "", para_atualizar=True
+    )
+    return existente or contingencia.registrar(
         db,
         documento=documento,
         modelo=perfil.modelo,
@@ -770,6 +802,7 @@ async def _gravar_em_contingencia(
         motivo=f"emitido em contingência: transmita até {linha.prazo_transmissao:%d/%m/%Y %H:%M}",
         autorizado=False,
         contingencia=contingencia.para_saida(linha),
+        avisos=avisos_do_xml(assinado.decode()),
     )
 
 

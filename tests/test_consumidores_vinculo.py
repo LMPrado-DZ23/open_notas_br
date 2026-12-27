@@ -422,6 +422,9 @@ class TestCicloDoVinculo:
             headers=cab,
         )
         assert desconhecido.status_code == 404
+        assert "encontrado" not in desconhecido.json()["detail"], (
+            "a mensagem não diz se o consumidor existe"
+        )
         sem_escopo = await cliente.post(
             "/v1/me/vinculos", json={"consumidor": vinculado["slug"], "escopos": []}, headers=cab
         )
@@ -470,7 +473,7 @@ class TestTrilhaFiscal:
         NF-e: mesma numeração (`numeracao_nfe`), cada evento com o consumidor e o prefixo de quem agiu.
         """
         from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
-        from app.db.models.numeracao import NumeracaoNFe
+        from app.db.models.numeracao import NumeracaoIdentidade
 
         from tests.nfe_comum import autorizar_enviado
         from tests.test_nfe_emitir_rota import _corpo
@@ -511,8 +514,8 @@ class TestTrilhaFiscal:
         contadores = (
             (
                 await sessao_db.execute(
-                    select(NumeracaoNFe.proximo_numero).where(
-                        NumeracaoNFe.tenant_id == uuid.UUID(tenant["id"])
+                    select(NumeracaoIdentidade.proximo_numero).where(
+                        NumeracaoIdentidade.tenant_id == uuid.UUID(tenant["id"])
                     )
                 )
             )
@@ -559,8 +562,15 @@ _CATALOGOS = [
     "GET /v1/tabelas/ncm/{codigo}",
     "GET /v1/tabelas/nbs",
     "GET /v1/tabelas/nbs/{codigo}",
+    "GET /v1/tabelas/cclasstrib/{codigo}",
+    "GET /v1/tabelas/imposto-seletivo/classificacoes",
+    "GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}",
+    "GET /v1/tabelas/imposto-seletivo/ncm/{ncm}",
+    "GET /v1/tabelas/imposto-seletivo/conferencia",
     "GET /v1/tabelas/cest",
     "GET /v1/tabelas/cest/{codigo}",
+    "GET /v1/tabelas/cfop",
+    "GET /v1/tabelas/cfop/{codigo}",
     "GET /v1/tributario/codigos/{grupo}",
     "GET /v1/tributario/grupos",
 ]
@@ -904,6 +914,8 @@ _ADMINISTRACAO = [
     "GET /v1/admin/tenants-alvo",
     "POST /v2/webhooks/entregas/{entrega_id}/reprocessar",
     "PUT /v2/nfce/credenciais/csc",
+    # NSU inicial da distribuição: configuração do tenant, que faz pular documentos.
+    "POST /v2/recebidos/configurar",
     "GET /v2/nfce/credenciais/csc",
     "PUT /v2/transportador/credenciais",
     "GET /v2/transportador/credenciais",

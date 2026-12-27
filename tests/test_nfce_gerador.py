@@ -10,6 +10,7 @@ from app.nfe.base import Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 from app.nfe.gerador import gerar_nfe
 from lxml import etree
 
+from tests.nfe_comum import ITEM_DOMINIO, NOTA_DOMINIO
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 
@@ -32,6 +33,7 @@ def _nota(**extra) -> NotaFiscal:
         ),
         "destinatario": Destinatario(
             documento="11144477735",
+            ind_ie_dest="9",
             nome="CONSUMIDOR TESTE",
             logradouro="RUA B",
             numero="2",
@@ -44,6 +46,7 @@ def _nota(**extra) -> NotaFiscal:
         "itens": [
             Item(
                 codigo="1",
+                **ITEM_DOMINIO,
                 descricao="PRODUTO TESTE",
                 ncm="12345678",
                 cfop="5102",
@@ -51,11 +54,11 @@ def _nota(**extra) -> NotaFiscal:
                 quantidade=Decimal("1"),
                 valor_unitario=Decimal("10.00"),
                 valor_total=Decimal("10.00"),
-                cst="00",
-                icms_situacao="102",
+                cst="102",
             )
         ],
         "modelo": "65",
+        **NOTA_DOMINIO,
         "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
         "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
         "ambiente": "2",

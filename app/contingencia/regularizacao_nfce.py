@@ -124,7 +124,7 @@ async def reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingenc
         .with_for_update(skip_locked=True)
     )
     if linha is not None:
-        linha.proxima_tentativa = agora + RESERVA
+        contingencia.reservar_para_o_worker(linha, ate=agora + RESERVA)
     return linha
 
 
@@ -284,8 +284,9 @@ async def _uma(
             lambda: perfil.enviar(transporte, url, assinado),
             erros_transitorios=(ErroTransporte,),
         )
-    except (CircuitoAberto, ErroSefazDefinitivo) as exc:
-        # Nada foi autorizado: circuito aberto não envia; SOAP Fault recusa o envelope. A linha volta ao que era.
+    except CircuitoAberto as exc:
+        # Nada saiu: o circuito aberto não envia. A linha volta ao que era. O SOAP Fault não prova que a nota ficou de
+        # fora e segue como a queda, abaixo.
         linha, _documento = await _reler(sessao, tenant_id, chave)
         if contingencia.e_dono(linha, reservado.dono):
             contingencia.desfazer_envio(linha, reservado)
@@ -295,7 +296,7 @@ async def _uma(
             "regularizacao_nfce_sem_envio", extra={"chave": chave, "erro": type(exc).__name__}
         )
         return "adiadas"
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
         linha, documento = await _reler(sessao, tenant_id, chave)
         if await desfecho.sincronizar(
             sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
@@ -396,7 +397,7 @@ async def regularizar_agora(
         .with_for_update(skip_locked=True)
     )
     if linha is not None:
-        linha.proxima_tentativa = agora + RESERVA
+        contingencia.reservar_para_o_worker(linha, ate=agora + RESERVA)
         linha_id = linha.id
         contagem = dict.fromkeys(("avisos",), 0)
         try:

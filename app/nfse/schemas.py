@@ -22,6 +22,7 @@ from pydantic import (
 )
 
 from app.core.competencia import Competencia
+from app.core.identificadores import Cnpj
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
 from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
 from app.nfse.competencia import DataCompetencia, conferir_mes
@@ -306,6 +307,13 @@ class EmissaoIn(GruposNt009In):
             "não escolhe município por conta própria."
         ),
     )
+    prestador_cnpj: Cnpj | None = Field(
+        default=None,
+        description=(
+            "CNPJ do estabelecimento prestador. Obrigatório quando o tenant tem mais de uma filial configurada no "
+            "mesmo município e ambiente"
+        ),
+    )
 
     @model_validator(mode="after")
     def _competencia_do_mesmo_mes(self) -> Self:
@@ -466,6 +474,10 @@ class ItemRpsIn(BaseModel):
     tomador_nome: str | None = Field(default=None, max_length=200)
     tomador_email: EmailStr | None = None
     referencia_externa: str | None = Field(default=None, max_length=255)
+
+    def desconto(self) -> Decimal:
+        """O desconto que a fatura registra; este contrato não tem o campo."""
+        return Decimal(0)
 
     @model_validator(mode="after")
     def _competencia_do_mesmo_mes(self) -> Self:

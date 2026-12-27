@@ -261,6 +261,8 @@ export interface CalculoPorRegime {
   grupos_nfe: Record<string, Record<string, unknown>> | null;
   versao_regra: string;
   regra_arredondamento: string;
+  /** O que conferir antes de usar o valor, como a CBS de 2027 sem o ato que a fixa. */
+  avisos: string[];
 }
 
 export interface SimulacaoDocumento {
@@ -376,6 +378,7 @@ export type CodigoErro =
   | "APURACAO_PENDENTE"
   | "AUTORIZADOR_INACESSIVEL"
   | "AUTORIZADOR_RECUSOU"
+  | "AUTORIZACAO_DE_OUTRO_XML"
   | "AUTORIZADOR_TIMEOUT"
   | "CALCULO_TRIBUTARIO_INVALIDO"
   | "ISS_NAO_APURADO"
@@ -428,12 +431,15 @@ export type CodigoErro =
   | "MUNICIPIO_NAO_ADERENTE"
   | "MUNICIPIO_SEM_DRIVER"
   | "CREDENCIAL_MUNICIPAL_AUSENTE"
+  | "CORPO_GRANDE_DEMAIS"
+  | "DISTRIBUICAO_JA_CONFIGURADA"
   | "NFCE_NAO_SUPORTADA"
   | "NFE_REFORMA_SEM_FONTE"
   | "NUMERO_EM_USO"
   | "PEDIDO_INVALIDO"
   | "REGRA_LEIAUTE"
   | "REPRESENTACAO_BLOQUEADA"
+  | "GERADOR_DE_PDF_OCUPADO"
   | "SIMPLES_DIVERGENCIA_DE_FONTES"
   | "SIMPLES_NAO_SUPORTADO"
   | "SIMPLES_SEM_TABELA_VIGENTE"
@@ -588,6 +594,7 @@ export type ModeloV2 =
   | "nfe"
   | "nfce"
   | "nfse-nacional"
+  | "nfse-municipal"
   | "cte"
   | "cteos"
   | "cte-simplificado"
@@ -600,6 +607,13 @@ export type ModeloV2 =
   | "bpe"
   | "bpe-tm"
   | "bpe-ta";
+
+/** Aviso da resposta de um documento: código estável, texto e o ato oficial que o sustenta. */
+export interface AvisoDeDocumento {
+  codigo: string;
+  mensagem: string;
+  fonte: string;
+}
 
 /** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
 export interface DocumentoV2 {
@@ -631,7 +645,14 @@ export interface DocumentoV2 {
   leiaute: Record<string, string> | null;
   calculo: Record<string, unknown>;
   substitui_referencia: string | null;
+  /** Outra tentativa da mesma venda que também tem nota autorizada (NF-e e NFC-e): o emitente cancela uma no prazo.
+   * `null` quando não há, e nos outros modelos. */
+  outra_nota_da_venda: string | null;
   sequencia_aviso: number;
+  /** Não impedem a emissão. Na emissão e na consulta: `TOTAL_COM_CBS_IBS_DE_TESTE` (01 e 02/2027), `SIMPLES_SEM_GTRIBSN`,
+   * `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. Só na emissão da NF-e: `COMPRA_GOV_FORA_DO_ART_473` (alíquota da compra
+   * governamental contrária ao art. 473 da LC 214/2025). */
+  avisos: AvisoDeDocumento[];
 }
 
 /** Evento do contrato v2 (cancelamento, carta de correção, encerramento...). */
@@ -699,7 +720,8 @@ export interface Recebido {
   /** `resumo` só existe na NF-e antes da ciência; o MDF-e e o CT-e chegam sempre `completo`. */
   tipo: "resumo" | "completo";
   situacao: "autorizada" | "denegada" | "cancelada";
-  emitente: { documento: string | null; nome: string | null };
+  /** `documento` mascara o CPF; `CNPJ` vem nulo quando o emitente é pessoa física. */
+  emitente: { documento: string | null; CNPJ: string | null; nome: string | null };
   emissao: string | null;
   /** `vNF` na NF-e; `vCarga` (valor da carga) no MDF-e; `vTPrest` (valor da prestação) no CT-e e no CT-e OS. */
   valor_cents: number | null;
@@ -710,6 +732,11 @@ export interface Recebido {
   /** A última manifestação pedida não tem prova: a de `manifestacao` pode já não ser a que vale. */
   manifestacao_incerta: boolean;
   manifestacao_em: string | null;
+  /**
+   * Só NF-e: último dia (`AAAA-MM-DD`) da confirmação, do desconhecimento e da operação não realizada. Informativo: não
+   * vale nas situações do Anexo II do Ajuste SINIEF 07/05, e quem decide é o autorizador.
+   */
+  prazo_manifestacao: string | null;
   /** XML e PDF só existem com `true` (na NF-e, depois da ciência e da sincronização seguinte). */
   xml_completo: boolean;
 }
@@ -748,6 +775,50 @@ export interface SincronizacaoRecebidos {
   proxima_consulta_em: string | null;
   motivo_espera: "sem_documentos" | "consumo_indevido" | null;
   deve_continuar: boolean;
+  /** Só no consumo indevido (656): o `ultNSU` que o Ambiente Nacional devolveu. */
+  ultimo_nsu_do_an: string | null;
+  intervalos_pulados: IntervaloPulado[];
+}
+
+/** NSUs que a retomada pelo `ultNSU` de um 656 deixou sem buscar: peça cada um com `nsu`. */
+export interface IntervaloPulado {
+  de: string;
+  ate: string;
+  orientacao: string;
+  /** No `/v1`, o `tpAmb` do intervalo. */
+  ambiente?: string | null;
+  motivo?: "documento_ilegivel" | "nsu_inicial_negado" | null;
+}
+
+/** Controle de NSU de um interessado e ambiente. */
+export interface ControleRecebidos {
+  interessado: string;
+  ambiente: AmbienteRecebido;
+  ultimo_nsu: string;
+  max_nsu: string;
+  lacunas: string[];
+  proxima_consulta_em: string | null;
+  motivo_espera: "sem_documentos" | "consumo_indevido" | null;
+  ultimo_cstat: string | null;
+  completo: boolean;
+  ultima_consulta_em: string | null;
+  /** Desde quando o pedido é recusado sem chegar ao Ambiente Nacional, por consulta que não é deste tenant. */
+  barrado_desde: string | null;
+  barrado_motivo: string | null;
+  /** O Ambiente Nacional negou o NSU inicial declarado: declare outro enquanto nada chegou da fila. */
+  nsu_inicial_negado: {
+    nsu_declarado: string;
+    cstat: string;
+    motivo: string | null;
+    max_nsu_do_an: string | null;
+    desde: string;
+  } | null;
+  intervalos_pulados: IntervaloPulado[];
+  /** O que barraria uma consulta agora, seja de quem for a consulta que o causou. */
+  esperas: Array<{
+    motivo: "consumo_indevido" | "sem_documentos" | "limite_consultas" | "consulta_em_andamento";
+    ate: string;
+  }>;
 }
 
 /**
@@ -804,6 +875,8 @@ export interface BPeOut {
   proxima_acao?: string | null;
   /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
   ja_existia?: boolean;
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
@@ -817,6 +890,8 @@ export interface EventoBPeOut {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
+  /** Os mesmos avisos do documento, quando algum se aplica ao evento. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NTs 2020.001 §1, 2026.001 §3 e §4 e
@@ -908,7 +983,10 @@ export interface ConfigFiscal {
   codigo_tributacao_nacional: string;
   serie_dps: string;
   aliquota_iss: number;
-  simples_nacional?: boolean;
+  /** Optante do Simples Nacional: declare, o motor não presume o regime. */
+  simples_nacional: boolean;
+  /** CRT do prestador: 1 Simples, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI; declare. */
+  regime_tributario: 1 | 2 | 3 | 4;
 }
 
 /** Alíquotas de IBS/CBS que o contribuinte informa para um ano sem referência oficial (frações 0..1). */
@@ -1107,8 +1185,50 @@ export interface ListaCest {
   procedencia: Procedencia;
 }
 
+/** Texto do Convênio s/nº de 1970 (CONFAZ), com o ato que o deu. */
+export interface RedacaoCfop {
+  titulo: string;
+  nota_explicativa: string;
+  ato: string;
+  inicio: string;
+  fim: string | null;
+}
+
+export interface ItemCfop {
+  codigo: string;
+  descricao: string;
+  /** Código de grupo (ex.: 5100): não vai em documento, e a fonte não traz a vigência dele. */
+  grupo: boolean;
+  sentido: "entrada" | "saida";
+  destino: "interna" | "interestadual" | "exterior";
+  inicio: string | null;
+  fim: string | null;
+  vigente: boolean | null;
+  revogado: boolean;
+  indicadores: Record<string, number> | null;
+  redacao: RedacaoCfop | null;
+}
+
+export interface ListaCfop {
+  total: number;
+  tamanho_tabela: number;
+  itens: ItemCfop[];
+  procedencia: Procedencia & {
+    fonte_nota_explicativa: string;
+    sha256_nota_explicativa: string;
+  };
+}
+
+/** PIS ou COFINS do item: 01 e 02 levam `aliquota` e `valor`; 04 a 09, só o `cst`. */
+export interface PisCofinsDoItem {
+  cst: string;
+  aliquota?: number | string;
+  valor?: number | string;
+}
+
+/** Nada é presumido: o que o emissor não declara é 422 com o campo. */
 export interface ItemPedidoNfe {
-  codigo?: string;
+  codigo: string;
   descricao: string;
   ncm: string;
   cfop: string;
@@ -1116,9 +1236,13 @@ export interface ItemPedidoNfe {
   quantidade: number | string;
   valor_unitario: number | string;
   desconto?: number | string;
-  cst?: string;
-  aliquota_icms?: number | string;
-  valor_icms?: number | string;
+  /** Origem da mercadoria (tabela A do MOC), `0` a `8`. */
+  origem: string;
+  cst: string;
+  aliquota_icms: number | string;
+  valor_icms: number | string;
+  pis: PisCofinsDoItem;
+  cofins: PisCofinsDoItem;
 }
 
 export interface Endereco {
@@ -1137,14 +1261,20 @@ export interface PedidoNfe {
       | { cnpj: string; cpf?: never }
       | { cpf: string; cnpj?: never }
     );
-  destinatario: Endereco & { documento: string; nome: string };
+  /** `indicador_ie`: 1 contribuinte, 2 isento, 9 não contribuinte. */
+  destinatario: Endereco & { documento: string; nome: string; indicador_ie: "1" | "2" | "9" };
   itens: ItemPedidoNfe[];
   /** Série da nota (padrão 1). Emitente `cpf`: 920 a 969, cadastrada em `/v1/me/produtores-rurais`. */
   serie?: number;
-  natureza_operacao?: string;
+  natureza_operacao: string;
+  tipo_operacao: "0" | "1";
+  finalidade: string;
+  consumidor_final: "0" | "1";
+  presenca: string;
+  forma_pagamento: string;
+  modalidade_frete: string;
   modelo?: "55";
   ambiente?: "1" | "2";
-  modalidade_frete?: string;
   informacoes_adicionais?: string;
   incluir_ibscbs?: boolean;
   validar_ncm?: boolean;
@@ -1227,6 +1357,8 @@ export interface DocumentoTransporte {
   /** Presente quando o documento foi emitido em contingência (MDF-e tpEmis 2). */
   contingencia?: Contingencia | null;
   em_processamento?: boolean;
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `EventoOut`/`EventoMDFeOut` — desfecho de evento de CT-e ou de MDF-e. */
@@ -1294,6 +1426,8 @@ export interface NFComOut {
   contingencia?: Contingencia | null;
   /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
   ja_existia?: boolean;
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `NFAgOut` — NFAg gravada (`/v1/nfag`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
@@ -1405,6 +1539,8 @@ export interface CteOsGravado {
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoGravado[];
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
+  avisos?: AvisoDeDocumento[];
 }
 
 export interface EventoNf3e {
@@ -1435,6 +1571,8 @@ export interface Nf3e {
   /** Como resolver: presente em `sem_confirmacao` e no número que é de outra nota (539). */
   proxima_acao?: string | null;
   contingencia?: Contingencia | null;
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
+  avisos?: AvisoDeDocumento[];
 }
 
 export interface Opcoes {
@@ -1954,6 +2092,18 @@ export class ClienteNotas {
   /** `GET /v1/tabelas/cest/{codigo}` — inclui revogado, com a flag. */
   consultarCest(codigo: string): Promise<ItemCest[]> {
     return this.pedir<ItemCest[]>(`/v1/tabelas/cest/${encodeURIComponent(codigo)}`);
+  }
+
+  /** `GET /v1/tabelas/cfop?q=` — só CFOP vigente; código com ou sem ponto. */
+  buscarCfop(termo: string, limite = 20): Promise<ListaCfop> {
+    const consulta = new URLSearchParams({ q: termo, limite: String(limite) });
+    return this.pedir<ListaCfop>(`/v1/tabelas/cfop?${consulta.toString()}`);
+  }
+
+  /** `GET /v1/tabelas/cfop/{codigo}` — consulta com vigência opcional; inclui revogado, com a flag. */
+  consultarCfop(codigo: string, quando?: string): Promise<ItemCfop> {
+    const consulta = quando ? `?quando=${encodeURIComponent(quando)}` : "";
+    return this.pedir<ItemCfop>(`/v1/tabelas/cfop/${encodeURIComponent(codigo)}${consulta}`);
   }
 
   /**
@@ -3517,6 +3667,24 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v2/recebidos/configurar` — informa o último NSU que o interessado já recebeu em outro sistema; a
+   * distribuição contínua parte dele. Pode ser corrigido até o primeiro documento chegar; depois, 409
+   * `DISTRIBUICAO_JA_CONFIGURADA`.
+   */
+  configurarRecebidos(pedido: {
+    nsu_inicial: string;
+    modelo?: ModeloRecebido;
+    ambiente?: AmbienteRecebido;
+    interessado?: string;
+  }): Promise<ControleRecebidos> {
+    return this.pedir<ControleRecebidos>("/v2/recebidos/configurar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v2/{modelo}/documentos` — emite pelo contrato v2. A `referencia` do pedido é a chave de idempotência:
    * repetir o mesmo corpo devolve o mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em
    * `estado` e `rejeicao`.
@@ -3687,17 +3855,7 @@ export class ClienteNotas {
 
   /** `GET /v2/recebidos/controle` — último NSU, maior NSU, lacunas e espera por interessado e ambiente. */
   controleRecebidos(filtros: { modelo?: ModeloRecebido } & EscopoRecebido = {}): Promise<{
-    controles: Array<{
-      interessado: string;
-      ambiente: AmbienteRecebido;
-      ultimo_nsu: string;
-      max_nsu: string;
-      lacunas: string[];
-      proxima_consulta_em: string | null;
-      motivo_espera: "sem_documentos" | "consumo_indevido" | null;
-      ultimo_cstat: string | null;
-      completo: boolean;
-    }>;
+    controles: ControleRecebidos[];
   }> {
     const parametros = new URLSearchParams(filtros as Record<string, string>);
     const sufixo = parametros.toString() ? `?${parametros.toString()}` : "";
@@ -3997,7 +4155,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 474 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 482 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -4679,7 +4837,7 @@ export class Rotas {
     return this.#chamar("GET", `/v1/me/config-fiscal`, opcoes);
   }
 
-  /** `PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um município */
+  /** `PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um prestador num município */
   putV1MeConfigFiscal(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("PUT", `/v1/me/config-fiscal`, opcoes);
   }
@@ -5024,7 +5182,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/nfe/dfe/consultar`, opcoes);
   }
 
-  /** `GET /v1/nfe/dfe/controle` — Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa */
+  /** `GET /v1/nfe/dfe/controle` — Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta */
   getV1NfeDfeControle(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/nfe/dfe/controle`, opcoes);
   }
@@ -5209,6 +5367,11 @@ export class Rotas {
     return this.#chamar("POST", `/v1/representacoes`, opcoes);
   }
 
+  /** `GET /v1/tabelas/cclasstrib/{codigo}` — Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80) */
+  getV1TabelasCclasstribPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cclasstrib/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
   /** `GET /v1/tabelas/cest` — Busca CEST por código, NCM ou descrição (só vigente) */
   getV1TabelasCest(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tabelas/cest`, opcoes);
@@ -5217,6 +5380,36 @@ export class Rotas {
   /** `GET /v1/tabelas/cest/{codigo}` — Consulta um CEST por código (inclui revogado, com a flag) */
   getV1TabelasCestPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tabelas/cest/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/cfop` — Busca CFOP por código ou descrição (só vigente) */
+  getV1TabelasCfop(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cfop`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/cfop/{codigo}` — Consulta um CFOP por código (com vigência; inclui revogado, com a flag) */
+  getV1TabelasCfopPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cfop/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/classificacoes` — Lista CST-IS e cClassTribIS vigentes na data */
+  getV1TabelasImpostoSeletivoClassificacoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/classificacoes`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}` — Consulta um cClassTribIS por código e data */
+  getV1TabelasImpostoSeletivoClassificacoesPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/classificacoes/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/conferencia` — Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data */
+  getV1TabelasImpostoSeletivoConferencia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/conferencia`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/ncm/{ncm}` — Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI */
+  getV1TabelasImpostoSeletivoNcmPorNcm(ncm: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/ncm/${encodeURIComponent(ncm)}`, opcoes);
   }
 
   /** `GET /v1/tabelas/nbs` — Busca NBS por código ou descrição */
@@ -6217,6 +6410,11 @@ export class Rotas {
   /** `GET /v2/recebidos` — Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas */
   getV2Recebidos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/recebidos`, opcoes);
+  }
+
+  /** `POST /v2/recebidos/configurar` — Informa o último NSU que o interessado já recebeu em outro sistema */
+  postV2RecebidosConfigurar(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/recebidos/configurar`, opcoes);
   }
 
   /** `GET /v2/recebidos/controle` — Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente */

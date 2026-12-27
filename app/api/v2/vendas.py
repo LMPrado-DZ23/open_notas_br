@@ -43,6 +43,7 @@ from app.contrato_v2.vendas import (
     decidir,
 )
 from app.core import auditoria
+from app.core.auditoria_cadeia import resumo_do_chamador
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -106,6 +107,17 @@ def _erros(exc: ValidationError, prefixo: str) -> list[dict[str, str]]:
         {"campo": ".".join((prefixo, *(str(p) for p in erro["loc"]))), "esperado": erro["msg"]}
         for erro in exc.errors()
     ]
+
+
+class _VendaForaDoContrato(ErroDeCliente):
+    """O corpo gravado de uma venda antiga não passa mais no contrato: recusa do catálogo, com o campo."""
+
+    def __init__(self, exc: ValidationError, prefixo: str) -> None:
+        super().__init__(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="a venda foi registrada sem campos que hoje são obrigatórios: registre-a com outra referência",
+            detalhes=_erros(exc, prefixo),
+        )
 
 
 def _validar_corpos(venda: VendaIn) -> None:
@@ -304,9 +316,14 @@ async def _emitir(
 ) -> None:
     """Chama a rota de emissão do modelo como ela é; o desfecho é lido depois, do banco."""
     if modelo == "nfse":
+        try:
+            servico = EmissaoIn.model_validate(venda.servico)
+        except ValidationError as exc:
+            # Venda de serviço gravada antes das regras da competência (13/12 e 19/12): a nota não sai com o de então.
+            raise _VendaForaDoContrato(exc, "servico") from exc
         # Recusa local desfaz a transação inteira (a venda também): sem documento, a venda segue reprocessável.
         await emissoes.emitir_nfse(
-            EmissaoIn.model_validate(venda.servico),
+            servico,
             chave_nfse(venda.referencia),
             tenant=tenant,
             db=db,
@@ -317,10 +334,14 @@ async def _emitir(
         return
     nfce = venda.nfce.model_dump(mode="json") if modelo == "nfce" and venda.nfce else None
     # O corpo foi conferido ao registrar; o gravado com texto em `_cents` emite o que foi registrado.
-    with lendo_texto():
-        pedido = PedidoV2NumeradoIn.model_validate(
-            {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
-        )
+    try:
+        with lendo_texto():
+            pedido = PedidoV2NumeradoIn.model_validate(
+                {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
+            )
+    except ValidationError as exc:
+        # Venda registrada antes de o contrato exigir um campo: o documento não sai com o padrão de então.
+        raise _VendaForaDoContrato(exc, "mercadoria") from exc
     await documentos.emitir_documento(
         modelo=ModeloV2(modelo),
         pedido=pedido,
@@ -342,7 +363,7 @@ async def _auditar(db: AsyncSession, tenant: Tenant, registro: Venda, acao: str)
         recurso_tipo="venda",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        recurso_id=registro.referencia,
+        recurso_id=resumo_do_chamador(tenant.id, registro.referencia),
         resultado=registro.estado,
     )
 
@@ -389,7 +410,7 @@ async def _disparar(
         recurso_tipo="venda",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        recurso_id=registro.referencia,
+        recurso_id=resumo_do_chamador(tenant.id, registro.referencia),
         resultado=f"{modelo}:{gatilho}:r{posicao}",
         detalhe={"modelo": modelo},
     )
@@ -495,8 +516,32 @@ async def confirmar_pagamento(
         return await _saida(db, tenant, registro, ja_existia=True)
     if registro.pagamento_confirmado_em is None:
         registro.pagamento_confirmado_em = datetime.now(UTC)
-    venda = _completar_data(registro, VendaIn.model_validate(registro.corpo), dados)
-    await _disparar(db, tenant, registro, venda, "pagamento_confirmado", emissao)
+    try:
+        try:
+            gravada = VendaIn.model_validate(registro.corpo)
+        except ValidationError as exc:
+            raise _VendaForaDoContrato(exc, "venda") from exc
+        if gravada.natureza == "servico":
+            # A competência gravada antes das regras de 13/12 e 19/12 pode não ser um mês válido: a recusa vem antes de
+            # qualquer conta com ela.
+            try:
+                EmissaoIn.model_validate(gravada.servico)
+            except ValidationError as exc:
+                raise _VendaForaDoContrato(exc, "servico") from exc
+        venda = _completar_data(registro, gravada, dados)
+        await _disparar(db, tenant, registro, venda, "pagamento_confirmado", emissao)
+    except _VendaForaDoContrato:
+        # O pagamento informado fica: o que mais a confirmação mudou volta, e a venda antiga responde a recusa.
+        confirmado_em = registro.pagamento_confirmado_em
+        await db.rollback()
+        # O rollback expira a sessão inteira: o tenant é relido antes de qualquer uso.
+        await db.refresh(tenant)
+        await travar(db, tenant.id, _trava(referencia))
+        registro = await _venda_obrigatoria(db, tenant, referencia)
+        registro.pagamento_confirmado_em = registro.pagamento_confirmado_em or confirmado_em
+        await _auditar(db, tenant, registro, "v2.venda.pagamento")
+        await db.commit()
+        raise
     await _auditar(db, tenant, registro, "v2.venda.pagamento")
     await db.commit()
     return await _saida(db, tenant, registro)

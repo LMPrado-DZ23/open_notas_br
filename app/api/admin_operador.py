@@ -38,11 +38,14 @@ logger = logging.getLogger(__name__)
 
 #: Caminho de autorização para log e auditoria.
 CAMINHO_RBAC = "rbac_super_admin"
+#: O ator na trilha quando a credencial não diz quem é a pessoa: a chave estática, o token de bootstrap e a flag. Também é o que
+#: toda ação administrativa gravava antes de 27/12/2026, inclusive a de pessoa identificada.
+ATOR_SEM_PESSOA = "admin"
 
 
 async def _exigir_super_admin(
     request: Request, authorization: str, db: AsyncSession, settings: Settings
-) -> None:
+) -> str:
     from app.rbac.deps import sujeito_atual
 
     sujeito = await sujeito_atual(
@@ -60,6 +63,7 @@ async def _exigir_super_admin(
             detalhe="operação crítica exige autenticação forte recente",
         )
     logger.info("admin_autorizado caminho=%s usuario=%s", CAMINHO_RBAC, sujeito.contexto.usuario_id)
+    return sujeito.ator
 
 
 async def exigir_operador_da_plataforma(
@@ -68,17 +72,20 @@ async def exigir_operador_da_plataforma(
     x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-) -> None:
-    """Operação de plataforma: `SUPER_ADMIN` pelo token; a chave estática só fora de produção."""
+) -> str:
+    """Operação de plataforma: `SUPER_ADMIN` pelo token; a chave estática só fora de produção.
+
+    Devolve o ator para a trilha: `usuario:<id>` da pessoa, ou `ATOR_SEM_PESSOA` com a chave estática.
+    """
     if not settings.admin_habilitado:
         raise NAO_ENCONTRADO
     if authorization is not None and authorization.lower().startswith("bearer "):
-        await _exigir_super_admin(request, authorization, db, settings)
-        return
+        return await _exigir_super_admin(request, authorization, db, settings)
     if settings.is_production:
         # A chave estática não é caminho produtivo: nem é lida. Sem token de identidade, a rota não existe.
         raise NAO_ENCONTRADO
     exigir_chave_admin(x_admin_key=x_admin_key, settings=settings)
+    return ATOR_SEM_PESSOA
 
 
 async def exigir_bootstrap_ou_operador(
@@ -89,14 +96,22 @@ async def exigir_bootstrap_ou_operador(
     ] = None,
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-) -> None:
-    """Criar e listar empresas: `SUPER_ADMIN` pelo token, ou a regra de bootstrap (token ou flag fora de produção)."""
+) -> str:
+    """Criar e listar empresas: `SUPER_ADMIN` pelo token, ou a regra de bootstrap (token ou flag fora de produção).
+
+    Devolve o ator para a trilha, como `exigir_operador_da_plataforma`.
+    """
     if authorization is not None and authorization.lower().startswith("bearer "):
         if not settings.admin_habilitado:
             raise NAO_ENCONTRADO
-        await _exigir_super_admin(request, authorization, db, settings)
-        return
+        return await _exigir_super_admin(request, authorization, db, settings)
     exigir_admin_bootstrap(x_admin_token=x_admin_token, settings=settings)
+    return ATOR_SEM_PESSOA
 
 
-__all__ = ["CAMINHO_RBAC", "exigir_bootstrap_ou_operador", "exigir_operador_da_plataforma"]
+__all__ = [
+    "ATOR_SEM_PESSOA",
+    "CAMINHO_RBAC",
+    "exigir_bootstrap_ou_operador",
+    "exigir_operador_da_plataforma",
+]

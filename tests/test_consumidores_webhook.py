@@ -28,6 +28,7 @@ from sqlalchemy import select, text
 from tests.consumidor_comum import (
     CAB_ADMIN,
     CORPO_NFSE,
+    ajustar_consumidor,
     criar_consumidor,
     criar_tenant,
     ligar_admin,
@@ -278,6 +279,20 @@ class TestVinculoRevogado:
         assert [e.consumidor_id for e in novas] == [None], (
             "sem vínculo, aviso novo só vai ao tenant"
         )
+
+    async def test_consumidor_suspenso_nao_recebe_o_que_estava_na_fila(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """Suspender corta a credencial dele e também os avisos; o do tenant segue."""
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-suspenso")
+        await ajustar_consumidor(cliente, cenario["vinculado"], status="suspenso")
+
+        recebidos = await _processar(sessao_db)
+
+        assert [r["url"] for r in recebidos] == [URL_TENANT]
+        do_vinculado = next(e for e in await _entregas(sessao_db) if e.consumidor_id is not None)
+        assert do_vinculado.status is StatusWebhook.FALHOU
+        assert "consumidor suspenso" in (do_vinculado.ultimo_erro or "")
 
     async def test_entrega_cortada_fica_visivel_ao_consumidor_e_ninguem_a_reprocessa(
         self, cliente, sessao_db, cenario

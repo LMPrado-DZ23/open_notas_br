@@ -17,13 +17,14 @@ requisição pode ter autorizado ou cancelado o documento enquanto esta esperava
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import uuid
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from lxml import etree
-from sqlalchemy import or_, select
+from sqlalchemy import inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
@@ -33,9 +34,12 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
 )
 from app.core.transmissao import exigir_producao_habilitada
@@ -711,6 +715,11 @@ class Cancelamento:
     #: O documento ficou cancelado: 135 (evento vinculado), ou o 631 com o `procEvento*` vinculado que a consulta
     #: trouxe. 134 e 136 registram o evento sem vinculá-lo a um documento autorizado (§5.1.7) e não cancelam.
     cancelou: bool
+    #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente
+    #: (`app.core.retorno_de_evento`). `cstat` e `motivo` são os desta recusa, que a linha não grava.
+    desfecho_pendente: bool = False
+    cstat: str | None = None
+    motivo: str | None = None
 
 
 def cnpj_emitente(perfil: Perfil, documento: FiscalDocument) -> str:
@@ -792,6 +801,7 @@ def exigir_prova_do_retorno(
                 "divergente) e não o prova; o desfecho não foi gravado. Repita o mesmo pedido ou consulte o "
                 f"documento ({perfil.regra_xsd})"
             ),
+            pode_ter_sido_processada=True,
         )
 
 
@@ -805,8 +815,12 @@ async def cancelar(
     transporte: TransporteSOAP,
     url: str,
     url_consulta: str,
+    ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
 ) -> Cancelamento:
     """Registra o cancelamento (110111, sequência 1) e grava a prova. Commit próprio, como o MDF-e.
+
+    `ao_registrar_intencao` recebe a linha do evento na transação que a grava, logo antes da rede: recusa anterior a
+    ela não saiu.
 
     A intenção é gravada **antes** do envio (linha com o evento assinado e `cstat` nulo): sem resposta, o pedido
     repetido reenvia **o mesmo** evento assinado (mesmo `dhEvento`). Já registrado com prova, devolve o gravado sem
@@ -872,12 +886,23 @@ async def cancelar(
                     f"há cancelamento desta {perfil.rotulo} sem desfecho com outra justificativa: repita o mesmo "
                     "pedido ou consulte a chave"
                 ),
+                proxima_acao=(
+                    f"consulte a chave (POST /v1/{perfil.slug}/{chave}/consultar): com a nota autorizada e "
+                    "sem o cancelamento listado, 10 minutos depois do envio, a tentativa é solta e este pedido pode "
+                    "sair; com o cancelamento listado, ele é o que vale"
+                ),
             )
         # Tentativa em voo (reserva vigente): esta não envia (`app.core.retorno_de_evento`).
         exigir_sem_reserva_vigente(registro)
         assinado = registro.xml_evento.encode("utf-8")
     else:
         assinado = await _assinar_cancelamento(perfil, db, tenant, documento, justificativa)
+    nova = registro is None
+    #: Tentativa anterior sem resposta, reenviada igual: o cancelamento pode estar registrado.
+    pendente = pode_estar_registrado(registro)
+    #: Ligada também se outra tentativa tomar a reserva durante a rede (`transmitir`).
+    duvida = Duvida(pendente)
+    recusada: dict[str, Any] | None = None
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant.id,
@@ -886,10 +911,15 @@ async def cancelar(
             sequencia=evento.SEQUENCIA_CANCELAMENTO,
         )
         db.add(registro)
+    elif not pendente:
+        recusada = foto_do_desfecho(registro)
     registro.cstat = None
     registro.motivo = None
     registro.xml_evento = assinado.decode("utf-8")
     dono = reservar(registro)
+    if ao_registrar_intencao is not None:
+        await db.flush()
+        ao_registrar_intencao(registro)
     await db.commit()
 
     enviado = await enviar_evento(
@@ -902,6 +932,9 @@ async def cancelar(
         transporte=transporte,
         url=url,
         dono=dono,
+        nova=nova,
+        recusada=recusada,
+        duvida=duvida,
     )
     if enviado is None:
         return Cancelamento(
@@ -910,13 +943,18 @@ async def cancelar(
     resultado, proc = enviado
     duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
     cancelou = resultado.cstat == evento.CSTAT_VINCULADO
+    # A recusa da repetição fala só dela: a linha segue pendente, com o XML que tinha.
+    em_duvida = duvida.existe and proc is None and not duplicado
     async with concluindo(
         db, registro, retomada(perfil, db, tenant, documento, trava, registro), dono
     ):
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
-        registro.proc_evento = proc
+        if not em_duvida:
+            # Com a reserva de outra tentativa (`duvida`), o desfecho gravado a encerra.
+            registro.reservado_ate = None
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+            registro.proc_evento = proc
         if cancelou:
             documento.cancelado_em = datetime.now(UTC)
             await acompanhar_fatura(db, documento)
@@ -939,7 +977,15 @@ async def cancelar(
         return await _provar_duplicidade(
             perfil, db, documento, registro, transporte=transporte, url=url_consulta
         )
-    return Cancelamento(registro, aceito=resultado.registrado, duplicado=False, cancelou=cancelou)
+    return Cancelamento(
+        registro,
+        aceito=resultado.registrado,
+        duplicado=False,
+        cancelou=cancelou,
+        desfecho_pendente=em_duvida,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+    )
 
 
 def retomada(
@@ -978,6 +1024,9 @@ async def enviar_evento(
     transporte: TransporteSOAP,
     url: str,
     dono: datetime,
+    nova: bool = False,
+    recusada: Mapping[str, Any] | None = None,
+    duvida: Duvida | None = None,
 ) -> tuple[evento.ResultadoEvento, str | None] | None:
     """Envia a intenção reservada SEM trava (`app.core.retorno_de_evento.transmitir`) e devolve o desfecho com a trava
     retomada, o documento e a linha relidos e a reserva solta; `None` quando outra requisição gravou a prova
@@ -1023,7 +1072,14 @@ async def enviar_evento(
 
     try:
         resultado, proc = await retorno_de_evento.transmitir(
-            db, registro, retomar_trava=retomar, enviar=enviar, dono=dono
+            db,
+            registro,
+            retomar_trava=retomar,
+            enviar=enviar,
+            dono=dono,
+            nova=nova,
+            recusada=recusada,
+            duvida=duvida,
         )
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -1036,7 +1092,10 @@ async def enviar_evento(
             raise
         await db.commit()
         return None
-    except Exception:
+    except Exception as erro:
+        if nova and retorno_de_evento.nada_saiu(erro) and not await _intencao_existe(db, registro):
+            # Nada saiu, e a linha criada nesta tentativa já saiu (`transmitir`): não há o que reler.
+            raise
         # A falha da rede pode encontrar a linha já de outra tentativa, e o `rollback` de
         # `app.core.retorno_de_evento` expira a sessão inteira: relê tudo que quem chama ainda usa. Se outra
         # requisição gravou a prova, ela vale, e a falha desta tentativa não a desmente.
@@ -1047,6 +1106,16 @@ async def enviar_evento(
         await db.commit()
         return None
     return resultado, proc.decode("utf-8") if proc is not None else None
+
+
+async def _intencao_existe(db: AsyncSession, registro: NfeEvento) -> bool:
+    """A linha do evento ainda está no banco (`retorno_de_evento.transmitir` apaga a intenção que certamente não saiu).
+    Pela identidade: o objeto da sessão expirou no commit, e ler um atributo dele iria ao banco fora do `await`."""
+    identidade = cast(tuple[uuid.UUID], inspect(registro).identity)
+    encontrada: uuid.UUID | None = await db.scalar(
+        select(NfeEvento.id).where(NfeEvento.id == identidade[0])
+    )
+    return encontrada is not None
 
 
 def proc_do_evento(
@@ -1067,6 +1136,7 @@ def proc_do_evento(
                 f"o retorno do evento não forma um {perfil.proc_evento} válido no XSD oficial; o desfecho não foi "
                 "gravado. Repita o mesmo pedido"
             ),
+            pode_ter_sido_processada=True,
         ) from exc
 
 

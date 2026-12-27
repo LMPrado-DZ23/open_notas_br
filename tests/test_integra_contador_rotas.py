@@ -503,7 +503,11 @@ async def test_conferencia_de_2027_recusa_cbs_e_ibs_sem_codigo_e_erro_do_motor(
 ) -> None:
     tenant = await _tenant(cliente)
     await _configurar(cliente, tenant)
+    # 02/2027: a CBS e o IBS ainda não incidem, e a conferência fecha com PIS e Cofins.
     corpo = _declaracao(pa="202702", folhasSalario=[{"pa": 202701, "valor": "100.00"}])
+    antes = await _declarar(cliente, tenant, "f-1", corpo)
+    assert antes.status_code == 200, antes.text
+    corpo = _declaracao(pa="202703", folhasSalario=[{"pa": 202702, "valor": "100.00"}])
     cbs = await _declarar(cliente, tenant, "f-2", corpo)
     assert cbs.json()["motivo"] == "TRIBUTO_SEM_CODIGO_NO_PGDASD"
     teto = await _declarar(

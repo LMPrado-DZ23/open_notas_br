@@ -40,6 +40,7 @@ from app.core.idempotencia_corpo import sem_nulos
 from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.danfse.service import ErroDanfse, obter_danfse
 from app.db.models.enums import StatusFatura, TipoDocumento
@@ -59,7 +60,6 @@ from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.evento import MOTIVOS_CANCELAMENTO
 from app.nfse.eventos_tipos import TIPOS_DO_CONTRIBUINTE, TIPOS_EVENTO, ErroDeEventoCatalogo
-from app.nfse.executor import em_thread
 from app.nfse.factory import duble_da_nota
 from app.nfse.injecao import (
     OPERACAO_CANCELAMENTO,
@@ -448,6 +448,7 @@ async def _transmitir(
                 tenant,
                 invoice,
                 municipio_ibge=dados.municipio_ibge,
+                prestador_cnpj=dados.prestador_cnpj,
                 adapter=adaptador,
                 settings=settings,
                 transporte_municipal=transporte_municipal,
@@ -664,11 +665,8 @@ async def baixar_danfse(
     _recusar_representacao_municipal(documento)
     fonte = await danfse_adn.fonte_do_adn(db, tenant, invoice, documento, settings)
     try:
-        if fonte.cliente is None:
-            obtido = obter_danfse(documento, None, sem_fonte=fonte.motivo)
-        else:
-            obtido = await em_thread(obter_danfse, documento, fonte.cliente)
-    except ErroDanfse as exc:
+        obtido = await obter_danfse(documento, fonte.cliente, sem_fonte=fonte.motivo)
+    except (ErroDanfse, ErroRepresentacao) as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
     finally:
         if fonte.cliente is not None:
@@ -723,7 +721,8 @@ async def baixar_representacao(
     _recusar_representacao_municipal(documento)
 
     try:
-        pdf = gerar_representacao(
+        pdf = await gerar_pdf(
+            gerar_representacao,
             documento.tipo_documento.value,
             documento.xml_autorizado.encode("utf-8"),
             formato=formato,

@@ -18,6 +18,7 @@ import re
 from pathlib import Path
 
 import pytest
+from app.api.v1 import tabelas
 from app.core.catalogo_erros import CodigoErro
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -49,9 +50,43 @@ class TestCatalogoDeErros:
         assert not inventados, f"código no TS que não existe na API: {sorted(inventados)}"
 
 
+def _campos(fonte: str, interface: str) -> set[str]:
+    bloco = re.search(
+        rf"^export interface {interface} \{{\n(.*?)^\}}", fonte, re.DOTALL | re.MULTILINE
+    )
+    assert bloco is not None, f"interface {interface} não encontrada no cliente TS"
+    return set(re.findall(r"^  (\w+)\??:", bloco[1], re.MULTILINE))
+
+
+@pytest.mark.parametrize("tabela", ["Ncm", "Nbs", "Cest", "Cfop"])
+def test_tipos_das_tabelas_tem_os_campos_da_resposta(fonte: str, tabela: str) -> None:
+    """Uma junção de ramos já apagou os tipos do CFOP sem nenhum teste acusar: cada campo da resposta está no SDK."""
+    for interface in (f"Item{tabela}", f"Lista{tabela}"):
+        modelo = getattr(tabelas, f"{interface}Out")
+        assert _campos(fonte, interface) == set(modelo.model_fields)
+
+
+def test_redacao_do_cfop_tem_os_campos_da_resposta(fonte: str) -> None:
+    assert _campos(fonte, "RedacaoCfop") == set(tabelas.RedacaoCfopOut.model_fields)
+    extras = set(tabelas.ProcedenciaCfop.model_fields) - set(tabelas.Procedencia.model_fields)
+    bloco = fonte[fonte.index("export interface ListaCfop") :]
+    assert extras and all(f"{campo}: string;" in bloco[: bloco.index("\n}\n")] for campo in extras)
+
+
 #: Rota da API → (método do cliente, caminho literal usado no `.ts`).
 #: Se a rota existe, o método tem de existir e apontar para o caminho certo.
 ROTAS_COM_METODO = {
+    **{
+        rota: metodo
+        for tabela in ("ncm", "nbs", "cest", "cfop")
+        for rota, metodo in {
+            f"/v1/tabelas/{tabela}": (f"buscar{tabela.title()}", f"/v1/tabelas/{tabela}?"),
+            f"/v1/tabelas/{tabela}/{{codigo}}": (
+                f"consultar{tabela.title()}",
+                f"/v1/tabelas/{tabela}/${{encodeURIComponent(codigo)}}",
+            ),
+        }.items()
+    },
     "/v1/nfe/gerar": ("gerarNfe", "/v1/nfe/gerar"),
     "/v1/nfe/emitir": ("emitirNfe", "/v1/nfe/emitir"),
     "/v1/nfe/status": ("statusNfe", "/v1/nfe/status"),
@@ -299,6 +334,7 @@ ROTAS_COM_METODO = {
     "/v1/transportes/mdfe": ("gerarMdfe", "/v1/transportes/mdfe"),
     "/v2/recebidos": ("recebidos", "/v2/recebidos${sufixo}"),
     "/v2/recebidos/sincronizar": ("sincronizarRecebidos", "/v2/recebidos/sincronizar"),
+    "/v2/recebidos/configurar": ("configurarRecebidos", "/v2/recebidos/configurar"),
     "/v2/recebidos/controle": ("controleRecebidos", "/v2/recebidos/controle${sufixo}"),
     "/v2/recebidos/{chave}": ("recebido", "/v2/recebidos/${encodeURIComponent(chave)}${sufixo}"),
     "/v2/recebidos/{chave}/xml": (

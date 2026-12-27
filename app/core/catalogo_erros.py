@@ -12,8 +12,7 @@ Contrato do corpo (RFC 7807 + três campos nossos):
 - `retryable` — `false` significa "não insista"; `true` significa "pode tentar de novo".
 
 **Regra de honestidade desta tabela:** só entra código para caminho que existe de verdade. Capacidade sem
-rota não vira rota por causa do catálogo — ela fica registrada como pendência de contrato em
-`docs/integrations/dz23.md`, com o código que o cliente deve tratar **se** a rota for criada. Criar
+rota não vira rota por causa do catálogo — ela fica registrada como pendência na matriz de capacidades. Criar
 endpoint de emissão para "ter o erro" seria pior que não ter o erro.
 """
 
@@ -54,6 +53,8 @@ class CodigoErro(StrEnum):
     MUNICIPIO_SEM_DRIVER = "MUNICIPIO_SEM_DRIVER"
     #: O município exige credencial de webservice e o tenant não tem uma ativa e completa (contrato v2).
     CREDENCIAL_MUNICIPAL_AUSENTE = "CREDENCIAL_MUNICIPAL_AUSENTE"
+    #: Corpo da requisição acima do teto da rota (ONB-074).
+    CORPO_GRANDE_DEMAIS = "CORPO_GRANDE_DEMAIS"
     #: NFC-e (`mod=65`) não é gerada: falta CSC, QR Code e contingência da UF.
     NFCE_NAO_SUPORTADA = "NFCE_NAO_SUPORTADA"
     #: O tenant passou da cota de emissão na janela; `Retry-After` diz quando tentar de novo.
@@ -62,6 +63,8 @@ class CodigoErro(StrEnum):
     LIMITADOR_INDISPONIVEL = "LIMITADOR_INDISPONIVEL"
     #: O registro à parte da trilha (uso do certificado, revogação indeterminada) não pôde ser gravado.
     TRILHA_INDISPONIVEL = "TRILHA_INDISPONIVEL"
+    #: As vagas de geração de PDF estão tomadas (`app.danfe.fora_do_laco`). O documento não muda.
+    GERADOR_DE_PDF_OCUPADO = "GERADOR_DE_PDF_OCUPADO"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
@@ -147,6 +150,8 @@ class CodigoErro(StrEnum):
     #: Distribuição DF-e do MDF-e: o autorizador mandou esperar (NT MDF-e 2015.002 §3.5 e §3.11) e o prazo gravado
     #: ainda não passou. `proxima_consulta_em` no corpo diz quando.
     DISTRIBUICAO_EM_ESPERA = "DISTRIBUICAO_EM_ESPERA"
+    #: O NSU inicial só é informado uma vez, antes de a distribuição andar.
+    DISTRIBUICAO_JA_CONFIGURADA = "DISTRIBUICAO_JA_CONFIGURADA"
     #: Distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote do leiaute comporta
     #: (50, NT 2014.002 §3.5). Determinístico: o mesmo pedido devolve o mesmo lote, então não é retentável.
     LOTE_DFE_INCONSISTENTE = "LOTE_DFE_INCONSISTENTE"
@@ -161,6 +166,7 @@ class CodigoErro(StrEnum):
     #: O autorizador respondeu e recusou o pedido no envelope (SOAP Fault, `ErroSefazDefinitivo`): não é queda de
     #: rede, repetir devolve a mesma recusa. Hoje só em `/v2/recebidos`.
     AUTORIZADOR_RECUSOU = "AUTORIZADOR_RECUSOU"
+    AUTORIZACAO_DE_OUTRO_XML = "AUTORIZACAO_DE_OUTRO_XML"
     #: NFS-e de rota municipal (ABRASF 2.04) sem emissor utilizável. Mesmos valores de
     #: `app.nfse.abrasf204.roteamento.CodigoRotaMunicipal`; a `pendencia` vai no corpo.
     NFSE_ROTA_INDEFINIDA = "NFSE_ROTA_INDEFINIDA"
@@ -246,6 +252,13 @@ class Definicao:
     origem: OrigemErro = OrigemErro.VALIDACAO
 
 
+#: A ação de toda consulta de documento sem resposta: ela não prova nada sobre a nota (revisão fault4, R2).
+CONSULTA_SO_LE = "a consulta só lê e pode ser repetida; não emita de novo até ela responder"
+#: A ação das leituras que não falam de documento nosso (status do serviço, distribuição DF-e, MDF-e não encerrados):
+#: só repetir. "Não emita de novo" não cabe nelas (revisão fault5).
+LEITURA_SO_LE = "repita a consulta: ela só lê, e nada foi gravado"
+
+
 CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.ESCOPO_INSUFICIENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -254,7 +267,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="a chave de API não tem o escopo exigido por este método",
         proxima_acao=(
             "use uma chave com `emissao` para escrever, ou `leitura` para consultar; "
-            "ou rotacione a chave com os escopos necessários"
+            "se a sua não tem, só a administração da plataforma emite uma com mais escopos ou mais prazo"
         ),
     ),
     CodigoErro.CERTIFICADO_AUSENTE: Definicao(
@@ -354,6 +367,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o município exige credencial de webservice e o tenant não tem uma ativa e completa",
         proxima_acao="cadastre a credencial do tenant no município em POST /v1/credenciais-municipais",
     ),
+    CodigoErro.CORPO_GRANDE_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=413,
+        titulo="Corpo da requisição grande demais",
+        mensagem="o corpo passa do limite de 1 MiB; rotas que recebem arquivo têm limite próprio",
+        proxima_acao="reduza o corpo ou divida o pedido; nada foi processado",
+    ),
     CodigoErro.NFCE_NAO_SUPORTADA: Definicao(
         origem=OrigemErro.INTERNO,
         status=422,
@@ -419,10 +439,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.SEFAZ,
         status=504,
         titulo="Autorizador inacessível",
-        mensagem="o autorizador não respondeu dentro do tempo; o documento pode ter sido recebido",
+        mensagem="não foi possível obter resposta do autorizador",
         proxima_acao=(
-            "repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação "
-            "pelo identificador devolvido"
+            "`pode_ter_sido_processada` fala da operação fiscal da nota e só é false com prova de que nada foi enviado "
+            "(recusa do motor antes de qualquer envio): então repita a MESMA requisição, com a mesma Idempotency-Key. Numa "
+            f"consulta sem resposta ele é true: {CONSULTA_SO_LE}. No `/v2`, "
+            "documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
+            "o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação "
+            "antes de reenviar"
         ),
         retryable=True,
     ),
@@ -482,6 +506,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Trilha de auditoria indisponível",
         mensagem="não foi possível registrar o uso do certificado; nada foi assinado nem enviado com ele",
         proxima_acao="repita em alguns segundos; se persistir, é incidente de infraestrutura (banco de dados)",
+    ),
+    CodigoErro.GERADOR_DE_PDF_OCUPADO: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Gerador de PDF ocupado",
+        mensagem="há PDFs demais sendo gerados agora; o documento não foi alterado",
+        proxima_acao="repita depois do tempo de `Retry-After`",
     ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,
@@ -573,7 +605,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "em POST /v1/tax/simular, informe `aliquota_cbs` e `aliquota_ibs` explicitamente; na apuração, "
             "grave as alíquotas do ano com o ato que as sustenta em PUT /v1/me/aliquotas-ibscbs/{ano} e "
-            "consolide de novo. A calculadora oficial só tem referência para 2026 e o motor não usa "
+            "consolide de novo. Só há número publicado para 2026 e 2027, e o motor não usa "
             "alíquota padrão no lugar"
         ),
     ),
@@ -676,9 +708,17 @@ CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
-        titulo="Tentativa anterior não terminou sem nota",
-        mensagem="`substitui_referencia` só vale para documento rejeitado ou com erro de envio",
-        proxima_acao="reconsulte a referência anterior; se ela estiver autorizada, não há o que substituir",
+        titulo="A venda já tem nota, ou tentativa sem desfecho",
+        mensagem=(
+            "`substitui_referencia` só vale para documento rejeitado ou com erro de envio. Na NF-e e na NFC-e, também só "
+            "se nenhuma tentativa da mesma venda (a cadeia de substitui_referencia, no mesmo ambiente) está autorizada, "
+            "sem desfecho ou com a chave autorizada para outro XML; duas substitutas simultâneas: uma sai, a outra recebe "
+            "este 409. Nos outros modelos o serviço confere só a tentativa anterior direta"
+        ),
+        proxima_acao=(
+            "reconsulte a tentativa citada em `referencia` (pode não ser a anterior); se ela estiver autorizada, a venda "
+            "já tem nota e não há o que substituir"
+        ),
     ),
     CodigoErro.TOTAL_DIVERGENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -1107,18 +1147,29 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
         retryable=True,
     ),
+    CodigoErro.DISTRIBUICAO_JA_CONFIGURADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Distribuição DF-e já configurada",
+        mensagem="o NSU inicial só pode ser informado ou corrigido antes do primeiro documento recebido",
+        proxima_acao=(
+            "siga com POST /v2/recebidos/sincronizar; um NSU anterior ao atual se busca um a um, com `nsu`"
+        ),
+    ),
     CodigoErro.LOTE_DFE_INCONSISTENTE: Definicao(
         origem=OrigemErro.SEFAZ,
         status=422,
         titulo="Lote DF-e inconsistente",
         mensagem=(
-            "o Ambiente Nacional devolveu um lote que deixaria mais NSUs faltando do que um lote comporta; "
-            "nada do lote foi gravado"
+            "o Ambiente Nacional devolveu um lote que não confere com o pedido (NSU fora do intervalo ou da ordem, "
+            "NSU repetido com documentos diferentes, documento da NF-e sem NSU onde o número é necessário, ou mais "
+            "NSUs faltando do que um lote comporta); nenhum documento do lote foi gravado"
         ),
         proxima_acao=(
-            "não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira "
-            "o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com "
-            "consNSU"
+            "não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, "
+            "se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, "
+            "a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o "
+            "autorizador"
         ),
         retryable=False,
     ),
@@ -1161,6 +1212,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa "
             "(certificado, CNPJ consultado, ambiente) antes de tentar de novo"
+        ),
+        retryable=False,
+    ),
+    CodigoErro.AUTORIZACAO_DE_OUTRO_XML: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=409,
+        titulo="Chave autorizada para outro XML",
+        mensagem=(
+            "o autorizador tem esta chave autorizada, mas para um XML que nenhuma tentativa da cadeia de "
+            "substituição assinou; nada foi gravado como autorizado"
+        ),
+        proxima_acao=(
+            "não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o "
+            "caso com o suporte; o documento fica como está, com a causa e o protocolo recebido em `rejeicao`"
         ),
         retryable=False,
     ),
@@ -1270,12 +1335,40 @@ class ErroDeCliente(Exception):
         codigo: CodigoErro,
         *,
         detalhe: str | None = None,
+        retry_after: int | None = None,
         **extras: object,
     ) -> None:
         super().__init__(detalhe or definicao(codigo).mensagem)
+        #: Segundos do cabeçalho `Retry-After`.
+        self.retry_after = retry_after
         self.codigo = codigo
         self.detalhe = detalhe
         self.extras = extras
+
+
+def proxima_da_consulta(rota: str | None = None) -> str:
+    """`CONSULTA_SO_LE`, citando a rota que repete a consulta quando há uma."""
+    return CONSULTA_SO_LE if rota is None else f"{CONSULTA_SO_LE} ({rota})"
+
+
+def consulta_sem_resposta(
+    codigo: CodigoErro,
+    *,
+    detalhe: str | None = None,
+    rota: str | None = None,
+    retry_after: int | None = None,
+    **extras: object,
+) -> ErroDeCliente:
+    """A consulta de um documento que ficou sem resposta (queda, HTML, circuito, fora do leiaute, SOAP Fault): a nota
+    pode estar no autorizador, então `pode_ter_sido_processada` é verdadeiro e a ação é repetir a consulta."""
+    return ErroDeCliente(
+        codigo,
+        detalhe=detalhe,
+        retry_after=retry_after,
+        pode_ter_sido_processada=True,
+        proxima_acao=proxima_da_consulta(rota),
+        **extras,
+    )
 
 
 def definicao(codigo: CodigoErro) -> Definicao:
@@ -1295,6 +1388,9 @@ def problema(
     quais escopos a chave tem). O `codigo` **nunca** muda por causa disso.
     """
     item = definicao(codigo)
+    # O caso concreto pode dizer que repetir é seguro onde o código, em geral, não é (o SOAP Fault de uma consulta, que
+    # só lê, sob `AUTORIZADOR_RECUSOU`).
+    retryable = bool(extras.pop("retryable", item.retryable))
     campos: dict[str, object] = {
         "codigo": str(codigo),
         "proxima_acao": item.proxima_acao,
@@ -1306,7 +1402,7 @@ def problema(
         detalhe=detalhe or item.mensagem,
         tipo=f"{BASE_URI}/{str(codigo).lower().replace('_', '-')}",
         origem=item.origem,
-        retryable=item.retryable,
+        retryable=retryable,
         instancia=instancia,
         extras=campos,
     )
@@ -1314,8 +1410,12 @@ def problema(
 
 __all__ = [
     "CATALOGO",
+    "CONSULTA_SO_LE",
+    "LEITURA_SO_LE",
     "CodigoErro",
     "Definicao",
     "ErroDeCliente",
     "OrigemErro",
+    "consulta_sem_resposta",
+    "proxima_da_consulta",
 ]

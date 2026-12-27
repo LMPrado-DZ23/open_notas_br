@@ -20,8 +20,8 @@ from app.api.v2 import nfse
 from app.api.v2.documentos import (
     HTTP_200,
     HTTP_201,
-    buscar_registro,
     exigir_ambiente,
+    registro_da_emissao,
     verificar_cota,
 )
 from app.api.v2.nfse import MUNICIPAL, DocumentoNfseMunicipalV2Out
@@ -223,7 +223,7 @@ async def enviar_lote_nfse_v2(
     # Em ordem, para dois lotes com as mesmas referências não se travarem um ao outro.
     for referencia in sorted(item.referencia for item in pedido.documentos):
         await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
-        if await buscar_registro(db, tenant, MODELO, referencia) is not None:
+        if await registro_da_emissao(db, tenant, MODELO, referencia) is not None:
             raise ErroDeCliente(
                 CodigoErro.IDEMPOTENCIA_CONFLITO,
                 detalhe=f"a referência {referencia} já é de outro documento",

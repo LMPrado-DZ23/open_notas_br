@@ -205,7 +205,7 @@ async def test_v1_631_sem_prova_nao_cancela_e_a_repeticao_so_consulta(
     assert situacao.json()["cancelado"] is True
 
 
-async def test_v2_631_sem_prova_deixa_o_evento_incerto_e_a_nota_autorizada(
+async def test_v2_631_sem_prova_deixa_o_evento_incerto_e_o_cancelamento_pendente(
     cliente, tenant, transporte_falso
 ) -> None:
     from tests.test_nfcom_v2 import _emitir as emitir_v2
@@ -230,7 +230,7 @@ async def test_v2_631_sem_prova_deixa_o_evento_incerto_e_a_nota_autorizada(
     incerto = await cliente.post(f"{rota}/eventos", json=pedido_evento, headers=tenant["cabecalho"])
 
     assert incerto.json()["estado"] == "situacao_incerta", incerto.text
-    assert (await _unico(DocumentoV2)).estado == "autorizado"
+    assert (await _unico(DocumentoV2)).estado == "cancelamento_pendente"
 
     _sefaz(transporte_falso, chave, enviados, eventos=await _proc_vinculado(chave))
     registrado = await cliente.post(

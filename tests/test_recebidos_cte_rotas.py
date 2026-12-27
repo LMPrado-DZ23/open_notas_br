@@ -83,6 +83,7 @@ def an(app_teste):
     autorizador.app = app_teste  # type: ignore[attr-defined]
     app_teste.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app_teste.dependency_overrides[rota.agora] = lambda: AGORA
+    app_teste.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: AGORA
     yield autorizador
     app_teste.dependency_overrides.pop(rota.obter_transporte, None)
     app_teste.dependency_overrides.pop(rota.agora, None)
@@ -150,9 +151,13 @@ class TestCaminhoInteiro:
         )
         assert item["emitente"] == {
             "documento": CNPJ_EMITENTE,
+            "CNPJ": CNPJ_EMITENTE,
             "nome": "TRANSPORTADORA FICTICIA LTDA",
         }
         assert item["xml_completo"] is True and item["manifestacao"] is None
+        assert item["autorizado_em"] is not None and item["prazo_manifestacao"] is None, (
+            "só da NF-e"
+        )
         assert lista["completo"] is False, "ultNSU atrás do maxNSU"
         for outro in ({}, {"modelo": "mdfe"}):
             alheia = (await cliente.get("/v2/recebidos", params=outro, headers=cab)).json()
@@ -236,7 +241,11 @@ async def test_onb_143_onb_223_tomador_recebe_o_cte_simplificado_sem_lacuna(
     assert (item["chave"], item["valor_cents"], item["emitente"]) == (
         chave_simp,
         10000,
-        {"documento": CNPJ_EMITENTE, "nome": "TRANSPORTADORA SIMP FICTICIA"},
+        {
+            "documento": CNPJ_EMITENTE,
+            "CNPJ": CNPJ_EMITENTE,
+            "nome": "TRANSPORTADORA SIMP FICTICIA",
+        },
     )
     assert (await cliente.get(f"/v2/recebidos/{chave_simp}/xml", headers=cab)).content == xml
     pdf = await cliente.get(f"/v2/recebidos/{chave_simp}/pdf", headers=cab)
@@ -246,7 +255,7 @@ async def test_onb_143_onb_223_tomador_recebe_o_cte_simplificado_sem_lacuna(
 
     # O cancelamento dele chega pelo mesmo `procEventoCTe` do CT-e.
     an.respostas.append(ret_dist("138", ult=2, maximo=2, docs=((2, proc_evento(chave_simp)),)))
-    rota_relogio = AGORA + timedelta(hours=1)
+    rota_relogio = AGORA + timedelta(hours=1, minutes=2)
     an.app.dependency_overrides[rota.agora] = lambda: rota_relogio
     assert (await _sincronizar(cliente, cab)).status_code == 200
     detalhe = (await cliente.get(f"/v2/recebidos/{chave_simp}", headers=cab)).json()
@@ -278,7 +287,8 @@ class TestEspera:
             recusada = await _sincronizar(outro, cab)
             assert recusada.status_code == 429, recusada.text
             assert (
-                recusada.json()["proxima_consulta_em"] == (AGORA + timedelta(hours=1)).isoformat()
+                recusada.json()["proxima_consulta_em"]
+                == (AGORA + timedelta(hours=1, minutes=2)).isoformat()
             )
             assert transporte.pedidos == []
             controle = (
@@ -523,3 +533,20 @@ class TestWebhook:
         an.respostas.append(ret_dist("138", ult=0, maximo=0, docs=((1, xml1),)))
         assert (await _sincronizar(cliente, cab, nsu="1")).status_code == 200
         assert len(await avisos()) == 2, "nenhum aviso além dos dois documentos novos"
+
+
+async def test_onb_221_656_do_cte_com_ult_nsu_distante_grava_o_bloqueio_sem_adotar_o_nsu(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an.respostas.append(ret_dist("656", ult=500, maximo=500, motivo="Rejeicao: Consumo Indevido"))
+    recebida = await _sincronizar(cliente, cab)
+    assert recebida.status_code == 200, recebida.text
+    assert (recebida.json()["motivo_espera"], recebida.json()["ultimo_nsu"]) == (
+        "consumo_indevido",
+        "0" * 15,
+    )
+
+    barrada = await _sincronizar(cliente, cab, nsu="7")
+    assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "consumo_indevido"
+    assert len(an.pedidos) == 1

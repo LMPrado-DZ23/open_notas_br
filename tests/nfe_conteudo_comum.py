@@ -15,7 +15,7 @@ from app.nfe.base import digito_verificador
 from app.nfe.gerador import gerar_nfe
 from app.nfe.pedido import montar_nota
 
-from tests.contrato_v2_comum import DESTINATARIO, EMITENTE
+from tests.contrato_v2_comum import DESTINATARIO, EMITENTE, IDE_DECLARADO, dinheiro
 
 CNPJ_FORNECEDOR = "11444777000161"
 DH_EMISSAO = "2026-12-10T10:00:00-03:00"
@@ -34,12 +34,15 @@ def _base(itens: list[dict], total: dict, **extra) -> dict:
         "ambiente": "simulacao",
         "calculo": {"id": "golden", "motor": "manual", "arredondamento": "nbr5891-half-even-v1"},
         "dhEmi": DH_EMISSAO,
+        **IDE_DECLARADO,
+        "transp": {"modFrete": "9"},
         "emitente": copy.deepcopy(EMITENTE),
         "destinatario": copy.deepcopy(DESTINATARIO),
         "itens": itens,
         "total": total,
     }
     corpo.update(extra)
+    corpo.setdefault("pag", dinheiro(total["vNF_cents"]))
     return corpo
 
 
@@ -68,6 +71,7 @@ def _item(cprod: str, cfop: str, q: str, unit: int, vprod: int, **extra) -> dict
         "qCom_dec": q,
         "vUnCom_cents": unit,
         "vProd_cents": vprod,
+        "indTot": "1",
         **extra,
     }
 
@@ -497,12 +501,14 @@ def com_ibs_cbs() -> dict:
 
 
 def ibs_cbs_no_ano(corpo: dict, ano: int) -> dict:
-    """Alíquotas do IBS do ano da emissão no item de `com_ibs_cbs`: em 2027, 0,05 % para a UF e para o município (LC
-    214/25, art. 344), 0,05 de cada um sobre 100,00. A CBS de 2027 não tem número em lei e fica como está."""
+    """Alíquotas do ano da emissão no item de `com_ibs_cbs`: em 2027, IBS de 0,05 % para a UF e para o município (LC
+    214/25, art. 344), 0,05 de cada um sobre 100,00, e CBS de 10,4 % (Tabela de Alíquotas da CBS), 10,40."""
     if ano == 2027:
         g = corpo["itens"][0]["IBSCBS"]["gIBSCBS"]
         g["gIBSUF"] = {"pIBSUF_ppm": 500, "vIBSUF_cents": 5}
         g["gIBSMun"] = {"pIBSMun_ppm": 500, "vIBSMun_cents": 5}
+        g["gCBS"] = {"pCBS_ppm": 104000, "vCBS_cents": 1040}
+        corpo["total"]["IBSCBSTot"]["gCBS"]["vCBS_cents"] = 1040
         gibs = corpo["total"]["IBSCBSTot"]["gIBS"]
         gibs["gIBSUF"]["vIBSUF_cents"] = gibs["gIBSMun"]["vIBSMun_cents"] = 5
     return corpo
@@ -849,4 +855,5 @@ def gerar(corpo: dict, modelo: str, *, numero: int = 1, serie: int = 1) -> bytes
     convertido = converter(PedidoV2In.model_validate(corpo), modelo_codigo=modelo)
     nota = montar_nota(convertido.pedido, numero=numero, serie=serie, permitir_nfce=modelo == "65")
     nota.dh_emissao = datetime.fromisoformat(DH_EMISSAO)
+    nota.codigo_numerico = f"{numero:08d}"
     return gerar_nfe(nota)

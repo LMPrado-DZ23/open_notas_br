@@ -27,7 +27,7 @@ from app.certificates.titular import OID_DADOS_PF
 from app.core.logging import BIBLIOTECAS_QUE_VAZAM_DADO
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.produtor_rural import ProdutorRural
 from app.nfe import numeracao
 from app.nfe.identidade import Identidade, da_chave
@@ -47,6 +47,8 @@ from tests.test_nfe_rotas_v1_leiaute import _endpoint_nfce
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 CPF = "52998224725"
+#: O CPF como vai na chave e no contador: 14 posições, com zeros à esquerda.
+CPF_NA_CHAVE = CPF.zfill(14)
 OUTRO_CPF = "11144477735"
 #: CPF cujo "000" + CPF é também um CNPJ válido: as mesmas 14 posições na chave.
 CPF_GEMEO = "47251420503"
@@ -607,14 +609,26 @@ class TestIsolamento:
             assert resposta.status_code == 422, resposta.text
             assert "pessoa física" in resposta.json()["detail"]
         tenant = uuid.UUID(produtor["tenant"]["id"])
-        assert await numeracao.proximo(sessao_db, tenant, serie=SERIE, modelo=65) == 1
+        assert (
+            await numeracao.proximo(
+                sessao_db, tenant, emitente=CPF_NA_CHAVE, ambiente="2", serie=SERIE, modelo=65
+            )
+            == 1
+        )
 
 
 # ------------------------------------------------------------------ série numerada não muda de dono
 
 
 async def _reservar_sem_documento(sessao_db, tenant_id: str, modelo: int) -> None:
-    await numeracao.reservar(sessao_db, uuid.UUID(tenant_id), serie=SERIE, modelo=modelo)
+    await numeracao.reservar(
+        sessao_db,
+        uuid.UUID(tenant_id),
+        emitente=CPF_NA_CHAVE,
+        ambiente="2",
+        serie=SERIE,
+        modelo=modelo,
+    )
     await sessao_db.commit()
 
 
@@ -665,8 +679,8 @@ class TestSerieNumerada:
         )
         assert emitida.status_code == 201, emitida.text
         await sessao_db.execute(
-            update(NumeracaoNFe)
-            .where(NumeracaoNFe.tenant_id == uuid.UUID(produtor["tenant"]["id"]))
+            update(NumeracaoIdentidade)
+            .where(NumeracaoIdentidade.tenant_id == uuid.UUID(produtor["tenant"]["id"]))
             .values(proximo_numero=1)
         )
         await sessao_db.commit()
@@ -729,7 +743,9 @@ class TestTravaDaNumeracao:
             await exigir_emitente_pf(
                 emissao, tenant, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="1", modelo=55
             )
-            await numeracao.reservar(emissao, tenant, serie=SERIE, modelo=55)
+            await numeracao.reservar(
+                emissao, tenant, emitente=CPF_NA_CHAVE, ambiente="2", serie=SERIE, modelo=55
+            )
             troca = asyncio.create_task(_cadastrar(cliente, produtor["cabecalho"], cpf=OUTRO_CPF))
             await asyncio.wait({troca}, timeout=1.0)
             assert not troca.done(), "a troca não esperou a trava da numeração"
@@ -744,11 +760,12 @@ class TestTravaDaNumeracao:
         """O outro sentido: a troca segura a trava (série sem número) e muda o dono; a emissão do CPF antigo, que
         esperava, é recusada e nada é numerado."""
         from app.db.session import obter_sessionmaker
-        from app.nfe.identidade import exigir_emitente_pf, travar_serie_do_produtor
+        from app.nfe.identidade import exigir_emitente_pf
+        from app.nfe.numeracao import travar_serie_de_cpf
 
         tenant = uuid.UUID(produtor["tenant"]["id"])
         async with obter_sessionmaker()() as troca:
-            await travar_serie_do_produtor(troca, tenant, SERIE)
+            await travar_serie_de_cpf(troca, tenant, SERIE)
 
             async def emitir():
                 async with obter_sessionmaker()() as emissao:
@@ -775,7 +792,12 @@ class TestTravaDaNumeracao:
         with pytest.raises(Exception, match="cadastrada para outro"):
             await tarefa
         sessao_db.expire_all()
-        assert await numeracao.proximo(sessao_db, tenant, serie=SERIE, modelo=55) == 1
+        assert (
+            await numeracao.proximo(
+                sessao_db, tenant, emitente=CPF_NA_CHAVE, ambiente="2", serie=SERIE, modelo=55
+            )
+            == 1
+        )
 
 
 # ------------------------------------------------------------------ nada travado enquanto a LCR não responde
@@ -828,7 +850,7 @@ async def test_serie_nao_fica_travada_enquanto_o_certificado_espera_a_lcr(
         assert resposta.status_code == 201, (rota, resposta.text)
     assert rede_sem_trava.conferencias - antes >= len(chamadas)
     na_lcr = [aviso for chave, aviso in rede_sem_trava.avisos.items() if chave.startswith("LCR")]
-    assert not [aviso for aviso in na_lcr if NumeracaoNFe.__tablename__ in aviso], na_lcr
+    assert not [aviso for aviso in na_lcr if NumeracaoIdentidade.__tablename__ in aviso], na_lcr
 
 
 # ------------------------------------------------------------------ tpEmis por lista do que é aceito
@@ -970,7 +992,9 @@ class TestCadastroSobSerieNumerada:
             await exigir_emitente_pf(
                 emissao, tenant, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="1", modelo=55
             )
-            await numeracao.reservar(emissao, tenant, serie=SERIE, modelo=55)
+            await numeracao.reservar(
+                emissao, tenant, emitente=CPF_NA_CHAVE, ambiente="2", serie=SERIE, modelo=55
+            )
             apagar = asyncio.create_task(
                 cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=produtor["cabecalho"])
             )
@@ -987,7 +1011,7 @@ async def test_delete_le_o_registro_so_depois_da_trava(cliente, tenant_pronto, s
     concorrente espera e, depois, lê a série vazia: 204, sem apagar de novo uma linha que não existe mais."""
     from app.core.idempotencia import travar
     from app.db.session import obter_sessionmaker
-    from app.nfe.identidade import travar_serie_do_produtor
+    from app.nfe.numeracao import travar_serie_de_cpf
     from sqlalchemy import delete
 
     cab = tenant_pronto["cabecalho"]
@@ -995,7 +1019,7 @@ async def test_delete_le_o_registro_so_depois_da_trava(cliente, tenant_pronto, s
     tenant = uuid.UUID(tenant_pronto["tenant"]["id"])
     async with obter_sessionmaker()() as outra:
         await travar(outra, tenant, f"produtor_rural:{SERIE}")
-        await travar_serie_do_produtor(outra, tenant, SERIE)
+        await travar_serie_de_cpf(outra, tenant, SERIE)
         await outra.execute(
             delete(ProdutorRural).where(
                 ProdutorRural.tenant_id == tenant, ProdutorRural.serie == SERIE

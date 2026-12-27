@@ -34,7 +34,7 @@ from app.db.models.enums import (
 )
 from app.db.models.exportacao import Exportacao, ExportacaoParte
 from app.db.models.integra_contador import OperacaoIntegraContador
-from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
+from app.db.models.invoice import DfeDocumento, FiscalDocument, Invoice, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
@@ -188,6 +188,8 @@ CASOS: dict[str, Caso] = {
     "POST /v1/nfe/{chave}/carta-correcao": Caso(
         "nfe", json={"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
     ),
+    # Lista filtrada: a chave de A e a inexistente dão a B a mesma lista vazia.
+    "GET /v1/nfe/dfe/recebidos": Caso("recebido", espera_404=False, na_query="chave"),
     "POST /v1/nfe/recibos/{recibo}": Caso("recibo", espera_404=False, params={"uf": "GO"}),
     # NFC-e
     "POST /v1/nfce/{chave}/regularizacao": Caso("nfce", params={"uf": "GO"}),
@@ -1083,6 +1085,16 @@ async def cenario(cliente, app_teste, sessao_db):
         situacao="autorizada",
         xml_completo="<nfeProc/>",
     )
+    # A mesma nota na lista da `/v1` da distribuição da NF-e.
+    dfe_v1_a = DfeDocumento(
+        tenant_id=tenant_a,
+        cnpj=CNPJ,
+        ambiente="2",
+        nsu="000000000000001",
+        chave=chave_recebida,
+        schema="procNFe_v4.00.xsd",
+        xml="<nfeProc/>",
+    )
     referencia_nfcom = uuid.uuid4().hex
     nfcom_v2 = DocumentoV2(
         tenant_id=tenant_a,
@@ -1267,12 +1279,15 @@ async def cenario(cliente, app_teste, sessao_db):
         prestador={"cnpj": CNPJ, "inscricao_municipal": "12345"},
     )
     referencia_venda = uuid.uuid4().hex
+    from tests.test_vendas import venda as corpo_da_venda
+
     venda_a = Venda(
         tenant_id=tenant_a,
         referencia=referencia_venda,
         hash_pedido="0" * 64,
         estado="aguardando_gatilho",
-        corpo={},
+        # Um pedido válido, como a rota o grava: com o corpo vazio, a confirmação do pagamento falhava ao lê-lo.
+        corpo={**corpo_da_venda(), "referencia": referencia_venda},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
     operacao_a = OperacaoIntegraContador(
@@ -1348,6 +1363,7 @@ async def cenario(cliente, app_teste, sessao_db):
             dce_evento,
             entrega_a,
             recebido_a,
+            dfe_v1_a,
             venda_a,
             *recebidos_cte_a,
             csrt_a,

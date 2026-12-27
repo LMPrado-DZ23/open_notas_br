@@ -47,6 +47,7 @@ MOTOR = v2.Motor(
     leiaute=nfag.LEIAUTE,
     conferir=conferir,
     gerar_documento=servico.gerar_documento,
+    crt_do_cadastro=True,
 )
 
 

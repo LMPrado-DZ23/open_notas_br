@@ -1,15 +1,15 @@
 """IBS, CBS e IS por regime pela rota real (`POST /v1/tributario/regime/calcular`), com PostgreSQL real.
 
 Regras (LC 214/2025 em `sources/oficiais/insumos-2026-12-03/lc-214-2025.htm`; NT 2025.002 v1.53; tabela da IT
-2025.002 v1.71), conferidas no texto por este arquivo e por `tests/test_tributario_reforma_aliquotas.py`:
+2025.002 v1.80), conferidas no texto por este arquivo e por `tests/test_tributario_reforma_aliquotas.py`:
 
 | Ano do fato gerador | IBS estadual | IBS municipal | CBS |
 |---|---|---|---|
 | 2026 | 0,1% (art. 343; UB18-10) | 0% (UB37-10) | 0,9% (art. 346) |
-| 2027 e 2028 | 0,05% (art. 344) | 0,05% (art. 344) | informada: referência do Senado - 0,1 p.p. (art. 347); sem ela, `pendente` |
+| 2027 e 2028 | 0,05% (art. 344) | 0,05% (art. 344) | informada: referência do Senado - 0,1 p.p. (art. 347); sem ela, 10,4% em 2027 (Tabela de Alíquotas da CBS) e `pendente` em 2028 |
 | 2029 em diante | `pendente` (art. 18, §8º, II) | `pendente` | `pendente` (art. 18, §8º, I) |
 
-Base (art. 12; NT 2025.002, UB16-10): produto + frete + seguro + outras - desconto incondicional - ICMS - FCP -
+Base (art. 12): produto + frete + seguro + outras - desconto incondicional - ICMS - FCP -
 DIFAL - FCP do destino - PIS - COFINS - ISS, com os tributos calculados no mesmo pedido. O dedutível não pedido
 sai da conta só se for declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime (Simples: DAS sobre
 a receita bruta do mês) ou da operação (grupo U01, regras 695 e 876); senão IBS e CBS pendem. CST 000 e cClassTrib
@@ -19,7 +19,9 @@ Simples e MEI: em 2026 `nao_aplicavel` (art. 348, III, c). De 2027 em diante o M
 123/2006, art. 18-A, §3º, V, d, na redação do art. 517 da LC 214) e o Simples recolhe no DAS (valor do mês pela
 prévia com os Anexos XVIII a XXII; por item, pendente até o algoritmo do gTribSN da NT 2026.005 ser publicado) ou,
 com a opção do art. 41, §3º, pelo regime regular. IS: as alíquotas são de lei ordinária (arts. 419, 421 e 422);
-a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura: sempre `pendente`.
+a Lei 15.588/2026 as fixa, mas o cálculo pede fatos que a rota não recebe e o grupo IS do leiaute é implementação
+futura: `pendente` desde 01/03/2027 e
+`nao_aplicavel` antes. A transição de 01 e 02/2027 está em `tests/test_adiamento_incidencia.py`.
 """
 
 from __future__ import annotations
@@ -48,7 +50,7 @@ async def test_lucro_presumido_2026_ibs_cbs_com_deducoes_e_xml(cliente, tenant_p
     """Venda interna de 1.000,00 no Lucro Presumido em 2026-12-13.
 
     ICMS 18% = 180,00; PIS 0,65% = 6,50 e COFINS 3% = 30,00 (cumulativos, sem excluir o ICMS).
-    Base do IBS e da CBS (art. 12, §2º, V; UB16-10) = 1.000,00 - 180,00 - 6,50 - 30,00 = 783,50.
+    Base do IBS e da CBS (art. 12, §2º, V) = 1.000,00 - 180,00 - 6,50 - 30,00 = 783,50.
     IBS estadual 0,1% (art. 343) = 0,7835 -> 0,78; IBS municipal 0% = 0,00; IBS = 0,78.
     CBS 0,9% (art. 346) = 7,0515 -> 7,05.
     """
@@ -136,8 +138,8 @@ async def test_lucro_presumido_2026_ibs_cbs_com_deducoes_e_xml(cliente, tenant_p
     assert nfe.findtext(f".//{NS}IBSCBS/{NS}cClassTrib") == "000001"
 
 
-async def test_lucro_real_2027_ibs_do_art_344_e_cbs_informada(cliente, tenant_pronto) -> None:
-    """Lucro Real em 2027-03-10, venda de 2.000,00.
+async def test_lucro_real_2028_ibs_do_art_344_e_cbs_informada(cliente, tenant_pronto) -> None:
+    """Lucro Real em 2028-03-10, venda de 2.000,00.
 
     ICMS 12% = 240,00; PIS não cumulativo (2.000,00 - 240,00) x 1,65% = 29,04; COFINS 1.760,00 x 7,6% = 133,76.
     Base = 2.000,00 - 240,00 - 29,04 - 133,76 = 1.597,20. IBS estadual 0,05% = 0,7986 -> 0,80; municipal 0,80;
@@ -149,7 +151,7 @@ async def test_lucro_real_2027_ibs_do_art_344_e_cbs_informada(cliente, tenant_pr
         "tributos": ["ICMS", "PIS", "COFINS", "IBS", "CBS"],
         "operacao": {"valor_produto": "2000.00"},
         "icms": {"origem": "0", "aliquota": "12"},
-        "ibs_cbs": {"data_fato_gerador": "2027-03-10", "nao_incidentes": ["FCP", "DIFAL"]},
+        "ibs_cbs": {"data_fato_gerador": "2028-03-10", "nao_incidentes": ["FCP", "DIFAL"]},
     }
     corpo = await _calcular(cliente, tenant_pronto, pedido)
     valores = _valores(corpo)
@@ -171,6 +173,26 @@ async def test_lucro_real_2027_ibs_do_art_344_e_cbs_informada(cliente, tenant_pr
     assert grupo["gIBSUF"] == {"pIBSUF_ppm": 500, "vIBSUF_cents": 80}
     assert grupo["gIBSMun"] == {"pIBSMun_ppm": 500, "vIBSMun_cents": 80}
     assert grupo["vIBS_cents"] == 160
+
+
+async def test_a_rota_avisa_a_origem_da_cbs_de_2027(cliente, tenant_pronto) -> None:
+    pedido = {
+        "regime": "lucro_real",
+        "tributos": ["IBS", "CBS"],
+        "operacao": {"valor_produto": "100.00"},
+        "ibs_cbs": {
+            "data_fato_gerador": "2027-03-01",
+            "nao_incidentes": ["ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"],
+        },
+    }
+    corpo = await _calcular(cliente, tenant_pronto, pedido)
+    assert _valores(corpo)["CBS"] == ("calculado", "10.40")
+    [aviso] = corpo["avisos"]
+    assert (
+        aviso.startswith("CBS de 10,4% em 2027") and "Resolução do Senado Federal 61/2026" in aviso
+    )
+    pedido["ibs_cbs"]["aliquota_cbs"] = "8.8"
+    assert (await _calcular(cliente, tenant_pronto, pedido))["avisos"] == []
 
 
 async def test_2029_em_diante_fica_pendente(cliente, tenant_pronto) -> None:
@@ -201,7 +223,7 @@ async def test_2029_em_diante_fica_pendente(cliente, tenant_pronto) -> None:
         ("lucro_presumido", "2025-12-31", "a partir de 2026"),
         ("simples_nacional", "2026-06-30", "art. 348, III, c"),
         ("mei", "2026-01-01", "art. 348, III, c"),
-        ("mei", "2027-02-01", "art. 18-A, §3º, V, d"),
+        ("mei", "2027-03-01", "art. 18-A, §3º, V, d"),
     ],
 )
 async def test_nao_aplicavel_com_o_dispositivo(
@@ -283,7 +305,7 @@ async def test_simples_2027_no_regime_regular_calcula_como_o_regular(
 
 
 async def test_is_fica_pendente_e_trava_a_base(cliente, tenant_pronto) -> None:
-    """IS entra na base do IBS e da CBS (UB16-10: + vIS); sem alíquota em lei ordinária, os três pendem."""
+    """IS entra na base do IBS e da CBS (art. 12, §1º, V); sem o valor do IS, os três pendem."""
     corpo = await _calcular(
         cliente,
         tenant_pronto,
@@ -291,12 +313,12 @@ async def test_is_fica_pendente_e_trava_a_base(cliente, tenant_pronto) -> None:
             "regime": "lucro_real",
             "tributos": ["IS", "IBS", "CBS"],
             "operacao": {"valor_produto": "100.00"},
-            "ibs_cbs": {"data_fato_gerador": "2027-01-10", "aliquota_cbs": "8.8"},
+            "ibs_cbs": {"data_fato_gerador": "2027-03-10", "aliquota_cbs": "8.8"},
         },
     )
     linhas = _linhas(corpo)
-    assert linhas["IS"]["motivo"] == "IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA"
-    assert "422" in linhas["IS"]["fundamento"]
+    assert linhas["IS"]["motivo"] == "IS_CALCULO_NAO_IMPLEMENTADO"
+    assert "Lei 15.588/2026" in linhas["IS"]["fundamento"]
     assert linhas["IBS"]["motivo"] == linhas["CBS"]["motivo"] == "IBS_CBS_DEPENDE_DE_IS"
 
 
@@ -309,7 +331,7 @@ async def test_is_sozinho_pendente_em_todo_regime(cliente, tenant_pronto, regime
     )
     linha = _linhas(corpo)["IS"]
     assert (linha["situacao"], linha["valor"]) == ("pendente", None)
-    assert "lei ordinária" in linha["fonte_faltante"]
+    assert "/v1/tabelas/imposto-seletivo" in linha["fonte_faltante"]
 
 
 @pytest.mark.parametrize(
@@ -425,7 +447,7 @@ _M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 @cache
 def _linhas_da_tabela() -> list[dict[str, str]]:
-    """Primeira aba da tabela da IT 2025.002 v1.71 (xlsx), lida com a biblioteca padrão."""
+    """Primeira aba da tabela da IT 2025.002 v1.80 (xlsx), lida com a biblioteca padrão."""
     with zipfile.ZipFile(RAIZ / regimes.TABELA_CCLASSTRIB.arquivo) as arquivo:
         compartilhadas = [
             "".join(t.text or "" for t in item.iter(f"{_M}t"))
@@ -490,7 +512,7 @@ def test_aliquotas_do_motor_sao_as_da_lei() -> None:
 
 
 async def test_simples_regime_regular_com_st_nao_deduz_a_st(cliente, tenant_pronto) -> None:
-    """Optante no regime regular (art. 41, §3º) que é substituto: ICMS-ST e FCP-ST não saem da base (UB16-10).
+    """Optante no regime regular (art. 41, §3º) que é substituto: ICMS-ST e FCP-ST não saem da base (art. 12, §2º, V).
 
     ST: 100,00 x 1,40 = 140,00 x 18% = 25,20 - 18,00 = 7,20; FCP-ST 2% = 2,80. Base do IBS e da CBS = 100,00;
     IBS 0,05 + 0,05 = 0,10; CBS informada 8,8% = 8,80. Grupos ICMSSN202 e IBSCBS juntos.
@@ -524,7 +546,7 @@ async def test_simples_regime_regular_com_st_nao_deduz_a_st(cliente, tenant_pron
     assert "DIFAL fora da dedução: operação com ICMS-ST" in passos  # sem declaração: regra 695
 
 
-# ------------------------------------------------- dedutível da base (art. 12, §2º, V; UB16-10): ausência não é zero
+# ------------------------------------------------- dedutível da base (art. 12, §2º, V): ausência não é zero
 
 _VENDA_LP = {
     "regime": "lucro_presumido",
@@ -639,27 +661,27 @@ async def test_nao_incidente_fora_da_ub16_10_e_422(cliente, tenant_pronto) -> No
     assert resposta.status_code == 422
 
 
-async def test_is_cita_a_mp_1399_e_o_leiaute_futuro(cliente, tenant_pronto) -> None:
-    """A MP 1.399/2026 está versionada e citada, mas o IS segue pendente: efeitos em 2027 dependem da conversão
-    em lei (Constituição, art. 62, §2º) e o grupo IS da NF-e é implementação futura (NT 2025.002 v1.53)."""
+async def test_is_cita_a_lei_15588_e_o_leiaute_futuro(cliente, tenant_pronto) -> None:
+    """A Lei 15.588/2026 fixa as alíquotas, mas o IS segue pendente: faltam os fatos do produto no pedido e o grupo IS
+    da NF-e é implementação futura (NT 2025.002 v1.53)."""
     corpo = await _calcular(
         cliente,
         tenant_pronto,
         {"regime": "lucro_real", "tributos": ["IS"], "operacao": {"valor_produto": "100.00"}},
     )
     linha = _linhas(corpo)["IS"]
-    assert "Medida Provisória 1.399/2026" in linha["fundamento"]
-    assert "art. 62, §2º" in linha["fundamento"]
+    assert "Lei 15.588/2026 (arts. 19 a 27)" in linha["fundamento"]
+    assert "Medida Provisória" not in linha["fundamento"]
     assert "Implementação Futura" in linha["fundamento"]
-    assert "lei de conversão da MP 1.399/2026" in linha["fonte_faltante"]
+    assert "a NT que ativa o grupo IS da NF-e" in linha["fonte_faltante"]
     assert {f["arquivo"]: f["sha256"] for f in linha["fontes"]}[
-        regimes.MPV1399.arquivo
-    ] == regimes.MPV1399.sha256
+        regimes.LEI15588.arquivo
+    ] == regimes.LEI15588.sha256
 
 
 def test_nao_incidentes_do_contrato_sao_os_dedutiveis_do_motor() -> None:
     """O `Literal` de `ibs_cbs.nao_incidentes` é escrito à mão no modelo HTTP; tem de ser exatamente o conjunto
-    dos pedidos que geram as linhas deduzidas da base (UB16-10), senão o contrato aceita ou recusa errado."""
+    dos pedidos que geram as linhas deduzidas da base (art. 12, §2º, V), senão o contrato aceita ou recusa errado."""
     import typing
 
     from app.api.v1.tributario import IbsCbsIn
@@ -671,7 +693,7 @@ def test_nao_incidentes_do_contrato_sao_os_dedutiveis_do_motor() -> None:
 
 
 @pytest.mark.parametrize("regime", ["Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real"])
-def test_matriz_is_pendente_com_fonte_oficial_indisponivel_e_pesquisa(regime: str) -> None:
+def test_matriz_is_pendente_por_calculo_nosso_e_nao_por_fonte(regime: str) -> None:
     from scripts import matriz
 
     celula = next(
@@ -681,6 +703,6 @@ def test_matriz_is_pendente_com_fonte_oficial_indisponivel_e_pesquisa(regime: st
         and (c.escopo.regime, c.escopo.tributo) == (regime, "IS")
     )
     assert celula.implementacao is matriz.Implementacao.IMPLEMENTATION_PENDING
-    assert celula.dependencia is matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL
-    assert "Pesquisa de 2026-12-14" in celula.nota
-    assert "Medida Provisória 1.399/2026" in celula.nota
+    assert celula.dependencia is matriz.Dependencia.NONE
+    assert "Lei 15.588/2026 (arts. 19 a 27)" in celula.nota
+    assert "Falta o cálculo" in celula.nota

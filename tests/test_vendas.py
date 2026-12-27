@@ -19,6 +19,7 @@ import uuid
 import pytest
 from app.contrato_v2 import vendas
 from app.contrato_v2.pedido import hash_canonico
+from app.core.auditoria_cadeia import resumo_do_chamador
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
@@ -40,6 +41,7 @@ from tests.consumidor_comum import (
 from tests.contrato_v2_comum import pedido, referencia
 from tests.nfe_comum import tenant_com_escopo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.test_numeracao_nfe import CNPJ
 
 NFCE = {
     "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
@@ -268,9 +270,10 @@ class TestDecisao:
         assert registrada.json()["documento"] is None
         tenant_id = _tenant_id(tenant_pronto)
         assert await _contar(sessao_db, DocumentoV2, tenant_id=tenant_id) == 0
-        assert await numeracao.proximo(sessao_db, tenant_id, modelo=55) == 1, (
-            "esperar o pagamento não pode reservar número"
-        )
+        assert (
+            await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2", modelo=55)
+            == 1
+        ), "esperar o pagamento não pode reservar número"
 
         paga = await _pagar(cliente, cab, corpo["referencia"])
         assert paga.status_code == 200, paga.text
@@ -356,7 +359,10 @@ class TestIdempotencia:
         assert repetida.json()["documento"] == primeira.json()["documento"]
         tenant_id = _tenant_id(tenant_pronto)
         assert await _contar(sessao_db, FiscalDocument, tenant_id=tenant_id) == 1
-        assert await numeracao.proximo(sessao_db, tenant_id, modelo=65) == 2
+        assert (
+            await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2", modelo=65)
+            == 2
+        )
 
     async def test_mesma_referencia_com_outro_corpo_e_conflito(
         self, cliente, tenant_pronto
@@ -395,7 +401,10 @@ class TestIdempotencia:
         assert await _contar(sessao_db, Venda, tenant_id=tenant_id) == 1
         assert await _contar(sessao_db, DocumentoV2, tenant_id=tenant_id) == 1
         assert await _contar(sessao_db, FiscalDocument, tenant_id=tenant_id) == 1
-        assert await numeracao.proximo(sessao_db, tenant_id, modelo=65) == 2
+        assert (
+            await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2", modelo=65)
+            == 2
+        )
 
     async def test_pagamentos_simultaneos_emitem_uma_vez(
         self, cliente, tenant_pronto, sessao_db
@@ -411,7 +420,10 @@ class TestIdempotencia:
         assert sorted(r.json()["ja_existia"] for r in respostas) == [False, True, True, True]
         tenant_id = _tenant_id(tenant_pronto)
         assert await _contar(sessao_db, FiscalDocument, tenant_id=tenant_id) == 1
-        assert await numeracao.proximo(sessao_db, tenant_id, modelo=55) == 2
+        assert (
+            await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2", modelo=55)
+            == 2
+        )
 
 
 # ------------------------------------------------------------------------------- falhas e validação
@@ -664,7 +676,12 @@ class TestTrilha:
         eventos = (
             await sessao_db.execute(
                 select(AuditoriaEvento.acao, AuditoriaEvento.resultado, AuditoriaEvento.detalhe)
-                .where(AuditoriaEvento.recurso_id == corpo["referencia"])
+                .where(
+                    AuditoriaEvento.recurso_id
+                    == resumo_do_chamador(
+                        uuid.UUID(tenant_pronto["tenant"]["id"]), corpo["referencia"]
+                    )
+                )
                 .order_by(AuditoriaEvento.criado_em)
             )
         ).all()
@@ -814,3 +831,33 @@ def test_comparacao_da_venda_so_converte_os_campos_de_valor() -> None:
         "l": [{"b_cents": 7}, "8"],
         "x_cents": "z",
     }
+
+
+@pytest.mark.parametrize("estrago", ["competencia_invalida", "servico_nulo"])
+async def test_venda_de_servico_antiga_fora_do_contrato_recusa_sem_500_e_guarda_o_pagamento(
+    cliente, sessao_db, estrago
+) -> None:
+    """Venda de serviço gravada antes das regras da competência (13/12 e 19/12), com `competencia` inválida ou sem o
+    `servico`: a confirmação do pagamento responde erro do catálogo (422), nunca 500, e o pagamento informado fica."""
+    from app.db.models.vendas import Venda
+    from sqlalchemy import update
+
+    dados = await tenant_com_escopo(cliente)
+    cab = dados["cabecalho"]
+    await _regras(cliente, cab, REGRA_NFSE)
+    corpo = venda(natureza="servico", mercadoria=False, nfce=False, servico=True)
+    ref = corpo["referencia"]
+    assert (await _registrar(cliente, cab, corpo)).status_code in (200, 201)
+    gravado = dict(corpo)
+    gravado["servico"] = (
+        None if estrago == "servico_nulo" else {**corpo["servico"], "competencia": "2026-13"}
+    )
+    await sessao_db.execute(update(Venda).where(Venda.referencia == ref).values(corpo=gravado))
+    await sessao_db.commit()
+
+    recusada = await _pagar(cliente, cab, ref)
+    assert recusada.status_code == 422, recusada.text
+    assert recusada.json()["codigo"] == "PEDIDO_INVALIDO"
+    estado = (await cliente.get(f"/v2/vendas/{ref}", headers=cab)).json()
+    assert estado["pagamento_confirmado_em"] is not None
+    assert estado["estado"] == "aguardando_gatilho" and estado["documento"] is None

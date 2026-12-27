@@ -55,15 +55,17 @@ class PendenciaApuracaoOut(BaseModel):
 class FonteAliquotaIbsCbsOut(BaseModel):
     """De onde veio a alíquota de IBS/CBS usada na consolidação — copiada no momento em que ela rodou."""
 
-    origem: Literal["oficial", "informada_pelo_contribuinte"] = Field(
+    origem: Literal["oficial", "informada_pelo_contribuinte", "padrao_do_comunicado"] = Field(
         ...,
         description=(
             "`oficial`: tabela de referência da calculadora da Receita para o ano. "
-            "`informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
+            "`informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}. "
+            "`padrao_do_comunicado`: 2027 sem alíquota gravada (CBS 10,4%, Tabela de Alíquotas da CBS e "
+            "comunicado conjunto RFB/CGIBS de 23/12/2026; IBS 0,1%)."
         ),
     )
     ano: int
-    aliquota_cbs: str = Field(..., description="Fração (0.088 = 8,8%).")
+    aliquota_cbs: str = Field(..., description="Fração (0.104 = 10,4%).")
     aliquota_ibs: str = Field(..., description="Fração (0.001 = 0,1%).")
     fonte: str = Field(..., description="Fonte legível: a da tabela oficial ou o ato informado.")
     fonte_ato: str | None = Field(
@@ -89,8 +91,8 @@ class AliquotaIbsCbsIn(Estrito):
         le=1,
         max_digits=7,
         decimal_places=6,
-        description="Fração de 0 a 1 (0.088 = 8,8%), até 6 casas.",
-        examples=["0.088"],
+        description="Fração de 0 a 1 (0.104 = 10,4%), até 6 casas.",
+        examples=["0.104"],
     )
     aliquota_ibs: Decimal = Field(
         ...,
@@ -152,10 +154,18 @@ class ApuracaoOut(BaseModel):
         ...,
         description=(
             "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver "
-            "`pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+            "`pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar. Em 01 e 02/2027 é "
+            "0.00 apurado: a CBS e o IBS só incidem a partir de 01/03/2027."
         ),
     )
     quantidade_documentos: int
+    avisos: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota "
+            "padrão de 2027 e o motivo de cada fatura pendente."
+        ),
+    )
     pendencias: list[PendenciaApuracaoOut] = Field(
         default_factory=list,
         description="Faturas que impedem o fechamento. Vazia em apuração fechada.",
@@ -164,7 +174,7 @@ class ApuracaoOut(BaseModel):
         None,
         description=(
             "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com "
-            "o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada "
+            "o ato). Nula quando não havia alíquota para o ano (apuração pendente), em 01 e 02/2027 (sem incidência) ou na apuração consolidada "
             "antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
         ),
     )

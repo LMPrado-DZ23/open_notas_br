@@ -13,6 +13,7 @@ import uuid
 
 import pytest
 from app.core.resiliencia import registro_padrao
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
@@ -129,6 +130,14 @@ async def test_sucesso_transmite_grava_a_prova_cancela_e_avisa(
         select(NfeEvento).where(NfeEvento.fiscal_document_id == documento.id)
     )
     assert gravado is not None and gravado.cstat == "135" and gravado.proc_evento
+    autor = await sessao_db.scalar(
+        select(AuditoriaEvento.ator).where(
+            AuditoriaEvento.acao == "nfce.evento.110111.registrado",
+        )
+    )
+    assert autor == await sessao_db.scalar(
+        select(Tenant.api_key_prefix).where(Tenant.id == tenant_pronto["tenant"]["id"])
+    )
     assert await _avisos(sessao_db) == 1
     consulta = await cliente.get(
         f"/v1/nfce/{chave}/cancelamento", headers=tenant_pronto["cabecalho"]

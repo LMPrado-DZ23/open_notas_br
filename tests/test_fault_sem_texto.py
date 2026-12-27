@@ -85,11 +85,16 @@ TRATADORES: dict[str, int] = {
     "app/api/v1/bpe.py": 4,
     "app/api/v1/contingencia.py": 1,
     "app/api/v1/dce.py": 4,
-    "app/api/v1/nf3e.py": 2,
+    "app/api/v1/nf3e.py": 3,
+    "app/api/v1/nfce.py": 2,
     "app/api/v1/nfce_substituicao.py": 1,
-    "app/api/v1/nfe_consulta.py": 1,
-    "app/api/v1/nfe_emissao.py": 2,
+    "app/api/v1/nfe_consulta.py": 2,
+    "app/api/v1/nfe_dfe.py": 1,
+    "app/api/v1/nfe_emissao.py": 4,
+    "app/api/v1/nfe_eventos_rtc.py": 1,
+    "app/api/v1/nfe_inutilizacao.py": 1,
     "app/api/v1/nfe_eventos.py": 1,
+    "app/api/v1/nfe_manifestacao.py": 1,
     "app/api/v1/transportes_consulta.py": 1,
     "app/api/v1/transportes_mdfe_dfe.py": 1,
     "app/api/v1/transportes_mdfe_nao_encerrados.py": 1,
@@ -98,8 +103,9 @@ TRATADORES: dict[str, int] = {
     "app/api/v2/bpe.py": 3,
     "app/api/v2/contingencia.py": 1,
     "app/api/v2/dce.py": 4,
-    "app/api/v2/documentos.py": 2,
-    "app/api/v2/nf3e.py": 2,
+    "app/api/v2/documentos.py": 4,
+    "app/api/v2/nf3e.py": 4,
+    "app/api/v2/operacoes.py": 2,
     "app/api/v2/recebidos.py": 2,
     "app/api/v2/vinculacao_nfe.py": 1,
     "app/bpe/servico.py": 1,
@@ -107,14 +113,18 @@ TRATADORES: dict[str, int] = {
     "app/contingencia/nfe.py": 1,
     "app/contingencia/regularizacao_nfce.py": 1,
     "app/cte/evento_registro.py": 1,
-    "app/dce/servico.py": 2,
+    # Um só: o do envio. O do evento (`except (CircuitoAberto, ErroSefazDefinitivo)`, que apagava a intenção) virou
+    # `except CircuitoAberto`: o Fault no evento não prova que o autorizador não registrou, e a intenção fica
+    # (`docs/DECISOES.md`, regra única do SOAP Fault no evento).
+    "app/dce/servico.py": 1,
     "app/dfe_servicos/v1.py": 4,
     "app/dfe_servicos/v2.py": 4,
     "app/mdfe/evento_servico.py": 1,
-    "app/nf3e/servico.py": 2,
+    # Um só: o do envio. O do evento (`except (CircuitoAberto, ErroSefazDefinitivo)`, que apagava a intenção) virou
+    # `except CircuitoAberto`: o Fault no evento não prova que o autorizador não registrou, e a intenção fica
+    # (`docs/DECISOES.md`, regra única do SOAP Fault no evento).
+    "app/nf3e/servico.py": 1,
     "app/nfe/evento_servico.py": 2,
-    # Apaga a intenção que não chegou a registrar nada e repassa a exceção; não lê o texto do Fault.
-    "app/nfe/manifestacao_servico.py": 1,
 }
 
 

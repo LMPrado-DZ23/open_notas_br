@@ -3,6 +3,7 @@
 A entrega volta para a fila do worker (`pending`, próxima tentativa agora) **sem virar outra**: o mesmo
 registro, o mesmo `X-Notasbr-Delivery`, o mesmo corpo e a mesma `sequencia_aviso`. Quem recebe deduplica pelo
 `X-Notasbr-Delivery` e ignora aviso mais velho que o último aplicado, então reprocessar nunca duplica aviso.
+As tentativas recomeçam do zero: são outras 72 horas de reenvio.
 
 Idempotente: entrega pendente ou já entregue não muda (responde o estado atual). Entrega de outro tenant ou
 inexistente → `404` com o mesmo corpo.
@@ -11,7 +12,6 @@ inexistente → `404` com o mesmo corpo.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -21,15 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.db.models.enums import StatusWebhook
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.webhooks import service as webhook_service
 
 router = APIRouter(tags=["contrato-v2"])
-
-#: Estados terminados sem entrega: só eles voltam para a fila.
-REPROCESSAVEIS = frozenset({StatusWebhook.FALHOU, StatusWebhook.ESGOTADO})
 
 
 class EntregaV2Out(BaseModel):
@@ -66,10 +63,8 @@ async def reprocessar_entrega(
             CodigoErro.ENTREGA_NAO_ENCONTRADA,
             detalhe=f"entrega {entrega_id} não existe para este tenant",
         )
-    reprocessada = entrega.status in REPROCESSAVEIS
+    reprocessada = await webhook_service.reabrir_entrega(db, entrega)
     if reprocessada:
-        entrega.status = StatusWebhook.PENDENTE
-        entrega.proxima_tentativa = datetime.now(UTC)
         await auditoria.registrar(
             db,
             acao="v2.webhook.reprocessar",

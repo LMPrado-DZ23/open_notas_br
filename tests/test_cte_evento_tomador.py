@@ -7,7 +7,7 @@ Rota HTTP real, PostgreSQL real e transporte SOAP falso. O documento é o que o 
 - 135 grava o `procEventoCTe` no XSD, o evento enviado passa nos dois XSD, `cOrgao` é a UF da chave e o autor é o
   tomador lido do XML do documento (toma3, toma4 e o `toma` do CT-e OS), nunca do corpo;
 - registro comum: rejeição não consome sequência, repetição não retransmite, queda é 504 com a tentativa
-  pendente, 631 só vale para tentativa pendente nossa, SOAP Fault é 502, retorno que não bate não é prova;
+  pendente, 631 só vale para tentativa pendente nossa, SOAP Fault é 504 como a queda, retorno que não bate não é prova;
 - recusas locais sem enviar: 787 (45 dias), 866 (protocolo a cancelar), 205, 218, tomador pessoa física,
   certificado de outra raiz (755), produção não habilitada;
 - documento que o tenant não recebeu é `DOCUMENTO_RECEBIDO_NAO_ENCONTRADO`; só o resumo é `RECEBIDO_SEM_XML_COMPLETO`;
@@ -373,7 +373,8 @@ class TestDesacordo:
             b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
             b"</soap:Fault></soap:Body></soap:Envelope>"
         )
-        assert (await desacordo(cliente, tenant_pronto["cabecalho"])).status_code == 502
+        # O Fault no evento não prova que ele ficou de fora: 504, como a queda.
+        assert (await desacordo(cliente, tenant_pronto["cabecalho"])).status_code == 504
         estado["resposta"] = ErroTransporte("timeout")
         assert (await desacordo(cliente, tenant_pronto["cabecalho"])).status_code == 504
 

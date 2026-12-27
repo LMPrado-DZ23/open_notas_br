@@ -9,7 +9,7 @@ import re
 from collections.abc import Mapping
 
 from notasbr.cadastros import cnpj_valido, cpf_valido
-from tests.nfe_comum import autorizar_enviado, retorno_evento
+from tests.nfe_comum import ITEM_DECLARADO, NOTA_DECLARADA, autorizar_enviado, retorno_evento
 
 CPF_SINTETICO = "11144477735"
 CNPJ_SINTETICO = "11222333000181"
@@ -30,6 +30,7 @@ PEDIDO_COM_EMAIL = {
     },
     "destinatario": {
         "documento": CPF_SINTETICO,
+        "indicador_ie": "9",
         "nome": "Consumidor Operacao",
         "logradouro": "Avenida B",
         "numero": "200",
@@ -39,8 +40,10 @@ PEDIDO_COM_EMAIL = {
         "uf": "GO",
         "cep": "74000200",
     },
+    **NOTA_DECLARADA,
     "itens": [
         {
+            **ITEM_DECLARADO,
             "codigo": "SKU-1",
             # Texto livre com e-mail: o campo próprio não existe no pedido v1 (desconhecido é 422).
             "descricao": f"Cerveja lata {EMAIL_SINTETICO}",

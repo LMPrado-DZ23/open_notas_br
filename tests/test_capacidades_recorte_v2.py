@@ -64,6 +64,7 @@ async def _configurar(cliente, sessao, tenant, municipio: str, *, confirmado: bo
         "municipio_ibge": municipio,
         "ambiente": "homologacao",
         "simples_nacional": False,
+        "regime_tributario": 3,
         "cnpj_prestador": CNPJ_TESTE,
         **campos,
     }

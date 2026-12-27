@@ -52,7 +52,7 @@ class EmitenteOSIn(Estrito):
     crt: Literal["1", "2", "3", "4"]
     endereco: EnderecoIn
     fone: str | None = Field(default=None, pattern=r"^[0-9]{6,14}$")
-    #: `tpRegimeIBSCBS` (NT CT-e 2026.005 SN v1.01, §3): 1 para o CRT 1 ou 2; 2, 3 ou 4 para o CRT 3.
+    #: `tpRegimeIBSCBS` (NT CT-e 2026.005 SN v1.02, §3): 1 para o CRT 1 ou 2; 2, 3 ou 4 para o CRT 3.
     regime_ibscbs: Literal["1", "2", "3", "4"] | None = None
 
     @property
@@ -185,7 +185,7 @@ class ModalRodoviarioOSIn(Estrito):
         )
 
 
-class SeguroIn(Estrito):
+class SeguroCTeOSIn(Estrito):
     """`seg`: seguro da viagem ou da carga."""
 
     #: 4 emitente do CT-e, 5 tomador de serviço.
@@ -293,7 +293,7 @@ class CTeOSIn(Estrito):
     )
     valor_total_dfe: Dinheiro | None = Field(
         default=None,
-        description="vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)",
+        description="vTotDFe: obrigatório com ibscbs (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)",
     )
     valor_liquido: Dinheiro | None = Field(
         default=None,
@@ -327,7 +327,7 @@ class CTeOSIn(Estrito):
     chave_cancelado: ChaveDeAcesso | None = Field(
         default=None, description="refCTeCanc: só no transporte de valores"
     )
-    seguros: list[SeguroIn] | None = None
+    seguros: list[SeguroCTeOSIn] | None = None
     cobranca: CobrancaIn | None = None
     gtves: list[GTVeIn] | None = Field(
         default=None,

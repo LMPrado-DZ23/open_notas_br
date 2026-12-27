@@ -473,7 +473,9 @@ pontos percentuais.
 |---|---|---|---|---|
 | 2026-01-01 a 2026-12-31 | 0,90% | 0,10% | 0,00% | 0,10% |
 
-Em 2026 o IBS é integralmente estadual. **Correção de 2026-12-11:** o produto tinha
+Em 2026 o IBS é integralmente estadual. **Desde 2026-12-24** a tabela tem também 2027 (CBS 10,4%; IBS 0,05% estadual e
+0,05% municipal), como padrão. A CBS é a da Tabela de Alíquotas da CBS (`F-PORTAL-NFE-20261224-CBS-ALIQUOTAS`):
+a alíquota informada pelo contribuinte prevalece. O ano sem referência passou a ser 2028. **Correção de 2026-12-11:** o produto tinha
 também 2027 (CBS 8,40%, IBS 0,05% UF + 0,05% município), lido só do B0001. A migração
 `V0053__ajustes_aliquotas.sql` (2026-08-28) apagou todas as vigências de CBS/IBS
 posteriores a 2026-12-31 — inclusive essas. A calculadora oficial não tem mais
@@ -1480,7 +1482,7 @@ a LC 214/2025.
 | Tributo | Competência | Alíquota | Fundamento |
 |---|---|---|---|
 | CBS | **2026** | **0,9%** | art. 346 |
-| CBS | 2027-2028 | **não fixada** | art. 347: referência do art. 293, §4º, II, reduzida em 0,1 p.p. |
+| CBS | 2027-2028 | **não fixada na lei** | art. 347: referência reduzida em 0,1 p.p.; 2027: 10,4% na Tabela de Alíquotas da CBS (Resolução do Senado Federal 61/2026: 10,5%), a mesma do comunicado conjunto de 23/12/2026 |
 | CBS | 2029+ | **não fixada** | arts. 353 a 359 (2027-2033) e 366/369 (2034-2035) |
 | IBS | 2026 | **não fixada** | 2026 é ano de teste da CBS; a lei não fixa IBS |
 | IBS | **2027-2028** | **0,10%** (0,05% estadual + 0,05% municipal) | art. 294, III, "a" e art. 344 |
@@ -1687,12 +1689,22 @@ são byte-idênticos aos do 010h) e os 16 schemas de evento RTC, e traz quatro e
 
 **Pendências nomeadas (sem fonte versionada ou sem grupo montado).** As regras das tabelas de CST, de `cClassTrib` e de
 crédito presumido deixaram de ser pendência em 2026-12-17 (`app/rtc/nfe.py`, item 37). Continuam: UB62-10, UB116-40,
-UB118a-10, UB18-20 e UB37-20 (`gCompraGov` não é montado); Tabela de Combustíveis Monofásicos
+UB118a-10; Tabela de Combustíveis Monofásicos
 (N12-110, UB89b-10, UB99b-10, estas duas também "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
 `409 CAPACIDADE_INDISPONIVEL`, então `tpNFDebito` 09 e a B25.1-30/1289 dos tipos 03 e 08 não têm onde ser aplicadas);
 grupos ainda não montados: `emit`/`dest` `gIdentificacaoAdicional`, `gContranotaPR`, `cCIBObra` (C24 a C27, E22, E23),
 `DFeReferenciado` com `indRefPerda` (VC01 a VC04) e `det/gPagAntecipado` (VD01 a VD03); `comb/identProd` (o grupo
 `comb` não é montado). A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
+
+**Compra governamental na NF-e (desde 2026-12-26).** `ide/gCompraGov`, `gTribCompraGov` e `ICMSPrevistoPagtoAntecip` são
+montados na NF-e 55 pelo `/v2` (`app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `tests/test_nfe_compra_gov.py`): BB01-10,
+BB05-10 a BB05-180, B25-80, UB18-20 e UB37-20 (homologação 29/03/2027, produção 26/04/2027), UB56-20 (exceção 6), UB28-10, UB47-10, UB66-10, UB82a-10/20/30 e,
+da NT 2026.008 v1.02, NB01-10/20/30. A nota não tem regra que confira o valor de `pRedutor`: o motor usa o informado.
+A BB02-10 (1008) e a B34-10 (1140) estão riscadas na v1.61, não existem na v1.62 e não são aplicadas (`docs/DECISOES.md`,
+"Regras riscadas").
+
+**NT 2025.002-RTC v1.62 (23/12/2026, imediata; `F-DFE-20261223-NFE-NT-2025-002-V1-62-RTC-NF-E-IBS-CBS-IS-261223-1900`).** Substitui a v1.61, que fica como histórico, e ajusta a NF-e e a NFC-e ao adiamento para 01/03/2027: B25-80, UB18-10, UB37-10,
+UB56-20, UB95a-20 e UB100-10. O que muda no motor está em `docs/DECISOES.md` ("NT 2025.002-RTC v1.62").
 
 **Motor tributário (não alterado neste lote).** A v1.60 cria a redução de base dos arts. 406/407 (`gRedBC`) e o
 enquadramento do art. 408 (`indTransicao408`, CBS com alíquota zero aceita); o cálculo de `app/tributario/` não produz
@@ -1728,6 +1740,26 @@ que usa os nomes que a NT cita (`ind_gCredPresOper`, `ind_gMonoPadrao`, `ind_gMo
 v1.70 (`F-INS-tabelas-e-informes-it-2025-002-v-1-70-ccredpres`); divergência entre ela e a página nas colunas comuns aborta
 a extração. O código 620003 tem só `IndMonoDif` ("com diferimento"), sem grupo no leiaute da v1.61: nenhuma regra o usa.
 
+**Desde 2026-12-26** o cClassTrib vem da planilha do IT 2025.002 v1.80 (`F-PORTAL-NFE-20261223-CCLASSTRIB`, 182 códigos: `nfe` 114,
+`nfce` 39, `nfcom` 17), com o início de vigência da página da SVRS nos 173 comuns; as contagens acima são as da v1.71.
+
 **Regras ligadas.** A lista com número e rejeição está em `app/rtc/nfe.py` (NT 2025.002-RTC v1.61) e em `app/cte/ibscbs.py`
-(NT CT-e 2025.001 v1.14b §5, 2026.004 v1.02 §3 e 2026.005 SN v1.01 §6), com o que fica com o autorizador. Testes:
+(NT CT-e 2025.001 v1.14b §5, 2026.004 v1.02 §3 e 2026.005 SN v1.02 §6), com o que fica com o autorizador. Testes:
 `tests/test_rtc_documentos.py` e `tests/test_rtc_documentos_cte_rotas.py`.
+
+## 38. NF-e e NFC-e de 2027: NT 2026.008 v1.02, Resolução do Senado 61/2026 e PL 010i v1.03 (2026-12-22)
+
+**Fontes** em `sources/oficiais/nfe-2027-2026-12-22/`: `F-NFE-NT-2026-008-V1-02`, `F-SENADO-RSF-61-2026` e
+`F-XSD-NFE-PL-010I-V1-03`. Já estavam no repositório a NT 2025.002-RTC v1.61 e a NT 2026.005 v1.01.
+
+**Schemas.** O PL 010i v1.03 (21/12/2026) troca três arquivos em relação à v1.02: `leiauteNFe_v4.00.xsd` (`cIdentProd` até
+500), `DFeTiposBasicos_v1.00.xsd` (`IBSCBSTot/vBCIBSCBS` opcional) e `e110001_v1.00.xsd` (evento 110300 na lista). Nenhum
+XML válido na v1.02 deixa de ser válido. O ZIP anterior fica como histórico.
+
+**Regras** (ADR-024): as que têm data estão em `app/nfe/vigencias.py`; as do Simples Nacional, em `app/rtc/simples_nfe.py`.
+A UB56-20 (CBS de 2027 em diante) não repete a exceção de ZFM/ALC da UB56-10: na área incentivada, a CBS zero de 2027 pede
+o `gALCZFMCBS`.
+
+**Alíquota efetiva do `gTribSN`.** A NT 2026.005 traz os campos, não a conta ("O CGIBS e RFB usarão os mesmos algoritmos").
+Os Anexos XVIII a XXII da LC 214/2025 dão a partilha do mês (`POST /v1/tributario/simples/previa`), não a do item. O valor
+por item é informado por quem emite; o motor não o confere.

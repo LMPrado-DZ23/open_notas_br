@@ -15,7 +15,7 @@ vinculação do pagamento; a mesma forma serve para montar o evento e para compa
 
 - **Excesso de bagagem** (110117, NT BP-e 2020.001 v1.01 §1): `qBagagem` e `vTotBag`, sequência até 99 (J02); o
   autorizador recusa com não embarque registrado (J07, 705), e isso o motor confere antes de enviar. O grupo `IBSCBS`
-  e o `vTotDFe` do evento (opcionais no XSD vigente, NT 2025.001 RTC) não são montados.
+  e o `vTotDFe` do evento (opcionais no XSD vigente, NT 2025.001 RTC) saem quando o pedido os traz.
 - **Vinculação do pagamento** (110300) e o **cancelamento dela** (110301), NT BP-e 2026.001 v1.01 §3 e §4: sequência
   de 1 a 999 (L02/Q02); vigentes a partir de 06/04/2026 em homologação e 04/05/2026 em produção (cronograma, p. 3),
   conferido pela data do `dhEvento` em Brasília. A NT diz que não há exigência de uso em 2026; o motor transmite
@@ -33,14 +33,15 @@ from typing import Any
 
 from lxml import etree
 
-from app.bpe import NS, VERSAO, ErroBPe, xsd
+from app.bpe import NS, VERSAO, ErroBPe, ibscbs, xsd
 from app.bpe.conferencia import MILHAO
 from app.bpe.gerador import moeda, percentual
 from app.bpe.pedido import IbsCbsBpeIn
 from app.contrato_v2.tipos import arredonda_par
 from app.core import servicos_soap
-from app.core.fiscal import FUSO_BRASILIA, dh_emi
+from app.core.fiscal import FUSO_BRASILIA, dh_emi, em_brasilia
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.tributario import incidencia
 from notasbr.cadastros import PADRAO_CNPJ
 
 SERVICO = servicos_soap.BPE_RECEPCAO_EVENTO
@@ -144,9 +145,9 @@ def _bagagem(dados: dict[str, Any]) -> list[Campo]:
 
 
 def _ibscbs_do_evento(bruto: Any) -> Grupo:
-    """`IBSCBS` do evento (`TTribBPe`, o mesmo do bilhete): CST, cClassTrib, indDoacao e `gIBSCBS` simples, com a
-    aritmética NBR 5891 conferida (NT BP-e 2025.001 RTC v1.14a: "No evento de excesso de bagagem essa tag aparece
-    depois do grupo IBSCBS")."""
+    """`IBSCBS` do evento (`TTribBPe`, o mesmo do bilhete): CST, cClassTrib, indDoacao, `gIBSCBS` simples e
+    `gTribSN` do Simples (só escrito: a NT 2026.005 não traz regra para o evento), com a aritmética NBR 5891 conferida
+    (NT BP-e 2025.001 RTC v1.14a: "No evento de excesso de bagagem essa tag aparece depois do grupo IBSCBS")."""
     from pydantic import ValidationError
 
     from app.bpe.pedido import IbsCbsBpeIn
@@ -216,18 +217,40 @@ def _ibscbs_do_evento(bruto: Any) -> Grupo:
                 ),
             )
         )
+    simples = grupo.gTribSN
+    if simples is not None:
+        pares: list[tuple[str, str | Grupo]] = []
+        for tag, sufixo, par in (
+            ("gIBSSN", "IBSSN", simples.gIBSSN),
+            ("gCBSSN", "CBSSN", simples.gCBSSN),
+        ):
+            if par is not None:
+                aliquota, valor_sn = (
+                    getattr(par, f"p{sufixo}_ppm"),
+                    getattr(par, f"v{sufixo}_cents"),
+                )
+                pares.append(
+                    (
+                        tag,
+                        Grupo(
+                            (),
+                            ((f"p{sufixo}", percentual(aliquota)), (f"v{sufixo}", moeda(valor_sn))),
+                        ),
+                    )
+                )
+        filhos.append(("gTribSN", Grupo((), tuple(pares))))
     return Grupo((), tuple(filhos))
 
 
 def conferir_bagagem(dados: dict[str, Any], momento: datetime) -> None:
-    """`vTotDFe` do evento (NT BP-e 2026.004 v1.02 §4): em 2026 é `vTotBag`; de 2027 em diante, `vTotBag` mais o IBS e
-    a CBS do `IBSCBS`. Informado só com o `IBSCBS` (sem ele não há IBS nem CBS a somar) e sempre conferido."""
-    regra = "NT BP-e 2026.004 v1.02 §4 (vTotDFe do evento de excesso de bagagem)"
+    """`vTotDFe` do evento (NT BP-e 2027.001 v1.00 §6, 365): até 28/02/2027 é `vTotBag`; de 01/03/2027 em diante, `vTotBag`
+    mais o IBS e a CBS do `IBSCBS`. Informado só com o `IBSCBS` (sem ele não há IBS nem CBS a somar) e sempre conferido."""
+    regra = f"{ibscbs.REGRA_TOTAL}, vTotDFe do evento de excesso de bagagem"
     informado = dados.get("vTotDFe_cents")
     if informado is None:
         return
     total = dados["vTotBag_cents"]
-    if momento.astimezone(FUSO_BRASILIA).year >= 2027 and dados.get("IBSCBS") is not None:
+    if incidencia.ha_incidencia(em_brasilia(momento).date()) and dados.get("IBSCBS") is not None:
         valores = IbsCbsBpeIn.model_validate(dados["IBSCBS"]).gIBSCBS
         if valores is not None:
             total += valores.vIBS_cents + valores.gCBS.vCBS_cents
@@ -306,7 +329,7 @@ class TipoEvento:
     pendencia: str | None = None
     #: Primeiro dia (Brasília) em que o autorizador aceita o evento, por `tpAmb`; `None` = desde o MOC.
     vigencia: dict[str, date] | None = None
-    #: Conferência que depende do momento do evento (o ano do `vTotDFe`); levanta `ErroBPe`.
+    #: Conferência que depende do momento do evento (a data da regra do `vTotDFe`); levanta `ErroBPe`.
     conferir: Callable[[dict[str, Any], datetime], None] | None = None
     #: Eventos que, registrados, fazem o autorizador recusar este (o motor confere antes de enviar): código do
     #: evento e a regra da fonte (com a rejeição).

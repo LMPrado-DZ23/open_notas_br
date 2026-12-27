@@ -10,7 +10,7 @@ Duas rotas pequenas sobre o serviço `app.cte.evento_servico`. O que a rota **n�
 
 O registro é o mesmo do CT-e OS (`app.cte.evento_registro`, MOC CT-e 4.00): cancelamento sempre com
 `nSeqEvento = 1`, duplicidade é 631, a intenção é gravada antes do envio e o pedido repetido não retransmite.
-XML do evento fora do XSD é 422 `REGRA_LEIAUTE`; SOAP Fault é 502 `AUTORIZADOR_RECUSOU`.
+XML do evento fora do XSD é 422 `REGRA_LEIAUTE`; SOAP Fault é 504 `AUTORIZADOR_INACESSIVEL`, como a queda: não prova que o evento ficou de fora.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from app.api.v1.transportes import recusa_de_leiaute
 from app.contrato_v2.prova import PARSER_SEGURO
 from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj
+from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
 from app.cte import evento_prestacao as prestacao
@@ -131,6 +132,8 @@ async def _registrar(**kwargs: Any) -> EventoOut:
     except construtor.ErroLeiauteEventoCTe as exc:
         # Fora do XSD do evento: nada foi gravado nem transmitido.
         raise recusa_de_leiaute(exc, regra=construtor.REGRA_XSD) from exc
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoOut(**asdict(resultado))
 
 
@@ -450,6 +453,8 @@ async def registrar_prestacao(
 
 
 def _evento_da_prestacao(resultado: EventoRegistrado) -> EventoOut:
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoOut(**asdict(resultado))
 
 

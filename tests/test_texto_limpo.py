@@ -22,7 +22,7 @@ from app.core.texto_limpo import (
     campo_invalido,
     texto_invalido,
 )
-from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from httpx import ASGITransport, AsyncClient
@@ -87,7 +87,7 @@ def _com(corpo: dict[str, Any], caminho: tuple[str | int, ...], valor: str) -> d
 async def _gravado(sessao) -> tuple[int, ...]:
     numeros = [
         await sessao.scalar(select(func.count()).select_from(tabela))
-        for tabela in (NumeracaoIdentidade, NumeracaoNFe)
+        for tabela in (NumeracaoIdentidade,)
     ]
     return (*await _contar(sessao), *numeros)
 
@@ -369,6 +369,10 @@ class TestCorpoIlegivel:
         assert resposta.status_code == 422 and "detalhes" not in resposta.json(), resposta.text
 
 
+def _multipart(tamanho: int) -> bytes:
+    return b"--b\r\n" + b"x" * tamanho + b"\r\n--b--\r\n"
+
+
 class TestRotaSemCorpo:
     async def test_corpo_de_rota_sem_corpo_nao_e_lido(self, emissor, monkeypatch) -> None:
         """Um anônimo não força leitura nem spool em disco mandando upload para rota que não o recebe."""
@@ -383,15 +387,16 @@ class TestRotaSemCorpo:
                 return _o(self, *a, **k)
 
             monkeypatch.setattr(Request, metodo, espiao)
-        grande = b"x" * 2_000_000
-        for tipo, corpo in (
-            ("application/json", b"[" + b'"\\u0000",' * 1000 + b"1]"),
-            ("multipart/form-data; boundary=b", b"--b\r\n" + grande + b"\r\n--b--\r\n"),
+        for tipo, corpo, status in (
+            ("application/json", b"[" + b'"\\u0000",' * 1000 + b"1]", 200),
+            ("multipart/form-data; boundary=b", _multipart(1_000_000), 200),
+            # Acima do teto do corpo (1 MiB): recusado antes da rota, também sem interpretar.
+            ("multipart/form-data; boundary=b", _multipart(2_000_000), 413),
         ):
             resposta = await emissor["cliente"].request(
                 "GET", "/health/live", content=corpo, headers={"Content-Type": tipo}
             )
-            assert resposta.status_code == 200, resposta.text
+            assert resposta.status_code == status, resposta.text
         assert lidos == []
 
 

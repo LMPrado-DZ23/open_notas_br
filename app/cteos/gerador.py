@@ -87,7 +87,7 @@ class Emitente:
     endereco: Endereco
     nome_fantasia: str | None = None
     fone: str | None = None
-    #: `tpRegimeIBSCBS` (NT CT-e 2026.005 SN v1.01, §3 e §4).
+    #: `tpRegimeIBSCBS` (NT CT-e 2026.005 SN v1.02, §3 e §4).
     regime_ibscbs: str | None = None
 
 

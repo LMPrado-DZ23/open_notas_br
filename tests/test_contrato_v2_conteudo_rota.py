@@ -31,7 +31,7 @@ async def test_capacidades_descrevem_o_conteudo_fiscal_aceito(cliente, tenant_pr
     por_modelo = {m["modelo"]: m for m in corpo["modelos"]}
     conteudo = por_modelo["nfe"]["conteudo_fiscal"]
     assert any(g.startswith("ICMS") for g in conteudo["grupos"])
-    assert {"capacidade": "finNFe=5", "motivo": "nota de débito (tpNFDebito)"} in conteudo[
+    assert {"capacidade": "finNFe=5", "motivo": "nota de crédito (tpNFCredito)"} in conteudo[
         "indisponiveis"
     ]
     assert por_modelo["cte"]["conteudo_fiscal"]["tributos"] == "pedido"
@@ -68,7 +68,7 @@ async def test_nfce_com_consumidor_sem_nome_autoriza_na_simulacao(
 ):
     """Revisão do PR #174 (P2-a): consumidor só com documento passa na conversão **e** na emissão."""
     corpo, modelo = _corpo("nfce_pagamentos")
-    corpo["destinatario"] = destinatario
+    corpo["destinatario"] = {**destinatario, "indIEDest": "9"}
     resposta = await _emitir(cliente, tenant_pronto, corpo, modelo)
     assert resposta.status_code == 201, resposta.text
     assert resposta.json()["estado"] == "autorizado"

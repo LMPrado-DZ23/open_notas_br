@@ -291,6 +291,56 @@ class TestRecusa:
         assert resposta.status_code == 201, resposta.text
         assert b"<pAjusteBCISSQN>12.50</pAjusteBCISSQN>" in _enviadas(sefin)[0]
 
+    @pytest.mark.parametrize(
+        "local",
+        [
+            {"id_atv_evt": "EVENTO-2026-01"},
+            {
+                "endereco": {
+                    "cep": "74000-000",
+                    "logradouro": "Avenida C",
+                    "numero": "10",
+                    "bairro": "Setor Sul",
+                }
+            },
+        ],
+        ids=["identificador", "endereco"],
+    )
+    async def test_atividade_de_evento_sai_na_dps_e_valida_no_xsd(
+        self, cliente, sessao_db, tenant, sefin, local
+    ) -> None:
+        await configurar(cliente, tenant, codigo_tributacao_nacional="121301")
+        await _extra(sessao_db, tenant, None)
+        evento = {
+            "nome": "Mostra de teatro",
+            "dt_ini": "2026-12-10",
+            "dt_fim": "2026-12-12",
+            "c_mun": "5208707",
+            **local,
+        }
+
+        resposta = await emitir(
+            cliente,
+            tenant,
+            "grupos-evento",
+            valor="10.00",
+            descricao="Producao de espetaculo",
+            atividade_evento=evento,
+        )
+
+        assert resposta.status_code == 201, resposta.text
+        dps = _enviadas(sefin)[0]
+        assert _erros(_schema(versao_do_xml(dps), "DPS"), dps) == []
+        grupo = etree.fromstring(dps).find(f"{N}infDPS/{N}serv/{N}atvEvento")
+        assert [grupo.findtext(f"{N}{c}") for c in ("xNome", "dtIni", "dtFim", "cMun")] == [
+            "Mostra de teatro",
+            "2026-12-10",
+            "2026-12-12",
+            "5208707",
+        ]
+        assert grupo.findtext(f"{N}idAtvEvt") == local.get("id_atv_evt")
+        assert (grupo.find(f"{N}end") is not None) == ("endereco" in local)
+
 
 class TestRotaMunicipal:
     async def test_nota_municipal_nao_tem_os_grupos(self, cliente, prestador, transporte) -> None:  # noqa: F811

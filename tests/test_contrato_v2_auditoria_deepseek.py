@@ -366,7 +366,7 @@ def test_grupo_so_de_nota_de_debito_ou_credito_e_indisponivel_e_so_a_ub14_60_o_r
     erro = _recusa(corpo)
     assert erro.codigo == R
     assert [d["regra"] for d in erro.extras["detalhes"]] == [
-        "NT 2025.002-RTC v1.61, UB14-60 (rejeição 1202)"
+        "NT 2025.002-RTC v1.62, UB14-60 (rejeição 1202)"
     ]
     monkeypatch.setattr(rtc_nfe, "SO_DEBITO_OU_CREDITO", frozenset())
     assert validar_xsd(assinar_nfe(c.gerar(corpo, "55"), certificado)) is None

@@ -51,6 +51,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from lxml import etree
 from sqlalchemy import func, inspect, select
@@ -61,15 +62,17 @@ from app.certificates.cofre import CertificadoA1
 from app.contingencia import servico as contingencia
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import executar, registro_padrao
 from app.core.retorno_de_evento import (
     EM_VOO,
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
     transmitir,
 )
@@ -333,19 +336,14 @@ async def emitir(
         resposta = await executar(
             registro_padrao, chave_circuito, chamada, erros_transitorios=(ErroTransporte,)
         )
-    except ErroSefazDefinitivo as exc:
-        documento = await relido(db, documento)
-        if not tem_autorizacao(documento):
-            documento.codigo_status = RECUSA_ENVELOPE
-            documento.mensagem_status = str(exc)[:500]
-            await _fechar_fatura(db, documento)
-            await db.commit()
-            raise
-        await db.commit()
-        return documento
-    except ErroTransporte:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
         documento = await relido(db, documento)
         _encerrar_reserva(documento)
+        if isinstance(exc, ErroSefazDefinitivo) and not tem_autorizacao(documento):
+            # O SOAP Fault não prova que a NF3e não foi recebida: sem confirmação, como a queda, sem fechar a fatura,
+            # e a consulta da chave decide.
+            documento.codigo_status = SEM_CONFIRMACAO
+            documento.mensagem_status = str(exc)[:500]
         await db.commit()
         if not tem_autorizacao(documento):
             raise
@@ -598,6 +596,11 @@ class Cancelamento:
     evento: NfeEvento
     #: O evento já estava registrado aqui com prova: nada foi transmitido.
     ja_registrado: bool
+    #: Recusa da repetição de tentativa sem resposta (ou em 631): não diz se a anterior foi registrada, e a linha segue
+    #: sem desfecho (`app.core.retorno_de_evento`). `cstat` e `motivo` são os desta recusa, que a linha não grava.
+    desfecho_pendente: bool = False
+    cstat: str | None = None
+    motivo: str | None = None
 
 
 #: Resultado de qualquer evento do emitente (mesmo desenho do cancelamento).
@@ -631,16 +634,30 @@ async def _transmitir_evento(
     url: str,
     chave_circuito: str,
     ao_registrar_intencao: Callable[[NfeEvento], None] | None,
+    ausencia_provada: bool = False,
 ) -> RegistroEvento:
     """Intenção gravada e reservada (commit) antes da rede, envio sem trava, e o desfecho gravado sobre o evento e o
-    documento relidos com a trava retomada (`app.core.retorno_de_evento`)."""
+    documento relidos com a trava retomada (`app.core.retorno_de_evento`). `ausencia_provada`: a intenção reaproveitada
+    é de um pedido que a reconsulta provou não registrado (não há dúvida anterior)."""
     exigir_sem_reserva_vigente(evento)
     tenant_id = documento.tenant_id
     chave, ambiente = documento.chave or "", tp_amb(documento.ambiente)
     nova = inspect(evento).transient
+    # Tentativa anterior sem resposta, ou que o 631 disse existir: o evento pode estar registrado, e a linha guarda o XML
+    # dela até um desfecho deste envio que a substitua.
+    pendente = (
+        not nova
+        and not ausencia_provada
+        and (pode_estar_registrado(evento) or evento.cstat == evento_nf3e.CSTAT_DUPLICADO)
+    )
+    #: Ligada também se outra tentativa tomar a reserva durante a rede (`transmitir`).
+    duvida = Duvida(pendente)
+    recusada: dict[str, Any] | None = None
+    if not pendente:
+        recusada = None if nova else foto_do_desfecho(evento)
+        evento.motivo = None
+        evento.xml_evento = assinado.decode("utf-8")
     evento.cstat = None
-    evento.motivo = None
-    evento.xml_evento = assinado.decode("utf-8")
     db.add(evento)
     await db.flush()
     if ao_registrar_intencao is not None:
@@ -677,17 +694,19 @@ async def _transmitir_evento(
         await travar(db, tenant_id, trava)
 
     try:
+        # Nada saiu (circuito aberto, A1 que não abre): a intenção criada agora sai, e a sequência dela volta, se a
+        # reserva ainda é desta tentativa (`transmitir`); a linha que outra tentativa tomou não é tocada. O SOAP Fault não
+        # prova isso: a intenção fica, sem desfecho, até a consulta.
         retorno, proc = await transmitir(
-            db, evento, retomar_trava=retomar, enviar=enviar, dono=dono
+            db,
+            evento,
+            retomar_trava=retomar,
+            enviar=enviar,
+            dono=dono,
+            nova=nova,
+            recusada=recusada,
+            duvida=duvida,
         )
-    except (CircuitoAberto, ErroSefazDefinitivo):
-        # Nada foi recebido pelo autorizador: a intenção criada agora sai, e a sequência dela volta.
-        await retomar()
-        await db.refresh(evento, with_for_update=True)
-        if nova and evento.cstat is None and evento.reservado_ate is None:
-            await db.delete(evento)
-        await db.commit()
-        raise
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
             raise
@@ -697,10 +716,15 @@ async def _transmitir_evento(
         if evento.proc_evento is None:
             raise
         return RegistroEvento(evento=evento, ja_registrado=True)
+    # A recusa da repetição fala só dela: a linha segue sem desfecho, com o XML que tinha.
+    em_duvida = duvida.existe and proc is None and retorno.cstat != evento_nf3e.CSTAT_DUPLICADO
     async with concluindo(db, evento, retomar, dono):
-        evento.cstat = retorno.cstat
-        evento.motivo = retorno.motivo
+        if not em_duvida:
+            evento.reservado_ate = None
+            evento.cstat = retorno.cstat
+            evento.motivo = retorno.motivo
         if proc is not None:
+            evento.xml_evento = assinado.decode("utf-8")
             evento.protocolo_evento = retorno.protocolo
             evento.proc_evento = proc.decode("utf-8")
             if tipo == evento_nf3e.TIPO_CANCELAMENTO:
@@ -708,7 +732,13 @@ async def _transmitir_evento(
                 _marcar_cancelada(documento, retorno.motivo)
                 await _fechar_fatura(db, documento)
         await db.commit()
-    return RegistroEvento(evento=evento, ja_registrado=False)
+    return RegistroEvento(
+        evento=evento,
+        ja_registrado=False,
+        desfecho_pendente=em_duvida,
+        cstat=retorno.cstat,
+        motivo=retorno.motivo,
+    )
 
 
 def _agora() -> datetime:
@@ -837,6 +867,7 @@ async def registrar_de_pagamento(
         url=url,
         chave_circuito=chave_circuito,
         ao_registrar_intencao=ao_registrar_intencao,
+        ausencia_provada=reaproveitar is not None,
     )
 
 

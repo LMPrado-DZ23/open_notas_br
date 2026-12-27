@@ -243,15 +243,29 @@ async def test_sem_endpoint_de_consulta_nao_reenvia(
     assert sefaz.envios[chave] == 1
 
 
+async def test_soap_fault_deixa_a_linha_sem_confirmacao_e_a_proxima_consulta(
+    cliente, tenant_pronto, chave, sefaz
+) -> None:
+    """O SOAP Fault não prova que a NFC-e ficou de fora: a linha fica sem confirmação (antes, voltava ao que era, com a
+    chave livre), e a próxima transmissão consulta a chave antes de reenviar."""
+    sefaz.modo = "fault"
+    resposta = await _transmitir(cliente, tenant_pronto, chave)
+    assert resposta.status_code == 504 and resposta.json()["pode_ter_sido_processada"] is True
+    assert (await _linha(chave)).status == "sem_confirmacao"
+    sefaz.modo = "autorizar"
+    await _transmitir(cliente, tenant_pronto, chave)
+    assert sefaz.consultas[chave] == 1
+
+
 async def test_nada_enviado_a_linha_volta_ao_que_era(cliente, tenant_pronto, chave, sefaz) -> None:
     antes = await _linha(chave)
     circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
     for _ in range(circuito.limite_falhas):
         circuito.registrar_falha()
-    assert (await _transmitir(cliente, tenant_pronto, chave)).status_code == 504
+    circuito_aberto = await _transmitir(cliente, tenant_pronto, chave)
+    assert circuito_aberto.status_code == 504
+    assert circuito_aberto.json()["pode_ter_sido_processada"] is False
     registro_padrao.resetar()
-    sefaz.modo = "fault"
-    assert (await _transmitir(cliente, tenant_pronto, chave)).status_code == 502
     depois = await _linha(chave)
     for campo in ("status", "ultimo_motivo", "proxima_tentativa", "tentativas", "transmitido_em"):
         assert getattr(depois, campo) == getattr(antes, campo), campo
@@ -299,7 +313,9 @@ def _assumir(chave: str, **valores: Any):
 
 
 @pytest.mark.parametrize(
-    ("modo", "status_http"), [("rejeitar", 409), ("cair", 409), ("fault", 502)]
+    # O Fault é como a queda: a linha que outra requisição resolveu responde 409, e o desfecho dela fica.
+    ("modo", "status_http"),
+    [("rejeitar", 409), ("cair", 409), ("fault", 409)],
 )
 async def test_desfecho_de_outra_requisicao_nao_e_sobrescrito(
     modo, status_http, cliente, tenant_pronto, chave, sefaz
