@@ -143,8 +143,9 @@ async def test_tentativa_de_outro_ambiente_nao_barra(
     assert homologacao.status_code == 201, homologacao.text
 
 
+@pytest.mark.parametrize("series", [None, (2, 3)], ids=["mesma-serie", "series-diferentes"])
 async def test_duas_substitutas_ao_mesmo_tempo_so_uma_sai(
-    cliente, sessao_db, transporte_falso, doc, monkeypatch
+    cliente, sessao_db, transporte_falso, doc, monkeypatch, series
 ) -> None:
     """Duas conexões: C substitui B e D substitui A, na mesma venda (A e B sem nota). As travas das referências são
     outras; a da venda é a mesma, e só uma sai. Sem a trava da venda, as duas leem a cadeia antes de qualquer uma
@@ -167,8 +168,14 @@ async def test_duas_substitutas_ao_mesmo_tempo_so_uma_sai(
     monkeypatch.setattr(venda, "tentativas_da_cadeia", junto)
     respostas = await asyncio.wait_for(
         asyncio.gather(
-            _v2(cliente, tenant, doc, substitui_referencia=b),
-            _v2(cliente, tenant, doc, substitui_referencia=a),
+            *(
+                _v2(cliente, tenant, doc, substitui_referencia=anterior, **serie)
+                for anterior, serie in zip(
+                    (b, a),
+                    [{}, {}] if series is None else [{"serie": n} for n in series],
+                    strict=True,
+                )
+            )
         ),
         60,
     )

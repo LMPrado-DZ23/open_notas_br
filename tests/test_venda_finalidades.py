@@ -24,6 +24,7 @@ from tests import (
 )
 from tests.contrato_v2_comum import cabecalho
 from tests.test_cancelamento_pendente import PEDIDOS
+from tests.venda_comum import barrada
 
 
 def _nfe(montar: Callable[[], dict[str, Any]], **ide: Any) -> Callable[[str], dict[str, Any]]:
@@ -59,6 +60,7 @@ def _transporte(modelo: str, **extra: Any) -> dict[str, Any]:
 
 CASOS: dict[str, tuple[str, Callable[[str], dict[str, Any]]]] = {
     "nfe-complementar": ("nfe", _nfe(nfe_conteudo_comum.complementar)),
+    "nfe-devolucao": ("nfe", _nfe(nfe_conteudo_comum.devolucao)),
     "nfe-ajuste-e-estorno": ("nfe", _nfe(nfe_conteudo_comum.ajuste)),
     "nfcom-substituicao": (
         "nfcom",
@@ -112,24 +114,62 @@ CASOS: dict[str, tuple[str, Callable[[str], dict[str, Any]]]] = {
 }
 
 
+async def _emitir(cliente, tenant, modelo: str, corpo: dict[str, Any]):
+    return await cliente.post(
+        f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(tenant["cabecalho"], corpo)
+    )
+
+
+async def _autorizado(cliente, tenant, modelo: str, corpo: dict[str, Any]) -> dict[str, Any]:
+    resposta = await _emitir(cliente, tenant, modelo, corpo)
+    assert resposta.status_code == 201, resposta.text
+    doc: dict[str, Any] = resposta.json()
+    assert doc["estado"] == "autorizado", doc
+    return doc
+
+
 @pytest.mark.parametrize("caso", list(CASOS))
 async def test_documento_fiscal_que_referencia_a_autorizada_sai(
     caso, cliente, tenant_pronto, transporte_falso
 ) -> None:
     modelo, montar = CASOS[caso]
-
-    async def emitir(corpo: dict[str, Any]) -> dict[str, Any]:
-        resposta = await cliente.post(
-            f"/v2/{modelo}/documentos",
-            json=corpo,
-            headers=cabecalho(tenant_pronto["cabecalho"], corpo),
-        )
-        assert resposta.status_code == 201, resposta.text
-        doc: dict[str, Any] = resposta.json()
-        assert doc["estado"] == "autorizado", doc
-        return doc
-
-    original = await emitir(PEDIDOS[modelo]())
-    novo = await emitir(montar(original["chave"]))
+    original = await _autorizado(cliente, tenant_pronto, modelo, PEDIDOS[modelo]())
+    novo = await _autorizado(cliente, tenant_pronto, modelo, montar(original["chave"]))
     assert novo["chave"] != original["chave"]
     assert (novo["substitui_referencia"], novo["outra_nota_da_venda"]) == (None, None)
+
+
+@pytest.mark.parametrize("caso", [caso for caso in CASOS if "substituicao" in caso])
+async def test_depois_da_substituicao_fiscal_a_venda_continua_com_nota(
+    caso, cliente, tenant_pronto, transporte_falso
+) -> None:
+    """Nestes modelos a nota substituída continua autorizada no autorizador (só a NFS-e e a NFC-e cancelam a dela, em
+    `test_venda_substituicao_fiscal.py`): é ela que barra a tentativa nova da mesma venda."""
+    modelo, montar = CASOS[caso]
+    recusada = {**PEDIDOS[modelo](), "cenario_simulacao": "rejeitar"}
+    assert (await _emitir(cliente, tenant_pronto, modelo, recusada)).json()["estado"] == "rejeitado"
+    a = recusada["referencia"]
+    b = await _autorizado(
+        cliente, tenant_pronto, modelo, {**PEDIDOS[modelo](), "substitui_referencia": a}
+    )
+    await _autorizado(cliente, tenant_pronto, modelo, montar(b["chave"]))
+    c = {**PEDIDOS[modelo](), "substitui_referencia": a}
+    barrada(await _emitir(cliente, tenant_pronto, modelo, c), b["referencia"])
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_cada_parte_da_venda_parcial_tem_a_propria_cadeia(
+    modelo, cliente, tenant_pronto, transporte_falso
+) -> None:
+    """Duas entregas do mesmo pedido são dois documentos, cada um com as suas tentativas: a primeira parte autorizada não
+    barra a tentativa nova da segunda."""
+    await _autorizado(cliente, tenant_pronto, modelo, PEDIDOS[modelo]())
+    recusada = {**PEDIDOS[modelo](), "cenario_simulacao": "rejeitar"}
+    assert (await _emitir(cliente, tenant_pronto, modelo, recusada)).json()["estado"] == "rejeitado"
+    segunda = await _autorizado(
+        cliente,
+        tenant_pronto,
+        modelo,
+        {**PEDIDOS[modelo](), "substitui_referencia": recusada["referencia"]},
+    )
+    assert segunda["outra_nota_da_venda"] is None

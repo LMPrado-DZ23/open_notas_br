@@ -45,6 +45,10 @@ def vendas(request, cliente, tenant_pronto, transporte_falso) -> Venda:
     return Venda(cliente, tenant_pronto, request.param)
 
 
+def _series(series: tuple[int, int] | None) -> list[dict[str, int]]:
+    return [{}, {}] if series is None else [{"serie": serie} for serie in series]
+
+
 async def test_segunda_substituta_da_mesma_venda_e_recusada_sem_gravar(vendas) -> None:
     a = await vendas.rejeitada()
     b = await vendas.autorizada(substitui_referencia=a)
@@ -104,7 +108,8 @@ async def test_tentativa_de_outro_ambiente_nao_barra(vendas) -> None:
     await vendas.autorizada(substitui_referencia=a)
 
 
-async def test_duas_substitutas_ao_mesmo_tempo_so_uma_sai(vendas, monkeypatch) -> None:
+@pytest.mark.parametrize("series", [None, (2, 3)], ids=["mesma-serie", "series-diferentes"])
+async def test_duas_substitutas_ao_mesmo_tempo_so_uma_sai(vendas, series, monkeypatch) -> None:
     """Duas conexões: C substitui B e D substitui A, na mesma venda. As travas das referências são outras; a da venda é a
     mesma, e só uma sai. A recusada não grava nada: sem a trava na entrada, só a conferência do envio a pegaria."""
     a = await vendas.rejeitada()
@@ -121,12 +126,20 @@ async def test_duas_substitutas_ao_mesmo_tempo_so_uma_sai(vendas, monkeypatch) -
     monkeypatch.setattr(venda, "tentativas_da_cadeia", junto)
     respostas = await asyncio.wait_for(
         asyncio.gather(
-            vendas.emitir(substitui_referencia=b), vendas.emitir(substitui_referencia=a)
+            *(
+                vendas.emitir(substitui_referencia=anterior, **serie)
+                for anterior, serie in zip((b, a), _series(series), strict=True)
+            )
         ),
         60,
     )
-    assert sorted(r.status_code for _, r in respostas) == [201, 409], [r.text for _, r in respostas]
+    saiu, recusada = sorted(r.status_code for _, r in respostas)
+    # A NF3e reaproveita o número da anterior e só o aceita na série dela (422): se esta chega antes, a recusa é essa.
+    fora_da_serie = {422} if series is not None and vendas.modelo == "nf3e" else set()
+    assert saiu == 201 and recusada in {409} | fora_da_serie, [r.text for _, r in respostas]
     assert len(await referencias_gravadas()) == 3
+    (serie,) = [r.json()["serie"] for _, r in respostas if r.status_code == 201]
+    assert series is None or serie in series
 
 
 async def test_prova_gravada_depois_do_commit_barra_antes_do_envio(
