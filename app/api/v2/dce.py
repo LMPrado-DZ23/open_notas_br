@@ -74,6 +74,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
@@ -503,6 +504,7 @@ async def consultar(
     "/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
     summary="Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+    description=DESCRICAO_RECONSULTAR,
 )
 async def reconsultar(
     referencia: str,

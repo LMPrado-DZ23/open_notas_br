@@ -371,6 +371,7 @@ async def test_consulta_de_transporte_nao_degrada_autorizacao_em_andamento(
                 tenant_id=tenant_id,
                 tipo_documento=tipo,
                 chave="5" * 44,
+                ambiente="2",
                 retorno=SimpleNamespace(chave="5" * 44, cstat="217", autorizada=False),
                 montar_proc=lambda *_: pytest.fail("rejeição não monta prova"),
                 validar_proc=lambda _: pytest.fail("rejeição não valida prova"),
@@ -906,6 +907,7 @@ async def test_transporte_rejeitado_com_protocolo_e_atualizado_pela_consulta(
         tenant_id=tenant_id,
         tipo_documento=tipo,
         chave="5" * 44,
+        ambiente="2",
         retorno=SimpleNamespace(
             chave="5" * 44,
             cstat=cstat,

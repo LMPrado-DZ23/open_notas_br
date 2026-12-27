@@ -179,10 +179,14 @@ async def perguntar(alvo: Destino, transporte: TransporteSOAP) -> etree._Element
 
 
 def interpretar(
-    documento: Literal["cte", "cteos", "mdfe"], elemento: etree._Element, *, chave: str
+    documento: Literal["cte", "cteos", "mdfe"],
+    elemento: etree._Element,
+    *,
+    chave: str,
+    ambiente: str,
 ) -> Any:
-    """A situação lida do retorno; `ValueError` quando ele não é da consulta ou fala de outra chave."""
-    return _PERFIS[documento][2].interpretar_retorno(elemento, chave=chave)
+    """A situação lida do retorno; `ValueError` quando ele não é da consulta ou fala de outra chave ou ambiente."""
+    return _PERFIS[documento][2].interpretar_retorno(elemento, chave=chave, ambiente=ambiente)
 
 
 async def aplicar(
@@ -191,16 +195,18 @@ async def aplicar(
     tenant_id: uuid.UUID,
     documento: Literal["cte", "cteos", "mdfe"],
     chave: str,
+    ambiente: str,
     elemento: etree._Element,
 ) -> reconciliacao.ResultadoReconciliacaoLocal:
-    """Grava no documento deste tenant o que o retorno prova (`app.transportes.reconciliacao`)."""
+    """Grava no documento deste tenant e do ambiente consultado o que o retorno prova (`app.transportes.reconciliacao`)."""
     autorizacao = _PERFIS[documento][3]
     return await reconciliacao.aplicar_retorno(
         sessao,
         tenant_id=tenant_id,
         tipo_documento=documento,
         chave=chave,
-        retorno=interpretar(documento, elemento, chave=chave),
+        ambiente=ambiente,
+        retorno=interpretar(documento, elemento, chave=chave, ambiente=ambiente),
         montar_proc=autorizacao.montar_proc,
         validar_proc=autorizacao.validar_proc,
     )
@@ -226,12 +232,17 @@ async def consultar_por_chave(
     elemento = await perguntar(alvo, transporte)
     try:
         resultado = await aplicar(
-            sessao, tenant_id=tenant.id, documento=documento, chave=chave, elemento=elemento
+            sessao,
+            tenant_id=tenant.id,
+            documento=documento,
+            chave=chave,
+            ambiente=ambiente,
+            elemento=elemento,
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-            detalhe="a chave não pertence a documento deste tenant",
+            detalhe="a chave não pertence a documento deste tenant no ambiente consultado",
         ) from exc
     except (ValueError, reconciliacao.RetornoInconsistente) as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc

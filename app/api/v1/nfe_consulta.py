@@ -168,7 +168,7 @@ def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e
     return chave
 
 
-def _validar_resposta(chave: str, bruto: bytes) -> SituacaoNFe:
+def _validar_resposta(chave: str, bruto: bytes, *, ambiente: AmbienteFiscal) -> SituacaoNFe:
     # Raiz errada, DOCTYPE ou XML mal formado não chegam aqui: o `desenvelopar` do `ClienteSefaz` só entrega o
     # `retConsSitNFe` do serviço (registro de serviços) e recusa o resto como resposta inesperada (504 mapeado).
     situacao = interpretar_retorno(bruto)
@@ -176,6 +176,11 @@ def _validar_resposta(chave: str, bruto: bytes) -> SituacaoNFe:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe="o autorizador devolveu situação para outra chave",
+        )
+    if situacao.ambiente != tp_amb(ambiente):
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o autorizador respondeu a consulta por outro ambiente; nada foi gravado",
         )
     return situacao
 
@@ -232,7 +237,8 @@ async def situacao_nfe(
     ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
     """Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151
-    ou 155, o PDF passa a sair com "SITUAÇÃO A CONFIRMAR"; uma consulta posterior com 100 ou 150 tira a marca."""
+    ou 155, o PDF passa a sair com "SITUAÇÃO A CONFIRMAR" até o cancelamento ter prova aqui; o 100 de outra consulta não
+    tira a marca."""
     chave = _validar_chave(chave)
     efetivo = ambiente_da_consulta(
         tenant,
@@ -258,7 +264,7 @@ async def situacao_nfe(
             servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
         ),
     )
-    situacao = _validar_resposta(chave, bruto)
+    situacao = _validar_resposta(chave, bruto, ambiente=efetivo)
     await reconciliacao.registrar_consulta(
         db, tenant_id=tenant.id, chave=chave, ambiente=efetivo, cstat=situacao.cstat
     )

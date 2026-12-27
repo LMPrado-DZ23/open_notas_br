@@ -47,6 +47,16 @@ def cstat_registrado(tipo: str) -> frozenset[str]:
     return CSTAT_CANCELAMENTO_HOMOLOGADO if cancela else CSTAT_EVENTO_REGISTRADO
 
 
+#: Descrição de `POST /v2/{modelo}/documentos/{referencia}/reconsultar` no contrato.
+DESCRICAO_RECONSULTAR = (
+    "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao "
+    "autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem "
+    "marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, "
+    "`GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou "
+    "`POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
+)
+
+
 class RespostaDeOutraChave(ValueError):
     """O autorizador respondeu sobre outra chave: nada da resposta pode ser gravado."""
 
@@ -143,6 +153,8 @@ async def consultar(
         raise RespostaDeOutraChave(
             f"a consulta respondeu sobre {situacao.chave or 'nenhuma chave'}"
         )
+    if situacao.ambiente != tp_amb:
+        raise RespostaDeOutraChave("a consulta respondeu por outro ambiente")
     raiz = etree.fromstring(resposta.xml_fiscal, PARSER_SEGURO)
     return SituacaoConsultada(
         chave=chave,

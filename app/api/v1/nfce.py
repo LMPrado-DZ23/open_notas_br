@@ -1324,7 +1324,8 @@ async def situacao_nfce(
     ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
     """Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151
-    ou 155, o PDF passa a sair com "SITUAÇÃO A CONFIRMAR"; uma consulta posterior com 100 ou 150 tira a marca."""
+    ou 155, o PDF passa a sair com "SITUAÇÃO A CONFIRMAR" até o cancelamento ter prova aqui; o 100 de outra consulta não
+    tira a marca."""
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     efetivo = ambiente_da_consulta(
         tenant,
@@ -1350,7 +1351,7 @@ async def situacao_nfce(
             servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
         ),
     )
-    situacao = _validar_resposta(chave, bruto)
+    situacao = _validar_resposta(chave, bruto, ambiente=efetivo)
     await reconciliacao.registrar_consulta(
         db, tenant_id=tenant.id, chave=chave, ambiente=efetivo, cstat=situacao.cstat
     )

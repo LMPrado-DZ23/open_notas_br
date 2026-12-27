@@ -42,6 +42,7 @@ from app.api.v2.documentos import DocumentoV2Out, EventoV2In, EventoV2Out
 from app.contrato_v2.contingencia import EntradaOffline
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.repeticao import tolerar_texto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -189,6 +190,7 @@ async def consultar(
     "/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
     summary="Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+    description=DESCRICAO_RECONSULTAR,
 )
 async def reconsultar(
     referencia: str,

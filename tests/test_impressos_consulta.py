@@ -1,24 +1,26 @@
 """O impresso depois de uma consulta que diz encerrado (101, 102, 151, 155) o documento que está autorizado aqui.
 
 A resposta entra pela rota de consulta. Sem o evento ela não prova o cancelamento: a autorização e o estado ficam, e o
-PDF sai "SITUAÇÃO A CONFIRMAR" até uma consulta que responda autorizado.
+PDF sai "SITUAÇÃO A CONFIRMAR" até o evento ter prova: o 100 de outra consulta não tira a marca.
 """
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Any
 
 import pytest
-from app.api.v1 import transportes_consulta
+from app.api.v1 import nfe_emissao, transportes_consulta
 from app.core import resiliencia
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import obter_sessionmaker
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 
+from tests import nf3e_comum as nf3e
 from tests.contrato_v2_comum import situacao as ret_cons_sit_nfe
 from tests.contrato_v2_transportes_comum import (
     JUSTIFICATIVA,
@@ -28,8 +30,12 @@ from tests.contrato_v2_transportes_comum import (
     pedir,
     preparar,
 )
+from tests.dfe_servicos_comum import DOCUMENTOS, IDS
 from tests.test_ambiente_fonte_unica import _endpoints
+from tests.test_dfe_servicos_fisco import _autorizada as emitir_do_nucleo
 from tests.test_impressos_situacao import PDF_V2, _documento, _marca, _registro_v2
+from tests.test_nf3e_rotas_v1 import _emitir as emitir_nf3e
+from tests.test_nf3e_rotas_v1 import _tenant as tenant_nf3e
 
 A_CONFIRMAR = "SITUAÇÃO A CONFIRMAR"
 
@@ -94,7 +100,7 @@ async def _consultar_nota(cliente, tenant, modelo: str, chave: str) -> dict[str,
 @pytest.mark.parametrize("autoriza", ["100", "150"])
 @pytest.mark.parametrize("encerra", ["101", "102", "151", "155"])
 @pytest.mark.parametrize("modelo", ["nfe", "nfce"])
-async def test_nota_encerrada_na_consulta_sai_a_confirmar_ate_ser_desmentida(
+async def test_nota_encerrada_na_consulta_sai_a_confirmar_mesmo_depois_de_um_100(
     cliente, sessao_db, tenant_pronto, transporte_falso, modelo, encerra, autoriza
 ) -> None:
     chave, rota = await _nota(sessao_db, tenant_pronto, modelo)
@@ -114,9 +120,11 @@ async def test_nota_encerrada_na_consulta_sai_a_confirmar_ate_ser_desmentida(
     await _consultar_nota(cliente, tenant_pronto, modelo, chave)
     assert await _pdf(cliente, tenant_pronto, rota) == marcado
 
+    # Cancelamento não se desfaz: o 100 depois do 101 é resposta mais velha, e a rota o devolve sem apagar o sinal.
     _sefaz_responde(transporte_falso, chave, autoriza)
-    await _consultar_nota(cliente, tenant_pronto, modelo, chave)
-    assert await _pdf(cliente, tenant_pronto, rota) == antes
+    resposta = await _consultar_nota(cliente, tenant_pronto, modelo, chave)
+    assert (resposta["cstat"], resposta["autorizada"]) == (autoriza, True)
+    assert await _pdf(cliente, tenant_pronto, rota) == marcado
 
 
 async def test_a_consulta_preserva_o_retorno_ja_guardado(
@@ -127,8 +135,10 @@ async def test_a_consulta_preserva_o_retorno_ja_guardado(
     documento.resposta_bruta = {"xMotivo": "guardado"}
     await sessao_db.commit()
     for cstat, esperado in (
-        ("101", {"xMotivo": "guardado", "consulta_encerrada": "101"}),
         ("100", {"xMotivo": "guardado"}),
+        ("101", {"xMotivo": "guardado", "consulta_encerrada": "101"}),
+        ("151", {"xMotivo": "guardado", "consulta_encerrada": "101"}),
+        ("100", {"xMotivo": "guardado", "consulta_encerrada": "101"}),
     ):
         _sefaz_responde(transporte_falso, chave, cstat)
         await _consultar_nota(cliente, tenant_pronto, "nfe", chave)
@@ -186,6 +196,33 @@ async def test_consulta_de_homologacao_nao_marca_nota_de_producao(sessao_db, ten
         assert (await _gravado(documento.chave or "")).resposta_bruta == esperado
 
 
+def _de_outro_ambiente(transporte_falso) -> None:
+    """A mesma resposta, com o `tpAmb` de produção."""
+    original = transporte_falso["impl"]
+
+    async def responder(**pedido: Any) -> bytes:
+        resposta = await original(**pedido)
+        assert b"<tpAmb>2</tpAmb>" in resposta
+        return resposta.replace(b"<tpAmb>2</tpAmb>", b"<tpAmb>1</tpAmb>", 1)
+
+    transporte_falso["impl"] = responder
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_nota_com_resposta_de_outro_ambiente_nao_grava_nada(
+    cliente, sessao_db, tenant_pronto, transporte_falso, modelo
+) -> None:
+    chave, _ = await _nota(sessao_db, tenant_pronto, modelo)
+    _sefaz_responde(transporte_falso, chave, "101")
+    _de_outro_ambiente(transporte_falso)
+    resposta = await cliente.get(
+        f"/v1/{modelo}/{chave}/situacao", params={"uf": "GO"}, headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL", resposta.text
+    assert "outro ambiente" in resposta.json()["detail"]
+    assert (await _gravado(chave)).resposta_bruta is None
+
+
 # --------------------------------------------------------------------------- CT-e, CT-e OS e MDF-e
 
 TRANSPORTES = {
@@ -220,17 +257,17 @@ def _encerra(cstat: str, *, com_protocolo: bool):
     return troca
 
 
-async def _consultar(cliente, tenant, tipo: TipoDocumento, chave: str) -> Any:
+async def _consultar(cliente, tenant, tipo: TipoDocumento, chave: str, ambiente: str = "2") -> Any:
     return await cliente.get(
         "/v1/transportes/consulta",
-        params={"documento": tipo.value, "chave": chave, "uf": "GO", "ambiente": "2"},
+        params={"documento": tipo.value, "chave": chave, "uf": "GO", "ambiente": ambiente},
         headers=tenant["cabecalho"],
     )
 
 
 @pytest.mark.parametrize("com_protocolo", [True, False], ids=["com protocolo", "sem protocolo"])
 @pytest.mark.parametrize("modelo", TRANSPORTES)
-async def test_transporte_encerrado_na_consulta_sai_a_confirmar_ate_ser_desmentido(
+async def test_transporte_encerrado_na_consulta_sai_a_confirmar_mesmo_depois_de_um_100(
     cliente, tenant_pronto, sefaz, modelo, com_protocolo
 ) -> None:
     """O autorizador devolve o protocolo da autorização (100) junto do 101 da consulta: vale o da consulta."""
@@ -253,7 +290,7 @@ async def test_transporte_encerrado_na_consulta_sai_a_confirmar_ate_ser_desmenti
     sefaz.troca_na_consulta = None
     corpo = (await _consultar(cliente, tenant_pronto, tipo, chave)).json()
     assert (corpo["cstat"], corpo["autorizada"]) == ("100", True)
-    assert await _pdf(cliente, tenant_pronto, rota) == antes
+    assert await _pdf(cliente, tenant_pronto, rota) == marcado
 
 
 async def test_encerrado_com_protocolo_de_outra_autorizacao_nao_marca(
@@ -269,6 +306,77 @@ async def test_encerrado_com_protocolo_de_outra_autorizacao_nao_marca(
     resposta = await _consultar(cliente, tenant_pronto, TipoDocumento.CTE, doc["chave"])
     assert resposta.status_code == 422, resposta.text
     assert (await _gravado(doc["chave"])).resposta_bruta is None
+
+
+@pytest.mark.parametrize("modelo", TRANSPORTES)
+async def test_transporte_consultado_em_outro_ambiente_nao_marca(
+    cliente, sessao_db, tenant_pronto, sefaz, modelo
+) -> None:
+    """O documento é de homologação: o que a produção responde sobre a chave não fala dele."""
+    tipo = TRANSPORTES[modelo]
+    doc = await autorizado(cliente, tenant_pronto, modelo)
+    antes = await _gravado(doc["chave"])
+
+    def producao(raiz: etree._Element) -> None:
+        _encerra("101", com_protocolo=False)(raiz)
+        raiz.find("{*}tpAmb").text = "1"
+
+    sefaz.troca_na_consulta = producao
+    divergente = await _consultar(cliente, tenant_pronto, tipo, doc["chave"])
+    assert divergente.status_code == 422, divergente.text
+    servico, fiscal = {
+        TipoDocumento.CTE: (ServicoSefaz.CTE_CONSULTA_PROTOCOLO, "57"),
+        TipoDocumento.CTE_OS: (ServicoSefaz.CTE_CONSULTA_PROTOCOLO, "67"),
+        TipoDocumento.MDFE: (ServicoSefaz.MDFE_CONSULTA_PROTOCOLO, "58"),
+    }[tipo]
+    await _endpoints(sessao_db, servico, modelo=fiscal)
+    outro = await _consultar(cliente, tenant_pronto, tipo, doc["chave"], ambiente="1")
+    assert outro.status_code == 404, outro.text
+    assert "no ambiente consultado" in outro.json()["detail"]
+    depois = await _gravado(doc["chave"])
+    assert depois.resposta_bruta == antes.resposta_bruta and _prova(depois) == _prova(antes)
+
+
+@pytest.mark.parametrize("ordem", [("101", "100"), ("100", "101")], ids="-".join)
+@pytest.mark.parametrize("modelo", ["nfe", "cte"])
+async def test_consultas_ao_mesmo_tempo_guardam_o_encerramento(
+    cliente, sessao_db, tenant_pronto, transporte_falso, sefaz, modelo, ordem
+) -> None:
+    """As duas respostas já chegaram e disputam a linha travada; em qualquer ordem o sinal fica."""
+    if modelo == "nfe":
+        chave, _ = await _nota(sessao_db, tenant_pronto, "nfe")
+    else:
+        chave = (await autorizado(cliente, tenant_pronto, "cte"))["chave"]
+
+    async def consultar(cstat: str) -> None:
+        if modelo == "nfe":
+            _sefaz_responde(transporte_falso, chave, cstat)
+            await _consultar_nota(cliente, tenant_pronto, "nfe", chave)
+            return
+        sefaz.troca_na_consulta = _encerra(cstat, com_protocolo=True)
+        resposta = await _consultar(cliente, tenant_pronto, TipoDocumento.CTE, chave)
+        assert resposta.status_code == 200, resposta.text
+
+    esperando = text(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+        "AND wait_event_type = 'Lock'"
+    )
+    pedidos = []
+    async with obter_sessionmaker()() as trava, obter_sessionmaker()() as olho:
+        await trava.execute(
+            select(FiscalDocument.id).where(FiscalDocument.chave == chave).with_for_update()
+        )
+        for posicao, cstat in enumerate(ordem, start=1):
+            pedidos.append(asyncio.create_task(consultar(cstat)))
+            async with asyncio.timeout(60):
+                while await olho.scalar(esperando) < posicao:
+                    assert not pedidos[-1].done(), pedidos[-1].result()
+                    await olho.rollback()
+                    await asyncio.sleep(0.01)
+                await olho.rollback()
+        await trava.commit()
+        await asyncio.gather(*pedidos)
+    assert (await _gravado(chave)).resposta_bruta["consulta_encerrada"] == "101"
 
 
 async def test_autorizacao_achada_so_na_consulta_ja_nasce_a_confirmar(
@@ -318,6 +426,51 @@ async def test_reconsulta_do_evento_no_v2_tambem_guarda_o_sinal(
     assert marca == A_CONFIRMAR
 
 
+# --------------------------------------------------------------------------- NFCom, NFAg, NFGás e NF3e
+
+
+def _producao(resposta: bytes) -> bytes:
+    assert b"<tpAmb>2</tpAmb>" in resposta
+    return resposta.replace(b"<tpAmb>2</tpAmb>", b"<tpAmb>1</tpAmb>", 1)
+
+
+@pytest.mark.parametrize("doc", DOCUMENTOS, ids=IDS)
+async def test_nucleo_com_resposta_de_outro_ambiente_nao_grava_nada(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await emitir_do_nucleo(cliente, tenant, transporte_falso, doc)
+    antes = _prova(await _gravado(chave))
+    for troca, status in ((_producao, 504), (bytes, 200)):
+        doc.autorizador(
+            transporte_falso,
+            consulta=lambda corpo, troca=troca: troca(doc.comum.ret_cons_sit(chave, cstat="101")),
+        )
+        resposta = await cliente.post(
+            f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"]
+        )
+        assert resposta.status_code == status, resposta.text
+        assert (_prova(await _gravado(chave)) == antes) is (status == 504)
+
+
+async def test_nf3e_com_resposta_de_outro_ambiente_nao_grava_nada(
+    cliente, sessao_db, app_teste
+) -> None:
+    sessao_db.add_all(nf3e.endpoints())
+    await sessao_db.commit()
+    tenant = await tenant_nf3e(cliente, sessao_db, "nf3e-a")
+    falso = nf3e.AutorizadorFalso(recepcao=lambda chave: nf3e.ret_nf3e(chave))
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: falso
+    chave = (await emitir_nf3e(cliente, tenant)).json()["chave"]
+    antes = _prova(await _gravado(chave))
+    certa = nf3e.ret_cons_sit(chave, "101")
+    for resposta, status in ((_producao(certa), 504), (certa, 200)):
+        falso.respostas["consulta"] = resposta
+        consulta = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=tenant["cabecalho"])
+        assert consulta.status_code == status, consulta.text
+        assert (_prova(await _gravado(chave)) == antes) is (status == 504)
+
+
 # --------------------------------------------------------------------------- NF-e: os outros caminhos de consulta
 
 
@@ -342,6 +495,76 @@ async def test_reconsulta_do_evento_da_nfe_guarda_o_sinal(
     gravado = await _gravado(doc["chave"])
     assert (gravado.resposta_bruta or {}).get("consulta_encerrada") == "101"
     assert _prova(gravado) == prova and gravado.cancelado_em is None
+
+
+async def test_reconsulta_do_evento_nao_desfaz_o_que_outro_gravou_durante_a_consulta(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    from tests import test_contrato_v2_reconsulta as r
+
+    await r._consulta_cadastrada(sessao_db)
+    corpo, doc = await r._emitido(cliente, tenant_pronto, transporte_falso)
+    pedido, _ = await r._evento_incerto(
+        cliente, tenant_pronto, transporte_falso, corpo["referencia"]
+    )
+
+    async def responder(**_: Any) -> bytes:
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(
+                update(FiscalDocument)
+                .where(FiscalDocument.chave == doc["chave"])
+                .values(resposta_bruta={"de_outro": "1"})
+            )
+            await outra.commit()
+        return ret_cons_sit_nfe(doc["chave"], cstat="101")
+
+    transporte_falso["impl"] = responder
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/eventos/{pedido['idempotencia']}/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 200, resposta.text
+    assert (await _gravado(doc["chave"])).resposta_bruta == {
+        "de_outro": "1",
+        "consulta_encerrada": "101",
+    }
+
+
+async def test_reconsulta_da_nfe_com_resposta_de_outro_ambiente_nao_grava_nada(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    from tests import test_contrato_v2_reconsulta as r
+
+    await r._consulta_cadastrada(sessao_db)
+    corpo, doc = await r._emitido(cliente, tenant_pronto, transporte_falso)
+    pedido, _ = await r._evento_incerto(
+        cliente, tenant_pronto, transporte_falso, corpo["referencia"]
+    )
+    antes = (await _gravado(doc["chave"])).resposta_bruta
+    _sefaz_responde(transporte_falso, doc["chave"], "101")
+    _de_outro_ambiente(transporte_falso)
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/eventos/{pedido['idempotencia']}/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 504, resposta.text
+    assert (await _gravado(doc["chave"])).resposta_bruta == antes
+
+
+async def test_reconciliacao_com_resposta_de_outro_ambiente_nao_grava_nada(
+    sessao_db, tenant_pronto
+) -> None:
+    from tests import test_reconciliacao_corrida as c
+
+    tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+    await c._documento(sessao_db, tenant_id)
+
+    async def nada() -> None: ...
+
+    resposta = c._consulta("100").replace(b"<tpAmb>2</tpAmb>", b"<tpAmb>1</tpAmb>")
+    with pytest.raises(ValueError, match="outro ambiente"):
+        await c._reconciliar(sessao_db, tenant_id, c.Transporte(nada, resposta))
+    assert (await _gravado(c.CHAVE_CONSULTA)).codigo_status == "SEM_CONF"
 
 
 async def test_prova_completada_por_consulta_que_diz_cancelada_nasce_a_confirmar(

@@ -98,7 +98,7 @@ async def consultar_situacao(
     )
 
 
-def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> SituacaoCTe:
+def interpretar_retorno(dados: bytes | etree._Element, *, chave: str, ambiente: str) -> SituacaoCTe:
     """Interpreta ``retConsSitCTe`` preservando o ``protCTe`` recebido."""
     if isinstance(dados, bytes):
         try:
@@ -121,6 +121,8 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
         valores = raiz.xpath(f"{caminho}/text()", namespaces=ns)
         return valores[0].strip() if valores else None
 
+    if texto("./cte:tpAmb") != ambiente:
+        raise ValueError("ambiente ausente ou divergente da consulta")
     cstat = texto("./cte:cStat") or ""
     motivo = texto("./cte:xMotivo")
     cstat_consulta, motivo_consulta = cstat, motivo

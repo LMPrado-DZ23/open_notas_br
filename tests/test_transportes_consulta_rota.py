@@ -47,7 +47,7 @@ def retorno(documento: str, *, cstat: str = "100", protocolo: bool = True) -> by
         else ""
     )
     return (
-        f'<{raiz} xmlns="{ns}"><cStat>{cstat}</cStat><xMotivo>Motivo</xMotivo>'
+        f'<{raiz} xmlns="{ns}"><tpAmb>2</tpAmb><cStat>{cstat}</cStat><xMotivo>Motivo</xMotivo>'
         f"{protocolo_xml}</{raiz}>"
     ).encode()
 
@@ -155,6 +155,7 @@ async def test_resposta_com_chave_divergente_nao_persiste(monkeypatch) -> None:
     with pytest.raises(ErroDeCliente) as erro:
         await rota.consultar_por_chave(TENANT, sessao, TRANSPORTE, "cte", CHAVE, "GO", "2")
     assert erro.value.codigo == CodigoErro.PEDIDO_INVALIDO
+    assert "chave" in str(erro.value)
     assert sessao.commits == 0
 
 

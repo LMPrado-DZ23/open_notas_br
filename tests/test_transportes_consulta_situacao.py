@@ -95,10 +95,10 @@ class TestRetornos:
         self, interpretar, documento: str, nprot_subst: bytes
     ) -> None:
         xml_invalido = envelope(documento).replace(b"<nProt>135260000000001</nProt>", nprot_subst)
-        resultado_invalido = interpretar(xml_invalido, chave=CHAVE)
+        resultado_invalido = interpretar(xml_invalido, chave=CHAVE, ambiente="2")
         assert resultado_invalido.cstat == "100"
         assert resultado_invalido.autorizada is False
-        resultado_valido = interpretar(envelope(documento), chave=CHAVE)
+        resultado_valido = interpretar(envelope(documento), chave=CHAVE, ambiente="2")
         assert resultado_valido.cstat == "100"
         assert resultado_valido.autorizada is True
 
@@ -109,17 +109,26 @@ class TestRetornos:
     def test_protocolo_exige_chave_consultada(self, interpretar, documento, chave_recebida):
         xml = envelope(documento).replace(CHAVE.encode(), chave_recebida.encode())
         with pytest.raises(ValueError, match="chave"):
-            interpretar(xml, chave=CHAVE)
+            interpretar(xml, chave=CHAVE, ambiente="2")
+
+    @pytest.mark.parametrize(
+        "interpretar,documento", [(interpretar_cte, "cte"), (interpretar_mdfe, "mdfe")]
+    )
+    @pytest.mark.parametrize("ambiente", [b"<tpAmb>1</tpAmb>", b""])
+    def test_retorno_tem_de_ser_do_ambiente_consultado(self, interpretar, documento, ambiente):
+        xml = envelope(documento).replace(b"<tpAmb>2</tpAmb>", ambiente)
+        with pytest.raises(ValueError, match="ambiente ausente ou divergente"):
+            interpretar(xml, chave=CHAVE, ambiente="2")
 
     def test_cte_preserva_protocolo(self) -> None:
-        resultado = interpretar_cte(envelope("cte"), chave=CHAVE)
+        resultado = interpretar_cte(envelope("cte"), chave=CHAVE, ambiente="2")
         assert resultado.autorizada is True
         assert resultado.protocolo == "135260000000001"
         assert b"protCTe" in (resultado.protocolo_xml or b"")
         assert resultado.motivo == "Motivo do protocolo"
 
     def test_mdfe_rejeitado_nao_autoriza(self) -> None:
-        resultado = interpretar_mdfe(envelope("mdfe", cstat="244"), chave=CHAVE)
+        resultado = interpretar_mdfe(envelope("mdfe", cstat="244"), chave=CHAVE, ambiente="2")
         assert resultado.autorizada is False
         assert resultado.cstat == "244"
 
@@ -128,11 +137,11 @@ class TestRetornos:
     )
     def test_retorno_malformado_e_doctype(self, func, nome: str) -> None:
         with pytest.raises(ValueError, match="não é"):
-            func(b"<outro />", chave=CHAVE)
+            func(b"<outro />", chave=CHAVE, ambiente="2")
         with pytest.raises(ValueError, match="DOCTYPE"):
-            func(b"<!DOCTYPE x><x />", chave=CHAVE)
+            func(b"<!DOCTYPE x><x />", chave=CHAVE, ambiente="2")
         with pytest.raises(ValueError, match="mal formada"):
-            func(b"<x", chave=CHAVE)
+            func(b"<x", chave=CHAVE, ambiente="2")
 
     @pytest.mark.parametrize(
         "interpretar,nome,documento",
@@ -143,10 +152,10 @@ class TestRetornos:
             (
                 '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>'
                 f'<{nome} xmlns="http://www.portalfiscal.inf.br/{documento}">'
-                f"<cStat>100</cStat><xMotivo>ok</xMotivo></{nome}></s:Body></s:Envelope>"
+                f"<tpAmb>2</tpAmb><cStat>100</cStat><xMotivo>ok</xMotivo></{nome}></s:Body></s:Envelope>"
             ).encode()
         )
-        resultado = interpretar(soap, chave=CHAVE)
+        resultado = interpretar(soap, chave=CHAVE, ambiente="2")
         assert resultado.cstat == "100"
         assert resultado.motivo == "ok"
         assert resultado.protocolo is None

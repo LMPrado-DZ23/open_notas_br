@@ -49,6 +49,8 @@ class SituacaoNFe:
     chave: str
     cstat: str
     motivo: str | None
+    #: `tpAmb` da resposta: quem pergunta confere que ela é do ambiente consultado.
+    ambiente: str
     protocolo: str | None = None
     #: `protNFe` serializado — é o que permite montar o `procNFe` sem inventar nada.
     protocolo_xml: bytes | None = None
@@ -127,6 +129,7 @@ def interpretar_retorno(xml_fiscal: bytes) -> SituacaoNFe:
         chave=chave,
         cstat=texto("cStat") or "",
         motivo=texto("xMotivo"),
+        ambiente=texto("tpAmb") or "",
         protocolo=numero_protocolo.strip() if numero_protocolo else None,
         protocolo_xml=protocolo_xml,
     )

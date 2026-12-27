@@ -53,6 +53,7 @@ class EventoConsultado:
 
 @dataclass(frozen=True, slots=True)
 class Situacao:
+    ambiente: str | None
     cstat: str
     motivo: str | None
     #: `protNF3e` como veio (bytes), quando a nota existe no autorizador.
@@ -124,6 +125,7 @@ def interpretar(elemento: etree._Element) -> Situacao:
         except ErroNF3e:
             ilegiveis += 1
     return Situacao(
+        ambiente=_texto(elemento, "n:tpAmb"),
         cstat=_texto(elemento, "n:cStat") or "",
         motivo=_texto(elemento, "n:xMotivo"),
         protocolo_xml=etree.tostring(protocolo) if protocolo is not None else None,
@@ -135,11 +137,13 @@ def interpretar(elemento: etree._Element) -> Situacao:
 
 
 async def consultar(transporte: TransporteSOAP, *, url: str, chave: str, tp_amb: str) -> Situacao:
-    """Pergunta a situação ao autorizador; protocolo de outra chave é resposta inválida, nunca gravada."""
+    """Pergunta a situação ao autorizador; resposta de outro ambiente ou de outra chave é inválida, nunca gravada."""
     resposta = await ClienteSefaz(transporte).chamar(
         url=url, xml_fiscal=montar_cons_sit(chave=chave, tp_amb=tp_amb), servico=SERVICO
     )
     situacao = interpretar(resposta.elemento)
+    if situacao.ambiente != tp_amb:
+        raise ErroNF3e(f"a consulta da chave {chave} foi respondida por outro ambiente")
     if situacao.chave_protocolo not in (None, chave):
         raise ErroNF3e(
             f"consulta da chave {chave} devolveu protocolo de {situacao.chave_protocolo}"

@@ -179,7 +179,10 @@ async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: Tran
             tenant_id=alvo.tenant_id,
             tipo_documento=tipo,
             chave=alvo.chave,
-            retorno=modulo.interpretar_retorno(resposta.elemento, chave=alvo.chave),
+            ambiente=alvo.ambiente,
+            retorno=modulo.interpretar_retorno(
+                resposta.elemento, chave=alvo.chave, ambiente=alvo.ambiente
+            ),
             montar_proc=autorizacao.montar_proc,
             validar_proc=autorizacao.validar_proc,
         )

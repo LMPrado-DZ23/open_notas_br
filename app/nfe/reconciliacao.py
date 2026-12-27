@@ -31,7 +31,6 @@ from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
-    CSTAT_AUTORIZADA,
     CSTAT_NAO_CONSTA,
     SituacaoNFe,
     interpretar_retorno,
@@ -212,21 +211,18 @@ _CONSULTA_ENCERRADA = "consulta_encerrada"
 def anotar_consulta(documento: FiscalDocument, cstat: str) -> bool:
     """Guarda o que a consulta disse sobre um documento com prova de autorização, sem tocar a prova nem o estado.
 
-    101, 102, 151 e 155 sem o evento não provam o cancelamento, e o impresso não pode sair como válido; o 100/150 de uma
-    consulta posterior desfaz a dúvida. O resto (serviço, consumo indevido) não diz nada sobre o documento.
-    Responde se havia o que gravar.
+    101, 102, 151 e 155 sem o evento não provam o cancelamento, e o impresso não pode sair como válido. O sinal é terminal:
+    nenhum evento do emitente ou do Fisco desfaz o cancelamento ou a substituição (relações de eventos do MOC 7.0 e do MOC
+    CT-e 4.00, Visão Geral, 3.7.1), então o 100 que chega depois é resposta mais velha, ou de autorizador ainda sem o
+    evento, e não o apaga; só a prova do evento o resolve. Quem chama travou o documento. Responde se havia o que gravar.
     """
-    if not autorizacao_vigente(documento):
+    if (
+        cstat not in CSTAT_ENCERRADO
+        or not autorizacao_vigente(documento)
+        or consulta_diz_encerrado(documento)
+    ):
         return False
-    bruta = documento.resposta_bruta or {}
-    if cstat in CSTAT_ENCERRADO:
-        documento.resposta_bruta = {**bruta, _CONSULTA_ENCERRADA: cstat}
-    elif cstat in CSTAT_AUTORIZADA and _CONSULTA_ENCERRADA in bruta:
-        documento.resposta_bruta = {
-            chave: valor for chave, valor in bruta.items() if chave != _CONSULTA_ENCERRADA
-        }
-    else:
-        return False
+    documento.resposta_bruta = {**(documento.resposta_bruta or {}), _CONSULTA_ENCERRADA: cstat}
     return True
 
 
@@ -368,6 +364,8 @@ async def reconciliar(
     situacao: SituacaoNFe = interpretar_retorno(resposta.xml_fiscal)
     if situacao.chave != chave:
         raise ValueError("resposta de consulta pertence a outra chave")
+    if situacao.ambiente != ambiente:
+        raise ValueError("resposta de consulta pertence a outro ambiente")
     if situacao.protocolo_xml:
         protocolo_raiz = _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe")
         protocolo_chave = protocolo_raiz.findtext(f".//{{{NS}}}chNFe")

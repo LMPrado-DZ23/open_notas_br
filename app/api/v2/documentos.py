@@ -76,6 +76,7 @@ from app.contrato_v2.modelos import (
 )
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import CAPACIDADES, PedidoConvertido, converter, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
@@ -1878,6 +1879,7 @@ def emissao_pode_estar_ativa(registro: DocumentoV2) -> bool:
     "/{modelo}/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
     summary="Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+    description=DESCRICAO_RECONSULTAR,
 )
 async def reconsultar_documento(
     modelo: ModeloV2,
@@ -3020,7 +3022,6 @@ async def reconsultar_evento(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
         cstat_consulta = situacao.cstat
-        anotar_consulta(documento, cstat_consulta)
         # A trava volta e o evento é relido: outro pedido pode tê-lo resolvido enquanto a autoridade respondia.
         await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
         await db.refresh(evento)
@@ -3032,6 +3033,11 @@ async def reconsultar_evento(
         cancela = definicao.codigo in evento_servico.TIPOS_CANCELAMENTO
         trava = "cancelamento" if cancela else definicao.codigo
         await travar(db, tenant.id, f"evento:{documento.chave}:{trava}")
+        relido = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
+        assert (
+            relido is not None
+        )  # evento só é gravado para documento autorizado, que não é apagado
+        anotar_consulta(relido, cstat_consulta)
         orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (

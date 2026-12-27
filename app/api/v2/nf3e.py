@@ -63,6 +63,7 @@ from app.api.v2.documentos import (
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
@@ -410,6 +411,7 @@ async def consultar_nf3e(
     "/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
     summary="Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)",
+    description=DESCRICAO_RECONSULTAR,
 )
 async def reconsultar_nf3e(
     referencia: str,

@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ambiente import ambiente_fiscal
 from app.core.rejeicoes import CSTAT_NAO_CONSTA
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.cte.substituicao import gravar_substituicao
@@ -25,7 +26,7 @@ from app.nfe.reconciliacao import CSTAT_ENCERRADO, anotar_consulta, consulta_reg
 
 
 class DocumentoNaoEncontrado(Exception):
-    """A chave não pertence ao tenant e ao tipo de documento informado."""
+    """A chave não pertence ao tenant, ao tipo de documento e ao ambiente informados."""
 
 
 class RetornoInconsistente(Exception):
@@ -77,13 +78,15 @@ async def aplicar_retorno(
     tenant_id: uuid.UUID,
     tipo_documento: str,
     chave: str,
+    ambiente: str,
     retorno: Any,
     montar_proc: Callable[[bytes, bytes], bytes],
     validar_proc: Callable[[bytes], None],
 ) -> ResultadoReconciliacaoLocal:
     """Aplica um retorno já obtido, sem fazer qualquer chamada externa.
 
-    O filtro de tenant e modelo é obrigatório. A chave do protocolo também precisa coincidir
+    O filtro de tenant, modelo e ambiente (o `tpAmb` consultado) é obrigatório: o que um ambiente responde não fala do
+    documento do outro. A chave do protocolo também precisa coincidir
     com a consultada; isso impede gravar prova de outro documento em um ``SEM_CONF``.
     """
     # A consulta já voltou: daqui até o commit a linha fica travada, e a autorização que outra transação gravou
@@ -93,6 +96,7 @@ async def aplicar_retorno(
         tenant_id,
         FiscalDocument.tipo_documento == tipo_documento,
         FiscalDocument.chave == chave,
+        FiscalDocument.ambiente == ambiente_fiscal(ambiente),
     )
     if documento is None:
         raise DocumentoNaoEncontrado(chave)

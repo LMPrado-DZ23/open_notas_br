@@ -85,6 +85,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.numeracao import manter_marca_do_numero
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
 from app.contrato_v2.tags_base import PedidoEmTags
 from app.contrato_v2.tags_cte import CTeTagsV2In
@@ -835,7 +836,12 @@ async def _reconsultar(
     elemento = await _consultar(db, doc, registro, chave, transporte_real)
     try:
         resultado = await transportes_consulta.aplicar(
-            db, tenant_id=tenant.id, documento=doc.consulta, chave=chave, elemento=elemento
+            db,
+            tenant_id=tenant.id,
+            documento=doc.consulta,
+            chave=chave,
+            ambiente=tp_amb_do_contrato_v2(registro.ambiente),
+            elemento=elemento,
         )
     except (ValueError, RetornoInconsistente, ErroValidacaoNFe, DocumentoNaoEncontrado) as exc:
         raise _resposta_invalida(referencia, exc) from exc
@@ -1331,7 +1337,12 @@ async def _reconsultar_evento(
     limite = await limite_da_ausencia(db)
     elemento = await _consultar(db, doc, registro, chave, transporte_real)
     try:
-        situacao = transportes_consulta.interpretar(doc.consulta, elemento, chave=chave)
+        situacao = transportes_consulta.interpretar(
+            doc.consulta,
+            elemento,
+            chave=chave,
+            ambiente=tp_amb_do_contrato_v2(registro.ambiente),
+        )
     except ValueError as exc:
         raise _resposta_invalida(referencia, exc) from exc
 
@@ -1458,6 +1469,7 @@ def _rotas(doc: _Doc) -> APIRouter:
         "/documentos/{referencia}/reconsultar",
         response_model=DocumentoV2Out,
         summary=f"Consulta a autoridade pela chave do {nome} e grava o veredito com prova (nunca reenvia)",
+        description=DESCRICAO_RECONSULTAR,
     )
     async def reconsultar(
         referencia: str,

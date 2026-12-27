@@ -430,7 +430,9 @@ async def reconsultar_evento(
     await db.commit()
     elemento = await transportes_consulta.perguntar(alvo, transporte)
     try:
-        situacao = transportes_consulta.interpretar(documento, elemento, chave=chave)
+        situacao = transportes_consulta.interpretar(
+            documento, elemento, chave=chave, ambiente=tp_amb
+        )
     except ValueError as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
