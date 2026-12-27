@@ -111,12 +111,16 @@ def _liberar_so_o_receptor() -> None:
     from app.webhooks import service
 
     receptor = os.environ[VARIAVEL_RECEPTOR]
-    original = service._enderecos_validados
+    na_url, na_rede = service.validar_destino, service._enderecos_validados
 
-    # O ponto por onde passam a validação e a conexão da entrega.
+    # Os dois pontos da entrega: o que está escrito na URL e, depois, para onde ela conecta.
+    def destino(url: str) -> str:
+        return url if url == receptor else na_url(url)
+
     async def enderecos(url: str) -> list[str]:
-        return ["127.0.0.1"] if url == receptor else await original(url)
+        return ["127.0.0.1"] if url == receptor else await na_rede(url)
 
+    service.validar_destino = destino
     service._enderecos_validados = enderecos
 
 
