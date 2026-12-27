@@ -1325,7 +1325,8 @@ class Cliente:
 
         Os tipos de cada modelo estão em `GET /v2/capacidades`. Repetir a mesma `idempotencia` não reenvia; a exceção
         são os eventos de `dados` tipado da NF-e e da NFC-e (conciliação financeira, entrega, ator interessado e os cancelamentos)
-        em `situacao_incerta`: repetir reenvia o mesmo evento, sem risco de registrar duas vezes.
+        em `situacao_incerta`: repetir devolve a resposta já gravada ou, sem ela, reenvia o mesmo evento na mesma sequência.
+        Com o mesmo pedido ainda em andamento, a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
         """
         corpo = {"tipo": tipo, "idempotencia": idempotencia, "dados": dados or {}}
         return self._json(

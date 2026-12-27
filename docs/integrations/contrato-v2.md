@@ -169,7 +169,7 @@
 | `POST` | `/v2/{modelo}/documentos` | Emite o documento: valida, monta, assina, valida no XSD e transmite | `modelo` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}` | Estado do documento com prova, sem ir à autoridade | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
-| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query), `via` (query), `If-None-Match` (header) |
@@ -1250,7 +1250,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 |---|---|---|
 | `tipo` | string | sim |
 | `idempotencia` | string | sim |
-| `dados` | DadosConciliacaoIn ou DadosCancelamentoConciliacaoIn ou DadosInsucessoEntregaIn ou DadosCancelamentoInsucessoIn ou DadosAtorInteressadoIn ou DadosComprovanteEntregaIn ou DadosCancelamentoComprovanteIn ou object | não |
+| `dados` | DadosConciliacaoIn ou DadosCancelamentoConciliacaoIn ou DadosInsucessoEntregaIn ou DadosCancelamentoInsucessoIn ou DadosAtorInteressadoIn ou DadosComprovanteEntregaIn ou DadosCancelamentoComprovanteIn ou DadosProrrogacaoIn ou DadosSegundaProrrogacaoIn ou DadosCancelamentoProrrogacaoIn ou DadosCancelamentoSegundaProrrogacaoIn ou object | não |
 
 ### `InutilizacaoV2In` — `POST /v2/{modelo}/inutilizacoes`
 
@@ -1402,9 +1402,10 @@ Pagamento registrado errado se cancela pelo protocolo e se registra de novo:
 `nSeqEvento` (1 a 99) só é preciso se a conciliação foi registrada por outro sistema.
 
 Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), o evento fica
-`situacao_incerta`. Repita o mesmo pedido, com a mesma `idempotencia`: aqui a repetição reenvia o mesmo evento, na mesma
-sequência, e o autorizador não o registra duas vezes (573). Não troque a `idempotencia`: seria outro pagamento. A
-reconsulta também fecha o evento quando o autorizador da nota o lista. Na NF-e quem registra é a SVRS e quem responde
+`situacao_incerta`. Repita o mesmo pedido, com a mesma `idempotencia`. Se a resposta já foi gravada, ela volta com o
+protocolo, sem novo envio. Se não, sai o mesmo evento, na mesma sequência, e o que já estava registrado volta 573. Com o
+mesmo pedido ainda em andamento, a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`: espere e repita. Não troque a
+`idempotencia`: seria outro pagamento. A reconsulta também fecha o evento quando o autorizador da nota o lista. Na NF-e quem registra é a SVRS e quem responde
 a consulta é a UF; se ela não listar o evento, ele continua `situacao_incerta`.
 `nao_registrado` com `rejeicao.cStat` `573` é a sequência já usada por outro sistema: repita, e sai na próxima.
 
@@ -1474,7 +1475,7 @@ Enquanto um insucesso ou um comprovante vale, o autorizador recusa outro igual (
 seguinte (até 99 por nota).
 
 Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
-mesma `idempotencia`, como no ECONF: a repetição reenvia o mesmo evento, e ele não é registrado duas vezes.
+mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.
 
 ## Transportadora escolhida depois da emissão (ator interessado)
 
@@ -1499,7 +1500,42 @@ de DF-e do Ambiente Nacional. Só a NF-e tem, e pela NT é facultativo.
   não são gerados pela API.
 
 Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
-mesma `idempotencia`, como no ECONF: a repetição reenvia o mesmo evento, e ele não é registrado duas vezes.
+mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.
+
+## Prorrogação da suspensão do ICMS na remessa para industrialização
+
+A remessa para industrialização por encomenda sai com o ICMS suspenso, e o emitente pode pedir mais 180 dias duas vezes
+(NT 2015.001 v1.30): `prorrogacao_1_prazo` (111500) e `prorrogacao_2_prazo` (111501). Só a NF-e tem, e **só São Paulo e
+Minas Gerais atendem**: nota de outra UF é recusada antes do envio.
+
+```json
+{
+  "tipo": "prorrogacao_1_prazo",
+  "idempotencia": "remessa-2001-prazo-1",
+  "dados": {
+    "itemPedido": [
+      {"numItem": 1, "qtdeItem_dec": "10"},
+      {"numItem": 2, "qtdeItem_dec": "3.5"}
+    ]
+  }
+}
+```
+
+- `numItem` é o número do item na NF-e, e `qtdeItem_dec`, a quantidade dele a prorrogar, até a da nota.
+- Em **Minas Gerais** o pedido leva todos os itens com a quantidade toda; o parcial é recusado antes do envio.
+- O protocolo da NF-e vai sozinho, lido da autorização. Os pedidos se somam: cada um é um evento, até 99 por nota.
+
+**Evento registrado não é pedido deferido.** O Fisco responde depois, com um evento que ele assina (411500 a 411503), e a
+última resposta é a que vale. Ela chega pela distribuição de DF-e do Ambiente Nacional. A API ainda não mostra essa resposta
+junto da nota emitida: confira no portal da SEFAZ. Pedido deferido impede o cancelamento da NF-e (811).
+
+Para desistir, `cancelamento_prorrogacao_1` (111502) ou `cancelamento_prorrogacao_2` (111503), com `{"nProtEvento": "..."}`,
+o protocolo do pedido. Pedido feito por outro sistema leva também `nSeqEvento`. O cancelamento também espera a resposta do
+Fisco, e o do 1º prazo só é deferido depois do cancelamento do 2º.
+
+Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
+mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.
+Quem recebe é a SEFAZ da nota, e por isso a reconsulta do evento também resolve a dúvida.
 
 ## DC-e e valores inteiros
 

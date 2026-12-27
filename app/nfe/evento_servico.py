@@ -130,6 +130,14 @@ class EventoRecusado(Exception):
         return retorno_de_evento.recusa_em_duvida(self.cstat, self.motivo, consultar=consultar)
 
 
+class EventoJaRegistrado(Exception):
+    """Conferido com a trava do evento na mão: a linha deste pedido, ou a da sequência que ele tem de usar, já tem prova."""
+
+    def __init__(self, linha: NfeEvento) -> None:
+        super().__init__(linha.tipo_evento)
+        self.linha = linha
+
+
 class SequenciaDeOutraOrigem(EventoRecusado):
     """573 no primeiro envio desta sequência: o evento registrado nela não é deste pedido, que não foi registrado."""
 
@@ -240,7 +248,7 @@ def _prova_completa(
     return proc_evento_valido(etree.tostring(proc), tipo=tipo)
 
 
-def _reserva_vigente(evento: NfeEvento) -> bool:
+def reserva_vigente(evento: NfeEvento) -> bool:
     return (
         evento.cstat is None
         and evento.reservado_ate is not None
@@ -332,10 +340,13 @@ class _Tentativa:
         return linha, dona
 
     async def soltar(self) -> None:
-        """Sem desfecho: a linha fica pendente, e a repetição do pedido a retoma sem esperar o prazo."""
+        """Sem desfecho: a linha fica pendente, ou volta ao 573 sem prova que já tinha, e a repetição do pedido a retoma
+        sem esperar o prazo."""
         linha, dona = await self.retomar()
         if linha is not None and dona:
             linha.reservado_ate = None
+            for campo, valor in (self.antes or {}).items():
+                setattr(linha, campo, valor)
         await self.sessao.commit()
 
     async def manter_duvida(self) -> None:
@@ -499,9 +510,11 @@ async def registrar(
                 NfeEvento.tipo_evento.in_(TIPOS_CANCELAMENTO if cancela else {tipo}),
             )
             .order_by(NfeEvento.sequencia)
+            # O que está gravado agora: a sessão pode guardar a linha de antes da trava.
+            .execution_options(populate_existing=True)
         )
     )
-    if cancela and any(_reserva_vigente(item) for item in anteriores):
+    if cancela and any(reserva_vigente(item) for item in anteriores):
         # Qualquer um dos dois cancelamentos na rede impede o outro.
         raise EventoEmAndamento()
     #: Cancelamento anterior sem desfecho, de um tipo ou de outro, ou com o 573 sem prova: a nota já pode estar cancelada
@@ -545,6 +558,12 @@ async def registrar(
             return item.id == proprio.linha or item.sequencia == proprio.sequencia
         return cancela or ler(item.xml_evento) == conteudo
 
+    if proprio is not None:
+        registrada = next(
+            (item for item in do_tipo if item.protocolo_evento and e_a_tentativa(item)), None
+        )
+        if registrada is not None:
+            raise EventoJaRegistrado(registrada)
     pendente = next((item for item in do_tipo if item.cstat is None and e_a_tentativa(item)), None)
     if proprio is not None and proprio.sequencia is not None:
         sequencia = proprio.sequencia
@@ -556,7 +575,7 @@ async def registrar(
     else:
         sequencia = max((item.sequencia for item in do_tipo), default=0) + 1
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
-    if registro is not None and _reserva_vigente(registro):
+    if registro is not None and reserva_vigente(registro):
         raise EventoEmAndamento()
 
     if pendente is not None and pendente.xml_evento and ler(pendente.xml_evento) == conteudo:
@@ -834,9 +853,11 @@ __all__ = [
     "DocumentoNaoAutorizado",
     "DocumentoNaoEncontrado",
     "EventoEmAndamento",
+    "EventoJaRegistrado",
     "EventoRecusado",
     "ResultadoRegistro",
     "cancelamento_com_prova",
     "gravar_prova",
     "registrar",
+    "reserva_vigente",
 ]

@@ -21,6 +21,13 @@ from app.contrato_v2.entrega import (
     DadosInsucessoEntregaIn,
 )
 from app.contrato_v2.evento_proprio import DadosProprios
+from app.contrato_v2.prorrogacao import (
+    EXEMPLO_PRORROGACAO,
+    DadosCancelamentoProrrogacaoIn,
+    DadosCancelamentoSegundaProrrogacaoIn,
+    DadosProrrogacaoIn,
+    DadosSegundaProrrogacaoIn,
+)
 
 #: Modelo de `dados` por tipo de evento; o tipo fora daqui leva só texto.
 DADOS_POR_TIPO: Final[dict[str, type[DadosProprios]]] = {
@@ -31,10 +38,20 @@ DADOS_POR_TIPO: Final[dict[str, type[DadosProprios]]] = {
     "ator_interessado": DadosAtorInteressadoIn,
     "comprovante_entrega": DadosComprovanteEntregaIn,
     "cancelamento_comprovante": DadosCancelamentoComprovanteIn,
+    "prorrogacao_1_prazo": DadosProrrogacaoIn,
+    "prorrogacao_2_prazo": DadosSegundaProrrogacaoIn,
+    "cancelamento_prorrogacao_1": DadosCancelamentoProrrogacaoIn,
+    "cancelamento_prorrogacao_2": DadosCancelamentoSegundaProrrogacaoIn,
 }
 
 #: Corpos do OpenAPI e do guia.
-EXEMPLOS: Final[list[JsonValue]] = [EXEMPLO, EXEMPLO_INSUCESSO, EXEMPLO_ATOR, EXEMPLO_COMPROVANTE]
+EXEMPLOS: Final[list[JsonValue]] = [
+    EXEMPLO,
+    EXEMPLO_INSUCESSO,
+    EXEMPLO_ATOR,
+    EXEMPLO_COMPROVANTE,
+    EXEMPLO_PRORROGACAO,
+]
 
 Dados = (
     DadosConciliacaoIn
@@ -44,6 +61,10 @@ Dados = (
     | DadosAtorInteressadoIn
     | DadosComprovanteEntregaIn
     | DadosCancelamentoComprovanteIn
+    | DadosProrrogacaoIn
+    | DadosSegundaProrrogacaoIn
+    | DadosCancelamentoProrrogacaoIn
+    | DadosCancelamentoSegundaProrrogacaoIn
 )
 
 __all__ = ["DADOS_POR_TIPO", "EXEMPLOS", "Dados", "DadosProprios"]

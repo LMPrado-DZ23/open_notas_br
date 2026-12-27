@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Any, ClassVar, Self
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field, StringConstraints, model_validator
 from pydantic_core import PydanticCustomError
 
 from app.contrato_v2.evento_proprio import DadosCancelamento, DadosProprios
@@ -40,9 +40,9 @@ class DetPagEconfIn(Estrito):
         pattern=r"^[0-9]{2}$",
         description="código da tabela de meios de pagamento do Portal da NF-e",
     )
-    xPag: Annotated[str, Field(min_length=2, max_length=60)] | None = Field(
-        default=None, description="descrição do meio; obrigatória com tPag 99"
-    )
+    xPag: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)] | None
+    ) = Field(default=None, description="descrição do meio; obrigatória com tPag 99")
     vPag_cents: Centavos
     dPag: Annotated[date, BeforeValidator(_so_data)] = Field(
         description="data em que o pagamento se efetivou, AAAA-MM-DD"

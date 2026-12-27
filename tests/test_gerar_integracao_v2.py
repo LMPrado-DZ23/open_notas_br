@@ -9,6 +9,7 @@ from app.contrato_v2.ator_interessado import DadosAtorInteressadoIn
 from app.contrato_v2.econf import DadosCancelamentoConciliacaoIn, DadosConciliacaoIn
 from app.contrato_v2.entrega import DadosComprovanteEntregaIn, DadosInsucessoEntregaIn
 from app.contrato_v2.eventos_proprios import EXEMPLOS
+from app.contrato_v2.prorrogacao import DadosProrrogacaoIn
 from scripts import gerar_integracao_v2 as gerador
 
 
@@ -40,6 +41,7 @@ def test_exemplos_dos_eventos_sao_aceitos_pela_rota():
         (gerador.EXEMPLO_INSUCESSO, DadosInsucessoEntregaIn),
         (gerador.EXEMPLO_ATOR, DadosAtorInteressadoIn),
         (gerador.EXEMPLO_COMPROVANTE, DadosComprovanteEntregaIn),
+        (gerador.EXEMPLO_PRORROGACAO, DadosProrrogacaoIn),
     ):
         assert exemplo in texto
         assert isinstance(EventoNfeV2In.model_validate_json(exemplo).dados, tipo)
@@ -57,6 +59,7 @@ def test_o_exemplo_do_guia_e_o_do_openapi():
         gerador.EXEMPLO_INSUCESSO,
         gerador.EXEMPLO_ATOR,
         gerador.EXEMPLO_COMPROVANTE,
+        gerador.EXEMPLO_PRORROGACAO,
     ]
     assert [json.loads(exemplo) for exemplo in guia] == EXEMPLOS
     assert EventoNfeV2In.model_json_schema()["examples"] == EXEMPLOS

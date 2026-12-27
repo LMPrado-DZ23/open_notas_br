@@ -1,7 +1,7 @@
 """O que os eventos do emitente com leiaute próprio dividem: quem recebe, as datas e o cancelamento pelo protocolo.
 
-Cada evento descreve o seu `TipoProprio` (`app.nfe.econf`, `app.nfe.entrega`, `app.nfe.ator_interessado`); quem reserva a linha,
-transmite e grava a prova é `app.nfe.evento_servico`.
+Cada evento descreve o seu `TipoProprio` (`app.nfe.econf`, `app.nfe.entrega`, `app.nfe.ator_interessado`,
+`app.nfe.prorrogacao`); quem reserva a linha, transmite e grava a prova é `app.nfe.evento_servico`.
 """
 
 from __future__ import annotations
@@ -37,14 +37,18 @@ class TipoProprio:
     #: Como o evento aparece nas mensagens.
     nome: str
     norma: str
-    #: `cOrgao` de quem recebe o evento da NF-e.
-    orgao: str
+    #: `cOrgao` de quem recebe o evento da NF-e, para todas as UFs; `None` = a UF da nota.
+    orgao: str | None
     leiaute: str
     max_sequencia: int
     com_orgao_autor: bool = False
     com_tipo_autor: bool = False
-    #: `tpEvento` que este cancela, e a regra que confere o protocolo dele.
+    com_aplicativo: bool = True
+    #: UFs que adotaram a norma; `None` = todas.
+    ufs: frozenset[str] | None = None
+    #: `tpEvento` que este cancela, e as regras do evento que não existe e do protocolo que não é o dele.
     cancela: str | None = None
+    regra_ausente: str = ""
     regra_protocolo: str = ""
 
     def recusa(
@@ -56,6 +60,19 @@ class TipoProprio:
             detalhe=f"{mensagem} ({self.norma}, regra {regra})",
             detalhes=[{"regra": regra, "recebido": mensagem}],
         )
+
+    def ja_cancelado(self, sequencia: int) -> ErroDeCliente:
+        return self.recusa(
+            "3P15-10 (573)",
+            f"o evento {self.cancela} de sequência {sequencia} já foi cancelado",
+            codigo=CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+        )
+
+    def conferir_uf(self, uf: str) -> None:
+        if self.ufs is not None and uf not in self.ufs:
+            raise self.recusa(
+                "§1", f"só {' e '.join(sorted(self.ufs))} atendem {self.nome}, e a nota é de {uf}"
+            )
 
     def evento(
         self,
@@ -75,13 +92,15 @@ class TipoProprio:
             inicio["cOrgaoAutor"] = chave[:2]
         if self.com_tipo_autor:
             inicio["tpAutor"] = AUTOR_EMITENTE
+        if self.com_aplicativo:
+            inicio["verAplic"] = VERSAO_APLICATIVO
         return Evento(
             chave=chave,
             cnpj=cnpj,
             tp_amb=tp_amb,
             tp_evento=self.codigo,
             descricao=self.descricao,
-            detalhe={**inicio, "verAplic": VERSAO_APLICATIVO, **detalhe},
+            detalhe={**inicio, **detalhe},
             sequencia=sequencia,
             quando=quando,
             orgao=orgao,
@@ -125,18 +144,18 @@ def conferir_datas(
         raise tipo.recusa("2P13-14 (579)", "o evento seria anterior à autorização da nota")
 
 
-async def sequencia_a_cancelar(
+async def sequencia_do_protocolo(
     tipo: TipoProprio,
     sessao: AsyncSession,
     documento: FiscalDocument,
     *,
     protocolo: str,
     informada: int | None,
-) -> int:
-    """A `nSeqEvento` do evento que tem este protocolo: inexistente é 459, protocolo que não confere é 460.
+) -> tuple[int, set[int]]:
+    """A `nSeqEvento` do evento que tem este protocolo, e as sequências dos cancelamentos já registrados aqui.
 
     O evento registrado por outro sistema não está no banco: aí a sequência tem de vir no pedido, e o autorizador confere o
-    protocolo. O que já foi cancelado aqui é recusado sem gastar uma ida à rede (573).
+    protocolo.
     """
     gravados = (
         await sessao.scalars(
@@ -155,21 +174,33 @@ async def sequencia_a_cancelar(
     sequencia = informada if achada is None else achada
     if sequencia is None:
         raise tipo.recusa(
-            "4P15-10 (459)",
+            tipo.regra_ausente,
             f"nenhum evento {tipo.cancela} deste documento tem esse protocolo; se ele foi registrado por outro sistema, "
             "informe também dados.nSeqEvento",
         )
     if (achada is None and sequencia in por_sequencia) or informada not in (None, sequencia):
         raise tipo.recusa(
-            f"{tipo.regra_protocolo} (460)",
+            tipo.regra_protocolo,
             f"o protocolo não é o do evento {tipo.cancela} de sequência {informada}",
         )
-    if any(item.tipo_evento == tipo.codigo and item.sequencia == sequencia for item in gravados):
-        raise tipo.recusa(
-            "3P15-10 (573)",
-            f"o evento {tipo.cancela} de sequência {sequencia} já foi cancelado",
-            codigo=CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-        )
+    return sequencia, {item.sequencia for item in gravados if item.tipo_evento == tipo.codigo}
+
+
+async def sequencia_a_cancelar(
+    tipo: TipoProprio,
+    sessao: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    protocolo: str,
+    informada: int | None,
+) -> int:
+    """A sequência do evento cancelado, que é também a do cancelamento. O já cancelado aqui é recusado sem gastar uma ida à
+    rede (573)."""
+    sequencia, canceladas = await sequencia_do_protocolo(
+        tipo, sessao, documento, protocolo=protocolo, informada=informada
+    )
+    if sequencia in canceladas:
+        raise tipo.ja_cancelado(sequencia)
     return sequencia
 
 
@@ -183,4 +214,5 @@ __all__ = [
     "emitida_em",
     "ler_nota",
     "sequencia_a_cancelar",
+    "sequencia_do_protocolo",
 ]

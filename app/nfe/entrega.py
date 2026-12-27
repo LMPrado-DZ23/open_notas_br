@@ -48,7 +48,8 @@ CANCELAMENTO_INSUCESSO: Final = TipoProprio(
     max_sequencia=99,
     com_orgao_autor=True,
     cancela=TP_INSUCESSO,
-    regra_protocolo="4P22-10",
+    regra_ausente="4P15-10 (459)",
+    regra_protocolo="4P22-10 (460)",
 )
 
 _NORMA_COMPROVANTE: Final = "NT 2021.001 v1.01"
@@ -75,7 +76,8 @@ CANCELAMENTO_COMPROVANTE: Final = TipoProprio(
     com_orgao_autor=True,
     com_tipo_autor=True,
     cancela=TP_COMPROVANTE,
-    regra_protocolo="4P23-10",
+    regra_ausente="4P15-10 (459)",
+    regra_protocolo="4P23-10 (460)",
 )
 
 

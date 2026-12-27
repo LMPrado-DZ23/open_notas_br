@@ -56,6 +56,11 @@ TP_COMPROVANTE: Final = "110130"
 TP_CANCELAMENTO_COMPROVANTE: Final = "110131"
 #: Transportador autorizado a baixar o XML (NT 2020.007): regras em `app.nfe.ator_interessado`.
 TP_ATOR_INTERESSADO: Final = "110150"
+#: Prorrogação da suspensão do ICMS e o cancelamento de cada prazo (NT 2015.001): regras em `app.nfe.prorrogacao`.
+TP_PRORROGACAO_1: Final = "111500"
+TP_PRORROGACAO_2: Final = "111501"
+TP_CANCELAMENTO_PRORROGACAO_1: Final = "111502"
+TP_CANCELAMENTO_PRORROGACAO_2: Final = "111503"
 #: Eventos cujo pacote oficial traz envelope e `procEventoNFe` próprios, que fecham o `detEvento` (o genérico tem
 #: `xs:any`): pasta, XSD do envelope e XSD do evento processado. `None` no último: o pacote não aceita o retorno que a NT
 #: descreve (R22, `cOrgaoAutor`, 0-1), e a prova é conferida só no `procEventoNFe` geral.
@@ -89,6 +94,25 @@ LEIAUTE_PROPRIO: Final[dict[str, tuple[str, str, str | None]]] = {
         "envEventoCancInsucessoNFe_v1.00.xsd",
         None,  # o XSD exige `cOrgaoAutor`, opcional na NT 2023.005 §4.2
     ),
+    **dict.fromkeys(
+        (
+            TP_PRORROGACAO_1,
+            TP_PRORROGACAO_2,
+            TP_CANCELAMENTO_PRORROGACAO_1,
+            TP_CANCELAMENTO_PRORROGACAO_2,
+        ),
+        ("prorrogacao-1.00", "envRemIndus_v1.00.xsd", "procRemIndus_v1.00.xsd"),
+    ),
+}
+#: Pacote cujo envelope deixa o `detEvento` em `xs:any`: o XSD que o fecha é outro, com o `detEvento` na raiz.
+DETALHE_PROPRIO: Final[dict[str, str]] = {
+    tipo: f"e{tipo}_v1.00.xsd"
+    for tipo in (
+        TP_PRORROGACAO_1,
+        TP_PRORROGACAO_2,
+        TP_CANCELAMENTO_PRORROGACAO_1,
+        TP_CANCELAMENTO_PRORROGACAO_2,
+    )
 }
 
 #: Texto literal exigido pela MOC §4.10.1 (variante com acentuação, que é a usada pela maioria das UFs).
@@ -109,7 +133,7 @@ MAX_CORRECAO: Final = 1000
 MAX_SEQUENCIA: Final = 20
 
 
-#: Conteúdo do `detEvento` na ordem do leiaute: tag e texto, ou tag e os grupos repetidos dela.
+#: Conteúdo do `detEvento` na ordem do leiaute: tag e texto, ou tag e os grupos repetidos dela, em que `@nome` é atributo.
 type Detalhe = dict[str, str | list[dict[str, str]]]
 
 
@@ -277,7 +301,10 @@ def _acrescentar(pai: etree._Element, detalhe: Detalhe) -> None:
         for grupo in valor:
             no = etree.SubElement(pai, f"{{{NS}}}{tag}")
             for filha, texto in grupo.items():
-                etree.SubElement(no, f"{{{NS}}}{filha}").text = texto
+                if filha.startswith("@"):
+                    no.set(filha[1:], texto)
+                else:
+                    etree.SubElement(no, f"{{{NS}}}{filha}").text = texto
 
 
 def _data_hora(quando: datetime | None) -> str:
@@ -357,6 +384,14 @@ def validar_env_evento_proprio(xml: bytes, *, tipo: str, schemas_dir=None) -> No
     if tipo in LEIAUTE_PROPRIO:
         pasta, envelope, _ = LEIAUTE_PROPRIO[tipo]
         validar_xml(xml, arquivo=envelope, schemas_dir=schemas_dir, versao=pasta)
+        if tipo in DETALHE_PROPRIO:
+            for detalhe in xml_seguro.ler_xml_externo(xml).iterfind(f".//{{{NS}}}detEvento"):
+                validar_xml(
+                    etree.tostring(detalhe),
+                    arquivo=DETALHE_PROPRIO[tipo],
+                    schemas_dir=schemas_dir,
+                    versao=pasta,
+                )
 
 
 def proc_evento_valido(xml: bytes, *, tipo: str) -> bool:
@@ -525,6 +560,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoLoteEventos:
 
 
 __all__ = [
+    "DETALHE_PROPRIO",
     "LEIAUTE_PROPRIO",
     "MAX_CORRECAO",
     "MAX_JUSTIFICATIVA",
@@ -536,11 +572,15 @@ __all__ = [
     "TP_CANCELAMENTO_COMPROVANTE",
     "TP_CANCELAMENTO_ECONF",
     "TP_CANCELAMENTO_INSUCESSO",
+    "TP_CANCELAMENTO_PRORROGACAO_1",
+    "TP_CANCELAMENTO_PRORROGACAO_2",
     "TP_CANCELAMENTO_SUBSTITUICAO",
     "TP_CARTA_CORRECAO",
     "TP_COMPROVANTE",
     "TP_ECONF",
     "TP_INSUCESSO",
+    "TP_PRORROGACAO_1",
+    "TP_PRORROGACAO_2",
     "VERSAO_EVENTO",
     "X_COND_USO",
     "Detalhe",

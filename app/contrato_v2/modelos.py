@@ -95,6 +95,13 @@ _ENTREGA_NFE = (
 )
 #: Transportador que pode baixar o XML, só da NF-e: NT 2020.007 v1.10, sem prazo na fonte.
 _ATOR_NFE = EventoModelo("ator_interessado", "110150", True)
+#: Prorrogação da suspensão do ICMS na remessa para industrialização, só da NF-e, em MG e SP: NT 2015.001 v1.30.
+_PRORROGACAO_NFE = (
+    EventoModelo("prorrogacao_1_prazo", "111500", True),
+    EventoModelo("prorrogacao_2_prazo", "111501", True),
+    EventoModelo("cancelamento_prorrogacao_1", "111502", True),
+    EventoModelo("cancelamento_prorrogacao_2", "111503", True),
+)
 
 
 class ConteudoFiscal(BaseModel):
@@ -171,6 +178,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
             *_ECONF,
             *_ENTREGA_NFE,
             _ATOR_NFE,
+            *_PRORROGACAO_NFE,
         ),
     ),
     ModeloV2.NFCE: Modelo(

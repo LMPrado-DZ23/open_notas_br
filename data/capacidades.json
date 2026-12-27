@@ -301,6 +301,30 @@
           "nota": "evento 110131 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_comprovante); sempre no Ambiente Nacional, com cOrgao 91; na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
         },
         {
+          "capacidade": "prorrogação do ICMS na remessa para industrialização",
+          "escopo": {
+            "operacao": "evento 111500 (1º prazo) ou 111501 (2º prazo) (prorrogação do ICMS na remessa para industrialização)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_prorrogacao.py",
+          "fonte": "",
+          "nota": "evento 111500 (1º prazo) ou 111501 (2º prazo) da NT 2015.001 v1.30 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=prorrogacao_1_prazo ou prorrogacao_2_prazo); na recepção de eventos da UF, só em MG e SP, as que adotaram a NT; item e quantidade da nota, pedido completo em MG, 222, 577 e 579 conferidos antes do envio; o deferimento é do Fisco (411500 e 411501), chega pela distribuição de DF-e e ainda não aparece junto da nota emitida. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da prorrogação do ICMS na remessa para industrialização",
+          "escopo": {
+            "operacao": "evento 111502 (1º prazo) ou 111503 (2º prazo) (cancelamento da prorrogação do ICMS na remessa para industrialização)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_prorrogacao.py",
+          "fonte": "",
+          "nota": "evento 111502 (1º prazo) ou 111503 (2º prazo) da NT 2015.001 v1.30 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_prorrogacao_1 ou cancelamento_prorrogacao_2); na recepção de eventos da UF, só em MG e SP, as que adotaram a NT; pelo Id e protocolo do pedido, em sequência própria; 640, 636, 222, 577 e 579 conferidas antes do envio; o deferimento é do Fisco (411502 e 411503). Transporte falso; sem homologação"
+        },
+        {
           "capacidade": "ator interessado (transportador)",
           "escopo": {
             "identidade": "autor destinatário ou transportador",
@@ -312,30 +336,6 @@
           "evidencia": "",
           "fonte": "NT 2020.007 v1.10, P21 e regras P26-10 e P26-20",
           "nota": "evento 110150 gerado pelo destinatário (tpAutor 2) ou pelo transportador já autorizado (tpAutor 3), sobre nota que receberam: a fonte existe e falta construir; a rota de eventos é a da nota emitida"
-        },
-        {
-          "capacidade": "prorrogação do ICMS na remessa para industrialização",
-          "escopo": {
-            "operacao": "eventos 111500 e 111501 (prorrogação do ICMS na remessa para industrialização)"
-          },
-          "implementacao": "IMPLEMENTATION_PENDING",
-          "validacao": "NONE",
-          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
-          "evidencia": "",
-          "fonte": "Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
-          "nota": "eventos 111500 e 111501: falta versionar a NT 2015.001 v1.30 ('NT 2015.001 - v 1.30.pdf', portal DF-e da SVRS), com o destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
-        },
-        {
-          "capacidade": "cancelamento da prorrogação do ICMS na remessa para industrialização",
-          "escopo": {
-            "operacao": "eventos 111502 e 111503 (cancelamento da prorrogação do ICMS na remessa para industrialização)"
-          },
-          "implementacao": "IMPLEMENTATION_PENDING",
-          "validacao": "NONE",
-          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
-          "evidencia": "",
-          "fonte": "Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
-          "nota": "eventos 111502 e 111503: falta versionar a NT 2015.001 v1.30 ('NT 2015.001 - v 1.30.pdf', portal DF-e da SVRS), com o destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
         },
         {
           "capacidade": "inutilização",

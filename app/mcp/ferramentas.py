@@ -70,7 +70,8 @@ DADOS_EVENTO = {
         "`cancelamento_conciliacao`, `{nProtEvento}`. No `insucesso_entrega` da NF-e, `{dhTentativaEntrega, "
         "tpMotivo, hashTentativaEntrega, ...}`, só com o hash da imagem; no "
         "`ator_interessado`, `{autXML: {CNPJ ou CPF}, tpAutorizacao}`; no `comprovante_entrega`, "
-        "`{dhEntrega, nDoc, xNome, hashComprovante, ...}`"
+        "`{dhEntrega, nDoc, xNome, hashComprovante, ...}`; na `prorrogacao_1_prazo` e na `prorrogacao_2_prazo`, "
+        "`{itemPedido: [{numItem, qtdeItem_dec}]}`"
     ),
 }
 
@@ -491,7 +492,7 @@ FERRAMENTAS_DE_ESCRITA: Final = (
         "registrar_evento",
         "ESCRITA: registra no autorizador um evento do documento, além do cancelamento e da carta de "
         "correção (encerramento e inclusão de condutor do MDF-e, cancelamento por substituição da NFC-e, "
-        "conciliação financeira da NF-e e da NFC-e, insucesso na entrega, comprovante de entrega e ator interessado da NF-e, eventos de entrega do CT-e, confirmação ou rejeição da NFS-e...). O `tipo` aceito depende do "
+        "conciliação financeira da NF-e e da NFC-e, insucesso na entrega, comprovante de entrega, ator interessado e prorrogação da suspensão do ICMS da NF-e, eventos de entrega do CT-e, confirmação ou rejeição da NFS-e...). O `tipo` aceito depende do "
         "`modelo`. Tem efeito fiscal. Idempotente por `idempotencia`.",
         "POST",
         "/v2/{modelo}/documentos/{referencia}/eventos",

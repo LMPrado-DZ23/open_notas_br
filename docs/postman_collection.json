@@ -8420,7 +8420,7 @@
           }
         },
         {
-          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega) com prova",
+          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova",
           "request": {
             "method": "POST",
             "header": [

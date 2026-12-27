@@ -32411,7 +32411,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -52415,6 +52415,68 @@
         "title": "DadosCancelamentoInsucessoIn",
         "description": "`dados` de `tipo: cancelamento_insucesso`."
       },
+      "DadosCancelamentoProrrogacaoIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoProrrogacaoIn",
+        "description": "`dados` de `tipo: cancelamento_prorrogacao_1`."
+      },
+      "DadosCancelamentoSegundaProrrogacaoIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoSegundaProrrogacaoIn",
+        "description": "`dados` de `tipo: cancelamento_prorrogacao_2`."
+      },
       "DadosComprovanteEntregaIn": {
         "properties": {
           "dhEntrega": {
@@ -52680,6 +52742,48 @@
         ],
         "title": "DadosInsucessoEntregaIn",
         "description": "`dados` de `tipo: insucesso_entrega`."
+      },
+      "DadosProrrogacaoIn": {
+        "properties": {
+          "itemPedido": {
+            "items": {
+              "$ref": "#/components/schemas/ItemPedidoIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itempedido",
+            "description": "itens a prorrogar; em Minas Gerais, todos os da NF-e, com a quantidade toda"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemPedido"
+        ],
+        "title": "DadosProrrogacaoIn",
+        "description": "`dados` de `tipo: prorrogacao_1_prazo`."
+      },
+      "DadosSegundaProrrogacaoIn": {
+        "properties": {
+          "itemPedido": {
+            "items": {
+              "$ref": "#/components/schemas/ItemPedidoIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itempedido",
+            "description": "itens a prorrogar; em Minas Gerais, todos os da NF-e, com a quantidade toda"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemPedido"
+        ],
+        "title": "DadosSegundaProrrogacaoIn",
+        "description": "`dados` de `tipo: prorrogacao_2_prazo`."
       },
       "DasIn": {
         "properties": {
@@ -65427,6 +65531,18 @@
                 "$ref": "#/components/schemas/DadosCancelamentoComprovanteIn"
               },
               {
+                "$ref": "#/components/schemas/DadosProrrogacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosSegundaProrrogacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoProrrogacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoSegundaProrrogacaoIn"
+              },
+              {
                 "additionalProperties": {
                   "type": "string"
                 },
@@ -65434,7 +65550,7 @@
               }
             ],
             "title": "Dados",
-            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso`, `ator_interessado`, `comprovante_entrega`, `cancelamento_comprovante` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso`, `ator_interessado`, `comprovante_entrega`, `cancelamento_comprovante`, `prorrogacao_1_prazo`, `prorrogacao_2_prazo`, `cancelamento_prorrogacao_1`, `cancelamento_prorrogacao_2` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
           }
         },
         "additionalProperties": false,
@@ -65489,6 +65605,22 @@
             },
             "idempotencia": "pedido-1001-entrega",
             "tipo": "comprovante_entrega"
+          },
+          {
+            "dados": {
+              "itemPedido": [
+                {
+                  "numItem": 1,
+                  "qtdeItem_dec": "10"
+                },
+                {
+                  "numItem": 2,
+                  "qtdeItem_dec": "3.5"
+                }
+              ]
+            },
+            "idempotencia": "remessa-2001-prazo-1",
+            "tipo": "prorrogacao_1_prazo"
           }
         ]
       },
@@ -81769,6 +81901,31 @@
           "xItemPed"
         ],
         "title": "ItemPedIn"
+      },
+      "ItemPedidoIn": {
+        "properties": {
+          "numItem": {
+            "type": "integer",
+            "maximum": 990.0,
+            "minimum": 1.0,
+            "title": "Numitem",
+            "description": "número do item na NF-e (`nItem`)"
+          },
+          "qtdeItem_dec": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,4})?$",
+            "title": "Qtdeitem Dec",
+            "description": "quantidade a prorrogar, em texto decimal, na unidade de comercialização e até a quantidade da NF-e"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numItem",
+          "qtdeItem_dec"
+        ],
+        "title": "ItemPedidoIn",
+        "description": "Um item da NF-e e quanto dele se quer prorrogar."
       },
       "ItemRpsIn": {
         "properties": {

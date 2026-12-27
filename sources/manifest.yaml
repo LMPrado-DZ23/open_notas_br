@@ -6679,18 +6679,32 @@ fontes:
     tipo: "ZIP (bytes como baixados)"
     status_coleta: coletado
     uso: "XSD instalados sem alteração em src/notasbr/schemas/nfe-entrega-1.00."
+  - id: F-NFE-EVENTOS-PRORROGACAO-NT-2015-001
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NT 2015.001 v1.30: evento pedido de prorrogação da suspensão do ICMS na remessa para industrialização"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=3&nomeArquivo=NT%202015.001%20-%20v%201.30.pdf"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/nt-2015-001-v1-30.pdf
+    bytes: 3126466
+    sha256: cc1b42b1b542cd85366e7467dce1f9779471fb53a982a705f7330aa63e86fe61
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Leiaute, destino, UFs e regras dos eventos 111500 a 111503, e como chega a resposta do Fisco (411500 a 411503)."
   - id: F-NFE-EVENTOS-PRORROGACAO-XSD
     requisito: [NFE-EVENTOS-2026-12]
     orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
     titulo: "Evento_Prorrog_Indust_1.0 (schemas)"
     url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=2&nomeArquivo=Evento_Prorrog_Indust_1.0.zip"
     arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_Prorrog_Indust_1.0.zip
     bytes: 18681
     sha256: 17a36967961fc08e963d941ccb9a8d46b50531fe3e20cc47b3991a05144eabda
     data_acesso: "2026-12-27"
     tipo: "ZIP (bytes como baixados)"
     status_coleta: coletado
-    uso: "XSD da prorrogação da suspensão do ICMS (111500 a 111503)."
+    uso: "XSD instalados sem alteração em src/notasbr/schemas/nfe-prorrogacao-1.00."
   - id: F-GO-IN-1608-2025
     requisito: [NFE-EVENTOS-2026-12]
     orgao: "Secretaria de Estado da Economia de Goiás"

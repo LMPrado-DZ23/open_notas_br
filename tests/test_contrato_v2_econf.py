@@ -239,7 +239,7 @@ async def test_conciliacao_da_nfe_vai_a_svrs_com_todos_os_pagamentos(
         "CNPJReceb": CNPJ_LOJA,
         "UFReceb": "SP",
     }
-    outros = _pix(tPag="99", xPag="Vale troca", vPag_cents=100)
+    outros = _pix(tPag="99", xPag="  Vale troca ", vPag_cents=100)
     corpo = _econf(_pix(indPag="1"), cartao, outros)
     resposta = await _pedir(cliente, tenant_pronto, ref, corpo)
 
@@ -1041,12 +1041,17 @@ async def test_nota_autorizada_na_svc_concilia_na_svrs(
     assert sefaz.eventos[0][0] == URL_SVRS
 
 
-async def test_573_de_quem_perdeu_a_reserva_nao_mexe_na_linha(
-    cliente, tenant_pronto, enderecos, sefaz, transporte_falso, sessao_db
+@pytest.mark.parametrize(
+    ("cstat", "reserva"),
+    [("573", timedelta(minutes=9)), ("573", timedelta(minutes=-1)), ("594", timedelta(minutes=-1))],
+)
+async def test_quem_perdeu_a_reserva_nao_mexe_na_linha_nem_decide_o_pedido(
+    cliente, tenant_pronto, enderecos, sefaz, transporte_falso, sessao_db, cstat, reserva
 ) -> None:
+    """A outra tentativa segue na rede, ou já caiu sem resposta: a linha é dela, e o evento pode estar registrado."""
     ref, _ = await _emitida(cliente, tenant_pronto, "nfe")
-    sefaz.respostas = ["573"]
-    outro_dono = datetime.now(UTC) + timedelta(minutes=9)
+    sefaz.respostas = [cstat]
+    outro_dono = datetime.now(UTC) + reserva
 
     async def perde_a_reserva(*, url, corpo, timeout_s):
         await sessao_db.execute(update(NfeEvento).values(reservado_ate=outro_dono))
@@ -1055,9 +1060,16 @@ async def test_573_de_quem_perdeu_a_reserva_nao_mexe_na_linha(
 
     transporte_falso["impl"] = perde_a_reserva
     resposta = await _pedir(cliente, tenant_pronto, ref, _econf())
-    assert resposta.json()["estado"] == "nao_registrado", resposta.text
+    # Quem decide é a tentativa que tomou a linha: o pedido segue ligado a ela, e não sai em outra sequência.
+    assert (resposta.status_code, resposta.json()["codigo"]) == (
+        (504, "AUTORIZADOR_INACESSIVEL") if cstat == "594" else (409, "IDEMPOTENCIA_EM_ANDAMENTO")
+    )
     linha = await sessao_db.scalar(select(NfeEvento))
     assert (linha.cstat, linha.reservado_ate) == (None, outro_dono)
+    pedido_gravado = (
+        await sessao_db.execute(select(EventoV2.estado, EventoV2.nfe_evento_id))
+    ).one()
+    assert tuple(pedido_gravado) == ("situacao_incerta", linha.id)
     assert linha.xml_evento is not None
 
 

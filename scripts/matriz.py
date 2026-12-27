@@ -1243,6 +1243,26 @@ _CELULAS_NFE = (
                 "na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
                 "tests/test_contrato_v2_comprovante_entrega.py",
             ),
+            (
+                "prorrogação do ICMS na remessa para industrialização",
+                "111500 (1º prazo) ou 111501 (2º prazo)",
+                "prorrogacao_1_prazo ou prorrogacao_2_prazo",
+                "NT 2015.001 v1.30",
+                "na recepção de eventos da UF, só em MG e SP, as que adotaram a NT",
+                "item e quantidade da nota, pedido completo em MG, 222, 577 e 579 conferidos antes do envio; o deferimento é do "
+                "Fisco (411500 e 411501), chega pela distribuição de DF-e e ainda não aparece junto da nota emitida",
+                "tests/test_contrato_v2_prorrogacao.py",
+            ),
+            (
+                "cancelamento da prorrogação do ICMS na remessa para industrialização",
+                "111502 (1º prazo) ou 111503 (2º prazo)",
+                "cancelamento_prorrogacao_1 ou cancelamento_prorrogacao_2",
+                "NT 2015.001 v1.30",
+                "na recepção de eventos da UF, só em MG e SP, as que adotaram a NT",
+                "pelo Id e protocolo do pedido, em sequência própria; 640, 636, 222, 577 e 579 conferidas antes do envio; o "
+                "deferimento é do Fisco (411502 e 411503)",
+                "tests/test_contrato_v2_prorrogacao.py",
+            ),
         )
     ),
     _c(
@@ -1258,27 +1278,6 @@ _CELULAS_NFE = (
             identidade="autor destinatário ou transportador",
             operacao="evento 110150 (ator interessado (transportador))",
         ),
-    ),
-    *(
-        _c(
-            "NF-e (55)",
-            capacidade,
-            Implementacao.IMPLEMENTATION_PENDING,
-            dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-            fonte="Evento_Prorrog_Indust_1.0.zip (SVRS): só o leiaute, sem as regras",
-            nota=(
-                f"eventos {codigos}: falta versionar a NT 2015.001 v1.30 ('NT 2015.001 - v 1.30.pdf', portal DF-e da SVRS), com o "
-                "destino, os prazos, as regras de rejeição, a vigência e a resposta do Fisco (411500 a 411503)"
-            ),
-            escopo=Escopo(operacao=f"eventos {codigos} ({capacidade})"),
-        )
-        for capacidade, codigos in (
-            ("prorrogação do ICMS na remessa para industrialização", "111500 e 111501"),
-            (
-                "cancelamento da prorrogação do ICMS na remessa para industrialização",
-                "111502 e 111503",
-            ),
-        )
     ),
     _c(
         "NF-e (55)",
