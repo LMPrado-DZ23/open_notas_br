@@ -106,7 +106,10 @@ async def situacao_do_documento(db: AsyncSession, documento: FiscalDocument) -> 
     ):
         return SituacaoImpressa.CANCELADA
     substitutas = await _substitutas_autorizadas(db, documento)
-    if any(autorizacao_vigente(substituta) for substituta in substitutas):
+    if any(
+        autorizacao_vigente(substituta) and not consulta_diz_encerrado(substituta)
+        for substituta in substitutas
+    ):
         return SituacaoImpressa.SUBSTITUIDA
     if (
         substitutas
@@ -127,7 +130,8 @@ async def _substitutas_autorizadas(
     """Documentos com prova de autorização que declaram substituir este, achados pelo índice da migration 0098.
 
     A substituta não pode ser cancelada (rejeição 574 no CT-e, 524 na NFCom, NFAg e NFGás, 505 na NF3e). Se ainda assim
-    está marcada aqui como cancelada, a situação da original não se conclui: quem chama a dá por confirmar.
+    está cancelada aqui, ou uma consulta a disse encerrada, a situação da original não se conclui: quem chama a dá por
+    confirmar.
     """
     if documento.tipo_documento not in SUBSTITUIVEIS:
         return []

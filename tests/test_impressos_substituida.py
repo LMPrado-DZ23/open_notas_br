@@ -170,8 +170,9 @@ async def test_original_sai_substituida_quando_a_substituta_e_autorizada(cliente
         ({"xml_autorizado": None}, ""),
         ({"ambiente": AmbienteFiscal.PRODUCAO}, ""),
         ({"codigo_status": "CANCELADA"}, "SITUAÇÃO A CONFIRMAR"),
+        ({"resposta_bruta": {"consulta_encerrada": "101"}}, "SITUAÇÃO A CONFIRMAR"),
     ],
-    ids=["não autorizada", "outro ambiente", "marcada como cancelada"],
+    ids=["não autorizada", "outro ambiente", "marcada como cancelada", "encerrada na consulta"],
 )
 @_por_modelo("cte")
 async def test_substituta_que_nao_vale_nao_substitui(cliente, cena, campos, marca) -> None:
