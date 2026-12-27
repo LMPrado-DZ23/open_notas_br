@@ -28404,6 +28404,9 @@
               }
             }
           },
+          "400": {
+            "description": "O formulário não pôde ser lido (IMPORTACAO_ENVIO_ILEGIVEL)"
+          },
           "408": {
             "description": "O arquivo não chegou inteiro no prazo (IMPORTACAO_ENVIO_LENTO)"
           },

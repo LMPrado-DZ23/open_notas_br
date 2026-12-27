@@ -268,6 +268,7 @@ async def _arquivo(arquivo: UploadFile) -> tuple[str, bytes]:
     operation_id="criar_importacao_v2_importacoes_post",
     summary="Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido",
     responses={
+        400: {"description": "O formulário não pôde ser lido (IMPORTACAO_ENVIO_ILEGIVEL)"},
         408: {"description": "O arquivo não chegou inteiro no prazo (IMPORTACAO_ENVIO_LENTO)"},
         413: {"description": "Arquivo acima de 5 MiB"},
         422: {"description": "Arquivo ilegível, coluna desconhecida ou emitente inválido"},

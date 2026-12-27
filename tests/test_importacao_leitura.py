@@ -153,11 +153,30 @@ def test_montar_aninha_e_junta_os_erros_sem_repetir_o_valor() -> None:
 
 @pytest.mark.parametrize(
     "texto",
-    ["=1+1", "+55", "-5", "@soma", "\tx", "\rx", "'=1", "''@x", "normal", "", "'aspas", "a=b", "'"],
+    [
+        "=1+1",
+        "+55",
+        "-5",
+        "@soma",
+        "\tx",
+        "\rx",
+        "\uff1d1+1",
+        "\uff0b55",
+        "\uff0d5",
+        "\uff20soma",
+        "'\uff1d1",
+        "'=1",
+        "''@x",
+        "normal",
+        "",
+        "'aspas",
+        "a=b",
+        "'",
+    ],
 )
 def test_formula_protegida_volta_igual(texto: str) -> None:
     protegido = dobrar_formula(texto)
-    assert not protegido.startswith(("=", "+", "-", "@", "\t", "\r"))
+    assert not protegido.startswith(tuple("=+-@\t\r\uff1d\uff0b\uff0d\uff20"))
     assert sem_formula(protegido) == texto
 
 

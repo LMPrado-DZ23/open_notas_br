@@ -119,9 +119,10 @@ _MILHAR: Final = re.compile(
 )
 _NUMERICO: Final = re.compile(r"[0-9][0-9.,]*")
 
-#: O que a planilha interpreta como fórmula no começo da célula.
-_FORMULA: Final = re.compile(r"'*[=+\-@\t\r]")
-_PROTEGIDA: Final = re.compile(r"'+[=+\-@\t\r]")
+#: O que a planilha interpreta como fórmula no começo da célula, inclusive em largura inteira.
+_GATILHOS: Final = r"[=+\-@\t\r\uff1d\uff0b\uff0d\uff20]"
+_FORMULA: Final = re.compile(f"'*{_GATILHOS}")
+_PROTEGIDA: Final = re.compile(f"'+{_GATILHOS}")
 
 
 def do_modelo(modelo: str) -> dict[str, Coluna]:

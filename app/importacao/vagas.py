@@ -68,6 +68,11 @@ async def receber_formulario(request: Request) -> FormData:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO, detalhe="a conexão caiu antes do fim do envio"
         ) from None
+    except (ErroDeCliente, OSError):
+        raise  # o teto de bytes, que já tem resposta, e o disco do arquivo temporário, que é defeito daqui
+    except Exception:
+        # `boundary` ou `charset` que o leitor não aceita. A mensagem dele pode citar o conteúdo do envio.
+        raise ErroDeCliente(CodigoErro.IMPORTACAO_ENVIO_ILEGIVEL) from None
 
 
 __all__ = ["VAGAS", "Vagas", "receber_formulario"]

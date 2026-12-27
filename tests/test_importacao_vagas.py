@@ -290,12 +290,45 @@ async def test_formulario_errado_responde_como_o_das_outras_rotas(cliente, pront
     invalido = await enviar({**EMITENTE, "emitente_cnpj": "1\x01"}, files=parte)
     assert (invalido.status_code, invalido.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
     assert "formulario.emitente_cnpj" in invalido.json()["detail"]
-    quebrado = await cliente.post(
-        NACIONAL,
-        content=b"nada",
-        headers={**cab(pronto), "Content-Type": "multipart/form-data"},
-    )
-    assert quebrado.status_code == 400
+
+
+async def test_formulario_ilegivel_e_recusa_e_devolve_a_vaga(porta, pronto, caplog) -> None:
+    """O leitor levanta erros diferentes para cada defeito; nenhum pode sair como falha interna."""
+    pedido = _pedido(pronto, porta)
+    certo = pedido.headers["content-type"]
+    casos = {
+        "multipart/form-data": 400,
+        "multipart/form-data; boundary=outro": 400,
+        f"{certo}; charset=undefined": 400,
+        f"{certo}; charset=punycode": 400,
+        f"{certo}; charset=nao-existe": 201,  # o leitor cai para Latin-1, como nas outras rotas
+    }
+    async with httpx.AsyncClient(timeout=20) as http:
+        for tipo, esperado in casos.items():
+            cabecalhos = {**cab(pronto), "Content-Type": tipo}
+            resposta = await http.post(pedido.url, content=pedido.content, headers=cabecalhos)
+            assert resposta.status_code == esperado, (tipo, resposta.text)
+            if esperado == 400:
+                assert resposta.json()["codigo"] == "IMPORTACAO_ENVIO_ILEGIVEL"
+            assert VAGAS.ocupadas == 0
+        for tamanho in (0, 60, len(pedido.content) // 2, len(pedido.content) - 8):
+            cortado = await http.post(
+                pedido.url,
+                content=pedido.content[:tamanho],
+                headers={**cab(pronto), "Content-Type": certo},
+            )
+            assert cortado.status_code == 422, (tamanho, cortado.text)
+            assert VAGAS.ocupadas == 0
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+async def test_defeito_do_servidor_ao_ler_nao_vira_culpa_do_cliente() -> None:
+    class SemDisco:
+        async def form(self) -> None:
+            raise OSError("disco cheio")
+
+    with pytest.raises(OSError, match="disco cheio"):
+        await vagas.receber_formulario(SemDisco())  # type: ignore[arg-type]
 
 
 def test_openapi_documenta_o_formulario(app_teste) -> None:
@@ -309,7 +342,7 @@ def test_openapi_documenta_o_formulario(app_teste) -> None:
         },
     }
     assert operacao["operationId"] == "criar_importacao_v2_importacoes_post"
-    assert {"408", "413", "422", "429"} <= set(operacao["responses"])
+    assert {"400", "408", "413", "422", "429"} <= set(operacao["responses"])
     envio = esquema["components"]["schemas"]["EnvioDaImportacaoIn"]
     assert envio["properties"]["arquivo"]["type"] == "string"
     assert set(envio["required"]) == {

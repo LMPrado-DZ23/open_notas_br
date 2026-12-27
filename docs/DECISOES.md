@@ -3418,7 +3418,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   das dependências. A credencial, a cota e o escopo saem dos cabeçalhos, pelas mesmas dependências das outras rotas, e a recusa responde
   sem ler o corpo. Só então a empresa ocupa uma vaga: 8 por processo da API e 2 por empresa, contando as credenciais dos vinculados dela,
   do começo do corpo ao fim da prévia. O excedente recebe `429 IMPORTACAO_FILA_CHEIA` com `Retry-After`. O corpo inteiro tem 30 s para
-  chegar (`408 IMPORTACAO_ENVIO_LENTO`), e a recepção não segura conexão do banco. O limite de bytes é contado enquanto o corpo passa.
+  chegar (`408 IMPORTACAO_ENVIO_LENTO`), e a recepção não segura conexão do banco. Formulário que o leitor não entende (`boundary`,
+  `charset`) é `400 IMPORTACAO_ENVIO_ILEGIVEL`. O limite de bytes é contado enquanto o corpo passa.
   O formulário continua no OpenAPI, como `EnvioDaImportacaoIn`, tirado do mesmo modelo que valida os campos.
 - **Uma empresa não segura as outras.** Uma linha por vez, na ordem de quem espera há mais tempo, e no máximo uma importação por empresa
   em emissão, decidida sob trava consultiva da empresa (`FOR UPDATE` sozinho não vê a trava recém-gravada em outra importação). Cada

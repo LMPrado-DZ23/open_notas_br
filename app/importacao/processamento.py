@@ -45,7 +45,6 @@ from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.consumidores import contexto as contexto_consumidor
 from app.consumidores.service import vinculo_vigente
-from app.contrato_v2.nfse import PedidoNfseV2In
 from app.contrato_v2.nfse_municipal import PedidoNfseMunicipalV2In
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, definicao
@@ -61,7 +60,7 @@ from app.db.models.importacao import Importacao, ImportacaoLinha
 from app.db.models.tenant import Tenant
 from app.importacao import servico
 from app.importacao.colunas import ErroDaLinha, erro
-from app.importacao.servico import Contexto, erros_do_contrato, montar_pedido
+from app.importacao.servico import Contexto, PedidoDaLinha, erros_do_contrato, montar_pedido
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.tenants.service import TenantSuspenso
@@ -306,7 +305,7 @@ async def _emitir(
     db: AsyncSession,
     vez: Vez,
     tenant: Tenant,
-    pedido: PedidoNfseV2In,
+    pedido: PedidoDaLinha,
     settings: Settings,
     cota: EmissaoCota,
     transporte: FabricaDeTransporte,
@@ -380,7 +379,7 @@ def _e_recusa(exc: Exception) -> bool:
     return isinstance(exc, ErroDeCliente | ErroCertificado | TenantSuspenso)
 
 
-def _remontar(vez: Vez) -> PedidoNfseV2In | Desfecho:
+def _remontar(vez: Vez) -> PedidoDaLinha | Desfecho:
     """O pedido que a prévia mostrou ou a recusa dele, que só vale se a linha ainda não tem documento."""
     pedido, erros = montar_pedido(vez.contexto, vez.celulas)
     if pedido is None:

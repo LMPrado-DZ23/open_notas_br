@@ -3674,6 +3674,7 @@ Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido
 Corpo: `multipart/form-data`: EnvioDaImportacaoIn
 
 - `201`: Successful Response
+- `400`: O formulário não pôde ser lido (IMPORTACAO_ENVIO_ILEGIVEL)
 - `408`: O arquivo não chegou inteiro no prazo (IMPORTACAO_ENVIO_LENTO)
 - `413`: Arquivo acima de 5 MiB
 - `422`: Arquivo ilegível, coluna desconhecida ou emitente inválido

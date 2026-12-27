@@ -52,7 +52,8 @@ from app.importacao import colunas, leitura
 from app.importacao.colunas import ErroDaLinha, campo_do_caminho, erro
 from app.nfse import tentativa
 
-CONTRATOS: Final[dict[str, type[PedidoNfseV2In]]] = {
+type PedidoDaLinha = PedidoNfseV2In | PedidoNfseMunicipalV2In
+CONTRATOS: Final[dict[str, type[PedidoNfseV2In] | type[PedidoNfseMunicipalV2In]]] = {
     str(ModeloV2.NFSE_NACIONAL): PedidoNfseV2In,
     str(ModeloV2.NFSE_MUNICIPAL): PedidoNfseMunicipalV2In,
 }
@@ -108,7 +109,7 @@ class Contexto:
 
 def montar_pedido(
     contexto: Contexto, celulas: dict[str, str]
-) -> tuple[PedidoNfseV2In | None, list[ErroDaLinha]]:
+) -> tuple[PedidoDaLinha | None, list[ErroDaLinha]]:
     """O pedido unitário da linha, validado pelo esquema do contrato, ou tudo o que o impede de existir."""
     dados, erros = colunas.montar(contexto.modelo, celulas)
     dados["documento"]["cLocEmi"] = contexto.municipio
@@ -160,7 +161,7 @@ def erros_do_contrato(exc: ErroDeCliente) -> list[ErroDaLinha]:
 
 
 async def _conferir(
-    db: AsyncSession, tenant: Tenant, contexto: Contexto, pedido: PedidoNfseV2In, settings: Settings
+    db: AsyncSession, tenant: Tenant, contexto: Contexto, pedido: PedidoDaLinha, settings: Settings
 ) -> bool:
     """As conferências da emissão unitária, na ordem dela. `True`: a referência já tem este mesmo documento."""
     modelo = ModeloV2(contexto.modelo)
@@ -205,7 +206,7 @@ class _Preparado:
     arquivo: leitura.Arquivo
     sha256: str
     #: Na ordem das linhas do arquivo.
-    pedidos: list[tuple[PedidoNfseV2In | None, list[ErroDaLinha]]]
+    pedidos: list[tuple[PedidoDaLinha | None, list[ErroDaLinha]]]
 
 
 def _preparar(contexto: Contexto, nome: str, conteudo: bytes, max_linhas: int) -> _Preparado:
@@ -223,7 +224,7 @@ async def _linha_da_previa(
     tenant: Tenant,
     contexto: Contexto,
     lida: leitura.LinhaLida,
-    pedido: PedidoNfseV2In | None,
+    pedido: PedidoDaLinha | None,
     erros: list[ErroDaLinha],
     settings: Settings,
 ) -> ImportacaoLinha:

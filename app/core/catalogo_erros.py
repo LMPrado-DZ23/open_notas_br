@@ -242,6 +242,7 @@ class CodigoErro(StrEnum):
     IMPORTACAO_LIMITE = "IMPORTACAO_LIMITE"
     IMPORTACAO_FILA_CHEIA = "IMPORTACAO_FILA_CHEIA"
     IMPORTACAO_ENVIO_LENTO = "IMPORTACAO_ENVIO_LENTO"
+    IMPORTACAO_ENVIO_ILEGIVEL = "IMPORTACAO_ENVIO_ILEGIVEL"
     IMPORTACAO_EXPIRADA = "IMPORTACAO_EXPIRADA"
     IMPORTACAO_JA_CONFIRMADA = "IMPORTACAO_JA_CONFIRMADA"
     IMPORTACAO_HASH_DIVERGENTE = "IMPORTACAO_HASH_DIVERGENTE"
@@ -929,6 +930,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o arquivo não chegou inteiro no prazo; ele não foi lido e nada foi criado",
         proxima_acao="envie de novo por uma conexão mais rápida, ou divida o arquivo em outros menores",
         retryable=True,
+    ),
+    CodigoErro.IMPORTACAO_ENVIO_ILEGIVEL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=400,
+        titulo="Formulário do envio ilegível",
+        mensagem="o corpo não é um `multipart/form-data` legível; nada foi criado",
+        proxima_acao=(
+            "confira o `boundary` e o `charset` do `Content-Type` (UTF-8, ou nenhum) e o tamanho dos campos de texto; "
+            "deixe a biblioteca HTTP montar o formulário"
+        ),
     ),
     CodigoErro.IMPORTACAO_EXPIRADA: Definicao(
         origem=OrigemErro.VALIDACAO,
