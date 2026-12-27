@@ -131,7 +131,7 @@ from app.nfe import entrega, evento_proprio, evento_servico, qrcode_uf, svrs
 from app.nfe import evento as eventos_nfe
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
-from app.nfe.evento_proprio import ORGAO_SVRS, TipoProprio
+from app.nfe.evento_proprio import ORGAO_NACIONAL, ORGAO_SVRS, TipoProprio
 from app.nfe.identidade import (
     Identidade,
     do_xml,
@@ -191,7 +191,7 @@ COM_XML = frozenset({"autorizado", "cancelado", "cancelamento_pendente"})
 #: Eventos que, registrados, deixam o documento `cancelado` (110111 e, na NFC-e, 110112 da NT 2018.004).
 CODIGO_CANCELAMENTO = "110111"
 EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"})
-#: Quem recebe estes eventos na NF-e é a SVRS, e a consulta da nota é da UF, que pode não listá-los: a ausência nela não prova nada. A saída do
+#: Quem recebe estes eventos na NF-e é a SVRS ou o Ambiente Nacional, e a consulta da nota é da UF, que pode não listá-los: a ausência nela não prova nada. A saída do
 #: evento sem desfecho é repetir o pedido, que reenvia o mesmo XML na mesma sequência (registrado, volta 573; nunca dobra).
 EVENTOS_REENVIADOS = frozenset(DADOS_POR_TIPO)
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
@@ -2820,7 +2820,7 @@ def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     status_code=HTTP_201,
     summary=(
         "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na "
-        "entrega) com prova"
+        "entrega, ator interessado) com prova"
     ),
 )
 async def pedir_evento(
@@ -2917,7 +2917,7 @@ async def pedir_evento(
         )
     else:
         url, orgao = await _destino_proprio(db, cfg, registro, uf, pedido.dados.TIPO)
-        autoridade = svrs.AUTORIZADOR_SVRS if orgao == ORGAO_SVRS else uf
+        autoridade = _AUTORIDADE_DO_ORGAO.get(orgao, uf)
         proprio = await _evento_proprio(
             db, documento, pedido.dados, emitente, orgao, existente, autorizada_em=recebido_em
         )
@@ -3136,6 +3136,10 @@ _CAMPOS_DO_PEDIDO = {
 }
 
 
+#: Quem é, no catálogo de endereços e no circuito, a autoridade de cada `cOrgao` que não é o de uma UF.
+_AUTORIDADE_DO_ORGAO = {ORGAO_SVRS: svrs.AUTORIZADOR_SVRS, ORGAO_NACIONAL: "AN"}
+
+
 async def _destino_proprio(
     db: AsyncSession, cfg: Modelo, registro: DocumentoV2, uf: str, tipo: TipoProprio
 ) -> tuple[str, str]:
@@ -3145,6 +3149,15 @@ async def _destino_proprio(
     if str(cfg.codigo) == svrs.MODELO_NFE:
         if registro.ambiente == "simulacao":
             return URL_SIMULADOR, tipo.orgao
+        if tipo.orgao == ORGAO_NACIONAL:
+            nacional = await _url(
+                db,
+                ambiente=registro.ambiente,
+                modelo=svrs.MODELO_NFE,
+                uf=_AUTORIDADE_DO_ORGAO[ORGAO_NACIONAL],
+                servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            )
+            return nacional, tipo.orgao
         motivo = f"{tipo.nome} da NF-e é da SVRS para todas as UFs ({tipo.norma})"
         return await svrs.url_de_eventos(db, ambiente=ambiente, motivo=motivo), tipo.orgao
     url = await _url(

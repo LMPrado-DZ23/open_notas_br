@@ -4144,3 +4144,17 @@ registro de `app/nfe/evento_servico.py`, o mesmo do cancelamento e da carta de c
 5. **Sem imagem e sem coordenada fora do XML.** O leiaute leva só o hash (SHA-1, em Base64, da chave seguida da imagem em Base64). A API não recebe a imagem, e por isso não
    confere o hash, só a forma dele. Coordenada e justificativa não vão para log, trilha, webhook nem mensagem de erro.
 6. **`descEvento` do 110193** é o literal do XSD, "Cancelamento Insucesso na Entrega da NF-e".
+
+## 2026-12-27 — Ator Interessado na NF-e, Transportador: 110150
+
+**Fontes.** NT 2020.007 v1.10 (teste 01/11/2021, produção 30/11/2021) e o pacote `Evento_AtorInteressado_PL_v1.01`, em `sources/oficiais/nfe-eventos-2026-12-27/`.
+
+1. **Destino.** O Ambiente Nacional, com `cOrgao` 91: a NT §2.1 diz que o evento existe "unicamente" lá. A tabela do leiaute (P08) também admite a UF do emitente; vale o §2.1.
+2. **Autor só o emitente** (`tpAutor` 1). O destinatário (2) e o transportador contratado (3) geram o evento sobre nota que receberam, e a rota é a da nota emitida. Fica
+   pendente e nomeado na matriz.
+3. **A declaração vai pelo `tpAutorizacao`.** Com `1` o leiaute exige `xCondUso`, texto fixo em que o emitente declara a permissão. O motor o põe, como faz com a condição de
+   uso da carta de correção, e o contrato e o guia dizem que `1` leva a declaração.
+4. **423 é conferida antes do envio.** O evento não tem cancelamento: quem foi autorizado por este motor continua autorizado, e a recusa local não erra. As regras 371 e 448
+   (emitente de CT-e) dependem do cadastro do Fisco e ficam com o autorizador.
+5. **Repetir reenvia o mesmo XML**, pela razão do ECONF: quem registra é o Ambiente Nacional, a consulta da nota é da UF, e a regra 3P15-10 (573) impede o registro duplo.
+6. **CNPJ com letras** não cabe no XSD (`TCnpj` de 14 dígitos): recusa antes do envio.

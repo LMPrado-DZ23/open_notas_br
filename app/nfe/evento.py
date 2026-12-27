@@ -51,6 +51,8 @@ TP_CANCELAMENTO_ECONF: Final = "110751"
 #: Insucesso na entrega e o cancelamento dele (NT 2023.005): regras em `app.nfe.entrega`.
 TP_INSUCESSO: Final = "110192"
 TP_CANCELAMENTO_INSUCESSO: Final = "110193"
+#: Transportador autorizado a baixar o XML (NT 2020.007): regras em `app.nfe.ator_interessado`.
+TP_ATOR_INTERESSADO: Final = "110150"
 #: Eventos cujo pacote oficial traz envelope e `procEventoNFe` próprios, que fecham o `detEvento` (o genérico tem
 #: `xs:any`): pasta, XSD do envelope e XSD do evento processado. `None` no último: o pacote não aceita o retorno que a NT
 #: descreve (R22, `cOrgaoAutor`, 0-1), e a prova é conferida só no `procEventoNFe` geral.
@@ -65,6 +67,11 @@ LEIAUTE_PROPRIO: Final[dict[str, tuple[str, str, str | None]]] = {
         "econf-1.00",
         "envEventoCancEConf_v1.00.xsd",
         "procEventoCancEConf_v1.00.xsd",
+    ),
+    TP_ATOR_INTERESSADO: (
+        "ator-1.00",
+        "envEventoAtorInteressado_v1.00.xsd",
+        "procEventoAtorInteressado_v1.00.xsd",
     ),
     TP_INSUCESSO: (
         "insucesso-1.00",
@@ -518,6 +525,7 @@ __all__ = [
     "MAX_SEQUENCIA",
     "MIN_CORRECAO",
     "MIN_JUSTIFICATIVA",
+    "TP_ATOR_INTERESSADO",
     "TP_CANCELAMENTO",
     "TP_CANCELAMENTO_ECONF",
     "TP_CANCELAMENTO_INSUCESSO",

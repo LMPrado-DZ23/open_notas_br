@@ -169,7 +169,7 @@
 | `POST` | `/v2/{modelo}/documentos` | Emite o documento: valida, monta, assina, valida no XSD e transmite | `modelo` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}` | Estado do documento com prova, sem ir à autoridade | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
-| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query), `via` (query), `If-None-Match` (header) |
@@ -1250,7 +1250,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 |---|---|---|
 | `tipo` | string | sim |
 | `idempotencia` | string | sim |
-| `dados` | DadosConciliacaoIn ou DadosCancelamentoConciliacaoIn ou DadosInsucessoEntregaIn ou DadosCancelamentoInsucessoIn ou object | não |
+| `dados` | DadosConciliacaoIn ou DadosCancelamentoConciliacaoIn ou DadosInsucessoEntregaIn ou DadosCancelamentoInsucessoIn ou DadosAtorInteressadoIn ou object | não |
 
 ### `InutilizacaoV2In` — `POST /v2/{modelo}/inutilizacoes`
 
@@ -1453,6 +1453,31 @@ transportadora, o evento é o do CT-e. Pela NT é facultativo.
 Enquanto um insucesso vale, o autorizador recusa outro (825) e **recusa o cancelamento da NF-e (826)**. O
 `cancelamento_insucesso` (110193) usa o protocolo dele, `{"nProtEvento": "..."}`; o próximo insucesso sai na sequência
 seguinte (até 99 por nota).
+
+Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
+mesma `idempotencia`, como no ECONF: a repetição reenvia o mesmo evento, e ele não é registrado duas vezes.
+
+## Transportadora escolhida depois da emissão (ator interessado)
+
+O evento 110150 (NT 2020.007 v1.10) autoriza um transportador a baixar o XML de uma NF-e já autorizada, pela distribuição
+de DF-e do Ambiente Nacional. Só a NF-e tem, e pela NT é facultativo.
+
+```json
+{
+  "tipo": "ator_interessado",
+  "idempotencia": "pedido-1001-transportadora",
+  "dados": {"autXML": {"CNPJ": "11444777000161"}, "tpAutorizacao": "0"}
+}
+```
+
+- `autXML` leva um `CNPJ` ou um `CPF`, um só. Cada transportador é um pedido, até 20 por nota. Não pode ser o emitente
+  (421), o destinatário (422) nem quem já está autorizado (423).
+- `tpAutorizacao` `1` permite que ele autorize subcontratado ou redespachado. **Com `1`, o evento sai com a declaração do
+  emitente que o leiaute exige (`xCondUso`)**; com `0`, não permite.
+- Não existe cancelamento: autorizado, fica autorizado.
+- O CNPJ precisa ser de emitente de CT-e ativo na UF: quem confere é o autorizador (371).
+- Aqui o autor é sempre o emitente da nota. O evento do destinatário e o do transportador, sobre nota que receberam, ainda
+  não são gerados pela API.
 
 Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
 mesma `idempotencia`, como no ECONF: a repetição reenvia o mesmo evento, e ele não é registrado duas vezes.

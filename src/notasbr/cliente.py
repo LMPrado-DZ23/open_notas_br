@@ -1324,7 +1324,7 @@ class Cliente:
         """`POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento...
 
         Os tipos de cada modelo estão em `GET /v2/capacidades`. Repetir a mesma `idempotencia` não reenvia; a exceção
-        são os eventos de `dados` tipado da NF-e e da NFC-e (conciliação financeira, entrega e os cancelamentos deles)
+        são os eventos de `dados` tipado da NF-e e da NFC-e (conciliação financeira, entrega, ator interessado e os cancelamentos)
         em `situacao_incerta`: repetir reenvia o mesmo evento, sem risco de registrar duas vezes.
         """
         corpo = {"tipo": tipo, "idempotencia": idempotencia, "dados": dados or {}}

@@ -32411,7 +32411,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -38485,6 +38485,39 @@
           "escopos"
         ],
         "title": "AutorizacaoOut"
+      },
+      "AutorizadoIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutorizadoIn",
+        "description": "Quem passa a poder baixar o XML: um CNPJ ou um CPF."
       },
       "AvisoOut": {
         "properties": {
@@ -52264,6 +52297,31 @@
         ],
         "title": "DCeOut"
       },
+      "DadosAtorInteressadoIn": {
+        "properties": {
+          "autXML": {
+            "$ref": "#/components/schemas/AutorizadoIn",
+            "description": "transportador autorizado a baixar o XML da NF-e"
+          },
+          "tpAutorizacao": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Tpautorizacao",
+            "description": "1 permite que o transportador autorize subcontratado ou redespachado, e o evento sai com a declaração do leiaute (`xCondUso`); 0 não permite"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "autXML",
+          "tpAutorizacao"
+        ],
+        "title": "DadosAtorInteressadoIn",
+        "description": "`dados` de `tipo: ator_interessado`."
+      },
       "DadosCancelamentoConciliacaoIn": {
         "properties": {
           "nProtEvento": {
@@ -65250,6 +65308,9 @@
                 "$ref": "#/components/schemas/DadosCancelamentoInsucessoIn"
               },
               {
+                "$ref": "#/components/schemas/DadosAtorInteressadoIn"
+              },
+              {
                 "additionalProperties": {
                   "type": "string"
                 },
@@ -65257,7 +65318,7 @@
               }
             ],
             "title": "Dados",
-            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso`, `ator_interessado` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
           }
         },
         "additionalProperties": false,
@@ -65292,6 +65353,16 @@
             },
             "idempotencia": "pedido-1001-tentativa-2",
             "tipo": "insucesso_entrega"
+          },
+          {
+            "dados": {
+              "autXML": {
+                "CNPJ": "11444777000161"
+              },
+              "tpAutorizacao": "0"
+            },
+            "idempotencia": "pedido-1001-transportadora",
+            "tipo": "ator_interessado"
           }
         ]
       },

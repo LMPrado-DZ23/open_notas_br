@@ -3731,7 +3731,7 @@ export class ClienteNotas {
   /**
    * `POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento... (os tipos
    * de cada modelo estão em `GET /v2/capacidades`). Repetir a mesma `idempotencia` não reenvia; a exceção são
-   * os eventos de `dados` tipado da NF-e e da NFC-e (conciliação financeira, entrega e os cancelamentos deles) em
+   * os eventos de `dados` tipado da NF-e e da NFC-e (conciliação financeira, entrega, ator interessado e os cancelamentos) em
    * `situacao_incerta`, em que repetir reenvia o mesmo evento.
    */
   pedirEventoV2(
@@ -6524,7 +6524,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
   }
 
-  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega) com prova */
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado) com prova */
   postV2PorModeloDocumentosPorReferenciaEventos(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
   }

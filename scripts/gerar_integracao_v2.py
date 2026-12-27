@@ -304,6 +304,35 @@ ENTREGA: Final = (
     "",
 )
 
+EXEMPLO_ATOR: Final = """{
+  "tipo": "ator_interessado",
+  "idempotencia": "pedido-1001-transportadora",
+  "dados": {"autXML": {"CNPJ": "11444777000161"}, "tpAutorizacao": "0"}
+}"""
+
+ATOR: Final = (
+    "## Transportadora escolhida depois da emissão (ator interessado)",
+    "",
+    "O evento 110150 (NT 2020.007 v1.10) autoriza um transportador a baixar o XML de uma NF-e já autorizada, pela distribuição",
+    "de DF-e do Ambiente Nacional. Só a NF-e tem, e pela NT é facultativo.",
+    "",
+    "```json",
+    *EXEMPLO_ATOR.splitlines(),
+    "```",
+    "",
+    "- `autXML` leva um `CNPJ` ou um `CPF`, um só. Cada transportador é um pedido, até 20 por nota. Não pode ser o emitente",
+    "  (421), o destinatário (422) nem quem já está autorizado (423).",
+    "- `tpAutorizacao` `1` permite que ele autorize subcontratado ou redespachado. **Com `1`, o evento sai com a declaração do",
+    "  emitente que o leiaute exige (`xCondUso`)**; com `0`, não permite.",
+    "- Não existe cancelamento: autorizado, fica autorizado.",
+    "- O CNPJ precisa ser de emitente de CT-e ativo na UF: quem confere é o autorizador (371).",
+    "- Aqui o autor é sempre o emitente da nota. O evento do destinatário e o do transportador, sobre nota que receberam, ainda",
+    "  não são gerados pela API.",
+    "",
+    *REENVIO,
+    "",
+)
+
 
 def montar() -> str:
     from app.main import criar_app
@@ -408,6 +437,7 @@ def montar() -> str:
         "",
         *ECONF,
         *ENTREGA,
+        *ATOR,
         "## DC-e e valores inteiros",
         "",
         "- O item `dce` de `GET /v2/capacidades` traz `papeis` (`marketplace`, `transportadora`, `emissao_propria`),",

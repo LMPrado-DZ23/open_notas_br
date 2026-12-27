@@ -127,6 +127,7 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "cancelamento da conciliação financeira",
     "insucesso na entrega",
     "cancelamento do insucesso na entrega",
+    "ator interessado (transportador)",
 )
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
@@ -1209,6 +1210,16 @@ _CELULAS_NFE = (
                 "sempre na SVRS, com cOrgao 92",
                 "na sequência do insucesso cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
                 "tests/test_contrato_v2_insucesso_entrega.py",
+            ),
+            (
+                "ator interessado (transportador)",
+                "110150",
+                "ator_interessado",
+                "NT 2020.007 v1.10",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio; "
+                "destinatário e transportador como autores (tpAutor 2 e 3), sobre nota recebida, não estão construídos",
+                "tests/test_contrato_v2_ator_interessado.py",
             ),
         )
     ),

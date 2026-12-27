@@ -91,6 +91,8 @@ _ENTREGA_NFE = (
     EventoModelo("insucesso_entrega", "110192", True),
     EventoModelo("cancelamento_insucesso", "110193", True),
 )
+#: Transportador que pode baixar o XML, só da NF-e: NT 2020.007 v1.10, sem prazo na fonte.
+_ATOR_NFE = EventoModelo("ator_interessado", "110150", True)
 
 
 class ConteudoFiscal(BaseModel):
@@ -166,6 +168,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("epec", "110140", False),
             *_ECONF,
             *_ENTREGA_NFE,
+            _ATOR_NFE,
         ),
     ),
     ModeloV2.NFCE: Modelo(

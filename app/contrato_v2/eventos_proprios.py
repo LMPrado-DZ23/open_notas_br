@@ -6,6 +6,7 @@ from typing import Final
 
 from pydantic import JsonValue
 
+from app.contrato_v2.ator_interessado import EXEMPLO_ATOR, DadosAtorInteressadoIn
 from app.contrato_v2.econf import (
     EXEMPLO,
     DadosCancelamentoConciliacaoIn,
@@ -24,16 +25,18 @@ DADOS_POR_TIPO: Final[dict[str, type[DadosProprios]]] = {
     "cancelamento_conciliacao": DadosCancelamentoConciliacaoIn,
     "insucesso_entrega": DadosInsucessoEntregaIn,
     "cancelamento_insucesso": DadosCancelamentoInsucessoIn,
+    "ator_interessado": DadosAtorInteressadoIn,
 }
 
 #: Corpos do OpenAPI e do guia.
-EXEMPLOS: Final[list[JsonValue]] = [EXEMPLO, EXEMPLO_INSUCESSO]
+EXEMPLOS: Final[list[JsonValue]] = [EXEMPLO, EXEMPLO_INSUCESSO, EXEMPLO_ATOR]
 
 Dados = (
     DadosConciliacaoIn
     | DadosCancelamentoConciliacaoIn
     | DadosInsucessoEntregaIn
     | DadosCancelamentoInsucessoIn
+    | DadosAtorInteressadoIn
 )
 
 __all__ = ["DADOS_POR_TIPO", "EXEMPLOS", "Dados", "DadosProprios"]

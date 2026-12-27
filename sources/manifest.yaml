@@ -6654,7 +6654,7 @@ fontes:
     data_acesso: "2026-12-27"
     tipo: "ZIP (bytes como baixados)"
     status_coleta: coletado
-    uso: "XSD do evento 110150."
+    uso: "XSD instalados sem alteração em src/notasbr/schemas/nfe-ator-1.00."
   - id: F-NFE-EVENTOS-COMPROVANTE-NT-2021-001
     requisito: [NFE-EVENTOS-2026-12]
     orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
