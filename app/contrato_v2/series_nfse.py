@@ -97,6 +97,7 @@ async def ler(
             Invoice.ambiente == fiscal,
         )
     ):
+        assert requisicao is not None  # a consulta já exclui os eventos sem o pedido gravado
         do_municipio, da_serie, numero, prestador = _identificacao(requisicao)
         if (do_municipio, da_serie) == alvo and (dono is None or prestador == dono):
             por_estado.setdefault(status, set()).add(numero)

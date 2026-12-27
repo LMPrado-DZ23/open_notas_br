@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from app.contrato_v2.nfse import PedidoNfseV2In
+from app.contrato_v2.nfse import ConteudoNfseV2In, PedidoNfseV2In
 from app.contrato_v2.prova import apurado_pela_autoridade_nfse
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import AmbienteFiscal
@@ -16,6 +17,7 @@ from app.nfse import pedido_v2
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.dps import dps_para_bytes
 from app.nfse.leiaute import versao_para_emissao
+from app.nfse.servico import ErroDeEmissao, entrada_da_dps
 from lxml import etree
 
 from tests.contrato_v2_nfse_comum import MUNICIPIO, corpo
@@ -67,6 +69,27 @@ def test_onb_011_centavos_e_ppm_viram_reais_e_percentual_exatos() -> None:
     assert entrada.tributacao.p_aliq == Decimal("2.93")
     assert entrada.tributacao.p_tot_trib_fed == Decimal("13.45")
     assert (entrada.serie, entrada.n_dps, entrada.dh_emi) == (7, 42, AGORA)
+
+
+def test_onb_031_dps_do_v2_nao_sai_no_nome_de_outro_prestador() -> None:
+    """Última barreira antes da assinatura: a configuração pode ter mudado depois que o pedido foi gravado."""
+    conteudo = _pedido()
+    gravado = conteudo.model_dump(mode="json", include=set(ConteudoNfseV2In.model_fields))
+    fatura = SimpleNamespace(payload={pedido_v2.CHAVE: gravado})
+    montar = partial(
+        entrada_da_dps,
+        fatura,
+        _config(),
+        numero_dps=1,
+        settings=None,
+        agora=AGORA,
+        versao_leiaute=VersaoLeiaute.V1_02,
+        d_compet=conteudo.documento.dCompet,
+        regime=None,
+    )
+    assert montar(prestador_cnpj=conteudo.emitente.CNPJ).n_dps == 1
+    with pytest.raises(ErroDeEmissao, match=r"emitente\.CNPJ não é o prestador"):
+        montar(prestador_cnpj="11444777000161")
 
 
 def test_campos_da_fatura_sao_os_do_pedido() -> None:

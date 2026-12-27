@@ -273,6 +273,7 @@ async def test_onb_071_na_rota_municipal_vale_o_prestador_do_certificado(
     [
         (None, ""),
         ("<DPS/>", ""),
+        ("<DPS><infDPS>", ""),
         (f"<DPS><infDPS><prest><CNPJ>{FILIAL}</CNPJ></prest></infDPS></DPS>", FILIAL),
         ("<DPS><infDPS><prest><CPF>11144477735</CPF></prest></infDPS></DPS>", "11144477735"),
         ("<DPS><infDPS><prest/></infDPS></DPS>", ""),
