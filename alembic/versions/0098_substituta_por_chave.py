@@ -2,7 +2,12 @@
 
 O impresso da original pergunta se há substituta autorizada. A chave só existe dentro do XML assinado; o índice de
 expressão a acha sem coluna nova e vale para o que já estava gravado. É parcial: o documento que não substitui nada fica
-fora. A criação lê os XML gravados e segura as escritas de `fiscal_documents` enquanto roda.
+fora.
+
+A criação lê todos os XML gravados e roda com `CONCURRENTLY`, fora de transação: não bloqueia escrita nem leitura em
+`fiscal_documents`, e espera as transações abertas antes dela. Interrompida, deixa um índice inválido com este nome, que
+não serve à consulta e custa a cada escrita; por isso a migration apaga o que houver antes de criar, e basta rodá-la de
+novo.
 
 Revision ID: 0098
 Revises: 0084
@@ -23,10 +28,14 @@ CHAVE = "substring(xml_assinado, 'Sub><ch[A-Za-z0-9]+>([^<]{1,60})<')"
 
 
 def upgrade() -> None:
-    op.execute(
-        f"CREATE INDEX {INDICE} ON fiscal_documents (tenant_id, ({CHAVE})) WHERE {CHAVE} IS NOT NULL"
-    )
+    with op.get_context().autocommit_block():
+        op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {INDICE}")
+        op.execute(
+            f"CREATE INDEX CONCURRENTLY {INDICE} ON fiscal_documents (tenant_id, ({CHAVE})) "
+            f"WHERE {CHAVE} IS NOT NULL"
+        )
 
 
 def downgrade() -> None:
-    op.drop_index(INDICE, table_name="fiscal_documents")
+    with op.get_context().autocommit_block():
+        op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {INDICE}")
