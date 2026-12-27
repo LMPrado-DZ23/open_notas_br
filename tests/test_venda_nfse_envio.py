@@ -248,3 +248,17 @@ async def test_a_barrada_nao_toca_a_fatura_que_outra_requisicao_concluiu(nfse) -
         await encerrar_sem_envio(sessao, quem, fatura.id, uuid.uuid4(), "barrada", requisicao={})
     depois = await fatura_de(nfse.modelo, a)
     assert (depois.status, depois.erro) == (StatusFatura.AUTORIZADA, None)
+
+
+async def test_a_tentativa_sem_desfecho_nao_e_a_outra_nota(nfse) -> None:
+    """Ela barra uma nota nova, mas não há duas notas: `outra_nota_da_venda` só aponta a que está autorizada."""
+    a = await nfse.rejeitada()
+    b = await autorizada(nfse, substitui_referencia=a)
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(
+            update(Invoice)
+            .where(Invoice.idempotency_key == f"v2:{nfse.modelo}:{a}")
+            .values(status=StatusFatura.PROCESSANDO)
+        )
+        await sessao.commit()
+    assert (await nfse.ler(b))["outra_nota_da_venda"] is None
