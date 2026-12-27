@@ -6114,6 +6114,294 @@ fontes:
     uso: >
       Datas de obrigatoriedade por documento do Ato Conjunto nº 4/2026 com os Atos nº 7 e nº 27/2026, transcritas em
       docs/DECISOES.md.
+  - id: F-DFE-20261223-BPE-NOTA-TECNICA-2026-005-SN-V1-02
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "BPe_Nota_Tecnica_2026_005_SN_v1.02"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2026_005_SN_v1.02.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/bpe-nota-tecnica-2026-005-sn-v1.02.pdf
+    bytes: 901752
+    sha256: 54e8ec5e652c76708dedd4df24be926a2235a3fd4f2a23c8b66e10f80fe75b09
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Grupo do Simples Nacional (gTribSN); substitui a v1.01."
+  - id: F-DFE-20261223-BPE-NOTA-TECNICA-2027-PRECO-FINAL-001-V1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "BPe_Nota_Tecnica_2027_Preço Final_001_v1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2027_Pre%C3%A7o%20Final_001_v1.00.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/bpe-nota-tecnica-2027-preco-final-001-v1.00.pdf
+    bytes: 1047588
+    sha256: 9deebba57fc421f4f70bbfdebb9fc0f9ccd0ff2f0998acd43d93540c7453998b
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Valor final do serviço (01/03/2027), totalização das notas-fatura (18/01/2027) e o adiamento: até 28/02/2027 o vTotDFe não soma IBS nem CBS e as alíquotas de 2026 e de 2027 são aceitas."
+  - id: F-DFE-20261223-BPE-PL-BPE-100B-NT2026-006-RTC-CONFIRMACAO-EMBARQUE
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "PL_BPE_100b_NT2026.006 RTC Confirmação Embarque"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=2&nomeArquivo=PL_BPE_100b_NT2026.006%20RTC%20Confirma%C3%A7%C3%A3o%20Embarque.zip"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/bpe-pl-bpe-100b-nt2026.006-rtc-confirmacao-embarque.zip
+    bytes: 53736
+    sha256: ebf518d1f245605f9d19f73f0baa718b9df46ce60cfc56692b3b9a84ed1a2e14
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Pacote de schemas da NT 2026.006 do BP-e (confirmação de embarque)."
+  - id: F-DFE-20261223-BPE-PL-BPE-100B-NT2027-001-PRECO-FINAL
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "PL_BPE_100b_NT2027.001 Preço final"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=2&nomeArquivo=PL_BPE_100b_NT2027.001%20Pre%C3%A7o%20final.zip"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/bpe-pl-bpe-100b-nt2027.001-preco-final.zip
+    bytes: 53168
+    sha256: 91c11611a047ac392bc9009ae111bd0eb09b6e42fb59fa3891e9bfd497e1a5cc
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Pacote de schemas da NT 2027.001."
+  - id: F-DFE-20261223-CTE-NOTA-TECNICA-2026-005-SN-V1-02
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "CTe_Nota_Tecnica_2026_005_SN_v1.02"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=3&nomeArquivo=CTe_Nota_Tecnica_2026_005_SN_v1.02.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/cte-nota-tecnica-2026-005-sn-v1.02.pdf
+    bytes: 943627
+    sha256: 8b74edaa7bdbaf566054c6e928806eea69b194e8e9c84c145b59c07deb6e53c0
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Grupo do Simples Nacional (gTribSN); substitui a v1.01."
+  - id: F-DFE-20261223-CTE-NOTA-TECNICA-2027-PRECO-FINAL-001-V1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "CTe_Nota_Tecnica_2027_Preço Final_001_v1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=3&nomeArquivo=CTe_Nota_Tecnica_2027_Pre%C3%A7o%20Final_001_v1.00.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/cte-nota-tecnica-2027-preco-final-001-v1.00.pdf
+    bytes: 1048512
+    sha256: 6a2cb506b3b7ab553d44b7b4861ba5d229a7e7ff3b426679cede10a1cf34b9a9
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Valor final do serviço (01/03/2027), totalização das notas-fatura (18/01/2027) e o adiamento: até 28/02/2027 o vTotDFe não soma IBS nem CBS e as alíquotas de 2026 e de 2027 são aceitas."
+  - id: F-DFE-20261223-CTE-PL-CTE-400-NT2027-001-PRECO-FINAL-1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "PL_CTe_400_NT2027.001 Preço Final_1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=2&nomeArquivo=PL_CTe_400_NT2027.001%20Pre%C3%A7o%20Final_1.00.zip"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/cte-pl-cte-400-nt2027.001-preco-final-1.00.zip
+    bytes: 100921
+    sha256: 954aaab3be6c996ff0986bede80c35a485f2800db9a27623f6c40e6b749f4d8b
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Pacote de schemas da NT 2027.001."
+  - id: F-DFE-20261223-IT-2025-002-V-1-80-TABELAS-DE-CLASSIFICACAO-DO-IBS-E-DA-CBS
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "IT 2025.002 v.1.80 - Tabelas de Classificação do IBS e da CBS"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/DownloadArquivoEstatico/?sistema=DFE&tipoArquivo=16&nomeArquivo=IT%202025.002%20v.1.80%20-%20Tabelas%20de%20Classifica%C3%A7%C3%A3o%20do%20IBS%20e%20da%20CBS.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/it-2025.002-v.1.80-tabelas-de-classificacao-do-ibs-e-da-cbs.pdf
+    bytes: 4447631
+    sha256: 713a9b90bf61d31cd3eff36ea9c86d63f32b11bf6dbdaca3f4fe3188011b7f24
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Tabelas de classificação do IBS e da CBS, v1.80."
+  - id: F-DFE-20261223-IT-2026-002-V-2-00-TABELA-DE-ALIQUOTAS-DA-CBS
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "IT 2026.002 v.2.00 - Tabela de Aliquotas da CBS"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/DownloadArquivoEstatico/?sistema=DFE&tipoArquivo=16&nomeArquivo=IT%202026.002%20v.2.00%20-%20Tabela%20de%20Aliquotas%20da%20CBS.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/it-2026.002-v.2.00-tabela-de-aliquotas-da-cbs.pdf
+    bytes: 463520
+    sha256: aeffa1611946927a161773bef54560b5b4b7ca0c4e8db92bb4ee0aed7dba479d
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Alíquota da CBS de 2027: 10,4% (Resolução do Senado 61/2026 menos 0,1 ponto do art. 347 da LC 214/2025)."
+  - id: F-DFE-20261223-IT-2026-005-V-1-00-TABELA-DE-REDUTOR-DE-COMPRAS-GOVERNAMENTAIS-PARA-CBS
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "IT 2026.005 v.1.00 - Tabela de Redutor de Compras Governamentais para CBS"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/DownloadArquivoEstatico/?sistema=DFE&tipoArquivo=16&nomeArquivo=IT%202026.005%20v.1.00%20-%20Tabela%20de%20Redutor%20de%20Compras%20Governamentais%20para%20CBS.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/it-2026.005-v.1.00-tabela-de-redutor-de-compras-governamentais-para-cbs.pdf
+    bytes: 434121
+    sha256: b66e3a6b34f96cb0bc1a90cbbb718e5ce2f99584b9852ad1005ac5b2ab53de1c
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Redutor de compras governamentais da CBS a partir de 2027."
+  - id: F-DFE-20261223-NF3E-IT-DFE-2027-001-V-1-00-CCLASS-DE-AJUSTE-TECNICO
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "IT DFe 2027.001 v.1.00 - cClass de Ajuste Tecnico"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=16&nomeArquivo=IT%20DFe%202027.001%20v.1.00%20-%20cClass%20de%20Ajuste%20Tecnico.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nf3e-it-dfe-2027.001-v.1.00-cclass-de-ajuste-tecnico.pdf
+    bytes: 607509
+    sha256: 56d210bfeb00a762eed8d6acadcff193ee95a90704f3cd2bcd4d43ec0ebe4095
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "cClass 9000101, item de ajuste técnico da NF3e, NFCom, NFAg e NFGas; produção em 01/01/2027."
+  - id: F-DFE-20261223-NF3E-NOTA-TECNICA-2027-PRECO-FINAL-001-V1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NF3e_Nota_Tecnica_2027_Preço Final_001_v1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=3&nomeArquivo=NF3e_Nota_Tecnica_2027_Pre%C3%A7o%20Final_001_v1.00.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nf3e-nota-tecnica-2027-preco-final-001-v1.00.pdf
+    bytes: 1134781
+    sha256: 1b3be5e6279b5d6bffbdb8d22b0c78cee7440788a1b6a90b4e39e855624e3caf
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Valor final do serviço (01/03/2027), totalização das notas-fatura (18/01/2027) e o adiamento: até 28/02/2027 o vTotDFe não soma IBS nem CBS e as alíquotas de 2026 e de 2027 são aceitas."
+  - id: F-DFE-20261223-NF3E-PL-NF3E-1-00A-NT2027-001-PRECO-FINAL-1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "PL_NF3E_1.00a_NT2027.001 Preço Final_1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=3&nomeArquivo=PL_NF3E_1.00a_NT2027.001%20Pre%C3%A7o%20Final_1.00.zip"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nf3e-pl-nf3e-1.00a-nt2027.001-preco-final-1.00.zip
+    bytes: 48423
+    sha256: 3544e59057f6ca0ed2ef36c470bdfb702e7699f4741847115be3241e319b202f
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Pacote de schemas da NT 2027.001."
+  - id: F-DFE-20261223-NFAG-NOTA-TECNICA-2027-PRECO-FINAL-001-V1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NFAg_Nota_Tecnica_2027_Preço Final_001_v1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFAG/DownloadArquivoEstatico/?sistema=NFAG&tipoArquivo=3&nomeArquivo=NFAg_Nota_Tecnica_2027_Pre%C3%A7o%20Final_001_v1.00.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfag-nota-tecnica-2027-preco-final-001-v1.00.pdf
+    bytes: 1141122
+    sha256: cfbd97dbb4885dab3180838e532b068fb73a54d4d3c34b6b2d9808d31b376f64
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Valor final do serviço (01/03/2027), totalização das notas-fatura (18/01/2027) e o adiamento: até 28/02/2027 o vTotDFe não soma IBS nem CBS e as alíquotas de 2026 e de 2027 são aceitas."
+  - id: F-DFE-20261223-NFAG-PL-NFAG-NT2027-001-PRECO-FINAL-1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "PL_NFAg_NT2027.001 Preço Final_1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFAG/DownloadArquivoEstatico/?sistema=NFAG&tipoArquivo=2&nomeArquivo=PL_NFAg_NT2027.001%20Pre%C3%A7o%20Final_1.00.zip"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfag-pl-nfag-nt2027.001-preco-final-1.00.zip
+    bytes: 39059
+    sha256: a0b2fb0acf51cef678dd8db34d05a368f6eec923a254bf909eda531eafe91d47
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Pacote de schemas da NT 2027.001."
+  - id: F-DFE-20261223-NFCOM-NOTA-TECNICA-2026-005-SN-V1-02
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NFCom_Nota_Tecnica_2026_005_SN_v1.02"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2026_005_SN_v1.02.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfcom-nota-tecnica-2026-005-sn-v1.02.pdf
+    bytes: 903066
+    sha256: 75cd5816afb078b90ed375348566397319541d70d853193fd6ba4c41a7cb8072
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Grupo do Simples Nacional (gTribSN); substitui a v1.01."
+  - id: F-DFE-20261223-NFCOM-NOTA-TECNICA-2027-PRECO-FINAL-001-V1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NFCom_Nota_Tecnica_2027_Preço Final_001_v1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2027_Pre%C3%A7o%20Final_001_v1.00.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfcom-nota-tecnica-2027-preco-final-001-v1.00.pdf
+    bytes: 1377169
+    sha256: cba1b198501215a3238c8c5084c2549b2a79b88222489cb8e64cd2ab0c38076c
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Valor final do serviço (01/03/2027), totalização das notas-fatura (18/01/2027) e o adiamento: até 28/02/2027 o vTotDFe não soma IBS nem CBS e as alíquotas de 2026 e de 2027 são aceitas."
+  - id: F-DFE-20261223-NFCOM-PL-NFCOM-1-00-NT2027-001-PRECO-FINAL-1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "PL_NFCOM_1.00_NT2027.001 Preço Final_1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=2&nomeArquivo=PL_NFCOM_1.00_NT2027.001%20Pre%C3%A7o%20Final_1.00.zip"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfcom-pl-nfcom-1.00-nt2027.001-preco-final-1.00.zip
+    bytes: 42829
+    sha256: 66bf7d1e6e7ad1755b27150db0dbc6d63480fd2cb1012fe89b12bdc1d1cf0298
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Pacote de schemas da NT 2027.001."
+  - id: F-DFE-20261223-NFE-NT2026-007-V1-12-EMISSAO-NF-E-SEM-IE-E-RV-LCC
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NT2026.007_v1.12 - Emissão NF-e sem IE e RV LCC"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=3&nomeArquivo=NT2026.007_v1.12%20-%20Emiss%C3%A3o%20NF-e%20sem%20IE%20e%20RV%20LCC.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfe-nt2026.007-v1.12-emissao-nf-e-sem-ie-e-rv-lcc.pdf
+    bytes: 810848
+    sha256: a993974f005b165f5400cb06b7178bf03ee63db092d8822cee9f2cd88d7ab44d
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "NF-e sem IE e validações da LCC-RFB; implantação da v1.12 em produção em 18/01/2027."
+  - id: F-DFE-20261223-NFE-NT-2025-002-V1-62-RTC-NF-E-IBS-CBS-IS-261223-1900
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NT_2025.002_v1.62_RTC_NF-e_IBS_CBS_IS_261223_1900"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=3&nomeArquivo=NT_2025.002_v1.62_RTC_NF-e_IBS_CBS_IS_261223_1900.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2025.002-v1.62-rtc-nf-e-ibs-cbs-is-261223-1900.pdf
+    bytes: 2049381
+    sha256: 31e2a73c09055732d8c7098539be674485badbe7d3d324670a52ff777b5fbc4e
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "NF-e e NFC-e, IBS/CBS/IS: B25-80, UB18-10, UB37-10, UB56-20, UB95a-20 e UB100-10 com o adiamento para 01/03/2027."
+  - id: F-DFE-20261223-NFE-NT-2026-011-V1-01-EVENTOS-RTC-261223-1230
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NT_2026.011_v1.01_Eventos_RTC_261223_1230"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=3&nomeArquivo=NT_2026.011_v1.01_Eventos_RTC_261223_1230.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2026.011-v1.01-eventos-rtc-261223-1230.pdf
+    bytes: 1294357
+    sha256: c4c43c3cb3cc48a4ad556b455f223a27c9b2cd5e661e2547e593acf222c084da
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Eventos da reforma na NF-e, versão que substitui a v1.00."
+  - id: F-DFE-20261223-NFE-NT-2026-012-PRECO-DE-GONDOLA-VFINAL
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NT_2026.012_Preco_de_Gondola_vFinal"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=3&nomeArquivo=NT_2026.012_Preco_de_Gondola_vFinal.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2026.012-preco-de-gondola-vfinal.pdf
+    bytes: 793254
+    sha256: 83b4270a7ae82beead97a007e74f691dcb236a9ae9b8461cf79d135fed48ae98
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Valor final do produto (preço de gôndola) na NF-e e na NFC-e; produção em 15/03 e 05/04/2027."
+  - id: F-DFE-20261223-NFGAS-NOTA-TECNICA-2027-PRECO-FINAL-001-V1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "NFGas_Nota_Tecnica_2027_Preço Final_001_v1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFGAS/DownloadArquivoEstatico/?sistema=NFGAS&tipoArquivo=3&nomeArquivo=NFGas_Nota_Tecnica_2027_Pre%C3%A7o%20Final_001_v1.00.pdf"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfgas-nota-tecnica-2027-preco-final-001-v1.00.pdf
+    bytes: 1112748
+    sha256: 18f62beb357f8b8cb95479f378c8d55112ec3c327ebd7b57158151bccb07aa03
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Valor final do serviço (01/03/2027), totalização das notas-fatura (18/01/2027) e o adiamento: até 28/02/2027 o vTotDFe não soma IBS nem CBS e as alíquotas de 2026 e de 2027 são aceitas."
+  - id: F-DFE-20261223-NFGAS-PL-NFGAS-NT2027-001-PRECO-FINAL-1-00
+    requisito: [LEVA-DFE-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "PL_NFGas_NT2027.001 Preço Final_1.00"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFGAS/DownloadArquivoEstatico/?sistema=NFGAS&tipoArquivo=2&nomeArquivo=PL_NFGas_NT2027.001%20Pre%C3%A7o%20Final_1.00.zip"
+    arquivo: sources/oficiais/leva-dfe-2026-12-23/nfgas-pl-nfgas-nt2027.001-preco-final-1.00.zip
+    bytes: 41678
+    sha256: 1b2f83d139940132d3b56cd5b430729548e10e83cc37f5d1520ef56033f1d763
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Pacote de schemas da NT 2027.001."
 
 nao_encontrado:
   - requisito: REQ-1
