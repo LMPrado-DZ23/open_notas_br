@@ -2690,6 +2690,8 @@ async def pedir_evento(
         url_consulta: str | None = await _url_consulta(db, cfg, registro, documento)
     except ErroDeCliente:
         url_consulta = None
+    # A linha do registro antes do pedido: gravá-lo já a trava (chave estrangeira), e dois pedidos se esperariam.
+    await db.refresh(registro, with_for_update=True)
     if existente is None:
         evento = EventoV2(
             tenant_id=tenant.id,
@@ -2705,9 +2707,7 @@ async def pedir_evento(
         evento.estado = "situacao_incerta"
         # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
         evento.created_at = datetime.now(UTC)
-    await db.flush()
     # Na mesma transação da intenção: a queda do processo no envio já deixa o documento `cancelamento_pendente`.
-    await db.refresh(registro, with_for_update=True)
     await refletir_cancelamento(db, registro)
     # `registrar` faz commit próprio; o evento v2 já fica gravado como incerto antes do envio.
     await db.commit()

@@ -721,6 +721,10 @@ async def pedir_evento_nf3e(
     certificado = await servico.certificado_do_emitente(
         db, tenant.id, cnpj_da_chave(documento.chave)
     )
+    # As travas antes do pedido: gravá-lo já trava a linha do registro (chave estrangeira), e dois pedidos se esperariam. A do
+    # evento, que o serviço toma de novo, vem antes das linhas (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`).
+    await travar(db, tenant.id, servico.trava_do_evento(documento.chave, definicao.codigo))
+    await _travar_documento_e_registro(db, registro, documento)
     evento = existente or EventoV2(
         tenant_id=tenant.id,
         documento_id=registro.id,
@@ -734,10 +738,6 @@ async def pedir_evento_nf3e(
     evento.created_at = datetime.now(UTC)
     db.add(evento)
     # Persistente antes do serviço: o cancelamento já registrado (pelo v1) volta sem commit, e o evento é relido.
-    await db.flush()
-    # A trava do evento, que o serviço toma de novo, vem antes das linhas (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`).
-    await travar(db, tenant.id, servico.trava_do_evento(documento.chave, definicao.codigo))
-    await _travar_documento_e_registro(db, registro, documento)
     await refletir_cancelamento(db, registro)
 
     def ligar(intencao: NfeEvento) -> None:

@@ -9,6 +9,7 @@ inverta (a anterior antes da venda, o documento antes da venda) faz o teste falh
 from __future__ import annotations
 
 import asyncio
+import time
 from collections import defaultdict
 
 import pytest
@@ -16,10 +17,11 @@ from app.contrato_v2.venda import ORDEM_DAS_TRAVAS
 from app.core import idempotencia
 from app.db.session import obter_engine
 from sqlalchemy import event
+from sqlalchemy.util import await_only
 
 from tests.contrato_v2_comum import referencia
 from tests.dfe_servicos_comum import DOCUMENTOS
-from tests.test_cancelamento_pendente import JUSTIFICATIVA
+from tests.test_cancelamento_pendente import JUSTIFICATIVA, SIMULADORES
 from tests.test_venda_dfe_servicos import _rejeitada
 from tests.venda_comum import PEDIDOS, Venda
 
@@ -226,4 +228,60 @@ async def test_o_pedido_repetido_no_meio_do_envio_nao_espera_pelo_primeiro(
         repetida.text,
     )
     assert primeira.json()["estado"] == repetida.json()["estado"] == "registrado"
+    assert (await vendas.ler(referencia_b))["estado"] == "cancelado"
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce", *PEDIDOS, *(doc.slug for doc in DOCUMENTOS)])
+async def test_dois_cancelamentos_diferentes_ao_mesmo_tempo(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+) -> None:
+    """Gravar o pedido de evento já trava a linha do registro (chave estrangeira). Com a trava dela pedida depois, os dois
+    pedidos se esperavam: erro do banco ou 5 segundos de espera. Um sai, e o outro responde 409 logo."""
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia_b = await vendas.autorizada()
+    respondeu = asyncio.Event()
+
+    def segurar(conn, cursor, statement, parameters, context, executemany) -> None:
+        """Dá tempo de o outro pedido chegar ao mesmo ponto."""
+        if statement.lower().startswith("insert into eventos_v2"):
+            await_only(asyncio.sleep(0.5))
+
+    def depois_do_outro(enviar_de_verdade):
+        async def enviar(self, **pedido):
+            await asyncio.wait_for(respondeu.wait(), 30)  # o outro responde com este ainda na rede
+            return await enviar_de_verdade(self, **pedido)
+
+        return enviar
+
+    async def pedir(numero: int):
+        inicio = time.monotonic()
+        try:
+            resposta = await cliente.post(
+                f"/v2/{modelo}/documentos/{referencia_b}/eventos",
+                json={
+                    "tipo": "cancelamento",
+                    "idempotencia": f"cancelar-000{numero}",
+                    "dados": {"justificativa": f"{JUSTIFICATIVA['justificativa']} {numero}"},
+                },
+                headers=vendas.cab,
+            )
+        finally:
+            respondeu.set()
+        return resposta, time.monotonic() - inicio
+
+    for simulador in SIMULADORES:
+        monkeypatch.setattr(simulador, "enviar", depois_do_outro(simulador.enviar))
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", segurar)
+    try:
+        respostas = await asyncio.wait_for(asyncio.gather(pedir(1), pedir(2)), 60)
+    finally:
+        event.remove(motor, "after_cursor_execute", segurar)
+    (aceita, _), (recusada, demora) = sorted(respostas, key=lambda par: par[0].status_code)
+    assert (aceita.status_code, recusada.status_code) == (201, 409), recusada.text
+    # Nestes, o serviço diz que a pendente tem outra justificativa.
+    outra_justificativa = modelo in {doc.slug for doc in DOCUMENTOS}
+    esperado = "IDEMPOTENCIA_CONFLITO" if outra_justificativa else "IDEMPOTENCIA_EM_ANDAMENTO"
+    assert recusada.json()["codigo"] == esperado, recusada.text
+    assert demora < 4, demora
     assert (await vendas.ler(referencia_b))["estado"] == "cancelado"

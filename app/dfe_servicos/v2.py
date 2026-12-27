@@ -917,6 +917,8 @@ async def pedir_evento(
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_evento)
     url_consulta = await _url(perfil, db, registro, uf, perfil.ws_consulta)
+    # A linha do registro antes do pedido: gravá-lo já a trava (chave estrangeira), e dois pedidos se esperariam.
+    await db.refresh(registro, with_for_update=True)
     antes = registro.estado
     if item is None:
         item = EventoV2(
@@ -931,8 +933,6 @@ async def pedir_evento(
     item.estado = "situacao_incerta"
     # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
     item.created_at = datetime.now(UTC)
-    await db.flush()
-    await db.refresh(registro, with_for_update=True)
     await refletir_cancelamento(db, registro)
     # Gravado antes do serviço: o evento já registrado por outro caminho (a v1) volta sem commit, e o pedido
     # do v2 é relido depois.

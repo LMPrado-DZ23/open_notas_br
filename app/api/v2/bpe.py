@@ -823,6 +823,8 @@ def montar_router(
         assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
         uf = servico.uf_do_documento(documento)
         url = await _url(db, registro, uf, ServicoSefaz.BPE_RECEPCAO_EVENTO)
+        # A linha do registro antes do pedido: gravá-lo já a trava (chave estrangeira), e dois pedidos se esperariam.
+        await db.refresh(registro, with_for_update=True)
         antes = registro.estado
         if item is None:
             item = EventoV2(
@@ -837,8 +839,6 @@ def montar_router(
         item.estado = "situacao_incerta"
         # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
         item.created_at = datetime.now(UTC)
-        await db.flush()
-        await db.refresh(registro, with_for_update=True)
         await refletir_cancelamento(db, registro)
         await db.commit()
         transporte = SefazSimuladaBPe() if _simulacao(registro) else transporte_real

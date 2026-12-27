@@ -774,6 +774,11 @@ async def pedir_evento(
     documento = await _documento(db, registro)
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
     url = _url(registro, servicos.EVENTO)
+    # As travas antes do pedido: gravá-lo já trava a linha do registro (chave estrangeira), e dois pedidos se esperariam. A do
+    # evento, que o serviço toma de novo, vem antes das linhas, e o documento fiscal antes do registro
+    # (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`).
+    await travar(db, tenant.id, servico.trava_do_cancelamento(documento.chave))
+    await _fechado(db, registro, documento)
     if item is None:
         item = EventoV2(
             tenant_id=tenant.id,
@@ -785,11 +790,7 @@ async def pedir_evento(
         db.add(item)
     item.estado = "situacao_incerta"
     item.created_at = datetime.now(UTC)
-    # Persistente antes do serviço; o commit é o da intenção, na mesma transação. A trava do evento, que o serviço toma de
-    # novo, vem antes das linhas, e o documento fiscal antes do registro (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`).
-    await db.flush()
-    await travar(db, tenant.id, servico.trava_do_cancelamento(documento.chave))
-    await _fechado(db, registro, documento)
+    # Persistente antes do serviço; o commit é o da intenção, na mesma transação.
     await refletir_cancelamento(db, registro)
     gravado_v2 = item
 
