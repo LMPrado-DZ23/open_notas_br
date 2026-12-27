@@ -202,6 +202,7 @@ async def registrar_evento(
     tipo: str,
     texto: str,
     tenant: Tenant,
+    ator: str,
     db: AsyncSession,
     transporte: TransporteSOAP,
     modelo: str = MODELO_NFE,
@@ -325,7 +326,7 @@ async def registrar_evento(
             acao=f"{tipo_documento}.evento.{tipo}.recusado",
             recurso_tipo=tipo_documento,
             recurso_id=chave,
-            ator=tenant.api_key_prefix,
+            ator=ator,
             tenant_id=tenant.id,
             resultado="desfecho_pendente" if exc.desfecho_pendente else "recusado",
             detalhe={"cstat": exc.cstat, "motivo": exc.motivo},
@@ -344,7 +345,7 @@ async def registrar_evento(
         acao=f"{tipo_documento}.evento.{tipo}.registrado",
         recurso_tipo=tipo_documento,
         recurso_id=chave,
-        ator=tenant.api_key_prefix,
+        ator=ator,
         tenant_id=tenant.id,
         resultado="a_confirmar" if resultado.cancelamento_a_confirmar else "registrado",
         detalhe={
@@ -396,6 +397,7 @@ async def cancelar_nfe(
         tipo=TP_CANCELAMENTO,
         texto=pedido.justificativa,
         tenant=_tenant_do_sujeito(sujeito),
+        ator=sujeito.ator,
         db=db,
         transporte=transporte,
     )
@@ -419,6 +421,7 @@ async def carta_correcao_nfe(
         tipo=TP_CARTA_CORRECAO,
         texto=pedido.correcao,
         tenant=_tenant_do_sujeito(sujeito),
+        ator=sujeito.ator,
         db=db,
         transporte=transporte,
     )

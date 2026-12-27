@@ -9,6 +9,7 @@ bloqueada.
 from __future__ import annotations
 
 import pytest
+from app.core.security import PREFIXO_API_KEY, PREFIXO_CHAVE_CONSUMIDOR, gerar_api_key
 from scripts import verificar_segredos as segredos
 
 CHAVE_FALSA = "-----BEGIN " + "RSA PRIVATE KEY-----"
@@ -21,6 +22,9 @@ class TestDeteccao:
         [
             (CHAVE_FALSA, "chave_privada"),
             (f'token = "{TOKEN_FALSO}"', "token_github"),
+            ("url: github_pat_" + "a1_" * 27, "token_github"),
+            (f"curl -H 'X-API-Key: nb_{'aB-_9' * 8}xyz'", "chave_do_motor"),
+            (f"chave nbc_{'aB-_9' * 8}xyz do consumidor", "chave_do_motor"),
             ('aws = "AKIA' + "B" * 16 + '"', "chave_aws"),
             ('api_key = "sk-' + "c" * 40 + '"', "token_openai"),
             ('senha_db = "supersecreta123"', "senha_literal"),
@@ -29,6 +33,14 @@ class TestDeteccao:
     def test_detecta_o_padrao(self, linha: str, regra: str) -> None:
         achados = list(segredos.varrer_texto("app/modulo.py", linha + "\n"))
         assert [a.regra for a in achados] == [regra]
+
+    def test_a_chave_que_o_motor_emite_e_reconhecida(self) -> None:
+        """Pela função que emite: se o formato mudar, a regra tem de mudar junto."""
+        for tipo in (PREFIXO_API_KEY, PREFIXO_CHAVE_CONSUMIDOR):
+            chave, prefixo, _ = gerar_api_key(tipo)
+            [achado] = segredos.varrer_texto("docs/exemplo.md", f"use {chave} aqui")
+            assert achado.regra == "chave_do_motor"
+            assert list(segredos.varrer_texto("docs/exemplo.md", f"prefixo {prefixo}")) == []
 
     def test_texto_limpo_nao_gera_achado(self) -> None:
         limpo = "def somar(a: int, b: int) -> int:\n    return a + b\n"

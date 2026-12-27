@@ -187,7 +187,7 @@ async def aliquota_do_ano(ano: int) -> AliquotaOut:
     summary="Catálogo de classificação tributária do IBS/CBS (cClassTrib)",
 )
 async def listar_classificacoes(
-    ano: int | None = Query(default=None, description="Filtra pela vigência do ano"),
+    ano: int | None = Query(default=None, ge=1, le=9999, description="Filtra pela vigência do ano"),
     busca: str | None = Query(default=None, description="Trecho da descrição ou o código"),
     limite: int = Query(default=50, ge=1, le=200),
 ) -> list[ClassificacaoOut]:
@@ -220,7 +220,7 @@ async def catalogo_classificacoes() -> CatalogoOut:
 )
 async def obter_classificacao(
     codigo: str,
-    ano: int | None = Query(default=None, description="Ano de vigência desejado"),
+    ano: int | None = Query(default=None, ge=1, le=9999, description="Ano de vigência desejado"),
 ) -> ClassificacaoOut:
     achada = classificacoes.buscar(codigo, quando=date(ano, 1, 1) if ano else None)
     if achada is None:

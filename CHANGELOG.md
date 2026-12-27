@@ -54,6 +54,59 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * `GET /v1/nfe/dfe/recebidos` aceita `chave` (44 posições): devolve todos os documentos do tenant com essa chave (resumo,
   nota e eventos), sem aplicar `limite`.
 
+* `POST /v1/me/rotacionar-chave`: a chave nova nunca pode mais que a atual. Escopo que ela não tem ou prazo maior responde
+  `403 ESCOPO_INSUFICIENTE`; sem corpo, a nova herda escopos e prazo. Chave sem
+  restrição continua podendo pedir qualquer escopo.
+* `POST /v1/me/vinculos` e `POST /v1/consumidor/credenciais` seguem o mesmo limite: escopo que a credencial em uso não tem, ou
+  prazo maior que o dela, responde `403 ESCOPO_INSUFICIENTE`; sem prazo no pedido, vale o dela. O que já foi gravado não muda.
+* Rota nova `POST /v1/admin/tenants/{tenant_id}/chave`: a administração da plataforma emite chave nova para empresa que já existe,
+  com os escopos e o prazo que pedir. É a saída de chave vencida, revogada ou sem o escopo `producao`.
+* `POST /v2/webhooks/entregas/{id}/reprocessar` e o replay da DLQ das filas de webhook recomeçam as tentativas: são outras 72
+  horas. O replay da fila `webhook`, que só marcava o item, passa a reenviar, e responde `409` se o aviso já foi entregue.
+  Reabrir a entrega, por qualquer dos dois caminhos, fecha o item dela na DLQ.
+* Rota nova `POST /v1/admin/dlq/{item_id}/descartar`: a administração encerra, com motivo, o item que não vai ser refeito (aviso já
+  entregue, entrega apagada, vínculo revogado).
+* Resposta que mostra chave ou segredo sai com `Cache-Control: no-store`.
+* Token de identidade (`Authorization: Bearer`) de empresa suspensa responde `403`, como a chave de API.
+* `/metrics` fora de `development` e `test` exige `METRICAS_TOKEN`; sem ele, `404`. **Quem raspa métricas em staging ou
+  produção precisa definir o token antes de atualizar.**
+* Rotas de PDF podem responder `503 GERADOR_DE_PDF_OCUPADO`, repetível, e o erro de representação de sempre quando a geração
+  passa de `PDF_PRAZO_SEGUNDOS` (30 s). O PDF é o mesmo.
+* `ano` em `/v1/tax/classificacoes` vai de 1 a 9999 (`422` fora disso). `X-Request-ID` com mais de 128 caracteres, ou com
+  caracteres fora de `A-Z a-z 0-9 . _ : / + = @ -`, é trocado por um da API.
+
+### Segurança e robustez
+
+* Webhook: prazo total por entrega (`WEBHOOK_TIMEOUT_SECONDS`, que não tinha efeito), corpo da resposta não lido, tentativa
+  gravada antes da rede e no máximo duas entregas simultâneas por empresa e por destino. Consumidor suspenso não recebe
+  aviso. Mais faixas IPv6 internas recusadas como destino. `WEBHOOK_MAX_ATTEMPTS`, sem efeito, saiu.
+* PDF gerado em processo à parte, com prazo e vagas (`PDF_GERACOES_SIMULTANEAS`), e limites por empresa
+  (`PDF_GERACOES_POR_EMPRESA`) e por consumidor, somadas as empresas dele (`PDF_GERACOES_POR_CONSUMIDOR`): a API e os outros são
+  atendidos durante a geração. Os padrões são 3 vagas por processo da API, 2 por consumidor e
+  1 por empresa; limites que não combinam são ajustados, com aviso na partida.
+* Trilha de auditoria com a rotação de chave e com os prefixos na emissão e na revogação.
+* Trilha de auditoria com quem agiu: `ator` passa a ser `usuario:<id>` nas ações de plataforma e nos eventos de NF-e pedidos com
+  token de pessoa. **Quem filtra por `ator` igual a `admin` precisa aceitar os dois valores**; os registros antigos não mudam.
+* `docker-compose.yml` repassa toda variável do `.env.example`; antes, as de OIDC, limite de requisições e administração não
+  chegavam ao contêiner. **Confira o seu `.env`: o que estava preenchido sem efeito passa a valer.** Num arquivo copiado do
+  exemplo antigo, mudam de valor:
+  * **`RATE_LIMIT_FAIL_CLOSED=false`** (o padrão é `true`): com o limite de requisições ligado, a queda do Redis passa a liberar o
+    tráfego sem cota, em vez de responder 503. Para manter a proteção, apague a linha ou ponha `true`;
+  * `OIDC_AUDIENCE=open-notas-br` e `MELHOR_ENVIO_REDIRECT_URI`, que só têm efeito com o login por token ou os fretes configurados.
+
+  Também passam a valer, se você as mudou: `RATE_LIMIT_HABILITADO`, `RATE_LIMIT_POR_MINUTO`, `ADMIN_HABILITADO`,
+  `ADMIN_API_KEY`, `ADMIN_BOOTSTRAP_ABERTO`, `ADMIN_MFA_JANELA_MINUTOS`, `OIDC_*`, `CORS_ORIGINS`, `SIMULACAO_FISCAL_HABILITADA`,
+  `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA`, `NFSE_DANFSE_*`, `NFSE_VERSAO_LEIAUTE_PRODUCAO`, `SEFIN_TIMEOUT_SECONDS`,
+  `SEFIN_HOSTS_OVERRIDE_ALLOWLIST`, `NFE_SCHEMAS_DIR`, `XSD_INTEGRIDADE_STRICT`, `READINESS_EXIGE_WORKER`, `DB_*`, `API_PAGE_SIZE_*`,
+  `WEBHOOK_TIMEOUT_SECONDS`, `EXPORTACAO_*`, `CERTIFICADO_*`, `MELHOR_ENVIO_*`, `SERPRO_CNPJ_BASE_URL`,
+  `CNPJ_CACHE_TTL_SECONDS`, `CNPJ_RATE_LIMIT_PER_SECOND` e `RASTREAMENTO_*`.
+  Em produção, `ADMIN_API_KEY`, `ADMIN_BOOTSTRAP_ABERTO=true`, `SIMULACAO_FISCAL_HABILITADA=true` e
+  `CERTIFICADO_RAIZES_SINTETICAS_PEM` impedem a subida.
+* `WEBHOOK_TIMEOUT_SECONDS` vai de 1 a 60: fora da faixa vale o limite mais próximo, com aviso na partida. Nas variáveis novas
+  (`PDF_*`) o valor fora da faixa impede a subida, com o nome da variável na mensagem;
+  variável numérica ou booleana vazia vale o padrão.
+* Campo compactado da NFS-e nacional aberto com teto de tamanho.
+
 ### Defeito corrigido: documento de DF-e perdido no `/v1` da NF-e
 
 * Num tenant com mais de um CNPJ, ou com homologação e produção, o documento cujo NSU já existia para outro par era

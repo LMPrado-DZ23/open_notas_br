@@ -63,6 +63,8 @@ class CodigoErro(StrEnum):
     LIMITADOR_INDISPONIVEL = "LIMITADOR_INDISPONIVEL"
     #: O registro à parte da trilha (uso do certificado, revogação indeterminada) não pôde ser gravado.
     TRILHA_INDISPONIVEL = "TRILHA_INDISPONIVEL"
+    #: As vagas de geração de PDF estão tomadas (`app.danfe.fora_do_laco`). O documento não muda.
+    GERADOR_DE_PDF_OCUPADO = "GERADOR_DE_PDF_OCUPADO"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
@@ -265,7 +267,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="a chave de API não tem o escopo exigido por este método",
         proxima_acao=(
             "use uma chave com `emissao` para escrever, ou `leitura` para consultar; "
-            "ou rotacione a chave com os escopos necessários"
+            "se a sua não tem, só a administração da plataforma emite uma com mais escopos ou mais prazo"
         ),
     ),
     CodigoErro.CERTIFICADO_AUSENTE: Definicao(
@@ -504,6 +506,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Trilha de auditoria indisponível",
         mensagem="não foi possível registrar o uso do certificado; nada foi assinado nem enviado com ele",
         proxima_acao="repita em alguns segundos; se persistir, é incidente de infraestrutura (banco de dados)",
+    ),
+    CodigoErro.GERADOR_DE_PDF_OCUPADO: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Gerador de PDF ocupado",
+        mensagem="há PDFs demais sendo gerados agora; o documento não foi alterado",
+        proxima_acao="repita depois do tempo de `Retry-After`",
     ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,

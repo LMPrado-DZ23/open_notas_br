@@ -76,9 +76,12 @@ descobrir por acidente.
   a requisição recebe **503** com `Retry-After` e corpo `rate-limit-indisponivel`, distinto do **429** de
   cota estourada. A cota de emissão conta no Redis e também recusa com o Redis fora — emitir passa a
   depender do Redis no ar. `RATE_LIMIT_FAIL_CLOSED=false` reverte o middleware para atender sem cota.
-- **Webhook e DNS rebinding**: o destino é validado (IP literal e nome resolvido) na configuração e a
-  cada entrega, mas o IP validado não é fixado na conexão do `httpx`; um nome que troca de endereço
-  entre a checagem e a conexão ainda é risco residual.
+- **Webhook por proxy**: em conexão direta, o destino é validado e a conexão vai ao endereço validado. Se a
+  saída passa por proxy (`HTTPS_PROXY`), quem resolve o nome e conecta é ele, e a restrição de destino é do proxy.
+- **Confirmação no MCP não prova pessoa**: o token de confirmação volta a quem chamou a ferramenta. Quem mostra a
+  ação ao usuário e pede o aceite é o cliente MCP. Chave só com `leitura` não vê as ferramentas de escrita.
+- **`/health` é público** e mostra versão, ambiente e estado das dependências; `docs/OPERACAO.md`, seção 11, diz o
+  que fechar no proxy.
 - **Circuit breaker é compartilhado entre tenants** (por autorizador e operação). É
   intencional: o autorizador é o mesmo, e o estado não carrega dado de cliente.
 - **Replay de DLQ não guarda identidade de operador**, só token de admin; a trilha é a

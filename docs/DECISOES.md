@@ -3665,6 +3665,81 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
 - **Filial no municipal (ONB-071):** a configuração é a do `emitente.CNPJ` na conferência do município e na emissão. A
   série da NFS-e aceita `cnpj` quando duas configurações do município usam a mesma série.
 
+## 2026-12-26 — Lote de segurança: webhook, chave de API e geração de PDF
+
+- **Prazo do webhook é total.** `WEBHOOK_TIMEOUT_SECONDS` (10 s, de 1 a 60; fora disso vale o limite mais próximo, com aviso na partida, porque
+  qualquer número subia antes) cobre resolver o nome, conectar, enviar e receber o
+  status. O corpo da resposta não é lido: nada o usa. O número de tentativas não é configurável, porque as 72 horas são
+  requisito (ONB-060); `WEBHOOK_MAX_ATTEMPTS` nunca teve efeito e saiu.
+- **A tentativa é gravada antes da rede.** Queda ou cancelamento do worker gasta a tentativa, e a última interrompida vai para a
+  DLQ sem novo envio. A entrega continua "ao menos uma vez": se o destino recebeu e o worker caiu antes do desfecho, o mesmo
+  `webhook-id` sai de novo. A exceção é essa última tentativa, que pode ter sido recebida e aparecer na DLQ.
+- **Vagas do worker.** Duas entregas simultâneas por empresa e por destino, em cada processo; a rodada para de pegar avisos aos
+  120 s e no máximo 5 das 10 vagas do ARQ são de webhook. O limite é por processo, não global: com N workers, são 2N.
+- **Rotação de chave não amplia.** Pela própria chave, a nova tem escopos contidos nos atuais e prazo não maior; o que não é
+  pedido é herdado. Vale para a credencial que uma credencial cria para a mesma conta (`limitar_a_credencial`): a chave trocada, o
+  vínculo que o tenant autoriza e a credencial que o consumidor emite, que antes limitava os escopos e não o prazo.
+  **Exceção declarada:** a empresa que o consumidor cria (`POST /v1/consumidor/tenants`) nasce com chave própria, sem prazo nem
+  restrição de escopo. É conta nova, e é assim que o cadastro de clientes funciona.
+- **`exportacao` no vínculo** é conferido como `emissao`: a chave de tenant não tem o escopo `exportacao`, e é com `emissao` que
+  ela já exporta. Vínculo gravado não é revisto quando a chave muda: revogar é ato à parte.
+- **Ampliar é da plataforma:** `POST /v1/admin/tenants/{tenant_id}/chave`. `escopos` e `dias_validade` são obrigatórios, para
+  ninguém dar acesso sem limite por esquecimento; `null` diz "sem restrição" ou "sem prazo". O serviço (`emitir_chave`) recebe o
+  autor e serve a outra rota de quem esteja acima da chave. A trava da linha decide a corrida com a rotação do tenant: vale a da
+  plataforma.
+- **Reentrega reabre as 72 horas.** Pedida por uma pessoa, a mesma entrega volta com as tentativas do zero: sem isso, a esgotada
+  seria só encerrada de novo. Vale para `/v2/webhooks/entregas/{id}/reprocessar` e para o replay das duas filas de webhook da
+  DLQ, que antes só marcava o item da fila `webhook`. O replay recusa o que já foi entregue e o vínculo revogado.
+- **O item da DLQ acompanha a entrega.** Reaberta ou entregue, o item pendente dela fecha como `reprocessado` na mesma transação;
+  se esgotar de novo, nasce outro. O que o replay recusa sai por `POST /v1/admin/dlq/{item_id}/descartar`, em qualquer fila. O
+  motivo é declarado por quem encerra, de uma lista fechada, porque a trilha não se apaga e texto livre poderia levar dado
+  pessoal. A tabela de estados inteira está em `tests/test_dlq_tabela_de_estados.py`. Recusa do próprio destino (URL interna,
+  segredo ausente ou ilegível) continua sem item na DLQ, com a entrega `failed` e o erro, mas o aviso que já esteve lá e foi
+  reaberto ganha item novo.
+- **Vínculo revogado é fim pretendido, não falha a resolver.** Ninguém mais pode receber o aviso, então ele não vai nem volta à
+  DLQ (ADR 0015), onde só geraria um alerta sem solução. Se a revogação vem depois do replay, a entrega fica `failed` com o motivo, o
+  item fica fechado e outro replay responde `409` com esse motivo. Item ainda pendente na hora da revogação, com a entrega parada, só
+  sai por descarte.
+- **Consumidor suspenso é diferente, porque a suspensão se desfaz.** O aviso que já esteve na DLQ e foi reaberto volta a ela como item
+  pendente. Enquanto durar a suspensão, o replay responde `409`; reativado o consumidor, o replay reenvia.
+- **PDF em processo, não em thread.** Com NF-e de 2.500 itens (1,7 MB), num protótipo, outra requisição esperou 3.076 ms com a
+  geração no laço, 84 ms com thread e 5 ms com processo. Na aplicação completa, o pior `/health/live` foi de 4.153 ms para
+  510 ms no PDF que cria o processo, e de 3.453 ms para 6 ms no seguinte. Thread também não se
+  interrompe: o prazo por PDF só existe com processo. Custo: um processo por vaga, com os geradores carregados, e alguns
+  segundos no primeiro PDF depois de a API subir. O PDF é o mesmo, byte a byte (`tests/test_pdf_fora_do_laco.py`).
+- **PDF por empresa.** Cada uma ocupa até `PDF_GERACOES_POR_EMPRESA` vagas (1, e sempre menos que o total) e tem 3 pedidos em
+  espera, na fila dela: a vaga que sobra atende as outras. O total segue valendo para todas juntas. Os limites são por
+  processo da API, não globais. Com o total em 1 não sobra vaga: as outras esperam a que existe.
+- **PDF por consumidor.** As empresas de um mesmo dono somam em `PDF_GERACOES_POR_CONSUMIDOR` vagas (2; menos que o total e não
+  menos que por empresa) e 5 pedidos em espera: uma conta sozinha não toma a fila. A fila do processo
+  continua finita: sob carga alta, qualquer empresa pode receber `503`. Reservar lugar entre contas fica para depois. O pedido por vínculo conta para o
+  dono e para o vinculado que age. Empresa sem consumidor próprio (a do consumidor padrão) conta sozinha.
+- **Vagas de PDF: 3 no total, 2 por consumidor e 1 por empresa.** Com 2 no total, os dois limites valeriam 1, e uma conta com
+  muitas empresas geraria um PDF por vez em cada processo. Custo medido em Linux: 82 MB por processo gerador, com pico de 99 MB
+  numa NF-e de 2.500 itens, ou seja, até cerca de 300 MB por processo da API com as três vagas em uso.
+- **Limites de PDF que não combinam não impedem a subida.** O total manda no consumidor (no máximo o total menos 1, e ao menos 1),
+  e o consumidor manda na empresa. O que não cabe desce ao maior valor que cabe, com aviso na partida se foi escrito por alguém;
+  o padrão se ajusta calado. Zero, negativo ou total acima de 16 continuam impedindo a subida, com o nome da variável.
+- **A trilha guarda quem agiu, e o valor de `ator` muda.** Toda ação de plataforma (DLQ, chave, produção, papéis da DC-e, consumidor,
+  credencial e criação de empresa) gravava `admin`, mesmo com a pessoa identificada. Agora grava `usuario:<id>`, e `admin` só quando a
+  credencial não diz quem é: chave administrativa estática, token de bootstrap e criação de empresa aberta em desenvolvimento.
+  Cancelamento, carta de correção e manifestação pedidos com token de pessoa gravavam o prefixo da chave da empresa, que ninguém
+  usou; agora gravam a pessoa. O envio de certificado grava a chave que enviou. O autor sai de um lugar só, `Sujeito.ator`.
+  Os registros antigos não são reescritos: a trilha é encadeada, e quem consulta ou filtra por `ator` deve aceitar os dois valores.
+  Continuam fixos, porque é o motor que age: `worker`, `worker:regularizacao-*`, `sistema` e `sistema:cofre`. A lista fechada está em
+  `tests/test_trilha_autor.py`, que reprova rota de plataforma nova sem autor e ator fixo novo.
+- **A vaga de PDF volta quando o filho termina**, e não quando quem pediu desiste.
+- **`Cache-Control: no-store`** em toda resposta que mostra chave ou segredo (`resposta_com_segredo`, com inventário no teste).
+- **O processo do PDF limpa o próprio ambiente** ao começar: ele só desenha e não precisa de chave-mestra nem de senha.
+- **`PDF_PRAZO_SEGUNDOS` vai até 90.** A requisição segura a transação enquanto espera, e o banco derruba a ociosa aos 120 s
+  (`DB_IDLE_TX_TIMEOUT_MS`): 20 s de espera por vaga mais 90 s cabem.
+- **Variável vazia vale o padrão** em número e booleano; valor inválido em variável nova impede a subida com o nome dela e sem repetir o
+  valor. Variável que já existia e ganhou faixa (`WEBHOOK_TIMEOUT_SECONDS`) não impede. Em texto, vazio continua sendo valor.
+- **`/metrics` fechado por padrão** fora de `development` e `test` (404 sem `METRICAS_TOKEN`). `/health` segue aberto, porque é contrato
+  e sonda; a restrição dele é do proxy.
+- **Vínculo com consumidor inexistente** responde 404 com texto neutro. O status ainda separa quem existe (201) de quem não existe:
+  unificar exigiria mudar o contrato da rota.
+
 - **`ISS_NAO_APURADO` que reconsultar não resolve** (revisão trem2n): no optante do Simples sem retenção, nos regimes
   especiais (microempresa municipal, estimativa, sociedade de profissionais) e na tributação fora do município, o manual
   ABRASF 2.04 (p. 9) diz que a nota não traz o ISS calculado. A pendência diz esses casos e manda apurar o ISS fora da

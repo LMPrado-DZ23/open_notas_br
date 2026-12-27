@@ -111,6 +111,7 @@ from app.cte.pedido_comum import UF as UF_DO_EMITENTE
 from app.cteos import evento_servico as servico_cteos
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
@@ -900,7 +901,8 @@ async def _pdf(
     tipo, formato = doc.representacao
     try:
         corpo = xml.encode("utf-8")
-        pdf = gerar_representacao(
+        pdf = await gerar_pdf(
+            gerar_representacao,
             tipo,
             corpo if documento.xml_autorizado else xml_do_impresso(doc.codigo, corpo),
             formato=formato,

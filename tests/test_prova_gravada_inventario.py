@@ -70,6 +70,10 @@ OUTROS_MODELOS: dict[tuple[str, str], str] = {
 #: `setattr` com nome de atributo variável: nenhum alcança `FiscalDocument.xml_autorizado`.
 SETATTR_VARIAVEL: dict[tuple[str, str], str] = {
     (
+        "app/core/config.py",
+        "_limites_de_pdf_coerentes",
+    ): "limites de PDF da própria configuração (`Settings`)",
+    (
         "app/core/retorno_de_evento.py",
         "_soltar",
     ): "colunas do desfecho da linha do evento (`NfeEvento`, `EventoRecebido` ou `NfeManifestacao`)",

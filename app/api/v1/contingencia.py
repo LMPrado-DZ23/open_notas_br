@@ -64,8 +64,10 @@ from app.core.transmissao import (
     modelo_do_codigo,
 )
 from app.cte.autorizacao import TAG_CTE_SIMP
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS,
@@ -644,13 +646,20 @@ async def representacao(
     else:
         info = info_do_impresso(linha, via_estabelecimento=info.via_estabelecimento)
         xml = xml_do_impresso(linha.modelo, _xml_assinado(documento))
-    pdf = gerar_representacao(
-        tipo,
-        xml,
-        formato=formato,
-        simulacao=await contingencia_v2.e_simulada(db, linha),
-        contingencia=info,
-    )
+    simulacao = await contingencia_v2.e_simulada(db, linha)
+    try:
+        pdf = await gerar_pdf(
+            gerar_representacao,
+            tipo,
+            xml,
+            formato=formato,
+            simulacao=simulacao,
+            contingencia=info,
+        )
+    except ErroRepresentacao as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
     sufixo = "-via-estabelecimento" if info.via_estabelecimento else ""
     return Response(
         content=pdf,

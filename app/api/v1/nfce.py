@@ -1066,6 +1066,7 @@ async def cancelar_nfce(
         tipo=TP_CANCELAMENTO,
         texto=linha.justificativa,
         tenant=tenant,
+        ator=tenant.api_key_prefix,
         db=db,
         transporte=transporte,
         modelo=MODELO_NFCE,

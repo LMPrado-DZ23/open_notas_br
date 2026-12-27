@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores import contexto as contexto_consumidor
 from app.db.models.dlq import ItemDLQ, StatusDLQ
+from app.db.models.ops import WebhookDelivery
 
 #: Valor de `consumidor_id` para quem **não** filtra por consumidor: a administração da plataforma, que atravessa
 #: consumidores por natureza (`POST /v1/admin/dlq/{id}/replay` sem `consumidor_id`), e o próprio worker. Nenhuma rota
@@ -93,6 +94,39 @@ async def por_id(
     return (await sessao.execute(consulta)).scalar_one_or_none()
 
 
+async def travar_pendente(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    item_id: uuid.UUID,
+    consumidor_id: uuid.UUID | None,
+) -> ItemDLQ:
+    """O item, travado até o fim da transação, se ele ainda está pendente: dois pedidos simultâneos não agem os dois.
+
+    A entrega de webhook do item é travada antes dele, na ordem de quem a reabre ou entrega (`app.webhooks.service`).
+    """
+    item = await por_id(sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id)
+    if item is None:
+        raise ErroDLQ("item de DLQ não encontrado")
+    falha = None
+    if entrega_id := item.payload.get("entrega_id"):
+        falha = await sessao.scalar(
+            select(WebhookDelivery.ultimo_erro)
+            .where(
+                WebhookDelivery.id == uuid.UUID(entrega_id), WebhookDelivery.tenant_id == tenant_id
+            )
+            .with_for_update()
+        )
+    await sessao.refresh(item, with_for_update=True)
+    if item.status is StatusDLQ.REPROCESSADO:
+        # O aviso reenviado pode ter parado de novo (vínculo revogado, por exemplo): quem repete o pedido fica sabendo.
+        depois = f". Última falha do aviso: {falha}" if falha else ""
+        raise ErroDLQ(f"item já foi reprocessado; replay duplo reenviaria a nota{depois}")
+    if item.status is StatusDLQ.DESCARTADO:
+        raise ErroDLQ("item foi descartado e não pode ser reprocessado")
+    return item
+
+
 async def preparar_replay(
     sessao: AsyncSession,
     *,
@@ -108,14 +142,9 @@ async def preparar_replay(
     Recusa item já reprocessado: replay duplo reenviaria a mesma nota. É a falha mais
     cara possível neste sistema.
     """
-    item = await por_id(sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id)
-    if item is None:
-        raise ErroDLQ("item de DLQ não encontrado")
-    if item.status is StatusDLQ.REPROCESSADO:
-        raise ErroDLQ("item já foi reprocessado; replay duplo reenviaria a nota")
-    if item.status is StatusDLQ.DESCARTADO:
-        raise ErroDLQ("item foi descartado e não pode ser reprocessado")
-
+    item = await travar_pendente(
+        sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id
+    )
     item.status = StatusDLQ.REPROCESSADO
     item.tentativas += 1
     item.reprocessado_em = datetime.now(UTC)
@@ -142,12 +171,17 @@ async def marcar_replay_falhou(
     return item
 
 
-async def descartar(sessao: AsyncSession, *, tenant_id: uuid.UUID, item_id: uuid.UUID) -> ItemDLQ:
-    item = await por_id(
-        sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=QUALQUER_CONSUMIDOR
+async def descartar(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    item_id: uuid.UUID,
+    consumidor_id: uuid.UUID | None,
+) -> ItemDLQ:
+    """Encerra o item sem refazer o trabalho. Só o pendente: o que já foi reprocessado ou descartado é recusado."""
+    item = await travar_pendente(
+        sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id
     )
-    if item is None:
-        raise ErroDLQ("item de DLQ não encontrado")
     item.status = StatusDLQ.DESCARTADO
     await sessao.flush()
     return item

@@ -71,6 +71,9 @@ CHAVES_PERMITIDAS = frozenset(
         # janela e prazo) e o que saiu (quantidade de itens, tamanho e SHA-256 do ZIP). Parâmetros do pedido, não
         # dado de cliente: nenhuma chave de acesso nem conteúdo de XML entra aqui.
         "escopos",
+        # Rotação e revogação de chave: os prefixos (como em `ator`), nunca a chave nem o hash.
+        "prefixo_anterior",
+        "prefixo_novo",
         "documentos",
         "direcoes",
         "periodo_inicio",

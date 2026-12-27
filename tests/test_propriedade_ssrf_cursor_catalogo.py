@@ -27,7 +27,12 @@ from types import SimpleNamespace
 
 import pytest
 from app.api.v1.nfe_documentos import _codificar, _decodificar
-from app.contrato_v2.numeracao import CAMPOS_OPCIONAIS, representacao_canonica
+from app.contrato_v2.numeracao import (
+    CAMPOS_OPCIONAIS,
+    CAMPOS_OPCIONAIS_DO_EMITENTE,
+    CAMPOS_OPCIONAIS_DO_ITEM,
+    representacao_canonica,
+)
 from app.contrato_v2.pedido import hash_canonico
 from app.core import rejeicoes
 from app.core.idempotencia import identificador
@@ -220,6 +225,14 @@ JSON = st.recursive(
 )
 
 
+def _com_opcionais(opcionais: tuple[str, ...]) -> st.SearchStrategy[dict[str, object]]:
+    return st.dictionaries(st.sampled_from(["serie", *opcionais]), JSON)
+
+
+def _sem_nulos(dados: dict[str, object], opcionais: tuple[str, ...]) -> dict[str, object]:
+    return {c: v for c, v in dados.items() if not (c in opcionais and v is None)}
+
+
 class TestIdempotencia:
     @given(st.uuids(), st.text(max_size=64))
     def test_trava_e_bigint_deterministico_para_uuid_ou_texto(
@@ -248,12 +261,25 @@ class TestIdempotencia:
         novo = data.draw(JSON.filter(lambda v: v != dados[chave]))
         assert hash_canonico(dados) != hash_canonico({**dados, chave: novo})
 
-    @given(st.dictionaries(st.sampled_from(["itens", "serie", *CAMPOS_OPCIONAIS]), JSON))
+    @given(
+        _com_opcionais(CAMPOS_OPCIONAIS),
+        _com_opcionais(CAMPOS_OPCIONAIS_DO_EMITENTE),
+        st.lists(_com_opcionais(CAMPOS_OPCIONAIS_DO_ITEM), max_size=3),
+    )
     def test_campo_opcional_ausente_ou_nulo_tem_o_mesmo_hash(
-        self, dados: dict[str, object]
+        self, dados: dict[str, object], emitente: dict[str, object], itens: list[dict[str, object]]
     ) -> None:
-        sem = {k: v for k, v in dados.items() if not (k in CAMPOS_OPCIONAIS and v is None)}
-        com_nulos = {**sem, **{campo: None for campo in CAMPOS_OPCIONAIS if campo not in sem}}
+        sem = {
+            **_sem_nulos(dados, CAMPOS_OPCIONAIS),
+            "emitente": _sem_nulos(emitente, CAMPOS_OPCIONAIS_DO_EMITENTE),
+            "itens": [_sem_nulos(item, CAMPOS_OPCIONAIS_DO_ITEM) for item in itens],
+        }
+        com_nulos = {
+            **dict.fromkeys(CAMPOS_OPCIONAIS),
+            **sem,
+            "emitente": {**dict.fromkeys(CAMPOS_OPCIONAIS_DO_EMITENTE), **sem["emitente"]},
+            "itens": [{**dict.fromkeys(CAMPOS_OPCIONAIS_DO_ITEM), **i} for i in sem["itens"]],
+        }
         assert hash_canonico(representacao_canonica(com_nulos)) == hash_canonico(
             representacao_canonica(sem)
         )

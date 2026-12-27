@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 from app.db.models import Papel, Usuario, UsuarioPapel
+from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -130,6 +131,23 @@ class TestToken:
         assert corpo["origem"] == "token"
         assert "FISCAL_OPERATOR" in corpo["papeis"]
         assert "nfe:emitir" in corpo["permissoes"]
+
+    async def test_empresa_suspensa_recusa_a_pessoa_como_recusa_a_chave(
+        self, cliente, sessao_db, tenant_pronto, idp
+    ) -> None:
+        tenant = await _tenant(sessao_db, tenant_pronto)
+        await _vincular(sessao_db, tenant, sujeito="usuario-token", papel="SUPER_ADMIN")
+        cabecalhos = [
+            {"Authorization": f"Bearer {token(str(tenant.id), mfa=True)}"},
+            tenant_pronto["cabecalho"],
+        ]
+        for estado, esperado in ((StatusTenant.SUSPENSO, 403), (StatusTenant.ATIVO, 200)):
+            tenant.status = estado
+            await sessao_db.commit()
+            respostas = [await cliente.get("/v1/eu", headers=c) for c in cabecalhos]
+            assert [r.status_code for r in respostas] == [esperado, esperado], estado
+            if esperado == 403:
+                assert [r.json()["detail"] for r in respostas] == ["conta suspensa"] * 2
 
     async def test_tenant_do_header_e_ignorado(
         self, cliente, sessao_db, tenant_pronto, idp

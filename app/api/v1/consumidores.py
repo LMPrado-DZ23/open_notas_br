@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_operador_da_plataforma
+from app.api.deps import resposta_com_segredo
 from app.consumidores import service
 from app.consumidores.deps import exigir_escopo_consumidor
 from app.consumidores.schemas import (
@@ -48,6 +49,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.tenants import service as tenant_service
 from app.tenants.schemas import TenantCreate
 from app.tenants.service import SlugJaExiste
 from app.webhooks import service as webhook_service
@@ -106,10 +108,12 @@ def _credencial_emitida(credencial: object, chave: str) -> CredencialConsumidorE
     response_model=ConsumidorCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um consumidor e a primeira credencial (operação de plataforma)",
-    dependencies=[Depends(exigir_operador_da_plataforma)],
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def criar_consumidor(
-    dados: ConsumidorCreate, db: AsyncSession = Depends(get_session)
+    dados: ConsumidorCreate,
+    ator: str = Depends(exigir_operador_da_plataforma),
+    db: AsyncSession = Depends(get_session),
 ) -> ConsumidorCriadoOut:
     try:
         consumidor, credencial, chave = await service.criar_consumidor(
@@ -122,7 +126,7 @@ async def criar_consumidor(
         acao="consumidor.criar",
         recurso_tipo="consumidor",
         recurso_id=str(consumidor.id),
-        ator="admin",
+        ator=ator,
         resultado="criado",
         consumidor_id=consumidor.id,
     )
@@ -139,10 +143,13 @@ async def criar_consumidor(
     status_code=status.HTTP_201_CREATED,
     summary="Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
     description="Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
-    dependencies=[Depends(exigir_operador_da_plataforma)],
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def emitir_credencial_admin(
-    consumidor_id: uuid.UUID, dados: CredencialConsumidorIn, db: AsyncSession = Depends(get_session)
+    consumidor_id: uuid.UUID,
+    dados: CredencialConsumidorIn,
+    ator: str = Depends(exigir_operador_da_plataforma),
+    db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorEmitidaOut:
     try:
         consumidor = await service.obter_consumidor(db, consumidor_id)
@@ -156,7 +163,7 @@ async def emitir_credencial_admin(
         acao="consumidor.credencial.emitir",
         recurso_tipo="credencial_consumidor",
         recurso_id=str(credencial.id),
-        ator="admin",
+        ator=ator,
         resultado="emitida",
         consumidor_id=consumidor.id,
     )
@@ -173,10 +180,12 @@ async def emitir_credencial_admin(
         "credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para "
         "o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração."
     ),
-    dependencies=[Depends(exigir_operador_da_plataforma)],
 )
 async def ajustar_consumidor(
-    consumidor_id: uuid.UUID, dados: ConsumidorAjusteIn, db: AsyncSession = Depends(get_session)
+    consumidor_id: uuid.UUID,
+    dados: ConsumidorAjusteIn,
+    ator: str = Depends(exigir_operador_da_plataforma),
+    db: AsyncSession = Depends(get_session),
 ) -> ConsumidorOut:
     try:
         consumidor = await service.obter_consumidor(db, consumidor_id)
@@ -194,7 +203,7 @@ async def ajustar_consumidor(
         acao="consumidor.ajustar",
         recurso_tipo="consumidor",
         recurso_id=str(consumidor.id),
-        ator="admin",
+        ator=ator,
         resultado=consumidor.status,
         consumidor_id=consumidor.id,
         detalhe={
@@ -239,27 +248,26 @@ async def listar_credenciais(
     summary="Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem",
     description=(
         "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a "
-        "mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: "
+        "mais, ou prazo maior que o dela, responde `403 ESCOPO_INSUFICIENTE` e não cria credencial; sem "
+        "`dias_validade`, a nova herda o prazo. Ampliar é operação de plataforma: "
         "`POST /v1/admin/consumidores/{consumidor_id}/credenciais`."
     ),
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def emitir_credencial(
     dados: CredencialConsumidorIn,
     acesso: AcessoConsumidor = Depends(_credenciais),
     db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorEmitidaOut:
-    a_mais = sorted(set(dados.escopos) - set(acesso.credencial.escopos))
-    if a_mais:
-        # Sem esta checagem, uma credencial só com `credenciais` emitia outra com `tenants` e `vinculos`.
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe=(
-                "a credencial nova só pode ter escopos que esta credencial já tem; ampliar escopo é operação "
-                f"de plataforma. Escopos a mais: {', '.join(a_mais)}"
-            ),
-            escopos_a_mais=a_mais,
-            escopos=sorted(acesso.credencial.escopos),
-        )
+    # Sem este limite, uma credencial só com `credenciais` emitia outra com `tenants` e `vinculos`.
+    expira_em = tenant_service.limitar_a_credencial(
+        acesso.credencial.escopos,
+        acesso.credencial.expira_em,
+        escopos=dados.escopos,
+        expira_em=datetime.now(UTC) + timedelta(days=dados.dias_validade)
+        if dados.dias_validade
+        else None,
+    )
     credencial, chave = await service.emitir_credencial(
         db,
         acesso.consumidor.id,
@@ -267,6 +275,7 @@ async def emitir_credencial(
         escopos=dados.escopos,
         dias_validade=dados.dias_validade,
     )
+    credencial.expira_em = expira_em
     await auditoria.registrar(
         db,
         acao="consumidor.credencial.emitir",
@@ -328,6 +337,7 @@ def _webhook_out(acesso: AcessoConsumidor, segredo: str | None, aviso: str) -> W
         "enquanto o vínculo estiver ativo, assinados com o segredo dele. Avisos de documentos do dono do tenant e "
         "avisos do tenant (certificado, documento recebido) não chegam aqui: continuam só no webhook do tenant."
     ),
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def configurar_webhook(
     dados: WebhookConfigIn,
@@ -437,6 +447,7 @@ async def listar_entregas(
     response_model=TenantDoConsumidorCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)",
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def criar_tenant(
     dados: TenantCreate,
@@ -455,6 +466,7 @@ async def criar_tenant(
         tenant_id=tenant.id,
         ator=acesso.credencial.prefixo,
         resultado="criado",
+        detalhe={"prefixo_novo": tenant.api_key_prefix},
     )
     await db.commit()
     return TenantDoConsumidorCriadoOut(
@@ -658,6 +670,7 @@ async def listar_vinculos(
         "mesmo vínculo são serializadas; cada uma responde com a sua chave, e só a da última a gravar continua "
         "valendo."
     ),
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def emitir_credencial_de_vinculo(
     vinculo_id: uuid.UUID,

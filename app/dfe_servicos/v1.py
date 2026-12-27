@@ -49,6 +49,7 @@ from app.core.retorno_de_evento import limite_da_ausencia, recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.documento_travado import fechar_fatura
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -644,8 +645,11 @@ async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSe
             detalhe=f"a {motor.perfil.rotulo} {chave} não tem XML gravado para representar",
         )
     try:
-        pdf = gerar_representacao(
-            motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
+        pdf = await gerar_pdf(
+            gerar_representacao,
+            motor.perfil.slug,
+            conteudo.encode("utf-8"),
+            formato=motor.perfil.formato_pdf,
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
