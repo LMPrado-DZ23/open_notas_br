@@ -14,10 +14,10 @@ import hashlib
 import logging
 from decimal import Decimal
 from functools import lru_cache
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -179,12 +179,13 @@ class Settings(BaseSettings):
     #: Geração de PDF (`app.danfe.fora_do_laco`): processos por processo da API, criados no primeiro uso, e o prazo de cada
     #: PDF em segundos. Passou, a geração é interrompida. O teto do prazo, somado à espera por vaga, fica abaixo de
     #: `db_idle_tx_timeout_ms`: a requisição segura a conexão do banco enquanto o PDF sai.
-    pdf_geracoes_simultaneas: int = Field(default=2, ge=1, le=16)
+    pdf_geracoes_simultaneas: int = Field(default=3, ge=1, le=16)
     pdf_prazo_segundos: float = Field(default=30.0, ge=1, le=90)
     #: Quantas dessas vagas uma empresa ocupa ao mesmo tempo: menos que o total, para sobrar vaga às outras.
     pdf_geracoes_por_empresa: int = Field(default=1, ge=1)
     #: O mesmo para um consumidor, somadas as empresas dele: também menos que o total, e não menos que por empresa.
-    pdf_geracoes_por_consumidor: int = Field(default=1, ge=1)
+    #: Os três que não combinam são ajustados, com aviso (`_limites_de_pdf_coerentes`).
+    pdf_geracoes_por_consumidor: int = Field(default=2, ge=1)
 
     #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
     #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
@@ -283,21 +284,31 @@ class Settings(BaseSettings):
             )
         return usado
 
-    @field_validator("pdf_geracoes_por_consumidor")
-    @classmethod
-    def _cabe_a_empresa(cls, valor: int, info: ValidationInfo) -> int:
-        por_empresa = info.data.get("pdf_geracoes_por_empresa", valor)
-        if valor < por_empresa:
-            raise ValueError(f"não pode ser menor que PDF_GERACOES_POR_EMPRESA ({por_empresa})")
-        return valor
+    @model_validator(mode="after")
+    def _limites_de_pdf_coerentes(self) -> Self:
+        """O limite maior manda no menor: o consumidor cabe no total, com uma vaga de sobra, e a empresa no consumidor.
 
-    @field_validator("pdf_geracoes_por_empresa", "pdf_geracoes_por_consumidor")
-    @classmethod
-    def _sobra_vaga_para_as_outras(cls, valor: int, info: ValidationInfo) -> int:
-        total = info.data.get("pdf_geracoes_simultaneas", valor + 1)
-        if valor > max(1, total - 1):
-            raise ValueError(f"precisa ser menor que PDF_GERACOES_SIMULTANEAS ({total})")
-        return valor
+        O que não cabe desce ao maior valor que cabe, e a API sobe. O aviso é só do que alguém escreveu: o padrão se
+        ajusta calado ao total escolhido.
+        """
+        total = self.pdf_geracoes_simultaneas
+        por_consumidor = min(self.pdf_geracoes_por_consumidor, max(1, total - 1))
+        por_empresa = min(self.pdf_geracoes_por_empresa, por_consumidor)
+        for nome, vale, limite in (
+            ("pdf_geracoes_por_consumidor", por_consumidor, f"PDF_GERACOES_SIMULTANEAS={total}"),
+            (
+                "pdf_geracoes_por_empresa",
+                por_empresa,
+                f"PDF_GERACOES_POR_CONSUMIDOR={por_consumidor}",
+            ),
+        ):
+            pedido = getattr(self, nome)
+            if pedido == vale:
+                continue
+            if nome in self.model_fields_set:
+                logger.warning("%s=%d não cabe em %s: vale %d", nome.upper(), pedido, limite, vale)
+            setattr(self, nome, vale)
+        return self
 
     @field_validator("log_level")
     @classmethod

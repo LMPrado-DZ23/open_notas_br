@@ -439,7 +439,9 @@ class TestVagasPorEmpresa:
             dono, vinculado = await criar_consumidor(cliente), await criar_consumidor(cliente)
             empresas = [
                 await criar_tenant(cliente, dono)
-                for _ in range(1 + fora_do_laco.FILA_POR_CONSUMIDOR)
+                for _ in range(
+                    get_settings().pdf_geracoes_por_consumidor + fora_do_laco.FILA_POR_CONSUMIDOR
+                )
             ]
             ocupam = [empresa["cab"] for empresa in empresas]
             # A empresa é do dono, seja quem for que age nela.

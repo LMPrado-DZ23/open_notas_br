@@ -19,7 +19,8 @@ Entrega de webhook (ou lote) que esgotou tentativas. O cliente **não recebeu** 
   para a fila do worker com outras 72 horas de tentativas; `409` diz por que não voltou (já entregue, vínculo revogado, entrega
   apagada), e o item continua pendente: encerre-o como abaixo. Nas outras filas o replay só marca o item: refaça a operação de origem.
 - `POST /v1/admin/dlq/{id}/descartar?tenant_id=…` com `{"motivo": "..."}` encerra o item sem refazer nada: `ja_entregue`,
-  `entrega_apagada`, `vinculo_revogado`, `destino_desativado`, `refeito_na_origem` (outras filas) ou `sem_efeito`. Fica na trilha.
+  `entrega_apagada`, `vinculo_revogado`, `destino_desativado`, `refeito_na_origem` (outras filas) ou `sem_efeito`. A trilha guarda quem
+  encerrou (`usuario:<id>`), quando e o motivo.
 - Se a própria empresa reenviou o aviso (`/v2/webhooks/entregas/{id}/reprocessar`), o item já fechou sozinho.
 - Se o erro é do nosso lado, corrigir primeiro; replay em massa de causa conhecida só repete o erro.
 

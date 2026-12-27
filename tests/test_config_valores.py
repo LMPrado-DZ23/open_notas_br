@@ -55,9 +55,8 @@ def test_texto_vazio_continua_vazio(monkeypatch) -> None:
         ("PDF_PRAZO_SEGUNDOS", "91"),
         ("PDF_GERACOES_SIMULTANEAS", "0"),
         ("PDF_GERACOES_POR_EMPRESA", "0"),
-        ("PDF_GERACOES_POR_EMPRESA", "2"),
         ("PDF_GERACOES_POR_CONSUMIDOR", "0"),
-        ("PDF_GERACOES_POR_CONSUMIDOR", "2"),
+        ("PDF_GERACOES_SIMULTANEAS", "17"),
     ],
 )
 def test_fora_da_faixa_a_subida_falha_com_o_nome_da_variavel(monkeypatch, nome, valor) -> None:
@@ -99,16 +98,57 @@ def test_o_aviso_aparece_na_partida_antes_de_o_log_estar_configurado() -> None:
     assert "WEBHOOK_TIMEOUT_SECONDS=90" in partida.stderr
 
 
-def test_o_limite_do_consumidor_nao_fica_abaixo_do_da_empresa(monkeypatch) -> None:
-    monkeypatch.setenv("PDF_GERACOES_SIMULTANEAS", "4")
-    monkeypatch.setenv("PDF_GERACOES_POR_EMPRESA", "2")
-    with pytest.raises(
-        ValueError, match=r"PDF_GERACOES_POR_CONSUMIDOR: .*PDF_GERACOES_POR_EMPRESA"
-    ):
-        reload_settings()
+@pytest.mark.parametrize(
+    ("escrito", "vale", "avisos"),
+    [
+        ({}, (3, 2, 1), []),
+        ({"SIMULTANEAS": 4, "POR_CONSUMIDOR": 3, "POR_EMPRESA": 3}, (4, 3, 3), []),
+        # O padrão se ajusta calado ao total escolhido: ninguém escreveu nada errado.
+        ({"SIMULTANEAS": 2}, (2, 1, 1), []),
+        ({"SIMULTANEAS": 1}, (1, 1, 1), []),
+        ({"SIMULTANEAS": 2, "POR_CONSUMIDOR": 1, "POR_EMPRESA": 1}, (2, 1, 1), []),
+        # Consumidor igual ao total ou acima dele.
+        ({"POR_CONSUMIDOR": 3}, (3, 2, 1), ["POR_CONSUMIDOR=3 SIMULTANEAS=3 2"]),
+        (
+            {"SIMULTANEAS": 1, "POR_CONSUMIDOR": 2},
+            (1, 1, 1),
+            ["POR_CONSUMIDOR=2 SIMULTANEAS=1 1"],
+        ),
+        # Empresa acima do consumidor, escrito ou padrão.
+        (
+            {"SIMULTANEAS": 5, "POR_CONSUMIDOR": 2, "POR_EMPRESA": 3},
+            (5, 2, 2),
+            ["POR_EMPRESA=3 POR_CONSUMIDOR=2 2"],
+        ),
+        ({"POR_EMPRESA": 9}, (3, 2, 2), ["POR_EMPRESA=9 POR_CONSUMIDOR=2 2"]),
+        # Tudo de uma vez: a empresa é medida pelo consumidor já ajustado.
+        (
+            {"SIMULTANEAS": 2, "POR_CONSUMIDOR": 8, "POR_EMPRESA": 9},
+            (2, 1, 1),
+            ["POR_CONSUMIDOR=8 SIMULTANEAS=2 1", "POR_EMPRESA=9 POR_CONSUMIDOR=1 1"],
+        ),
+    ],
+)
+def test_limites_de_pdf_que_nao_combinam_sobem_ajustados(
+    monkeypatch, caplog, escrito, vale, avisos
+) -> None:
+    for nome in ("SIMULTANEAS", "POR_CONSUMIDOR", "POR_EMPRESA"):
+        monkeypatch.delenv(f"PDF_GERACOES_{nome}", raising=False)
+    for nome, valor in escrito.items():
+        monkeypatch.setenv(f"PDF_GERACOES_{nome}", str(valor))
 
-    monkeypatch.setenv("PDF_GERACOES_POR_CONSUMIDOR", "3")
-    assert reload_settings().pdf_geracoes_por_consumidor == 3
+    conf = reload_settings()
+
+    assert (
+        conf.pdf_geracoes_simultaneas,
+        conf.pdf_geracoes_por_consumidor,
+        conf.pdf_geracoes_por_empresa,
+    ) == vale
+    esperados = []
+    for aviso in avisos:
+        variavel, limite, usado = aviso.split()
+        esperados.append(f"PDF_GERACOES_{variavel} não cabe em PDF_GERACOES_{limite}: vale {usado}")
+    assert [r.getMessage() for r in caplog.records if "PDF_" in r.getMessage()] == esperados
 
 
 def test_a_mensagem_diz_todas_as_erradas_e_nao_repete_o_valor(monkeypatch) -> None:
@@ -120,16 +160,3 @@ def test_a_mensagem_diz_todas_as_erradas_e_nao_repete_o_valor(monkeypatch) -> No
 
     assert "WEBHOOK_TIMEOUT_SECONDS" in str(erro.value) and "PDF_PRAZO_SEGUNDOS" in str(erro.value)
     assert "valor-colado-errado" not in str(erro.value)
-
-
-def test_uma_vaga_so_tambem_sobe(monkeypatch) -> None:
-    """Com uma vaga não há como sobrar outra: o limite por empresa fica só na fila."""
-    monkeypatch.setenv("PDF_GERACOES_SIMULTANEAS", "1")
-
-    conf = reload_settings()
-
-    assert (
-        conf.pdf_geracoes_simultaneas,
-        conf.pdf_geracoes_por_empresa,
-        conf.pdf_geracoes_por_consumidor,
-    ) == (1, 1, 1)

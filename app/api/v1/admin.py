@@ -131,7 +131,6 @@ class DescartarDlqIn(Estrito):
 
 @router.post(
     "/dlq/{item_id}/descartar",
-    dependencies=[Depends(exigir_admin)],
     summary="Encerra um item da DLQ sem refazer o trabalho, com motivo",
     responses={409: {"description": "Item inexistente neste tenant, ou já encerrado"}},
 )
@@ -142,6 +141,7 @@ async def descartar_dlq(
     consumidor_id: uuid.UUID | None = Query(
         default=None, description="Como no replay: informado, o item precisa ser dele"
     ),
+    ator: str = Depends(exigir_admin),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """A saída do item que o replay recusa (aviso já entregue, entrega apagada, vínculo revogado) ou que não vale refazer.
@@ -162,7 +162,7 @@ async def descartar_dlq(
         recurso_tipo="dlq_item",
         recurso_id=str(item.id),
         tenant_id=tenant_id,
-        ator="admin",
+        ator=ator,
         resultado=str(item.status),
         detalhe={"motivo": corpo.motivo.value},
         consumidor_id=item.consumidor_id,

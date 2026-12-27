@@ -42,7 +42,7 @@ CAMINHO_RBAC = "rbac_super_admin"
 
 async def _exigir_super_admin(
     request: Request, authorization: str, db: AsyncSession, settings: Settings
-) -> None:
+) -> str:
     from app.rbac.deps import sujeito_atual
 
     sujeito = await sujeito_atual(
@@ -60,6 +60,7 @@ async def _exigir_super_admin(
             detalhe="operação crítica exige autenticação forte recente",
         )
     logger.info("admin_autorizado caminho=%s usuario=%s", CAMINHO_RBAC, sujeito.contexto.usuario_id)
+    return f"usuario:{sujeito.contexto.usuario_id}"
 
 
 async def exigir_operador_da_plataforma(
@@ -68,17 +69,20 @@ async def exigir_operador_da_plataforma(
     x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-) -> None:
-    """Operação de plataforma: `SUPER_ADMIN` pelo token; a chave estática só fora de produção."""
+) -> str:
+    """Operação de plataforma: `SUPER_ADMIN` pelo token; a chave estática só fora de produção.
+
+    Devolve o ator para a trilha: `usuario:<id>` da pessoa, ou `admin` com a chave estática, que não diz quem é.
+    """
     if not settings.admin_habilitado:
         raise NAO_ENCONTRADO
     if authorization is not None and authorization.lower().startswith("bearer "):
-        await _exigir_super_admin(request, authorization, db, settings)
-        return
+        return await _exigir_super_admin(request, authorization, db, settings)
     if settings.is_production:
         # A chave estática não é caminho produtivo: nem é lida. Sem token de identidade, a rota não existe.
         raise NAO_ENCONTRADO
     exigir_chave_admin(x_admin_key=x_admin_key, settings=settings)
+    return "admin"
 
 
 async def exigir_bootstrap_ou_operador(

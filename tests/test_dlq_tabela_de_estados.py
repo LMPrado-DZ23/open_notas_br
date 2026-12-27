@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
+from app.core.config import get_settings
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.dlq import ItemDLQ, StatusDLQ
 from app.db.models.enums import StatusWebhook
@@ -25,6 +27,7 @@ from sqlalchemy import delete, select, text, update
 
 from tests import test_webhook_reentrega as reentrega
 from tests.consumidor_comum import CAB_ADMIN
+from tests.test_identidade_api import AUDIENCE, ISSUER, PUBLICA, _vincular, token
 from tests.test_webhook_reentrega import URL_TENANT, URL_VINCULADO, _replay, _rodar
 
 cenario = reentrega.cenario
@@ -299,6 +302,35 @@ class TestDescarte:
             "descartado",
             {"motivo": "vinculo_revogado"},
         )
+
+    async def test_a_trilha_diz_qual_pessoa_encerrou_e_quando(
+        self, cliente, sessao_db, cenario, app_teste
+    ) -> None:
+        _, item = await _montar(cliente, sessao_db, cenario, "chegou", PENDENTE)
+        tenant = await sessao_db.get(Tenant, uuid.UUID(cenario["tenant"]["id"]))
+        pessoa = await _vincular(sessao_db, tenant, sujeito="quem-encerra", papel="SUPER_ADMIN")
+        conf = app_teste.dependency_overrides.get(get_settings, get_settings)()
+        com_provedor = conf.model_copy(
+            update={"oidc_issuer": ISSUER, "oidc_audience": AUDIENCE, "oidc_chave_publica": PUBLICA}
+        )
+        app_teste.dependency_overrides[get_settings] = lambda: com_provedor
+        antes = datetime.now(UTC)
+
+        resposta = await cliente.post(
+            f"/v1/admin/dlq/{item}/descartar",
+            params={"tenant_id": str(tenant.id)},
+            json={"motivo": "ja_entregue"},
+            headers={
+                "Authorization": f"Bearer {token(str(tenant.id), sujeito='quem-encerra', mfa=True)}"
+            },
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        [evento] = await sessao_db.scalars(
+            select(AuditoriaEvento).where(AuditoriaEvento.acao == "dlq.descartar")
+        )
+        assert (evento.ator, evento.detalhe) == (f"usuario:{pessoa.id}", {"motivo": "ja_entregue"})
+        assert timedelta(0) <= evento.criado_em - antes < timedelta(minutes=5)
 
     @pytest.mark.parametrize("corpo", [{}, {"motivo": "porque sim"}, {"motivo": ""}])
     async def test_sem_motivo_da_lista_nao_encerra(

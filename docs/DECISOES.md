@@ -3438,12 +3438,17 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **PDF por empresa.** Cada uma ocupa até `PDF_GERACOES_POR_EMPRESA` vagas (1, e sempre menos que o total) e tem 3 pedidos em
   espera, na fila dela: a vaga que sobra atende as outras. O total segue valendo para todas juntas. Os limites são por
   processo da API, não globais. Com o total em 1 não sobra vaga: as outras esperam a que existe.
-- **PDF por consumidor.** As empresas de um mesmo dono somam em `PDF_GERACOES_POR_CONSUMIDOR` vagas (1; menos que o total e não
+- **PDF por consumidor.** As empresas de um mesmo dono somam em `PDF_GERACOES_POR_CONSUMIDOR` vagas (2; menos que o total e não
   menos que por empresa) e 5 pedidos em espera, o que deixa lugar na fila para outra empresa. O pedido por vínculo conta para o
   dono e para o vinculado que age. Empresa sem consumidor próprio (a do consumidor padrão) conta sozinha.
-- **Total de PDF continua 2.** Nele os dois limites valem 1, e uma conta com muitas empresas gera um PDF por vez em cada processo.
-  Para ela gerar dois sem fechar a porta das outras, o conjunto é 3 no total, 2 por consumidor e 1 por empresa. Custo medido em
-  Linux: 82 MB por processo gerador, com pico de 99 MB numa NF-e de 2.500 itens.
+- **Vagas de PDF: 3 no total, 2 por consumidor e 1 por empresa.** Com 2 no total, os dois limites valeriam 1, e uma conta com
+  muitas empresas geraria um PDF por vez em cada processo. Custo medido em Linux: 82 MB por processo gerador, com pico de 99 MB
+  numa NF-e de 2.500 itens, ou seja, até cerca de 300 MB por processo da API com as três vagas em uso.
+- **Limites de PDF que não combinam não impedem a subida.** O total manda no consumidor (no máximo o total menos 1, e ao menos 1),
+  e o consumidor manda na empresa. O que não cabe desce ao maior valor que cabe, com aviso na partida se foi escrito por alguém;
+  o padrão se ajusta calado. Zero, negativo ou total acima de 16 continuam impedindo a subida, com o nome da variável.
+- **O descarte da DLQ guarda quem encerrou:** a trilha leva `usuario:<id>` da pessoa que se identificou, além da hora e do motivo.
+  Com a chave administrativa estática, que só vale fora de produção, fica `admin`.
 - **A vaga de PDF volta quando o filho termina**, e não quando quem pediu desiste.
 - **`Cache-Control: no-store`** em toda resposta que mostra chave ou segredo (`resposta_com_segredo`, com inventário no teste).
 - **O processo do PDF limpa o próprio ambiente** ao começar: ele só desenha e não precisa de chave-mestra nem de senha.

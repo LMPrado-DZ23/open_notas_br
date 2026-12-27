@@ -55,7 +55,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   aviso. Mais faixas IPv6 internas recusadas como destino. `WEBHOOK_MAX_ATTEMPTS`, sem efeito, saiu.
 * PDF gerado em processo à parte, com prazo e vagas (`PDF_GERACOES_SIMULTANEAS`), e limites por empresa
   (`PDF_GERACOES_POR_EMPRESA`) e por consumidor, somadas as empresas dele (`PDF_GERACOES_POR_CONSUMIDOR`): a API e os outros são
-  atendidos durante a geração. Com os padrões, cada consumidor gera um PDF por vez em cada processo da API.
+  atendidos durante a geração. Os padrões são 3 vagas por processo da API, 2 por consumidor e
+  1 por empresa; limites que não combinam são ajustados, com aviso na partida.
 * Trilha de auditoria com a rotação de chave e com os prefixos na emissão e na revogação.
 * `docker-compose.yml` repassa toda variável do `.env.example`; antes, as de OIDC, limite de requisições e administração não
   chegavam ao contêiner. **Confira o seu `.env`: o que estava preenchido sem efeito passa a valer.** Num arquivo copiado do
