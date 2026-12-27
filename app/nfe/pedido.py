@@ -600,9 +600,10 @@ def _item(item: ItemIn | ItemProntoIn, acrescimos: dict[str, Decimal]) -> Item:
         # `valor_total` é o BRUTO (vProd); o desconto viaja separado e vira `vDesc`.
         valor_total=(item.quantidade * item.valor_unitario).quantize(Decimal("0.01")),
         desconto=centavos(item.desconto),
+        frete=acrescimos.get("frete", Decimal("0")),
+        seguro=acrescimos.get("seguro", Decimal("0")),
+        outras_despesas=acrescimos.get("outras_despesas", Decimal("0")),
     )
-    for campo, valor in acrescimos.items():
-        setattr(montado, campo, valor)
     if isinstance(item, ItemIn):
         montado.origem = item.origem
         montado.cst = item.cst

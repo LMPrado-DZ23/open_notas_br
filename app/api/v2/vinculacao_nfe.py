@@ -350,10 +350,20 @@ async def pedir(
         raise
     except CircuitoAberto as exc:
         await desistir()
+        if reenvio is not None:
+            raise ErroDeCliente(
+                CodigoErro.AUTORIZADOR_INACESSIVEL,
+                detalhe=(
+                    "a SVRS está fora do ar e este reenvio não saiu; o envio anterior segue sem desfecho. Repita o mesmo "
+                    f"pedido em {exc.retry_after_s:.0f}s"
+                ),
+                pode_ter_sido_processada=True,
+                referencia=referencia,
+            ) from exc
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=duvida.existe,
+            pode_ter_sido_processada=False,
             referencia=referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
