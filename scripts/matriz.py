@@ -358,6 +358,7 @@ _NOTA_SITUACAO_IMPRESSA = (
     '; documento cancelado ou substituído sai com a marca d\'água, e situação incerta, com "SITUAÇÃO A CONFIRMAR" '
     "(tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: "
     "substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; "
+    "tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; "
     "docs/DECISOES.md, 2026-12-26)"
 )
 _EVIDENCIA_INTEGRACAO_NFSE = "tests/test_integracao_nfse_nacional.py"

@@ -12330,7 +12330,7 @@
           "nfce"
         ],
         "summary": "Consulta a situação da NFC-e modelo 65 na SEFAZ",
-        "description": "Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\" até o cancelamento ter prova aqui; o 100 de outra consulta não\ntira a marca.",
+        "description": "Se a chave é de uma NFC-e sua, já autorizada aqui, a consulta que lista o cancelamento registrado grava a prova dele: a\nnota passa a cancelada, como no cancelamento pedido aqui. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF\npassa a sair com \"SITUAÇÃO A CONFIRMAR\", e o 100 de outra consulta não tira a marca. Para a nota válida marcada por\nengano, `POST /v1/nfce/{chave}/reconciliar`. Resposta com o protocolo de outra autorização não grava nada.",
         "operationId": "situacao_nfce_v1_nfce__chave__situacao_get",
         "parameters": [
           {
@@ -12422,6 +12422,7 @@
           "nfce"
         ],
         "summary": "Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito",
+        "description": "Também é por aqui que o emitente confirma a NFC-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e\ncujo PDF sai com \"SITUAÇÃO A CONFIRMAR\". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não\nlista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a\nmarca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota\nautorizada sem a marca é 422.",
         "operationId": "reconciliar_nfce_v1_nfce__chave__reconciliar_post",
         "parameters": [
           {
@@ -12958,7 +12959,7 @@
           "nfe"
         ],
         "summary": "Consulta a situação da NF-e na SEFAZ",
-        "description": "Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\" até o cancelamento ter prova aqui; o 100 de outra consulta não\ntira a marca.",
+        "description": "Se a chave é de uma NF-e sua, já autorizada aqui, a consulta que lista o cancelamento registrado grava a prova dele: a\nnota passa a cancelada, como no cancelamento pedido aqui. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF\npassa a sair com \"SITUAÇÃO A CONFIRMAR\", e o 100 de outra consulta não tira a marca. Para a nota válida marcada por\nengano, `POST /v1/nfe/{chave}/reconciliar`. Resposta com o protocolo de outra autorização não grava nada.",
         "operationId": "situacao_nfe_v1_nfe__chave__situacao_get",
         "parameters": [
           {
@@ -13050,6 +13051,7 @@
           "nfe"
         ],
         "summary": "Reconcilia documento sem confirmação: consulta a chave e grava o veredito",
+        "description": "Também é por aqui que o emitente confirma a NF-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e\ncujo PDF sai com \"SITUAÇÃO A CONFIRMAR\". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não\nlista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a\nmarca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota\nautorizada sem a marca é 422.",
         "operationId": "reconciliar_nfe_v1_nfe__chave__reconciliar_post",
         "parameters": [
           {
@@ -18602,6 +18604,7 @@
           "transporte"
         ],
         "summary": "Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento",
+        "description": "A consulta que lista o cancelamento registrado (110111) ou, no CT-e e no CT-e OS, a marcação de substituição (240140)\ngrava a prova: o documento passa a cancelado ou substituído. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF\npassa a sair com \"SITUAÇÃO A CONFIRMAR\", e o 100 de outra consulta não tira a marca. Para o documento válido marcado\npor engano, `confirmar=true`.",
         "operationId": "consultar_por_chave_v1_transportes_consulta_get",
         "parameters": [
           {
@@ -18656,6 +18659,18 @@
               "title": "Ambiente"
             },
             "description": "1 produção, 2 homologação"
+          },
+          {
+            "name": "confirmar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Pede para tirar a marca \"SITUAÇÃO A CONFIRMAR\" que uma consulta anterior deixou no documento autorizado. Ela só sai se esta consulta responde 100 ou 150 com o protocolo gravado e não lista cancelamento nem substituição; senão a resposta traz o código da marca com `autorizada` falso. Exige o escopo `emissao`, fica na trilha de auditoria e, sem marca, é 422.",
+              "default": false,
+              "title": "Confirmar"
+            },
+            "description": "Pede para tirar a marca \"SITUAÇÃO A CONFIRMAR\" que uma consulta anterior deixou no documento autorizado. Ela só sai se esta consulta responde 100 ou 150 com o protocolo gravado e não lista cancelamento nem substituição; senão a resposta traz o código da marca com `autorizada` falso. Exige o escopo `emissao`, fica na trilha de auditoria e, sem marca, é 422."
           },
           {
             "name": "X-API-Key",
@@ -22273,7 +22288,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_bpe_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -22842,7 +22857,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_bpe_tm_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -23314,7 +23329,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_bpe_ta_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -23942,7 +23957,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_nf3e_v2_nf3e_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -24551,7 +24566,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_cte_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -25174,7 +25189,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_cteos_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -25797,7 +25812,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_cte_simplificado_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -26420,7 +26435,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_mdfe_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -28837,7 +28852,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_nfcom_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -29548,7 +29563,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_nfag_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -30259,7 +30274,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_nfgas_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -30893,7 +30908,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_dce_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -31696,7 +31711,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
-        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_documento_v2__modelo__documentos__referencia__reconsultar_post",
         "parameters": [
           {
