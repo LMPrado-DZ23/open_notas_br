@@ -2741,7 +2741,13 @@ Desenho, para esse lote:
   pergunta. A resposta que passa a constar sem trazer a prova volta a `situacao_incerta`, que barra.
 - **Eventos na ordem das travas**: o evento antes das linhas também em BP-e, DC-e e NF3e. No BP-e a repetição do pedido no
   meio do envio fazia o primeiro responder 409 com o cancelamento registrado.
-- **Índice** `ix_documentos_v2_tenant_modelo_substitui` (migration 0099, `CONCURRENTLY`): a leitura da cadeia varria a tabela.
+- **A linha do registro é travada antes de gravar o pedido de evento** (BP-e e variantes, DC-e, NF3e, NF-e, NFC-e, NFCom, NFAg
+  e NFGás): o `INSERT` já toma uma trava compartilhada nela pela chave estrangeira, e dois cancelamentos diferentes ao mesmo
+  tempo se esperavam (erro do banco ou 5 segundos). Agora um sai e o outro recebe 409.
+- **Índices** da migration 0099 (`CONCURRENTLY`; a repetição refaz o que uma criação interrompida deixou inválido):
+  `ix_documentos_v2_tenant_modelo_substitui`, porque a leitura da cadeia varria a tabela, e `ix_invoices_tenant_substitui`,
+  parcial, para achar a NFS-e que substituiu outra. Com 100 mil faturas de um tenant, essa busca lia 7.143 páginas e passou
+  a ler 2.
 
 Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lote:
 
