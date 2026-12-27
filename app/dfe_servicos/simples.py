@@ -43,11 +43,15 @@ _COM_GTRIBSN = {
     ("3", "3"): (False, "1106", "1106"),
 }
 _REGIME_REGULAR = frozenset({("1", "1"), ("2", "1"), ("3", "4")})
+#: O §2.1 manda o optante pelo regime regular dizer isso no emitente: sem a tag, o autorizador o trata como não optante.
+SAIDA_REGIME_REGULAR = "quem optou pelo regime regular informa emitente.tpRegimeIBSCBS 1"
 _TEXTO = {
-    "1100": "gIBSCBS não pode ser informado pelo optante do Simples sem regime regular",
-    "1101": "gTribSN com gIBSSN e gCBSSN é obrigatório para o optante do Simples sem regime regular",
+    "1100": f"gIBSCBS não pode ser informado pelo optante do Simples sem regime regular; {SAIDA_REGIME_REGULAR}",
+    "1101": "gTribSN com gIBSSN e gCBSSN é obrigatório para o optante do Simples sem regime regular; "
+    f"{SAIDA_REGIME_REGULAR}",
     "1102": "gTribSN não deve ser informado pelo contribuinte no regime regular do IBS e da CBS",
-    "1103": "gTribSN com gCBSSN é obrigatório no excesso de sublimite sem regime regular",
+    "1103": "gTribSN com gCBSSN é obrigatório no excesso de sublimite sem regime regular; "
+    f"{SAIDA_REGIME_REGULAR}",
     "1104": "gIBSSN não deve ser informado no excesso de sublimite sem regime regular",
     "1105": "gTribSN com gIBSSN e gCBSSN é obrigatório na opção pendente pelo CRT 1 sem regime regular",
     "1106": "gTribSN só com gCBSSN é obrigatório na opção pendente pelo CRT 2 sem regime regular",
@@ -124,6 +128,7 @@ __all__ = [
     "CRT_EXCESSO_SUBLIMITE",
     "CRT_REGIME_NORMAL",
     "PRODUCAO_DESDE",
+    "SAIDA_REGIME_REGULAR",
     "conferir_emitente",
     "conferir_item",
     "excesso_sem_regime_regular",

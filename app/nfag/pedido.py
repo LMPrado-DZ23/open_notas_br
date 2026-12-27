@@ -748,7 +748,9 @@ def _decimal(texto: str | None, padrao: str = "1") -> Decimal:
     return Decimal(texto if texto is not None else padrao)
 
 
-def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto) -> None:
+def _conferir_item(
+    erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto, crt_cadastro: str | None
+) -> None:
     prod, imposto = det.prod, det.imposto
     bruto = (
         _decimal(prod.vItem_dec)
@@ -813,14 +815,17 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto) -
         u = imposto.TFU
         ibscbs.aritmetica(erros, n, "TFU", u.vBCTFU_cents, u.pTFU_ppm, u.vTFU_cents, regra=regra)
     classe = tabelas.cclass("nfag", prod.cClass)
+    cbs_zero, rotulos = ibscbs.cbs_zero_pelo_cadastro(
+        contexto, ROTULOS_IBSCBS, imposto.IBSCBS, crt_cadastro
+    )
     ibscbs.conferir_item(
         erros,
         n,
         imposto.IBSCBS,
         contexto=contexto,
-        rotulos=ROTULOS_IBSCBS,
+        rotulos=rotulos,
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
-        cbs_zero=ibscbs.cbs_zero_sem_crt(contexto),
+        cbs_zero=cbs_zero,
     )
 
 
@@ -930,11 +935,12 @@ def conferir(
     *,
     dh_emissao: datetime,
     ambiente: str,
+    crt_cadastro: str | None = None,
 ) -> Totais:
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
 
     `dh_emissao` em Brasília e `ambiente` (`homologacao`, `producao` ou `simulacao`) decidem as alíquotas do IBS/CBS
-    aceitas (NT 2026.004 v1.02 §3).
+    aceitas (NT 2026.004 v1.02 §3). `crt_cadastro`: o CRT que o cadastro fiscal afirma, porque o leiaute não o traz.
     """
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento, ano_atual=dh_emissao.year)
@@ -979,7 +985,7 @@ def conferir(
             fonte=f"{ANEXO} (pp. 20-21)",
         )
     for n, det in documento.normais():
-        _conferir_item(erros, n, det, contexto)
+        _conferir_item(erros, n, det, contexto, crt_cadastro)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()

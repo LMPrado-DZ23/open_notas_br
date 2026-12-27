@@ -879,12 +879,14 @@ def _conferir_cclass(erros: ibscbs.Coletor, n: int, det: DetNFComIn, ide: IdeNFC
         )
 
 
-#: NT NFCom 2026.005 v1.01, §6: a CBS do CRT 2 sem `tpRegimeIBSCBS` "pode ser igual a zero" em 2026 (regra 05, exceção 2) e "deve ser igual a zero" desde 2027 (regra 06, exceção 3).
+#: NT NFCom 2026.005 v1.01, §6: a CBS do CRT 2 sem `tpRegimeIBSCBS` "pode ser igual a zero" em 2026 (regra 05, exceção 2) e
+#: "deve ser igual a zero" desde 2027 (regra 06, exceção 3).
 ROTULOS_EXCESSO_SUBLIMITE = replace(
     ROTULOS_IBSCBS,
     regra={
         **ROTULOS_IBSCBS.regra,
-        "aliquota.CBS": f"{NT_SN} §6, regras 05 e 06 (rejeição 326)",
+        "aliquota.CBS": f"{NT_SN} §6, regras 05 e 06 (rejeição 326): com CRT 2 sem tpRegimeIBSCBS a CBS é zero desde 2027; "
+        f"{simples.SAIDA_REGIME_REGULAR} e a alíquota vigente",
     },
 )
 

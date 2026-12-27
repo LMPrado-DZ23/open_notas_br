@@ -52,7 +52,7 @@ from app.db.documento_travado import fechar_fatura
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
-from app.dfe_servicos import Perfil, evento, servico, vinculacao
+from app.dfe_servicos import Perfil, evento, regime_cadastro, servico, vinculacao
 from app.dfe_servicos.consulta import Status, consultar_status
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -121,6 +121,8 @@ class Motor:
     #: `gerar_documento(db, tenant=, emitente=, documento=, totais=, serie=, ambiente=, dh_emissao=,
     #: certificado=, contingencia=)`: reserva o número, gera, assina, valida e grava sem commit.
     gerar_documento: Callable[..., Awaitable[FiscalDocument]]
+    #: O leiaute não traz o CRT: `conferir` recebe também o do cadastro fiscal, em `crt_cadastro` (NFAg e NFGás).
+    crt_do_cadastro: bool = False
 
 
 def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
@@ -215,7 +217,10 @@ async def gerar(
     *,
     numero: int | None = None,
 ) -> FiscalDocument:
-    totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=quando)
+    cadastro = await regime_cadastro.argumento(
+        motor.crt_do_cadastro, db, tenant, pedido.emitente.CNPJ, ambiente, quando.date()
+    )
+    totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=quando, **cadastro)
     if dados is not None and dados.dh_cont > quando:
         raise ErroDeCliente(
             CodigoErro.REGRA_LEIAUTE,

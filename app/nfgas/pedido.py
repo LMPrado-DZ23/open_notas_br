@@ -976,7 +976,12 @@ def _decimal(texto: str | None, padrao: str = "1") -> Decimal:
 
 
 def _conferir_item(
-    erros: Coletor, n: int, det: DetNFGasIn, contexto: Contexto, antecipado: bool = False
+    erros: Coletor,
+    n: int,
+    det: DetNFGasIn,
+    contexto: Contexto,
+    antecipado: bool,
+    crt_cadastro: str | None,
 ) -> None:
     prod, imposto = det.prod, det.imposto
     bruto = (
@@ -1106,14 +1111,17 @@ def _conferir_item(
             erros, n, "TxReg", t.vBC_cents, t.pTaxa_ppm, t.vTaxa_cents, regra=REGRA_TRIBUTOS
         )
     classe = tabelas.cclass("nfgas", prod.cClass)
+    cbs_zero, rotulos = ibscbs.cbs_zero_pelo_cadastro(
+        contexto, ROTULOS_IBSCBS, imposto.IBSCBS, crt_cadastro
+    )
     ibscbs.conferir_item(
         erros,
         n,
         imposto.IBSCBS,
         contexto=contexto,
-        rotulos=ROTULOS_IBSCBS,
+        rotulos=rotulos,
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
-        cbs_zero=ibscbs.cbs_zero_sem_crt(contexto),
+        cbs_zero=cbs_zero,
     )
 
 
@@ -1244,11 +1252,12 @@ def conferir(
     *,
     dh_emissao: datetime,
     ambiente: str,
+    crt_cadastro: str | None = None,
 ) -> Totais:
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
 
     `dh_emissao` em Brasília e `ambiente` (`homologacao`, `producao` ou `simulacao`) decidem as alíquotas do IBS/CBS
-    aceitas (NT 2026.004 v1.02 §3).
+    aceitas (NT 2026.004 v1.02 §3). `crt_cadastro`: o CRT que o cadastro fiscal afirma, porque o leiaute não o traz.
     """
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento, ano_atual=dh_emissao.year)
@@ -1298,7 +1307,7 @@ def conferir(
         compra is not None and compra.tpOperGov == "4"
     )
     for n, det in documento.normais():
-        _conferir_item(erros, n, det, contexto, antecipado)
+        _conferir_item(erros, n, det, contexto, antecipado, crt_cadastro)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()

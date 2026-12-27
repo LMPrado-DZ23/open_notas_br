@@ -294,7 +294,8 @@ async def test_v1_avisa_na_emissao_na_repeticao_e_na_consulta(
 async def test_variantes_do_bpe(
     cliente, sessao_db, transporte_falso, variante: str, quando: str
 ) -> None:
-    """O BP-e TA soma IBS e CBS e avisa, na emissão e no `X-Aviso`; o TM não monta o grupo e nunca avisa."""
+    """O BP-e TA soma IBS e CBS e avisa, na emissão e no `X-Aviso`; o TM sem o grupo não avisa
+    (com o grupo, `tests/test_simples_gtribsn.py::test_tm_com_o_grupo_avisa`)."""
     tenant = await bpe_comum.tenant_bpe(cliente, sessao_db)
     await bpe_variantes.cadastrar_endpoints_variantes(sessao_db)
     sufixo = variante[-2:]

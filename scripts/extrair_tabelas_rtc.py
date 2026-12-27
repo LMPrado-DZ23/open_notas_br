@@ -22,9 +22,9 @@ Fontes (bytes versionados em `sources/oficiais/rtc-tabelas-svrs-2026-12-15/`, sh
 - `credito-presumido.html` (`.../CFF/TabelaCreditoPresumido`): código, descrição, apropriação via DF-e e via evento,
   dedução do valor total, documentos e tributos. O `indDecPag` (declaração de pagamento ao fornecedor) não está na
   página: vem da planilha do IT 2025.002 v1.70 (`CREDPRES_IT`), que tem de dizer o mesmo que a página nas colunas que as
-  duas têm ("Apropria via NF?", `ind_gIBSCredPres` e `ind_gCBSCredPres`); divergência aborta a extração. A apropriação via evento é a da planilha
-  ("Apropria via evento?"), e a diferença da página vai para `divergencias_da_fonte`
-  (`corrigir_apropriacao_por_evento`);
+  duas têm ("Apropria via NF?", `ind_gIBSCredPres` e `ind_gCBSCredPres`); divergência aborta a extração. A
+  apropriação via evento é a da planilha ("Apropria via evento?"), e a diferença da página vai para
+  `divergencias_da_fonte` (`corrigir_apropriacao_por_evento`);
 
 Concordância com `app/tax/data/classificacoes_ibscbs.json` (tabela da calculadora da Receita): códigos que só uma das
 fontes tem e vigências que diferem vão para `concordancia`, **sem escolher** uma das duas; quem consulta

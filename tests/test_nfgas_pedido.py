@@ -198,8 +198,8 @@ def test_tpopergov_4_sem_icms_previsto_em_2027() -> None:
     ids=["zero", "10,4", "0,9-de-2026", "zero-em-2026"],
 )
 def test_cbs_sem_o_crt_do_emitente(emissao, aliquota: int, valor: int, recusa) -> None:
-    """O leiaute da NFGás não traz o CRT: o zero pode ser do Simples em excesso de sublimite e passa; número diferente do
-    vigente continua recusado (NT 2026.004 v1.02 §3, rejeição 326). Em 2026, o zero segue a regra da NT 2026.002."""
+    """Sem o regime do cadastro, o zero de 2027 passa (com aviso, `tests/test_cbs_zero_cadastro.py`); número diferente do
+    vigente é recusado (NT 2026.004 v1.02 §3, rejeição 326). Em 2026, o zero segue a regra da NT 2026.002."""
     documento = c.documento()
     g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
     g["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=12)

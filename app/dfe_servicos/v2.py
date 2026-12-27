@@ -86,7 +86,7 @@ from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
-from app.dfe_servicos import Perfil, evento, servico, vinculacao
+from app.dfe_servicos import Perfil, evento, regime_cadastro, servico, vinculacao
 from app.dfe_servicos.autorizacao import (
     CSTAT_AUTORIZADA,
     CSTAT_INCERTA,
@@ -116,6 +116,8 @@ class Motor:
     #: `gerar_documento(db, tenant=, emitente=, documento=, totais=, serie=, ambiente=, dh_emissao=,
     #: certificado=, numero=, contingencia=)`: reserva (ou usa) o número, gera, assina, valida e grava sem commit.
     gerar_documento: Callable[..., Awaitable[FiscalDocument]]
+    #: O leiaute não traz o CRT: `conferir` recebe também o do cadastro fiscal, em `crt_cadastro` (NFAg e NFGás).
+    crt_do_cadastro: bool = False
 
 
 # ----------------------------------------------------------------------------------- prova
@@ -333,7 +335,15 @@ async def emitir(
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     contingencia_v2.conferir_entrada(pedido.dhCont, emissao=momento)
     offline = pedido.tpEmis == TP_EMIS_OFFLINE
-    totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=momento)
+    cadastro = await regime_cadastro.argumento(
+        motor.crt_do_cadastro,
+        db,
+        tenant,
+        pedido.emitente.CNPJ,
+        ambiente_do_contrato_v2(pedido.ambiente),
+        momento.date(),
+    )
+    totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=momento, **cadastro)
     numero = await _numero_reaproveitado(motor, db, tenant, pedido)
     await verificar_cota(cota, tenant)
     certificado = await servico.certificado_do_emitente(perfil, db, tenant, pedido.emitente.CNPJ)

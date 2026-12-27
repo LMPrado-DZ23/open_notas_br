@@ -15,7 +15,7 @@ são os de `app.rtc.grupos`.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -197,15 +197,38 @@ def aritmetica(
         )
 
 
-def cbs_zero_sem_crt(contexto: regras.Contexto) -> bool | None:
-    """CBS zero de 2027 em diante no documento cujo leiaute não traz o CRT (NFAg e NFGás): aceita.
+#: Regime do cadastro em que a CBS zero de 2027 é recusada na NFAg e na NFGás, e a saída de cada um.
+_SEM_CBS_ZERO = {
+    "1": "Simples Nacional (CRT 1): a nota técnica não dá alíquota zero ao Simples; omita o gIBSCBS, que não é exigido dele "
+    "(rejeição 315), ou informe a alíquota vigente se optou pelo regime regular",
+    "3": "regime normal (CRT 3): informe a alíquota vigente",
+    "4": "MEI (CRT 4): a nota técnica não dá alíquota zero ao MEI; omita o gIBSCBS, que não é exigido dele (rejeição 315)",
+}
 
-    A NT 2026.004 v1.02 §3 só fala da alíquota vigente, e a única menção ao Simples nesses modelos é a dispensa do
-    `gIBSCBS` (rejeição 315: "Se o CRT informado pelo emitente for 1, 2 ou 4"). Nos documentos com CRT, o excesso de
-    sublimite leva a CBS zerada (NT 2026.005 §6): sem o CRT, o zero não se distingue de erro e não se recusa. Outro
-    número que não o vigente continua recusado. Até 2026, `None`: vale a condição da NT 2026.002.
+
+def cbs_zero_pelo_cadastro(
+    contexto: regras.Contexto, rotulos: regras.Rotulos, ibscbs: IbsCbsDfeIn, crt: str | None
+) -> tuple[bool | None, regras.Rotulos]:
+    """CBS zero de 2027 em diante no documento cujo leiaute não traz o CRT (NFAg e NFGás): se é aceita e os rótulos da recusa.
+
+    A NT 2026.004 v1.02 §3 (rejeição 326) exige a alíquota vigente e só dá três exceções: tributação regular, `gALCZFMCBS` e
+    compra da União. O Simples só aparece na dispensa do `gIBSCBS` (rejeição 315). `crt` é o do cadastro fiscal
+    (`app.dfe_servicos.regime_cadastro`): com 1, 3 ou 4 o zero é recusado; com 2 ele passa por analogia com a NFCom (NT
+    2026.005 §6, excesso de sublimite); sem regime afirmado, passa porque dúvida não recusa. Os dois que passam saem com o
+    aviso `CBS_ZERO_SEM_REGRA`. Outro número que não o vigente continua recusado, e até 2026 vale a condição da NT 2026.002
+    (`None`).
     """
-    return True if contexto.emissao.year >= 2027 else None
+    if contexto.emissao.year < 2027:
+        return None, rotulos
+    if crt not in _SEM_CBS_ZERO:
+        return True, rotulos
+    if ibscbs.gIBSCBS is not None and ibscbs.gIBSCBS.gCBS.pCBS_ppm == 0:
+        texto = (
+            f"{rotulos.regra['aliquota.CBS']}; o cadastro fiscal diz {_SEM_CBS_ZERO[crt]}. Se o cadastro está errado, "
+            "corrija-o em PUT /v1/me/config-fiscal"
+        )
+        rotulos = replace(rotulos, regra={**rotulos.regra, "aliquota.CBS": texto})
+    return None, rotulos
 
 
 def conferir_item(
@@ -222,7 +245,8 @@ def conferir_item(
 ) -> None:
     """Classificação, indicadores do CST e do cClassTrib, doação e todas as regras do `gIBSCBS` do item
     (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item. `cbs_zero` e
-    `cbs_so_zero`: a CBS zero que a norma do documento aceita, ou exige desde 2027, pelo emitente. `exige_gibscbs`: o CRT do emitente, no documento que o traz, sujeita ao `gIBSCBS` exigido pelo CST."""
+    `cbs_so_zero`: a CBS zero que a norma do documento aceita, ou exige desde 2027, pelo emitente. `exige_gibscbs`: o CRT do
+    emitente, no documento que o traz, sujeita ao `gIBSCBS` exigido pelo CST."""
     g = ibscbs.gIBSCBS
     regras.conferir_classificacao(
         erros.add,

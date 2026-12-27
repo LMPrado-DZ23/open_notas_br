@@ -1,8 +1,9 @@
 """Alíquota da CBS e redutor de compras governamentais publicados por ano, fora do texto da lei.
 
 A LC 214/2025 delega os dois números ao Senado (arts. 18, 347, 370 e 472). A Resolução do Senado Federal 61/2026 (DOU
-11/12/2026; `sources/oficiais/nfe-2027-2026-12-22/`) fixou os de 2027, e o Portal da NF-e os publicou em tabela, que é a que as notas técnicas mandam consultar
-(NT 2025.002-RTC v1.61, UB56-20; NT 2026.004 v1.02, §3). `app.tributario.reforma` continua só com o que está escrito na lei.
+11/12/2026; `sources/oficiais/nfe-2027-2026-12-22/`) fixou os de 2027, e o Portal da NF-e os publicou em tabela, que é a que
+as notas técnicas mandam consultar (NT 2025.002-RTC v1.61, UB56-20; NT 2026.004 v1.02, §3). `app.tributario.reforma` continua
+só com o que está escrito na lei.
 
 Ano sem publicação devolve `None`: nada é estimado. Percentuais em `Decimal` (10.4 = 10,4%).
 """

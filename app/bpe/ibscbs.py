@@ -77,7 +77,8 @@ def _conferir_simples(
     elif simples.excesso_sem_regime_regular(crt, regime) and dia.year >= 2027 and g.gCBS.pCBS_ppm:
         erros.regra(
             f"{onde}IBSCBS.gIBSCBS.gCBS.pCBS_ppm",
-            f"{NT_SN} §6, regra 06, exceção 3 (rejeição 326): a CBS do excesso de sublimite sem regime regular é zero",
+            f"{NT_SN} §6, regra 06, exceção 3 (rejeição 326): a CBS do excesso de sublimite sem regime regular é zero; "
+            f"{simples.SAIDA_REGIME_REGULAR} e a alíquota vigente",
             esperado=0,
             recebido=g.gCBS.pCBS_ppm,
         )
