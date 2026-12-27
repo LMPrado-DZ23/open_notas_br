@@ -14,7 +14,6 @@ from typing import Any
 
 import pytest
 from app.api.v2 import importacoes as rota
-from app.core import middleware_vagas
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.core.idempotencia import travar
@@ -24,7 +23,7 @@ from app.db.models.importacao import Importacao, ImportacaoLinha
 from app.db.models.invoice import Invoice, InvoiceEvent
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
-from app.importacao import servico
+from app.importacao import servico, vagas
 from fastapi import UploadFile
 from sqlalchemy import func, select, text, update
 
@@ -276,7 +275,8 @@ async def test_leituras_ao_mesmo_tempo_tem_teto_e_nao_seguram_conexao(
         return original(*args, **opcoes_)
 
     monkeypatch.setattr(servico.leitura, "ler", contada)
-    quantos = middleware_vagas.POR_CREDENCIAL
+    quantos = 6
+    monkeypatch.setattr(vagas, "POR_EMPRESA", quantos)
     envios = [asyncio.create_task(enviar(cliente, pronto, arquivo(nota()))) for _ in range(quantos)]
     async with asyncio.timeout(60):
         while (
@@ -285,10 +285,10 @@ async def test_leituras_ao_mesmo_tempo_tem_teto_e_nao_seguram_conexao(
         ):
             await asyncio.sleep(0.01)
     assert await sessao_db.scalar(PRESAS) == 0
-    # O envio a mais desta credencial é recusado na hora, sem esperar os outros nem ler o arquivo.
+    # O envio a mais desta empresa é recusado na hora, sem esperar os outros nem ler o arquivo.
     cheia = await enviar(cliente, pronto, arquivo(nota()))
     assert (cheia.status_code, cheia.json()["codigo"]) == (429, "IMPORTACAO_FILA_CHEIA")
-    assert cheia.headers["retry-after"] == str(middleware_vagas.REPETIR_EM_S)
+    assert cheia.headers["retry-after"] == str(vagas.REPETIR_EM_S)
     assert cheia.headers["x-request-id"] and cheia.json()["retryable"] is True
     solta.set()
     assert {r.status_code for r in await asyncio.gather(*envios)} == {201}

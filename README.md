@@ -482,7 +482,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `IMPORTACAO_NAO_ENCONTRADA` | 404 | importação em lote da NFS-e (`/v2/{modelo}/importacoes`): não há importação com este identificador, neste modelo, para esta credencial |
 | `IMPORTACAO_ARQUIVO_INVALIDO` | 422 | importação em lote: extensão, codificação, separador, cabeçalho, coluna ou quantidade de linhas fora do contrato; nada foi gravado |
 | `IMPORTACAO_LIMITE` | 429 | importação em lote: o tenant já tem o máximo de prévias e importações abertas |
-| `IMPORTACAO_FILA_CHEIA` | 429 | importação em lote: envios de arquivo demais ao mesmo tempo, no processo ou nesta credencial; o arquivo não foi lido. Repita depois de `Retry-After` |
+| `IMPORTACAO_FILA_CHEIA` | 429 | importação em lote: envios de arquivo demais ao mesmo tempo, no processo ou desta empresa; o arquivo não foi lido. Repita depois de `Retry-After` |
+| `IMPORTACAO_ENVIO_LENTO` | 408 | importação em lote: o arquivo não chegou inteiro em 30 s; ele não foi lido e nada foi criado. Envie de novo por uma conexão mais rápida ou divida o arquivo |
 | `IMPORTACAO_EXPIRADA` | 410 | importação em lote: a prévia venceu sem confirmação ou foi descartada, ou o conteúdo das linhas passou do prazo de guarda |
 | `IMPORTACAO_JA_CONFIRMADA` | 409 | importação em lote: a prévia já foi confirmada; a confirmação vale uma vez só |
 | `IMPORTACAO_HASH_DIVERGENTE` | 409 | importação em lote: o `hash_previa` citado não é o da prévia; na linha, o pedido mudou desde a prévia |

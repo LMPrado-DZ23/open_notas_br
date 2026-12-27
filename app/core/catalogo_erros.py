@@ -241,6 +241,7 @@ class CodigoErro(StrEnum):
     IMPORTACAO_ARQUIVO_INVALIDO = "IMPORTACAO_ARQUIVO_INVALIDO"
     IMPORTACAO_LIMITE = "IMPORTACAO_LIMITE"
     IMPORTACAO_FILA_CHEIA = "IMPORTACAO_FILA_CHEIA"
+    IMPORTACAO_ENVIO_LENTO = "IMPORTACAO_ENVIO_LENTO"
     IMPORTACAO_EXPIRADA = "IMPORTACAO_EXPIRADA"
     IMPORTACAO_JA_CONFIRMADA = "IMPORTACAO_JA_CONFIRMADA"
     IMPORTACAO_HASH_DIVERGENTE = "IMPORTACAO_HASH_DIVERGENTE"
@@ -919,6 +920,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Envios de importação demais ao mesmo tempo",
         mensagem="há arquivos demais sendo recebidos e lidos agora; este não foi lido e nada foi criado",
         proxima_acao="aguarde o tempo de `Retry-After` e envie de novo; mande um arquivo por vez",
+        retryable=True,
+    ),
+    CodigoErro.IMPORTACAO_ENVIO_LENTO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=408,
+        titulo="Envio do arquivo não terminou no prazo",
+        mensagem="o arquivo não chegou inteiro no prazo; ele não foi lido e nada foi criado",
+        proxima_acao="envie de novo por uma conexão mais rápida, ou divida o arquivo em outros menores",
         retryable=True,
     ),
     CodigoErro.IMPORTACAO_EXPIRADA: Definicao(

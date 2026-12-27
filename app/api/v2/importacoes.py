@@ -13,23 +13,27 @@ from __future__ import annotations
 import uuid
 from collections import Counter
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import FormData
 
 from app.api.deps import tenant_atual, vinculo_da_requisicao
 from app.contrato_v2.nfse import EmitenteNfseIn
 from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
-from app.core.texto_limpo import texto_invalido
+from app.core.texto_limpo import exigir_formulario_limpo, texto_invalido
+from app.core.transmissao import exigir_escopo_de_emissao
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.importacao import Importacao, ImportacaoLinha
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.importacao import servico
+from app.importacao.vagas import VAGAS, receber_formulario
 
 ModeloDaImportacao = Literal["nfse-nacional", "nfse-municipal"]
 TAMANHO_MAXIMO = 5 * 1024 * 1024
@@ -142,6 +146,42 @@ class LinhasOut(BaseModel):
     itens: list[LinhaOut]
 
 
+class EnvioDaImportacaoIn(BaseModel):
+    """Formulário do envio do arquivo: o emitente e o ambiente valem para todas as linhas."""
+
+    # A rota o lê depois de autenticar; quem o põe no OpenAPI é `declarar_envio`.
+    arquivo: UploadFile = Field(
+        description="`.csv` (`,` ou `;`) ou `.txt` (`;`, tabulação ou `|`), com cabeçalho"
+    )
+    ambiente: Literal["simulacao", "homologacao", "producao"]
+    emitente_cnpj: str = Field(description="`emitente.CNPJ` do pedido unitário")
+    emitente_municipio: str = Field(
+        pattern=r"^[0-9]{7}$", description="`documento.cLocEmi`: município emissor (IBGE)"
+    )
+    emitente_simples: str = Field(description="`regTrib.opSimpNac`: 1 não optante, 2 MEI, 3 ME/EPP")
+    emitente_regime_especial: str = Field(description="`regTrib.regEspTrib`: 0 é nenhum")
+    emitente_simples_apuracao: str | None = Field(
+        default=None, description="`regTrib.regApTribSN`, obrigatório com ME/EPP"
+    )
+    emitente_inscricao_municipal: str | None = Field(
+        default=None, description="`emitente.IM`; a da configuração fiscal não a completa"
+    )
+
+
+def declarar_envio(esquema: dict[str, Any]) -> dict[str, Any]:
+    """O FastAPI só documenta o corpo que ele mesmo lê, e o lê antes de autenticar."""
+    nome = EnvioDaImportacaoIn.__name__
+    componentes = esquema["components"]
+    componentes["schemas"] = dict(
+        sorted({**componentes["schemas"], nome: EnvioDaImportacaoIn.model_json_schema()}.items())
+    )
+    esquema["paths"][f"/v2{_BASE}"]["post"]["requestBody"] = {
+        "required": True,
+        "content": {"multipart/form-data": {"schema": {"$ref": f"#/components/schemas/{nome}"}}},
+    }
+    return esquema
+
+
 class ConfirmacaoIn(Estrito):
     hash_previa: str = Field(pattern=r"^[0-9a-f]{64}$", description="o `hash_previa` da prévia")
 
@@ -179,9 +219,8 @@ def _emitente(campos: dict[str, str | None]) -> dict[str, Any]:
     return emitente.model_dump(mode="json", exclude_none=True)
 
 
-async def _exigir_campos_unicos(request: Request) -> None:
+def _exigir_campos_unicos(formulario: FormData) -> None:
     """Com dois arquivos (ou dois ambientes), só o último valeria, e o outro seria ignorado sem aviso."""
-    formulario = await request.form()
     repetidos = [
         nome for nome, vezes in Counter(n for n, _ in formulario.multi_items()).items() if vezes > 1
     ]
@@ -190,6 +229,20 @@ async def _exigir_campos_unicos(request: Request) -> None:
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"mande um arquivo e um valor por campo; repetidos: {', '.join(repetidos)[:200]}",
         )
+
+
+def _envio(formulario: FormData) -> EnvioDaImportacaoIn:
+    """As conferências que o FastAPI faria no corpo, com as mesmas respostas. Campo vazio é campo ausente."""
+    exigir_formulario_limpo(formulario)
+    _exigir_campos_unicos(formulario)
+    try:
+        return EnvioDaImportacaoIn.model_validate(
+            {nome: valor for nome, valor in formulario.multi_items() if valor != ""}
+        )
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [{**erro, "loc": ("body", *erro["loc"])} for erro in exc.errors()]
+        ) from None
 
 
 async def _arquivo(arquivo: UploadFile) -> tuple[str, bytes]:
@@ -212,10 +265,10 @@ async def _arquivo(arquivo: UploadFile) -> tuple[str, bytes]:
     _BASE,
     response_model=PreviaOut,
     status_code=201,
-    # Dá nome público ao esquema do formulário: o padrão do FastAPI levaria o `{modelo}` do caminho (`__modelo__`).
     operation_id="criar_importacao_v2_importacoes_post",
     summary="Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido",
     responses={
+        408: {"description": "O arquivo não chegou inteiro no prazo (IMPORTACAO_ENVIO_LENTO)"},
         413: {"description": "Arquivo acima de 5 MiB"},
         422: {"description": "Arquivo ilegível, coluna desconhecida ou emitente inválido"},
         429: {
@@ -227,46 +280,43 @@ async def _arquivo(arquivo: UploadFile) -> tuple[str, bytes]:
 async def criar_importacao(
     modelo: ModeloDaImportacao,
     request: Request,
-    arquivo: Annotated[
-        UploadFile,
-        File(description="`.csv` (`,` ou `;`) ou `.txt` (`;`, tabulação ou `|`), com cabeçalho"),
-    ],
-    ambiente: Annotated[Literal["simulacao", "homologacao", "producao"], Form()],
-    emitente_cnpj: Annotated[str, Form(description="`emitente.CNPJ` do pedido unitário")],
-    emitente_municipio: Annotated[
-        str,
-        Form(pattern=r"^[0-9]{7}$", description="`documento.cLocEmi`: município emissor (IBGE)"),
-    ],
-    emitente_simples: Annotated[
-        str, Form(description="`regTrib.opSimpNac`: 1 não optante, 2 MEI, 3 ME/EPP")
-    ],
-    emitente_regime_especial: Annotated[str, Form(description="`regTrib.regEspTrib`: 0 é nenhum")],
-    emitente_simples_apuracao: Annotated[
-        str | None, Form(description="`regTrib.regApTribSN`, obrigatório com ME/EPP")
-    ] = None,
-    emitente_inscricao_municipal: Annotated[
-        str | None, Form(description="`emitente.IM`; a da configuração fiscal não a completa")
-    ] = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> PreviaOut:
-    await _exigir_campos_unicos(request)
+    exigir_escopo_de_emissao(tenant)
+    # A autenticação já confirmou a transação dela: daqui até a prévia, ninguém segura conexão do banco.
+    with VAGAS.ocupar(tenant.id):
+        formulario = await receber_formulario(request)
+        try:
+            return await _criar_previa(modelo, _envio(formulario), request, tenant, db, settings)
+        finally:
+            await formulario.close()
+
+
+async def _criar_previa(
+    modelo: ModeloDaImportacao,
+    envio: EnvioDaImportacaoIn,
+    request: Request,
+    tenant: Tenant,
+    db: AsyncSession,
+    settings: Settings,
+) -> PreviaOut:
     contexto = servico.Contexto(
         modelo=modelo,
-        ambiente=ambiente,
+        ambiente=envio.ambiente,
         emitente=_emitente(
             {
-                "CNPJ": emitente_cnpj,
-                "IM": emitente_inscricao_municipal,
-                "opSimpNac": emitente_simples,
-                "regApTribSN": emitente_simples_apuracao,
-                "regEspTrib": emitente_regime_especial,
+                "CNPJ": envio.emitente_cnpj,
+                "IM": envio.emitente_inscricao_municipal,
+                "opSimpNac": envio.emitente_simples,
+                "regApTribSN": envio.emitente_simples_apuracao,
+                "regEspTrib": envio.emitente_regime_especial,
             }
         ),
-        municipio=emitente_municipio,
+        municipio=envio.emitente_municipio,
     )
-    nome, conteudo = await _arquivo(arquivo)
+    nome, conteudo = await _arquivo(envio.arquivo)
     importacao, linhas = await servico.criar_previa(
         db,
         tenant,
@@ -430,4 +480,4 @@ async def baixar_recusadas_da_importacao(
     )
 
 
-__all__ = ["router"]
+__all__ = ["declarar_envio", "router"]

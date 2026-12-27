@@ -3671,9 +3671,10 @@ Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido
 |---|---|---|---|---|
 | `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
 
-Corpo: `multipart/form-data`: Body_criar_importacao_v2_importacoes_post
+Corpo: `multipart/form-data`: EnvioDaImportacaoIn
 
 - `201`: Successful Response
+- `408`: O arquivo não chegou inteiro no prazo (IMPORTACAO_ENVIO_LENTO)
 - `413`: Arquivo acima de 5 MiB
 - `422`: Arquivo ilegível, coluna desconhecida ou emitente inválido
 - `429`: O tenant já tem o máximo de importações abertas (IMPORTACAO_LIMITE), ou há envios demais agora (IMPORTACAO_FILA_CHEIA, com `Retry-After`)

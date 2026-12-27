@@ -22,6 +22,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from fastapi import Request
+from starlette.datastructures import FormData
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 
@@ -109,17 +110,22 @@ def _exigir(raiz: str, pares: Iterable[tuple[str, Any]]) -> None:
             raise _recusar(_escrito(((None, raiz), nome)))
 
 
+def exigir_formulario_limpo(formulario: FormData) -> None:
+    """O arquivo é de quem o lê (o CSV do lote confere as próprias linhas); o nome dele é texto do pedido."""
+    for nome, valor in formulario.multi_items():
+        _exigir("formulario", [(nome, getattr(valor, "filename", None) or valor)])
+
+
 async def exigir_texto_limpo(request: Request) -> None:
     """Dependência da aplicação: caminho, consulta e corpo (JSON ou campos de formulário)."""
     _exigir("caminho", request.path_params.items())
     _exigir("consulta", request.query_params.multi_items())
     if getattr(request.scope.get("route"), "body_field", None) is None:
-        # A rota não recebe corpo: ele não é lido aqui (nem o upload que um anônimo mandasse para forçar a leitura).
+        # A rota não recebe corpo: ele não é lido aqui (nem o upload que um anônimo mandasse para forçar a leitura). A que
+        # o lê depois de autenticar chama `exigir_formulario_limpo`.
         return
     if request.headers.get("content-type", "").lower().startswith(_FORMULARIO):
-        # O arquivo é de quem o lê (o CSV do lote confere as próprias linhas); o nome dele é texto do pedido.
-        for nome, valor in (await request.form()).multi_items():
-            _exigir("formulario", [(nome, getattr(valor, "filename", None) or valor)])
+        exigir_formulario_limpo(await request.form())
         return
     try:
         corpo = await request.json()
@@ -139,6 +145,7 @@ __all__ = [
     "PROFUNDIDADE_MAXIMA",
     "ProfundidadeExcedida",
     "campo_invalido",
+    "exigir_formulario_limpo",
     "exigir_texto_limpo",
     "texto_invalido",
 ]

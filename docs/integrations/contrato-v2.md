@@ -1250,7 +1250,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
 
-### `Body_criar_importacao_v2_importacoes_post` — `POST /v2/{modelo}/importacoes`
+### `EnvioDaImportacaoIn` — `POST /v2/{modelo}/importacoes`
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|

@@ -3414,10 +3414,12 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   documento registrado, que pode ter ido à rede, não é cancelada nem vence. Com uma linha em emissão no momento, ninguém sabe em que
   ponto ela está: o cancelamento é gravado, e o worker encerra as outras quando ela terminar. Na prévia, cancelar a descarta. Sem coluna
   nova: `expira_em` é o prazo da espera, e o cancelamento o iguala a `confirmada_em`.
-- **O envio tem vaga.** No máximo 8 corpos por processo da API e 4 por credencial, do começo do envio ao fim da resposta. O excedente
-  recebe `429 IMPORTACAO_FILA_CHEIA` com `Retry-After`, antes de o corpo ser lido. **Limite aceito:** isso vem antes da autenticação;
-  quem abre envios com chaves falsas ocupa vagas por até 120 s cada, e só atrapalha esta rota. A cota por IP do limitador, quando ligada,
-  conta essas chamadas mas não as barra.
+- **O envio tem vaga, e só depois da autenticação.** A rota recebe a requisição sem declarar o formulário: o FastAPI leria o corpo antes
+  das dependências. A credencial, a cota e o escopo saem dos cabeçalhos, pelas mesmas dependências das outras rotas, e a recusa responde
+  sem ler o corpo. Só então a empresa ocupa uma vaga: 8 por processo da API e 2 por empresa, contando as credenciais dos vinculados dela,
+  do começo do corpo ao fim da prévia. O excedente recebe `429 IMPORTACAO_FILA_CHEIA` com `Retry-After`. O corpo inteiro tem 30 s para
+  chegar (`408 IMPORTACAO_ENVIO_LENTO`), e a recepção não segura conexão do banco. O limite de bytes é contado enquanto o corpo passa.
+  O formulário continua no OpenAPI, como `EnvioDaImportacaoIn`, tirado do mesmo modelo que valida os campos.
 - **Uma empresa não segura as outras.** Uma linha por vez, na ordem de quem espera há mais tempo, e no máximo uma importação por empresa
   em emissão, decidida sob trava consultiva da empresa (`FOR UPDATE` sozinho não vê a trava recém-gravada em outra importação). Cada
   processo do worker usa até 3 das vagas de job com importação. O lote consome a cota de emissão da própria empresa.

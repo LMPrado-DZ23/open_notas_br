@@ -257,8 +257,9 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 - `nao_emitida` com o mesmo motivo em todas as linhas: a causa é do arquivo inteiro (certificado, procuração, escopo, conta). Resolva-a
   e peça ao cliente para reenviar o CSV das recusadas.
 - A prévia lê no máximo dois arquivos por vez em cada processo da API. Envio demorado com a API respondendo é fila de leitura. Acima de
-  8 envios no processo, ou 4 da mesma credencial, a resposta é `429 IMPORTACAO_FILA_CHEIA`; se ela for constante, falta processo da API
-  ou alguém está segurando vagas (cada uma cai em 120 s): barre o IP no proxy.
+  8 envios no processo, ou 2 da mesma empresa, a resposta é `429 IMPORTACAO_FILA_CHEIA`. Constante para uma empresa: ela manda arquivos
+  demais ao mesmo tempo. Constante para todas: falta processo da API. `408 IMPORTACAO_ENVIO_LENTO` é o arquivo que não chegou inteiro em
+  30 s, por conexão lenta do cliente ou proxy que repassa o corpo devagar.
 - Worker morto no meio: a trava vence em 600 s e outro worker continua. Não reduza `IMPORTACAO_TRAVA_SEGUNDOS` abaixo dos 300 s do teto
   do job.
 - A migration 0090 não desce enquanto houver importação `confirmada`: a fila se perderia.

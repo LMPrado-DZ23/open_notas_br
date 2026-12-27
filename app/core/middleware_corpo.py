@@ -14,7 +14,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.catalogo_erros import CodigoErro, problema
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.errors import Problema, validacao
 from app.nfe.dfe import MAX_DOCZIP_B64
 
@@ -42,6 +42,10 @@ LIMITES_DE_ARQUIVO: tuple[tuple[re.Pattern[str], int], ...] = (
 )
 
 
+#: Rota que autentica antes de ler o próprio corpo: aqui ele só é contado enquanto passa, e não guardado.
+LIDO_PELA_ROTA = re.compile(r"/v2/nfse-(nacional|municipal)/importacoes$")
+
+
 def limite_do_caminho(caminho: str) -> int:
     return next(
         (limite for padrao, limite in LIMITES_DE_ARQUIVO if padrao.search(caminho)), LIMITE_PADRAO
@@ -59,24 +63,34 @@ def _declarado(valores: list[str]) -> int | None:
     return int(valor)
 
 
-async def recusar(
-    corpo: Problema,
-    scope: Scope,
-    receive: Receive,
-    send: Send,
-    cabecalhos: dict[str, str] | None = None,
-) -> None:
+def _acima_do_limite(limite: int) -> str:
+    return f"o corpo passa do limite de {limite} bytes desta rota"
+
+
+def _contado(receive: Receive, limite: int) -> Receive:
+    """O corpo pedaço a pedaço, para quem o lê na rota: passou do teto, a leitura dela é interrompida com o 413."""
+    total = 0
+
+    async def contar() -> Message:
+        nonlocal total
+        mensagem = await receive()
+        total += len(mensagem.get("body", b""))
+        if total > limite:
+            raise ErroDeCliente(CodigoErro.CORPO_GRANDE_DEMAIS, detalhe=_acima_do_limite(limite))
+        return mensagem
+
+    return contar
+
+
+async def _recusar(corpo: Problema, scope: Scope, receive: Receive, send: Send) -> None:
     resposta = JSONResponse(
-        corpo.para_dict(),
-        status_code=corpo.status,
-        headers=cabecalhos,
-        media_type="application/problem+json",
+        corpo.para_dict(), status_code=corpo.status, media_type="application/problem+json"
     )
     await resposta(scope, receive, send)
 
 
 class LimiteDoCorpo:
-    """Middleware ASGI puro: o corpo é contado antes de chegar à aplicação."""
+    """Middleware ASGI puro: o corpo é contado antes de chegar à aplicação (em `LIDO_PELA_ROTA`, enquanto ela o lê)."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -89,10 +103,13 @@ class LimiteDoCorpo:
         try:
             declarado = _declarado(Headers(scope=scope).getlist("content-length"))
         except ValueError as exc:
-            await recusar(validacao(str(exc), status=400), scope, receive, send)
+            await _recusar(validacao(str(exc), status=400), scope, receive, send)
             return
         lidas: deque[Message] = deque()
         total = declarado or 0
+        if total <= limite and LIDO_PELA_ROTA.search(scope["path"]):
+            await self.app(scope, _contado(receive, limite), send)
+            return
         if total <= limite:
             total = 0
             while True:
@@ -104,10 +121,10 @@ class LimiteDoCorpo:
         if total > limite:
             corpo = problema(
                 CodigoErro.CORPO_GRANDE_DEMAIS,
-                detalhe=f"o corpo passa do limite de {limite} bytes desta rota",
+                detalhe=_acima_do_limite(limite),
                 instancia=scope["path"],
             )
-            await recusar(corpo, scope, receive, send)
+            await _recusar(corpo, scope, receive, send)
             return
 
         async def repetir() -> Message:
