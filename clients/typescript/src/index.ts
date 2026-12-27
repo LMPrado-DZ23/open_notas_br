@@ -593,6 +593,7 @@ export type ModeloV2 =
   | "nfe"
   | "nfce"
   | "nfse-nacional"
+  | "nfse-municipal"
   | "cte"
   | "cteos"
   | "cte-simplificado"
@@ -5076,7 +5077,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/regularizacao/simular`, opcoes);
   }
 
-  /** `GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada) */
+  /** `GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ */
   getV1NfcePorChaveSituacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/nfce/${encodeURIComponent(chave)}/situacao`, opcoes);
   }
@@ -5216,7 +5217,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/nfe/${encodeURIComponent(chave)}/reconciliar`, opcoes);
   }
 
-  /** `GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ (não altera nada) */
+  /** `GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ */
   getV1NfePorChaveSituacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/nfe/${encodeURIComponent(chave)}/situacao`, opcoes);
   }

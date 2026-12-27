@@ -12110,7 +12110,8 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)",
+        "summary": "Consulta a situação da NFC-e modelo 65 na SEFAZ",
+        "description": "Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\"; uma consulta posterior com 100 ou 150 tira a marca.",
         "operationId": "situacao_nfce_v1_nfce__chave__situacao_get",
         "parameters": [
           {
@@ -12737,7 +12738,8 @@
         "tags": [
           "nfe"
         ],
-        "summary": "Consulta a situação da NF-e na SEFAZ (não altera nada)",
+        "summary": "Consulta a situação da NF-e na SEFAZ",
+        "description": "Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\"; uma consulta posterior com 100 ou 150 tira a marca.",
         "operationId": "situacao_nfe_v1_nfe__chave__situacao_get",
         "parameters": [
           {
@@ -39309,7 +39311,7 @@
           "cobranca": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__cteos__schemas__CobrancaIn"
+                "$ref": "#/components/schemas/CobrancaIn"
               },
               {
                 "type": "null"
@@ -39969,7 +39971,7 @@
           "cobranca": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__cteos__schemas__CobrancaIn"
+                "$ref": "#/components/schemas/CobrancaIn"
               },
               {
                 "type": "null"
@@ -40500,7 +40502,7 @@
           "cobranca": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__cteos__schemas__CobrancaIn"
+                "$ref": "#/components/schemas/CobrancaIn"
               },
               {
                 "type": "null"
@@ -44097,7 +44099,7 @@
           "pis_cofins": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__api__v1__tributario__PisCofinsIn"
+                "$ref": "#/components/schemas/PisCofinsIn"
               },
               {
                 "type": "null"
@@ -45762,6 +45764,80 @@
         ],
         "title": "CobrancaCondominioIn"
       },
+      "CobrancaIn": {
+        "properties": {
+          "fatura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaturaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duplicatas": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicataIn"
+            },
+            "type": "array",
+            "title": "Duplicatas"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CobrancaIn"
+      },
+      "CobrancaNfseIn": {
+        "properties": {
+          "tpCobranca": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "99"
+            ],
+            "title": "Tpcobranca"
+          },
+          "xTpCobranca": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xtpcobranca"
+          },
+          "vCobranca_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcobranca Cents"
+          },
+          "gDetCobranca": {
+            "items": {
+              "$ref": "#/components/schemas/DetCobrancaIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Gdetcobranca"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpCobranca",
+          "vCobranca_cents"
+        ],
+        "title": "CobrancaNfseIn"
+      },
       "CodigosOut": {
         "properties": {
           "tag": {
@@ -47238,7 +47314,7 @@
           },
           "gCobranca": {
             "items": {
-              "$ref": "#/components/schemas/app__contrato_v2__nfse__CobrancaIn"
+              "$ref": "#/components/schemas/CobrancaNfseIn"
             },
             "type": "array",
             "maxItems": 20,
@@ -67361,7 +67437,7 @@
             ]
           },
           "valores": {
-            "$ref": "#/components/schemas/app__contrato_v2__nfse__ValoresIbsCbsIn"
+            "$ref": "#/components/schemas/ValoresIbsCbsNfseIn"
           }
         },
         "additionalProperties": false,
@@ -90498,6 +90574,151 @@
         "title": "PisCofinsDoItemIn",
         "description": "PIS ou COFINS do item (grupos Q e S): nada é presumido."
       },
+      "PisCofinsIn": {
+        "properties": {
+          "aliquota_pis": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Pis"
+          },
+          "aliquota_cofins": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Cofins"
+          },
+          "excluir_icms": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluir Icms",
+            "description": "excluir o ICMS da operação da base (lei no Lucro Real; informado no Presumido)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PisCofinsIn"
+      },
+      "PisCofinsNfseIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Cst"
+          },
+          "vBCPisCofins_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcpiscofins Cents"
+          },
+          "pAliqPis_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paliqpis Ppm"
+          },
+          "pAliqCofins_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paliqcofins Ppm"
+          },
+          "vPis_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vpis Cents"
+          },
+          "vCofins_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcofins Cents"
+          },
+          "tpRetPisCofins": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpretpiscofins"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "PisCofinsNfseIn"
+      },
       "PisEfetNF3eIn": {
         "properties": {
           "vBCPISEfet_cents": {
@@ -102012,7 +102233,7 @@
           "piscofins": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contrato_v2__nfse__PisCofinsIn"
+                "$ref": "#/components/schemas/PisCofinsNfseIn"
               },
               {
                 "type": "null"
@@ -103702,6 +103923,19 @@
           "Comp"
         ],
         "title": "ValorTAIn"
+      },
+      "ValoresIbsCbsNfseIn": {
+        "properties": {
+          "trib": {
+            "$ref": "#/components/schemas/TribIbsCbsIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trib"
+        ],
+        "title": "ValoresIbsCbsNfseIn"
       },
       "ValoresMunicipalIn": {
         "properties": {
@@ -105833,57 +106067,6 @@
         "type": "object",
         "title": "IbsCbsIn"
       },
-      "app__api__v1__tributario__PisCofinsIn": {
-        "properties": {
-          "aliquota_pis": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 100.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aliquota Pis"
-          },
-          "aliquota_cofins": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 100.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aliquota Cofins"
-          },
-          "excluir_icms": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Excluir Icms",
-            "description": "excluir o ICMS da operação da base (lei no Lucro Real; informado no Presumido)"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "PisCofinsIn"
-      },
       "app__api__v1__tributario__RegraIn": {
         "properties": {
           "tributo": {
@@ -106434,163 +106617,6 @@
         ],
         "title": "VeiculoIn"
       },
-      "app__contrato_v2__nfse__CobrancaIn": {
-        "properties": {
-          "tpCobranca": {
-            "type": "string",
-            "enum": [
-              "01",
-              "02",
-              "03",
-              "04",
-              "05",
-              "99"
-            ],
-            "title": "Tpcobranca"
-          },
-          "xTpCobranca": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 150,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Xtpcobranca"
-          },
-          "vCobranca_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vcobranca Cents"
-          },
-          "gDetCobranca": {
-            "items": {
-              "$ref": "#/components/schemas/DetCobrancaIn"
-            },
-            "type": "array",
-            "maxItems": 20,
-            "title": "Gdetcobranca"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "tpCobranca",
-          "vCobranca_cents"
-        ],
-        "title": "CobrancaIn"
-      },
-      "app__contrato_v2__nfse__PisCofinsIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^[0-9]{2}$",
-            "title": "Cst"
-          },
-          "vBCPisCofins_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcpiscofins Cents"
-          },
-          "pAliqPis_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "multipleOf": 100.0,
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paliqpis Ppm"
-          },
-          "pAliqCofins_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "multipleOf": 100.0,
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paliqcofins Ppm"
-          },
-          "vPis_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vpis Cents"
-          },
-          "vCofins_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vcofins Cents"
-          },
-          "tpRetPisCofins": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tpretpiscofins"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST"
-        ],
-        "title": "PisCofinsIn"
-      },
-      "app__contrato_v2__nfse__ValoresIbsCbsIn": {
-        "properties": {
-          "trib": {
-            "$ref": "#/components/schemas/TribIbsCbsIn"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "trib"
-        ],
-        "title": "ValoresIbsCbsIn"
-      },
       "app__contrato_v2__pedido__CalculoIn": {
         "properties": {
           "id": {
@@ -107024,30 +107050,6 @@
           "cbs"
         ],
         "title": "ValoresIbsCbsIn"
-      },
-      "app__cteos__schemas__CobrancaIn": {
-        "properties": {
-          "fatura": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FaturaIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "duplicatas": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicataIn"
-            },
-            "type": "array",
-            "title": "Duplicatas"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "CobrancaIn"
       },
       "app__cteos__schemas__VeiculoIn": {
         "properties": {

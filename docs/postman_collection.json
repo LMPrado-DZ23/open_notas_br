@@ -12371,7 +12371,7 @@
           }
         },
         {
-          "name": "Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)",
+          "name": "Consulta a situação da NFC-e modelo 65 na SEFAZ",
           "request": {
             "method": "GET",
             "header": [
@@ -12397,7 +12397,7 @@
                 "situacao"
               ]
             },
-            "description": ""
+            "description": "Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\"; uma consulta posterior com 100 ou 150 tira a marca."
           }
         }
       ]
@@ -13356,7 +13356,7 @@
           }
         },
         {
-          "name": "Consulta a situação da NF-e na SEFAZ (não altera nada)",
+          "name": "Consulta a situação da NF-e na SEFAZ",
           "request": {
             "method": "GET",
             "header": [
@@ -13382,7 +13382,7 @@
                 "situacao"
               ]
             },
-            "description": ""
+            "description": "Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\"; uma consulta posterior com 100 ou 150 tira a marca."
           }
         }
       ]

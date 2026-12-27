@@ -4472,7 +4472,7 @@ Corpo: `application/json`: ConsultaReciboNfceSimuladaIn
 
 ### `GET /v1/nfce/{chave}/situacao`
 
-Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)
+Consulta a situação da NFC-e modelo 65 na SEFAZ
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -4669,7 +4669,7 @@ Corpo: `application/json`: PedidoNfeIn
 
 ### `GET /v1/nfe/{chave}/situacao`
 
-Consulta a situação da NF-e na SEFAZ (não altera nada)
+Consulta a situação da NF-e na SEFAZ
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
