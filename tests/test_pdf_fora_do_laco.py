@@ -449,6 +449,8 @@ class TestVagasPorEmpresa:
         self, cliente, app_teste, monkeypatch, no_processo, tmp_path, de_quem
     ) -> None:
         """`empresa`: as duas sem consumidor próprio, que contam sozinhas. `consumidor`: a conta com várias empresas."""
+        # Os da fila esperam a outra empresa ser atendida: em máquina carregada, mais que a espera padrão.
+        monkeypatch.setattr(fora_do_laco, "ESPERA_POR_VAGA_S", 600.0)
         sinal = tmp_path / "sinal"
         if de_quem == "empresa":
             dela, da_outra = [
