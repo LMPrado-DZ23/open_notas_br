@@ -332,6 +332,11 @@ def fala_do_evento(
     )
 
 
+#: `TProt` do `tiposBasico_v4.00.xsd` e do `tiposBasico_v1.03.xsd` dos eventos: 15 posições, ou 17 conforme o modelo e a UF
+#: (NT 2026.011-RTC v1.01, P24; NT 2025.002-RTC v1.62: a SEFAZ-SP, na NFC-e).
+PADRAO_PROTOCOLO: Final = r"[0-9]{15}|[0-9]{17}"
+
+
 def exigir_retorno_do_evento(
     retorno: etree._Element,
     *,
@@ -352,7 +357,7 @@ def exigir_retorno_do_evento(
         or not fala_do_evento(
             achados[0], chave=chave, tipo=tipo, sequencia=sequencia, tp_amb=tp_amb
         )
-        or (com_protocolo and not re.fullmatch(r"[0-9]{15}", protocolo))
+        or (com_protocolo and not re.fullmatch(PADRAO_PROTOCOLO, protocolo))
     ):
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

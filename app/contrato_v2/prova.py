@@ -256,10 +256,18 @@ def prova_nfse_municipal_completa(prova: dict[str, str | None]) -> bool:
     return all(prova.values())
 
 
+#: `TProt` por modelo: na NF-e e na NFC-e, 15 posições ou 17 (`tiposBasico_v4.00.xsd`); nos demais, 15.
+_PROTOCOLO_DA_NFE = r"[0-9]{15}|[0-9]{17}"
+
+
 def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) -> bool:
     return (
         prova["cStat"] in CSTAT_AUTORIZADA
-        and bool(re.fullmatch(r"[0-9]{15}", prova["nProt"] or ""))
+        and bool(
+            re.fullmatch(
+                _PROTOCOLO_DA_NFE if modelo in {"55", "65"} else r"[0-9]{15}", prova["nProt"] or ""
+            )
+        )
         and chave_valida(prova["chave"], modelo)
         and prova["tpAmb"] == tp_amb
         and instante(prova["dhRecbto"]) is not None

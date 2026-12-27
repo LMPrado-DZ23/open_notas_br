@@ -138,7 +138,7 @@ def test_migration_0050_sobe_desce_e_recusa_perder_dado() -> None:
     try:
         topo = _rodar(_estado())
         # No topo o contador já está em `numeracao_identidade` (0049): a tabela da 0050 só existe entre as duas.
-        assert topo["tabela"] == 1 and "'66'" in str(topo["check"]) and topo["protocolo"] == 16
+        assert topo["tabela"] == 1 and "'66'" in str(topo["check"]) and topo["protocolo"] == 17
 
         _rodar(_semear_tenant())
         _rodar(_endpoint_66())
@@ -174,4 +174,5 @@ def test_migration_0050_sobe_desce_e_recusa_perder_dado() -> None:
         _rodar(_limpar())
         final = _alembic("upgrade", "head")
         assert final.returncode == 0, final.stderr
-    assert _rodar(_estado())["protocolo"] == 16
+    # A 0089 alarga de novo, para o protocolo da NF-e e da NFC-e.
+    assert _rodar(_estado())["protocolo"] == 17
