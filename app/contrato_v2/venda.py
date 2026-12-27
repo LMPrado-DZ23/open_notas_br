@@ -31,9 +31,9 @@ from app.contrato_v2.modelos import ModeloV2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar as _travar
 from app.db.models.contrato_v2 import DocumentoV2
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
-from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
+from app.nfe.reconciliacao import TIPOS_TRANSPORTE, foi_cancelada, tem_autorizacao
 
 #: Estados terminados **sem nota**: só eles podem ser substituídos por uma tentativa nova (ONB-021).
 SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
@@ -116,8 +116,14 @@ ORDEM_DAS_TRAVAS = ("referencia_nova", "venda", "referencia_existente", "evento"
 AUTORIZADA_NA_VENDA = "está autorizada"
 #: O núcleo de serviços (NFCom, NFAg, NFGás), o BP-e e a DC-e gravam 101 quando a consulta diz "cancelada" sem trazer o
 #: `procEvento*`: nem autorizada nem cancelada. Barra a venda (pode estar autorizada), mas não é "a outra nota".
+#: No transporte, a recusa por cancelamento já registrado (631) grava a data sem o `procEvento*`: o mesmo caso.
 CANCELAMENTO_SEM_PROVA = "tem o cancelamento informado pela consulta, sem a prova gravada"
 _CSTAT_CANCELADA = "101"
+_TIPO_CANCELAMENTO = "110111"
+#: No transporte, o documento dado por "não consta" (217) pode voltar a ser transmitido pela v1, com o registro ainda em
+#: `erro_envio`: só o documento diz que há envio sem desfecho.
+REENVIADA_SEM_DESFECHO = "foi transmitida de novo e está sem desfecho"
+_SEM_CONFIRMACAO = "SEM_CONF"
 
 
 async def conferir_venda(
@@ -166,18 +172,41 @@ async def situacao_na_venda(
     documento = await db.scalar(consulta.with_for_update() if travar else consulta)
     if documento is not None and tem_autorizacao(documento):
         if foi_cancelada(documento):
-            return None
+            return (
+                None
+                if documento.tipo_documento not in TIPOS_TRANSPORTE
+                or await _cancelamento_provado(db, documento)
+                else CANCELAMENTO_SEM_PROVA
+            )
         if documento.codigo_status == _CSTAT_CANCELADA and documento.cancelado_em is None:
             return CANCELAMENTO_SEM_PROVA
         return AUTORIZADA_NA_VENDA
     divergente = (tentativa.rejeicao or {}).get(
         "codigo"
     ) == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
-    return (
-        "tem a chave autorizada para outro XML"
-        if divergente
-        else (None if tentativa.estado in SUBSTITUIVEIS else f"está em {tentativa.estado}")
+    if divergente:
+        return "tem a chave autorizada para outro XML"
+    if tentativa.estado not in SUBSTITUIVEIS:
+        return f"está em {tentativa.estado}"
+    reenviada = (
+        documento is not None
+        and documento.tipo_documento in TIPOS_TRANSPORTE
+        and documento.codigo_status == _SEM_CONFIRMACAO
     )
+    return REENVIADA_SEM_DESFECHO if reenviada else None
+
+
+async def _cancelamento_provado(db: AsyncSession, documento: FiscalDocument) -> bool:
+    achado = await db.scalar(
+        select(NfeEvento.id)
+        .where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == _TIPO_CANCELAMENTO,
+            NfeEvento.proc_evento.is_not(None),
+        )
+        .limit(1)
+    )
+    return achado is not None
 
 
 async def outra_nota_da_venda(
@@ -226,12 +255,21 @@ async def travar_anterior(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, an
     return raiz
 
 
+async def conferir_e_soltar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:
+    """`reconferir_antes_do_envio` para quem transmite a seguir: conferida, a transação termina, e nada fica travado no
+    banco enquanto o autorizador responde. Segurar as travas não evitaria a segunda nota: a prova que chega durante o
+    envio é de nota que o autorizador já tem (`outra_nota_da_venda` a mostra)."""
+    if registro.substitui_referencia:
+        await reconferir_antes_do_envio(db, tenant, registro)
+        await db.commit()
+
+
 async def reconferir_antes_do_envio(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2
 ) -> None:
-    """Logo antes de transmitir a substituta, na transação do envio (off-line, na que grava): a venda travada de novo e os
-    documentos da cadeia lidos com trava. A prova que outra rota gravou (v1, consulta, recibo) depois da primeira
-    conferência barra aqui, e quem grava a prova espera o fim do envio: não sai a segunda nota."""
+    """Logo antes de transmitir a substituta (off-line, na transação que grava): a venda travada de novo e os documentos da
+    cadeia lidos com trava. A prova que outra rota gravou (v1, consulta, recibo) depois da primeira conferência barra
+    aqui, e a que está sendo gravada agora é esperada."""
     if not registro.substitui_referencia:
         return
     # A leitura da cadeia relê os registros do banco (`populate_existing`): o que está só na sessão vai antes.
@@ -248,6 +286,7 @@ __all__ = [
     "CANCELAMENTO_SEM_PROVA",
     "ORDEM_DAS_TRAVAS",
     "SUBSTITUIVEIS",
+    "conferir_e_soltar",
     "conferir_raiz",
     "conferir_venda",
     "outra_nota_da_venda",

@@ -701,7 +701,8 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="A venda já tem nota, ou tentativa sem desfecho",
         mensagem=(
             "`substitui_referencia` só vale para documento rejeitado ou com erro de envio. Na NF-e, na NFC-e, na NFCom, "
-            "na NFAg, na NFGás, no BP-e (e TM e TA), na DC-e e na NF3e, também só "
+            "na NFAg, na NFGás, no BP-e (e TM e TA), na DC-e, na NF3e, no CT-e, no CT-e OS, no CT-e "
+            "Simplificado e no MDF-e, também só "
             "se nenhuma tentativa da mesma venda (a cadeia de substitui_referencia, no mesmo ambiente) está autorizada, "
             "sem desfecho ou com a chave autorizada para outro XML; duas substitutas simultâneas: uma sai, a outra recebe "
             "este 409. Documento fiscal novo (sem substitui_referencia), como a substituição, o ajuste ou o complemento "

@@ -13,9 +13,10 @@ from app.contrato_v2 import venda
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
 from app.db.session import obter_sessionmaker
-from sqlalchemy import select, update
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import select, text, update
 
+from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
+from tests.rede_sem_trava import TRAVAS_ADVISORY_DO_BANCO
 from tests.venda_comum import (
     PEDIDOS,
     PROVA,
@@ -73,14 +74,20 @@ async def test_irma_sem_nota_nao_barra_e_o_numero_nao_volta_duas_vezes(vendas) -
 async def test_cancelada_com_prova_nao_barra_outra_nota(vendas) -> None:
     a = await vendas.rejeitada()
     b = await vendas.autorizada(substitui_referencia=a)
-    await gravar_no_documento(b, codigo_status="CANCELADA", cancelado_em=datetime.now(UTC))
+    await vendas.cancelar(b)
     await vendas.autorizada(substitui_referencia=a)
 
 
 async def test_cancelamento_informado_sem_a_prova_barra(vendas) -> None:
     a = await vendas.rejeitada()
     b = await vendas.autorizada(substitui_referencia=a)
-    await gravar_no_documento(b, codigo_status="101")
+    # O transporte grava a data (recusa 631); os outros, o 101 da consulta. Nenhum dos dois traz o `procEvento`.
+    informado = (
+        {"cancelado_em": datetime.now(UTC)}
+        if vendas.modelo in TRANSPORTES
+        else {"codigo_status": "101"}
+    )
+    await gravar_no_documento(b, **informado)
     _, resposta = await vendas.emitir(substitui_referencia=a)
     barrada(resposta, b)
     assert venda.CANCELAMENTO_SEM_PROVA in resposta.json()["detail"]
@@ -154,28 +161,59 @@ async def test_prova_gravada_depois_do_commit_barra_antes_do_envio(
     assert (documento.codigo_status, documento.xml_autorizado) == (None, None)
 
 
-async def test_a_prova_da_anterior_espera_o_fim_do_envio(vendas, ao_enviar) -> None:
-    """As travas da conferência valem durante o envio: quem gravaria a prova de A trava o documento dela, e espera."""
+async def test_a_prova_que_esta_sendo_gravada_e_esperada(vendas, monkeypatch, ao_enviar) -> None:
+    """Outra conexão já trocou o documento de A e ainda não confirmou: a conferência do envio espera por ela e barra."""
+    a = await vendas.rejeitada()
+    documento = (await registro_de(a)).fiscal_document_id
+    enviados: list[str] = []
+
+    async def anotar() -> None:
+        enviados.append("envio")
+
+    ao_enviar.append(anotar)
+    original = venda.conferir_venda
+    gravacoes: list[asyncio.Task[None]] = []
+
+    async def gravar(travado: asyncio.Event) -> None:
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(
+                update(FiscalDocument).where(FiscalDocument.id == documento).values(**PROVA)
+            )
+            travado.set()
+            await asyncio.sleep(0.5)
+            await outra.commit()
+
+    async def no_meio_da_gravacao(*args, **kwargs):
+        travado = asyncio.Event()
+        gravacoes.append(asyncio.create_task(gravar(travado)))
+        await asyncio.wait_for(travado.wait(), 30)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(venda, "conferir_venda", no_meio_da_gravacao)
+    _, resposta = await asyncio.wait_for(vendas.emitir(substitui_referencia=a), 60)
+    await asyncio.gather(*gravacoes)
+    barrada(resposta, a)
+    assert enviados == []
+
+
+async def test_nada_fica_travado_durante_o_envio(vendas, ao_enviar) -> None:
+    """A conferência trava a cadeia e solta antes da rede: o autorizador lento não segura o documento da anterior."""
     a = await vendas.rejeitada()
     anterior = (await registro_de(a)).fiscal_document_id
-    travado: list[bool] = []
+    livres: list[int] = []
 
     async def tentar() -> None:
         async with obter_sessionmaker()() as outra:
-            try:
-                await outra.scalar(
-                    select(FiscalDocument.id)
-                    .where(FiscalDocument.id == anterior)
-                    .with_for_update(nowait=True)
-                )
-            except DBAPIError:
-                travado.append(True)
-            else:
-                travado.append(False)
+            await outra.scalar(
+                select(FiscalDocument.id)
+                .where(FiscalDocument.id == anterior)
+                .with_for_update(nowait=True)
+            )
+            livres.append(await outra.scalar(text(TRAVAS_ADVISORY_DO_BANCO)))
 
     ao_enviar.append(tentar)
     await vendas.autorizada(substitui_referencia=a)
-    assert travado == [True]
+    assert livres == [0]
 
 
 async def test_a_outra_nota_da_venda_aparece_na_saida(vendas) -> None:

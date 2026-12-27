@@ -197,14 +197,14 @@ async def test_prova_gravada_depois_do_commit_barra_antes_do_envio(
         return transporte
 
     pendente: list[asyncio.Task] = []
-    original_reconferir = documentos.reconferir_antes_do_envio
+    original_reconferir = documentos.conferir_e_soltar
 
     async def depois_da_prova(*args, **kwargs):
         await asyncio.wait_for(asyncio.gather(*pendente), 30)
         return await original_reconferir(*args, **kwargs)
 
     monkeypatch.setattr(v2, "_transporte", no_meio)
-    monkeypatch.setattr(documentos, "reconferir_antes_do_envio", depois_da_prova)
+    monkeypatch.setattr(documentos, "conferir_e_soltar", depois_da_prova)
     b, resposta = await _v2(cliente, tenant, doc, substitui_referencia=a)
     _barrada(resposta, a)
     assert enviados == [], "a substituta não pode ir ao autorizador"

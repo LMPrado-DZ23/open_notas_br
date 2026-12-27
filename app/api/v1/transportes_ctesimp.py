@@ -21,6 +21,7 @@ O tenant vem da API key. Não há `tenant_id` no corpo.
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -241,6 +242,7 @@ async def transmitir_cte_simplificado(
     cota: EmissaoCota,
     idem: Idempotencia | None = None,
     simulado: bool = False,
+    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> DocumentoEmitidoOut:
     """Transmite o CT-e Simplificado com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
@@ -267,6 +269,7 @@ async def transmitir_cte_simplificado(
         cota=cota,
         idem=idem,
         simulado=simulado,
+        antes_de_enviar=antes_de_enviar,
     )
 
 

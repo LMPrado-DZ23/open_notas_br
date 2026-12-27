@@ -14,8 +14,9 @@ from sqlalchemy import select, update
 
 from tests import test_bpe_variantes_v2
 from tests.contrato_v2_comum import cabecalho
+from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
+from tests.test_cancelamento_pendente import JUSTIFICATIVA, SIMULADORES
 from tests.test_cancelamento_pendente import PEDIDOS as _PEDIDOS
-from tests.test_cancelamento_pendente import SIMULADORES
 
 PROVA = {"protocolo": "3" * 15, "codigo_status": "100", "xml_autorizado": "<prova/>"}
 
@@ -25,6 +26,7 @@ PEDIDOS: dict[str, Callable[[], dict[str, Any]]] = {
     "bpe-ta": lambda: test_bpe_variantes_v2.pedido("ta"),
     "dce": _PEDIDOS["dce"],
     "nf3e": _PEDIDOS["nf3e"],
+    **{modelo: _PEDIDOS[modelo] for modelo in TRANSPORTES},
 }
 
 
@@ -51,6 +53,16 @@ class Venda:
         assert resposta.status_code == 201, resposta.text
         assert resposta.json()["estado"] == "autorizado", resposta.text
         return referencia
+
+    async def cancelar(self, referencia: str) -> None:
+        """Pela rota de eventos: o cancelamento fica com a prova gravada."""
+        resposta = await self.cliente.post(
+            f"/v2/{self.modelo}/documentos/{referencia}/eventos",
+            json={"tipo": "cancelamento", "idempotencia": "cancelar-0001", "dados": JUSTIFICATIVA},
+            headers=self.cab,
+        )
+        assert resposta.status_code in (200, 201), resposta.text
+        assert (await self.ler(referencia))["estado"] == "cancelado"
 
     async def ler(self, referencia: str) -> dict[str, Any]:
         resposta = await self.cliente.get(

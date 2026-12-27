@@ -80,10 +80,10 @@ from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.venda import (
     SUBSTITUIVEIS,
+    conferir_e_soltar,
     conferir_raiz,
     conferir_venda,
     outra_nota_da_venda,
-    reconferir_antes_do_envio,
     travar_cadeia,
 )
 from app.contrato_v2.venda import tentativas_da_cadeia as tentativas_da_cadeia
@@ -231,8 +231,8 @@ class DocumentoV2Out(ComAvisos):
             "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
             "disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em "
             "contingência, os dois "
-            "lados vêm nulos. Preenchido na NF-e, na NFC-e, na NFCom, na NFAg, na NFGás, no BP-e (e TM e TA), na DC-e "
-            "e na NF3e; nos outros modelos é sempre nulo, mesmo com duas notas"
+            "lados vêm nulos. Preenchido na NF-e, na NFC-e, na NFCom, na NFAg, na NFGás, no BP-e (e TM e TA), na DC-e, "
+            "na NF3e, no CT-e, no CT-e OS, no CT-e Simplificado e no MDF-e; nos outros modelos é sempre nulo, mesmo com duas notas"
         ),
     )
     sequencia_aviso: int
@@ -844,11 +844,11 @@ async def avisar_mudanca(
 async def reconferir_no_envio(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2, documento: FiscalDocument
 ) -> None:
-    """Depois do commit que gravou a tentativa e antes de qualquer byte sair: a venda conferida de novo, com as travas
-    valendo até o fim do envio. Barrada, nada foi enviado: a tentativa termina `erro_envio`, sem nota, e o documento
+    """Depois do commit que gravou a tentativa e antes de qualquer byte sair: a venda conferida de novo
+    (`conferir_e_soltar`). Barrada, nada foi enviado: a tentativa termina `erro_envio`, sem nota, e o documento
     deixa de estar em voo."""
     try:
-        await reconferir_antes_do_envio(db, tenant, registro)
+        await conferir_e_soltar(db, tenant, registro)
     except ErroDeCliente:
         await db.refresh(documento, with_for_update=True)
         if not tem_autorizacao(documento):

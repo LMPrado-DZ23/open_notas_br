@@ -91,6 +91,12 @@ from app.contrato_v2.tags_cte import CTeTagsV2In
 from app.contrato_v2.tags_cteos import CTeOSTagsV2In
 from app.contrato_v2.tags_ctesimp import CTeSimplificadoTagsV2In
 from app.contrato_v2.tags_mdfe import MDFeTagsV2In
+from app.contrato_v2.venda import (
+    conferir_venda,
+    outra_nota_da_venda,
+    reconferir_antes_do_envio,
+    travar_anterior,
+)
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -526,6 +532,7 @@ async def _saida(
         leiaute=MOTORES_PROPRIOS[cfg.slug].leiaute,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
         avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
@@ -566,10 +573,10 @@ async def _gravar_estado(
 async def _tentativa_anterior(
     db: AsyncSession, tenant: Tenant, doc: _Doc, pedido: Any
 ) -> int | None:
-    """ONB-021/022: só tentativa terminada sem documento e ainda não substituída; devolve o número dela, se livre e da
-    mesma sequência (emitente, série e ambiente)."""
+    """ONB-021/022: só tentativa terminada sem documento, numa venda sem outro documento; devolve o número dela, se livre
+    e da mesma sequência (emitente, série e ambiente)."""
     substitui: str = pedido.substitui_referencia
-    await travar(db, tenant.id, f"v2:{doc.modelo}:{substitui}")
+    raiz = await travar_anterior(db, tenant, doc.modelo, substitui)
     anterior = await buscar_registro(db, tenant, doc.modelo, substitui)
     if anterior is None:
         raise ErroDeCliente(
@@ -584,6 +591,13 @@ async def _tentativa_anterior(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=f"a referência anterior está em {estado}",
         )
+    if anterior.estado != estado:
+        # A v1 decidiu o documento sem passar pelo registro: ele acompanha antes de a venda ser conferida.
+        documento = await _reler(db, anterior)
+        await _gravar_estado(db, tenant, anterior, documento)
+        await db.flush()
+    # Uma venda, uma nota: a cadeia inteira, não só a anterior direta.
+    await conferir_venda(db, tenant, doc.modelo, raiz, ambiente=pedido.ambiente)
     ja_substituida = await db.scalar(
         select(DocumentoV2.referencia).where(
             DocumentoV2.tenant_id == tenant.id,
@@ -591,13 +605,10 @@ async def _tentativa_anterior(
             DocumentoV2.substitui_referencia == substitui,
         )
     )
-    if ja_substituida is not None:
-        raise ErroDeCliente(
-            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-            detalhe=f"a referência {substitui} já foi substituída por {ja_substituida}",
-        )
+    # O número já foi para a outra substituta (que terminou sem documento): esta recebe um novo.
     if (
-        documento is None
+        ja_substituida is not None
+        or documento is None
         or documento.serie != str(pedido.serie)
         or cnpj_da_chave(documento.chave or "") != pedido.emitente.cnpj
         or tp_amb_do_contrato_v2(anterior.ambiente) != tp_amb_do_contrato_v2(pedido.ambiente)
@@ -682,20 +693,19 @@ async def _emitir(
     )
     db.add(gerado)
     await db.flush()
-    db.add(
-        DocumentoV2(
-            tenant_id=tenant_id,
-            modelo=str(doc.modelo),
-            referencia=pedido.referencia,
-            hash_pedido=hash_pedido,
-            substitui_referencia=pedido.substitui_referencia,
-            ambiente=pedido.ambiente,
-            estado="processando",
-            fiscal_document_id=gerado.id,
-            calculo=pedido.calculo.model_dump(mode="json"),
-            sequencia_aviso=0,
-        )
+    nascente = DocumentoV2(
+        tenant_id=tenant_id,
+        modelo=str(doc.modelo),
+        referencia=pedido.referencia,
+        hash_pedido=hash_pedido,
+        substitui_referencia=pedido.substitui_referencia,
+        ambiente=pedido.ambiente,
+        estado="processando",
+        fiscal_document_id=gerado.id,
+        calculo=pedido.calculo.model_dump(mode="json"),
+        sequencia_aviso=0,
     )
+    db.add(nascente)
     await db.flush()
     pedido_v1 = doc.pedido_v1.model_validate(
         {
@@ -716,6 +726,7 @@ async def _emitir(
             transporte=_transporte(pedido.ambiente, transporte_real, pedido.cenario_simulacao),
             cota=cota,
             simulado=simulado,
+            antes_de_enviar=lambda: reconferir_antes_do_envio(db, tenant, nascente),
         )
     except ErroDeCliente as exc:
         # O `rollback` desfaz a recusa local inteira (número e registro voltam) e expira os objetos; o que o fluxo
@@ -822,7 +833,12 @@ async def _reconsultar(
                 doc, referencia, pendente, tenant=tenant, db=db, transporte_real=transporte_real
             )
         return await _saida(db, registro, await _documento(db, registro))
-    if registro.estado not in A_RECONSULTAR or documento is None:
+    # Em `erro_envio` de documento que foi transmitido, pergunta de novo: o "não consta" (217) pode ser desmentido pelo envio
+    # que chega depois. O que nunca saiu (sem `codigo_status`) não tem o que perguntar.
+    if documento is None or not (
+        registro.estado in A_RECONSULTAR
+        or (registro.estado == "erro_envio" and documento.codigo_status is not None)
+    ):
         await db.commit()
         return await _saida(db, registro, documento)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
