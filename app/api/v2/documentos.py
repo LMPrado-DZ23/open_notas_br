@@ -86,7 +86,6 @@ from app.contrato_v2.venda import (
     outra_nota_da_venda,
     travar_cadeia,
 )
-from app.contrato_v2.venda import tentativas_da_cadeia as tentativas_da_cadeia
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
@@ -231,8 +230,8 @@ class DocumentoV2Out(ComAvisos):
             "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
             "disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em "
             "contingência, os dois "
-            "lados vêm nulos. Preenchido na NF-e, na NFC-e, na NFCom, na NFAg, na NFGás, no BP-e (e TM e TA), na DC-e, "
-            "na NF3e, no CT-e, no CT-e OS, no CT-e Simplificado e no MDF-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+            "lados vêm nulos. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` "
+            "e a traz sempre nula"
         ),
     )
     sequencia_aviso: int
@@ -1789,6 +1788,9 @@ async def _emitir_sem_autorizacao(
         # Sem desfecho do EPEC: nada mudou o estado, e o cliente ainda não foi avisado do documento.
         await avisar(db, tenant, registro)
     await db.commit()
+    if falha is not None and falha.codigo is CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL:
+        # Barrado antes de sair: a resposta diz qual tentativa da venda barra.
+        raise falha
     if falha is not None:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,

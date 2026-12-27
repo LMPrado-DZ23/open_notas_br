@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates.cofre import ErroCertificado
 from app.contingencia import desfecho, nfce_epec
 from app.contingencia import servico as contingencia
+from app.contrato_v2.venda import conferir_documento_e_soltar
 from app.core import auditoria, retorno_de_evento, servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -337,6 +338,8 @@ async def registrar_epec_da_nfe(
         await sessao.commit()
 
     try:
+        # Uma venda, uma nota: a recusa daqui volta a linha ao que era, como a que não transmitiu nada.
+        await conferir_documento_e_soltar(sessao, tenant_id, documento.id)
         if linha.modelo == "65":
             await nfce_epec.registrar(
                 linha,

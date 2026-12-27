@@ -50,6 +50,7 @@ from app.contrato_v2.simulador_contingencia import (
     autorizador_simulado,
     circuito_simulado,
 )
+from app.contrato_v2.venda import conferir_documento_e_soltar
 from app.core import auditoria, retorno_de_evento
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -319,7 +320,7 @@ async def transmitir_linha(
         if linha.status == STATUS_SEM_CONFIRMACAO
         else None
     )
-    uf, modelo, tp_emis = linha.uf, linha.modelo, linha.tp_emis
+    uf, modelo, tp_emis, documento_id = linha.uf, linha.modelo, linha.tp_emis, documento.id
     como_consultar = desfecho.como_consultar(linha, documento)
     reservado = contingencia.reservar_envio(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
@@ -375,6 +376,12 @@ async def transmitir_linha(
         if not contingencia.e_dono(linha, reservado.dono):
             raise _concluida_por_outra()
         await db.commit()
+
+    try:
+        # Uma venda, uma nota: a prova de outra tentativa pode ter chegado depois que o documento foi emitido.
+        await conferir_documento_e_soltar(db, tenant_id, documento_id)
+    except ErroDeCliente as exc:
+        return await sem_envio(exc)
 
     async def chamada():
         return await perfil.enviar(transporte, url, assinado)
