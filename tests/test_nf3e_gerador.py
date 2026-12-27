@@ -115,9 +115,14 @@ class TestMontagem:
         assert _t(raiz, "n:infNF3e/n:gANEEL/n:gHistFat/n:gGrandFat/n:vFat") == "150.00"
         assert _t(raiz, "n:infNF3e/n:infAdic/n:infCpl") == "CONTA DE TESTE"
 
-    def test_vtotdfe_soma_ibs_e_cbs_a_partir_de_2027(self, certificado) -> None:
-        raiz = _gerar(certificado, dhEmi="2027-01-10T10:00:00-03:00")
-        assert _t(raiz, "n:infNF3e/n:total/n:vTotDFe") == "121.20"
+    def test_vtotdfe_soma_ibs_e_cbs_desde_a_incidencia(self, certificado) -> None:
+        """NT NF3e 2027.001 v1.00 §5, p. 9 (365)."""
+        for quando, total in (
+            ("2027-02-28T23:59:00-03:00", "120.00"),
+            ("2027-03-01T00:00:00-03:00", "121.20"),
+        ):
+            raiz = _gerar(certificado, dhEmi=quando)
+            assert _t(raiz, "n:infNF3e/n:total/n:vTotDFe") == total
 
     def test_grupos_opcionais_e_variacoes(self, certificado) -> None:
         dados = pedido(

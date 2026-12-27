@@ -155,7 +155,8 @@ def test_operacao_interestadual_com_o_proprio_cpf_e_aceita() -> None:
         "IE": c.EMITENTE["ie"],
     }
     corpo["idDest"] = "2"
-    corpo["itens"][0]["CFOP"] = "6101"
+    # Retorno de depósito fechado: a venda com a alíquota interna de 17% cairia na 693.
+    corpo["itens"][0]["CFOP"] = "6906"
     assert b"<idDest>2</idDest>" in c.gerar(corpo, "55", numero=3, serie=920)
 
 

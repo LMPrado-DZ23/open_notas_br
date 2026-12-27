@@ -2,9 +2,9 @@
 
 Cada recusa cita a regra: `MOC 7.0, Anexo I, <campo-seq> (<código>)` — ou a NT que a criou/alterou. Só entram
 regras que dependem apenas do próprio documento. Ficam de fora (e estão relatadas na entrega) as que pedem
-tabela externa que o repositório não versiona (Tabela CFOP com `indRetor`/`indRemes`/`indDevol`, tabela de
-benefício fiscal por UF, alíquotas de FCP por UF, tabela de indicadores de CST do IBS/CBS) e as que dependem
-do banco da SEFAZ (NF-e referenciada existente, duplicidade).
+tabela externa que o repositório não versiona (tabela de benefício fiscal por UF, alíquotas de FCP por UF, tabela
+de indicadores de CST do IBS/CBS) e as que dependem do banco da SEFAZ (NF-e referenciada existente, duplicidade).
+As que usam a Tabela CFOP (existência, vigência, `indRetor`/`indRemes`/`indDevol`) estão em `regras_cfop.py`.
 
 Aritmética (`TRIBUTO_INCONSISTENTE`): onde o leiaute define valor = base x alíquota, `v ==
 arredonda_par(base x alíquota)` em centavos (ABNT NBR 5891, `nbr5891-half-even-v1`, ONB-013 item 3). Grupos sem

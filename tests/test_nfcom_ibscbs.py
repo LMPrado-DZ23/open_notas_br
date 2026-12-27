@@ -8,9 +8,12 @@ A tabela da SVRS versionada (`app/tax/data/tabelas_rtc_svrs.json`) permite na NF
 from __future__ import annotations
 
 import copy
+import re
+from datetime import date
 from typing import Any
 
 import pytest
+from app.core.catalogo_erros import ErroDeCliente
 from lxml import etree
 
 from tests import nfcom_comum as c
@@ -312,8 +315,20 @@ def test_onb_190_item_de_deducao_subtrai_a_devolucao() -> None:
         det["imposto"]["IBSCBS"] = copy.deepcopy(ibscbs)
     from app.nfcom.pedido import DocumentoNFComIn, calcular_totais
 
-    totais = calcular_totais(DocumentoNFComIn.model_validate(documento), ano_emissao=2026).ibscbs
+    totais = calcular_totais(
+        DocumentoNFComIn.model_validate(documento), emissao=date(2027, 2, 28)
+    ).ibscbs
     assert (totais.uf, totais.cbs, totais.vIBS, totais.vCBS) == ((0, 0), (0, 0), 0, 0)
+
+
+def _rejeicoes(documento: dict[str, Any], crt: str) -> set[str]:
+    """Os códigos de rejeição citados na recusa; vazio quando o pedido passa."""
+    try:
+        _conferir(documento, emitente=c.emitente(CRT=crt))
+    except ErroDeCliente as recusa:
+        texto = str(recusa.extras["detalhes"])
+        return set(re.findall(r"rejeição ([0-9]+)", texto))
+    return set()
 
 
 @pytest.mark.parametrize("cst", ["000", "200"])
@@ -323,9 +338,17 @@ def test_onb_190_regra_006_gibscbs_exigido_pelo_cst_no_regime_normal(cst) -> Non
     codigo, detalhes = _recusa(documento, emitente=c.emitente(CRT="3"))
     assert codigo == "REGRA_LEIAUTE"
     assert ["regra 006 (rejeição 315," in d["regra"] for d in detalhes] == [True]
-    # Exceção da regra: Simples Nacional (CRT 1 e 2). E o CST que veda o grupo não o exige.
-    for crt in ("1", "2"):
-        assert _conferir(documento, emitente=c.emitente(CRT=crt)).ibscbs is None
+    # NT 2026.005 v1.02 §6, regra 01: a exceção do CRT 2 está riscada (p. 6). Fica a do CRT 1 sem tpRegimeIBSCBS, que em
+    # troca leva o gTribSN (1101); o CRT 2 leva os dois grupos (315 e 1103).
+    assert _rejeicoes(documento, "1") == {"1101"}
+    assert _rejeicoes(documento, "2") == {"315", "1103"}
+    com_grupo = copy.deepcopy(documento)
+    com_grupo["det"][0]["imposto"]["IBSCBS"]["gTribSN"] = {
+        "gIBSSN": {"pIBSSN_ppm": 1230, "vIBSSN_cents": 12},
+        "gCBSSN": {"pCBSSN_ppm": 4560, "vCBSSN_cents": 46},
+    }
+    assert _rejeicoes(com_grupo, "1").isdisjoint({"315", "1101"})
+    # E o CST que veda o grupo não o exige.
     assert _conferir(_documento({"CST": "410", "cClassTrib": "410001"}, None)).ibscbs is None
 
 

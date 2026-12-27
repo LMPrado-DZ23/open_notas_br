@@ -553,6 +553,13 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/tabelas/nbs/{codigo}`: Consulta uma NBS por código
 - `GET /v1/tabelas/cest`: Busca CEST por código, NCM ou descrição (só vigente)
 - `GET /v1/tabelas/cest/{codigo}`: Consulta um CEST por código (inclui revogado, com a flag)
+- `GET /v1/tabelas/cclasstrib/{codigo}`: Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80)
+- `GET /v1/tabelas/imposto-seletivo/classificacoes`: Lista CST-IS e cClassTribIS vigentes na data
+- `GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}`: Consulta um cClassTribIS por código e data
+- `GET /v1/tabelas/imposto-seletivo/ncm/{ncm}`: Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI
+- `GET /v1/tabelas/imposto-seletivo/conferencia`: Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data
+- `GET /v1/tabelas/cfop`: Busca CFOP por código ou descrição (só vigente)
+- `GET /v1/tabelas/cfop/{codigo}`: Consulta um CFOP por código (com vigência; inclui revogado, com a flag)
 
 ## tenants
 

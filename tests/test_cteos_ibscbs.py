@@ -1,7 +1,7 @@
 """IBS/CBS no CT-e OS (modelo 67) e a rejeição 1055 no CT-e, no CT-e Simplificado e no CT-e OS.
 
 Fontes: `TCTeOS` do `cteTiposBasico_v4.00.xsd` (`imp/IBSCBS`, `imp/vTotDFe`, `emit/tpRegimeIBSCBS`, `vPrest/vTPrestLiq`);
-NT CT-e 2025.001 v1.14b §5 e §7, NT CT-e 2026.004 v1.02 §2 a §5 e NT CT-e 2026.005 SN v1.01 §4 e §6, que valem para os
+NT CT-e 2025.001 v1.14b §5 e §7, NT CT-e 2026.004 v1.02 §2 a §5 e NT CT-e 2026.005 SN v1.02 §4 e §6, que valem para os
 modelos 57 e 67.
 
 Valores à mão, sobre R$ 1.000,00 em 2026: IBS da UF 0,10 % = 1,00; IBS do município 0; CBS 0,90 % = 9,00.
@@ -148,7 +148,7 @@ UF_2027 = {
     "ibs_uf": {"aliquota": "0.05", "valor": "0.50"},
     "ibs_mun": {"aliquota": "0.05", "valor": "0.50"},
     "valor_ibs": "1.00",
-    "cbs": {"aliquota": "0.90", "valor": "9.00"},
+    "cbs": {"aliquota": "10.40", "valor": "104.00"},
 }
 
 
@@ -189,10 +189,10 @@ UF_2027 = {
             id="regime-do-mei-sem-grupo",
         ),
         pytest.param(lambda: pedido(emitente=_emitente(crt="1")), "1100", id="simples"),
-        # o dhEmi é de 2027 em Brasília: a alíquota de 2026 não vale
+        # o dhEmi é de 01/03/2027 em Brasília: a alíquota de 2026 não vale
         pytest.param(
             lambda: pedido(
-                data_emissao="2027-01-01T03:00:00+00:00",
+                data_emissao="2027-03-01T03:00:00+00:00",
                 modal=None,
                 tipo_servico="7",
                 gtves=os_.gtves(),
@@ -219,28 +219,33 @@ def test_cclasstrib_so_do_ct_e_os_passa_no_67_e_nao_no_57() -> None:
         validar_57(CTeIn(**corpo).para_dominio(ambiente="2"))
 
 
-def test_vtotdfe_de_2027_soma_ibs_e_cbs_e_limita_o_valor_a_receber() -> None:
+def test_vtotdfe_desde_a_incidencia_soma_ibs_e_cbs_e_limita_o_valor_a_receber() -> None:
     de_2027 = replace(
-        _dados(pedido(ibscbs(valores=UF_2027), valor_total_dfe="1010.00")),
-        data_emissao=datetime(2027, 1, 5, 12, 0, tzinfo=os_.FUSO),
-        valor_receber=D("1010.00"),
+        _dados(pedido(ibscbs(valores=UF_2027), valor_total_dfe="1105.00")),
+        data_emissao=datetime(2027, 3, 1, 0, 0, tzinfo=os_.FUSO),
+        valor_receber=D("1105.00"),
         componentes=(),
     )
     modal = de_2027.modal
     assert modal is not None and modal.fretamento is not None
-    viagem = replace(modal.fretamento, dh_viagem=datetime(2027, 1, 6, 8, 0, tzinfo=os_.FUSO))
+    viagem = replace(modal.fretamento, dh_viagem=datetime(2027, 3, 2, 8, 0, tzinfo=os_.FUSO))
     de_2027 = replace(de_2027, modal=replace(modal, fretamento=viagem))
     validar_regras(de_2027)
     with pytest.raises(ValueError, match="rejeição 365"):
         validar_regras(replace(de_2027, valor_total_dfe=D("1000.00")))
     with pytest.raises(ValueError, match="rejeição 531"):
-        validar_regras(replace(de_2027, valor_receber=D("1010.01")))
+        validar_regras(replace(de_2027, valor_receber=D("1105.01")))
+    # Na véspera o total é só a prestação.
+    vespera = replace(de_2027, data_emissao=datetime(2027, 2, 28, 23, 59, tzinfo=os_.FUSO))
+    validar_regras(replace(vespera, valor_total_dfe=D("1000.00"), valor_receber=D("1000.00")))
+    with pytest.raises(ValueError, match="rejeição 365"):
+        validar_regras(vespera)
 
 
 def test_a_data_e_a_do_dhemi_em_brasilia() -> None:
-    """01h UTC de 01/01/2027 ainda é 31/12/2026 em Brasília: valem as alíquotas de 2026."""
+    """02h UTC de 01/03/2027 ainda é 28/02/2027 em Brasília: valem também as alíquotas de 2026."""
     corpo = pedido(
-        data_emissao="2027-01-01T01:00:00+00:00", modal=None, tipo_servico="7", gtves=os_.gtves()
+        data_emissao="2027-03-01T02:00:00+00:00", modal=None, tipo_servico="7", gtves=os_.gtves()
     )
     validar_regras(_dados(corpo))
 

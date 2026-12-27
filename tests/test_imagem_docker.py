@@ -127,8 +127,17 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2025.002-v1.53.pdf": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
-    "sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/Tabela-IT-2025.002-v.1.71-cClassTrib.xlsx": (
+    "sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/lei-15588-2026-12-26/lei-15588.htm": (
+        "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/portal-nfe-2026-12-26/cbs-aliquotas-20261224.xlsx": (
+        "app/tributario/aliquotas_publicadas.py: `Publicacao.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/portal-nfe-2026-12-26/cbs-redutor-gov-20261224.xlsx": (
+        "app/tributario/aliquotas_publicadas.py: `Publicacao.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
     "sources/oficiais/confaz-cv142-18-20261201.html": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
@@ -277,6 +286,7 @@ def test_imagem_nao_leva_segredo_nem_lixo(imagem: Imagem, caminho: str) -> None:
         "app/main.py",
         "app/painel/index.html",
         "app/tax/data/ncm.json.gz",
+        "app/tax/data/cfop.json",
         "src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd",
         "alembic/env.py",
         "alembic.ini",

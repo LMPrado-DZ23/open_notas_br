@@ -41,10 +41,15 @@ def _manifesto() -> dict:
 
 
 def _manifesto_sem_os_pacotes_cte_de_dezembro() -> dict:
-    """O manifesto como era antes de o repositório receber os pacotes CT-e de 15/12: a página salva traz novidade."""
+    """O manifesto como era antes de receber os pacotes CT-e de 15/12, e nada do que veio depois: a página traz novidade."""
     manifesto = _manifesto()
     fontes = manifesto["fontes"]
-    manifesto["fontes"] = [f for f in fontes if "/cte-nts-2026-12-15/" not in f.get("arquivo", "")]
+    manifesto["fontes"] = [
+        f
+        for f in fontes
+        if "/cte-nts-2026-12-15/" not in f.get("arquivo", "")
+        and str(f.get("data_acesso", "")) <= "2026-12-15"
+    ]
     assert len(manifesto["fontes"]) < len(fontes)
     return manifesto
 

@@ -8,7 +8,7 @@ Fontes, e só elas:
 - NT CT-e 2026.004 v1.02 (mesma pasta): §2 (`vPrestLiq`/`vTPrestLiq`, regra 1054), §6 (formas de emissão: off-line
   2, sem EPEC nem FS-DA) e §8 (IBS/CBS por item em `det`, totais em `total/IBSCBSTot`, regras 348 a 359, 305 e 306;
   revoga a G101a, 370);
-- NT CT-e 2025.001 v1.14b (§5 regras do IBS/CBS, §7 `vTotDFe`) e NT CT-e 2026.005 SN v1.01 (§4, §6 e §7, Simples
+- NT CT-e 2025.001 v1.14b (§5 regras do IBS/CBS, §7 `vTotDFe` obrigatório), NT CT-e 2027.001 v1.00 (§6, o que o total soma) e NT CT-e 2026.005 SN v1.02 (§4, §6 e §7, Simples
   Nacional), aplicadas por item como manda a NT 2026.004 §8 ("as regras de validação previstas nas NTs da Reforma
   Tributária passam a atuar neste tipo de CTe no nível do item (det)");
 - XSD oficiais em `src/notasbr/schemas/cte-4.00/`: `cteSimp_v4.00.xsd`, `retCTeSimp_v4.00.xsd`,

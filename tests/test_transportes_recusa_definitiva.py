@@ -97,7 +97,7 @@ def consulta_falsa(app_teste):
 
 class TestConsulta:
     @pytest.mark.parametrize("documento", sorted(CONSULTAS))
-    async def test_soap_fault_e_502_nao_retentavel(
+    async def test_soap_fault_na_consulta_e_502_que_se_pode_repetir(
         self, cliente, tenant_pronto, sessao_db, consulta_falsa, documento: str
     ) -> None:
         modelo, servico, chave = CONSULTAS[documento]
@@ -113,7 +113,8 @@ class TestConsulta:
         assert resposta.status_code == 502, resposta.text
         corpo = resposta.json()
         assert corpo["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert corpo["retryable"] is False
+        # A consulta só lê: repetir é seguro, e o Fault dela não prova nada sobre a nota.
+        assert corpo["retryable"] is True and corpo["pode_ter_sido_processada"] is True
         assert "SOAP Fault" in corpo["detail"]
         # Só o código do Fault: o texto dele pode repetir o pedido (docs/DECISOES.md, 19/12).
         assert corpo["motivo"] == "SOAP Fault soap:Sender"

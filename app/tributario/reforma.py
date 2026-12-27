@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from app.tributario.aliquotas_publicadas import CBS_PUBLICADA
+
 #: Arquivo da lei, para o consumidor conferir a fonte sem sair do repositório.
 ARQUIVO_DA_LEI = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm"
 #: Hash sobre o conteúdo com fim de linha **normalizado** (`\\r\\n` -> `\\n`).
@@ -122,7 +124,7 @@ _CBS_POR_ATO: dict[int, Aliquota] = {
     2027: Aliquota(
         tributo="CBS",
         competencia=2027,
-        valor=Decimal("10.4"),
+        valor=CBS_PUBLICADA[2027],
         fundamento=(
             "Resolução do Senado Federal 61/2026, art. 1º (referência de 10,5% em 2027), reduzida em 0,1 ponto "
             "percentual (LC 214/2025, art. 347)"

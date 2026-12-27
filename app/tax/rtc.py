@@ -28,8 +28,9 @@ vigências de CBS/IBS posteriores a 2026-12-31: a calculadora oficial não tem m
 referência para 2027. Sem ela, 2027 exigia alíquota explícita — a lei delega a
 CBS de 2027 à alíquota de referência (ver `app/tributario/reforma.py`).
 
-A de 2027 veio depois, no comunicado conjunto RFB/CGIBS de 23/12/2026 (CBS 10,4% e IBS 0,1%, este repartido pelo art. 344
-da LC 214/2025). Até o início da incidência (`app/tributario/incidencia.py`) o valor é destaque de teste.
+A de 2027 veio depois: CBS de 10,4% na Tabela de Alíquotas da CBS do Portal da NF-e
+(`app/tributario/aliquotas_publicadas.py`) e no comunicado conjunto RFB/CGIBS de 23/12/2026; IBS de 0,1%, repartido pelo art.
+344 da LC 214/2025. Até o início da incidência (`app/tributario/incidencia.py`) o valor é destaque de teste.
 Os valores do SQL estão em pontos percentuais (0.90 = 0,90%); aqui são
 convertidos para fração (0,009).
 """
@@ -40,6 +41,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from app.tributario import aliquotas_publicadas as publicadas
 from app.tributario import incidencia
 from app.tributario.reforma import ibs_por_ente
 
@@ -73,7 +75,8 @@ class AliquotaReferencia:
     ibs_uf: Decimal
     ibs_mun: Decimal
     fonte: str = "ALIQUOTA_REFERENCIA — calculadora RTC oficial"
-    #: Padrão do ano, e não tabela: a alíquota que o contribuinte informou prevalece sobre ela (redutores).
+    #: Padrão do ano: a alíquota que o contribuinte informou prevalece sobre ela, porque a apuração não tem onde informar
+    #: redução nem redutor.
     padrao: bool = False
 
     @property
@@ -98,10 +101,13 @@ TABELA_ALIQUOTAS: dict[int, AliquotaReferencia] = {
             cbs=cbs * _PCT,
             ibs_uf=ibs_por_ente(ano)["estadual"] * _PCT,
             ibs_mun=ibs_por_ente(ano)["municipal"] * _PCT,
-            fonte=f"{incidencia.DOCUMENTO}; repartição do IBS: LC 214/2025, art. 344",
+            fonte=(
+                f"{publicadas.TABELA_CBS.documento}, {publicadas.RESOLUCAO} e LC 214/2025, art. 347; "
+                "repartição do IBS: LC 214/2025, art. 344"
+            ),
             padrao=True,
         )
-        for ano, cbs in incidencia.CBS_PUBLICADA.items()
+        for ano, cbs in publicadas.CBS_PUBLICADA.items()
     },
 }
 
@@ -267,7 +273,7 @@ def calcular_ibscbs(
             f"se o fato gerador for anterior a {incidencia.inicio_por_extenso()}, isto é destaque de teste, sem incidência "
             f"nem recolhimento de CBS e IBS ({incidencia.DOCUMENTO}, itens 1 e 3.2)"
         )
-    if aliquota_cbs is None and (origem := incidencia.aviso_da_aliquota(ano_fato_gerador)):
+    if aliquota_cbs is None and (origem := publicadas.aviso_da_aliquota(ano_fato_gerador)):
         avisos.append(origem)
 
     valor_cbs = _q(valor_base * cbs)

@@ -447,8 +447,8 @@ class IbsCbsIn(BaseModel):
     )
     aliquota_cbs: Percentual | None = Field(
         default=None,
-        description="CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% do "
-        "comunicado conjunto RFB/CGIBS de 23/12/2026, e 2028 fica pendente",
+        description="CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% da "
+        "Tabela de Alíquotas da CBS (Resolução do Senado Federal 61/2026), e 2028 fica pendente",
     )
     simples_regime_regular: bool | None = Field(
         default=None,

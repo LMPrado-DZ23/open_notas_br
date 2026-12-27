@@ -341,9 +341,9 @@ class TestGeracao:
             (lambda d: d.pop("gAgencia"), "REGRA_LEIAUTE", "G169"),
             (lambda d: d["det"][0]["prod"].update(vProd_cents=25010), "REGRA_LEIAUTE", "G58"),
             (
-                lambda d: d["det"][0]["prod"].update(fatorPCS_dec="1.5"),
+                lambda d: d["det"][0]["prod"].update(fatorPCS_dec="1.5", vProd_cents=37500),
                 "REGRA_LEIAUTE",
-                "fatorPCS x fatorPTZ",
+                "(rejeição 435): vItem x qFaturada, tolerância",
             ),
             (
                 lambda d: d["det"][0]["prod"].update(vItemLiq_dec="2.4", vProdLiq_cents=23000),

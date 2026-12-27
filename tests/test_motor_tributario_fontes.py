@@ -39,7 +39,8 @@ BAIXADAS = (
     regimes.CE_LCP148,
     # Lote 3 (Convênio 153/2015 no DIFAL, IS e Simples na NT 2026.005).
     regimes.CV153,
-    regimes.MPV1399,
+    regimes.LEI15588,
+    regimes.TABELA_CBS,
     regimes.NT_2026_005,
 )
 #: Fontes que já estavam no repositório: binárias ou `-text` conferem por bytes; as outras (normalizadas
@@ -272,12 +273,13 @@ def test_lc_214_sustenta_ibs_cbs_e_is(trecho: str) -> None:
             "ainda que a unidade federada de origem tenha concedido redução da base de cálculo do imposto ou "
             "isenção na operação interestadual",
         ),
-        # MP 1.399/2026: alíquotas por fator sobre a TIPI, efeitos a partir de 2/2/2027.
+        # Lei 15.588/2026: alíquotas iniciais vezes fator de conversão, efeitos a partir de 2/2/2027.
+        (regimes.LEI15588, "pelos fatores de conversão constantes dos Anexos IV e V a esta Lei"),
         (
-            regimes.MPV1399,
-            "pelos fatores de conversão constantes dos Anexos IV e V a esta Medida Provisória",
+            regimes.LEI15588,
+            "III - a partir de 2 de fevereiro de 2027, quanto ao disposto no Capítulo IV",
         ),
-        (regimes.MPV1399, "produzindo efeitos a partir de 2 de fevereiro de 2027"),
+        (regimes.LEI15588, "3. para os bens minerais extraídos; e"),
     ],
 )
 def test_texto_oficial_do_lote_3_sustenta_a_regra(fonte: regimes.Fonte, trecho: str) -> None:

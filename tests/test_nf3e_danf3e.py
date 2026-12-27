@@ -104,9 +104,9 @@ ROTULO_TOTAL_DFE = "Total do documento com IBS e CBS"
 
 
 def test_total_com_ibs_e_cbs_por_fora_sai_ao_lado_do_total_a_pagar(certificado) -> None:
-    """NT 2026.004 §4: de 2027 em diante `vTotDFe` = vNF + IBS + CBS. O Anexo II manda `vNF` no "Total a Pagar" e
+    """NT 2027.001 §5: de 01/03/2027 em diante `vTotDFe` = vNF + IBS + CBS. O Anexo II manda `vNF` no "Total a Pagar" e
     nenhuma nota trata do DANF3E: os dois saem, cada um com o seu nome."""
-    _, proc = _proc(certificado, dhEmi="2027-01-10T10:00:00-03:00")
+    _, proc = _proc(certificado, dhEmi="2027-03-01T00:00:00-03:00")
     assert b"<vTotDFe>121.20</vTotDFe>" in proc
     texto = _texto(gerar_danf3e(proc))
     assert "Total a pagar R$ 120,00" in texto
@@ -114,7 +114,7 @@ def test_total_com_ibs_e_cbs_por_fora_sai_ao_lado_do_total_a_pagar(certificado) 
 
 
 def test_sem_diferenca_ou_sem_o_campo_nao_ha_segundo_total(certificado) -> None:
-    """Em 2026 `vTotDFe` = vNF; e o campo é opcional no leiaute."""
+    """Até 28/02/2027 `vTotDFe` = vNF; e o campo é opcional no leiaute."""
     _, proc = _proc(certificado)
     assert b"<vTotDFe>120.00</vTotDFe>" in proc
     assert ROTULO_TOTAL_DFE not in _texto(gerar_danf3e(proc))

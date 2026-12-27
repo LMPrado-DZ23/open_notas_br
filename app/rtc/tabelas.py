@@ -1,14 +1,18 @@
-"""Tabelas da reforma tributária e de cClass (Portal DF-e SVRS) para as regras de `app.rtc.regras`.
+"""Tabelas da reforma tributária e de cClass (Portal DF-e SVRS e IT 2025.002) para as regras de `app.rtc.regras`.
 
 Dado: `app/tax/data/tabelas_rtc_svrs.json`, gerado por `scripts/extrair_tabelas_rtc.py` (conferido com `--check`).
 Toda consulta é **pela data de emissão** e **pelo documento** (`modelo`: "nfag", "nfgas", "nfcom", "nfe", "cte", ...,
 o nome do indicador por documento da tabela de cClassTrib).
 
-Existência do cClassTrib: a tabela da SVRS e a da calculadora da Receita (`app.tax.classificacoes`) são duas fontes
+O cClassTrib é o da planilha do IT 2025.002 v1.80 (182 códigos), com o início de vigência da página da SVRS nos 173 que já
+estavam nela. O documento que a planilha tirou de um código (`documentos_retirados`) segue aceito até a véspera da
+atualização da linha.
+
+Existência do cClassTrib: esta tabela e a da calculadora da Receita (`app.tax.classificacoes`) são duas fontes
 oficiais que nem sempre concordam (`concordancia` no JSON). `existe_classificacao` só afirma o que as duas dizem igual
 na data: as duas sem o código vigente, não existe; as duas com o código, existe; uma só, `None` (fica com o
-autorizador). Os indicadores (de CST e de cClassTrib) só existem na tabela da SVRS: valem quando o registro dela está
-vigente na data.
+autorizador). Os 9 códigos novos da v1.80 ainda não estão na calculadora 1.7.3: aceitos aqui, e o autorizador decide. Os
+indicadores (de CST e de cClassTrib) só existem nesta tabela: valem quando o registro dela está vigente na data.
 """
 
 from __future__ import annotations
@@ -56,6 +60,8 @@ class ClassTrib:
     #: Subgrupos do `gIBSCBSMono` que o código exige (os outros são vedados): `ind_gMonoPadrao`, `ind_gMonoReten`,
     #: `ind_gMonoRet` e `ind_gpBioDiferenca` do IT 2025.002.
     monofasicos: frozenset[str] = frozenset()
+    #: "Tipo de Alíquota" da planilha é "Padrão": vale a alíquota do ano. Uniforme, fixa ou sem alíquota, não.
+    aliquota_padrao: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,8 +136,15 @@ def existe_cst(codigo: str, quando: date) -> bool | None:
     return None if na_calculadora else False
 
 
+def _documentos(registro: dict[str, Any], quando: date) -> frozenset[str]:
+    """Documentos do código na data: os da tabela e os que ela retirou depois."""
+    momento = quando.isoformat()
+    ainda = {doc for doc, desde in registro["documentos_retirados"].items() if momento < desde}
+    return frozenset(registro["documentos"]) | ainda
+
+
 def classificacao(codigo: str, quando: date) -> ClassTrib | None:
-    """O cClassTrib vigente na tabela da SVRS (a única com os indicadores)."""
+    """O cClassTrib vigente na tabela do motor (a única com os indicadores)."""
     achado = next((c for c in _dados()["classificacoes"] if c["codigo"] == codigo), None)
     if achado is None or not _vigente(achado, quando):
         return None
@@ -143,17 +156,27 @@ def classificacao(codigo: str, quando: date) -> ClassTrib | None:
         trib_regular=achado["IndTribRegular"],
         estorno_cred=achado["IndEstornoCred"],
         tipo_doacao=achado["TipoDoacao"],
-        documentos=frozenset(achado["documentos"]),
+        documentos=_documentos(achado, quando),
         credito_presumido=achado["IndPermiteCredPres"],
         monofasicos=frozenset(grupo for campo, grupo in MONOFASICOS.items() if achado[campo]),
+        aliquota_padrao=achado["tipo_aliquota"] == "Padrão",
     )
 
 
+def vigencia_da_classificacao(codigo: str) -> str | None:
+    """Período do código na tabela, para o motivo da recusa; `None` quando ela não o tem."""
+    achado = next((c for c in _dados()["classificacoes"] if c["codigo"] == codigo), None)
+    if achado is None:
+        return None
+    fim = achado["fim_vigencia"]
+    return f"de {achado['inicio_vigencia']} {f'até {fim}' if fim else 'em diante'}"
+
+
 def existe_classificacao(codigo: str, quando: date) -> bool | None:
-    """`True`/`False` quando a SVRS e a calculadora concordam na data; `None` quando divergem."""
-    na_svrs = classificacao(codigo, quando) is not None
+    """`True`/`False` quando esta tabela e a calculadora concordam na data; `None` quando divergem."""
+    na_tabela = classificacao(codigo, quando) is not None
     na_calculadora = calculadora.buscar(codigo, quando=quando) is not None
-    return na_svrs if na_svrs == na_calculadora else None
+    return na_tabela if na_tabela == na_calculadora else None
 
 
 def credito_presumido(codigo: str) -> CreditoPresumido | None:
@@ -168,6 +191,10 @@ def credito_presumido(codigo: str) -> CreditoPresumido | None:
         cbs="cbs" in achado["tributos"],
         declaracao_pagamento=achado["ind_dec_pag"],
     )
+
+
+#: "Ajuste de Valor Negativo", código comum a NF3e, NFCom, NFAg e NFGás (IT DFe 2027.001 v1.00, p. 3).
+CCLASS_AJUSTE = "9000101"
 
 
 def cclass(modelo: str, codigo: str) -> CClass | None:
@@ -201,4 +228,5 @@ __all__ = [
     "cst",
     "existe_classificacao",
     "existe_cst",
+    "vigencia_da_classificacao",
 ]

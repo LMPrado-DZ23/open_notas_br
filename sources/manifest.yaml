@@ -2652,7 +2652,7 @@ fontes:
     status_coleta: coletado
   - id: F-INS-legislacao-cfop-convenio-sn-1970-vigente
     requisito: [REQ-2]
-    titulo: "CONFAZ - tabela de CFOP vigente (Anexo do Convenio s/n 1970)"
+    titulo: "CONFAZ - tabela de CFOP (Anexo do Convenio s/n 1970), redacao revogada em 01/06/2022"
     arquivo: sources/oficiais/insumos-2026-12-03/legislacao/cfop-convenio-sn-1970-vigente.htm
     bytes: 391815
     sha256: 0c1c9389a5aa478e47a9d354f952d46366e257f2875eb7cad3489ed4cf89170b
@@ -5309,8 +5309,9 @@ fontes:
     data_acesso: "2026-12-22"
     status_coleta: coletado
     uso: >
-      CBS de referência de 10,5 % em 2027; com a redução de 0,1 ponto da LC 214/2025, art. 347, 10,4 %
-      (app/tributario/reforma.py, cbs_fixada_por_ato).
+      Art. 1º: CBS de referência de 10,5% em 2027; com a redução de 0,1 ponto da LC 214/2025, art. 347, 10,4%. Art. 2º: redutor
+      de compras governamentais de 39,7% (app/tributario/aliquotas_publicadas.py). A NFS-e e a
+      prévia citam a resolução (app/tributario/reforma.py, cbs_fixada_por_ato).
     limitacao: "Só fixa 2027. De 2028 em diante não há ato publicado, e o motor não confere a CBS."
   - id: F-MT3-CONFAZ-CV153-2015
     requisito: [REQ-2]
@@ -6162,6 +6163,126 @@ fontes:
     uso: >
       Datas de obrigatoriedade por documento do Ato Conjunto nº 4/2026 com os Atos nº 7 e nº 27/2026, transcritas em
       docs/DECISOES.md.
+  - id: F-PORTAL-NFE-20261224-CBS-ALIQUOTAS
+    requisito: [TABELAS-DEZ-2026]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Tabela de Alíquotas da CBS (IT 2026.002 v2.00)"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=bCVPiKuPsfA="
+    arquivo: sources/oficiais/portal-nfe-2026-12-26/cbs-aliquotas-20261224.xlsx
+    bytes: 10496
+    sha256: f27db0f330cb1aff747b52e49a434a7429dc18b3f650b4c1c401b02b4bbc1765
+    data_acesso: "2026-12-26"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      0,9% em 2026 e 10,4% em 2027 (Resolução do Senado Federal 61/2026, 10,5%, menos 0,1 ponto do art. 347 da LC 214/2025).
+      Lida por app/tributario/aliquotas_publicadas.py. É a tabela que a UB56-20 da NT 2025.002 e a regra 326 da NT 2026.004
+      mandam consultar.
+    limitacao: "Não traz 2028 nem a alíquota da compra da União, que a NT 2025.002 (UB56-20, exceção 6) manda somar."
+  - id: F-PORTAL-NFE-20261224-REDUTOR-COMPRA-GOV
+    requisito: [TABELAS-DEZ-2026]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Tabela do redutor de compras governamentais (IT 2026.005 v1.00)"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=mrOJwZZAufQ="
+    arquivo: sources/oficiais/portal-nfe-2026-12-26/cbs-redutor-gov-20261224.xlsx
+    bytes: 11199
+    sha256: fa085c32eead3827c1b46fb0676a954bffa5d3c43ad393ae2f1fc8007d7bde1e
+    data_acesso: "2026-12-26"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Redutor de 39,7% em 2027 (Resolução do Senado Federal 61/2026), para o pRedutor do gCompraGov.
+    limitacao: "Só traz o ano de início. As exceções estão no parágrafo único do art. 472 da LC 214/2025."
+  - id: F-PORTAL-NFE-20261223-CCLASSTRIB
+    requisito: [TABELAS-DEZ-2026]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Tabela de CST e cClassTrib do IBS e da CBS (IT 2025.002 v1.80)"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=twJ9haV4jgE="
+    arquivo: sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx
+    bytes: 127898
+    sha256: 7b6808ad24ef7fb97731cfac012cf12d486a4da4190e44269313b2ba0c4e017c
+    data_acesso: "2026-12-26"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      182 códigos, com vigência e indicador por documento. Lida por scripts/extrair_tabelas_rtc.py.
+    limitacao: "Os 9 códigos novos trazem dIniVig 2026-01-01, com DataAtualização de 2026-12-01."
+  - id: F-PORTAL-NFE-20261218-IS-CLASSIFICACAO
+    requisito: [TABELAS-DEZ-2026]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Tabela de CST-IS e cClassTribIS do Imposto Seletivo (IT 2026.004 v1.00)"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=nJEwqis0Fl8="
+    arquivo: sources/oficiais/portal-nfe-2026-12-26/is-classificacao-20261218.xlsx
+    bytes: 27655
+    sha256: d550237017a76bb4871c0f81c0ca76869ce22014a6868de133e65ef4d4559f6b
+    data_acesso: "2026-12-26"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      5 CST e 39 cClassTribIS. Lida por scripts/extrair_imposto_seletivo.py.
+    limitacao: "A linha 200013 traz o número 46374 na coluna Regra de Redução, no lugar do texto das faixas."
+  - id: F-PORTAL-NFE-20261218-IS-NCM
+    requisito: [TABELAS-DEZ-2026]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Tabela de NCM do Imposto Seletivo (IT 2026.004 v1.00)"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=4IkCi0Sj3AY="
+    arquivo: sources/oficiais/portal-nfe-2026-12-26/is-ncm-20261218.xlsx
+    bytes: 18159
+    sha256: ea82bb528df66cf94971e013c08ebd432490ef1130ea8bb4abd42728410f5440
+    data_acesso: "2026-12-26"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      149 linhas de NCM e EX TIPI, com pIS, adRemIS, uTrib, fator na importação e regra da base. Lida por
+      scripts/extrair_imposto_seletivo.py.
+    limitacao: "Sem pIS para veículos (alíquota-base mais ajustes da Lei 15.588/2026)."
+  - id: F-PLANALTO-LEI-15588-2026
+    requisito: [TABELAS-DEZ-2026]
+    orgao: "Presidência da República (Planalto)"
+    titulo: "Lei 15.588/2026 (alíquotas do Imposto Seletivo)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/lei/L15588.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/lei/L15588.htm"
+    arquivo: sources/oficiais/lei-15588-2026-12-26/lei-15588.htm
+    bytes: 283214
+    sha256: 483bb9c74edbaef5f652bf8fdddd6000156c2e2dde63e1ab995709d6a5071f1a
+    data_acesso: "2026-12-26"
+    tipo: "HTML windows-1252 (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Alíquotas e regras do Imposto Seletivo, citadas em app/tributario/regimes.py. O Capítulo IV produz efeitos a partir de
+      2 de fevereiro de 2027 (art. 40, III).
+    limitacao: "O início da incidência e do destaque foi adiado para 01/03/2027 pelo comunicado conjunto de 23/12/2026."
+  - id: F-CFOP-PORTAL-NFE-V210
+    requisito: [REQ-2]
+    orgao: "Portal da NF-e"
+    titulo: "Tabela de CFOP (IT 2023.002 v2.10), publicada em 04/09/2026"
+    arquivo: sources/oficiais/cfop-2026-12-26/portal-nfe-cfop-v2.10-20260904.xlsx
+    bytes: 65625
+    sha256: 577e05eec452294945d0e9df1f9bb9b21a4af115938e75ec74cf6a541ae4dacf
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=74KmX8poGpM="
+    data_acesso: "2026-12-26"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Códigos, vigência, indicadores e título da tabela de CFOP do motor (scripts/extrair_cfop.py), citada pelas regras 770,
+      327, 328, 508, 693, 694, 698 e 722 da NF-e.
+    limitacao: >
+      Só lista código que vai em documento; nenhuma linha traz fim de vigência.
+  - id: F-CFOP-CONFAZ-CVSN-1-6-24
+    requisito: [REQ-2]
+    orgao: confaz
+    titulo: "Convênio s/nº de 15/12/1970, Anexo II (CFOP), redação do Ajuste SINIEF 03/24 com o Ajuste SINIEF 39/25"
+    arquivo: sources/oficiais/cfop-2026-12-26/confaz-cfop-cvsn-1-6-24.htm
+    bytes: 316159
+    sha256: 2d333c80791c0fe0f73e5471d11a235bc5d2d5b2abda9055f2d67a46168ea4c1
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/sinief/cfop_cvsn_1-6.24"
+    data_acesso: "2026-12-26"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Grupos, nota explicativa, ato e efeitos de cada redação, e conferência cruzada dos códigos do Portal da NF-e.
+    limitacao: >
+      Não traz a data de início de cada código, só a da redação. Redação anterior a 01/06/2024 não está nesta página.
   - id: F-DFE-20261223-BPE-NOTA-TECNICA-2026-005-SN-V1-02
     requisito: [LEVA-DFE-2026-12]
     orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
@@ -6696,16 +6817,23 @@ nao_encontrado:
       rejeições 410 (UF não atendida) e 315 (emissão anterior ao início na UF).
     encaminhamento: "Confirmar com o Portal da DC-e ou com a SEFAZ da UF do emitente."
   - requisito: ADIAMENTO-RTC
-    procurado: "atos normativos e técnicos ajustados ao adiamento da CBS, do IBS e do IS (NT dos DF-e, Resoluções CGSN 190 e 196/2026)"
+    procurado: "atos normativos e técnicos ajustados ao adiamento da CBS, do IBS e do IS que ainda faltam (Resoluções CGSN 190 e 196/2026, NF3e, NFAg e NFGás do Simples)"
     onde_procurei:
       - "sources/oficiais/adiamento-rtc-2026-12-24/comunicado-conjunto-cgibs-rfb-2026-12-23.html (item 5)"
       - "sources/oficiais/adiamento-rtc-2026-12-24/cronograma-rfb-2026-12-24.html"
+      - "sources/oficiais/leva-dfe-2026-12-23 (24 arquivos)"
     resultado: >
-      Ainda não publicados. O comunicado diz que os ajustes "serão realizados nos próximos dias". As regras vindas de NT
-      seguem como publicadas; a lista está em docs/DECISOES.md.
+      Atendida em parte. As NT 2027.001 v1.00 de BP-e, CT-e, NF3e, NFCom, NFAg e NFGás e a NT 2026.005 SN v1.02 de NFCom, BP-e e CT-e
+      ajustam vTotDFe, alíquotas até 28/02/2027, compras governamentais e regras do Simples, já no motor. A NT 2025.002 v1.62 e a
+      NT 2026.011 v1.01 ajustam a NF-e e os eventos, em lote próprio. Faltam as Resoluções CGSN 190 e 196/2026 e a NT do Simples de
+      NF3e, NFAg e NFGás. A lista está em docs/DECISOES.md.
   - requisito: ADIAMENTO-RTC
     procurado: "ato que fixa a alíquota de referência da CBS de 2027 (resolução do Senado, LC 214/2025, arts. 18, §8º, I, e 347)"
     onde_procurei:
       - "sources/oficiais/adiamento-rtc-2026-12-24/comunicado-conjunto-cgibs-rfb-2026-12-23.html"
     resultado: >
       O número (10,4%) vem do comunicado conjunto, que não cita o ato de origem.
+    atualizacao: >
+      2026-12-26: a Tabela de Alíquotas da CBS (F-PORTAL-NFE-20261224-CBS-ALIQUOTAS) cita o ato: Resolução do Senado Federal
+      61/2026 (DOU 11/12/2026), 10,5% menos 0,1 ponto do art. 347. O texto da
+      resolução está versionado em F-SENADO-RSF-61-2026.

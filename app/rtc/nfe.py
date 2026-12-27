@@ -31,8 +31,8 @@ Fica com o autorizador, por falta de fonte ou de dado:
 - UB13-40 (1116, `gIBSCBSMono` exigido pelo CST): "Implementação futura" nos dois ambientes;
 - UB13-30: conferida no CRT 3 e no CRT 1 ou 2 com `tpRegimeIBSCBS`. CRT 1 sem ele é exceção da norma, o CRT 4 não informa
   o grupo (`app.rtc.simples_nfe`) e o CRT 2 sem ele fica com o autorizador;
-- CBS em homologação em 2026 (UB56-10, exceção 6 aceita também a alíquota de 2027) e a CBS de 2028 em diante: não há
-  resolução do Senado publicada. A de 2027 é 10,4% (`app.tributario.reforma.cbs_fixada_por_ato`);
+- a CBS de 2027 no cClassTrib que não é de alíquota padrão (a Tabela de Alíquotas da CBS não traz o número dele) e a de 2028
+  em diante, sem publicação;
 - UB56-10/20 com CRT 2 sem `tpRegimeIBSCBS` (exceção 4) e, em 2026, na NFC-e de emitente em ZFM/ALC sem destinatário
   identificado (a condição 02 da exceção 3 da UB56-10 compara os dois municípios);
 - UB54a-10 com `gCredPresOper`: a dedução do crédito presumido depende do `indDeduzCredPres`, que a tabela versionada não
@@ -56,7 +56,7 @@ from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
 from app.nfe.vigencias import CONTA_DO_IBS_E_DA_CBS, VIRADA, em_teste
 from app.rtc import regras, tabelas
-from app.tributario.reforma import aliquota_cbs, aliquota_ibs, cbs_fixada_por_ato, ibs_por_ente
+from app.tributario.reforma import ibs_por_ente
 
 NT = "NT 2025.002-RTC v1.62"
 #: Coluna da tabela de cClassTrib de cada modelo (`indNFe` e `indNFCe`).
@@ -311,18 +311,15 @@ def _ppm(percentual: Decimal) -> int:
     return int(percentual * 10_000)
 
 
-def _aliquotas_de_teste(emissao: date) -> dict[str, frozenset[int]]:
-    """Alíquotas de 2026 e de 2027 aceitas enquanto o destaque é de teste (`em_teste`).
-
-    A exceção do IBS (UB18-10 e UB37-10) não tem data inicial e alcança também a nota de 2026. A da CBS (UB56-20) só começa
-    em 2027, por isso aqui entra apenas a de 2026, que naquele ano já é a única."""
-    if not em_teste(emissao):
+def _ibs_de_2027_em_2026(emissao: date) -> dict[str, frozenset[int]]:
+    """IBS de 2027 aceito já em 2026: a exceção 4 da UB18-10 e da UB37-10 diz "até 28/02/2027", sem data inicial. De 01/01 a
+    28/02/2027, as alíquotas dos dois anos vêm da regra comum (`app.rtc.regras`)."""
+    if emissao >= VIRADA:
         return {}
-    anos = [ibs_por_ente(ano) for ano in (2026, 2027)]
+    partes = ibs_por_ente(2027)
     return {
-        "UF": frozenset(_ppm(partes["estadual"]) for partes in anos),
-        "Mun": frozenset(_ppm(partes["municipal"]) for partes in anos),
-        "CBS": frozenset({_ppm(aliquota_cbs(2026).valor)}),
+        "UF": frozenset({_ppm(partes["estadual"])}),
+        "Mun": frozenset({_ppm(partes["municipal"])}),
     }
 
 
@@ -333,7 +330,7 @@ def _entes_fora(ctx: ContextoNfe) -> frozenset[str]:
     if ctx.fin_nfe in {"2", "4"}:
         # Exceção 2 da UB18-10, da UB37-10 e da UB56-20; a UB56-10 (CBS de 2026) não a tem.
         fora |= {"UF", "Mun"} | ({"CBS"} if ano >= 2027 else set())
-    if (ctx.crt == "2" and ctx.tp_regime is None) or (ano == 2026 and ctx.homologacao):
+    if ctx.crt == "2" and ctx.tp_regime is None:
         fora.add("CBS")
     if ano < 2027 and ctx.cmun_dest is None and ctx.cmun_emit in regras.AREA_INCENTIVADA:
         fora.add("CBS")
@@ -452,11 +449,6 @@ class _Conferencia:
         ctx, ibscbs = self._ctx, self._ibscbs
         g = ibscbs.gIBSCBS
         cbs = g.gCBS if g is not None else None
-        do_ato = cbs_fixada_por_ato(ctx.emissao)
-        cbs_do_ano = do_ato.valor if do_ato is not None else None
-        if cbs_do_ano is not None and ctx.ente_na_transicao == "1" and not em_teste(ctx.emissao):
-            # UB56-20, exceção 6: na compra da União, a CBS é a soma das alíquotas de IBSUF, IBSMun e CBS vigentes.
-            cbs_do_ano += aliquota_ibs(ctx.emissao).valor
         rotulos = ROTULOS if ctx.modelo == "55" else ROTULOS_NFCE
         contexto = regras.Contexto(
             emissao=ctx.emissao,
@@ -468,8 +460,9 @@ class _Conferencia:
             cnpj_dest=None,
             compra_gov=ctx.compra_gov,
             modelo=DOCUMENTO[ctx.modelo],
-            cbs_do_ato_ppm=_ppm(cbs_do_ano) if cbs_do_ano is not None else None,
-            tambem_aceitas=_aliquotas_de_teste(ctx.emissao),
+            # UB56-20, exceção 6: na compra da União, a CBS é a soma das alíquotas de IBSUF, IBSMun e CBS desde 01/03/2027.
+            cbs_da_uniao_somada=not em_teste(ctx.emissao),
+            tambem_aceitas=_ibs_de_2027_em_2026(ctx.emissao),
         )
         regras.conferir_pelas_tabelas(
             self._das_comuns,

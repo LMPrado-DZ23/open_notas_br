@@ -888,7 +888,7 @@ async def test_onb_112_epec_da_nfce_em_sp_diz_o_que_falta_na_fonte(
 
 
 def test_onb_021_a_emissao_normal_mantem_o_hash_das_referencias_ja_gravadas() -> None:
-    antigo = {"referencia": "a" * 32, "natOp": "VENDA"}
+    antigo = {"referencia": "a" * 32, "natOp": "VENDA", "emitente": {"CRT": "3"}, "itens": [{}]}
     vazios = dict.fromkeys(("numero", "finalidade_numero", "dhCont", "xJust"))
     com_os_campos = {**antigo, **vazios, "tpEmis": "1"}
     assert representacao_canonica(com_os_campos) == antigo

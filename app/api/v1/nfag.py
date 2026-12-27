@@ -52,6 +52,7 @@ MOTOR = v1.Motor(
     perfil=PERFIL,
     conferir=functools.partial(conferir, ambiente="homologacao"),
     gerar_documento=servico.gerar_documento,
+    crt_do_cadastro=True,
 )
 
 

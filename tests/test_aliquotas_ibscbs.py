@@ -256,3 +256,10 @@ async def _eventos(sessao_db, tenant: dict[str, Any]) -> list[AuditoriaEvento]:
         .order_by(AuditoriaEvento.criado_em)
     )
     return list(resultado.scalars().all())
+
+
+def test_exemplo_da_cbs_informada_e_a_aliquota_publicada_de_2027() -> None:
+    """A informada prevalece no cálculo: o exemplo copiado do contrato não pode ser uma estimativa antiga."""
+    from app.assessment.schemas import AliquotaIbsCbsIn
+
+    assert AliquotaIbsCbsIn.model_fields["aliquota_cbs"].examples == ["0.104"]

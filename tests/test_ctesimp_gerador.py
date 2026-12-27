@@ -272,28 +272,33 @@ class TestXml:
         )
         assert gerar(sem).find(f"{{{NS}}}infCte/{{{NS}}}total/{{{NS}}}IBSCBSTot") is None
 
-    def test_em_2027_o_total_do_dfe_soma_ibs_e_cbs(self) -> None:
-        # IBS de 2027: 0,05 % + 0,05 % de 50,00 = 0,025 cada, informados 0,03 e 0,02 (tolerância de 0,01 da NT).
+    def test_desde_a_incidencia_o_total_do_dfe_soma_ibs_e_cbs(self) -> None:
+        # IBS de 2027: 0,05 % + 0,05 % de 50,00 = 0,025 cada, informados 0,03 e 0,02 (tolerância de 0,01 da NT); CBS 10,4 % = 5,20.
         uf = reforma.Parcela(aliquota=Decimal("0.05"), valor=Decimal("0.03"))
         mun = reforma.Parcela(aliquota=Decimal("0.05"), valor=Decimal("0.02"))
+        cbs = reforma.Parcela(aliquota=Decimal("10.40"), valor=Decimal("5.20"))
         entregas = tuple(
             replace(
                 entrega,
                 ibscbs=replace(
                     entrega.ibscbs,
-                    valores=replace(entrega.ibscbs.valores, ibs_uf=uf, ibs_mun=mun),
+                    valores=replace(entrega.ibscbs.valores, ibs_uf=uf, ibs_mun=mun, cbs=cbs),
                 ),
             )
             for entrega in dados().entregas
         )
         de_2027 = dados(
-            data_emissao=datetime(2027, 1, 10, 12, 0, tzinfo=FUSO),
-            valor_total_dfe=Decimal("101.00"),
+            data_emissao=datetime(2027, 3, 1, 0, 0, tzinfo=FUSO),
+            valor_total_dfe=Decimal("110.50"),
             entregas=entregas,
         )
         validar_regras(de_2027)
         with pytest.raises(ValueError, match="rejeição 365"):
             validar_regras(replace(de_2027, valor_total_dfe=Decimal("100.00")))
+        vespera = replace(de_2027, data_emissao=datetime(2027, 2, 28, 23, 59, tzinfo=FUSO))
+        validar_regras(replace(vespera, valor_total_dfe=Decimal("100.00")))
+        with pytest.raises(ValueError, match="rejeição 365"):
+            validar_regras(vespera)
 
     def test_emissao_sem_fuso_e_hora_de_brasilia(self) -> None:
         assert validar_regras(dados(data_emissao=datetime(2026, 11, 26, 12, 0))).modelo == "57"

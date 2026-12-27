@@ -197,7 +197,7 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
 
 
 def _total_com_ibs_cbs(x: _Leitor, total_nf: Decimal) -> list[tuple[str, str]]:
-    """`vTotDFe` quando difere do `vNF`: de 2027 em diante ele soma o IBS e a CBS, cobrados por fora (NT 2026.004 §4).
+    """`vTotDFe` quando difere do `vNF`: desde 01/03/2027 ele soma o IBS e a CBS, cobrados por fora (NT 2027.001 §5).
 
     O Anexo II manda `vNF` no "Total a Pagar" e nenhuma nota trata do DANF3E: aquele campo não muda, e este sai ao lado.
     """

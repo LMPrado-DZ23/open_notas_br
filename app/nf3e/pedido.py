@@ -280,7 +280,7 @@ CAPACIDADES = Capacidades(
         "ide (finNF3e 1 normal e 2 substituição com gSub/chNF3e), emit, dest, acessante, gMed",
         "detItem/prod com ICMS00, ICMS40 (CST 40 e 41) e ICMS90, PIS, PISEfet, COFINS, COFINSEfet",
         "IBSCBS (CST, cClassTrib, gIBSCBS) e IBSCBSTot",
-        "total (vProd, ICMSTot, vRetTribTot, PIS/COFINS, vNF, vTotDFe pela NT 2026.004 §4)",
+        "total (vProd, ICMSTot, vRetTribTot, PIS/COFINS, vNF, vTotDFe pela NT 2027.001 §5)",
         "gFat (débito automático ou banco/agência), gANEEL/gHistFat, infAdic",
     ),
     indisponiveis=(

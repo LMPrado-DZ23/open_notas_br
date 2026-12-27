@@ -147,8 +147,8 @@ class DadosDabpe:
     trechos: list[TrechoDabpe] = field(default_factory=list)
     componentes: list[tuple[str, str]] = field(default_factory=list)
     valor_total: str = ""
-    #: IBS, CBS e o total do DF-e (`vTotDFe`), só quando este difere do valor total (IBS e CBS por fora, de 2027 em
-    #: diante): o MOC (Anexo II §2.2.4) não traz esses campos, e o rótulo deles é próprio (docs/DECISOES.md).
+    #: IBS, CBS e o total do DF-e (`vTotDFe`), só quando este difere do valor total (IBS e CBS por fora, desde
+    #: 01/03/2027): o MOC (Anexo II §2.2.4) não traz esses campos, e o rótulo deles é próprio (docs/DECISOES.md).
     ibs: str = ""
     cbs: str = ""
     total_dfe: str = ""
@@ -170,8 +170,8 @@ def _valor(no, caminho: str) -> str:
 
 
 def _ibs_cbs_por_fora(inf, *, valor_total: str) -> tuple[str, str, str]:
-    """`(vIBS, vCBS, vTotDFe)` quando o total do DF-e difere do valor total do bilhete (IBS e CBS por fora, de 2027 em
-    diante, NT 2026.004 v1.02 §4); `("", "", "")` quando é igual, ausente ou sem IBS e CBS no documento."""
+    """`(vIBS, vCBS, vTotDFe)` quando o total do DF-e difere do valor total do bilhete (IBS e CBS por fora, desde
+    01/03/2027, NT 2027.001 v1.00 §6); `("", "", "")` quando é igual, ausente ou sem IBS e CBS no documento."""
     total_dfe = _valor(inf, "imp/vTotDFe")
     ibs = _valor(inf, "imp/IBSCBS/gIBSCBS/vIBS")
     cbs = _valor(inf, "imp/IBSCBS/gIBSCBS/gCBS/vCBS")

@@ -119,6 +119,13 @@ def _com(g: dict[str, Any], **grupos: Any) -> dict[str, Any]:
     return g
 
 
+def _sem_valor(g: dict[str, Any]) -> dict[str, Any]:
+    """O imposto da alíquota efetiva zero: a conta do item (1041, 1052 e 1069) exige valor zero."""
+    g["gIBSUF"]["vIBSUF_cents"] = g["gIBSMun"]["vIBSMun_cents"] = 0
+    g["vIBS_cents"] = g["gCBS"]["vCBS_cents"] = 0
+    return g
+
+
 def _red(ppm: int) -> dict[str, Any]:
     return {"gRed": {"pRedAliq_ppm": ppm, "pAliqEfet_ppm": 0}}
 
@@ -198,6 +205,7 @@ def _nfe(
 VENDA = "000001"
 NFCE = {"modelo": "65"}
 EM_2027 = {"emissao": DIA_2027}
+FEVEREIRO, INCIDENCIA = {"emissao": date(2027, 2, 28)}, {"emissao": date(2027, 3, 1)}
 
 
 @pytest.mark.parametrize(
@@ -215,8 +223,17 @@ EM_2027 = {"emissao": DIA_2027}
         pytest.param(_item("200002", _com(_g(), **_red(1000000))), {}, id="aliquota-zero"),
         pytest.param(_item(VENDA), {"fin_nfe": "4"}, id="devolucao-sem-gibscbs"),
         pytest.param(_item(VENDA), {"crt": "1"}, id="simples-sem-gibscbs"),
-        pytest.param(_item(VENDA, _g(uf=500, mun=500, cbs=104000)), EM_2027, id="aliquotas-2027"),
-        pytest.param(_item(VENDA, _g(uf=500, mun=500, cbs=1)), {"homologacao": True}, id="homolog"),
+        pytest.param(
+            _item(VENDA, _g(uf=500, mun=500, cbs=104000)), EM_2027, id="aliquotas-de-2027"
+        ),
+        # NT 2025.002 v1.62, p. 7 e UB56-20, exceção 7: até 28/02/2027 valem as de 2026 e as de 2027.
+        pytest.param(_item(VENDA, _g()), FEVEREIRO, id="aliquotas-de-2026-na-transicao"),
+        pytest.param(
+            _item(VENDA, _g(uf=500, mun=500, cbs=104000)), INCIDENCIA, id="aliquotas-em-marco"
+        ),
+        pytest.param(
+            _item(VENDA, _g(uf=500, mun=500, cbs=104000)), {"homologacao": True}, id="homolog"
+        ),
         pytest.param(
             _item(VENDA, _g(uf=7, mun=7, cbs=7)), {"emissao": date(2029, 1, 2)}, id="2029"
         ),
@@ -278,8 +295,14 @@ CBS = "UB56-10/UB56-20/1037"
         (_item("550001", _g(gTribRegular=REGULAR)), {}, ["UB18-10/1026", CBS]),
         (_item("550001", _g(uf=0, cbs=1, gTribRegular=REGULAR)), EM_2027, [CBS]),
         (_item(VENDA, _g(uf=750, mun=250)), {}, ["UB18-10/1026", "UB37-10/1036"]),
-        (_item(VENDA, _g()), EM_2027, ["UB18-10/1026", "UB37-10/1036", CBS]),
-        (_item(VENDA, _g(uf=500, mun=500)), EM_2027, [CBS]),
+        (_item(VENDA, _g()), INCIDENCIA, ["UB18-10/1026", "UB37-10/1036", CBS]),
+        (_item(VENDA, _g(uf=500, mun=500, cbs=105000)), EM_2027, [CBS]),
+        (_item(VENDA, _g(uf=500, mun=500, cbs=1)), {"homologacao": True}, [CBS]),
+        (
+            _item("200002", _sem_valor(_com(_g(uf=500, mun=500), **_red(1000000)))),
+            INCIDENCIA,
+            [CBS],
+        ),
         (_item(VENDA, _g(cbs=8800)), {}, [CBS]),
         # a UB56-10 (CBS de 2026) não excetua a devolução, ao contrário da UB56-20
         (_item(VENDA, _g(cbs=0)), {"fin_nfe": "4"}, [CBS]),
@@ -342,15 +365,19 @@ def test_cbs_zero_de_2026_em_area_incentivada(ncm, emit, dest, aceita) -> None:
 
 
 def test_cbs_zero_de_2027_em_area_incentivada_pede_o_galczfmcbs() -> None:
-    """A UB56-20 (CBS de 2027 em diante) não repete a exceção da área: zero, só com o `gALCZFMCBS` (exceção 3)."""
+    """A UB56-20 só excetua o `gALCZFMCBS` preenchido: a mesma área, sozinha, valia até 31/12/2026."""
     area = {"ncm": "39241000", "cmun_emit": MANAUS, "cmun_dest": MANAUS}
-    assert _nfe(_item(VENDA, _g(uf=500, mun=500, cbs=0)), **area, **EM_2027) == [CBS]
+    em_2026 = _item(VENDA, _g(cbs=0))
+    em_2027 = _item(VENDA, _g(uf=500, mun=500, cbs=0))
+    assert _nfe(em_2026, emissao=date(2026, 12, 31), **area) == []
+    assert _nfe(em_2027, emissao=date(2027, 1, 1), **area) == [CBS]
+    assert _nfe(_alc(), **NA_ZFM, ncm="39241000") == []
     sem_destinatario = {**area, "cmun_dest": None, "modelo": "65"}
-    assert _nfe(_item(VENDA, _g(uf=500, mun=500, cbs=0)), **sem_destinatario, **EM_2027) == [CBS]
+    assert _nfe(em_2027, emissao=date(2027, 1, 1), **sem_destinatario) == [CBS]
 
 
 def _alc(cbs: int = 0, **extra: Any) -> dict[str, Any]:
-    """Item de 2027 com CBS zero em área incentivada: sem o incentivo, 0,9 % de 100,00 = 0,90."""
+    """Item de 2027 com CBS zero em área incentivada: os números do grupo são os de 2026, e a regra confere só a conta."""
     g = _g(uf=500, mun=500, cbs=cbs)
     g["gCBS"]["gALCZFMCBS"] = {
         "tpALCZFMCBS": "1",
@@ -458,11 +485,12 @@ def test_em_2026_a_excecao_e_so_do_ibs() -> None:
 
 
 def test_aliquota_de_teste_nao_dispensa_o_zero_que_a_norma_exige() -> None:
-    """UB18-10, UB37-10 e UB56-20, exceção 1 (tributação regular), e UB56-20, exceção 3 (`gALCZFMCBS`)."""
+    """UB18-10, UB37-10 e UB56-20, exceção 1 (tributação regular). O `gALCZFMCBS` (exceção 3) convive com a 7 até o fim do teste."""
     regular = _item("550001", _g(uf=1000, mun=500, cbs=9000, gTribRegular=REGULAR))
     assert _nfe(regular, emissao=FIM_DO_TESTE) == [UF, MUN, CBS]
-    area = {**NA_ZFM, "emissao": FIM_DO_TESTE}
-    assert _nfe(_alc(cbs=9000), ncm="39241000", **area) == [CBS]
+    for dia, esperadas in ((FIM_DO_TESTE, []), (INICIO, [CBS])):
+        area = {**NA_ZFM, "emissao": dia}
+        assert _nfe(_alc(cbs=9000), ncm="39241000", **area) == esperadas
 
 
 def test_adiamento_novo_leva_junto_as_regras_da_nfe(monkeypatch) -> None:
@@ -476,14 +504,22 @@ def test_adiamento_novo_leva_junto_as_regras_da_nfe(monkeypatch) -> None:
 
 
 def test_cbs_com_indtransicao408_e_com_galczfmcbs() -> None:
-    """Exceção 5: com `indTransicao408` a CBS é zero ou a do ano. UB56-20, exceção 3: com `gALCZFMCBS`, desde 2027, só
-    zero."""
+    """Exceção 5: com `indTransicao408` a CBS é zero ou a do ano. UB56-20: com `gALCZFMCBS` só zero (exceção 3), e até
+    28/02/2027 também as alíquotas de 2026 e de 2027 (exceção 7)."""
     for cbs, esperadas in ((0, []), (9000, []), (1, [CBS])):
         g = _g(cbs=cbs)
         g["gCBS"]["indTransicao408"] = "1"
         assert _nfe(_item(VENDA, g)) == esperadas
-    for cbs, esperadas in ((0, []), (9000, [CBS])):
-        assert _nfe(_alc(cbs=cbs), ncm="39241000", **NA_ZFM) == esperadas
+    for quando, cbs, esperadas in (
+        (FEVEREIRO, 0, []),
+        (FEVEREIRO, 9000, []),
+        (FEVEREIRO, 1, [CBS]),
+        (INCIDENCIA, 0, []),
+        (INCIDENCIA, 9000, [CBS]),
+        (INCIDENCIA, 104000, [CBS]),
+    ):
+        contexto = {**NA_ZFM, **quando}
+        assert _nfe(_alc(cbs=cbs), ncm="39241000", **contexto) == esperadas, (quando, cbs)
 
 
 CREDITO = {"pCredPres_ppm": 1, "vCredPres_cents": 1}

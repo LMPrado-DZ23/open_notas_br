@@ -74,6 +74,7 @@ from app.tax.rtc import (
     calcular_ibscbs,
 )
 from app.tributario import incidencia
+from app.tributario.aliquotas_publicadas import aviso_da_aliquota
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +262,7 @@ async def consolidar(
         )
     elif fonte_aliquota is not None and fonte_aliquota.origem == aliquotas.ORIGEM_PADRAO:
         avisos.append(
-            f"{incidencia.aviso_da_aliquota(ano)}. Com redução ou outra alíquota, grave a sua em PUT "
+            f"{aviso_da_aliquota(ano)}. Com redução, redutor ou outra alíquota, grave a sua em PUT "
             f"/v1/me/aliquotas-ibscbs/{ano} e consolide de novo"
         )
 

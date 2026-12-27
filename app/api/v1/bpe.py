@@ -218,7 +218,7 @@ async def _gerar(
     *,
     em_voo: bool = False,
 ) -> FiscalDocument:
-    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
+    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e a regra do `vTotDFe` (NT 2027.001 §6).
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     servico.exigir_cnpjs_vigentes(
         pedido.emitente,
@@ -227,7 +227,11 @@ async def _gerar(
         dh_emissao=momento,
     )
     totais = conferir(
-        pedido.emitente, pedido.documento, dh_emissao=momento, contingencia=contingencia
+        pedido.emitente,
+        pedido.documento,
+        dh_emissao=momento,
+        ambiente=ambiente.value,
+        contingencia=contingencia,
     )
     certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)
     return await servico.gerar_documento(
