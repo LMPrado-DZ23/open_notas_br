@@ -70,7 +70,7 @@ from lxml import etree
 
 from app.core.catalogo_erros import CodigoErro
 from app.cte.comum import TOLERANCIA, sub
-from app.rtc import regras
+from app.rtc import regras, tabelas
 
 NT = "NT CT-e 2025.001 v1.14b"
 NT_VL = "NT CT-e 2026.004 v1.02"
@@ -572,7 +572,7 @@ def conferir_documento(
     modelo: str = "cte",
 ) -> None:
     """IBS/CBS, `vTotDFe` e valor a receber do documento com um só grupo `IBSCBS` (CT-e 57 e CT-e OS 67)."""
-    validar_regime(ibscbs, crt=crt, regime=regime)
+    validar_regime(ibscbs, crt=crt, regime=regime, emissao=emissao)
     if ibscbs is not None:
         validar(
             ibscbs,
@@ -604,8 +604,17 @@ def conferir_documento(
         )
 
 
-def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> None:
-    """`tpRegimeIBSCBS` x CRT (§4) e os grupos que cada caso leva (§6), quando o grupo IBSCBS é informado."""
+def _cst_exige_gibscbs(ibscbs: IbsCbs | None, emissao: date) -> bool:
+    """O CST pede o `gIBSCBS` (coluna `IndExigeTrib`). CST fora da tabela é recusado por `validar`."""
+    achado = None if ibscbs is None else tabelas.cst(ibscbs.cst, emissao)
+    return achado is None or achado.exige_gibscbs
+
+
+def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None, emissao: date) -> None:
+    """`tpRegimeIBSCBS` x CRT (§4) e os grupos que cada caso leva (§6), quando o grupo IBSCBS é informado.
+
+    Na opção pendente pelo CRT 1 o `gIBSCBS` só falta quando o CST o pede (§6, regra 01); nos outros, a 314 o veda.
+    """
     if crt in ("1", "2") and regime not in (None, "1"):
         raise ValueError(
             f"{NT_SN}, rejeição 1090: tpRegimeIBSCBS de optante do Simples só pode ser 1"
@@ -658,7 +667,8 @@ def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> No
             raise ValueError(
                 f"{NT_SN}, rejeição {'1104' if crt == '2' else '1106'}: gIBSSN não deve ser informado"
             )
-    if crt == "3" and regime == "2" and not (valores is not None and tem_ibs_sn and tem_cbs_sn):
+    falta_valores = valores is None and _cst_exige_gibscbs(ibscbs, emissao)
+    if crt == "3" and regime == "2" and (falta_valores or not (tem_ibs_sn and tem_cbs_sn)):
         raise ValueError(
             f"{NT_SN}, rejeição 1105: opção pendente pelo Simples exige gIBSCBS e gTribSN com gIBSSN e gCBSSN"
         )

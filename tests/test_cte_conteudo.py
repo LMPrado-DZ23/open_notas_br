@@ -1111,11 +1111,13 @@ class TestSimplesNacional:
             ("3", "3", reforma.IbsCbs("000", "000001"), "1106"),
             ("3", "3", reforma.IbsCbs("000", "000001", simples=SN), "1106"),
             ("3", "2", reforma.IbsCbs("000", "000001", simples=SN), "1105"),
+            ("3", "2", reforma.IbsCbs("410", "410001", simples=SO_CBS), "1105"),
+            ("3", "2", reforma.IbsCbs("999", "999999", simples=SN), "1105"),
         ],
     )
     def test_regras(self, crt: str, regime: str | None, ibscbs, regra: str) -> None:
         with pytest.raises(ValueError, match=f"rejeição {regra}"):
-            reforma.validar_regime(ibscbs, crt=crt, regime=regime)
+            reforma.validar_regime(ibscbs, crt=crt, regime=regime, emissao=date(2026, 12, 20))
 
     @pytest.mark.parametrize(
         ("crt", "regime", "ibscbs"),
@@ -1125,10 +1127,12 @@ class TestSimplesNacional:
             ("3", "2", reforma.IbsCbs("000", "000001", valores=_valores(), simples=SN)),
             ("3", None, None),
             ("4", None, reforma.IbsCbs("410", "410001")),
+            # §6, regra 01: imunidade e não incidência não levam o gIBSCBS (314), nem na opção pendente.
+            ("3", "2", reforma.IbsCbs("410", "410001", simples=SN)),
         ],
     )
     def test_combinacoes_aceitas(self, crt: str, regime: str | None, ibscbs) -> None:
-        reforma.validar_regime(ibscbs, crt=crt, regime=regime)
+        reforma.validar_regime(ibscbs, crt=crt, regime=regime, emissao=date(2026, 12, 20))
 
 
 class TestBordaDoIbsCbs:
@@ -1199,7 +1203,7 @@ class TestBordaDoIbsCbs:
         conferência local o dava por presente (passava sem gIBSSN/gCBSSN)."""
         ibscbs = reforma.IbsCbs("000", "000001", simples=simples)
         with pytest.raises(ValueError, match="alíquota e valor"):
-            reforma.validar_regime(ibscbs, crt="1", regime=None)
+            reforma.validar_regime(ibscbs, crt="1", regime=None, emissao=date(2026, 12, 20))
 
     def test_email_no_padrao_novo_do_xsd(self) -> None:
         with pytest.raises(ValidationError, match="pattern"):

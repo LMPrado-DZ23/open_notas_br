@@ -421,7 +421,9 @@ def _validar_valores(dados: DadosCTeSimp, emissao: datetime) -> None:
         if tributos is None:
             continue
         try:
-            reforma.validar_regime(tributos, crt=emitente.crt, regime=emitente.regime_ibscbs)
+            reforma.validar_regime(
+                tributos, crt=emitente.crt, regime=emitente.regime_ibscbs, emissao=emissao.date()
+            )
             reforma.validar(
                 tributos,
                 emissao=emissao.date(),
@@ -436,7 +438,9 @@ def _validar_valores(dados: DadosCTeSimp, emissao: datetime) -> None:
     totais = totais_ibscbs(dados.entregas)
     if totais is None:
         # Sem IBS/CBS nos itens, só as combinações de CRT e regime (NT 2026.005 §4, 1090 a 1092).
-        reforma.validar_regime(None, crt=emitente.crt, regime=emitente.regime_ibscbs)
+        reforma.validar_regime(
+            None, crt=emitente.crt, regime=emitente.regime_ibscbs, emissao=emissao.date()
+        )
     elif dados.valor_total_dfe is None:
         raise ValueError(
             f"{reforma.NT} §7, rejeição 360: vTotDFe (valor_total_dfe) é obrigatório com IBS/CBS nos itens"
