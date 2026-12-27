@@ -172,11 +172,12 @@ def test_migration_0084_vai_e_volta_com_tenant_existente() -> None:
         "select count(*) from information_schema.columns "
         "where table_name = 'tenants' and column_name = $1"
     )
-    subida = _alembic("upgrade", "0084")
+    subida = _alembic("upgrade", "head")
     assert subida.returncode == 0, subida.stderr
     _rodar(_limpar())
     try:
-        descida = _alembic("downgrade", "-1")
+        # Até a anterior à 0084, e não uma para trás: depois dela já há outras.
+        descida = _alembic("downgrade", "0079")
         assert descida.returncode == 0, descida.stderr
         assert _rodar(_sql(coluna, "papeis_dce")) == 0
         _rodar(
