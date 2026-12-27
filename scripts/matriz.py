@@ -123,6 +123,8 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "vinculação de pagamento",
     "substituição e ajuste",
     "evento de tributação do Simples Nacional",
+    "conciliação financeira",
+    "cancelamento da conciliação financeira",
 )
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
@@ -1129,6 +1131,48 @@ _CELULAS_NFE = (
             "oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, "
             "§2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
         ),
+    ),
+    *(
+        _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            evidencia="tests/test_contrato_v2_econf.py",
+            nota=(
+                f"evento {codigo} da NT 2024.002 v1.00 por POST /v2/{modelo}/documentos/{{referencia}}/eventos ({tipo}); "
+                f"{destino}; {regras}; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, "
+                "SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem "
+                "homologação"
+            ),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento, modelo, destino in (
+            ("NF-e (55)", "nfe", "sempre na SVRS, com cOrgao 92"),
+            (
+                "NFC-e (65)",
+                "nfce",
+                "na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF",
+            ),
+        )
+        for capacidade, codigo, tipo, nome, regras in (
+            (
+                "conciliação financeira",
+                "110750",
+                "tipo=conciliacao_financeira",
+                "conciliação financeira",
+                "1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes "
+                "do envio",
+            ),
+            (
+                "cancelamento da conciliação financeira",
+                "110751",
+                "tipo=cancelamento_conciliacao",
+                "cancelamento da conciliação financeira",
+                "na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio",
+            ),
+        )
     ),
     _c(
         "NF-e (55)",

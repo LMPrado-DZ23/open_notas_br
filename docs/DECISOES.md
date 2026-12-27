@@ -4098,3 +4098,28 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 - A NF3e continua sem conferir a alíquota do ano (316, 321 e 326).
 - A NT CT-e 2027.001, p. 6, revoga a 909 (complementar do Simples com chaves de meses diferentes) e cria a 1119: um só CT-e complementado. O motor
   ainda recusa pela 909. Com a 1119 em vigor o mesmo pedido, com dois ou mais complementados, continua recusado, por outro código.
+
+## 2026-12-27 — Conciliação financeira (ECONF) da NF-e e da NFC-e: 110750 e 110751
+
+**Fontes.** NT 2024.002 v1.00 e o pacote `Evento_Econf_v1.00.zip`, em `sources/oficiais/nfe-eventos-2026-12-27/`. A NT 2023.004 v1.00, também ali, é
+o leiaute anterior (um pagamento por evento e `cOrgao` da UF do emitente), e a NT 2024.002 o substitui: não foi construído. O evento usa o
+registro de `app/nfe/evento_servico.py`, o mesmo do cancelamento e da carta de correção.
+
+1. **Destino.** A NF-e vai sempre à SVRS, com `cOrgao` 92. A NFC-e vai à recepção de eventos da UF do emitente, com 92 quando a SVRS atende a UF e o código da UF
+   nos demais. Quem atende a UF sai da coluna `autorizador` do catálogo de endereços, sem lista no código. A nota autorizada em SVC também segue
+   esse caminho: a SVC não recebe o ECONF.
+2. **NT e XSD divergem no `detPag`.** A tabela da NT mostra `CNPJIF`, `tBand` e `cAut` como campos independentes; no `e110750_v1.00.xsd` eles só cabem depois de
+   `CNPJPag` e `UFPag`. O XSD é o que o autorizador valida: o motor recusa a combinação com explicação e não preenche o estabelecimento sozinho.
+3. **Cancelamento na sequência da conciliação.** O 110751 leva o `nSeqEvento` do 110750 que cancela (regras 4P15-10 e 4P23-10). O motor o acha pelo
+   protocolo; o cliente só o informa quando a conciliação é de outro sistema.
+4. **Repetir reenvia.** Nos outros eventos, repetir o pedido incerto só devolve o estado. Aqui a consulta da nota é da UF e o registro da NF-e é da SVRS, e a fonte
+   não diz que a UF lista o evento: a ausência não prova nada quando os endereços são de autoridades diferentes. Repetir a `idempotencia` reenvia o mesmo XML na
+   mesma sequência, e a regra 3P15-10 (573) impede o registro duplo. Limite: na NF-e, se a repetição volta 573 e a consulta da UF não lista o evento, ele
+   continua `situacao_incerta`, sem protocolo.
+5. **573 no primeiro envio** é a sequência ocupada por outro sistema. A conciliação fica `nao_registrado`, e o mesmo pedido sai na sequência seguinte; o
+   cancelamento, que não tem outra sequência, é `rejeitado`.
+6. **Meios de pagamento.** A NT não tem regra que recuse `tPag` fora da tabela, e o motor guarda a tabela só como fonte (IT 2024.002 v1.11), sem cópia em
+   código. O motor confere a forma, exige `xPag` com `99` e deixa o resto com o autorizador.
+7. **CNPJ com letras** não cabe no XSD (`TCnpj` de 14 dígitos): recusa antes do envio.
+8. **Goiás.** As IN 1.608/2025, 1.619, 1.623, 1.640 e 1.644/2026-GSE (`sources/oficiais/goias-econf-2026-12-27/`) entram só no guia. O motor não conhece receita nem
+   CNAE, e não recusa nem exige nada por elas.

@@ -286,6 +286,10 @@ local; o contrato de resposta foi mantido e ganhou os campos do evento):
   a nota; não trate como rejeição.
 - NFC-e já cancelada por substituição: 409 `EVENTO_NAO_PERMITIDO_NO_ESTADO`.
 
+Pagamento recebido depois da emissão (crediário) não se corrige na nota: registra-se por
+`POST /v2/{modelo}/documentos/{referencia}/eventos` com `tipo` `conciliacao_financeira`. O corpo, o exemplo e o que fazer
+sem resposta estão em `contrato-v2.md`, "Pagamento depois da emissão (ECONF)".
+
 ## 8. Repetir pedido
 
 | Situação | O que fazer | O que a API garante |

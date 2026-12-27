@@ -1323,7 +1323,9 @@ class Cliente:
     ) -> dict[str, Any]:
         """`POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento...
 
-        Os tipos de cada modelo estão em `GET /v2/capacidades`. Repetir a mesma `idempotencia` não reenvia.
+        Os tipos de cada modelo estão em `GET /v2/capacidades`. Repetir a mesma `idempotencia` não reenvia; a exceção
+        é `conciliacao_financeira` e `cancelamento_conciliacao` em `situacao_incerta`, em que repetir reenvia o mesmo
+        evento, sem risco de registrar duas vezes.
         """
         corpo = {"tipo": tipo, "idempotencia": idempotencia, "dados": dados or {}}
         return self._json(

@@ -65,7 +65,9 @@ DADOS_EVENTO = {
     "type": "object",
     "description": (
         "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta "
-        "de correção); `consultar_capacidades` lista os eventos de cada modelo"
+        "de correção); `consultar_capacidades` lista os eventos de cada modelo. Na `conciliacao_financeira` é "
+        "`{detPag: [{tPag, vPag_cents, dPag, ...}]}`, com `vPag_cents` inteiro e `dPag` em AAAA-MM-DD; no "
+        "`cancelamento_conciliacao`, `{nProtEvento}`"
     ),
 }
 
@@ -486,7 +488,7 @@ FERRAMENTAS_DE_ESCRITA: Final = (
         "registrar_evento",
         "ESCRITA: registra no autorizador um evento do documento, além do cancelamento e da carta de "
         "correção (encerramento e inclusão de condutor do MDF-e, cancelamento por substituição da NFC-e, "
-        "eventos de entrega do CT-e, confirmação ou rejeição da NFS-e...). O `tipo` aceito depende do "
+        "conciliação financeira da NF-e e da NFC-e, eventos de entrega do CT-e, confirmação ou rejeição da NFS-e...). O `tipo` aceito depende do "
         "`modelo`. Tem efeito fiscal. Idempotente por `idempotencia`.",
         "POST",
         "/v2/{modelo}/documentos/{referencia}/eventos",

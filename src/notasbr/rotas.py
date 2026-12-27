@@ -6637,7 +6637,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova"""
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira) com prova"""
         return self._chamar(
             "POST",
             f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/eventos",

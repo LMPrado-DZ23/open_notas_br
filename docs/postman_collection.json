@@ -8420,7 +8420,7 @@
           }
         },
         {
-          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
+          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira) com prova",
           "request": {
             "method": "POST",
             "header": [
@@ -8450,7 +8450,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "raw": "{\n  \"dados\": {\n    \"detPag\": [\n      {\n        \"dPag\": \"2027-01-10\",\n        \"indPag\": \"1\",\n        \"tPag\": \"17\",\n        \"vPag_cents\": 15000\n      }\n    ]\n  },\n  \"idempotencia\": \"crediario-1001-parcela-1\",\n  \"tipo\": \"conciliacao_financeira\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

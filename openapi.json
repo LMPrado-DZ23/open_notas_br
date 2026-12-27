@@ -32411,7 +32411,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -32455,7 +32455,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EventoV2In"
+                "$ref": "#/components/schemas/EventoNfeV2In"
               }
             }
           }
@@ -52264,6 +52264,57 @@
         ],
         "title": "DCeOut"
       },
+      "DadosCancelamentoConciliacaoIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo da conciliação a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência da conciliação; só é preciso se ela foi registrada por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoConciliacaoIn",
+        "description": "`dados` de `tipo: cancelamento_conciliacao`."
+      },
+      "DadosConciliacaoIn": {
+        "properties": {
+          "detPag": {
+            "items": {
+              "$ref": "#/components/schemas/DetPagEconfIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Detpag"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detPag"
+        ],
+        "title": "DadosConciliacaoIn",
+        "description": "`dados` de `tipo: conciliacao_financeira`."
+      },
       "DadosIniciaisMit": {
         "properties": {
           "SemMovimento": {
@@ -54840,6 +54891,157 @@
         ],
         "title": "DetNFGasIn",
         "description": "Item do faturamento normal (`det/gNormal`)."
+      },
+      "DetPagEconfIn": {
+        "properties": {
+          "indPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[01]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indpag",
+            "description": "0 à vista, 1 a prazo"
+          },
+          "tPag": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Tpag",
+            "description": "código da tabela de meios de pagamento do Portal da NF-e"
+          },
+          "xPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpag",
+            "description": "descrição do meio; obrigatória com tPag 99"
+          },
+          "vPag_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpag Cents"
+          },
+          "dPag": {
+            "type": "string",
+            "format": "date",
+            "title": "Dpag",
+            "description": "data em que o pagamento se efetivou, AAAA-MM-DD"
+          },
+          "CNPJPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjpag",
+            "description": "estabelecimento que recebeu, se não é o emitente da nota; com UFPag"
+          },
+          "UFPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ufpag"
+          },
+          "CNPJIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjif",
+            "description": "instituição de pagamento, adquirente ou subadquirente; só com CNPJPag"
+          },
+          "tBand": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tband",
+            "description": "bandeira do cartão; só com CNPJPag"
+          },
+          "cAut": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caut",
+            "description": "autorização da transação; só com CNPJPag"
+          },
+          "CNPJReceb": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjreceb",
+            "description": "beneficiário; com UFReceb"
+          },
+          "UFReceb": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ufreceb"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tPag",
+          "vPag_cents",
+          "dPag"
+        ],
+        "title": "DetPagEconfIn",
+        "description": "Um pagamento recebido depois da emissão."
       },
       "DetPagIn": {
         "properties": {
@@ -64884,6 +65086,64 @@
           "comprovado"
         ],
         "title": "EventoNFGasOut"
+      },
+      "EventoNfeV2In": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Tipo"
+          },
+          "idempotencia": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Idempotencia"
+          },
+          "dados": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DadosConciliacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoConciliacaoIn"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            ],
+            "title": "Dados",
+            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira` e `cancelamento_conciliacao` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia"
+        ],
+        "title": "EventoNfeV2In",
+        "description": "Pedido de evento da NF-e e da NFC-e: a conciliação financeira tem `dados` com tipo próprio.",
+        "examples": [
+          {
+            "dados": {
+              "detPag": [
+                {
+                  "dPag": "2027-01-10",
+                  "indPag": "1",
+                  "tPag": "17",
+                  "vPag_cents": 15000
+                }
+              ]
+            },
+            "idempotencia": "crediario-1001-parcela-1",
+            "tipo": "conciliacao_financeira"
+          }
+        ]
       },
       "EventoParceiroOut": {
         "properties": {

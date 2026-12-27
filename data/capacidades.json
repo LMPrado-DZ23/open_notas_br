@@ -217,6 +217,30 @@
           "nota": "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, §2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
         },
         {
+          "capacidade": "conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110750 (conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110750 da NT 2024.002 v1.00 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=conciliacao_financeira); sempre na SVRS, com cOrgao 92; 1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110751 (cancelamento da conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110751 da NT 2024.002 v1.00 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_conciliacao); sempre na SVRS, com cOrgao 92; na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
           "capacidade": "inutilização",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
@@ -291,6 +315,30 @@
     "65": {
       "nome": "NFC-e (65)",
       "operacoes": [
+        {
+          "capacidade": "conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110750 (conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110750 da NT 2024.002 v1.00 por POST /v2/nfce/documentos/{referencia}/eventos (tipo=conciliacao_financeira); na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF; 1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110751 (cancelamento da conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110751 da NT 2024.002 v1.00 por POST /v2/nfce/documentos/{referencia}/eventos (tipo=cancelamento_conciliacao); na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF; na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
         {
           "capacidade": "geração",
           "escopo": {},

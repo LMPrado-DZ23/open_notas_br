@@ -81,6 +81,13 @@ _CANCELAMENTO_NFE = EventoModelo(
 )
 
 
+#: Conciliação financeira (ECONF) e o cancelamento dela, na NF-e e na NFC-e: NT 2024.002 v1.00, sem prazo na fonte.
+_ECONF = (
+    EventoModelo("conciliacao_financeira", "110750", True),
+    EventoModelo("cancelamento_conciliacao", "110751", True),
+)
+
+
 class ConteudoFiscal(BaseModel):
     """Como o conteúdo fiscal entra no pedido de um modelo com motor próprio."""
 
@@ -152,6 +159,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
             _CANCELAMENTO_NFE,
             EventoModelo("carta_correcao", "110110", True),
             EventoModelo("epec", "110140", False),
+            *_ECONF,
         ),
     ),
     ModeloV2.NFCE: Modelo(
@@ -164,6 +172,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo(
                 "cancelamento_substituicao", "110112", True, prazo=PRAZO, fonte_prazo=FONTE_PRAZO
             ),
+            *_ECONF,
         ),
     ),
     ModeloV2.NFSE_NACIONAL: Modelo(

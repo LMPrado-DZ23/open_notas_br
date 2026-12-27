@@ -2811,14 +2811,14 @@ XML autorizado com o protocolo (nfeProc); em contingência, o assinado
 
 ### `POST /v2/{modelo}/documentos/{referencia}/eventos`
 
-Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova
+Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira) com prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `referencia` | path | sim | string |  |
 
-Corpo: `application/json`: EventoV2In
+Corpo: `application/json`: EventoNfeV2In
 
 - `201`: Successful Response
 - `422`: Validation Error

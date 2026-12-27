@@ -6571,6 +6571,186 @@ fontes:
     tipo: "ZIP (bytes como baixados)"
     status_coleta: coletado
     uso: "Pacote de schemas da NT 2027.001."
+  - id: F-NFE-EVENTOS-ECONF-NT-2024-002
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "NT 2024.002 v1.00: evento de conciliação financeira (ECONF)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/nt-2024-002-v1-00-econf.pdf
+    bytes: 686392
+    sha256: 8ca5bff382332103108f0e6ea52eb8be0f9a61030774077f09289391ba03b7e7
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Leiaute, órgão por modelo e regras 3.7 e 4.7 dos eventos 110750 e 110751."
+  - id: F-NFE-EVENTOS-ECONF-NT-2023-004
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "NT 2023.004 v1.00: evento de conciliação financeira (ECONF)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/nt-2023-004-v1-00-econf.pdf
+    bytes: 1099237
+    sha256: 8ba2859817a750fa33af01e90b956b3e04a58b73fc501c4eb296d1f34c2b6b82
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Leiaute anterior do ECONF, substituído pela NT 2024.002; só histórico."
+  - id: F-NFE-EVENTOS-ECONF-XSD
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "Evento_Econf_v1.00 (schemas)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_Econf_v1.00.zip
+    bytes: 15926
+    sha256: 4c16fb5c42bd18ee6b741c4990867ca0240bc6271f233cfce0db2f336c382ca1
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "XSD instalados sem alteração em src/notasbr/schemas/nfe-econf-1.00."
+  - id: F-NFE-EVENTOS-INSUCESSO-NT-2023-005
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "NT 2023.005 v1.02: evento de insucesso na entrega da NF-e"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/NT2023.005_v1.02---Evento-Insucesso-Entrega-NF-e.pdf
+    bytes: 446464
+    sha256: ada7c7e3b7bd5e8d7ee5e2fdc4f5b8adb9f11b6d0fe449b6f97dbb366ac72a92
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Leiaute e regras dos eventos 110192 e 110193."
+  - id: F-NFE-EVENTOS-INSUCESSO-XSD
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "Evento_InsucessoNFe_PL_v1.02 (schemas)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_InsucessoNFe_PL_v1.02.zip
+    bytes: 17852
+    sha256: 8b53a9ed1a41c51764f9dd31505e32c8f9ac595a3ed69a06f8c3f00b44e34610
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "XSD dos eventos 110192 e 110193."
+  - id: F-NFE-EVENTOS-ATOR-NT-2020-007
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "NT 2020.007 v1.10: evento ator interessado na NF-e (transportador)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/NT2020.007_v1.10---Evento_Ator_NFe_Transportador.pdf
+    bytes: 480332
+    sha256: 7b1228591eae48ed26692814d85d62695ae70426660c5a6509b4545e21286c78
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Leiaute e regras do evento 110150."
+  - id: F-NFE-EVENTOS-ATOR-XSD
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "Evento_AtorInteressado_PL_v1.01 (schemas; a pasta interna é a v1.02)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_AtorInteressado_PL_v1.01.zip
+    bytes: 11704
+    sha256: f99fae935ed9c8cab4b04a5fcb3c22fffb603cd8e88394706fa5f09eed86c5b3
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "XSD do evento 110150."
+  - id: F-NFE-EVENTOS-COMPROVANTE-NT-2021-001
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "NT 2021.001 v1.01: evento comprovante de entrega da NF-e"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/NT-2021_001_v1.01_Evento_Comprovante_Entrega_NFe.pdf
+    bytes: 593627
+    sha256: 7a179b6af37e2cde32156ed30edf6d387447182daac2d06fe11687bc9b29be9b
+    data_acesso: "2026-12-27"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Leiaute e regras dos eventos 110130 e 110131."
+  - id: F-NFE-EVENTOS-COMPROVANTE-XSD
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "Evento_ComprovanteEntrega (schemas)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_ComprovanteEntrega.zip
+    bytes: 16788
+    sha256: 1a31dfffb5c4b30edac893a8c9cee976ca9f2389cf4f42c4cd1b8442b3d7d422
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "XSD dos eventos 110130 e 110131."
+  - id: F-NFE-EVENTOS-PRORROGACAO-XSD
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Portal DF-e da SVRS (SEFAZ-RS)"
+    titulo: "Evento_Prorrog_Indust_1.0 (schemas)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_Prorrog_Indust_1.0.zip
+    bytes: 18681
+    sha256: 17a36967961fc08e963d941ccb9a8d46b50531fe3e20cc47b3991a05144eabda
+    data_acesso: "2026-12-27"
+    tipo: "ZIP (bytes como baixados)"
+    status_coleta: coletado
+    uso: "XSD da prorrogação da suspensão do ICMS (111500 a 111503)."
+  - id: F-GO-IN-1608-2025
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Secretaria de Estado da Economia de Goiás"
+    titulo: "IN nº 1.608/2025-GSE (texto consolidado): vinculação do pagamento eletrônico ao documento fiscal"
+    url_arquivo: "https://appasp.economia.go.gov.br/legislacao/arquivos/Secretario/IN/IN_1608_2025.htm"
+    arquivo: sources/oficiais/goias-econf-2026-12-27/IN_1608_2025.htm
+    bytes: 597328
+    sha256: 621b37221b1439e471d9abdc3a35e6e4711fcf3603ca2f890a2aaf97383cffc6
+    data_acesso: "2026-12-27"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Arts. 1º, 2º, 4º e 6º-A: alcance, ECONF para o pagamento posterior à emissão e transmissão não integrada até 31/12/2026. Só documentação: o motor não exige nem recusa por ela."
+  - id: F-GO-IN-1619-2026
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Secretaria de Estado da Economia de Goiás"
+    titulo: "IN nº 1.619/2026-GSE: altera a IN nº 1.608/2025-GSE"
+    url_arquivo: "https://appasp.economia.go.gov.br/legislacao/arquivos/Secretario/IN/IN_1619_2026.htm"
+    arquivo: sources/oficiais/goias-econf-2026-12-27/IN_1619_2026.htm
+    bytes: 571675
+    sha256: 4c99b1ec09c87c672b41825bf9cca3f44b08a8d110a61a10b53023cf36d9b4fe
+    data_acesso: "2026-12-27"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Histórico das alterações da IN nº 1.608/2025-GSE."
+  - id: F-GO-IN-1623-2026
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Secretaria de Estado da Economia de Goiás"
+    titulo: "IN nº 1.623/2026-GSE: altera a IN nº 1.608/2025-GSE"
+    url_arquivo: "https://appasp.economia.go.gov.br/legislacao/arquivos/Secretario/IN/IN_1623_2026.htm"
+    arquivo: sources/oficiais/goias-econf-2026-12-27/IN_1623_2026.htm
+    bytes: 571048
+    sha256: b351b47a2d8e0d617dc3aee932e20f2cfc71f8236c3f1fcfab7c46559672378e
+    data_acesso: "2026-12-27"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Histórico das alterações da IN nº 1.608/2025-GSE."
+  - id: F-GO-IN-1640-2026
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Secretaria de Estado da Economia de Goiás"
+    titulo: "IN nº 1.640/2026-GSE: inclui o art. 6º-A na IN nº 1.608/2025-GSE"
+    url_arquivo: "https://appasp.economia.go.gov.br/legislacao/arquivos/Secretario/IN/IN_1640_2026.htm"
+    arquivo: sources/oficiais/goias-econf-2026-12-27/IN_1640_2026.htm
+    bytes: 562429
+    sha256: 4565783890d0f7d3fb8266afdbbe5635cb69b47cc256cf74432afc9b69a1e385
+    data_acesso: "2026-12-27"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Transmissão não integrada autorizada até 31/12/2026."
+  - id: F-GO-IN-1644-2026
+    requisito: [NFE-EVENTOS-2026-12]
+    orgao: "Secretaria de Estado da Economia de Goiás"
+    titulo: "IN nº 1.644/2026-GSE: cronograma da IN nº 1.608/2025-GSE"
+    url_arquivo: "https://appasp.economia.go.gov.br/legislacao/arquivos/Secretario/IN/IN_1644_2026.htm"
+    arquivo: sources/oficiais/goias-econf-2026-12-27/IN_1644_2026.htm
+    bytes: 118479
+    sha256: e17bb78831b1a65798e12239643fe42ad2a726f7524b09e3da19b2c5a3e2ba82
+    data_acesso: "2026-12-27"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: "Anexo com as datas de início por receita de 2024 e CNAE."
 
 nao_encontrado:
   - requisito: REQ-1

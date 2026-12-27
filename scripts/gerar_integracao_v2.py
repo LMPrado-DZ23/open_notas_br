@@ -24,7 +24,7 @@ import re
 import sys
 import typing
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 RAIZ = Path(__file__).resolve().parent.parent
 DESTINO = RAIZ / "docs" / "integrations" / "contrato-v2.md"
@@ -183,6 +183,77 @@ def _processamento() -> list[str]:
     ]
 
 
+#: Pedidos do guia, aceitos pelo modelo da rota em `tests/test_gerar_integracao_v2.py`.
+EXEMPLO_CONCILIACAO: Final = """{
+  "tipo": "conciliacao_financeira",
+  "idempotencia": "crediario-1001-parcela-1",
+  "dados": {
+    "detPag": [
+      {"indPag": "1", "tPag": "17", "vPag_cents": 15000, "dPag": "2027-01-10"}
+    ]
+  }
+}"""
+EXEMPLO_CANCELAMENTO: Final = """{
+  "tipo": "cancelamento_conciliacao",
+  "idempotencia": "crediario-1001-parcela-1-estorno",
+  "dados": {"nProtEvento": "342270000000001"}
+}"""
+
+ECONF: Final = (
+    "## Pagamento depois da emissão (ECONF)",
+    "",
+    "O pagamento que acontece depois da nota autorizada é informado pelo evento de conciliação financeira (110750, NT",
+    "2024.002 v1.00), na NF-e e na NFC-e, em `POST /v2/{modelo}/documentos/{referencia}/eventos`. A nota não muda.",
+    "",
+    "Exemplo: venda de R$ 300,00 no crediário, com a nota emitida com `tPag` `05` (crédito da loja). O cliente paga a",
+    "primeira parcela, R$ 150,00, por PIX em 10/01/2027. No dia do pagamento, registre:",
+    "",
+    "```json",
+    *EXEMPLO_CONCILIACAO.splitlines(),
+    "```",
+    "",
+    "A resposta é a dos outros eventos: `estado` `registrado`, `sequencia` e `prova_evento.nProt`, que o cancelamento",
+    "usa. A segunda parcela é outro pedido, com outra `idempotencia`, e sai na sequência seguinte (até 99 por nota).",
+    "Vários pagamentos podem ir juntos: `detPag` leva de 1 a 100.",
+    "",
+    "- `dPag` é a data em que o pagamento se efetivou, `AAAA-MM-DD`, sem hora; futura é recusada (657). Pagamento",
+    "  agendado se informa depois de efetivado.",
+    "- `tPag` é o código da tabela de meios de pagamento do Portal da NF-e; `99` pede `xPag`.",
+    "- `CNPJPag` e `UFPag` são o estabelecimento que recebeu, quando não é o emitente. No XSD oficial, `CNPJIF`, `tBand` e",
+    "  `cAut` só cabem depois deles: para informar a bandeira ou a autorização do cartão, informe também os dois.",
+    "- `CNPJReceb` e `UFReceb` são o beneficiário, quando não é o emitente.",
+    "- CNPJ com letras não cabe neste leiaute: 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.",
+    "",
+    "Pagamento registrado errado se cancela pelo protocolo e se registra de novo:",
+    "",
+    "```json",
+    *EXEMPLO_CANCELAMENTO.splitlines(),
+    "```",
+    "",
+    "`nSeqEvento` (1 a 99) só é preciso se a conciliação foi registrada por outro sistema.",
+    "",
+    "Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), o evento fica",
+    "`situacao_incerta`. Repita o mesmo pedido, com a mesma `idempotencia`: aqui a repetição reenvia o mesmo evento, na mesma",
+    "sequência, e o autorizador não o registra duas vezes (573). Não troque a `idempotencia`: seria outro pagamento. A",
+    "reconsulta também fecha o evento quando o autorizador da nota o lista. Na NF-e quem registra é a SVRS e quem responde",
+    "a consulta é a UF; se ela não listar o evento, ele continua `situacao_incerta`.",
+    "`nao_registrado` com `rejeicao.cStat` `573` é a sequência já usada por outro sistema: repita, e sai na próxima.",
+    "",
+    "Pela NT o evento é facultativo, mas norma estadual pode exigi-lo. Em **Goiás**, o pagamento registrado depois da",
+    "emissão é informado por ECONF, nos termos da NT 2024.002 (IN 1.608/2025-GSE, art. 4º, parágrafo único):",
+    "",
+    "- vale para operações com mercadorias em NF-e e NFC-e pagas por meio eletrônico: cartão, PIX e demais do Sistema de",
+    "  Pagamentos Brasileiro (arts. 1º e 2º). O MEI está fora (art. 1º, § 2º);",
+    "- a transmissão não integrada está autorizada até 31/12/2026 (art. 6º-A, da IN 1.640/2026-GSE). Integrado é o",
+    "  sistema de pagamento ligado ao emissor: essa ligação é do seu sistema, não desta API;",
+    "- início, pela receita bruta de 2024 (IN 1.644/2026-GSE): acima de R$ 4,8 milhões, 01/11/2025 para os CNAE listados na",
+    "  norma e 01/06/2026 para os demais; de R$ 360 mil a R$ 4,8 milhões, 01/11/2026; até R$ 360 mil, 01/02/2027.",
+    "",
+    "A API não conhece a receita nem o CNAE da empresa e não confere essa obrigação: não recusa nem exige nada por ela.",
+    "",
+)
+
+
 def montar() -> str:
     from app.main import criar_app
 
@@ -284,13 +355,15 @@ def montar() -> str:
         "  `AUTORIZADOR_INACESSIVEL` e `pode_ter_sido_processada`. Só a consulta feita depois do último envio, que não",
         "  acha o evento, o torna `nao_registrado`.",
         "",
+        *ECONF,
         "## DC-e e valores inteiros",
         "",
         "- O item `dce` de `GET /v2/capacidades` traz `papeis` (`marketplace`, `transportadora`, `emissao_propria`),",
         "  declarados pelo operador em `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`. `null` é não declarado; papel fora",
         "  da lista é `409 CAPACIDADE_INDISPONIVEL` na emissão (ONB-181).",
         "- `_cents` e `_ppm` são inteiros JSON no corpo da emissão e da venda, em todo modelo; texto ou número com casas é",
-        '  422. Nos eventos é o contrário: `dados` só leva texto, e centavos vão como `"5000"`.',
+        '  422. Nos eventos é o contrário: `dados` só leva texto, e centavos vão como `"5000"`. A exceção é a conciliação',
+        "  financeira da NF-e e da NFC-e, em que `vPag_cents` é inteiro.",
         "",
         "## Avisos na resposta",
         "",
