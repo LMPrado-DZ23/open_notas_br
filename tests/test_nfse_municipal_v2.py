@@ -797,6 +797,8 @@ async def test_onb_060_aviso_com_corpo_minimo(cliente, prestador, transporte, mo
     ]
     assert do_v2[0]["referencia"] == doc["referencia"]
     assert set(do_v2[0]) == {"modelo", "referencia", "estado", "sequencia_aviso", "ocorrido_em"}
+    # ONB-060/126: um aviso só, o do contrato v2; o `nfse.autorizada` da v1 não sai para a fatura do v2.
+    assert [tipo for tipo, _ in avisos] == ["documento.estado_alterado"]
 
 
 async def test_circuito_aberto_nao_envia_e_devolve_a_referencia(
@@ -1354,3 +1356,220 @@ async def test_trilha_do_evento_liga_o_pedido(cliente, prestador, transporte) ->
     evento = await linha(EventoV2)
     assert evento.estado == "registrado"
     assert await contar(InvoiceEvent) >= 4
+
+
+# ---------------------------------------------------------------------------- apuração
+
+
+async def _apurar(cliente, tenant) -> dict[str, Any]:
+    resposta = await cliente.post(
+        "/v1/apuracoes",
+        json={"competencia": hoje_em_brasilia().isoformat()[:7]},
+        headers=_cabecalho(tenant),
+    )
+    assert resposta.status_code == 200, resposta.text
+    return resposta.json()
+
+
+async def test_apuracao_usa_o_iss_que_o_municipio_apurou(
+    cliente, prestador, transporte, sessao_db
+) -> None:
+    """A NFS-e municipal do v2 tem o ISS da nota (`ValorIss`), nunca a alíquota do cadastro (2 %)."""
+    await sessao_db.execute(update(TenantFiscalConfig).values(aliquota_iss=0.02))
+    await sessao_db.commit()
+    await autorizada(cliente, prestador)
+    apurada = await _apurar(cliente, prestador)
+    assert (apurada["status"], apurada["total_iss"]) != ("pending", None), apurada
+    assert apurada["total_iss"] == "75.00", apurada
+
+    # Sem o valor na nota guardada e com o ISS exigível: indeterminado, pendente.
+    documento = await linha(FiscalDocument)
+    sem_valor = documento.xml_autorizado.replace("<ValorIss>75.00</ValorIss>", "")
+    await sessao_db.execute(
+        update(FiscalDocument)
+        .where(FiscalDocument.id == documento.id)
+        .values(xml_autorizado=sem_valor)
+    )
+    await sessao_db.commit()
+    pendente = await _apurar(cliente, prestador)
+    assert (pendente["status"], pendente["total_iss"]) == ("pending", None), pendente
+    assert [p["codigo"] for p in pendente["pendencias"]] == ["ISS_NAO_APURADO"]
+
+    # Isenção na própria nota: o ISS é calculado com alíquota zero (manual ABRASF 2.04, p. 9).
+    isenta = sem_valor.replace(
+        "<ExigibilidadeISS>1</ExigibilidadeISS>", "<ExigibilidadeISS>3</ExigibilidadeISS>"
+    )
+    assert isenta != sem_valor
+    await sessao_db.execute(
+        update(FiscalDocument)
+        .where(FiscalDocument.id == documento.id)
+        .values(xml_autorizado=isenta)
+    )
+    await sessao_db.commit()
+    zerada = await _apurar(cliente, prestador)
+    assert zerada["total_iss"] == "0.00" and not zerada["pendencias"], zerada
+
+
+async def test_desconto_incondicionado_vai_para_a_fatura_nas_tres_rotas(
+    cliente, prestador, transporte, sessao_db
+) -> None:
+    """A base do IBS/CBS na apuração tira o desconto incondicionado; o condicionado não sai dela."""
+    desconto = {f"{VALORES}__vDescCondIncond": {"vDescIncond_cents": 1000, "vDescCond_cents": 250}}
+    unitaria = await autorizada(cliente, prestador, **desconto)
+    transporte.respostas["SubstituirNfse"] = [substituicao_ok()]
+    nova = await emitir(
+        cliente, prestador, substituta(**desconto), f"{BASE}/{unitaria['referencia']}/substituicao"
+    )
+    assert nova.status_code == 201, nova.text
+    transporte.respostas["RecepcionarLoteRps"] = [recepcao_ok()]
+    pedido = lote(corpo(**desconto))
+    assert (await emitir(cliente, prestador, pedido, LOTES)).status_code == 201
+    faturas = (await sessao_db.scalars(select(Invoice).order_by(Invoice.created_at))).all()
+    assert len(faturas) == 3
+    assert [str(f.valor_desconto) for f in faturas] == ["10.00"] * 3
+
+
+# ---------------------------------------------------------------------------- duas filiais no município (ONB-071)
+
+FILIAL = "11222333000262"
+
+
+async def _filial(cliente, tenant, municipio: str = IBGE_FICTICIO, **campos: Any) -> None:
+    """A segunda configuração do município: a filial, com série própria. A da matriz passa a dizer o CNPJ dela (sem
+    isso, o `PUT` da filial completaria a da matriz em vez de criar outra)."""
+    await gravar(
+        f"UPDATE tenant_fiscal_configs SET cnpj_prestador = '{CNPJ_PRESTADOR}' WHERE cnpj_prestador IS NULL"
+    )
+    resposta = await cliente.put(
+        "/v1/me/config-fiscal",
+        json={
+            "municipio_ibge": municipio,
+            "uf": "GO",
+            "ambiente": "homologacao",
+            "aderente_emissor_nacional": False,
+            "regime_tributario": 3,
+            "simples_nacional": False,
+            "serie_dps": "B1",
+            "inscricao_municipal": "54321",
+            "cnpj_prestador": FILIAL,
+            **campos,
+        },
+        headers=_cabecalho(tenant),
+    )
+    assert resposta.status_code == 200, resposta.text
+    await gravar(
+        "UPDATE tenant_fiscal_configs SET aderente_confirmado_em = now(), "
+        """extra = '{"incentivo_fiscal": false}' WHERE aderente_confirmado_em IS NULL"""
+    )
+
+
+def _ultimo(transporte, operacao: Operacao):
+    """Os dados do último envio da operação (outras operações, como consultas, podem vir depois)."""
+    envio = [e for e in transporte.envios if e["operacao"] == operacao.value][-1]
+    return dados_do_envio(envio["corpo"], operacao)
+
+
+async def test_onb_071_matriz_segue_emitindo_depois_da_filial_nas_tres_rotas(
+    cliente, prestador, transporte, sessao_db
+) -> None:
+    """A filial cadastrada no mesmo município não para a matriz: a configuração é a do `emitente.CNPJ`."""
+    antiga = await autorizada(cliente, prestador)
+    await _filial(cliente, prestador)
+    assert await contar(TenantFiscalConfig) == 2
+
+    transporte.respostas["GerarNfse"] = [gerar_ok("2026000002", rps=2)]
+    unitaria = await emitir(cliente, prestador, corpo())
+    assert unitaria.status_code == 201, unitaria.text
+    assert _ultimo(transporte, Operacao.GERAR_NFSE).findtext(f".//{N}Serie") == SERIE
+
+    transporte.respostas["SubstituirNfse"] = [
+        envelope_soap(
+            Operacao.SUBSTITUIR_NFSE,
+            retorno_substituicao(substituidora="2026000003", rps_substituta=3),
+        )
+    ]
+    nova = await emitir(
+        cliente, prestador, substituta(), f"{BASE}/{antiga['referencia']}/substituicao"
+    )
+    assert nova.status_code == 201, nova.text
+    assert _ultimo(transporte, Operacao.SUBSTITUIR_NFSE).findtext(f".//{N}Serie") == SERIE
+
+    transporte.respostas["RecepcionarLoteRps"] = [recepcao_ok()]
+    enviado = await emitir(cliente, prestador, lote(), LOTES)
+    assert enviado.status_code == 201, enviado.text
+    series = {n.text for n in _ultimo(transporte, Operacao.RECEPCIONAR_LOTE_RPS).iter(f"{N}Serie")}
+    assert series == {SERIE}
+
+
+async def test_onb_071_preflight_municipal_confere_a_configuracao_de_cada_filial(
+    cliente, sessao_db, transporte
+) -> None:
+    """Duas filiais no município: o preflight de cada CNPJ lê a configuração dela, não a primeira que achar."""
+    tenant = await _tenant(cliente, sessao_db, FORTALEZA)
+    await registrar_municipio(sessao_db, FORTALEZA)
+    await _filial(cliente, tenant, FORTALEZA, uf="CE")
+    # Só a filial fica sem `incentivo_fiscal`: o preflight dela acusa, o da matriz não.
+    await gravar(
+        f"UPDATE tenant_fiscal_configs SET extra = '{{}}' WHERE cnpj_prestador = '{FILIAL}'"
+    )
+
+    async def item(cnpj: str) -> dict[str, Any]:
+        resposta = await cliente.get(
+            "/v2/preflight",
+            params={
+                "modelo": "nfse-municipal",
+                "ambiente": "homologacao",
+                "cnpj": cnpj,
+                "municipio": FORTALEZA,
+            },
+            headers=_cabecalho(tenant),
+        )
+        assert resposta.status_code == 200, resposta.text
+        return next(i for i in resposta.json()["itens"] if i["item"] == "cadastro_municipal")
+
+    matriz, filial = await item(CNPJ_PRESTADOR), await item(FILIAL)
+    assert (matriz["situacao"], matriz["codigo"]) == ("ok", None), matriz
+    assert (filial["situacao"], filial["codigo"]) == ("falta", "PEDIDO_INVALIDO"), filial
+    assert "`incentivo_fiscal`" in filial["detalhe"]
+
+
+async def test_onb_003_071_serie_com_duas_filiais_no_municipio(
+    cliente, prestador, transporte, sessao_db
+) -> None:
+    """Matriz e filial na mesma série do município: `cnpj` escolhe a sequência; sem ele, a recusa diz o que falta."""
+    await autorizada(cliente, prestador)
+    await _filial(cliente, prestador, serie_dps=SERIE, proximo_numero_dps=50)
+
+    async def serie(**filtros: Any):
+        return await cliente.get(
+            f"/v2/nfse-municipal/series/{SERIE}",
+            params={"municipio": IBGE_FICTICIO, **filtros},
+            headers=_cabecalho(prestador),
+        )
+
+    sem_cnpj = await serie()
+    assert sem_cnpj.status_code == 422, sem_cnpj.text
+    assert "`cnpj`" in sem_cnpj.json()["detail"]
+    assert {d["esperado"] for d in sem_cnpj.json()["detalhes"]} == {CNPJ_PRESTADOR, FILIAL}
+    matriz = (await serie(cnpj=CNPJ_PRESTADOR)).json()
+    assert (matriz["proximo_numero"], matriz["ultimo_autorizado"]) == (2, 1), matriz
+    filial = (await serie(cnpj=FILIAL)).json()
+    # O RPS 1 é da matriz: na sequência da filial ele não aparece, nem como autorizado nem como lacuna.
+    assert (filial["proximo_numero"], filial["ultimo_autorizado"]) == (50, None), filial
+    assert filial["lacunas"] == [{"inicio": 1, "fim": 49}]
+
+
+async def test_onb_040_reconsulta_do_documento_decide_o_cancelamento_pendente_pela_nota(
+    cliente, prestador, transporte
+) -> None:
+    """`cancelamento_pendente`: a reconsulta do documento pergunta ao município pela nota (o transporte municipal)."""
+    ref = (await autorizada(cliente, prestador))["referencia"]
+    transporte.respostas["CancelarNfse"] = [ErroTransporteAbrasf("queda")]
+    assert (await pedir(cliente, prestador, ref)).status_code == 504
+    assert (await ler(cliente, prestador, ref)).json()["estado"] == "cancelamento_pendente"
+    transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(cancelada=True)]
+    antes = transporte.operacoes().count("ConsultarNfsePorRps")
+    reconsultado = await ler(cliente, prestador, f"{ref}/reconsultar", "post")
+    assert reconsultado.status_code == 200, reconsultado.text
+    assert reconsultado.json()["estado"] == "cancelado", reconsultado.text
+    assert transporte.operacoes().count("ConsultarNfsePorRps") == antes + 1

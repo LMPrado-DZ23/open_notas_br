@@ -103,18 +103,35 @@ class PedidoNfseMunicipalV2In(PedidoNfseV2In):
     documento: InfRpsIn
 
 
+def _desconto_incondicionado(conteudo: dict[str, Any]) -> Decimal:
+    """O desconto incondicionado do pedido, que sai da base na apuração (o condicionado não sai, manual ABRASF 2.04, p. 9).
+
+    Só ele: o RPS municipal do contrato não tem deduções."""
+    descontos = (conteudo.get("documento") or {}).get("valores", {}).get("vDescCondIncond") or {}
+    return Decimal(descontos.get("vDescIncond_cents") or 0).scaleb(-2)
+
+
 class EmissaoMunicipalIn(EmissaoIn):
     """O pedido da emissão da v1 com o conteúdo do cliente, que vai no `payload` da fatura."""
 
     conteudo_v2: dict[str, Any]
 
+    def desconto(self) -> Decimal:
+        return _desconto_incondicionado(self.conteudo_v2)
+
 
 class ItemRpsMunicipalIn(ItemRpsIn):
     conteudo_v2: dict[str, Any]
 
+    def desconto(self) -> Decimal:
+        return _desconto_incondicionado(self.conteudo_v2)
+
 
 class SubstituicaoMunicipalIn(SubstituicaoIn):
     conteudo_v2: dict[str, Any]
+
+    def desconto(self) -> Decimal:
+        return _desconto_incondicionado(self.conteudo_v2)
 
 
 _TOMA = "documento.toma"
@@ -391,6 +408,8 @@ def emissao(pedido: PedidoNfseV2In) -> EmissaoMunicipalIn:
             **_da_v1(pedido),
             "ambiente": ambiente_do_contrato_v2(pedido.ambiente),
             "municipio_ibge": pedido.documento.cLocEmi,
+            # A configuração da filial do pedido (ONB-071), como no nacional.
+            "prestador_cnpj": pedido.emitente.CNPJ,
         },
     )
 

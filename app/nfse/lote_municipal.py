@@ -108,6 +108,7 @@ def _fatura(tenant: Tenant, dados: LoteRpsIn, indice: int, chave: str, hoje: dat
         tipo_documento=TipoDocumento.NFSE,
         ambiente=dados.ambiente,
         valor_servico=item.valor,
+        valor_desconto=item.desconto(),
         descricao_servico=item.descricao,
         competencia=mes_pedido(item.competencia, item.data_competencia, hoje),
         tomador_documento=item.tomador_documento,

@@ -100,7 +100,10 @@ async def conferir_municipio(
     """
     municipio, fiscal = conteudos[0].documento.cLocEmi, ambiente_do_contrato_v2(ambiente)
     try:
-        config = await servico._config_do_tenant(db, tenant.id, fiscal, municipio)
+        # A filial do pedido (ONB-071): o lote tem um prestador só (`emitente.CNPJ` conferido nele).
+        config = await servico._config_do_tenant(
+            db, tenant.id, fiscal, municipio, prestador_cnpj=conteudos[0].emitente.CNPJ
+        )
     except servico.ErroDeEmissao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     hoje = hoje_em_brasilia()

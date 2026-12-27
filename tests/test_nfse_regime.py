@@ -130,7 +130,13 @@ def test_vigencias_declaradas_no_cadastro(
     monkeypatch: pytest.MonkeyPatch, campos: dict[str, Any], motivo: str | None
 ) -> None:
     monkeypatch.setattr(schemas, "hoje_em_brasilia", lambda: HOJE)
-    corpo = {"municipio_ibge": "3550308", "uf": "SP", "simples_nacional": True, **campos}
+    corpo = {
+        "municipio_ibge": "3550308",
+        "uf": "SP",
+        "regime_tributario": 1,
+        "simples_nacional": True,
+        **campos,
+    }
     if motivo is None:
         assert schemas.TenantFiscalConfigIn.model_validate(corpo).simples_nacional is True
     else:

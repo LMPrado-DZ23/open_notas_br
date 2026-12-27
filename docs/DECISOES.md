@@ -2482,7 +2482,8 @@ opcional), a própria nota autorizada decide: `tribISSQN` diferente de 1 é ISS 
 - **`docZip` que não se lê conta no lote.** O `NSU` está no elemento, fora do conteúdo compactado: o leitor o devolve em
   `ilegiveis`, a conferência parte do menor NSU **mandado** (§3.5) e ele vira lacuna (`/v2`) ou intervalo com motivo
   (`/v1` da NF-e). `docZip` sem `NSU` numa consulta por NSU recusa o lote. Todo lote recusado desmente a prova anterior:
-  o controle deixa de se afirmar `completo`.
+  o controle deixa de se afirmar `completo`. Vale para todo tenant do mesmo interessado: a hora da resposta a um
+  `distNSU` é confirmada assim que ela chega, antes de ser interpretada, e não com o lote.
 - **Declarar de novo.** O mesmo número não muda nada. A negativa do AN não se apaga por uma declaração menor: fica
   suspensa e volta a valer quando é declarado um número acima do que o AN pode ter (`nsu_negado_teto`: o `maxNSU` que
   ele informou ou, num 589 sem `maxNSU`, o anterior ao número negado, até ele informar um). O `maxNSU` de um 656 (678 no
@@ -3528,3 +3529,31 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
 - **Não implementadas:** 1179 (devolução por MEI), 699 e 725, e as demais regras de CFOP da NF3e.
 - **Documento que já existe.** Repetição pela mesma `Idempotency-Key` e consulta não passam pela tabela
   (`tests/test_cfop_reenvio.py`).
+
+## 2026-12-26 — Apuração da NFS-e municipal do `/v2` e filial no municipal (revisão trem2m)
+
+- **ISS da NFS-e municipal do `/v2`** (fatura com `conteudo_v2`): é o `ValorIss` que o município informou na nota
+  autorizada (`InfNfse/ValoresNfse`), nunca a `aliquota_iss` do cadastro. Sem `ValorIss` (o XSD o deixa opcional), a
+  `ExigibilidadeISS` da declaração dentro da nota decide: não incidência (2), isenção (3), exportação (4) e imunidade
+  (5) são ISS zero, porque o manual de orientação ABRASF 2.04 (p. 9) diz que o ISS não é calculado nesses casos
+  ("calculado com alíquota zero" nos três últimos). Exigível e suspensa sem o valor, ou valor fora do `tsValor`, são
+  `ISS_NAO_APURADO`, com a apuração pendente.
+- **Retenção.** `total_iss` continua sendo o ISS das notas, com o retido pelo tomador (`IssRetido`, `tpRetISSQN`), como
+  na nacional e na v1. Separar o retido do que o prestador recolhe é decisão pendente do dono.
+- **Base.** O desconto incondicionado do pedido municipal passa a ir para `Invoice.valor_desconto` (emissão, lote e
+  substituição), e a base do IBS/CBS o desconta; o condicionado não entra (manual ABRASF 2.04, p. 9). O RPS do contrato
+  não tem deduções.
+- **Quem lê o pedido do `/v2` na fatura:** a apuração passou a reconhecer as duas chaves (`CHAVES_DO_CONTRATO_V2`). Os
+  outros usos de `pedido_v2.do_payload` são de propósito só da nacional (montagem da DPS, rota da emissão); a regra de
+  regime (`regime_declarado`) e o bloqueio do parceiro (`integracoes`) já liam as duas; o municipal lê o seu conteúdo
+  por `nfse_municipal.conteudo_da_fatura`. DANFSe, avisos e substituição não dependem do `payload`.
+- **Filial no municipal (ONB-071):** a configuração é a do `emitente.CNPJ` na conferência do município e na emissão. A
+  série da NFS-e aceita `cnpj` quando duas configurações do município usam a mesma série.
+
+- **`ISS_NAO_APURADO` que reconsultar não resolve** (revisão trem2n): no optante do Simples sem retenção, nos regimes
+  especiais (microempresa municipal, estimativa, sociedade de profissionais) e na tributação fora do município, o manual
+  ABRASF 2.04 (p. 9) diz que a nota não traz o ISS calculado. A pendência diz esses casos e manda apurar o ISS fora da
+  apuração; reconsultar só vale para a nota guardada incompleta.
+- **Ainda somam como devidos** (lote da apuração, pendente): o ISS com exigibilidade suspensa (6 e 7) que vem com
+  `ValorIss`, e o ISS retido pelo tomador. `total_iss` os conta como ISS das notas; separá-los do que o prestador
+  recolhe fica para esse lote.

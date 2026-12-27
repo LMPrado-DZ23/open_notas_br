@@ -877,8 +877,8 @@ async def emitir(
     if pedido_para is not None and pedido_para != normalizar_cnpj(prestador_cnpj):
         raise ConfiguracaoFiscalAusente(
             f"a configuração do município {config.municipio_ibge} não diz o prestador e vale para o titular do "
-            f"certificado, que não é o pedido ({cnpj_recebido(pedido_para)}). Cadastre a filial com `cnpj_prestador` em "
-            "PUT /v1/me/config-fiscal."
+            f"certificado, que não é o prestador pedido (`prestador_cnpj` ou `emitente.CNPJ`: {cnpj_recebido(pedido_para)}). "
+            "Cadastre a filial com `cnpj_prestador` em PUT /v1/me/config-fiscal."
         )
     if normalizar_cnpj(prestador_cnpj) != normalizar_cnpj(certificado.cnpj):
         if emissor is not None:

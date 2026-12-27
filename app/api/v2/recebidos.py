@@ -1087,7 +1087,12 @@ async def controle(
         ambiente=_codigo(ambiente),
         interessado=interessado,
     )
-    registro = await certificados.ativo(sessao, tenant.id)
+    registro: TenantCertificate | None
+    try:
+        registro = await certificados.ativo(sessao, tenant.id)
+    except certificados.CertificadoAmbiguo:
+        # O certificado só autoriza ver as esperas do interessado; o cursor guardado é do tenant.
+        registro = None
     saida = [
         await _controle_out(
             sessao,
