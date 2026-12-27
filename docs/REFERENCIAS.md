@@ -190,18 +190,19 @@ O mock da SEFIN (`app/nfse/adapter.py`) passou a montar o XML nos mesmos caminho
   dois; o teste item a item exige exatamente essa diferença.
 - **Escolha nossa:** "Total IBS/CBS" e "Exclusões/Reduções da BC" são somas que o oficial
   calcula; o nosso não recalcula nada (o XML prevalece) e imprime as parcelas.
-- **Escolha nossa, por regra da NT 008:** com `tpRetPisCofins = 1` o oficial soma CSLL +
-  PIS + COFINS em "Contribuições sociais retidas"; o nosso imprime PIS e COFINS como
-  retidos, ao lado da CSLL, e deixa o débito próprio vazio. Com `indTotTrib` (nenhum valor
-  de tributos aproximados) o oficial imprime "R$ 0,00"; o nosso imprime traço (NT 008,
-  nota 12). Os dois casos rodam o oficial sobre uma variante da fixture, e o teste exige a
-  diferença; destinatário igual ao tomador também roda, e aí os dois imprimem só a
-  mensagem da nota 3.
+- **PIS, COFINS e CSLL retidos:** com `tpRetPisCofins = 1`, a NT 008 v1.03 (2.4.5, página 20)
+  manda somar `vRetCSLL`, `vPis` e `vCofins` em "Contribuições sociais - retidas" e zerar o
+  débito de apuração própria; nos demais valores, cada campo sai com o próprio valor. O
+  nosso faz como o oficial, e o teste exige o mesmo total. Destinatário igual ao tomador
+  também roda, e os dois imprimem só a mensagem da nota 3.
+- **Diferença mantida:** com `indTotTrib` (nenhum valor de tributos aproximados) o oficial
+  imprime "R$ 0,00"; o nosso imprime traço (NT 008 v1.03, nota 14). O teste roda o oficial
+  sobre uma variante da fixture e exige a diferença.
 - **Não coberto (nem pelo oficial):** endereço no exterior (`endExt`: `xCidade`,
-  `cEndPost`), que a NT 008 manda imprimir no lugar de município e CEP; percentual do
-  Simples (`pTotTribSN`) na linha da Lei 12.741, que a NT não define e sai com traço; a
-  regra da nota 6 (PIS/COFINS só até a competência de 2026), que o nosso não aplica: imprime
-  o que o XML trouxer.
+  `cEndPost`), que a NT 008 manda imprimir no lugar de município e CEP; a regra da nota 7
+  (PIS/COFINS só até a competência de 2026), que o nosso não aplica: imprime o que o XML
+  trouxer. O percentual do Simples (`pTotTribSN`) sai com a frase da nota 12 da v1.03
+  ("Alíquota no Simples Nacional: %"), que a v1.02 do oficial não tem.
 
 **NT 008.** O repositório oficial traz `docs/nt-008-se-cgnfse-danfse-20260714-v1-02.pdf` e
 cita a v1.02 no código: é evidência de que o gerador oficial segue a v1.02 de 14/07/2026

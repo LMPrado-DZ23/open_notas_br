@@ -356,7 +356,9 @@ def _validar_mapeamento_escopo(celula: Celula) -> list[str]:
 #: certificado de TESTE e armazenamento relido depois de descartar o pool, com isolamento entre tenants.
 _NOTA_SITUACAO_IMPRESSA = (
     '; documento cancelado ou substituído sai com a marca d\'água, e situação incerta, com "SITUAÇÃO A CONFIRMAR" '
-    "(tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; docs/DECISOES.md, 2026-12-26)"
+    "(tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: "
+    "substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; "
+    "docs/DECISOES.md, 2026-12-26)"
 )
 _EVIDENCIA_INTEGRACAO_NFSE = "tests/test_integracao_nfse_nacional.py"
 _EVIDENCIA_INTEGRACAO_NFE = "tests/test_integracao_nfe_nfce.py"

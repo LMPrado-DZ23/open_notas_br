@@ -3421,16 +3421,39 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   maior que cabe (o mínimo de 50 pontos é da NFS-e, que é A4).
 - **Só marca com prova** (`app/danfe/situacao.py`): cancelamento registrado, no prazo, fora dele, por substituição da
   NFC-e (110112), de ofício na NFS-e, ou entregue pela distribuição de DF-e; no transporte, o `procEvento`, porque o 631
-  também grava a data. "SUBSTITUÍDA" exige o evento da NFS-e, o 240140 do Fisco ou, no BP-e, a situação 102. O 110112 do
-  MDF-e é encerramento e não marca.
+  também grava a data. "SUBSTITUÍDA" vem do evento da NFS-e, do 240140 do Fisco (lido também na consulta do CT-e e do
+  CT-e OS), da situação 102 no BP-e ou da substituta autorizada aqui (abaixo). O 110112 do MDF-e é encerramento e não marca.
+- **A substituta autorizada aqui já marca a original.** Mesma empresa, mesmo ambiente, mesmo modelo, com prova de
+  autorização e `infCteSub/chCte` ou `gSub/ch*` igual à chave. A regra oficial de cada modelo diz que a autorização da
+  substituta substitui a original, por evento que o próprio Fisco gera:
+  - CT-e, CT-e Simplificado e CT-e OS: MOC CT-e 4.00, Visão Geral, p. 27 (240140, modelos 57 e 67), 3.7.2, p. 28 ("no
+    momento da autorização dos documentos") e p. 88 (código 208, "O CTe foi substituído");
+  - NFCom: MOC NFCom 1.00a, Anexo I, 2.3, p. 21 ("altera a situação da NFCom para NFCom Substituída");
+  - NFAg: MOC NFAg 1.00l, Anexo I, 2.3, p. 24; NFGás: MOC NFGas 1.00g, Anexo I, 2.3, p. 25 (o mesmo texto);
+  - NF3e: MOC NF3e 1.00a, Visão Geral, p. 25 (eventos de marcação) e p. 65 (código 208, "A NF3e foi Substituída - Documento
+    Inválido - Sem Valor Fiscal").
+  A substituta não pode ser cancelada; se ainda assim estiver marcada aqui como cancelada, a original sai a confirmar. A busca usa
+  o índice de expressão da migration 0098, sem coluna nova, e vale para o que já estava gravado. No BP-e a substituição
+  (`tpBPe` 3) não é emitida por este motor.
 - **Situação incerta sai com "SITUAÇÃO A CONFIRMAR":** pedido de cancelamento sem desfecho, duplicidade (573, 631) sem o
   evento, consulta 101, 102, 151 ou 155 sem a prova gravada, substituição da NFS-e a confirmar. O papel não se diz
   cancelado nem se passa por válido. A alternativa de recusar o PDF deixaria sem impresso quem pode ter nota válida.
+- **Consulta que contradiz a nota autorizada.** 101, 102, 151 ou 155 sem o evento não provam o cancelamento: a autorização, o
+  protocolo e o estado ficam, e o sinal vai para `resposta_bruta.consulta_encerrada`. Vale na consulta da NF-e, da NFC-e, do CT-e,
+  do CT-e OS e do MDF-e e na reconsulta de evento do `/v2`. Só 100 ou 150 em consulta posterior o apaga. No CT-e e no MDF-e a
+  resposta traz o protocolo da autorização (100) junto do 101 da consulta, e vale o da consulta: a rota passa a responder
+  `cstat` 101 e `autorizada: false`, em vez de 100 ou de recusa. O `/reconsultar` do `/v2` não pergunta por documento `autorizado`,
+  então não descobre o cancelamento feito em outro sistema.
 - **Cópia antiga.** O PDF não é guardado: sai do XML a cada pedido. A exportação e os webhooks levam XML, não PDF. O `/v1`
   responde `Cache-Control: no-store`; o `/v2`, `no-cache` com `ETag` do conteúdo, que muda com a marca. PDF que o cliente
   já baixou não tem como ser recolhido.
 - **`POST /v1/representacoes`** recebe só o XML: marca quando a chave é de documento do próprio tenant, emitido ou
-  recebido. Chave que o tenant não tem sai sem marca, e a rota não consulta autorizador.
+  recebido, no `tpAmb` do XML. Chave que o tenant não tem sai sem marca, e a rota não consulta autorizador. XML de outro
+  documento (ou de nenhum) é recusado com 422 em todos os formatos. O PDF é gerado fora do laço de eventos.
+- **Número que não é do leiaute.** Os impressos só formatam decimal dentro do maior tamanho dos XSD (15 inteiros e 10 casas, sem
+  expoente); o resto sai como veio, até 30 caracteres. Parcela ilegível de uma soma impressa recusa o PDF (422), porque não há
+  total a mostrar; no cupom da NFC-e a linha de acréscimos não sai. `qVol` aceita 15 dígitos: acima de 2.000 etiquetas o pedido é
+  recusado e o cliente informa `volumes`.
 - **DANFSe do ADN:** nota que não está vigente sai sempre da geração própria (`X-DANFSe-Reserva: nota-nao-vigente`): não há
   fonte que diga se o PDF do ADN traz a marca.
 
@@ -3449,6 +3472,8 @@ veio; NIF também.
   diferença nova reprova.
 - `tpBM` 2 a 4 têm na descrição marcadores de parâmetros do município (`'ppBM'`, `'vInfoBM'`, `'aliqDifBM'`) que o XML não
   traz: a descrição sai sem eles.
+- Textos que a própria NT dá valem sobre o Anexo I: a suspensão da exigibilidade (p. 19) e o bloco do ISSQN não sujeito, que leva
+  "apenas" a frase da nota 4 (p. 23).
 - As reticências depois de 37, 77 ou 167 caracteres são opção para o campo que não comporta o texto (2.1): aqui o texto quebra
   de linha e sai inteiro.
 - **Pendente por falta de leiaute:** `regApIBSCBSSN`, `cAtvSN`, `gTribSN` e `vReceitaBrutaSN` não existem no XSD v1.02
