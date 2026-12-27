@@ -225,7 +225,7 @@ async def linha_de(
     db: AsyncSession, registro: DocumentoV2, *, travar: bool = False
 ) -> DocumentoContingencia | None:
     """A linha da contingência do documento do registro. `travar`: relida com trava, na ordem única (antes do documento
-    e do registro; `app.api.v2.documentos.travar_cadeia`)."""
+    e do registro; `app.contrato_v2.venda.travar_cadeia`)."""
     if registro.fiscal_document_id is None:
         return None
     consulta = select(DocumentoContingencia).where(

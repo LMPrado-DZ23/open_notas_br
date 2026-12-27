@@ -45,7 +45,7 @@ async def reler_com_trava(
     """Documento fiscal do tenant travado até o fim da transação; `None` se não existe (mais).
 
     A linha da contingência do documento, se houver, é travada antes dele: é a ordem única das travas de linha
-    (`app.api.v2.documentos.travar_cadeia`), e quem grava a prova (`app.nfe.reconciliacao.registrar_autorizacao`) leva a
+    (`app.contrato_v2.venda.travar_cadeia`), e quem grava a prova (`app.nfe.reconciliacao.registrar_autorizacao`) leva a
     linha junto sem inverter a ordem de quem já a travou (regularização, envio da substituta pela SVC). Só a trava: o
     objeto da linha na sessão não é relido."""
     documentos = select(FiscalDocument.id).where(FiscalDocument.tenant_id == tenant_id, *condicoes)
