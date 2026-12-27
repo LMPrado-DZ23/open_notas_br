@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 
 from app.danfe.formatos import exigir_decimal, moeda
@@ -37,6 +38,7 @@ from app.danfse.model import (
     TributacaoIssqn,
     TributosAproximados,
 )
+from app.tributario import incidencia
 from notasbr.xml_util import local, parse_seguro, texto
 
 #: `tpRetPisCofins` em que a NT 008 soma PIS e COFINS às contribuições retidas.
@@ -296,6 +298,23 @@ def _pais(codigo_pais: str | None, codigo_municipio: str | None) -> str:
     return "BR" if codigo_municipio else ""
 
 
+def _imprime_pis_cofins(competencia: str, *, informado: bool) -> bool:
+    """NT 008 v1.03 (2.4.5, nota 7, página 23): a linha sai "para as NFS-e emitidas com data de competência até o final do
+    ano-calendário de 2026".
+
+    De 01/01 a 28/02/2027 o comunicado conjunto RFB/CGIBS de 23/12/2026 (item 2) mantém PIS/Cofins devidos, e a nota ainda
+    não foi ajustada: a linha sai se o XML informa algum dos três campos, para não esconder valor devido
+    (`docs/DECISOES.md`). Competência ilegível não suprime nada.
+    """
+    try:
+        data = date.fromisoformat(competencia)
+    except ValueError:
+        return True
+    return data < incidencia.INICIO_PREVISTO_NA_LEI or (
+        informado and not incidencia.ha_incidencia(data)
+    )
+
+
 def _tributacao_federal(valor: Callable[[str], str]) -> TributacaoFederal:
     """NT 008 v1.03 (2.4.5, página 20): "Quando tpRetPisCofins = 1 (PIS/COFINS Retido)", as contribuições sociais
     retidas são "o somatório dos valores informados nos campos vRetCSLL, vPis e vCofins" e o débito de apuração própria
@@ -317,6 +336,10 @@ def _tributacao_federal(valor: Callable[[str], str]) -> TributacaoFederal:
         pis_debito=moeda(pis),
         cofins_debito=moeda(cofins),
         ret_pis_cofins=valor("ret_pis_cofins"),
+        imprime_pis_cofins=_imprime_pis_cofins(
+            valor("competencia"),
+            informado=any(valor(campo) for campo in ("pis", "cofins", "ret_pis_cofins")),
+        ),
     )
 
 

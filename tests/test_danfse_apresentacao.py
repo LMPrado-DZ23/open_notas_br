@@ -270,3 +270,58 @@ def test_operacao_nao_sujeita_ao_issqn_sai_so_com_a_frase_da_nota_4() -> None:
         "TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN TRIBUTAÇÃO FEDERAL" in texto
     )
     assert "Base de cálculo" not in texto.split("TRIBUTAÇÃO FEDERAL")[0]
+
+
+# --------------------------------------------------------------------------- PIS e COFINS por competência
+
+LINHA_PIS_COFINS = (
+    "PIS - débito apuração própria",
+    "COFINS - débito apuração própria",
+    "Descrição contrib. sociais - retidas",
+)
+#: Os campos do XML que as três células imprimem.
+CAMPOS_PIS_COFINS = ("vPis", "vCofins", "tpRetPisCofins")
+
+
+@pytest.mark.parametrize(
+    ("competencia", "informa", "sai"),
+    [
+        ("2026-12-31", CAMPOS_PIS_COFINS, True),
+        ("2026-12-31", (), True),
+        ("2027-01-01", CAMPOS_PIS_COFINS, True),
+        ("2027-01-01", ("vPis",), True),
+        ("2027-01-01", ("vCofins",), True),
+        ("2027-01-01", ("tpRetPisCofins",), True),
+        ("2027-01-01", (), False),
+        ("2027-02-28", CAMPOS_PIS_COFINS, True),
+        ("2027-02-28", (), False),
+        ("2027-03-01", CAMPOS_PIS_COFINS, False),
+        ("2027-03-01", (), False),
+        ("ilegível", (), True),
+    ],
+)
+def test_linha_do_pis_e_da_cofins_segue_a_competencia(competencia, informa, sai) -> None:
+    """NT 008 v1.03, 2.4.5, nota 7: até a competência de 2026. Em 01 e 02/2027 o devido (comunicado de 23/12/2026) não se
+    esconde."""
+    xml = _trocar(PRE, "dCompet", competencia)
+    for campo in CAMPOS_PIS_COFINS:
+        assert f"<{campo}>" in xml
+        if campo not in informa:
+            xml = re.sub(rf"<{campo}>[^<]*</{campo}>", "", xml)
+    texto = _texto(xml)
+    assert [rotulo in texto for rotulo in LINHA_PIS_COFINS] == [sai] * 3
+    # A nota 7 não vale para as outras células da linha.
+    for rotulo in (
+        "IRRF",
+        "Contribuição previdenciária - retida",
+        "Contribuições sociais - retidas",
+    ):
+        assert rotulo in texto
+
+
+def test_sem_a_linha_do_pis_o_total_retido_continua_o_mesmo() -> None:
+    """`tpRetPisCofins` 1 soma as três contribuições na célula que fica (NT 008 v1.03, 2.4.5, página 20)."""
+    depois = parse_danfse(_trocar(_trocar(PRE, "dCompet", "2027-03-01"), "tpRetPisCofins", "1"))
+    antes = parse_danfse(_trocar(PRE, "tpRetPisCofins", "1"))
+    assert depois.federal.contribuicoes_retidas == antes.federal.contribuicoes_retidas != ""
+    assert (antes.federal.imprime_pis_cofins, depois.federal.imprime_pis_cofins) == (True, False)

@@ -39,9 +39,10 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
+from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import ALTURA_CODIGO, desenhar_codigo_da_chave, fundo_branco
 from app.danfe.deterministico import novo_canvas
-from app.danfe.formatos import quebrar
+from app.danfe.formatos import LIMITE_REPETIDO, quebrar
 from app.danfse import apresentacao as nt
 from app.danfse.model import DanfseData, Pessoa
 
@@ -130,6 +131,7 @@ class _Desenhista:
     ) -> None:
         self.pdf = canvas_pdf
         self.dados = dados
+        self.chave_na_continuacao = _formatar_chave(dados.chave_acesso[:LIMITE_REPETIDO])
         self.total_paginas = total_paginas
         self.pagina = 1
         self.y = ALTURA - MARGEM
@@ -156,7 +158,7 @@ class _Desenhista:
         self.pdf.drawString(MARGEM, topo, "DANFSe — continuação")
         self.pdf.setFont("Helvetica", 7)
         self.pdf.drawString(
-            MARGEM, topo - 3.6 * mm, f"Chave de acesso: {_formatar_chave(self.dados.chave_acesso)}"
+            MARGEM, topo - 3.6 * mm, f"Chave de acesso: {self.chave_na_continuacao}"
         )
         if self.dados.tipo_ambiente == TIPO_AMBIENTE_HOMOLOGACAO:
             self.pdf.setFont("Helvetica-Bold", 8)
@@ -244,6 +246,8 @@ class _Desenhista:
 
 
 def _qr_code(pdf: canvas.Canvas, conteudo: str, x: float, y: float) -> None:
+    if len(conteudo) > LIMITE_REPETIDO:
+        raise ErroRepresentacao("a chave de acesso no XML é longa demais para o QR Code")
     widget = QrCodeWidget(conteudo)
     esquerda, baixo, direita, cima = widget.getBounds()
     desenho = Drawing(
@@ -502,11 +506,13 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
     # --- Federal --------------------------------------------------------
     federal = dados.federal
     desenho.titulo("TRIBUTAÇÃO FEDERAL (EXCETO CBS)")
-    desenho.celulas(
-        (
-            ("IRRF", federal.ret_irrf, 0.11),
-            ("Contribuição previdenciária - retida", federal.ret_cp, 0.17),
-            ("Contribuições sociais - retidas", federal.contribuicoes_retidas, 0.15),
+    linha_federal = [
+        ("IRRF", federal.ret_irrf, 0.11),
+        ("Contribuição previdenciária - retida", federal.ret_cp, 0.17),
+        ("Contribuições sociais - retidas", federal.contribuicoes_retidas, 0.15),
+    ]
+    if federal.imprime_pis_cofins:
+        linha_federal += [
             ("PIS - débito apuração própria", federal.pis_debito, 0.15),
             ("COFINS - débito apuração própria", federal.cofins_debito, 0.16),
             (
@@ -514,8 +520,8 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
                 nt.descrever(nt.RETENCAO_PIS_COFINS, federal.ret_pis_cofins),
                 0.26,
             ),
-        )
-    )
+        ]
+    desenho.celulas(linha_federal)
     desenho.espaco()
 
     # --- IBS/CBS --------------------------------------------------------

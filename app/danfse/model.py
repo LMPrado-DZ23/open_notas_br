@@ -75,6 +75,8 @@ class TributacaoFederal:
     pis_debito: str = ""
     cofins_debito: str = ""
     ret_pis_cofins: str = ""
+    #: A linha de PIS, COFINS e descrição das contribuições retidas sai? (NT 008 v1.03, 2.4.5, nota 7)
+    imprime_pis_cofins: bool = True
 
 
 @dataclass(slots=True)
