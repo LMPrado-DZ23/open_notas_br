@@ -191,7 +191,8 @@ O mock da SEFIN (`app/nfse/adapter.py`) passou a montar o XML nos mesmos caminho
 - **Limitação do oficial nas informações complementares:** `xOutInf` ("Inf. A. T. Mun.")
   fica em `infNFSe/xOutInf` no XSD; o oficial procura em `serv/infoCompl` e nunca mostra.
   `gItemPed` traz até 99 `xItemPed`; o oficial fica só com o último. O nosso imprime os
-  dois; o teste item a item exige exatamente essa diferença.
+  dois; o teste item a item exige exatamente essa diferença. O rótulo da obra no oficial é o
+  anterior ("Cod. Obra:"); a NT 008 v1.03.01 (página 23, nota 9) pede "Inf. Obra - Cód. Obra:".
 - **Escolha nossa:** "Total IBS/CBS" e "Exclusões/Reduções da BC" são somas que o oficial
   calcula; o nosso não recalcula nada (o XML prevalece) e imprime as parcelas.
 - **PIS, COFINS e CSLL retidos:** com `tpRetPisCofins = 1`, a NT 008 v1.03.01 (2.4.5, página 20)

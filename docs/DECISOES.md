@@ -3578,6 +3578,11 @@ veio; NIF também.
   percentual calculado ou a soma dos documentos, nunca o valor informado, e o `vBC` (E1295; NT 009, p. 8) usa a mesma soma. No leiaute
   anterior à NT 009, que a nota não cita, vale `vCalcDR` ou, sem ele, `vDedRed/vDR`. Nenhuma das parcelas presente: traço (nota 14).
   Parcela ilegível recusa o PDF (422). O DANFSe Especial não tem esse campo, e "Ajustes da base de cálculo" (IBS/CBS) não mudou.
+- **Obra e imóvel nas informações complementares (2.4.5, p. 22, e notas 9 e 10, p. 23, lidas na página renderizada).** A obra sai por
+  `cObra`, `cCIB`, `CEP` ou `cEndPost`, e o imóvel por `cCIB` ou `CEP` de cada `gUnidImob`, com os rótulos da nota ("Inf. Obra -",
+  "Inf. Imóvel -"). "Insc. Imob.:" vem depois dos dois, na ordem que a página 22 dá, com a da obra e as dos imóveis. A nota 9 fala em
+  "dados informados no respectivo grupo", e a tabela da página 22 nomeia os campos: vale a tabela, então logradouro, município e os
+  valores da locação não saem ali (são quadros do DANFSe Especial, que não é gerado).
 - **Pendente por falta de leiaute:** `regApIBSCBSSN`, `cAtvSN`, `gTribSN` e `vReceitaBrutaSN` não existem no XSD v1.02
   (`docs/REFERENCIAS.md` §3).
 

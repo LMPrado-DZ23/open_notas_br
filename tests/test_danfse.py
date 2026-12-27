@@ -33,6 +33,7 @@ NOME_TOMADOR = "CLIENTE EXEMPLO DA SILVA"
 FIXTURE = Path(__file__).with_name("fixtures") / "danfse_oracle.xml"
 FIXTURE_PRE_NT009 = FIXTURE.with_name("danfse_oracle_pre_nt009.xml")
 NFSE_XML = FIXTURE.read_text(encoding="utf-8")
+_LOGRADOURO = "<xLgr>Rua Exemplo</xLgr><nro>10</nro><xBairro>Centro</xBairro>"
 
 
 class TestParser:
@@ -336,7 +337,7 @@ class TestLeiauteCompleto:
         assert parse_danfse(NFSE_XML).informacoes_complementares == [
             "Inf. Cont.: Atendimento agendado pelo aplicativo.",
             "Doc. Ref.: REF-2026-7",
-            "Cod. Obra: OBRA-42",
+            "Inf. Obra - Cód. Obra: OBRA-42",
             "Insc. Imob.: IMOB-0001",
             "Núm. Ped.: PED-123",
             "Item Ped.: 1, 2",
@@ -348,6 +349,48 @@ class TestLeiauteCompleto:
             "Cod. Evt.: EVT-2026-11",
             "Doc. Tec.: DOC-TEC-55",
         ]
+
+    @pytest.mark.parametrize(
+        ("identificacao", "impresso"),
+        [
+            ("<cCIB>1A2B3C4D</cCIB>", "Inf. Obra - CIB: 1A2B3C4D"),
+            (f"<end><CEP>01001000</CEP>{_LOGRADOURO}</end>", "Inf. Obra - CEP: 01001000"),
+            (
+                "<end><endExt><cEndPost>1000-205</cEndPost><xCidade>Cidade Exemplo</xCidade>"
+                f"<xEstProvReg>Região Exemplo</xEstProvReg></endExt>{_LOGRADOURO}</end>",
+                "Inf. Obra - CEP Ext.: 1000-205",
+            ),
+        ],
+    )
+    def test_obra_sem_cno_sai_com_a_identificacao_que_o_xml_traz(
+        self, identificacao: str, impresso: str
+    ) -> None:
+        """NT 008 v1.03.01, página 23, nota 9: `cObra`, `cCIB` ou endereço (`xs:choice` de `TCInfoObra`)."""
+        xml = _trocado("<cObra>OBRA-42</cObra>", identificacao)
+        itens = parse_danfse(xml).informacoes_complementares
+        assert itens[2:4] == [impresso, "Insc. Imob.: IMOB-0001"]
+        assert f"{impresso} | Insc. Imob.: IMOB-0001 | Núm. Ped.:" in _texto_de(xml)[0]
+
+    def test_imoveis_da_operacao_saem_todos(self) -> None:
+        """NT 008 v1.03.01, páginas 22 e 23 (nota 10): CIB ou CEP de cada unidade, e a inscrição depois da obra e do
+        imóvel."""
+        unidades = (
+            "<gUnidImob><inscImobFisc>IMOB-0002</inscImobFisc><cCIB>1A2B3C4D</cCIB></gUnidImob>"
+            f"<gUnidImob><end><CEP>01001000</CEP>{_LOGRADOURO}</end></gUnidImob>"
+            "<gUnidImob><inscImobFisc>IMOB-0003</inscImobFisc><cCIB>5E6F7G8H</cCIB></gUnidImob>"
+        )
+        xml = _trocado(
+            "<cIndOp>100301</cIndOp>\n          <valores>",
+            f"<cIndOp>100301</cIndOp><imovel><cMun>3550308</cMun>{unidades}</imovel><valores>",
+        )
+        esperado = [
+            "Inf. Obra - Cód. Obra: OBRA-42",
+            "Inf. Imóvel - CIB: 1A2B3C4D, 5E6F7G8H",
+            "Inf. Imóvel - CEP: 01001000",
+            "Insc. Imob.: IMOB-0001, IMOB-0002, IMOB-0003",
+        ]
+        assert parse_danfse(xml).informacoes_complementares[2:6] == esperado
+        assert " | ".join(esperado) in _texto_de(xml)[0]
 
     def test_item_de_pedido_vazio_nao_entra(self) -> None:
         vazio = NFSE_XML.replace("<xItemPed>2</xItemPed>", "<xItemPed></xItemPed>")
@@ -472,6 +515,11 @@ def _texto_de(xml: str) -> tuple[str, int]:
     paginas = PdfReader(BytesIO(gerar_danfse(parse_danfse(xml)))).pages
     texto = " ".join(pagina.extract_text() or "" for pagina in paginas)
     return " ".join(texto.split()), len(paginas)
+
+
+def _trocado(antes: str, depois: str) -> str:
+    assert antes in NFSE_XML
+    return NFSE_XML.replace(antes, depois)
 
 
 class TestLeiauteImpresso:

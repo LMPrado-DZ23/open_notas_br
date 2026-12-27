@@ -644,6 +644,8 @@ def test_descricao_so_difere_do_oficial_onde_o_anexo_i_difere() -> None:
 
 _ROTULO_ITEM_PEDIDO = "Item Ped.:"
 _ROTULO_ADM_TRIBUTARIA = "Inf. A. T. Mun.:"
+_ROTULO_OBRA = "Inf. Obra - Cód. Obra:"
+_ROTULO_OBRA_DO_OFICIAL = "Cod. Obra:"
 
 
 def _linha_tributos(texto: str) -> tuple[Decimal, Decimal, Decimal]:
@@ -663,11 +665,13 @@ def _tributos_nossos(dados: DanfseData) -> tuple[Decimal, Decimal, Decimal]:
 
 
 def test_informacoes_complementares_item_a_item(execucao: Execucao) -> None:
-    """Mesmos rótulos e mesma ordem da NT 008, com duas limitações do oficial explícitas.
+    """Mesmos rótulos e mesma ordem da NT 008, com três limitações do oficial explícitas.
 
     - `xOutInf`: o XSD põe em `infNFSe/xOutInf`; o oficial procura em `serv/infoCompl` e nunca mostra.
     - `gItemPed/xItemPed` repete até 99 vezes; o oficial lê o grupo como lista de um item e fica com o
       último. O nosso imprime todos, separados por vírgula.
+    - Obra: a NT 008 v1.03.01 (página 23, nota 9) trocou o rótulo "Cod. Obra:" por "Inf. Obra - Cód. Obra:"; o oficial
+      fixado ainda usa o anterior. O valor tem de ser o mesmo.
     """
     oficial = _valor(execucao.oficial, "InformacoesComplementares.Conteudo").split(" | ")
     *itens_oficiais, linha_oficial = oficial
@@ -680,6 +684,9 @@ def test_informacoes_complementares_item_a_item(execucao: Execucao) -> None:
         if item.startswith(_ROTULO_ITEM_PEDIDO):
             ultimo = item.removeprefix(_ROTULO_ITEM_PEDIDO).split(",")[-1].strip()
             esperados.append(f"{_ROTULO_ITEM_PEDIDO} {ultimo}")
+            continue
+        if item.startswith(_ROTULO_OBRA):
+            esperados.append(f"{_ROTULO_OBRA_DO_OFICIAL}{item.removeprefix(_ROTULO_OBRA)}")
             continue
         esperados.append(item)
     assert itens_oficiais == esperados

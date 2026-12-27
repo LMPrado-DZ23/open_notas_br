@@ -174,20 +174,28 @@ CAMINHOS: dict[str, tuple[str, ...]] = {
     "valor_total_nf": ("infNFSe/IBSCBS/totCIBS/vTotNF",),
 }
 
+_UNIDADES = f"{_DPS}/IBSCBS/imovel/gUnidImob"
+
 #: Informações complementares na ordem e com os rótulos da NT 008 (bloco "Informações
-#: complementares"). O último elemento de cada caminho pode repetir (`xItemPed`, até 99).
+#: complementares"; notas 9 e 10 na página 23 da v1.03.01). Elemento repetido (`xItemPed` e `gUnidImob`, até 99)
+#: sai inteiro, e a inscrição imobiliária da obra e a dos imóveis dividem o mesmo rótulo.
 #: `xOutInf` fica em `infNFSe` nos dois leiautes, não em `serv/infoCompl`.
-INFORMACOES_COMPLEMENTARES: tuple[tuple[str, str], ...] = (
-    ("Inf. Cont.:", f"{_SERV}/infoCompl/xInfComp"),
-    ("NFS-e Subst.:", f"{_DPS}/subst/chSubstda"),
-    ("Doc. Ref.:", f"{_SERV}/infoCompl/docRef"),
-    ("Cod. Obra:", f"{_SERV}/obra/cObra"),
-    ("Insc. Imob.:", f"{_SERV}/obra/inscImobFisc"),
-    ("Cod. Evt.:", f"{_SERV}/atvEvento/idAtvEvt"),
-    ("Doc. Tec.:", f"{_SERV}/infoCompl/idDocTec"),
-    ("Núm. Ped.:", f"{_SERV}/infoCompl/xPed"),
-    ("Item Ped.:", f"{_SERV}/infoCompl/gItemPed/xItemPed"),
-    ("Inf. A. T. Mun.:", "infNFSe/xOutInf"),
+INFORMACOES_COMPLEMENTARES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Inf. Cont.:", (f"{_SERV}/infoCompl/xInfComp",)),
+    ("NFS-e Subst.:", (f"{_DPS}/subst/chSubstda",)),
+    ("Doc. Ref.:", (f"{_SERV}/infoCompl/docRef",)),
+    ("Inf. Obra - Cód. Obra:", (f"{_SERV}/obra/cObra",)),
+    ("Inf. Obra - CIB:", (f"{_SERV}/obra/cCIB",)),
+    ("Inf. Obra - CEP:", (f"{_SERV}/obra/end/CEP",)),
+    ("Inf. Obra - CEP Ext.:", (f"{_SERV}/obra/end/endExt/cEndPost",)),
+    ("Inf. Imóvel - CIB:", (f"{_UNIDADES}/cCIB",)),
+    ("Inf. Imóvel - CEP:", (f"{_UNIDADES}/end/CEP",)),
+    ("Insc. Imob.:", (f"{_SERV}/obra/inscImobFisc", f"{_UNIDADES}/inscImobFisc")),
+    ("Cod. Evt.:", (f"{_SERV}/atvEvento/idAtvEvt",)),
+    ("Doc. Tec.:", (f"{_SERV}/infoCompl/idDocTec",)),
+    ("Núm. Ped.:", (f"{_SERV}/infoCompl/xPed",)),
+    ("Item Ped.:", (f"{_SERV}/infoCompl/gItemPed/xItemPed",)),
+    ("Inf. A. T. Mun.:", ("infNFSe/xOutInf",)),
 )
 
 _TOT_TRIB = f"{_DPS}/valores/trib/totTrib"
@@ -231,12 +239,11 @@ def _procurar(raiz, caminhos: tuple[str, ...]) -> str | None:
 
 
 def _todos(raiz, caminho: str) -> list[str]:
-    """Valores não vazios de todos os irmãos que casam com o último nível do caminho."""
-    pai, _, nome = caminho.rpartition("/")
-    elemento = _no(raiz, pai)
-    if elemento is None:
-        return []
-    return [valor for filho in elemento if local(filho.tag) == nome if (valor := texto(filho))]
+    """Valores não vazios de todos os elementos que casam com o caminho, na ordem do documento."""
+    nos = [raiz]
+    for parte in caminho.split("/"):
+        nos = [filho for no in nos for filho in no if local(filho.tag) == parte]
+    return [valor for no in nos if (valor := texto(no))]
 
 
 def _pessoa(raiz, prefixo: str) -> Pessoa | None:
@@ -510,8 +517,8 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
 
     dados.informacoes_complementares = [
         f"{rotulo} {', '.join(valores)}"
-        for rotulo, caminho in INFORMACOES_COMPLEMENTARES
-        if (valores := _todos(raiz, caminho))
+        for rotulo, caminhos in INFORMACOES_COMPLEMENTARES
+        if (valores := [valor for caminho in caminhos for valor in _todos(raiz, caminho)])
     ]
     dados.tributos_aproximados = _tributos_aproximados(raiz)
 
