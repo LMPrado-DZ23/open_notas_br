@@ -178,6 +178,15 @@ CODIGO_CANCELAMENTO = "110111"
 EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"})
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
 A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
+
+
+def nao_consta_a_confirmar(registro: DocumentoV2) -> bool:
+    """`erro_envio` porque a consulta disse "não consta" (217): o documento foi transmitido, e o envio que chega depois
+    desmente a resposta. A reconsulta pergunta de novo. No `erro_envio` de documento que nunca saiu (circuito aberto,
+    barrado pela venda) não há 217 nem o que perguntar."""
+    return registro.estado == "erro_envio" and (registro.rejeicao or {}).get("cStat") == "217"
+
+
 #: Por quanto tempo um documento em `processando` ainda pode ter a emissão original em andamento. A
 #: emissão grava `processando` e faz commit antes de ir à rede; enquanto ela não termina, um 217 ("não
 #: consta") da consulta não prova que nada vai chegar à autoridade. O teto cobre com folga o envio (30 s

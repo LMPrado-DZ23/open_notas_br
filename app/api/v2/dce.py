@@ -61,6 +61,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    nao_consta_a_confirmar,
     pedido_anterior,
     reconferir_no_envio,
     refletir_cancelamento,
@@ -530,6 +531,7 @@ async def reconsultar(
     # SOAP Fault e envio sem desfecho não provam que a DC-e ficou de fora: a reconsulta decide (217 libera o número).
     if documento is None or not (
         registro.estado in A_RECONSULTAR
+        or nao_consta_a_confirmar(registro)
         or documento.codigo_status in (servico.RECUSA_ENVELOPE, servico.SEM_CONFIRMACAO)
     ):
         return await _saida(db, registro, documento)
@@ -568,6 +570,11 @@ async def reconsultar(
         registro.estado = "erro_envio"
         if not _numero_ocupado(registro):
             registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
+    elif nao_consta_a_confirmar(registro) and situacao.cstat in CSTAT_AUTORIZADA | {
+        CSTAT_CANCELADA
+    }:
+        # O "não consta" foi desmentido, mas a prova ainda não veio: a DC-e existe.
+        registro.estado, registro.rejeicao = "situacao_incerta", None
     if registro.estado != anterior:
         await avisar(db, tenant, registro)
     await auditoria.registrar(

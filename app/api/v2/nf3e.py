@@ -56,6 +56,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    nao_consta_a_confirmar,
     pedido_anterior,
     reconferir_no_envio,
     refletir_cancelamento,
@@ -426,7 +427,9 @@ async def reconsultar_nf3e(
         return await _saida(db, registro, documento)
     # SOAP Fault não prova que a NF3e ficou de fora: a reconsulta decide (e libera o número com 217).
     if documento is None or not (
-        registro.estado in A_RECONSULTAR or documento.codigo_status == servico.RECUSA_ENVELOPE
+        registro.estado in A_RECONSULTAR
+        or nao_consta_a_confirmar(registro)
+        or documento.codigo_status == servico.RECUSA_ENVELOPE
     ):
         return await _saida(db, registro, documento)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))

@@ -56,6 +56,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    nao_consta_a_confirmar,
     pedido_anterior,
     reconferir_no_envio,
     refletir_cancelamento,
@@ -500,6 +501,8 @@ async def reconsultar(
         # Evento sem desfecho (a vinculação) num documento já cancelado: a consulta traz a prova dele, ou mostra que
         # não está lá.
         a_decidir = a_decidir | {"cancelado"}
+    if nao_consta_a_confirmar(registro):
+        a_decidir = a_decidir | {"erro_envio"}
     if registro.estado not in a_decidir or documento is None:
         return await saida(db, motor, registro, documento)
     uf = servico.uf_do_documento(documento)
@@ -582,6 +585,11 @@ async def reconsultar(
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
+    elif nao_consta_a_confirmar(registro) and situacao.cstat in CSTAT_AUTORIZADA | {
+        CSTAT_CANCELADA
+    }:
+        # O "não consta" foi desmentido, mas a prova ainda não veio: a nota existe.
+        registro.estado, registro.rejeicao = "situacao_incerta", None
     if registro.estado != anterior:
         await avisar(db, tenant, registro)
     await auditoria.registrar(

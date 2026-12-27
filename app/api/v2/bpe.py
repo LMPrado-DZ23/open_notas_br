@@ -61,6 +61,7 @@ from app.api.v2.documentos import (
     evento_sem_desfecho,
     exigir_ambiente,
     fechar_cancelamento,
+    nao_consta_a_confirmar,
     pedido_anterior,
     reconferir_no_envio,
     refletir_cancelamento,
@@ -532,6 +533,8 @@ def montar_router(
         if await evento_sem_desfecho(db, registro):
             # Evento sem desfecho num bilhete autorizado: a consulta traz a prova dele, ou mostra que não está lá.
             a_decidir = a_decidir | {"autorizado", "cancelado"}
+        if nao_consta_a_confirmar(registro):
+            a_decidir = a_decidir | {"erro_envio"}
         if registro.estado not in a_decidir or documento is None:
             return await _saida(db, registro, documento)
         uf = servico.uf_do_documento(documento)
@@ -583,6 +586,9 @@ def montar_router(
             # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.
             registro.estado = "erro_envio"
             registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
+        elif anterior == "erro_envio" and situacao.cstat in CSTAT_AUTORIZADA | {CSTAT_CANCELADA}:
+            # O "não consta" foi desmentido, mas a prova ainda não veio: o bilhete existe.
+            registro.estado, registro.rejeicao = "situacao_incerta", None
         if registro.estado != anterior:
             await avisar(db, tenant, registro)
         await auditoria.registrar(
