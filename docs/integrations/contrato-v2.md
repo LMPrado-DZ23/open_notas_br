@@ -1268,14 +1268,20 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
 
 ## Uma venda, uma nota
 
-- Vale na NF-e e na NFC-e, e só nelas por enquanto. A venda é a cadeia de `substitui_referencia`: se ela já
-  tem tentativa autorizada, sem desfecho ou com a chave autorizada para outro XML, o 409 traz a referência
-  dela. Duas substitutas simultâneas da mesma venda dão uma `201` e uma `409`.
+- Vale em todo modelo que aceita `substitui_referencia` (a NFS-e municipal não aceita). A venda é a cadeia
+  desse campo, no mesmo ambiente: se ela já tem tentativa autorizada, sem desfecho ou com a chave autorizada
+  para outro XML, o 409 traz a referência dela. Duas substitutas simultâneas da mesma venda dão uma `201` e
+  uma `409`.
 - Se o autorizador autorizar duas tentativas da mesma venda (a anterior chegou depois que a substituta já
   tinha saído), a leitura de cada uma traz `outra_nota_da_venda`. Cancele a que não acobertou a operação. O
   campo só aparece quando as duas estão autorizadas: com a substituta ainda `em_contingencia`, os dois lados
-  vêm nulos, e a reconsulta da anterior mostra se ela foi autorizada. Nos outros modelos o campo é sempre
-  nulo.
+  vêm nulos, e a reconsulta da anterior mostra se ela foi autorizada.
+- Documento fiscal novo, sem `substitui_referencia` (substituição fiscal, complemento, ajuste, estorno), não é
+  tentativa da venda e sai com a original autorizada.
+- A venda é conferida de novo na hora do envio. Barrada ali, a tentativa termina `erro_envio` e nada vai ao
+  autorizador. O documento já emitido em contingência continua `em_contingencia` e na fila: cancele a outra
+  nota, e ele é transmitido.
+- No CT-e e no MDF-e, "não consta" (217) não é definitivo: `/reconsultar` em `erro_envio` pergunta de novo.
 - Com a substituta emitida em contingência (`tpEmis` 4, 5 ou 9), foi ela que acobertou: cancele a anterior.
   Na NFC-e, o caminho é o cancelamento por substituição (`tipo: cancelamento_substituicao`, evento 110112),
   referenciando a de contingência, em até 168 horas da autorização, prazo que a UF pode reduzir (MOC 7.0

@@ -2696,7 +2696,7 @@ Desenho, para esse lote:
   com o cancelamento da substituída pela prefeitura). Risco que sobra: duas referências novas para o mesmo serviço
   saem as duas (o serviço não tem como saber que são a mesma venda); quem integra usa a substituição ou cancela uma.
 - **Feito por família**: NFCom, NFAg e NFGás (`app/dfe_servicos/v2.py`); BP-e, BP-e TM e BP-e TA, DC-e e NF3e;
-  CT-e, CT-e OS, CT-e Simplificado e MDF-e (`app/api/v2/transportes.py`).
+  CT-e, CT-e OS, CT-e Simplificado e MDF-e (`app/api/v2/transportes.py`); NFS-e nacional (`app/api/v2/nfse.py`).
 - **Barrada no envio** (`app.api.v2.documentos.reconferir_no_envio`): a conferência corre depois do commit que grava a
   substituta, com os documentos da cadeia travados, e a transação dela termina antes da rede (`conferir_e_soltar`): vale a
   regra do projeto de não segurar trava enquanto o autorizador responde. Segurá-la não evitaria a segunda nota, porque a
@@ -2707,6 +2707,17 @@ Desenho, para esse lote:
   registro em `erro_envio`. O cancelamento sem o `procEvento*` (recusa 631) barra, mas não é a outra nota.
 - **217 do CT-e e do MDF-e não é definitivo**: `/reconsultar` pergunta de novo em `erro_envio` quando o documento foi
   transmitido. O mesmo 217 não muda nada nem avisa; a autorização tardia grava a prova e leva o registro a `autorizado`.
+- **NFS-e nacional**: a rejeitada não tem documento fiscal, então a prova é procurada pela fatura da referência, e é a fatura
+  que a conferência do envio trava. Barrada ali, a fatura termina `ERRO` com o evento `erro_local`. Limite: a nota que foi
+  substituída de forma fiscal (`/substituicao`) conta como cancelada, e a substituta fiscal não está na cadeia.
+- **Transmissão posterior** (rota, worker do `/v2`, fila da NFC-e e EPEC): a venda é conferida de novo depois da reserva
+  da linha e antes da rede (`conferir_documento_e_soltar`). Barrada, nada sai, e o registro **continua `em_contingencia`** e
+  na fila, em vez de ir a `erro_envio`: o documento já circula com o cliente, e `erro_envio` o deixaria substituível.
+  Cancelada a outra nota, com prova, ele sai na próxima rodada. O documento da v1 não tem venda e não é conferido.
+- **Finalidades fiscais**: `tests/test_venda_finalidades.py` emite, com a original autorizada, complemento, ajuste e estorno
+  da NF-e, substituição e ajuste da NFCom, substituição da NFAg, da NFGás e da NF3e, e complemento e substituição do CT-e e
+  do CT-e OS e substituição do CT-e Simplificado. O motor não monta BP-e de substituição nem NF3e de ajuste, e a anulação
+  (`tpCTe` 2) não existe no leiaute 4.00.
 - **BP-e**: a retomada travava a referência (consultiva) com o documento já travado, na ordem inversa; passou a travar a
   linha do registro.
 - **NF3e**: a irmã que terminou sem nota deixou de barrar (antes: "já foi substituída"); a nova substituta recebe número
