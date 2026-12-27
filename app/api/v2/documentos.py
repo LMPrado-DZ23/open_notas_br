@@ -2965,10 +2965,10 @@ async def pedir_evento(
         db.add(evento)
 
     if proprio is None:
-        abrir()
-        await db.flush()
-        # Na mesma transação da intenção: a queda do processo no envio já deixa o documento `cancelamento_pendente`.
+        # A linha do registro antes do pedido: gravá-lo já a trava (chave estrangeira), e dois pedidos se esperariam.
         await db.refresh(registro, with_for_update=True)
+        abrir()
+        # Na mesma transação da intenção: a queda do processo no envio já deixa o documento `cancelamento_pendente`.
         await refletir_cancelamento(db, registro)
         # `registrar` faz commit próprio; o evento v2 já fica gravado como incerto antes do envio.
         await db.commit()

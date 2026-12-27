@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from collections import Counter
 
 import pytest
@@ -16,8 +17,10 @@ from app.api.v2 import documentos
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import NfeEvento
+from app.db.session import obter_engine
 from app.nfe import evento_servico
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
+from sqlalchemy.util import await_only
 
 from tests import test_contrato_v2_ator_interessado as ator
 from tests import test_contrato_v2_comprovante_entrega as comprovante
@@ -625,3 +628,38 @@ async def test_dois_pedidos_fechados_ao_mesmo_tempo_avisam_duas_vezes(
     )
     assert [r.json()["estado"] for r in fechados] == ["registrado"] * 2
     assert _a_mais(avisos, await _avisos(sessao_db)) == (2, 2)
+
+
+@pytest.mark.parametrize("tipo", ["cancelamento", "carta_correcao", *PEDIDOS])
+async def test_dois_pedidos_diferentes_ao_mesmo_tempo_nao_se_esperam(
+    cliente, tenant_pronto, nacional, autorizador, tipo
+) -> None:
+    """Gravar o pedido já trava a linha do registro, pela chave estrangeira. Uma trava exclusiva dela pedida depois faria um
+    pedido esperar pelo outro."""
+    ref, chave = await _nota(cliente, tenant_pronto)
+    texto = {"cancelamento": "justificativa", "carta_correcao": "correcao"}.get(tipo)
+
+    def corpo(numero: int) -> dict:
+        if texto is None:
+            return PEDIDOS[tipo](chave)
+        dados = {texto: f"Texto de teste com tamanho suficiente {numero}"}
+        return {"tipo": tipo, "idempotencia": referencia(), "dados": dados}
+
+    def segurar(conn, cursor, statement, parameters, context, executemany) -> None:
+        """Dá tempo de o outro pedido chegar ao mesmo ponto."""
+        if statement.lower().startswith("insert into eventos_v2"):
+            await_only(asyncio.sleep(0.5))
+
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", segurar)
+    inicio = time.monotonic()
+    try:
+        respostas = await asyncio.gather(
+            *(_pedir(cliente, tenant_pronto, ref, corpo(numero)) for numero in (1, 2))
+        )
+    finally:
+        event.remove(motor, "after_cursor_execute", segurar)
+    assert time.monotonic() - inicio < 4
+    assert respostas[0].status_code in {201, 409}, respostas[0].text
+    assert respostas[1].status_code in {201, 409}, respostas[1].text
+    assert "registrado" in {resposta.json().get("estado") for resposta in respostas}
