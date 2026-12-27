@@ -12,13 +12,16 @@ import re
 import threading
 from collections.abc import Callable
 from decimal import Decimal
+from io import BytesIO
 
 import pytest
 from app.danfe import ErroRepresentacao, base, formatos
+from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.dce import numero_com_mascara
 from app.danfe.etiquetas import LIMITE_ETIQUETAS, extrair_etiquetas
 from app.danfe.formatos import decimal_do_xml, exigir_decimal, mesmo_valor, moeda, quebrar
 from app.danfe.nfe import DanfeSimplificado
+from pypdf import PdfReader
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
@@ -340,3 +343,14 @@ async def test_rota_gera_fora_do_laco_de_eventos(cliente, chave_api, monkeypatch
     resposta = await _pedir(cliente, chave_api, "danfe_simplificado", _nfe())
     assert resposta.status_code == 200
     assert len(threads) == 1 and threads[0] != threading.get_ident()
+
+
+def test_dacte_imprime_o_icms_desonerado_com_o_beneficio() -> None:
+    from tests.test_impressos_situacao import PDF_V2
+
+    xml = PDF_V2["cte"][1]().replace(
+        b"</ICMS00>", b"<vICMSDeson>1234.50</vICMSDeson><cBenef>GO123456</cBenef></ICMS00>"
+    )
+    pdf = gerar_dacte(extrair_dacte(xml))
+    texto = " ".join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages)
+    assert "1.234,50 (cBenef GO123456)" in " ".join(texto.split())
