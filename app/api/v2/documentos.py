@@ -851,9 +851,10 @@ async def reconferir_no_envio(
     except ErroDeCliente:
         await db.refresh(documento, with_for_update=True)
         if not tem_autorizacao(documento):
+            # Com a prova já gravada nela, a tentativa tem nota: o registro fica como está, para a reconsulta.
             documento.codigo_status = documento.mensagem_status = None
-        registro.estado = "erro_envio"
-        await avisar(db, tenant, registro)
+            registro.estado = "erro_envio"
+            await avisar(db, tenant, registro)
         await db.commit()
         raise
 

@@ -161,6 +161,44 @@ async def test_prova_gravada_depois_do_commit_barra_antes_do_envio(
     assert (documento.codigo_status, documento.xml_autorizado) == (None, None)
 
 
+@pytest.mark.parametrize("vendas", ["bpe"], indirect=True)
+async def test_barrada_com_a_propria_prova_ja_gravada_nao_vira_erro_de_envio(
+    vendas, monkeypatch
+) -> None:
+    """Outra rota gravou a nota da própria substituta antes da conferência: a recusa não apaga a prova nem diz "não saiu"."""
+    a = await vendas.rejeitada()
+    original = venda.conferir_venda
+
+    async def depois_das_provas(*args, **kwargs):
+        for referencia in await referencias_gravadas():
+            await asyncio.wait_for(gravar_no_documento(referencia, **PROVA), 30)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(venda, "conferir_venda", depois_das_provas)
+    b, resposta = await vendas.emitir(substitui_referencia=a)
+    barrada(resposta, a)
+    registro = await registro_de(b)
+    assert registro.estado != "erro_envio"
+    async with obter_sessionmaker()() as outra:
+        documento = await outra.get(FiscalDocument, registro.fiscal_document_id)
+    assert documento.xml_autorizado == PROVA["xml_autorizado"]
+    assert documento.codigo_status == PROVA["codigo_status"]
+
+
+@pytest.mark.parametrize("vendas", ["nf3e"], indirect=True)
+async def test_reconsultar_a_autorizada_nada_pergunta(vendas, ao_enviar) -> None:
+    b = await vendas.autorizada(substitui_referencia=await vendas.rejeitada())
+    perguntas: list[str] = []
+
+    async def anotar() -> None:
+        perguntas.append("consulta")
+
+    ao_enviar.append(anotar)
+    resposta = await vendas.cliente.post(f"/v2/nf3e/documentos/{b}/reconsultar", headers=vendas.cab)
+    assert (resposta.status_code, resposta.json()["estado"]) == (200, "autorizado")
+    assert perguntas == []
+
+
 async def test_a_prova_que_esta_sendo_gravada_e_esperada(vendas, monkeypatch, ao_enviar) -> None:
     """Outra conexão já trocou o documento de A e ainda não confirmou: a conferência do envio espera por ela e barra."""
     a = await vendas.rejeitada()
