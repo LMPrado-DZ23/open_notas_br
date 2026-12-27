@@ -4,11 +4,11 @@
   `@idTransacao` e sem `nPag` (o do grupo YC da emissão). Meio de pagamento (P26-10, 1273) e CNPJ do recebedor (P27-10,
   1274) são conferidos antes da rede.
 - 110001: §5 da mesma NT (p. 10) manda cancelar pelo evento genérico, e não pelo 110301 dos outros DF-e. O leiaute é o da
-  NT 2026.011-RTC v1.00 §2.32 (p. 52): o `nSeqEvento` é o **do evento cancelado** (P15), com o tipo e o protocolo dele.
+  NT 2026.011-RTC v1.01 §2.32 (p. 52): o `nSeqEvento` é o **do evento cancelado** (P15), com o tipo e o protocolo dele.
 - Os dois são autorizados na SVRS (NT 2026.011 §2.1, p. 7, que lista o 110300; regra P23-30, 1356), não na UF da chave.
 
-Os schemas são os do PL_010h_v1.03, em `nfe-evento-1.00/`. O `e110001` do PL 010i (`nfe-eventos-rtc-1.00/`) não lista o
-110300 em `tpEventoAut`: a divergência entre os dois pacotes oficiais está em `docs/DECISOES.md`.
+Os schemas são os do PL_010h_v1.03, em `nfe-evento-1.00/`. O 110300 é cancelável pelo 110001: P23-10 da NT 2026.011 v1.01
+(p. 53) e `tpEventoAut` do `e110001`.
 
 A intenção é gravada antes da rede e o desfecho depois, pelo núcleo comum (`app.core.retorno_de_evento`): 135 ou 136 só
 vale com o `retEvento` deste evento, protocolo e `procEventoNFe` válido no XSD. O 136 (sem vínculo com a NF-e) vale porque
@@ -37,9 +37,7 @@ from app.nfe.evento import (
     validar_env_evento,
 )
 from app.nfe.evento_servico import (
-    CSTAT_JA_REGISTRADO,
     CSTAT_LOTE_PROCESSADO,
-    EventoRecusado,
     _prova_completa,
 )
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
@@ -122,9 +120,11 @@ async def enviar(
     sequencia: int,
     tp_amb: str,
 ) -> tuple[ResultadoEvento, bytes | None]:
-    """Transmite e lê o desfecho: registrado com prova (`retEvento`), 573 sem prova, ou `EventoRecusado`.
+    """Transmite e lê o desfecho: registrado, com a prova (`retEvento`); 573 ou recusa, sem ela.
 
-    Resposta que diz registrado sem provar este evento, ou que não fala dele, é `RetornoSemProva`: nunca aceite.
+    Resposta que diz registrado sem provar este evento, ou que não fala dele (chave, tipo, sequência ou ambiente), é
+    `RetornoSemProva`: nem aceite nem recusa. `nSeqEvento` é opcional no `retEvento` (`leiauteEvento_v1.00.xsd`): a recusa sem
+    ele vale, como nos outros eventos da NF-e.
     """
     envelope = montar_env_evento([assinado], id_lote=id_lote)
     validar_env_evento(envelope)
@@ -132,13 +132,19 @@ async def enviar(
         url=url, xml_fiscal=envelope, servico=servicos_soap.NFE_RECEPCAO_EVENTO
     )
     lote = interpretar_retorno(resposta.elemento)
-    desfecho = next((e for e in lote.eventos if e.chave == chave and e.tp_evento == tipo), None)
-    if desfecho is None and lote.cstat != CSTAT_LOTE_PROCESSADO:
-        raise EventoRecusado(lote.cstat, lote.motivo)
-    if desfecho is not None and desfecho.cstat in CSTAT_JA_REGISTRADO:
-        return desfecho, None
+    if not lote.eventos and lote.cstat != CSTAT_LOTE_PROCESSADO:
+        return ResultadoEvento(chave, tipo, lote.cstat, lote.motivo, None), None
+    desfecho = next(
+        (
+            e
+            for e in lote.eventos
+            if (e.chave, e.tp_evento, e.tp_amb) == (chave, tipo, tp_amb)
+            and (e.sequencia or str(sequencia)).lstrip("0") == str(sequencia)
+        ),
+        None,
+    )
     if desfecho is not None and desfecho.cstat not in CSTAT_REGISTRADO:
-        raise EventoRecusado(desfecho.cstat, desfecho.motivo)
+        return desfecho, None
     if desfecho is None or not _prova_completa(
         assinado,
         desfecho.evento_xml,

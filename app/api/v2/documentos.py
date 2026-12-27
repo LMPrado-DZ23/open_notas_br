@@ -3125,7 +3125,8 @@ def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
     """O texto do evento no XML (justificativa, correção, chave substituta) reproduz o hash deste pedido."""
     raiz = etree.fromstring((xml or "<x/>").encode("utf-8"), provas.PARSER_SEGURO)
     dados = {
-        campo: raiz.findtext(f".//{{{NS}}}{tag}") for campo, tag in _CAMPOS_DO_PEDIDO[evento.tipo]
+        campo: raiz.findtext(f".//{{{NS}}}{tag}")
+        for campo, tag in _CAMPOS_DO_PEDIDO.get(evento.tipo, ())
     }
     pedido: dict[str, object] = {
         "tipo": evento.tipo,
@@ -3135,10 +3136,23 @@ def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
     return None not in dados.values() and hash_canonico(pedido) == evento.hash_pedido
 
 
+def _prova_este_pedido(
+    evento: EventoV2, gravado: NfeEvento | None, item: reconsulta.EventoConsultado
+) -> bool:
+    """O evento listado pode ser o registro deste pedido? O cancelamento é um só por nota; a carta de correção vale com o
+    mesmo texto. A vinculação de pagamento e o cancelamento dela, só na sequência em que saíram e com o mesmo `detEvento`:
+    a nota pode ter a de outro pagamento."""
+    if evento.tipo in EVENTOS_DE_CANCELAMENTO:
+        return True
+    if evento.tipo != "carta_correcao" and (gravado is None or gravado.sequencia != item.sequencia):
+        return False
+    return _mesmo_pedido(evento, gravado, item.xml_evento)
+
+
 def _com_prova_local(gravado: NfeEvento) -> bool:
-    """Registrado (135/136/155; no cancelamento, 135/155) com protocolo de 15 dígitos; o 573 (duplicidade) não traz prova própria."""
+    """Registrado (135/136/155; no cancelamento, 135/155) com protocolo do `TProt`; o 573 (duplicidade) não traz prova própria."""
     return gravado.cstat in reconsulta.cstat_registrado(gravado.tipo_evento) and bool(
-        re.fullmatch(r"[0-9]{15}", gravado.protocolo_evento or "")
+        re.fullmatch(eventos_nfe.PADRAO_PROTOCOLO, gravado.protocolo_evento or "")
     )
 
 
@@ -3163,7 +3177,9 @@ async def reconsultar_evento(
     - o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →
       `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;
     - qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica
-      `situacao_incerta`. Nunca `registrado` sem prova.
+      `situacao_incerta`. Nunca `registrado` sem prova;
+    - vinculação de pagamento e o cancelamento dela: quem registra é a SVRS, e a consulta é a da UF da nota. A ausência
+      na UF não prova nada, e o evento segue `situacao_incerta`: a saída é repetir o mesmo pedido, que reenvia o mesmo XML.
     """
     cfg = _modelo_com_motor(modelo)
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
@@ -3239,25 +3255,24 @@ async def reconsultar_evento(
             # O registro local deste pedido (o 573 sem prova) não é "outro evento já gravado": a prova da consulta
             # na mesma sequência é a dele.
             conhecidas.discard(orfao.sequencia)
-        #: A carta de correção é registro deste pedido só com o mesmo texto: a sequência pode ter a de outro sistema.
-        carta = evento.tipo == "carta_correcao"
         candidato = min(
             (
                 item
                 for item in situacao.eventos
                 if item.tp_evento == definicao.codigo
                 and item.sequencia not in conhecidas
-                and (not carta or _mesmo_pedido(evento, orfao, item.xml_evento))
+                and _prova_este_pedido(evento, orfao, item)
             ),
             # O que prova vem antes: um evento listado que não confere não esconde o que confere.
             key=lambda item: (not item.com_prova, item.sequencia),
             default=None,
         )
-        outra_carta = next(
+        #: Cancelamento fora: ele é um só por nota, e qualquer um provado resolve o pedido.
+        outro_evento = next(
             (
                 item
                 for item in situacao.eventos
-                if carta
+                if evento.tipo not in EVENTOS_DE_CANCELAMENTO
                 and orfao is not None
                 and item.com_prova
                 and item.tp_evento == definicao.codigo
@@ -3266,17 +3281,21 @@ async def reconsultar_evento(
             ),
             None,
         )
-        if (candidato is None or not candidato.com_prova) and outra_carta is not None:
-            # A sequência deste pedido é de outra carta, com prova: este texto não foi registrado nela (o 573 falava da
-            # outra). A carta de lá fica gravada na sequência, e o pedido sai livre para a seguinte.
+        if (candidato is None or not candidato.com_prova) and outro_evento is not None:
+            # A sequência deste pedido é de outro evento do tipo, com prova: este conteúdo não foi registrado nela (o 573
+            # falava do outro). O de lá fica gravado na sequência, e o pedido sai livre para a seguinte.
             await evento_servico.gravar_prova(
-                db, tenant_id=tenant.id, documento=documento, prova=outra_carta
+                db, tenant_id=tenant.id, documento=documento, prova=outro_evento
             )
             evento.estado = "nao_registrado"
             evento.nfe_evento_id = None
             evento.rejeicao = {
                 "cStat": "573",
-                "xMotivo": "a sequência já tem carta de correção de outro texto",
+                "xMotivo": (
+                    "a sequência já tem carta de correção de outro texto"
+                    if evento.tipo == "carta_correcao"
+                    else "a sequência já tem outro evento deste tipo, de conteúdo diferente"
+                ),
             }
         elif candidato is not None and candidato.com_prova:
             gravado = await evento_servico.gravar_prova(
@@ -3286,6 +3305,8 @@ async def reconsultar_evento(
             await marcar_registrado(gravado)
         elif (
             candidato is None
+            # A UF não responde pelos eventos da SVRS.
+            and definicao.codigo not in vinculacao_pagamento.TIPOS
             and situacao.documento_conhecido
             and evento.created_at < limite
             # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo (o cancelamento é um só por nota).

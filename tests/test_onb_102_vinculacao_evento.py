@@ -1,7 +1,7 @@
 """ONB-102: vinculação de pagamento depois da emissão (110300) e o cancelamento dela (110001), pela rota do `/v2`.
 
-Fontes: NT 2026.006 v1.02 §4 e §5 (p. 9 e 10) e NT 2026.011-RTC v1.00 §2.1 (p. 7) e §2.32 (p. 52 e 53). PostgreSQL real e
-SVRS falsa com memória: registra por tipo e sequência, acusa 573 na repetição.
+Fontes: NT 2026.006 v1.02 §4 e §5 (p. 9 e 10) e NT 2026.011-RTC v1.01 §2.1 (p. 7) e §2.32 (p. 52 e 53). PostgreSQL real e
+SVRS falsa com memória: registra por tipo e sequência, acusa 573 na repetição. Nenhum teste apaga o que ela registrou.
 """
 
 from __future__ import annotations
@@ -11,12 +11,15 @@ import uuid
 from typing import Any
 
 import pytest
+from app.contrato_v2.prova import prova_completa
 from app.core import circuit
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.ops import WebhookDelivery
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.nfe import vinculacao_pagamento as vinculacao
+from app.nfe.base import digito_verificador
 from app.nfe.validacao import validar_xml
 from lxml import etree
 from sqlalchemy import func, select, text, update
@@ -100,6 +103,10 @@ class Svrs:
             sequencia=seq,
             protocolo=_protocolo(tipo, seq),
         )
+
+
+def _pix(numero: int) -> dict[str, str]:
+    return {**PIX, "idTransacao": f"PIX-{numero}"}
 
 
 def _protocolo(tipo: str, sequencia: int) -> str:
@@ -192,7 +199,9 @@ async def _reconsultar(cliente, tenant, ref: str, idempotencia: str) -> dict:
 
 async def _gravados(sessao_db) -> list[tuple[str, int, str | None]]:
     linhas = await sessao_db.scalars(
-        select(NfeEvento).order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
+        select(NfeEvento)
+        .order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
+        .execution_options(populate_existing=True)
     )
     return [(e.tipo_evento, e.sequencia, e.cstat) for e in linhas]
 
@@ -274,7 +283,9 @@ async def test_onb_102_vinculacoes_simultaneas_ganham_sequencias_diferentes(
     cliente, tenant_pronto, svrs, sessao_db
 ):
     ref = await _emitir(cliente, tenant_pronto, svrs)
-    pedidos = await asyncio.gather(*(_pedir(cliente, tenant_pronto, ref) for _ in range(4)))
+    pedidos = await asyncio.gather(
+        *(_pedir(cliente, tenant_pronto, ref, _pix(n)) for n in range(4))
+    )
     assert [r.json().get("estado") for _, r in pedidos] == ["registrado"] * 4
     assert sorted(r.json()["sequencia"] for _, r in pedidos) == [1, 2, 3, 4]
     assert await _gravados(sessao_db) == [("110300", n, "135") for n in (1, 2, 3, 4)]
@@ -346,12 +357,13 @@ async def test_onb_102_vinculacao_avisa_o_webhook_e_audita(cliente, tenant_pront
         select(WebhookDelivery.tipo_evento).where(WebhookDelivery.tipo_evento.like("evento.%"))
     )
     assert sorted(avisos) == ["evento.registrado", "evento.rejeitado"]
-    trilha = await sessao_db.scalar(
+    trilhas = await sessao_db.scalars(
         select(AuditoriaEvento).where(
             AuditoriaEvento.recurso_tipo == "evento_v2", AuditoriaEvento.acao == "v2.nfe.evento"
         )
     )
-    assert (trilha.resultado, trilha.detalhe["tipo_evento"]) == ("registrado", "110300")
+    trilha = [(t.resultado, t.detalhe["tipo_evento"], t.detalhe["cstat"]) for t in trilhas]
+    assert sorted(trilha) == [("registrado", "110300", "135"), ("rejeitado", "110300", "1273")]
 
 
 # ------------------------------------------------------------------ idempotência
@@ -540,13 +552,16 @@ def _retorno(svrs: Svrs, **campos: Any) -> bytes:
     "campos",
     [
         {"sequencia": 2},
+        {"sequencia": 7, "cstat": "594"},
+        {"sequencia": 7, "cstat": "573"},
         {"tipo": "110110"},
         {"protocolo": ""},
         {"tipo": "110110", "cstat": "594"},
         {"chave": "52" + "0" * 42, "cstat": "594"},
     ],
     ids=[
-        *("outra-sequencia", "outro-tipo", "sem-protocolo"),
+        *("outra-sequencia", "rejeicao-de-outra-sequencia", "573-de-outra-sequencia"),
+        *("outro-tipo", "sem-protocolo"),
         *("rejeicao-de-outro-evento", "rejeicao-de-outra-nota"),
     ],
 )
@@ -557,6 +572,7 @@ async def test_onb_102_retorno_que_nao_prova_a_vinculacao_nao_e_aceite(
     svrs.resposta = _retorno(svrs, **campos)
     idem, resposta = await _pedir(cliente, tenant_pronto, ref)
     assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["pode_ter_sido_processada"] is True
     linha = await sessao_db.scalar(select(NfeEvento))
     assert (linha.cstat, linha.reservado_ate, linha.proc_evento) == (None, None, None)
     assert "retorno do autorizador sem prova" in linha.motivo
@@ -566,25 +582,251 @@ async def test_onb_102_retorno_que_nao_prova_a_vinculacao_nao_e_aceite(
     assert corpo["prova_evento"]["nProt"] == _protocolo("110300", 1)
 
 
-async def test_onb_102_queda_da_rede_reconsulta_e_reenvio(cliente, tenant_pronto, svrs, sessao_db):
+async def test_onb_102_rejeicao_de_outro_ambiente_nao_e_desfecho(cliente, tenant_pronto, svrs):
     ref = await _emitir(cliente, tenant_pronto, svrs)
-    svrs.resposta = TimeoutError("sem resposta")
-    idem, resposta = await _pedir(cliente, tenant_pronto, ref)
-    assert (resposta.status_code, resposta.json()["codigo"]) == (504, "AUTORIZADOR_TIMEOUT")
-    assert resposta.json()["pode_ter_sido_processada"] is True
-    assert await _gravados(sessao_db) == [("110300", 1, None)]
-    _, repetida = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
-    assert (repetida.status_code, repetida.json()["estado"]) == (200, "situacao_incerta")
+    # O segundo `tpAmb` é o do `retEvento`.
+    partes = _retorno(svrs, cstat="594").split(b"<tpAmb>2</tpAmb>")
+    svrs.resposta = partes[0] + b"<tpAmb>2</tpAmb>" + partes[1] + b"<tpAmb>1</tpAmb>" + partes[2]
+    _, resposta = await _pedir(cliente, tenant_pronto, ref)
+    assert (resposta.status_code, resposta.json()["pode_ter_sido_processada"]) == (504, True)
 
-    # O autorizador não conhece o evento: `nao_registrado`, e a mesma idempotência transmite de novo.
-    svrs.registrados.clear()
-    await _envelhecer(sessao_db, idem)
-    assert (await _reconsultar(cliente, tenant_pronto, ref, idem))["estado"] == "nao_registrado"
+
+async def test_onb_102_lote_recusado_com_retorno_de_outro_evento_nao_e_desfecho(
+    cliente, tenant_pronto, svrs
+):
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.resposta = _retorno(svrs, cstat="594", sequencia=7, cstat_lote="215")
+    _, resposta = await _pedir(cliente, tenant_pronto, ref)
+    assert resposta.status_code == 504, resposta.text
+
+
+@pytest.mark.parametrize("sequencia", [b"", b"<nSeqEvento>01</nSeqEvento>"], ids=["sem", "zero"])
+async def test_onb_102_rejeicao_deste_evento_com_a_sequencia_como_o_xsd_deixa(
+    cliente, tenant_pronto, svrs, sequencia
+):
+    """`nSeqEvento` é 0-1 no `retEvento`: a recusa sem ele continua sendo deste evento."""
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.resposta = _retorno(svrs, cstat="594").replace(b"<nSeqEvento>1</nSeqEvento>", sequencia)
+    _, resposta = await _pedir(cliente, tenant_pronto, ref)
+    assert resposta.json()["estado"] == "rejeitado", resposta.text
+
+
+QUEDAS = [
+    pytest.param(TimeoutError("host-interno"), "AUTORIZADOR_TIMEOUT", id="queda"),
+    pytest.param(FAULT, "AUTORIZADOR_INACESSIVEL", id="fault"),
+]
+
+
+@pytest.mark.parametrize(("falha", "codigo"), QUEDAS)
+@pytest.mark.parametrize("cancelar", [False, True], ids=["110300", "110001"])
+async def test_onb_102_sem_resposta_o_evento_fica_e_o_reenvio_e_o_mesmo(
+    cliente, tenant_pronto, svrs, sessao_db, falha, codigo, cancelar
+):
+    """A1: a SVRS registrou e respondeu SOAP Fault (ou nada). O evento fica sem desfecho; o mesmo pedido reenvia o mesmo
+    XML, a SVRS acusa 573, e a consulta que o lista prova."""
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    tipo, pedir = "110300", _pedir
+    dados: Any = PIX
+    if cancelar:
+        dados, _ = await _pedir(cliente, tenant_pronto, ref)
+        tipo, pedir = "110001", _cancelar
+    antes = len(svrs.envios)
+    svrs.resposta = falha
+    idem, resposta = await pedir(cliente, tenant_pronto, ref, dados)
+    erro = resposta.json()
+    assert (resposta.status_code, erro["codigo"]) == (504, codigo), resposta.text
+    assert (erro["pode_ter_sido_processada"], erro["referencia"]) == (True, ref)
+    assert "host-interno" not in resposta.text
+    assert (tipo, 1, None) in await _gravados(sessao_db)
+    linha = await sessao_db.scalar(select(NfeEvento).where(NfeEvento.tipo_evento == tipo))
+    assert linha.reservado_ate is None
+
     svrs.resposta = None
+    _, repetida = await pedir(cliente, tenant_pronto, ref, dados, idempotencia=idem)
+    assert (repetida.status_code, repetida.json()["estado"]) == (201, "situacao_incerta")
+    primeiro, segundo = (etree.tostring(raiz) for _, raiz in svrs.envios[antes:])
+    assert primeiro == segundo
+    assert (tipo, 1, "573") in await _gravados(sessao_db)
+    # Com o 573 gravado, repetir não envia de novo.
+    _, repetida = await pedir(cliente, tenant_pronto, ref, dados, idempotencia=idem)
+    assert (repetida.status_code, repetida.json()["ja_existia"]) == (200, True)
+    assert len(svrs.envios) == antes + 2
+    corpo = await _reconsultar(cliente, tenant_pronto, ref, idem)
+    assert (corpo["estado"], corpo["prova_evento"]["nProt"]) == ("registrado", _protocolo(tipo, 1))
+
+
+async def test_onb_102_reenvio_do_que_nao_chegou_registra(cliente, tenant_pronto, svrs, sessao_db):
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.cstat, svrs.resposta = "nada", TimeoutError("não chegou")
+    idem, _ = await _pedir(cliente, tenant_pronto, ref)
+    svrs.cstat, svrs.resposta = "135", None
     _, resposta = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
     assert (resposta.status_code, resposta.json()["estado"]) == (201, "registrado")
-    assert await sessao_db.scalar(select(func.count()).select_from(EventoV2)) == 1
+    assert await _gravados(sessao_db) == [("110300", 1, "135")]
+
+
+async def test_onb_102_ausencia_na_uf_nao_vira_nao_registrado_nem_registra_em_dobro(
+    cliente, tenant_pronto, svrs, sessao_db
+):
+    """A3: A sem resposta, B registrado, a UF não lista os eventos da SVRS. A continua incerto, e repeti-lo não o registra
+    de novo em outra sequência."""
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.lista, svrs.resposta = False, TimeoutError("sem resposta")
+    idem, _ = await _pedir(cliente, tenant_pronto, ref)
+    svrs.resposta = None
+    _, outro = await _pedir(cliente, tenant_pronto, ref, _pix(2))
+    assert outro.json()["sequencia"] == 2
+    await _envelhecer(sessao_db, idem)
+    assert (await _reconsultar(cliente, tenant_pronto, ref, idem))["estado"] == "situacao_incerta"
+    _, repetido = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
+    assert repetido.json()["estado"] == "situacao_incerta"
+    await _envelhecer(sessao_db, idem)
+    assert (await _reconsultar(cliente, tenant_pronto, ref, idem))["estado"] == "situacao_incerta"
+    assert sorted(svrs.registrados) == [("110300", 1), ("110300", 2)]
+    assert await _gravados(sessao_db) == [("110300", 1, "573"), ("110300", 2, "135")]
+
+
+async def test_onb_102_cancelamento_ausente_na_uf_continua_incerto(
+    cliente, tenant_pronto, svrs, sessao_db
+):
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    vinculada, _ = await _pedir(cliente, tenant_pronto, ref)
+    svrs.lista, svrs.resposta = False, TimeoutError("sem resposta")
+    idem, _ = await _cancelar(cliente, tenant_pronto, ref, vinculada)
+    await _envelhecer(sessao_db, idem)
+    assert (await _reconsultar(cliente, tenant_pronto, ref, idem))["estado"] == "situacao_incerta"
+
+
+async def test_onb_102_prova_de_outro_pagamento_nao_registra_este(
+    cliente, tenant_pronto, svrs, sessao_db
+):
+    """A2: na sequência 1 a SVRS tem a vinculação de outro sistema. Este pedido não foi registrado nela, e sai na 2."""
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    _, alheio = await _pedir(cliente, tenant_pronto, ref, _pix(9))
+    assert alheio.json()["sequencia"] == 1
+    await sessao_db.execute(text("DELETE FROM eventos_v2"))
+    await sessao_db.execute(text("DELETE FROM nfe_eventos"))
+    await sessao_db.commit()
+
+    idem, resposta = await _pedir(cliente, tenant_pronto, ref)
+    assert resposta.json()["estado"] == "situacao_incerta"
+    corpo = await _reconsultar(cliente, tenant_pronto, ref, idem)
+    assert (corpo["estado"], corpo["prova_evento"]["nProt"]) == ("nao_registrado", None)
+    assert corpo["rejeicao"]["cStat"] == "573"
+    assert "outro evento deste tipo" in corpo["rejeicao"]["xMotivo"]
+    # O de lá fica gravado na sequência dele, com a prova.
+    linha = await sessao_db.scalar(select(NfeEvento))
+    assert (linha.sequencia, linha.protocolo_evento) == (1, _protocolo("110300", 1))
+    assert "PIX-9" in linha.xml_evento
+    _, resposta = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
+    corpo = resposta.json()
+    assert (corpo["estado"], corpo["sequencia"]) == ("registrado", 2)
+    assert corpo["rejeicao"] is None
+    assert "E2E1234567890" in svrs.registrados["110300", 2]
+
+
+async def test_onb_102_mesmo_pagamento_em_outra_sequencia_nao_prova_este_pedido(
+    cliente, tenant_pronto, svrs, sessao_db
+):
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.cstat, svrs.resposta = "nada", TimeoutError("não chegou")
+    idem, _ = await _pedir(cliente, tenant_pronto, ref)
+    svrs.registrados["110300", 5] = etree.tostring(svrs.envios[0][1], encoding="unicode").replace(
+        "<nSeqEvento>1<", "<nSeqEvento>5<"
+    )
+    assert (await _reconsultar(cliente, tenant_pronto, ref, idem))["estado"] == "situacao_incerta"
+    # Sem a linha da intenção não há sequência a comparar: nada prova.
+    await sessao_db.execute(update(EventoV2).values(nfe_evento_id=None))
+    await sessao_db.commit()
+    assert (await _reconsultar(cliente, tenant_pronto, ref, idem))["estado"] == "situacao_incerta"
+    _, repetida = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
+    assert (repetida.status_code, len(svrs.envios)) == (200, 1)
+
+
+async def test_onb_102_carta_provada_em_outra_sequencia_vale_mais_que_a_alheia(
+    cliente, tenant_pronto, svrs
+):
+    """A mesma busca serve à carta de correção: a dela, provada na 2, resolve o pedido, ainda que a 1 seja de outro texto."""
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.cstat, svrs.resposta = "nada", TimeoutError("não chegou")
+    texto = "Corrige a descricao do item um"
+    idem, _ = await _pedir(cliente, tenant_pronto, ref, {"correcao": texto}, tipo="carta_correcao")
+    [(_, raiz)] = svrs.envios
+    enviada = etree.tostring(raiz, encoding="unicode")
+    id_ = raiz.find(f"{Q}infEvento").get("Id")
+    svrs.registrados["110110", 1] = enviada.replace(texto, "Texto de outro sistema aqui")
+    svrs.registrados["110110", 2] = enviada.replace("<nSeqEvento>1<", "<nSeqEvento>2<").replace(
+        id_, f"{id_[:-2]}02"
+    )
+    corpo = await _reconsultar(cliente, tenant_pronto, ref, idem)
+    assert (corpo["estado"], corpo["sequencia"]) == ("registrado", 2)
+
+
+async def test_onb_102_mesmo_pagamento_sem_desfecho_nao_sai_com_outra_idempotencia(
+    cliente, tenant_pronto, svrs
+):
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.resposta = TimeoutError("sem resposta")
+    await _pedir(cliente, tenant_pronto, ref)
+    svrs.resposta = None
+    _, resposta = await _pedir(cliente, tenant_pronto, ref)
+    assert (resposta.status_code, resposta.json()["codigo"]) == (
+        409,
+        "EVENTO_NAO_PERMITIDO_NO_ESTADO",
+    )
+    assert "sequência 1" in resposta.json()["detail"]
+    _, outro = await _pedir(cliente, tenant_pronto, ref, _pix(2))
+    assert outro.json()["sequencia"] == 2
     assert len(svrs.envios) == 2
+
+
+async def test_onb_102_recusa_do_reenvio_nao_decide_a_tentativa_anterior(
+    cliente, tenant_pronto, svrs, sessao_db
+):
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.resposta = TimeoutError("sem resposta")
+    idem, _ = await _pedir(cliente, tenant_pronto, ref)
+    svrs.resposta, svrs.cstat = None, "108"
+    _, resposta = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
+    corpo = resposta.json()
+    assert (corpo["estado"], corpo["rejeicao"]["cStat"]) == ("situacao_incerta", "108")
+    linha = await sessao_db.scalar(select(NfeEvento))
+    assert (linha.cstat, linha.reservado_ate) == (None, None)
+    corpo = await _reconsultar(cliente, tenant_pronto, ref, idem)
+    assert corpo["estado"] == "registrado"
+
+
+@pytest.mark.parametrize("falha", ["certificado", "circuito"])
+async def test_onb_102_reenvio_que_nao_sai_mantem_o_pedido_sem_desfecho(
+    cliente, tenant_pronto, svrs, sessao_db, monkeypatch, falha
+):
+    from app.certificates.cofre import ErroCertificado
+
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.resposta = TimeoutError("sem resposta")
+    idem, _ = await _pedir(cliente, tenant_pronto, ref)
+    svrs.resposta = ErroCertificado("cofre fechado")
+    if falha == "circuito":
+        monkeypatch.setattr(circuit.CircuitBreaker, "permite", lambda self: False)
+    _, resposta = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
+    assert resposta.status_code == (504 if falha == "circuito" else 422), resposta.text
+    # Nada saiu agora; o envio anterior é que pode ter chegado.
+    assert resposta.json()["pode_ter_sido_processada"] is True
+    assert await _gravados(sessao_db) == [("110300", 1, None)]
+    evento = await sessao_db.scalar(select(EventoV2))
+    assert (evento.estado, evento.nfe_evento_id is None) == ("situacao_incerta", False)
+
+
+async def test_onb_102_reenvio_pede_a_nota_ainda_autorizada(
+    cliente, tenant_pronto, svrs, sessao_db
+):
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    svrs.resposta = TimeoutError("sem resposta")
+    idem, _ = await _pedir(cliente, tenant_pronto, ref)
+    await sessao_db.execute(update(FiscalDocument).values(codigo_status="CANCELADA"))
+    await sessao_db.commit()
+    _, resposta = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
+    assert (resposta.status_code, len(svrs.envios)) == (409, 1)
 
 
 async def test_onb_102_duplicidade_573_nao_e_prova(cliente, tenant_pronto, svrs, sessao_db):
@@ -598,18 +840,6 @@ async def test_onb_102_duplicidade_573_nao_e_prova(cliente, tenant_pronto, svrs,
     assert "459" in cancelamento.text
     svrs.registrados["110300", 1] = etree.tostring(svrs.envios[0][1], encoding="unicode")
     assert (await _reconsultar(cliente, tenant_pronto, ref, idem))["estado"] == "registrado"
-
-
-async def test_onb_102_soap_fault_nao_deixa_evento(cliente, tenant_pronto, svrs, sessao_db):
-    ref = await _emitir(cliente, tenant_pronto, svrs)
-    svrs.resposta = FAULT
-    idem, resposta = await _pedir(cliente, tenant_pronto, ref)
-    assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-    assert await _gravados(sessao_db) == []
-    svrs.resposta = None
-    svrs.registrados.clear()
-    _, resposta = await _pedir(cliente, tenant_pronto, ref, idempotencia=idem)
-    assert (resposta.status_code, resposta.json()["estado"]) == (201, "registrado")
 
 
 async def test_onb_102_certificado_que_nao_abre_nao_deixa_evento(
@@ -634,6 +864,121 @@ async def test_onb_102_circuito_aberto_nao_deixa_evento(
     assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
     assert resposta.json()["pode_ter_sido_processada"] is False
     assert (await _gravados(sessao_db), svrs.envios) == ([], [])
+
+
+# ------------------------------------------------------------------ o que cada filtro protege
+
+
+async def test_onb_102_nao_cancela_a_vinculacao_de_outra_nota(cliente, tenant_pronto, svrs):
+    """A `idempotencia` é por nota: a mesma, em outra, é outro evento."""
+    primeira = await _emitir(cliente, tenant_pronto, svrs)
+    idem, _ = await _pedir(cliente, tenant_pronto, primeira)
+    segunda = await _emitir(cliente, tenant_pronto, svrs)
+    _, resposta = await _cancelar(cliente, tenant_pronto, segunda, idem)
+    assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    assert "459" in resposta.text
+    assert len(svrs.envios) == 1
+
+
+async def test_onb_102_nota_cancelada_enquanto_o_pedido_esperava_a_trava(
+    cliente, tenant_pronto, svrs, sessao_db, monkeypatch
+):
+    """O pedido lê a nota, espera a trava do evento, e só depois decide."""
+    from app.api.v2 import vinculacao_nfe
+
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    travar = vinculacao_nfe.travar
+
+    async def travar_depois_do_cancelamento(db, tenant, chave):
+        if chave == f"evento:{svrs.chave}:110300":
+            await sessao_db.execute(update(FiscalDocument).values(codigo_status="CANCELADA"))
+            await sessao_db.commit()
+        await travar(db, tenant, chave)
+
+    monkeypatch.setattr(vinculacao_nfe, "travar", travar_depois_do_cancelamento)
+    _, resposta = await _pedir(cliente, tenant_pronto, ref)
+    assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO", resposta.text
+    assert svrs.envios == []
+
+
+async def test_onb_102_endpoint_de_producao_nao_serve_a_homologacao(
+    cliente, tenant_pronto, svrs, sessao_db
+):
+    ref = await _emitir(cliente, tenant_pronto, svrs)
+    sessao_db.add(
+        WebserviceSefaz(
+            modelo="55",
+            uf="RS",
+            ambiente="1",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url="https://svrs.invalida/producao",
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            autorizador="SVRS",
+        )
+    )
+    await sessao_db.commit()
+    _, resposta = await _pedir(cliente, tenant_pronto, ref)
+    assert resposta.json()["estado"] == "registrado", resposta.text
+    assert svrs.envios[0][0] == URL["55"]
+    await sessao_db.execute(
+        update(WebserviceSefaz)
+        .where(WebserviceSefaz.modelo == "55", WebserviceSefaz.ambiente == "2")
+        .values(autorizador=None)
+    )
+    await sessao_db.commit()
+    _, resposta = await _pedir(cliente, tenant_pronto, ref, _pix(2))
+    assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_onb_102_protocolo_de_17_posicoes(
+    cliente, tenant_pronto, svrs, sessao_db, monkeypatch, modelo
+):
+    """P3: `TProt` `[0-9]{15}|[0-9]{17}`. Vale no registro direto, no cancelamento (P24) e na prova da consulta."""
+    longo = "35260000000000017"
+    monkeypatch.setitem(globals(), "_protocolo", lambda tipo, sequencia: longo)
+    ref = await _emitir(cliente, tenant_pronto, svrs, modelo)
+    idem, resposta = await _pedir(cliente, tenant_pronto, ref, modelo=modelo)
+    assert resposta.json()["prova_evento"]["nProt"] == longo, resposta.text
+    _, resposta = await _cancelar(cliente, tenant_pronto, ref, idem, modelo=modelo)
+    assert resposta.json()["estado"] == "registrado", resposta.text
+    assert _t(svrs.envios[1][1], "nProtEvento") == longo
+    svrs.resposta = TimeoutError("sem resposta")
+    idem, _ = await _pedir(cliente, tenant_pronto, ref, _pix(2), modelo=modelo)
+    resposta = await cliente.post(
+        f"/v2/{modelo}/documentos/{ref}/eventos/{idem}/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.json()["estado"] == "registrado", resposta.text
+    gravados = await sessao_db.scalars(select(NfeEvento.protocolo_evento))
+    assert set(gravados) == {longo}
+
+
+@pytest.mark.parametrize(
+    ("modelo", "posicoes", "vale"),
+    [
+        *[(m, n, n in {15, 17}) for m in ("55", "65") for n in (14, 15, 16, 17, 18)],
+        *[("57", n, n == 15) for n in (15, 16, 17)],
+    ],
+)
+def test_onb_102_posicoes_do_protocolo_da_autorizacao(modelo, posicoes, vale):
+    chave = "5226121122233300018155001000000001196320118"
+    chave = chave[:20] + modelo + chave[22:]
+    prova = {
+        "cStat": "100",
+        "nProt": "1" * posicoes,
+        "chave": chave + digito_verificador(chave),
+        "tpAmb": "2",
+        "dhRecbto": "2026-12-27T11:00:23-03:00",
+        "digVal": "A" * 27 + "=",
+    }
+    assert prova_completa(prova, modelo=modelo, tp_amb="2") is vale
+
+
+def test_onb_102_tipos_do_evento_de_pagamento():
+    assert {"110300", "110001"} == vinculacao.TIPOS
 
 
 async def test_onb_102_capacidades_declaram_os_eventos(cliente, tenant_pronto):

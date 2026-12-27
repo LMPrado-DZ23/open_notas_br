@@ -134,9 +134,11 @@ async def _envelhecer(sessao_db, idempotencia: str) -> None:
 # ------------------------------------------------------------------ evento incerto (ONB-040)
 
 
+@pytest.mark.parametrize("de_outro_sistema", [False, True])
 async def test_evento_incerto_com_prova_na_consulta_vira_registrado_e_cancela(
-    cliente, tenant_pronto, transporte_falso, sessao_db
+    cliente, tenant_pronto, transporte_falso, sessao_db, de_outro_sistema
 ):
+    """O cancelamento é um só por nota: o registrado por outro sistema, com outra justificativa, também resolve o pedido."""
     await _consulta_cadastrada(sessao_db)
     cab = tenant_pronto["cabecalho"]
     await cliente.post(
@@ -145,6 +147,11 @@ async def test_evento_incerto_com_prova_na_consulta_vira_registrado_e_cancela(
     corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
     ref, chave = corpo["referencia"], doc["chave"]
     pedido_evento, evento_xml = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+    if de_outro_sistema:
+        evento_xml = re.sub(
+            "<xJust>.*</xJust>", "<xJust>Cancelada pelo outro sistema</xJust>", evento_xml
+        )
+        assert "outro sistema" in evento_xml
     digest = await _digest(sessao_db, chave)
     _responder(
         transporte_falso,
