@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.nfse.injecao import UF_NACIONAL, chave_da_emissao, emitir_com_circuito
 from app.nfse.resiliencia import registro_padrao
+from starlette.requests import Request
 
 
 class TestRotaUsaCircuito:
@@ -24,6 +25,17 @@ class TestRotaUsaCircuito:
         registro_padrao.resetar()
 
 
+def _requisicao() -> Request:
+    escopo = {
+        "type": "http",
+        "method": "POST",
+        "path": "/v1/nfse",
+        "headers": [],
+        "query_string": b"",
+    }
+    return Request(escopo)
+
+
 class TestRespostaQuandoAberto:
     async def test_503_com_retry_after(self, app_teste) -> None:
         from app.core.circuit import CircuitoAberto
@@ -31,7 +43,7 @@ class TestRespostaQuandoAberto:
         # Simula o handler sem depender de emissão real: o circuito aberto precisa
         # responder 503 com orientação, não 500 genérico.
         problema = CircuitoAberto(30.0)
-        resposta = await app_teste.exception_handlers[CircuitoAberto](None, problema)
+        resposta = await app_teste.exception_handlers[CircuitoAberto](_requisicao(), problema)
         assert resposta.status_code == 503
         assert resposta.headers["Retry-After"] == "30"
         assert resposta.headers["content-type"].startswith("application/problem+json")
@@ -42,7 +54,7 @@ class TestRespostaQuandoAberto:
         from app.core.circuit import CircuitoAberto
 
         problema = CircuitoAberto(15.0)
-        resposta = await app_teste.exception_handlers[CircuitoAberto](None, problema)
+        resposta = await app_teste.exception_handlers[CircuitoAberto](_requisicao(), problema)
         corpo = json.loads(resposta.body)
         assert corpo["retryable"] is True
         assert corpo["origem"] == "SEFAZ"
