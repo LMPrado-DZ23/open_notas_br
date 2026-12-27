@@ -13,8 +13,11 @@ from app.contrato_v2.econf import (
     DadosConciliacaoIn,
 )
 from app.contrato_v2.entrega import (
+    EXEMPLO_COMPROVANTE,
     EXEMPLO_INSUCESSO,
+    DadosCancelamentoComprovanteIn,
     DadosCancelamentoInsucessoIn,
+    DadosComprovanteEntregaIn,
     DadosInsucessoEntregaIn,
 )
 from app.contrato_v2.evento_proprio import DadosProprios
@@ -26,10 +29,12 @@ DADOS_POR_TIPO: Final[dict[str, type[DadosProprios]]] = {
     "insucesso_entrega": DadosInsucessoEntregaIn,
     "cancelamento_insucesso": DadosCancelamentoInsucessoIn,
     "ator_interessado": DadosAtorInteressadoIn,
+    "comprovante_entrega": DadosComprovanteEntregaIn,
+    "cancelamento_comprovante": DadosCancelamentoComprovanteIn,
 }
 
 #: Corpos do OpenAPI e do guia.
-EXEMPLOS: Final[list[JsonValue]] = [EXEMPLO, EXEMPLO_INSUCESSO, EXEMPLO_ATOR]
+EXEMPLOS: Final[list[JsonValue]] = [EXEMPLO, EXEMPLO_INSUCESSO, EXEMPLO_ATOR, EXEMPLO_COMPROVANTE]
 
 Dados = (
     DadosConciliacaoIn
@@ -37,6 +42,8 @@ Dados = (
     | DadosInsucessoEntregaIn
     | DadosCancelamentoInsucessoIn
     | DadosAtorInteressadoIn
+    | DadosComprovanteEntregaIn
+    | DadosCancelamentoComprovanteIn
 )
 
 __all__ = ["DADOS_POR_TIPO", "EXEMPLOS", "Dados", "DadosProprios"]

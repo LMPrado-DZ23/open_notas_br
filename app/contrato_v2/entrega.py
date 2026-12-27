@@ -1,6 +1,6 @@
-"""`dados` dos eventos de entrega da NF-e no contrato v2: insucesso na entrega (110192) e o cancelamento dele (110193).
+"""`dados` dos eventos de entrega da NF-e no contrato v2: insucesso (110192), comprovante (110130) e os cancelamentos deles.
 
-Os nomes são as tags do leiaute (NT 2023.005 §3.1 e §4.1). As regras ficam em `app.nfe.entrega`.
+Os nomes são as tags do leiaute (NT 2023.005 e NT 2021.001, §3.1 e §4.1). As regras ficam em `app.nfe.entrega`.
 """
 
 from __future__ import annotations
@@ -110,6 +110,59 @@ class DadosCancelamentoInsucessoIn(DadosCancelamento):
     TIPO: ClassVar[TipoProprio] = entrega.CANCELAMENTO_INSUCESSO
 
 
+class DadosComprovanteEntregaIn(DadosProprios):
+    """`dados` de `tipo: comprovante_entrega`."""
+
+    TIPO: ClassVar[TipoProprio] = entrega.COMPROVANTE
+
+    dhEntrega: Instante = Field(description="fim da entrega, ISO 8601 com fuso")
+    nDoc: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=20)] = (
+        Field(description="documento de identificação de quem assinou o comprovante")
+    )
+    xNome: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)] = (
+        Field(description="nome de quem assinou o comprovante")
+    )
+    latGPS: Latitude | None = Field(default=None, description='latitude, texto como "-16.686891"')
+    longGPS: Longitude | None = Field(
+        default=None, description='longitude, texto como "-49.264794"'
+    )
+    hashComprovante: HashDaImagem = Field(description=_HASH)
+    dhHashComprovante: Instante | None = Field(default=None, description="quando o hash foi gerado")
+
+    async def conteudo(self, contexto: Contexto) -> Conteudo:
+        entrega.conferir_instantes(
+            self.TIPO,
+            (
+                entrega.Instante("dhEntrega", self.dhEntrega, "P30-10 (821)", "2P30-10 (823)"),
+                entrega.Instante(
+                    "dhHashComprovante", self.dhHashComprovante, "P36-10 (822)", "2P36-10 (824)"
+                ),
+            ),
+            contexto.nota,
+            agora=contexto.agora,
+        )
+        gerado = self.dhHashComprovante
+        return Conteudo(
+            _presentes(
+                {
+                    "dhEntrega": _instante(self.dhEntrega),
+                    "nDoc": self.nDoc,
+                    "xNome": self.xNome,
+                    "latGPS": self.latGPS,
+                    "longGPS": self.longGPS,
+                    "hashComprovante": self.hashComprovante,
+                    "dhHashComprovante": None if gerado is None else _instante(gerado),
+                }
+            )
+        )
+
+
+class DadosCancelamentoComprovanteIn(DadosCancelamento):
+    """`dados` de `tipo: cancelamento_comprovante`."""
+
+    TIPO: ClassVar[TipoProprio] = entrega.CANCELAMENTO_COMPROVANTE
+
+
 #: Segunda tentativa, com o destinatário ausente: o exemplo do OpenAPI e do guia.
 EXEMPLO_INSUCESSO: dict[str, Any] = {
     "tipo": "insucesso_entrega",
@@ -122,8 +175,23 @@ EXEMPLO_INSUCESSO: dict[str, Any] = {
     },
 }
 
+#: Entrega assinada por quem recebeu: o exemplo do OpenAPI e do guia.
+EXEMPLO_COMPROVANTE: dict[str, Any] = {
+    "tipo": "comprovante_entrega",
+    "idempotencia": "pedido-1001-entrega",
+    "dados": {
+        "dhEntrega": "2027-01-11T10:05:00-03:00",
+        "nDoc": "1234567",
+        "xNome": "Recebedor de Exemplo",
+        "hashComprovante": "qUqP5cyxm6YcTAhz05Hph5gvu9M=",
+    },
+}
+
 __all__ = [
+    "EXEMPLO_COMPROVANTE",
     "EXEMPLO_INSUCESSO",
+    "DadosCancelamentoComprovanteIn",
     "DadosCancelamentoInsucessoIn",
+    "DadosComprovanteEntregaIn",
     "DadosInsucessoEntregaIn",
 ]

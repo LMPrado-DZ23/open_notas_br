@@ -2811,7 +2811,7 @@ XML autorizado com o protocolo (nfeProc); em contingência, o assinado
 
 ### `POST /v2/{modelo}/documentos/{referencia}/eventos`
 
-Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado) com prova
+Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega) com prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

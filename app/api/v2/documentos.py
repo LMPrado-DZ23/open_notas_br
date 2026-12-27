@@ -2820,7 +2820,7 @@ def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     status_code=HTTP_201,
     summary=(
         "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na "
-        "entrega, ator interessado) com prova"
+        "entrega, ator interessado, comprovante de entrega) com prova"
     ),
 )
 async def pedir_evento(

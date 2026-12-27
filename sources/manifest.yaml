@@ -6678,7 +6678,7 @@ fontes:
     data_acesso: "2026-12-27"
     tipo: "ZIP (bytes como baixados)"
     status_coleta: coletado
-    uso: "XSD dos eventos 110130 e 110131."
+    uso: "XSD instalados sem alteração em src/notasbr/schemas/nfe-entrega-1.00."
   - id: F-NFE-EVENTOS-PRORROGACAO-XSD
     requisito: [NFE-EVENTOS-2026-12]
     orgao: "Portal DF-e da SVRS (SEFAZ-RS)"

@@ -277,6 +277,30 @@
           "nota": "evento 110150 da NT 2020.007 v1.10 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=ator_interessado); sempre no Ambiente Nacional, com cOrgao 91; autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio; destinatário e transportador como autores (tpAutor 2 e 3), sobre nota recebida, não estão construídos. Transporte falso; sem homologação"
         },
         {
+          "capacidade": "comprovante de entrega da NF-e",
+          "escopo": {
+            "operacao": "evento 110130 (comprovante de entrega da NF-e)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_comprovante_entrega.py",
+          "fonte": "",
+          "nota": "evento 110130 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=comprovante_entrega); sempre no Ambiente Nacional, com cOrgao 91; 821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a simulação as repete; só o hash da imagem, sem dado de quem recebeu em log ou trilha. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento do comprovante de entrega da NF-e",
+          "escopo": {
+            "operacao": "evento 110131 (cancelamento do comprovante de entrega da NF-e)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_comprovante_entrega.py",
+          "fonte": "",
+          "nota": "evento 110131 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_comprovante); sempre no Ambiente Nacional, com cOrgao 91; na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
           "capacidade": "inutilização",
           "escopo": {},
           "implementacao": "IMPLEMENTED",

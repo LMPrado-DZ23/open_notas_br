@@ -1,7 +1,8 @@
-"""Eventos de entrega da NF-e: insucesso na entrega (110192) e o cancelamento dele (110193), NT 2023.005 v1.02.
+"""Eventos de entrega da NF-e: insucesso na entrega (110192 e 110193, NT 2023.005 v1.02) e comprovante de entrega (110130 e
+110131, NT 2021.001 v1.01), cada um com o seu cancelamento.
 
-Só a NF-e tem (regra P12-30, 450), e quem gera é o emitente, quando a entrega não envolve CT-e. A imagem da tentativa nunca
-entra aqui: o leiaute leva só o hash dela. Coordenada é dado pessoal, e nenhuma mensagem a repete.
+Só a NF-e tem (regra P12-30, 450), e quem gera é o emitente, quando a entrega não envolve CT-e. A imagem nunca entra
+aqui: o leiaute leva só o hash dela. Coordenada, nome e documento de quem recebeu são dado pessoal, e nenhuma mensagem os repete.
 """
 
 from __future__ import annotations
@@ -16,8 +17,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.invoice import NfeEvento
-from app.nfe.evento import TP_CANCELAMENTO, TP_CANCELAMENTO_INSUCESSO, TP_INSUCESSO
-from app.nfe.evento_proprio import ORGAO_SVRS, TipoProprio, emitida_em
+from app.nfe.evento import (
+    TP_CANCELAMENTO,
+    TP_CANCELAMENTO_COMPROVANTE,
+    TP_CANCELAMENTO_INSUCESSO,
+    TP_COMPROVANTE,
+    TP_INSUCESSO,
+)
+from app.nfe.evento_proprio import ORGAO_NACIONAL, ORGAO_SVRS, TipoProprio, emitida_em
 
 _NORMA_INSUCESSO: Final = "NT 2023.005 v1.02"
 _LEIAUTE_INSUCESSO: Final = "Insucesso na Entrega da NF-e 1.00"
@@ -42,6 +49,33 @@ CANCELAMENTO_INSUCESSO: Final = TipoProprio(
     com_orgao_autor=True,
     cancela=TP_INSUCESSO,
     regra_protocolo="4P22-10",
+)
+
+_NORMA_COMPROVANTE: Final = "NT 2021.001 v1.01"
+_LEIAUTE_COMPROVANTE: Final = "Comprovante de Entrega da NF-e 1.00"
+COMPROVANTE: Final = TipoProprio(
+    codigo=TP_COMPROVANTE,
+    descricao="Comprovante de Entrega da NF-e",
+    nome="o comprovante de entrega",
+    norma=_NORMA_COMPROVANTE,
+    orgao=ORGAO_NACIONAL,
+    leiaute=_LEIAUTE_COMPROVANTE,
+    max_sequencia=99,
+    com_orgao_autor=True,
+    com_tipo_autor=True,
+)
+CANCELAMENTO_COMPROVANTE: Final = TipoProprio(
+    codigo=TP_CANCELAMENTO_COMPROVANTE,
+    descricao="Cancelamento Comprovante de Entrega da NF-e",
+    nome="o cancelamento do comprovante de entrega",
+    norma=_NORMA_COMPROVANTE,
+    orgao=ORGAO_NACIONAL,
+    leiaute=_LEIAUTE_COMPROVANTE,
+    max_sequencia=99,
+    com_orgao_autor=True,
+    com_tipo_autor=True,
+    cancela=TP_COMPROVANTE,
+    regra_protocolo="4P23-10",
 )
 
 
@@ -87,7 +121,10 @@ async def recusas_da_simulacao(
         )
     ).all()
     recusas: dict[str, tuple[str, str]] = {}
-    for registro, cancelamento in ((INSUCESSO, CANCELAMENTO_INSUCESSO),):
+    for registro, cancelamento in (
+        (INSUCESSO, CANCELAMENTO_INSUCESSO),
+        (COMPROVANTE, CANCELAMENTO_COMPROVANTE),
+    ):
         cancelados = {numero for tipo, numero in gravados if tipo == cancelamento.codigo}
         if any(tipo == registro.codigo and n not in cancelados for tipo, n in gravados):
             recusas[registro.codigo] = (
@@ -102,7 +139,9 @@ async def recusas_da_simulacao(
 
 
 __all__ = [
+    "CANCELAMENTO_COMPROVANTE",
     "CANCELAMENTO_INSUCESSO",
+    "COMPROVANTE",
     "INSUCESSO",
     "Instante",
     "conferir_instantes",

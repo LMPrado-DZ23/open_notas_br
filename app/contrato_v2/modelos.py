@@ -86,10 +86,12 @@ _ECONF = (
     EventoModelo("conciliacao_financeira", "110750", True),
     EventoModelo("cancelamento_conciliacao", "110751", True),
 )
-#: Eventos de entrega, só da NF-e: NT 2023.005 v1.02, sem prazo na fonte.
+#: Eventos de entrega, só da NF-e: NT 2023.005 v1.02 e NT 2021.001 v1.01, sem prazo na fonte.
 _ENTREGA_NFE = (
     EventoModelo("insucesso_entrega", "110192", True),
     EventoModelo("cancelamento_insucesso", "110193", True),
+    EventoModelo("comprovante_entrega", "110130", True),
+    EventoModelo("cancelamento_comprovante", "110131", True),
 )
 #: Transportador que pode baixar o XML, só da NF-e: NT 2020.007 v1.10, sem prazo na fonte.
 _ATOR_NFE = EventoModelo("ator_interessado", "110150", True)

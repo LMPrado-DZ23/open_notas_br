@@ -268,6 +268,17 @@ EXEMPLO_INSUCESSO: Final = """{
   }
 }"""
 
+EXEMPLO_COMPROVANTE: Final = """{
+  "tipo": "comprovante_entrega",
+  "idempotencia": "pedido-1001-entrega",
+  "dados": {
+    "dhEntrega": "2027-01-11T10:05:00-03:00",
+    "nDoc": "1234567",
+    "xNome": "Recebedor de Exemplo",
+    "hashComprovante": "qUqP5cyxm6YcTAhz05Hph5gvu9M="
+  }
+}"""
+
 #: Vale para os eventos com `dados` tipado, menos onde a seção do evento diz outra coisa.
 REENVIO: Final = (
     "Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a",
@@ -275,7 +286,17 @@ REENVIO: Final = (
 )
 
 ENTREGA: Final = (
-    "## Insucesso na entrega da NF-e",
+    "## Entrega da NF-e: comprovante e insucesso",
+    "",
+    "O canhoto assinado é informado pelo evento 110130 (NT 2021.001 v1.01), no mesmo caminho e com as mesmas regras de hash, data",
+    "e coordenada do insucesso, abaixo:",
+    "",
+    "```json",
+    *EXEMPLO_COMPROVANTE.splitlines(),
+    "```",
+    "",
+    "`nDoc` (2 a 20 caracteres) e `xNome` (2 a 60) são de quem assinou. São dado pessoal: a API só os põe no XML do evento. O",
+    "`cancelamento_comprovante` (110131) usa o protocolo dele. Quem recebe os dois é o Ambiente Nacional.",
     "",
     "A tentativa de entrega que falhou é informada pelo evento 110192 (NT 2023.005 v1.02), em",
     "`POST /v2/{modelo}/documentos/{referencia}/eventos`. Só a NF-e tem, quem gera é o emitente, e é para entrega sem CT-e: com",
@@ -296,7 +317,7 @@ ENTREGA: Final = (
     "- `dhTentativaEntrega` e `dhHashTentativaEntrega` (opcional) levam fuso, e ficam entre a emissão da nota e agora (821 a",
     "  824).",
     "",
-    "Enquanto um insucesso vale, o autorizador recusa outro (825) e **recusa o cancelamento da NF-e (826)**. O",
+    "Enquanto um insucesso ou um comprovante vale, o autorizador recusa outro igual (825) e **recusa o cancelamento da NF-e (826)**. O",
     '`cancelamento_insucesso` (110193) usa o protocolo dele, `{"nProtEvento": "..."}`; o próximo insucesso sai na sequência',
     "seguinte (até 99 por nota).",
     "",

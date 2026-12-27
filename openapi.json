@@ -32411,7 +32411,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -52322,6 +52322,37 @@
         "title": "DadosAtorInteressadoIn",
         "description": "`dados` de `tipo: ator_interessado`."
       },
+      "DadosCancelamentoComprovanteIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoComprovanteIn",
+        "description": "`dados` de `tipo: cancelamento_comprovante`."
+      },
       "DadosCancelamentoConciliacaoIn": {
         "properties": {
           "nProtEvento": {
@@ -52383,6 +52414,85 @@
         ],
         "title": "DadosCancelamentoInsucessoIn",
         "description": "`dados` de `tipo: cancelamento_insucesso`."
+      },
+      "DadosComprovanteEntregaIn": {
+        "properties": {
+          "dhEntrega": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhentrega",
+            "description": "fim da entrega, ISO 8601 com fuso"
+          },
+          "nDoc": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Ndoc",
+            "description": "documento de identificação de quem assinou o comprovante"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome",
+            "description": "nome de quem assinou o comprovante"
+          },
+          "latGPS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-8][0-9]|90)\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latgps",
+            "description": "latitude, texto como \"-16.686891\""
+          },
+          "longGPS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-9][0-9]|1[0-7][0-9]|180)\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longgps",
+            "description": "longitude, texto como \"-49.264794\""
+          },
+          "hashComprovante": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{26}[AEIMQUYcgkosw048]=$",
+            "title": "Hashcomprovante",
+            "description": "SHA-1, em Base64, do texto formado pela chave de acesso da nota seguida da imagem em Base64; a imagem não é enviada"
+          },
+          "dhHashComprovante": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhhashcomprovante",
+            "description": "quando o hash foi gerado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dhEntrega",
+          "nDoc",
+          "xNome",
+          "hashComprovante"
+        ],
+        "title": "DadosComprovanteEntregaIn",
+        "description": "`dados` de `tipo: comprovante_entrega`."
       },
       "DadosConciliacaoIn": {
         "properties": {
@@ -65311,6 +65421,12 @@
                 "$ref": "#/components/schemas/DadosAtorInteressadoIn"
               },
               {
+                "$ref": "#/components/schemas/DadosComprovanteEntregaIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoComprovanteIn"
+              },
+              {
                 "additionalProperties": {
                   "type": "string"
                 },
@@ -65318,7 +65434,7 @@
               }
             ],
             "title": "Dados",
-            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso`, `ator_interessado` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso`, `ator_interessado`, `comprovante_entrega`, `cancelamento_comprovante` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
           }
         },
         "additionalProperties": false,
@@ -65363,6 +65479,16 @@
             },
             "idempotencia": "pedido-1001-transportadora",
             "tipo": "ator_interessado"
+          },
+          {
+            "dados": {
+              "dhEntrega": "2027-01-11T10:05:00-03:00",
+              "hashComprovante": "qUqP5cyxm6YcTAhz05Hph5gvu9M=",
+              "nDoc": "1234567",
+              "xNome": "Recebedor de Exemplo"
+            },
+            "idempotencia": "pedido-1001-entrega",
+            "tipo": "comprovante_entrega"
           }
         ]
       },

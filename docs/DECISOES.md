@@ -4158,3 +4158,16 @@ registro de `app/nfe/evento_servico.py`, o mesmo do cancelamento e da carta de c
    (emitente de CT-e) dependem do cadastro do Fisco e ficam com o autorizador.
 5. **Repetir reenvia o mesmo XML**, pela razão do ECONF: quem registra é o Ambiente Nacional, a consulta da nota é da UF, e a regra 3P15-10 (573) impede o registro duplo.
 6. **CNPJ com letras** não cabe no XSD (`TCnpj` de 14 dígitos): recusa antes do envio.
+
+## 2026-12-27 — Comprovante de Entrega da NF-e: 110130 e 110131
+
+**Fontes.** NT 2021.001 v1.01 (teste até 01/06/2021, produção até 22/06/2021) e `Evento_ComprovanteEntrega`, em `sources/oficiais/nfe-eventos-2026-12-27/`.
+
+1. **Destino.** O Ambiente Nacional, com `cOrgao` 91 (NT §2.1 e P08), diferente do insucesso, que é da SVRS. Só modelo 55, autor emitente (`tpAutor` 1).
+2. **O hash** (P35) é SHA-1, em Base64, da chave de acesso seguida da imagem em Base64: 28 caracteres, 20 bytes no XSD. A segunda anotação do XSD, que fala de CSRT, é sobra
+   de outro leiaute. A API não recebe a imagem, e por isso só confere a forma.
+3. **O retorno é conferido no `procEventoNFe` geral.** O XSD do pacote não tem `cOrgaoAutor` no `retEvento`, e a NT (R22 e nota do §3.2) diz que ele volta no sucesso. Conferir
+   por ele deixaria sem prova um evento registrado. O evento enviado continua conferido no XSD próprio.
+4. **825 e 826** seguem a decisão do insucesso: quem recusa é o autorizador, e a simulação repete. A 826 vale para os dois eventos de entrega, e a 825 é por tipo.
+5. **Repetir reenvia o mesmo XML**, pela razão do ECONF: quem registra é o Ambiente Nacional, a consulta da nota é da UF, e a regra 3P15-10 (573) impede o registro duplo.
+6. **Dado de quem recebeu** (`nDoc`, `xNome`, coordenada) fica só no XML do evento, que é a prova fiscal: fora de log, trilha, webhook e mensagem de erro.

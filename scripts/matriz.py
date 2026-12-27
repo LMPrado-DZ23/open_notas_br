@@ -128,6 +128,8 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "insucesso na entrega",
     "cancelamento do insucesso na entrega",
     "ator interessado (transportador)",
+    "comprovante de entrega da NF-e",
+    "cancelamento do comprovante de entrega da NF-e",
 )
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
@@ -1220,6 +1222,25 @@ _CELULAS_NFE = (
                 "autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio; "
                 "destinatário e transportador como autores (tpAutor 2 e 3), sobre nota recebida, não estão construídos",
                 "tests/test_contrato_v2_ator_interessado.py",
+            ),
+            (
+                "comprovante de entrega da NF-e",
+                "110130",
+                "comprovante_entrega",
+                "NT 2021.001 v1.01",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a "
+                "simulação as repete; só o hash da imagem, sem dado de quem recebeu em log ou trilha",
+                "tests/test_contrato_v2_comprovante_entrega.py",
+            ),
+            (
+                "cancelamento do comprovante de entrega da NF-e",
+                "110131",
+                "cancelamento_comprovante",
+                "NT 2021.001 v1.01",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
+                "tests/test_contrato_v2_comprovante_entrega.py",
             ),
         )
     ),
