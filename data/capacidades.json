@@ -3177,7 +3177,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial; documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; docs/DECISOES.md, 2026-12-26)"
+          "nota": "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03.01); bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial; documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "representação (PDF)",
