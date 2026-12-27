@@ -18,6 +18,7 @@ from app.bpe import gerador_ta, gerador_tm, pedido_ta, pedido_tm
 from app.bpe import pedido as pedido_bpe
 from app.certificates.cofre import CertificadoA1
 from app.core.catalogo_erros import ErroDeCliente
+from app.db.models.tenant import Tenant
 from app.nfcom import gerador as gerador_nfcom
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from lxml import etree
@@ -633,3 +634,62 @@ async def test_pelas_rotas_v1_e_v2(
 
 
 COM_TOTAL = {"nfcom", "bpe-tm"}
+
+
+@pytest.mark.parametrize("quando", [VESPERA_DA_NT, DIA_DA_NT])
+@pytest.mark.parametrize("modelo", ["nfcom", "bpe"])
+async def test_em_producao_a_exigencia_comeca_em_14_12_2026(
+    cliente, sessao_db, transporte_falso, modelo: str, quando: str
+) -> None:
+    """NT 2026.005 v1.01, histórico: na véspera o Simples ainda emite sem o gTribSN; no dia, é a rejeição 1101."""
+    escopos = ("leitura", "emissao", "producao")
+    if modelo == "nfcom":
+        tenant = await nfcom_comum.tenant_nfcom(cliente, sessao_db, escopos=escopos)
+        await nfcom_comum.cadastrar_endpoints(sessao_db, ambiente="1")
+    else:
+        tenant = await bpe_comum.tenant_bpe(cliente, sessao_db, escopos=escopos)
+        await bpe_comum.cadastrar_endpoints(sessao_db, ambiente="1")
+    linha = await sessao_db.get(Tenant, uuid.UUID(tenant["id"]))
+    linha.producao_modelos = [modelo]
+    await sessao_db.commit()
+    enviados: list[bytes] = []
+
+    async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        enviados.append(corpo)
+        if modelo == "nfcom":
+            retorno = nfcom_comum.ret_nfcom(nfcom_comum.chave_do_envio(corpo))
+            return retorno.replace(b"<tpAmb>2<", b"<tpAmb>1<")
+        return _ret_da_variante(corpo, tp_amb="1")
+
+    transporte_falso["impl"] = responder
+    sem = _corpo(modelo, "1", None, quando, grupos=(False, False, False))
+    resposta = await cliente.post(
+        f"/v1/{modelo}/emitir",
+        json={**sem, "ambiente": "producao"},
+        headers={**tenant["cabecalho"], "Idempotency-Key": uuid.uuid4().hex},
+    )
+    if quando == VESPERA_DA_NT:
+        assert resposta.status_code == 200 and resposta.json()["autorizado"], resposta.text
+        assert len(enviados) == 1
+        return
+    assert resposta.status_code == 422, resposta.text
+    assert ["1101" in d["regra"] for d in resposta.json()["detalhes"]] == [True]
+    assert enviados == []
+
+
+@pytest.mark.parametrize(
+    ("quando", "codigos"),
+    [("2027-02-10T10:00:00-03:00", "TOTAL_COM_CBS_IBS_DE_TESTE"), (EM_2027, None)],
+)
+async def test_tm_com_o_grupo_avisa(
+    cliente, sessao_db, transporte_falso, quando: str, codigos: str | None
+) -> None:
+    """O `vTotDFe` informado do BP-e TM soma o IBS e a CBS desde 01/01/2027: em janeiro e fevereiro, com o aviso do total."""
+    cabecalho = await _preparar_variante(cliente, sessao_db, transporte_falso)
+    corpo = _corpo("bpe-tm", "3", "2", quando)
+    total = corpo["documento"]["total"]
+    tributos = total["IBSCBSTot"]
+    total["vTotDFe_cents"] = total["vBP_cents"] + tributos["vIBS_cents"] + tributos["vCBS_cents"]
+    gerada = await cliente.post("/v1/bpe-tm", json=corpo, headers=cabecalho)
+    assert gerada.status_code == 200, gerada.text
+    assert gerada.headers.get("X-Aviso") == codigos
