@@ -934,7 +934,7 @@ def montar_router(
     async def _retomar_evento(
         db: AsyncSession, tenant: Tenant, registro: DocumentoV2, item: EventoV2
     ) -> None:
-        """Trava da referência v2 e do pedido de evento, com os dois relidos (a ordem é a da emissão).
+        """O pedido de evento travado, e depois a linha da referência (`ORDEM_DAS_TRAVAS`, a de `pedir_evento`), relidos.
 
         O envio do evento pode ter terminado em `rollback()` (a reserva era de outra tentativa): ele expira `tenant`,
         `registro` e `item` mesmo com `expire_on_commit=False`, e ler atributo expirado fora de E/S assíncrona é
@@ -942,8 +942,8 @@ def montar_router(
         """
         for objeto in (tenant, registro, item):
             await db.refresh(objeto)
-        await _retomar(db, registro)
         await travar(db, tenant.id, f"v2ev:{registro.id}:{item.idempotencia}")
+        await _retomar(db, registro)
         await db.refresh(item)
 
     @router.get(

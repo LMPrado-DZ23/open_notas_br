@@ -37,7 +37,7 @@ class Venda:
         self.cliente, self.cab, self.modelo = cliente, tenant["cabecalho"], modelo
 
     async def emitir(self, **extra: Any):
-        corpo = {**PEDIDOS[self.modelo](), **extra}
+        corpo = {**(PEDIDOS.get(self.modelo) or _PEDIDOS[self.modelo])(), **extra}
         resposta = await self.cliente.post(
             f"/v2/{self.modelo}/documentos", json=corpo, headers=cabecalho(self.cab, corpo)
         )

@@ -530,6 +530,11 @@ def _ja_cancelada(registro: NfeEvento) -> Cancelamento:
     )
 
 
+def trava_do_cancelamento(chave: str | None) -> str:
+    """A trava do evento, tomada antes das linhas do documento e do registro (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`)."""
+    return f"evento:dce:{chave}:{evento.TIPO_CANCELAMENTO}"
+
+
 async def cancelar(
     db: AsyncSession,
     *,
@@ -549,7 +554,7 @@ async def cancelar(
     # Identidade lida antes: um rollback do comum expira os objetos da sessão.
     tenant_id, ator, chave = tenant.id, tenant.api_key_prefix, documento.chave or ""
     documento_id = documento.id
-    trava = f"evento:dce:{chave}:{evento.TIPO_CANCELAMENTO}"
+    trava = trava_do_cancelamento(chave)
     do_cancelamento = (
         select(NfeEvento)
         .where(
@@ -723,4 +728,5 @@ __all__ = [
     "sem_confirmacao",
     "status",
     "transmitir",
+    "trava_do_cancelamento",
 ]

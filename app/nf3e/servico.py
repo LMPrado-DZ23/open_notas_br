@@ -749,6 +749,11 @@ def _agora() -> datetime:
     return datetime.now(UTC).astimezone(FUSO_BRASILIA)
 
 
+def trava_do_evento(chave: str | None, tipo: str | None) -> str:
+    """A trava do evento, tomada antes das linhas do documento e do registro (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`)."""
+    return f"evento:nf3e:{chave}:{tipo}"
+
+
 async def cancelar(
     db: AsyncSession,
     documento: FiscalDocument,
@@ -762,7 +767,7 @@ async def cancelar(
 ) -> Cancelamento:
     """Registra o 110111. Recusas locais antes de gravar; intenção gravada e reservada (commit) antes da rede, que
     corre sem trava (ver o topo do módulo)."""
-    trava = f"evento:nf3e:{documento.chave}:{evento_nf3e.TIPO_CANCELAMENTO}"
+    trava = trava_do_evento(documento.chave, evento_nf3e.TIPO_CANCELAMENTO)
     await travar(db, documento.tenant_id, trava)
     existente = await db.scalar(
         select(NfeEvento).where(
@@ -855,7 +860,7 @@ async def registrar_de_pagamento(
     `reaproveitar`: a intenção sem prova de uma tentativa do mesmo pedido que a reconsulta provou não registrada;
     a sequência dela é usada de novo (o autorizador não a guardou).
     """
-    trava = f"evento:nf3e:{documento.chave}:{tipo}"
+    trava = trava_do_evento(documento.chave, tipo)
     await travar(db, documento.tenant_id, trava)
     protocolo = _exigir_autorizada(documento, f"evento {tipo}")
     evento = await _intencao_de_sequencia(db, documento, tipo, reaproveitar)
@@ -899,6 +904,7 @@ __all__ = [
     "registrar_de_pagamento",
     "relido",
     "sem_desfecho",
+    "trava_do_evento",
     "uf_da_chave",
     "url_do_servico",
 ]

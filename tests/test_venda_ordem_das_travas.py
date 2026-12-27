@@ -1,13 +1,14 @@
 """A ordem única das travas da venda (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`), conferida pelo que cada transação faz.
 
-Cada trava consultiva (`pg_try_advisory_xact_lock`) e cada `SELECT ... FOR UPDATE` dos documentos fiscais é anotada com
-a conexão que a pediu; o `COMMIT`/`ROLLBACK` fecha a transação. Dentro de cada transação, a primeira vez que cada trava
+Cada trava consultiva (`pg_try_advisory_xact_lock`) e cada `SELECT ... FOR UPDATE` dos documentos fiscais e dos registros do
+`/v2` é anotada com a conexão que a pediu; o `COMMIT`/`ROLLBACK` fecha a transação. Dentro de cada transação, a primeira vez que cada trava
 aparece tem de seguir a ordem: referência nova, venda, referências que já existem, evento, documento. Um serviço que
 inverta (a anterior antes da venda, o documento antes da venda) faz o teste falhar.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections import defaultdict
 
 import pytest
@@ -18,6 +19,7 @@ from sqlalchemy import event
 
 from tests.contrato_v2_comum import referencia
 from tests.dfe_servicos_comum import DOCUMENTOS
+from tests.test_cancelamento_pendente import JUSTIFICATIVA
 from tests.test_venda_dfe_servicos import _rejeitada
 from tests.venda_comum import PEDIDOS, Venda
 
@@ -53,8 +55,10 @@ class Gravador:
                 chave = self.chaves.get(valor)
                 if chave is not None and (nome := self.degrau(chave)) is not None:
                     self.abertas[dono].append((nome, chave))
-        elif "for update" in texto and "fiscal_documents" in texto:
-            self.abertas[dono].append(("documento", "fiscal_documents"))
+        elif "for update" in texto:
+            for tabela in ("fiscal_documents", "documentos_v2"):
+                if f"from {tabela}" in texto:
+                    self.abertas[dono].append(("documento", tabela))
 
     def fim(self, conn) -> None:
         dono = id(conn.connection.dbapi_connection)
@@ -154,3 +158,72 @@ async def test_substituicao_e_recusa_seguem_a_ordem_em_cada_modelo(
     assert any(nome == "venda" for t in gravador.transacoes for nome, _ in t), gravador.transacoes
     assert any(nome == "documento" for t in gravador.transacoes for nome, _ in t)
     assert gravador.invertidas() == []
+
+
+async def _cancelar_duas_vezes(vendas: Venda, gravador) -> None:
+    b = await vendas.autorizada()
+    gravador.transacoes.clear()
+    await vendas.cancelar(b)
+    await vendas.cancelar(b)
+    travas = {par for t in gravador.transacoes for par in t}
+    assert any(nome == "evento" for nome, _ in travas), travas
+    assert ("documento", "documentos_v2") in travas, "a linha do registro também é travada"
+    assert gravador.invertidas() == []
+
+
+@pytest.mark.parametrize("modelo", [*PEDIDOS, *(doc.slug for doc in DOCUMENTOS)])
+async def test_o_evento_e_a_repeticao_dele_seguem_a_ordem(
+    cliente, tenant_pronto, transporte_falso, modelo, gravador
+) -> None:
+    """O evento é travado antes do documento e do registro: na ordem inversa, o pedido repetido no meio do envio e o
+    próprio envio esperavam um pelo outro."""
+    await _cancelar_duas_vezes(Venda(cliente, tenant_pronto, modelo), gravador)
+
+
+@pytest.mark.parametrize("modelo", ["bpe", "bpe-tm", "bpe-ta"])
+async def test_o_pedido_repetido_no_meio_do_envio_nao_espera_pelo_primeiro(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+) -> None:
+    """A repetição já tem a trava do evento e vai à linha do registro quando o primeiro volta da rede: na ordem inversa os
+    dois se esperavam, e o primeiro devolvia 409 com o evento registrado."""
+    from app.api.v2 import bpe
+
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia_b = await vendas.autorizada()
+    original = bpe.travar
+    eventos_travados: list[str] = []
+    repeticao_travou, tarefas = asyncio.Event(), []
+
+    async def pedir():
+        return await cliente.post(
+            f"/v2/{modelo}/documentos/{referencia_b}/eventos",
+            json={"tipo": "cancelamento", "idempotencia": "cancelar-0001", "dados": JUSTIFICATIVA},
+            headers=vendas.cab,
+        )
+
+    async def travar(db, tenant_id, chave):
+        await original(db, tenant_id, chave)
+        if chave.startswith("v2ev:"):
+            eventos_travados.append(chave)
+            if len(eventos_travados) == 2:
+                repeticao_travou.set()
+                await asyncio.sleep(1)
+
+    monkeypatch.setattr(bpe, "travar", travar)
+    enviar_de_verdade = bpe.SefazSimuladaBPe.enviar
+
+    async def enviar(self, **pedido):
+        if not tarefas:
+            tarefas.append(asyncio.create_task(pedir()))
+            await asyncio.wait_for(repeticao_travou.wait(), 30)
+        return await enviar_de_verdade(self, **pedido)
+
+    monkeypatch.setattr(bpe.SefazSimuladaBPe, "enviar", enviar)
+    primeira = await asyncio.wait_for(pedir(), 60)
+    repetida = await asyncio.wait_for(tarefas[0], 60)
+    assert (primeira.status_code, repetida.status_code) == (201, 201), (
+        primeira.text,
+        repetida.text,
+    )
+    assert primeira.json()["estado"] == repetida.json()["estado"] == "registrado"
+    assert (await vendas.ler(referencia_b))["estado"] == "cancelado"

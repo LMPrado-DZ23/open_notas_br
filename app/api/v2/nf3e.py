@@ -735,6 +735,8 @@ async def pedir_evento_nf3e(
     db.add(evento)
     # Persistente antes do serviço: o cancelamento já registrado (pelo v1) volta sem commit, e o evento é relido.
     await db.flush()
+    # A trava do evento, que o serviço toma de novo, vem antes das linhas (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`).
+    await travar(db, tenant.id, servico.trava_do_evento(documento.chave, definicao.codigo))
     await _travar_documento_e_registro(db, registro, documento)
     await refletir_cancelamento(db, registro)
 
@@ -951,7 +953,7 @@ async def reconsultar_evento_nf3e(
     # v1, que relê a linha sem travar o documento, não a vê sumir no meio. O tipo vem da intenção ligada, lida sem trava.
     ligada = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
     if ligada is not None:
-        await travar(db, tenant_id, f"evento:nf3e:{chave_do_documento}:{ligada.tipo_evento}")
+        await travar(db, tenant_id, servico.trava_do_evento(chave_do_documento, ligada.tipo_evento))
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
