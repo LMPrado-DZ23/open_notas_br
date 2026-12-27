@@ -136,7 +136,6 @@ async def _substitutas_autorizadas(
             select(FiscalDocument).where(
                 FiscalDocument.tenant_id == documento.tenant_id,
                 literal_column(CHAVE_SUBSTITUIDA) == documento.chave,
-                FiscalDocument.tipo_documento == documento.tipo_documento,
                 FiscalDocument.ambiente == documento.ambiente,
                 FiscalDocument.xml_autorizado.is_not(None),
             )

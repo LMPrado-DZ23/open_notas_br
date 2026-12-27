@@ -13,7 +13,8 @@ from typing import Any
 import pytest
 from app.api.v1 import nfe_emissao, transportes_consulta
 from app.core import resiliencia
-from app.danfe.situacao import SUBSTITUIVEIS
+from app.danfe.marca_dagua import SituacaoImpressa
+from app.danfe.situacao import SUBSTITUIVEIS, situacao_do_documento
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.session import obter_sessionmaker
@@ -191,6 +192,20 @@ async def test_substituta_de_outra_empresa_nao_marca(cliente, cena) -> None:
     substituta, _ = await emitir_pela_rota(original)
     await _gravar(substituta, tenant_id=uuid.UUID(outro["tenant"]["id"]))
     assert _marca((await cliente.get(pdf, headers=tenant["cabecalho"])).content) == ""
+
+
+@_por_modelo("cte")
+async def test_modelo_sem_fonte_de_substituicao_nao_procura_substituta(cliente, cena) -> None:
+    """Fora de `SUBSTITUIVEIS` não há regra oficial citada: a mesma referência não marca."""
+    emitir_pela_rota, _ = cena
+    original, _ = await emitir_pela_rota(None)
+    await emitir_pela_rota(original)
+    await _gravar(original, tipo_documento=TipoDocumento.MDFE)
+    async with obter_sessionmaker()() as sessao:
+        documento = await sessao.scalar(
+            select(FiscalDocument).where(FiscalDocument.chave == original)
+        )
+        assert await situacao_do_documento(sessao, documento) is SituacaoImpressa.VIGENTE
 
 
 async def test_a_busca_da_substituta_usa_o_indice(sessao_db, tenant_pronto) -> None:

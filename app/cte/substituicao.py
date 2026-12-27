@@ -34,11 +34,12 @@ async def gravar_substituicao(
                 NfeEvento.tipo_evento == EVENTO_SUBSTITUICAO,
             )
         )
-        if ja_gravado is None:
-            sessao.add(
-                NfeEvento(tenant_id=documento.tenant_id, fiscal_document_id=documento.id, **prova)
-            )
-        return ja_gravado is None
+        if ja_gravado is not None:
+            return False
+        sessao.add(
+            NfeEvento(tenant_id=documento.tenant_id, fiscal_document_id=documento.id, **prova)
+        )
+        return True
     return False
 
 
