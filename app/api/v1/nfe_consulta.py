@@ -222,7 +222,7 @@ async def _protegido(
 def falha_da_consulta(exc: Exception, *, consultar: str) -> ErroDeCliente:
     """A falha do autorizador numa consulta, que só lê e pode ser repetida. `pode_ter_sido_processada` fala da operação
     fiscal da nota, não desta consulta: sem resposta, a nota pode estar no autorizador, então é verdadeiro, e não se emite
-    de novo até a consulta responder. Circuito aberto, queda ou resposta que não se lê (HTML) são 504; o SOAP Fault é
+    de novo até a consulta responder. Queda ou resposta que não se lê (HTML) são 504; o SOAP Fault é
     502 `AUTORIZADOR_RECUSOU`, retentável. O texto do Fault não chega aqui (só o código, `ClienteSefaz`)."""
     if isinstance(exc, ErroSefazDefinitivo):
         return consulta_sem_resposta(
@@ -231,11 +231,6 @@ def falha_da_consulta(exc: Exception, *, consultar: str) -> ErroDeCliente:
             motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
             retryable=True,
             rota=consultar,
-        )
-    if isinstance(exc, CircuitoAberto):
-        return consulta_sem_resposta(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto; tente em {exc.retry_after_s:.0f}s",
         )
     return consulta_sem_resposta(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -329,7 +324,7 @@ async def reconciliar_nfe(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe="a chave não pertence a documento deste tenant",
         ) from exc
-    except (CircuitoAberto, ErroSefazDefinitivo, ErroTransporte, RetentativasEsgotadas) as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
         raise falha_da_consulta(exc, consultar=f"POST /v1/nfe/{chave}/reconciliar") from None
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc

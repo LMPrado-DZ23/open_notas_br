@@ -452,8 +452,6 @@ async def gtv_cteos(
         repete=pedido.repete,
     )
     if gravado is not None:
-        if gravado.desfecho_pendente:
-            raise recusa_em_duvida(gravado.cstat, gravado.motivo)
         return EventoCTeOSOut(**asdict(gravado))
     raise ErroDeCliente(CodigoErro.EVENTO_REVOGADO, detalhe=GTV_REVOGADA)
 

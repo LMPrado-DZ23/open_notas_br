@@ -316,11 +316,8 @@ async def _emitir(
 ) -> None:
     """Chama a rota de emissão do modelo como ela é; o desfecho é lido depois, do banco."""
     if modelo == "nfse":
-        try:
-            servico = EmissaoIn.model_validate(venda.servico)
-        except ValidationError as exc:
-            # Venda de serviço gravada antes das regras da competência (13/12 e 19/12): a nota não sai com o de então.
-            raise _VendaForaDoContrato(exc, "servico") from exc
+        # Já conferido por quem chama, ao registrar e ao confirmar o pagamento.
+        servico = EmissaoIn.model_validate(venda.servico)
         # Recusa local desfaz a transação inteira (a venda também): sem documento, a venda segue reprocessável.
         await emissoes.emitir_nfse(
             servico,

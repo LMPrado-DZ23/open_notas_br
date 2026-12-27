@@ -252,14 +252,13 @@ async def anotar_falha(
     documento: FiscalDocument,
     *,
     mensagem: str,
-    codigo: str | None = None,
+    codigo: str,
 ) -> None:
     """Falha de rede depois do envio: anota sem prova, salvo se outra requisição já fechou o documento."""
     await reler(perfil, db, documento)
     if fechado(documento):
         return
-    if codigo is not None:
-        documento.codigo_status = codigo
+    documento.codigo_status = codigo
     documento.mensagem_status = mensagem[:500]
     await db.flush()
 
