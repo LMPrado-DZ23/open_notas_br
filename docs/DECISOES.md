@@ -2087,6 +2087,7 @@ meio. Desfecho do envio do evento, e o que acontece com a intenção:
   | `app/dce/servico.py`, `app/nf3e/servico.py` (evento) | serviço | intenção fica (só o circuito aberto a apaga) |
   | `app/nfe/evento_servico.py` | evento NF-e e NFC-e | `soltar` (fica); recusa local e A1 apagam |
   | `app/api/v2/documentos.py` (eventos) | `/v2` NF-e e NFC-e | como a queda |
+  | `app/api/v2/vinculacao_nfe.py` | vinculação de pagamento (110300) e cancelamento dela (110001), `/v2` NF-e e NFC-e | 504, intenção fica; o mesmo pedido reenvia o mesmo XML, e a ausência na consulta da UF não vira `nao_registrado` |
   | `app/cte/evento_registro.py`, `app/mdfe/evento_servico.py`, `app/api/v2/transportes.py` (`_falha_do_evento`) | evento do transporte | como a queda: tentativa pendente, pedido sem desfecho |
   | `app/api/v1/nfe_eventos.py`, `nfce_substituicao.py`, `bpe.py`, `dce.py`, `nf3e.py`, `app/dfe_servicos/v1.py` (eventos) | v1 | 504, pode ter sido registrado, repita o mesmo pedido |
   | `app/nfe/manifestacao_servico.py`, `app/api/v2/recebidos.py`, `app/api/v1/nfe_manifestacao.py` | manifestação do destinatário, `/v2` e v1 | 504, intenção fica sem resposta e a nota, em dúvida (`manifestacao_incerta`); a repetição sai na mesma sequência: 135 registra, 573 diz que já estava |
@@ -4102,8 +4103,8 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 ## 2026-12-25 — NF-e e NFC-e no `/v2`: cobrança, vinculação de pagamento, valor líquido e Simples no IBS/CBS (ONB-102, ONB-103)
 
 Fontes, todas em `sources/oficiais/`: MOC 7.0 Anexo I; NT 2025.001 v1.03; NT 2026.005 v1.01, NT 2026.006 v1.02 e
-NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-RTC v1.61 e NT 2026.011-RTC v1.00
-(`nfe-rtc-v161-2026-12-14/`); IT 2026.001 v1.01 (tabela de meios de pagamento, p. 3).
+NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-RTC v1.62 e NT 2026.011-RTC v1.01
+(`leva-dfe-2026-12-23/`); IT 2026.001 v1.01 (tabela de meios de pagamento, p. 3).
 
 - **`cobr` só na NF-e.** A NFC-e é recusada (Y01-10, 760). Conferidas antes de numerar: Y01-20 (905), Y05-10 (901), Y06-10
   (902), Y08-10 (852), Y09-20 (900), Y09-30 (850) e Y10-10 (851), do MOC 7.0 Anexo I, p. 124 e 125; Y09-40 (853) e Y09-50
@@ -4112,32 +4113,48 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
 - **`gPgtoVinc` (grupo YC, NT 2026.006 v1.02, p. 7 e 8)** é opcional e não substitui o `pag`. Recusas: `nPag` repetido
   (YC03-10, 215), `idTransacao` repetido (YC04-20, 215), meio fora de 15, 17, 18, 20, 23 e 24 (YC05-10, 1273) e DV do
   CNPJ do recebedor (YC06-10, 1274).
+- **O split payment não tem data oficial de início, e nada aqui é exigido.** A NT 2026.006 v1.02 (p. 3 e 4) o prevê "a partir de 2027",
+  diz que os campos são preparatórios e deixa o cronograma para os canais do CGIBS e da RFB; o comunicado conjunto de
+  23/12/2026 fala em "até que o split payment seja totalmente disponibilizado". O motor aceita e confere o `gPgtoVinc` e os
+  eventos, e não recusa nem avisa quando faltam.
 - **Evento da NF-e: 110300, e o cancelamento é o 110001.** O 110301 dos outros DF-e não existe na NF-e: a NT 2026.006 v1.02,
-  §5 (p. 10), manda usar o evento genérico "Cancelamento de Evento" (NT 2026.011 v1.00, §2.32, p. 52 e 53), com o
+  §5 (p. 10), manda usar o evento genérico "Cancelamento de Evento" (NT 2026.011 v1.01, §2.32, p. 52 e 53), com o
   `nSeqEvento` e o protocolo do evento cancelado. Os dois vão à **SVRS**, não à UF da chave (NT 2026.011, §2.1, p. 7, e
   P23-30, 1356); sem a linha da SVRS na tabela de endereços, `TRANSMISSAO_NAO_DISPONIVEL`.
-- **Os dois pacotes oficiais divergem sobre o 110001.** O `e110001_v1.00.xsd` do PL_010h_v1.03 lista o 110300 em
-  `tpEventoAut`; o do PL 010i e a lista da regra P23-10 (NT 2026.011, 215) não. Vale o do 010h, que é o pacote da NT que
-  manda cancelar assim. Os arquivos em `nfe-evento-1.00/` são os bytes desse pacote. Se a SVRS recusar com 215, a recusa
-  chega ao cliente como rejeição do evento, e a vinculação continua registrada. Conferir em homologação.
+- **O 110001 cancela o 110300 (dúvida encerrada em 2026-12-27).** A P23-10 da NT 2026.011 v1.00 não listava o 110300; a da v1.01
+  (p. 53) lista, e os dois pacotes de schema também (`nfe-evento-1.00/` e `nfe-eventos-rtc-1.00/`).
 - **136 vale como registro** no 110300 e no 110001: é evento registrado sem vínculo com a NF-e (MOC 7.0, Visão Geral,
   §5.8.5), e a SVRS pode não ter a nota de outra UF. Exige a mesma prova do 135 (chave, tipo, sequência, ambiente,
   protocolo e `procEventoNFe` no XSD).
-- **573 não é aceite.** O evento fica em `situacao_incerta` até a reconsulta achar a prova. A consulta usada é a da UF da
-  nota (`consSitNFe`), e nenhuma fonte diz que ela lista os eventos da SVRS: pode não achar um evento que existe, e o
-  `nao_registrado` deste evento quer dizer "a UF não o lista". Pedir de novo com a mesma `idempotencia` usa a mesma
-  sequência e o mesmo `Id`, e o autorizador responde 573 em vez de registrar em dobro.
+- **573 não é aceite.** O evento fica em `situacao_incerta` até a reconsulta achar a prova.
+- **A ausência na UF não prova nada (2026-12-27).** Quem registra é a SVRS; a consulta é a da UF da nota (`consSitNFe`), e nenhuma
+  fonte diz que ela lista os eventos da SVRS. Nestes dois tipos a reconsulta nunca responde `nao_registrado` por ausência: o
+  evento segue `situacao_incerta`. Revoga o que esta seção dizia antes (a repetição só usava a mesma sequência se não houvesse
+  outro evento no meio). A saída é repetir o **mesmo** pedido, com a mesma `idempotencia`: ele reenvia o mesmo XML, na mesma
+  sequência, e a SVRS registra (135) ou acusa 573, sem dobro. Com o 573 gravado e a UF sem listar, o evento fica incerto: não há
+  serviço que prove de quem é a sequência, e a conferência é fora do motor. Dali, o mesmo pagamento com outra `idempotencia` sai na
+  sequência seguinte: só depois de conferir que o primeiro não foi registrado, senão registra em dobro.
+- **Só o conteúdo prova.** O evento listado é deste pedido se estiver na sequência em que ele saiu e tiver o mesmo `detEvento`
+  (`detalhe_do_evento`). Se a sequência tem, com prova, evento de outro conteúdo, este não foi registrado nela: aí sim é
+  `nao_registrado`, o de lá fica gravado na sequência, e a repetição sai na seguinte, como na carta de correção.
+- **SOAP Fault:** a regra única. 504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada: true`, e a intenção fica.
+- **O retorno é deste evento** com chave, tipo, sequência e ambiente iguais. `nSeqEvento` é opcional no `retEvento`: a recusa sem ele
+  vale; com outro número, não é desfecho (504). A recusa do reenvio não decide a tentativa sem resposta.
+- **Mesmo pagamento com outra `idempotencia`,** enquanto o primeiro pedido está sem resposta, é 409: registraria em dobro.
+- **Protocolo de 15 ou 17 posições (migration 0089).** É o `TProt` da NF-e e da NFC-e (`tiposBasico_v4.00.xsd`; P24 da NT 2026.011
+  v1.01, p. 52), e a NT 2025.002 v1.62 (§5.1) diz que hoje só a SEFAZ-SP adota as 17, na NFC-e. Vale para a prova da autorização e dos
+  eventos; a coluna da inutilização e a do documento recebido foram alargadas junto.
 - **Valor líquido (NT 2026.008 v1.02).** `vUnComLiq` e `vProdLiq` são opcionais. Conferidas: I11c-20 (1279, só `finNFe` 1,
   tolerância de R$ 0,01), 1282 e 1283 (total). Não conferidas, por serem "implementação futura": I11c-10 (1278), VB01-10 e
   VB01-20.
-- **Simples no IBS/CBS (NT 2026.005 v1.01).** A tabela CRT x `tpRegimeIBSCBS` x grupos (§2.3, p. 6) é a mesma da NT do
-  CT-e, e agora mora em `app/rtc/simples.py`, lida pelos dois. O efeito difere: o CT-e tem rejeição para cada linha (1090 a
-  1107); a NF-e não tem nenhuma. Por isso a NF-e recusa só o que a tabela manda **não** informar (e `tpRegimeIBSCBS` fora do
-  CRT, §2.1, p. 5; `cAtivSN` fora do Simples, I17d, p. 8; `gTribSN` com CST 620 e MEI com IBSCBS, p. 7). A falta de
-  `gTribSN`, `cAtivSN` ou `tpRegimeIBSCBS` passa, porque o autorizador a aceita. CRT 3 sem regime e com `gTribSN` não está
-  na tabela: fica com o autorizador.
-- **CBS zerada do CRT 2 sem o regime regular, só desde 2027.** A NT da NF-e não dá a data; a do CT-e (2026.005, §6, regra
-  06), com a mesma tabela, dá 2027. Emissão de 2026 não é recusada.
+- **Simples no IBS/CBS (NT 2026.005 v1.01).** A tabela CRT x `tpRegimeIBSCBS` x grupos (§2.3, p. 6) mora em
+  `app/rtc/simples_nfe.py`. A NF-e recusa só o que a tabela manda **não** informar. Este lote acrescenta uma linha: no excesso de
+  sublimite (CRT 2 sem o regime, e CRT 3 com `tpRegimeIBSCBS` 3) o `gTribSN` leva só o `gCBSSN`, porque o IBS sai pelo `gIBSCBS`;
+  o `gIBSSN` ali é recusado, na emissão desde 2027, como o resto da tabela. `test_regime_normal_com_opcao_pendente` aceitava o
+  `gIBSSN` com o regime 3, contra a tabela da p. 6: corrigido.
+- **B25-90 (1002), NT 2025.002-RTC v1.62.** Nota sem ICMS e sem ISSQN é recusada antes de numerar, menos no recebimento do pagamento
+  (`tpOperGov` 2). A regra fala da nota, não do item: basta um item com um dos dois. A exceção 2 (NT 2026.007, emitente sem IE)
+  não se aplica, porque o pedido exige a IE. Um teste aceitava a NFC-e só com IBS/CBS: estava errado e foi corrigido.
 - **Totais do Simples.** W59h-10 (1275), W59h-20 (1276), W59i-10 (1277) e W59j-10 (1284) saem como `TOTAL_DIVERGENTE`.
 - **Hash de idempotência.** Os campos novos, quando ausentes, não entram no hash: o pedido gravado antes deste lote e
   repetido agora devolve o mesmo documento (`app/contrato_v2/numeracao.py`).
@@ -4170,19 +4187,19 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
   `valor_icms` passa a valer também para item só com desconto, e a mensagem mostra a base esperada. Quem informava o ICMS sobre
   o valor bruto recebe 422.
 - **PIS e COFINS.** As Leis 10.637/2002 e 10.833/2003 (art. 1º, § 3º, V, a) e 9.718/1998 (art. 3º, § 2º, I), no mesmo diretório,
-  excluem o desconto incondicional: o `vBC` do PIS passa a ser `vProd` - `vDesc`. O valor continua zero, porque a v1 sai com
-  alíquota zero, e a v1 não escreve o grupo COFINS. **Pendente:** frete, seguro e outras despesas na base do PIS, que não
-  entraram; o motor tributário os soma, e a v1 teria de receber a alíquota para isso ter efeito.
+  excluem o desconto incondicional. A base dos dois é a receita da operação: `vProd` - `vDesc` + frete + seguro + outras despesas,
+  a mesma de `app/tributario/regimes.py`, com o frete em qualquer modalidade em que ele é cobrado na nota. Desde que a v1 passou a receber
+  a alíquota e o valor, item com desconto ou acréscimo cujo valor não é base x alíquota (um centavo de tolerância) é
+  `TRIBUTO_INCONSISTENTE`. O MOC não tem rejeição para essa conta: é coerência do próprio pedido, não regra do autorizador.
 - **NFC-e.** A da v1 sai sempre com `indPres` 1, então `modFrete` diferente de 9 é a X02-10 (753, obrigatória, p. 123): agora é
   recusada antes de gastar número, com ou sem frete. Seguro e outras despesas não têm regra que os vede e seguem como na NF-e.
-- **`cst` do item (2026-12-26).** A v1 aceitava qualquer texto e emitia sempre `ICMS00`: operação isenta, com ST ou do Simples
-  saía como tributada integralmente. Diferente de `00` agora é 422, com o caminho do `/v2`.
+- **`cst` do item.** Só `00`: outro valor é 422 na validação do corpo.
 - **CRT 1 ou 4 com CST 00: não é recusado na v1.** A regra é a N12-20 (590), **facultativa** no MOC 7.0, Anexo I, p. 99, e na NT
   2024.001 v1.20, p. 12: quem decide é a UF. A v1 não tem CSOSN; optante do Simples deve usar o `/v2`.
 - **Valor que o leiaute não comporta (2026-12-26).** Total de `frete`, `seguro` ou `outras_despesas` com mais de duas casas era
   arredondado em silêncio, e `1e40` derrubava o pedido com erro interno. Agora é 422, pelos tipos do XSD 4.00 (`TDec_1302`,
   `TDec_1104v`, `TDec_1110v`).
-- **Recusas novas e a `Idempotency-Key`.** As de `cst`, base e casas decimais são feitas ao montar a nota, depois da busca pela
+- **Recusas novas e a `Idempotency-Key`.** As de base e casas decimais são feitas ao montar a nota, depois da busca pela
   chave: a repetição de um pedido antigo, que hoje seria recusado, devolve o documento gravado.
 - **Teste da classe toda:** `tests/test_nfe_totais_dos_itens.py` soma os itens do XML assinado e compara com cada campo do
   `ICMSTot`, na v1 e no `/v2`, nos dois modelos, com pedidos aleatórios. No `/v2` nada divergiu.
