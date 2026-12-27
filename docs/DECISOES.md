@@ -1770,7 +1770,7 @@ criou. Recusar localmente com ela reprovaria o que a SEFIN aceita.
   padrão e só `https`. Uma por ambiente: nota de produção não é consultada no endereço da homologação. Sem a base, o
   certificado nem é aberto e o DANFSe é o gerado aqui. O destino continua passando pela lista de hosts oficiais.
 - `X-DANFSe-Origem` diz `propria` ou `adn`. `X-DANFSe-Reserva` diz o motivo da geração própria: `rota-sem-fonte`,
-  `host-nao-permitido` (base fora dos hosts oficiais e da lista de espelhos), `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `adn-sem-nfse` ou
+  `host-nao-permitido` (base fora dos hosts oficiais e da lista de espelhos), `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `nota-nao-vigente`, `adn-sem-nfse` ou
   `adn-<tipo do erro>`. Emissão sem XML autorizado, ou com XML que não se lê, é 422 sem consultar o ADN.
 - O cliente real nasce em `app/nfse/factory.py` e o dublê vem de `duble_da_nota`, com a nota gravada. O uso do
   certificado é gravado antes da consulta: nada fica travado no banco durante a rede.
@@ -3406,3 +3406,53 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Ainda somam como devidos** (lote da apuração, pendente): o ISS com exigibilidade suspensa (6 e 7) que vem com
   `ValorIss`, e o ISS retido pelo tomador. `total_iss` os conta como ISS das notas; separá-los do que o prestador
   recolhe fica para esse lote.
+
+## 2026-12-26 — Impressos: marca de cancelamento, código de barras na medida e DANFSe com descrição
+
+**Defeito (alto).** O PDF de documento cancelado ou substituído saía igual ao do válido, em todo modelo.
+
+- **NFS-e:** marca "CANCELADA" e "SUBSTITUÍDA" pela NT 008 v1.03, itens 2.5.1 e 2.5.2 (diagonal, 50 pontos ou mais,
+  Arial, cinza K35). A Helvetica do PDF tem as medidas da Arial e não exige arquivo de fonte.
+- **Demais modelos: regra do produto.** Nenhum manual em `sources/` (NF-e, NFC-e, CT-e, CT-e OS, MDF-e, BP-e, NFCom, NFAg,
+  NFGás, NF3e e DC-e) pede marca de cancelamento. O MOC 7.0 (Anexo II, 3.10.1) e o MOC CT-e 4.00 (Anexo II, 2.21.1)
+  admitem marca d'água que "não prejudique a legibilidade dos dados impressos". Todos levam a mesma marca da NFS-e, por
+  baixo do conteúdo, em toda folha, e uma por etiqueta de volume; o código de barras e o QR Code têm fundo branco com a
+  margem de silêncio. A palavra é a mesma no CT-e e nos outros de nome masculino. Na bobina e na etiqueta o corpo é o
+  maior que cabe (o mínimo de 50 pontos é da NFS-e, que é A4).
+- **Só marca com prova** (`app/danfe/situacao.py`): cancelamento registrado, no prazo, fora dele, por substituição da
+  NFC-e (110112), de ofício na NFS-e, ou entregue pela distribuição de DF-e; no transporte, o `procEvento`, porque o 631
+  também grava a data. "SUBSTITUÍDA" exige o evento da NFS-e, o 240140 do Fisco ou, no BP-e, a situação 102. O 110112 do
+  MDF-e é encerramento e não marca.
+- **Situação incerta sai com "SITUAÇÃO A CONFIRMAR":** pedido de cancelamento sem desfecho, duplicidade (573, 631) sem o
+  evento, consulta 101, 102, 151 ou 155 sem a prova gravada, substituição da NFS-e a confirmar. O papel não se diz
+  cancelado nem se passa por válido. A alternativa de recusar o PDF deixaria sem impresso quem pode ter nota válida.
+- **Cópia antiga.** O PDF não é guardado: sai do XML a cada pedido. A exportação e os webhooks levam XML, não PDF. O `/v1`
+  responde `Cache-Control: no-store`; o `/v2`, `no-cache` com `ETag` do conteúdo, que muda com a marca. PDF que o cliente
+  já baixou não tem como ser recolhido.
+- **`POST /v1/representacoes`** recebe só o XML: marca quando a chave é de documento do próprio tenant, emitido ou
+  recebido. Chave que o tenant não tem sai sem marca, e a rota não consulta autorizador.
+- **DANFSe do ADN:** nota que não está vigente sai sempre da geração própria (`X-DANFSe-Reserva: nota-nao-vigente`): não há
+  fonte que diga se o PDF do ADN traz a marca.
+
+**Código de barras.** O DANFE saía com menos de 6 cm (MOC 7.0, Anexo II, item 2) e o DACTE e o DAMDFE com menos de 1,5 cm
+de altura (MOC CT-e 4.00, 2.17; MOC MDF-e 3.00b, 2.2). O módulo passa a 0,265 mm, entre o mínimo de 0,02 cm e o máximo de
+0,03 cm, com dez módulos de silêncio, dentro dos 9 cm da área. Na chave com letras o módulo diminui para caber, sem passar
+do mínimo. O teste mede as barras no PDF e decodifica o código com um leitor próprio.
+
+**DANFSe (NT 008 v1.03, 2.4.5).** Código sai com a descrição do Anexo I v1.02; data, valor, percentual, CNPJ (inclusive
+alfanumérico), CPF, CEP, telefone, código de tributação e NBS, com máscara. Código que o Anexo I não descreve sai como
+veio; NIF também.
+
+- **O gerador oficial e o Anexo I divergem** na redação de nove códigos (por exemplo, `cStat` 100: "NFS-e Regular" no gerador,
+  "NFS-e Gerada" no Anexo I; `ambGer` 2: "Ambiente de Homologação" no gerador, "Sefin Nacional NFS-e" no Anexo I). Vale o
+  Anexo I, que é o "leiaute" a que a NT remete. A lista é `REDACAO_DIFERENTE` em `tests/test_danfse_oraculo_oficial.py`, e
+  diferença nova reprova.
+- `tpBM` 2 a 4 têm na descrição marcadores de parâmetros do município (`'ppBM'`, `'vInfoBM'`, `'aliqDifBM'`) que o XML não
+  traz: a descrição sai sem eles.
+- As reticências depois de 37, 77 ou 167 caracteres são opção para o campo que não comporta o texto (2.1): aqui o texto quebra
+  de linha e sai inteiro.
+- **Pendente por falta de leiaute:** `regApIBSCBSSN`, `cAtvSN`, `gTribSN` e `vReceitaBrutaSN` não existem no XSD v1.02
+  (`docs/REFERENCIAS.md` §3).
+
+**Folhas.** O DANFE de um item cabe em uma folha; a primeira linha dos quadros não encosta na borda; quadro de até meia
+folha (o do ICMS do DACTE, por exemplo) não se divide, e o maior continua com o título repetido.

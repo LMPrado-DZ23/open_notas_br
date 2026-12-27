@@ -354,6 +354,10 @@ def _validar_mapeamento_escopo(celula: Celula) -> list[str]:
 #: Provas de integração pela rota real com PostgreSQL real e transporte falso (nada sai da máquina): geração
 #: conferida campo a campo, XSD oficial carregado pelo teste, assinatura verificada sem `signxml` contra o
 #: certificado de TESTE e armazenamento relido depois de descartar o pool, com isolamento entre tenants.
+_NOTA_SITUACAO_IMPRESSA = (
+    '; documento cancelado ou substituído sai com a marca d\'água, e situação incerta, com "SITUAÇÃO A CONFIRMAR" '
+    "(tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; docs/DECISOES.md, 2026-12-26)"
+)
 _EVIDENCIA_INTEGRACAO_NFSE = "tests/test_integracao_nfse_nacional.py"
 _EVIDENCIA_INTEGRACAO_NFE = "tests/test_integracao_nfe_nfce.py"
 _EVIDENCIA_INTEGRACAO_TRANSPORTES = "tests/test_integracao_transportes.py"
@@ -527,6 +531,7 @@ _CELULAS_NFSE_NACIONAL = (
             "descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador "
             "oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); "
             "bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
+            + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _c(
@@ -1208,7 +1213,8 @@ _CELULAS_NFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios)",
+        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios)"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
         "NF-e (55)",
@@ -1481,7 +1487,8 @@ _CELULAS_NFCE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)",
+        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
         "NFC-e (65)",
@@ -2033,7 +2040,8 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
+        nota="golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
         "CT-e (57)",
@@ -2323,7 +2331,8 @@ _CELULAS_MDFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py)",
+        nota="golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py)"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
         "MDF-e (58)",
@@ -2563,7 +2572,7 @@ _CELULAS_NFCOM = (
             "DANFE-COM pelo MOC NFCom Anexo II v1.00, divisões I a VII (posições não reguladas), golden do texto e "
             "conteúdo conferido divisão a divisão: sinal negativo de cClass de dedução, '(Devolução)', protocolo "
             "com data, chave em 11 blocos, QR Code do XML, marca de homologação e de sem protocolo; GET "
-            "/v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051)"
+            "/v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051)" + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _nfcom(
@@ -2807,7 +2816,7 @@ _CELULAS_NFAG = (
             "identificação com chave em 11 blocos e protocolo, itens com IBS estadual, municipal e CBS e sinal de "
             "dedução, tributos e taxas, leituras, histórico de consumo, qualidade da água, informações "
             "complementares e de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET "
-            "/v1/nfag/{chave}/danfag e /v2 pdf"
+            "/v1/nfag/{chave}/danfag e /v2 pdf" + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _nfag(
@@ -3040,7 +3049,7 @@ _CELULAS_NFGAS = (
             "ICMS, IBS estadual, municipal e CBS e sinal de dedução, tributos e taxa regulatória, leituras por "
             "equipamento, histórico de consumo, avisos, informações de pagamento, QR Code do XML, marca de "
             "homologação e de sem protocolo; GET /v1/nfgas/{chave}/danfgas e /v2 pdf. Pendência: o mascaramento "
-            "do CPF (§2.3, 'a critério do emissor') não é aplicado"
+            "do CPF (§2.3, 'a critério do emissor') não é aplicado" + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _nfgas(
@@ -3153,7 +3162,7 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "todos os seguros, a partilha com a UF de término (fora do anexo, como no DACTE), modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, "
         "protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a "
         "partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos "
-        "quadros (o anexo só tem figura)",
+        "quadros (o anexo só tem figura)" + _NOTA_SITUACAO_IMPRESSA,
     ),
     "armazenamento": (
         Implementacao.IMPLEMENTED,
@@ -3423,6 +3432,7 @@ _CELULAS_BPE = (
             "CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e "
             "contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do "
             "DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
+            + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _bpe(
@@ -3701,6 +3711,7 @@ _CELULAS_BPE_TA = _variante_bpe(
             "DABPE do TA pelo MOC BP-e 1.00b Anexo II (a NT TA §1.1 remete a ele): o que o Anexo II regula e o XML "
             "do TA tem (origem e destino pelo ide, embarque, passageiro, componentes do TA, valores, chave, "
             "protocolo e QR Code), sem rótulo inventado para voo ou aeroporto; GET /v1/bpe-ta/{chave}/dabpe e /v2 pdf"
+            + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
 )
@@ -3807,7 +3818,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         "tests/test_nf3e_danf3e.py",
         "DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR "
         "Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e "
-        "X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)",
+        "X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     "armazenamento": (
         Implementacao.IMPLEMENTED,
@@ -6120,6 +6132,7 @@ _CELULAS_DCE = (
             "CODE-128C, modalidade do transporte, protocolo ou 'EMITIDA EM CONTINGÊNCIA', remetente e "
             "destinatário com o CPF mascarado (NT 2024.001 §9), grupo D, itens, textos fixos, QR Code e "
             "'EMITIDA EM HOMOLOGAÇÃO'; GET /v1/dce/{chave}/dace e /v2 pdf (ONB-051)"
+            + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _dce(

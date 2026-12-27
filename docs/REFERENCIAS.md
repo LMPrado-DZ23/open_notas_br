@@ -148,10 +148,12 @@ valor, deduções, base, alíquota aplicada, valor); federais (retenções, PIS/
 próprios e tipo de retenção); IBS/CBS (indicador de operação, localidade de incidência,
 base, alíquotas, reduções, alíquotas efetivas, valores por esfera, CBS); totais e
 informações complementares (itens rotulados da NT 008 e a linha da Lei 12.741/2012).
-Formatação (máscara, `R$`, data `DD/MM/AAAA`) é normalizada antes de comparar. Os
-códigos que o nosso PDF imprime crus (cStat, ambGer, tpAmb, tpEmit, opSimpNac,
+Formatação (máscara, `R$`, data `DD/MM/AAAA`) é normalizada antes de comparar o que o
+parser leu, e exigida igual à do oficial no texto do nosso PDF. Os
+códigos (cStat, ambGer, tpAmb, tpEmit, opSimpNac,
 regApTribSN, tribISSQN, regEspTrib, tpImunidade, tpSusp, tpBM, tpRetISSQN,
-tpRetPisCofins, finNFSe) são conferidos contra a descrição oficial pela tabela da NT 008.
+tpRetPisCofins, finNFSe) são conferidos contra a descrição oficial pela tabela da NT 008, e saem no nosso PDF com a
+descrição do Anexo I v1.02 (`app/danfse/apresentacao.py`).
 Nome e UF de município saem do código IBGE pela tabela oficial já versionada
 (`data/ibge_municipios.json`), como a NT 008 manda ("utilizar a descrição destes
 códigos"); o município do cabeçalho é `xLocEmi`. Além de comparar o valor lido, o teste
