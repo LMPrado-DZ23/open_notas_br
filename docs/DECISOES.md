@@ -3123,6 +3123,8 @@ solicitação", e não a consultada; quem atende o MDF-e é a SVRS.
 
 **`_cents` e `_ppm` só como inteiro JSON** (NF-e, NFC-e, NFCom, NF3e, NFAg, NFGás, BP-e, TM, TA e DC-e, na v1 e no `/v2`).
 `"100.00"` virava 100 centavos. A NF3e tinha uma cópia própria do tipo, com o mesmo defeito, e passou ao comum.
+A NFS-e nacional e a municipal do `/v2` declaravam 16 campos com `int` puro (valor do serviço, alíquotas e percentuais) e passaram
+ao mesmo leitor em 27/12/2026. `tests/test_inteiros_inventario.py` acha o campo pelo sufixo em todo pedido do motor.
 
 - **Repetição de pedido gravado.** A impressão guardada sempre foi a do valor convertido. Nas rotas de emissão, o texto ainda
   é lido como antes só para achar a chave: com pedido gravado e a mesma impressão, volta o documento gravado; sem pedido

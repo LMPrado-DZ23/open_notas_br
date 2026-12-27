@@ -23,7 +23,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import AwareDatetime, Field, model_validator
 
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn
-from app.contrato_v2.tipos import MILHAO, Centavos, Estrito
+from app.contrato_v2.tipos import MILHAO, SO_INTEIRO, Centavos, Estrito
 from app.core.identificadores import Cnpj
 
 MunicipioIbge = Annotated[str, Field(pattern=r"^[0-9]{7}$", description="código IBGE, 7 dígitos")]
@@ -32,7 +32,7 @@ Cep = Annotated[str, Field(pattern=r"^[0-9]{8}$")]
 Cpf = Annotated[str, Field(pattern=r"^[0-9]{11}$")]
 Digitos6 = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
 #: Percentual da DPS: 2 casas decimais, ou seja, passos de 100 partes por milhão.
-Percentual = Annotated[int, Field(ge=0, le=MILHAO, multiple_of=100)]
+Percentual = Annotated[int, Field(ge=0, le=MILHAO, multiple_of=100), SO_INTEIRO]
 #: `TSChaveNFSe` do leiaute 1.02 (o código de 4 posições pode ter letra).
 ChaveNfse = Annotated[str, Field(pattern=r"^[0-9A-Z]{50}$")]
 NAO_MONTADO = "não montado: 409 CAPACIDADE_INDISPONIVEL"
@@ -253,7 +253,7 @@ class ServIn(Estrito):
 
 
 class VServPrestIn(Estrito):
-    vServ_cents: Annotated[int, Field(gt=0, lt=10**15)]
+    vServ_cents: Annotated[int, Field(gt=0, lt=10**15), SO_INTEIRO]
 
 
 class DescontosIn(Estrito):
@@ -310,9 +310,9 @@ class VAjusteBCIn(Estrito):
     pAjusteBCISSQN_ppm: Percentual | None = None
     vAjusteBCISSQN_cents: Centavos | None = None
     documentos: DocumentosAjusteIn | None = None
-    vAjusteBCIBSCBSComExt_cents: Annotated[int, Field(ge=-(10**15), le=10**15)] | None = Field(
-        default=None, description="aceita negativo (item 2.13)"
-    )
+    vAjusteBCIBSCBSComExt_cents: (
+        Annotated[int, Field(ge=-(10**15), le=10**15), SO_INTEIRO] | None
+    ) = Field(default=None, description="aceita negativo (item 2.13)")
 
 
 class ExigSuspIn(Estrito):
@@ -387,9 +387,11 @@ class TotTribIn(Estrito):
     vTotTrib: VTotTribIn | None = None
     pTotTrib: PTotTribIn | None = None
     indTotTrib: Literal["0"] | None = None
-    pTotTribSN_ppm: Annotated[int, Field(ge=0, lt=MILHAO, multiple_of=100)] | None = Field(
-        default=None,
-        description="só ME/EPP: alíquota nominal da faixa do Simples (FAQ NFS-e v1.5, 20.5), até 99,99 %",
+    pTotTribSN_ppm: Annotated[int, Field(ge=0, lt=MILHAO, multiple_of=100), SO_INTEIRO] | None = (
+        Field(
+            default=None,
+            description="só ME/EPP: alíquota nominal da faixa do Simples (FAQ NFS-e v1.5, 20.5), até 99,99 %",
+        )
     )
 
     @model_validator(mode="after")

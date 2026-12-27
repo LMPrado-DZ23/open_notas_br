@@ -57,10 +57,12 @@ def _so_inteiro(valor: Any, validar: ValidatorFunctionWrapHandler) -> Any:
     return como(validar(valor))
 
 
-Centavos = Annotated[int, Field(ge=0, le=10**15), WrapValidator(_so_inteiro)]
-Ppm = Annotated[int, Field(ge=0, le=MILHAO), WrapValidator(_so_inteiro)]
+#: Para o campo com limites próprios: `Annotated[int, Field(...), SO_INTEIRO]`. `int` puro voltaria a ler texto.
+SO_INTEIRO = WrapValidator(_so_inteiro)
+Centavos = Annotated[int, Field(ge=0, le=10**15), SO_INTEIRO]
+Ppm = Annotated[int, Field(ge=0, le=MILHAO), SO_INTEIRO]
 #: MVA pode passar de 100 % (ONB-013, item 1: até 10 000 000 ppm).
-PpmMva = Annotated[int, Field(ge=0, le=10 * MILHAO), WrapValidator(_so_inteiro)]
+PpmMva = Annotated[int, Field(ge=0, le=10 * MILHAO), SO_INTEIRO]
 Decimal_ = Annotated[str, Field(pattern=r"^[0-9]{1,15}(\.[0-9]{1,10})?$")]
 Codigo = Annotated[str, Field(min_length=1, max_length=60)]
 Texto = Annotated[str, Field(min_length=1, max_length=2000)]
