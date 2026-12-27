@@ -593,6 +593,7 @@ export type ModeloV2 =
   | "nfe"
   | "nfce"
   | "nfse-nacional"
+  | "nfse-municipal"
   | "cte"
   | "cteos"
   | "cte-simplificado"
