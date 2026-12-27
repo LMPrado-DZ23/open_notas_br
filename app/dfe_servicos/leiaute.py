@@ -672,6 +672,16 @@ def escrever_agregadora(
     sub(g, "vTotDFe", moeda(grupo.vTotDFe_cents))
 
 
+def conferir_cnpj_do_destinatario(erros: Coletor, cnpj: str | None, regra: str) -> None:
+    """Regra "Validar CNPJ Destinatário (dígito de controle, zeros)" dos três Anexos I (rejeição 422), com letras ou não."""
+    if cnpj is not None and not cnpj_valido(cnpj):
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="dest.CNPJ",
+            regra=f"{regra}: dígito verificador inválido ou CNPJ zerado",
+        )
+
+
 def conferir_municipio(erros: Coletor, campo: str, cmun: str) -> None:
     if municipio(cmun) is None:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra="município inexistente (IBGE)")
@@ -704,6 +714,7 @@ __all__ = [
     "assinar_e_validar",
     "cnf_aleatorio",
     "conferir_chave",
+    "conferir_cnpj_do_destinatario",
     "conferir_compra_gov",
     "conferir_endereco",
     "conferir_municipio",

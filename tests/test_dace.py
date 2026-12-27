@@ -40,7 +40,7 @@ def _xml(
 ) -> tuple[str, bytes]:
     emissor_in = EmissorDCeIn.model_validate(emissor or c.emissor())
     documento_in = DocumentoDCeIn.model_validate(documento or c.documento())
-    totais = conferir(emissor_in, documento_in, dh_emissao=MOMENTO, ambiente=ambiente)
+    totais = conferir(emissor_in, documento_in, dh_emissao=MOMENTO, ambiente=ambiente, papeis=None)
     return gerador.gerar_assinado(
         emissor_in,
         documento_in,

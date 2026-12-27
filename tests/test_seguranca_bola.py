@@ -63,6 +63,7 @@ ROTAS_ADMIN: dict[str, str] = {
     "POST /v1/admin/dlq/{item_id}/replay": "replay de DLQ com tenant_id explícito (ADR 0001)",
     "POST /v1/admin/tenants/{tenant_id}/revogar-chave": "revogação de chave pelo operador",
     "PUT /v1/admin/tenants/{tenant_id}/producao": "produção do v2 habilitada pelo operador (ONB-070)",
+    "PUT /v1/admin/tenants/{tenant_id}/papeis-dce": "papéis da DC-e declarados pelo operador (ONB-181)",
     "POST /v1/admin/consumidores/{consumidor_id}/credenciais": "credencial de consumidor emitida pelo operador "
     "(ADR 0015)",
     "PATCH /v1/admin/consumidores/{consumidor_id}": "suspensão e cota do consumidor definidas pelo operador "

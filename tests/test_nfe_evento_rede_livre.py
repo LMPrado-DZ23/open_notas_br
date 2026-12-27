@@ -26,6 +26,7 @@ from sqlalchemy import delete, select, text, update
 from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
 from tests.contrato_v2_comum import NS, evento_enviado, prot_nfe, ret_evento, situacao
 from tests.nfe_comum import retorno_evento
+from tests.rede_sem_trava import TRAVAS_ADVISORY_DO_BANCO
 from tests.test_contingencia_rede_livre import _circuitos_limpos, _estrito
 from tests.test_contrato_v2_reconsulta import (
     _consulta_cadastrada,
@@ -159,7 +160,7 @@ async def _conferir_livre() -> None:
     async with obter_sessionmaker()() as sessao:
         for modelo in (FiscalDocument, NfeEvento):
             await sessao.execute(select(modelo.id).with_for_update(nowait=True))
-        travas = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+        travas = TRAVAS_ADVISORY_DO_BANCO
         assert await sessao.scalar(text(travas)) == 0
 
 

@@ -128,9 +128,18 @@ LEIAUTE_NFSE = {
     "pacote": "DPS/NFS-e nacional 1.01 ou 1.02, pela data e pelo ambiente",
 }
 CONTEUDO_NFSE = ConteudoFiscal(
-    tributos="configuracao_do_tenant",
-    valores="texto decimal, como na v1",
-    campos="os de POST /v1/emissoes",
+    tributos="pedido",
+    valores="centavos e partes por milhão (`_cents`, `_ppm`)",
+    campos=(
+        "`emitente` e `documento` com as tags do infDPS; o corpo com os campos de POST /v1/emissoes, com os tributos da "
+        "configuração do tenant, é aceito e está obsoleto"
+    ),
+)
+LEIAUTE_NFSE_MUNICIPAL = {"versao": "2.04", "pacote": "ABRASF NFS-e 2.04, com a errata do XSD"}
+CONTEUDO_NFSE_MUNICIPAL = ConteudoFiscal(
+    tributos="pedido",
+    valores="inteiros de centavos (_cents) e partes por milhão (_ppm)",
+    campos="os da NFS-e nacional; o que o RPS ABRASF 2.04 não comporta é recusado, nunca descartado",
 )
 
 MODELOS: dict[ModeloV2, Modelo] = {
@@ -167,12 +176,15 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("cancelamento", "101101", True),
             EventoModelo("confirmacao_prestador", "202201", True),
             EventoModelo("rejeicao_prestador", "202205", True),
-            # Registrado pelo Sistema Nacional ao gerar a substituta: só em POST /v1/emissoes/{id}/substituicao.
+            # Registrado pelo Sistema Nacional ao gerar a substituta: não se pede como evento, e sim em
+            # POST /v2/nfse-nacional/documentos/{referencia}/substituicao.
             EventoModelo("cancelamento_substituicao", "105102", False),
         ),
     ),
-    # A rota municipal ABRASF existe só na v1 (POST /v1/emissoes decide pela configuração do tenant).
-    ModeloV2.NFSE_MUNICIPAL: Modelo(ModeloV2.NFSE_MUNICIPAL, None, False, True),
+    # ABRASF 2.04: `CancelarNfse` não tem código de evento, e o prazo é do município. A substituição tem rota própria.
+    ModeloV2.NFSE_MUNICIPAL: Modelo(
+        ModeloV2.NFSE_MUNICIPAL, None, True, True, (EventoModelo("cancelamento", None, True),)
+    ),
     ModeloV2.CTE: Modelo(
         ModeloV2.CTE,
         "57",

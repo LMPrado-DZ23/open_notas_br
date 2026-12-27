@@ -99,8 +99,8 @@ class TestCatalogo:
         assert nf3e["leiaute"]["versao"] == "1.00"
         assert nf3e["servicos"] == {
             "inutilizacao": False,
-            "series": False,
-            "status_servico": False,
+            "series": True,
+            "status_servico": True,
             "contingencia_transmitida": False,
             "inutilizacao_encerrada": {},
             "inutilizacao_fonte": None,
@@ -132,10 +132,21 @@ class TestCatalogo:
         assert any(item["modelo"] == "nf3e" and item["versao"] == "1.00" for item in leiautes)
 
     async def test_onb_042_operacao_que_a_nf3e_nao_tem_e_409(self, cliente, tenant_pronto) -> None:
-        for rota in ("/v2/nf3e/series/1", "/v2/nf3e/status-servico?uf=RS&ambiente=homologacao"):
-            resposta = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
-            assert resposta.status_code == 409, (rota, resposta.text)
-            assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+        resposta = await cliente.post(
+            "/v2/nf3e/inutilizacoes",
+            json={
+                "referencia": "a" * 32,
+                "ambiente": "homologacao",
+                "uf": "RS",
+                "serie": 1,
+                "numero_inicial": 1,
+                "numero_final": 1,
+                "justificativa": "Numero pulado por falha do sistema",
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
 
 
 class TestEmissao:

@@ -244,12 +244,28 @@ async def test_onb_080_reconsultas_sem_certificado_sao_certificado_ausente(
     assert do_evento.json()["codigo"] == "CERTIFICADO_AUSENTE"
 
 
+async def _cadastro_no_preflight_municipal(cliente, quem) -> dict[str, object]:
+    """O item `cadastro_municipal` do preflight do modelo municipal, no município da configuração."""
+    resposta = await cliente.get(
+        "/v2/preflight",
+        params={
+            "modelo": "nfse-municipal",
+            "ambiente": "homologacao",
+            "cnpj": "11222333000181",
+            "municipio": "3550308",
+        },
+        headers={"X-API-Key": quem["api_key"]},
+    )
+    assert resposta.status_code == 200, resposta.text
+    return next(i for i in resposta.json()["itens"] if i["item"] == "cadastro_municipal")
+
+
 @pytest.mark.parametrize(
     ("provedor", "codigo"),
     [
         (None, "MUNICIPIO_SEM_DRIVER"),
         ("abrasf_1_0", "MUNICIPIO_SEM_DRIVER"),
-        ("abrasf_2_04", "MUNICIPIO_NAO_ADERENTE"),
+        ("abrasf_2_04", None),
     ],
 )
 async def test_onb_080_nfse_de_municipio_nao_aderente_diz_se_ha_driver(
@@ -277,8 +293,16 @@ async def test_onb_080_nfse_de_municipio_nao_aderente_diz_se_ha_driver(
     await sessao_db.commit()
     resposta = await emitir(cliente, pronto, pedido())
     assert resposta.status_code == 422, resposta.text
-    assert resposta.json()["codigo"] == codigo
+    # O nacional manda ao modelo municipal (decisão da junção do trem 1, docs/DECISOES.md 2026-12-26), e é ele que diz
+    # se há driver: sem registro ou com outro provedor, `MUNICIPIO_SEM_DRIVER`.
+    assert resposta.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE"
+    assert "/v2/nfse-municipal/documentos" in resposta.json()["proxima_acao"]
     assert await contar(Invoice) == 0
+    item = await _cadastro_no_preflight_municipal(cliente, pronto)
+    if codigo is None:
+        assert item["codigo"] != "MUNICIPIO_SEM_DRIVER", item
+    else:
+        assert (item["codigo"], item["bloqueia"]) == (codigo, True), item
 
 
 def test_onb_080_autorizador_inacessivel_so_manda_repetir_quando_nada_saiu() -> None:
@@ -670,15 +694,15 @@ async def test_erro_nosso_ao_registrar_a_falha_do_certificado_nao_encobre_o_erro
 
 
 @pytest.mark.parametrize(
-    ("registro", "saida"),
+    ("registro", "atende"),
     [
-        ({"url_homologacao": "https://prefeitura.example/ws"}, "use POST /v1/emissoes"),
-        ({}, "o /v1 também não o atende ainda"),
+        ({"url_homologacao": "https://prefeitura.example/ws"}, True),
+        ({}, False),
     ],
-    ids=["o-v1-atende", "o-v1-nao-atende"],
+    ids=["o-municipal-atende", "o-municipal-nao-atende"],
 )
 async def test_onb_080_so_manda_ao_v1_o_municipio_que_o_v1_atende(
-    cliente, pronto, sefin, sessao_db, registro, saida
+    cliente, pronto, sefin, sessao_db, registro, atende
 ) -> None:
     await sessao_db.execute(
         text(
@@ -701,7 +725,17 @@ async def test_onb_080_so_manda_ao_v1_o_municipio_que_o_v1_atende(
     await sessao_db.commit()
     resposta = await emitir(cliente, pronto, pedido())
     assert resposta.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE", resposta.text
-    assert saida in resposta.json()["detail"]
+    # O destino é o modelo municipal do v2, não mais a v1; é o preflight dele que diz se o registro o atende.
+    assert "/v2/nfse-municipal/documentos" in resposta.json()["detail"]
+    assert "/v1/emissoes" not in resposta.json()["detail"]
+    item = await _cadastro_no_preflight_municipal(cliente, pronto)
+    assert item["codigo"] != "MUNICIPIO_SEM_DRIVER", item
+    if atende:
+        assert item["codigo"] != "NFSE_REGISTRO_MUNICIPAL_INCOMPLETO", item
+    else:
+        assert (item["codigo"], item["bloqueia"]) == ("NFSE_REGISTRO_MUNICIPAL_INCOMPLETO", True), (
+            item
+        )
 
 
 async def test_onb_221_678_do_mdfe_barra_o_mesmo_cnpj_em_outro_tenant(sessao_db, tenant_id) -> None:

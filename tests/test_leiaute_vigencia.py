@@ -145,7 +145,12 @@ async def test_onb_090_capacidades_dizem_o_leiaute_da_data(cliente, tenant_pront
     mdfe = na_data["mdfe"]["producao"]
     assert mdfe["vigente_desde"] is None and mdfe["fonte"] is None
     assert "2022.002" in mdfe["pendencia"]
-    assert na_data["gtve"] == {} and na_data["nfse-municipal"] == {}
+    assert na_data["gtve"] == {}
+    # A municipal tem motor no v2: o pacote ABRASF 2.04, sem data de início em fonte versionada.
+    for ambiente in ("producao", "homologacao"):
+        municipal = na_data["nfse-municipal"][ambiente]
+        assert (municipal["versao"], municipal["vigente_desde"]) == ("2.04", None)
+        assert municipal["pendencia"].startswith("ABRASF 2.04")
 
 
 async def test_onb_090_capacidades_sem_data_valem_hoje_em_brasilia(
@@ -281,3 +286,42 @@ def test_onb_013_sem_ambiente_legivel_quem_recusa_e_o_xsd(monkeypatch, xml) -> N
     monkeypatch.setattr(validacao, "hoje_em_brasilia", lambda: date(2020, 1, 1))
     with pytest.raises(validacao.ErroValidacaoNFe):
         validacao.validar_xsd(xml)
+
+
+@pytest.mark.parametrize("ambiente", ["simulacao", "homologacao", "producao"])
+async def test_onb_090_leiaute_e_leiaute_na_data_nunca_divergem(
+    cliente, tenant_pronto, ambiente
+) -> None:
+    """Uma fonte só: `leiaute` (com a vigência) e `leiaute_na_data` dizem o mesmo pacote e a mesma pendência, em todo
+    modelo, ambiente e data — inclusive antes do primeiro pacote da tabela e depois do último."""
+    fiscal = "homologacao" if ambiente == "simulacao" else ambiente
+    datas = [
+        "2024-10-29",
+        "2024-10-30",
+        "2026-12-06",
+        "2026-12-07",
+        "2026-12-08",
+        "2026-12-14",
+        "2030-01-01",
+    ]
+    for data in datas:
+        corpo = await _capacidades(cliente, tenant_pronto, data=data, ambiente=ambiente)
+        for modelo in corpo["modelos"]:
+            leiaute = modelo["leiaute"]
+            if leiaute is None:
+                assert modelo["leiaute_na_data"] == {}, (modelo["modelo"], data)
+                continue
+            na_data = modelo["leiaute_na_data"].get(fiscal)
+            caso = (modelo["modelo"], ambiente, data)
+            if na_data is None:
+                assert leiaute["vigencia"] == "desconhecida", caso
+                continue
+            assert leiaute["vigencia"] == "vigente", caso
+            assert (leiaute["versao"], leiaute["pacote"]) == (
+                na_data["versao"],
+                na_data["pacote"],
+            ), caso
+            assert leiaute["pendencia"] == na_data["pendencia"], caso
+            assert (na_data["fonte"] is None) == (
+                leiaute["base"] == "pacote instalado; a fonte não publica a data de início"
+            ), caso

@@ -228,9 +228,7 @@ async def _estados_efetivos(
     em_contingencia = await transportes.chaves_em_contingencia(
         db, tenant.id, [d.chave or "" for _, d in transporte if not d.xml_autorizado]
     )
-    faturas = await nfse.faturas(
-        db, tenant.id, [r.referencia for r, _ in candidatos if r.modelo == ModeloV2.NFSE_NACIONAL]
-    )
+    faturas = await nfse.faturas(db, tenant.id, [r for r, _ in candidatos if r.modelo in nfse.VIAS])
     tentativas = await tentativa.ultimas(
         db,
         [f.id for f, _ in faturas.values() if f.status is StatusFatura.PROCESSANDO],
@@ -247,8 +245,8 @@ async def _estados_efetivos(
                 and (documento.chave or "") in em_contingencia,
                 cancelamento_incerto=registro.id in incertos,
             )
-        elif registro.modelo == ModeloV2.NFSE_NACIONAL:
-            fatura, nota = faturas.get(registro.referencia, (None, None))
+        elif registro.modelo in nfse.VIAS:
+            fatura, nota = faturas.get(registro.id, (None, None))
             estado = nfse.estado_de(
                 registro,
                 fatura,

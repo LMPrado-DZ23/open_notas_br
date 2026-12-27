@@ -107,7 +107,9 @@ class TestAliquotaIss:
 
 
 def _fatura(valor: str = "100.00", desconto: str | None = None) -> SimpleNamespace:
-    return SimpleNamespace(id=uuid.uuid4(), valor_servico=valor, valor_desconto=desconto)
+    return SimpleNamespace(
+        id=uuid.uuid4(), valor_servico=valor, valor_desconto=desconto, payload=None
+    )
 
 
 def _calculo(valor_total: Decimal, erros: list[str] | None = None) -> SimpleNamespace:
@@ -719,3 +721,74 @@ class TestConsultas:
         sessao = SessaoFila([apuracao])
 
         assert await service.por_id(sessao, apuracao.tenant_id, apuracao.id) is apuracao
+
+
+def _nfse(valores: str, trib_issqn: str | None = "1") -> str:
+    tribmun = (
+        "" if trib_issqn is None else f"<tribMun><tribISSQN>{trib_issqn}</tribISSQN></tribMun>"
+    )
+    return (
+        '<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe>'
+        f"<DPS><infDPS><valores><trib>{tribmun}</trib></valores></infDPS></DPS>"
+        f"<valores>{valores}<vLiq>10.00</vLiq></valores></infNFSe></NFSe>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("xml", "esperado"),
+    [
+        (_nfse("<vISSQN>0.29</vISSQN>"), Decimal("0.29")),
+        (_nfse("<vISSQN>0.00</vISSQN>", trib_issqn="2"), Decimal("0.00")),
+        (_nfse(""), None),
+        (_nfse("", trib_issqn="2"), Decimal("0.00")),
+        (_nfse("", trib_issqn="3"), Decimal("0.00")),
+        (_nfse("", trib_issqn="4"), Decimal("0.00")),
+        (_nfse("", trib_issqn=None), None),
+        (None, None),
+    ],
+)
+def test_iss_da_nota_do_pedido_e_o_que_a_sefin_apurou(
+    xml: str | None, esperado: Decimal | None
+) -> None:
+    """`vISSQN` da NFS-e; sem ele, a própria nota autorizada diz se não é tributável (ISS zero) ou se falta o valor."""
+    assert service.iss_apurado(xml) == esperado
+
+
+def _comp_nfse(valores: str, exigibilidade: str | None = "1") -> str:
+    """`CompNfse` ABRASF 2.04 só com o que a apuração lê: `ValoresNfse` e a `ExigibilidadeISS` da declaração."""
+    exig = "" if exigibilidade is None else f"<ExigibilidadeISS>{exigibilidade}</ExigibilidadeISS>"
+    return (
+        '<CompNfse xmlns="http://www.abrasf.org.br/nfse.xsd"><Nfse versao="2.04"><InfNfse>'
+        f"<ValoresNfse><BaseCalculo>10.00</BaseCalculo>{valores}<ValorLiquidoNfse>10.00</ValorLiquidoNfse>"
+        "</ValoresNfse><DeclaracaoPrestacaoServico><InfDeclaracaoPrestacaoServico>"
+        f"<Servico>{exig}</Servico></InfDeclaracaoPrestacaoServico></DeclaracaoPrestacaoServico>"
+        "</InfNfse></Nfse></CompNfse>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("xml", "esperado"),
+    [
+        (_comp_nfse("<ValorIss>0.50</ValorIss>"), Decimal("0.50")),
+        (_comp_nfse("<ValorIss>0.00</ValorIss>", exigibilidade="3"), Decimal("0.00")),
+        # Sem `ValorIss`: o manual ABRASF 2.04 (p. 9) só dá ISS zero à imunidade, isenção, exportação e não incidência.
+        (_comp_nfse(""), None),
+        (_comp_nfse("", exigibilidade="2"), Decimal("0.00")),
+        (_comp_nfse("", exigibilidade="3"), Decimal("0.00")),
+        (_comp_nfse("", exigibilidade="4"), Decimal("0.00")),
+        (_comp_nfse("", exigibilidade="5"), Decimal("0.00")),
+        (_comp_nfse("", exigibilidade="6"), None),
+        (_comp_nfse("", exigibilidade="7"), None),
+        (_comp_nfse("", exigibilidade=None), None),
+        # Valor fora do `tsValor` não é lido: indeterminado, nunca a alíquota do cadastro.
+        (_comp_nfse("<ValorIss>0,50</ValorIss>"), None),
+        (_comp_nfse("<ValorIss>-1.00</ValorIss>"), None),
+        ("<CompNfse", None),
+        (None, None),
+    ],
+)
+def test_iss_da_nota_municipal_e_o_que_o_municipio_apurou(
+    xml: str | None, esperado: Decimal | None
+) -> None:
+    """`ValorIss` da NFS-e ABRASF; sem ele, a exigibilidade da nota diz se o ISS é zero ou se falta o valor."""
+    assert service.iss_apurado_municipal(xml) == esperado

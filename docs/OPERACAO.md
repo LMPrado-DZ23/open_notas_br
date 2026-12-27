@@ -133,6 +133,11 @@ continua sem repetir. Pare antes a versão nova. Subir de novo, com números nov
 
 O mesmo comando desfaz antes as que vieram depois:
 
+- **0084** apaga `tenants.papeis_dce`: os papéis da DC-e declarados pelo operador voltam a não declarados, e o operador os
+  grava de novo depois de subir.
+- **0079** recusa a descida se alguma configuração fiscal tem `regime_inicio` ou `regimes_anteriores`: apagá-los faria a
+  nota retroativa perder o regime declarado. Limpe os dois campos pela API (`PUT /v1/me/config-fiscal`) só se o tenant
+  concordar, e repita o comando.
 - **0082** recusa a descida se há pedido em `pedidos_evento_recebido`: sem ele, repetir o pedido deixa de ser reconhecido.
 - **0081** recusa a descida se `nfe_manifestacoes` tem prova de registro ou tentativa sem desfecho.
 - **0080** apaga os RNTRC, TAF e registros estaduais do cofre, que o dono grava de novo.

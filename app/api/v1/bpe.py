@@ -28,6 +28,7 @@ from app.bpe.autorizacao import CSTAT_INCERTA
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.variante import COMUM, Variante, da_raiz
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -449,6 +450,7 @@ async def emitir_com_chave(
         return await _repeticao(
             db, tenant, transporte, existente, em_voo_vigente=bool(vigente), variante=variante
         )
+    exigir_inteiros(pedido)
 
     # Cota de emissão (COTA_EXCEDIDA e LIMITADOR_INDISPONIVEL, como a NF-e): depois da repetição, que só devolve o
     # gravado e por isso não gasta a cota nem é barrada por ela, e antes da produção, do número, do certificado e da rede.
@@ -501,6 +503,7 @@ async def emitir_com_chave(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=BPeOut,
     summary="Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     responses={

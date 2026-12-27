@@ -380,7 +380,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CERTIFICADO_CADEIA_INVALIDA` | 422 | A1 fora da cadeia ICP-Brasil, AC vencida, uso da chave inadequado, sem CNPJ no SAN ou chave de outro certificado (ADR 0040) |
 | `CERTIFICADO_REVOGADO` | 422 | A1 ou AC da cadeia na LCR do emissor (ADR 0040) |
 | `MUNICIPIO_NAO_ADERENTE` | 422 | município fora do padrão nacional |
-| `MUNICIPIO_SEM_DRIVER` | 422 | NFS-e no `/v2`: município fora do padrão nacional e sem driver |
+| `MUNICIPIO_SEM_DRIVER` | 422 | contrato v2: o município emite por sistema próprio e o motor não tem driver para ele |
+| `CREDENCIAL_MUNICIPAL_AUSENTE` | 422 | contrato v2: o município exige credencial de webservice e o tenant não tem uma ativa |
 | `CORPO_GRANDE_DEMAIS` | 413 | corpo acima de 1 MiB (rotas de arquivo têm teto próprio) |
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
@@ -408,6 +409,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `ALIQUOTA_REFERENCIA_AUSENTE` | 422 | `POST /v1/tax/simular` para ano sem alíquota publicada (hoje, só 2026 e 2027 têm) e sem `aliquota_cbs`/`aliquota_ibs` informadas; na apuração, o mesmo código marca cada fatura em `pendencias` quando o ano não tem alíquota oficial nem informada em `PUT /v1/me/aliquotas-ibscbs/{ano}` |
 | `ALIQUOTA_ISS_AUSENTE` | 422 | apuração: o município do tenant não tem `aliquota_iss` configurada no ambiente da apuração (`PUT /v1/me/config-fiscal`); o ISS da fatura é indeterminado e o IBS/CBS, que tem o ISS na base, não é calculado — marca cada fatura em `pendencias`, deixa a apuração `pending` com `total_iss: null` e `total_tributos: null`. Alíquota configurada como zero não é ausência: calcula ISS zero e fecha |
 | `CALCULO_TRIBUTARIO_INVALIDO` | 422 | apuração: o motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, alíquota fora de 0..1, só uma das duas alíquotas) ou o desconto supera o valor do serviço (base negativa: ISS indeterminado e `total_iss: null`); marca a fatura em `pendencias` e deixa a apuração `pending` |
+| `ISS_NAO_APURADO` | 422 | apuração: a NFS-e emitida com os tributos do pedido não traz o `vISSQN` apurado pela SEFIN e é tributável; o ISS da fatura fica indeterminado e ela vai para `pendencias` |
 | `APURACAO_PENDENTE` | 409 | `POST /v1/apuracoes/{id}/guia` para apuração `pending` (fatura cujo tributo não foi calculado: `ALIQUOTA_REFERENCIA_AUSENTE`, `ALIQUOTA_ISS_AUSENTE` ou `CALCULO_TRIBUTARIO_INVALIDO`); nenhuma guia sai dela, para nenhum provedor — `pendencias` no corpo, `retryable: false` |
 | `ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE` | 409 | `PUT /v1/me/aliquotas-ibscbs/{ano}` para ano que tem alíquota de referência oficial (hoje, 2026): a tabela oficial vence e nada é gravado — `ano` no corpo, `retryable: false` |
 | `ALIQUOTA_INFORMADA_NAO_ENCONTRADA` | 404 | `GET`/`DELETE /v1/me/aliquotas-ibscbs/{ano}` sem alíquota informada pelo tenant para o ano — `ano` no corpo |

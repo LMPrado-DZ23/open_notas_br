@@ -28,6 +28,7 @@ from typing import Final
 
 from lxml import etree
 
+from app.core.erro_seguro import descrever_erro, falha_do_xsd
 from app.core.schemas import raiz_schemas
 
 #: Namespace dos elementos da NFS-e (atributo `targetNamespace` do XSD oficial).
@@ -71,7 +72,9 @@ def ler_xml(xml: bytes, *, contexto: str) -> etree._Element:
     try:
         raiz = etree.fromstring(xml, parser=parser_seguro())
     except etree.XMLSyntaxError as exc:
-        raise ErroLeiauteAbrasf(f"{contexto}: XML malformado: {exc}") from exc
+        raise ErroLeiauteAbrasf(
+            f"{contexto}: XML malformado ({descrever_erro(exc)}, linha {exc.lineno})"
+        ) from exc
     if raiz.getroottree().docinfo.doctype:
         raise ErroLeiauteAbrasf(f"{contexto}: DOCTYPE não permitido")
     return raiz
@@ -99,7 +102,6 @@ def validar(raiz: etree._Element, *, elemento: str) -> None:
         raise ErroLeiauteAbrasf(f"raiz {raiz.tag!r} onde o leiaute exige {esperado!r}")
     schema = validador()
     if not schema.validate(raiz):
-        erro = schema.error_log[0]
         raise ErroLeiauteAbrasf(
-            f"{elemento} fora do XSD ABRASF 2.04: {erro.message} (linha {erro.line})"
+            f"{elemento} fora do XSD ABRASF 2.04: {falha_do_xsd(schema.error_log[0])}"
         )

@@ -373,10 +373,9 @@ _CELULAS_NFSE_NACIONAL = (
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
             "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
-            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Pendência "
-            "REGIME-NA-COMPETENCIA: a competência pedida (data_competencia) vai ao dCompet, mas rota e opSimpNac usam o "
-            "regime atual do cadastro: em nota retroativa a uma troca de regime a SEFIN confere (E0160); resolve-se com "
-            "regime por vigência no cadastro"
+            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Rota, "
+            "opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime "
+            "conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
         ),
     ),
     _c(
@@ -723,7 +722,8 @@ _CELULAS_NFSE_MUNICIPAL = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_FLUXO,
-        nota="GerarNfse; desfecho ambíguo consultado por RPS antes de concluir; "
+        nota="GerarNfse, na v1 e em POST /v2/nfse-municipal/documentos, com os tributos no pedido "
+        "(tests/test_nfse_municipal_v2.py); desfecho ambíguo consultado por RPS antes de concluir; "
         + _NOTA_SEM_ENDPOINT,
     ),
     _c(
@@ -734,7 +734,7 @@ _CELULAS_NFSE_MUNICIPAL = (
         Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_LOTE,
         nota=(
-            "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD "
+            "POST /v1/nfse/lotes-rps e POST /v2/nfse-municipal/lotes: RecepcionarLoteRps com RPS e lote assinados e validados no XSD "
             "antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido "
             "(nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, "
             "sem reenvio. O lote síncrono tem célula própria. " + _NOTA_SEM_ENDPOINT
@@ -774,8 +774,8 @@ _CELULAS_NFSE_MUNICIPAL = (
         Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_FLUXO,
         nota=(
-            "CancelarNfse com os códigos 1 a 5 do XSD 2.04; ambíguo confirmado por ConsultarNfsePorRps; "
-            + _NOTA_SEM_ENDPOINT
+            "CancelarNfse com os códigos 1 a 5 do XSD 2.04, na v1 e em /v2/nfse-municipal; ambíguo confirmado por "
+            "ConsultarNfsePorRps; " + _NOTA_SEM_ENDPOINT
         ),
     ),
     _c(
@@ -2390,10 +2390,12 @@ _CELULAS_NFCOM = (
             "SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento "
             "409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC "
             "v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) "
-            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py); CNPJ com letras da emissão ao cancelamento, no QR Code "
+            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py); gRed (cClassTrib 200043 e 200044, 60 %) e "
+            "gDevTrib por ente, gIBSCBS exigido pelo CST no CRT 3 (006), gEstornoCred e doação pelos indicadores da tabela, com os totais, no XML do /v2 "
+            "(tests/test_nfcom_ibscbs.py); DV do CNPJ do destinatário (G22, tests/test_dfe_servicos_cnpj_destinatario.py); CNPJ com letras da emissão ao cancelamento, no QR Code "
             "e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 "
             "p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, "
-            "ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL)"
+            "ICMSUFDest, retTrib, gCompraGov, ISUFEmit e gDif (nenhum cClassTrib da NFCom o permite)"
             + _NOTA_UFS_NFCOM
         ),
     ),
@@ -5929,9 +5931,12 @@ _CELULAS_CONTRATO_V2 = (
             "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: "
             "referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), "
             "rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, "
-            "DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
-            "serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota "
-            "municipal ABRASF só na v1"
+            "DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e "
+            "manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
+            "serviço, tributação do ISS, retenções e IBS/CBS no pedido, com as tags do infDPS, conferidos pelas regras do "
+            "Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade "
+            "(tests/test_contrato_v2_nfse_conteudo.py). Sem motor: grupo obra, DPS do tomador ou do intermediário e rota "
+            "municipal ABRASF"
         ),
         escopo=Escopo(operacao="contrato v2: NFS-e nacional"),
     ),
@@ -5980,7 +5985,8 @@ _CELULAS_DCE = (
             "Anexo I conferidos contra o PDF, literal da E04-20 em homologação, regras C02 a F03, I06-10/I06-20 e "
             "W16 antes de montar, CNPJ com letras recusado (o TCnpj vigente só tem dígitos), e a de aplicabilidade C02-30 (não contribuinte; MEI só para consumidor e só "
             "depois da vigência da NT v1.40) (tests/test_dce_pedido.py, tests/test_dce_gerador.py). Fisco (0) e "
-            "ECT (4) são 409 CAPACIDADE_INDISPONIVEL. Risco aberto: infSolicDCe vazio exigido pelo XSD e reservado "
+            "ECT (4) são 409 CAPACIDADE_INDISPONIVEL, e também o papel fora dos declarados pelo operador para o tenant "
+            "(`papeis` em /v2/capacidades; Anexo III §§1.2 a 1.4; tests/test_dce_papeis.py). Risco aberto: infSolicDCe vazio exigido pelo XSD e reservado "
             "ao fisco pelo Anexo I (ZB01-10, 229) — só a homologação real responde (ADR 0030, item 4.1)"
         ),
     ),

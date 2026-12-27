@@ -103,12 +103,11 @@ def _extra(c_ind_op: str) -> dict[str, str]:
 
 class TestConferencia:
     def test_vigente_passa_sem_erro(self) -> None:
-        emissao_service._conferir_indicador_operacao(
-            config_servico(extra=_extra(VIGENTE)), date(2026, 12, 12)
-        )
+        emissao_service._conferir_indicador_operacao(VIGENTE, date(2026, 12, 12))
 
     def test_sem_ibscbs_nao_ha_o_que_conferir(self) -> None:
-        emissao_service._conferir_indicador_operacao(config_servico(extra=None), date(2026, 12, 12))
+        for ausente in (None, ""):
+            emissao_service._conferir_indicador_operacao(ausente, date(2026, 12, 12))
 
     @pytest.mark.parametrize(
         ("c_ind_op", "quando", "situacao", "trecho"),
@@ -128,9 +127,7 @@ class TestConferencia:
         self, c_ind_op: str, quando: date, situacao: str, trecho: str
     ) -> None:
         with pytest.raises(emissao_service.IndicadorOperacaoRecusado, match=trecho) as erro:
-            emissao_service._conferir_indicador_operacao(
-                config_servico(extra=_extra(c_ind_op)), quando
-            )
+            emissao_service._conferir_indicador_operacao(c_ind_op, quando)
         assert erro.value.situacao == situacao
         assert erro.value.c_ind_op == c_ind_op
         assert erro.value.data == quando

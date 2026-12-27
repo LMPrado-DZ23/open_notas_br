@@ -35,8 +35,9 @@ def _por_area(esquema: dict[str, Any]) -> dict[str, list[tuple[str, str, dict[st
 def _tipo(schema: dict[str, Any]) -> str:
     if "$ref" in schema:
         return str(schema["$ref"]).rsplit("/", 1)[-1]
-    if "anyOf" in schema:
-        partes = [_tipo(parte) for parte in schema["anyOf"] if parte.get("type") != "null"]
+    if "anyOf" in schema or "oneOf" in schema:
+        alternativas = schema.get("anyOf") or schema["oneOf"]
+        partes = [_tipo(parte) for parte in alternativas if parte.get("type") != "null"]
         return " ou ".join(partes) or "null"
     if schema.get("type") == "array":
         return f"lista de {_tipo(schema.get('items', {}))}"

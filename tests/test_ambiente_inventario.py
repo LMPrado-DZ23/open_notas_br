@@ -144,6 +144,10 @@ EXCECOES: dict[tuple[str, str], str] = {
         "app/api/v2/operacoes.py",
         "ambiente: Literal['simulacao', 'homologacao', 'producao'] = 'homologacao'",
     ): ("padrão público do status-servico v2 (domínio do contrato v2)"),
+    (
+        "app/api/v2/documentos.py",
+        "ambiente: Literal['simulacao', 'homologacao', 'producao'] = Query(default='homologacao')",
+    ): "padrão público de GET /v2/capacidades (só leitura); a resposta diz o ambiente em `filtros`",
     ("app/nfe/pedido.py", "ambiente: str = Field(default='2'"): (
         "padrão público do pedido de NF-e/NFC-e v1; valor fora de 1/2 é 422 (`_ambiente_do_pedido`)"
     ),

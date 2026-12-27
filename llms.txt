@@ -15,6 +15,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/admin/auditoria/integridade`: Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)
 - `POST /v1/admin/tenants/{tenant_id}/revogar-chave`: Revoga a API key de um tenant (operação de plataforma)
 - `PUT /v1/admin/tenants/{tenant_id}/producao`: Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e
+- `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`: Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão
 
 ## apuracao
 
@@ -131,7 +132,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 ## contrato-v2
 
-- `POST /v2/bpe/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `POST /v2/bpe/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 - `GET /v2/bpe/documentos/{referencia}`: Estado do BP-e com prova, sem ir à autoridade
 - `POST /v2/bpe/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/bpe/documentos/{referencia}/xml`: XML autorizado com o protocolo (bpeProc)
@@ -139,14 +140,14 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/bpe/documentos/{referencia}/eventos`: Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/bpe/documentos/{referencia}/eventos`: Linha do tempo de eventos do BP-e com prova
 - `GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoBPe, ONB-052)
-- `POST /v2/bpe-tm/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `POST /v2/bpe-tm/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 - `GET /v2/bpe-tm/documentos/{referencia}`: Estado do BP-e com prova, sem ir à autoridade
 - `POST /v2/bpe-tm/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/bpe-tm/documentos/{referencia}/xml`: XML autorizado com o protocolo (bpeTMProc)
 - `POST /v2/bpe-tm/documentos/{referencia}/eventos`: Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/bpe-tm/documentos/{referencia}/eventos`: Linha do tempo de eventos do BP-e com prova
 - `GET /v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoBPe, ONB-052)
-- `POST /v2/bpe-ta/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `POST /v2/bpe-ta/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 - `GET /v2/bpe-ta/documentos/{referencia}`: Estado do BP-e com prova, sem ir à autoridade
 - `POST /v2/bpe-ta/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/bpe-ta/documentos/{referencia}/protocolo`: protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado)
@@ -202,6 +203,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoMDFe)
 - `GET /v2/mdfe/nao-encerrados`: MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)
 - `POST /v2/nfse-nacional/documentos`: Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
+- `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`: Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`)
 - `GET /v2/nfse-nacional/documentos/{referencia}`: Estado da NFS-e com prova, sem ir à autoridade
 - `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar`: Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia)
 - `GET /v2/nfse-nacional/documentos/{referencia}/xml`: XML da NFS-e autorizada
@@ -210,6 +212,19 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nfse-nacional/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
 - `POST /v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia)
 - `GET /v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento da NFS-e como a SEFIN o devolveu
+- `POST /v2/nfse-municipal/documentos`: Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite
+- `GET /v2/nfse-municipal/documentos/{referencia}`: Estado da NFS-e municipal com prova, sem ir à prefeitura
+- `POST /v2/nfse-municipal/documentos/{referencia}/reconsultar`: Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nfse-municipal/documentos/{referencia}/xml`: XML da NFS-e municipal autorizada (CompNfse)
+- `GET /v2/nfse-municipal/documentos/{referencia}/pdf`: Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e
+- `POST /v2/nfse-municipal/documentos/{referencia}/eventos`: Cancela a NFS-e municipal (CancelarNfse), com prova
+- `GET /v2/nfse-municipal/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia)
+- `GET /v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do retorno do cancelamento, como o município o devolveu
+- `POST /v2/nfse-municipal/documentos/{referencia}/substituicao`: Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova
+- `POST /v2/nfse-municipal/lotes`: Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele
+- `GET /v2/nfse-municipal/lotes/{referencia}`: Situação do lote e de cada documento, sem ir à prefeitura
+- `POST /v2/nfse-municipal/lotes/{referencia}/reconsultar`: Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento
 - `GET /v2/nfcom/status-servico`: Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
 - `POST /v2/nfcom/documentos`: Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/nfcom/documentos/{referencia}`: Estado da NFCom com prova, sem ir à autoridade
@@ -221,7 +236,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nfcom/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFCom com prova
 - `GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFCom, ONB-052)
 - `GET /v2/nfag/status-servico`: Status do serviço de autorização da NFAg na UF (NFAgStatusServico); simulação responde 107
-- `POST /v2/nfag/documentos`: Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `POST /v2/nfag/documentos`: Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 - `GET /v2/nfag/documentos/{referencia}`: Estado da NFAg com prova, sem ir à autoridade
 - `POST /v2/nfag/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/nfag/documentos/{referencia}/eventos-fisco`: Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2)
@@ -231,7 +246,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nfag/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFAg com prova
 - `GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFAg, ONB-052)
 - `GET /v2/nfgas/status-servico`: Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107
-- `POST /v2/nfgas/documentos`: Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `POST /v2/nfgas/documentos`: Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200)
 - `GET /v2/nfgas/documentos/{referencia}`: Estado da NFGás com prova, sem ir à autoridade
 - `POST /v2/nfgas/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/nfgas/documentos/{referencia}/eventos-fisco`: Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2)
@@ -240,7 +255,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/nfgas/documentos/{referencia}/eventos`: Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfgas/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFGás com prova
 - `GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFGas, ONB-052)
-- `POST /v2/dce/documentos`: Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `POST /v2/dce/documentos`: Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180)
 - `GET /v2/dce/documentos/{referencia}`: Estado da DC-e com prova, sem ir à autoridade
 - `POST /v2/dce/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/dce/documentos/{referencia}/xml`: XML autorizado com o protocolo (dceProc); em contingência, o assinado
@@ -250,7 +265,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoDCe, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato
-- `GET /v2/capacidades`: O que cada modelo faz no contrato v2
+- `GET /v2/capacidades`: O que cada modelo faz no contrato v2, por UF, município, ambiente e data
 - `POST /v2/{modelo}/documentos`: Emite o documento: valida, monta, assina, valida no XSD e transmite
 - `GET /v2/{modelo}/documentos/{referencia}`: Estado do documento com prova, sem ir à autoridade
 - `POST /v2/{modelo}/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
@@ -260,6 +275,8 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFe)
 - `POST /v2/{modelo}/documentos/{referencia}/regularizar`: Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)
+- `GET /v2/nfse-nacional/series/{serie}`: Próximo número, último autorizado e lacunas da série da DPS
+- `GET /v2/nfse-municipal/series/{serie}`: Próximo número, último autorizado e lacunas da série do RPS
 - `POST /v2/{modelo}/inutilizacoes`: Inutiliza uma faixa de numeração, idempotente por referência, com prova
 - `GET /v2/{modelo}/series/{serie}`: Próximo número, último autorizado e lacunas conhecidas da série
 - `GET /v2/{modelo}/status-servico`: Status do autorizador da UF (consStatServ); nunca emite

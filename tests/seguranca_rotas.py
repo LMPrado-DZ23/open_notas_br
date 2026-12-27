@@ -50,6 +50,7 @@ from sqlalchemy import select
 
 from notasbr.chave import montar_chave
 from tests import dce_comum
+from tests.contrato_v2_nfse_comum import corpo as corpo_da_nfse
 from tests.nfe_comum import retorno_nfe, tenant_com_escopo
 from tests.test_apuracao import COMPETENCIA, preparar
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -104,8 +105,29 @@ _EVENTO_V2 = {
 }
 
 _EVENTO_NFSE = {**_EVENTO_V2, "dados": {"c_motivo": "1", "x_motivo": _JUSTIFICATIVA}}
+_SUBSTITUTA_NFSE = {
+    **{campo: valor for campo, valor in corpo_da_nfse().items() if campo != "ambiente"},
+    "cMotivo": "99",
+    "xMotivo": _JUSTIFICATIVA,
+}
+
+
+def _substituta() -> dict[str, Any]:
+    """Corpo válido da substituição municipal: a recusa tem de vir do recurso alheio, e não do formato."""
+    pedido = corpo_da_nfse()
+    del pedido["ambiente"]
+    return {**pedido, "referencia": "b" * 32, "codigo_cancelamento": "1"}
+
+
 #: Modelos do v2 com rotas literais que nasceram juntas (`app/api/v2/transportes.py` e `nfse.py`).
-MODELOS_V2_LITERAIS = ("cte", "cteos", "cte-simplificado", "mdfe", "nfse-nacional")
+MODELOS_V2_LITERAIS = (
+    "cte",
+    "cteos",
+    "cte-simplificado",
+    "mdfe",
+    "nfse-nacional",
+    "nfse-municipal",
+)
 
 CASOS: dict[str, Caso] = {
     # NFS-e (emissões)
@@ -365,7 +387,7 @@ CASOS.update(
                 fixos=fixos,
                 json=None
                 if corpo is None
-                else (_EVENTO_NFSE if modelo == "nfse-nacional" else corpo),
+                else (_EVENTO_NFSE if modelo.startswith("nfse") else corpo),
             )
             for modelo in MODELOS_V2_LITERAIS
             for rota, fixos, corpo in (
@@ -387,6 +409,21 @@ CASOS.update(
                 ),
             )
         },
+        "POST /v2/nfse-nacional/documentos/{referencia}/substituicao": Caso(
+            "referencia_nfse-nacional",
+            json=_SUBSTITUTA_NFSE,
+            cabecalhos={"Idempotency-Key": _SUBSTITUTA_NFSE["referencia"]},
+        ),
+        "POST /v2/nfse-municipal/documentos/{referencia}/substituicao": Caso(
+            "referencia_nfse-municipal",
+            json=_substituta(),
+            cabecalhos={"Idempotency-Key": "b" * 32},
+        ),
+        "GET /v2/nfse-municipal/lotes/{referencia}": Caso("lote_nfse_v2"),
+        "POST /v2/nfse-municipal/lotes/{referencia}/reconsultar": Caso("lote_nfse_v2"),
+        # A série é a da configuração fiscal do tenant: B não vê a de A.
+        "GET /v2/nfse-nacional/series/{serie}": Caso("serie_v2", espera_404=False),
+        "GET /v2/nfse-municipal/series/{serie}": Caso("serie_v2", espera_404=False),
         # Recebidos: a chave identifica a nota recebida pelo tenant; a de outro tenant é igual a inexistente.
         "GET /v2/recebidos/{chave}": Caso("recebido"),
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
@@ -1127,6 +1164,24 @@ async def cenario(cliente, app_teste, sessao_db):
     nfse.invoice_id, nfse.xml_autorizado = fatura_v2.id, nota.xml_autorizado
     sessao_db.add(nfse)
     await sessao_db.flush()
+    fatura_municipal = Invoice(
+        tenant_id=tenant_a,
+        idempotency_key=f"v2:nfse-municipal:{referencias['nfse-municipal']}",
+        status=StatusFatura.AUTORIZADA,
+        valor_servico="10.00",
+        descricao_servico="Servico de teste",
+        competencia=COMPETENCIA,
+    )
+    sessao_db.add(fatura_municipal)
+    await sessao_db.flush()
+    nfse_municipal = _documento(tenant_a, TipoDocumento.NFSE, "NFSE-5200258-1")
+    nfse_municipal.invoice_id = fatura_municipal.id
+    nfse_municipal.xml_autorizado = (
+        "<CompNfse><Nfse><InfNfse><Numero>1</Numero><CodigoVerificacao>A1</CodigoVerificacao>"
+        "<DataEmissao>2026-12-10T10:00:00</DataEmissao></InfNfse></Nfse></CompNfse>"
+    )
+    sessao_db.add(nfse_municipal)
+    await sessao_db.flush()
     literais_v2 = [
         DocumentoV2(
             tenant_id=tenant_a,
@@ -1145,6 +1200,7 @@ async def cenario(cliente, app_teste, sessao_db):
             ("cte-simplificado", cte),
             ("mdfe", mdfe),
             ("nfse-nacional", nfse),
+            ("nfse-municipal", nfse_municipal),
         )
     ]
     referencia_dce = uuid.uuid4().hex
@@ -1203,6 +1259,23 @@ async def cenario(cliente, app_teste, sessao_db):
             {"invoice_id": invoice_id, "rps": {"numero": 1, "serie": "A1", "tipo": 1}},
         ],
         payload={},
+        prestador={"cnpj": CNPJ, "inscricao_municipal": "12345"},
+    )
+    referencia_lote = uuid.uuid4().hex
+    lote_nfse_v2 = NfseLoteMunicipal(
+        tenant_id=tenant_a,
+        idempotency_key=f"v2:nfse-municipal:lote:{referencia_lote}",
+        codigo_ibge="5200258",
+        ambiente=AmbienteFiscal.HOMOLOGACAO,
+        numero_lote=2,
+        status=StatusLoteMunicipal.PROCESSADO,
+        itens=[
+            {
+                "invoice_id": str(fatura_municipal.id),
+                "rps": {"numero": 2, "serie": "A1", "tipo": 1},
+            },
+        ],
+        payload={"hash_pedido": "0" * 64},
         prestador={"cnpj": CNPJ, "inscricao_municipal": "12345"},
     )
     referencia_venda = uuid.uuid4().hex
@@ -1292,6 +1365,7 @@ async def cenario(cliente, app_teste, sessao_db):
             *recebidos_cte_a,
             csrt_a,
             lote_rps_a,
+            lote_nfse_v2,
             exportacao_a,
             operacao_a,
             nf3e_v2,
@@ -1329,6 +1403,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "credencial": ("5200258", "3550308"),
             "apuracao": (apuracao.json()["id"], str(uuid.uuid4())),
             "lote": (lote.json()["id"], str(uuid.uuid4())),
+            "lote_nfse_v2": (referencia_lote, uuid.uuid4().hex),
             "lote_rps": (str(lote_rps_a.id), str(uuid.uuid4())),
             "laudo": (laudos.json()["itens"][0]["id"], str(uuid.uuid4())),
             "trace": (invoice_id, str(uuid.uuid4())),

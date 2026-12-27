@@ -116,13 +116,14 @@ _UF = {
 def test_endpoints_sao_os_da_pagina_servicos() -> None:
     linhas = json.loads((RAIZ / "data/endpoints_nf3e_oficial.json").read_text(encoding="utf-8"))
     validas, erros = validar_lote(linhas)
-    assert erros == [] and len(validas) == len(linhas) == 30
+    assert erros == [] and len(validas) == len(linhas) == 40
     publicados = {
         (_UF[nome], ambiente, servico, url.removesuffix("?wsdl"))
         for (nome, ambiente), corpo in _secoes().items()
         if nome in _UF
         for servico, url in re.findall(r"(NF3e\w+) 1\.00 (https://\S+)", corpo)
-        if servico in ("NF3eRecepcaoSinc", "NF3eRecepcaoEvento", "NF3eConsulta")
+        if servico
+        in ("NF3eRecepcaoSinc", "NF3eRecepcaoEvento", "NF3eConsulta", "NF3eStatusServico")
     }
     assert {
         (linha["uf"], linha["ambiente"], linha["servico"], linha["url"]) for linha in linhas

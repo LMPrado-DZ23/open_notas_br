@@ -7,12 +7,13 @@ recurso fiscal pode sair daqui sem `tenant_id` no filtro.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -70,6 +71,9 @@ class Tenant(Base, MixinId, MixinTimestamps):
     api_key_expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Modelos do contrato v2 com produção habilitada pelo operador (ONB-070/074). `None` = nenhum.
     producao_modelos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    #: Papéis em que o tenant assina DC-e, declarados pelo operador (ONB-181). `None` = não declarado: `/v2/capacidades`
+    #: diz que não sabe e a emissão segue sem essa trava. Lista vazia = nenhum papel.
+    papeis_dce: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     #: Escopos da chave (`leitura`, `emissao`). `None` = sem restrição: compatibilidade com chaves
     #: emitidas antes deste campo existir — ausência de escopo não pode virar ausência de acesso.
     api_key_escopos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
@@ -152,6 +156,13 @@ class TenantFiscalConfig(Base, MixinId, MixinTimestamps):
     )
     optante_mei: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    #: Desde quando vale o regime acima. NULL = o tenant não disse: ele só é conhecido no mês corrente
+    #: (`app/nfse/regime.py`).
+    regime_inicio: Mapped[date | None] = mapped_column(Date)
+    #: Regimes anteriores: `[{"inicio", "fim", "simples_nacional", "optante_mei"}]`, datas em AAAA-MM-DD.
+    regimes_anteriores: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB(none_as_null=True)
     )
     aliquota_iss: Mapped[Decimal | None] = mapped_column(Numeric(6, 4))
 

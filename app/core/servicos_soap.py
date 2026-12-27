@@ -1299,6 +1299,25 @@ NF3E_CONSULTA = ServicoSoap(
     fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NF3E}/retConsSitNF3e_v1.00.xsd", "retConsSitNF3e"),
 )
 
+NF3E_STATUS = ServicoSoap(
+    nome="nf3e.status",
+    documento="NF3e",
+    servico_ws="NF3eStatusServico",
+    metodo="nf3eStatusServicoNF",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_NF3E}/NF3eStatusServico",
+    elemento_dados="nf3eDadosMsg",
+    acao=f"{_WSDL_NF3E}/NF3eStatusServico/nf3eStatusServicoNF",
+    retorno_fiscal=f"{{{NS_NF3E}}}retConsStatServNF3e",
+    retornos_envelope=(("nf3eResultMsg",), ("nf3eStatusServicoNFResult",)),
+    fonte_envelope=_ENVELOPE_NF3E,
+    fonte_servico=_servico_nf3e("NF3eStatusServico", "nf3eStatusServicoNF", "§4.6"),
+    fonte_retorno=_retorno_nf3e("NF3eStatusServico", "nf3eStatusServicoNF"),
+    fonte_retorno_fiscal=_xsd(
+        f"{_SCHEMAS_NF3E}/retConsStatServNF3e_v1.00.xsd", "retConsStatServNF3e"
+    ),
+)
+
 NF3E_RECEPCAO_EVENTO = ServicoSoap(
     nome="nf3e.recepcao_evento",
     documento="NF3e",
@@ -1426,6 +1445,7 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     NFCOM_STATUS,
     NF3E_RECEPCAO_SINC,
     NF3E_CONSULTA,
+    NF3E_STATUS,
     NF3E_RECEPCAO_EVENTO,
     DCE_AUTORIZACAO,
     DCE_CONSULTA,
@@ -1460,6 +1480,7 @@ __all__ = [
     "NF3E_CONSULTA",
     "NF3E_RECEPCAO_EVENTO",
     "NF3E_RECEPCAO_SINC",
+    "NF3E_STATUS",
     "NFCOM_CONSULTA",
     "NFCOM_RECEPCAO",
     "NFCOM_RECEPCAO_EVENTO",

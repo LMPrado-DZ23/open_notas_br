@@ -524,8 +524,9 @@ class TestFerramentasConferemComOpenapi:
             corpo: set[str] = set()
             if "requestBody" in operacao:
                 raiz = operacao["requestBody"]["content"]["application/json"]["schema"]
-                # Com mais de um formato, o primeiro é o do contrato, o que a ferramenta cita.
-                referencia = (raiz.get("anyOf") or [raiz])[0]["$ref"]
+                # Com mais de um formato (`oneOf` na NFS-e, `anyOf` nos transportes), o primeiro é o do contrato,
+                # o que a ferramenta cita.
+                referencia = (raiz.get("oneOf") or raiz.get("anyOf") or [raiz])[0]["$ref"]
                 if ferramenta.corpo_inteiro is not None and ferramenta.cabecalho_idempotencia:
                     citado = ferramenta.propriedades[ferramenta.corpo_inteiro]["description"]
                     assert f"`{referencia.rsplit('/', 1)[-1]}`" in citado, ferramenta.nome

@@ -26,6 +26,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import tolerar_texto
 from app.core.cota_emissao import EmissaoCota
 from app.core.transmissao import RESPOSTA_SEM_PRODUCAO
 from app.db.models.enums import AmbienteFiscal
@@ -177,6 +178,7 @@ async def gerar_nfgas(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=NFGasOut,
     summary="Emite NFGás: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     responses={

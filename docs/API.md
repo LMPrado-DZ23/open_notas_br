@@ -63,6 +63,22 @@ Corpo: `application/json`: ProducaoIn
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
+### `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`
+
+Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: PapeisDCeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ## apuracao
 
 ### `POST /v1/apuracoes`
@@ -973,7 +989,7 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG, DANFGas 
 
 ### `POST /v2/bpe/documentos`
 
-Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1077,7 +1093,7 @@ XML do evento com o protocolo (procEventoBPe, ONB-052)
 
 ### `POST /v2/bpe-tm/documentos`
 
-Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1166,7 +1182,7 @@ XML do evento com o protocolo (procEventoBPe, ONB-052)
 
 ### `POST /v2/bpe-ta/documentos`
 
-Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1888,13 +1904,31 @@ Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite �
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: NfseNacionalV2In
+Corpo: `application/json`: PedidoNfseV2In ou NfseNacionalV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Pedido inválido, configuração fiscal ou certificado ausente
 - `504`: SEFIN sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`
+
+Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: SubstituicaoNfseV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência nova e mesmo corpo: a mesma substituta, sem reenviar
+- `409`: Referência com outro corpo, ou nota que não pode ser substituída no estado em que está
+- `422`: Conteúdo inválido, ou campo que a substituição não deixa mudar (E0059 a E0064)
+- `504`: SEFIN sem resposta: reconsulte a referência nova antes de repetir
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/nfse-nacional/documentos/{referencia}`
@@ -1994,6 +2028,178 @@ XML do evento da NFS-e como a SEFIN o devolveu
 | `referencia` | path | sim | string |  |
 | `tipo` | path | sim | string |  |
 | `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos`
+
+Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNfseMunicipalV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Campo que o RPS não comporta, MUNICIPIO_SEM_DRIVER, configuração fiscal ou certificado ausente
+- `504`: Município sem resposta: reconsulte antes de qualquer reenvio
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v2/nfse-municipal/documentos/{referencia}`
+
+Estado da NFS-e municipal com prova, sem ir à prefeitura
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos/{referencia}/reconsultar`
+
+Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfse-municipal/documentos/{referencia}/xml`
+
+XML da NFS-e municipal autorizada (CompNfse)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfse-municipal/documentos/{referencia}/pdf`
+
+Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem XML autorizado, ou REPRESENTACAO_BLOQUEADA
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos/{referencia}/eventos`
+
+Cancela a NFS-e municipal (CancelarNfse), com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v2/nfse-municipal/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do retorno do cancelamento, como o município o devolveu
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos/{referencia}/substituicao`
+
+Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: SubstituicaoV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: a mesma substituta, sem retransmitir
+- `409`: Nota não autorizada, já substituída ou com troca a confirmar
+- `504`: Município sem resposta: reconsulte a substituta
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/nfse-municipal/lotes`
+
+Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: LoteNfseV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo lote, sem retransmitir
+- `409`: Referência do lote com outro corpo, ou item com referência já usada
+- `422`: Item que não pode sair: o lote inteiro é recusado, sem enviar nada
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v2/nfse-municipal/lotes/{referencia}`
+
+Situação do lote e de cada documento, sem ir à prefeitura
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/lotes/{referencia}/reconsultar`
+
+Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -2139,7 +2345,7 @@ Status do serviço de autorização da NFAg na UF (NFAgStatusServico); simulaç�
 
 ### `POST /v2/nfag/documentos`
 
-Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2266,7 +2472,7 @@ Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simula
 
 ### `POST /v2/nfgas/documentos`
 
-Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2381,7 +2587,7 @@ XML do evento com o protocolo (procEventoNFGas, ONB-052)
 
 ### `POST /v2/dce/documentos`
 
-Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2503,14 +2709,17 @@ Versão da API e do contrato
 
 ### `GET /v2/capacidades`
 
-O que cada modelo faz no contrato v2
+O que cada modelo faz no contrato v2, por UF, município, ambiente e data
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `data` | query | não | string | data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090) |
+| `uf` | query | não | string | sigla da UF |
+| `municipio` | query | não | string | código IBGE: diz por onde a NFS-e do município é emitida (`nfse_no_municipio`) |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+| `data` | query | não | string | data de transmissão pretendida (AAAA-MM-DD, Brasília) para `leiaute_na_data`, a vigência dos eventos e o atendimento do município; sem ela, vale hoje (ONB-090) |
 
 - `200`: Successful Response
-- `422`: Validation Error
+- `422`: UF, município ou data inválidos
 
 ### `POST /v2/{modelo}/documentos`
 
@@ -2637,6 +2846,34 @@ Regulariza agora o documento emitido em contingência, com a mesma chave (o work
 - `409`: Documento que não foi emitido em contingência com transmissão posterior, já substituído por outra referência, ou com a transmissão em andamento
 - `504`: Autorizador sem resposta: repetir é seguro, a chave é consultada antes
 - `422`: Validation Error
+
+### `GET /v2/nfse-nacional/series/{serie}`
+
+Próximo número, último autorizado e lacunas da série da DPS
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | string | a da configuração fiscal |
+| `municipio` | query | não | string | código IBGE; dispensável quando só um município usa a série |
+| `cnpj` | query | não | string | prestador; dispensável quando só uma configuração do município usa a série |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Série sem configuração fiscal, de mais de um município ou de mais de um prestador
+
+### `GET /v2/nfse-municipal/series/{serie}`
+
+Próximo número, último autorizado e lacunas da série do RPS
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | string | a da configuração fiscal |
+| `municipio` | query | não | string | código IBGE; dispensável quando só um município usa a série |
+| `cnpj` | query | não | string | prestador; dispensável quando só uma configuração do município usa a série |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Série sem configuração fiscal, de mais de um município ou de mais de um prestador
 
 ### `POST /v2/{modelo}/inutilizacoes`
 
@@ -4901,7 +5138,7 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | sim | nfe\|nfce\|nfse |  |
+| `modelo` | query | sim | nfe\|nfce\|nfse\|nfse-nacional\|nfse-municipal | `nfse`: a rota que a v1 escolhe pela configuração fiscal; `nfse-nacional` e `nfse-municipal`: o modelo do contrato v2, com a recusa que a emissão daria se o município for da outra rota |
 | `ambiente` | query | sim | simulacao\|homologacao\|producao |  |
 | `cnpj` | query | sim | string | CNPJ do emitente, 14 posições (alfanumérico aceito; máscara e minúscula normalizadas); tem de ser do tenant |
 | `uf` | query | não | string | UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município |

@@ -94,7 +94,7 @@ def _corpos(spec: dict[str, Any]) -> list[str]:
             if not corpo:
                 continue
             raiz = corpo["content"]["application/json"]["schema"]
-            for parte in raiz.get("anyOf") or [raiz]:
+            for parte in raiz.get("oneOf") or raiz.get("anyOf") or [raiz]:
                 nome = _tipo(spec, parte)
                 if nome not in vistos:
                     vistos.add(nome)
@@ -108,7 +108,7 @@ def _corpo(spec: dict[str, Any], nome: str, rota: str) -> list[str]:
     obrigatorios = set(schema.get("required", []))
     linhas = ["", f"### `{nome}` — `{rota}`", ""]
     if schema.get("deprecated"):
-        linhas += [f"{schema['description']}.", ""]
+        linhas += [f"{schema.get('description', 'Formato obsoleto, ainda aceito')}.", ""]
     linhas += ["| Campo | Tipo | Obrigatório |", "|---|---|---|"]
     for campo, propriedade in schema.get("properties", {}).items():
         obrigatorio = "sim" if campo in obrigatorios else "não"
@@ -227,6 +227,39 @@ def montar() -> str:
         "",
         "A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; sem leiaute instalado para o dia, 422",
         "`LEIAUTE_INDISPONIVEL_NA_DATA`. O de cada dia está em `GET /v2/capacidades?data=AAAA-MM-DD`.",
+        "",
+        "## NFS-e",
+        "",
+        "- O corpo é o envelope com `dhEmi`, `emitente` (o grupo `prest`) e `documento` (os outros filhos de `infDPS`),",
+        "  com as tags da DPS e `_cents`/`_ppm`. Código do serviço, local da prestação, ISS, retenções, totais",
+        "  aproximados, IBS/CBS, regime e inscrição municipal vêm só do pedido: a configuração do tenant entra com a",
+        "  série, o número, o ambiente, a adesão do município e a filial (`emitente.CNPJ`, ONB-071). Alíquota com mais",
+        "  de 2 casas (`_ppm` que não é múltiplo de 100) é recusada. `emitente.xNome` e `emitente.end` são aceitos e não",
+        "  vão na DPS (E0121 e E0128). ME/EPP e não optante não mandam `totTrib.indTotTrib` (E0712 e E0713).",
+        "- O corpo anterior, com os campos de `POST /v1/emissoes` e os tributos da configuração, é aceito e está",
+        "  obsoleto; os dois não se misturam, e a mesma `referencia` no outro formato é `IDEMPOTENCIA_CONFLITO`.",
+        "- `apurado_pela_autoridade` traz o que a SEFIN calculou (`vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`,",
+        "  `vTotalRet_cents`, `vLiq_cents` e, em `IBSCBS`, os valores do IBS e da CBS). Não muda o estado.",
+        "- Substituição: `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`, com a `referencia` da nota nova",
+        "  no corpo e no `Idempotency-Key`, `cMotivo`, `xMotivo` e o mesmo conteúdo da emissão; `documento.dCompet` é",
+        "  a competência da substituída. `substituicao` mostra as duas pontas; a antiga fica `cancelado` quando a SEFIN",
+        "  confirma a troca.",
+        "- Competência retroativa: o regime é o da data de competência. `regTrib.opSimpNac` do pedido é conferido com o",
+        "  cadastro (`regime_inicio` e `regimes_anteriores` em `PUT /v1/me/config-fiscal`); divergência é 422 E0160.",
+        "- A prova não tem `nProt`: traz `chave` (50 posições, com a inscrição do prestador da DPS), `nNFSe`, `dhProc`",
+        "  e `tpAmb`. Município de rota municipal: 422 `MUNICIPIO_NAO_ADERENTE`, que aponta para",
+        "  `POST /v2/nfse-municipal/documentos`; sem driver registrado, é lá que sai 422 `MUNICIPIO_SEM_DRIVER`.",
+        "- Evento sem desfecho provado (queda, tempo esgotado ou SOAP Fault do município depois do envio) é `situacao_incerta`, com 504",
+        "  `AUTORIZADOR_INACESSIVEL` e `pode_ter_sido_processada`. Só a consulta feita depois do último envio, que não",
+        "  acha o evento, o torna `nao_registrado`.",
+        "",
+        "## DC-e e valores inteiros",
+        "",
+        "- O item `dce` de `GET /v2/capacidades` traz `papeis` (`marketplace`, `transportadora`, `emissao_propria`),",
+        "  declarados pelo operador em `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`. `null` é não declarado; papel fora",
+        "  da lista é `409 CAPACIDADE_INDISPONIVEL` na emissão (ONB-181).",
+        "- `_cents` e `_ppm` são inteiros JSON no corpo da emissão e da venda, em todo modelo; texto ou número com casas é",
+        '  422. Nos eventos é o contrário: `dados` só leva texto, e centavos vão como `"5000"`.',
         "",
         "## Avisos na resposta",
         "",

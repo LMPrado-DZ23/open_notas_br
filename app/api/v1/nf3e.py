@@ -34,6 +34,7 @@ from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.ambiente import tp_amb
@@ -277,6 +278,7 @@ async def _abrir_fatura(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=NF3eOut,
     status_code=201,
     summary="Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova",
@@ -316,6 +318,7 @@ async def emitir_nf3e(
     if existente is not None:
         response.status_code = 200
         return await _saida(db, existente)
+    exigir_inteiros(pedido)
     await exigir_cota(cota, str(tenant.id))
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=ModeloV2.NF3E, ambiente=ambiente)

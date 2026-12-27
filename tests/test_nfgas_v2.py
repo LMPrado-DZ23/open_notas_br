@@ -84,7 +84,7 @@ async def _evento(cliente, tenant, referencia, tipo, dados, idempotencia=None):
 
 
 class TestEmissao:
-    async def test_onb_190_031_simulacao_autoriza_com_prova_e_xml_pdf(
+    async def test_onb_200_031_simulacao_autoriza_com_prova_e_xml_pdf(
         self, cliente, tenant, sessao_db
     ) -> None:
         corpo = pedido()

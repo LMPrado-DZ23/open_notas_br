@@ -209,6 +209,9 @@ async def test_sucesso_registra_com_prova_e_cancela_so_a_substituida(
         "implementado": True,
         "prazo_horas": 168,
         "fonte_prazo": "NT 2018.004 §2 e regra 2P12-18 (168 horas da autorização; a UF pode reduzir)",
+        # O manual não traz a data de início do evento: nulo, nunca uma data inventada.
+        "vigente_desde": None,
+        "vigente_na_data": None,
     }
 
 

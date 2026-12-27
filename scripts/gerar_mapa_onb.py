@@ -50,26 +50,17 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "001": (ATENDIDO, "os documentos à mão só apontam para a página gerada"),
     "002": (ATENDIDO, ""),
     "003": (
-        PARCIAL,
-        "`/v2/capacidades` sem `uf` e `municipio`; `series` só na NF-e e na NFC-e",
-    ),
-    "010": (
         ATENDIDO,
-        "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não",
+        "a NFS-e não tem serviço de status na fonte (409), e a municipal não tem leiaute oficial de impressão (409)",
     ),
-    "011": (
-        ATENDIDO,
-        "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não",
-    ),
-    "012": (
-        ATENDIDO,
-        "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não",
-    ),
+    "010": (ATENDIDO, "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional"),
+    "011": (ATENDIDO, "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional"),
+    "012": (ATENDIDO, "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional"),
     "013": (
         ATENDIDO,
         "NF-e e NFC-e; o XSD é o do dia da transmissão, e não o do `dhEmi` (DECISOES, 2026-12-23)",
     ),
-    "014": (FALTA, "é da NFS-e, que não tem motor no `/v2`"),
+    "014": (ATENDIDO, "NFS-e nacional"),
     "015": (ATENDIDO, "NF-e e NFC-e"),
     "020": (ATENDIDO, "NF-e e NFC-e"),
     "021": (
@@ -119,9 +110,8 @@ ESTADOS: dict[str, tuple[str, str]] = {
     ),
     "074": (ATENDIDO, ""),
     "080": (
-        PARCIAL,
-        "falta o nome `CREDENCIAL_MUNICIPAL_AUSENTE` (a rota municipal é só da v1, "
-        "`NFSE_CREDENCIAL_MUNICIPAL_AUSENTE`)",
+        ATENDIDO,
+        "MUNICIPIO_SEM_DRIVER, LEIAUTE_INDISPONIVEL_NA_DATA e RNTRC_AUSENTE no catálogo; os outros códigos já estavam",
     ),
     "090": (
         PARCIAL,
@@ -141,14 +131,33 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "112": (ATENDIDO, "off-line; o EPEC de SP espera a fonte do serviço"),
     "113": (FALTA, "emitente CPF"),
     "114": (FALTA, "data da NT na Capability API"),
-    **{f"{n}": (FALTA, "sem motor no `/v2`") for n in range(120, 124)},
+    "120": (
+        ATENDIDO,
+        "sem o grupo `obra` e sem DPS emitida pelo tomador ou pelo intermediário (409 e 422)",
+    ),
+    "121": (FALTA, "sem motor no `/v2`"),
+    "122": (ATENDIDO, ""),
+    "123": (ATENDIDO, ""),
     "124": (
         PARCIAL,
-        "a resposta diz a versão do XML; DV da chave 1.02 sem tabela publicada e endpoint 1.02 da Produção Restrita não publicado",
+        "a resposta diz a versão da DPS enviada; DV da chave 1.02 sem tabela publicada e endpoint 1.02 da Produção Restrita não publicado",
     ),
     "125": (FALTA, "sem motor no `/v2`"),
     "126": (ATENDIDO, ""),
-    **{f"{n}": (FALTA, "") for n in range(130, 134)},
+    "130": (
+        EXTERNO,
+        "`/v2/nfse-municipal` sobre o driver ABRASF 2.04; faltam manual, XSD e URL oficiais de cada prefeitura",
+    ),
+    "131": (
+        EXTERNO,
+        "a ordem é escolha do dono (D4) e pede a documentação oficial de cada prefeitura; a fila sai de "
+        "`/v1/cadastro/nfse/municipios`",
+    ),
+    "132": (
+        ATENDIDO,
+        "o que o RPS ABRASF 2.04 não comporta é recusado pelo nome do campo; nenhum município real exercitado",
+    ),
+    "133": (ATENDIDO, ""),
     "140": (
         ATENDIDO,
         "corpo em tags com as unidades; idade das chaves (930 a 933) e 909; `tpCTe` 2 (anulação) não existe no XSD 4.00",
@@ -179,10 +188,10 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "173": (ATENDIDO, "que o CT-e parcial é do tipo Simplificado (524) só o autorizador confere"),
     "174": (ATENDIDO, ""),
     "180": (ATENDIDO, "DC-e"),
-    "181": (EM_CONSTRUCAO, "DC-e"),
-    "190": (PARCIAL, "NFCom não integrada"),
+    "181": (ATENDIDO, "DC-e: papéis declarados pelo operador e respeitados na emissão"),
+    "190": (ATENDIDO, "NFCom"),
     "191": (ATENDIDO, "NFCom"),
-    "200": (EM_CONSTRUCAO, "NFAg"),
+    "200": (EM_CONSTRUCAO, "NFGás"),
     "201": (ATENDIDO, "NFGás"),
     "210": (ATENDIDO, "só o GTV-e segue sem motor; NF3e, NFAg e BP-e já têm"),
     "220": (

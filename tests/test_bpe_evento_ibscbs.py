@@ -180,3 +180,66 @@ async def test_rota_aceita_o_excesso_com_ibscbs_e_recusa_o_total_errado(
         headers=tenant["cabecalho"],
     )
     assert repetido.status_code == 200 and len(enviados) == 2
+
+
+def _relogio(monkeypatch, agora: datetime) -> None:
+    from app.bpe import servico
+
+    class Relogio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return agora.astimezone(tz)
+
+    monkeypatch.setattr(servico, "datetime", Relogio)
+
+
+@pytest.mark.parametrize(("agora", "total"), [(M2026, 5000), (M2027, 5050)], ids=["2026", "2027"])
+async def test_centavos_em_texto_no_evento_novo_e_422_e_na_repeticao_reenvia_o_gravado(
+    cliente, tenant, sessao_db, transporte_falso, monkeypatch, agora, total
+) -> None:
+    """De 2027 em diante a conferência do `vTotDFe` relê o `IBSCBS`: o texto continua a ser 422, nunca 500."""
+    from app.db.models.invoice import NfeEvento
+    from sqlalchemy import func, select, update
+
+    from tests.test_bpe_rotas_v1 import _autorizado, _autorizador
+
+    chave = await _autorizado(cliente, tenant, transporte_falso)
+    _relogio(monkeypatch, agora)
+    enviados: list[bytes] = []
+
+    def responde(corpo: bytes) -> bytes:
+        enviados.append(corpo)
+        if len(enviados) == 1:
+            raise TimeoutError("sem resposta")
+        return c.ret_evento(chave, tpEvento="110117", nSeqEvento="1")
+
+    _autorizador(transporte_falso, evento=responde)
+    inteiro = _dados(vTotDFe_cents=total)
+    texto = _dados(vTotDFe_cents=total)
+    texto["IBSCBS"]["gIBSCBS"]["vBC_cents"] = "5000.00"
+
+    async def pedir(dados: dict):
+        return await cliente.post(
+            f"/v1/bpe/{chave}/eventos",
+            json={"tipo": "excesso_bagagem", "dados": dados},
+            headers=tenant["cabecalho"],
+        )
+
+    async def gravados() -> int:
+        return await sessao_db.scalar(select(func.count()).select_from(NfeEvento))
+
+    recusado = await pedir(texto)
+    assert recusado.status_code == 422, recusado.text
+    assert recusado.json()["codigo"] == "REGRA_LEIAUTE" and "vBC_cents" in recusado.text
+    assert enviados == [] and await gravados() == 0
+
+    assert (await pedir(inteiro)).status_code == 504
+    # A reserva da tentativa que caiu já venceu: a repetição pode sair.
+    await sessao_db.execute(update(NfeEvento).values(reservado_ate=None))
+    await sessao_db.commit()
+    repetido = await pedir(texto)
+
+    assert repetido.status_code == 200 and repetido.json()["aceito"] is True, repetido.text
+    assert await gravados() == 1 and len(enviados) == 2
+    primeiro, segundo = (etree.tostring(c.pedido_do_envio(corpo)) for corpo in enviados)
+    assert primeiro == segundo

@@ -1479,7 +1479,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfcom_rotas_v1.py",
           "fonte": "",
-          "nota": "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 (TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento 409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) (tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py); CNPJ com letras da emissão ao cancelamento, no QR Code e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL); endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
+          "nota": "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 (TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento 409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) (tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py); gRed (cClassTrib 200043 e 200044, 60 %) e gDevTrib por ente, gIBSCBS exigido pelo CST no CRT 3 (006), gEstornoCred e doação pelos indicadores da tabela, com os totais, no XML do /v2 (tests/test_nfcom_ibscbs.py); DV do CNPJ do destinatário (G22, tests/test_dfe_servicos_cnpj_destinatario.py); CNPJ com letras da emissão ao cancelamento, no QR Code e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, ICMSUFDest, retTrib, gCompraGov, ISUFEmit e gDif (nenhum cClassTrib da NFCom o permite); endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
         },
         {
           "capacidade": "validação XSD",
@@ -2850,7 +2850,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_dce_rotas_v1.py",
           "fonte": "",
-          "nota": "POST /v1/dce e /v2/dce/documentos: marketplace (tpEmit 1), emissão própria (2) e transportadora (3); chave com o CNPJ de quem assina (NT 2024.001 §3.1), cDC fora da B03-10, infDec com os textos fixos do Anexo I conferidos contra o PDF, literal da E04-20 em homologação, regras C02 a F03, I06-10/I06-20 e W16 antes de montar, CNPJ com letras recusado (o TCnpj vigente só tem dígitos), e a de aplicabilidade C02-30 (não contribuinte; MEI só para consumidor e só depois da vigência da NT v1.40) (tests/test_dce_pedido.py, tests/test_dce_gerador.py). Fisco (0) e ECT (4) são 409 CAPACIDADE_INDISPONIVEL. Risco aberto: infSolicDCe vazio exigido pelo XSD e reservado ao fisco pelo Anexo I (ZB01-10, 229) — só a homologação real responde (ADR 0030, item 4.1)"
+          "nota": "POST /v1/dce e /v2/dce/documentos: marketplace (tpEmit 1), emissão própria (2) e transportadora (3); chave com o CNPJ de quem assina (NT 2024.001 §3.1), cDC fora da B03-10, infDec com os textos fixos do Anexo I conferidos contra o PDF, literal da E04-20 em homologação, regras C02 a F03, I06-10/I06-20 e W16 antes de montar, CNPJ com letras recusado (o TCnpj vigente só tem dígitos), e a de aplicabilidade C02-30 (não contribuinte; MEI só para consumidor e só depois da vigência da NT v1.40) (tests/test_dce_pedido.py, tests/test_dce_gerador.py). Fisco (0) e ECT (4) são 409 CAPACIDADE_INDISPONIVEL, e também o papel fora dos declarados pelo operador para o tenant (`papeis` em /v2/capacidades; Anexo III §§1.2 a 1.4; tests/test_dce_papeis.py). Risco aberto: infSolicDCe vazio exigido pelo XSD e reservado ao fisco pelo Anexo I (ZB01-10, 229) — só a homologação real responde (ADR 0030, item 4.1)"
         },
         {
           "capacidade": "validação XSD",
@@ -3025,7 +3025,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Pendência REGIME-NA-COMPETENCIA: a competência pedida (data_competencia) vai ao dCompet, mas rota e opSimpNac usam o regime atual do cadastro: em nota retroativa a uma troca de regime a SEFIN confere (E0160); resolve-se com regime por vigência no cadastro"
+          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Rota, opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
         },
         {
           "capacidade": "validação XSD",
@@ -3307,7 +3307,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_nfse.py",
           "fonte": "",
-          "nota": "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota municipal ABRASF só na v1"
+          "nota": "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do serviço, tributação do ISS, retenções e IBS/CBS no pedido, com as tags do infDPS, conferidos pelas regras do Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade (tests/test_contrato_v2_nfse_conteudo.py). Sem motor: grupo obra, DPS do tomador ou do intermediário e rota municipal ABRASF"
         }
       ]
     },
@@ -3362,7 +3362,7 @@
           "dependencia": "CONTRATO_MUNICIPAL",
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
-          "nota": "GerarNfse; desfecho ambíguo consultado por RPS antes de concluir; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+          "nota": "GerarNfse, na v1 e em POST /v2/nfse-municipal/documentos, com os tributos no pedido (tests/test_nfse_municipal_v2.py); desfecho ambíguo consultado por RPS antes de concluir; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "autorização assíncrona",
@@ -3372,7 +3372,7 @@
           "dependencia": "CONTRATO_MUNICIPAL",
           "evidencia": "tests/test_nfse_lote_municipal.py",
           "fonte": "",
-          "nota": "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido (nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, sem reenvio. O lote síncrono tem célula própria. cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+          "nota": "POST /v1/nfse/lotes-rps e POST /v2/nfse-municipal/lotes: RecepcionarLoteRps com RPS e lote assinados e validados no XSD antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido (nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, sem reenvio. O lote síncrono tem célula própria. cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "consulta de recibo",
@@ -3402,7 +3402,7 @@
           "dependencia": "CONTRATO_MUNICIPAL",
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
-          "nota": "CancelarNfse com os códigos 1 a 5 do XSD 2.04; ambíguo confirmado por ConsultarNfsePorRps; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+          "nota": "CancelarNfse com os códigos 1 a 5 do XSD 2.04, na v1 e em /v2/nfse-municipal; ambíguo confirmado por ConsultarNfsePorRps; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "carta de correção",

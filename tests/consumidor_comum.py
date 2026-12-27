@@ -122,6 +122,7 @@ async def preparar_emissao_nfse(cliente, cab_tenant: dict) -> None:
         "/v1/me/config-fiscal",
         json={
             "municipio_ibge": "5200258",
+            "regime_inicio": "2020-01-01",
             "uf": "GO",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010501",

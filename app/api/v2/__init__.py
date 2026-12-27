@@ -13,6 +13,8 @@ from app.api.v2 import (
     nfcom,
     nfgas,
     nfse,
+    nfse_municipal,
+    nfse_municipal_lotes,
     operacoes,
     pendentes,
     preflight,
@@ -29,12 +31,15 @@ router = APIRouter()
 # genéricas (`/v2/{modelo}/...`), que as capturariam.
 router.include_router(transportes.router)
 router.include_router(nfse.router)
+router.include_router(nfse_municipal.router)
+router.include_router(nfse_municipal_lotes.router)
 router.include_router(nfcom.router)
 router.include_router(nfag.router)
 router.include_router(nfgas.router)
 router.include_router(dce.router)
 router.include_router(documentos.router)
 router.include_router(contingencia.router)
+router.include_router(operacoes.router_nfse)
 router.include_router(operacoes.router)
 router.include_router(representacao.router)
 router.include_router(webhooks.router)

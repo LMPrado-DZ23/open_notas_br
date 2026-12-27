@@ -71,6 +71,7 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
         "nfe",
         "nfce",
         "nfse-nacional",
+        "nfse-municipal",
         "cte",
         "cteos",
         "cte-simplificado",
@@ -94,17 +95,36 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
     assert por_modelo["nfe"]["producao_habilitada"] is False
 
 
-@pytest.mark.parametrize("modelo", ["nfse-municipal", "gtve"])
-async def test_modelo_sem_motor_responde_501_em_toda_rota(cliente, tenant_pronto, modelo):
+@pytest.mark.parametrize("modelo", ["gtve"])
+async def test_onb_003_modelo_sem_motor_responde_501_em_toda_rota(cliente, tenant_pronto, modelo):
     cab = tenant_pronto["cabecalho"]
     corpo = pedido()
+    documento = f"/v2/{modelo}/documentos/{corpo['referencia']}"
+    evento = {"tipo": "cancelamento", "idempotencia": "evento-0001", "dados": {}}
+    faixa = {
+        "referencia": "a" * 32,
+        "ambiente": "homologacao",
+        "uf": "GO",
+        "serie": 1,
+        "numero_inicial": 1,
+        "numero_final": 1,
+        "justificativa": "Numero pulado por falha do sistema",
+    }
     for resposta in (
         await cliente.post(f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(cab, corpo)),
-        await cliente.get(f"/v2/{modelo}/documentos/{corpo['referencia']}", headers=cab),
-        await cliente.get(f"/v2/{modelo}/documentos/{corpo['referencia']}/xml", headers=cab),
-        await cliente.get(f"/v2/{modelo}/documentos/{corpo['referencia']}/eventos", headers=cab),
+        await cliente.get(documento, headers=cab),
+        await cliente.post(f"{documento}/reconsultar", headers=cab),
+        await cliente.get(f"{documento}/xml", headers=cab),
+        await cliente.get(f"{documento}/pdf", headers=cab),
+        await cliente.get(f"{documento}/eventos", headers=cab),
+        await cliente.post(f"{documento}/eventos", json=evento, headers=cab),
+        await cliente.get(f"{documento}/eventos/cancelamento/1/xml", headers=cab),
+        await cliente.post(f"/v2/{modelo}/inutilizacoes", json=faixa, headers=cab),
+        await cliente.get(f"/v2/{modelo}/series/1", headers=cab),
+        await cliente.get(f"/v2/{modelo}/status-servico?uf=GO", headers=cab),
+        await cliente.get(f"/v2/{modelo}/contingencia?uf=GO", headers=cab),
     ):
-        assert resposta.status_code == 501
+        assert resposta.status_code == 501, (str(resposta.request.url), resposta.text)
         assert resposta.json()["codigo"] == "MODELO_SEM_MOTOR"
 
 

@@ -381,6 +381,7 @@ export type CodigoErro =
   | "AUTORIZACAO_DE_OUTRO_XML"
   | "AUTORIZADOR_TIMEOUT"
   | "CALCULO_TRIBUTARIO_INVALIDO"
+  | "ISS_NAO_APURADO"
   | "CANCELAMENTO_NFCE_CONFLITO"
   | "CAPACIDADE_INDISPONIVEL"
   | "CERTIFICADO_AUSENTE"
@@ -429,6 +430,7 @@ export type CodigoErro =
   | "MODELO_SEM_MOTOR"
   | "MUNICIPIO_NAO_ADERENTE"
   | "MUNICIPIO_SEM_DRIVER"
+  | "CREDENCIAL_MUNICIPAL_AUSENTE"
   | "CORPO_GRANDE_DEMAIS"
   | "DISTRIBUICAO_JA_CONFIGURADA"
   | "NFCE_NAO_SUPORTADA"
@@ -591,6 +593,7 @@ export type ModeloV2 =
   | "nfe"
   | "nfce"
   | "nfse-nacional"
+  | "nfse-municipal"
   | "cte"
   | "cteos"
   | "cte-simplificado"
@@ -4107,7 +4110,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 459 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 475 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5629,7 +5632,7 @@ export class Rotas {
     return this.#chamar("GET", `/v1/version`, opcoes);
   }
 
-  /** `POST /v2/bpe-ta/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/bpe-ta/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) */
   postV2BpeTaDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/bpe-ta/documentos`, opcoes);
   }
@@ -5674,7 +5677,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/xml-assinado`, opcoes);
   }
 
-  /** `POST /v2/bpe-tm/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/bpe-tm/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) */
   postV2BpeTmDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/bpe-tm/documentos`, opcoes);
   }
@@ -5709,7 +5712,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/bpe-tm/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
-  /** `POST /v2/bpe/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/bpe/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) */
   postV2BpeDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/bpe/documentos`, opcoes);
   }
@@ -5749,7 +5752,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/bpe/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
-  /** `GET /v2/capacidades` — O que cada modelo faz no contrato v2 */
+  /** `GET /v2/capacidades` — O que cada modelo faz no contrato v2, por UF, município, ambiente e data */
   getV2Capacidades(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/capacidades`, opcoes);
   }
@@ -5889,7 +5892,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
-  /** `POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180) */
   postV2DceDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/dce/documentos`, opcoes);
   }
@@ -6029,7 +6032,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
-  /** `POST /v2/nfag/documentos` — Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/nfag/documentos` — Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) */
   postV2NfagDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/nfag/documentos`, opcoes);
   }
@@ -6139,7 +6142,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/nfcom/status-servico`, opcoes);
   }
 
-  /** `POST /v2/nfgas/documentos` — Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/nfgas/documentos` — Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200) */
   postV2NfgasDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/nfgas/documentos`, opcoes);
   }
@@ -6189,6 +6192,76 @@ export class Rotas {
     return this.#chamar("GET", `/v2/nfgas/status-servico`, opcoes);
   }
 
+  /** `POST /v2/nfse-municipal/documentos` — Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite */
+  postV2NfseMunicipalDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-municipal/documentos`, opcoes);
+  }
+
+  /** `GET /v2/nfse-municipal/documentos/{referencia}` — Estado da NFS-e municipal com prova, sem ir à prefeitura */
+  getV2NfseMunicipalDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/nfse-municipal/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova */
+  getV2NfseMunicipalDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nfse-municipal/documentos/{referencia}/eventos` — Cancela a NFS-e municipal (CancelarNfse), com prova */
+  postV2NfseMunicipalDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia) */
+  postV2NfseMunicipalDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do retorno do cancelamento, como o município o devolveu */
+  getV2NfseMunicipalDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfse-municipal/documentos/{referencia}/pdf` — Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e */
+  getV2NfseMunicipalDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/nfse-municipal/documentos/{referencia}/reconsultar` — Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia) */
+  postV2NfseMunicipalDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `POST /v2/nfse-municipal/documentos/{referencia}/substituicao` — Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova */
+  postV2NfseMunicipalDocumentosPorReferenciaSubstituicao(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}/substituicao`, opcoes);
+  }
+
+  /** `GET /v2/nfse-municipal/documentos/{referencia}/xml` — XML da NFS-e municipal autorizada (CompNfse) */
+  getV2NfseMunicipalDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-municipal/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/nfse-municipal/lotes` — Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele */
+  postV2NfseMunicipalLotes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-municipal/lotes`, opcoes);
+  }
+
+  /** `GET /v2/nfse-municipal/lotes/{referencia}` — Situação do lote e de cada documento, sem ir à prefeitura */
+  getV2NfseMunicipalLotesPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-municipal/lotes/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `POST /v2/nfse-municipal/lotes/{referencia}/reconsultar` — Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento */
+  postV2NfseMunicipalLotesPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-municipal/lotes/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nfse-municipal/series/{serie}` — Próximo número, último autorizado e lacunas da série do RPS */
+  getV2NfseMunicipalSeriesPorSerie(serie: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-municipal/series/${encodeURIComponent(serie)}`, opcoes);
+  }
+
   /** `POST /v2/nfse-nacional/documentos` — Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN */
   postV2NfseNacionalDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/nfse-nacional/documentos`, opcoes);
@@ -6229,9 +6302,19 @@ export class Rotas {
     return this.#chamar("POST", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
+  /** `POST /v2/nfse-nacional/documentos/{referencia}/substituicao` — Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`) */
+  postV2NfseNacionalDocumentosPorReferenciaSubstituicao(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/substituicao`, opcoes);
+  }
+
   /** `GET /v2/nfse-nacional/documentos/{referencia}/xml` — XML da NFS-e autorizada */
   getV2NfseNacionalDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfse-nacional/series/{serie}` — Próximo número, último autorizado e lacunas da série da DPS */
+  getV2NfseNacionalSeriesPorSerie(serie: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-nacional/series/${encodeURIComponent(serie)}`, opcoes);
   }
 
   /** `GET /v2/pendentes` — O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência */

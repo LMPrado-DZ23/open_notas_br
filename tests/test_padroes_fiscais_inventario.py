@@ -111,6 +111,7 @@ MANTIDOS: dict[str, str] = {
     "nfe/base.py:*=0": AUSENCIA,
     "nfe/pedido.py:*=0": AUSENCIA,
     "contrato_v2/pedido.py:ItemV2In.vDesc_cents=0": AUSENCIA,
+    "contrato_v2/nfse.py:InfDpsIn.tpEmit=1": DO_MODELO,
     "nfe/pedido.py:PedidoNfceIn.*": SO_NFCE,
     "nfse/dps.py:*": NFSE,
     "nfse/servico.py:*": NFSE,

@@ -1077,7 +1077,7 @@
         "caminho": {},
         "corpo": {}
       },
-      "corpo_da_rota": "NfseNacionalV2In",
+      "corpo_da_rota": "PedidoNfseV2In",
       "escopos": [
         "emissao"
       ],
@@ -1096,7 +1096,7 @@
         "properties": {
           "pedido": {
             "type": "object",
-            "description": "corpo de `POST /v2/nfse-nacional/documentos` como no OpenAPI (`NfseNacionalV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+            "description": "corpo de `POST /v2/nfse-nacional/documentos` como no OpenAPI (`PedidoNfseV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
           },
           "confirmacao": {
             "type": "string",
