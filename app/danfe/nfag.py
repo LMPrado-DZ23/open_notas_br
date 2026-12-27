@@ -43,7 +43,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
-from app.danfe.formatos import exigir_decimal, numero_da_chave
+from app.danfe.formatos import exigir_decimal, numero_da_chave, para_repetir
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda, total_do_dfe
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.xml_util import filhos, local, navegar, parse_seguro, primeiro, texto
@@ -352,13 +352,15 @@ def _quadros(f: Folhas, dados: DadosDanfag) -> None:
 
 
 def gerar_danfag(dados: DadosDanfag) -> bytes:
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DANFAG {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

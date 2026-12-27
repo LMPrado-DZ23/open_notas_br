@@ -40,7 +40,7 @@ from app.danfe.comum import (
     titulo_contingencia_cte,
 )
 from app.danfe.cte import MODAIS, TIPOS_SERVICO, _campo_icms, _data, _documento, _procurar
-from app.danfe.formatos import moeda
+from app.danfe.formatos import moeda, para_repetir
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro
 
@@ -510,13 +510,15 @@ def _quadros(f: Folhas, dados: DadosDacteSimp) -> None:
 def gerar_dacte_simplificado(dados: DadosDacteSimp) -> bytes:
     """Gera o DACTE do CT-e Simplificado em PDF (A4 paisagem), com quantas folhas forem necessárias."""
 
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DACTE CT-e Simplificado {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

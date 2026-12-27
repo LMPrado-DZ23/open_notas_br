@@ -363,14 +363,29 @@ class EtiquetasVolume:
 
     tipo = TipoRepresentacao(documento="nfe", formato="etiquetas")
 
-    def __init__(self, quantidade_volumes: int | None = None) -> None:
+    def __init__(
+        self,
+        quantidade_volumes: int | None = None,
+        *,
+        volume_inicial: int = 1,
+        quantidade: int | None = None,
+    ) -> None:
         self.quantidade_volumes = quantidade_volumes
+        self.volume_inicial = volume_inicial
+        self.quantidade = quantidade
 
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 
         exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NF-e", modelo="55")
-        return gerar_etiquetas(extrair_etiquetas(xml, quantidade_volumes=self.quantidade_volumes))
+        return gerar_etiquetas(
+            extrair_etiquetas(
+                xml,
+                quantidade_volumes=self.quantidade_volumes,
+                volume_inicial=self.volume_inicial,
+                quantidade=self.quantidade,
+            )
+        )
 
 
 class CupomNfce:

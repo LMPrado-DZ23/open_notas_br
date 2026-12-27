@@ -13,17 +13,21 @@ import threading
 from collections.abc import Callable
 from decimal import Decimal
 from io import BytesIO
+from typing import Any
 
 import pytest
-from app.danfe import ErroRepresentacao, base, formatos
+from app.danfe import ErroRepresentacao, base, comum, formatos
+from app.danfe import pagina as modulo_pagina
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.dce import numero_com_mascara
 from app.danfe.etiquetas import LIMITE_ETIQUETAS, extrair_etiquetas
 from app.danfe.formatos import decimal_do_xml, exigir_decimal, mesmo_valor, moeda, quebrar
 from app.danfe.nfe import DanfeSimplificado
+from app.danfse import render
 from pypdf import PdfReader
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfgen.textobject import PDFTextObject
 
 from tests import golden_documentos
 from tests.impressos_comum import VARIANTES, XML_POR_REPRESENTACAO, ler_paginas
@@ -214,6 +218,62 @@ def test_quebra_mede_cada_caractere_uma_vez(monkeypatch, texto) -> None:
     assert medidas <= len(texto) + 1
 
 
+#: Os textos e números que algum cabeçalho ou rodapé repete em cada folha ou etiqueta.
+REPETIDOS = re.compile(
+    rb"<(xNome|xFant|natOp|xLgr|xBairro|xMun|nro|IE|IEST|CNPJ|nProt|serie|nNF|nCT|nMDF|nBP|nDC|nNFSe|chNFe|chCTe"
+    rb"|dhEmi|dhRecbto|UF|CEP|fone|cMun|modal|mod|esp|marca|CFOP)>([^<]*)</\1>"
+)
+
+
+@pytest.fixture
+def caracteres(monkeypatch) -> list[int]:
+    """Um item por medida ou escrita de texto, com quantos caracteres ela percorreu."""
+    contados: list[int] = []
+
+    def contar(alvo: Any, nome: str, posicao: int) -> None:
+        original = getattr(alvo, nome)
+
+        def contada(*args: Any, **kwargs: Any) -> Any:
+            contados.append(len(args[posicao]))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(alvo, nome, contada)
+
+    for modulo in (comum, formatos, modulo_pagina, render):
+        contar(modulo, "stringWidth", 0)
+    contar(formatos, "_largura_do_caractere", 0)
+    contar(PDFTextObject, "_formatText", 1)
+    return contados
+
+
+@pytest.mark.parametrize(("documento", "formato", "variante", "xml"), CASOS)
+def test_texto_repetido_em_cada_folha_tem_limite(
+    caracteres, documento, formato, variante, xml: Callable[[], bytes]
+) -> None:
+    """Com o dobro do texto, o dobro de caracteres percorridos: repetido inteiro em cada folha, seriam quatro vezes."""
+    original = _sem_prefixo(xml())
+    tags = []
+    for tag in sorted({m[1] for m in REPETIDOS.finditer(original)}):
+        try:
+            base.gerar(documento, _com_texto(original, [tag], 1), formato=formato)
+        except ErroRepresentacao:  # o impresso confere o campo (`mod`, por exemplo)
+            continue
+        tags.append(tag)
+    assert len(tags) >= 5
+    custos = []
+    for palavras in (1_500, 3_000):
+        caracteres.clear()
+        base.gerar(documento, _com_texto(original, tags, palavras), formato=formato)
+        custos.append(sum(caracteres))
+    assert custos[1] <= 2.15 * custos[0], custos
+
+
+def _com_texto(xml: bytes, tags: list[bytes], palavras: int) -> bytes:
+    return re.sub(
+        rb"<(%s)>[^<]*</\1>" % b"|".join(tags), rb"<\1>%s</\1>" % (b"nome " * palavras), xml
+    )
+
+
 LONGA = "SEMESPACO" * 25
 
 
@@ -263,15 +323,66 @@ def _com_volumes(quantidade: str) -> bytes:
     return xml
 
 
+def _volumes(xml: bytes, **pedido: int) -> list[tuple[int, int]]:
+    return [(v.indice, v.total) for v in extrair_etiquetas(xml, **pedido).volumes]
+
+
 def test_quantidade_de_volumes_tem_teto() -> None:
-    assert len(extrair_etiquetas(_com_volumes(str(LIMITE_ETIQUETAS))).volumes) == LIMITE_ETIQUETAS
-    with pytest.raises(ErroRepresentacao, match="informe a quantidade de etiquetas em `volumes`"):
-        extrair_etiquetas(_com_volumes(str(LIMITE_ETIQUETAS + 1)))
+    assert len(_volumes(_com_volumes(str(LIMITE_ETIQUETAS)))) == LIMITE_ETIQUETAS
+    with pytest.raises(ErroRepresentacao, match="o pedido é de 2001 etiquetas"):
+        _volumes(_com_volumes(str(LIMITE_ETIQUETAS + 1)))
 
 
-def test_quantidade_informada_vale_sobre_a_do_xml() -> None:
-    dados = extrair_etiquetas(_com_volumes("999999999999999"), quantidade_volumes=3)
-    assert [(v.indice, v.total) for v in dados.volumes] == [(1, 3), (2, 3), (3, 3)]
+@pytest.mark.parametrize(
+    ("declarado", "pedido", "esperado"),
+    [
+        # Até o teto, `volumes` vale sobre o XML, como sempre valeu.
+        ("5", {"quantidade_volumes": 3}, [(1, 3), (2, 3), (3, 3)]),
+        ("2000", {"quantidade_volumes": 1}, [(1, 1)]),
+        ("1", {"quantidade_volumes": 2}, [(1, 2), (2, 2)]),
+        # Acima dele, é só quantas etiquetas sair: o total é o do documento.
+        ("2001", {"quantidade_volumes": 1}, [(1, 2001)]),
+        ("9" * 15, {"quantidade_volumes": 2}, [(1, 10**15 - 1), (2, 10**15 - 1)]),
+        (
+            "2001",
+            {"quantidade_volumes": 2002, "volume_inicial": 2001},
+            [(2001, 2002), (2002, 2002)],
+        ),
+        ("2001", {"quantidade_volumes": 5, "quantidade": 1}, [(1, 2001)]),
+        ("2500", {"volume_inicial": 2499}, [(2499, 2500), (2500, 2500)]),
+        ("2500", {"volume_inicial": 201, "quantidade": 1}, [(201, 2500)]),
+        ("2500", {"volume_inicial": 2500, "quantidade": 2000}, [(2500, 2500)]),
+        ("3", {"volume_inicial": 2, "quantidade": 1}, [(2, 3)]),
+    ],
+)
+def test_intervalo_de_etiquetas(declarado, pedido, esperado) -> None:
+    assert _volumes(_com_volumes(declarado), **pedido) == esperado
+
+
+def test_intervalo_atravessa_os_grupos_de_volume_com_o_peso_de_cada_um() -> None:
+    grupo = "<vol><qVol>{}</qVol><esp>{}</esp><pesoB>{}.000</pesoB></vol>"
+    xml = re.sub(
+        rb"<vol>.*</vol>",
+        (
+            grupo.format(2, "CAIXA", 7) + grupo.format("x", "SACO", 8) + grupo.format(2, "FARDO", 9)
+        ).encode(),
+        _nfe(),
+        flags=re.S,
+    )
+    dados = extrair_etiquetas(xml, quantidade_volumes=6, volume_inicial=2)
+    assert [(v.indice, v.especie, v.peso_bruto) for v in dados.volumes] == [
+        (2, "CAIXA", "7,000"),
+        (3, "SACO", "8,000"),
+        (4, "FARDO", "9,000"),
+        (5, "FARDO", "9,000"),
+        (6, "", ""),
+    ]
+    assert dados.ausentes == ["transp/vol/qVol ilegível ('x'): 1 etiqueta por grupo"]
+
+
+def test_volume_que_o_documento_nao_tem_e_recusado() -> None:
+    with pytest.raises(ErroRepresentacao, match=r"`volume_inicial` é 4, e o documento tem 3 vol"):
+        _volumes(_com_volumes("3"), volume_inicial=4)
 
 
 # --------------------------------------------------------------------------- pela rota
@@ -283,12 +394,102 @@ async def chave_api(cliente) -> dict[str, str]:
     return {"X-API-Key": resposta.json()["api_key"]}
 
 
-async def _pedir(cliente, chave_api, formato: str, xml: bytes):
+async def _pedir(cliente, chave_api, formato: str, xml: bytes, **parametros: Any):
     return await cliente.post(
-        f"/v1/representacoes?formato={formato}",
+        "/v1/representacoes",
+        params={"formato": formato, **parametros},
         files={"arquivo": ("doc.xml", xml, "application/xml")},
         headers=chave_api,
     )
+
+
+def _numeros(pdf: bytes) -> list[str]:
+    return [
+        t.texto
+        for pagina in ler_paginas(pdf)
+        for t in pagina.textos
+        if t.texto.startswith("Volume ")
+    ]
+
+
+async def test_todas_as_etiquetas_de_um_documento_grande_saem_em_partes(cliente, chave_api) -> None:
+    """O 422 diz o pedido de cada parte, e seguir o que ele diz cobre do primeiro ao último volume."""
+    xml = _com_volumes("2500")
+    recusa = await _pedir(cliente, chave_api, "etiquetas", xml)
+    assert recusa.status_code == 422
+    detalhe = recusa.json()["detail"]
+    partes = re.findall(r"`volume_inicial=(\d+)&quantidade=(\d+)`", detalhe)
+    assert partes == [("1", "2000"), ("2001", "500")], detalhe
+    numeros = []
+    for inicial, quantidade in partes:
+        resposta = await _pedir(
+            cliente, chave_api, "etiquetas", xml, volume_inicial=inicial, quantidade=quantidade
+        )
+        assert resposta.status_code == 200, resposta.text
+        numeros += _numeros(resposta.content)
+    assert numeros == [f"Volume {i}/2500" for i in range(1, 2501)]
+
+
+async def test_as_partes_do_422_levam_o_total_que_o_pedido_informou(cliente, chave_api) -> None:
+    """Nota sem `transp/vol`: o total só existe no pedido."""
+    xml = re.sub(rb"<vol>.*</vol>", b"", _nfe(), flags=re.S)
+    recusa = await _pedir(cliente, chave_api, "etiquetas", xml, volumes=2001)
+    partes = re.findall(r"`(\S+)`", recusa.json()["detail"])
+    assert partes == [
+        "volumes=2001&volume_inicial=1&quantidade=2000",
+        "volumes=2001&volume_inicial=2001&quantidade=1",
+    ]
+    parametros = dict(p.split("=") for p in partes[1].split("&"))
+    ultima = await _pedir(cliente, chave_api, "etiquetas", xml, **parametros)
+    assert _numeros(ultima.content) == ["Volume 2001/2001"]
+
+
+@pytest.mark.parametrize("qvol", ["-1", "1.5", "9" * 16, "\u0665"])
+def test_qvol_fora_do_leiaute_vira_uma_etiqueta_com_aviso(qvol) -> None:
+    dados = extrair_etiquetas(_com_volumes(qvol))
+    assert [(v.indice, v.total) for v in dados.volumes] == [(1, 1)]
+    assert len(dados.ausentes) == 1 and "qVol ilegível" in dados.ausentes[0]
+
+
+@pytest.mark.parametrize(
+    ("parametros", "numeros"),
+    [
+        ({"volumes": 200}, [f"Volume {i}/2500" for i in range(1, 201)]),
+        ({"volume_inicial": 201, "quantidade": 1}, ["Volume 201/2500"]),
+    ],
+    ids=["volumes, como antes", "intervalo"],
+)
+async def test_parte_das_etiquetas_pela_rota(cliente, chave_api, parametros, numeros) -> None:
+    resposta = await _pedir(cliente, chave_api, "etiquetas", _com_volumes("2500"), **parametros)
+    assert _numeros(resposta.content) == numeros
+
+
+QR_CODE = re.compile(rb"<(qrCod\w*)>[^<]*</\1>")
+
+
+@pytest.mark.parametrize(
+    ("documento", "formato", "variante", "xml"), [c for c in CASOS if QR_CODE.search(c[3]())]
+)
+async def test_qr_code_que_nao_cabe_e_recusado_pela_rota(
+    cliente, chave_api, documento, formato, variante, xml
+) -> None:
+    grande = QR_CODE.sub(rb"<\1>https://exemplo.invalido/?p=%s</\1>" % (b"x" * 5000), xml())
+    resposta = await _pedir(cliente, chave_api, formato, grande)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["detail"] == "o conteúdo do QR Code no XML não cabe num QR Code"
+
+
+async def test_chave_da_nfse_que_nao_cabe_no_qr_code_e_recusada_pela_rota(
+    cliente, chave_api
+) -> None:
+    xml = re.sub(
+        rb'(<infNFSe [^>]*Id=")[^"]*',
+        rb"\g<1>" + b"9" * 9000,
+        XML_POR_REPRESENTACAO["nfse", "danfse"](),
+    )
+    resposta = await _pedir(cliente, chave_api, "danfse", xml)
+    assert resposta.status_code == 422, resposta.text
+    assert "longa demais para o QR Code" in resposta.json()["detail"]
 
 
 async def test_rota_devolve_o_numero_com_expoente_como_veio(cliente, chave_api) -> None:

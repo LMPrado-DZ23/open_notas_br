@@ -48,7 +48,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
-from app.danfe.formatos import moeda
+from app.danfe.formatos import moeda, para_repetir
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
@@ -471,13 +471,15 @@ def _quadros(f: Folhas, dados: DadosDamdfe) -> None:
 def gerar_damdfe(dados: DadosDamdfe) -> bytes:
     """Gera o DAMDFE em PDF (A4 paisagem), com quantas folhas forem necessárias."""
 
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DAMDFE {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

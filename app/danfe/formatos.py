@@ -7,8 +7,10 @@ O XML de `POST /v1/representacoes` vem de fora e não passou pelo XSD. Um númer
 from __future__ import annotations
 
 import re
+from dataclasses import fields, replace
 from decimal import Decimal
 from functools import lru_cache
+from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET
 
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -17,16 +19,34 @@ from app.danfe.base import ErroRepresentacao
 from notasbr.chave import forma_chave
 from notasbr.xml_util import local, primeiro, texto_em
 
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
+
 #: O maior decimal dos XSD em `sources/`: 15 inteiros (`TSDec15V2`, NFS-e) e 10 casas (`TDec_1110v`, NF-e), sem expoente
 #: nem sinal de mais. O sinal de menos existe em `TSDec15V2Neg` e `TDec_1104Neg`.
 _DECIMAL = re.compile(r"-?[0-9]{1,15}(?:\.[0-9]{1,10})?")
 #: O que não é número do leiaute sai como veio até este tamanho.
 LIMITE_COMO_VEIO = 30
+#: O que se repete em cada folha ou etiqueta: mais que o maior texto do XSD que cabe ali (o endereço, até 5 campos de 60).
+LIMITE_REPETIDO = 400
 _SEPARADORES = str.maketrans(",.", ".,")
 
 
 def como_veio(valor: str) -> str:
     return valor if len(valor) <= LIMITE_COMO_VEIO else f"{valor[:LIMITE_COMO_VEIO]}..."
+
+
+def para_repetir[D: DataclassInstance](dados: D) -> D:
+    """Os mesmos dados com cada texto limitado, para o cabeçalho das folhas e para as etiquetas.
+
+    Texto sem limite repetido em cada folha custa folhas vezes tamanho. O valor inteiro sai uma vez, no quadro dele.
+    """
+    longos = {
+        campo.name: valor[:LIMITE_REPETIDO]
+        for campo in fields(dados)
+        if isinstance(valor := getattr(dados, campo.name), str) and len(valor) > LIMITE_REPETIDO
+    }
+    return replace(dados, **longos)
 
 
 def decimal_do_xml(valor: str) -> Decimal | None:

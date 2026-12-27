@@ -44,7 +44,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
-from app.danfe.formatos import como_veio, exigir_decimal, moeda
+from app.danfe.formatos import LIMITE_REPETIDO, como_veio, exigir_decimal, moeda
 from app.danfe.marca_dagua import SituacaoImpressa
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nf3e import ErroNF3e, ler_xml
@@ -276,17 +276,21 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
     if imagem is None:
         raise base.ErroRepresentacao("NF3e sem qrCodNF3e: o QR Code é obrigatório no DANF3E (2.4)")
 
+    # O que se repete em cada folha sai limitado (`app.danfe.formatos.para_repetir`).
+    emitente = x.t("n:infNF3e/n:emit/n:xNome")[:LIMITE_REPETIDO]
+    cnpj_emitente = formatar_cnpj(x.t("n:infNF3e/n:emit/n:CNPJ")[:LIMITE_REPETIDO])
+    endereco_emitente = _endereco(x, "n:emit/n:enderEmit")[:LIMITE_REPETIDO]
+    chave_no_rodape = chave_em_blocos(chave[:LIMITE_REPETIDO])
+
     def cabecalho(folhas: Folhas) -> float:
         pdf = folhas.pdf
         topo = folhas.altura - folhas.margem
         pdf.setFillColor(ESCURO)
         pdf.setFont("Helvetica-Bold", 11)
-        pdf.drawString(folhas.margem, topo - 5 * mm, x.t("n:infNF3e/n:emit/n:xNome"))
+        pdf.drawString(folhas.margem, topo - 5 * mm, emitente)
         pdf.setFont("Helvetica", 7.5)
-        pdf.drawString(
-            folhas.margem, topo - 9 * mm, f"CNPJ {formatar_cnpj(x.t('n:infNF3e/n:emit/n:CNPJ'))}"
-        )
-        pdf.drawString(folhas.margem, topo - 12.5 * mm, _endereco(x, "n:emit/n:enderEmit"))
+        pdf.drawString(folhas.margem, topo - 9 * mm, f"CNPJ {cnpj_emitente}")
+        pdf.drawString(folhas.margem, topo - 12.5 * mm, endereco_emitente)
         pdf.setFont("Helvetica-Bold", 8)
         pdf.drawString(folhas.margem, topo - 16.5 * mm, TITULO)
         pdf.setFont("Helvetica", 7.5)
@@ -304,7 +308,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
 
     def rodape(folhas: Folhas) -> None:
         folhas.pdf.setFont("Helvetica", 6)
-        folhas.pdf.drawString(folhas.margem, 6 * mm, f"Chave de acesso {chave_em_blocos(chave)}")
+        folhas.pdf.drawString(folhas.margem, 6 * mm, f"Chave de acesso {chave_no_rodape}")
 
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         folhas = Folhas(pdf, total=total, cabecalho=cabecalho, rodape=rodape)

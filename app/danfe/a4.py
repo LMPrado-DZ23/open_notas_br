@@ -62,7 +62,7 @@ from app.danfe.comum import (
     fsda_em_contingencia,
     protocolo_com_data,
 )
-from app.danfe.formatos import decimal_do_xml, exigir_decimal, moeda, quebrar
+from app.danfe.formatos import decimal_do_xml, exigir_decimal, moeda, para_repetir, quebrar
 from app.danfe.pagina import CINZA, ESCURO, LINHA, ROTULO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import dv_modulo11
@@ -815,13 +815,15 @@ def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
 def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
     """Gera o DANFE A4 (paisagem) em PDF, com quantas folhas forem necessárias."""
 
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DANFE {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
             fonte=NORMAL,
             fonte_negrito=NEGRITO,
             tamanho_valor=10,  # item 3.7.9: demais campos, no mínimo 10 pt

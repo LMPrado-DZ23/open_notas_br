@@ -349,7 +349,13 @@ def qr_para_imagem(conteudo: str) -> ImageReader | None:
     if not conteudo:
         return None
     buffer = BytesIO()
-    segno.make(conteudo, error="m").save(buffer, kind="png", scale=3, border=1)
+    try:
+        codigo = segno.make(conteudo, error="m")
+    except segno.DataOverflowError as exc:
+        from app.danfe.base import ErroRepresentacao
+
+        raise ErroRepresentacao("o conteúdo do QR Code no XML não cabe num QR Code") from exc
+    codigo.save(buffer, kind="png", scale=3, border=1)
     buffer.seek(0)
     return ImageReader(buffer)
 

@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.danfe import ErroRepresentacao, RepresentacaoImpressa, disponiveis, obter
 from app.danfe.base import gerar_com_situacao
+from app.danfe.etiquetas import LIMITE_ETIQUETAS
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import Danfse, EtiquetasVolume, registrar_todas
 from app.danfe.situacao import situacao_do_xml
@@ -33,6 +34,8 @@ from notasbr.erros import XmlInvalido
 HTTP_413 = 413
 HTTP_422 = 422
 TAMANHO_MAXIMO_XML = 5 * 1024 * 1024
+#: `qVol` tem até 15 dígitos no XSD da NF-e 4.00.
+MAIOR_QVOL = 10**15 - 1
 
 router = APIRouter(tags=["representacao"])
 registrar_todas()
@@ -70,8 +73,27 @@ async def gerar_representacao(
     volumes: int | None = Query(
         default=None,
         ge=1,
-        le=200,
-        description="Quantidade de etiquetas. Sem isso, usa o transp/vol do XML.",
+        le=MAIOR_QVOL,
+        description=(
+            "Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de "
+            f"{LIMITE_ETIQUETAS}, o total impresso é o declarado, e um número menor aqui só limita quantas saem."
+        ),
+    ),
+    volume_inicial: int = Query(
+        default=1,
+        ge=1,
+        le=MAIOR_QVOL,
+        description=(
+            f"Etiquetas: primeiro volume do pedido. Cada pedido gera até {LIMITE_ETIQUETAS}; o documento com mais "
+            f"volumes sai em partes (`volume_inicial=1&quantidade={LIMITE_ETIQUETAS}`, depois "
+            f"`volume_inicial={LIMITE_ETIQUETAS + 1}`), sempre numeradas pelo total."
+        ),
+    ),
+    quantidade: int | None = Query(
+        default=None,
+        ge=1,
+        le=LIMITE_ETIQUETAS,
+        description="Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume.",
     ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
@@ -90,7 +112,9 @@ async def gerar_representacao(
     representacao: RepresentacaoImpressa
     # A etiqueta precisa da quantidade de volumes, que o catálogo não carrega.
     if formato == "etiquetas":
-        representacao = EtiquetasVolume(quantidade_volumes=volumes)
+        representacao = EtiquetasVolume(
+            volumes, volume_inicial=volume_inicial, quantidade=quantidade
+        )
     elif formato == "danfse":
         representacao = Danfse()
     else:

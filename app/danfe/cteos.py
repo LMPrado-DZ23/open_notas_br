@@ -45,7 +45,7 @@ from app.danfe.cte import (
     campos_ibs_cbs,
     campos_partilha_icms,
 )
-from app.danfe.formatos import moeda
+from app.danfe.formatos import moeda, para_repetir
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro
 
@@ -494,13 +494,15 @@ def _quadros(f: Folhas, dados: DadosDacteOS) -> None:
 def gerar_dacte_os(dados: DadosDacteOS) -> bytes:
     """Gera o DACTE OS em PDF (A4 paisagem), com quantas folhas forem necessárias."""
 
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DACTE OS {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

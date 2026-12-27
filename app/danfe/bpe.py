@@ -54,7 +54,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
-from app.danfe.formatos import decimal_do_xml, exigir_decimal, mesmo_valor, moeda
+from app.danfe.formatos import decimal_do_xml, exigir_decimal, mesmo_valor, moeda, para_repetir
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.danfse.localidades import municipio
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
@@ -495,13 +495,15 @@ def _quadros(f: Folhas, dados: DadosDabpe) -> None:
 
 
 def gerar_dabpe(dados: DadosDabpe) -> bytes:
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DABPE {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

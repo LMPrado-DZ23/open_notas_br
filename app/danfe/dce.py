@@ -41,7 +41,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
-from app.danfe.formatos import como_veio, decimal_do_xml
+from app.danfe.formatos import como_veio, decimal_do_xml, para_repetir
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_cnpj
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
@@ -330,12 +330,14 @@ def _quadros(f: Folhas, dados: DadosDace, resumida: bool) -> None:
 
 
 def gerar_dace(dados: DadosDace, *, resumida: bool = False) -> bytes:
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DACE {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados, resumida),
+            cabecalho=lambda f: _cabecalho(f, repetidos, resumida),
             rodape=_rodape,
         )
         _quadros(folhas, dados, resumida)

@@ -79,7 +79,7 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
         ("cte.autorizacao", cte_autorizacao._raiz, ErroValidacaoNFe, "DOCTYPE"),
         (
             "cte.consulta",
-            lambda b: cte_consulta.interpretar_retorno(b, chave="1" * 44),
+            lambda b: cte_consulta.interpretar_retorno(b, chave="1" * 44, ambiente="2"),
             ValueError,
             "DOCTYPE",
         ),
@@ -94,7 +94,7 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
         ),
         (
             "mdfe.consulta",
-            lambda b: mdfe_consulta.interpretar_retorno(b, chave="1" * 44),
+            lambda b: mdfe_consulta.interpretar_retorno(b, chave="1" * 44, ambiente="2"),
             ValueError,
             "DOCTYPE",
         ),
