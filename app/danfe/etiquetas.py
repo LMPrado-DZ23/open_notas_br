@@ -202,7 +202,7 @@ def _volumes_do_pedido(
     if ultimo - volume_inicial >= LIMITE_ETIQUETAS:
         seguinte = volume_inicial + LIMITE_ETIQUETAS
         # Sem repetir o `volumes` que dá o total, a parte sairia com o do XML.
-        parte = f"volumes={total}&volume_inicial" if volumes == total else "volume_inicial"
+        parte = f"volumes={total}&volume_inicial" if volumes else "volume_inicial"
         raise ErroRepresentacao(
             f"o pedido é de {ultimo - volume_inicial + 1} etiquetas, e cada pedido gera até {LIMITE_ETIQUETAS}. Peça em "
             f"partes: `{parte}={volume_inicial}&quantidade={LIMITE_ETIQUETAS}`, depois "

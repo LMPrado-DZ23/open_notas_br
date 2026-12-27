@@ -11,6 +11,7 @@ import random
 import re
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from decimal import Decimal
 from io import BytesIO
 from typing import Any
@@ -349,6 +350,7 @@ def test_quantidade_de_volumes_tem_teto() -> None:
             [(2001, 2002), (2002, 2002)],
         ),
         ("2001", {"quantidade_volumes": 5, "quantidade": 1}, [(1, 2001)]),
+        ("2001", {"quantidade_volumes": 1, "quantidade": 5}, [(1, 2001)]),
         ("2500", {"volume_inicial": 2499}, [(2499, 2500), (2500, 2500)]),
         ("2500", {"volume_inicial": 201, "quantidade": 1}, [(201, 2500)]),
         ("2500", {"volume_inicial": 2500, "quantidade": 2000}, [(2500, 2500)]),
@@ -378,6 +380,23 @@ def test_intervalo_atravessa_os_grupos_de_volume_com_o_peso_de_cada_um() -> None
         (6, "", ""),
     ]
     assert dados.ausentes == ["transp/vol/qVol ilegível ('x'): 1 etiqueta por grupo"]
+
+
+def test_grupo_de_quantidade_zero_tem_uma_etiqueta_com_o_que_ele_declara() -> None:
+    dados = extrair_etiquetas(_com_volumes("0"))
+    declarada = extrair_etiquetas(_com_volumes("1"))
+    assert [replace(v, quantidade="1") for v in dados.volumes] == declarada.volumes
+    assert declarada.volumes[0].peso_bruto
+
+
+def test_texto_repetido_em_cada_etiqueta_tem_limite() -> None:
+    longo = "CAIXA " * 1_000
+    volume = f"<vol><qVol>3</qVol><esp>{longo}</esp><marca>{longo}</marca></vol>"
+    xml = re.sub(rb"<vol>.*</vol>", volume.encode(), _nfe(), flags=re.S)
+    dados = extrair_etiquetas(re.sub(rb"<xNome>[^<]*", f"<xNome>{longo}".encode(), xml))
+    limite = formatos.LIMITE_REPETIDO
+    assert [(len(v.especie), len(v.marca)) for v in dados.volumes] == [(limite, limite)] * 3
+    assert (len(dados.emitente_nome), len(dados.destinatario_nome)) == (limite, limite)
 
 
 def test_volume_que_o_documento_nao_tem_e_recusado() -> None:

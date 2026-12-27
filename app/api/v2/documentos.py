@@ -3033,11 +3033,9 @@ async def reconsultar_evento(
         cancela = definicao.codigo in evento_servico.TIPOS_CANCELAMENTO
         trava = "cancelamento" if cancela else definicao.codigo
         await travar(db, tenant.id, f"evento:{documento.chave}:{trava}")
-        relido = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
-        assert (
-            relido is not None
-        )  # evento só é gravado para documento autorizado, que não é apagado
-        anotar_consulta(relido, cstat_consulta)
+        # Relê a linha no próprio `documento`, que já está na sessão.
+        await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
+        anotar_consulta(documento, cstat_consulta)
         orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (

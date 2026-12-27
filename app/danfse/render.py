@@ -131,7 +131,6 @@ class _Desenhista:
     ) -> None:
         self.pdf = canvas_pdf
         self.dados = dados
-        self.chave_na_continuacao = _formatar_chave(dados.chave_acesso[:LIMITE_REPETIDO])
         self.total_paginas = total_paginas
         self.pagina = 1
         self.y = ALTURA - MARGEM
@@ -158,7 +157,7 @@ class _Desenhista:
         self.pdf.drawString(MARGEM, topo, "DANFSe — continuação")
         self.pdf.setFont("Helvetica", 7)
         self.pdf.drawString(
-            MARGEM, topo - 3.6 * mm, f"Chave de acesso: {self.chave_na_continuacao}"
+            MARGEM, topo - 3.6 * mm, f"Chave de acesso: {_formatar_chave(self.dados.chave_acesso)}"
         )
         if self.dados.tipo_ambiente == TIPO_AMBIENTE_HOMOLOGACAO:
             self.pdf.setFont("Helvetica-Bold", 8)
