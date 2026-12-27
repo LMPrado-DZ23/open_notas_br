@@ -44,6 +44,7 @@ from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.consumidores.cota import LimiteDoConsumidor
+from app.contrato_v2 import processamento
 from app.core import rastreamento, trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
@@ -53,7 +54,7 @@ from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
 from app.core.middleware_corpo import LimiteDoCorpo, declarar_413
-from app.core.middleware_ratelimit import resposta_de_limite
+from app.core.middleware_ratelimit import problema_de_limite
 from app.core.redis import fechar_redis
 from app.core.texto_limpo import exigir_texto_limpo
 from app.db.session import dispose_engine
@@ -429,6 +430,21 @@ def criar_app() -> FastAPI:
 
         return Response(content=corpo, media_type="text/plain; version=0.0.4; charset=utf-8")
 
+    async def _responder(
+        request: Request,
+        status: int,
+        corpo: dict[str, Any],
+        cabecalhos: dict[str, str] | None = None,
+    ) -> JSONResponse:
+        """Saída única dos problemas: no `/v2`, todos dizem se o pedido pode ter sido processado (ONB-080)."""
+        await processamento.declarar(request, corpo, status=status)
+        return JSONResponse(
+            status_code=status,
+            content=corpo,
+            headers=cabecalhos,
+            media_type="application/problem+json",
+        )
+
     @app.exception_handler(ErroDeCliente)
     async def _erro_de_cliente(request: Request, exc: ErroDeCliente) -> JSONResponse:
         """Erro de cliente com `codigo` estável no corpo (catálogo único).
@@ -438,17 +454,14 @@ def criar_app() -> FastAPI:
         ERP decidir entre "não chame de novo" e "tente de novo" sem interpretar mensagem.
         """
         corpo = problema(exc.codigo, detalhe=exc.detalhe, instancia=request.url.path, **exc.extras)
-        return JSONResponse(
-            status_code=corpo.status,
-            content=corpo.para_dict(),
-            headers=None if exc.retry_after is None else {"Retry-After": str(exc.retry_after)},
-            media_type="application/problem+json",
-        )
+        espera = None if exc.retry_after is None else {"Retry-After": str(exc.retry_after)}
+        return await _responder(request, corpo.status, corpo.para_dict(), espera)
 
     @app.exception_handler(LimiteDoConsumidor)
     async def _limite_do_consumidor(request: Request, exc: LimiteDoConsumidor) -> JSONResponse:
         """Cota do consumidor (contada depois da autenticação): o mesmo 429/503 do middleware de rate limit."""
-        return resposta_de_limite(exc.resultado, alcance=exc.alcance)
+        corpo = problema_de_limite(exc.resultado, alcance=exc.alcance)
+        return await _responder(request, corpo["status"], corpo, exc.resultado.cabecalhos())
 
     @app.exception_handler(ErroRotaMunicipal)
     async def _rota_municipal(request: Request, exc: ErroRotaMunicipal) -> JSONResponse:
@@ -463,11 +476,7 @@ def criar_app() -> FastAPI:
             instancia=request.url.path,
             pendencia=exc.pendencia,
         )
-        return JSONResponse(
-            status_code=corpo.status,
-            content=corpo.para_dict(),
-            media_type="application/problem+json",
-        )
+        return await _responder(request, corpo.status, corpo.para_dict())
 
     @app.exception_handler(CircuitoAberto)
     async def _circuito_aberto(request: Request, exc: CircuitoAberto) -> JSONResponse:
@@ -476,9 +485,10 @@ def criar_app() -> FastAPI:
         500 diz "erro do servidor" e o cliente tende a tentar de novo imediatamente, o
         que piora a fila. 503 + `Retry-After` diz o que fazer: espere.
         """
-        return JSONResponse(
-            status_code=503,
-            content={
+        return await _responder(
+            request,
+            503,
+            {
                 "type": "https://opennotas.dev/errors/circuito-aberto",
                 "title": "Serviço fiscal indisponível",
                 "status": 503,
@@ -489,8 +499,7 @@ def criar_app() -> FastAPI:
                 "origem": "SEFAZ",
                 "retryable": True,
             },
-            headers={"Retry-After": str(max(1, int(exc.retry_after_s)))},
-            media_type="application/problem+json",
+            {"Retry-After": str(max(1, int(exc.retry_after_s)))},
         )
 
     @app.exception_handler(CertificadoAmbiguo)
@@ -503,11 +512,7 @@ def criar_app() -> FastAPI:
         corpo = problema(
             CodigoErro.CERTIFICADO_AMBIGUO, detalhe=str(exc), instancia=request.url.path
         )
-        return JSONResponse(
-            status_code=corpo.status,
-            content=corpo.para_dict(),
-            media_type="application/problem+json",
-        )
+        return await _responder(request, corpo.status, corpo.para_dict())
 
     @app.exception_handler(ErroCertificado)
     async def _certificado_invalido(request: Request, exc: ErroCertificado) -> JSONResponse:
@@ -522,14 +527,11 @@ def criar_app() -> FastAPI:
         codigo = getattr(exc, "codigo", None)
         if codigo:
             corpo = problema(CodigoErro(codigo), detalhe=str(exc), instancia=request.url.path)
-            return JSONResponse(
-                status_code=corpo.status,
-                content=corpo.para_dict(),
-                media_type="application/problem+json",
-            )
-        return JSONResponse(
-            status_code=422,
-            content={
+            return await _responder(request, corpo.status, corpo.para_dict())
+        return await _responder(
+            request,
+            422,
+            {
                 "type": "https://opennotas.dev/errors/certificado",
                 "title": "Certificado A1 inválido",
                 "status": 422,
@@ -537,7 +539,6 @@ def criar_app() -> FastAPI:
                 "origem": "CERTIFICADO",
                 "retryable": False,
             },
-            media_type="application/problem+json",
         )
 
     @app.exception_handler(ErroDeCriptografia)
@@ -551,9 +552,10 @@ def criar_app() -> FastAPI:
             "envelope_ilegivel",
             extra={"rota": _rota(request), "tipo": type(exc).__name__},
         )
-        return JSONResponse(
-            status_code=422,
-            content={
+        return await _responder(
+            request,
+            422,
+            {
                 "type": "https://opennotas.dev/errors/criptografia",
                 "title": "Credencial selada ilegível",
                 "status": 422,
@@ -566,7 +568,6 @@ def criar_app() -> FastAPI:
                 "origem": "CRIPTOGRAFIA",
                 "retryable": False,
             },
-            media_type="application/problem+json",
         )
 
     @app.exception_handler(RequestValidationError)
@@ -587,11 +588,7 @@ def criar_app() -> FastAPI:
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()
         problema["detail"] = erros
         problema["errors"] = erros
-        return JSONResponse(
-            status_code=422,
-            content=problema,
-            media_type="application/problem+json",
-        )
+        return await _responder(request, 422, problema)
 
     @app.exception_handler(Exception)
     async def _erro_interno(request: Request, exc: Exception) -> JSONResponse:
@@ -609,9 +606,13 @@ def criar_app() -> FastAPI:
             )
             if valor
         }
+        corpo = de_http_exception(HTTP_500, "Erro interno do servidor").para_dict()
+        processamento.declarar_sem_prova(
+            request.method, request.scope["path"], corpo, status=HTTP_500
+        )
         return JSONResponse(
             status_code=HTTP_500,
-            content=de_http_exception(HTTP_500, "Erro interno do servidor").para_dict(),
+            content=corpo,
             headers=cabecalhos,
             media_type="application/problem+json",
         )
@@ -628,12 +629,7 @@ def criar_app() -> FastAPI:
         `Allow` carregam informação que o cliente precisa (ex.: 405 e 429).
         """
         problema = de_http_exception(exc.status_code, exc.detail).para_dict()
-        return JSONResponse(
-            status_code=exc.status_code,
-            content=problema,
-            headers=dict(exc.headers or {}),
-            media_type="application/problem+json",
-        )
+        return await _responder(request, exc.status_code, problema, dict(exc.headers or {}))
 
     return app
 

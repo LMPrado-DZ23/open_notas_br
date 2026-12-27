@@ -115,6 +115,29 @@ def aliquota_cbs(competencia: date | int) -> Aliquota:
     )
 
 
+#: CBS que a lei delega (art. 347) e o Senado já fixou, por ano. Fora de `aliquota_cbs` de propósito: aquela função só
+#: responde o número escrito **na lei**, e quem a usa em outros documentos continua recebendo a recusa. Ano sem
+#: resolução publicada fica de fora: nada é estimado.
+_CBS_POR_ATO: dict[int, Aliquota] = {
+    2027: Aliquota(
+        tributo="CBS",
+        competencia=2027,
+        valor=Decimal("10.4"),
+        fundamento=(
+            "Resolução do Senado Federal 61/2026, art. 1º (referência de 10,5% em 2027), reduzida em 0,1 ponto "
+            "percentual (LC 214/2025, art. 347)"
+        ),
+        fonte="sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf",
+        fonte_sha256="5e097cd805addcc17842e45c402cfd98af0d8a16c61f6d767b988204a891d4e6",
+    ),
+}
+
+
+def cbs_fixada_por_ato(competencia: date | int) -> Aliquota | None:
+    """CBS do ano fixada por resolução do Senado, já com a redução do art. 347; `None` sem ato publicado."""
+    return _CBS_POR_ATO.get(_ano(competencia))
+
+
 def ibs_por_ente(competencia: date | int) -> dict[str, Decimal]:
     """IBS estadual e municipal da competência, como os arts. 343 e 344 fixam; fora de 2026-2028, recusa."""
     ano = _ano(competencia)
@@ -173,6 +196,7 @@ __all__ = [
     "AliquotaNaoFixadaEmLei",
     "aliquota_cbs",
     "aliquota_ibs",
+    "cbs_fixada_por_ato",
     "ibs_por_ente",
     "sha256_da_lei",
     "vigente_em",

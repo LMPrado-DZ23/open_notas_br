@@ -326,6 +326,67 @@ async def test_variantes_do_bpe(
     assert [a["codigo"] for a in emitida.json()["avisos"]] == [aviso_total_dfe.CODIGO] * avisa
 
 
+# ------------------------------------------------------------------------------- NF-e, NFC-e e NFS-e nacional
+
+
+def _nfe(vnf: str, vnftot: str, tributos: str, dh: str = VESPERA) -> str:
+    return (
+        f"<NFe><infNFe><ide><dhEmi>{dh}</dhEmi></ide><total><ICMSTot><vNF>{vnf}</vNF></ICMSTot>"
+        f"<IBSCBSTot>{tributos}</IBSCBSTot><vNFTot>{vnftot}</vNFTot></total></infNFe></NFe>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("tributos", "avisa"),
+    [
+        ("<gIBS><vIBS>0.00</vIBS></gIBS><gCBS><vCBS>0.01</vCBS></gCBS>", True),
+        ("<gIBS><vIBS>0.01</vIBS></gIBS><gCBS><vCBS>0.00</vCBS></gCBS>", True),
+        ("<gMono><vIBSMono>0.00</vIBSMono><vCBSMono>3.00</vCBSMono></gMono>", True),
+        ("<gMono><vIBSMonoReten>3.00</vIBSMonoReten></gMono>", True),
+        # O retido antes já estava no preço: não entra no `vItem`.
+        ("<gMono><vIBSMonoRet>3.00</vIBSMonoRet><vCBSMonoRet>3.00</vCBSMonoRet></gMono>", False),
+        ("<gTribSN><vIBSSN>1.00</vIBSSN><vCBSSN>9.00</vCBSSN></gTribSN>", False),
+        ("<gIBS><vIBS>0.00</vIBS></gIBS><gCBS><vCBS>0.00</vCBS></gCBS>", False),
+        ("", False),
+    ],
+)
+def test_nfe_avisa_quando_o_vnftot_soma_ibs_ou_cbs(tributos: str, avisa: bool) -> None:
+    avisos = aviso_total_dfe.avisos_do_xml(_nfe("90.00", "105.50", tributos))
+    assert [a.codigo for a in avisos] == [aviso_total_dfe.CODIGO] * avisa
+    assert all("vNFTot soma" in a.mensagem and "vNF, R$ 90,00" in a.mensagem for a in avisos)
+
+
+def test_nfe_sem_vnftot_nao_avisa() -> None:
+    xml = _nfe("90.00", "105.50", "<vCBS>1.00</vCBS>").replace("<vNFTot>105.50</vNFTot>", "")
+    assert aviso_total_dfe.avisos_do_xml(xml) == []
+
+
+def test_nfse_avisa_pela_competencia_e_nao_pela_emissao() -> None:
+    nota = (
+        "<NFSe><infNFSe><valores><vLiq>100.00</vLiq></valores><IBSCBS><totCIBS><vTotNF>110.50</vTotNF>"
+        "<gIBS><vIBSTot>{ibs}</vIBSTot></gIBS><gCBS><vCBS>{cbs}</vCBS></gCBS></totCIBS></IBSCBS>"
+        "<DPS><infDPS><dhEmi>2027-04-01T10:00:00-03:00</dhEmi><dCompet>{dia}</dCompet></infDPS></DPS></infNFSe></NFSe>"
+    )
+    for ibs, cbs, dia, avisa in (
+        ("0.10", "0.00", "2027-01-01", True),
+        ("0.00", "10.40", "2027-02-28", True),
+        ("0.00", "0.00", "2027-02-28", False),
+        ("0.10", "10.40", "2027-03-01", False),
+        ("0.10", "10.40", "2026-12-31", False),
+    ):
+        avisos = aviso_total_dfe.avisos_do_xml(nota.format(ibs=ibs, cbs=cbs, dia=dia))
+        assert [a.codigo for a in avisos] == [aviso_total_dfe.CODIGO] * avisa, dia
+    sem_data = nota.format(ibs="0.10", cbs="10.40", dia="2027-01-01").replace("dCompet", "outra")
+    assert aviso_total_dfe.avisos_do_xml(sem_data) == []
+
+
+@pytest.mark.parametrize(("total", "liquido"), [("<vNFTot>", "vNF"), ("<vTotNF>", "vLiq")])
+def test_sem_o_valor_a_cobrar_no_xml_o_aviso_so_cita_o_campo(total: str, liquido: str) -> None:
+    xml = f"<a>{total}9</a><dhEmi>{VESPERA}</dhEmi><dCompet>2027-02-28</dCompet><vCBS>1.00</vCBS>"
+    [aviso] = aviso_total_dfe.avisos_do_xml(xml)
+    assert liquido in aviso.mensagem and "R$" not in aviso.mensagem
+
+
 # ------------------------------------------------------------------------------------------------- contingência
 
 #: Modelos com emissão off-line pelo v2; o BP-e e a NF3e só a têm na v1.

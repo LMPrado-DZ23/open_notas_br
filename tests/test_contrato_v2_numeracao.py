@@ -460,6 +460,10 @@ async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
         "xJust",
     ):  # a contingência pelo /v2 é mais nova que o número
         del antigo[posterior]
+    # Os campos de 2027 também são mais novos.
+    del antigo["emitente"]["tpRegimeIBSCBS"]
+    for item in antigo["itens"]:
+        del item["cAtivSN"], item["ICMSPrevistoPagtoAntecip"]
     hash_antigo = hash_canonico(antigo)
     await sessao_db.execute(
         update(DocumentoV2)
@@ -472,6 +476,31 @@ async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
 
     assert repetida.status_code == 200, repetida.text
     assert repetida.json()["ja_existia"] is True
+
+
+def test_campo_de_2027_informado_entra_no_hash():
+    from app.contrato_v2.numeracao import PedidoV2NumeradoIn, representacao_canonica
+    from app.contrato_v2.pedido import hash_canonico
+
+    corpo = pedido()
+
+    def resumo(emitente=None, item=None) -> str:
+        novo = {
+            **corpo,
+            "emitente": {**corpo["emitente"], **(emitente or {})},
+            "itens": [{**i, **(item or {})} for i in corpo["itens"]],
+        }
+        lido = PedidoV2NumeradoIn.model_validate(novo).model_dump(mode="json")
+        return hash_canonico(representacao_canonica(lido))
+
+    previsto = {"ICMSPrevistoPagtoAntecip": {"vICMSPrevisto_cents": 0}}
+    resumos = [
+        resumo(),
+        resumo({"tpRegimeIBSCBS": "1"}),
+        resumo(item={"cAtivSN": "01"}),
+        resumo(item=previsto),
+    ]
+    assert len(set(resumos)) == 4
 
 
 async def test_numero_explicito_diferente_continua_sendo_conflito(cliente, tenant_pronto):

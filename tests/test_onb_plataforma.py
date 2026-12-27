@@ -585,7 +585,12 @@ async def _cru(cabecalhos: list[tuple[bytes, bytes]], pedacos: list[bytes]) -> t
     async def send(mensagem):
         enviados.append(mensagem)
 
-    scope = {"type": "http", "path": "/v2/nfe/documentos", "headers": cabecalhos}
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/v2/nfe/documentos",
+        "headers": cabecalhos,
+    }
     await LimiteDoCorpo(_rota_de_ensaio)(scope, receive, send)
     return enviados[0]["status"], len(pedacos) - len(fila)
 

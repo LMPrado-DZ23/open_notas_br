@@ -8,8 +8,9 @@ teste até 28/02/2027, sem incidência ou recolhimento" (item 3.2).
 Se a data mudar de novo, troque `INICIO_DA_INCIDENCIA` e a fonte: todo o cálculo lê daqui, na hora da chamada. Importe o
 módulo, não a constante; `tests/test_adiamento_incidencia.py` prova que os pontos acompanham.
 
-As regras de validação dos autorizadores (notas técnicas) não leem esta data: seguem o texto publicado até o ajuste
-anunciado no item 5 do comunicado (docs/DECISOES.md, "Adiamento da incidência da CBS, do IBS e do IS para 1º/03/2027").
+As regras de validação dos autorizadores (notas técnicas) só leem esta data depois do ajuste anunciado no item 5 do
+comunicado. A da NF-e e da NFC-e já foi ajustada (NT 2025.002-RTC v1.62) e a lê por `app.nfe.vigencias.em_teste`; as outras
+seguem o texto publicado (docs/DECISOES.md, "Adiamento da incidência da CBS, do IBS e do IS para 1º/03/2027").
 """
 
 from __future__ import annotations
@@ -32,8 +33,12 @@ ARQUIVO: Final = (
 SHA256: Final = "83399ec5087a1b5d95fb35420af926aca05006feca1ae00da4349be9df341722"
 
 #: Alíquotas (%) que o comunicado manda destacar "a partir de 01/01/2027": CBS por ano. A do IBS (0,1%) é a soma do art.
-#: 344 da LC 214/2025. O comunicado não cita o ato que fixou a da CBS nem fala de 2028.
+#: 344 da LC 214/2025. O comunicado não cita o ato que fixou a da CBS nem fala de 2028; o ato é o `ATO_DA_CBS`.
 CBS_PUBLICADA: Final[dict[int, Decimal]] = {2027: Decimal("10.4")}
+#: `sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf`; o cálculo está em `reforma.cbs_fixada_por_ato`.
+ATO_DA_CBS: Final[dict[int, str]] = {
+    2027: "Resolução do Senado Federal 61/2026, art. 1º (referência de 10,5%), menos 0,1 ponto (LC 214/2025, art. 347)"
+}
 
 
 def ha_incidencia(data: date) -> bool:
@@ -47,14 +52,11 @@ def em_transicao(data: date) -> bool:
 
 
 def aviso_da_aliquota(ano: int) -> str | None:
-    """Origem da CBS do ano quando ela vem do comunicado: o ato que a fixa não está nas fontes do projeto."""
+    """Origem da CBS que o motor usa quando o contribuinte não informa a dele."""
     if ano not in CBS_PUBLICADA:
         return None
     percentual = f"{CBS_PUBLICADA[ano]}".replace(".", ",")
-    return (
-        f"CBS de {percentual}% em {ano}: número do {DOCUMENTO}. O ato que fixa a alíquota de referência (resolução do Senado, "
-        "LC 214/2025, arts. 18 e 347) não foi localizado: confira antes de recolher"
-    )
+    return f"CBS de {percentual}% em {ano}: {ATO_DA_CBS[ano]}; é também o número do {DOCUMENTO}"
 
 
 def inicio_por_extenso() -> str:
@@ -63,6 +65,7 @@ def inicio_por_extenso() -> str:
 
 __all__ = [
     "ARQUIVO",
+    "ATO_DA_CBS",
     "CBS_PUBLICADA",
     "DOCUMENTO",
     "INICIO_DA_INCIDENCIA",

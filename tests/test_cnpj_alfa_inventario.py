@@ -40,7 +40,7 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/danfe/comum.py", "isdigit() sobre CNPJ/chave: chave[fim].isdigit()"): (
         "código de barras CODE-128 da NT 2025.001 §6: mede a corrida de dígitos para escolher o conjunto C"
     ),
-    ("app/nfse/adapter.py", "isdigit() sobre CNPJ/chave: c.isdigit()"): (
+    ("app/nfse/nota_simulada.py", "isdigit() sobre CNPJ/chave: c.isdigit()"): (
         "chave simulada do dublê da NFS-e: tira dígitos de um SHA-256, não lê CNPJ nem chave de 44 posições"
     ),
 }

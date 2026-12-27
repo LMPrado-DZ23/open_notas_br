@@ -1239,7 +1239,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `exporta` | objeto ou null | não |
 | `compra` | objeto ou null | não |
 | `infRespTec` | objeto ou null | não |
-| `gCompraGov` | objeto ou null | não |
+| `gCompraGov` | CompraGovIn ou null | não |
 | `gPagAntecipado` | objeto ou null | não |
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
@@ -1321,8 +1321,17 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
   vão na DPS (E0121 e E0128). ME/EPP e não optante não mandam `totTrib.indTotTrib` (E0712 e E0713).
 - O corpo anterior, com os campos de `POST /v1/emissoes` e os tributos da configuração, é aceito e está
   obsoleto; os dois não se misturam, e a mesma `referencia` no outro formato é `IDEMPOTENCIA_CONFLITO`.
-- `apurado_pela_autoridade` traz o que a SEFIN calculou (`vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`,
-  `vTotalRet_cents`, `vLiq_cents` e, em `IBSCBS`, os valores do IBS e da CBS). Não muda o estado.
+- `apurado_pela_autoridade` traz o que a SEFIN calculou, na emissão e na consulta: `vBC_cents` (base do
+  ISSQN), `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`, `vIBSUF_cents`, `vIBSMun_cents`,
+  `vIBSTot_cents`, `vCBS_cents` e `vTotNF_cents`; em `IBSCBS`, o grupo inteiro, com a base do IBS e da CBS em
+  `IBSCBS.valores.vBC_cents`. O que a nota não traz é `null`, nunca zero. Não muda o estado.
+- `vTotNF` é igual a `vLiq` nas competências de 2026 e soma `vCBS` e `vIBSTot` a partir de 2027 (Anexo I v1.02,
+  E1555). `vLiq` já vem sem o ISSQN retido. Até a competência 28/02/2027, o valor a cobrar é o `vLiq`: ver Avisos
+  na resposta.
+- `GET /v2/capacidades`, em `conteudo_fiscal` da `nfse-nacional`, diz o que o pedido aceita. `obra`, `gTribSN` e
+  `opSimpNac` 4 não são aceitos.
+- Na simulação, a nota sai da DPS enviada e as contas são as do Anexo I pela competência. O que a DPS não traz (a
+  alíquota do ISSQN que o município parametriza, o redutor da compra governamental) fica fora da nota.
 - Substituição: `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`, com a `referencia` da nota nova
   no corpo e no `Idempotency-Key`, `cMotivo`, `xMotivo` e o mesmo conteúdo da emissão; `documento.dCompet` é
   a competência da substituída. `substituicao` mostra as duas pontas; a antiga fica `cancelado` quando a SEFIN
@@ -1347,15 +1356,39 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
 ## Avisos na resposta
 
 `avisos` (`codigo`, `mensagem`, `fonte`) não impede a emissão. De 01/01 a 28/02/2027 (data de Brasília),
-BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás com IBS e CBS trazem
-`TOTAL_COM_CBS_IBS_DE_TESTE`: o `vTotDFe` soma IBS e CBS porque a nota técnica vigente manda, mas nada disso
-é cobrado. Cobre o valor sem esses tributos. Documento em que os dois valem zero não traz o aviso.
+NF-e, NFC-e, NFS-e nacional (pela competência), BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e
+NFGás com IBS e CBS trazem `TOTAL_COM_CBS_IBS_DE_TESTE`: o total (`vNFTot`, `vTotNF` ou `vTotDFe`) soma IBS e CBS
+porque a norma vigente manda, mas nada disso é cobrado. Cobre o valor sem esses tributos: o `vNF` na NF-e e na
+NFC-e, o `vLiq` na NFS-e. Documento em que os dois valem zero não traz o aviso. Vem na emissão, na consulta, na
+repetição e na simulação.
+Na NFC-e com `vNFTot`, o autorizador exige pagamento que cubra o `vNFTot` (865). Para registrar só o `vNF`, emita
+sem `vItem` e sem `vNFTot`, aceitos até a data em `obrigatorio_desde`. Na NF-e a 865 não tem data e não é aplicada.
+Até 28/02/2027 a NF-e e a NFC-e aceitam as alíquotas de 2026 e as de 2027: IBS da UF de 0,1% ou 0,05%, IBS do
+município de 0% ou 0,05% e CBS de 0,9% ou 10,4% (NT 2025.002-RTC v1.62, p. 7). Desde 01/03/2027, só as de 2027.
+Na NF-e com `gCompraGov` de União, Estado, Distrito Federal ou Município (`tpEnteGov` 1 a 4), a resposta da emissão
+traz `COMPRA_GOV_FORA_DO_ART_473` por item e alíquota que contraria o art. 473 da LC 214/2025 sem que a nota
+técnica a recuse: o IBS até a data em `obrigatorio_desde` (em 2027), e de 2029 em diante o IBS e, desde 2033, a CBS
+do ente que deveria estar zerado. A `mensagem` diz qual ente é. A compra presencial dispensada de licitação (§ 2º)
+não segue o artigo, e o pedido não informa esse caso: nela, desconsidere o aviso.
 Nas rotas da v1 que devolvem só o XML gerado (BP-e e variantes, NFCom, NFAg, NFGás, CT-e, CT-e OS e CT-e
 Simplificado), o mesmo código vem no cabeçalho `X-Aviso`.
 
 ## Avisos de webhook
 
 Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
+
+## `pode_ter_sido_processada`
+
+**Todo** problema do `/v2` (`application/problem+json`) traz este booleano, inclusive o `404`, o `401`, o `422`,
+o `429` e o `500`. Fala da referência do pedido (no evento, da `idempotencia` dele).
+
+| Valor | O que quer dizer | O que fazer |
+|---|---|---|
+| `false` | há prova de que ela nunca foi recebida nesta conta e neste modelo, ou de que nada saiu | pode repetir **com a mesma referência** |
+| `true` | foi recebida, está em andamento, já existiu, ou não dá para provar | reconsultar antes de qualquer outro envio |
+
+Um pedido ainda a caminho não aparece na consulta: repetir com a mesma referência é seguro porque os dois se
+encontram na trava e viram um documento só. Com referência nova não há essa garantia.
 
 ## Limites da distribuição DF-e
 
@@ -1392,6 +1425,11 @@ A nota gravada sem `tipo_operacao`, `origem`, `forma_pagamento`, `pis`, `cofins`
 passaram a ser obrigatórios saiu com valores fixos. Repetir a chave declarando outro valor é `409
 IDEMPOTENCIA_CONFLITO`. Antes de usar chave nova, consulte o documento da chave antiga: se ele foi
 autorizado, uma chave nova emite a segunda nota da mesma venda.
+
+## Referência com o registro apagado
+
+A `referencia` já usada cujo registro foi apagado no serviço não emite de novo: `409 IDEMPOTENCIA_CONFLITO`, mesmo
+com o corpo igual. Confira no autorizador se o documento saiu antes de emitir com outra `referencia`.
 
 ## Códigos de erro usados pelo v2
 

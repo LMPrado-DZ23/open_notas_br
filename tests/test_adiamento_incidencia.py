@@ -47,9 +47,9 @@ from tests.test_integra_contador_conferencia_simples import _declaracao
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / "sources/oficiais/adiamento-rtc-2026-12-24"
 ORIGEM_DA_CBS = (
-    "CBS de 10,4% em 2027: número do Comunicado conjunto RFB/CGIBS de 23/12/2026 (adiamento da Reforma Tributária do "
-    "Consumo). O ato que fixa a alíquota de referência (resolução do Senado, LC 214/2025, arts. 18 e 347) não foi "
-    "localizado: confira antes de recolher"
+    "CBS de 10,4% em 2027: Resolução do Senado Federal 61/2026, art. 1º (referência de 10,5%), menos 0,1 ponto (LC "
+    "214/2025, art. 347); é também o número do Comunicado conjunto RFB/CGIBS de 23/12/2026 (adiamento da Reforma "
+    "Tributária do Consumo)"
 )
 TODOS = frozenset({"ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"})
 VESPERA, PRIMEIRO_DIA = date(2027, 2, 28), date(2027, 3, 1)
@@ -612,7 +612,8 @@ async def test_a_aliquota_de_2027_do_tenant_prevalece_sobre_o_padrao(
     assert padrao["total_tributos"] == "99.75"
     assert padrao["fonte_aliquota_ibscbs"]["origem"] == "padrao_do_comunicado"
     assert padrao["fonte_aliquota_ibscbs"]["fonte_ato"] is None
-    assert "não foi localizado" in padrao["avisos"][0]
+    assert "Resolução do Senado Federal 61/2026" in padrao["avisos"][0]
+    assert "não foi localizado" not in padrao["avisos"][0]
 
 
 @pytest.mark.parametrize("competencia", ["2027-01", "2027-02", "2027-03"])
@@ -677,8 +678,9 @@ async def test_virada_da_meia_noite_de_brasilia_pela_rota(
 # ------------------------------------------------------------------------ o que espera ato ainda não ajustado
 
 
-def test_regras_de_nota_tecnica_nao_leem_a_data_do_adiamento() -> None:
-    """vTotDFe, etapas da NT 2025.002, UB118a-30 e eventos seguem a NT publicada até ela ser ajustada."""
+def test_so_a_nota_tecnica_ja_ajustada_le_a_data_do_adiamento() -> None:
+    """A NT 2025.002-RTC v1.62 (NF-e e NFC-e) foi ajustada e lê a data por `app.nfe.vigencias`. As outras seguem o texto
+    publicado."""
     das_nts = (
         "bpe",
         "contrato_v2",
@@ -695,7 +697,9 @@ def test_regras_de_nota_tecnica_nao_leem_a_data_do_adiamento() -> None:
     for pasta in das_nts:
         for arquivo in (RAIZ / "app" / pasta).rglob("*.py"):
             texto = arquivo.read_text(encoding="utf-8")
-            assert not re.search(r"tributario(\.| import )incidencia", texto), arquivo
+            le_a_data = re.search(r"tributario(\.| import )incidencia", texto) is not None
+            ajustada = arquivo == RAIZ / "app/nfe/vigencias.py"
+            assert le_a_data is ajustada, arquivo
 
 
 @pytest.mark.parametrize("quando", [VESPERA, PRIMEIRO_DIA])

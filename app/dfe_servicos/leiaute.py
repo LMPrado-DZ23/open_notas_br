@@ -20,7 +20,7 @@ from typing import Annotated, Literal
 from lxml import etree
 from pydantic import AfterValidator, Field, model_validator
 
-from app.contrato_v2.tipos import Centavos, Estrito, Ppm
+from app.contrato_v2.tipos import Centavos, Estrito
 from app.core.catalogo_erros import CodigoErro
 from app.core.erro_seguro import cnpj_recebido
 from app.core.identificadores import ChaveDeAcesso, Cnpj
@@ -30,6 +30,7 @@ from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
 from app.dfe_servicos.v1 import PagamentoDfeIn
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
+from app.rtc.grupos import CompraGovIn
 from notasbr.cadastros import cnpj_valido, forma_cnpj, mesma_raiz, raiz_cnpj
 from notasbr.chave import calcular_dv, chave_valida, cnpj_da_chave, modelo_da_chave
 
@@ -113,15 +114,6 @@ class InfAdicIn(Estrito):
 
 class PixIn(Estrito):
     urlQRCodePIX: str = Field(min_length=2, max_length=2000)
-
-
-class CompraGovIn(Estrito):
-    """`ide/gCompraGov` (`TCompraGovReduzido` do `DFeTiposBasicos`): ente, redutor, operação e DF-e anteriores."""
-
-    tpEnteGov: Literal["1", "2", "3", "4", "5", "6"]
-    pRedutor_ppm: Ppm
-    tpOperGov: Literal["1", "2", "3", "4"]
-    refDFeAnt: list[ChaveDeAcesso] | None = Field(default=None, min_length=1, max_length=99)
 
 
 @dataclass(frozen=True, slots=True)

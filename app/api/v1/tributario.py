@@ -456,8 +456,8 @@ class IbsCbsIn(BaseModel):
     )
     nao_incidentes: set[Literal["ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"]] = Field(
         default_factory=set,
-        description="tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, "
-        "UB16-10) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível "
+        description="tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V) e "
+        "não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível "
         "nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`",
     )
 

@@ -648,7 +648,8 @@ export interface DocumentoV2 {
    * `null` quando não há, e nos outros modelos. */
   outra_nota_da_venda: string | null;
   sequencia_aviso: number;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027 e, só na resposta da emissão,
+   * `COMPRA_GOV_FORA_DO_ART_473` (alíquota da compra governamental contrária ao art. 473 da LC 214/2025). */
   avisos: AvisoDeDocumento[];
 }
 

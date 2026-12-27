@@ -73,8 +73,7 @@ class AliquotaReferencia:
     ibs_uf: Decimal
     ibs_mun: Decimal
     fonte: str = "ALIQUOTA_REFERENCIA — calculadora RTC oficial"
-    #: Padrão do ano, e não tabela: a alíquota que o contribuinte informou prevalece sobre ela (redutores e o ato que
-    #: ainda não foi localizado).
+    #: Padrão do ano, e não tabela: a alíquota que o contribuinte informou prevalece sobre ela (redutores).
     padrao: bool = False
 
     @property

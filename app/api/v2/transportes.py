@@ -75,6 +75,7 @@ from app.api.v2.documentos import (
     evento_cabe,
     exigir_ambiente,
     pedido_anterior,
+    registro_da_emissao,
     registro_obrigatorio,
     rotas_de_contingencia,
 )
@@ -632,7 +633,7 @@ async def _emitir(
     hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
     tenant_id = tenant.id
     await travar(db, tenant_id, f"v2:{doc.modelo}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, doc.modelo, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, doc.modelo, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(

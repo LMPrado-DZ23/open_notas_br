@@ -9,18 +9,21 @@ do banco da SEFAZ (NF-e referenciada existente, duplicidade).
 Aritmética (`TRIBUTO_INCONSISTENTE`): onde o leiaute define valor = base x alíquota, `v ==
 arredonda_par(base x alíquota)` em centavos (ABNT NBR 5891, `nbr5891-half-even-v1`, ONB-013 item 3). Grupos sem
 essa fórmula (ICMS-ST com MVA, desonerado, crédito do Simples, IBS/CBS com redução e diferimento) não são
-conferidos aritmeticamente, só pelo XSD.
+conferidos aritmeticamente, só pelo XSD. Na devolução (`finNFe` 4), o IPI do item tem folga
+(`TOLERANCIA_IPI_DEVOLUCAO`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
+from app.nfe.vigencias import PIS_COFINS_DISPENSADOS
 from notasbr.cadastros import cnpj_valido, cpf_valido
 from notasbr.chave import cnpj_da_chave
 
@@ -65,8 +68,13 @@ class Contexto:
     pag: Arvore
     inf_intermed: bool
     #: Total que os pagamentos têm de fechar: `vNFTot` quando ele vai no XML, senão `vNF` (YA03 e YA09, NT 2025.002-RTC
-    #: v1.61, em produção desde 14/12/2026). Os dois já somados pelo motor (`app.nfe.totais`).
-    total_a_pagar: Decimal
+    #: v1.61, em produção desde 14/12/2026). Os dois já somados pelo motor (`app.nfe.totais`). `None`: o total da nota já
+    #: foi recusado (`vItem` ou `vNFTot` errado), e comparar o pagamento com ele só esconderia a causa.
+    total_a_pagar: Decimal | None
+    #: Data da emissão em Brasília (`app.nfe.vigencias`).
+    data_emissao: date
+    #: `gCompraGov/tpOperGov`; `None`: nota sem compra governamental.
+    tp_oper_gov: str | None = None
 
 
 Registrar = Callable[..., None]
@@ -507,7 +515,9 @@ def _nfe_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
         ("PIS", "Q01 (745): NF-e sem grupo do PIS"),
         ("COFINS", "S01 (748): NF-e sem grupo da COFINS"),
     ):
-        if caminho(imposto, tag) is None:
+        # Exceção 1 das duas regras (NT 2025.002-RTC v1.62): o recebimento do pagamento leva só IBS e CBS.
+        dispensado = PIS_COFINS_DISPENSADOS.vale_em(ctx.data_emissao) or ctx.tp_oper_gov == "2"
+        if caminho(imposto, tag) is None and not dispensado:
             _regra(
                 registrar, f"{MOC}, {regra}", item=n, tag=tag, recebido=None, esperado="informado"
             )
@@ -845,10 +855,13 @@ def _pagamento(ctx: Contexto, registrar: Registrar) -> None:
                 tag=f"{onde}/CNPJPag",
                 recebido=cnpj_pag,
             )
+    if ctx.total_a_pagar is None:
+        return
     # YA03-10, exceção 2: sem pagamento (90) ou pagamento posterior (91).
     posterior = any(p.get("tPag") == "91" for p in pagamentos)
     dispensado = ctx.ide["finNFe"] in {"3", "4"} or sem_pagamento or posterior
-    if not dispensado and total < ctx.total_a_pagar:
+    # YA03-10: "implementação futura para modelo 55" (NT 2025.002-RTC v1.62, p. 90), sem data.
+    if ctx.modelo == "65" and not dispensado and total < ctx.total_a_pagar:
         _regra(
             registrar,
             f"{MOC}, YA03-10 (865): total dos pagamentos menor que o total da nota",
@@ -894,8 +907,13 @@ def _conta(
     valor: str,
     fatores: Iterable[str],
     escala: int,
+    *,
+    tolerancia: int = 0,
 ) -> None:
-    """Confere `grupo[valor] == arredonda_par(produto dos fatores x escala)` em centavos, se tudo existe."""
+    """Confere `grupo[valor] == arredonda_par(produto dos fatores x escala)` em centavos, se tudo existe.
+
+    `tolerancia`: centavos de diferença aceitos, para mais ou para menos.
+    """
     v = caminho(grupo, valor)
     termos = [caminho(grupo, f) for f in fatores]
     if not isinstance(v, Decimal) or not all(isinstance(t, Decimal) for t in termos):
@@ -905,7 +923,7 @@ def _conta(
         assert isinstance(termo, Decimal)
         produto *= termo
     esperado = _par(produto)
-    if esperado != _centavos(v):
+    if abs(esperado - _centavos(v)) > tolerancia:
         registrar(
             CodigoErro.TRIBUTO_INCONSISTENTE,
             item=n,
@@ -918,6 +936,10 @@ def _conta(
 
 PERCENTUAL = 1  # base (R$) x percentual (%) = centavos
 QUANTIDADE = 100  # quantidade x valor unitário (R$) x 100 = centavos
+#: Centavos de diferença aceitos no IPI de cada item da devolução: a última parte leva o resto da nota de venda, e não a
+#: conta refeita. O MOC 7.0 (Anexo I, grupo O) não tem regra de vIPI = vBC x pIPI em nenhuma finalidade. A autoridade
+#: confere a soma (W12-10, 538) e o total (W16-10, 610), que seguem exatos aqui. O limite é do emissor (ADR-028).
+TOLERANCIA_IPI_DEVOLUCAO = 5
 
 
 def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
@@ -961,8 +983,9 @@ def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -
                 registrar, n, tributo, grupo, f"v{tributo}", ("qBCProd", "vAliqProd"), QUANTIDADE
             )
     ipi = caminho(imposto, "IPI", "IPITrib")
-    _conta(registrar, n, "IPI", ipi, "vIPI", ("vBC", "pIPI"), PERCENTUAL)
-    _conta(registrar, n, "IPI", ipi, "vIPI", ("qUnid", "vUnid"), QUANTIDADE)
+    folga = TOLERANCIA_IPI_DEVOLUCAO if ctx.ide["finNFe"] == "4" else 0
+    _conta(registrar, n, "IPI", ipi, "vIPI", ("vBC", "pIPI"), PERCENTUAL, tolerancia=folga)
+    _conta(registrar, n, "IPI", ipi, "vIPI", ("qUnid", "vUnid"), QUANTIDADE, tolerancia=folga)
     _conta(registrar, n, "ISSQN", caminho(imposto, "ISSQN"), "vISSQN", ("vBC", "vAliq"), PERCENTUAL)
 
 

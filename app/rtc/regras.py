@@ -33,7 +33,7 @@ não conferida, até a NT ajustada trazer o número que o autorizador usa; compr
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -109,6 +109,11 @@ class Contexto:
     #: Documento, como no indicador por documento da tabela de cClassTrib ("nfag", "nfgas", "nfcom", "nfe", "cte",
     #: ...): decide a rejeição 388 (G71 da NFGás, G78 da NFAg). `None`: não confere o indicador.
     modelo: str | None = None
+    #: CBS do ano que não está em número na lei, mas em ato que a norma do documento manda aplicar (ppm). `None`: sem
+    #: número na lei, a alíquota não é conferida.
+    cbs_do_ato_ppm: int | None = None
+    #: Alíquotas (ppm) que a norma do documento aceita além da do ano, por ente ("UF", "Mun", "CBS").
+    tambem_aceitas: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
 
 def _ppm(percentual: Decimal) -> int:
@@ -120,12 +125,17 @@ def valor_da_conta(base_cents: int, ppm: int | Decimal) -> int:
     return arredonda_par(Decimal(base_cents) * Decimal(ppm) / MILHAO)
 
 
+def aliquota_efetiva(aliquota: int, *, reducao: int, redutor: int) -> Decimal:
+    """`p x (1 - pRedAliq/100) x (1 - pRedutor/100)`, em ppm e sem arredondar."""
+    return Decimal(aliquota) * (1 - Decimal(reducao) / MILHAO) * (1 - Decimal(redutor) / MILHAO)
+
+
 def mesma_area_incentivada(a: str, b: str) -> bool:
     """Os dois municípios na ZFM, ou na mesma ALC."""
     return (a in ZFM and b in ZFM) or any(a in area and b in area for area in ALC)
 
 
-def _parcelas(g: Any) -> tuple[tuple[str, Any, int, int], ...]:
+def parcelas(g: Any) -> tuple[tuple[str, Any, int, int], ...]:
     """(ente, grupo, alíquota, valor) das três parcelas do `gIBSCBS`."""
     return (
         ("UF", g.gIBSUF, g.gIBSUF.pIBSUF_ppm, g.gIBSUF.vIBSUF_cents),
@@ -156,11 +166,7 @@ def _conferir_parcela(
     nome = f"g{'IBS' if ente != 'CBS' else ''}{ente}"
     aplicada = Decimal(aliquota)
     if grupo.gRed is not None:
-        efetiva = (
-            Decimal(aliquota)
-            * (1 - Decimal(grupo.gRed.pRedAliq_ppm) / MILHAO)
-            * (1 - Decimal(redutor) / MILHAO)
-        )
+        efetiva = aliquota_efetiva(aliquota, reducao=grupo.gRed.pRedAliq_ppm, redutor=redutor)
         if abs(Decimal(grupo.gRed.pAliqEfet_ppm) - efetiva) >= PRECISAO_ALIQUOTA_PPM:
             _registrar(
                 registrar,
@@ -256,13 +262,12 @@ def _aceitas_no_ano(
         if ente == "UF" and not rotulos.compra_gov_uf:
             return None
         # NT 2026.004 §3: na compra do próprio ente vale a soma das alíquotas do IBS; nos outros, zero.
-        proprio = {"UF": {"2", "3"}, "Mun": {"4"}}[ente]
-        soma = sum(_ppm(v) for v in partes.values())
-        return frozenset({soma if compra_gov.tpEnteGov in proprio else 0})
+        return frozenset({aliquotas_do_art_473(compra_gov, ano)[ente]})
     return frozenset(aceitas)
 
 
-#: Anexo I, rejeição 347: entes com alíquota zero na compra governamental, por período (art. 473, § 1º, LC 214/25).
+#: Anexo I, rejeição 347: entes com alíquota zero na compra governamental, por período (art. 473, § 1º, LC 214/25; a CBS só
+#: entra inteira em 2033, art. 372).
 ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
     "ate_2032": {"1": ("UF", "Mun"), "2": ("Mun",), "3": ("Mun",), "4": ("UF",)},
     "desde_2033": {
@@ -274,12 +279,24 @@ ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
+def aliquotas_do_art_473(compra: CompraGov | None, ano: int) -> dict[str, int]:
+    """Alíquotas (ppm) que o art. 473 da LC 214/25 já determina na compra dos entes 1 a 4: zero para quem não compra e, em
+    2027 e 2028, a soma do IBS para o comprador. O ente que falta não tem número: de 2029 em diante a soma depende das
+    alíquotas do ano, e a CBS da União é conferida pela regra de cada documento."""
+    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2027:
+        return {}
+    periodo = "ate_2032" if ano <= 2032 else "desde_2033"
+    fixadas = dict.fromkeys(ZERO_NA_COMPRA_GOV[periodo][compra.tpEnteGov], 0)
+    if ano <= 2028:
+        soma = sum(_ppm(v) for v in ibs_por_ente(ano).values())
+        fixadas = {"UF": soma, "Mun": soma} | fixadas
+    return fixadas
+
+
 def _zerados_na_compra_gov(compra: CompraGov | None, ano: int) -> tuple[str, ...]:
     """Entes com alíquota zero pela compra governamental (rejeição 347) desde 2029. Em 2027 e 2028 a NT 2026.004 §3 já
     dá a alíquota de cada ente (`_aceitas_no_ano`)."""
-    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2029:
-        return ()
-    return ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
+    return tuple(aliquotas_do_art_473(compra, ano)) if ano >= 2029 else ()
 
 
 def conferir_aliquotas(
@@ -306,12 +323,13 @@ def conferir_aliquotas(
     r = rotulos.regra
     compra = contexto.compra_gov
     ano = contexto.emissao.year
-    zerados = _zerados_na_compra_gov(compra, ano)
+    sem_zero = "compra_gov_zero" in rotulos.sem_regra
+    zerados = () if sem_zero else _zerados_na_compra_gov(compra, ano)
     if cbs_zero is None:
         cbs_zero = cbs_zero_cclass is not False and mesma_area_incentivada(
             contexto.cmun_fg, contexto.cmun_emit
         )
-    for ente, _grupo, aliquota, _valor in _parcelas(g):
+    for ente, _grupo, aliquota, _valor in parcelas(g):
         if ente in fora:
             continue
         if ente in zerados:
@@ -334,6 +352,10 @@ def conferir_aliquotas(
             aceitas = _aceitas_no_ano(
                 ente, ano, homologacao=contexto.homologacao, compra_gov=compra, rotulos=rotulos
             )
+        if ente == "CBS" and aceitas is None and contexto.cbs_do_ato_ppm is not None:
+            aceitas = frozenset({contexto.cbs_do_ato_ppm})
+        if aceitas is not None and not regular:
+            aceitas |= contexto.tambem_aceitas.get(ente, frozenset())
         if ente == "CBS" and not regular:
             if alczfm and ano >= 2027:
                 aceitas = frozenset({0})  # NT 2026.002, regra 002 da CBS, exceção 2
@@ -364,7 +386,7 @@ def _conferir_reducao_exigida(
     r = rotulos.regra
     compra = contexto.compra_gov
     reducao_do_cst = cst is not None and cst.reducao_aliquota
-    for ente, grupo, aliquota, _valor in _parcelas(g):
+    for ente, grupo, aliquota, _valor in parcelas(g):
         nome = f"g{'IBS' if ente != 'CBS' else ''}{ente}.gRed"
         if rotulos.reducao_vedada_sem_aliquota and aliquota == 0 and grupo.gRed is not None:
             _registrar(
@@ -434,7 +456,7 @@ def _conferir_contas(
 ) -> None:
     r = rotulos.regra
     redutor = contexto.compra_gov.pRedutor_ppm if contexto.compra_gov is not None else 0
-    for ente, grupo, aliquota, valor in _parcelas(g):
+    for ente, grupo, aliquota, valor in parcelas(g):
         _conferir_parcela(
             registrar,
             item,
@@ -609,7 +631,7 @@ def conferir_indicadores(
     if cst is not None and g is not None and not cst.exige_gibscbs:
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "gIBSCBS", r["cst_veda_gibscbs"])
     if cst is not None and g is not None:
-        for ente, grupo, _aliquota, _valor in _parcelas(g):
+        for ente, grupo, _aliquota, _valor in parcelas(g):
             nome = f"g{'IBS' if ente != 'CBS' else ''}{ente}"
             if grupo.gRed is not None and not cst.reducao_aliquota and contexto.compra_gov is None:
                 _registrar(
@@ -809,6 +831,7 @@ __all__ = [
     "CompraGov",
     "Contexto",
     "Rotulos",
+    "aliquota_efetiva",
     "conferir_classificacao",
     "conferir_doacao",
     "conferir_documento",

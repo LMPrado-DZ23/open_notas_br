@@ -32,8 +32,8 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
   chamador, que prevalece nos dois anos; até o início da incidência (`app.tributario.incidencia`) o destaque de 2027 é
   teste e o IS não se aplica; depois o IS fica pendente até a lei ordinária (arts. 419 a 422;
   a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura);
-- não supõe que um tributo que sai da base do IBS e da CBS (art. 12, §2º, V; UB16-10) deixou de incidir porque não
-  foi pedido: ele é pedido junto, declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime ou da
+- não supõe que um tributo que sai da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V) deixou de incidir porque
+  não foi pedido: ele é pedido junto, declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime ou da
   operação; sem nenhum dos três, IBS e CBS ficam pendentes.
 
 Situação de cada linha: `calculado`, `pendente` (falta dado ou regra: `motivo` e `fonte_faltante`) ou
@@ -359,7 +359,8 @@ class ParamIbsCbs:
     aliquota_cbs: Decimal | None = None
     #: Optante do Simples que escolheu apurar IBS e CBS pelo regime regular (LC 214/2025, art. 41, §3º).
     simples_regime_regular: bool | None = None
-    #: Tributos da UB16-10 que o chamador declara não incidentes no item (nomes de `TributoRegime`).
+    #: Tributos que saem da base (LC 214/2025, art. 12, §2º, V) e que o chamador declara não incidentes no item (nomes de
+    #: `TributoRegime`).
     nao_incidentes: AbstractSet[str] = frozenset()
 
 
@@ -1405,7 +1406,7 @@ def _difal_venda_simples() -> Memoria:
 
 # ----------------------------------------------------------------------------------- IBS, CBS e IS (LC 214/2025)
 
-#: Linhas cujo valor sai da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, UB16-10).
+#: Linhas cujo valor sai da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V).
 _DEDUZIDOS_DA_BASE_IBS_CBS: Final = (
     "ICMS",
     "FCP",
@@ -1576,8 +1577,8 @@ def _ibs_cbs(
         if linha.pendente:
             pendencia = (
                 f"IBS_CBS_DEPENDE_DE_{tributo}",
-                f"o {tributo} da operação sai da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, "
-                "UB16-10) e ficou pendente",
+                f"o {tributo} da operação sai da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V) e "
+                "ficou pendente",
                 f"o que falta ao {tributo}",
                 LC214,
             )
@@ -1588,7 +1589,7 @@ def _ibs_cbs(
     if TributoRegime.IS in pedidos and anteriores["IS"].pendente:
         pendencia = (
             "IBS_CBS_DEPENDE_DE_IS",
-            "o IS compõe a base do IBS e da CBS (NT 2025.002, UB16-10: + vIS) e ficou pendente",
+            "o IS compõe a base do IBS e da CBS (LC 214/2025, art. 12, §1º, V) e ficou pendente",
             "o que falta ao IS",
             LC214,
         )
@@ -1598,10 +1599,9 @@ def _ibs_cbs(
         sem_deducao = (
             "IBS_CBS_DEDUCAO_NAO_INFORMADA",
             "o montante incidente na operação do ICMS, do ISS, do PIS e da COFINS sai da base do IBS e da CBS (LC "
-            f"214/2025, art. 12, §2º, V; NT 2025.002, UB16-10); {faltam} não foi pedido nem declarado não incidente",
+            f"214/2025, art. 12, §2º, V); {faltam} não foi pedido nem declarado não incidente",
             f"{faltam}: peça-os no mesmo cálculo ou declare em `ibs_cbs.nao_incidentes` o que não incide no item",
             LC214,
-            NT_2025_002,
         )
         return _pendente("IBS", *sem_deducao), _pendente("CBS", *sem_deducao)
     base = q(base)
@@ -1708,7 +1708,7 @@ def _ibs_cbs(
 
 
 def _avisos_da_cbs(p: ParamIbsCbs | None, linhas: tuple[Memoria, ...]) -> tuple[str, ...]:
-    """A CBS calculada com o número do comunicado, sem o ato que o fixa."""
+    """De onde sai a CBS calculada sem alíquota informada."""
     if p is None or p.data_fato_gerador is None or p.aliquota_cbs is not None:
         return ()
     if not any(linha.tributo == "CBS" and linha.calculado for linha in linhas):

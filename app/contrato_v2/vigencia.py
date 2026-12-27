@@ -78,7 +78,9 @@ def _desde_14_dez(versao: str, pacote: str, fonte: Fonte, nota: str) -> PorAmbie
 
 #: Teste e produção, nesta ordem.
 _LINHA_V1_60 = "Até 07/12/2026 14/12/2026"
-_NT_NFE = "sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf"
+_NT_NFE = (
+    "sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2025.002-v1.62-rtc-nf-e-ibs-cbs-is-261223-1900.pdf"
+)
 #: Na NT, o schema da v1.60 entra em homologação "Até 07/12/2026" (a UF pode antecipar): vale o prazo final.
 _NFE: Final[PorAmbiente] = {
     _PRODUCAO: (
@@ -86,7 +88,7 @@ _NFE: Final[PorAmbiente] = {
             "4.00",
             "PL_010i",
             _14_DEZ_2026,
-            Fonte(_NT_NFE, "NT 2025.002-RTC v1.61, cronograma da v1.60, página 6", _LINHA_V1_60, 6),
+            Fonte(_NT_NFE, "NT 2025.002-RTC v1.62, cronograma da v1.60, página 6", _LINHA_V1_60, 6),
         ),
     ),
     _HOMOLOGACAO: (
@@ -96,7 +98,7 @@ _NFE: Final[PorAmbiente] = {
             date(2026, 12, 7),
             Fonte(
                 _NT_NFE,
-                "NT 2025.002-RTC v1.61, cronograma da v1.60 (até), página 6",
+                "NT 2025.002-RTC v1.62, cronograma da v1.60 (até), página 6",
                 _LINHA_V1_60,
                 6,
             ),

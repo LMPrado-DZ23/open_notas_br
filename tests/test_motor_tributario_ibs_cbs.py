@@ -9,7 +9,7 @@ Regras (LC 214/2025 em `sources/oficiais/insumos-2026-12-03/lc-214-2025.htm`; NT
 | 2027 e 2028 | 0,05% (art. 344) | 0,05% (art. 344) | informada: referência do Senado - 0,1 p.p. (art. 347); sem ela, 10,4% em 2027 (comunicado conjunto de 23/12/2026) e `pendente` em 2028 |
 | 2029 em diante | `pendente` (art. 18, §8º, II) | `pendente` | `pendente` (art. 18, §8º, I) |
 
-Base (art. 12; NT 2025.002, UB16-10): produto + frete + seguro + outras - desconto incondicional - ICMS - FCP -
+Base (art. 12): produto + frete + seguro + outras - desconto incondicional - ICMS - FCP -
 DIFAL - FCP do destino - PIS - COFINS - ISS, com os tributos calculados no mesmo pedido. O dedutível não pedido
 sai da conta só se for declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime (Simples: DAS sobre
 a receita bruta do mês) ou da operação (grupo U01, regras 695 e 876); senão IBS e CBS pendem. CST 000 e cClassTrib
@@ -49,7 +49,7 @@ async def test_lucro_presumido_2026_ibs_cbs_com_deducoes_e_xml(cliente, tenant_p
     """Venda interna de 1.000,00 no Lucro Presumido em 2026-12-13.
 
     ICMS 18% = 180,00; PIS 0,65% = 6,50 e COFINS 3% = 30,00 (cumulativos, sem excluir o ICMS).
-    Base do IBS e da CBS (art. 12, §2º, V; UB16-10) = 1.000,00 - 180,00 - 6,50 - 30,00 = 783,50.
+    Base do IBS e da CBS (art. 12, §2º, V) = 1.000,00 - 180,00 - 6,50 - 30,00 = 783,50.
     IBS estadual 0,1% (art. 343) = 0,7835 -> 0,78; IBS municipal 0% = 0,00; IBS = 0,78.
     CBS 0,9% (art. 346) = 7,0515 -> 7,05.
     """
@@ -187,7 +187,10 @@ async def test_a_rota_avisa_que_a_cbs_de_2027_vem_do_comunicado(cliente, tenant_
     corpo = await _calcular(cliente, tenant_pronto, pedido)
     assert _valores(corpo)["CBS"] == ("calculado", "10.40")
     [aviso] = corpo["avisos"]
-    assert aviso.startswith("CBS de 10,4% em 2027") and "não foi localizado" in aviso
+    assert (
+        aviso.startswith("CBS de 10,4% em 2027") and "Resolução do Senado Federal 61/2026" in aviso
+    )
+    assert "não foi localizado" not in aviso
     pedido["ibs_cbs"]["aliquota_cbs"] = "8.8"
     assert (await _calcular(cliente, tenant_pronto, pedido))["avisos"] == []
 
@@ -302,7 +305,7 @@ async def test_simples_2027_no_regime_regular_calcula_como_o_regular(
 
 
 async def test_is_fica_pendente_e_trava_a_base(cliente, tenant_pronto) -> None:
-    """IS entra na base do IBS e da CBS (UB16-10: + vIS); sem alíquota em lei ordinária, os três pendem."""
+    """IS entra na base do IBS e da CBS (art. 12, §1º, V); sem alíquota em lei ordinária, os três pendem."""
     corpo = await _calcular(
         cliente,
         tenant_pronto,
@@ -509,7 +512,7 @@ def test_aliquotas_do_motor_sao_as_da_lei() -> None:
 
 
 async def test_simples_regime_regular_com_st_nao_deduz_a_st(cliente, tenant_pronto) -> None:
-    """Optante no regime regular (art. 41, §3º) que é substituto: ICMS-ST e FCP-ST não saem da base (UB16-10).
+    """Optante no regime regular (art. 41, §3º) que é substituto: ICMS-ST e FCP-ST não saem da base (art. 12, §2º, V).
 
     ST: 100,00 x 1,40 = 140,00 x 18% = 25,20 - 18,00 = 7,20; FCP-ST 2% = 2,80. Base do IBS e da CBS = 100,00;
     IBS 0,05 + 0,05 = 0,10; CBS informada 8,8% = 8,80. Grupos ICMSSN202 e IBSCBS juntos.
@@ -543,7 +546,7 @@ async def test_simples_regime_regular_com_st_nao_deduz_a_st(cliente, tenant_pron
     assert "DIFAL fora da dedução: operação com ICMS-ST" in passos  # sem declaração: regra 695
 
 
-# ------------------------------------------------- dedutível da base (art. 12, §2º, V; UB16-10): ausência não é zero
+# ------------------------------------------------- dedutível da base (art. 12, §2º, V): ausência não é zero
 
 _VENDA_LP = {
     "regime": "lucro_presumido",
@@ -678,7 +681,7 @@ async def test_is_cita_a_mp_1399_e_o_leiaute_futuro(cliente, tenant_pronto) -> N
 
 def test_nao_incidentes_do_contrato_sao_os_dedutiveis_do_motor() -> None:
     """O `Literal` de `ibs_cbs.nao_incidentes` é escrito à mão no modelo HTTP; tem de ser exatamente o conjunto
-    dos pedidos que geram as linhas deduzidas da base (UB16-10), senão o contrato aceita ou recusa errado."""
+    dos pedidos que geram as linhas deduzidas da base (art. 12, §2º, V), senão o contrato aceita ou recusa errado."""
     import typing
 
     from app.api.v1.tributario import IbsCbsIn
