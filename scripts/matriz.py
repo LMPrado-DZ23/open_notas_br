@@ -125,6 +125,8 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "evento de tributação do Simples Nacional",
     "conciliação financeira",
     "cancelamento da conciliação financeira",
+    "insucesso na entrega",
+    "cancelamento do insucesso na entrega",
 )
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
@@ -1171,6 +1173,42 @@ _CELULAS_NFE = (
                 "tipo=cancelamento_conciliacao",
                 "cancelamento da conciliação financeira",
                 "na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio",
+            ),
+        )
+    ),
+    *(
+        _c(
+            "NF-e (55)",
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            evidencia=evidencia,
+            nota=(
+                f"evento {codigo} da {norma} por POST /v2/nfe/documentos/{{referencia}}/eventos (tipo={tipo}); {destino}; "
+                f"{regras}. Transporte falso; sem homologação"
+            ),
+            escopo=Escopo(operacao=f"evento {codigo} ({capacidade})"),
+        )
+        for capacidade, codigo, tipo, norma, destino, regras, evidencia in (
+            (
+                "insucesso na entrega",
+                "110192",
+                "insucesso_entrega",
+                "NT 2023.005 v1.02",
+                "sempre na SVRS, com cOrgao 92",
+                "821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a "
+                "simulação as repete; só o hash da imagem, sem coordenada em log ou trilha",
+                "tests/test_contrato_v2_insucesso_entrega.py",
+            ),
+            (
+                "cancelamento do insucesso na entrega",
+                "110193",
+                "cancelamento_insucesso",
+                "NT 2023.005 v1.02",
+                "sempre na SVRS, com cOrgao 92",
+                "na sequência do insucesso cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
+                "tests/test_contrato_v2_insucesso_entrega.py",
             ),
         )
     ),

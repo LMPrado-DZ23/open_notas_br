@@ -224,6 +224,10 @@ ECONF: Final = (
     "- `CNPJReceb` e `UFReceb` são o beneficiário, quando não é o emitente.",
     "- CNPJ com letras não cabe neste leiaute: 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.",
     "",
+    "`prova_evento.cStat` é `135` ou `136`, e nos dois o evento está registrado. O `136` diz que o autorizador do evento ainda",
+    "não tinha a nota na base dele. **Não envie de novo**: com outra `idempotencia`, o pagamento sairia em dobro. Vale para todos",
+    "os eventos desta seção e das seguintes.",
+    "",
     "Pagamento registrado errado se cancela pelo protocolo e se registra de novo:",
     "",
     "```json",
@@ -250,6 +254,53 @@ ECONF: Final = (
     "  norma e 01/06/2026 para os demais; de R$ 360 mil a R$ 4,8 milhões, 01/11/2026; até R$ 360 mil, 01/02/2027.",
     "",
     "A API não conhece a receita nem o CNAE da empresa e não confere essa obrigação: não recusa nem exige nada por ela.",
+    "",
+)
+
+EXEMPLO_INSUCESSO: Final = """{
+  "tipo": "insucesso_entrega",
+  "idempotencia": "pedido-1001-tentativa-2",
+  "dados": {
+    "dhTentativaEntrega": "2027-01-10T15:20:00-03:00",
+    "nTentativa": 2,
+    "tpMotivo": "1",
+    "hashTentativaEntrega": "qUqP5cyxm6YcTAhz05Hph5gvu9M="
+  }
+}"""
+
+#: Vale para os eventos com `dados` tipado, menos onde a seção do evento diz outra coisa.
+REENVIO: Final = (
+    "Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a",
+    "mesma `idempotencia`, como no ECONF: a repetição reenvia o mesmo evento, e ele não é registrado duas vezes.",
+)
+
+ENTREGA: Final = (
+    "## Insucesso na entrega da NF-e",
+    "",
+    "A tentativa de entrega que falhou é informada pelo evento 110192 (NT 2023.005 v1.02), em",
+    "`POST /v2/{modelo}/documentos/{referencia}/eventos`. Só a NF-e tem, quem gera é o emitente, e é para entrega sem CT-e: com",
+    "transportadora, o evento é o do CT-e. Pela NT é facultativo.",
+    "",
+    "```json",
+    *EXEMPLO_INSUCESSO.splitlines(),
+    "```",
+    "",
+    "- `tpMotivo`: 1 recebedor não encontrado, 2 recusa do recebedor, 3 endereço inexistente, 4 outros. Só o 4 leva",
+    "  `xJustMotivo` (25 a 250 caracteres), e nele ela é obrigatória.",
+    "- `hashTentativaEntrega` é a prova da imagem (foto, assinatura). **A imagem não é enviada nem guardada pela API**: o seu",
+    "  sistema calcula o hash e guarda a imagem. A conta é SHA-1, em Base64, do texto formado pela chave de acesso seguida da",
+    "  imagem em Base64. Em Python:",
+    "  `base64.b64encode(hashlib.sha1((chave + base64.b64encode(imagem).decode()).encode()).digest()).decode()`.",
+    '- `latGPS` e `longGPS` são opcionais, em texto com seis casas (`"-16.686891"`). São dado pessoal: a API só os põe no XML',
+    "  do evento, nunca em log nem na trilha.",
+    "- `dhTentativaEntrega` e `dhHashTentativaEntrega` (opcional) levam fuso, e ficam entre a emissão da nota e agora (821 a",
+    "  824).",
+    "",
+    "Enquanto um insucesso vale, o autorizador recusa outro (825) e **recusa o cancelamento da NF-e (826)**. O",
+    '`cancelamento_insucesso` (110193) usa o protocolo dele, `{"nProtEvento": "..."}`; o próximo insucesso sai na sequência',
+    "seguinte (até 99 por nota).",
+    "",
+    *REENVIO,
     "",
 )
 
@@ -356,14 +407,15 @@ def montar() -> str:
         "  acha o evento, o torna `nao_registrado`.",
         "",
         *ECONF,
+        *ENTREGA,
         "## DC-e e valores inteiros",
         "",
         "- O item `dce` de `GET /v2/capacidades` traz `papeis` (`marketplace`, `transportadora`, `emissao_propria`),",
         "  declarados pelo operador em `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`. `null` é não declarado; papel fora",
         "  da lista é `409 CAPACIDADE_INDISPONIVEL` na emissão (ONB-181).",
         "- `_cents` e `_ppm` são inteiros JSON no corpo da emissão e da venda, em todo modelo; texto ou número com casas é",
-        '  422. Nos eventos é o contrário: `dados` só leva texto, e centavos vão como `"5000"`. A exceção é a conciliação',
-        "  financeira da NF-e e da NFC-e, em que `vPag_cents` é inteiro.",
+        '  422. Nos eventos é o contrário: `dados` só leva texto, e centavos vão como `"5000"`. A exceção são os',
+        "  eventos com `dados` tipado da NF-e e da NFC-e (`vPag_cents` e `nTentativa` são inteiros).",
         "",
         "## Avisos na resposta",
         "",

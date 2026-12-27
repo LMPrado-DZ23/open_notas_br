@@ -241,6 +241,30 @@
           "nota": "evento 110751 da NT 2024.002 v1.00 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_conciliacao); sempre na SVRS, com cOrgao 92; na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
         },
         {
+          "capacidade": "insucesso na entrega",
+          "escopo": {
+            "operacao": "evento 110192 (insucesso na entrega)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_insucesso_entrega.py",
+          "fonte": "",
+          "nota": "evento 110192 da NT 2023.005 v1.02 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=insucesso_entrega); sempre na SVRS, com cOrgao 92; 821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a simulação as repete; só o hash da imagem, sem coordenada em log ou trilha. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento do insucesso na entrega",
+          "escopo": {
+            "operacao": "evento 110193 (cancelamento do insucesso na entrega)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_insucesso_entrega.py",
+          "fonte": "",
+          "nota": "evento 110193 da NT 2023.005 v1.02 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_insucesso); sempre na SVRS, com cOrgao 92; na sequência do insucesso cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
           "capacidade": "inutilização",
           "escopo": {},
           "implementacao": "IMPLEMENTED",

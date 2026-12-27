@@ -4121,5 +4121,26 @@ registro de `app/nfe/evento_servico.py`, o mesmo do cancelamento e da carta de c
 6. **Meios de pagamento.** A NT não tem regra que recuse `tPag` fora da tabela, e o motor guarda a tabela só como fonte (IT 2024.002 v1.11), sem cópia em
    código. O motor confere a forma, exige `xPag` com `99` e deixa o resto com o autorizador.
 7. **CNPJ com letras** não cabe no XSD (`TCnpj` de 14 dígitos): recusa antes do envio.
-8. **Goiás.** As IN 1.608/2025, 1.619, 1.623, 1.640 e 1.644/2026-GSE (`sources/oficiais/goias-econf-2026-12-27/`) entram só no guia. O motor não conhece receita nem
+8. **136 é registro.** NT 2024.002 §3.8: "Evento Autorizado, sem vinculação à respectiva NF-e". O estado é `registrado`, como no 135; tratá-lo como falha levaria ao
+   envio em dobro. A resposta de eventos não tem campo de aviso, e nenhum foi criado só para isto: o contrato (`prova_evento.cStat`) e o guia explicam. Vale também
+   para os eventos das NTs 2020.007, 2021.001 e 2023.005, que têm a mesma frase no fim do processamento do lote.
+9. **Goiás.** As IN 1.608/2025, 1.619, 1.623, 1.640 e 1.644/2026-GSE (`sources/oficiais/goias-econf-2026-12-27/`) entram só no guia. O motor não conhece receita nem
    CNAE, e não recusa nem exige nada por elas.
+
+## 2026-12-27 — Insucesso na entrega da NF-e: 110192 e 110193
+
+**Fontes.** NT 2023.005 v1.02 (teste 29/04/2024, produção 24/06/2024) e `Evento_InsucessoNFe_PL_v1.02.zip`, em
+`sources/oficiais/nfe-eventos-2026-12-27/`. O que os eventos com leiaute próprio dividem (quem recebe, datas, cancelamento pelo protocolo) saiu do ECONF para
+`app/nfe/evento_proprio.py`.
+
+1. **Destino.** A SVRS, com `cOrgao` 92, para NF-e de qualquer UF (NT §2.1). Só modelo 55, e o autor é o emitente.
+2. **Repetir reenvia o mesmo XML**, pela razão do ECONF: quem registra é a SVRS, a consulta da nota é da UF, e a ausência nela não prova nada. A regra
+   3P15-10 (573) impede o registro duplo na mesma sequência.
+3. **825 e 826 são do autorizador.** Um insucesso valendo impede outro (825) e impede cancelar a NF-e (826). O motor não recusa antes: o insucesso pode ter sido
+   cancelado por outro sistema, e uma recusa local errada faria a empresa perder o prazo de cancelamento da nota. A simulação, onde não existe outro sistema,
+   responde as duas a partir dos eventos gravados.
+4. **O retorno do 110193 é conferido no `procEventoNFe` geral.** O XSD do pacote exige `cOrgaoAutor` no `retEvento`; a NT o dá como opcional. Exigi-lo deixaria sem
+   prova um cancelamento registrado. O evento enviado continua conferido no XSD próprio, que fecha o `detEvento`.
+5. **Sem imagem e sem coordenada fora do XML.** O leiaute leva só o hash (SHA-1, em Base64, da chave seguida da imagem em Base64). A API não recebe a imagem, e por isso não
+   confere o hash, só a forma dele. Coordenada e justificativa não vão para log, trilha, webhook nem mensagem de erro.
+6. **`descEvento` do 110193** é o literal do XSD, "Cancelamento Insucesso na Entrega da NF-e".

@@ -6630,7 +6630,7 @@ fontes:
     data_acesso: "2026-12-27"
     tipo: "ZIP (bytes como baixados)"
     status_coleta: coletado
-    uso: "XSD dos eventos 110192 e 110193."
+    uso: "XSD instalados sem alteração em src/notasbr/schemas/nfe-insucesso-1.00, menos tmp0000.xsd, que nenhum outro inclui."
   - id: F-NFE-EVENTOS-ATOR-NT-2020-007
     requisito: [NFE-EVENTOS-2026-12]
     orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"

@@ -7,14 +7,17 @@ Os nomes são as tags do leiaute (NT 2024.002 §3.1 e §4.1), com o valor em cen
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, ClassVar, Self
 
 from pydantic import BeforeValidator, Field, model_validator
 from pydantic_core import PydanticCustomError
 
-from app.contrato_v2.tipos import SO_INTEIRO, Centavos, Estrito
+from app.contrato_v2.evento_proprio import DadosCancelamento, DadosProprios
+from app.contrato_v2.tipos import Centavos, Estrito
 from app.core.identificadores import Cnpj
-from app.nfe.econf import MAX_SEQUENCIA, Pagamento
+from app.nfe import econf
+from app.nfe.econf import Pagamento
+from app.nfe.evento_proprio import Conteudo, Contexto, TipoProprio
 
 
 def _so_data(valor: Any) -> Any:
@@ -96,29 +99,24 @@ class DetPagEconfIn(Estrito):
         return {tag: valor for tag, valor in valores.items() if valor is not None}
 
 
-class DadosConciliacaoIn(Estrito):
+class DadosConciliacaoIn(DadosProprios):
     """`dados` de `tipo: conciliacao_financeira`."""
+
+    TIPO: ClassVar[TipoProprio] = econf.CONCILIACAO
 
     detPag: list[DetPagEconfIn] = Field(min_length=1, max_length=100)
 
+    async def conteudo(self, contexto: Contexto) -> Conteudo:
+        pagamentos = [item.pagamento() for item in self.detPag]
+        econf.conferir_pagamentos(pagamentos, agora=contexto.agora)
+        return Conteudo({"detPag": pagamentos})
 
-class DadosCancelamentoConciliacaoIn(Estrito):
+
+class DadosCancelamentoConciliacaoIn(DadosCancelamento):
     """`dados` de `tipo: cancelamento_conciliacao`."""
 
-    nProtEvento: str = Field(
-        pattern=r"^[0-9]{15}$", description="protocolo da conciliação a cancelar"
-    )
-    nSeqEvento: Annotated[int, Field(ge=1, le=MAX_SEQUENCIA), SO_INTEIRO] | None = Field(
-        default=None,
-        description="sequência da conciliação; só é preciso se ela foi registrada por outro sistema",
-    )
+    TIPO: ClassVar[TipoProprio] = econf.CANCELAMENTO
 
-
-#: Modelo de `dados` por tipo de evento; o tipo fora daqui leva só texto.
-DADOS_POR_TIPO: dict[str, type[Estrito]] = {
-    "conciliacao_financeira": DadosConciliacaoIn,
-    "cancelamento_conciliacao": DadosCancelamentoConciliacaoIn,
-}
 
 #: Parcela do crediário paga por PIX: o exemplo do OpenAPI, da coleção Postman e do guia.
 EXEMPLO: dict[str, Any] = {
@@ -128,7 +126,6 @@ EXEMPLO: dict[str, Any] = {
 }
 
 __all__ = [
-    "DADOS_POR_TIPO",
     "EXEMPLO",
     "DadosCancelamentoConciliacaoIn",
     "DadosConciliacaoIn",

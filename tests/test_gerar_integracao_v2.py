@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 
 from app.api.v2.documentos import EventoNfeV2In
-from app.contrato_v2.econf import EXEMPLO, DadosCancelamentoConciliacaoIn, DadosConciliacaoIn
+from app.contrato_v2.econf import DadosCancelamentoConciliacaoIn, DadosConciliacaoIn
+from app.contrato_v2.entrega import DadosInsucessoEntregaIn
+from app.contrato_v2.eventos_proprios import EXEMPLOS
 from scripts import gerar_integracao_v2 as gerador
 
 
@@ -29,19 +31,27 @@ def test_pagina_cobre_rotas_corpos_erros_estados_e_avisos():
         assert trecho in texto, trecho
 
 
-def test_exemplos_da_conciliacao_sao_aceitos_pela_rota():
+def test_exemplos_dos_eventos_sao_aceitos_pela_rota():
     texto = gerador.montar()
     for exemplo, tipo in (
         (gerador.EXEMPLO_CONCILIACAO, DadosConciliacaoIn),
         (gerador.EXEMPLO_CANCELAMENTO, DadosCancelamentoConciliacaoIn),
+        (gerador.EXEMPLO_INSUCESSO, DadosInsucessoEntregaIn),
     ):
         assert exemplo in texto
         assert isinstance(EventoNfeV2In.model_validate_json(exemplo).dados, tipo)
 
 
+def test_o_guia_diz_que_o_136_e_registro():
+    texto = gerador.montar()
+    assert "`135` ou `136`, e nos dois o evento está registrado" in texto
+    assert "**Não envie de novo**" in texto
+
+
 def test_o_exemplo_do_guia_e_o_do_openapi():
-    assert json.loads(gerador.EXEMPLO_CONCILIACAO) == EXEMPLO
-    assert EventoNfeV2In.model_json_schema()["examples"] == [EXEMPLO]
+    guia = [gerador.EXEMPLO_CONCILIACAO, gerador.EXEMPLO_INSUCESSO]
+    assert [json.loads(exemplo) for exemplo in guia] == EXEMPLOS
+    assert EventoNfeV2In.model_json_schema()["examples"] == EXEMPLOS
 
 
 def test_check_falha_com_a_pagina_defasada(tmp_path, monkeypatch, capsys):

@@ -16,7 +16,7 @@ O que cada rota garante:
   completa nunca é sobrescrita.
 - **xml** — `nfeProc` com o protocolo, `ETag` e `X-Sha256`; só existe com prova.
 - **eventos** — cancelamento, cancelamento por substituição da NFC-e (110112, NT 2018.004), carta de correção e
-  conciliação financeira com o cancelamento dela (110750 e 110751, NT 2024.002) transmitidos, idempotentes por `idempotencia`, com o XML
+  eventos com leiaute próprio (`app.contrato_v2.eventos_proprios`) transmitidos, idempotentes por `idempotencia`, com o XML
   do evento (`procEventoNFe`) servido por rota. Evento em `situacao_incerta` é reconsultado pela consulta de
   situação (que lista os eventos registrados): com prova vira `registrado`; sem registro no autorizador vira
   `nao_registrado` e a mesma `idempotencia` pode ser transmitida de novo (ONB-040).
@@ -69,12 +69,7 @@ from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2 import status_servico as status_por_modelo
 from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido, avisos_do_total
 from app.contrato_v2.contingencia import ContingenciaV2Out
-from app.contrato_v2.econf import (
-    DADOS_POR_TIPO,
-    EXEMPLO,
-    DadosCancelamentoConciliacaoIn,
-    DadosConciliacaoIn,
-)
+from app.contrato_v2.eventos_proprios import DADOS_POR_TIPO, EXEMPLOS, Dados, DadosProprios
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
     CONTEUDO_MDFE,
@@ -132,10 +127,11 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 from app.nfe import cancelamento_substituicao as substituicao
-from app.nfe import econf, evento_servico, qrcode_uf, svrs
+from app.nfe import entrega, evento_proprio, evento_servico, qrcode_uf, svrs
 from app.nfe import evento as eventos_nfe
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
+from app.nfe.evento_proprio import ORGAO_SVRS, TipoProprio
 from app.nfe.identidade import (
     Identidade,
     do_xml,
@@ -195,7 +191,7 @@ COM_XML = frozenset({"autorizado", "cancelado", "cancelamento_pendente"})
 #: Eventos que, registrados, deixam o documento `cancelado` (110111 e, na NFC-e, 110112 da NT 2018.004).
 CODIGO_CANCELAMENTO = "110111"
 EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"})
-#: Na NF-e o ECONF é da SVRS e a consulta da nota é da UF, que pode não listá-lo: a ausência nela não prova nada. A saída do
+#: Quem recebe estes eventos na NF-e é a SVRS, e a consulta da nota é da UF, que pode não listá-los: a ausência nela não prova nada. A saída do
 #: evento sem desfecho é repetir o pedido, que reenvia o mesmo XML na mesma sequência (registrado, volta 573; nunca dobra).
 EVENTOS_REENVIADOS = frozenset(DADOS_POR_TIPO)
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
@@ -286,15 +282,17 @@ _SO_TEXTO: TypeAdapter[dict[str, str]] = TypeAdapter(dict[str, str])
 
 
 class EventoNfeV2In(EventoV2In):
-    """Pedido de evento da NF-e e da NFC-e: a conciliação financeira tem `dados` com tipo próprio."""
+    """Pedido de evento da NF-e e da NFC-e: o evento com leiaute próprio tem `dados` com tipo próprio."""
 
-    model_config = ConfigDict(json_schema_extra={"examples": [EXEMPLO]})
+    model_config = ConfigDict(json_schema_extra={"examples": EXEMPLOS})
 
-    dados: DadosConciliacaoIn | DadosCancelamentoConciliacaoIn | dict[str, str] = Field(  # type: ignore[assignment]
+    dados: Dados | dict[str, str] = Field(  # type: ignore[assignment]
         default_factory=dict,
         description=(
-            "campos do evento, pelo `tipo`: `conciliacao_financeira` e `cancelamento_conciliacao` têm o corpo descrito "
-            "aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+            "campos do evento, pelo `tipo`: "
+            + ", ".join(f"`{tipo}`" for tipo in DADOS_POR_TIPO)
+            + " têm o corpo "
+            "descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
         ),
     )
 
@@ -309,7 +307,13 @@ class EventoNfeV2In(EventoV2In):
 
 
 class ProvaEventoOut(BaseModel):
-    cStat: str | None = None
+    cStat: str | None = Field(
+        default=None,
+        description=(
+            "resposta do autorizador. Na NF-e e na NFC-e, 135 é evento registrado e vinculado à nota; 136 também é registrado, "
+            "e o autorizador do evento ainda não tinha a nota na base dele: não envie o evento de novo"
+        ),
+    )
     xMotivo: str | None = None
     nProt: str | None = None
     tpEvento: str | None = None
@@ -2815,7 +2819,8 @@ def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     response_model=EventoV2Out,
     status_code=HTTP_201,
     summary=(
-        "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira) com prova"
+        "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na "
+        "entrega) com prova"
     ),
 )
 async def pedir_evento(
@@ -2902,7 +2907,7 @@ async def pedir_evento(
     autoridade = destino.svc if destino is not None else uf
     if destino is not None:
         url = destino.url
-    elif isinstance(pedido.dados, dict):
+    elif not isinstance(pedido.dados, DadosProprios):
         url = await _url(
             db,
             ambiente=registro.ambiente,
@@ -2911,14 +2916,16 @@ async def pedir_evento(
             servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
         )
     else:
-        url, orgao = await _destino_econf(db, cfg, registro, uf)
-        autoridade = svrs.AUTORIZADOR_SVRS if orgao == econf.ORGAO_SVRS else uf
-        proprio = await _evento_econf(
+        url, orgao = await _destino_proprio(db, cfg, registro, uf, pedido.dados.TIPO)
+        autoridade = svrs.AUTORIZADOR_SVRS if orgao == ORGAO_SVRS else uf
+        proprio = await _evento_proprio(
             db, documento, pedido.dados, emitente, orgao, existente, autorizada_em=recebido_em
         )
     certificado = await _certificado_ativo(db, tenant)
     exigir_certificado_do_emitente(certificado, emitente)
-    transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
+    transporte: TransporteSOAP = transporte_real
+    if registro.ambiente == "simulacao":
+        transporte = SefazSimulada(recusas=await entrega.recusas_da_simulacao(db, documento.id))
     try:
         # Prova do cancelamento que volta 573 (`evento_servico.registrar`). Sem endpoint, o evento fica incerto, e
         # a reconsulta do evento resolve depois.
@@ -2995,12 +3002,12 @@ async def pedir_evento(
         await db.commit()
         raise
     except evento_servico.SequenciaDeOutraOrigem as exc:
-        # O registro nesta sequência é de outro sistema, e este pedido não foi registrado. A conciliação sai na próxima
-        # sequência, com a mesma `idempotencia`; o cancelamento não tem outra, e o 573 é a resposta final dele.
+        # O registro nesta sequência é de outro sistema, e este pedido não foi registrado. O evento sai na próxima
+        # sequência, com a mesma `idempotencia`; o cancelamento dele não tem outra, e o 573 é a resposta final.
         evento.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
         evento.nfe_evento_id = None
         evento.estado = "nao_registrado"
-        if pedido.tipo == "cancelamento_conciliacao":
+        if proprio is not None and proprio.sequencia is not None:
             evento.estado = "rejeitado"
             await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
@@ -3129,17 +3136,17 @@ _CAMPOS_DO_PEDIDO = {
 }
 
 
-async def _destino_econf(
-    db: AsyncSession, cfg: Modelo, registro: DocumentoV2, uf: str
+async def _destino_proprio(
+    db: AsyncSession, cfg: Modelo, registro: DocumentoV2, uf: str, tipo: TipoProprio
 ) -> tuple[str, str]:
-    """Endereço e `cOrgao` do ECONF (NT 2024.002 §2.1 e P08): a SVRS para toda NF-e; na NFC-e, a recepção de eventos da
-    própria UF, com 92 só se quem atende a UF é a SVRS."""
+    """Endereço e `cOrgao` do evento com leiaute próprio: na NF-e, a autoridade única que a NT dele diz, para todas as UFs; na
+    NFC-e (só o ECONF, NT 2024.002 §2.1 e P08), a recepção de eventos da própria UF, com 92 só se quem a atende é a SVRS."""
     ambiente = tp_amb_do_contrato_v2(registro.ambiente)
     if str(cfg.codigo) == svrs.MODELO_NFE:
         if registro.ambiente == "simulacao":
-            return URL_SIMULADOR, econf.ORGAO_SVRS
-        motivo = "o ECONF da NF-e é autorizado na SVRS para todas as UFs (NT 2024.002 §2.1)"
-        return await svrs.url_de_eventos(db, ambiente=ambiente, motivo=motivo), econf.ORGAO_SVRS
+            return URL_SIMULADOR, tipo.orgao
+        motivo = f"{tipo.nome} da NF-e é da SVRS para todas as UFs ({tipo.norma})"
+        return await svrs.url_de_eventos(db, ambiente=ambiente, motivo=motivo), tipo.orgao
     url = await _url(
         db,
         ambiente=registro.ambiente,
@@ -3155,50 +3162,41 @@ async def _destino_econf(
             WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
         )
     )
-    return url, econf.ORGAO_SVRS if autorizador == svrs.AUTORIZADOR_SVRS else codigo_de(uf)
+    return url, ORGAO_SVRS if autorizador == svrs.AUTORIZADOR_SVRS else codigo_de(uf)
 
 
-async def _evento_econf(
+async def _evento_proprio(
     db: AsyncSession,
     documento: FiscalDocument,
-    dados: DadosConciliacaoIn | DadosCancelamentoConciliacaoIn,
+    dados: DadosProprios,
     emitente: Identidade,
     orgao: str,
     existente: EventoV2 | None,
     *,
     autorizada_em: datetime | None,
 ) -> evento_servico.EventoProprio:
-    """O ECONF ou o cancelamento dele, conferido pelas regras da NT que não dependem do autorizador."""
-    agora = datetime.now(UTC)
+    """O evento conferido pelas regras da NT que não dependem do autorizador."""
+    tipo, agora = dados.TIPO, datetime.now(UTC)
     if emitente.tipo == "CNPJ":
-        cnpj_do_leiaute_numerico(emitente.documento, leiaute=econf.LEIAUTE)
-    econf.conferir_datas(documento.xml_assinado or "", autorizada_em=autorizada_em, agora=agora)
-    comum = {
-        "chave": documento.chave or "",
-        "cnpj": emitente.documento,
-        "orgao": orgao,
-        "tp_amb": tp_amb(documento.ambiente),
-    }
-    linha = existente.nfe_evento_id if existente is not None else None
-    if isinstance(dados, DadosConciliacaoIn):
-        pagamentos = [item.pagamento() for item in dados.detPag]
-        econf.conferir_pagamentos(pagamentos, agora=agora)
-        return evento_servico.EventoProprio(
-            montar=lambda sequencia, quando: econf.conciliacao(
-                **comum, pagamentos=pagamentos, sequencia=sequencia, quando=quando
-            ),
-            nome="a conciliação financeira",
-            linha=linha,
-        )
+        cnpj_do_leiaute_numerico(emitente.documento, leiaute=tipo.leiaute)
+    nota = evento_proprio.ler_nota(documento.xml_assinado or "")
+    evento_proprio.conferir_datas(tipo, nota, autorizada_em=autorizada_em, agora=agora)
+    conteudo = await dados.conteudo(
+        evento_proprio.Contexto(sessao=db, documento=documento, nota=nota, agora=agora)
+    )
     return evento_servico.EventoProprio(
-        montar=lambda sequencia, quando: econf.cancelamento_conciliacao(
-            **comum, protocolo=dados.nProtEvento, sequencia=sequencia, quando=quando
+        montar=lambda sequencia, quando: tipo.evento(
+            chave=documento.chave or "",
+            cnpj=emitente.documento,
+            orgao=orgao,
+            tp_amb=tp_amb(documento.ambiente),
+            detalhe=conteudo.detalhe,
+            sequencia=sequencia,
+            quando=quando,
         ),
-        nome="o cancelamento da conciliação financeira",
-        linha=linha,
-        sequencia=await econf.sequencia_a_cancelar(
-            db, documento, protocolo=dados.nProtEvento, informada=dados.nSeqEvento
-        ),
+        nome=tipo.nome,
+        linha=existente.nfe_evento_id if existente is not None else None,
+        sequencia=conteudo.sequencia,
     )
 
 
@@ -3284,23 +3282,27 @@ def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
         "idempotencia": evento.idempotencia,
         "dados": dados,
     }
-    # A conciliação e o cancelamento dela não se reconhecem pelo texto: dois pagamentos iguais são dois eventos.
+    # O evento com leiaute próprio não se reconhece pelo texto: dois pagamentos iguais são dois eventos.
     return (
         bool(dados) and None not in dados.values() and hash_canonico(pedido) == evento.hash_pedido
     )
 
 
 async def _mesma_autoridade(
-    db: AsyncSession, cfg: Modelo, registro: DocumentoV2, documento: FiscalDocument
+    db: AsyncSession,
+    cfg: Modelo,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    tipo: TipoProprio,
 ) -> bool:
-    """Quem responde a consulta da nota é quem recebe o ECONF dela: só aí a ausência do evento na consulta prova algo. A
-    nota da SVC é consultada lá, e a SVC não recebe ECONF, mesmo quando divide o endereço com a SVRS."""
+    """Quem responde a consulta da nota é quem recebe o evento dela: só aí a ausência do evento na consulta prova algo. A
+    nota da SVC é consultada lá, e a SVC não recebe estes eventos, mesmo quando divide o endereço com a SVRS."""
     xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), provas.PARSER_SEGURO)
     uf = xml.findtext(f".//{{{NS}}}enderEmit/{{{NS}}}UF") or ""
     try:
         if await _na_svc(db, registro, documento, uf, ServicoSefaz.NFE_CONSULTA_PROTOCOLO):
             return False
-        evento, _ = await _destino_econf(db, cfg, registro, uf)
+        evento, _ = await _destino_proprio(db, cfg, registro, uf, tipo)
         consulta = await _url_consulta(db, cfg, registro, documento)
     except ErroDeCliente:
         return False
@@ -3412,7 +3414,7 @@ async def reconsultar_evento(
             # na mesma sequência é a dele.
             conhecidas.discard(orfao.sequencia)
         #: A carta de correção é registro deste pedido só com o mesmo texto: a sequência pode ter a de outro sistema. O
-        #: ECONF, só com o mesmo conteúdo na sequência em que este pedido saiu.
+        #: evento com leiaute próprio, só com o mesmo conteúdo na sequência em que este pedido saiu.
         proprio = evento.tipo in EVENTOS_REENVIADOS
         carta = evento.tipo == "carta_correcao" or proprio
         candidato = min(
@@ -3470,7 +3472,9 @@ async def reconsultar_evento(
             and (
                 orfao is None
                 or not proprio
-                or await _mesma_autoridade(db, cfg, registro, documento)
+                or await _mesma_autoridade(
+                    db, cfg, registro, documento, DADOS_POR_TIPO[evento.tipo].TIPO
+                )
             )
             # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo (o cancelamento é um só por nota).
             and (

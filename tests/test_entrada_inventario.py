@@ -35,7 +35,7 @@ ABERTOS = {
     "app.api.v1.emissoes.EventoIn.campos": "o catálogo de eventos da NFS-e confere (app.nfse.eventos_tipos)",
     "app.api.v1.integra_contador.ConferenciaPrevia.anexos": "mapa idAtividade -> anexo: a chave é dado, não campo",
     "app.api.v2.documentos.EventoNfeV2In.dados": (
-        "modelo próprio na conciliação financeira; nos outros tipos, a rota confere os campos do tipo"
+        "modelo próprio nos eventos com leiaute próprio; nos outros tipos, a rota confere os campos do tipo"
     ),
     "app.api.v2.documentos.EventoV2In.dados": "a rota de cada modelo confere os campos do tipo",
     "app.api.v2.recebidos_eventos.EventoRecebidoV2In.dados": "conferido pelo corpo da rota v1 do evento (conferir_dados)",

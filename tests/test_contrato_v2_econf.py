@@ -23,6 +23,7 @@ from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfe import econf, evento_servico
+from app.nfe.evento_proprio import conferir_datas, ler_nota
 from app.nfe.validacao import validar_xml
 from lxml import etree
 from sqlalchemy import select, update
@@ -340,9 +341,16 @@ async def test_registrado_sem_vinculo_tambem_e_registro(
 ) -> None:
     ref, _ = await _emitida(cliente, tenant_pronto, "nfe")
     sefaz.respostas = ["136"]
-    resposta = await _pedir(cliente, tenant_pronto, ref, _econf())
+    corpo = _econf()
+    resposta = await _pedir(cliente, tenant_pronto, ref, corpo)
     assert resposta.json()["estado"] == "registrado", resposta.text
     assert resposta.json()["prova_evento"]["cStat"] == "136"
+    repetido = await _pedir(cliente, tenant_pronto, ref, corpo)
+    assert (repetido.status_code, repetido.json()["ja_existia"]) == (200, True)
+    assert len(sefaz.eventos) == 1
+    # Quem recebe não precisa conhecer o código: o contrato diz que é registro e que não se envia de novo.
+    descricao = documentos.ProvaEventoOut.model_fields["cStat"].description or ""
+    assert "136 também é registrado" in descricao and "não envie o evento de novo" in descricao
 
 
 async def test_cem_pagamentos_num_evento(cliente, tenant_pronto, enderecos, sefaz) -> None:
@@ -551,8 +559,8 @@ async def test_os_outros_eventos_seguem_so_com_texto(
 
 
 async def test_datas_do_evento_contra_as_da_nota() -> None:
-    def nota(tp_emis: str) -> str:
-        return (
+    def nota(tp_emis: str):
+        return ler_nota(
             f'<NFe xmlns="{NS}"><infNFe><ide><dhEmi>2026-12-10T10:00:00-03:00</dhEmi>'
             f"<tpEmis>{tp_emis}</tpEmis></ide></infNFe></NFe>"
         )
@@ -561,16 +569,21 @@ async def test_datas_do_evento_contra_as_da_nota() -> None:
     autorizada = emissao + timedelta(hours=1)
     cinco = timedelta(minutes=5)
     segundo = timedelta(seconds=1)
-    econf.conferir_datas(nota("1"), autorizada_em=autorizada, agora=autorizada - cinco)
-    econf.conferir_datas(nota("9"), autorizada_em=autorizada, agora=emissao - cinco)
-    econf.conferir_datas(nota("1"), autorizada_em=None, agora=emissao)
+    conferir_datas(econf.CONCILIACAO, nota("1"), autorizada_em=autorizada, agora=autorizada - cinco)
+    conferir_datas(econf.CONCILIACAO, nota("9"), autorizada_em=autorizada, agora=emissao - cinco)
+    conferir_datas(econf.CONCILIACAO, nota("1"), autorizada_em=None, agora=emissao)
     with pytest.raises(ErroDeCliente) as erro:
-        econf.conferir_datas(
-            nota("1"), autorizada_em=autorizada, agora=autorizada - cinco - segundo
+        conferir_datas(
+            econf.CONCILIACAO,
+            nota("1"),
+            autorizada_em=autorizada,
+            agora=autorizada - cinco - segundo,
         )
     assert erro.value.extras["detalhes"][0]["regra"] == "2P13-14 (579)"
     with pytest.raises(ErroDeCliente) as erro:
-        econf.conferir_datas(nota("9"), autorizada_em=None, agora=emissao - cinco - segundo)
+        conferir_datas(
+            econf.CONCILIACAO, nota("9"), autorizada_em=None, agora=emissao - cinco - segundo
+        )
     assert erro.value.extras["detalhes"][0]["regra"] == "2P13-10 (577)"
 
 
@@ -898,18 +911,29 @@ async def test_nota_da_svc_ou_sem_endereco_nao_tem_ausencia_provada(
     registro = await sessao_db.scalar(select(DocumentoV2).where(DocumentoV2.referencia == ref))
     documento = await sessao_db.scalar(select(FiscalDocument))
     cfg = MODELOS[ModeloV2.NFCE]
-    assert await documentos._mesma_autoridade(sessao_db, cfg, registro, documento) is True
+    assert (
+        await documentos._mesma_autoridade(sessao_db, cfg, registro, documento, econf.CONCILIACAO)
+        is True
+    )
 
     async def na_svc(*args, **kwargs):
         return object()
 
     with monkeypatch.context() as troca:
         troca.setattr(documentos, "_na_svc", na_svc)
-        assert await documentos._mesma_autoridade(sessao_db, cfg, registro, documento) is False
+        assert (
+            await documentos._mesma_autoridade(
+                sessao_db, cfg, registro, documento, econf.CONCILIACAO
+            )
+            is False
+        )
     await sessao_db.execute(
         update(WebserviceSefaz).where(WebserviceSefaz.url == URL_EVENTO_65).values(uf="SP")
     )
-    assert await documentos._mesma_autoridade(sessao_db, cfg, registro, documento) is False
+    assert (
+        await documentos._mesma_autoridade(sessao_db, cfg, registro, documento, econf.CONCILIACAO)
+        is False
+    )
 
 
 async def test_reconsulta_que_mostra_outro_evento_na_sequencia_libera_o_pedido(

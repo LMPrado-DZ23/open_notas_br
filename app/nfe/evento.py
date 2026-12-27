@@ -48,9 +48,13 @@ PASTA_CANCSUBST: Final = "cancsubst-1.00"
 #: Conciliação financeira (ECONF) e o cancelamento dela (NT 2024.002): regras em `app.nfe.econf`.
 TP_ECONF: Final = "110750"
 TP_CANCELAMENTO_ECONF: Final = "110751"
+#: Insucesso na entrega e o cancelamento dele (NT 2023.005): regras em `app.nfe.entrega`.
+TP_INSUCESSO: Final = "110192"
+TP_CANCELAMENTO_INSUCESSO: Final = "110193"
 #: Eventos cujo pacote oficial traz envelope e `procEventoNFe` próprios, que fecham o `detEvento` (o genérico tem
-#: `xs:any`): pasta, XSD do envelope e XSD do evento processado.
-LEIAUTE_PROPRIO: Final = {
+#: `xs:any`): pasta, XSD do envelope e XSD do evento processado. `None` no último: o pacote não aceita o retorno que a NT
+#: descreve (R22, `cOrgaoAutor`, 0-1), e a prova é conferida só no `procEventoNFe` geral.
+LEIAUTE_PROPRIO: Final[dict[str, tuple[str, str, str | None]]] = {
     TP_CANCELAMENTO_SUBSTITUICAO: (
         PASTA_CANCSUBST,
         "envEventoCancSubst_v1.00.xsd",
@@ -61,6 +65,16 @@ LEIAUTE_PROPRIO: Final = {
         "econf-1.00",
         "envEventoCancEConf_v1.00.xsd",
         "procEventoCancEConf_v1.00.xsd",
+    ),
+    TP_INSUCESSO: (
+        "insucesso-1.00",
+        "envEventoInsucessoNFe_v1.00.xsd",
+        "procEventoInsucessoNFe_v1.00.xsd",
+    ),
+    TP_CANCELAMENTO_INSUCESSO: (
+        "insucesso-1.00",
+        "envEventoCancInsucessoNFe_v1.00.xsd",
+        None,  # o XSD exige `cOrgaoAutor`, opcional na NT 2023.005 §4.2
     ),
 }
 
@@ -100,7 +114,7 @@ class Evento:
     detalhe: Detalhe
     sequencia: int = 1
     quando: datetime | None = None
-    #: Órgão que recebe o evento, quando não é a UF do emitente (92, a SVRS, no ECONF).
+    #: Órgão que recebe o evento, quando não é a UF do emitente (92 = SVRS, 91 = Ambiente Nacional).
     orgao: str | None = None
 
     @property
@@ -338,7 +352,8 @@ def proc_evento_valido(xml: bytes, *, tipo: str) -> bool:
         validar_xml(xml, arquivo="procEventoNFe_v1.00.xsd", versao="evento-1.00")
         if tipo in LEIAUTE_PROPRIO:
             pasta, _, processado = LEIAUTE_PROPRIO[tipo]
-            validar_xml(xml, arquivo=processado, versao=pasta)
+            if processado is not None:
+                validar_xml(xml, arquivo=processado, versao=pasta)
     except ErroValidacaoNFe:
         return False
     return True
@@ -505,9 +520,11 @@ __all__ = [
     "MIN_JUSTIFICATIVA",
     "TP_CANCELAMENTO",
     "TP_CANCELAMENTO_ECONF",
+    "TP_CANCELAMENTO_INSUCESSO",
     "TP_CANCELAMENTO_SUBSTITUICAO",
     "TP_CARTA_CORRECAO",
     "TP_ECONF",
+    "TP_INSUCESSO",
     "VERSAO_EVENTO",
     "X_COND_USO",
     "Detalhe",

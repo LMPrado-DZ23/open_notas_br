@@ -32411,7 +32411,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -52270,7 +52270,7 @@
             "type": "string",
             "pattern": "^[0-9]{15}$",
             "title": "Nprotevento",
-            "description": "protocolo da conciliação a cancelar"
+            "description": "protocolo do evento a cancelar"
           },
           "nSeqEvento": {
             "anyOf": [
@@ -52284,7 +52284,7 @@
               }
             ],
             "title": "Nseqevento",
-            "description": "sequência da conciliação; só é preciso se ela foi registrada por outro sistema"
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
           }
         },
         "additionalProperties": false,
@@ -52294,6 +52294,37 @@
         ],
         "title": "DadosCancelamentoConciliacaoIn",
         "description": "`dados` de `tipo: cancelamento_conciliacao`."
+      },
+      "DadosCancelamentoInsucessoIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoInsucessoIn",
+        "description": "`dados` de `tipo: cancelamento_insucesso`."
       },
       "DadosConciliacaoIn": {
         "properties": {
@@ -52378,6 +52409,109 @@
           "ResponsavelApuracao"
         ],
         "title": "DadosIniciaisMit"
+      },
+      "DadosInsucessoEntregaIn": {
+        "properties": {
+          "dhTentativaEntrega": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhtentativaentrega",
+            "description": "fim da tentativa de entrega, ISO 8601 com fuso"
+          },
+          "nTentativa": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ntentativa",
+            "description": "número da tentativa"
+          },
+          "tpMotivo": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tpmotivo",
+            "description": "1 recebedor não encontrado, 2 recusa do recebedor, 3 endereço inexistente, 4 outros"
+          },
+          "xJustMotivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250,
+                "minLength": 25
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xjustmotivo",
+            "description": "justificativa, só com tpMotivo 4 e obrigatória nele"
+          },
+          "latGPS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-8][0-9]|90)\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latgps",
+            "description": "latitude, texto como \"-16.686891\""
+          },
+          "longGPS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-9][0-9]|1[0-7][0-9]|180)\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longgps",
+            "description": "longitude, texto como \"-49.264794\""
+          },
+          "hashTentativaEntrega": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{26}[AEIMQUYcgkosw048]=$",
+            "title": "Hashtentativaentrega",
+            "description": "SHA-1, em Base64, do texto formado pela chave de acesso da nota seguida da imagem em Base64; a imagem não é enviada"
+          },
+          "dhHashTentativaEntrega": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhhashtentativaentrega",
+            "description": "quando o hash foi gerado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dhTentativaEntrega",
+          "tpMotivo",
+          "hashTentativaEntrega"
+        ],
+        "title": "DadosInsucessoEntregaIn",
+        "description": "`dados` de `tipo: insucesso_entrega`."
       },
       "DasIn": {
         "properties": {
@@ -65110,6 +65244,12 @@
                 "$ref": "#/components/schemas/DadosCancelamentoConciliacaoIn"
               },
               {
+                "$ref": "#/components/schemas/DadosInsucessoEntregaIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoInsucessoIn"
+              },
+              {
                 "additionalProperties": {
                   "type": "string"
                 },
@@ -65117,7 +65257,7 @@
               }
             ],
             "title": "Dados",
-            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira` e `cancelamento_conciliacao` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
           }
         },
         "additionalProperties": false,
@@ -65127,7 +65267,7 @@
           "idempotencia"
         ],
         "title": "EventoNfeV2In",
-        "description": "Pedido de evento da NF-e e da NFC-e: a conciliação financeira tem `dados` com tipo próprio.",
+        "description": "Pedido de evento da NF-e e da NFC-e: o evento com leiaute próprio tem `dados` com tipo próprio.",
         "examples": [
           {
             "dados": {
@@ -65142,6 +65282,16 @@
             },
             "idempotencia": "crediario-1001-parcela-1",
             "tipo": "conciliacao_financeira"
+          },
+          {
+            "dados": {
+              "dhTentativaEntrega": "2027-01-10T15:20:00-03:00",
+              "hashTentativaEntrega": "qUqP5cyxm6YcTAhz05Hph5gvu9M=",
+              "nTentativa": 2,
+              "tpMotivo": "1"
+            },
+            "idempotencia": "pedido-1001-tentativa-2",
+            "tipo": "insucesso_entrega"
           }
         ]
       },
@@ -95181,7 +95331,8 @@
                 "type": "null"
               }
             ],
-            "title": "Cstat"
+            "title": "Cstat",
+            "description": "resposta do autorizador. Na NF-e e na NFC-e, 135 é evento registrado e vinculado à nota; 136 também é registrado, e o autorizador do evento ainda não tinha a nota na base dele: não envie o evento de novo"
           },
           "xMotivo": {
             "anyOf": [
@@ -95253,7 +95404,8 @@
                 "type": "null"
               }
             ],
-            "title": "Cstat"
+            "title": "Cstat",
+            "description": "resposta do autorizador. Na NF-e e na NFC-e, 135 é evento registrado e vinculado à nota; 136 também é registrado, e o autorizador do evento ainda não tinha a nota na base dele: não envie o evento de novo"
           },
           "xMotivo": {
             "anyOf": [
@@ -95348,7 +95500,8 @@
                 "type": "null"
               }
             ],
-            "title": "Cstat"
+            "title": "Cstat",
+            "description": "resposta do autorizador. Na NF-e e na NFC-e, 135 é evento registrado e vinculado à nota; 136 também é registrado, e o autorizador do evento ainda não tinha a nota na base dele: não envie o evento de novo"
           },
           "xMotivo": {
             "anyOf": [

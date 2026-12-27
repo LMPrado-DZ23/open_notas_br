@@ -86,6 +86,11 @@ _ECONF = (
     EventoModelo("conciliacao_financeira", "110750", True),
     EventoModelo("cancelamento_conciliacao", "110751", True),
 )
+#: Eventos de entrega, só da NF-e: NT 2023.005 v1.02, sem prazo na fonte.
+_ENTREGA_NFE = (
+    EventoModelo("insucesso_entrega", "110192", True),
+    EventoModelo("cancelamento_insucesso", "110193", True),
+)
 
 
 class ConteudoFiscal(BaseModel):
@@ -160,6 +165,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("carta_correcao", "110110", True),
             EventoModelo("epec", "110140", False),
             *_ECONF,
+            *_ENTREGA_NFE,
         ),
     ),
     ModeloV2.NFCE: Modelo(
