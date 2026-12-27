@@ -827,7 +827,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `chave_substituido` | string ou null | não |
 | `chave_cancelado` | string ou null | não |
 | `seguros` | lista de SeguroCTeOSIn ou null | não |
-| `cobranca` | app__cteos__schemas__CobrancaIn ou null | não |
+| `cobranca` | CobrancaIn ou null | não |
 | `gtves` | lista de GTVeIn ou null | não |
 | `autorizados_xml` | lista de string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -1250,7 +1250,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
 
-### `Body_criar_importacao_v2__modelo__importacoes_post` — `POST /v2/{modelo}/importacoes`
+### `Body_criar_importacao_v2_importacoes_post` — `POST /v2/{modelo}/importacoes`
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|

@@ -3671,7 +3671,7 @@ Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido
 |---|---|---|---|---|
 | `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
 
-Corpo: `multipart/form-data`: Body_criar_importacao_v2__modelo__importacoes_post
+Corpo: `multipart/form-data`: Body_criar_importacao_v2_importacoes_post
 
 - `201`: Successful Response
 - `413`: Arquivo acima de 5 MiB

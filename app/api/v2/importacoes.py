@@ -212,6 +212,8 @@ async def _arquivo(arquivo: UploadFile) -> tuple[str, bytes]:
     _BASE,
     response_model=PreviaOut,
     status_code=201,
+    # Dá nome público ao esquema do formulário: o padrão do FastAPI levaria o `{modelo}` do caminho (`__modelo__`).
+    operation_id="criar_importacao_v2_importacoes_post",
     summary="Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido",
     responses={
         413: {"description": "Arquivo acima de 5 MiB"},
