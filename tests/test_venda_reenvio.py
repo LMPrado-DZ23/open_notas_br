@@ -9,11 +9,12 @@ from typing import Any
 
 import pytest
 from app.api.v1 import contingencia as rotas_v1
+from app.contrato_v2.venda import REENVIADA_SEM_DESFECHO, situacao_na_venda
 from app.core import resiliencia
-from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.session import obter_sessionmaker
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 
 from tests import contrato_v2_transportes_comum as transportes
 from tests.contingencia_v2_comum import (
@@ -98,6 +99,29 @@ async def test_a_rejeitada_em_retransmissao_barra_a_irma(cena) -> None:
     assert await referencias_gravadas() == {a, b}
     _, depois = await cena.emitir(substitui_referencia=a)
     barrada(depois, b)
+
+
+async def test_a_marca_do_reenvio_e_lida_do_banco_e_nao_da_sessao(
+    cliente, sessao_db, transporte_falso, tenant_pronto
+) -> None:
+    """A requisição pode ter lido a linha antes de esperar pela trava da venda: vale a que o outro processo gravou."""
+    cena = await montar(cliente, sessao_db, transporte_falso, tenant_pronto, "nfcom")
+    _, b = await cena.irma_rejeitada()
+    lida = await _linha_de(b)
+    async with obter_sessionmaker()() as db:
+        registro = await db.scalar(select(DocumentoV2).where(DocumentoV2.referencia == b))
+        na_sessao = await db.get(DocumentoContingencia, lida.id)
+        assert registro is not None and na_sessao is not None
+        assert await situacao_na_venda(db, registro, ambiente=registro.ambiente) is None
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(
+                update(DocumentoContingencia)
+                .where(DocumentoContingencia.id == lida.id)
+                .values(status=STATUS_PENDENTE)
+            )
+            await outra.commit()
+        situacao = await situacao_na_venda(db, registro, ambiente=registro.ambiente)
+    assert situacao == REENVIADA_SEM_DESFECHO
 
 
 async def test_a_retransmissao_nao_sai_com_a_irma_na_rede_nem_autorizada(cena) -> None:

@@ -14,6 +14,7 @@ from app.core import resiliencia
 from app.core.catalogo_erros import ErroDeCliente
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import Invoice, InvoiceEvent
+from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfse.emissao_municipal import RPS_SEM_USO
 from sqlalchemy import select, update
@@ -192,12 +193,24 @@ async def test_a_repeticao_da_chave_pela_v1_confere_a_venda(cena_nacional, sessa
     assert cena_nacional.enviadas() == enviadas
 
 
-async def test_a_chave_da_v1_que_imita_a_do_v2_nao_tem_venda(cena_nacional) -> None:
-    fatura = Invoice(idempotency_key="v2:nfse-nacional:nunca-gravada", payload=None)
+@pytest.mark.parametrize("chave", ["v2:nfse-nacional:nunca-gravada", "nfse-nacional:{b}"])
+async def test_a_chave_da_v1_que_imita_a_do_v2_nao_tem_venda(chave, cena_nacional) -> None:
+    """A chave é do cliente da v1: parecida com a do `/v2`, não põe a fatura na venda de ninguém."""
+    a = await cena_nacional.rejeitada()
+    b = await cena_nacional.rejeitada(substitui_referencia=a)
+    await provar("nfse-nacional", a)
     async with obter_sessionmaker()() as sessao:
-        from app.db.models.tenant import Tenant
+        quem = (await sessao.scalars(select(Tenant))).one()
+        fatura = Invoice(tenant_id=quem.id, idempotency_key=chave.format(b=b), payload=None)
+        await venda.conferir_fatura_e_soltar(sessao, quem, fatura)
 
-        quem = (await sessao.scalars(select(Tenant))).first()
-        assert quem is not None
-        fatura.tenant_id = quem.id
+
+async def test_a_retomada_da_substituicao_fiscal_nao_e_barrada(nfse) -> None:
+    """A substituta fiscal troca uma nota da venda: reenviada, não soma outra, mesmo com a prova tardia de A."""
+    a = await nfse.rejeitada()
+    f = await nfse.substituir(await autorizada(nfse, substitui_referencia=a))
+    await provar(nfse.modelo, a)
+    fatura = await fatura_de(nfse.modelo, f)
+    async with obter_sessionmaker()() as sessao:
+        quem = await sessao.get_one(Tenant, fatura.tenant_id)
         await venda.conferir_fatura_e_soltar(sessao, quem, fatura)
