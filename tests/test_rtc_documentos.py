@@ -196,6 +196,7 @@ def _nfe(
 VENDA = "000001"
 NFCE = {"modelo": "65"}
 EM_2027 = {"emissao": DIA_2027}
+FEVEREIRO, INCIDENCIA = {"emissao": date(2027, 2, 28)}, {"emissao": date(2027, 3, 1)}
 
 
 @pytest.mark.parametrize(
@@ -215,6 +216,11 @@ EM_2027 = {"emissao": DIA_2027}
         pytest.param(_item(VENDA), {"crt": "1"}, id="simples-sem-gibscbs"),
         pytest.param(
             _item(VENDA, _g(uf=500, mun=500, cbs=104000)), EM_2027, id="aliquotas-de-2027"
+        ),
+        # NT 2025.002 v1.62, p. 7 e UB56-20, exceção 7: até 28/02/2027 valem as de 2026 e as de 2027.
+        pytest.param(_item(VENDA, _g()), FEVEREIRO, id="aliquotas-de-2026-na-transicao"),
+        pytest.param(
+            _item(VENDA, _g(uf=500, mun=500, cbs=104000)), INCIDENCIA, id="aliquotas-em-marco"
         ),
         pytest.param(
             _item(VENDA, _g(uf=500, mun=500, cbs=104000)), {"homologacao": True}, id="homolog"
@@ -280,10 +286,10 @@ CBS = "UB56-10/UB56-20/1037"
         (_item("550001", _g(gTribRegular=REGULAR)), {}, ["UB18-10/1026", CBS]),
         (_item("550001", _g(uf=0, cbs=1, gTribRegular=REGULAR)), EM_2027, [CBS]),
         (_item(VENDA, _g(uf=500, mun=500)), {}, ["UB18-10/1026", "UB37-10/1036"]),
-        (_item(VENDA, _g()), EM_2027, ["UB18-10/1026", "UB37-10/1036", CBS]),
+        (_item(VENDA, _g()), INCIDENCIA, ["UB18-10/1026", "UB37-10/1036", CBS]),
         (_item(VENDA, _g(uf=500, mun=500, cbs=105000)), EM_2027, [CBS]),
         (_item(VENDA, _g(uf=500, mun=500, cbs=1)), {"homologacao": True}, [CBS]),
-        (_item("200002", _com(_g(uf=500, mun=500), **_red(1000000))), EM_2027, [CBS]),
+        (_item("200002", _com(_g(uf=500, mun=500), **_red(1000000))), INCIDENCIA, [CBS]),
         (_item(VENDA, _g(cbs=8800)), {}, [CBS]),
         # a UB56-10 (CBS de 2026) não excetua a devolução, ao contrário da UB56-20
         (_item(VENDA, _g(cbs=0)), {"fin_nfe": "4"}, [CBS]),
@@ -426,14 +432,22 @@ def test_inscricao_do_emitente_na_suframa(isuf, municipio, esperadas) -> None:
 
 
 def test_cbs_com_indtransicao408_e_com_galczfmcbs() -> None:
-    """Exceção 5: com `indTransicao408` a CBS é zero ou a do ano. UB56-20, exceção 3: com `gALCZFMCBS`, desde 2027, só
-    zero."""
+    """Exceção 5: com `indTransicao408` a CBS é zero ou a do ano. UB56-20: com `gALCZFMCBS` só zero (exceção 3), e até
+    28/02/2027 também as alíquotas de 2026 e de 2027 (exceção 7)."""
     for cbs, esperadas in ((0, []), (9000, []), (1, [CBS])):
         g = _g(cbs=cbs)
         g["gCBS"]["indTransicao408"] = "1"
         assert _nfe(_item(VENDA, g)) == esperadas
-    for cbs, esperadas in ((0, []), (9000, [CBS])):
-        assert _nfe(_alc(cbs=cbs), ncm="39241000", **NA_ZFM) == esperadas
+    for quando, cbs, esperadas in (
+        (FEVEREIRO, 0, []),
+        (FEVEREIRO, 9000, []),
+        (FEVEREIRO, 1, [CBS]),
+        (INCIDENCIA, 0, []),
+        (INCIDENCIA, 9000, [CBS]),
+        (INCIDENCIA, 104000, [CBS]),
+    ):
+        contexto = {**NA_ZFM, **quando}
+        assert _nfe(_alc(cbs=cbs), ncm="39241000", **contexto) == esperadas, (quando, cbs)
 
 
 CREDITO = {"pCredPres_ppm": 1, "vCredPres_cents": 1}
@@ -613,11 +627,13 @@ def test_gerador_confere_o_item_com_reforma_antes_do_xml() -> None:
         gerar_nfe(_nota(c_class_trib="000999"))
     with pytest.raises(ReformaInvalida, match=r"UB26-20.*; item 1, .*UB45-20.*UB64-20"):
         gerar_nfe(_nota(cst="200", c_class_trib="200047"))
-    # A data é a da nota: as alíquotas de 2026 não valem em 2027.
+    # A data é a da nota: as alíquotas de 2026 valem até 28/02/2027.
     de_2026 = {"p_ibs_uf": Decimal("0.1"), "p_ibs_mun": Decimal("0")}
     assert b"<IBSCBS>" in gerar_nfe(_nota(**de_2026))
     em_2027 = _nota(**de_2026)
-    em_2027.dh_emissao = datetime(2027, 1, 4, 12, 0)
+    em_2027.dh_emissao = datetime(2027, 2, 28, 12, 0)
+    assert b"<IBSCBS>" in gerar_nfe(em_2027)
+    em_2027.dh_emissao = datetime(2027, 3, 1, 12, 0)
     with pytest.raises(ReformaInvalida, match="UB18-10"):
         gerar_nfe(em_2027)
 
