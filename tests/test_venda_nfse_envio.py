@@ -6,18 +6,21 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import uuid
 from typing import Any
 
 import pytest
 from app.contrato_v2 import venda
 from app.core import resiliencia
 from app.core.catalogo_erros import ErroDeCliente
+from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfse.emissao_municipal import RPS_SEM_USO
-from sqlalchemy import select, update
+from app.nfse.servico import encerrar_sem_envio
+from sqlalchemy import delete, select, update
 
 from tests.test_integracoes import cabecalho as cabecalho_do_tenant
 from tests.test_integracoes import pronto
@@ -214,3 +217,34 @@ async def test_a_retomada_da_substituicao_fiscal_nao_e_barrada(nfse) -> None:
     async with obter_sessionmaker()() as sessao:
         quem = await sessao.get_one(Tenant, fatura.tenant_id)
         await venda.conferir_fatura_e_soltar(sessao, quem, fatura)
+
+
+async def test_sem_envio_gravado_quem_diz_se_a_tentativa_terminou_e_o_registro(nfse) -> None:
+    """A fatura pendente é a do lote que ainda vai sair, e a tentativa que não chegou a ter fatura nada enviou."""
+    a = await nfse.rejeitada()
+    fatura = await fatura_de(nfse.modelo, a)
+    async with obter_sessionmaker()() as sessao:
+        registro = (await sessao.scalars(select(DocumentoV2))).one()
+
+        async def situacao(estado: str) -> str | None:
+            registro.estado = estado
+            return await venda.situacao_na_venda(sessao, registro, ambiente=registro.ambiente)
+
+        daquela = Invoice.id == fatura.id
+        for mudanca in (
+            update(Invoice).where(daquela).values(status=StatusFatura.PENDENTE),
+            delete(Invoice).where(daquela),
+        ):
+            await sessao.execute(mudanca)
+            assert await situacao("rejeitado") is None
+            assert await situacao("processando") == "está em processando"
+
+
+async def test_a_barrada_nao_toca_a_fatura_que_outra_requisicao_concluiu(nfse) -> None:
+    a = await autorizada(nfse)
+    fatura = await fatura_de(nfse.modelo, a)
+    async with obter_sessionmaker()() as sessao:
+        quem = await sessao.get_one(Tenant, fatura.tenant_id)
+        await encerrar_sem_envio(sessao, quem, fatura.id, uuid.uuid4(), "barrada", requisicao={})
+    depois = await fatura_de(nfse.modelo, a)
+    assert (depois.status, depois.erro) == (StatusFatura.AUTORIZADA, None)
