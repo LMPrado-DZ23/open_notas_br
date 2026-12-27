@@ -1461,3 +1461,22 @@ async def test_onb_071_o_emitente_do_pedido_escolhe_a_configuracao_da_filial(
         assert feita.status_code == 201, feita.text
     numeros = [(tags(dps)["prest/CNPJ"], tags(dps)["nDPS"]) for dps in dps_enviadas(sefin)]
     assert numeros == [(filial, "50"), (CNPJ, "1"), (filial, "51")]
+
+
+@pytest.mark.parametrize(
+    ("caminho", "valor"),
+    [
+        ("documento__valores__vServPrest__vServ_cents", "100.00"),
+        ("documento__valores__vServPrest__vServ_cents", 100.0),
+        ("documento__valores__trib__totTrib__pTotTrib__pTotTribFed_ppm", "134500"),
+    ],
+)
+async def test_onb_011_centavos_e_ppm_em_texto_nao_viram_outro_valor(
+    cliente, normal, sefin, caminho, valor
+) -> None:
+    """`"100.00"` era lido como R$ 1,00: é 422 com o campo, sem DPS e sem documento."""
+    resposta = await emitir(cliente, normal, corpo(**{caminho: valor}))
+    assert resposta.status_code == 422, resposta.text
+    (erro,) = resposta.json()["detail"]
+    assert (erro["type"], erro["loc"]) == ("int_type", ["body", "dps", *caminho.split("__")])
+    assert dps_enviadas(sefin) == [] and await contar(DocumentoV2) == 0

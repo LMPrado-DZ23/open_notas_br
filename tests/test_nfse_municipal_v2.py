@@ -1573,3 +1573,16 @@ async def test_onb_040_reconsulta_do_documento_decide_o_cancelamento_pendente_pe
     assert reconsultado.status_code == 200, reconsultado.text
     assert reconsultado.json()["estado"] == "cancelado", reconsultado.text
     assert transporte.operacoes().count("ConsultarNfsePorRps") == antes + 1
+
+
+@pytest.mark.parametrize(
+    "caminho", [f"{VALORES}__vServPrest__vServ_cents", f"{VALORES}__trib__tribMun__pAliq_ppm"]
+)
+async def test_onb_011_centavos_e_ppm_em_texto_sao_422_sem_envio(
+    cliente, prestador, transporte, caminho
+) -> None:
+    resposta = await emitir(cliente, prestador, corpo(**{caminho: "20000"}))
+    assert resposta.status_code == 422, resposta.text
+    (erro,) = resposta.json()["detail"]
+    assert (erro["type"], erro["loc"]) == ("int_type", ["body", *caminho.split("__")])
+    assert transporte.envios == [] and await contar(DocumentoV2) == 0
