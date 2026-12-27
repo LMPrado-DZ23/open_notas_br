@@ -323,7 +323,7 @@ def proc_evento_valido(xml: bytes, *, tipo: str) -> bool:
     try:
         validar_xml(xml, arquivo="procEventoNFe_v1.00.xsd", versao="evento-1.00")
         if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
-            evento = etree.fromstring(xml).find(f"{{{NS}}}evento")
+            evento = xml_seguro.ler_xml_externo(xml).find(f"{{{NS}}}evento")
             validar_xml(
                 etree.tostring(evento), arquivo="eventoCancSubst_v1.00.xsd", versao=PASTA_CANCSUBST
             )
