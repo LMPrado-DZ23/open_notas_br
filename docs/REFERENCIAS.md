@@ -1703,7 +1703,7 @@ da NT 2026.008 v1.02, NB01-10/20/30. A nota não tem regra que confira o valor d
 A BB02-10 (1008) e a B34-10 (1140) estão riscadas na v1.61, não existem na v1.62 e não são aplicadas (`docs/DECISOES.md`,
 "Regras riscadas").
 
-**NT 2025.002-RTC v1.62 (23/12/2026, imediata).** Ajusta a NF-e e a NFC-e ao adiamento para 01/03/2027: B25-80, UB18-10, UB37-10,
+**NT 2025.002-RTC v1.62 (23/12/2026, imediata; `F-DFE-20261223-NFE-NT-2025-002-V1-62-RTC-NF-E-IBS-CBS-IS-261223-1900`).** Substitui a v1.61, que fica como histórico, e ajusta a NF-e e a NFC-e ao adiamento para 01/03/2027: B25-80, UB18-10, UB37-10,
 UB56-20, UB95a-20 e UB100-10. O que muda no motor está em `docs/DECISOES.md` ("NT 2025.002-RTC v1.62").
 
 **Motor tributário (não alterado neste lote).** A v1.60 cria a redução de base dos arts. 406/407 (`gRedBC`) e o

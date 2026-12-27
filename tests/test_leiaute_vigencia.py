@@ -136,7 +136,7 @@ async def test_onb_090_capacidades_dizem_o_leiaute_da_data(cliente, tenant_pront
             "versao": "4.00",
             "pacote": "PL_010i",
             "vigente_desde": "2026-12-07",
-            "fonte": "NT 2025.002-RTC v1.61, cronograma da v1.60 (até), página 6",
+            "fonte": "NT 2025.002-RTC v1.62, cronograma da v1.60 (até), página 6",
             "pendencia": None,
         },
     }
@@ -249,7 +249,7 @@ async def test_onb_013_dia_de_transmissao_sem_leiaute_e_recusado_sem_gastar_nume
             "data_transmissao": "2026-12-06",
             "ambiente": "homologacao",
             "vigente_desde": "2026-12-07",
-            "fonte": "NT 2025.002-RTC v1.61, cronograma da v1.60 (até), página 6",
+            "fonte": "NT 2025.002-RTC v1.62, cronograma da v1.60 (até), página 6",
         }
     ]
     assert enviados == []

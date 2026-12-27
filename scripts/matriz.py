@@ -5888,7 +5888,10 @@ _CELULAS_ADIAMENTO = (
             "CBS, com o aviso TOTAL_COM_CBS_IBS_DE_TESTE. As etapas 2 e 3 (22/03 e 26/04/2027) e a data mínima da perda "
             "(UB118a-30) não mudaram. Também em tests/test_nfe_compra_gov.py e tests/test_nfe_nfce_2027.py. Não confirmado na SEFAZ"
         ),
-        fonte="NT 2025.002-RTC v1.62, p. 7, 53 a 60, 72 e 75; NT 2026.008 v1.02, VB01-10, p. 7",
+        fonte=(
+            "sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2025.002-v1.62-rtc-nf-e-ibs-cbs-is-261223-1900.pdf, p. 7, 53 a 60, 72 e 75; "
+            "sources/oficiais/nfe-2027-2026-12-22/NT-2026.008-v1.02.pdf, VB01-10, p. 7"
+        ),
         escopo=Escopo(vigencia="01/2027 e 02/2027"),
     ),
     *(

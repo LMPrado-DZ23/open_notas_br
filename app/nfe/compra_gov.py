@@ -1,6 +1,6 @@
 """Compra governamental na NF-e (`ide/gCompraGov`, grupo BB) e o que ela muda no resto da nota.
 
-Norma: NT 2025.002-RTC v1.62, seção 7, e NT 2026.008 v1.02, seção 3 (`sources/oficiais/nfe-rtc-v161-2026-12-14/` e
+Norma: NT 2025.002-RTC v1.62, seção 7, e NT 2026.008 v1.02, seção 3 (`sources/oficiais/leva-dfe-2026-12-23/` e
 `sources/oficiais/nfe-2027-2026-12-22/`). As regras do IBS e da CBS do item estão em `app.rtc.nfe`.
 
 | Assunto | Regra (rejeição) |

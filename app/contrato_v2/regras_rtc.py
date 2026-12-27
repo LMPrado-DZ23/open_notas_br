@@ -1,6 +1,7 @@
 """Regras da NT 2025.002-RTC v1.60 a v1.62 conferíveis sem a autoridade, **aplicadas pela data de emissão**.
 
-Fonte: `sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf` (manifesto `F-NFE-NT-2025-002-RTC-V1-61`),
+Fonte: `sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2025.002-v1.62-rtc-nf-e-ibs-cbs-is-261223-1900.pdf`
+(manifesto `F-DFE-20261223-NFE-NT-2025-002-V1-62-RTC-NF-E-IBS-CBS-IS-261223-1900`),
 "Histórico de Alterações / Cronograma" e seção 7 (Regras de Validação). A v1.60 tem três etapas:
 
 | Etapa | Homologação | Produção | O que entra aqui |

@@ -1,6 +1,6 @@
 """Classificação do IBS/CBS do item da NF-e (55) e da NFC-e (65) pelas tabelas oficiais.
 
-Norma: NT 2025.002-RTC v1.62, seção 7 (`sources/oficiais/nfe-rtc-v161-2026-12-14/`); as regras daqui já estavam na
+Norma: NT 2025.002-RTC v1.62, seção 7 (`sources/oficiais/leva-dfe-2026-12-23/`); as regras daqui já estavam na
 v1.53 (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/`), com a implantação em produção até 14/12/2026. Só o
 que sai da tabela (`app.rtc.tabelas`) e do calendário, e a conta de cada tributo com a tolerância de R$ 0,01 da NT (notas de 2027
 em diante, `app.nfe.vigencias`). As regras por etapa estão no contrato v2 (`app.contrato_v2.regras_rtc`) e as do Simples
@@ -256,6 +256,9 @@ class ContextoNfe:
         regular = self.crt == "3" or (self.crt in {"1", "2"} and self.tp_regime is not None)
         return regular and self.fin_nfe != "4"
 
+    def vigente(self, etapa: Etapa) -> bool:
+        return self.emissao >= (etapa.homologacao if self.homologacao else etapa.producao)
+
     @property
     def de_nota_anterior_a_2027(self) -> bool:
         """Exceção 1 da UB95a-20 e da UB100-10 (NT 2025.002-RTC v1.62): complementar ou devolução com NF-e ou NFC-e
@@ -334,12 +337,11 @@ def _entes_fora(ctx: ContextoNfe) -> frozenset[str]:
         fora.add("CBS")
     if ano < 2027 and ctx.cmun_dest is None and ctx.cmun_emit in regras.AREA_INCENTIVADA:
         fora.add("CBS")
-    if ctx.compra_gov is not None and ctx.compra_gov.tpEnteGov in regras.ENTES_GOVERNAMENTAIS:
-        # A UB18-10 e a UB37-10 excluem esta compra (o trecho "ano da emissão menor que 2027 ou" está riscado na v1.62, p. 53
-        # e 56); a UB18-20 e a UB37-20 começam na etapa 3 e vão até 2028.
-        ambiente = "homologacao" if ctx.homologacao else "producao"
-        if ano > 2028 or not ETAPA_3.vigente(ctx.emissao, ambiente):
-            fora |= {"UF", "Mun"}
+    # A UB18-10 e a UB37-10 excluem a compra do ente público (o trecho "ano da emissão menor que 2027 ou" está riscado na v1.62,
+    # p. 53 e 56); a UB18-20 e a UB37-20 começam na etapa 3 e vão até 2028.
+    do_ente = ctx.compra_gov is not None and ctx.compra_gov.tpEnteGov in regras.ENTES_GOVERNAMENTAIS
+    if do_ente and (ano > 2028 or not ctx.vigente(ETAPA_3)):
+        fora |= {"UF", "Mun"}
     return frozenset(fora)
 
 
@@ -691,14 +693,10 @@ class _Conferencia:
             if ligado and not informado:
                 self._exigido(f"gCredPresOper/{nome}", exige)
         if oper.xDecPag is not None and not credito.declaracao_pagamento:
-            if self._vigente(ETAPA_2):
+            if self._ctx.vigente(ETAPA_2):
                 self._vedado("gCredPresOper/xDecPag", ("UB122a-10", "1324"))
-        elif oper.xDecPag is None and credito.declaracao_pagamento and self._vigente(ETAPA_3):
+        elif oper.xDecPag is None and credito.declaracao_pagamento and self._ctx.vigente(ETAPA_3):
             self._exigido("gCredPresOper/xDecPag", ("UB122a-20", "1325"))
-
-    def _vigente(self, etapa: Etapa) -> bool:
-        inicio = etapa.homologacao if self._ctx.homologacao else etapa.producao
-        return self._ctx.emissao >= inicio
 
 
 def conferir_item(

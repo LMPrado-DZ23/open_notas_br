@@ -45,13 +45,13 @@ ITEM_SOMA_IBS_CBS_IS = Vigencia(
 PIS_COFINS_DISPENSADOS = Vigencia(
     VIRADA,
     "NT 2025.002-RTC v1.62, Q01-20 (745) e S01-20 (748), exceção 2; LC 214/2025, art. 542 "
-    "(F-NFE-NT-2025-002-RTC-V1-61). Dispensa só os grupos na nota: PIS e Cofins seguem devidos até 28/02/2027, com as "
+    "(F-DFE-20261223-NFE-NT-2025-002-V1-62-RTC-NF-E-IBS-CBS-IS-261223-1900). Dispensa só os grupos na nota: PIS e Cofins seguem devidos até 28/02/2027, com as "
     "mesmas obrigações (comunicado conjunto RFB/CGIBS de 23/12/2026, item 2)",
 )
 CONTA_DO_IBS_E_DA_CBS = Vigencia(
     VIRADA,
     "NT 2025.002-RTC v1.62, UB35-10 (1041), UB54-10 (1052), UB54a-10 (1150) e UB67-10 (1069) "
-    "(F-NFE-NT-2025-002-RTC-V1-61); já em produção, conferida pelo motor desde 2027",
+    "(F-DFE-20261223-NFE-NT-2025-002-V1-62-RTC-NF-E-IBS-CBS-IS-261223-1900); já em produção, conferida pelo motor desde 2027",
 )
 IBSCBS_PELO_REGIME = Vigencia(
     VIRADA,
