@@ -62,6 +62,7 @@ from app.api.v2.documentos import (
     fechado_por_outra_requisicao,
     fechar_cancelamento,
     pedido_anterior,
+    reconferir_no_envio,
     refletir_cancelamento,
     registro_obrigatorio,
     rotas_de_contingencia,
@@ -75,6 +76,12 @@ from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
+from app.contrato_v2.venda import (
+    conferir_venda,
+    outra_nota_da_venda,
+    reconferir_antes_do_envio,
+    travar_anterior,
+)
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
@@ -229,6 +236,7 @@ async def _saida(
         leiaute=dce.LEIAUTE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
     )
 
@@ -268,7 +276,7 @@ async def _numero_reaproveitado(
     Tentativa que pode estar no autorizador (SOAP Fault, sem desfecho) não é substituída: reconsulte antes."""
     if pedido.substitui_referencia is None:
         return None
-    await travar(db, tenant.id, f"v2:{MODELO}:{pedido.substitui_referencia}")
+    raiz = await travar_anterior(db, tenant, MODELO, pedido.substitui_referencia)
     anterior = await buscar_registro(db, tenant, MODELO, pedido.substitui_referencia)
     if anterior is None:
         raise ErroDeCliente(
@@ -280,6 +288,8 @@ async def _numero_reaproveitado(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=f"a referência anterior está em {anterior.estado}",
         )
+    # Uma venda, uma nota: a cadeia inteira, não só a anterior direta.
+    await conferir_venda(db, tenant, MODELO, raiz, ambiente=pedido.ambiente)
     documento = await _documento(db, anterior)
     await contingencia_v2.linha_da_anterior(db, tenant.id, documento, tp_emis=pedido.tpEmis)
     ja_reaproveitado = await db.scalar(
@@ -400,6 +410,8 @@ async def emitir(
     registro.fiscal_document_id = documento.id
     if pedido.tpEmis == TP_EMIS_OFFLINE:
         # A linha da regularização, com o prazo, já nasceu com o documento (`servico.gerar_documento`).
+        # Off-line não há envio agora: a venda é conferida de novo, com os documentos travados, antes do commit que grava.
+        await reconferir_antes_do_envio(db, tenant, registro)
         await emitido_offline(db, tenant, registro, documento)
         return await _saida(db, registro, documento)
     # Gravado (commit em `servico.transmitir`) antes do envio: um timeout vira `situacao_incerta` reconsultável.
@@ -412,7 +424,12 @@ async def emitir(
     )
     try:
         await servico.transmitir(
-            db, documento, transporte=transporte, url=url, circuito=_circuito(registro)
+            db,
+            documento,
+            transporte=transporte,
+            url=url,
+            circuito=_circuito(registro),
+            antes_de_enviar=lambda: reconferir_no_envio(db, tenant, registro, documento),
         )
     except CircuitoAberto as exc:
         # Nada saiu: a tentativa fica registrada, e o número dela volta numa `substitui_referencia`.

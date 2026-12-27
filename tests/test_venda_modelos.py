@@ -1,0 +1,193 @@
+"""Uma venda, uma nota (lote `onb-venda-modelos`), com o mesmo roteiro em cada modelo do `/v2` fora do núcleo de
+serviços (esse está em `test_venda_dfe_servicos.py`), pela rota, com PostgreSQL real e o simulador do modelo.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from datetime import UTC, datetime
+
+import pytest
+from app.contrato_v2 import venda
+from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.invoice import FiscalDocument
+from app.db.session import obter_sessionmaker
+from sqlalchemy import select, update
+from sqlalchemy.exc import DBAPIError
+
+from tests.venda_comum import (
+    PEDIDOS,
+    PROVA,
+    Venda,
+    ao_enviar,
+    barrada,
+    gravar_no_documento,
+    referencias_gravadas,
+    registro_de,
+)
+
+__all__ = ["ao_enviar"]
+
+
+@pytest.fixture(autouse=True)
+def circuitos_limpos():
+    from app.core.resiliencia import registro_padrao
+
+    registro_padrao.resetar()
+    yield
+    registro_padrao.resetar()
+
+
+@pytest.fixture(params=list(PEDIDOS))
+def vendas(request, cliente, tenant_pronto, transporte_falso) -> Venda:
+    return Venda(cliente, tenant_pronto, request.param)
+
+
+async def test_segunda_substituta_da_mesma_venda_e_recusada_sem_gravar(vendas) -> None:
+    a = await vendas.rejeitada()
+    b = await vendas.autorizada(substitui_referencia=a)
+    _, segunda = await vendas.emitir(substitui_referencia=a)
+    barrada(segunda, b)
+    assert await referencias_gravadas() == {a, b}
+
+
+async def test_prova_tardia_da_primeira_tentativa_barra_a_cadeia(vendas) -> None:
+    """Cadeia A, B (as duas sem nota) e C: a prova de A chega tarde. C não sai: daria a segunda nota."""
+    a = await vendas.rejeitada()
+    b = await vendas.rejeitada(substitui_referencia=a)
+    await gravar_no_documento(a, **PROVA)
+    _, c = await vendas.emitir(substitui_referencia=b)
+    barrada(c, a)
+    assert await referencias_gravadas() == {a, b}
+
+
+async def test_irma_sem_nota_nao_barra_e_o_numero_nao_volta_duas_vezes(vendas) -> None:
+    a = await vendas.rejeitada()
+    b = await vendas.rejeitada(substitui_referencia=a)
+    c = await vendas.autorizada(substitui_referencia=a)
+    numeros = [(await vendas.ler(referencia))["numero"] for referencia in (a, b, c)]
+    assert numeros[0] == numeros[1] != numeros[2]
+
+
+async def test_cancelada_com_prova_nao_barra_outra_nota(vendas) -> None:
+    a = await vendas.rejeitada()
+    b = await vendas.autorizada(substitui_referencia=a)
+    await gravar_no_documento(b, codigo_status="CANCELADA", cancelado_em=datetime.now(UTC))
+    await vendas.autorizada(substitui_referencia=a)
+
+
+async def test_cancelamento_informado_sem_a_prova_barra(vendas) -> None:
+    a = await vendas.rejeitada()
+    b = await vendas.autorizada(substitui_referencia=a)
+    await gravar_no_documento(b, codigo_status="101")
+    _, resposta = await vendas.emitir(substitui_referencia=a)
+    barrada(resposta, b)
+    assert venda.CANCELAMENTO_SEM_PROVA in resposta.json()["detail"]
+
+
+async def test_tentativa_de_outro_ambiente_nao_barra(vendas) -> None:
+    a = await vendas.rejeitada()
+    b = await vendas.autorizada(substitui_referencia=a)
+    async with obter_sessionmaker()() as outra:
+        await outra.execute(
+            update(DocumentoV2).where(DocumentoV2.referencia == b).values(ambiente="homologacao")
+        )
+        await outra.commit()
+    await vendas.autorizada(substitui_referencia=a)
+
+
+async def test_duas_substitutas_ao_mesmo_tempo_so_uma_sai(vendas, monkeypatch) -> None:
+    """Duas conexões: C substitui B e D substitui A, na mesma venda. As travas das referências são outras; a da venda é a
+    mesma, e só uma sai. A recusada não grava nada: sem a trava na entrada, só a conferência do envio a pegaria."""
+    a = await vendas.rejeitada()
+    b = await vendas.rejeitada(substitui_referencia=a)
+    original = venda.tentativas_da_cadeia
+    barreira = asyncio.Barrier(2)
+
+    async def junto(*args, **kwargs):
+        lidas = await original(*args, **kwargs)
+        with contextlib.suppress(TimeoutError, asyncio.BrokenBarrierError):
+            await asyncio.wait_for(barreira.wait(), 2)
+        return lidas
+
+    monkeypatch.setattr(venda, "tentativas_da_cadeia", junto)
+    respostas = await asyncio.wait_for(
+        asyncio.gather(
+            vendas.emitir(substitui_referencia=b), vendas.emitir(substitui_referencia=a)
+        ),
+        60,
+    )
+    assert sorted(r.status_code for _, r in respostas) == [201, 409], [r.text for _, r in respostas]
+    assert len(await referencias_gravadas()) == 3
+
+
+async def test_prova_gravada_depois_do_commit_barra_antes_do_envio(
+    vendas, monkeypatch, ao_enviar
+) -> None:
+    """A prova de A chega entre o commit que grava a substituta e o envio: nada vai ao autorizador."""
+    a = await vendas.rejeitada()
+    enviados: list[str] = []
+
+    async def anotar() -> None:
+        enviados.append("envio")
+
+    ao_enviar.append(anotar)
+    original = venda.conferir_venda
+    gravadas_no_envio: list[set[str]] = []
+
+    async def depois_da_prova(*args, **kwargs):
+        # Só a conferência do envio passa por aqui (a da entrada é importada por nome em cada rota).
+        gravadas_no_envio.append(await referencias_gravadas())
+        await asyncio.wait_for(gravar_no_documento(a, **PROVA), 30)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(venda, "conferir_venda", depois_da_prova)
+    b, resposta = await vendas.emitir(substitui_referencia=a)
+    barrada(resposta, a)
+    assert enviados == [], "a substituta não pode ir ao autorizador"
+    assert gravadas_no_envio == [{a, b}], "conferida depois do commit que a gravou"
+    assert (await vendas.ler(b))["estado"] == "erro_envio"
+    registro = await registro_de(b)
+    async with obter_sessionmaker()() as outra:
+        documento = await outra.get(FiscalDocument, registro.fiscal_document_id)
+    assert (documento.codigo_status, documento.xml_autorizado) == (None, None)
+
+
+async def test_a_prova_da_anterior_espera_o_fim_do_envio(vendas, ao_enviar) -> None:
+    """As travas da conferência valem durante o envio: quem gravaria a prova de A trava o documento dela, e espera."""
+    a = await vendas.rejeitada()
+    anterior = (await registro_de(a)).fiscal_document_id
+    travado: list[bool] = []
+
+    async def tentar() -> None:
+        async with obter_sessionmaker()() as outra:
+            try:
+                await outra.scalar(
+                    select(FiscalDocument.id)
+                    .where(FiscalDocument.id == anterior)
+                    .with_for_update(nowait=True)
+                )
+            except DBAPIError:
+                travado.append(True)
+            else:
+                travado.append(False)
+
+    ao_enviar.append(tentar)
+    await vendas.autorizada(substitui_referencia=a)
+    assert travado == [True]
+
+
+async def test_a_outra_nota_da_venda_aparece_na_saida(vendas) -> None:
+    """A anterior que chega tarde depois de a substituta sair: a substituta aponta a outra nota, na leitura."""
+    a = await vendas.rejeitada()
+    b = await vendas.autorizada(substitui_referencia=a)
+    assert (await vendas.ler(b))["outra_nota_da_venda"] is None
+    await gravar_no_documento(a, **PROVA)
+    assert (await vendas.ler(b))["outra_nota_da_venda"] == a
+
+
+async def test_documento_novo_sai_com_a_anterior_autorizada(vendas) -> None:
+    """Documento fiscal novo não é tentativa da venda: sem `substitui_referencia`, sai com a anterior autorizada."""
+    await vendas.autorizada()
+    await vendas.autorizada()

@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -327,8 +327,10 @@ async def transmitir(
     transporte: TransporteSOAP,
     url: str,
     circuito: str | None = None,
+    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
-    """Grava a DC-e em voo (commit), envia e anota o desfecho nela (sem commit).
+    """Grava a DC-e em voo (commit), envia e anota o desfecho nela (sem commit). `antes_de_enviar` roda depois do commit,
+    na transação do envio: o que ele levantar impede a transmissão.
 
     Levanta `CircuitoAberto` (nada saiu e nada foi confirmado no banco), `ErroSefazDefinitivo` (SOAP Fault) e
     `ErroTransporte` (sem resposta válida), os dois últimos já anotados. Resposta que chega depois de outra requisição
@@ -341,6 +343,8 @@ async def transmitir(
         documento.codigo_status = SEM_CONFIRMACAO
         documento.mensagem_status = EM_VOO
         await db.commit()
+        if antes_de_enviar is not None:
+            await antes_de_enviar()
         return await enviar(transporte, url=url, dce_assinada=assinada)
 
     try:

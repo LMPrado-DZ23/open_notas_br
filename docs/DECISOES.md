@@ -2695,8 +2695,15 @@ Desenho, para esse lote:
   `app/api/v2/nfse_municipal.py`); a repetição é por referência nova, e a substituição é a do ABRASF (`substitui_nfse`,
   com o cancelamento da substituída pela prefeitura). Risco que sobra: duas referências novas para o mesmo serviço
   saem as duas (o serviço não tem como saber que são a mesma venda); quem integra usa a substituição ou cancela uma.
-- **Feito por família**: NFCom, NFAg e NFGás (`app/dfe_servicos/v2.py`). Os demais (BP-e e variantes, DC-e, NF3e,
-  transportes, NFS-e nacional) e o 217 de CT-e e MDF-e seguem nos commits seguintes deste lote.
+- **Feito por família**: NFCom, NFAg e NFGás (`app/dfe_servicos/v2.py`); BP-e, BP-e TM e BP-e TA, DC-e e NF3e. Os
+  demais (transportes, NFS-e nacional) e o 217 de CT-e e MDF-e seguem nos commits seguintes deste lote.
+- **Barrada no envio** (`app.api.v2.documentos.reconferir_no_envio`): a conferência corre depois do commit que grava a
+  substituta, na transação que transmite, e as travas valem até o fim do envio. Barrada, a tentativa termina
+  `erro_envio`, sem `cStat`, e o 409 volta ao cliente. Na off-line, a conferência é antes do commit e nada é gravado.
+- **BP-e**: a retomada travava a referência (consultiva) com o documento já travado, na ordem inversa; passou a travar a
+  linha do registro.
+- **NF3e**: a irmã que terminou sem nota deixou de barrar (antes: "já foi substituída"); a nova substituta recebe número
+  novo, como nos outros modelos.
 
 Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lote:
 

@@ -62,6 +62,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechar_cancelamento,
     pedido_anterior,
+    reconferir_no_envio,
     refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
@@ -78,6 +79,7 @@ from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
+from app.contrato_v2.venda import conferir_venda, outra_nota_da_venda, travar_anterior
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
@@ -209,8 +211,12 @@ async def _documento(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument 
     return await db.get(FiscalDocument, registro.fiscal_document_id)
 
 
-def _saida(
-    registro: DocumentoV2, documento: FiscalDocument | None, *, ja_existia: bool = False
+async def _saida(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument | None,
+    *,
+    ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = extrair_prova(documento.xml_autorizado if documento else None)
     return DocumentoV2Out(
@@ -228,6 +234,7 @@ def _saida(
         leiaute=bpe.LEIAUTE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
         avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
@@ -281,11 +288,11 @@ def montar_router(
 
     # ----------------------------------------------------------------------------------- emissão
 
-    async def _retomar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:
-        """Depois da rede (e da releitura do documento fiscal com trava, feita pelo serviço): a trava da referência v2
-        e o registro relido, para gravar o estado sobre o que está no banco agora."""
-        await travar(db, tenant.id, f"v2:{modelo}:{registro.referencia}")
-        await db.refresh(registro)
+    async def _retomar(db: AsyncSession, registro: DocumentoV2) -> None:
+        """Depois da rede (e da releitura do documento fiscal com trava, feita pelo serviço): o registro relido com
+        trava, para gravar o estado sobre o que está no banco agora. A trava é a da linha, a última da ordem única
+        (`app.contrato_v2.venda`): a consultiva da referência vem antes do documento, e aqui ele já está travado."""
+        await db.refresh(registro, with_for_update=True)
 
     async def _numero_reaproveitado(
         db: AsyncSession,
@@ -295,7 +302,7 @@ def montar_router(
         """ONB-021/022: confere a tentativa anterior e devolve o número dela, se ainda puder ser usado."""
         if pedido.substitui_referencia is None:
             return None
-        await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
+        raiz = await travar_anterior(db, tenant, modelo, pedido.substitui_referencia)
         anterior = await buscar_registro(db, tenant, modelo, pedido.substitui_referencia)
         if anterior is None:
             raise ErroDeCliente(
@@ -307,6 +314,8 @@ def montar_router(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
                 detalhe=f"a referência anterior está em {anterior.estado}",
             )
+        # Uma venda, uma nota: a cadeia inteira, não só a anterior direta.
+        await conferir_venda(db, tenant, modelo, raiz, ambiente=pedido.ambiente)
         documento = await _documento(db, anterior)
         ja_reaproveitado = await db.scalar(
             select(DocumentoV2.id).where(
@@ -374,7 +383,7 @@ def montar_router(
                     hash_recebido=hash_pedido,
                 )
             response.status_code = HTTP_200
-            return _saida(existente, await _documento(db, existente), ja_existia=True)
+            return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
         exigir_inteiros(pedido)
 
         # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
@@ -429,6 +438,7 @@ def montar_router(
             if _simulacao(registro)
             else transporte_real
         )
+        await reconferir_no_envio(db, tenant, registro, documento)
         try:
             await servico.transmitir(
                 db,
@@ -438,7 +448,7 @@ def montar_router(
                 circuito=_circuito(registro, uf, "bpe"),
             )
         except CircuitoAberto as exc:
-            await _retomar(db, tenant, registro)
+            await _retomar(db, registro)
             registro.estado = "erro_envio"
             await avisar(db, tenant, registro)
             await db.commit()
@@ -450,7 +460,7 @@ def montar_router(
             ) from exc
         except (ErroSefazDefinitivo, ErroTransporte) as exc:
             # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
-            await _retomar(db, tenant, registro)
+            await _retomar(db, registro)
             registro.estado = _estado(documento, registro)
             await avisar(db, tenant, registro)
             await db.commit()
@@ -461,7 +471,7 @@ def montar_router(
                 referencia=pedido.referencia,
             ) from exc
 
-        await _retomar(db, tenant, registro)
+        await _retomar(db, registro)
         registro.estado = _estado(documento, registro)
         if registro.estado == "rejeitado":
             registro.rejeicao = {
@@ -485,7 +495,7 @@ def montar_router(
         )
         await avisar(db, tenant, registro)
         await db.commit()
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
 
     # ----------------------------------------------------------------------------------- consulta
 
@@ -500,7 +510,7 @@ def montar_router(
         db: AsyncSession = Depends(get_session),
     ) -> DocumentoV2Out:
         registro = await registro_obrigatorio(db, tenant, modelo, referencia)
-        return _saida(registro, await _documento(db, registro))
+        return await _saida(db, registro, await _documento(db, registro))
 
     @router.post(
         "/documentos/{referencia}/reconsultar",
@@ -523,7 +533,7 @@ def montar_router(
             # Evento sem desfecho num bilhete autorizado: a consulta traz a prova dele, ou mostra que não está lá.
             a_decidir = a_decidir | {"autorizado", "cancelado"}
         if registro.estado not in a_decidir or documento is None:
-            return _saida(registro, documento)
+            return await _saida(db, registro, documento)
         uf = servico.uf_do_documento(documento)
         url = await _url(db, registro, uf, ServicoSefaz.BPE_CONSULTA)
         transporte = SefazSimuladaBPe() if _simulacao(registro) else transporte_real
@@ -546,12 +556,12 @@ def montar_router(
                 pode_ter_sido_processada=True,
                 referencia=referencia,
             ) from exc
-        await _retomar(db, tenant, registro)
+        await _retomar(db, registro)
         anterior = registro.estado
         if registro.estado not in a_decidir:
             # Outra transação concluiu a referência enquanto esta esperava a resposta: o veredito gravado fica.
             await db.commit()
-            return _saida(registro, documento)
+            return await _saida(db, registro, documento)
         if documento.xml_autorizado:
             registro.estado = _estado(documento, registro)
             registro.rejeicao = None
@@ -590,7 +600,7 @@ def montar_router(
             },
         )
         await db.commit()
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
 
     def _xml(corpo: bytes) -> Response:
         resumo = hashlib.sha256(corpo).hexdigest()
@@ -926,7 +936,7 @@ def montar_router(
         """
         for objeto in (tenant, registro, item):
             await db.refresh(objeto)
-        await _retomar(db, tenant, registro)
+        await _retomar(db, registro)
         await travar(db, tenant.id, f"v2ev:{registro.id}:{item.idempotencia}")
         await db.refresh(item)
 

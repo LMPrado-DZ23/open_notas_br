@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from app.contrato_v2 import venda
 from app.contrato_v2.contingencia import sem_campos_de_contingencia
 from app.core.resiliencia import registro_padrao
 from app.danfe.comum import TEXTO_SIMULACAO
@@ -34,6 +35,7 @@ from tests.contingencia_v2_comum import (
 )
 from tests.dfe_servicos_comum import DOCUMENTOS, Doc
 from tests.golden_pdf import colapsar, texto_normalizado
+from tests.venda_comum import PROVA, barrada, gravar_no_documento, referencias_gravadas
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,6 +292,27 @@ async def test_onb_022_043_rejeitada_na_regularizacao_e_refeita_com_o_mesmo_nume
     assert final.json()["estado"] == "autorizado"
     situacoes = (await sessao_db.scalars(select(DocumentoContingencia.status))).all()
     assert sorted(situacoes) == ["autorizada", "rejeitada"]
+
+
+async def test_onb_021_a_venda_e_conferida_antes_de_gravar_a_offline(
+    caso, cliente, tenant, autoridade, monkeypatch
+) -> None:
+    """A prova da anterior chega depois da conferência da entrada: a off-line não é gravada nem entregue ao cliente."""
+    normal = caso.corpo("1")
+    autoridade.envio = autoridade.recusa
+    await emitir(cliente, tenant, caso.slug, normal)
+    ref = normal["referencia"]
+    original = venda.conferir_venda
+
+    async def depois_da_prova(*args, **kwargs):
+        await gravar_no_documento(ref, **PROVA)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(venda, "conferir_venda", depois_da_prova)
+    recusada = await emitir(cliente, tenant, caso.slug, caso.corpo(substitui_referencia=ref))
+    barrada(recusada, ref)
+    assert await referencias_gravadas() == {ref}
+    assert autoridade.chamadas == ["envio"]
 
 
 async def test_onb_021_retransmissao_que_comecou_antes_da_trava_impede_a_substituicao(

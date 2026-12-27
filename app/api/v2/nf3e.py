@@ -57,6 +57,7 @@ from app.api.v2.documentos import (
     fechado_por_outra_requisicao,
     fechar_cancelamento,
     pedido_anterior,
+    reconferir_no_envio,
     refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
@@ -65,6 +66,7 @@ from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
+from app.contrato_v2.venda import conferir_venda, outra_nota_da_venda, travar_anterior
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
@@ -113,8 +115,12 @@ class NF3eV2In(NF3eIn):
     cenario_simulacao: Literal["autorizar", "rejeitar", "sem_resposta"] | None = None
 
 
-def _saida(
-    registro: DocumentoV2, documento: FiscalDocument | None, *, ja_existia: bool = False
+async def _saida(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument | None,
+    *,
+    ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = extrair_prova(documento.xml_autorizado if documento else None)
     estado = registro.estado
@@ -140,6 +146,7 @@ def _saida(
         leiaute=LEIAUTE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
         avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
@@ -222,12 +229,14 @@ async def emitir_nf3e(
                 hash_recebido=hash_pedido,
             )
         response.status_code = 200
-        return _saida(existente, await _documento(db, existente), ja_existia=True)
+        return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
     exigir_inteiros(pedido)
 
     anterior: FiscalDocument | None = None
     if pedido.substitui_referencia is not None:
-        anterior = await _tentativa_anterior(db, tenant, pedido.substitui_referencia)
+        anterior = await _tentativa_anterior(
+            db, tenant, pedido.substitui_referencia, ambiente=pedido.ambiente
+        )
 
     await verificar_cota(cota, tenant)
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)
@@ -276,6 +285,7 @@ async def emitir_nf3e(
             chave_circuito=_circuito(pedido.ambiente, uf, "autorizacao"),
             reaproveitar=anterior,
             ao_persistir=ao_persistir,
+            antes_de_enviar=lambda gravado: reconferir_no_envio(db, tenant, registro, gravado),
         )
     except ErroNF3e as exc:
         # XSD oficial recusou o XML montado: nada saiu, a transação é desfeita (registro e número voltam).
@@ -327,7 +337,7 @@ async def emitir_nf3e(
         },
     )
     await db.commit()
-    return _saida(registro, documento)
+    return await _saida(db, registro, documento)
 
 
 async def _travar_documento_e_registro(
@@ -348,11 +358,11 @@ async def _documento_gravado(db: AsyncSession, registro: DocumentoV2) -> FiscalD
 
 
 async def _tentativa_anterior(
-    db: AsyncSession, tenant: Tenant, substitui: str
+    db: AsyncSession, tenant: Tenant, substitui: str, *, ambiente: str
 ) -> FiscalDocument | None:
-    """ONB-021/022: só tentativa terminada sem nota e ainda não substituída. O número dela é reaproveitado só
+    """ONB-021/022: só tentativa terminada sem nota, numa venda sem outra nota. O número dela é reaproveitado uma vez só,
     com a prova de que não foi consumido no autorizador (`servico.numero_reaproveitavel`)."""
-    await travar(db, tenant.id, f"v2:{MODELO}:{substitui}")
+    raiz = await travar_anterior(db, tenant, MODELO, substitui)
     anterior = await buscar_registro(db, tenant, MODELO, substitui)
     if anterior is None:
         raise ErroDeCliente(
@@ -363,6 +373,8 @@ async def _tentativa_anterior(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=f"a referência anterior está em {anterior.estado}",
         )
+    # Uma venda, uma nota: a cadeia inteira, não só a anterior direta.
+    await conferir_venda(db, tenant, MODELO, raiz, ambiente=ambiente)
     ja_substituida = await db.scalar(
         select(DocumentoV2.referencia).where(
             DocumentoV2.tenant_id == tenant.id,
@@ -370,12 +382,8 @@ async def _tentativa_anterior(
             DocumentoV2.substitui_referencia == substitui,
         )
     )
-    if ja_substituida is not None:
-        raise ErroDeCliente(
-            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-            detalhe=f"a referência {substitui} já foi substituída por {ja_substituida}",
-        )
-    return await _documento(db, anterior)
+    # O número já foi para a outra substituta (que terminou sem nota): esta recebe um novo.
+    return None if ja_substituida is not None else await _documento(db, anterior)
 
 
 # ---------------------------------------------------------------------------- consulta
@@ -392,7 +400,7 @@ async def consultar_nf3e(
     db: AsyncSession = Depends(get_session),
 ) -> DocumentoV2Out:
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
-    return _saida(registro, await _documento(db, registro))
+    return await _saida(db, registro, await _documento(db, registro))
 
 
 @router.post(
@@ -415,12 +423,12 @@ async def reconsultar_nf3e(
         for pendente in pendentes:
             await reconsultar_evento_nf3e(referencia, pendente, tenant, db, transporte_real)
         await db.refresh(registro)
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
     # SOAP Fault não prova que a NF3e ficou de fora: a reconsulta decide (e libera o número com 217).
     if documento is None or not (
         registro.estado in A_RECONSULTAR or documento.codigo_status == servico.RECUSA_ENVELOPE
     ):
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
     url = await _url(
         db,
@@ -481,7 +489,7 @@ async def reconsultar_nf3e(
         detalhe={"chave": documento.chave, "cstat": situacao.cstat, "idempotency_key": referencia},
     )
     await db.commit()
-    return _saida(registro, documento)
+    return await _saida(db, registro, documento)
 
 
 def _com_sha(corpo: bytes, media: str) -> Response:

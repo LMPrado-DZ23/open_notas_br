@@ -16,8 +16,10 @@ from app.core import idempotencia
 from app.db.session import obter_engine
 from sqlalchemy import event
 
+from tests.contrato_v2_comum import referencia
 from tests.dfe_servicos_comum import DOCUMENTOS
 from tests.test_venda_dfe_servicos import _rejeitada
+from tests.venda_comum import PEDIDOS, Venda
 
 DEGRAU = {nome: posicao for posicao, nome in enumerate(ORDEM_DAS_TRAVAS)}
 
@@ -134,4 +136,21 @@ async def test_substituicao_na_nfcom_segue_a_ordem(
     # A segunda substituta, recusada, também respeita a ordem.
     segunda = await _substituta(cliente, tenant, doc, gravador, a)
     assert segunda.status_code == 409
+    assert gravador.invertidas() == []
+
+
+@pytest.mark.parametrize("modelo", list(PEDIDOS))
+async def test_substituicao_e_recusa_seguem_a_ordem_em_cada_modelo(
+    cliente, tenant_pronto, transporte_falso, modelo, gravador
+) -> None:
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    a = await vendas.rejeitada()
+    gravador.transacoes.clear()
+    for esperado in (201, 409):
+        nova = referencia()
+        gravador.nova.add(nova)
+        _, resposta = await vendas.emitir(referencia=nova, substitui_referencia=a)
+        assert resposta.status_code == esperado, resposta.text
+    assert any(nome == "venda" for t in gravador.transacoes for nome, _ in t), gravador.transacoes
+    assert any(nome == "documento" for t in gravador.transacoes for nome, _ in t)
     assert gravador.invertidas() == []

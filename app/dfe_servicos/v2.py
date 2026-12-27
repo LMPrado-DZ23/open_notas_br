@@ -57,6 +57,7 @@ from app.api.v2.documentos import (
     fechado_por_outra_requisicao,
     fechar_cancelamento,
     pedido_anterior,
+    reconferir_no_envio,
     refletir_cancelamento,
     registro_obrigatorio,
     rotas_de_contingencia,
@@ -73,7 +74,6 @@ from app.contrato_v2.repeticao import exigir_inteiros
 from app.contrato_v2.venda import (
     conferir_venda,
     outra_nota_da_venda,
-    raiz_da_cadeia,
     reconferir_antes_do_envio,
     travar_anterior,
 )
@@ -394,18 +394,7 @@ async def emitir(
             justificativa=pedido.xJust.strip(),
         )
         # Off-line não há envio agora: a venda é conferida de novo, com os documentos travados, antes do commit que grava.
-        if registro.substitui_referencia:
-            # A leitura da cadeia relê os registros do banco (`populate_existing`): o que está só na sessão vai antes.
-            await db.flush()
-            await conferir_venda(
-                db,
-                tenant,
-                motor.modelo,
-                await raiz_da_cadeia(db, tenant.id, motor.modelo, registro.referencia),
-                ambiente=registro.ambiente,
-                exceto=registro.id,
-                travar=True,
-            )
+        await reconferir_antes_do_envio(db, tenant, registro)
         await emitido_offline(db, tenant, registro, documento)
         return await saida(db, motor, registro, documento)
     registro.estado = "processando"
@@ -415,15 +404,7 @@ async def emitir(
     transporte = _transporte(
         perfil, registro, transporte_real, pedido.cenario_simulacao or "autorizar"
     )
-    try:
-        # A prova de outra tentativa gravada depois do commit (v1, consulta) barra aqui, antes de qualquer envio.
-        await reconferir_antes_do_envio(db, tenant, registro)
-    except ErroDeCliente:
-        # Nada foi enviado: a tentativa termina sem nota.
-        registro.estado = "erro_envio"
-        await avisar(db, tenant, registro)
-        await db.commit()
-        raise
+    await reconferir_no_envio(db, tenant, registro, documento)
     try:
         await servico.transmitir(
             perfil,

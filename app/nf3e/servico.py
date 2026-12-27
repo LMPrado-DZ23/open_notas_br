@@ -48,7 +48,7 @@ from __future__ import annotations
 import logging
 import secrets
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -283,6 +283,7 @@ async def emitir(
     url: str,
     chave_circuito: str,
     ao_persistir: Callable[[FiscalDocument], None],
+    antes_de_enviar: Callable[[FiscalDocument], Awaitable[None]] | None = None,
     reaproveitar: FiscalDocument | None = None,
     invoice_id: uuid.UUID | None = None,
 ) -> FiscalDocument:
@@ -291,7 +292,8 @@ async def emitir(
     Antes de gravar (nada sai, a transação é desfeita): `ErroDeCliente`, `ErroNF3e`, `CircuitoAberto`. Depois do
     commit (o documento fica gravado): `ErroTransporte` (sem resposta, ou `RespostaForaDoLeiaute`) e
     `ErroSefazDefinitivo` (SOAP Fault, documento marcado `FAULT`). `ao_persistir` roda antes do commit, na mesma
-    transação do documento. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
+    transação do documento; `antes_de_enviar`, depois dele, na transação do envio: o que ele levantar impede a
+    transmissão. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
     por `numero_reaproveitavel`, em vez de reservar outro. `invoice_id` é a fatura da `Idempotency-Key` do v1.
     """
     numero = None
@@ -330,6 +332,8 @@ async def emitir(
     async def chamada() -> RespostaSefaz:
         # O número só é consumido quando o envio vai acontecer: circuito aberto não chega aqui.
         await db.commit()
+        if antes_de_enviar is not None:
+            await antes_de_enviar(documento)
         return await transmissao.enviar(transporte, url=url, nf3e_assinada=gerada.xml)
 
     try:

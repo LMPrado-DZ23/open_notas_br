@@ -229,11 +229,13 @@ async def travar_anterior(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, an
 async def reconferir_antes_do_envio(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2
 ) -> None:
-    """Logo antes de transmitir a substituta, na transação do envio: a venda travada de novo e os documentos da cadeia
-    lidos com trava. A prova que outra rota gravou (v1, consulta, recibo) depois da primeira conferência barra aqui, e
-    quem grava a prova espera o fim do envio: não sai a segunda nota."""
+    """Logo antes de transmitir a substituta, na transação do envio (off-line, na que grava): a venda travada de novo e os
+    documentos da cadeia lidos com trava. A prova que outra rota gravou (v1, consulta, recibo) depois da primeira
+    conferência barra aqui, e quem grava a prova espera o fim do envio: não sai a segunda nota."""
     if not registro.substitui_referencia:
         return
+    # A leitura da cadeia relê os registros do banco (`populate_existing`): o que está só na sessão vai antes.
+    await db.flush()
     modelo = ModeloV2(registro.modelo)
     raiz = await travar_cadeia(db, tenant, modelo, registro.referencia)
     await conferir_venda(
