@@ -1,7 +1,8 @@
 """Uma venda, uma nota: a cadeia de `substitui_referencia` como uma venda só.
 
 A venda é a cadeia de tentativas ligadas por `substitui_referencia`, a partir da raiz (a tentativa que não substitui
-nenhuma). No máximo uma nota dela pode estar autorizada; a substituta que daria a segunda recebe 409
+nenhuma), e a nota que entrou no lugar de outra por substituição fiscal (`_ligadas`), que não usa esse campo. No máximo uma
+nota dela pode estar autorizada; a substituta que daria a segunda recebe 409
 `TENTATIVA_ANTERIOR_NAO_FINAL`. Movido de `app.api.v2.documentos` (lote `onb-venda-modelos`), sem mudar o comportamento
 da NF-e e da NFC-e.
 
@@ -22,20 +23,30 @@ a anterior, a raiz é calculada de novo (`conferir_raiz`), e se mudou a substitu
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator, Collection
 from typing import Any
 
-from sqlalchemy import select
+from lxml import etree
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contrato_v2 import contingencia
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.reconsulta import CSTAT_CANCELAMENTO_HOMOLOGADO
+from app.core import xml_seguro
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar as _travar
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
-from app.nfe.reconciliacao import TIPOS_TRANSPORTE, foi_cancelada, tem_autorizacao
+from app.nfe.reconciliacao import (
+    TIPOS_TRANSPORTE,
+    autorizacao_vigente,
+    foi_cancelada,
+    tem_autorizacao,
+)
 
 #: Estados terminados **sem nota**: só eles podem ser substituídos por uma tentativa nova (ONB-021).
 SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
@@ -127,6 +138,18 @@ _TIPO_CANCELAMENTO = "110111"
 #: O mesmo na contingência: a rejeitada volta ao autorizador com o registro ainda `rejeitado`, e quem diz é a linha.
 REENVIADA_SEM_DESFECHO = "foi transmitida de novo e está sem desfecho"
 _SEM_CONFIRMACAO = "SEM_CONF"
+#: A nota que entrou no lugar dela foi feita pela v1 e não tem referência: a recusa aponta a que ela substituiu.
+SUBSTITUIDA_POR_OUTRA = "foi substituída por outra nota, que está autorizada"
+
+NFSE = frozenset({ModeloV2.NFSE_NACIONAL, ModeloV2.NFSE_MUNICIPAL})
+_ESTADO_DA_FATURA = {
+    StatusFatura.ERRO: "erro_envio",
+    StatusFatura.REJEITADA: "rejeitado",
+    StatusFatura.PROCESSANDO: "processando",
+}
+_CANCELAMENTO_POR_SUBSTITUICAO = "110112"
+_NS_NFE = "{http://www.portalfiscal.inf.br/nfe}"
+_TPEMIS_OFFLINE = "9"
 
 
 async def conferir_venda(
@@ -141,21 +164,179 @@ async def conferir_venda(
 ) -> None:
     """Uma venda, uma nota: 409 `TENTATIVA_ANTERIOR_NAO_FINAL`, com a referência, se alguma tentativa da cadeia (salvo
     `exceto`, a que está nascendo) barra outra nota. `travar`: os documentos lidos com trava."""
-    for outra in await tentativas_da_cadeia(db, tenant.id, modelo, raiz):
-        situacao = (
-            None
-            if outra.id == exceto
-            else await situacao_na_venda(db, outra, ambiente=ambiente, travar=travar)
+    async for referencia, situacao in _que_barram(
+        db, tenant.id, modelo, raiz, ambiente=ambiente, exceto={exceto}, travar=travar
+    ):
+        raise ErroDeCliente(
+            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
+            detalhe=(
+                f"a tentativa {referencia} da mesma venda (cadeia de substitui_referencia) {situacao}: "
+                "outra nota daria duas à mesma venda"
+            ),
+            referencia=referencia,
         )
-        if situacao is not None:
-            raise ErroDeCliente(
-                CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-                detalhe=(
-                    f"a tentativa {outra.referencia} da mesma venda (cadeia de substitui_referencia) {situacao}: "
-                    "outra nota daria duas à mesma venda"
-                ),
-                referencia=outra.referencia,
+
+
+async def _que_barram(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    modelo: ModeloV2,
+    raiz: str,
+    *,
+    ambiente: str,
+    exceto: Collection[uuid.UUID | None],
+    travar: bool = False,
+) -> AsyncIterator[tuple[str, str]]:
+    """A referência e a situação de cada tentativa da venda que barra outra nota: a cadeia de `raiz` e, à medida que aparecem,
+    as cadeias das notas ligadas a ela por substituição fiscal."""
+    tentativas = await tentativas_da_cadeia(db, tenant_id, modelo, raiz)
+    vistas = {tentativa.id for tentativa in tentativas}
+    for tentativa in tentativas:  # cresce durante a leitura
+        if tentativa.id not in exceto:
+            situacao = await situacao_na_venda(db, tentativa, ambiente=ambiente, travar=travar)
+            if situacao is not None:
+                yield tentativa.referencia, situacao
+        # Lida depois da situação: a troca grava a substituta e o cancelamento da substituída na mesma transação.
+        ligadas, vale_outra = await _ligadas(db, tentativa)
+        if vale_outra:
+            yield tentativa.referencia, SUBSTITUIDA_POR_OUTRA
+        for ligada in ligadas:
+            if ligada.id not in vistas:
+                raiz_dela = await raiz_da_cadeia(db, tenant_id, modelo, ligada.referencia)
+                novas = await tentativas_da_cadeia(db, tenant_id, modelo, raiz_dela)
+                tentativas += novas
+                vistas |= {nova.id for nova in novas}
+
+
+async def _ligadas(db: AsyncSession, tentativa: DocumentoV2) -> tuple[list[DocumentoV2], bool]:
+    """As tentativas ligadas a esta por substituição fiscal, nos dois sentidos, e se alguma nota da v1 no lugar dela está
+    autorizada.
+
+    Só a NFS-e e a NFC-e cancelam a nota substituída. Nos outros modelos com substituição (CT-e, NFCom, NFAg, NFGás, NF3e,
+    BP-e) a substituída continua autorizada, e é ela quem barra a venda."""
+    if tentativa.modelo in NFSE:
+        fatura = await _fatura_de(db, tentativa)
+        return await _percorrer(db, fatura, _faturas_ligadas, _registro_da_fatura)
+    if tentativa.modelo == ModeloV2.NFCE and tentativa.fiscal_document_id is not None:
+        documento = await db.get(FiscalDocument, tentativa.fiscal_document_id)
+        return await _percorrer(db, documento, _nfces_ligadas, _registro_do_documento)
+    return [], False
+
+
+async def _percorrer(
+    db: AsyncSession, origem: Any, vizinhas: Any, registro_de: Any
+) -> tuple[list[DocumentoV2], bool]:
+    """Da nota de origem até a primeira do `/v2` em cada caminho, passando pelas da v1."""
+    registros: list[DocumentoV2] = []
+    vale_outra = False
+    fila = [] if origem is None else [origem]
+    vistas = {nota.id for nota in fila}
+    for nota in fila:
+        for ligada, vale in await vizinhas(db, nota):
+            if ligada.id in vistas:
+                continue
+            vistas.add(ligada.id)
+            registro = await registro_de(db, ligada)
+            if registro is not None:
+                registros.append(registro)
+            else:
+                vale_outra = vale_outra or vale
+                fila.append(ligada)
+    return registros, vale_outra
+
+
+async def _faturas_ligadas(db: AsyncSession, fatura: Invoice) -> list[tuple[Invoice, bool]]:
+    """A NFS-e que esta substituiu e as que a substituíram (só a cancelada foi trocada)."""
+    condicoes = []
+    original = (fatura.payload or {}).get("substitui_invoice_id")
+    if original is not None:
+        condicoes.append(Invoice.id == uuid.UUID(str(original)))
+    if fatura.status is StatusFatura.CANCELADA:
+        condicoes.append(Invoice.payload["substitui_invoice_id"].astext == str(fatura.id))
+    if not condicoes:
+        return []
+    achadas = await db.scalars(
+        select(Invoice)
+        .where(Invoice.tenant_id == fatura.tenant_id, or_(*condicoes))
+        .execution_options(populate_existing=True)
+    )
+    return [(achada, achada.status is StatusFatura.AUTORIZADA) for achada in achadas]
+
+
+async def _registro_da_fatura(db: AsyncSession, fatura: Invoice) -> DocumentoV2 | None:
+    prefixo, _, referencia = fatura.idempotency_key.rpartition(":")
+    registro: DocumentoV2 | None = await db.scalar(
+        select(DocumentoV2).where(
+            DocumentoV2.tenant_id == fatura.tenant_id,
+            DocumentoV2.modelo == prefixo.removeprefix("v2:"),
+            DocumentoV2.referencia == referencia,
+        )
+    )
+    return registro
+
+
+async def _nfces_ligadas(
+    db: AsyncSession, documento: FiscalDocument
+) -> list[tuple[FiscalDocument, bool]]:
+    """A NFC-e off-line que o 110112 desta cita e, na off-line, as que ela substituiu (NT 2018.004)."""
+    evento = (
+        NfeEvento.tenant_id == documento.tenant_id,
+        NfeEvento.tipo_evento == _CANCELAMENTO_POR_SUBSTITUICAO,
+        NfeEvento.cstat.in_(CSTAT_CANCELAMENTO_HOMOLOGADO),
+    )
+    citadas = [
+        etree.fromstring(xml.encode("utf-8"), xml_seguro.parser_endurecido()).findtext(
+            f".//{_NS_NFE}chNFeRef"
+        )
+        for xml in await db.scalars(
+            select(NfeEvento.xml_evento).where(
+                *evento, NfeEvento.fiscal_document_id == documento.id
             )
+        )
+        if xml is not None
+    ]
+    condicoes = [FiscalDocument.chave.in_(citadas)]
+    if (documento.chave or "")[34:35] == _TPEMIS_OFFLINE:
+        condicoes.append(
+            FiscalDocument.id.in_(
+                select(NfeEvento.fiscal_document_id).where(
+                    *evento, NfeEvento.xml_evento.contains(f"<chNFeRef>{documento.chave}<")
+                )
+            )
+        )
+    achadas = await db.scalars(
+        select(FiscalDocument)
+        .where(
+            FiscalDocument.tenant_id == documento.tenant_id,
+            FiscalDocument.tipo_documento == TipoDocumento.NFCE,
+            or_(*condicoes),
+        )
+        .execution_options(populate_existing=True)
+    )
+    return [(achada, autorizacao_vigente(achada)) for achada in achadas]
+
+
+async def _registro_do_documento(db: AsyncSession, documento: FiscalDocument) -> DocumentoV2 | None:
+    registro: DocumentoV2 | None = await db.scalar(
+        select(DocumentoV2).where(DocumentoV2.fiscal_document_id == documento.id)
+    )
+    return registro
+
+
+async def _fatura_de(
+    db: AsyncSession, tentativa: DocumentoV2, *, travar: bool = False
+) -> Invoice | None:
+    """A fatura da NFS-e, como está gravada agora: é nela que o serviço da v1, que a emite, grava o desfecho."""
+    consulta = (
+        select(Invoice)
+        .where(
+            Invoice.tenant_id == tentativa.tenant_id,
+            Invoice.idempotency_key == f"v2:{tentativa.modelo}:{tentativa.referencia}",
+        )
+        .execution_options(populate_existing=True)
+    )
+    fatura: Invoice | None = await db.scalar(consulta.with_for_update() if travar else consulta)
+    return fatura
 
 
 async def situacao_na_venda(
@@ -170,25 +351,17 @@ async def situacao_na_venda(
         return None
     # Antes do documento, com a trava: a ordem única.
     linha = await contingencia.linha_de(db, tentativa, travar=travar, reler=True)
-    consulta = (
-        select(FiscalDocument)
-        .where(FiscalDocument.id == tentativa.fiscal_document_id)
-        .execution_options(populate_existing=True)
-    )
-    if tentativa.modelo == ModeloV2.NFSE_NACIONAL:
-        # O documento da NFS-e só nasce com a nota: quem está gravando a prova agora segura a fatura.
-        fatura = select(Invoice.id).where(
-            Invoice.tenant_id == tentativa.tenant_id,
-            Invoice.idempotency_key == f"v2:{tentativa.modelo}:{tentativa.referencia}",
-        )
-        consulta = (
-            select(FiscalDocument)
-            .where(
-                FiscalDocument.invoice_id
-                == await db.scalar(fatura.with_for_update() if travar else fatura)
-            )
-            .execution_options(populate_existing=True)
-        )
+    condicao, estado = FiscalDocument.id == tentativa.fiscal_document_id, tentativa.estado
+    if tentativa.modelo in NFSE:
+        # O documento da NFS-e só nasce com a nota: quem está gravando a prova agora segura a fatura. O desfecho também é
+        # dela: o registro pode ter ficado para trás, se o processo caiu entre os dois.
+        fatura = await _fatura_de(db, tentativa, travar=travar)
+        if fatura is not None:
+            condicao = FiscalDocument.invoice_id == fatura.id
+            # `PENDENTE`: ainda não foi enviada (o lote municipal que vai sair), e só o registro diz se terminou.
+            if fatura.status is not StatusFatura.PENDENTE:
+                estado = _ESTADO_DA_FATURA.get(fatura.status, "situacao_incerta")
+    consulta = select(FiscalDocument).where(condicao).execution_options(populate_existing=True)
     documento = await db.scalar(consulta.with_for_update() if travar else consulta)
     if documento is not None and tem_autorizacao(documento):
         if foi_cancelada(documento):
@@ -206,8 +379,8 @@ async def situacao_na_venda(
     ) == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
     if divergente:
         return "tem a chave autorizada para outro XML"
-    if tentativa.estado not in SUBSTITUIVEIS:
-        return f"está em {tentativa.estado}"
+    if estado not in SUBSTITUIVEIS:
+        return f"está em {estado}"
     return REENVIADA_SEM_DESFECHO if _pode_estar_na_rede(documento, linha) else None
 
 
@@ -254,18 +427,19 @@ async def outra_nota_da_venda(
     db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None
 ) -> str | None:
     """Outra tentativa autorizada da mesma venda (a anterior que chegou tarde depois de a substituta sair com outra
-    chave, pela SVC, por exemplo): o autorizador tem as duas notas, e o emitente cancela uma no prazo."""
+    chave, pela SVC, por exemplo): o autorizador tem as duas notas, e o emitente cancela uma no prazo. A que esta
+    substituiu fiscalmente não conta, nem enquanto a troca não é confirmada."""
     if documento is None or not tem_autorizacao(documento) or foi_cancelada(documento):
         return None
     modelo = ModeloV2(registro.modelo)
     raiz = await raiz_da_cadeia(db, registro.tenant_id, modelo, registro.referencia)
-    for outra in await tentativas_da_cadeia(db, registro.tenant_id, modelo, raiz):
-        if (
-            outra.id != registro.id
-            and await situacao_na_venda(db, outra, ambiente=registro.ambiente)
-            == AUTORIZADA_NA_VENDA
-        ):
-            return outra.referencia
+    ligadas, _ = await _ligadas(db, registro)
+    exceto = {registro.id, *(ligada.id for ligada in ligadas)}
+    async for referencia, situacao in _que_barram(
+        db, registro.tenant_id, modelo, raiz, ambiente=registro.ambiente, exceto=exceto
+    ):
+        if situacao in (AUTORIZADA_NA_VENDA, SUBSTITUIDA_POR_OUTRA):
+            return referencia
     return None
 
 
@@ -327,6 +501,22 @@ async def conferir_documento_e_soltar(
         await db.commit()
 
 
+async def conferir_fatura_e_soltar(db: AsyncSession, tenant: Tenant, fatura: Invoice) -> None:
+    """O mesmo para a NFS-e, nacional ou municipal, cuja fatura o serviço da v1 transmite: a emissão do `/v2`, a repetição
+    da chave pela v1 e a retomada do mesmo XML. Fatura sem tentativa do `/v2` (a chave é do cliente da v1) não tem venda; a
+    da substituição fiscal troca uma nota da venda, não soma outra, e não é barrada."""
+    if not fatura.idempotency_key.startswith("v2:") or "substitui_invoice_id" in (
+        fatura.payload or {}
+    ):
+        return
+    registro = await _registro_da_fatura(db, fatura)
+    try:
+        if registro is not None:
+            await _conferir_com_trava(db, tenant, registro)
+    finally:
+        await db.commit()
+
+
 async def reconferir_antes_do_envio(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2
 ) -> None:
@@ -351,9 +541,11 @@ __all__ = [
     "AUTORIZADA_NA_VENDA",
     "CANCELAMENTO_SEM_PROVA",
     "ORDEM_DAS_TRAVAS",
+    "SUBSTITUIDA_POR_OUTRA",
     "SUBSTITUIVEIS",
     "conferir_documento_e_soltar",
     "conferir_e_soltar",
+    "conferir_fatura_e_soltar",
     "conferir_raiz",
     "conferir_venda",
     "outra_nota_da_venda",

@@ -704,7 +704,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "se nenhuma tentativa da mesma venda (a cadeia de substitui_referencia, no mesmo ambiente) está autorizada, "
             "sem desfecho ou com a chave autorizada para outro XML; duas substitutas simultâneas: uma sai, a outra recebe "
             "este 409. Documento fiscal novo (sem substitui_referencia), como a substituição, o ajuste ou o complemento "
-            "fiscal, não é tentativa da venda e não é barrado. Vale em todo modelo que aceita o campo (a NFS-e municipal não "
+            "fiscal, não é tentativa da venda e não é barrado. Vale em todo modelo que aceita o campo (o lote da NFS-e municipal não "
             "aceita)"
         ),
         proxima_acao=(

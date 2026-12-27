@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -741,12 +740,11 @@ async def emitir(
     adapter: SefinAdapter | None = None,
     settings: Settings | None = None,
     transporte_municipal: TransporteSoapAbrasf | None = None,
-    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> FiscalDocument:
     """Emite a NFS-e da fatura e devolve o documento autorizado.
 
-    `antes_de_enviar` (só na DPS nacional) corre depois do commit que grava a tentativa e termina a transação dele: o que
-    ele recusar não é transmitido, e a fatura fica `ERRO`, sem nota.
+    A fatura de uma tentativa do `/v2` tem a venda conferida depois do commit que grava o envio e antes da rede
+    (`conferir_venda_da_fatura`), aqui e na retomada, nas duas rotas.
 
     Levanta :class:`ErroDeEmissao` para falha local,
     :class:`~app.nfse.errors.ErroSefin` para recusa/falha do autorizador (SEFIN ou município) e
@@ -1008,15 +1006,7 @@ async def emitir(
             xml=dps_assinada.decode("utf-8"),
             mensagem="intenção gravada antes do envio da DPS à SEFIN",
         )
-        if antes_de_enviar is not None:
-            try:
-                await antes_de_enviar()
-            except ErroDeCliente as exc:
-                await _registrar_evento(sessao, invoice, "erro_local", mensagem=str(exc))
-                invoice.status = StatusFatura.ERRO
-                invoice.erro = str(exc)
-                await sessao.commit()
-                raise
+        await conferir_venda_da_fatura(sessao, tenant, invoice, evento_id, requisicao)
         return await _transmitir_dps(
             sessao,
             tenant,
@@ -1086,6 +1076,60 @@ async def depois_da_rede(
         and atual.evento_id == evento_id
     )
     return invoice, await documento_autorizado(sessao, invoice), dona
+
+
+async def encerrar_sem_envio(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice_id: uuid.UUID,
+    evento_id: uuid.UUID,
+    mensagem: str,
+    *,
+    requisicao: dict[str, Any],
+) -> None:
+    """Nada saiu: a fatura vai a `ERRO` com o motivo, e a tentativa deixa de reservar a repetição.
+
+    O número não volta ao contador, e o evento da rota municipal diz qual RPS ficou sem uso (`RPS_SEM_USO`).
+
+    Confirma aqui: a tentativa já está no banco, e o `rollback` posterior de quem trata recusa local (venda, lote, integração) a
+    deixaria em voo. Fatura que outra requisição concluiu ou retomou não é tocada.
+    """
+    from app.nfse import emissao_municipal
+
+    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
+    if dona and gravado is None:
+        municipal = requisicao.get("rota") == emissao_municipal.ROTA_ABRASF
+        await _registrar_evento(
+            sessao,
+            invoice,
+            "erro_local",
+            mensagem=f"{mensagem}; {emissao_municipal.RPS_SEM_USO}" if municipal else mensagem,
+            requisicao=requisicao,
+        )
+        invoice.status = StatusFatura.ERRO
+        invoice.erro = mensagem
+    await sessao.commit()
+
+
+async def conferir_venda_da_fatura(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    evento_id: uuid.UUID,
+    requisicao: dict[str, Any],
+) -> None:
+    """Uma venda, uma nota, com o envio já gravado e antes da rede (`app.contrato_v2.venda.conferir_fatura_e_soltar`).
+    Barrada, nada sai, e a fatura termina `ERRO`, sem nota."""
+    from app.contrato_v2.venda import conferir_fatura_e_soltar
+
+    invoice_id = invoice.id
+    try:
+        await conferir_fatura_e_soltar(sessao, tenant, invoice)
+    except ErroDeCliente as exc:
+        await encerrar_sem_envio(
+            sessao, tenant, invoice_id, evento_id, str(exc), requisicao=requisicao
+        )
+        raise
 
 
 async def registrar_sem_desfecho(
@@ -1243,6 +1287,7 @@ async def _retomar(
         if nao_consta and anterior.xml is not None:
             # A consulta abriu transação de leitura: termina aqui, antes do envio.
             await sessao.commit()
+            await conferir_venda_da_fatura(sessao, tenant, invoice, evento_id, requisicao)
             if cliente is None:
                 assert transporte_municipal is not None  # rota municipal: definido acima
                 return await emissao_municipal.reenviar(

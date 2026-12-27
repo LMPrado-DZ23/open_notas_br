@@ -1,5 +1,6 @@
 """Uma venda, uma nota na NFS-e nacional, com a SEFIN falsa. A prova dela fica na fatura e no documento que nasce com a nota;
-a rejeitada não tem documento fiscal. A municipal fica fora: ela não aceita `substitui_referencia`."""
+a rejeitada não tem documento fiscal. O que vale também para a municipal está em `test_venda_nfse_envio.py` e em
+`test_venda_substituicao_fiscal.py`."""
 
 from __future__ import annotations
 

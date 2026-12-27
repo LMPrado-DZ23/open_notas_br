@@ -80,7 +80,6 @@ from app.contrato_v2.modelos import MODELOS, EventoModelo, ModeloV2
 from app.contrato_v2.nfse import ConteudoNfseV2In, PedidoNfseV2In
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.contrato_v2.venda import (
-    conferir_e_soltar,
     conferir_venda,
     outra_nota_da_venda,
     travar_anterior,
@@ -456,7 +455,6 @@ async def _saida(
             "leiaute": await _leiaute_usado(db, fatura, documento),
             "apurado_pela_autoridade": provas.apurado_pela_autoridade_nfse(xml),
             "substituicao": vinculo,
-            "outra_nota_da_venda": await outra_nota_da_venda(db, registro, documento),
         }
     saida = DocumentoNfseMunicipalV2Out if municipal else DocumentoNfseV2Out
     return saida(
@@ -474,6 +472,7 @@ async def _saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         **extras,
     )
 
@@ -901,7 +900,7 @@ async def emitir_nfse_v2(
         return await _saida(db, existente, ja_existia=True)
     await verificar_cota(cota, tenant)
     await _conferir_rota(db, tenant, pedido, settings)
-    registro = await registrar(NACIONAL, db, tenant, pedido)
+    await registrar(NACIONAL, db, tenant, pedido)
     falha, recusa = await enviar(
         NACIONAL,
         pedido.referencia,
@@ -913,7 +912,6 @@ async def emitir_nfse_v2(
             settings=_settings(settings, pedido.ambiente),
             transporte_municipal=emissoes.obter_transporte_municipal(tenant, db),
             confirmar_falha_local=False,
-            antes_de_enviar=lambda: conferir_e_soltar(db, tenant, registro),
         ),
     )
     return await _saida(

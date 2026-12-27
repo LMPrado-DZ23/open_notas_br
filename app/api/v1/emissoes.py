@@ -12,7 +12,6 @@ tenant (`obter_transporte_municipal`). DANFSe e eventos do leiaute nacional não
 from __future__ import annotations
 
 import uuid
-from collections.abc import Awaitable, Callable
 
 from fastapi import (
     APIRouter,
@@ -285,7 +284,6 @@ async def emitir_nfse(
     settings: Settings,
     transporte_municipal: TransporteSoapAbrasf,
     confirmar_falha_local: bool,
-    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> EmissaoOut:
     """A emissão de `POST /v1/emissoes`, com a chave já resolvida.
 
@@ -298,7 +296,7 @@ async def emitir_nfse(
     A emissão confirma a transação **antes** de transmitir (fatura, número e documento assinado, com a venda junto):
     nada fica travado durante a rede, e a queda do processo não apaga o registro. Repetição com a tentativa em voo é
     `IDEMPOTENCIA_EM_ANDAMENTO`; com a tentativa vencida, consulta antes de qualquer reenvio
-    (`app/nfse/tentativa.py`). `antes_de_enviar` é o de `app.nfse.servico.emitir`.
+    (`app/nfse/tentativa.py`).
     """
     if len(chave) < 8 or len(chave) > 128:
         raise HTTPException(
@@ -417,7 +415,6 @@ async def emitir_nfse(
         transporte_municipal=transporte_municipal,
         confirmar_falha_local=confirmar_falha_local,
         retomada=False,
-        antes_de_enviar=antes_de_enviar,
     )
 
 
@@ -431,7 +428,6 @@ async def _transmitir(
     transporte_municipal: TransporteSoapAbrasf,
     confirmar_falha_local: bool,
     retomada: bool,
-    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> EmissaoOut:
     """Emite a fatura (nova ou com tentativa vencida) sob o circuito e traduz cada recusa para a resposta da API.
 
@@ -456,7 +452,6 @@ async def _transmitir(
                 adapter=adaptador,
                 settings=settings,
                 transporte_municipal=transporte_municipal,
-                antes_de_enviar=antes_de_enviar,
             ),
         )
         await db.commit()
