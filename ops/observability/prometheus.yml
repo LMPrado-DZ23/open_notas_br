@@ -21,6 +21,9 @@ scrape_configs:
   # observabilidade é outro projeto, então o nome `api` não resolve: usar o host.
   - job_name: opennotas-api
     metrics_path: /metrics
+    # Com `METRICAS_TOKEN` na API (obrigatório fora de development e test), o mesmo valor num arquivo montado aqui:
+    # authorization:
+    #   credentials_file: /etc/prometheus/metricas_token
     static_configs:
       - targets: ["host.docker.internal:8081"]
 

@@ -291,6 +291,29 @@ class TestFiltroDeContexto:
             "t-explicito",
         )
 
+    def test_o_trabalho_do_worker_nao_herda_e_devolve_o_contexto_inteiro(self) -> None:
+        def contexto() -> tuple[uuid.UUID | None, ...]:
+            return (
+                contexto_consumidor.atual(),
+                contexto_consumidor.tenant_atual(),
+                contexto_consumidor.dono_atual(),
+            )
+
+        anterior = (uuid.uuid4(), uuid.uuid4(), uuid.uuid4())
+        trabalho = (uuid.uuid4(), uuid.uuid4(), uuid.uuid4())
+        with contexto_consumidor.usando(*anterior):
+            with contexto_consumidor.usando(*trabalho[:2]):
+                assert contexto() == (*trabalho[:2], None), "o dono anterior não vale aqui dentro"
+            assert contexto() == anterior
+            with (
+                pytest.raises(RuntimeError, match="falha"),
+                contexto_consumidor.usando(*trabalho),
+            ):
+                assert contexto() == trabalho
+                raise RuntimeError("falha")
+            assert contexto() == anterior, "devolve também quando o trabalho falha"
+        assert contexto() == (None, None, None)
+
     def test_filtro_nunca_descarta_registro(self) -> None:
         registro = logging.LogRecord("x", logging.INFO, __file__, 1, "m", (), None)
 

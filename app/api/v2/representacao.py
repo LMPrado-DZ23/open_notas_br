@@ -29,6 +29,7 @@ from app.contrato_v2.modelos import ModeloV2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.danfe.situacao import situacao_do_documento
 from app.db.models.tenant import Tenant
@@ -99,7 +100,8 @@ async def pdf_documento(
     linha = await contingencia_v2.linha_de(db, registro) if not com_prova else None
     registrar_representacoes()
     try:
-        pdf = gerar_representacao(
+        pdf = await gerar_pdf(
+            gerar_representacao,
             "nfce" if codigo == "65" else "nfe",
             xml.encode("utf-8") if com_prova else xml_do_impresso(codigo, xml.encode("utf-8")),
             formato=FORMATOS[codigo][escolhido],

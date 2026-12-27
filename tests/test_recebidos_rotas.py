@@ -34,7 +34,7 @@ from lxml import etree
 from sqlalchemy import delete, select, update
 
 from notasbr.cadastros import dv_cnpj
-from tests.nfe_comum import tenant_com_escopo
+from tests.nfe_comum import chave_emitida_pelo_operador, tenant_com_escopo
 from tests.recebidos_comum import (
     CNPJ_EMITENTE,
     CNPJ_INTERESSADO,
@@ -499,11 +499,9 @@ class TestEscopoDaChave:
     async def test_chave_so_de_recebidos_sincroniza_e_manifesta_e_so_de_leitura_nao(
         self, cliente, sessao_db, tenant_pronto, endpoints_an, an
     ) -> None:
-        cab = tenant_pronto["cabecalho"]
-        restrita = await cliente.post(
-            "/v1/me/rotacionar-chave", json={"escopos": ["leitura", "recebidos"]}, headers=cab
+        cab = await chave_emitida_pelo_operador(
+            tenant_pronto["tenant"]["id"], ["leitura", "recebidos"]
         )
-        cab = {"X-API-Key": restrita.json()["api_key"]}
         an.distribuicao.append(ret_dist("138", ult=1, maximo=2, docs=((1, res_nfe(chave(1))),)))
         assert (await _sincronizar(cliente, cab)).status_code == 200
         an.eventos.append(ret_env_evento(chave(1), tipo="210210"))

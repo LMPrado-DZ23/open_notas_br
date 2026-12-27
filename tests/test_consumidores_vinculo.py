@@ -422,6 +422,9 @@ class TestCicloDoVinculo:
             headers=cab,
         )
         assert desconhecido.status_code == 404
+        assert "encontrado" not in desconhecido.json()["detail"], (
+            "a mensagem não diz se o consumidor existe"
+        )
         sem_escopo = await cliente.post(
             "/v1/me/vinculos", json={"consumidor": vinculado["slug"], "escopos": []}, headers=cab
         )

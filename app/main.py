@@ -16,14 +16,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import secrets
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -56,6 +57,7 @@ from app.core.middleware_corpo import LimiteDoCorpo, declarar_413
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
 from app.core.texto_limpo import exigir_texto_limpo
+from app.danfe import fora_do_laco
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
@@ -96,6 +98,8 @@ TAGS_METADATA = [
 ]
 
 HTTP_500 = 500
+#: `X-Request-ID` aceito de quem chama. Ele volta na resposta e vai para o log: fora disto, a API gera o seu.
+_REQUEST_ID = re.compile(r"[A-Za-z0-9._:/+=@-]{1,128}")
 
 
 class MiddlewareRequisicao(BaseHTTPMiddleware):
@@ -106,7 +110,8 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        recebido = request.headers.get("X-Request-ID", "")
+        request_id = recebido if _REQUEST_ID.fullmatch(recebido) else uuid.uuid4().hex
         contexto = trace.iniciar(request.headers.get("traceparent"), request_id=request_id)
         with rastreamento.requisicao(
             request.method, trace_id=contexto.trace_id, pai=contexto.pai
@@ -272,6 +277,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     finally:
         await dispose_engine()
         await fechar_redis()
+        await asyncio.to_thread(fora_do_laco.encerrar)
         await asyncio.to_thread(rastreamento.desligar)
         logger.info("servico_encerrado")
 
@@ -355,13 +361,29 @@ def criar_app() -> FastAPI:
     )
 
     @app.get("/metrics", include_in_schema=False, tags=["meta"])
-    async def metricas() -> Response:
+    async def metricas(
+        settings: Annotated[Settings, Depends(get_settings)],
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> Response:
         """Exposição no formato do Prometheus (text/plain; version=0.0.4).
 
         Fora do OpenAPI (`include_in_schema=False`): não é contrato de integração de cliente,
         é superfície de scraping. Sem rótulo de tenant e com rota em template — ver
         `app/core/metrics.py`.
+
+        Com `METRICAS_TOKEN`, exige `Authorization: Bearer <token>`. Sem ele, só responde em development e test: nos
+        outros ambientes a rota não existe (404), para a operação não ficar aberta por esquecimento.
         """
+        if settings.metricas_token:
+            esperado = f"Bearer {settings.metricas_token}".encode()
+            if not secrets.compare_digest((authorization or "").encode(), esperado):
+                raise HTTPException(
+                    status_code=401,
+                    detail="credencial inválida",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        elif not settings.is_development:
+            raise HTTPException(status_code=404)
         from app.core.metrics import FAIXAS_SEGUNDOS, registro
         from app.core.redis import obter_redis
         from app.nfse.resiliencia import registro_padrao

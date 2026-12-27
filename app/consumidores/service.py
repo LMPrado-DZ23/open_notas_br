@@ -399,11 +399,22 @@ async def autorizar_vinculo(
 ) -> VinculoConsumidor:
     """O **tenant** autoriza outro consumidor a operar sobre ele. Credencial só sai depois, para o consumidor.
 
-    `delegacao` faz do vínculo um acesso delegado de leitura e exportação (ADR 0025); `expira_em` é o prazo.
+    `delegacao` faz do vínculo um acesso delegado de leitura e exportação (ADR 0025); `expira_em` é o prazo. Vale o
+    limite da chave que autoriza (`limitar_a_credencial`): ela não concede escopo nem tempo que não tem.
     """
+    expira_em = tenant_service.limitar_a_credencial(
+        tenant.api_key_escopos,
+        tenant.api_key_expira_em,
+        # A chave de tenant não tem `exportacao`: quem exporta com ela é a `emissao` (`ESCOPOS_ALTERNATIVOS`).
+        escopos=["emissao" if escopo == "exportacao" else escopo for escopo in escopos],
+        expira_em=expira_em,
+    )
     consumidor = await sessao.scalar(select(Consumidor).where(Consumidor.slug == consumidor_slug))
     if consumidor is None:
-        raise RecursoNaoEncontrado("consumidor não encontrado")
+        # Neutra de propósito: a rota é do tenant, que não consulta o cadastro de consumidores da plataforma.
+        raise RecursoNaoEncontrado(
+            "não foi possível autorizar o consumidor informado; confira com ele o identificador"
+        )
     if consumidor.id == tenant.consumidor_id:
         raise Conflito("o consumidor dono já opera este tenant; vínculo é para outro consumidor")
     # O vencido já não autentica, mas sem `revogado_em` ainda ocupa a vaga única do par: a nova autorização o encerra.

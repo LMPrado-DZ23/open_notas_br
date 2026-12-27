@@ -102,17 +102,33 @@ class TenantCriadoOut(TenantOut):
     )
 
 
-class RotacionarChaveIn(Estrito):
-    """Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.
+EscopoDeChave = Literal["leitura", "emissao", "eventos", "recebidos", "producao"]
 
-    `escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que
-    mantém compatibilidade com quem já usa a chave para tudo. ONB-074 acrescenta três: `eventos` (pede
+
+class RotacionarChaveIn(Estrito):
+    """Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.
+
+    A chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem restrição
+    pode pedir qualquer escopo; lista vazia é "nenhum".
+
+    `escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede
     eventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e
     `producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`).
     """
 
     dias_validade: int | None = Field(default=None, ge=1, le=3650)
-    escopos: list[Literal["leitura", "emissao", "eventos", "recebidos", "producao"]] | None = None
+    escopos: list[EscopoDeChave] | None = None
+
+
+class EmitirChaveIn(Estrito):
+    """Chave nova emitida pela plataforma para um tenant que já existe. Pode ampliar o que a atual tem.
+
+    Os dois campos são obrigatórios, para ninguém dar acesso amplo por esquecimento: `null` em `escopos` é chave sem
+    restrição, e em `dias_validade`, sem prazo. Lista vazia é "nenhum escopo".
+    """
+
+    dias_validade: int | None = Field(ge=1, le=3650)
+    escopos: list[EscopoDeChave] | None
 
 
 class TenantKeyRotacionadaOut(BaseModel):

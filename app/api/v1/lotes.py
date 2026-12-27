@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import resposta_com_segredo, tenant_atual
 from app.batches import service as lote_service
 from app.batches.csv import CsvInvalido
 from app.core.config import Settings, get_settings
@@ -153,6 +153,7 @@ async def detalhar_lote(
     "/me/webhook",
     response_model=WebhookConfigOut,
     summary="Configura a URL de webhook e devolve o segredo uma única vez",
+    dependencies=[Depends(resposta_com_segredo)],
 )
 async def configurar_webhook(
     dados: WebhookConfigIn,

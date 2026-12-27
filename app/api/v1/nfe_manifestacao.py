@@ -202,7 +202,7 @@ async def manifestar_chave(
             certificado=certificado,
             transporte=transporte,
             justificativa=pedido.justificativa,
-            ator=tenant.api_key_prefix,
+            ator=sujeito.ator,
             nova_sequencia=pedido.registrar_nova_sequencia,
         )
         # A mesma nota pode estar entre as recebidas do `/v2`.

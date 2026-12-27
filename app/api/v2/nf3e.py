@@ -79,6 +79,7 @@ from app.core.transmissao import (
     exigir_producao_habilitada,
 )
 from app.danfe import ErroRepresentacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nf3e import gerar_danf3e
 from app.danfe.situacao import situacao_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
@@ -533,7 +534,8 @@ async def pdf_nf3e(
     com_prova = registro.estado in COM_XML and documento.xml_autorizado
     xml = documento.xml_autorizado if com_prova else documento.xml_assinado
     try:
-        pdf = gerar_danf3e(
+        pdf = await gerar_pdf(
+            gerar_danf3e,
             (xml or "").encode("utf-8"),
             simulacao=registro.ambiente == "simulacao",
             situacao=await situacao_do_documento(db, documento),

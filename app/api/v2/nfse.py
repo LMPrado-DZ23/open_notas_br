@@ -89,8 +89,10 @@ from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.retorno_de_evento import limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
+from app.danfe import ErroRepresentacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.situacao import situacao_do_documento
-from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
+from app.danfse.service import ErroDanfse, gerar_do_xml
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
@@ -1214,8 +1216,12 @@ async def pdf_nfse_v2(
 ) -> Response:
     documento, _ = await autorizado(db, tenant, referencia)
     try:
-        pdf = gerar_pdf_do_documento(documento, situacao=await situacao_do_documento(db, documento))
-    except ErroDanfse as exc:
+        pdf = await gerar_pdf(
+            gerar_do_xml,
+            documento.xml_autorizado,
+            situacao=await situacao_do_documento(db, documento),
+        )
+    except (ErroDanfse, ErroRepresentacao) as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc

@@ -8,6 +8,7 @@ campos, classificação de erro), não disponibilidade do serviço.
 
 from __future__ import annotations
 
+import zlib
 from datetime import datetime
 
 import app.nfse.adapter as adapter_module
@@ -16,6 +17,7 @@ import pytest
 from app.core.ambiente import tp_amb
 from app.core.config import Settings
 from app.db.models.enums import AmbienteFiscal
+from app.nfe.dfe import MAX_DOCZIP_BYTES
 from app.nfse.adapter import (
     LoteDistribuicao,
     SefinAdapter,
@@ -157,6 +159,36 @@ class TestCompressao:
         with pytest.raises(ErroSefin) as excinfo:
             ungzip_b64("isto-nao-e-base64-gzip")
         assert excinfo.value.tipo is TipoErroFiscal.RESPOSTA_INVALIDA
+
+    def test_quebra_de_linha_no_base64_continua_aceita(self) -> None:
+        codificado = gzip_b64(DPS_XML)
+        assert ungzip_b64(f"{codificado[:76]}\r\n{codificado[76:]}\n") == DPS_XML
+
+    def test_campo_que_cresce_alem_do_teto_e_recusado_sem_ser_aberto_inteiro(
+        self, monkeypatch
+    ) -> None:
+        """O descompressor devolve no máximo o teto mais um byte, qualquer que seja o tamanho declarado."""
+        campo = gzip_b64(b"0" * (MAX_DOCZIP_BYTES + 1))
+        pedidos: list[int] = []
+        original = zlib.decompressobj
+
+        class Espiao:
+            def __init__(self, *args: int) -> None:
+                self._real = original(*args)
+
+            def decompress(self, dados: bytes, maximo: int) -> bytes:
+                pedidos.append(maximo)
+                return self._real.decompress(dados, maximo)
+
+            def __getattr__(self, nome: str) -> object:
+                return getattr(self._real, nome)
+
+        monkeypatch.setattr(zlib, "decompressobj", Espiao)
+        with pytest.raises(ErroSefin) as excinfo:
+            ungzip_b64(campo)
+
+        assert excinfo.value.tipo is TipoErroFiscal.RESPOSTA_INVALIDA
+        assert pedidos and max(pedidos) == MAX_DOCZIP_BYTES + 1
 
     def test_deterministico(self) -> None:
         # mtime=0 no gzip: mesmo conteúdo gera o mesmo base64, o que ajuda em teste.

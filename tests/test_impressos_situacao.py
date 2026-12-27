@@ -60,13 +60,8 @@ GERADORES = {
     "gerar_representacao",
     "gerar_com_situacao",
     "gerar_danf3e",
-    "gerar_pdf_do_documento",
+    "gerar_do_xml",
     "obter_danfse",
-}
-#: Chamadas sem `situacao=`, com o motivo.
-SEM_SITUACAO = {
-    # O PDF do ADN só é pedido quando a nota está vigente (`fonte_do_adn` recusa as demais).
-    ("app/api/v1/emissoes.py", "em_thread"),
 }
 
 
@@ -89,7 +84,7 @@ def _chamadas_de_pdf() -> list[tuple[str, str, bool]]:
 def test_todo_caminho_que_gera_pdf_informa_a_situacao() -> None:
     chamadas = _chamadas_de_pdf()
     assert len(chamadas) >= 14
-    assert {(arquivo, nome) for arquivo, nome, com in chamadas if not com} == SEM_SITUACAO
+    assert [(arquivo, nome) for arquivo, nome, com in chamadas if not com] == []
 
 
 # --------------------------------------------------------------------------- a marca no PDF

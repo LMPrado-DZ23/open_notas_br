@@ -12,6 +12,8 @@ nenhum certificado real é usado.
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
@@ -19,6 +21,7 @@ from typing import Any
 import httpx
 import pytest
 from app.cnpj.client import BrasilApiCnpj, FonteIndisponivel
+from app.core.config import get_settings
 from app.db import session as db_session
 from app.integrations.base import ErroDeIntegracao
 from app.integrations.brizu.conector import ConectorBrizu
@@ -453,11 +456,12 @@ class TestEntregaDeWebhook:
                 self.entregas: list[dict[str, Any]] = []
                 instancias.append(self)
 
-            async def post(
-                self, url: str, *, content: bytes, headers: dict[str, str]
-            ) -> httpx.Response:
+            @asynccontextmanager
+            async def stream(
+                self, metodo: str, url: str, *, content: bytes, headers: dict[str, str]
+            ) -> AsyncIterator[httpx.Response]:
                 self.entregas.append({"url": url, "content": content, "headers": headers})
-                return httpx.Response(204)
+                yield httpx.Response(204)
 
             async def aclose(self) -> None:
                 self.fechado = True
@@ -472,7 +476,7 @@ class TestEntregaDeWebhook:
         assert resultado.codigo_http == 204
         assert len(instancias) == 1
         assert instancias[0].fechado is True, "cliente próprio precisa ser fechado no finally"
-        assert instancias[0].kwargs["timeout"] == webhook_service.TIMEOUT_ENTREGA_SEGUNDOS
+        assert instancias[0].kwargs["timeout"] == get_settings().webhook_timeout_seconds
         assert instancias[0].kwargs["follow_redirects"] is False
         assert isinstance(instancias[0].kwargs["transport"], webhook_service._TransporteFixado)
         assert instancias[0].entregas[0]["url"] == "https://destino.test/hook"

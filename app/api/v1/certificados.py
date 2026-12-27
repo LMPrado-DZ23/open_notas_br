@@ -80,7 +80,7 @@ async def enviar_certificado(
 
     try:
         registro = await service.registrar(
-            db, tenant.id, apelido=apelido, pfx=conteudo, senha=senha
+            db, tenant.id, apelido=apelido, pfx=conteudo, senha=senha, ator=tenant.api_key_prefix
         )
         await db.commit()
     except CertificadoDuplicado as exc:

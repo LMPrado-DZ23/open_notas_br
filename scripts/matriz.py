@@ -4560,7 +4560,9 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "Retry-After e X-RateLimit-*; vinculado conta na própria cota; prefixo de chave falsa não esgota a cota "
             "de ninguém; cota de emissão por tenant e consumidor. Webhook do consumidor (POST /v1/consumidor/webhook, "
             "segredo selado com AAD próprio) recebe só os avisos dos documentos que ele criou pelo vínculo ativo; o "
-            "tenant recebe todos (tests/test_consumidores_webhook.py)",
+            "tenant recebe todos (tests/test_consumidores_webhook.py); consumidor suspenso não recebe. Entrega com prazo "
+            "total, tentativa gravada antes da rede e duas simultâneas por tenant e por destino "
+            "(tests/test_webhook_prazo_e_vagas.py)",
         ),
         CAPACIDADES_UNIVERSAIS[19]: (
             Implementacao.IMPLEMENTED,

@@ -2,7 +2,7 @@
 
 O manual do ADN v2.1 (seção 1.5, `GET /danfse/{chaveAcesso}`) documenta o DANFSe gerado pelo Sistema Nacional, mas a base
 da rota não tem fonte versionada: por padrão nada é consultado (`app/nfse/danfse_adn.py`) e o PDF é o
-`gerar_pdf_do_documento`. Quem chama sabe qual saiu (`DanfseObtido.origem`) e, na geração própria, por quê.
+`gerar_do_xml`. Quem chama sabe qual saiu (`DanfseObtido.origem`) e, na geração própria, por quê.
 """
 
 from __future__ import annotations
@@ -11,11 +11,13 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from app.danfe.deterministico import com_momento_do_xml
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.marca_dagua import SituacaoImpressa, com_situacao
 from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
 from app.db.models.invoice import FiscalDocument
 from app.nfse.errors import ErroSefin
+from app.nfse.executor import em_thread
 from notasbr.erros import XmlInvalido
 
 OrigemDanfse = Literal["adn", "propria"]
@@ -25,16 +27,15 @@ class ErroDanfse(Exception):
     """Não foi possível gerar o DANFSe."""
 
 
-def gerar_pdf_do_documento(
-    documento: FiscalDocument, *, situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE
+def gerar_do_xml(
+    xml: str | None, *, situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE
 ) -> bytes:
-    """Gera o PDF a partir do XML autorizado do documento.
+    """Gera o PDF a partir do XML autorizado.
 
     Só o XML **autorizado** serve: o DANFSe representa documento autorizado, não
     rascunho. Se o documento ainda não foi autorizado, o erro diz isso em vez de
     gerar PDF de nota inexistente. `situacao` é a marca d'água (NT 008 v1.03, itens 2.5.1 e 2.5.2).
     """
-    xml = documento.xml_autorizado
     if not xml:
         raise ErroDanfse(
             "documento sem XML autorizado: o DANFSe representa a NFS-e autorizada, "
@@ -67,7 +68,7 @@ class DanfseObtido:
     motivo_reserva: str | None = None
 
 
-def obter_danfse(
+async def obter_danfse(
     documento: FiscalDocument,
     fonte: FonteDanfse | None,
     *,
@@ -85,11 +86,12 @@ def obter_danfse(
         motivo = "sem-chave"
     else:
         try:
-            oficial = fonte.danfse(documento.chave)
+            oficial = await em_thread(fonte.danfse, documento.chave)
         except ErroSefin as exc:
             motivo = f"adn-{exc.tipo.value}"
         else:
             if oficial is not None:
                 return DanfseObtido(oficial, "adn")
             motivo = "adn-sem-nfse"
-    return DanfseObtido(gerar_pdf_do_documento(documento, situacao=situacao), "propria", motivo)
+    pdf = await gerar_pdf(gerar_do_xml, documento.xml_autorizado, situacao=situacao)
+    return DanfseObtido(pdf, "propria", motivo)

@@ -837,4 +837,6 @@ class TestDlqItemInexistente:
         await sessao_db.flush()
 
         with pytest.raises(dlq.ErroDLQ, match="não encontrado"):
-            await dlq.descartar(sessao_db, tenant_id=tenant.id, item_id=uuid.uuid4())
+            await dlq.descartar(
+                sessao_db, tenant_id=tenant.id, item_id=uuid.uuid4(), consumidor_id=None
+            )

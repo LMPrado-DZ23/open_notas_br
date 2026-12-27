@@ -51,7 +51,9 @@ class TestListagem:
         tenant = await criar_tenant(sessao_db, "d-3")
         a = await svc.enfileirar(sessao_db, tenant_id=tenant.id, fila="f", payload={})
         await svc.enfileirar(sessao_db, tenant_id=tenant.id, fila="f", payload={})
-        await svc.descartar(sessao_db, tenant_id=tenant.id, item_id=a.id)
+        await svc.descartar(
+            sessao_db, tenant_id=tenant.id, item_id=a.id, consumidor_id=svc.QUALQUER_CONSUMIDOR
+        )
         await sessao_db.commit()
 
         pendentes = await svc.listar(
@@ -111,7 +113,12 @@ class TestReplay:
     async def test_replay_de_descartado_recusado(self, sessao_db) -> None:
         tenant = await criar_tenant(sessao_db, "d-7")
         item = await svc.enfileirar(sessao_db, tenant_id=tenant.id, fila="f", payload={})
-        await svc.descartar(sessao_db, tenant_id=tenant.id, item_id=item.id)
+        await svc.descartar(
+            sessao_db,
+            tenant_id=tenant.id,
+            item_id=item.id,
+            consumidor_id=svc.QUALQUER_CONSUMIDOR,
+        )
         await sessao_db.commit()
         with pytest.raises(svc.ErroDLQ, match="descartado"):
             await svc.preparar_replay(

@@ -61,7 +61,7 @@ class UploadFalso:
         return self._conteudo
 
 
-TENANT = SimpleNamespace(id=uuid.uuid4())
+TENANT = SimpleNamespace(id=uuid.uuid4(), api_key_prefix="nb_teste")
 
 
 def _registro(dias: int = 200, ativo: bool = True) -> SimpleNamespace:

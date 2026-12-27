@@ -18,7 +18,7 @@ from app.db.models.contrato_v2 import CredencialNfce
 from sqlalchemy import select
 
 from tests.contrato_v2_comum import cabecalho, pedido
-from tests.nfe_comum import tenant_com_escopo
+from tests.nfe_comum import chave_emitida_pelo_operador, tenant_com_escopo
 from tests.test_admin_dlq import CHAVE_ADMIN
 
 CSC = "SINTETICO0123456789ABCDEF"
@@ -125,12 +125,9 @@ async def test_outro_tenant_nao_ve_o_csc(cliente, tenant_pronto):
 # ------------------------------------------------------------------ escopos (ONB-074)
 
 
-async def _rotacionar(cliente, tenant, escopos: list[str]) -> dict:
-    resposta = await cliente.post(
-        "/v1/me/rotacionar-chave", json={"escopos": escopos}, headers=tenant["cabecalho"]
-    )
-    assert resposta.status_code == 200, resposta.text
-    return {**tenant, "cabecalho": {"X-API-Key": resposta.json()["api_key"]}}
+async def _rotacionar(tenant, escopos: list[str]) -> dict:
+    cabecalho = await chave_emitida_pelo_operador(tenant["tenant"]["id"], escopos)
+    return {**tenant, "cabecalho": cabecalho}
 
 
 async def test_escopo_eventos_pede_evento_mas_nao_emite(cliente, tenant_pronto):
@@ -139,7 +136,7 @@ async def test_escopo_eventos_pede_evento_mas_nao_emite(cliente, tenant_pronto):
         "/v2/nfe/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
     )
     assert emitido.status_code == 201
-    so_eventos = await _rotacionar(cliente, tenant_pronto, ["leitura", "eventos"])
+    so_eventos = await _rotacionar(tenant_pronto, ["leitura", "eventos"])
 
     outro = pedido()
     negado = await cliente.post(
@@ -159,13 +156,13 @@ async def test_escopo_eventos_pede_evento_mas_nao_emite(cliente, tenant_pronto):
 
 
 async def test_escopo_recebidos_abre_so_as_rotas_de_recebidos(cliente, tenant_pronto):
-    so_recebidos = await _rotacionar(cliente, tenant_pronto, ["leitura", "recebidos"])
+    so_recebidos = await _rotacionar(tenant_pronto, ["leitura", "recebidos"])
     consulta = await cliente.post(
         "/v1/nfe/dfe/consultar", json={"uf": "GO"}, headers=so_recebidos["cabecalho"]
     )
     assert consulta.json().get("codigo") != "ESCOPO_INSUFICIENTE", consulta.text
     # Rotacionar é escrita (exige `emissao`): a chave só de leitura sai de outro tenant.
-    so_leitura = await _rotacionar(cliente, await tenant_com_escopo(cliente), ["leitura"])
+    so_leitura = await _rotacionar(await tenant_com_escopo(cliente), ["leitura"])
     negado = await cliente.post(
         "/v1/nfe/dfe/consultar", json={"uf": "GO"}, headers=so_leitura["cabecalho"]
     )
@@ -198,7 +195,7 @@ async def _produzir(cliente, tenant):
 
 async def test_producao_precisa_do_escopo_e_da_habilitacao(cliente, tenant_pronto, com_admin):
     # Escopo sem habilitação: recusado.
-    com_escopo = await _rotacionar(cliente, tenant_pronto, ["leitura", "emissao", "producao"])
+    com_escopo = await _rotacionar(tenant_pronto, ["leitura", "emissao", "producao"])
     sem_flag = await _produzir(cliente, com_escopo)
     assert sem_flag.status_code == 403
     assert sem_flag.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
@@ -206,7 +203,7 @@ async def test_producao_precisa_do_escopo_e_da_habilitacao(cliente, tenant_pront
     # Habilitação sem escopo: recusado.
     habilitado = await _habilitar(cliente, tenant_pronto, ["nfe"])
     assert habilitado.status_code == 200 and habilitado.json()["producao_modelos"] == ["nfe"]
-    sem_escopo = await _rotacionar(cliente, com_escopo, ["leitura", "emissao"])
+    sem_escopo = await _rotacionar(com_escopo, ["leitura", "emissao"])
     resposta = await _produzir(cliente, sem_escopo)
     assert resposta.status_code == 403 and resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
     capacidades = (await cliente.get("/v2/capacidades", headers=sem_escopo["cabecalho"])).json()
@@ -215,7 +212,7 @@ async def test_producao_precisa_do_escopo_e_da_habilitacao(cliente, tenant_pront
     assert por_modelo["nfce"]["producao_habilitada"] is False
 
     # Os dois: passa das travas, mas o v2 ainda não transmite produção (sem homologação real).
-    os_dois = await _rotacionar(cliente, sem_escopo, ["leitura", "emissao", "producao"])
+    os_dois = await _rotacionar(sem_escopo, ["leitura", "emissao", "producao"])
     resposta = await _produzir(cliente, os_dois)
     assert resposta.status_code == 409 and resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
 

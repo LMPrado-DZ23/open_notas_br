@@ -15,7 +15,6 @@ existe devolve 422 com a lista dos disponíveis, nunca PDF incompleto.
 
 from __future__ import annotations
 
-import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
@@ -24,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.danfe import ErroRepresentacao, RepresentacaoImpressa, disponiveis, obter
 from app.danfe.base import gerar_com_situacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import Danfse, EtiquetasVolume, registrar_todas
 from app.danfe.situacao import situacao_do_xml
 from app.db.models.tenant import Tenant
@@ -112,10 +112,7 @@ async def gerar_representacao(
 
     try:
         situacao = await situacao_do_xml(db, tenant.id, conteudo)
-        # Desenhar é trabalho de CPU proporcional ao XML que o cliente mandou: fora do laço de eventos.
-        pdf = await asyncio.to_thread(
-            gerar_com_situacao, representacao, conteudo, situacao=situacao
-        )
+        pdf = await gerar_pdf(gerar_com_situacao, representacao, conteudo, situacao=situacao)
     except XmlInvalido as exc:
         raise HTTPException(status_code=HTTP_422, detail=f"XML inválido: {exc}") from exc
     except ErroRepresentacao as exc:

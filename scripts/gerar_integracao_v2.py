@@ -31,6 +31,7 @@ DESTINO = RAIZ / "docs" / "integrations" / "contrato-v2.md"
 FONTES = (
     "app/api/v2",
     "app/contrato_v2",
+    "app/danfe/fora_do_laco.py",
     "app/webhooks/avisos.py",
     "app/contingencia/regularizacao_nfce.py",
     "app/recebidos/uso_do_an.py",

@@ -12,7 +12,7 @@ import re
 import uuid
 from dataclasses import dataclass
 
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -228,7 +228,7 @@ async def marcar_consumidor(
     request: Request,
     db: AsyncSession,
     consumidor: Consumidor,
-    tenant_id: uuid.UUID | None,
+    tenant: Tenant | None,
     settings: Settings,
 ) -> None:
     """Grava o consumidor que agiu (estado da requisição, trilha e log), aplica a cota dele e soma a requisição
@@ -241,11 +241,19 @@ async def marcar_consumidor(
     """
     request.state.consumidor_id = consumidor.id
     # Ids, não objetos: a linha de log da requisição é escrita depois que a sessão fechou.
+    tenant_id = tenant.id if tenant is not None else None
     request.state.tenant_id = tenant_id
-    contexto_consumidor.definir(consumidor.id, tenant_id)
+    contexto_consumidor.definir(
+        consumidor.id, tenant_id, tenant.consumidor_id if tenant is not None else None
+    )
     await cota_consumidor.verificar(request, consumidor, settings)
     await consumidor_service.registrar_uso(db, consumidor.id, tenant_id, request.method)
     await db.commit()
+
+
+def resposta_com_segredo(response: Response) -> None:
+    """Dependência de toda rota que mostra chave ou segredo na resposta: nada no caminho deve guardá-la."""
+    response.headers["Cache-Control"] = "no-store"
 
 
 def registrar_tenant_autenticado(request: Request, tenant: Tenant) -> None:
@@ -293,7 +301,7 @@ async def tenant_atual(
         request.state.vinculo = vinculo
         _exigir_escopo(tenant, request.method, request.url.path)
         registrar_tenant_autenticado(request, tenant)
-        await marcar_consumidor(request, db, consumidor, tenant.id, settings)
+        await marcar_consumidor(request, db, consumidor, tenant, settings)
         return tenant
     except CredencialInvalida as exc:
         cota_consumidor.recusar_se_ip_esgotado(request)
@@ -310,13 +318,13 @@ async def tenant_atual(
         # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial revogada; emita outra antes de continuar",
+            detail="credencial revogada; peça outra à administração da plataforma",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
     except CredencialExpirada as exc:
         cota_consumidor.recusar_se_ip_esgotado(request)
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial expirada; rotacione para obter outra",
+            detail="credencial expirada; peça outra à administração da plataforma",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc

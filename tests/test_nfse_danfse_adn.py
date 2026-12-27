@@ -224,10 +224,10 @@ def documento():
 
 
 class TestObterDanfse:
-    def test_adn_respondeu_sai_o_oficial(self, documento) -> None:
+    async def test_adn_respondeu_sai_o_oficial(self, documento) -> None:
         fonte = _Fonte(PDF_OFICIAL)
 
-        obtido = obter_danfse(documento, fonte)
+        obtido = await obter_danfse(documento, fonte)
 
         assert obtido == DanfseObtido(PDF_OFICIAL, "adn")
         assert fonte.pedidas == [documento.chave]
@@ -245,27 +245,27 @@ class TestObterDanfse:
         ],
         ids=["sem-cliente", "sem-nota", "indisponivel", "sem-pdf"],
     )
-    def test_reserva_e_a_geracao_propria(self, documento, fonte, motivo: str) -> None:
-        obtido = obter_danfse(documento, fonte, sem_fonte="rota-sem-fonte")
+    async def test_reserva_e_a_geracao_propria(self, documento, fonte, motivo: str) -> None:
+        obtido = await obter_danfse(documento, fonte, sem_fonte="rota-sem-fonte")
 
         assert obtido.origem == "propria"
         assert obtido.motivo_reserva == motivo
-        assert obtido.pdf == danfse_service.gerar_pdf_do_documento(documento)
+        assert obtido.pdf == danfse_service.gerar_do_xml(documento.xml_autorizado)
 
-    def test_documento_sem_chave_nem_consulta_o_adn(self, documento) -> None:
+    async def test_documento_sem_chave_nem_consulta_o_adn(self, documento) -> None:
         documento.chave = None
         fonte = _Fonte(PDF_OFICIAL)
 
-        obtido = obter_danfse(documento, fonte)
+        obtido = await obter_danfse(documento, fonte)
 
         assert (obtido.origem, obtido.motivo_reserva) == ("propria", "sem-chave")
         assert fonte.pedidas == []
 
     @pytest.mark.parametrize("xml", [None, "<NFSe"], ids=["sem-xml", "xml-quebrado"])
-    def test_sem_xml_legivel_nao_ha_danfse(self, documento, xml: str | None) -> None:
+    async def test_sem_xml_legivel_nao_ha_danfse(self, documento, xml: str | None) -> None:
         documento.xml_autorizado = xml
         with pytest.raises(ErroDanfse):
-            obter_danfse(documento, None, sem_fonte="x")
+            await obter_danfse(documento, None, sem_fonte="x")
 
 
 class _Sessao:
@@ -588,18 +588,18 @@ class TestRota:
         configurar_rota(_conf())
         adn.resposta = httpx.Response(404)
 
-        geradas: list[str] = []
+        geradas: list[str | None] = []
 
-        def falha(documento: Any, *, situacao: Any) -> bytes:
-            geradas.append(documento.chave)
+        def falha(xml: str | None, *, situacao: Any) -> bytes:
+            geradas.append(xml)
             raise ErroDanfse("sem PDF")
 
-        monkeypatch.setattr(danfse_service, "gerar_pdf_do_documento", falha)
+        monkeypatch.setattr(danfse_service, "gerar_do_xml", falha)
 
         assert (await self._baixar(cliente, emitida)).status_code == 422
         chave = emitida["emissao"]["chave"]
         assert adn.pedidos == [f"{BASE}/danfse/{chave}"], "o ADN foi consultado antes"
-        assert geradas == [chave], "a geração própria foi tentada"
+        assert len(geradas) == 1 and chave in (geradas[0] or ""), "a geração própria foi tentada"
         assert adn.fechados == 1
 
     async def test_base_fora_dos_hosts_oficiais_nao_sai(
