@@ -60,6 +60,7 @@ from app.nfe.transporte import (
     TransporteSOAP,
     extrair_uf_emitente,
 )
+from app.nfe.validacao import ErroValidacaoNFe
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
 from app.rbac.permissoes import Permissao
 
@@ -278,6 +279,13 @@ async def registrar_evento(
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
+    except ErroValidacaoNFe as exc:
+        # O evento montado não passou na conferência local: nada saiu.
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe=str(exc),
+            detalhes=[{"regra": "leiaute do evento", "recebido": str(exc)[:500]}],
+        ) from exc
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

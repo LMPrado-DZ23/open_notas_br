@@ -64,6 +64,17 @@ MAX_CORRECAO: Final = 1000
 MAX_SEQUENCIA: Final = 20
 
 
+#: `TProt` do `tiposBasico_v4.00.xsd` e do `tiposBasico_v1.03.xsd` dos eventos: 15 posições, ou 17 conforme o modelo e a UF
+#: (NT 2026.011-RTC v1.01, P24; NT 2025.002-RTC v1.62: a SEFAZ-SP, na NFC-e).
+PADRAO_PROTOCOLO: Final = r"[0-9]{15}|[0-9]{17}"
+#: O `TProt` do pacote do 110112 (`nfe-cancsubst-1.00/tiposBasico_v1.03.xsd`) parou nas 15: o que fazer com a NFC-e de 17.
+SEM_110112_COM_17: Final = (
+    "o protocolo da NFC-e a cancelar tem 17 posições, e o leiaute oficial do cancelamento por substituição (110112) só "
+    "aceita 15 (NT 2018.004, P23; e110112_v1.00.xsd): nada foi enviado. O cancelamento comum (110111) aceita as 17: peça-o, "
+    "se a UF ainda o aceitar para esta nota, ou trate com a SEFAZ da UF"
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Evento:
     """Dados comuns aos dois eventos do emitente."""
@@ -125,8 +136,10 @@ def cancelamento(
             f"justificativa do cancelamento precisa ter {MIN_JUSTIFICATIVA} a "
             f"{MAX_JUSTIFICATIVA} caracteres (MOC §4.9.1); recebido {len(texto)}"
         )
-    if not (protocolo.isascii() and protocolo.isdigit()) or not 1 <= len(protocolo) <= 15:
-        raise ErroValidacaoNFe(f"protocolo da NF-e inválido: {protocolo!r}")
+    if not re.fullmatch(PADRAO_PROTOCOLO, protocolo):
+        raise ErroValidacaoNFe(
+            f"protocolo da NF-e inválido: {protocolo!r}; o leiaute aceita 15 ou 17 posições"
+        )
 
     return Evento(
         chave=chave,
@@ -156,6 +169,8 @@ def cancelamento_substituicao(
     A ordem do dicionário é a ordem do `e110112_v1.00.xsd`. `cOrgaoAutor` é a UF da chave (regra P20-10, 455).
     """
     _validar_comum(chave, cnpj, sequencia, tp_amb)
+    if len(protocolo) == 17:
+        raise ErroValidacaoNFe(SEM_110112_COM_17)
     evento = cancelamento(
         chave=chave,
         cnpj=cnpj,
@@ -300,11 +315,18 @@ def validar_env_evento_substituicao(xml: bytes, *, schemas_dir=None) -> None:
 
 
 def proc_evento_valido(xml: bytes, *, tipo: str) -> bool:
-    """`procEventoNFe` válido no schema oficial; o do 110112 também no próprio, que fecha o `detEvento`."""
+    """`procEventoNFe` válido no schema oficial; o evento do 110112 também no próprio, que fecha o `detEvento`.
+
+    O `retEvento` fica com o schema geral: o do 110112 ainda pede 15 posições no `nProt`, e o protocolo do evento pode ter
+    17 (NT 2025.002-RTC v1.62, §5.5, R51). Recusar a prova deixaria a nota já cancelada como não cancelada.
+    """
     try:
         validar_xml(xml, arquivo="procEventoNFe_v1.00.xsd", versao="evento-1.00")
         if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
-            validar_xml(xml, arquivo="procEventoCancSubst_v1.00.xsd", versao=PASTA_CANCSUBST)
+            evento = etree.fromstring(xml).find(f"{{{NS}}}evento")
+            validar_xml(
+                etree.tostring(evento), arquivo="eventoCancSubst_v1.00.xsd", versao=PASTA_CANCSUBST
+            )
     except ErroValidacaoNFe:
         return False
     return True
@@ -330,11 +352,6 @@ def fala_do_evento(
         and campo("tpAmb") == tp_amb
         and re.fullmatch(f"0*{sequencia}", campo("nSeqEvento")) is not None
     )
-
-
-#: `TProt` do `tiposBasico_v4.00.xsd` e do `tiposBasico_v1.03.xsd` dos eventos: 15 posições, ou 17 conforme o modelo e a UF
-#: (NT 2026.011-RTC v1.01, P24; NT 2025.002-RTC v1.62: a SEFAZ-SP, na NFC-e).
-PADRAO_PROTOCOLO: Final = r"[0-9]{15}|[0-9]{17}"
 
 
 def exigir_retorno_do_evento(
