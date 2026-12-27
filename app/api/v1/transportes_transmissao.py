@@ -40,6 +40,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -64,6 +65,7 @@ from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contingencia.transmissao import prova_da_chave
 from app.contrato_v2.simulador_transporte import URL_SIMULADOR
+from app.contrato_v2.venda import conferir_documento_e_soltar
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -559,6 +561,9 @@ async def _fluxo(
             raise await desfazer(exc) from exc
         # A consulta do status abriu uma transação de leitura: termina aqui, antes da recepção.
         await db.commit()
+    if antes_de_enviar is None and gerado is not None:
+        # O documento já existia (reenvio depois do 217): se é do v2, tem uma venda, conferida com a reserva gravada.
+        antes_de_enviar = partial(conferir_documento_e_soltar, db, tenant_id, documento_id)
     if antes_de_enviar is not None:
         try:
             await antes_de_enviar()

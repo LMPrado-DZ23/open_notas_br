@@ -222,19 +222,20 @@ def pendencias(codigo: str, tp_emis: str) -> list[str]:
 
 
 async def linha_de(
-    db: AsyncSession, registro: DocumentoV2, *, travar: bool = False
+    db: AsyncSession, registro: DocumentoV2, *, travar: bool = False, reler: bool = False
 ) -> DocumentoContingencia | None:
-    """A linha da contingência do documento do registro. `travar`: relida com trava, na ordem única (antes do documento
-    e do registro; `app.contrato_v2.venda.travar_cadeia`)."""
+    """A linha da contingência do documento do registro. `reler`: o que está gravado agora, e não o objeto da sessão.
+    `travar`: relida com trava, na ordem única (antes do documento e do registro; `app.contrato_v2.venda.travar_cadeia`)."""
     if registro.fiscal_document_id is None:
         return None
     consulta = select(DocumentoContingencia).where(
         DocumentoContingencia.tenant_id == registro.tenant_id,
         DocumentoContingencia.fiscal_document_id == registro.fiscal_document_id,
     )
-    consulta = (
-        consulta.with_for_update().execution_options(populate_existing=True) if travar else consulta
-    )
+    if travar or reler:
+        consulta = consulta.execution_options(populate_existing=True)
+    if travar:
+        consulta = consulta.with_for_update()
     linha: DocumentoContingencia | None = await db.scalar(consulta)
     return linha
 
@@ -246,7 +247,8 @@ def estado_da_linha(linha: DocumentoContingencia) -> str | None:
     if linha.autorizador != regras.AUTORIZADOR_NORMAL or linha.status == STATUS_AUTORIZADA:
         return None
     if linha.status == STATUS_EPEC_RECUSADO:
-        return "rejeitado"
+        # O EPEC recusado que voltou à rede: até a resposta (ou a reconsulta, se o processo caiu), pode estar registrado.
+        return SITUACAO_INCERTA if linha.epec_motivo == contingencia.EPEC_EM_VOO else "rejeitado"
     if linha.status == STATUS_REJEITADA:
         return "denegado" if denegada(linha.modelo, linha.ultimo_cstat) else "rejeitado"
     if epec_sem_registro(linha):
@@ -343,6 +345,16 @@ async def exigir_nao_substituida(db: AsyncSession, linha: DocumentoContingencia)
         )
 
 
+def exigir_nao_denegada(linha: DocumentoContingencia) -> None:
+    """A rejeição se corrige (o cadastro do emitente ou do destinatário, por exemplo) e o mesmo XML pode voltar. A denegação
+    não: a nota ficou registrada no autorizador, com o número, e retransmiti-la não muda o desfecho."""
+    if estado_da_linha(linha) == "denegado":
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"o documento foi denegado (cStat {linha.ultimo_cstat}): o desfecho é definitivo, e ele não é retransmitido",
+        )
+
+
 def simulada() -> Any:
     """Condição SQL: o documento da linha nasceu no ambiente `simulacao` do v2."""
     return exists().where(
@@ -371,6 +383,7 @@ __all__ = [
     "e_simulada",
     "epec_sem_registro",
     "estado_da_linha",
+    "exigir_nao_denegada",
     "exigir_nao_substituida",
     "linha_da_anterior",
     "linha_de",

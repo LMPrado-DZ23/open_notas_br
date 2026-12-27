@@ -289,6 +289,7 @@ async def transmitir_linha(
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
     contingencia.exigir_sem_envio_vigente(linha)
+    contingencia_v2.exigir_nao_denegada(linha)
     await contingencia_v2.exigir_nao_substituida(db, linha)
     # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
     exigir_producao_habilitada(

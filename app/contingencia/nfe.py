@@ -36,7 +36,11 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
-from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
+from app.db.models.contingencia import (
+    STATUS_AUTORIZADA,
+    STATUS_EPEC_RECUSADO,
+    DocumentoContingencia,
+)
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz
@@ -329,12 +333,16 @@ async def registrar_epec_da_nfe(
             )
         autorizada = atual.status == STATUS_AUTORIZADA
 
-    async def soltar() -> None:
-        """Sem resposta para anotar: a linha volta a ser o que era, se ainda é desta requisição."""
+    async def soltar(*, sem_resposta: bool = False) -> None:
+        """Nada para anotar: a linha volta a ser o que era, se ainda é desta requisição. `sem_resposta`: o EPEC saiu, e a
+        recusa de um envio anterior deixa de ser o desfecho: este pode estar registrado."""
         atual = await reler()
         if contingencia.e_dono(atual, reservado.dono):
             atual.epec_motivo = reservado.ultimo_motivo
             atual.proxima_tentativa = reservado.proxima_tentativa
+            if sem_resposta and atual.status == STATUS_EPEC_RECUSADO:
+                contingencia.reabrir_epec(atual)
+                await desfecho.acompanhar_v2(sessao, atual, documento)
         await sessao.commit()
 
     try:
@@ -360,7 +368,7 @@ async def registrar_epec_da_nfe(
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # O SOAP Fault não prova que o EPEC ficou de fora: como a queda, a linha fica sem desfecho e a repetição (ou a
         # consulta da regularização) decide.
-        await soltar()
+        await soltar(sem_resposta=True)
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(

@@ -11,7 +11,7 @@ Ordem única das travas, em todo modelo (`ORDEM_DAS_TRAVAS`; `tests/test_venda_o
 2. a venda (`v2cadeia:<modelo>:<raiz>`);
 3. as referências que já existem na cadeia (`v2:<modelo>:<ref>`: a anterior, a dona da assinatura);
 4. o evento (`evento:...`, `v2ev:...`);
-5. as linhas: os documentos fiscais (na ordem de `tentativas_da_cadeia`), os registros, a fatura e a trilha.
+5. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os registros, a fatura e a trilha.
 
 A referência anterior vem depois da venda, e não antes: quem já segura a venda (a devolução da chave da NF-e, que só
 descobre a dona da assinatura lendo sob a trava da venda) trava referências existentes depois dela, e a anterior antes
@@ -27,9 +27,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contrato_v2 import contingencia
 from app.contrato_v2.modelos import ModeloV2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar as _travar
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
@@ -122,6 +124,7 @@ _CSTAT_CANCELADA = "101"
 _TIPO_CANCELAMENTO = "110111"
 #: No transporte, o documento dado por "não consta" (217) pode voltar a ser transmitido pela v1, com o registro ainda em
 #: `erro_envio`: só o documento diz que há envio sem desfecho.
+#: O mesmo na contingência: a rejeitada volta ao autorizador com o registro ainda `rejeitado`, e quem diz é a linha.
 REENVIADA_SEM_DESFECHO = "foi transmitida de novo e está sem desfecho"
 _SEM_CONFIRMACAO = "SEM_CONF"
 
@@ -160,10 +163,13 @@ async def situacao_na_venda(
 ) -> str | None:
     """Por que a tentativa barra outra nota da mesma venda, ou `None`. Uma venda, uma nota, decidido pela fonte da
     verdade: a prova gravada no documento fiscal (de qualquer rota, a v1 inclusive), lida agora, sob a trava da venda.
-    Sem prova, barra o desfecho desconhecido e a chave autorizada para outro XML. Não barram a nota cancelada nem a
-    tentativa de outro ambiente (a de simulação não barra a de homologação, nem o contrário: são sequências à parte)."""
+    Sem prova, barra o desfecho desconhecido, a chave autorizada para outro XML e o documento que pode estar na rede
+    (`_pode_estar_na_rede`). Não barram a nota cancelada nem a tentativa de outro ambiente (a de simulação não barra a de
+    homologação, nem o contrário: são sequências à parte)."""
     if tentativa.ambiente != ambiente:
         return None
+    # Antes do documento, com a trava: a ordem única.
+    linha = await contingencia.linha_de(db, tentativa, travar=travar, reler=True)
     consulta = (
         select(FiscalDocument)
         .where(FiscalDocument.id == tentativa.fiscal_document_id)
@@ -202,12 +208,33 @@ async def situacao_na_venda(
         return "tem a chave autorizada para outro XML"
     if tentativa.estado not in SUBSTITUIVEIS:
         return f"está em {tentativa.estado}"
-    reenviada = (
+    return REENVIADA_SEM_DESFECHO if _pode_estar_na_rede(documento, linha) else None
+
+
+def _pode_estar_na_rede(
+    documento: FiscalDocument | None, linha: DocumentoContingencia | None
+) -> bool:
+    """A tentativa terminou sem nota, e o documento dela voltou (ou pode ter voltado) ao autorizador?
+
+    Todo caminho que reenvia grava isso em transação própria antes da rede, e o estado do registro só muda com o
+    desfecho; se o processo cai no meio, o gravado continua dizendo:
+
+    - a transmissão posterior e o EPEC (rotas da v1 e do `/v2`, e os dois workers), na linha da contingência
+      (`reservar_envio`, `reservar_epec`), mesmo com a reserva vencida: só a prova ou a reconsulta a tiram de lá;
+    - a emissão de transporte da v1 sobre a mesma chave, no documento (`SEM_CONF`).
+
+    Os outros modelos não têm como reenviar pela v1 o documento do `/v2`: lá ele é achado pela chave de idempotência ou
+    pela fatura de quem o emitiu, e o do `/v2` não tem nenhuma das duas (`tests/test_venda_v1.py`)."""
+    if linha is not None and contingencia.estado_da_linha(linha) in (
+        contingencia.EM_CONTINGENCIA,
+        contingencia.SITUACAO_INCERTA,
+    ):
+        return True
+    return (
         documento is not None
         and documento.tipo_documento in TIPOS_TRANSPORTE
         and documento.codigo_status == _SEM_CONFIRMACAO
     )
-    return REENVIADA_SEM_DESFECHO if reenviada else None
 
 
 async def _cancelamento_provado(db: AsyncSession, documento: FiscalDocument) -> bool:
@@ -281,9 +308,11 @@ async def conferir_e_soltar(db: AsyncSession, tenant: Tenant, registro: Document
 async def conferir_documento_e_soltar(
     db: AsyncSession, tenant_id: uuid.UUID, fiscal_document_id: uuid.UUID
 ) -> None:
-    """A venda do documento em contingência, conferida de novo quando ele vai ao autorizador (transmissão posterior e
-    EPEC, pela rota ou pelo worker). Barrada, a transação também termina, sem nada gravado: quem chama devolve a linha à
-    fila, e o registro continua `em_contingencia`, porque o documento já circula. O documento da v1 não tem venda."""
+    """A venda do documento já gravado, conferida de novo quando ele vai ao autorizador (transmissão posterior e EPEC, pela
+    rota ou pelo worker, e o reenvio do transporte pela v1). Quem chama já marcou o envio em transação própria: ou esta
+    conferência vê a outra tentativa, ou a outra vê a marca. A raiz também é conferida: rejeitada, pode ter sido
+    substituída antes de voltar. Barrada, a transação também termina, sem nada gravado: quem chama devolve o documento ao
+    que era. O documento da v1 não tem venda."""
     registro = await db.scalar(
         select(DocumentoV2).where(
             DocumentoV2.tenant_id == tenant_id,
@@ -293,7 +322,7 @@ async def conferir_documento_e_soltar(
     tenant = await db.get_one(Tenant, tenant_id, populate_existing=True)
     try:
         if registro is not None:
-            await reconferir_antes_do_envio(db, tenant, registro)
+            await _conferir_com_trava(db, tenant, registro)
     finally:
         await db.commit()
 
@@ -304,8 +333,11 @@ async def reconferir_antes_do_envio(
     """Logo antes de transmitir a substituta (off-line, na transação que grava): a venda travada de novo e os documentos da
     cadeia lidos com trava. A prova que outra rota gravou (v1, consulta, recibo) depois da primeira conferência barra
     aqui, e a que está sendo gravada agora é esperada."""
-    if not registro.substitui_referencia:
-        return
+    if registro.substitui_referencia:
+        await _conferir_com_trava(db, tenant, registro)
+
+
+async def _conferir_com_trava(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:
     # A leitura da cadeia relê os registros do banco (`populate_existing`): o que está só na sessão vai antes.
     await db.flush()
     modelo = ModeloV2(registro.modelo)
