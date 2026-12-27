@@ -3212,14 +3212,15 @@ regime é escolhido pelo fato gerador ou pela competência. Se a data mudar de n
 
 ### B. Depende do ajuste dos atos técnicos anunciado no item 5: não mudou
 
-Todos seguem o texto publicado. A matriz tem uma célula por grupo, no domínio "Adiamento da CBS, do IBS e do IS (01 e 02/2027)".
+Todos seguiam o texto publicado em 24/12. **As notas de 23/12, versionadas em 26/12, resolveram as linhas marcadas** (seção "Notas
+técnicas de 23/12/2026"); as outras continuam como estavam. A matriz tem uma célula por grupo, no domínio "Adiamento da CBS, do IBS e do IS (01 e 02/2027)".
 
 | Ponto | Onde | O que falta saber |
 |---|---|---|
-| `vTotDFe` soma IBS e CBS desde 01/01/2027 | `app/bpe/pedido.py:633`, `app/bpe/pedido_ta.py:366`, `app/bpe/evento.py:230`, `app/cte/ibscbs.py:592` (CT-e e CT-e OS), `app/ctesimp/gerador.py:453`, `app/nf3e/gerador.py:498`, `app/nfag/pedido.py:854`, `app/nfcom/pedido.py:954`, `app/nfgas/pedido.py:1143` | se o autorizador soma em janeiro e fevereiro, com o tributo só em teste (rejeição 365). Enquanto isso a resposta avisa: `app/tributario/aviso_total_dfe.py` |
-| Alíquota da CBS de 2027 no documento | `app/rtc/regras.py:241` | o número que o autorizador confere; por isso o motor não recusa outro, nem os 0,9% de 2026, e não avisa |
-| CBS zero obrigatória na ZFM/ALC e exceções por ano | `app/rtc/regras.py:337`, `app/rtc/nfe.py:263`, `app/cte/ibscbs.py:470` | se a regra de 2027 vale já em janeiro |
-| Homologação de 2026 aceita as alíquotas de 2027; compra governamental em 2027 e 2028 | `app/rtc/regras.py:248` e `:253` | idem |
+| `vTotDFe` com IBS e CBS | nos geradores de cada modelo | **resolvido**: soma desde 01/03/2027 (regra 365 das NTs 2027.001) |
+| Alíquota da CBS de 2027 no documento | `app/rtc/regras.py` (`_aceitas`) | **resolvido** fora da NF-e: até 28/02/2027 valem as de 2026 e as de 2027 (NTs 2027.001, p. 3) |
+| CBS zero obrigatória na ZFM/ALC e exceções por ano | `app/rtc/nfe.py:263` | se a regra de 2027 vale já em janeiro; **resolvido** fora da NF-e, desde 01/03/2027 |
+| Homologação de 2026 aceita as alíquotas de 2027; compra governamental em 2027 e 2028 | `app/rtc/regras.py` | **resolvido**: a transição vale nos dois ambientes; a 347 começa em 01/03/2027 |
 | Etapas 2 e 3 da NT 2025.002 e data mínima da perda (UB118a-30) | `app/contrato_v2/regras_rtc.py:57`, `:58` e `:66` | cronograma e data novos |
 | Eventos 211122 e 211134, e a venda "anterior a janeiro/2027" | `app/nfe/eventos_rtc.py:95`, `:96` e `:72`; `app/rtc/nfe.py:210` | datas de habilitação e o corte da devolução |
 | cClassTrib com vigência desde 01/01/2027 | `app/tax/data/classificacoes_ibscbs.json` (29 linhas), `app/rtc/tabelas.py:125` | tabela republicada |
@@ -3273,7 +3274,7 @@ Todos seguem o texto publicado. A matriz tem uma célula por grupo, no domínio 
 - `fonte_aliquota_ibscbs.origem` ganha o valor `padrao_do_comunicado`: 2027 sem alíquota gravada. `PUT
   /v1/me/aliquotas-ibscbs/2027` continua aceitando, como antes.
 - Emissão e consulta de BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás, na v1 e no v2: campo novo `avisos`
-  (`codigo`, `mensagem`, `fonte`). `TOTAL_COM_CBS_IBS_DE_TESTE` sai no documento emitido de 01/01 a 28/02/2027 (data de
+  (`codigo`, `mensagem`, `fonte`). **Retirado em 27/12/2026, com a NT 2027.001:** `TOTAL_COM_CBS_IBS_DE_TESTE` sai no documento emitido de 01/01 a 28/02/2027 (data de
   Brasília) em que o `vTotDFe` soma IBS ou CBS maior que zero, e no evento de excesso de bagagem do BP-e na v1. No v2 esse
   evento não tem o que avisar: `dados` só leva texto simples, o grupo `IBSCBS` não cabe nele e o total é o da bagagem. As rotas da v1 que devolvem só o XML trazem o código no
   cabeçalho `X-Aviso`. `GET /v1/transportes/consulta` não traz o aviso: responde o veredito do autorizador, não o documento.
@@ -3422,15 +3423,19 @@ leva o CRT, decide o regime do cadastro fiscal, na data de emissão:
   concordam (CRT 3 sem Simples, 1 e 2 com Simples, 4 com MEI). O cadastro nasce como Simples por padrão: sem `regime_inicio`,
   nada se afirma. Configurações do mesmo emitente e ambiente que se contradizem também não. Do Simples anterior não se sabe se houve
   excesso de sublimite. O CNPJ se compara pela raiz.
+- **O começo é 01/01/2027, também com o adiamento.** A regra da NT 2026.004 v1.02 §3 é "válida a partir de 2027", e a NT 2027.001,
+  p. 3, só acrescenta 0,9% às alíquotas aceitas até 28/02/2027: o zero não está nela.
 - **Em 2026 nada disso vale**: a NT fixa 0,90%, com zero só na tributação regular e na área incentivada. O zero é 326 em todos os
   regimes, como antes.
 - O aviso sai do XML, igual na emissão, na consulta e na repetição, e no `X-Aviso`.
 
-**1-B. `gTribSN` e `tpRegimeIBSCBS` do Simples (NT 2026.005 v1.01).** Em vigor na homologação e, na produção, desde 14/12/2026.
+**1-B. `gTribSN` e `tpRegimeIBSCBS` do Simples (NT 2026.005, hoje na v1.02).** Em vigor na homologação e, na produção, em duas datas:
+14/12/2026 ou 01/03/2027, conforme a regra (seção "Notas técnicas de 23/12/2026").
 
 - **NFCom, BP-e, BP-e TA e BP-e TM** montam os dois. As regras do §6 estão em `app.dfe_servicos.simples` (1100 a 1106), as do emitente
   no §4 (1090 e 1091), as dos totais (1110 a 1112) no total de cada documento. O TM passou a montar também o `IBSCBS` e o
-  `IBSCBSTot`, que o motor não tinha: sem eles não há onde pôr o `gTribSN`. Desde 2027, o `vTotDFe` do TM soma IBS e CBS.
+  `IBSCBSTot`, que o motor não tinha: sem eles não há onde pôr o `gTribSN`. O `vTotDFe` do TM soma IBS e CBS desde
+  01/03/2027.
 - **Alíquotas e valores do `gTribSN` vêm do pedido.** A NT não dá a conta (`vIBSSN` = base x `pIBSSN` não é regra dela), então o
   motor não calcula nem confere. O impresso não muda: nenhuma NT o manda.
 - **Item sem o grupo `IBSCBS`** não é recusado: a regra 001 das NT 2025.001 RTC dispensa o Simples e manda aplicar as demais "se o
@@ -3442,7 +3447,7 @@ leva o CRT, decide o regime do cadastro fiscal, na data de emissão:
 - **NFAg**: o `gTribSN` é montado como informado, sem as regras da NT.
 - **O que falta de fonte.** A NT 2026.005 (Simples Nacional) da NF3e, da NFAg e da NFGás não está em `sources/`. No XSD versionado, o
   `TTribNF3e` e o `TTribNFGas` não têm `gTribSN`; a DC-e não tem `gTribSN` nem CRT. Na NF-e e na NFC-e o grupo já existia.
-- **Lacuna registrada:** as alíquotas do IBS e da CBS do BP-e (316, 321 e 326) só são conferidas no caso do excesso de sublimite.
+- **Lacuna fechada em 27/12/2026:** as alíquotas do IBS e da CBS do BP-e (316, 321 e 326) passaram a ser conferidas em todos os casos.
 
 **2. Compra da União em 2027: 10,5% ou 10,4%?** As fontes não dizem a mesma coisa, e o motor não concilia.
 
@@ -3557,3 +3562,60 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
 - **Ainda somam como devidos** (lote da apuração, pendente): o ISS com exigibilidade suspensa (6 e 7) que vem com
   `ValorIss`, e o ISS retido pelo tomador. `total_iss` os conta como ISS das notas; separá-los do que o prestador
   recolhe fica para esse lote.
+
+## 2026-12-27 — Notas técnicas de 23/12/2026: Simples, `vTotDFe`, alíquotas da transição e regra 347
+
+**O fato.** Os documentos que o comunicado do adiamento prometia saíram em 23/12: NT 2027.001 v1.00 de BP-e, CT-e, NF3e, NFCom, NFAg
+e NFGás, NT 2026.005 SN v1.02 de NFCom, BP-e e CT-e e IT DFe 2027.001 v1.00. Fontes em `sources/oficiais/leva-dfe-2026-12-23/`. As páginas
+usadas foram conferidas também quanto a texto riscado, que a extração não mostra.
+
+A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os modelos a leem de lá.
+
+| Regra | Fonte | No motor |
+|---|---|---|
+| `vTotDFe` (365): até 28/02/2027 23h59 não soma IBS nem CBS; desde 01/03/2027 soma e tira o `vProd` do item de ajuste | NT 2027.001, p. 3 e regra 365: BP-e §6 p. 7 (inclui TA, TM e excesso de bagagem), CT-e §6 p. 7, NFCom §8 p. 13, NF3e §5 p. 9, NFAg §5 p. 9, NFGás §7 p. 10 | gerador ou pedido de cada modelo |
+| Alíquotas até 28/02/2027, nos dois ambientes: CBS 0,9 ou 10,40; IBS da UF 0,1 ou 0,05; do município 0,0 ou 0,05 | NT 2027.001, p. 3 dos seis | `app/rtc/regras.py` (`_aceitas`) |
+| Compra governamental (347), de 01/03/2027 a 2032: União zera UF e município; estado e DF, município; município, UF. Desde 2033, também a CBS dos três últimos | NT 2027.001: NF3e §6 p. 10, NFCom §9 p. 14, NFAg §6 p. 10, NFGás §8 p. 11, CT-e e BP-e §7 p. 7 | `ZERO_NA_COMPRA_GOV`; hoje só NFAg e NFGás têm `gCompraGov` no pedido |
+| Simples: 1101, 1103, 1104, 1105 e 1106 em produção desde 01/03/2027 | NT 2026.005 SN v1.02, histórico (p. 3) e §6 (pp. 6 a 8) | `app/dfe_servicos/simples.py` (`EM_PRODUCAO`, uma linha por rejeição) |
+| `cClass` 9000101 | IT DFe 2027.001 v1.00, p. 3 | tabela da SVRS extraída; a NF3e não confere a tabela e já o aceitava |
+
+### Decisões de leitura
+
+1. **O Simples ficou com duas datas de produção.** A v1.02 marca "aplicável no ambiente de produção a partir de 01/03/2027" regra por regra. As
+   marcadas são 1101, 1103, 1104, 1105, 1106, 1108 e 1109 (as duas últimas são da compra da União, que o motor não monta). As sem marca
+   (315, 326, 1090 a 1092, 1100, 1102, 1107 e 1110 a 1112) seguem em produção desde 14/12/2026. A lista é a mesma nas três notas.
+   Enquanto a regra não vale, o grupo informado é montado e a resposta traz `SIMPLES_REGRA_ADIADA`, com as rejeições que virão.
+2. **A 315 alcança o CRT 2 e o CRT 1 com `tpRegimeIBSCBS` 1.** A exceção que dispensava os CRT 1, 2 e 4 está riscada na p. 6 (já estava na v1.01, e o
+   lote anterior não a viu). Fica só a do CRT 1 sem `tpRegimeIBSCBS`. O MEI não leva o grupo por outra regra, a 1107.
+3. **Alíquotas misturadas passam.** A nota escreve um "ou" por alíquota e não fala em combinação. Cada ente é conferido sozinho: CBS de 0,9% com
+   IBS de 0,05% + 0,05% é aceito. A CBS só se confere no cClassTrib de alíquota padrão, como antes.
+4. **Na transição, a compra da União aceita também a soma (10,5%)** da NT 2026.004 §3, que a nova não revoga. O `gALCZFMCBS` e o CRT 2 sem
+   regime regular aceitam zero ou as alíquotas da transição; desde 01/03/2027, só zero.
+5. **O item de ajuste sai do total porque a 365 diz.** Ele entra positivo no `vProd` e no `vNF` e é neutralizado no `vTotDFe`. A regra que limita o uso
+   (1093), os outros campos de preço final e o sinal nas somas ficam para o lote seguinte.
+6. **O aviso `TOTAL_COM_CBS_IBS_DE_TESTE` saiu.** O total não leva mais tributo que não se cobra. O cliente passa a somar IBS e CBS no `vTotDFe` que
+   informa só a partir de 01/03/2027.
+7. **Alíquotas do BP-e (316, 321 e 326).** Passam a ser conferidas em BP-e, TA e TM (NT BP-e 2026.004 v1.02 §3, pp. 6 a 8). A CBS zero da área
+   incentivada passa até 28/02/2027 se o emitente está num município dela; a NT combina outros municípios, que ficam com o autorizador. O TM não é
+   recusado por ser TM: a NT 2026.002 o excluía, e o texto novo da mesma regra não repete a exclusão. Desde 01/03/2027 o zero pede o
+   `gALCZFMCBS`, que o pedido do BP-e não tem.
+8. **Texto riscado.** Todas as notas em uso foram varridas pelo traço no conteúdo da página, e as páginas de regra em que ele apareceu foram
+   conferidas na imagem ou no traço. Dois casos mudaram o motor. Um é a exceção da 315 (decisão 2). O outro é da **NFGás**: a NT 2026.004 v1.02,
+   p. 5, riscou `fatorPCS` e `fatorPTZ` das contas da 435 e da 1050. O valor do item é `vItem` x `qFaturada`; o motor multiplicava pelos fatores e
+   recusava a nota certa. Os demais riscados o motor já seguia (FS-DA, EPEC, G101a e CT-e globalizado; NF3e normal com ajuste) ou são do
+   lote seguinte (sinais da NT 2027.001, NFCom 434, NFGás G61a).
+
+### Os outros modelos
+
+- **NF-e e NFC-e**: o `vNFTot` fica no lote da NF-e. As alíquotas já mudam aqui, porque o núcleo `app/rtc/regras.py` é comum, e a NT 2025.002
+  v1.62 diz o mesmo: até 28/02/2027 aceita as de 2026 e as de 2027 (p. 7; UB18-10, UB37-10 e UB56-20, pp. 53, 56 e 60).
+- **NFS-e**: os valores de IBS e CBS vêm da SEFIN; o motor não os soma a total nenhum.
+- **MDF-e e DC-e**: nenhuma das notas de 23/12 trata deles, e o leiaute não tem `vTotDFe`.
+
+### O que fica fora
+
+- O pedido da NF3e não tem `indSemCST`, que a NT 2027.001 pede no item de ajuste: o código 9000101 passa, mas com um grupo de ICMS (CST 41 no
+  teste). Entra no lote do item de ajuste.
+- A NF3e continua sem conferir a alíquota do ano (316, 321 e 326).
+- A NT CT-e 2027.001, p. 6, revoga a 909 (complementar do Simples com chaves de meses diferentes) e cria a 1119: um só CT-e complementado. O motor
+  ainda recusa pela 909. Com a 1119 em vigor o mesmo pedido, com dois ou mais complementados, continua recusado, por outro código.

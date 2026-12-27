@@ -1,15 +1,16 @@
-"""`gTribSN` e `tpRegimeIBSCBS` do Simples Nacional nos DF-e de serviço (NT 2026.005 v1.01 da NFCom e do BP-e).
+"""`gTribSN` e `tpRegimeIBSCBS` do Simples Nacional nos DF-e de serviço (NT 2026.005 v1.02 da NFCom, do BP-e e do CT-e).
 
 A tabela do §2.2 e as regras dos §§4, 6 e 7 estão escritas à mão aqui: o que cada par CRT x `tpRegimeIBSCBS` informa e a
 rejeição de cada desvio. Regras puras primeiro; depois o XML no XSD oficial e as rotas, com PostgreSQL real e autorizador
-falso, dos dois lados de 14/12/2026 e da virada do ano.
+falso, dos dois lados de 14/12/2026 (implantação) e de 01/03/2027 (as regras que a v1.02 adiou em produção).
 """
 
 from __future__ import annotations
 
 import copy
+import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -18,13 +19,18 @@ from app.bpe import gerador_ta, gerador_tm, pedido_ta, pedido_tm
 from app.bpe import pedido as pedido_bpe
 from app.certificates.cofre import CertificadoA1
 from app.core.catalogo_erros import ErroDeCliente
-from app.db.models.tenant import Tenant
+from app.core.fiscal import em_brasilia
+from app.cte import ibscbs as ibscbs_cte
+from app.db.models.invoice import FiscalDocument
+from app.dfe_servicos import simples
 from app.nfcom import gerador as gerador_nfcom
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
+from app.tributario import aviso_total_dfe
 from lxml import etree
+from sqlalchemy import select
 
 from tests import bpe_comum, bpe_variantes, nfcom_comum
-from tests.test_aviso_total_dfe import CALCULO, _preparar
+from tests.test_aviso_total_dfe import CALCULO, _preparar, em_producao
 from tests.test_aviso_total_dfe import _circuitos_limpos as _circuitos_limpos
 from tests.test_bpe_variantes_rotas_v1 import _ret as _ret_da_variante
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -33,6 +39,11 @@ from tests.verificacao_xmldsig import erros_xsd
 VESPERA_DA_NT = "2026-12-13T10:00:00-03:00"
 DIA_DA_NT = "2026-12-14T00:00:00-03:00"
 EM_2027 = "2027-03-10T10:00:00-03:00"
+DEZEMBRO, JANEIRO = "2026-12-31T23:59:00-03:00", "2027-01-01T00:00:00-03:00"
+REGRA = "REGRA_LEIAUTE"
+FEVEREIRO, MARCO = "2027-02-28T23:59:00-03:00", "2027-03-01T00:00:00-03:00"
+#: v1.02, pp. 6 a 8: "Regra de validação aplicável no ambiente de produção a partir de 01/03/2027".
+MARCADAS = {"1101", "1103", "1104", "1105", "1106"}
 #: 0,1230% e 0,4560% sobre R$ 100,00: valores do cliente, que o motor não calcula.
 IBS_SN = {"pIBSSN_ppm": 1230, "vIBSSN_cents": 12}
 CBS_SN = {"pCBSSN_ppm": 4560, "vCBSSN_cents": 46}
@@ -63,7 +74,21 @@ DESVIOS = [
     (("3", "2", True, True, False), {"1105"}),
     (("3", "3", True, True, True), {"1106"}),
     (("3", "3", True, False, False), {"1106"}),
+    # Regra 01 (315): só o CRT 1 sem regime está fora dela; a exceção dos CRT 1, 2 e 4 está riscada no PDF (p. 6).
+    (("1", "1", False, False, False), {"315"}),
+    (("2", "1", False, False, False), {"315"}),
+    (("2", None, False, False, True), {"315"}),
 ]
+#: (data, ambiente) -> valem as regras marcadas?
+VIGENCIAS = {
+    (DIA_DA_NT, "homologacao"): True,
+    (FEVEREIRO, "simulacao"): True,
+    (DIA_DA_NT, "producao"): False,
+    ("2027-01-01T00:00:00-03:00", "producao"): False,
+    (FEVEREIRO, "producao"): False,
+    ("2027-03-01T02:59:00+00:00", "producao"): False,
+    (MARCO, "producao"): True,
+}
 
 
 def _regime(emitente: dict[str, Any], crt: str, regime: str | None) -> dict[str, Any]:
@@ -129,7 +154,7 @@ def _conferir_nfcom(
     return conferir(
         EmitenteNFComIn.model_validate(emitente),
         DocumentoNFComIn.model_validate(documento),
-        dh_emissao=datetime.fromisoformat(quando),
+        dh_emissao=em_brasilia(datetime.fromisoformat(quando)),
         ambiente=ambiente,
     )
 
@@ -140,8 +165,16 @@ def _rejeicoes(chamada) -> set[str]:
         chamada()
     assert erro.value.codigo == "REGRA_LEIAUTE"
     detalhes = erro.value.extras["detalhes"]
-    assert all("2026.005 v1.01 §" in d["regra"] for d in detalhes), detalhes
-    return {d["regra"].split("rejeição ")[1].split(")")[0] for d in detalhes}
+    assert all("2026.005 v1.02 §" in d["regra"] for d in detalhes), detalhes
+    return {re.search("rejeição ([0-9]+)", d["regra"])[1] for d in detalhes}
+
+
+def _confere_rejeicoes(chamada, rejeicoes: set[str]) -> None:
+    """A recusa tem exatamente estas rejeições; sem nenhuma, o pedido passa."""
+    if rejeicoes:
+        assert _rejeicoes(chamada) == rejeicoes
+    else:
+        chamada()
 
 
 class TestNFCom:
@@ -151,14 +184,15 @@ class TestNFCom:
     def test_a_tabela_da_nt_passa(self, caso, ambiente: str, quando: str) -> None:
         _conferir_nfcom(*_nfcom(*caso, quando), quando, ambiente)
 
-    @pytest.mark.parametrize("ambiente", ["homologacao", "simulacao", "producao"])
+    @pytest.mark.parametrize("quando", VIGENCIAS, ids=str)
     @pytest.mark.parametrize(("caso", "rejeicoes"), DESVIOS, ids=str)
-    def test_cada_desvio_tem_a_sua_rejeicao(self, caso, rejeicoes, ambiente: str) -> None:
+    def test_cada_desvio_tem_a_sua_rejeicao(self, caso, rejeicoes, quando) -> None:
         crt, regime, *grupos = caso
-        emitente, documento = _nfcom(crt, regime, grupos=tuple(grupos))
-        assert (
-            _rejeicoes(lambda: _conferir_nfcom(emitente, documento, DIA_DA_NT, ambiente))
-            == rejeicoes
+        dia, ambiente = quando
+        emitente, documento = _nfcom(crt, regime, dia, tuple(grupos))
+        _confere_rejeicoes(
+            lambda: _conferir_nfcom(emitente, documento, dia, ambiente),
+            rejeicoes if VIGENCIAS[quando] else rejeicoes - MARCADAS,
         )
 
     @pytest.mark.parametrize(
@@ -171,26 +205,28 @@ class TestNFCom:
             lambda: _conferir_nfcom(emitente, nfcom_comum.documento(), DIA_DA_NT, "producao")
         ) == {rejeicao}
 
-    def test_em_producao_a_exigencia_comeca_em_14_12_2026(self) -> None:
+    def test_em_producao_as_regras_sem_marca_comecam_em_14_12_2026(self) -> None:
         """Na véspera o pedido como era passa em produção, e em homologação (já implantada) é recusado."""
         antigo = _nfcom("1", None, VESPERA_DA_NT, (True, False, False))
         _conferir_nfcom(*antigo, VESPERA_DA_NT, "producao")
-        for quando, ambiente in ((VESPERA_DA_NT, "homologacao"), (DIA_DA_NT, "producao")):
-            assert _rejeicoes(lambda q=quando, a=ambiente: _conferir_nfcom(*antigo, q, a)) == {
-                "1100",
-                "1101",
-            }
+        assert _rejeicoes(lambda: _conferir_nfcom(*antigo, VESPERA_DA_NT, "homologacao")) == {
+            "1100",
+            "1101",
+        }
+        assert _rejeicoes(lambda: _conferir_nfcom(*antigo, DIA_DA_NT, "producao")) == {"1100"}
+        sem = _nfcom("2", "1", VESPERA_DA_NT, (False, False, False))
+        _conferir_nfcom(*sem, VESPERA_DA_NT, "producao")
 
-    def test_na_vespera_quem_ja_usa_as_tags_segue_as_regras(self) -> None:
+    def test_na_vespera_quem_ja_usa_as_tags_segue_as_regras_sem_marca(self) -> None:
         """Quem informa o grupo ou o regime antes da data tem a mesma conferência: tag incoerente não vai ao XML."""
         _conferir_nfcom(*_nfcom("1", None, VESPERA_DA_NT), VESPERA_DA_NT, "producao")
-        incoerente = _nfcom("1", None, VESPERA_DA_NT, (False, True, False))
+        incoerente = _nfcom("1", None, VESPERA_DA_NT, (True, True, True))
         assert _rejeicoes(lambda: _conferir_nfcom(*incoerente, VESPERA_DA_NT, "producao")) == {
-            "1101"
+            "1100"
         }
-        so_regime = _nfcom("3", "2", VESPERA_DA_NT, (True, False, False))
+        so_regime = _nfcom("1", "1", VESPERA_DA_NT, (True, False, True))
         assert _rejeicoes(lambda: _conferir_nfcom(*so_regime, VESPERA_DA_NT, "producao")) == {
-            "1105"
+            "1102"
         }
 
     @pytest.mark.parametrize(
@@ -411,11 +447,16 @@ class TestBPe:
     def test_a_tabela_da_nt_passa(self, modelo: str, caso, ambiente: str, quando: str) -> None:
         _conferir_bpe(modelo, *BPE[modelo][0](*caso, quando), quando, ambiente)
 
+    @pytest.mark.parametrize("quando", VIGENCIAS, ids=str)
     @pytest.mark.parametrize(("caso", "rejeicoes"), DESVIOS, ids=str)
-    def test_cada_desvio_tem_a_sua_rejeicao(self, modelo: str, caso, rejeicoes) -> None:
+    def test_cada_desvio_tem_a_sua_rejeicao(self, modelo: str, caso, rejeicoes, quando) -> None:
         crt, regime, *grupos = caso
-        pedido = BPE[modelo][0](crt, regime, grupos=tuple(grupos))
-        assert _rejeicoes(lambda: _conferir_bpe(modelo, *pedido)) == rejeicoes
+        dia, ambiente = quando
+        pedido = BPE[modelo][0](crt, regime, dia, tuple(grupos))
+        _confere_rejeicoes(
+            lambda: _conferir_bpe(modelo, *pedido, dia, ambiente),
+            rejeicoes if VIGENCIAS[quando] else rejeicoes - MARCADAS,
+        )
 
     @pytest.mark.parametrize(
         ("crt", "regime", "rejeicao"), [("1", "3", "1090"), ("2", "2", "1090"), ("3", "1", "1091")]
@@ -426,13 +467,14 @@ class TestBPe:
         pedido = BPE[modelo][0](crt, regime, grupos=(True, False, False))
         assert _rejeicoes(lambda: _conferir_bpe(modelo, *pedido)) == {rejeicao}
 
-    def test_em_producao_a_exigencia_comeca_em_14_12_2026(self, modelo: str) -> None:
+    def test_em_producao_as_regras_sem_marca_comecam_em_14_12_2026(self, modelo: str) -> None:
         antigo = BPE[modelo][0]("1", None, VESPERA_DA_NT, (True, False, False))
         _conferir_bpe(modelo, *antigo, VESPERA_DA_NT, "producao")
-        for quando, ambiente in ((VESPERA_DA_NT, "homologacao"), (DIA_DA_NT, "producao")):
-            assert _rejeicoes(
-                lambda q=quando, a=ambiente: _conferir_bpe(modelo, *antigo, q, a)
-            ) == {"1100", "1101"}
+        assert _rejeicoes(lambda: _conferir_bpe(modelo, *antigo, VESPERA_DA_NT, "homologacao")) == {
+            "1100",
+            "1101",
+        }
+        assert _rejeicoes(lambda: _conferir_bpe(modelo, *antigo)) == {"1100"}
 
     @pytest.mark.parametrize("regime", [None, "2", "3", "4"])
     def test_gibscbs_exigido_pelo_cst_no_regime_normal(self, modelo: str, regime) -> None:
@@ -464,14 +506,18 @@ class TestBPe:
         [
             (DIA_DA_NT, 9000, True),
             (DIA_DA_NT, 0, True),
-            (EM_2027, 0, True),
-            (EM_2027, 104000, False),
+            (FEVEREIRO, 0, True),
+            (FEVEREIRO, 9000, True),
+            (FEVEREIRO, 104000, True),
+            (MARCO, 0, True),
+            (MARCO, 104000, False),
         ],
     )
     def test_cbs_do_excesso_de_sublimite(
         self, modelo: str, quando: str, ppm: int, passa: bool
     ) -> None:
-        """§6, 05 e 06 (rejeição 326): pode ser zero em 2026 e deve ser zero de 2027 em diante."""
+        """§6, 05 e 06 (rejeição 326): pode ser zero em 2026 e deve ser zero desde 2027; até 28/02/2027 a NT
+        2027.001 (p. 3) aceita também a alíquota de teste."""
         emitente, documento = BPE[modelo][0]("2", None, quando)
         g = _ibscbs(documento)["gIBSCBS"]
         cbs = round(g["vBC_cents"] * ppm / 1_000_000)
@@ -544,10 +590,11 @@ class TestTotalDoTM:
         detalhe = _tem_recusa("bpe-tm", emitente, documento, EM_2027, "TOTAL_DIVERGENTE")
         assert (detalhe["tag"], detalhe["esperado"]) == ("total.vTotDFe_cents", 33152)
 
-    def test_em_2026_o_vtotdfe_e_o_vbp(self) -> None:
-        emitente, documento = _bpe_tm("3", "2")
+    @pytest.mark.parametrize("quando", [DIA_DA_NT, FEVEREIRO])
+    def test_ate_fevereiro_de_2027_o_vtotdfe_e_o_vbp(self, quando: str) -> None:
+        emitente, documento = _bpe_tm("3", "2", quando)
         documento["total"]["vTotDFe_cents"] = 15000
-        assert _conferir_bpe("bpe-tm", emitente, documento).vTotDFe == 15000
+        assert _conferir_bpe("bpe-tm", emitente, documento, quando).vTotDFe == 15000
 
     def test_total_sem_trecho_com_o_grupo_e_trecho_sem_total(self) -> None:
         emitente, documento = _bpe_tm("3", None, grupos=(True, False, False))
@@ -651,60 +698,266 @@ async def test_pelas_rotas_v1_e_v2(
 COM_TOTAL = {"nfcom", "bpe-tm"}
 
 
-@pytest.mark.parametrize("quando", [VESPERA_DA_NT, DIA_DA_NT])
-@pytest.mark.parametrize("modelo", ["nfcom", "bpe"])
-async def test_em_producao_a_exigencia_comeca_em_14_12_2026(
-    cliente, sessao_db, transporte_falso, modelo: str, quando: str
-) -> None:
-    """NT 2026.005 v1.01, histórico: na véspera o Simples ainda emite sem o gTribSN; no dia, é a rejeição 1101."""
-    escopos = ("leitura", "emissao", "producao")
-    if modelo == "nfcom":
-        tenant = await nfcom_comum.tenant_nfcom(cliente, sessao_db, escopos=escopos)
-        await nfcom_comum.cadastrar_endpoints(sessao_db, ambiente="1")
+async def _em_producao(cliente, sessao_db, transporte_falso, modelo: str) -> dict[str, str]:
+    """Tenant do modelo com a produção habilitada e o autorizador falso respondendo por ela."""
+    if modelo.startswith("bpe-"):
+        cabecalho = await _preparar_variante(cliente, sessao_db, transporte_falso)
     else:
-        tenant = await bpe_comum.tenant_bpe(cliente, sessao_db, escopos=escopos)
-        await bpe_comum.cadastrar_endpoints(sessao_db, ambiente="1")
-    linha = await sessao_db.get(Tenant, uuid.UUID(tenant["id"]))
-    linha.producao_modelos = [modelo]
-    await sessao_db.commit()
-    enviados: list[bytes] = []
+        cabecalho = await _preparar(modelo, cliente, sessao_db, transporte_falso, None)
+    await em_producao(sessao_db, transporte_falso, modelo)
+    return cabecalho
 
-    async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
-        enviados.append(corpo)
-        if modelo == "nfcom":
-            retorno = nfcom_comum.ret_nfcom(nfcom_comum.chave_do_envio(corpo))
-            return retorno.replace(b"<tpAmb>2<", b"<tpAmb>1<")
-        return _ret_da_variante(corpo, tp_amb="1")
 
-    transporte_falso["impl"] = responder
-    sem = _corpo(modelo, "1", None, quando, grupos=(False, False, False))
-    resposta = await cliente.post(
+async def _emitir_em_producao(cliente, cabecalho, modelo: str, corpo: dict[str, Any]):
+    return await cliente.post(
         f"/v1/{modelo}/emitir",
-        json={**sem, "ambiente": "producao"},
-        headers={**tenant["cabecalho"], "Idempotency-Key": uuid.uuid4().hex},
+        json={**corpo, "ambiente": "producao"},
+        headers={**cabecalho, "Idempotency-Key": uuid.uuid4().hex},
     )
-    if quando == VESPERA_DA_NT:
-        assert resposta.status_code == 200 and resposta.json()["autorizado"], resposta.text
-        assert len(enviados) == 1
-        return
-    assert resposta.status_code == 422, resposta.text
-    assert ["1101" in d["regra"] for d in resposta.json()["detalhes"]] == [True]
-    assert enviados == []
 
 
 @pytest.mark.parametrize(
-    ("quando", "codigos"),
-    [("2027-02-10T10:00:00-03:00", "TOTAL_COM_CBS_IBS_DE_TESTE"), (EM_2027, None)],
+    "quando",
+    [DIA_DA_NT, "2026-12-31T23:59:00-03:00", "2027-01-01T00:00:00-03:00", FEVEREIRO, MARCO],
 )
-async def test_tm_com_o_grupo_avisa(
-    cliente, sessao_db, transporte_falso, quando: str, codigos: str | None
+@pytest.mark.parametrize("modelo", PEDIDOS)
+async def test_em_producao_a_regra_adiada_avisa_ate_a_vespera(
+    cliente, sessao_db, transporte_falso, modelo: str, quando: str
 ) -> None:
-    """O `vTotDFe` informado do BP-e TM soma o IBS e a CBS desde 01/01/2027: em janeiro e fevereiro, com o aviso do total."""
-    cabecalho = await _preparar_variante(cliente, sessao_db, transporte_falso)
-    corpo = _corpo("bpe-tm", "3", "2", quando)
-    total = corpo["documento"]["total"]
-    tributos = total["IBSCBSTot"]
-    total["vTotDFe_cents"] = total["vBP_cents"] + tributos["vIBS_cents"] + tributos["vCBS_cents"]
-    gerada = await cliente.post("/v1/bpe-tm", json=corpo, headers=cabecalho)
-    assert gerada.status_code == 200, gerada.text
-    assert gerada.headers.get("X-Aviso") == codigos
+    """v1.02, p. 3 e p. 7: o CRT 1 com meio `gTribSN` (1101) sai montado e com aviso até 28/02/2027; em 01/03, 422."""
+    cabecalho = await _em_producao(cliente, sessao_db, transporte_falso, modelo)
+    corpo = _corpo(modelo, "1", None, quando, grupos=(False, False, True))
+    resposta = await _emitir_em_producao(cliente, cabecalho, modelo, corpo)
+    if quando == MARCO:
+        assert resposta.status_code == 422, resposta.text
+        assert ["1101" in d["regra"] for d in resposta.json()["detalhes"]] == [True]
+        return
+    assert resposta.status_code == 200 and resposta.json()["autorizado"], resposta.text
+    (aviso,) = resposta.json()["avisos"]
+    assert aviso["codigo"] == "SIMPLES_REGRA_ADIADA"
+    assert "rejeição 1101" in aviso["mensagem"] and "01/03/2027" in aviso["mensagem"]
+    assert "v1.02" in aviso["fonte"]
+    # Do TA o banco guarda o protocolo à parte: o pacote oficial não traz o processado dele.
+    gravado = await sessao_db.scalar(select(FiscalDocument.xml_assinado))
+    raiz = etree.fromstring(gravado.encode())
+    item = next(raiz.iter("{*}IBSCBS"))
+    assert [e.text for e in item.findall("{*}gTribSN/*/*")] == ["0.4560", "0.46"]
+    documento = next(e for e in raiz.iter("{*}NFCom", "{*}BPe", "{*}BPeTA", "{*}BPeTM"))
+    xsd = "nfcom-1.00/nfcom_v1.00.xsd" if modelo == "nfcom" else f"bpe-1.00/{BPE[modelo][5]}"
+    assert erros_xsd(etree.tostring(documento), xsd) == []
+
+
+@pytest.mark.parametrize("quando", [DIA_DA_NT, FEVEREIRO, MARCO])
+async def test_em_producao_o_grupo_certo_ou_ausente_nao_avisa(
+    cliente, sessao_db, transporte_falso, quando: str
+) -> None:
+    """Quem já segue a nota não tem o que corrigir; sem o grupo `IBSCBS`, a 1101 não se aplica até valer."""
+    cabecalho = await _em_producao(cliente, sessao_db, transporte_falso, "nfcom")
+    certo = await _emitir_em_producao(
+        cliente, cabecalho, "nfcom", _corpo("nfcom", "1", None, quando)
+    )
+    assert certo.status_code == 200 and certo.json()["avisos"] == [], certo.text
+    sem = _corpo("nfcom", "1", None, quando)
+    sem["documento"] = nfcom_comum.documento()
+    ausente = await _emitir_em_producao(cliente, cabecalho, "nfcom", sem)
+    assert ausente.status_code == 200, ausente.text
+    esperado = ["SIMPLES_SEM_GTRIBSN"] if quando == MARCO else []
+    assert [a["codigo"] for a in ausente.json()["avisos"]] == esperado
+
+
+def _xml_do_simples(quando: str = FEVEREIRO, tp_amb: str = "1", mod: str = "57") -> str:
+    """CT-e do CRT 3 com opção pendente pelo CRT 2 (regime 3) e gIBSSN a mais: a 1106."""
+    return (
+        f"<CTe><ide><mod>{mod}</mod><dhEmi>{quando}</dhEmi><tpAmb>{tp_amb}</tpAmb></ide><emit><CRT>3</CRT>"
+        "<tpRegimeIBSCBS>3</tpRegimeIBSCBS></emit><imp><IBSCBS><gIBSCBS/><gTribSN><gIBSSN/><gCBSSN/></gTribSN></IBSCBS>"
+        "</imp></CTe>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("xml", "avisa"),
+    [
+        *((_xml_do_simples(mod=mod), True) for mod in ("57", "62", "63", "67")),
+        (_xml_do_simples(mod="55"), False),  # NF-e: outra nota técnica
+        (_xml_do_simples(MARCO), False),
+        (_xml_do_simples("2027-03-01T02:59:59+00:00"), True),
+        (_xml_do_simples("2027-02-28T22:00:00-05:00"), False),
+        (_xml_do_simples(tp_amb="2"), False),  # em homologação a regra já recusa
+        (_xml_do_simples().replace("<gIBSSN/>", ""), False),
+        # 1100 não foi adiada: não é assunto deste aviso
+        (
+            _xml_do_simples().replace(
+                "<CRT>3</CRT><tpRegimeIBSCBS>3</tpRegimeIBSCBS>", "<CRT>1</CRT>"
+            ),
+            False,
+        ),
+        (_xml_do_simples().replace("<CRT>3</CRT>", ""), False),
+    ],
+)
+def test_quando_a_regra_adiada_avisa(xml: str, avisa: bool) -> None:
+    avisos = aviso_total_dfe.avisos_do_xml(xml)
+    assert [a.codigo for a in avisos] == ["SIMPLES_REGRA_ADIADA"] * avisa
+    assert all("rejeição 1106" in a.mensagem for a in avisos)
+
+
+# --------------------------------------------------------------------------- a tabela de vigência e a 315 do CT-e
+
+
+def test_a_vigencia_em_producao_e_por_rejeicao() -> None:
+    """NT 2026.005 v1.02 da NFCom, do BP-e e do CT-e, §§ 4, 6 e 7 (pp. 5 a 9), na página renderizada: só sete têm a marca."""
+    desde_marco = {"1101", "1103", "1104", "1105", "1106", "1108", "1109"}
+    desde_dezembro = {
+        "315",
+        "326",
+        "1090",
+        "1091",
+        "1092",
+        "1100",
+        "1102",
+        "1107",
+        "1110",
+        "1111",
+        "1112",
+    }
+    assert set(simples.EM_PRODUCAO) == desde_marco | desde_dezembro
+    assert desde_marco == simples.ADIADAS
+    for rejeicao in desde_marco:
+        assert not simples.vigente(rejeicao, date(2027, 2, 28), homologacao=False)
+        assert simples.vigente(rejeicao, date(2027, 3, 1), homologacao=False)
+        assert simples.vigente(rejeicao, date(2026, 12, 1), homologacao=True)
+    for rejeicao in desde_dezembro:
+        assert not simples.vigente(rejeicao, date(2026, 12, 13), homologacao=False)
+        assert simples.vigente(rejeicao, date(2026, 12, 14), homologacao=False)
+
+
+@pytest.mark.parametrize("modelo", ["cte", "cteos"])
+@pytest.mark.parametrize(
+    ("crt", "regime", "exige"),
+    [
+        ("1", "1", True),
+        ("2", "1", True),
+        ("2", None, True),
+        ("3", None, True),
+        ("1", None, False),
+        # O MEI não pode levar o grupo (1107, regra 11 do §6): a 315 e a 1107 se excluem, e ele não é recusado pela 315.
+        ("4", None, False),
+    ],
+)
+def test_a_315_do_cte(modelo: str, crt: str, regime: str | None, exige: bool) -> None:
+    """§6, 01 (p. 6): a exceção "CRT 1, 2 ou 4" está riscada. O CST 410 não exige o grupo de ninguém."""
+
+    def validar(cst: str, classe: str, dia: date) -> None:
+        ibscbs_cte.conferir_tabelas(
+            ibscbs_cte.IbsCbs(cst, classe),
+            emissao=dia,
+            homologacao=False,
+            crt=crt,
+            regime=regime,
+            uf_emitente="GO",
+            modelo=modelo,
+        )
+
+    validar("410", "410001", date(2026, 12, 14))
+    if exige:
+        with pytest.raises(ibscbs_cte.RecusaPelasTabelas, match="315"):
+            validar("000", "000001", date(2026, 12, 14))
+    else:
+        validar("000", "000001", date(2026, 12, 14))
+    if crt != "3":
+        validar("000", "000001", date(2026, 12, 13))
+
+
+# ------------------------------------------------------------------------------ alíquotas do ano no BP-e (316, 321, 326)
+
+DE_2026, DE_2027 = (1000, 0, 9000), (500, 500, 104000)
+
+
+def _bpe_com(modelo: str, aliquotas: tuple[int, int, int], quando: str, *, cmun: str | None = None):
+    """Pedido do regime normal com estas alíquotas, contas e totais certos."""
+    emitente, documento = BPE[modelo][0]("3", None, quando, (True, False, False))
+    if cmun is not None:
+        emitente["enderEmit"] |= {"cMun": cmun, "UF": "AM", "CEP": "69000000"}
+        if modelo == "bpe":
+            documento["ide"] |= {"UFIni": "AM", "cMunIni": cmun, "UFFim": "AM", "cMunFim": cmun}
+    if modelo != "bpe-tm":
+        base = documento["imp"]["IBSCBS"]["gIBSCBS"]["vBC_cents"]
+        documento["imp"]["IBSCBS"] = _grupo(base, aliquotas, True, False, False)
+        return emitente, documento
+    grupo = _grupo(15000, aliquotas, True, False, False)
+    documento["detBPeTM"][0]["det"][0]["imp"]["IBSCBS"] = grupo
+    g = grupo["gIBSCBS"]
+    documento["total"]["IBSCBSTot"] |= {
+        "vIBSUF_cents": g["gIBSUF"]["vIBSUF_cents"],
+        "vIBSMun_cents": g["gIBSMun"]["vIBSMun_cents"],
+        "vIBS_cents": g["vIBS_cents"],
+        "vCBS_cents": g["gCBS"]["vCBS_cents"],
+    }
+    return emitente, documento
+
+
+@pytest.mark.parametrize("modelo", BPE)
+class TestAliquotasDoBPe:
+    """NT BP-e 2026.004 v1.02 §3 (pp. 6 a 8) e NT BP-e 2027.001 v1.00, p. 3."""
+
+    @pytest.mark.parametrize(
+        ("quando", "ambiente", "aliquotas", "rejeicoes"),
+        [
+            (DEZEMBRO, "producao", DE_2026, set()),
+            (DEZEMBRO, "producao", DE_2027, {"316", "321", "326"}),
+            (DEZEMBRO, "homologacao", DE_2027, set()),
+            (JANEIRO, "producao", DE_2026, set()),
+            (JANEIRO, "producao", DE_2027, set()),
+            (FEVEREIRO, "producao", DE_2026, set()),
+            (FEVEREIRO, "homologacao", (1000, 500, 104000), set()),
+            (FEVEREIRO, "producao", (700, 200, 50000), {"316", "321", "326"}),
+            ("2027-03-01T02:59:00+00:00", "producao", DE_2026, set()),
+            (MARCO, "producao", DE_2027, set()),
+            (MARCO, "producao", DE_2026, {"316", "321", "326"}),
+            (MARCO, "homologacao", DE_2026, {"316", "321", "326"}),
+        ],
+    )
+    def test_as_bordas(self, modelo: str, quando, ambiente, aliquotas, rejeicoes) -> None:
+        emitente, documento = _bpe_com(modelo, aliquotas, quando)
+        if not rejeicoes:
+            _conferir_bpe(modelo, emitente, documento, quando, ambiente)
+            return
+        with pytest.raises(ErroDeCliente) as erro:
+            _conferir_bpe(modelo, emitente, documento, quando, ambiente)
+        detalhes = erro.value.extras["detalhes"]
+        assert {re.search("rejeição ([0-9]+)", d["regra"])[1] for d in detalhes} == rejeicoes
+        raiz = "detBPeTM[1].det[1].imp" if modelo == "bpe-tm" else "imp"
+        assert [d["campo"] for d in detalhes] == [
+            f"{raiz}.IBSCBS.gIBSCBS.gIBSUF.pIBSUF_ppm",
+            f"{raiz}.IBSCBS.gIBSCBS.gIBSMun.pIBSMun_ppm",
+            f"{raiz}.IBSCBS.gIBSCBS.gCBS.pCBS_ppm",
+        ]
+
+    def test_cbs_zero_da_area_incentivada_ate_a_vespera(self, modelo: str) -> None:
+        """Exceção 2 da regra de 2026; desde 01/03/2027 o zero pede o `gALCZFMCBS`, que o pedido não tem."""
+        manaus = _bpe_com(modelo, (500, 500, 0), FEVEREIRO, cmun="1302603")
+        _conferir_bpe(modelo, *manaus, FEVEREIRO)
+        fora = _tem_recusa(modelo, *_bpe_com(modelo, (500, 500, 0), FEVEREIRO), FEVEREIRO, REGRA)
+        assert fora["esperado"] == [9000, 104000]
+        depois = _bpe_com(modelo, (500, 500, 0), MARCO, cmun="1302603")
+        assert _tem_recusa(modelo, *depois, MARCO, REGRA)["esperado"] == [104000]
+
+    def test_no_excesso_de_sublimite_so_o_ibs_segue_a_tabela(self, modelo: str) -> None:
+        """CRT 2 sem regime: a CBS é zero desde 01/03/2027 e zero ou a do ano antes; o IBS segue o ano."""
+        for quando in (DEZEMBRO, FEVEREIRO, MARCO):
+            _conferir_bpe(modelo, *BPE[modelo][0]("2", None, quando), quando)
+        emitente, documento = _bpe_com(modelo, (1000, 0, 0), MARCO)
+        emitente["CRT"] = "2"
+        with pytest.raises(ErroDeCliente) as erro:
+            _conferir_bpe(modelo, emitente, documento, MARCO, "homologacao")
+        regras = {
+            re.search("rejeição ([0-9]+)", d["regra"])[1] for d in erro.value.extras["detalhes"]
+        }
+        assert regras == {"316", "321", "1103"}
+
+    def test_classificacao_fora_da_tabela_nao_confere(self, modelo: str) -> None:
+        """Sem a classificação não se sabe se a tributação é a regular: quem confere é o autorizador."""
+        emitente, documento = _bpe_com(modelo, (700, 200, 50000), MARCO)
+        no_tm = modelo == "bpe-tm"
+        imp = documento["detBPeTM"][0]["det"][0]["imp"] if no_tm else documento["imp"]
+        imp["IBSCBS"]["cClassTrib"] = "999999"
+        _conferir_bpe(modelo, emitente, documento, MARCO)

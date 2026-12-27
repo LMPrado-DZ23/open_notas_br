@@ -307,7 +307,7 @@ def test_galczfmcbs_exige_suframa_e_area() -> None:
 
 
 def test_galczfmcbs_em_2027_exige_cbs_zero() -> None:
-    ctx = _ctx(emissao=date(2027, 2, 1), cmun_fg=MANAUS, cmun_emit=MANAUS, isuf_emit="12345678")
+    ctx = _ctx(emissao=date(2027, 3, 1), cmun_fg=MANAUS, cmun_emit=MANAUS, isuf_emit="12345678")
 
     def com_cbs(d):
         d["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=50)
@@ -400,15 +400,13 @@ def test_nfag_compra_governamental_de_2027_e_2028(ente, uf, mun) -> None:
 
 
 def test_nfgas_nao_confere_o_pibsuf_da_compra_governamental_de_2027() -> None:
-    ctx = _ctx(emissao=date(2027, 5, 2), compra_gov=CompraGov(tpEnteGov="4", pRedutor_ppm=0))
+    ctx = _ctx(emissao=date(2027, 5, 2), compra_gov=CompraGov(tpEnteGov="2", pRedutor_ppm=0))
 
     def mudar(d):
-        _ibs_2027(d, 300, 1000)
-        for tag, p in (("gIBSUF", 300), ("gIBSMun", 1000), ("gCBS", 9000)):
+        _ibs_2027(d, 300, 0)
+        for tag, p in (("gIBSUF", 300), ("gCBS", 9000)):
             d[tag]["gRed"] = {"pRedAliq_ppm": 0, "pAliqEfet_ppm": p}
-        d["gTribCompraGov"] = _compra(
-            vTribIBSUF_cents=30, vTribIBSMun_cents=100, vTribCBS_cents=900
-        )
+        d["gTribCompraGov"] = _compra(vTribIBSUF_cents=30, vTribIBSMun_cents=0, vTribCBS_cents=900)
 
     assert _erros(_grupo(mudar), ctx) == []
 

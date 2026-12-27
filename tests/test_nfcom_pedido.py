@@ -6,7 +6,7 @@ Sem banco: as regras são funções puras sobre o pedido.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -25,7 +25,7 @@ from notasbr.chave import calcular_dv
 from tests import nfcom_comum as c
 
 EM_2026 = datetime(2026, 12, 13, 13, 0, tzinfo=UTC)
-EM_2027 = datetime(2027, 1, 15, 13, 0, tzinfo=UTC)
+EM_2027 = datetime(2027, 3, 1, 3, 0, tzinfo=UTC)
 
 
 def _conferir(
@@ -336,7 +336,7 @@ class TestTotais:
             (regra,) = _regras(documento)
             assert "regra 001 (rejeição 348" in regra
 
-    def test_vtotdfe_soma_ibs_e_cbs_a_partir_de_2027(self) -> None:
+    def test_vtotdfe_soma_ibs_e_cbs_desde_a_incidencia(self) -> None:
         documento = c.documento()
         # 2027: 0,05 % na UF e 0,05 % no município (NT 2026.004 §3); CBS de 10,4 %.
         documento["det"][0]["imposto"]["IBSCBS"] = _ibscbs(
@@ -355,7 +355,9 @@ class TestTotais:
         documento["det"].append(desconto)
         documento["total"].update({"vProd_cents": 7000, "vNF_cents": 7000})
         assert (
-            calcular_totais(DocumentoNFComIn.model_validate(documento), ano_emissao=2026).vProd
+            calcular_totais(
+                DocumentoNFComIn.model_validate(documento), emissao=date(2027, 2, 28)
+            ).vProd
             == 7000
         )
         _conferir(documento)
@@ -390,7 +392,7 @@ def test_ponto_9_desconto_e_outras_despesas_levam_o_sinal_do_cclass() -> None:
     documento["det"].append(deducao)
     doc = DocumentoNFComIn.model_validate(documento)
 
-    totais = calcular_totais(doc, ano_emissao=2026)
+    totais = calcular_totais(doc, emissao=date(2027, 2, 28))
 
     assert (totais.vDesc, totais.vOutro, totais.vProd) == (-300, -100, 10000 - 1100)
 
@@ -556,7 +558,7 @@ class TestAliquotasPorAnoEAmbiente:
         ids=["zero-em-2026", "0,9-em-2026", "0,8-em-2026", "zero-em-2027", "10,4-em-2027"],
     )
     def test_cbs_do_excesso_de_sublimite(self, momento, aliquotas, esperado) -> None:
-        """NT NFCom 2026.005 v1.01, §6: com CRT 2 sem tpRegimeIBSCBS, o pCBS pode ser zero em 2026 (regra 05, exceção 2) e
+        """NT NFCom 2026.005 v1.02, §6: com CRT 2 sem tpRegimeIBSCBS, o pCBS pode ser zero em 2026 (regra 05, exceção 2) e
         deve ser zero de 2027 em diante (regra 06, exceção 3)."""
         documento = self._com(aliquotas)
         documento["det"][0]["imposto"]["IBSCBS"]["gTribSN"] = {
@@ -569,7 +571,7 @@ class TestAliquotasPorAnoEAmbiente:
             return
         _codigo, (detalhe,) = _recusa(documento, emitente=emitente, momento=momento)
         assert (detalhe["esperado"], detalhe["recebido"]) == (esperado, aliquotas[2])
-        assert "NT NFCom 2026.005 v1.01 §6, regras 05 e 06 (rejeição 326" in detalhe["regra"]
+        assert "NT NFCom 2026.005 v1.02 §6, regras 05 e 06 (rejeição 326" in detalhe["regra"]
 
     @pytest.mark.parametrize("regime", [{"CRT": "1", "tpRegimeIBSCBS": "1"}, {"CRT": "3"}])
     def test_cbs_zero_de_2027_e_recusada_fora_do_excesso_de_sublimite(self, regime: dict) -> None:

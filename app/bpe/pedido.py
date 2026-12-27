@@ -13,7 +13,7 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 4. `TRIBUTO_INCONSISTENTE` — `valor == arredonda_par(base x alíquota)` (ABNT NBR 5891, empate para o par) no ICMS (F58)
    e no grupo IBSCBS; o MOC tolera R$ 0,01, o contrato exige o exato;
 5. `TOTAL_DIVERGENTE` — soma dos componentes (F59), valor pago (F68), formas de pagamento (F67) e `vTotDFe`
-   (NT 2026.004 v1.02 §4), também exatos (as tolerâncias do MOC são do autorizador, não do contrato).
+   (NT 2027.001 v1.00 §6), também exatos (as tolerâncias do MOC são do autorizador, não do contrato).
 
 A data de validade do bilhete não é pedida: o motor a calcula pela regra F55 (rejeição 506, "1 ano após a data de
 emissão", 366 dias quando o período passa por 29 de fevereiro).
@@ -31,9 +31,10 @@ from app.bpe import ibscbs
 from app.bpe.conferencia import Coletor, aritmetica, municipio_confere, total
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.core.catalogo_erros import CodigoErro
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import FUSO_BRASILIA, em_brasilia
 from app.core.identificadores import Cnpj
 from app.dfe_servicos.ibscbs import TribSnDFeIn
+from app.tributario import incidencia
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
 #: F57 (rejeição 434): o valor do bilhete não passa de R$ 999.999,99.
@@ -294,7 +295,7 @@ class IbsCbsBpeIn(Estrito):
     cClassTrib: str = Field(pattern=r"^[0-9]{6}$")
     indDoacao: Literal["1"] | None = None
     gIBSCBS: GrupoIbsCbsIn | None = None
-    #: Simples Nacional sem regime regular ou com opção pendente (NT BP-e 2026.005 v1.01, `app.dfe_servicos.simples`).
+    #: Simples Nacional sem regime regular ou com opção pendente (NT BP-e 2026.005 v1.02, `app.dfe_servicos.simples`).
     gTribSN: TribSnDFeIn | None = None
 
 
@@ -392,7 +393,7 @@ class ContingenciaBPeIn(Estrito):
 
 @dataclass(frozen=True, slots=True)
 class Totais:
-    """O que o motor calcula e monta: validade (F55) e `vTotDFe` (NT 2026.004 §4), já conferidos."""
+    """O que o motor calcula e monta: validade (F55) e `vTotDFe` (NT 2027.001 §6), já conferidos."""
 
     dh_validade: datetime
     vTotDFe: int | None
@@ -618,19 +619,17 @@ def _conferir_valores(
         if g is None and imp.vTotDFe_cents is None:
             return None
     v_ibs, v_cbs = (g.vIBS_cents, g.gCBS.vCBS_cents) if g is not None else (0, 0)
-    # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vBP; a partir de 2027 vBP - vDesconto + vIBS + vCBS.
-    v_tot = (
-        valor.vBP_cents
-        if dh_emissao.astimezone(FUSO_BRASILIA).year < 2027
-        else valor.vBP_cents - valor.vDesconto_cents + v_ibs + v_cbs
-    )
+    # Rejeição 365: até 28/02/2027 vTotDFe = vBP; a partir de 01/03/2027 vBP - vDesconto + vIBS + vCBS.
+    v_tot = valor.vBP_cents
+    if incidencia.ha_incidencia(em_brasilia(dh_emissao).date()):
+        v_tot += v_ibs + v_cbs - valor.vDesconto_cents
     if imp.vTotDFe_cents is not None:
         total(
             erros,
             "imp.vTotDFe_cents",
             v_tot,
             imp.vTotDFe_cents,
-            "NT BP-e 2026.004 v1.02 §4 (rejeição 365)",
+            ibscbs.REGRA_TOTAL,
         )
     return v_tot
 

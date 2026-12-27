@@ -42,7 +42,9 @@ from app.core.fiscal import em_brasilia
 from app.nf3e import MODELO, NS, VERSAO, ErroNF3e, validar
 from app.nf3e.pedido import IcmsNF3eIn, ItemNF3eIn, NF3eIn
 from app.nfe.assinatura import assinar_nfe
+from app.rtc.tabelas import CCLASS_AJUSTE
 from app.tax import cfop as tabela_cfop
+from app.tributario import incidencia
 from app.versao import APP_VERSION
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
 from notasbr.chave import calcular_dv, codigo_uf
@@ -514,9 +516,13 @@ def _total(inf: etree._Element, pedido: NF3eIn) -> None:
         _el(g_ibs, "vIBS", _reais(v_ibs))
         g_cbs = _el(tot, "gCBS")
         _campos(g_cbs, ("vDif", "0.00"), ("vDevTrib", "0.00"), ("vCBS", _reais(v_cbs)))
-    # NT 2026.004 v1.02 §4 (365): vTotDFe = vNF + vIBS + vCBS; em 2026, vTotDFe = vNF.
-    tributos = 0 if pedido.dhEmi.year == 2026 else v_ibs + v_cbs
-    _el(total, "vTotDFe", _reais(pedido.vNF_cents + tributos))
+    # NT 2027.001 v1.00 §5, p. 9 (365): até 28/02/2027 vTotDFe = vNF; de 01/03/2027 em diante, vNF + vIBS + vCBS menos o
+    # vProd do item de ajuste.
+    por_fora = 0
+    if incidencia.ha_incidencia(em_brasilia(pedido.dhEmi).date()):
+        ajuste = sum(i.vProd_cents for i in itens if i.cClass == CCLASS_AJUSTE)
+        por_fora = v_ibs + v_cbs - ajuste
+    _el(total, "vTotDFe", _reais(pedido.vNF_cents + por_fora))
 
 
 def montar(pedido: NF3eIn, identidade: Identidade, chave: str, *, sign: str | None = None) -> bytes:

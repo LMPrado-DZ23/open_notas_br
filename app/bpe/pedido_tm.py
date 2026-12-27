@@ -8,7 +8,7 @@ na ordem dos códigos de `app.bpe.conferencia`.
 
 O IBS/CBS do TM (`det/imp/IBSCBS` e `total/IBSCBSTot`) segue o do BP-e (`app.bpe.ibscbs`), com o total conferido contra a
 soma dos trechos; o `gCompraGov` não existe neste pedido. O `vTotDFe` sai só quando o cliente o informa, e é conferido
-(NT 2026.004 v1.02 §4: em 2026 é o `total/vBP`; de 2027 em diante soma o IBS e a CBS do `IBSCBSTot`).
+(NT 2027.001 v1.00 §6: até 28/02/2027 é o `total/vBP`; de 01/03/2027 em diante soma o IBS e a CBS do `IBSCBSTot`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from app.bpe.pedido import (
     InfAdicBpeIn,
 )
 from app.contrato_v2.grupos import Centavos, Estrito
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import em_brasilia
 from app.danfse.localidades import municipio
 from app.dfe_servicos.ibscbs import (
     IbsCbsComSnIn,
@@ -45,6 +45,7 @@ from app.dfe_servicos.ibscbs import (
     pares_total,
     somar,
 )
+from app.tributario import incidencia
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
 #: H29 (rejeição 434): a soma dos bilhetes não passa de R$ 999.999,99.
@@ -323,15 +324,15 @@ def conferir(
             "NT BP-e 2026.004 v1.02 §2 (rejeição 1054): total líquido = soma dos líquidos dos trechos",
         )
     somas = _conferir_ibscbstot(erros, tot.IBSCBSTot, tributos)
-    ano = dh_emissao.astimezone(FUSO_BRASILIA).year
     if tot.vTotDFe_cents is not None:
-        por_fora = somas.vIBS + somas.vCBS if somas is not None and ano >= 2027 else 0
+        soma = incidencia.ha_incidencia(em_brasilia(dh_emissao).date())
+        por_fora = somas.vIBS + somas.vCBS if somas is not None and soma else 0
         total(
             erros,
             "total.vTotDFe_cents",
             tot.vBP_cents + por_fora,
             tot.vTotDFe_cents,
-            f"NT BP-e 2026.004 v1.02 §4 (rejeição 365), ano {ano}",
+            ibscbs.REGRA_TOTAL,
         )
     erros.levantar()
     return TotaisTM(vTotDFe=tot.vTotDFe_cents, ibscbs=somas)

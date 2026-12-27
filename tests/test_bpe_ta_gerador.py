@@ -132,15 +132,21 @@ def test_ta_completo_com_comprador_agencia_desconto_e_cartao(certificado) -> Non
     assert erros_xsd(xml, XSD) == []
 
 
-def test_ta_2027_soma_ibs_e_cbs_no_vtotdfe(certificado) -> None:
-    momento = c.MOMENTO.replace(year=2027)
+def test_ta_desde_a_incidencia_soma_ibs_e_cbs_no_vtotdfe(certificado) -> None:
+    momento = c.MOMENTO.replace(year=2027, month=3, day=1)
     doc = v.documento_ta()
     doc["infPassagem"]["dhEmb"] = (momento + timedelta(days=1)).isoformat()
     doc["infPassagem"]["dhValidade"] = (momento + timedelta(days=366)).isoformat()
     doc["infViagem"][0]["dhViagem"] = doc["infPassagem"]["dhEmb"]
-    doc["imp"]["vTotDFe_cents"] = 50500
+    # Alíquotas de 2027 sobre R$ 500,00: 0,05 % do estado e do município (R$ 0,25 cada) e CBS de 10,4 % (R$ 52,00).
+    doc["imp"]["IBSCBS"]["gIBSCBS"] |= {
+        "gIBSUF": {"pIBSUF_ppm": 500, "vIBSUF_cents": 25},
+        "gIBSMun": {"pIBSMun_ppm": 500, "vIBSMun_cents": 25},
+        "gCBS": {"pCBS_ppm": 104000, "vCBS_cents": 5200},
+    }
+    doc["imp"]["vTotDFe_cents"] = 55250
     _, xml = _gerar(certificado, documento=doc, momento=momento)
-    assert etree.fromstring(xml).findtext(f"{NS}infBPe/{NS}imp/{NS}vTotDFe") == "505.00"
+    assert etree.fromstring(xml).findtext(f"{NS}infBPe/{NS}imp/{NS}vTotDFe") == "552.50"
     doc["imp"]["vTotDFe_cents"] = 50000
     assert CodigoErro.TOTAL_DIVERGENTE is _recusa(doc, momento=momento).codigo
 

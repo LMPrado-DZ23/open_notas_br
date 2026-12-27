@@ -8,8 +8,9 @@ teste até 28/02/2027, sem incidência ou recolhimento" (item 3.2).
 Se a data mudar de novo, troque `INICIO_DA_INCIDENCIA` e a fonte: todo o cálculo lê daqui, na hora da chamada. Importe o
 módulo, não a constante; `tests/test_adiamento_incidencia.py` prova que os pontos acompanham.
 
-As regras de validação dos autorizadores (notas técnicas) não leem esta data: seguem o texto publicado até o ajuste
-anunciado no item 5 do comunicado (docs/DECISOES.md, "Adiamento da incidência da CBS, do IBS e do IS para 1º/03/2027").
+As regras de validação dos autorizadores também leem daqui, desde que as notas técnicas de 23/12/2026 as mudaram para
+01/03/2027: NT 2027.001 v1.00 de BP-e, CT-e, NF3e, NFCom, NFAg e NFGás (p. 3, alíquotas da transição e `vTotDFe`; regras
+365 e 347) e NT 2026.005 SN v1.02 de NFCom, BP-e e CT-e (p. 3). Ver docs/DECISOES.md, "Notas técnicas de 23/12/2026".
 """
 
 from __future__ import annotations

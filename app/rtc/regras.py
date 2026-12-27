@@ -26,7 +26,8 @@ Contas (os rótulos dizem a regra de cada documento):
 
 "Alíquota" é a efetiva quando há `gRed` (Observação 2 das regras). Alíquota do ano (316, 321, 326) pela LC 214/25
 (`app.tributario.reforma`), com as exceções da NT 2026.004 v1.02 §3 (homologação em 2026 aceita as de 2027; compra
-governamental em 2027 e 2028) e da NT 2026.002 (alíquota zero da CBS em ZFM/ALC e com `gALCZFMCBS`). A CBS de 2027 é a da
+governamental em 2027 e 2028), da NT 2027.001 v1.00, p. 3 (de 01/01 a 28/02/2027, em qualquer ambiente, valem as de 2026
+e as de 2027) e da NT 2026.002 (alíquota zero da CBS em ZFM/ALC e com `gALCZFMCBS`). A CBS de 2027 é a da
 Tabela de Alíquotas da CBS, que a NT manda consultar (`app.tributario.aliquotas_publicadas`), e só é conferida no cClassTrib de
 alíquota padrão: os de alíquota uniforme ou fixa têm número próprio, que a tabela não dá. Ano sem número publicado não é
 conferido: quem confere é o autorizador.
@@ -43,6 +44,7 @@ from typing import Any
 from app.contrato_v2.tipos import arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.rtc import tabelas
+from app.tributario import incidencia
 from app.tributario.aliquotas_publicadas import CBS_PUBLICADA, cbs_publicada
 from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
 from notasbr.cadastros import mesma_raiz
@@ -292,7 +294,39 @@ def _aceitas_no_ano(
     return frozenset(aceitas)
 
 
-#: Anexo I, rejeição 347: entes com alíquota zero na compra governamental, por período (art. 473, § 1º, LC 214/25).
+def _aceitas(
+    ente: str,
+    emissao: date,
+    *,
+    homologacao: bool,
+    compra_gov: CompraGov | None,
+    rotulos: Rotulos,
+    padrao: bool,
+) -> frozenset[int] | None:
+    """Alíquotas aceitas (ppm) na data; `None` = não conferida.
+
+    NT 2027.001 v1.00, p. 3: até 28/02/2027 a produção aceita "os valores de alíquotas definidos para 2026 e 2027 (conforme
+    já praticado em homologação)". O texto lista cada alíquota com o seu "ou" e não fala em combinação: cada ente é
+    conferido sozinho. A nota não diz se a alíquota própria da compra governamental continua: vale também.
+    """
+    do_ano = _aceitas_no_ano(
+        ente,
+        emissao.year,
+        homologacao=homologacao,
+        compra_gov=compra_gov,
+        rotulos=rotulos,
+        padrao=padrao,
+    )
+    if do_ano is None or not incidencia.em_transicao(emissao):
+        return do_ano
+    de_teste = _aceitas_no_ano(
+        ente, emissao.year - 1, homologacao=True, compra_gov=None, rotulos=rotulos
+    )
+    return do_ano | (de_teste or frozenset())
+
+
+#: Rejeição 347 (NT 2027.001 v1.00, última seção): entes com alíquota zero na compra governamental, por período (art. 473,
+#: § 1º, LC 214/25). O primeiro vai "a partir de 01/03/2027 até o ano de 2032".
 ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
     "ate_2032": {"1": ("UF", "Mun"), "2": ("Mun",), "3": ("Mun",), "4": ("UF",)},
     "desde_2033": {
@@ -304,12 +338,14 @@ ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
-def _zerados_na_compra_gov(compra: CompraGov | None, ano: int) -> tuple[str, ...]:
-    """Entes com alíquota zero pela compra governamental (rejeição 347) desde 2029. Em 2027 e 2028 a NT 2026.004 §3 já
-    dá a alíquota de cada ente (`_aceitas_no_ano`)."""
-    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2029:
+def _zerados_na_compra_gov(compra: CompraGov | None, emissao: date) -> tuple[str, ...]:
+    """Entes com alíquota zero pela compra governamental (rejeição 347), desde a incidência."""
+    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS:
         return ()
-    return ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
+    if not incidencia.ha_incidencia(emissao):
+        return ()
+    periodo = "ate_2032" if emissao.year <= 2032 else "desde_2033"
+    return ZERO_NA_COMPRA_GOV[periodo][compra.tpEnteGov]
 
 
 def conferir_aliquotas(
@@ -328,20 +364,20 @@ def conferir_aliquotas(
 ) -> None:
     """Alíquotas do IBS e da CBS aceitas no ano e no ambiente (LC 214/25; NT 2026.004 v1.02 §3).
 
-    `regular`: tributação regular (alíquota zero). `alczfm`: `gALCZFMCBS` informado (CBS zero desde 2027). Vão como
-    argumento porque a NFCom confere as alíquotas sem montar esses dois grupos. `cbs_zero`: se a CBS zero é aceita além
+    `regular`: tributação regular (alíquota zero). `alczfm`: `gALCZFMCBS` informado (CBS zero: obrigatória desde
+    01/03/2027 e aceita na transição). Vão como argumento porque a NFCom confere as alíquotas sem montar esses dois grupos. `cbs_zero`: se a CBS zero é aceita além
     da alíquota do ano, quando o documento tem condição própria (`None`: a da NT 2026.002, município do fato gerador e
-    do emitente na mesma área e cClass que permite, só em 2026: desde 2027 a CBS zero pede o `gALCZFMCBS`).
+    do emitente na mesma área e cClass que permite, até 28/02/2027: depois a CBS zero pede o `gALCZFMCBS`).
     `aliquota_padrao`: o cClassTrib é de alíquota padrão na tabela; sem isso a CBS de 2027 não é conferida. `fora`: entes ("UF", "Mun", "CBS") que a norma do documento
     dispensa da regra de alíquota no caso.
     """
     r = rotulos.regra
     compra = contexto.compra_gov
-    ano = contexto.emissao.year
-    zerados = _zerados_na_compra_gov(compra, ano)
+    ha_incidencia = incidencia.ha_incidencia(contexto.emissao)
+    zerados = _zerados_na_compra_gov(compra, contexto.emissao)
     if cbs_zero is None:
         cbs_zero = (
-            ano < 2027
+            not ha_incidencia
             and cbs_zero_cclass is not False
             and mesma_area_incentivada(contexto.cmun_fg, contexto.cmun_emit)
         )
@@ -365,19 +401,22 @@ def conferir_aliquotas(
             # Exceção das regras de alíquota: cClassTrib com tributação regular leva alíquota zero.
             aceitas: frozenset[int] | None = frozenset({0})
         else:
-            aceitas = _aceitas_no_ano(
+            aceitas = _aceitas(
                 ente,
-                ano,
+                contexto.emissao,
                 homologacao=contexto.homologacao,
                 compra_gov=compra,
                 rotulos=rotulos,
                 padrao=aliquota_padrao,
             )
         if ente == "CBS" and not regular:
-            if alczfm and ano >= 2027:
+            if alczfm and ha_incidencia:
                 aceitas = frozenset({0})  # NT 2026.002, regra 002 da CBS, exceção 2
-            elif aceitas is not None and cbs_zero:
-                aceitas = aceitas | {0}  # NT 2026.002, regra 001 da CBS, exceção 2
+            elif aceitas is not None and (
+                cbs_zero or (alczfm and incidencia.em_transicao(contexto.emissao))
+            ):
+                # NT 2026.002, regra 001 da CBS, exceção 2; na transição, a da regra 002 também.
+                aceitas = aceitas | {0}
         if aceitas is not None and aliquota not in aceitas:
             _registrar(
                 registrar,
@@ -804,7 +843,7 @@ def conferir_gibscbs(
     `cst`: com o código, os indicadores do CST (tabela da SVRS) também exigem o `gRed`. `c_class_trib`: diz se
     a alíquota é a padrão, para conferir a CBS de 2027. `cbs_zero_cclass`: o indicador
     de CBS zero em ZFM/ALC do cClass do item (NT 2026.002); `None` quando o documento não tem tabela de cClass.
-    `cbs_zero`: o de `conferir_aliquotas`. `cbs_so_zero`: a norma do documento zera a CBS do emitente desde 2027
+    `cbs_zero`: o de `conferir_aliquotas`. `cbs_so_zero`: a norma do documento zera a CBS do emitente desde 01/03/2027
     (Simples Nacional em excesso de sublimite, sem o regime regular).
     """
     tabela_cst = tabelas.cst(cst, contexto.emissao) if cst is not None else None

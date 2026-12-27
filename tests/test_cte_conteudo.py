@@ -781,7 +781,7 @@ class TestValores:
         ).ibscbs.para_dominio()
         _rejeita("rejeição 360", ibscbs=tributos)
         _rejeita("rejeição 365", valor_total_dfe=Decimal("99.00"))
-        # 2027: o total soma IBS e CBS (NT 2026.004 §4); IBS 0,05 % + 0,05 %, CBS 10,4 %.
+        # Desde 01/03/2027 o total soma IBS e CBS (NT 2027.001 §6); IBS 0,05 % + 0,05 %, CBS 10,4 %.
         tributos = reforma.IbsCbs(
             "000",
             "000001",
@@ -792,7 +792,7 @@ class TestValores:
             ),
         )
         em_2027 = {
-            "data_emissao": datetime(2027, 1, 5, 12, 0),
+            "data_emissao": datetime(2027, 3, 1, 0, 0),
             "chave": chave_cte(),
             "ambiente": "2",
         }
@@ -934,7 +934,7 @@ class TestAutorizados:
 
 
 # ---------------------------------------------------------------------------
-# IBS/CBS (NT CT-e 2025.001 v1.14b e 2026.004 v1.02; Simples pela 2026.005 SN v1.01)
+# IBS/CBS (NT CT-e 2025.001 v1.14b e 2026.004 v1.02; Simples pela 2026.005 SN v1.02)
 # ---------------------------------------------------------------------------
 
 
@@ -1066,7 +1066,7 @@ class TestIbsCbs:
             _valores(ibs_uf=ibs, ibs_mun=ibs, cbs=_parcela("9", "9")), emissao=date(2028, 1, 1)
         )
         with pytest.raises(reforma.RecusaPelasTabelas) as exc:
-            _validar(livre, emissao=date(2027, 1, 1))
+            _validar(livre, emissao=date(2027, 3, 1))
         assert [str(d["regra"]).rsplit(" ", 1)[1] for d in exc.value.detalhes] == [
             "316",
             "321",
@@ -1116,8 +1116,22 @@ class TestSimplesNacional:
         ],
     )
     def test_regras(self, crt: str, regime: str | None, ibscbs, regra: str) -> None:
-        with pytest.raises(ValueError, match=f"rejeição {regra}"):
-            reforma.validar_regime(ibscbs, crt=crt, regime=regime, emissao=date(2026, 12, 20))
+        """NT CT-e 2026.005 SN v1.02: em produção, a 1101 e as 1103 a 1106 só valem desde 01/03/2027 (pp. 6 a 8)."""
+
+        def validar(dia: date, homologacao: bool) -> None:
+            reforma.validar_regime(
+                ibscbs, crt=crt, regime=regime, emissao=dia, homologacao=homologacao
+            )
+
+        for dia, homologacao in ((date(2026, 12, 20), True), (date(2027, 3, 1), False)):
+            with pytest.raises(ValueError, match=f"rejeição {regra}"):
+                validar(dia, homologacao)
+        for dia in (date(2026, 12, 20), date(2027, 1, 1), date(2027, 2, 28)):
+            if regra in {"1101", "1103", "1104", "1105", "1106"}:
+                validar(dia, False)
+                continue
+            with pytest.raises(ValueError, match=f"rejeição {regra}"):
+                validar(dia, False)
 
     @pytest.mark.parametrize(
         ("crt", "regime", "ibscbs"),
@@ -1132,7 +1146,10 @@ class TestSimplesNacional:
         ],
     )
     def test_combinacoes_aceitas(self, crt: str, regime: str | None, ibscbs) -> None:
-        reforma.validar_regime(ibscbs, crt=crt, regime=regime, emissao=date(2026, 12, 20))
+        for homologacao in (True, False):
+            reforma.validar_regime(
+                ibscbs, crt=crt, regime=regime, emissao=date(2027, 3, 1), homologacao=homologacao
+            )
 
 
 class TestBordaDoIbsCbs:
@@ -1203,7 +1220,9 @@ class TestBordaDoIbsCbs:
         conferência local o dava por presente (passava sem gIBSSN/gCBSSN)."""
         ibscbs = reforma.IbsCbs("000", "000001", simples=simples)
         with pytest.raises(ValueError, match="alíquota e valor"):
-            reforma.validar_regime(ibscbs, crt="1", regime=None, emissao=date(2026, 12, 20))
+            reforma.validar_regime(
+                ibscbs, crt="1", regime=None, emissao=date(2026, 12, 20), homologacao=False
+            )
 
     def test_email_no_padrao_novo_do_xsd(self) -> None:
         with pytest.raises(ValidationError, match="pattern"):

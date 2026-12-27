@@ -648,7 +648,7 @@ export interface DocumentoV2 {
    * `null` quando não há, e nos outros modelos. */
   outra_nota_da_venda: string | null;
   sequencia_aviso: number;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos: AvisoDeDocumento[];
 }
 
@@ -872,7 +872,7 @@ export interface BPeOut {
   proxima_acao?: string | null;
   /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
   ja_existia?: boolean;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -887,7 +887,7 @@ export interface EventoBPeOut {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
-  /** Excesso de bagagem com IBS e CBS em 01 e 02/2027: o mesmo aviso do documento. */
+  /** Os mesmos avisos do documento, quando algum se aplica ao evento. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -1354,7 +1354,7 @@ export interface DocumentoTransporte {
   /** Presente quando o documento foi emitido em contingência (MDF-e tpEmis 2). */
   contingencia?: Contingencia | null;
   em_processamento?: boolean;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -1425,7 +1425,7 @@ export interface NFComOut {
   contingencia?: Contingencia | null;
   /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
   ja_existia?: boolean;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -1540,7 +1540,7 @@ export interface CteOsGravado {
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoGravado[];
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -1572,7 +1572,7 @@ export interface Nf3e {
   /** Como resolver: presente em `sem_confirmacao` e no número que é de outra nota (539). */
   proxima_acao?: string | null;
   contingencia?: Contingencia | null;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 

@@ -331,7 +331,7 @@ async def emitir(
         )
     exigir_inteiros(pedido)
 
-    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4).
+    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e a regra do `vTotDFe` (NT 2027.001).
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     contingencia_v2.conferir_entrada(pedido.dhCont, emissao=momento)
     offline = pedido.tpEmis == TP_EMIS_OFFLINE

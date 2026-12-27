@@ -202,7 +202,7 @@ async def documento(perfil: Perfil, db: AsyncSession, tenant: Tenant, chave: str
 
 
 def momento(pedido: Any) -> datetime:
-    """A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4)."""
+    """A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e a regra do `vTotDFe` (NT 2027.001)."""
     return (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
 
 

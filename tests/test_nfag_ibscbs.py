@@ -183,7 +183,7 @@ def test_cbs_de_2027_sem_o_crt_do_emitente(aliquota: int, valor: int, recusa) ->
     )
     emitente = EmitenteNFAgIn.model_validate(c.emitente())
     pedido = DocumentoNFAgIn.model_validate(documento)
-    momento = datetime.fromisoformat("2027-01-11T10:00:00-03:00")
+    momento = datetime.fromisoformat("2027-03-01T00:00:00-03:00")
 
     if recusa is None:
         conferir(emitente, pedido, dh_emissao=momento, ambiente="homologacao")

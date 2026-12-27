@@ -193,6 +193,10 @@ def credito_presumido(codigo: str) -> CreditoPresumido | None:
     )
 
 
+#: "Ajuste de Valor Negativo", código comum a NF3e, NFCom, NFAg e NFGás (IT DFe 2027.001 v1.00, p. 3).
+CCLASS_AJUSTE = "9000101"
+
+
 def cclass(modelo: str, codigo: str) -> CClass | None:
     """O cClass na tabela do documento (`None`: o código não existe nela)."""
     achado = _dados()["cclass"][modelo].get(codigo)

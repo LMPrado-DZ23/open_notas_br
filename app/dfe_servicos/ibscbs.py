@@ -37,6 +37,7 @@ from app.rtc.grupos import (
     TribCompraGovIn,
     TribRegularIn,
 )
+from app.tributario import incidencia
 
 
 class AlcZfmCbsDFeIn(Estrito):
@@ -209,7 +210,7 @@ _SEM_CBS_ZERO = {
 def cbs_zero_pelo_cadastro(
     contexto: regras.Contexto, rotulos: regras.Rotulos, ibscbs: IbsCbsDfeIn, crt: str | None
 ) -> tuple[bool | None, regras.Rotulos]:
-    """CBS zero de 2027 em diante no documento cujo leiaute não traz o CRT (NFAg e NFGás): se é aceita e os rótulos da recusa.
+    """CBS zero de 01/01/2027 em diante no documento cujo leiaute não traz o CRT (NFAg e NFGás): se é aceita e os rótulos da recusa.
 
     A NT 2026.004 v1.02 §3 (rejeição 326) exige a alíquota vigente e só dá três exceções: tributação regular, `gALCZFMCBS` e
     compra da União. O Simples só aparece na dispensa do `gIBSCBS` (rejeição 315). `crt` é o do cadastro fiscal
@@ -217,8 +218,11 @@ def cbs_zero_pelo_cadastro(
     2026.005 §6, excesso de sublimite); sem regime afirmado, passa porque dúvida não recusa. Os dois que passam saem com o
     aviso `CBS_ZERO_SEM_REGRA`. Outro número que não o vigente continua recusado, e até 2026 vale a condição da NT 2026.002
     (`None`).
+
+    O começo não mudou com o adiamento: a regra é "VÁLIDA A PARTIR de 2027", e a NT 2027.001 v1.00, p. 3, só acrescenta a
+    alíquota de 2026 (0,9%) às aceitas até 28/02/2027. Zero não está na lista, a não ser na área incentivada da regra de 2026.
     """
-    if contexto.emissao.year < 2027:
+    if contexto.emissao < incidencia.INICIO_PREVISTO_NA_LEI:
         return None, rotulos
     if crt not in _SEM_CBS_ZERO:
         return True, rotulos
@@ -245,7 +249,7 @@ def conferir_item(
 ) -> None:
     """Classificação, indicadores do CST e do cClassTrib, doação e todas as regras do `gIBSCBS` do item
     (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item. `cbs_zero` e
-    `cbs_so_zero`: a CBS zero que a norma do documento aceita, ou exige desde 2027, pelo emitente. `exige_gibscbs`: o CRT do
+    `cbs_so_zero`: a CBS zero que a norma do documento aceita, ou exige desde 01/03/2027, pelo emitente. `exige_gibscbs`: o CRT do
     emitente, no documento que o traz, sujeita ao `gIBSCBS` exigido pelo CST."""
     g = ibscbs.gIBSCBS
     regras.conferir_classificacao(

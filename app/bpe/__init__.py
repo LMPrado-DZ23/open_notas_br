@@ -32,7 +32,7 @@ CAPACIDADES = {
         "infPassagem com infPassageiro, infViagem (trecho normal ou inicial e conexões no ferroviário, infTravessia)",
         "infValorBPe com vBPLiq, desconto e componentes",
         "imp: ICMS00, ICMS20, ICMS45, ICMS90 ou ICMSSN; vTotTrib; IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS e "
-        "gTribSN do Simples) e vTotDFe (NT 2026.004 §4)",
+        "gTribSN do Simples) e vTotDFe (NT 2027.001 §6)",
         "pag com card, autXML, infAdic",
         "eventos 110111, 110115, 110116, 110117 (excesso de bagagem, com IBSCBS), 110300, 110301 e 112140",
     ],
@@ -105,7 +105,7 @@ CAPACIDADES_TA = {
         "emit (IE opcional, ISUFEmit, tpRegimeIBSCBS), comp (endereço opcional) e agencia",
         "infPassagem (dhEmb, dhValidade informada, infPassageiro) e infViagem por voo (IATA, tpServ 12 ou 13)",
         "infValorBPe com vBPLiq, desconto e componentes; imp com IBSCBS obrigatório (com gTribSN do "
-        "Simples), vINSSRet, vTotTrib e vTotDFe (NT 2026.004 §4); pag com card; autXML, infAdic",
+        "Simples), vINSSRet, vTotTrib e vTotDFe (NT 2027.001 §6); pag com card; autXML, infAdic",
         "eventos 110111, 110115, 112140, 110300 e 110301; DABPE do Anexo II",
     ],
     "indisponiveis": [

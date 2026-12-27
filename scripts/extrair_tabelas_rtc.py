@@ -77,6 +77,19 @@ CCLASSTRIB_IT = RAIZ / "sources" / "oficiais" / "portal-nfe-2026-12-26" / "cclas
 SHA256_CCLASSTRIB_IT = "7b6808ad24ef7fb97731cfac012cf12d486a4da4190e44269313b2ba0c4e017c"
 ABA_CCLASSTRIB_IT = "cClass 2026-12-01"
 
+#: IT DFe 2027.001 v1.00, p. 3 (`sources/manifest.yaml`, F-DFE-20261223-NF3E-IT-DFE-2027-001-V-1-00-CCLASS-DE-AJUSTE-TECNICO):
+#: o cClass comum às notas fiscais-fatura, com homologação até 28/12/2026 e produção em 01/01/2027. A página da SVRS versionada
+#: é anterior a ele. O informe não dá indicador nenhum (nem CBS zero): o item vai com CST 410, sem `gIBSCBS`.
+CCLASS_AJUSTE_IT = (
+    RAIZ
+    / "sources"
+    / "oficiais"
+    / "leva-dfe-2026-12-23"
+    / "nf3e-it-dfe-2027.001-v.1.00-cclass-de-ajuste-tecnico.pdf"
+)
+SHA256_CCLASS_AJUSTE_IT = "56d210bfeb00a762eed8d6acadcff193ee95a90704f3cd2bcd4d43ec0ebe4095"
+CCLASS_AJUSTE = "9000101"
+
 SHA256 = {
     "cclasstrib.html": "cfb2d4078af0569ec466efe510a07a2f54cc28d14f502432e4dd8cc7a664c568",
     "nfag-cclass.html": "bc51cf78229ec6cb0dafe0f5858cce64c65813b0d271d48e44766204526e5ffe",
@@ -326,10 +339,14 @@ def extrair_credito_presumido(texto: str) -> list[dict[str, Any]]:
     return creditos
 
 
-def ler_planilha(caminho: Path, sha256: str, aba: str) -> list[dict[str, str]]:
-    """Linhas da aba como {coluna da planilha: texto}, só com as células preenchidas."""
+def _conferir_sha(caminho: Path, sha256: str) -> None:
     if hashlib.sha256(caminho.read_bytes()).hexdigest() != sha256:
         raise ErroExtracao(f"{caminho.name}: sha256 diferente do sources/manifest.yaml")
+
+
+def ler_planilha(caminho: Path, sha256: str, aba: str) -> list[dict[str, str]]:
+    """Linhas da aba como {coluna da planilha: texto}, só com as células preenchidas."""
+    _conferir_sha(caminho, sha256)
     ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
     with zipfile.ZipFile(caminho) as pacote:
 
@@ -487,6 +504,18 @@ def concordancia(classificacoes: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _cclass_de_ajuste(itens: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """O "Ajuste de Valor Negativo" com os mesmos campos do documento e todos os indicadores desligados."""
+    _conferir_sha(CCLASS_AJUSTE_IT, SHA256_CCLASS_AJUSTE_IT)
+    campos = next(iter(itens.values()))
+    return {
+        **dict.fromkeys(campos, False),
+        "descricao": "Ajuste de Valor Negativo",
+        "grupo": CCLASS_AJUSTE[:3],
+        "tipo_servico": "0",
+    }
+
+
 def gerar() -> dict[str, Any]:
     csts, da_pagina = extrair_cclasstrib(ler("cclasstrib.html"))
     classificacoes, diferencas = combinar(da_pagina, extrair_cclasstrib_it())
@@ -494,7 +523,7 @@ def gerar() -> dict[str, Any]:
     divergencias: list[str] = []
     for doc in ("nfag", "nfgas", "nfcom"):
         itens, rotulos, visuais = extrair_cclass(ler(f"{doc}-cclass.html"), f"{doc}-cclass.html")
-        cclass[doc] = itens
+        cclass[doc] = {**itens, CCLASS_AJUSTE: _cclass_de_ajuste(itens)}
         if rotulos != visuais:
             divergencias.append(
                 f"{doc}-cclass.html: colunas da tabela de exportação {rotulos} e da tabela visual {visuais}"
@@ -505,10 +534,15 @@ def gerar() -> dict[str, Any]:
     return {
         "fonte": (
             "Portal DF-e SVRS, sources/oficiais/rtc-tabelas-svrs-2026-12-15 (ORIGEM.md); cClassTrib do IT 2025.002 v1.80, "
-            "sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx"
+            "sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx; cClass 9000101 do IT DFe 2027.001 v1.00, "
+            "sources/oficiais/leva-dfe-2026-12-23/nf3e-it-dfe-2027.001-v.1.00-cclass-de-ajuste-tecnico.pdf"
         ),
         "gerado_por": "scripts/extrair_tabelas_rtc.py",
-        "sha256": {**SHA256, CCLASSTRIB_IT.name: SHA256_CCLASSTRIB_IT},
+        "sha256": {
+            **SHA256,
+            CCLASSTRIB_IT.name: SHA256_CCLASSTRIB_IT,
+            CCLASS_AJUSTE_IT.name: SHA256_CCLASS_AJUSTE_IT,
+        },
         "contagens": {
             "cst": len(csts),
             "cclasstrib": len(classificacoes),

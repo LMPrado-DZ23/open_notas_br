@@ -7,12 +7,21 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a
+  partir de 01/03/2027** (NT 2027.001, rejeição 365), e não mais desde 01/01/2027. O aviso `TOTAL_COM_CBS_IBS_DE_TESTE` deixa de existir.
+* De 01/01 a 28/02/2027, nos mesmos modelos e nos dois ambientes, passam as alíquotas de 2026 e as de 2027 (CBS 0,9% ou 10,4%; IBS da UF
+  0,1% ou 0,05%; do município zero ou 0,05%). Compra governamental: a rejeição 347 vale desde 01/03/2027.
+* Simples Nacional na NFCom, no BP-e e no CT-e (NT 2026.005 v1.02): em produção, as rejeições 1101 e 1103 a 1106 só valem desde 01/03/2027; até
+  lá o documento sai com o aviso `SIMPLES_REGRA_ADIADA`. A rejeição 315 passa a alcançar o CRT 2 e o CRT 1 com `tpRegimeIBSCBS` 1.
+* BP-e, BP-e TA e BP-e TM: **alíquota do IBS e da CBS fora do ano passa a receber 422** (rejeições 316, 321 e 326; NT BP-e 2026.004 v1.02).
+* NFGás: `fatorPCS` e `fatorPTZ` não multiplicam mais o valor do item (rejeições 435 e 1050), porque a NT 2026.004 v1.02 os retirou da conta.
+* `cClass` 9000101 (ajuste de valor negativo) aceito em NF3e, NFCom, NFAg e NFGás.
 * CBS de 2027 conferida antes do envio (rejeições 1037 e 326): no cClassTrib de alíquota padrão só passa 10,4%, com as exceções
   de cada nota técnica (tributação regular, `gALCZFMCBS`, compra da União e Simples em excesso de sublimite).
 * NFAg e NFGás com CBS zero em 2027: decide o regime de `PUT /v1/me/config-fiscal` com `regime_inicio`. Regime normal, Simples
   (CRT 1) e MEI: 422 (326). Excesso de sublimite, sem cadastro ou sem vigência declarada: aceita com o aviso `CBS_ZERO_SEM_REGRA`.
-* `gTribSN` e `tpRegimeIBSCBS` na NFCom, no BP-e, no BP-e TA e no BP-e TM (NT 2026.005 v1.01), com as rejeições 1090, 1091, 1100 a 1106 e
-  1110 a 1112 antes do envio. **Emitente do Simples que manda `gIBSCBS` sem `gTribSN` passa a receber 422**, em homologação e, em
+* `gTribSN` e `tpRegimeIBSCBS` na NFCom, no BP-e, no BP-e TA e no BP-e TM (NT 2026.005 v1.02), com as rejeições 1090, 1091, 1100 a 1106 e
+  1110 a 1112 antes do envio. **Emitente do Simples que manda `gIBSCBS` sem `gTribSN` passa a receber 422** (1100), em homologação e, em
   produção, desde 14/12/2026. O BP-e TM aceita `IBSCBS` e `IBSCBSTot`. Item sem o grupo sai com o aviso `SIMPLES_SEM_GTRIBSN`.
 * `X-Aviso` pode trazer mais de um código, separados por vírgula.
 * NFAg e NFGás recusam `gCompraGov` com redutor diferente do publicado (39,7% em 2027) ou de zero no fornecimento que inicia a operação.

@@ -6783,13 +6783,16 @@ nao_encontrado:
       rejeições 410 (UF não atendida) e 315 (emissão anterior ao início na UF).
     encaminhamento: "Confirmar com o Portal da DC-e ou com a SEFAZ da UF do emitente."
   - requisito: ADIAMENTO-RTC
-    procurado: "atos normativos e técnicos ajustados ao adiamento da CBS, do IBS e do IS (NT dos DF-e, Resoluções CGSN 190 e 196/2026)"
+    procurado: "atos normativos e técnicos ajustados ao adiamento da CBS, do IBS e do IS que ainda faltam (Resoluções CGSN 190 e 196/2026, NF3e, NFAg e NFGás do Simples)"
     onde_procurei:
       - "sources/oficiais/adiamento-rtc-2026-12-24/comunicado-conjunto-cgibs-rfb-2026-12-23.html (item 5)"
       - "sources/oficiais/adiamento-rtc-2026-12-24/cronograma-rfb-2026-12-24.html"
+      - "sources/oficiais/leva-dfe-2026-12-23 (24 arquivos)"
     resultado: >
-      Ainda não publicados. O comunicado diz que os ajustes "serão realizados nos próximos dias". As regras vindas de NT
-      seguem como publicadas; a lista está em docs/DECISOES.md.
+      Atendida em parte. As NT 2027.001 v1.00 de BP-e, CT-e, NF3e, NFCom, NFAg e NFGás e a NT 2026.005 SN v1.02 de NFCom, BP-e e CT-e
+      ajustam vTotDFe, alíquotas até 28/02/2027, compras governamentais e regras do Simples, já no motor. A NT 2025.002 v1.62 e a
+      NT 2026.011 v1.01 ajustam a NF-e e os eventos, em lote próprio. Faltam as Resoluções CGSN 190 e 196/2026 e a NT do Simples de
+      NF3e, NFAg e NFGás. A lista está em docs/DECISOES.md.
   - requisito: ADIAMENTO-RTC
     procurado: "ato que fixa a alíquota de referência da CBS de 2027 (resolução do Senado, LC 214/2025, arts. 18, §8º, I, e 347)"
     onde_procurei:

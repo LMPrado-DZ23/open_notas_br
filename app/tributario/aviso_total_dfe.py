@@ -1,12 +1,11 @@
-"""Avisos da resposta de emissão, a começar pelo do `vTotDFe` com CBS e IBS por fora entre 01/01/2027 e a incidência.
+"""Avisos da resposta de emissão: o que o motor deixa passar sem fonte para recusar.
 
-As notas técnicas mandam somar IBS e CBS ao total do documento desde 01/01/2027, e o motor segue o texto publicado até o
-ajuste anunciado no comunicado conjunto de 23/12/2026. Só que até a incidência (`app.tributario.incidencia`) nada disso é
-cobrado: quem integra precisa saber que o total não é o valor a cobrar.
+- `CBS_ZERO_SEM_REGRA`: a CBS zero de 2027 em diante na NFAg e na NFGás, que o autorizador pode rejeitar;
+- `SIMPLES_SEM_GTRIBSN`: o item do Simples sem o grupo `IBSCBS` na NFCom e no BP-e, idem;
+- `SIMPLES_REGRA_ADIADA`: em produção, até a incidência, o grupo do Simples que quebra uma regra da NT 2026.005 v1.02 que
+  ainda não vale e passa a rejeitar o documento em 01/03/2027.
 
-Os outros dois são do que o motor deixa passar sem fonte para recusar e o autorizador pode rejeitar: a CBS zero de 2027 em
-diante na NFAg e na NFGás (`CBS_ZERO_SEM_REGRA`) e o item do Simples sem o grupo `IBSCBS` na NFCom e no BP-e
-(`SIMPLES_SEM_GTRIBSN`).
+O `vTotDFe` não tem aviso: desde a NT 2027.001 v1.00 (p. 3 e regra 365) ele só soma IBS e CBS a partir da incidência.
 
 O aviso sai do XML gravado, então a emissão, a consulta e a repetição da mesma chave respondem igual.
 """
@@ -14,7 +13,7 @@ O aviso sai do XML gravado, então a emissão, a consulta e a repetição da mes
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final
 
@@ -30,9 +29,9 @@ from app.rtc import tabelas
 from app.tributario import incidencia
 from app.tributario.aliquotas_publicadas import cbs_publicada
 
-CODIGO = "TOTAL_COM_CBS_IBS_DE_TESTE"
 CODIGO_CBS_ZERO = "CBS_ZERO_SEM_REGRA"
 CODIGO_SEM_GTRIBSN = "SIMPLES_SEM_GTRIBSN"
+CODIGO_REGRA_ADIADA = "SIMPLES_REGRA_ADIADA"
 #: Cabeçalho com o código, nas rotas que devolvem só o XML (o corpo é o documento assinado).
 CABECALHO = "X-Aviso"
 #: O cabeçalho no OpenAPI das rotas que o emitem (`responses[200]["headers"]`).
@@ -40,11 +39,11 @@ CABECALHO_OPENAPI: Final[dict[str, Any]] = {
     CABECALHO: {
         "description": (
             "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. "
-            "`TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são "
-            "cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o "
-            "autorizador pode rejeitar o documento"
+            "`CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode "
+            "rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do "
+            "Simples quebra uma regra que passa a rejeitar em 01/03/2027"
         ),
-        "schema": {"type": "string", "example": CODIGO},
+        "schema": {"type": "string", "example": CODIGO_REGRA_ADIADA},
     }
 }
 
@@ -54,14 +53,9 @@ _RE_MOMENTO = re.compile(r"<(?:dhEmi|dhEvento)>([^<]+)<")
 _RE_SEM_CRT = re.compile(r"<mod>7[56]</mod>")
 #: NFCom (62) e BP-e (63) de emitente do Simples Nacional.
 _RE_CRT_SIMPLES = re.compile(r"<mod>6[23]</mod>.*<CRT>[12]</CRT>", re.DOTALL)
-#: As duas parcelas que a regra soma ao total (NT 2026.004 §4). O `gTribSN` do Simples tem tags próprias e não entra.
-_RE_PARCELAS = re.compile(r"<v(?:IBS|CBS)>([^<]+)<")
-
-
-def _soma_ibs_cbs(xml: str) -> bool:
-    """O total soma IBS ou CBS maior que zero: lê o `IBSCBSTot` ou, no modelo sem ele, o grupo único do documento."""
-    totais = xml[max(xml.find("<IBSCBSTot>"), 0) :]
-    return any(Decimal(valor) > 0 for valor in _RE_PARCELAS.findall(totais))
+#: Modelos com a NT 2026.005 do Simples no motor: CT-e e CT-e Simplificado (57), NFCom (62), BP-e (63) e CT-e OS (67).
+_RE_COM_NT_DO_SIMPLES = re.compile(r"<mod>(?:57|62|63|67)</mod>")
+_GRUPOS_SN = ("gIBSCBS", "gTribSN", "gIBSSN", "gCBSSN")
 
 
 class AvisoOut(BaseModel):
@@ -76,10 +70,11 @@ class ComAvisos(BaseModel):
     avisos: list[AvisoOut] = Field(
         default_factory=list,
         description=(
-            "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe "
-            "soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em "
+            "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em "
             "cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do "
-            "Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, "
+            "BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o "
+            "documento em 01/03/2027"
         ),
     )
 
@@ -117,7 +112,7 @@ def _cbs_zero_sem_regra(xml: str, dia: date) -> list[AvisoOut]:
                 "Se o emitente não é esse caso, corrija a alíquota; declare o regime dele, com regime_inicio, em PUT "
                 "/v1/me/config-fiscal"
             ),
-            fonte="NT 2026.004 v1.02, §3 (rejeição 326); analogia com a NT NFCom 2026.005 v1.01, §6",
+            fonte="NT 2026.004 v1.02, §3 (rejeição 326); analogia com a NT NFCom 2026.005 v1.02, §6",
         )
     ]
 
@@ -129,7 +124,7 @@ def _simples_sem_gtribsn(xml: str, dia: date) -> list[AvisoOut]:
         return []
     raiz = etree.fromstring(xml.encode(), PARSER_SEGURO)
     ambiente = ambiente_fiscal(raiz.findtext(".//{*}tpAmb"))
-    if not simples.exigido(dia, homologacao=ambiente is AmbienteFiscal.HOMOLOGACAO):
+    if not simples.vigente("1101", dia, homologacao=ambiente is AmbienteFiscal.HOMOLOGACAO):
         return []
     grupos = [e for e in raiz.iter("{*}imposto", "{*}imp")]
     if all(e.find("{*}IBSCBS") is not None for e in grupos):
@@ -142,7 +137,42 @@ def _simples_sem_gtribsn(xml: str, dia: date) -> list[AvisoOut]:
                 "gTribSN com as alíquotas e os valores do Simples. O motor não os calcula: informe-os no pedido. O autorizador "
                 "pode rejeitar com 1101 (CRT 1) ou 1103 (CRT 2)"
             ),
-            fonte="NT 2026.005 v1.01 (Simples Nacional), §2.2 e §6",
+            fonte="NT 2026.005 v1.02 (Simples Nacional), §2.2 e §6",
+        )
+    ]
+
+
+def _regra_adiada(xml: str, dia: date) -> list[AvisoOut]:
+    """O grupo do Simples quebra regra que a v1.02 só liga em produção na data da incidência."""
+    if incidencia.ha_incidencia(dia) or _RE_COM_NT_DO_SIMPLES.search(xml) is None:
+        return []
+    raiz = etree.fromstring(xml.encode(), PARSER_SEGURO)
+    if ambiente_fiscal(raiz.findtext(".//{*}tpAmb")) is AmbienteFiscal.HOMOLOGACAO:
+        return []
+    crt, regime = raiz.findtext(".//{*}emit/{*}CRT"), raiz.findtext(".//{*}tpRegimeIBSCBS")
+    rejeicoes = sorted(
+        {
+            rejeicao
+            for grupo in raiz.iter("{*}IBSCBS")
+            for _tag, rejeicao in simples.violacoes(
+                crt or "",
+                regime,
+                [tag for tag in _GRUPOS_SN if grupo.find(f".//{{*}}{tag}") is not None],
+            )
+            if rejeicao in simples.ADIADAS
+        }
+    )
+    if not rejeicoes:
+        return []
+    return [
+        AvisoOut(
+            codigo=CODIGO_REGRA_ADIADA,
+            mensagem=(
+                f"o grupo do Simples Nacional não segue a nota técnica: {'; '.join(map(simples.texto, rejeicoes))}. A regra já "
+                f"vale em homologação e, em produção, a partir de {incidencia.inicio_por_extenso()}: até lá o documento é "
+                "montado como veio; depois será recusado"
+            ),
+            fonte="NT 2026.005 v1.02 (Simples Nacional), histórico (p. 3) e §6 (pp. 6 a 8)",
         )
     ]
 
@@ -152,29 +182,9 @@ def avisos_do_xml(xml: str | None) -> list[AvisoOut]:
     if xml is None or (dia := _momento(xml)) is None:
         return []
     return [
-        *_total_por_fora(xml, dia),
         *_cbs_zero_sem_regra(xml, dia),
         *_simples_sem_gtribsn(xml, dia),
-    ]
-
-
-def _total_por_fora(xml: str, dia: date) -> list[AvisoOut]:
-    """O aviso, quando o `vTotDFe` soma IBS ou CBS maior que zero e a emissão é da transição (data de Brasília)."""
-    if "<vTotDFe>" not in xml or not _soma_ibs_cbs(xml):
-        return []
-    if not incidencia.em_transicao(dia):
-        return []
-    vespera = incidencia.INICIO_DA_INCIDENCIA - timedelta(days=1)
-    return [
-        AvisoOut(
-            codigo=CODIGO,
-            mensagem=(
-                "o vTotDFe soma o IBS e a CBS porque a nota técnica vigente manda, mas esse destaque é de teste: não há "
-                f"cobrança de CBS e IBS até {vespera:%d/%m/%Y}, e o valor a cobrar não os inclui. A regra do total pode "
-                "mudar com o ajuste das notas técnicas anunciado no comunicado"
-            ),
-            fonte=f"{incidencia.DOCUMENTO}, itens 3.2 e 5",
-        )
+        *_regra_adiada(xml, dia),
     ]
 
 
@@ -187,8 +197,8 @@ def cabecalho_do_xml(xml: str | None) -> dict[str, str]:
 __all__ = [
     "CABECALHO",
     "CABECALHO_OPENAPI",
-    "CODIGO",
     "CODIGO_CBS_ZERO",
+    "CODIGO_REGRA_ADIADA",
     "CODIGO_SEM_GTRIBSN",
     "AvisoOut",
     "ComAvisos",

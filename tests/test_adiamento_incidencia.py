@@ -680,25 +680,23 @@ async def test_virada_da_meia_noite_de_brasilia_pela_rota(
 # ------------------------------------------------------------------------ o que espera ato ainda não ajustado
 
 
-def test_regras_de_nota_tecnica_nao_leem_a_data_do_adiamento() -> None:
-    """vTotDFe, etapas da NT 2025.002, UB118a-30 e eventos seguem a NT publicada até ela ser ajustada."""
-    das_nts = (
-        "bpe",
-        "contrato_v2",
-        "cte",
-        "cteos",
-        "ctesimp",
-        "nf3e",
-        "nfag",
-        "nfcom",
-        "nfe",
-        "nfgas",
-        "rtc",
-    )
+def test_regras_da_nfe_ainda_nao_leem_a_data_do_adiamento() -> None:
+    """Etapas da NT 2025.002, UB118a-30 e eventos seguem a NT publicada até a NF-e v1.62 entrar."""
+    das_nts = ("contrato_v2", "nfe")
     for pasta in das_nts:
         for arquivo in (RAIZ / "app" / pasta).rglob("*.py"):
             texto = arquivo.read_text(encoding="utf-8")
             assert not re.search(r"tributario(\.| import )incidencia", texto), arquivo
+
+
+def test_a_data_de_marco_nao_esta_solta_nos_modelos() -> None:
+    """As NTs 2027.001 (365 e 347) e a 2026.005 v1.02 mudam em 01/03/2027: a data é a de `incidencia`, e nenhum modelo a
+    repete. A NFGás tem um início próprio no mesmo dia, o da NT 2026.004, p. 6."""
+    dos_modelos = ("bpe", "cte", "cteos", "ctesimp", "dfe_servicos", "nf3e", "nfag", "nfcom", "rtc")
+    for pasta in dos_modelos:
+        for arquivo in (RAIZ / "app" / pasta).rglob("*.py"):
+            texto = arquivo.read_text(encoding="utf-8")
+            assert "date(2027, 3, 1)" not in texto and "date(2027, 2, 28)" not in texto, arquivo
 
 
 @pytest.mark.parametrize("quando", [VESPERA, PRIMEIRO_DIA])

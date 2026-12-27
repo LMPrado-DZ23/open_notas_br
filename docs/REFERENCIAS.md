@@ -1734,5 +1734,5 @@ a extração. O código 620003 tem só `IndMonoDif` ("com diferimento"), sem gru
 `nfce` 39, `nfcom` 17), com o início de vigência da página da SVRS nos 173 comuns; as contagens acima são as da v1.71.
 
 **Regras ligadas.** A lista com número e rejeição está em `app/rtc/nfe.py` (NT 2025.002-RTC v1.61) e em `app/cte/ibscbs.py`
-(NT CT-e 2025.001 v1.14b §5, 2026.004 v1.02 §3 e 2026.005 SN v1.01 §6), com o que fica com o autorizador. Testes:
+(NT CT-e 2025.001 v1.14b §5, 2026.004 v1.02 §3 e 2026.005 SN v1.02 §6), com o que fica com o autorizador. Testes:
 `tests/test_rtc_documentos.py` e `tests/test_rtc_documentos_cte_rotas.py`.

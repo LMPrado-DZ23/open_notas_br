@@ -6,7 +6,7 @@ NT 2026.004 v1.02 §2 (valor líquido) e §4 (`vTotDFe`), e a ABNT NBR 5891 (arr
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -16,7 +16,8 @@ from pydantic import ValidationError
 from tests import nfgas_comum as c
 
 EMISSAO_2026 = datetime.fromisoformat("2026-12-11T10:00:00-03:00")
-EMISSAO_2027 = datetime.fromisoformat("2027-01-11T10:00:00-03:00")
+EMISSAO_2027 = datetime.fromisoformat("2027-03-01T00:00:00-03:00")
+TRANSICAO = datetime.fromisoformat("2027-02-28T23:59:00-03:00")
 
 
 def _conferir(documento: dict, *, emissao: datetime = EMISSAO_2026, ambiente: str = "homologacao"):
@@ -38,12 +39,16 @@ def test_totais_do_pedido_de_teste_batem_com_a_conta_feita_a_mao() -> None:
     assert totais.vProdLiq is None
 
 
-def test_vtotdfe_soma_ibs_e_cbs_a_partir_de_2027() -> None:
-    em_2026 = calcular_totais(DocumentoNFGasIn.model_validate(c.documento()), ano_emissao=2026)
-    em_2027 = calcular_totais(DocumentoNFGasIn.model_validate(c.documento()), ano_emissao=2027)
+def test_vtotdfe_soma_ibs_e_cbs_desde_a_incidencia() -> None:
+    antes = calcular_totais(
+        DocumentoNFGasIn.model_validate(c.documento()), emissao=date(2027, 2, 28)
+    )
+    depois = calcular_totais(
+        DocumentoNFGasIn.model_validate(c.documento()), emissao=date(2027, 3, 1)
+    )
 
-    assert em_2026.vTotDFe == 25000
-    assert em_2027.vTotDFe == 25000 + 25 + 225
+    assert antes.vTotDFe == 25000
+    assert depois.vTotDFe == 25000 + 25 + 225
 
 
 def test_sinal_do_item_pela_classe() -> None:
@@ -53,32 +58,31 @@ def test_sinal_do_item_pela_classe() -> None:
     assert sinal(documento.det[0]) == -1
 
 
-def test_valor_liquido_com_fatores_confere_pela_formula_da_nt() -> None:
+@pytest.mark.parametrize("fatores", [{}, {"fatorPCS_dec": "1.1", "fatorPTZ_dec": "0.5"}])
+def test_os_fatores_nao_entram_na_conta_do_item(fatores) -> None:
+    """NT 2026.004 v1.02, p. 5: os fatores estão riscados na 435 e na 1050. 100 x 2,50 = 250,00 e 100 x 2,40 = 240,00, com ou
+    sem eles."""
     documento = c.documento()
-    prod = documento["det"][0]["prod"]
-    prod.update({"fatorPCS_dec": "1.1", "fatorPTZ_dec": "0.5", "vProd_cents": 13750})
-    prod.update({"vItemLiq_dec": "2.4", "vProdLiq_cents": 13200})
-    documento["det"][0]["imposto"]["ICMS00"].update({"vBC_cents": 13750, "vICMS_cents": 2338})
-    documento["total"].update({"vProd_cents": 13750, "vNF_cents": 13750, "vProdLiq_cents": 13200})
-    documento["total"]["ICMSTot"].update({"vBC_cents": 13750, "vICMS_cents": 2338})
-    ibs = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
-    ibs.update({"vBC_cents": 13750, "vIBS_cents": 14})
-    ibs["gIBSUF"]["vIBSUF_cents"] = 14
-    ibs["gCBS"]["vCBS_cents"] = 124
-    documento["det"][0]["imposto"]["PIS"].update({"vBC_cents": 13750, "vPIS_cents": 89})
-    documento["det"][0]["imposto"]["COFINS"].update({"vBC_cents": 13750, "vCOFINS_cents": 412})
-    documento["det"][0]["imposto"]["TxReg"].update({"vBC_cents": 13750, "vTaxa_cents": 69})
-    documento["total"].update({"vPIS_cents": 89, "vCOFINS_cents": 412, "vTxReg_cents": 69})
-    documento["total"]["IBSCBSTot"].update(
-        {"vBCIBSCBS_cents": 13750, "vIBSUF_cents": 14, "vIBS_cents": 14, "vCBS_cents": 124}
+    documento["det"][0]["prod"].update(fatores, vItemLiq_dec="2.4", vProdLiq_cents=24000)
+    documento["total"]["vProdLiq_cents"] = 24000
+    assert _conferir(documento).vProdLiq == 24000
+
+
+def test_o_valor_multiplicado_pelos_fatores_e_recusado() -> None:
+    """250,00 x 1,1 x 0,5 = 137,50 e 240,00 x 0,55 = 132,00 eram o que o motor pedia."""
+    documento = c.documento()
+    documento["det"][0]["prod"].update(
+        fatorPCS_dec="1.1",
+        fatorPTZ_dec="0.5",
+        vProd_cents=13750,
+        vItemLiq_dec="2.4",
+        vProdLiq_cents=13200,
     )
-
-    assert _conferir(documento).vProdLiq == 13200
-
-    prod["vProdLiq_cents"] = 13201
     with pytest.raises(ErroDeCliente) as recusa:
         _conferir(documento)
-    assert "1050" in str(recusa.value.extras["detalhes"])
+    item = {d["campo"]: d["esperado"] for d in recusa.value.extras["detalhes"] if d.get("item")}
+    assert item["prod.vProd_cents"] == "25000"
+    assert item["prod.vProdLiq_cents"] == 24000
 
 
 @pytest.mark.parametrize(
@@ -193,9 +197,11 @@ def test_tpopergov_4_sem_icms_previsto_em_2027() -> None:
         (EMISSAO_2027, 0, 0, None),
         (EMISSAO_2027, 104000, 2600, None),
         (EMISSAO_2027, 9000, 225, [0, 104000]),
+        (TRANSICAO, 9000, 225, None),
+        (TRANSICAO, 8000, 200, [0, 9000, 104000]),
         (EMISSAO_2026, 0, 0, [9000, 104000]),
     ],
-    ids=["zero", "10,4", "0,9-de-2026", "zero-em-2026"],
+    ids=["zero", "10,4", "0,9-de-2026", "0,9-na-transicao", "0,8-na-transicao", "zero-em-2026"],
 )
 def test_cbs_sem_o_crt_do_emitente(emissao, aliquota: int, valor: int, recusa) -> None:
     """Sem o regime do cadastro, o zero de 2027 passa (com aviso, `tests/test_cbs_zero_cadastro.py`); número diferente do

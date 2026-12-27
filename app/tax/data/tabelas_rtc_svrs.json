@@ -225,6 +225,15 @@
     "fat_conjunto": false,
     "grupo": "590",
     "tipo_servico": "0"
+   },
+   "9000101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Ajuste de Valor Negativo",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "900",
+    "tipo_servico": "0"
    }
   },
   "nfcom": {
@@ -1077,6 +1086,16 @@
     "grupo": "590",
     "pre_pago": false,
     "tipo_servico": "0"
+   },
+   "9000101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Ajuste de Valor Negativo",
+    "fat_centralizado": false,
+    "grupo": "900",
+    "pre_pago": false,
+    "tipo_servico": "0"
    }
   },
   "nfgas": {
@@ -1446,6 +1465,14 @@
     "descricao": "Outras deduções",
     "fat_agregado": false,
     "grupo": "500",
+    "tipo_servico": "0"
+   },
+   "9000101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Ajuste de Valor Negativo",
+    "fat_agregado": false,
+    "grupo": "900",
     "tipo_servico": "0"
    }
   }
@@ -8040,9 +8067,9 @@
   ]
  },
  "contagens": {
-  "cclass_nfag": 25,
-  "cclass_nfcom": 85,
-  "cclass_nfgas": 46,
+  "cclass_nfag": 26,
+  "cclass_nfcom": 86,
+  "cclass_nfgas": 47,
   "cclasstrib": 182,
   "cst": 18
  },
@@ -8697,12 +8724,13 @@
    "220003"
   ]
  },
- "fonte": "Portal DF-e SVRS, sources/oficiais/rtc-tabelas-svrs-2026-12-15 (ORIGEM.md); cClassTrib do IT 2025.002 v1.80, sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx",
+ "fonte": "Portal DF-e SVRS, sources/oficiais/rtc-tabelas-svrs-2026-12-15 (ORIGEM.md); cClassTrib do IT 2025.002 v1.80, sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx; cClass 9000101 do IT DFe 2027.001 v1.00, sources/oficiais/leva-dfe-2026-12-23/nf3e-it-dfe-2027.001-v.1.00-cclass-de-ajuste-tecnico.pdf",
  "gerado_por": "scripts/extrair_tabelas_rtc.py",
  "sha256": {
   "cclasstrib-20261223.xlsx": "7b6808ad24ef7fb97731cfac012cf12d486a4da4190e44269313b2ba0c4e017c",
   "cclasstrib.html": "cfb2d4078af0569ec466efe510a07a2f54cc28d14f502432e4dd8cc7a664c568",
   "credito-presumido.html": "771044240e571ccd9e04eb87a868f1948414f032b98e992464470b9932888c8a",
+  "nf3e-it-dfe-2027.001-v.1.00-cclass-de-ajuste-tecnico.pdf": "56d210bfeb00a762eed8d6acadcff193ee95a90704f3cd2bcd4d43ec0ebe4095",
   "nfag-cclass.html": "bc51cf78229ec6cb0dafe0f5858cce64c65813b0d271d48e44766204526e5ffe",
   "nfcom-cclass.html": "aead35e0a633551f6544dd8e13dfa23b2b2a174f820393559107bf510686a16c",
   "nfgas-cclass.html": "ae2ba9d61a29b081dbe14c2d0f14e3f92dbb17db9a67edb1df7a36255f2cdb63"

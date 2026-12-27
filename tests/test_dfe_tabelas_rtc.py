@@ -58,9 +58,9 @@ def test_contagens_e_concordancia_com_a_calculadora_sem_escolher() -> None:
     assert dados["contagens"] == {
         "cst": 18,
         "cclasstrib": 182,
-        "cclass_nfag": 25,
-        "cclass_nfgas": 46,
-        "cclass_nfcom": 85,
+        "cclass_nfag": 26,
+        "cclass_nfgas": 47,
+        "cclass_nfcom": 86,
     }
     assert len(dados["credito_presumido"]) == 13
     concordancia = dados["concordancia"]

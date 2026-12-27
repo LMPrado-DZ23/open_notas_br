@@ -117,6 +117,17 @@ def ibscbs() -> dict[str, Any]:
     }
 
 
+def ibscbs_de_2027() -> dict[str, Any]:
+    """Alíquotas de 2027 sobre R$ 85,00: 0,05 % do estado e do município (0,0425, R$ 0,04 cada) e CBS de 10,4 % (R$ 8,84)."""
+    grupo = ibscbs()
+    grupo["gIBSCBS"] |= {
+        "gIBSUF": {"pIBSUF_ppm": 500, "vIBSUF_cents": 4},
+        "gIBSMun": {"pIBSMun_ppm": 500, "vIBSMun_cents": 4},
+        "gCBS": {"pCBS_ppm": 104000, "vCBS_cents": 884},
+    }
+    return grupo
+
+
 PROTOCOLO = "343260000000123"
 PROTOCOLO_EVENTO = "343260000000456"
 DH_RECEBIMENTO = "2026-12-15T10:00:05-03:00"

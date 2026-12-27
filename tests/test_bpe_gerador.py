@@ -629,7 +629,7 @@ def test_icms_maior_que_o_bilhete_e_f66() -> None:
     assert any(r.startswith("F66") for r in _regras(_recusa(c.emitente(), documento)))
 
 
-def test_ibscbs_conferido_e_vtotdfe_por_ano() -> None:
+def test_ibscbs_conferido_e_vtotdfe_por_data() -> None:
     documento = c.documento()
     documento["imp"]["IBSCBS"] = c.ibscbs()
     documento["imp"]["IBSCBS"]["gIBSCBS"]["gCBS"]["vCBS_cents"] = 77
@@ -638,18 +638,18 @@ def test_ibscbs_conferido_e_vtotdfe_por_ano() -> None:
     grupos = {d["grupo"] for d in erro.extras["detalhes"]}
     assert grupos == {"gCBS", "gIBSCBS.vIBS"}
 
-    # A partir de 2027: vTotDFe = vBP - vDesconto + vIBS + vCBS.
-    em_2027 = datetime(2027, 1, 5, 10, 0, tzinfo=timezone(timedelta(hours=-3)))
+    # A partir de 01/03/2027: vTotDFe = vBP - vDesconto + vIBS + vCBS.
+    em_2027 = datetime(2027, 3, 1, 0, 0, tzinfo=timezone(timedelta(hours=-3)))
     documento = c.documento()
     documento["infPassagem"]["dhEmb"] = (em_2027 + timedelta(days=1)).isoformat()
     documento["infViagem"][0]["dhViagem"] = documento["infPassagem"]["dhEmb"]
-    documento["imp"]["IBSCBS"] = c.ibscbs()
+    documento["imp"]["IBSCBS"] = c.ibscbs_de_2027()
     documento["imp"]["vTotDFe_cents"] = 8500
     erro = _recusa(c.emitente(), documento, momento=em_2027)
-    assert erro.extras["detalhes"][0]["esperado"] == 8500 + 8 + 76
-    documento["imp"]["vTotDFe_cents"] = 8584
+    assert erro.extras["detalhes"][0]["esperado"] == 8500 + 8 + 884
+    documento["imp"]["vTotDFe_cents"] = 9392
     emit, doc = _modelos(c.emitente(), documento)
-    assert conferir(emit, doc, dh_emissao=em_2027, ambiente="homologacao").vTotDFe == 8584
+    assert conferir(emit, doc, dh_emissao=em_2027, ambiente="homologacao").vTotDFe == 9392
 
 
 def test_vtotdfe_sem_ibscbs_so_quando_informado() -> None:

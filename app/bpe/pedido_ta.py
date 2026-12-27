@@ -37,9 +37,10 @@ from app.bpe.pedido import (
 )
 from app.contrato_v2.grupos import Centavos, Estrito
 from app.core.catalogo_erros import CodigoErro
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import em_brasilia
 from app.core.idempotencia_corpo import Antes
 from app.core.identificadores import Cnpj
+from app.tributario import incidencia
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
 #: F63 (rejeição 434): o valor do bilhete não passa de R$ 9.999.999,99.
@@ -292,7 +293,7 @@ def _conferir_valores(
     dh_emissao: datetime,
     ambiente: str,
 ) -> int:
-    """Regras F63 a F73, IBS/CBS e `vTotDFe` (F140 com a NT 2026.004 §4); devolve o `vTotDFe` do motor."""
+    """Regras F63 a F73, IBS/CBS e `vTotDFe` (F140 com a NT 2027.001 §6); devolve o `vTotDFe` do motor."""
     valor, imp = documento.infValorBPe, documento.imp
     if valor.vBP_cents > LIMITE_VBP:
         erros.regra("infValorBPe.vBP_cents", f"F63 (rejeição 434, {NT}): acima de R$ 9.999.999,99")
@@ -344,19 +345,17 @@ def _conferir_valores(
         regra=f"{NT}, F91, F101, F103 e F112 (rejeições 318, 323, 317 e 327)",
     ).gIBSCBS
     v_ibs, v_cbs = (g.vIBS_cents, g.gCBS.vCBS_cents) if g is not None else (0, 0)
-    # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vBP; de 2027 em diante vBP - vDesconto + vIBS + vCBS.
-    v_tot = (
-        valor.vBP_cents
-        if dh_emissao.astimezone(FUSO_BRASILIA).year < 2027
-        else valor.vBP_cents - valor.vDesconto_cents + v_ibs + v_cbs
-    )
+    # Rejeição 365: até 28/02/2027 vTotDFe = vBP; a partir de 01/03/2027 vBP - vDesconto + vIBS + vCBS.
+    v_tot = valor.vBP_cents
+    if incidencia.ha_incidencia(em_brasilia(dh_emissao).date()):
+        v_tot += v_ibs + v_cbs - valor.vDesconto_cents
     if imp.vTotDFe_cents is not None:
         total(
             erros,
             "imp.vTotDFe_cents",
             v_tot,
             imp.vTotDFe_cents,
-            "NT BP-e 2026.004 v1.02 §4 (rejeição 365)",
+            ibscbs.REGRA_TOTAL,
         )
     return v_tot
 

@@ -3,7 +3,7 @@
 **Nenhum valor fiscal é decidido aqui.** CFOP, natureza, tipo do CT-e e do serviço, modal, UF de início e fim, papel e
 indicador de IE do tomador, entregas (`det`) com municípios, valores, componentes e IBS/CBS, documentos de cada entrega,
 ICMS, carga e totais vêm do pedido. A única conta feita aqui é a do grupo `total/IBSCBSTot`, que a NT manda ser a
-**soma** do que os itens declaram (NT CT-e 2026.004 v1.02 §8, regras 003 a 014; NT CT-e 2026.005 SN v1.01 §7): ele é
+**soma** do que os itens declaram (NT CT-e 2026.004 v1.02 §8, regras 003 a 014; NT CT-e 2026.005 SN v1.02 §7): ele é
 montado somando os itens, e por isso as rejeições 348 a 359, 305, 306 e 1110 a 1112 não têm como acontecer.
 
 Ordem dos elementos: a do `TCTeSimp` em `cteTiposBasico_v4.00.xsd`. As regras de `validar_regras` são as do grupo G
@@ -72,6 +72,7 @@ from app.cte.gerador import Carga, DocumentoNFe, Emitente, Observacao, Pessoa, S
 from app.ctesimp import VERSAO, validar
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
+from app.tributario import incidencia
 from notasbr.cadastros import cnpj_valido, mesma_raiz
 from notasbr.chave import ChaveAcesso
 
@@ -416,18 +417,23 @@ def _validar_valores(dados: DadosCTeSimp, emissao: datetime) -> None:
             )
     emitente = dados.emitente
     tomador = dados.tomador.cnpj or dados.tomador.cpf
+    homologacao = dados.ambiente == tp_amb(AmbienteFiscal.HOMOLOGACAO)
     for numero, entrega in enumerate(dados.entregas, start=1):
         tributos = entrega.ibscbs
         if tributos is None:
             continue
         try:
             reforma.validar_regime(
-                tributos, crt=emitente.crt, regime=emitente.regime_ibscbs, emissao=emissao.date()
+                tributos,
+                crt=emitente.crt,
+                regime=emitente.regime_ibscbs,
+                emissao=emissao.date(),
+                homologacao=homologacao,
             )
             reforma.validar(
                 tributos,
                 emissao=emissao.date(),
-                homologacao=dados.ambiente == tp_amb(AmbienteFiscal.HOMOLOGACAO),
+                homologacao=homologacao,
                 crt=emitente.crt,
                 regime=emitente.regime_ibscbs,
                 uf_emitente=emitente.endereco.uf,
@@ -439,16 +445,20 @@ def _validar_valores(dados: DadosCTeSimp, emissao: datetime) -> None:
     if totais is None:
         # Sem IBS/CBS nos itens, só as combinações de CRT e regime (NT 2026.005 §4, 1090 a 1092).
         reforma.validar_regime(
-            None, crt=emitente.crt, regime=emitente.regime_ibscbs, emissao=emissao.date()
+            None,
+            crt=emitente.crt,
+            regime=emitente.regime_ibscbs,
+            emissao=emissao.date(),
+            homologacao=homologacao,
         )
     elif dados.valor_total_dfe is None:
         raise ValueError(
             f"{reforma.NT} §7, rejeição 360: vTotDFe (valor_total_dfe) é obrigatório com IBS/CBS nos itens"
         )
     if dados.valor_total_dfe is not None:
-        # NT 2025.001 §7 e NT 2026.004 §4: em 2026 o total do DF-e é o vTPrest; a partir de 2027 soma IBS e CBS.
+        # NT 2027.001 v1.00 §6, p. 7: até 28/02/2027 o total do DF-e é o vTPrest; de 01/03/2027 em diante soma IBS e CBS.
         esperado = dados.valor_total
-        if totais is not None and emissao.year >= 2027:
+        if totais is not None and incidencia.ha_incidencia(emissao.date()):
             esperado += totais.valor_ibs + totais.cbs.valor
         if dados.valor_total_dfe != esperado:
             raise ValueError(

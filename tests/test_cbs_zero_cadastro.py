@@ -1,4 +1,4 @@
-"""CBS zero de 2027 em diante na NFAg e na NFGás, cujo leiaute não traz o CRT: decide o regime do cadastro fiscal.
+"""CBS zero de 01/01/2027 em diante na NFAg e na NFGás, cujo leiaute não traz o CRT: decide o regime do cadastro fiscal.
 
 NT 2026.004 v1.02 §3 de cada modelo (rejeição 326): "A alíquota da CBS (tag: pCBS) deve ser igual a alíquota vigente para o
 período conforme legislação", com três exceções (tributação regular, `gALCZFMCBS` e compra da União). O Simples não é uma
@@ -168,17 +168,22 @@ async def test_a_aliquota_vigente_passa_sem_aviso_no_regime_normal(
 
 
 @pytest.mark.parametrize("modelo", MODELOS)
-async def test_dois_avisos_saem_juntos_na_transicao(
+async def test_na_transicao_a_cbs_zero_ja_segue_o_cadastro(
     cliente, sessao_db, transporte_falso, tenant_pronto, modelo: str
 ) -> None:
-    """Em 01 e 02/2027 o IBS também vai no total: o cabeçalho traz os dois códigos."""
+    """A NT 2027.001 (p. 3) só acrescenta 0,9% às alíquotas até 28/02/2027: a zero continua sem fundamento na nota, com o
+    aviso sem o cadastro e com a 326 no regime normal, que aceita as duas alíquotas."""
     cabecalho = await _preparar(modelo, cliente, sessao_db, transporte_falso, tenant_pronto)
-    gerada, emitida, _ = await _tres_rotas(
-        cliente, modelo, _pedido(modelo, NA_TRANSICAO), cabecalho
-    )
-    codigos = ["TOTAL_COM_CBS_IBS_DE_TESTE", "CBS_ZERO_SEM_REGRA"]
-    assert gerada.headers["X-Aviso"] == ",".join(codigos)
-    assert [aviso["codigo"] for aviso in emitida.json()["avisos"]] == codigos
+    corpo = _pedido(modelo, NA_TRANSICAO)
+    gerada, emitida, _ = await _tres_rotas(cliente, modelo, corpo, cabecalho)
+    assert gerada.headers["X-Aviso"] == "CBS_ZERO_SEM_REGRA"
+    assert [aviso["codigo"] for aviso in emitida.json()["avisos"]] == ["CBS_ZERO_SEM_REGRA"]
+    await _cadastrar(cliente, cabecalho, CADASTROS["normal"][0])
+    for resposta in await _tres_rotas(cliente, modelo, corpo, cabecalho):
+        assert resposta.status_code == 422, resposta.text
+        (detalhe,) = resposta.json()["detalhes"]
+        assert (detalhe["esperado"], detalhe["recebido"]) == ([9000, 104000], 0)
+        assert "rejeição 326" in detalhe["regra"]
 
 
 # ------------------------------------------------------------------------------------- regra e exceções da nota técnica
@@ -357,21 +362,26 @@ def test_quando_a_cbs_zero_avisa(xml: str, avisa: bool) -> None:
         ({"<CRT>1</CRT>": "<CRT>3</CRT>"}, False),
         ({"<CRT>1</CRT>": "<CRT>1</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS>"}, False),
         ({"<mod>62</mod>": "<mod>57</mod>"}, False),
-        ({"2026-12-14": "2026-12-13"}, False),
-        ({"2026-12-14": "2026-12-13", "<tpAmb>1</tpAmb>": "<tpAmb>2</tpAmb>"}, True),
+        ({"2027-03-01": "2027-02-28"}, False),
+        ({"2027-03-01": "2027-02-28", "<tpAmb>1</tpAmb>": "<tpAmb>2</tpAmb>"}, True),
         ({"<GRUPO/>": "<GRUPO><IBSCBS/></GRUPO>"}, False),
     ],
 )
 def test_item_do_simples_sem_o_grupo_avisa(
     grupo: str, mudancas: dict[str, str], avisa: bool
 ) -> None:
-    """NT 2026.005 v1.01 §2.2: em homologação, sempre; em produção, desde 14/12/2026."""
+    """NT 2026.005 v1.02 §2.2 e regra 1101: em homologação, sempre; em produção, desde 01/03/2027 (pp. 3 e 7)."""
     xml = (
-        "<x><ide><tpAmb>1</tpAmb><mod>62</mod><dhEmi>2026-12-14T00:00:00-03:00</dhEmi></ide>"
+        "<x><ide><tpAmb>1</tpAmb><mod>62</mod><dhEmi>2027-03-01T00:00:00-03:00</dhEmi></ide>"
         "<emit><CRT>1</CRT></emit><GRUPO><IBSCBS/></GRUPO><GRUPO/></x>"
     )
     for velho, novo in mudancas.items():
         assert velho in xml
         xml = xml.replace(velho, novo)
-    codigos = [a.codigo for a in aviso_total_dfe.avisos_do_xml(xml.replace("GRUPO", grupo))]
+    # O grupo vazio de antes de 01/03/2027 tem também o aviso da regra adiada, que é de outro teste.
+    codigos = [
+        a.codigo
+        for a in aviso_total_dfe.avisos_do_xml(xml.replace("GRUPO", grupo))
+        if a.codigo != "SIMPLES_REGRA_ADIADA"
+    ]
     assert codigos == ["SIMPLES_SEM_GTRIBSN"] * avisa

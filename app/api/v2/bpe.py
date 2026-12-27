@@ -377,7 +377,7 @@ def montar_router(
             return _saida(existente, await _documento(db, existente), ja_existia=True)
         exigir_inteiros(pedido)
 
-        # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
+        # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e a regra do `vTotDFe` (NT 2027.001 §6).
         momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
         servico.exigir_cnpjs_vigentes(
             pedido.emitente,

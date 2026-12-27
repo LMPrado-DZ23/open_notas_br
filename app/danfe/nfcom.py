@@ -127,7 +127,7 @@ def _cnpj_cpf(valor: str) -> str:
 def total_do_dfe(total) -> list[tuple[str, str]]:
     """IBS, CBS e total do DF-e, quando o `vTotDFe` difere do `vNF` que o Anexo II manda imprimir.
 
-    De 2027 em diante o `vTotDFe` soma o IBS e a CBS (NT 2026.004 v1.02 §4). Os Anexos II da NFCom (v1.00) e da NFAg
+    Desde 01/03/2027 o `vTotDFe` soma o IBS e a CBS (NT 2027.001 v1.00 §8). Os Anexos II da NFCom (v1.00) e da NFAg
     (v1.02) mandam o `vNF` como total e nenhuma NT versionada trata do papel: o total do manual continua, e estes saem
     com rótulo próprio (docs/DECISOES.md).
     """
