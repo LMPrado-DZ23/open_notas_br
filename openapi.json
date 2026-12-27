@@ -120,10 +120,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -726,10 +726,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -1188,10 +1188,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -16591,10 +16591,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -17978,10 +17978,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -18494,10 +18494,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -19494,10 +19494,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -20193,10 +20193,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -20892,10 +20892,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "example": "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -38288,7 +38288,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -39464,7 +39464,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -39865,7 +39865,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)"
+            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "valor_liquido": {
             "anyOf": [
@@ -40525,7 +40525,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)"
+            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "valor_liquido": {
             "anyOf": [
@@ -41056,7 +41056,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)"
+            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "valor_liquido": {
             "anyOf": [
@@ -41712,7 +41712,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "rntrc": {
             "anyOf": [
@@ -42424,7 +42424,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "rntrc": {
             "anyOf": [
@@ -42946,7 +42946,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "rntrc": {
             "anyOf": [
@@ -56500,7 +56500,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -57122,7 +57122,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "modelo": {
             "type": "string",
@@ -57309,7 +57309,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "modelo": {
             "type": "string",
@@ -57766,7 +57766,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "modelo": {
             "type": "string",
@@ -63447,7 +63447,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -85547,7 +85547,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -85952,7 +85952,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -86195,7 +86195,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -86438,7 +86438,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN"
+            "description": "não impedem a emissão. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",

@@ -1346,19 +1346,19 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
 
 ## Avisos na resposta
 
-`avisos` (`codigo`, `mensagem`, `fonte`) não impede a emissão. De 01/01 a 28/02/2027 (data de Brasília),
-BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás com IBS e CBS trazem
-`TOTAL_COM_CBS_IBS_DE_TESTE`: o `vTotDFe` soma IBS e CBS porque a nota técnica vigente manda, mas nada disso
-é cobrado. Cobre o valor sem esses tributos. Documento em que os dois valem zero não traz o aviso.
+`avisos` (`codigo`, `mensagem`, `fonte`) não impede a emissão. Sai em BP-e, CT-e, CT-e OS, CT-e Simplificado,
+NF3e, NFCom, NFAg e NFGás. O `vTotDFe` desses modelos soma IBS e CBS só a partir de 01/03/2027 (data de Brasília).
 Nas rotas da v1 que devolvem só o XML gerado (BP-e e variantes, NFCom, NFAg, NFGás, CT-e, CT-e OS e CT-e
 Simplificado), os mesmos códigos vêm no cabeçalho `X-Aviso`, separados por vírgula.
 
-Dois avisos dizem que o autorizador pode rejeitar o documento:
+Três avisos falam de rejeição pelo autorizador:
 
-- `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero (rejeição 326). Com o regime do emitente em
+- `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 01/01/2027 em diante com CBS zero (rejeição 326). Com o regime do emitente em
   `PUT /v1/me/config-fiscal`, com `regime_inicio`, regime normal, Simples e MEI passam a receber 422.
 - `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo `IBSCBS`, que leva o
   `gTribSN` (rejeições 1101 e 1103).
+- `SIMPLES_REGRA_ADIADA`: NFCom, BP-e ou CT-e em produção até 28/02/2027 com `gTribSN` que não corresponde ao
+  regime do emitente (rejeições 1101 e 1103 a 1106). O documento sai agora e é recusado a partir de 01/03/2027.
 
 ## Avisos de webhook
 

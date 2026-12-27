@@ -945,6 +945,10 @@ class TestAliquotasDoBPe:
         """CRT 2 sem regime: a CBS é zero desde 01/03/2027 e zero ou a do ano antes; o IBS segue o ano."""
         for quando in (DEZEMBRO, FEVEREIRO, MARCO):
             _conferir_bpe(modelo, *BPE[modelo][0]("2", None, quando), quando)
+        emitente, documento = _bpe_com(modelo, (500, 500, 50000), FEVEREIRO)
+        emitente["CRT"] = "2"
+        recusa = _tem_recusa(modelo, emitente, documento, FEVEREIRO, REGRA)
+        assert recusa["recebido"] == 50000
         emitente, documento = _bpe_com(modelo, (1000, 0, 0), MARCO)
         emitente["CRT"] = "2"
         with pytest.raises(ErroDeCliente) as erro:

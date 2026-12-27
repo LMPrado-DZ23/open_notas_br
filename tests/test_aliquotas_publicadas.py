@@ -240,7 +240,7 @@ def test_compra_governamental_zera_os_outros_entes_desde_a_incidencia(ente: str,
     cheias = {"UF": 500, "Mun": 500, "CBS": 104_000}
     ctx = {"compra_gov": compra, "rotulos": rotulos}
     for antes in (PRIMEIRO_DIA, FEVEREIRO):
-        assert _recusas(cheias, antes, **ctx) == {}
+        assert _recusas(cheias, antes, regra="rejeição", **ctx) == {}
     for depois in (INCIDENCIA, date(2032, 12, 31)):
         recusas = _recusas(cheias, depois, regra="rejeição 347", **ctx)
         assert recusas == dict.fromkeys(ZERADOS[ente], 0)

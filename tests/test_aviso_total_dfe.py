@@ -317,7 +317,11 @@ async def test_v1_soma_so_desde_a_incidencia(
         lida = await cliente.get(f"{base}/{emitida.json()['chave']}", headers=cabecalho)
         assert lida.status_code == 200, lida.text
         assert lida.json()["avisos"] == []
-    if modelo != "nf3e":  # a NF3e não tem rota que só gera
+    if modelo == "nf3e":  # não tem rota que só gera: confere o XML gravado
+        gravado = (await sessao_db.scalar(select(FiscalDocument.xml_autorizado))).encode()
+        assert _total_por_fora(gravado) is (quando in COM_IBS_E_CBS)
+        _no_xsd(gravado)
+    else:
         corpo.pop("chave", None)
         corpo.pop("numero", None)
         outra_chave = {**cabecalho, "Idempotency-Key": uuid.uuid4().hex}
