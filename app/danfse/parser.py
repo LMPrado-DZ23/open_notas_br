@@ -22,9 +22,12 @@ uma nota autorizada real: as fixtures validam no XSD, mas são sintéticas.
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
+from collections.abc import Callable
+from decimal import Decimal
 
+from app.danfe.formatos import exigir_decimal, moeda
 from app.danfse import localidades
+from app.danfse.apresentacao import percentual
 from app.danfse.model import (
     DanfseData,
     Pessoa,
@@ -35,6 +38,9 @@ from app.danfse.model import (
     TributosAproximados,
 )
 from notasbr.xml_util import local, parse_seguro, texto
+
+#: `tpRetPisCofins` em que a NT 008 soma PIS e COFINS às contribuições retidas.
+PIS_COFINS_RETIDOS = "1"
 
 NS_NFSE = "http://www.sped.fazenda.gov.br/nfse"
 
@@ -278,19 +284,6 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
     )
 
 
-_SEPARADORES = str.maketrans(",.", ".,")
-
-
-def _moeda(valor: str | None) -> str:
-    """Valor em reais: ponto no milhar, vírgula e 2 casas (`1.234,56`). O que não é número volta como veio."""
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):,.2f}".translate(_SEPARADORES)
-    except (InvalidOperation, ValueError):
-        return valor
-
-
 def _uf_do_municipio(codigo: str | None) -> str:
     achado = localidades.municipio(codigo or "")
     return achado[1] if achado else ""
@@ -303,8 +296,33 @@ def _pais(codigo_pais: str | None, codigo_municipio: str | None) -> str:
     return "BR" if codigo_municipio else ""
 
 
+def _tributacao_federal(valor: Callable[[str], str]) -> TributacaoFederal:
+    """NT 008 v1.03 (2.4.5, página 20): "Quando tpRetPisCofins = 1 (PIS/COFINS Retido)", as contribuições sociais
+    retidas são "o somatório dos valores informados nos campos vRetCSLL, vPis e vCofins" e o débito de apuração própria
+    é "0,00 (zero)". "Nos demais casos", cada campo sai com o próprio valor."""
+    csll, pis, cofins = valor("ret_csll"), valor("pis"), valor("cofins")
+    contribuicoes: str | Decimal = csll
+    if valor("ret_pis_cofins") == PIS_COFINS_RETIDOS:
+        parcelas = {"vRetCSLL": csll, "vPis": pis, "vCofins": cofins}
+        if any(parcelas.values()):
+            contribuicoes = sum(
+                (exigir_decimal(lido, campo) for campo, lido in parcelas.items() if lido),
+                Decimal(0),
+            )
+        pis = cofins = "0"
+    return TributacaoFederal(
+        ret_irrf=moeda(valor("ret_irrf")),
+        ret_cp=moeda(valor("ret_cp")),
+        contribuicoes_retidas=moeda(contribuicoes),
+        pis_debito=moeda(pis),
+        cofins_debito=moeda(cofins),
+        ret_pis_cofins=valor("ret_pis_cofins"),
+    )
+
+
 def _tributos_aproximados(raiz) -> TributosAproximados:
-    """Lei 12.741/2012: valor (`vTotTrib`) ou percentual (`pTotTrib`), o que a DPS trouxer."""
+    """Lei 12.741/2012: valor (`vTotTrib`), percentual (`pTotTrib`) ou alíquota do Simples (`pTotTribSN`), o que a DPS
+    trouxer: o leiaute só aceita um deles."""
     for grupo, sufixo in (("vTotTrib", ""), ("pTotTrib", "%")):
         valores = [
             _procurar(raiz, (f"{_TOT_TRIB}/{grupo}/{grupo}{esfera}",))
@@ -313,10 +331,11 @@ def _tributos_aproximados(raiz) -> TributosAproximados:
         if any(valores):
             prefixo = "R$ " if grupo == "vTotTrib" else ""
             federal, estadual, municipal = (
-                f"{prefixo}{_moeda(valor)}{sufixo}" if valor else "" for valor in valores
+                f"{prefixo}{moeda(valor)}{sufixo}" if valor else "" for valor in valores
             )
             return TributosAproximados(federal=federal, estadual=estadual, municipal=municipal)
-    return TributosAproximados()
+    simples = _procurar(raiz, (f"{_TOT_TRIB}/pTotTribSN",))
+    return TributosAproximados(simples_nacional=percentual(simples) if simples else "")
 
 
 _RE_CHAVE = re.compile(r"^NFS(.+)$")
@@ -411,30 +430,23 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         tipo_suspensao=valor("issqn_suspensao"),
         processo_suspensao=valor("issqn_processo_suspensao"),
         beneficio_municipal=valor("issqn_beneficio"),
-        calculo_bm=_moeda(valor("issqn_calculo_bm")),
-        total_deducoes=_moeda(valor("issqn_deducoes")),
+        calculo_bm=moeda(valor("issqn_calculo_bm")),
+        total_deducoes=moeda(valor("issqn_deducoes")),
         retencao=valor("issqn_ret"),
         aliquota=valor("issqn_aliq"),
-        base_calculo=_moeda(valor("issqn_base")),
-        valor=_moeda(valor("issqn_valor")),
+        base_calculo=moeda(valor("issqn_base")),
+        valor=moeda(valor("issqn_valor")),
         nao_sujeito=trib_issqn == "4",
     )
-    dados.federal = TributacaoFederal(
-        ret_irrf=_moeda(valor("ret_irrf")),
-        ret_cp=_moeda(valor("ret_cp")),
-        ret_csll=_moeda(valor("ret_csll")),
-        pis=_moeda(valor("pis")),
-        cofins=_moeda(valor("cofins")),
-        ret_pis_cofins=valor("ret_pis_cofins"),
-    )
+    dados.federal = _tributacao_federal(valor)
 
     dados.totais = Totais(
-        valor_servico=_moeda(valor("valor_servico")),
-        desconto_incondicionado=_moeda(valor("desconto_incond")),
-        desconto_condicionado=_moeda(valor("desconto_cond")),
-        total_retencoes=_moeda(valor("total_retencoes")),
-        valor_liquido=_moeda(valor("valor_liquido")),
-        valor_liquido_mais_ibs_cbs=_moeda(valor("valor_total_nf")),
+        valor_servico=moeda(valor("valor_servico")),
+        desconto_incondicionado=moeda(valor("desconto_incond")),
+        desconto_condicionado=moeda(valor("desconto_cond")),
+        total_retencoes=moeda(valor("total_retencoes")),
+        valor_liquido=moeda(valor("valor_liquido")),
+        valor_liquido_mais_ibs_cbs=moeda(valor("valor_total_nf")),
     )
 
     localidade = valor("ibs_localidade")
@@ -444,7 +456,7 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         codigo_localidade_incidencia=localidade,
         nome_localidade_incidencia=valor("ibs_localidade_nome"),
         uf_localidade_incidencia=_uf_do_municipio(localidade),
-        base_calculo=_moeda(valor("ibs_base")),
+        base_calculo=moeda(valor("ibs_base")),
         reducao_aliquota_uf=valor("p_red_ibs_uf"),
         reducao_aliquota_mun=valor("p_red_ibs_mun"),
         reducao_aliquota_cbs=valor("p_red_cbs"),
@@ -452,12 +464,12 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         aliquota_ibs_mun=valor("p_ibs_mun"),
         aliquota_efetiva_uf=valor("p_efet_ibs_uf"),
         aliquota_efetiva_mun=valor("p_efet_ibs_mun"),
-        valor_ibs_uf=_moeda(valor("ibs_uf")),
-        valor_ibs_mun=_moeda(valor("ibs_mun")),
-        total_ibs=_moeda(valor("ibs_total")),
+        valor_ibs_uf=moeda(valor("ibs_uf")),
+        valor_ibs_mun=moeda(valor("ibs_mun")),
+        total_ibs=moeda(valor("ibs_total")),
         aliquota_cbs=valor("p_cbs"),
         aliquota_efetiva_cbs=valor("p_efet_cbs"),
-        valor_cbs=_moeda(valor("cbs_valor")),
+        valor_cbs=moeda(valor("cbs_valor")),
     )
 
     dados.informacoes_complementares = [

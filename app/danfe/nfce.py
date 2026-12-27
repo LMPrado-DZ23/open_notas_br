@@ -16,12 +16,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from io import BytesIO
 
 from reportlab.lib import colors
 from reportlab.lib.units import mm
-from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
@@ -38,6 +37,7 @@ from app.danfe.comum import (
     qr_para_imagem,
 )
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import decimal_do_xml, moeda, quebrar
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
@@ -134,15 +134,6 @@ def _procurar(raiz, *caminhos: str) -> str:
     return ""
 
 
-def _moeda(valor: str) -> str:
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except (InvalidOperation, ValueError):
-        return valor
-
-
 def _data(valor: str) -> str:
     achado = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})", valor)
     if not achado:
@@ -188,14 +179,14 @@ def _identificacao_do_consumidor(raiz) -> str:
 
 
 def _acrescimos(raiz) -> str:
-    """Frete, seguro e outras despesas somados (manual 6.0, item 3.1.3); vazio quando não há."""
-    total = Decimal(0)
-    for campo in ("vFrete", "vSeg", "vOutro"):
-        try:
-            total += Decimal(_procurar(raiz, f"NFe/infNFe/total/ICMSTot/{campo}") or "0")
-        except InvalidOperation:
-            continue
-    return _moeda(str(total)) if total > 0 else ""
+    """Frete, seguro e outras despesas somados (manual 6.0, item 3.1.3); vazio quando não há ou quando uma parcela não é
+    número: soma parcial não sai."""
+    parcelas = [
+        decimal_do_xml(_procurar(raiz, f"NFe/infNFe/total/ICMSTot/{campo}") or "0")
+        for campo in ("vFrete", "vSeg", "vOutro")
+    ]
+    total = sum((p for p in parcelas if p is not None), Decimal(0))
+    return moeda(total) if None not in parcelas and total > 0 else ""
 
 
 def _pagamentos(raiz) -> list[tuple[str, str]]:
@@ -205,7 +196,7 @@ def _pagamentos(raiz) -> list[tuple[str, str]]:
         if local(elemento.tag) != "detPag":
             continue
         tpag = _procurar(elemento, "tPag")
-        formas.append((FORMAS_PAGAMENTO.get(tpag, tpag), _moeda(_procurar(elemento, "vPag"))))
+        formas.append((FORMAS_PAGAMENTO.get(tpag, tpag), moeda(_procurar(elemento, "vPag"))))
     return formas
 
 
@@ -254,14 +245,14 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         consumidor_identificacao=_identificacao_do_consumidor(raiz),
         consumidor_nome=_procurar(raiz, "NFe/infNFe/dest/xNome"),
         consumidor_endereco=_endereco_do_consumidor(raiz),
-        valor_produtos=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vProd")),
+        valor_produtos=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vProd")),
         valor_acrescimos=_acrescimos(raiz),
-        valor_desconto=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
-        valor_total=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF")),
+        valor_desconto=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
+        valor_total=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF")),
         forma_pagamento=FORMAS_PAGAMENTO.get(tpag, tpag),
-        valor_pago=_moeda(_procurar(raiz, "NFe/infNFe/pag/detPag/vPag")),
+        valor_pago=moeda(_procurar(raiz, "NFe/infNFe/pag/detPag/vPag")),
         pagamentos=_pagamentos(raiz),
-        troco=_moeda(_procurar(raiz, "NFe/infNFe/pag/vTroco")),
+        troco=moeda(_procurar(raiz, "NFe/infNFe/pag/vTroco")),
         qr_code=_procurar_qr_code(raiz),
         url_consulta=_procurar(raiz, "NFe/infNFeSupl/urlChave", "infNFeSupl/urlChave"),
         informacoes_fisco=_procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
@@ -276,8 +267,8 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
                 descricao=_procurar(det, "prod/xProd"),
                 quantidade=_procurar(det, "prod/qCom"),
                 unidade=_procurar(det, "prod/uCom"),
-                valor_unitario=_moeda(_procurar(det, "prod/vUnCom")),
-                valor_total=_moeda(_procurar(det, "prod/vProd")),
+                valor_unitario=moeda(_procurar(det, "prod/vUnCom")),
+                valor_total=moeda(_procurar(det, "prod/vProd")),
             )
         )
 
@@ -316,7 +307,7 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
         nonlocal y
         pdf.setFont("Helvetica", tamanho)
         pdf.setFillColor(ESCURO)
-        for parte in simpleSplit(texto_, "Helvetica", tamanho, largura - 2 * MARGEM) or [""]:
+        for parte in quebrar(texto_, "Helvetica", tamanho, largura - 2 * MARGEM) or [""]:
             pdf.drawString(MARGEM, y, parte)
             y -= tamanho * 0.55 * mm
 

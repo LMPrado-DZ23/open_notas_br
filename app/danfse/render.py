@@ -9,7 +9,7 @@ fixas — o modelo de canvas do ReportLab encaixa melhor que HTML/CSS.
 Regras do produto:
 
 - **Toda informação vem do XML.** Nenhum campo é recalculado aqui; se o XML não
-  tem o dado, a célula mostra traço (NT 008, nota 12) e o rodapé lista o que faltou.
+  tem o dado, a célula mostra traço (NT 008 v1.03, nota 14) e o rodapé lista o que faltou.
 - **Código sai com a descrição do leiaute, e data, valor e documento no formato brasileiro**
   (NT 008 v1.03, item 2.4.5): `app/danfse/apresentacao.py`.
 - **O XML prevalece sobre o PDF.** Se divergirem, vale o autorizado.
@@ -19,7 +19,7 @@ Regras do produto:
 Leiaute: blocos da NT 008 (identificação, prestador, tomador, destinatário,
 intermediário, serviço, ISSQN, federal, IBS/CBS, totais, informações complementares),
 em linhas de células com o rótulo sobre o valor. Linha sem nenhum valor é suprimida
-(NT 008, nota 5). Valor maior que a célula quebra linha dentro dela — dado de
+(NT 008 v1.03, nota 6). Valor maior que a célula quebra linha dentro dela — dado de
 documento fiscal nunca é cortado; reticências só em rótulo. Conteúdo que não cabe na
 página continua na seguinte, que abre com "DANFSe — continuação", a chave de acesso e,
 em homologação, o aviso de sem validade; com mais de uma página, todas são numeradas.
@@ -41,6 +41,7 @@ from reportlab.pdfgen import canvas
 
 from app.danfe.comum import ALTURA_CODIGO, desenhar_codigo_da_chave, fundo_branco
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import quebrar
 from app.danfse import apresentacao as nt
 from app.danfse.model import DanfseData, Pessoa
 
@@ -65,7 +66,7 @@ FONTE_VALOR = ("Helvetica-Bold", 6.8)
 TRACO = "-"
 RETICENCIAS = "..."
 
-#: Textos fixos da NT 008 (quadro do QR code e notas 2 e 3).
+#: Textos fixos da NT 008 (quadro do QR code e notas 2 a 4).
 TEXTO_QR = (
     "A autenticidade desta NFS-e pode ser verificada",
     "pela leitura deste código QR ou pela consulta da",
@@ -74,6 +75,7 @@ TEXTO_QR = (
 TOMADOR_NAO_IDENTIFICADO = "TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
 DESTINATARIO_NAO_IDENTIFICADO = "DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
 DESTINATARIO_E_TOMADOR = "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO"
+NAO_SUJEITA_AO_ISSQN = "TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN"
 INTERMEDIARIO_NAO_IDENTIFICADO = "INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
 SEM_VALIDADE = "NFS-e SEM VALIDADE JURÍDICA"
 #: Descrição do cabeçalho: "DANFSe v2.1" desde a NT 008 v1.03 (02/12/2026), item 2.4.3. O gerador oficial fixado no
@@ -102,35 +104,6 @@ def _caber(texto: str, fonte: tuple[str, float], largura: float) -> str:
     while texto and stringWidth(texto + RETICENCIAS, nome, tamanho) > largura:
         texto = texto[:-1]
     return texto.rstrip() + RETICENCIAS
-
-
-def _linhas(texto: str, fonte: tuple[str, float], largura: float) -> list[str]:
-    """Quebra o texto em linhas que cabem na largura, sem perder nada.
-
-    Quebra entre palavras; palavra que sozinha não cabe (e-mail, URL) quebra por caractere.
-    """
-    nome, tamanho = fonte
-
-    def cabe(trecho: str) -> bool:
-        return stringWidth(trecho, nome, tamanho) <= largura
-
-    linhas: list[str] = []
-    atual = ""
-    for palavra in texto.split():
-        candidato = f"{atual} {palavra}" if atual else palavra
-        if cabe(candidato):
-            atual = candidato
-            continue
-        if atual:
-            linhas.append(atual)
-        while not cabe(palavra):
-            corte = next((i for i in range(len(palavra) - 1, 1, -1) if cabe(palavra[:i])), 1)
-            linhas.append(palavra[:corte])
-            palavra = palavra[corte:]
-        atual = palavra
-    if atual:
-        linhas.append(atual)
-    return linhas or [""]
 
 
 def _juntar(*partes: str) -> str:
@@ -206,7 +179,7 @@ class _Desenhista:
         self.y -= ALTURA_TITULO
 
     def celulas(self, itens: Sequence[Celula]) -> None:
-        """Uma linha de células, rótulo sobre valor. Linha sem nenhum valor não sai (NT 008, nota 5).
+        """Uma linha de células, rótulo sobre valor. Linha sem nenhum valor não sai (NT 008, nota 6).
 
         Valor maior que a célula quebra em mais linhas dentro dela (a linha toda cresce): dado de
         documento fiscal não é cortado. Só o rótulo, que é texto fixo nosso, leva reticências.
@@ -214,7 +187,11 @@ class _Desenhista:
         if not any(valor for _, valor, _ in itens):
             return
         celulas = [
-            (rotulo, _linhas(valor or TRACO, FONTE_VALOR, LARGURA_UTIL * fracao - 1.5 * mm), fracao)
+            (
+                rotulo,
+                quebrar(valor or TRACO, *FONTE_VALOR, LARGURA_UTIL * fracao - 1.5 * mm),
+                fracao,
+            )
             for rotulo, valor, fracao in itens
         ]
         extras = max(len(linhas) for rotulo, linhas, _ in celulas if rotulo) - 1
@@ -255,7 +232,7 @@ class _Desenhista:
             self.pdf.setFillColor(ROTULO)
             self.pdf.drawString(MARGEM + 1 * mm, self.y - 2.0 * mm, rotulo)
             self.y -= 2.4 * mm
-        for parte in _linhas(valor, FONTE_TEXTO_LONGO, LARGURA_UTIL - 2 * mm):
+        for parte in quebrar(valor, *FONTE_TEXTO_LONGO, LARGURA_UTIL - 2 * mm):
             self._garantir(ALTURA_LINHA_TEXTO)
             self.pdf.setFont(*FONTE_TEXTO_LONGO)
             self.pdf.setFillColor(ESCURO)
@@ -472,10 +449,10 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
 
     # --- ISSQN ----------------------------------------------------------
     issqn = dados.issqn
-    desenho.titulo("TRIBUTAÇÃO MUNICIPAL (ISSQN)")
     if issqn.nao_sujeito:
-        desenho.mensagem("ISSQN NÃO SUJEITO — operação sem incidência de ISSQN")
+        desenho.mensagem(NAO_SUJEITA_AO_ISSQN)
     else:
+        desenho.titulo("TRIBUTAÇÃO MUNICIPAL (ISSQN)")
         desenho.celulas(
             (
                 (
@@ -524,22 +501,16 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
 
     # --- Federal --------------------------------------------------------
     federal = dados.federal
-    if federal.pis_cofins_retidos:
-        pis = ("PIS retido", federal.pis_retido, 0.13)
-        cofins = ("COFINS retido", federal.cofins_retido, 0.13)
-    else:
-        pis = ("PIS débito próprio", federal.pis_debito, 0.13)
-        cofins = ("COFINS débito próprio", federal.cofins_debito, 0.13)
     desenho.titulo("TRIBUTAÇÃO FEDERAL (EXCETO CBS)")
     desenho.celulas(
         (
-            ("IRRF", federal.ret_irrf, 0.13),
-            ("Contribuição previdenciária retida", federal.ret_cp, 0.22),
-            ("CSLL retida", federal.ret_csll, 0.13),
-            pis,
-            cofins,
+            ("IRRF", federal.ret_irrf, 0.11),
+            ("Contribuição previdenciária - retida", federal.ret_cp, 0.17),
+            ("Contribuições sociais - retidas", federal.contribuicoes_retidas, 0.15),
+            ("PIS - débito apuração própria", federal.pis_debito, 0.15),
+            ("COFINS - débito apuração própria", federal.cofins_debito, 0.16),
             (
-                "Retenção PIS/COFINS/CSLL",
+                "Descrição contrib. sociais - retidas",
                 nt.descrever(nt.RETENCAO_PIS_COFINS, federal.ret_pis_cofins),
                 0.26,
             ),
@@ -614,7 +585,9 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
     # --- Informações complementares ---------------------------------------
     aproximados = dados.tributos_aproximados
     linha_tributos = (
-        "Totais aproximados dos tributos cfe. Lei nº 12.741/2012: "
+        f"Alíquota no Simples Nacional: {aproximados.simples_nacional}"
+        if aproximados.simples_nacional
+        else "Totais aproximados dos tributos cfe. Lei nº 12.741/2012: "
         f"Federais: {aproximados.federal or TRACO}; "
         f"Estaduais: {aproximados.estadual or TRACO}; "
         f"Municipais: {aproximados.municipal or TRACO};"

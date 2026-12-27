@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from lxml import etree
 from reportlab.lib.units import mm
@@ -44,6 +44,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.formatos import como_veio, exigir_decimal, moeda
 from app.danfe.marca_dagua import SituacaoImpressa
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nf3e import ErroNF3e, ler_xml
@@ -56,28 +57,18 @@ FASES = {"1": "Monofásico", "2": "Bifásico", "3": "Trifásico"}
 _GRUPO_ICMS = re.compile(r"ICMS[0-9]{2}")
 
 
-def _decimal(valor: str, campo: str) -> Decimal:
-    """Valor numérico do XML; ausente ou inválido é erro de representação (nunca 500 nem zero inventado)."""
-    try:
-        return Decimal(valor)
-    except InvalidOperation as exc:
-        raise base.ErroRepresentacao(f"{campo} ausente ou inválido no XML: {valor!r}") from exc
-
-
 def _dia(valor: str, campo: str) -> date:
     try:
         return date.fromisoformat(valor)
     except ValueError as exc:
-        raise base.ErroRepresentacao(f"{campo} ausente ou inválido no XML: {valor!r}") from exc
+        raise base.ErroRepresentacao(
+            f"{campo} ausente ou inválido no XML: {como_veio(valor)!r}"
+        ) from exc
 
 
-def _br(valor: Decimal, casas: str = ",.2f") -> str:
-    """Separadores brasileiros; `casas=",f"` mantém as casas do XML (preço unitário e quantidade)."""
-    return format(valor, casas).replace(",", "X").replace(".", ",").replace("X", ".")
-
-
-def _moeda(valor: Decimal) -> str:
-    return _br(valor)
+def _br(valor: Decimal) -> str:
+    """Separadores brasileiros, com as casas do XML (preço unitário e quantidade)."""
+    return format(valor, ",f").replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 #: Máscara por campo do `dest`; `idOutros` (estrangeiro) sai como veio.
@@ -137,23 +128,25 @@ def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, 
         # 2.5: "É facultado à Distribuidora a apresentação dos valores dessas contribuições de forma
         # separada"; sem os efetivos no XML, o quadro mostra PIS e COFINS do item.
         efetivos = [x.t("n:PIS/n:vPIS", imposto), x.t("n:COFINS/n:vCOFINS", imposto)]
-    pis_cofins = sum((_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0))
+    pis_cofins = sum((exigir_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0))
     # Opcionais no grupo (ICMS40 não tem base; FCP é opcional): ausente é zero, não erro.
     valor_icms = sum(
-        (_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP")), Decimal(0)
+        (exigir_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP")), Decimal(0)
     )
-    aliquota = sum((_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("pICMS", "pFCP")), Decimal(0))
-    valor = _decimal(x.t("n:vProd", prod), "vProd")
+    aliquota = sum(
+        (exigir_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("pICMS", "pFCP")), Decimal(0)
+    )
+    valor = exigir_decimal(x.t("n:vProd", prod), "vProd")
     linha = " | ".join(
         (
             f"un. {x.t('n:uMed', prod)}",
-            f"qtd. {_br(_decimal(x.t('n:qFaturada', prod), 'qFaturada'), ',f')}",
-            f"preço unit. R$ {_br(_decimal(x.t('n:vItem', prod), 'vItem'), ',f')}",
-            f"valor R$ {_moeda(valor)}",
-            f"PIS/COFINS R$ {_moeda(pis_cofins)}",
-            f"BC ICMS R$ {_moeda(_decimal(x.t('n:vBC', icms) or '0', 'vBC'))}",
+            f"qtd. {_br(exigir_decimal(x.t('n:qFaturada', prod), 'qFaturada'))}",
+            f"preço unit. R$ {_br(exigir_decimal(x.t('n:vItem', prod), 'vItem'))}",
+            f"valor R$ {moeda(valor)}",
+            f"PIS/COFINS R$ {moeda(pis_cofins)}",
+            f"BC ICMS R$ {moeda(exigir_decimal(x.t('n:vBC', icms) or '0', 'vBC'))}",
             f"alíq. {aliquota}%",
-            f"ICMS R$ {_moeda(valor_icms)}",
+            f"ICMS R$ {moeda(valor_icms)}",
         )
     )
     return descricao, linha, valor, pis_cofins, valor_icms
@@ -168,16 +161,19 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
     ):
         grupos = x.todos(f"n:infNF3e/n:NFdet/n:det/n:detItem/n:imposto/n:{grupo}")
         if grupos:
-            base_calc = sum((_decimal(x.t("n:vBC", g), f"{grupo}/vBC") for g in grupos), Decimal(0))
+            base_calc = sum(
+                (exigir_decimal(x.t("n:vBC", g), f"{grupo}/vBC") for g in grupos), Decimal(0)
+            )
             valor = sum(
-                (_decimal(x.t(f"n:v{grupo}", g), f"{grupo}/v{grupo}") for g in grupos), Decimal(0)
+                (exigir_decimal(x.t(f"n:v{grupo}", g), f"{grupo}/v{grupo}") for g in grupos),
+                Decimal(0),
             )
             aliquotas = sorted({x.t(f"n:{aliquota}", g) for g in grupos})
             linhas.append(
                 (
                     nome,
-                    f"base R$ {_moeda(base_calc)} | alíq. {', '.join(aliquotas)}% | "
-                    f"valor R$ {_moeda(valor)}",
+                    f"base R$ {moeda(base_calc)} | alíq. {', '.join(aliquotas)}% | "
+                    f"valor R$ {moeda(valor)}",
                 )
             )
     for nome, caminho in (
@@ -187,11 +183,11 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
     ):
         valor_trib = x.t(caminho)
         if valor_trib:
-            base_ibs = _decimal(x.t("n:infNF3e/n:total/n:IBSCBSTot/n:vBCIBSCBS"), "vBCIBSCBS")
+            base_ibs = exigir_decimal(x.t("n:infNF3e/n:total/n:IBSCBSTot/n:vBCIBSCBS"), "vBCIBSCBS")
             linhas.append(
                 (
                     nome,
-                    f"base R$ {_moeda(base_ibs)} | valor R$ {_moeda(_decimal(valor_trib, nome))}",
+                    f"base R$ {moeda(base_ibs)} | valor R$ {moeda(exigir_decimal(valor_trib, nome))}",
                 )
             )
     return linhas
@@ -203,14 +199,14 @@ def _total_com_ibs_cbs(x: _Leitor, total_nf: Decimal) -> list[tuple[str, str]]:
     O Anexo II manda `vNF` no "Total a Pagar" e nenhuma nota trata do DANF3E: aquele campo não muda, e este sai ao lado.
     """
     informado = x.t("n:infNF3e/n:total/n:vTotDFe")
-    if not informado or (total := _decimal(informado, "vTotDFe")) == total_nf:
+    if not informado or (total := exigir_decimal(informado, "vTotDFe")) == total_nf:
         return []
     ibs, cbs = (
-        _moeda(_decimal(x.t(f"n:infNF3e/n:total/n:IBSCBSTot/{caminho}") or "0", caminho))
+        moeda(exigir_decimal(x.t(f"n:infNF3e/n:total/n:IBSCBSTot/{caminho}") or "0", caminho))
         for caminho in ("n:gIBS/n:vIBS", "n:gCBS/n:vCBS")
     )
     return [
-        ("Total do documento com IBS e CBS", f"R$ {_moeda(total)} (IBS R$ {ibs} | CBS R$ {cbs})")
+        ("Total do documento com IBS e CBS", f"R$ {moeda(total)} (IBS R$ {ibs} | CBS R$ {cbs})")
     ]
 
 
@@ -274,7 +270,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
         raise base.ErroRepresentacao("destinatário sem CNPJ, CPF ou idOutros no XML")
     campo_dest, valor_dest = identificado
     documento_dest = _MASCARAS.get(campo_dest, str)(valor_dest)
-    total_nf = _decimal(x.t("n:infNF3e/n:total/n:vNF"), "vNF")
+    total_nf = exigir_decimal(x.t("n:infNF3e/n:total/n:vNF"), "vNF")
     total_dfe = _total_com_ibs_cbs(x, total_nf)
     imagem = qr_para_imagem(qrcode)
     if imagem is None:
@@ -321,7 +317,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
                 ("Endereço", _endereco(x, "n:dest/n:enderDest")),
                 ("Nro. do cliente", x.t("n:infNF3e/n:acessante/n:idAcesso")),
                 ("Vencimento", _data(x.t("n:infNF3e/n:gFat/n:dVencFat"))),
-                ("Total a pagar", f"R$ {_moeda(total_nf)}"),
+                ("Total a pagar", f"R$ {moeda(total_nf)}"),
                 *total_dfe,
                 ("Referência", f"{competencia[4:]}/{competencia[:4]}"),
                 ("Classificação", x.t("n:infNF3e/n:acessante/n:tpClasse")),
@@ -359,8 +355,8 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
                 *((descricao, linha) for descricao, linha, *_ in itens),
                 (
                     "TOTAL",
-                    f"valor R$ {_moeda(total_valor)} | PIS/COFINS R$ {_moeda(total_pc)} | "
-                    f"ICMS R$ {_moeda(total_icms)}",
+                    f"valor R$ {moeda(total_valor)} | PIS/COFINS R$ {moeda(total_pc)} | "
+                    f"ICMS R$ {moeda(total_icms)}",
                 ),
             ],
         )

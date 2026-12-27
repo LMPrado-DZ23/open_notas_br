@@ -12,6 +12,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from app.danfe import ErroRepresentacao
 from app.danfse import apresentacao as nt
 from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
@@ -107,6 +108,11 @@ def test_descricao_e_a_do_anexo_i(leiaute, campo) -> None:
     ):
         # Depois da lista, a mesma célula pode numerar observações: vale a primeira ocorrência.
         opcoes.setdefault(codigo, _comparavel(descricao))
+    if campo == "tpSusp":
+        # A NT 008 v1.03 dá o texto deste campo por extenso (2.4.5, página 19), sem o "do ISSQN" do Anexo I.
+        opcoes = {
+            c: d.replace("Exigibilidade do ISSQN", "Exigibilidade") for c, d in opcoes.items()
+        }
     assert {c: _comparavel(d) for c, d in TABELAS[campo].items()} == opcoes
 
 
@@ -206,3 +212,61 @@ def test_cnpj_alfanumerico_formatado_e_nif_como_veio() -> None:
 )
 def test_mascara_so_no_formato_esperado(funcao, valor, esperado) -> None:
     assert funcao(valor) == esperado
+
+
+FEDERAL = "<vRetCSLL>1.90</vRetCSLL>", "<vPis>1.24</vPis>", "<vCofins>5.70</vCofins>"
+
+
+@pytest.mark.parametrize("codigo", ["", *nt.RETENCAO_PIS_COFINS])
+def test_contribuicoes_retidas_e_debito_proprio_pelo_tp_ret_pis_cofins(codigo) -> None:
+    """NT 008 v1.03, 2.4.5, página 20: só o 1 soma PIS e COFINS e zera o débito próprio; "nos demais casos", cada campo
+    sai com o valor informado."""
+    assert all(campo in PRE for campo in FEDERAL)
+    xml = _trocar(PRE, "tpRetPisCofins", codigo)
+    if not codigo:
+        xml = xml.replace("<tpRetPisCofins></tpRetPisCofins>", "")
+    retidas, pis, cofins = ("8,84", "0,00", "0,00") if codigo == "1" else ("1,90", "1,24", "5,70")
+    texto = _texto(xml)
+    assert f"Contribuições sociais - retidas {retidas}" in texto
+    assert f"PIS - débito apuração própria {pis}" in texto
+    assert f"COFINS - débito apuração própria {cofins}" in texto
+    descricao = nt.RETENCAO_PIS_COFINS.get(codigo, "-")
+    assert f"Descrição contrib. sociais - retidas {descricao}" in texto
+
+
+@pytest.mark.parametrize(
+    ("presentes", "soma"),
+    [((0,), "1,90"), ((1, 2), "6,94"), ((), "-")],
+    ids=["csll", "sem-csll", "nada"],
+)
+def test_retidos_somam_so_o_que_o_xml_informa(presentes, soma) -> None:
+    xml = _trocar(PRE, "tpRetPisCofins", "1")
+    for i, campo in enumerate(FEDERAL):
+        if i not in presentes:
+            xml = xml.replace(campo, "")
+    assert f"Contribuições sociais - retidas {soma}" in _texto(xml)
+
+
+def test_parcela_ilegivel_nao_vira_soma_errada() -> None:
+    xml = _trocar(_trocar(PRE, "tpRetPisCofins", "1"), "vPis", "1E+1000")
+    with pytest.raises(ErroRepresentacao, match="vPis ausente ou inválido no XML"):
+        parse_danfse(xml)
+
+
+def test_aliquota_do_simples_no_lugar_dos_totais_aproximados() -> None:
+    """NT 008 v1.03, nota 12: os totais em valor ou percentual, "ou" a alíquota no Simples Nacional."""
+    xml = re.sub(r"<vTotTrib>.*?</vTotTrib>", "<pTotTribSN>6.00</pTotTribSN>", XML, flags=re.S)
+    assert xml != XML
+    texto = _texto(xml)
+    assert "Alíquota no Simples Nacional: 6,00%" in texto
+    assert "Lei nº 12.741/2012" not in texto
+    assert "Alíquota no Simples Nacional" not in _texto(XML)
+
+
+def test_operacao_nao_sujeita_ao_issqn_sai_so_com_a_frase_da_nota_4() -> None:
+    texto = _texto(_trocar(XML, "tribISSQN", "4"))
+    assert texto.count("TRIBUTAÇÃO MUNICIPAL (ISSQN)") == 1
+    assert (
+        "TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN TRIBUTAÇÃO FEDERAL" in texto
+    )
+    assert "Base de cálculo" not in texto.split("TRIBUTAÇÃO FEDERAL")[0]

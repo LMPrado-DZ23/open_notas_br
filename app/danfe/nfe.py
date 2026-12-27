@@ -27,7 +27,6 @@ from io import BytesIO
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.lib.utils import simpleSplit
 
 from app.danfe.base import ErroRepresentacao, TipoRepresentacao
 from app.danfe.comum import (
@@ -39,6 +38,7 @@ from app.danfe.comum import (
     desenhar_codigo_da_chave,
 )
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import exigir_documento, moeda, quebrar
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import ChaveAcesso, chave_valida
 from notasbr.xml_util import local, parse_seguro, texto
@@ -113,15 +113,6 @@ def _formatar_data(valor: str) -> str:
     return f"{dia}/{mes}/{ano}"
 
 
-def _formatar_moeda(valor: str) -> str:
-    from decimal import Decimal, InvalidOperation
-
-    try:
-        return f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except (InvalidOperation, ValueError):
-        return valor
-
-
 def extrair_nfe(xml: bytes | str) -> DadosNfe:
     """Extrai os campos do DANFE Simplificado do XML da NF-e."""
     dados = xml.encode("utf-8") if isinstance(xml, str) else xml
@@ -162,7 +153,7 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
         destinatario_ie=_procurar(raiz, "NFe/infNFe/dest/IE") or "",
         destinatario_endereco=_montar_endereco(raiz),
         destinatario_uf=_procurar(raiz, "NFe/infNFe/dest/enderDest/UF") or "",
-        valor_total=_formatar_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF") or ""),
+        valor_total=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF") or ""),
         ausentes=[],
     )
 
@@ -262,7 +253,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
         topo = y - 4.6 * mm
         y = topo - 3 * mm
         for rotulo, valor in linhas:
-            partes = simpleSplit(valor, "Times-Bold", 7.5, largura_util - 36 * mm)
+            partes = quebrar(valor, "Times-Bold", 7.5, largura_util - 36 * mm)
             for indice, parte in enumerate(partes):
                 if indice == 0:
                     # item 3.11.3: títulos dos campos em negrito e caixa alta
@@ -345,6 +336,7 @@ class DanfeSimplificado:
     tipo = TipoRepresentacao(documento="nfe", formato="danfe_simplificado")
 
     def gerar(self, xml: bytes) -> bytes:
+        exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NF-e", modelo="55")
         dados = extrair_nfe(xml)
         if dados.tipo_emissao in (TIPO_EMISSAO_EPEC, TIPO_EMISSAO_FSDA) and not dados.protocolo:
             raise ErroRepresentacao(
@@ -362,6 +354,7 @@ class DanfeA4:
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.a4 import extrair_danfe_a4, gerar_danfe_a4
 
+        exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NF-e", modelo="55")
         return gerar_danfe_a4(extrair_danfe_a4(xml))
 
 
@@ -376,6 +369,7 @@ class EtiquetasVolume:
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 
+        exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NF-e", modelo="55")
         return gerar_etiquetas(extrair_etiquetas(xml, quantidade_volumes=self.quantidade_volumes))
 
 
@@ -387,6 +381,7 @@ class CupomNfce:
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.nfce import extrair_cupom, gerar_cupom
 
+        exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NFC-e", modelo="65")
         return gerar_cupom(extrair_cupom(xml))
 
 
@@ -407,8 +402,10 @@ class Dacte:
             gerar_dacte_simplificado,
         )
 
-        if documento_simplificado(parse_seguro(xml)):
+        raiz = parse_seguro(xml)
+        if documento_simplificado(raiz):
             return gerar_dacte_simplificado(extrair_dacte_simplificado(xml))
+        exigir_documento(raiz, "CTe/infCte", "um CT-e")
         return gerar_dacte(extrair_dacte(xml))
 
 
@@ -497,6 +494,7 @@ class Damdfe:
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
 
+        exigir_documento(parse_seguro(xml), "MDFe/infMDFe", "um MDF-e")
         return gerar_damdfe(extrair_damdfe(xml))
 
 
@@ -509,6 +507,7 @@ class Danfse:
         from app.danfse.parser import parse_danfse
         from app.danfse.render import gerar_danfse
 
+        exigir_documento(parse_seguro(xml), "NFSe/infNFSe", "uma NFS-e")
         return gerar_danfse(parse_danfse(xml))
 
 

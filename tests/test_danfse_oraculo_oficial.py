@@ -23,7 +23,7 @@ está em uma das listas abaixo, e um teste garante que nenhum campo fica de fora
 Além disso, todo valor comparado tem de sair no texto do **nosso** PDF **no formato do oficial** (data,
 valor, alíquota, CNPJ, CPF, CEP, telefone e códigos), e todo código, com a descrição; e
 três casos que as fixtures não exercitam rodam o oficial sobre uma variante da fixture, para que a
-diferença de regra fique explícita e testada: PIS/COFINS retidos (`tpRetPisCofins = 1`), nota sem
+regra (e a diferença, quando há) fique explícita e testada: PIS/COFINS retidos (`tpRetPisCofins = 1`), nota sem
 valor de tributos aproximados (`indTotTrib`) e destinatário igual ao tomador.
 
 Execução: o teste só é pulado quando `go` não existe na máquina. No CI (`CI=true`) o binário tem
@@ -277,7 +277,7 @@ CAMPOS: tuple[Campo, ...] = (
     ),
     Campo("Tributacoes.Federal.IRRF", lambda d: d.federal.ret_irrf, _numero),
     Campo("Tributacoes.Federal.ContribPrevidRet", lambda d: d.federal.ret_cp, _numero),
-    Campo("Tributacoes.Federal.ContribSocRet", lambda d: d.federal.ret_csll, _numero),
+    Campo("Tributacoes.Federal.ContribSocRet", lambda d: d.federal.contribuicoes_retidas, _numero),
     Campo("Tributacoes.Federal.PISDebito", lambda d: d.federal.pis_debito, _numero),
     Campo("Tributacoes.Federal.COFINSDebito", lambda d: d.federal.cofins_debito, _numero),
     Campo(
@@ -346,7 +346,7 @@ CAMPOS: tuple[Campo, ...] = (
 )
 
 #: Campo oficial -> (código no nosso modelo, tabela da NT 008 com as descrições que as fixtures usam).
-#: `""` -> `"-"`: campo ausente no XML, que o oficial preenche com traço (NT 008, nota 12).
+#: `""` -> `"-"`: campo ausente no XML, que o oficial preenche com traço (NT 008 v1.03, nota 14).
 CODIGOS: dict[str, tuple[Callable[[DanfseData], str], dict[str, str]]] = {
     "Acesso.Situacao": (lambda d: d.situacao, {"100": "NFS-e Regular"}),
     "Acesso.TipoEmitente": (lambda d: d.emitente, {"1": "Prestador"}),
@@ -618,7 +618,6 @@ REDACAO_DIFERENTE = {
     ("Partes.Emitente.RegimeApuracaoSN", "2"),
     ("Tributacoes.Municipal.TribISSQN", "1"),
     ("Tributacoes.Municipal.BeneficioMunicipal", "3"),
-    ("Tributacoes.Municipal.SuspensaoExig", "2"),
     ("Tributacoes.Federal.DescContribRet", "2"),
 }
 
@@ -709,33 +708,29 @@ def _variante(tmp_path: Path, nome: str, xml: str) -> tuple[dict[str, Any], Danf
     return _rodar_oficial(arquivo), nosso, _texto_pdf(gerar_danfse(nosso))
 
 
-def test_pis_cofins_retidos_o_oficial_soma_o_nosso_imprime_parcelas(tmp_path: Path) -> None:
-    """NT 008 (`tpRetPisCofins = 1`): o oficial zera o débito próprio e soma CSLL + PIS + COFINS.
-
-    O nosso não recalcula: imprime PIS e COFINS como retidos, ao lado da CSLL, e deixa o débito
-    próprio vazio. A soma das parcelas que imprimimos tem de bater com a soma do oficial.
-    """
+def test_pis_cofins_retidos_somam_nas_contribuicoes_como_no_oficial(tmp_path: Path) -> None:
+    """NT 008 v1.03 (2.4.5, página 20), `tpRetPisCofins = 1`: CSLL + PIS + COFINS num campo só, e débito próprio zero."""
     xml = FIXTURE_PRE.replace(
         "<tpRetPisCofins>2</tpRetPisCofins>", "<tpRetPisCofins>1</tpRetPisCofins>"
     )
     assert xml != FIXTURE_PRE
     oficial, nosso, texto = _variante(tmp_path, "retidos", xml)
     federal = nosso.federal
-    assert federal.pis_debito == federal.cofins_debito == ""
-    assert (federal.pis_retido, federal.cofins_retido, federal.ret_csll) == ("1,24", "5,70", "1,90")
-    assert _valor(oficial, "Tributacoes.Federal.PISDebito") == "R$ 0,00"
-    assert _valor(oficial, "Tributacoes.Federal.COFINSDebito") == "R$ 0,00"
-    soma = sum(
-        (_numero(v) for v in (federal.ret_csll, federal.pis_retido, federal.cofins_retido)),
-        Decimal(0),
-    )
-    assert _numero(_valor(oficial, "Tributacoes.Federal.ContribSocRet")) == soma
-    assert "PIS retido 1,24" in texto
-    assert "COFINS retido 5,70" in texto
+    assert federal.contribuicoes_retidas == "8,84"  # 1,90 + 1,24 + 5,70
+    assert federal.pis_debito == federal.cofins_debito == "0,00"
+    for campo, valor in (
+        ("ContribSocRet", federal.contribuicoes_retidas),
+        ("PISDebito", federal.pis_debito),
+        ("COFINSDebito", federal.cofins_debito),
+    ):
+        assert _numero(_valor(oficial, f"Tributacoes.Federal.{campo}")) == _numero(valor)
+    assert "Contribuições sociais - retidas 8,84" in texto
+    assert "PIS - débito apuração própria 0,00" in texto
+    assert "COFINS - débito apuração própria 0,00" in texto
 
 
 def test_sem_valor_de_tributos_o_oficial_imprime_zero_o_nosso_traco(tmp_path: Path) -> None:
-    """`indTotTrib = 0` (não informar): o oficial imprime R$ 0,00; o nosso, traço (NT 008, nota 12)."""
+    """`indTotTrib = 0` (não informar): o oficial imprime R$ 0,00; o nosso, traço (NT 008 v1.03, nota 14)."""
     xml = re.sub(
         r"<vTotTrib>.*?</vTotTrib>", "<indTotTrib>0</indTotTrib>", FIXTURE_NT009, flags=re.S
     )

@@ -76,6 +76,14 @@ def obter(documento: str, formato: str) -> RepresentacaoImpressa:
     return achada
 
 
+def gerar_com_situacao(
+    representacao: RepresentacaoImpressa, xml: bytes, *, situacao: SituacaoImpressa
+) -> bytes:
+    """`representacao.gerar` com a marca d'água da `situacao`. Função de módulo: vai para outra thread ou processo."""
+    with com_situacao(situacao):
+        return representacao.gerar(xml)
+
+
 def gerar(
     documento: str,
     xml: bytes,

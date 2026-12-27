@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
 
 from reportlab.lib import colors
 from reportlab.lib.units import mm
@@ -49,6 +48,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.formatos import moeda
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
@@ -143,15 +143,6 @@ def _procurar(raiz, *caminhos: str) -> str:
     return ""
 
 
-def _moeda(valor: str) -> str:
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except (InvalidOperation, ValueError):
-        return valor
-
-
 def _documento(valor: str) -> str:
     return formatar_documento(valor)
 
@@ -233,7 +224,7 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
         capacidade_m3=_procurar(raiz, f"{VEICULO}/capM3", "MDFe/infMDFe/infModal/rodo/capM3"),
         quantidade_cte=_procurar(raiz, "MDFe/infMDFe/tot/qCTe"),
         quantidade_nfe=_procurar(raiz, "MDFe/infMDFe/tot/qNFe"),
-        valor_carga=_moeda(_procurar(raiz, "MDFe/infMDFe/tot/vCarga")),
+        valor_carga=moeda(_procurar(raiz, "MDFe/infMDFe/tot/vCarga")),
         unidade_carga=UNIDADES_CARGA.get(unidade, unidade),
         quantidade_carga=_procurar(raiz, "MDFe/infMDFe/tot/qCarga"),
         informacoes_adicionais=_procurar(raiz, "MDFe/infMDFe/infAdic/infCpl"),

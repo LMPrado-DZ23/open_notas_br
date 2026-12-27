@@ -17,8 +17,9 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from app.danfe.formatos import quebrar
 from app.danfse.parser import parse_danfse
-from app.danfse.render import _caber, _linhas, gerar_danfse
+from app.danfse.render import _caber, gerar_danfse
 from pypdf import PdfReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
@@ -300,21 +301,17 @@ class TestLeiauteCompleto:
 
     def test_pis_cofins_proprios(self) -> None:
         federal = parse_danfse(FIXTURE_PRE_NT009.read_text(encoding="utf-8")).federal
-        assert (federal.pis, federal.cofins, federal.ret_pis_cofins) == ("1,24", "5,70", "2")
         assert (federal.pis_debito, federal.cofins_debito) == ("1,24", "5,70")
-        assert (federal.pis_retido, federal.cofins_retido) == ("", "")
-        assert federal.pis_cofins_retidos is False
+        assert (federal.contribuicoes_retidas, federal.ret_pis_cofins) == ("1,90", "2")
 
     def test_pis_cofins_retidos_nao_sao_debito_proprio(self) -> None:
-        """NT 008 (`tpRetPisCofins = 1`): sai como retido; o débito próprio fica vazio, sem somar."""
+        """NT 008 v1.03, página 20 (`tpRetPisCofins = 1`): soma nas contribuições retidas; o débito próprio é zero."""
         xml = FIXTURE_PRE_NT009.read_text(encoding="utf-8").replace(
             "<tpRetPisCofins>2</tpRetPisCofins>", "<tpRetPisCofins>1</tpRetPisCofins>"
         )
         federal = parse_danfse(xml).federal
-        assert federal.pis_cofins_retidos is True
-        assert (federal.pis_debito, federal.cofins_debito) == ("", "")
-        assert (federal.pis_retido, federal.cofins_retido) == ("1,24", "5,70")
-        assert federal.ret_csll == "1,90"
+        assert (federal.pis_debito, federal.cofins_debito) == ("0,00", "0,00")
+        assert federal.contribuicoes_retidas == "8,84"
 
     def test_ibscbs_localidade_reducoes_e_aliquotas_efetivas(self) -> None:
         ibscbs = parse_danfse(FIXTURE_PRE_NT009.read_text(encoding="utf-8")).ibscbs
@@ -529,15 +526,14 @@ class TestLeiauteImpresso:
             "<tpRetPisCofins>2</tpRetPisCofins>", "<tpRetPisCofins>1</tpRetPisCofins>"
         )
         texto, _ = _texto_de(xml)
-        assert "PIS retido 1,24" in texto
-        assert "COFINS retido 5,70" in texto
-        assert "débito próprio" not in texto
+        assert "PIS/COFINS Retido" in texto and "8,84" in texto
+        assert "1,24" not in texto and "5,70" not in texto
 
     def test_issqn_nao_sujeito(self) -> None:
         texto, _ = _texto_de(
             NFSE_XML.replace("<tribISSQN>1</tribISSQN>", "<tribISSQN>4</tribISSQN>")
         )
-        assert "ISSQN NÃO SUJEITO" in texto
+        assert "TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN" in texto
 
     def test_nome_e_endereco_longos_quebram_linha_sem_cortar(self) -> None:
         """Dado cadastral não some: valor maior que a célula continua na linha de baixo."""
@@ -608,10 +604,10 @@ FONTE_TESTE = ("Helvetica", 10.0)
 
 def test_linhas_quebra_por_largura_sem_perder_nada() -> None:
     largura = stringWidth("aaaaa", *FONTE_TESTE)
-    assert _linhas("", FONTE_TESTE, largura) == [""]
-    assert _linhas("aa aa aa", FONTE_TESTE, largura) == ["aa aa", "aa"]
+    assert quebrar("", *FONTE_TESTE, largura) == []
+    assert quebrar("aa aa aa", *FONTE_TESTE, largura) == ["aa aa", "aa"]
     # Palavra maior que a linha quebra por caractere; o resto continua na mesma linha.
-    assert _linhas("a" * 12 + " b", FONTE_TESTE, largura) == ["aaaaa", "aaaaa", "aa b"]
+    assert quebrar("a" * 12 + " b", *FONTE_TESTE, largura) == ["aaaaa", "aaaaa", "aa b"]
 
 
 def test_rotulo_maior_que_a_celula_termina_em_reticencias() -> None:

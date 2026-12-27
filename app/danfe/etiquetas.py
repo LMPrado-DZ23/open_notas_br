@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
 from reportlab.graphics.barcode import code128
@@ -35,6 +34,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 
+from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
     MODULO,
     avisos_sem_valor_fiscal,
@@ -42,6 +42,7 @@ from app.danfe.comum import (
     desenhar_codigo_de_barras,
 )
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import como_veio, decimal_do_xml, quebrar
 from app.danfe.marca_dagua import CanvasComMarca
 from notasbr.xml_util import local, parse_seguro, texto
 
@@ -52,6 +53,8 @@ CINZA = colors.HexColor("#eeeeee")
 LINHA = colors.HexColor("#777777")
 ALTURA_ETIQUETA = 88 * mm
 LARGURA_UTIL = LARGURA - 2 * MARGEM
+#: `qVol` aceita 15 dígitos no leiaute; uma etiqueta por volume não pode seguir o que vier escrito.
+LIMITE_ETIQUETAS = 2000
 
 
 @dataclass(slots=True)
@@ -137,12 +140,8 @@ def _formatar_data_hora(valor: str) -> str:
 
 
 def _formatar_peso(valor: str) -> str:
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):.3f}".replace(".", ",")
-    except (InvalidOperation, ValueError):
-        return valor
+    numero = decimal_do_xml(valor)
+    return como_veio(valor) if numero is None else f"{numero:.3f}".replace(".", ",")
 
 
 def extrair_etiquetas(xml: bytes | str, *, quantidade_volumes: int | None = None) -> DadosEtiqueta:
@@ -196,7 +195,12 @@ def extrair_etiquetas(xml: bytes | str, *, quantidade_volumes: int | None = None
             # ausência para o operador passar `quantidade_volumes` explicitamente.
             quantidade_de_volumes = 1
             nota.ausentes.append(f"transp/vol/qVol ilegível ({declarado!r}): 1 etiqueta por grupo")
-        for _ in range(quantidade_de_volumes):
+        restantes = (quantidade_volumes or LIMITE_ETIQUETAS) - len(nota.volumes)
+        if quantidade_de_volumes > restantes and not quantidade_volumes:
+            raise ErroRepresentacao(
+                f"o XML declara mais de {LIMITE_ETIQUETAS} volumes: informe a quantidade de etiquetas em `volumes`"
+            )
+        for _ in range(min(quantidade_de_volumes, restantes)):
             nota.volumes.append(
                 Volume(
                     indice=len(nota.volumes) + 1,
@@ -321,7 +325,9 @@ def _desenhar_etiqueta(
     pdf.drawString(MARGEM + 4 * mm, y, (dados.destinatario_nome or "—")[:60])
     y -= 4.5 * mm
     pdf.setFont("Helvetica", 8)
-    for parte in _quebrar(dados.destinatario_endereco, 78):
+    for parte in quebrar(
+        dados.destinatario_endereco or "—", "Helvetica", 8, LARGURA - 2 * MARGEM - 8 * mm
+    ):
         pdf.drawString(MARGEM + 4 * mm, y, parte)
         y -= 3.6 * mm
     if dados.destinatario_cep:
@@ -360,21 +366,6 @@ def _desenhar_etiqueta(
         "Coleta = data de saída/emissão da NF-e. Peso = total do grupo de volumes "
         "no XML, não o peso desta caixa.",
     )
-
-
-def _quebrar(texto_: str, largura: int) -> list[str]:
-    linhas: list[str] = []
-    atual = ""
-    for palavra in (texto_ or "").split():
-        if len(atual) + len(palavra) + 1 > largura:
-            if atual:
-                linhas.append(atual)
-            atual = palavra
-        else:
-            atual = f"{atual} {palavra}".strip()
-    if atual:
-        linhas.append(atual)
-    return linhas or ["—"]
 
 
 def gerar_etiquetas(dados: DadosEtiqueta) -> bytes:

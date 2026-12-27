@@ -11,9 +11,9 @@ item 2.1); aqui o texto quebra de linha dentro da célula e sai inteiro.
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
 
 from app.danfe.comum import data_hora_completa
+from app.danfe.formatos import como_veio, decimal_do_xml
 from notasbr.cadastros import formatar_documento
 
 SITUACAO = {
@@ -68,9 +68,10 @@ IMUNIDADE = {
     "arquivos digitais que os contenham, salvo na etapa de replicação industrial de mídias ópticas de leitura a laser. "
     "(CF88, Art 150, VI, e)",
 }
+#: Texto da própria NT 008 v1.03 (2.4.5, página 19), que difere do Anexo I ("Exigibilidade do ISSQN Suspensa por...").
 SUSPENSAO = {
-    "1": "Exigibilidade do ISSQN Suspensa por Decisão Judicial",
-    "2": "Exigibilidade do ISSQN Suspensa por Processo Administrativo",
+    "1": "Exigibilidade Suspensa por Decisão Judicial",
+    "2": "Exigibilidade Suspensa por Processo Administrativo",
 }
 #: O Anexo I põe na descrição marcadores de campos (`'ppBM'`, `'vInfoBM'`, `'aliqDifBM'`) que são parâmetros do
 #: município e não estão no XML: a descrição sai sem eles, e o valor do benefício está na célula ao lado.
@@ -143,14 +144,10 @@ def telefone(valor: str) -> str:
 
 def percentual(valor: str) -> str:
     """`5` e `0.05` viram `5,00%` e `0,05%`; casas além da segunda ficam."""
-    try:
-        numero = Decimal(valor)
-    except InvalidOperation:
-        return valor
-    expoente = numero.as_tuple().exponent
-    if not isinstance(expoente, int):  # NaN e infinito
-        return valor
-    casas = -expoente
+    numero = decimal_do_xml(valor)
+    if numero is None:
+        return como_veio(valor)
+    casas = len(valor.partition(".")[2])
     return f"{numero:.{max(2, casas)}f}%".replace(".", ",")
 
 

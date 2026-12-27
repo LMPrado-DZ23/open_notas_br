@@ -19,12 +19,13 @@ from math import ceil
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
-from reportlab.lib.utils import ImageReader, simpleSplit
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import MARGEM_QR, desenhar_qr
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import quebrar
 
 ESCURO = colors.HexColor("#111111")
 CINZA = colors.HexColor("#e6e6e6")
@@ -197,7 +198,7 @@ class Folhas:
         return [
             [Trecho(x, rotulo if i == 0 else "", x_valor, parte, tamanho)]
             for rotulo, valor, tamanho in campos
-            for i, parte in enumerate(simpleSplit(valor, self.fonte_negrito, tamanho, largura))
+            for i, parte in enumerate(quebrar(valor, self.fonte_negrito, tamanho, largura))
         ]
 
     def _em_colunas(self, campos: list[tuple[str, str, float]], colunas: int) -> list[Fileira]:
@@ -214,9 +215,7 @@ class Folhas:
                 ocupadas = 0
             x = self.margem + ocupadas * coluna
             ocupadas += largas
-            partes = simpleSplit(
-                valor, self.fonte_negrito, tamanho, largas * coluna - antes - 1.5 * mm
-            )
+            partes = quebrar(valor, self.fonte_negrito, tamanho, largas * coluna - antes - 1.5 * mm)
             for i, parte in enumerate(partes):
                 if i:
                     fileiras.append([])

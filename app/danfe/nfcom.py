@@ -46,6 +46,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.formatos import exigir_decimal, mesmo_valor, moeda
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nfcom import MOTIVOS_DE_SUBSTITUICAO
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto, texto_em
@@ -107,15 +108,6 @@ def _valor(no, caminho: str) -> str:
     return texto_em(no, caminho) or ""
 
 
-def moeda(valor: str | Decimal, *, sinal: int = 1) -> str:
-    """Vírgula nas casas decimais e ponto no milhar (Anexo II, §2.1.4 e §2.1.5)."""
-    if valor == "":
-        return ""
-    # Zero de item de dedução sai sem sinal (-0,00 não é valor).
-    numero = Decimal(valor) * sinal or Decimal(0)
-    return f"{numero:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
-
 def _cnpj_cpf(valor: str) -> str:
     if len(valor) == 14:
         return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}"
@@ -132,7 +124,7 @@ def total_do_dfe(total) -> list[tuple[str, str]]:
     com rótulo próprio (docs/DECISOES.md).
     """
     v_tot = _valor(total, "vTotDFe")
-    if v_tot == "" or Decimal(v_tot) == Decimal(_valor(total, "vNF") or 0):
+    if v_tot == "" or mesmo_valor(v_tot, _valor(total, "vNF") or "0"):
         return []
     return [
         ("IBS (TOTAL)", moeda(_valor(total, "IBSCBSTot/gIBS/vIBS"))),
@@ -170,7 +162,7 @@ def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
     descricao = _valor(prod, "xProd") + (" (Devolução)" if devolucao else "")
 
     def soma(no, tags: tuple[str, ...]) -> Decimal:
-        return sum((Decimal(_valor(no, tag) or 0) for tag in tags), Decimal(0))
+        return sum((exigir_decimal(_valor(no, tag) or "0", tag) for tag in tags), Decimal(0))
 
     pis_cofins = soma(imposto, ("PIS/vPIS", "COFINS/vCOFINS"))
     aliquota = soma(icms, ("pICMS", "pFCP"))
@@ -188,7 +180,7 @@ def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
         icms=moeda(valor_icms, sinal=sinal),
     )
     somas = {
-        "valor": Decimal(_valor(prod, "vProd")) * sinal,
+        "valor": exigir_decimal(_valor(prod, "vProd"), "vProd") * sinal,
         "pis_cofins": pis_cofins * sinal,
         "icms": valor_icms * sinal,
     }
@@ -283,8 +275,8 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
             for grupo in filhos(primeiro(det, "imposto"), nome):
                 base, valor, aliquotas = tributos.get(nome, (Decimal(0), Decimal(0), set()))
                 tributos[nome] = (
-                    base + Decimal(_valor(grupo, "vBC")),
-                    valor + Decimal(_valor(grupo, f"v{nome}")),
+                    base + exigir_decimal(_valor(grupo, "vBC"), f"{nome}/vBC"),
+                    valor + exigir_decimal(_valor(grupo, f"v{nome}"), f"{nome}/v{nome}"),
                     aliquotas | {_valor(grupo, f"p{nome}").replace(".", ",")},
                 )
     dados.itens.append(

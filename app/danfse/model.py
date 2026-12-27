@@ -65,41 +65,16 @@ class TributacaoIssqn:
     nao_sujeito: bool = False
 
 
-#: `tpRetPisCofins` em que a NT 008 manda tratar PIS e COFINS como retidos, não como débito próprio.
-PIS_COFINS_RETIDOS = "1"
-
-
 @dataclass(slots=True)
 class TributacaoFederal:
-    """Bloco federal exceto CBS (§5.9)."""
+    """Bloco federal exceto CBS, já com a regra do `tpRetPisCofins` da NT 008 v1.03 (2.4.5, página 20) aplicada."""
 
     ret_irrf: str = ""
     ret_cp: str = ""
-    ret_csll: str = ""
-    pis: str = ""
-    cofins: str = ""
+    contribuicoes_retidas: str = ""
+    pis_debito: str = ""
+    cofins_debito: str = ""
     ret_pis_cofins: str = ""
-
-    @property
-    def pis_cofins_retidos(self) -> bool:
-        return self.ret_pis_cofins == PIS_COFINS_RETIDOS
-
-    @property
-    def pis_debito(self) -> str:
-        """PIS de apuração própria; vazio quando retido (NT 008: o débito próprio é zero)."""
-        return "" if self.pis_cofins_retidos else self.pis
-
-    @property
-    def cofins_debito(self) -> str:
-        return "" if self.pis_cofins_retidos else self.cofins
-
-    @property
-    def pis_retido(self) -> str:
-        return self.pis if self.pis_cofins_retidos else ""
-
-    @property
-    def cofins_retido(self) -> str:
-        return self.cofins if self.pis_cofins_retidos else ""
 
 
 @dataclass(slots=True)
@@ -154,13 +129,14 @@ class Totais:
 class TributosAproximados:
     """Totais aproximados de tributos da Lei 12.741/2012 (`totTrib`), já com `R$` ou `%`.
 
-    Vazio quando a DPS não informa valor (`indTotTrib`, `pTotTribSN`): o PDF imprime traço, como a
-    NT 008 manda para campo sem informação no XML (nota 12), e não zero.
+    `simples_nacional` é a alíquota do `pTotTribSN`, a outra forma da mesma informação (NT 008 v1.03, nota 12). Vazio
+    quando a DPS não informa valor (`indTotTrib`): o PDF imprime traço (nota 14), e não zero.
     """
 
     federal: str = ""
     estadual: str = ""
     municipal: str = ""
+    simples_nacional: str = ""
 
 
 @dataclass(slots=True)

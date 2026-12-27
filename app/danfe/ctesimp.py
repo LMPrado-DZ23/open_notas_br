@@ -39,7 +39,8 @@ from app.danfe.comum import (
     qr_para_imagem,
     titulo_contingencia_cte,
 )
-from app.danfe.cte import MODAIS, TIPOS_SERVICO, _campo_icms, _data, _documento, _moeda, _procurar
+from app.danfe.cte import MODAIS, TIPOS_SERVICO, _campo_icms, _data, _documento, _procurar
+from app.danfe.formatos import moeda
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro
 
@@ -187,24 +188,24 @@ def _entrega(det) -> EntregaDacte:
         numero=det.get("nItem") or "",
         inicio=_juntar(_procurar(det, "cMunIni"), _procurar(det, "xMunIni"), separador=" - "),
         termino=_juntar(_procurar(det, "cMunFim"), _procurar(det, "xMunFim"), separador=" - "),
-        valor=_moeda(_procurar(det, "vPrest")),
-        valor_liquido=_moeda(_procurar(det, "vPrestLiq")),
-        valor_receber=_moeda(_procurar(det, "vRec")),
+        valor=moeda(_procurar(det, "vPrest")),
+        valor_liquido=moeda(_procurar(det, "vPrestLiq")),
+        valor_receber=moeda(_procurar(det, "vRec")),
         componentes=[
-            (_procurar(comp, "xNome"), _moeda(_procurar(comp, "vComp")))
+            (_procurar(comp, "xNome"), moeda(_procurar(comp, "vComp")))
             for comp in det
             if local(comp.tag) == "Comp"
         ],
         ibscbs=_juntar(
             f"CST {cst}" if (cst := _procurar(det, "IBSCBS/CST")) else "",
             f"cClassTrib {_procurar(det, 'IBSCBS/cClassTrib')}" if cst else "",
-            f"BC {_moeda(_procurar(det, 'IBSCBS/gIBSCBS/vBC'))}"
+            f"BC {moeda(_procurar(det, 'IBSCBS/gIBSCBS/vBC'))}"
             if _procurar(det, "IBSCBS/gIBSCBS/vBC")
             else "",
-            f"IBS {_moeda(_procurar(det, 'IBSCBS/gIBSCBS/vIBS'))}"
+            f"IBS {moeda(_procurar(det, 'IBSCBS/gIBSCBS/vIBS'))}"
             if _procurar(det, "IBSCBS/gIBSCBS/vIBS")
             else "",
-            f"CBS {_moeda(v)}" if (v := _procurar(det, "IBSCBS/gIBSCBS/gCBS/vCBS")) else "",
+            f"CBS {moeda(v)}" if (v := _procurar(det, "IBSCBS/gIBSCBS/gCBS/vCBS")) else "",
         ),
         documentos=documentos,
     )
@@ -283,20 +284,20 @@ def extrair_dacte_simplificado(xml: bytes | str) -> DadosDacteSimp:
         ),
         tomador_telefone=campo(f"{toma}/fone"),
         produto=campo("infCte/infCarga/proPred"),
-        valor_carga=_moeda(campo("infCte/infCarga/vCarga")),
+        valor_carga=moeda(campo("infCte/infCarga/vCarga")),
         quantidades="; ".join(quantidades),
         entregas=[_entrega(det) for det in inf.iterfind("{*}det")],
-        valor_total=_moeda(campo(f"{total}/vTPrest")),
-        valor_liquido=_moeda(campo(f"{total}/vTPrestLiq")),
-        valor_receber=_moeda(campo(f"{total}/vTRec")),
-        valor_total_dfe=_moeda(campo(f"{total}/vTotDFe")),
-        base_ibscbs=_moeda(campo(f"{total}/IBSCBSTot/vBCIBSCBS")),
-        valor_ibs=_moeda(campo(f"{total}/IBSCBSTot/gIBS/vIBS")),
-        valor_cbs=_moeda(campo(f"{total}/IBSCBSTot/gCBS/vCBS")),
+        valor_total=moeda(campo(f"{total}/vTPrest")),
+        valor_liquido=moeda(campo(f"{total}/vTPrestLiq")),
+        valor_receber=moeda(campo(f"{total}/vTRec")),
+        valor_total_dfe=moeda(campo(f"{total}/vTotDFe")),
+        base_ibscbs=moeda(campo(f"{total}/IBSCBSTot/vBCIBSCBS")),
+        valor_ibs=moeda(campo(f"{total}/IBSCBSTot/gIBS/vIBS")),
+        valor_cbs=moeda(campo(f"{total}/IBSCBSTot/gCBS/vCBS")),
         cst_icms=_campo_icms(icms, "CST"),
-        base_icms=_moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
+        base_icms=moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
         aliquota_icms=_campo_icms(icms, "pICMS", "pICMSSTRet", "pICMSOutraUF"),
-        valor_icms=_moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
+        valor_icms=moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
         reducao_bc_icms=_campo_icms(icms, "pRedBC", "pRedBCOutraUF"),
         rntrc=campo("infCte/infModal/rodo/RNTRC"),
         observacoes=campo("infCte/compl/xObs"),

@@ -41,11 +41,11 @@ from app.danfe.cte import (
     _campo_icms,
     _data,
     _documento,
-    _moeda,
     _procurar,
     campos_ibs_cbs,
     campos_partilha_icms,
 )
+from app.danfe.formatos import moeda
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro
 
@@ -231,12 +231,12 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         tomador_telefone=campo(f"{toma}/fone"),
         descricao_servico=campo("infCte/infCTeNorm/infServico/xDescServ"),
         quantidade=campo("infCte/infCTeNorm/infServico/infQ/qCarga"),
-        valor_servico=_moeda(campo("infCte/vPrest/vTPrest")),
-        valor_receber=_moeda(campo("infCte/vPrest/vRec")),
+        valor_servico=moeda(campo("infCte/vPrest/vTPrest")),
+        valor_receber=moeda(campo("infCte/vPrest/vRec")),
         cst_icms=_campo_icms(icms, "CST"),
-        base_icms=_moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
+        base_icms=moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
         aliquota_icms=_campo_icms(icms, "pICMS", "pICMSSTRet", "pICMSOutraUF"),
-        valor_icms=_moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
+        valor_icms=moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
         reducao_bc_icms=_campo_icms(icms, "pRedBC", "pRedBCOutraUF"),
         observacoes=campo("infCte/compl/xObs"),
         tipo_emissao=campo(f"{ide}/tpEmis"),
@@ -264,7 +264,7 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         qr_code=campo("infCTeSupl/qrCodCTe"),
         # Só os `Comp` de `vPrest`: o `infGTVe` também tem `Comp`, com outro significado.
         componentes=[
-            (_procurar(comp, "xNome"), _moeda(_procurar(comp, "vComp")))
+            (_procurar(comp, "xNome"), moeda(_procurar(comp, "vComp")))
             for comp in inf.iterfind("{*}vPrest/{*}Comp")
         ],
     )
@@ -272,7 +272,7 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
     if imp is not None:
         dados.partilha_icms = campos_partilha_icms(imp)
         dados.ibs_cbs = campos_ibs_cbs(imp)
-        dados.valor_total_dfe = _moeda(_procurar(imp, "vTotDFe"))
+        dados.valor_total_dfe = moeda(_procurar(imp, "vTotDFe"))
     obrigatorios = {
         "chave": dados.chave,
         "numero": dados.numero,

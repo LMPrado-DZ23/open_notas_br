@@ -22,11 +22,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from decimal import Decimal
 
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
+from app.danfe import formatos
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
     ALTURA_CODIGO,
@@ -41,6 +41,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.formatos import como_veio, decimal_do_xml
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_cnpj
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
@@ -106,17 +107,19 @@ def _valor(no, caminho: str) -> str:
 
 def moeda(valor: str) -> str:
     """`R$` com vírgula nas casas decimais e ponto no milhar (modelo do Anexo II §2.5.1)."""
-    if not valor:
-        return ""
-    return "R$ " + f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {formatos.moeda(valor)}" if valor else ""
+
+
+#: `nDC` tem até 9 dígitos no leiaute.
+_NUMERO = re.compile(r"[0-9]{1,9}")
 
 
 def quantidade(valor: str) -> str:
     """Quantidade sem zeros não significativos (`2.0000` sai `2`; `0.5000` sai `0,5`)."""
-    if not valor:
-        return ""
-    numero = Decimal(valor).normalize()
-    return f"{numero:f}".replace(".", ",")
+    numero = decimal_do_xml(valor)
+    if numero is None:
+        return como_veio(valor)
+    return f"{numero.normalize():f}".replace(".", ",")
 
 
 def mascarar_documento(no) -> str:
@@ -132,9 +135,7 @@ def mascarar_documento(no) -> str:
 def numero_com_mascara(numero: str) -> str:
     """`Nº 999.999.999` do modelo (§2.5.1)."""
     return (
-        f"{int(numero):011,d}".replace(",", ".")
-        if numero.isascii() and numero.isdigit()
-        else numero
+        f"{int(numero):011,d}".replace(",", ".") if _NUMERO.fullmatch(numero) else como_veio(numero)
     )
 
 

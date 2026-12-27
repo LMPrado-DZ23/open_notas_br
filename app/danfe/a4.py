@@ -38,14 +38,14 @@ from __future__ import annotations
 import re
 from contextlib import suppress
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from reportlab.lib import colors
 from reportlab.lib.units import mm
-from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
 from app.core.ufs import UfDesconhecida, codigo_de
+from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
     ALTURA_CODIGO,
     ROTULO_DADOS_DA_NFE,
@@ -62,6 +62,7 @@ from app.danfe.comum import (
     fsda_em_contingencia,
     protocolo_com_data,
 )
+from app.danfe.formatos import decimal_do_xml, exigir_decimal, moeda, quebrar
 from app.danfe.pagina import CINZA, ESCURO, LINHA, ROTULO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import dv_modulo11
@@ -180,15 +181,6 @@ def _procurar(raiz, *caminhos: str) -> str:
     return ""
 
 
-def _moeda(valor: str) -> str:
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except (InvalidOperation, ValueError):
-        return valor
-
-
 def _data(valor: str) -> str:
     achado = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})", valor)
     if not achado:
@@ -230,9 +222,9 @@ def _preencher_icms(item: ItemNfe, det) -> None:
         return
     situacao = _procurar(grupo, "CST") or _procurar(grupo, "CSOSN")
     item.cst = f"{_procurar(grupo, 'orig')}{situacao}"
-    item.base_icms = _moeda(_procurar(grupo, "vBC"))
-    item.valor_icms = _moeda(_procurar(grupo, "vICMS"))
-    item.aliquota_icms = _moeda(_procurar(grupo, "pICMS"))
+    item.base_icms = moeda(_procurar(grupo, "vBC"))
+    item.valor_icms = moeda(_procurar(grupo, "vICMS"))
+    item.aliquota_icms = moeda(_procurar(grupo, "pICMS"))
 
 
 #: NT 2026.010 v1.10, item 4.1: campo impresso e tag do total, na ordem da tabela da NT.
@@ -251,7 +243,7 @@ TOTAIS_RTC = (
 def _totais_rtc(raiz) -> list[tuple[str, str]]:
     """Bloco "Total do IBS/CBS/IS" (NT 2026.010 v1.10, 4.1): só os totais que existem no XML."""
     return [
-        (rotulo, _moeda(valor))
+        (rotulo, moeda(valor))
         for rotulo, tag in TOTAIS_RTC
         if (valor := _procurar(raiz, f"NFe/infNFe/total/{tag}"))
     ]
@@ -268,7 +260,7 @@ def _fatura(raiz) -> str:
     ):
         valor = _procurar(raiz, f"NFe/infNFe/cobr/fat/{campo}")
         if valor:
-            partes.append(f"{rotulo} {valor if campo == 'nFat' else _moeda(valor)}")
+            partes.append(f"{rotulo} {valor if campo == 'nFat' else moeda(valor)}")
     return "; ".join(partes)
 
 
@@ -288,7 +280,7 @@ def _duplicatas(raiz) -> list[str]:
                     [
                         _procurar(elemento, "nDup"),
                         vencimento,
-                        _moeda(_procurar(elemento, "vDup")),
+                        moeda(_procurar(elemento, "vDup")),
                     ],
                 )
             )
@@ -309,7 +301,7 @@ def _dados_da_nfe(raiz) -> str:
     total = f"{inf}/total/ICMSTot"
 
     def valor(tag: str) -> Decimal:
-        return Decimal(_procurar(raiz, f"{total}/{tag}") or "0")
+        return exigir_decimal(_procurar(raiz, f"{total}/{tag}") or "0", tag)
 
     dados = "".join(
         (
@@ -345,11 +337,8 @@ def _informacoes_complementares(raiz) -> str:
         _procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
     ]
     desonerado = _procurar(raiz, "NFe/infNFe/total/ICMSTot/vICMSDeson")
-    try:
-        if Decimal(desonerado) > 0:
-            partes.append(f"Valor do ICMS desonerado: {_moeda(desonerado)}")
-    except InvalidOperation:
-        pass
+    if (decimal_do_xml(desonerado) or 0) > 0:
+        partes.append(f"Valor do ICMS desonerado: {moeda(desonerado)}")
     return " ".join(filter(None, partes))
 
 
@@ -429,17 +418,17 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         destinatario_municipio_uf=destinatario_municipio_uf,
         destinatario_cep=destinatario_cep,
         destinatario_telefone=_procurar(raiz, "NFe/infNFe/dest/enderDest/fone"),
-        base_icms=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vBC")),
-        valor_icms=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vICMS")),
-        base_icms_st=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vBCST")),
-        valor_icms_st=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vST")),
-        valor_produtos=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vProd")),
-        valor_frete=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vFrete")),
-        valor_seguro=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vSeg")),
-        valor_desconto=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
-        valor_outras=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vOutro")),
-        valor_ipi=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vIPI")),
-        valor_total=_moeda(
+        base_icms=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vBC")),
+        valor_icms=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vICMS")),
+        base_icms_st=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vBCST")),
+        valor_icms_st=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vST")),
+        valor_produtos=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vProd")),
+        valor_frete=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vFrete")),
+        valor_seguro=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vSeg")),
+        valor_desconto=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
+        valor_outras=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vOutro")),
+        valor_ipi=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vIPI")),
+        valor_total=moeda(
             _procurar(raiz, "NFe/infNFe/total/vNFTot", "NFe/infNFe/total/ICMSTot/vNF")
         ),
         totais_rtc=_totais_rtc(raiz),
@@ -457,9 +446,9 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         veiculo_uf=_procurar(raiz, "NFe/infNFe/transp/veicTransp/UF"),
         fatura=_fatura(raiz),
         issqn_inscricao_municipal=_procurar(raiz, "NFe/infNFe/emit/IM"),
-        issqn_valor_servicos=_moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vServ")),
-        issqn_base=_moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vBC")),
-        issqn_valor=_moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vISS")),
+        issqn_valor_servicos=moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vServ")),
+        issqn_base=moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vBC")),
+        issqn_valor=moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vISS")),
         informacoes_adicionais=_informacoes_complementares(raiz),
     )
     nota.duplicatas = _duplicatas(raiz)
@@ -475,8 +464,8 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
             cfop=_procurar(det, "prod/CFOP"),
             unidade=_procurar(det, "prod/uCom"),
             quantidade=_procurar(det, "prod/qCom"),
-            valor_unitario=_moeda(_procurar(det, "prod/vUnCom")),
-            valor_total=_moeda(_procurar(det, "prod/vProd")),
+            valor_unitario=moeda(_procurar(det, "prod/vUnCom")),
+            valor_total=moeda(_procurar(det, "prod/vProd")),
             informacoes_adicionais=_procurar(det, "infAdProd"),
         )
         _preencher_icms(item, det)
@@ -499,7 +488,7 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
 
     if fsda_em_contingencia("nfe", nota.tipo_emissao, nota.protocolo):
         # XML fora do leiaute (UF ou valor ilegível): o campo fica vazio e entra nos ausentes, como os outros.
-        with suppress(UfDesconhecida, InvalidOperation):
+        with suppress(UfDesconhecida, ErroRepresentacao):
             nota.dados_da_nfe = _dados_da_nfe(raiz)
     obrigatorios = {
         "chave": nota.chave,
@@ -635,8 +624,9 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
     if f.folha > 1:
         # Folhas adicionais repetem emitente, natureza da operação e inscrições (item 3.5).
         pdf.setFont(NEGRITO, 12)
-        pdf.drawString(margem, y, dados.emitente_nome)
-        y -= 5 * mm
+        for parte in quebrar(dados.emitente_nome, NEGRITO, 12, f.util):
+            pdf.drawString(margem, y, parte)
+            y -= 5 * mm
         pdf.setFont(NEGRITO, 10)
         identificacao = [
             f"CNPJ/CPF {dados.emitente_documento}" if dados.emitente_documento else "",
@@ -644,7 +634,7 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
             f"IE ST {dados.emitente_ie_st}" if dados.emitente_ie_st else "",
             f"NATUREZA DA OPERAÇÃO {dados.natureza}" if dados.natureza else "",
         ]
-        for parte in simpleSplit("   ".join(filter(None, identificacao)), NEGRITO, 10, f.util):
+        for parte in quebrar("   ".join(filter(None, identificacao)), NEGRITO, 10, f.util):
             pdf.drawString(margem, y, parte)
             y -= 4.5 * mm
         y -= 1 * mm
@@ -704,11 +694,9 @@ def _tabela_itens(f: Folhas, itens: list[ItemNfe]) -> None:
     for item in itens:
         celulas = []
         for _, largura, campo in COLUNAS:
-            partes = simpleSplit(str(getattr(item, campo)), NORMAL, 6.8, (largura - 1.5) * mm)
+            partes = quebrar(str(getattr(item, campo)), NORMAL, 6.8, (largura - 1.5) * mm)
             if campo == "descricao":
-                partes += simpleSplit(
-                    item.informacoes_adicionais, NORMAL, 6.8, (largura - 1.5) * mm
-                )
+                partes += quebrar(item.informacoes_adicionais, NORMAL, 6.8, (largura - 1.5) * mm)
             celulas.append(partes or [""])
         altura = max(len(partes) for partes in celulas) * ALTURA_ITEM + 1 * mm
         if f.y - altura < f.limite_inferior:

@@ -45,6 +45,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.formatos import exigir_decimal, numero_da_chave
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.xml_util import filhos, local, navegar, parse_seguro, primeiro, texto
@@ -98,7 +99,7 @@ def _substituida(g_sub) -> str:
             f"CNPJ {_cnpj_cpf(_valor(papel, 'CNPJ'))}"
         )
     else:
-        origem = f"NFGás {int(chave[25:34])} chave {chave}"
+        origem = f"NFGás {numero_da_chave(chave)} chave {chave}"
     return f"{origem} motivo {_valor(g_sub, 'motSub')}"
 
 
@@ -110,7 +111,7 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
         return (
             f"NFGás agregada {det.get('chNFGasAnt') or ''}",
             f"cClass {_valor(agregadora, 'cClass')} / {moeda(valor)}",
-        ), Decimal(valor)
+        ), exigir_decimal(valor, "vTotDFe")
     normal = primeiro(det, "gNormal")
     prod = primeiro(normal, "prod")
     imposto = primeiro(normal, "imposto")
@@ -145,7 +146,7 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
             colunas.append(f"{_aliquota(no, aliquota)} {moeda(_valor(no, valor), sinal=sinal)}")
     linha = " / ".join(coluna for coluna in colunas if coluna)
     descricao = _valor(prod, "xProd") + (" (devolução)" if devolucao else "")
-    return (descricao, linha), Decimal(_valor(prod, "vProd")) * sinal
+    return (descricao, linha), exigir_decimal(_valor(prod, "vProd"), "vProd") * sinal
 
 
 def _leituras(inf, dados: DadosDanfgas) -> None:
