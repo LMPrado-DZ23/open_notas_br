@@ -3188,7 +3188,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -3438,7 +3438,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -3724,7 +3724,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -4071,7 +4071,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -4390,7 +4390,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -4709,7 +4709,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -5028,7 +5028,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -5347,7 +5347,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -5690,7 +5690,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -6007,7 +6007,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -6422,7 +6422,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -6768,7 +6768,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -8621,7 +8621,7 @@
                 "reconsultar"
               ]
             },
-            "description": ""
+            "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e)."
           }
         },
         {
@@ -12497,7 +12497,7 @@
                 "situacao"
               ]
             },
-            "description": "Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\"; uma consulta posterior com 100 ou 150 tira a marca."
+            "description": "Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\" até o cancelamento ter prova aqui; o 100 de outra consulta não\ntira a marca."
           }
         }
       ]
@@ -13482,7 +13482,7 @@
                 "situacao"
               ]
             },
-            "description": "Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\"; uma consulta posterior com 100 ou 150 tira a marca."
+            "description": "Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\" até o cancelamento ter prova aqui; o 100 de outra consulta não\ntira a marca."
           }
         }
       ]

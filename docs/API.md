@@ -5265,7 +5265,9 @@ Gera DANFE ou etiquetas a partir do XML autorizado
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `formato` | query | não | string | danfe, danfe_simplificado, etiquetas (NF-e), danfse (NFS-e) ou outro formato de GET /v1/representacoes (dacte, dacte_os, damdfe, cupom) |
-| `volumes` | query | não | integer | Quantidade de etiquetas. Sem isso, usa o transp/vol do XML. |
+| `volumes` | query | não | integer | Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem. |
+| `volume_inicial` | query | não | integer | Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total. |
+| `quantidade` | query | não | integer | Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume. |
 
 Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 

@@ -12330,7 +12330,7 @@
           "nfce"
         ],
         "summary": "Consulta a situação da NFC-e modelo 65 na SEFAZ",
-        "description": "Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\"; uma consulta posterior com 100 ou 150 tira a marca.",
+        "description": "Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\" até o cancelamento ter prova aqui; o 100 de outra consulta não\ntira a marca.",
         "operationId": "situacao_nfce_v1_nfce__chave__situacao_get",
         "parameters": [
           {
@@ -12958,7 +12958,7 @@
           "nfe"
         ],
         "summary": "Consulta a situação da NF-e na SEFAZ",
-        "description": "Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\"; uma consulta posterior com 100 ou 150 tira a marca.",
+        "description": "Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151\nou 155, o PDF passa a sair com \"SITUAÇÃO A CONFIRMAR\" até o cancelamento ter prova aqui; o 100 de outra consulta não\ntira a marca.",
         "operationId": "situacao_nfe_v1_nfe__chave__situacao_get",
         "parameters": [
           {
@@ -16025,17 +16025,51 @@
               "anyOf": [
                 {
                   "type": "integer",
-                  "maximum": 200,
+                  "maximum": 999999999999999,
                   "minimum": 1
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Quantidade de etiquetas. Sem isso, usa o transp/vol do XML.",
+              "description": "Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem.",
               "title": "Volumes"
             },
-            "description": "Quantidade de etiquetas. Sem isso, usa o transp/vol do XML."
+            "description": "Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem."
+          },
+          {
+            "name": "volume_inicial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999999999999999,
+              "minimum": 1,
+              "description": "Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total.",
+              "default": 1,
+              "title": "Volume Inicial"
+            },
+            "description": "Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total."
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2000,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume.",
+              "title": "Quantidade"
+            },
+            "description": "Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume."
           },
           {
             "name": "X-API-Key",
@@ -22239,6 +22273,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_bpe_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -22807,6 +22842,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_bpe_tm_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -23278,6 +23314,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_bpe_ta_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -23905,6 +23942,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_nf3e_v2_nf3e_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -24513,6 +24551,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_cte_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -25135,6 +25174,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_cteos_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -25757,6 +25797,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_cte_simplificado_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -26379,6 +26420,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_mdfe_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -28795,6 +28837,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_nfcom_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -29505,6 +29548,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_nfag_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -30215,6 +30259,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_nfgas_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -30848,6 +30893,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_v2_dce_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -31650,6 +31696,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e).",
         "operationId": "reconsultar_documento_v2__modelo__documentos__referencia__reconsultar_post",
         "parameters": [
           {
