@@ -60,6 +60,56 @@
           }
         },
         {
+          "name": "Encerra um item da DLQ sem refazer o trabalho, com motivo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/dlq/{item_id}/descartar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "dlq",
+                "{item_id}",
+                "descartar"
+              ]
+            },
+            "description": "A saída do item que o replay recusa (aviso já entregue, entrega apagada, vínculo revogado) ou que não vale refazer.\n\nVale para qualquer fila. Nada é enviado e a entrega não muda. Item encerrado não volta: `409`, igual para o de outro\ntenant e para o inexistente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Reprocessar Dlq",
           "request": {
             "method": "POST",
@@ -97,7 +147,7 @@
                 "replay"
               ]
             },
-            "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do\nworker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda.\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo."
+            "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do\nworker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda;\nquem o encerra é `POST /v1/admin/dlq/{item_id}/descartar`.\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo."
           }
         },
         {

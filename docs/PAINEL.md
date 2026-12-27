@@ -1,13 +1,13 @@
 # Painel (vista derivada)
 
-> Gerado por `python -m scripts.gerar_painel` em 2026-12-26. **Não editar à mão.**
+> Gerado por `python -m scripts.gerar_painel` em 2026-12-27. **Não editar à mão.**
 > Intenção: `docs/ROADMAP.md` e `docs/DECISOES.md`. Estado: código + testes medidos agora.
 
 ## Baseline medida
 
 | Métrica | Valor |
 |---|---|
-| Rotas | 437 |
+| Rotas | 438 |
 | Tabelas ORM | 69 |
 | Migrations | 74 (head `0084`) |
 | Testes aprovados | ver `docs/ESTADO.md` |

@@ -3011,7 +3011,7 @@
           "admin"
         ],
         "summary": "Reprocessar Dlq",
-        "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do\nworker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda.\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo.",
+        "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do\nworker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda;\nquem o encerra é `POST /v1/admin/dlq/{item_id}/descartar`.\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo.",
         "operationId": "reprocessar_dlq_v1_admin_dlq__item_id__replay_post",
         "parameters": [
           {
@@ -3108,6 +3108,129 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/admin/dlq/{item_id}/descartar": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Encerra um item da DLQ sem refazer o trabalho, com motivo",
+        "description": "A saída do item que o replay recusa (aviso já entregue, entrega apagada, vínculo revogado) ou que não vale refazer.\n\nVale para qualquer fila. Nada é enviado e a entrega não muda. Item encerrado não volta: `409`, igual para o de outro\ntenant e para o inexistente.",
+        "operationId": "descartar_dlq_v1_admin_dlq__item_id__descartar_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "consumidor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Como no replay: informado, o item precisa ser dele",
+              "title": "Consumidor Id"
+            },
+            "description": "Como no replay: informado, o item precisa ser dele"
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DescartarDlqIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Descartar Dlq V1 Admin Dlq  Item Id  Descartar Post"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Item inexistente neste tenant, ou já encerrado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -51871,6 +51994,20 @@
         "title": "DescargaIn",
         "description": "`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga\nprópria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26), salvo no\ncarregamento posterior."
       },
+      "DescartarDlqIn": {
+        "properties": {
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoDoDescarte",
+            "description": "Por que o trabalho não será refeito. Declarado por quem encerra; vai para a trilha de auditoria"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "title": "DescartarDlqIn"
+      },
       "DescontoCondominioIn": {
         "properties": {
           "tp_desconto": {
@@ -83754,6 +83891,19 @@
           "gtve"
         ],
         "title": "ModeloV2"
+      },
+      "MotivoDoDescarte": {
+        "type": "string",
+        "enum": [
+          "ja_entregue",
+          "entrega_apagada",
+          "vinculo_revogado",
+          "destino_desativado",
+          "refeito_na_origem",
+          "sem_efeito"
+        ],
+        "title": "MotivoDoDescarte",
+        "description": "Lista fechada: o motivo fica na trilha, que não se apaga, e texto livre poderia levar dado pessoal."
       },
       "MudancaOutroMunicipio": {
         "properties": {

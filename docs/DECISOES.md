@@ -3401,7 +3401,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 
 ## 2026-12-26 — Lote de segurança: webhook, chave de API e geração de PDF
 
-- **Prazo do webhook é total.** `WEBHOOK_TIMEOUT_SECONDS` (10 s, de 1 a 60) cobre resolver o nome, conectar, enviar e receber o
+- **Prazo do webhook é total.** `WEBHOOK_TIMEOUT_SECONDS` (10 s, de 1 a 60; fora disso vale o limite mais próximo, com aviso na partida, porque
+  qualquer número subia antes) cobre resolver o nome, conectar, enviar e receber o
   status. O corpo da resposta não é lido: nada o usa. O número de tentativas não é configurável, porque as 72 horas são
   requisito (ONB-060); `WEBHOOK_MAX_ATTEMPTS` nunca teve efeito e saiu.
 - **A tentativa é gravada antes da rede.** Queda ou cancelamento do worker gasta a tentativa, e a última interrompida vai para a
@@ -3410,8 +3411,10 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Vagas do worker.** Duas entregas simultâneas por empresa e por destino, em cada processo; a rodada para de pegar avisos aos
   120 s e no máximo 5 das 10 vagas do ARQ são de webhook. O limite é por processo, não global: com N workers, são 2N.
 - **Rotação de chave não amplia.** Pela própria chave, a nova tem escopos contidos nos atuais e prazo não maior; o que não é
-  pedido é herdado. Vale para tudo o que uma credencial cria com ela mesma (`limitar_a_credencial`): a chave trocada, o vínculo
-  que o tenant autoriza e a credencial que o consumidor emite, que antes limitava os escopos e não o prazo.
+  pedido é herdado. Vale para a credencial que uma credencial cria para a mesma conta (`limitar_a_credencial`): a chave trocada, o
+  vínculo que o tenant autoriza e a credencial que o consumidor emite, que antes limitava os escopos e não o prazo.
+  **Exceção declarada:** a empresa que o consumidor cria (`POST /v1/consumidor/tenants`) nasce com chave própria, sem prazo nem
+  restrição de escopo. É conta nova, e é assim que o cadastro de clientes funciona.
 - **`exportacao` no vínculo** é conferido como `emissao`: a chave de tenant não tem o escopo `exportacao`, e é com `emissao` que
   ela já exporta. Vínculo gravado não é revisto quando a chave muda: revogar é ato à parte.
 - **Ampliar é da plataforma:** `POST /v1/admin/tenants/{tenant_id}/chave`. `escopos` e `dias_validade` são obrigatórios, para
@@ -3421,6 +3424,12 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Reentrega reabre as 72 horas.** Pedida por uma pessoa, a mesma entrega volta com as tentativas do zero: sem isso, a esgotada
   seria só encerrada de novo. Vale para `/v2/webhooks/entregas/{id}/reprocessar` e para o replay das duas filas de webhook da
   DLQ, que antes só marcava o item da fila `webhook`. O replay recusa o que já foi entregue e o vínculo revogado.
+- **O item da DLQ acompanha a entrega.** Reaberta ou entregue, o item pendente dela fecha como `reprocessado` na mesma transação;
+  se esgotar de novo, nasce outro. O que o replay recusa sai por `POST /v1/admin/dlq/{item_id}/descartar`, em qualquer fila. O
+  motivo é declarado por quem encerra, de uma lista fechada, porque a trilha não se apaga e texto livre poderia levar dado
+  pessoal. A tabela de estados inteira está em `tests/test_dlq_tabela_de_estados.py`. Recusa do próprio destino (URL interna,
+  segredo ausente ou ilegível) continua sem item na DLQ, com a entrega `failed` e o erro, mas o aviso que já esteve lá e foi
+  reaberto ganha item novo. Vínculo revogado não gera item em nenhum caso (ADR 0015).
 - **PDF em processo, não em thread.** Com NF-e de 2.500 itens (1,7 MB), num protótipo, outra requisição esperou 3.076 ms com a
   geração no laço, 84 ms com thread e 5 ms com processo. Na aplicação completa, o pior `/health/live` foi de 4.153 ms para
   510 ms no PDF que cria o processo, e de 3.453 ms para 6 ms no seguinte. Thread também não se
@@ -3428,12 +3437,20 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   segundos no primeiro PDF depois de a API subir. O PDF é o mesmo, byte a byte (`tests/test_pdf_fora_do_laco.py`).
 - **PDF por empresa.** Cada uma ocupa até `PDF_GERACOES_POR_EMPRESA` vagas (1, e sempre menos que o total) e tem 3 pedidos em
   espera, na fila dela: a vaga que sobra atende as outras. O total segue valendo para todas juntas. Os limites são por
-  processo da API, não globais.
+  processo da API, não globais. Com o total em 1 não sobra vaga: as outras esperam a que existe.
+- **PDF por consumidor.** As empresas de um mesmo dono somam em `PDF_GERACOES_POR_CONSUMIDOR` vagas (1; menos que o total e não
+  menos que por empresa) e 5 pedidos em espera, o que deixa lugar na fila para outra empresa. O pedido por vínculo conta para o
+  dono e para o vinculado que age. Empresa sem consumidor próprio (a do consumidor padrão) conta sozinha.
+- **Total de PDF continua 2.** Nele os dois limites valem 1, e uma conta com muitas empresas gera um PDF por vez em cada processo.
+  Para ela gerar dois sem fechar a porta das outras, o conjunto é 3 no total, 2 por consumidor e 1 por empresa. Custo medido em
+  Linux: 82 MB por processo gerador, com pico de 99 MB numa NF-e de 2.500 itens.
+- **A vaga de PDF volta quando o filho termina**, e não quando quem pediu desiste.
+- **`Cache-Control: no-store`** em toda resposta que mostra chave ou segredo (`resposta_com_segredo`, com inventário no teste).
 - **O processo do PDF limpa o próprio ambiente** ao começar: ele só desenha e não precisa de chave-mestra nem de senha.
 - **`PDF_PRAZO_SEGUNDOS` vai até 90.** A requisição segura a transação enquanto espera, e o banco derruba a ociosa aos 120 s
   (`DB_IDLE_TX_TIMEOUT_MS`): 20 s de espera por vaga mais 90 s cabem.
-- **Variável vazia vale o padrão** em número e booleano; valor inválido impede a subida com o nome da variável e sem repetir o
-  valor. Em texto, vazio continua sendo valor.
+- **Variável vazia vale o padrão** em número e booleano; valor inválido em variável nova impede a subida com o nome dela e sem repetir o
+  valor. Variável que já existia e ganhou faixa (`WEBHOOK_TIMEOUT_SECONDS`) não impede. Em texto, vazio continua sendo valor.
 - **`/metrics` fechado por padrão** fora de `development` e `test` (404 sem `METRICAS_TOKEN`). `/health` segue aberto, porque é contrato
   e sonda; a restrição dele é do proxy.
 - **Vínculo com consumidor inexistente** responde 404 com texto neutro. O status ainda separa quem existe (201) de quem não existe:

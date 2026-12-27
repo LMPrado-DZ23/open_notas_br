@@ -21,6 +21,25 @@ Reprocessar Dlq
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/admin/dlq/{item_id}/descartar`
+
+Encerra um item da DLQ sem refazer o trabalho, com motivo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `item_id` | path | sim | string |  |
+| `tenant_id` | query | sim | string |  |
+| `consumidor_id` | query | não | string | Como no replay: informado, o item precisa ser dele |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: DescartarDlqIn
+
+- `200`: Successful Response
+- `409`: Item inexistente neste tenant, ou já encerrado
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ### `GET /v1/admin/auditoria/integridade`
 
 Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)
