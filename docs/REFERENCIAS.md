@@ -1260,8 +1260,8 @@ Os eventos (cancelamento e carta de correção) exigiam dois tipos de fonte, e a
 | Campos de cada evento | **MOC 7.0 — Visão Geral** (251 páginas) | PDF de 5.115.102 B, sha256 `cf4d23d4…`; §4.9 e §4.10 |
 | *(não obtido)* schema do detalhe | `envEventoCancNFe` / `envCCe` aparecem como `v9.99` no MOC | placeholders — não existe arquivo publicado |
 
-**Cancelamento (110111)** — MOC §4.9.1: `detEvento@versao`, `descEvento` = "Cancelamento", `nProt` (15, protocolo
-da NF-e cancelada), `xJust` (15 a 255 caracteres).
+**Cancelamento (110111)** — MOC §4.9.1: `detEvento@versao`, `descEvento` = "Cancelamento", `nProt` (15 ou 17, protocolo
+da NF-e cancelada: `TProt` do schema e NT 2025.002-RTC v1.62, §5.1), `xJust` (15 a 255 caracteres).
 
 **Carta de Correção (110110)** — MOC §4.10.1: `detEvento@versao`, `descEvento` = "Carta de Correção" (ou sem
 acento), `xCorrecao` (15 a 1000), `xCondUso` com o texto literal do § 1º-A do art. 7º do Convênio S/N de

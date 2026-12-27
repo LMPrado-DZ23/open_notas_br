@@ -263,7 +263,9 @@ class EventoV2In(BaseModel):
         default_factory=dict,
         description=(
             "conteúdo do evento. `vinculacao_pagamento` (110300): `idTransacao`, `tpMeioPgto`, `CNPJReceb` e "
-            "`CNPJBasePSP`; `cancelamento_vinculacao` (110001): `idempotencia_vinculacao`, a da vinculação registrada"
+            "`CNPJBasePSP`; `cancelamento_vinculacao` (110001): `idempotencia_vinculacao`, a da vinculação registrada. Outra "
+            "`idempotencia` para um pagamento já registrado é outro pedido e gera novo registro: para não registrar em "
+            "dobro, repita a mesma"
         ),
     )
 

@@ -65654,7 +65654,7 @@
             },
             "type": "object",
             "title": "Dados",
-            "description": "conteúdo do evento. `vinculacao_pagamento` (110300): `idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`; `cancelamento_vinculacao` (110001): `idempotencia_vinculacao`, a da vinculação registrada"
+            "description": "conteúdo do evento. `vinculacao_pagamento` (110300): `idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`; `cancelamento_vinculacao` (110001): `idempotencia_vinculacao`, a da vinculação registrada. Outra `idempotencia` para um pagamento já registrado é outro pedido e gera novo registro: para não registrar em dobro, repita a mesma"
           }
         },
         "additionalProperties": false,
@@ -92980,7 +92980,8 @@
                 "type": "null"
               }
             ],
-            "title": "Valor"
+            "title": "Valor",
+            "description": "sobre a receita do item inteira ou sem o `valor_icms` (Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º), a mesma no PIS e na COFINS: o `vBC` sai com a base que o valor prova"
           }
         },
         "additionalProperties": false,

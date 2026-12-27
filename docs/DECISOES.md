@@ -4141,9 +4141,22 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
 - **O retorno é deste evento** com chave, tipo, sequência e ambiente iguais. `nSeqEvento` é opcional no `retEvento`: a recusa sem ele
   vale; com outro número, não é desfecho (504). A recusa do reenvio não decide a tentativa sem resposta.
 - **Mesmo pagamento com outra `idempotencia`,** enquanto o primeiro pedido está sem resposta, é 409: registraria em dobro.
+- **Pagamento já registrado, com outra `idempotencia`: novo registro (declarado em 2026-12-27).** Depois do desfecho, o motor
+  não compara o conteúdo com os eventos anteriores: outra `idempotencia` é outro pedido, sai na sequência seguinte e a SVRS pode
+  registrar os dois. A NT 2026.006 v1.02 (p. 9 e 10) não traz regra que recuse o mesmo pagamento em outra sequência, e por isso
+  o motor também não recusa. Quem não quer o segundo registro repete a mesma `idempotencia` (devolve o gravado, sem envio) ou
+  cancela o primeiro com o 110001. Está na descrição de `dados` do evento, na OpenAPI.
 - **Protocolo de 15 ou 17 posições (migration 0089).** É o `TProt` da NF-e e da NFC-e (`tiposBasico_v4.00.xsd`; P24 da NT 2026.011
   v1.01, p. 52), e a NT 2025.002 v1.62 (§5.1) diz que hoje só a SEFAZ-SP adota as 17, na NFC-e. Vale para a prova da autorização e dos
   eventos; a coluna da inutilização e a do documento recebido foram alargadas junto.
+- **As 17 posições em toda operação da nota (2026-12-27).** O cancelamento (110111) aceita 15 ou 17, que é o `TProt` do schema dele,
+  e recusa o resto com 422 na v1 e no `/v2`; antes a nota de 17 não cancelava. A inutilização homologada com 17 é `homologada`
+  (NT 2025.002 v1.62, DR17). Limite novo de 15 em qualquer lugar falha em `tests/test_protocolo_17_inventario.py`, que diz o
+  que mede cada um dos que ficaram (CT-e, MDF-e, BP-e, NSU, recibo e `idLote`).
+- **110112 com protocolo de 17: 422, sem envio.** O pacote do cancelamento por substituição (`e110112_v1.00.xsd`; NT 2018.004, P23)
+  só comporta 15 no `nProt` da nota. A mensagem diz o caminho: o 110111, que aceita as 17, se a UF ainda o aceitar para a nota, ou
+  a SEFAZ da UF. O protocolo **do evento** pode voltar com 17 (NT 2025.002 v1.62, R51): a prova é conferida pelo schema geral dos
+  eventos, e só o `evento` pelo do 110112. Antes a nota cancelada na SEFAZ ficava aqui como não cancelada.
 - **Valor líquido (NT 2026.008 v1.02).** `vUnComLiq` e `vProdLiq` são opcionais. Conferidas: I11c-20 (1279, só `finNFe` 1,
   tolerância de R$ 0,01), 1282 e 1283 (total). Não conferidas, por serem "implementação futura": I11c-10 (1278), VB01-10 e
   VB01-20.
@@ -4191,6 +4204,12 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
   a mesma de `app/tributario/regimes.py`, com o frete em qualquer modalidade em que ele é cobrado na nota. Desde que a v1 passou a receber
   a alíquota e o valor, item com desconto ou acréscimo cujo valor não é base x alíquota (um centavo de tolerância) é
   `TRIBUTO_INCONSISTENTE`. O MOC não tem rejeição para essa conta: é coerência do próprio pedido, não regra do autorizador.
+- **PIS e COFINS com ou sem o ICMS na base (2026-12-27).** Não integra a base o "valor do ICMS que tenha incidido sobre a operação"
+  (Lei 10.637, art. 1º, § 3º, XIV; Lei 10.833, art. 1º, § 3º, XIII). A v1 não pergunta qual das duas o emitente usa: aceita a
+  receita inteira e a receita sem o `valor_icms` do item, e o `vBC` leva a que o valor declarado prova. É a mesma no PIS e na
+  COFINS: um em cada base é `TRIBUTO_INCONSISTENTE`, com as duas na mensagem. Quando o centavo de tolerância cabe nas duas (valor
+  pequeno), fica a mais próxima da conta sem arredondar e, empatada, a receita inteira. Item sem desconto nem acréscimo continua
+  sem conferência, mas o `vBC` dele também acompanha o valor, quando ele prova a base sem o ICMS.
 - **NFC-e.** A da v1 sai sempre com `indPres` 1, então `modFrete` diferente de 9 é a X02-10 (753, obrigatória, p. 123): agora é
   recusada antes de gastar número, com ou sem frete. Seguro e outras despesas não têm regra que os vede e seguem como na NF-e.
 - **`cst` do item.** Só `00`: outro valor é 422 na validação do corpo.
