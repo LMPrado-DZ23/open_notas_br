@@ -701,22 +701,22 @@ async def test_substitutas_simultaneas_de_pontos_diferentes_da_cadeia(
 ):
     """C substitui B e D substitui A, ao mesmo tempo, na mesma venda (A e B rejeitadas). As travas das referências são
     outras; a da venda é a mesma, e só uma sai."""
-    from app.api.v2 import documentos
+    from app.contrato_v2 import venda
 
     a = await _rejeitado(cliente, tenant_pronto, serie=20)
     b = pedido(serie=20, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
     assert (await _emitir(cliente, tenant_pronto, b)).json()["estado"] == "rejeitado"
-    original = documentos.tentativas_da_cadeia
+    original = venda.tentativas_da_cadeia
     barreira = asyncio.Barrier(2)
 
     async def junto(*args, **kwargs):
         lidas = await original(*args, **kwargs)
         # Sem a trava da venda as duas leem a cadeia antes de qualquer uma gravar; com ela, a segunda espera.
-        with contextlib.suppress(TimeoutError):
+        with contextlib.suppress(TimeoutError, asyncio.BrokenBarrierError):
             await asyncio.wait_for(barreira.wait(), 2)
         return lidas
 
-    monkeypatch.setattr(documentos, "tentativas_da_cadeia", junto)
+    monkeypatch.setattr(venda, "tentativas_da_cadeia", junto)
     respostas = await asyncio.gather(
         _emitir(cliente, tenant_pronto, pedido(serie=20, substitui_referencia=b["referencia"])),
         _emitir(cliente, tenant_pronto, pedido(serie=20, substitui_referencia=a["referencia"])),
