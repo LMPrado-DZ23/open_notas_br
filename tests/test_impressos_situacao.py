@@ -56,7 +56,13 @@ def test_toda_representacao_do_catalogo_esta_no_inventario() -> None:
 
 
 #: Quem desenha PDF e o que o chama com a situação: função → arquivos que a definem ou repassam.
-GERADORES = {"gerar_representacao", "gerar_danf3e", "gerar_pdf_do_documento", "obter_danfse"}
+GERADORES = {
+    "gerar_representacao",
+    "gerar_com_situacao",
+    "gerar_danf3e",
+    "gerar_pdf_do_documento",
+    "obter_danfse",
+}
 #: Chamadas sem `situacao=`, com o motivo.
 SEM_SITUACAO = {
     # O PDF do ADN só é pedido quando a nota está vigente (`fonte_do_adn` recusa as demais).
@@ -642,7 +648,9 @@ async def test_xml_enviado_de_nota_cancelada_do_tenant_leva_a_marca(
     cliente, sessao_db, tenant_pronto, formato
 ) -> None:
     xml = g.nfe_danfe()
-    documento = await _documento(sessao_db, tenant_pronto, TipoDocumento.NFE, xml)
+    documento = await _documento(
+        sessao_db, tenant_pronto, TipoDocumento.NFE, xml, ambiente=AmbienteFiscal.PRODUCAO
+    )
     antes = await _pdf_do_xml(cliente, tenant_pronto["cabecalho"], xml, formato)
     assert antes.status_code == 200 and _marca(antes.content) == ""
     assert antes.headers["Cache-Control"] == "no-store"
@@ -655,10 +663,58 @@ async def test_xml_enviado_de_nota_recebida_cancelada_leva_a_marca(
     cliente, sessao_db, tenant_pronto
 ) -> None:
     xml = g.nfe_danfe()
-    sessao_db.add(_recebido(tenant_pronto, xml, "cancelada"))
+    sessao_db.add(_recebido(tenant_pronto, xml, "cancelada", ambiente="1"))
     await sessao_db.commit()
     resposta = await _pdf_do_xml(cliente, tenant_pronto["cabecalho"], xml)
     assert _marca(resposta.content) == "CANCELADA"
+
+
+async def test_cancelamento_recebido_em_outro_ambiente_nao_marca(
+    cliente, sessao_db, tenant_pronto
+) -> None:
+    xml = g.nfe_danfe()
+    sessao_db.add(_recebido(tenant_pronto, xml, "cancelada", ambiente="2"))
+    await sessao_db.commit()
+    enviado = await _pdf_do_xml(cliente, tenant_pronto["cabecalho"], xml)
+    assert enviado.status_code == 200 and _marca(enviado.content) == ""
+    documento = await _documento(
+        sessao_db, tenant_pronto, TipoDocumento.NFE, xml, ambiente=AmbienteFiscal.PRODUCAO
+    )
+    assert await situacao_do_documento(sessao_db, documento) is SituacaoImpressa.VIGENTE
+
+
+async def test_xml_enviado_de_outro_ambiente_nao_leva_a_marca_do_documento_gravado(
+    cliente, sessao_db, tenant_pronto
+) -> None:
+    xml = g.nfe_danfe()
+    documento = await _documento(
+        sessao_db, tenant_pronto, TipoDocumento.NFE, xml, ambiente=AmbienteFiscal.HOMOLOGACAO
+    )
+    await _cancelar(sessao_db, documento)
+    resposta = await _pdf_do_xml(cliente, tenant_pronto["cabecalho"], xml)
+    assert resposta.status_code == 200 and _marca(resposta.content) == ""
+
+
+@pytest.mark.parametrize(
+    ("ambiente", "marca"),
+    [(AmbienteFiscal.HOMOLOGACAO, "CANCELADA"), (AmbienteFiscal.PRODUCAO, "")],
+)
+async def test_recebido_que_a_propria_empresa_emitiu_leva_a_situacao_da_emissao(
+    cliente, sessao_db, tenant_pronto, ambiente, marca
+) -> None:
+    """Uma filial emitiu para a outra pela mesma conta: o cancelamento está na emissão, e a distribuição ainda não o
+    entregou."""
+    xml = g.nfe_danfe()
+    linha = _recebido(tenant_pronto, xml, "autorizada")
+    sessao_db.add(linha)
+    documento = await _documento(
+        sessao_db, tenant_pronto, TipoDocumento.NFE, xml, ambiente=ambiente
+    )
+    await _cancelar(sessao_db, documento)
+    resposta = await cliente.get(
+        f"/v2/recebidos/{linha.chave}/pdf", headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.status_code == 200 and _marca(resposta.content) == marca
 
 
 async def test_xml_enviado_nao_revela_a_situacao_da_nota_de_outro_tenant(
@@ -667,7 +723,9 @@ async def test_xml_enviado_nao_revela_a_situacao_da_nota_de_outro_tenant(
     from tests.nfe_comum import tenant_com_escopo
 
     xml = g.nfe_danfe()
-    documento = await _documento(sessao_db, tenant_pronto, TipoDocumento.NFE, xml)
+    documento = await _documento(
+        sessao_db, tenant_pronto, TipoDocumento.NFE, xml, ambiente=AmbienteFiscal.PRODUCAO
+    )
     await _cancelar(sessao_db, documento)
     outro = await tenant_com_escopo(cliente)
     resposta = await _pdf_do_xml(cliente, outro["cabecalho"], xml)
@@ -677,6 +735,16 @@ async def test_xml_enviado_nao_revela_a_situacao_da_nota_de_outro_tenant(
 async def test_xml_sem_chave_nao_leva_marca(sessao_db, tenant_pronto) -> None:
     tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
     assert await situacao_do_xml(sessao_db, tenant_id, b"<nada/>") is SituacaoImpressa.VIGENTE
+
+
+async def test_xml_sem_ambiente_nao_leva_marca(sessao_db, tenant_pronto) -> None:
+    xml = g.nfe_danfe()
+    sessao_db.add(_recebido(tenant_pronto, xml, "cancelada", ambiente="1"))
+    await sessao_db.commit()
+    sem = re.sub(rb"<([a-z0-9]+:)?tpAmb>.*?tpAmb>", b"", xml)
+    assert sem != xml
+    tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+    assert await situacao_do_xml(sessao_db, tenant_id, sem) is SituacaoImpressa.VIGENTE
 
 
 @pytest.mark.parametrize("xml", [b"<aberta>", b"nada"])

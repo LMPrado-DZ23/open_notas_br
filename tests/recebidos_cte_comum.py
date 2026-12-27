@@ -172,6 +172,11 @@ _DETALHES = {
         "<campoAlterado>xObs</campoAlterado><valorAlterado>corrigido</valorAlterado></infCorrecao>"
         "<xCondUso>A Carta de Correcao e disciplinada</xCondUso></evCCeCTe>",
     ),
+    # O grupo do 240140 não tem XSD em `sources/` (`detEvento` é `xs:any` com `processContents="skip"`).
+    "240140": (
+        "CTe de Substituicao",
+        "<evFisco><descEvento>CTe de Substituicao</descEvento></evFisco>",
+    ),
 }
 
 

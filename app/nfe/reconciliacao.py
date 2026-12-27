@@ -31,6 +31,7 @@ from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
+    CSTAT_AUTORIZADA,
     CSTAT_NAO_CONSTA,
     SituacaoNFe,
     interpretar_retorno,
@@ -203,6 +204,48 @@ def autorizacao_vigente(documento: FiscalDocument) -> bool:
     return tem_autorizacao(documento) and not foi_cancelada(documento)
 
 
+#: Consulta que diz o documento encerrado: cancelado (101; 151 e 155, fora do prazo) ou substituído (102).
+CSTAT_ENCERRADO = frozenset({"101", "102", "151", "155"})
+_CONSULTA_ENCERRADA = "consulta_encerrada"
+
+
+def anotar_consulta(documento: FiscalDocument, cstat: str) -> bool:
+    """Guarda o que a consulta disse sobre um documento com prova de autorização, sem tocar a prova nem o estado.
+
+    101, 102, 151 e 155 sem o evento não provam o cancelamento, e o impresso não pode sair como válido; o 100/150 de uma
+    consulta posterior desfaz a dúvida. O resto (serviço, consumo indevido) não diz nada sobre o documento.
+    Responde se havia o que gravar.
+    """
+    if not autorizacao_vigente(documento):
+        return False
+    bruta = documento.resposta_bruta or {}
+    if cstat in CSTAT_ENCERRADO:
+        documento.resposta_bruta = {**bruta, _CONSULTA_ENCERRADA: cstat}
+    elif cstat in CSTAT_AUTORIZADA and _CONSULTA_ENCERRADA in bruta:
+        documento.resposta_bruta = {
+            chave: valor for chave, valor in bruta.items() if chave != _CONSULTA_ENCERRADA
+        }
+    else:
+        return False
+    return True
+
+
+def consulta_diz_encerrado(documento: FiscalDocument) -> bool:
+    return _CONSULTA_ENCERRADA in (documento.resposta_bruta or {})
+
+
+async def registrar_consulta(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, ambiente: AmbienteFiscal, cstat: str
+) -> None:
+    """`anotar_consulta` no documento do tenant com esta chave e ambiente, se houver, relido depois da rede."""
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.chave == chave, FiscalDocument.ambiente == ambiente
+    )
+    if documento is not None:
+        anotar_consulta(documento, cstat)
+    await sessao.commit()
+
+
 def motivo_gravado(documento: FiscalDocument) -> str | None:
     """`xMotivo` gravado; o cancelamento do transporte não o troca, e ele ainda diria "autorizado"."""
     return "documento cancelado" if documento.cancelado_em else documento.mensagem_status
@@ -338,6 +381,7 @@ async def reconciliar(
         raise DocumentoNaoEncontrado(chave)
     documento = atual
     if tem_autorizacao(documento):
+        anotar_consulta(documento, situacao.cstat)
         await sessao.commit()
         cancelada = foi_cancelada(documento)
         return ResultadoReconciliacao(
@@ -399,13 +443,16 @@ async def reconciliar(
 
 
 __all__ = [
+    "CSTAT_ENCERRADO",
     "TIPO_DO_MODELO",
     "DocumentoNaoEncontrado",
     "ProtocoloDeOutraAssinatura",
     "ResultadoReconciliacao",
     "ambiente_do_documento",
+    "anotar_consulta",
     "aplicar_recibo",
     "autorizacao_vigente",
+    "consulta_diz_encerrado",
     "consulta_registra",
     "cstat_da_prova",
     "cstat_gravado",
@@ -416,6 +463,7 @@ __all__ = [
     "motivo_gravado",
     "reconciliar",
     "registrar_autorizacao",
+    "registrar_consulta",
     "tem_autorizacao",
     "veredito_gravado",
 ]

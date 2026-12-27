@@ -18,9 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rejeicoes import CSTAT_NAO_CONSTA
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
+from app.cte.substituicao import gravar_substituicao
 from app.db.documento_travado import reler_com_trava
 from app.db.models.invoice import FiscalDocument
-from app.nfe.reconciliacao import consulta_registra
+from app.nfe.reconciliacao import CSTAT_ENCERRADO, anotar_consulta, consulta_registra
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -100,23 +101,30 @@ async def aplicar_retorno(
     if chave_retorno and chave_retorno != chave:
         raise RetornoInconsistente("retorno de consulta pertence a outra chave")
 
+    consultado = str(getattr(retorno, "cstat_consulta", ""))
+    encerrada = consultado in CSTAT_ENCERRADO
+    motivo = getattr(retorno, "motivo_consulta" if encerrada else "motivo", None)
     # Só o XML é prova aqui: a autorização grava XML e protocolo juntos, e protocolo sem XML é de rejeição que
     # veio com `nProt` (a emissão já gravou o protocolo de qualquer resposta). Esse documento pode ser atualizado.
     if documento.xml_autorizado is not None:
-        if not getattr(retorno, "autorizada", False):
-            raise RetornoInconsistente("documento já autorizado não pode ser degradado")
         protocolo_retorno = getattr(retorno, "protocolo", None)
-        if protocolo_retorno != documento.protocolo:
+        if not (encerrada or getattr(retorno, "autorizada", False)):
+            raise RetornoInconsistente("documento já autorizado não pode ser degradado")
+        if protocolo_retorno != documento.protocolo and not (encerrada and not protocolo_retorno):
             raise RetornoInconsistente("protocolo divergente da prova persistida")
         xml_existente = documento.xml_autorizado.encode("utf-8")
+        anotou = anotar_consulta(documento, consultado)
+        listados = getattr(retorno, "substituicoes", ())
+        if await gravar_substituicao(sessao, documento, listados) or anotou:
+            await sessao.commit()
         return _resultado(
             tenant_id=tenant_id,
             documento=documento,
             tipo_documento=tipo_documento,
             chave=chave,
-            cstat=retorno.cstat,
-            motivo=getattr(retorno, "motivo", None),
-            autorizada=True,
+            cstat=consultado if encerrada else retorno.cstat,
+            motivo=motivo,
+            autorizada=not encerrada,
             protocolo=documento.protocolo,
             xml_autorizado=xml_existente,
         )
@@ -147,6 +155,8 @@ async def aplicar_retorno(
     if xml_autorizado:
         documento.protocolo = retorno.protocolo
         documento.xml_autorizado = xml_autorizado.decode("utf-8")
+        anotar_consulta(documento, consultado)
+        await gravar_substituicao(sessao, documento, getattr(retorno, "substituicoes", ()))
     await sessao.commit()
 
     return _resultado(
@@ -154,9 +164,9 @@ async def aplicar_retorno(
         documento=documento,
         tipo_documento=tipo_documento,
         chave=chave,
-        cstat=retorno.cstat,
-        motivo=getattr(retorno, "motivo", None),
-        autorizada=xml_autorizado is not None,
+        cstat=consultado if encerrada else retorno.cstat,
+        motivo=motivo,
+        autorizada=xml_autorizado is not None and not encerrada,
         protocolo=retorno.protocolo if xml_autorizado else None,
         xml_autorizado=xml_autorizado,
     )

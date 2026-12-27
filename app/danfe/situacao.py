@@ -6,8 +6,10 @@ impressão muda a impressão seguinte (e o `ETag` dela).
 - **CANCELADA** e **SUBSTITUÍDA**: só com a prova do evento (`foi_cancelada`; o `procEvento` no transporte, onde o 631
   também grava a data; o evento registrado da NFS-e). Valem o cancelamento no prazo, fora dele, por substituição da
   NFC-e e de ofício.
-- **SITUAÇÃO A CONFIRMAR**: pedido de cancelamento sem desfecho, duplicidade sem o evento, ou consulta que diz 101/102
-  sem a prova gravada. O impresso não se diz cancelado nem se passa por válido.
+- **SUBSTITUÍDA** também quando a substituta está autorizada aqui, na mesma empresa e no mesmo ambiente, e aponta para a
+  chave: o Fisco marca a original no momento em que autoriza a substituta (`SUBSTITUIVEIS`).
+- **SITUAÇÃO A CONFIRMAR**: pedido de cancelamento sem desfecho, duplicidade sem o evento, ou consulta que diz 101, 102,
+  151 ou 155 sem a prova gravada. O impresso não se diz cancelado nem se passa por válido.
 - O resto sai sem marca. Documento sem autorização já leva o aviso de sem valor fiscal.
 """
 
@@ -16,17 +18,29 @@ from __future__ import annotations
 import re
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bpe.servico import foi_substituido
+from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.retorno_de_evento import CSTAT_DUPLICIDADE, pode_estar_registrado
 from app.danfe.marca_dagua import SituacaoImpressa
 from app.db.models.documento_recebido import DocumentoRecebido
-from app.db.models.enums import TipoDocumento
-from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent, NfeEvento
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import (
+    CHAVE_SUBSTITUIDA,
+    FiscalDocument,
+    Invoice,
+    InvoiceEvent,
+    NfeEvento,
+)
 from app.dfe_servicos.evento import FISCO_SUBSTITUICAO
-from app.nfe.reconciliacao import foi_cancelada
+from app.nfe.reconciliacao import (
+    CSTAT_ENCERRADO,
+    autorizacao_vigente,
+    consulta_diz_encerrado,
+    foi_cancelada,
+)
 from app.nfe.validacao import ErroValidacaoNFe, _parse_xml
 from app.nfse import cancelamento_em_voo, evento_em_voo
 from app.nfse.substituicao import EVENTO_CANCELAMENTO_POR_SUBSTITUICAO, substituta_pendente
@@ -41,8 +55,24 @@ SUBSTITUICOES_DA_NFSE = frozenset(
     {"substituicao", f"evento_{EVENTO_CANCELAMENTO_POR_SUBSTITUICAO}"}
 )
 TRANSPORTE = frozenset({TipoDocumento.CTE, TipoDocumento.CTE_OS, TipoDocumento.MDFE})
-#: Situações da consulta que encerram o documento: cancelado (101; 151 e 155, fora do prazo) e substituído (102).
-CSTAT_ENCERRADO = frozenset({"101", "102", "151", "155"})
+#: Modelos em que a autorização da substituta já substitui a original, por marcação que o próprio Fisco registra:
+#: - CT-e (também o Simplificado) e CT-e OS: MOC CT-e 4.00, Visão Geral, §3.7.2 (p. 28, eventos gerados "no momento da
+#:   autorização dos documentos"), p. 27 (240140, modelos 57 e 67) e p. 88 (código 208: "O CTe foi substituído");
+#: - NFCom: MOC NFCom 1.00a, Anexo I, §2.3 (p. 21, a situação passa a "NFCom Substituída"), Visão Geral, p. 33 (102) e 54;
+#: - NFAg: MOC NFAg 1.00l, Anexo I, §2.3 (p. 24), Visão Geral, p. 53; NFGás: MOC NFGas 1.00g, Anexo I, §2.3 (p. 25),
+#:   Visão Geral, p. 53;
+#: - NF3e: MOC NF3e 1.00a, Visão Geral, p. 25 (eventos de marcação), 42 (102) e 65 (208: "A NF3e foi Substituída -
+#:   Documento Inválido").
+SUBSTITUIVEIS = frozenset(
+    {
+        TipoDocumento.CTE,
+        TipoDocumento.CTE_OS,
+        TipoDocumento.NFCOM,
+        TipoDocumento.NFAG,
+        TipoDocumento.NFGAS,
+        TipoDocumento.NF3E,
+    }
+)
 #: Duplicidade de evento: ele existe no autorizador, e a prova dele ainda não está aqui.
 CSTAT_JA_REGISTRADO = frozenset({"573", CSTAT_DUPLICIDADE})
 RECEBIDO_CANCELADO = "cancelada"
@@ -71,13 +101,47 @@ async def situacao_do_documento(db: AsyncSession, documento: FiscalDocument) -> 
             pedido.proc_evento for pedido in pedidos
         )
         return SituacaoImpressa.CANCELADA if provado else SituacaoImpressa.A_CONFIRMAR
-    if await _cancelado_na_distribuicao(db, documento.tenant_id, documento.chave or ""):
+    if await _cancelado_na_distribuicao(
+        db, documento.tenant_id, documento.chave or "", tp_amb(documento.ambiente)
+    ):
         return SituacaoImpressa.CANCELADA
-    if documento.codigo_status in CSTAT_ENCERRADO or any(
-        pode_estar_registrado(pedido) or pedido.cstat in CSTAT_JA_REGISTRADO for pedido in pedidos
+    substitutas = await _substitutas_autorizadas(db, documento)
+    if any(autorizacao_vigente(substituta) for substituta in substitutas):
+        return SituacaoImpressa.SUBSTITUIDA
+    if (
+        substitutas
+        or consulta_diz_encerrado(documento)
+        or documento.codigo_status in CSTAT_ENCERRADO
+        or any(
+            pode_estar_registrado(pedido) or pedido.cstat in CSTAT_JA_REGISTRADO
+            for pedido in pedidos
+        )
     ):
         return SituacaoImpressa.A_CONFIRMAR
     return SituacaoImpressa.VIGENTE
+
+
+async def _substitutas_autorizadas(
+    db: AsyncSession, documento: FiscalDocument
+) -> list[FiscalDocument]:
+    """Documentos com prova de autorização que declaram substituir este, achados pelo índice da migration 0098.
+
+    A substituta não pode ser cancelada (rejeição 574 no CT-e, 524 na NFCom, NFAg e NFGás, 505 na NF3e). Se ainda assim
+    está marcada aqui como cancelada, a situação da original não se conclui: quem chama a dá por confirmar.
+    """
+    if documento.tipo_documento not in SUBSTITUIVEIS:
+        return []
+    return list(
+        await db.scalars(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == documento.tenant_id,
+                literal_column(CHAVE_SUBSTITUIDA) == documento.chave,
+                FiscalDocument.tipo_documento == documento.tipo_documento,
+                FiscalDocument.ambiente == documento.ambiente,
+                FiscalDocument.xml_autorizado.is_not(None),
+            )
+        )
+    )
 
 
 async def _da_nfse(db: AsyncSession, documento: FiscalDocument) -> SituacaoImpressa:
@@ -105,13 +169,16 @@ async def _da_nfse(db: AsyncSession, documento: FiscalDocument) -> SituacaoImpre
     return SituacaoImpressa.VIGENTE
 
 
-async def _cancelado_na_distribuicao(db: AsyncSession, tenant_id: uuid.UUID, chave: str) -> bool:
-    """A distribuição de DF-e entregou ao tenant o cancelamento registrado desta chave."""
+async def _cancelado_na_distribuicao(
+    db: AsyncSession, tenant_id: uuid.UUID, chave: str, ambiente: str
+) -> bool:
+    """A distribuição de DF-e entregou ao tenant o cancelamento registrado desta chave, neste `tpAmb`."""
     achado = await db.scalar(
         select(DocumentoRecebido.id)
         .where(
             DocumentoRecebido.tenant_id == tenant_id,
             DocumentoRecebido.chave == chave,
+            DocumentoRecebido.ambiente == ambiente,
             DocumentoRecebido.situacao == RECEBIDO_CANCELADO,
         )
         .limit(1)
@@ -119,34 +186,47 @@ async def _cancelado_na_distribuicao(db: AsyncSession, tenant_id: uuid.UUID, cha
     return achado is not None
 
 
-def situacao_do_recebido(linha: DocumentoRecebido) -> SituacaoImpressa:
+async def situacao_do_recebido(db: AsyncSession, linha: DocumentoRecebido) -> SituacaoImpressa:
+    """A do documento recebido; se a própria empresa o emitiu por aqui, vale também o que a emissão sabe."""
     if linha.situacao == RECEBIDO_CANCELADO:
         return SituacaoImpressa.CANCELADA
-    return SituacaoImpressa.VIGENTE
+    emitido = await _emitido_aqui(db, linha.tenant_id, linha.chave, ambiente_fiscal(linha.ambiente))
+    return await situacao_do_documento(db, emitido) if emitido else SituacaoImpressa.VIGENTE
+
+
+async def _emitido_aqui(
+    db: AsyncSession, tenant_id: uuid.UUID, chave: str, ambiente: AmbienteFiscal
+) -> FiscalDocument | None:
+    emitido: FiscalDocument | None = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant_id,
+            FiscalDocument.chave == chave,
+            FiscalDocument.ambiente == ambiente,
+        )
+    )
+    return emitido
 
 
 async def situacao_do_xml(db: AsyncSession, tenant_id: uuid.UUID, xml: bytes) -> SituacaoImpressa:
-    """A situação de um XML que o cliente mandou, quando a chave dele é de um documento do próprio tenant.
+    """A situação de um XML que o cliente mandou, quando a chave e o `tpAmb` dele são de um documento do próprio tenant.
 
     Chave que o tenant não tem sai sem marca: aqui não há o que diga que ela foi cancelada, e esta rota não consulta
     autorizador (`docs/DECISOES.md`).
     """
-    chave = _chave_do_xml(xml)
-    if chave is None:
+    identidade = _identidade_do_xml(xml)
+    if identidade is None:
         return SituacaoImpressa.VIGENTE
-    documento = await db.scalar(
-        select(FiscalDocument)
-        .where(FiscalDocument.tenant_id == tenant_id, FiscalDocument.chave == chave)
-        .limit(1)
-    )
+    chave, ambiente = identidade
+    documento = await _emitido_aqui(db, tenant_id, chave, ambiente_fiscal(ambiente))
     if documento is not None:
         return await situacao_do_documento(db, documento)
-    if await _cancelado_na_distribuicao(db, tenant_id, chave):
+    if await _cancelado_na_distribuicao(db, tenant_id, chave, ambiente):
         return SituacaoImpressa.CANCELADA
     return SituacaoImpressa.VIGENTE
 
 
-def _chave_do_xml(xml: bytes) -> str | None:
+def _identidade_do_xml(xml: bytes) -> tuple[str, str] | None:
+    """Chave e `tpAmb` do documento. O primeiro `tpAmb` depois do `Id` é o dele: o do protocolo vem no fim."""
     try:
         raiz = _parse_xml(xml, contexto="representação")
     except ErroValidacaoNFe:
@@ -154,7 +234,8 @@ def _chave_do_xml(xml: bytes) -> str | None:
     for elemento in raiz.iter():
         achado = _ID.fullmatch(elemento.get("Id") or "")
         if achado:
-            return achado[1]
+            ambiente = elemento.findtext(".//{*}tpAmb") or ""
+            return (achado[1], ambiente) if ambiente in ("1", "2") else None
     return None
 
 

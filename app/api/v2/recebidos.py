@@ -1234,7 +1234,7 @@ async def pdf_recebido(
             documento,
             xml.encode("utf-8"),
             formato=representacao,
-            situacao=situacao_do_recebido(linha),
+            situacao=await situacao_do_recebido(sessao, linha),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

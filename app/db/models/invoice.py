@@ -124,6 +124,11 @@ class Invoice(Base, MixinId, MixinTimestamps):
     )
 
 
+#: A chave que o documento substitui, lida do XML assinado: `infCteSub/chCte` (CT-e, CT-e OS) e `gSub/ch*` (NFCom, NFAg,
+#: NFGás, NF3e). Literal, sem parâmetro: o PostgreSQL só usa o índice da migration 0098 com a mesma expressão.
+CHAVE_SUBSTITUIDA = "substring(xml_assinado, 'Sub><ch[A-Za-z0-9]+>([0-9A-Z]{44})<')"
+
+
 class FiscalDocument(Base, MixinId, MixinTimestamps):
     """Documento fiscal efetivamente gerado e/ou autorizado."""
 
@@ -185,6 +190,12 @@ class FiscalDocument(Base, MixinId, MixinTimestamps):
         UniqueConstraint("tenant_id", "id", name="uq_fiscal_documents_tenant_id"),
         Index("ix_fiscal_documents_tenant_tipo", "tenant_id", "tipo_documento"),
         Index("ix_fiscal_documents_tenant_emitido", "tenant_id", "emitido_em"),
+        Index(
+            "ix_fiscal_documents_chave_substituida",
+            "tenant_id",
+            text(f"({CHAVE_SUBSTITUIDA})"),
+            postgresql_where=text(f"{CHAVE_SUBSTITUIDA} IS NOT NULL"),
+        ),
     )
 
 

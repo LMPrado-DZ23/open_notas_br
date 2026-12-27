@@ -24,6 +24,9 @@ class SituacaoMDFe:
     motivo: str | None
     protocolo: str | None = None
     protocolo_xml: bytes | None = None
+    #: `cStat` e `xMotivo` da própria consulta; `cstat` é o do protocolo, que segue 100 depois do cancelamento.
+    cstat_consulta: str = ""
+    motivo_consulta: str | None = None
 
     @property
     def autorizada(self) -> bool:
@@ -81,6 +84,7 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
 
     cstat = texto("./mdfe:cStat") or ""
     motivo = texto("./mdfe:xMotivo")
+    cstat_consulta, motivo_consulta = cstat, motivo
     protocolo_xml: bytes | None = None
     protocolo: str | None = None
     protocolos = raiz.xpath("./mdfe:protMDFe", namespaces=ns)
@@ -104,6 +108,8 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
         motivo=motivo.strip() if motivo else None,
         protocolo=protocolo.strip() if protocolo else None,
         protocolo_xml=protocolo_xml,
+        cstat_consulta=cstat_consulta,
+        motivo_consulta=motivo_consulta,
     )
 
 

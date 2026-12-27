@@ -107,6 +107,7 @@ from app.cte import evento as evento_cte
 from app.cte import evento_retorno as retorno_cte
 from app.cte import evento_servico as servico_cte
 from app.cte.pedido_comum import UF as UF_DO_EMITENTE
+from app.cte.substituicao import gravar_substituicao
 from app.cteos import evento_servico as servico_cteos
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -127,7 +128,7 @@ from app.mdfe import evento as evento_mdfe
 from app.mdfe import evento_retorno as retorno_mdfe
 from app.mdfe import evento_servico as servico_mdfe
 from app.nfe import numeracao
-from app.nfe.reconciliacao import veredito_gravado
+from app.nfe.reconciliacao import anotar_consulta, veredito_gravado
 from app.nfe.transporte import TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.transportes.reconciliacao import DocumentoNaoEncontrado, RetornoInconsistente
@@ -1342,6 +1343,8 @@ async def _reconsultar_evento(
         return await _saida_evento(db, doc, evento, ja_existia=True)
     gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
     assert documento is not None and gravado is not None  # ligados antes da rede (`ligar`)
+    anotar_consulta(documento, situacao.cstat_consulta)
+    await gravar_substituicao(db, documento, getattr(situacao, "substituicoes", ()))
     # Sem XML, a sequência é de um evento de outra origem (631): o deste pedido foi recusado, e não há o que procurar.
     alheio = gravado.proc_evento is None and not gravado.xml_evento
     if gravado.proc_evento is None and not alheio:

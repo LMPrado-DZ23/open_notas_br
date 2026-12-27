@@ -123,6 +123,7 @@ from app.nfe.pedido import EPEC_NFCE_FORA, ContingenciaIn, PedidoNfeIn
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import (
     ProtocoloDeOutraAssinatura,
+    anotar_consulta,
     digest_assinado,
     foi_cancelada,
     gravar_autorizacao,
@@ -2460,6 +2461,7 @@ async def _completar_prova(
 
     nfeproc: str | None = None
     protocolo: str | None = None
+    cstat_consulta = ""
     if not completa(documento.xml_autorizado):
         situacao = await _consultar_situacao(
             db, cfg, registro, documento, transporte_real, referencia=referencia
@@ -2469,6 +2471,7 @@ async def _completar_prova(
             documento.xml_assinado or "", situacao, tp_amb=tp_amb
         )
         protocolo = situacao.protocolo
+        cstat_consulta = situacao.cstat
 
     atual = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
     if atual is None:
@@ -2478,6 +2481,7 @@ async def _completar_prova(
     if not completa(documento.xml_autorizado) and completa(nfeproc):
         # Grava a prova e leva o registro junto, com o aviso (`registro_acompanha_prova`).
         await registrar_autorizacao(db, documento, protocolo=protocolo, xml_autorizado=str(nfeproc))
+    anotar_consulta(documento, cstat_consulta)
     anterior = registro.estado
     if not fechado and completa(documento.xml_autorizado):
         registro.estado = estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
@@ -3016,6 +3020,7 @@ async def reconsultar_evento(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
         cstat_consulta = situacao.cstat
+        anotar_consulta(documento, cstat_consulta)
         # A trava volta e o evento é relido: outro pedido pode tê-lo resolvido enquanto a autoridade respondia.
         await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
         await db.refresh(evento)

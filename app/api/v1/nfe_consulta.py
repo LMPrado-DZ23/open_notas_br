@@ -221,7 +221,7 @@ async def _protegido(
 @router.get(
     "/{chave}/situacao",
     response_model=SituacaoOut,
-    summary="Consulta a situação da NF-e na SEFAZ (não altera nada)",
+    summary="Consulta a situação da NF-e na SEFAZ",
 )
 async def situacao_nfe(
     chave: str,
@@ -231,6 +231,8 @@ async def situacao_nfe(
     transporte: TransporteSOAP = Depends(obter_transporte),
     ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
+    """Não muda o estado do documento. Se a chave é de uma NF-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151
+    ou 155, o PDF passa a sair com "SITUAÇÃO A CONFIRMAR"; uma consulta posterior com 100 ou 150 tira a marca."""
     chave = _validar_chave(chave)
     efetivo = ambiente_da_consulta(
         tenant,
@@ -257,6 +259,9 @@ async def situacao_nfe(
         ),
     )
     situacao = _validar_resposta(chave, bruto)
+    await reconciliacao.registrar_consulta(
+        db, tenant_id=tenant.id, chave=chave, ambiente=efetivo, cstat=situacao.cstat
+    )
     return SituacaoOut(
         chave=chave,
         cstat=situacao.cstat,

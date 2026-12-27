@@ -1312,7 +1312,7 @@ async def simular_recibo_nfce(
 @router.get(
     "/{chave}/situacao",
     response_model=SituacaoOut,
-    summary="Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)",
+    summary="Consulta a situação da NFC-e modelo 65 na SEFAZ",
 )
 async def situacao_nfce(
     chave: str,
@@ -1322,6 +1322,8 @@ async def situacao_nfce(
     transporte: TransporteSOAP = Depends(obter_transporte),
     ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
+    """Não muda o estado do documento. Se a chave é de uma NFC-e sua, já autorizada aqui, e a SEFAZ responde 101, 102, 151
+    ou 155, o PDF passa a sair com "SITUAÇÃO A CONFIRMAR"; uma consulta posterior com 100 ou 150 tira a marca."""
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     efetivo = ambiente_da_consulta(
         tenant,
@@ -1348,6 +1350,9 @@ async def situacao_nfce(
         ),
     )
     situacao = _validar_resposta(chave, bruto)
+    await reconciliacao.registrar_consulta(
+        db, tenant_id=tenant.id, chave=chave, ambiente=efetivo, cstat=situacao.cstat
+    )
     return SituacaoOut(
         chave=chave,
         cstat=situacao.cstat,
