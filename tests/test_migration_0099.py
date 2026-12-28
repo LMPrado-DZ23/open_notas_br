@@ -29,6 +29,12 @@ def _plano(sql: str, *argumentos: object) -> str:
     return "\n".join(str(linha[0]) for linha in _sql(f"explain {sql}", *argumentos))
 
 
+def _apagar_o_tenant() -> None:
+    """Com as referências que a 0091 guarda de cada documento apagado: com elas, a descida da 0091 é recusada."""
+    _sql("delete from tenants where id = $1", TENANT)
+    _sql("delete from referencias_v2_removidas where tenant_id = $1", TENANT)
+
+
 @pytest.fixture(autouse=True)
 def _banco():
     preparar = subprocess.run(
@@ -40,13 +46,13 @@ def _banco():
     )
     assert preparar.returncode == 0, preparar.stderr
     assert _alembic("upgrade", "head").returncode == 0
-    _sql("delete from tenants where id = $1", TENANT)
+    _apagar_o_tenant()
     descida = _alembic("downgrade", "0098")
     assert descida.returncode == 0, descida.stderr
     try:
         yield
     finally:
-        _sql("delete from tenants where id = $1", TENANT)
+        _apagar_o_tenant()
         final = _alembic("upgrade", "head")
         assert final.returncode == 0, final.stderr
 
