@@ -1280,6 +1280,9 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   tentativa da venda e sai com a original autorizada. Na NFS-e e na NFC-e, a nota que entrou no lugar da original
   passa a ser a da venda: ela barra outra tentativa e aparece em `outra_nota_da_venda`.
 - As rotas `/v1` não têm identificador de venda: o documento emitido só por elas não é conferido.
+- Dois pedidos de cancelamento ao mesmo tempo: um evento só vai ao autorizador, e o outro pedido recebe 409, para
+  repetir, ou `ja_existia: true` com o evento já enviado. Nesse caso vale a justificativa registrada, a do evento
+  em `prova_evento`, e não a do segundo pedido.
 - A venda é conferida de novo na hora do envio. Barrada ali, a tentativa termina `erro_envio` e nada vai ao
   autorizador. O documento já emitido em contingência continua `em_contingencia` e na fila: cancele a outra
   nota, e ele é transmitido.
