@@ -1052,8 +1052,10 @@ _CELULAS_NFE = (
             "xFant, xCpl, fone, IEST, IM, CNAE, ISUF, cCIBObra, gIdentificacaoAdicional, gContranotaPR, dhSaiEnt, dPrevEntrega, "
             "cMunFGIBS, retTrib, infAdFisco, obsCont, obsFisco, procRef, agropecuario e tpImp 0, 1, 2, 3 e 6 (NT 2026.002 v1.11, com o "
             "QR Code da NFC-e). Falta: cana, cIndOp (depende do grupo retirada), infProdNFF, gCred, tpImp 6 off-line e o impresso "
-            "dele. Sem tabela versionada, não conferidos: prefixo GS1 (882, 884), unidade por NCM no comércio exterior (817), "
-            "IE por UF (211) e regime especial por UF (941)"
+            "dele, IE do substituto por UF (211, sem roteiro versionado). Prefixo GS1 (882, 884), uTrib por NCM no comércio exterior "
+            "(817) e os avisos do regime especial (941) e do agropecuario (309, 310, 312, 835, 836) pelas tabelas do Portal "
+            "(scripts.extrair_tabelas_nfe --check) em tests/test_nfe_tabelas_portal.py; referências vedadas pela NT 2026.002 "
+            "v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py"
         ),
     ),
     *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),

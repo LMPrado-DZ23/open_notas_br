@@ -4242,9 +4242,8 @@ testes em `tests/test_nfe_campos_comuns.py`.
 - **O que recusa e o que avisa.** Regra obrigatória ou de conta exata recusa antes de numerar, inclusive 630 (`vProd` =
   `vUnTrib` x `qTrib`) e 350 (RECOPI), facultativas no MOC mas só alcançáveis por campo novo. O que fica a critério da UF vira aviso: 504 a
   506 (`dhSaiEnt`), 347 em operação interna (`IEST`) e 625 (SUFRAMA).
-- **GTIN (NT 2021.003 v1.50).** Conferidos dígito (611, 612), par `cEAN`/`cEANTrib` (885, 886) e item com ISSQN (887). O prefixo
-  (882, 884) precisa da Tabela Prefixo GS1, que não está versionada, e o cadastro no CCG só a SEFAZ tem.
-- **Unidade no comércio exterior (I14-10, 817).** Falta a "Tabela de NCM e respectiva Utrib" que a NT 2016.003 v3.70 anexa.
+- **GTIN (NT 2021.003 v1.50).** Conferidos dígito (611, 612), prefixo (882, 884; ver a seção de 2026-12-28), par
+  `cEAN`/`cEANTrib` (885, 886) e item com ISSQN (887). O cadastro no CCG só a SEFAZ tem.
 - **`retTrib`.** Fica fora da conferência de totais: nenhum grupo do item soma nele. Zero é ausência (`TDec_1302Opc`).
 - **`tpImp`.** O XML leva o tipo; o PDF não muda. O `a4` daqui é paisagem, então o `tpImp` 1 explícito também recebe
   `DANFE_DIFERE_DO_TPIMP`; omitido, continua saindo 1, sem aviso, como antes.
@@ -4262,3 +4261,46 @@ testes em `tests/test_nfe_campos_comuns.py`.
   falta: a venda sem ele não é recusada.
 - **Importação de planilha.** O CSV de lote é só de NFS-e: não há coluna de NF-e a acrescentar.
 - **`/v1`.** Não muda: os campos são do `/v2`.
+
+## 2026-12-28 — Tabelas do Portal da NF-e e referências vedadas
+
+**Contexto.** Três tabelas que as regras citam foram baixadas do Portal e versionadas (`sources/oficiais/tabelas-nfe-2026-12-28/`):
+Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. A NT 2026.002 v1.11 também proíbe referências que o
+`/v2` aceitava. As páginas foram conferidas na imagem, porque a nota traz texto riscado.
+
+**Passa a ser recusado (422 `REGRA_LEIAUTE`)** o que a SEFAZ já rejeita. A repetição de uma referência gravada não é conferida de novo.
+
+- **Referências (NT 2026.002 v1.11, p. 3, 9, 11 e 12), pela data do `dhEmi`.** `refNF` (681), `refNFP` (682) e `refECF` (924):
+  homologação em 01/09/2026, produção em 05/10/2026. NF-e de saída, com `finNFe` 1 ou 3, que referencia NFC-e, CF-e ou NF-e com
+  `tpImp` 6 (679), e CFOP 5.929/6.929 com NFC-e referenciada (375): homologação em 01/09/2026, produção em 14/12/2026. A v1.11 só
+  adiou a produção. A simulação segue a homologação.
+- **`tpImp` da nota referenciada.** Não está na chave. Se a nota está na conta, o motor lê o XML dela; se não está, sai o aviso
+  `REFERENCIA_NAO_CONFERIDA`. A nota de outra conta conta como desconhecida. `refNFeSig` (código zerado) só recebe o aviso: a regra
+  fala da tag `refNFe`.
+- **Contranota de produtor.** Com `refNFP` vedado, o caminho é `refNFe` com a NF-e do produtor. BA10-20 a BA10-50 são facultativas da
+  UF e não são conferidas.
+- **Riscado na nota e não aplicado:** BA05-10, BA06-10, BA12-10 a BA15-10, BA20-10, BA20-20, I08-184, I08-186 e VC02-50. VC02-04 e VC02-40 valem
+  para o `DFeReferenciado` do item, que o `/v2` ainda não monta (409).
+- **Unidade do comércio exterior (I14-10, 817; MOC 7.0, Anexo I, p. 94).** Exportação (`tpNF` 1 e `idDest` 3) e CFOP 1501, 2501,
+  5501, 5502, 5504, 5505, 6501, 6502, 6504 e 6505, só no modelo 55, sem diferenciar maiúsculas. Sem `uTrib` no pedido, a unidade
+  tributável é a comercial, e a exportação com outra unidade passa a ser recusada. A vigência é a da linha do NCM na data da
+  emissão. NCM fora da tabela, ou ainda sem vigência, não tem unidade a comparar e não é recusado por esta regra.
+- **Data da tabela de uTrib.** O rótulo no Portal diz 01/02/2026; o nome do arquivo e o da aba, 01/10/2026, a data da v2.40 do IT
+  2024.001. Valem as datas das linhas, e a mais nova é 01/10/2026. Nenhuma linha traz fim de vigência.
+- **Prefixo GS1 (I03-20 e I12-20, 882 e 884; NT 2021.003 v1.50, p. 11).** GTIN em 14 posições; seis zeros à frente indicam GTIN-8, com o
+  prefixo da 7ª à 9ª; nos outros, da 2ª à 4ª. Faixa especial (circulação restrita, ISSN, ISBN, cupom) é válida: a tabela diz que a
+  marca é ilustração. A tabela diz também que o GTIN-14 não começa com zero, e esse código é recusado: o produto vai com o GTIN-13. Pela
+  Tabela 2 da nota (p. 10), as duas já valem em toda autorizadora: AM e BA entraram na etapa 1, em 12/09/2022.
+
+**Só avisa**, porque a nota dá a regra como facultativa da UF:
+
+- **Regime especial (Z13-10, 941; NT 2021.004 v1.35, p. 18).** Só o PR publicou o padrão. A expressão da planilha não é executada; a do
+  motor é ancorada e conferida com os quatro exemplos dela.
+- **`agropecuario` (NT 2024.003 v1.10, p. 10 a 12 e 14).** 309, 310, 312, 835 e 836. A 836 só avisa na BA, em GO, no MA e em MT para gado
+  bovino (NCM 0102), que é o que a tabela 4.1 ativou. A 311 não gera aviso: a mesma tabela diz que nenhuma UF a ativou.
+
+**Continua fora.** IE do substituto (211): não há roteiro de cálculo por UF versionado. GTIN no CCG: só a SEFAZ consulta.
+
+**`tpImp` 6 e três regras só da NFC-e.** B25b-70 (1005, NT 2025.002-RTC v1.62, p. 39), I05k-10 (1165, mesma nota, p. 43) e E18-10 (730, MOC
+7.0, Anexo I, p. 87) têm o modelo 65 na coluna do modelo, e nenhuma está na lista de regras que a NT 2026.002 v1.11 (p. 3) estende ao
+Tipo 2. Não se aplicam à NF-e com `tpImp` 6.

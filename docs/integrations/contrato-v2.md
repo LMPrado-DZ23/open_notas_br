@@ -1396,13 +1396,35 @@ Três avisos falam de rejeição pelo autorizador:
 - `SIMPLES_REGRA_ADIADA`: NFCom, BP-e ou CT-e em produção até 28/02/2027 com `gTribSN` que não corresponde ao
   regime do emitente (rejeições 1101 e 1103 a 1106). O documento sai agora e é recusado a partir de 01/03/2027.
 
-Na NF-e, em qualquer data, quatro avisos falam do próprio pedido:
+Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
 
 - `DANFE_DIFERE_DO_TPIMP`: o XML leva o `tpImp` pedido, mas o PDF daqui não segue o campo. O `a4` sai sempre em
   paisagem, e o DANFE Simplificado Tipo 2 (`tpImp` 6) ainda não tem impresso.
 - `DHSAIENT_FORA_DO_ACEITO`: `dhSaiEnt` a mais de 30 dias da emissão, ou saída antes dela (rejeições 504 a 506).
 - `IEST_EM_OPERACAO_INTERNA`: `emitente.IEST` com `idDest` 1 (rejeição 347, com exceção em algumas UFs).
 - `SUFRAMA_SEM_INSCRICAO`: `motDesICMS` 7 sem `destinatario.ISUF` (rejeição 625).
+- `REGIME_ESPECIAL_FORA_DO_PADRAO`: `procRef` com `tpAto` 08 ou 10 e `nProc` fora do padrão da UF do emitente, também
+  na NFC-e (rejeição 941; hoje só o PR publicou o padrão, `NNNNN/AAAA`).
+- `DEFENSIVO_SEM_RECEITUARIO` e `RECEITUARIO_SEM_DEFENSIVO`: item de defensivo agrícola sem o receituário, ou o
+  contrário (rejeições 835 e 309).
+- `ANIMAL_SEM_GUIA`: gado bovino sem guia de trânsito, com emitente na BA, em GO, no MA ou em MT (rejeição 836).
+- `GUIA_ANIMAL_SEM_ANIMAL` e `GUIA_VEGETAL_SEM_VEGETAL`: guia sem o produto dela (rejeições 310 e 312).
+- `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota que não está na conta, ou uma `refNFeSig`. Se for
+  NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).
+
+## O que a NF-e passou a recusar
+
+Recusas com `422 REGRA_LEIAUTE` de pedidos que o motor aceitava e a SEFAZ rejeita. Quem decide a data é o `dhEmi`, em
+Brasília; `simulacao` segue a data de homologação. A repetição de uma referência já gravada devolve a mesma nota.
+
+| Rejeição | O que recusa | Homologação | Produção |
+|---|---|---|---|
+| 681 | `NFref.refNF` (modelos 1 e 2) | 01/09/2026 | 05/10/2026 |
+| 682 | `NFref.refNFP`; a contranota referencia a NF-e do produtor em `refNFe` | 01/09/2026 | 05/10/2026 |
+| 924 | `NFref.refECF` | 01/09/2026 | 05/10/2026 |
+| 679 | NF-e de saída, com `finNFe` 1 ou 3, que referencia NFC-e, CF-e ou NF-e da conta com `tpImp` 6 | 01/09/2026 | 14/12/2026 |
+| 375 | CFOP 5.929 ou 6.929 com `refNFe` de NFC-e | 01/09/2026 | 14/12/2026 |
+| 817 | `uTrib` (ou `uCom`, sem ela) diferente da unidade do NCM na exportação e nos CFOP vinculados a ela | sempre | sempre |
 
 ## Avisos de webhook
 
