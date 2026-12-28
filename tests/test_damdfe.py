@@ -94,18 +94,12 @@ class TestPdf:
         assert "ABC1D23" in corpo
         assert "10.000,00" in corpo
 
-    def test_declara_a_fonte_do_leiaute(self, xml_mdfe: bytes) -> None:
-        """O rodapé cita o anexo oficial do DAMDFE; o "[A VALIDAR]" antigo dizia que não havia XSD, e há."""
-        corpo = texto(gerar_damdfe(extrair_damdfe(xml_mdfe)))
-        assert "MOC MDF-e 3.00b, Anexo II" in corpo
-        assert "A VALIDAR" not in corpo
-
-    def test_avisa_campo_ausente(self) -> None:
+    def test_campo_ausente_vai_para_o_aviso_e_nao_para_o_papel(self) -> None:
         from tests.construir import sem_campo
 
-        xml = sem_campo(mdfe(), "MDFe/infMDFe/ide/UFIni")
-        corpo = texto(gerar_damdfe(extrair_damdfe(xml)))
-        assert "Campos não encontrados" in corpo
+        dados = extrair_damdfe(sem_campo(mdfe(), "MDFe/infMDFe/ide/UFIni"))
+        assert "uf_inicio" in dados.ausentes
+        assert "Campos não encontrados" not in texto(gerar_damdfe(dados))
 
 
 class TestRegistro:

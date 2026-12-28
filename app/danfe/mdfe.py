@@ -31,6 +31,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.comum import data_hora_completa
 from app.danfe.formatos import moeda
 from app.danfe.mdfe_desenho import desenhar_damdfe
@@ -281,6 +282,7 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
         "uf_inicio": dados_mdfe.uf_inicio,
         "valor_carga": dados_mdfe.valor_carga,
         "protocolo": dados_mdfe.protocolo,
+        "qr_code": dados_mdfe.qr_code,
     }
     dados_mdfe.ausentes = [campo for campo, valor in obrigatorios.items() if not valor]
     return dados_mdfe
@@ -288,4 +290,5 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
 
 def gerar_damdfe(dados: DadosDamdfe) -> bytes:
     """Gera o DAMDFE em PDF (A4 retrato), com quantas folhas forem necessárias."""
+    registrar_ausentes(dados.ausentes)
     return desenhar_damdfe(dados)

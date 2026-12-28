@@ -154,7 +154,8 @@ def test_qr_code_tem_fundo_branco_sobre_a_marca(representacao) -> None:
         base.gerar(documento, xml, formato=formato, situacao=SituacaoImpressa.CANCELADA)
     ):
         fundos = [r for r in pagina.retangulos if r.cor == ("rg", (1.0, 1.0, 1.0))]
-        modulos_e_imagens = pagina.imagens + [
+        # Só a imagem quadrada é código: a logomarca da NFS-e é larga e fica sobre o sombreado, transparente.
+        modulos_e_imagens = [i for i in pagina.imagens if abs(i.largura - i.altura) < 0.01] + [
             r for r in pagina.retangulos if r.cor == ("rg", (0.0, 0.0, 0.0)) and r.altura <= 5 * MM
         ]
         for r in modulos_e_imagens:

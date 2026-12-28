@@ -3718,3 +3718,11 @@ Fonte: MOC MDF-e 3.00b, Anexo II, itens 2.1, 2.3, 2.4, 2.5, 2.6.1 e figuras 2.7.
 - DANFSe: conteúdo com no mínimo 7 pt. Com isso um nome todo em caixa alta termina em reticências perto de 60 letras, antes
   das 77 da NT, que não cabem na célula de 10,19 cm nesse corpo. O símbolo do QR Code mede 1,52 cm, sem a borda dentro dele.
 
+
+
+## 2026-12-28 — O impresso não leva recado do sistema
+
+- O documento auxiliar mostra a operação, como o real: sem "Impresso gerado do XML", sem "Campos não encontrados" e sem "QR CODE
+  não presente". O que falta no XML volta no cabeçalho `X-Representacao-Avisos` da resposta da rota (nomes de campo do motor,
+  nunca texto do XML). Vale para o DAMDFE e para cada impresso que passar ao modelo; os demais ainda têm as frases antigas.
+\n

@@ -57,7 +57,7 @@ from app.core.middleware_corpo import LimiteDoCorpo, declarar_413
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
 from app.core.texto_limpo import exigir_texto_limpo
-from app.danfe import fora_do_laco
+from app.danfe import avisos_do_impresso, fora_do_laco
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
@@ -142,7 +142,12 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
         try:
             inicio = time.perf_counter()
             try:
-                resposta = await call_next(request)
+                with avisos_do_impresso.coletar() as ausentes:
+                    resposta = await call_next(request)
+                if ausentes:
+                    resposta.headers[avisos_do_impresso.CABECALHO] = (
+                        f"campos ausentes no XML: {', '.join(ausentes)}"
+                    )
             except Exception:
                 duracao = (time.perf_counter() - inicio) * 1000
                 logger.exception(
@@ -327,7 +332,7 @@ def criar_app() -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["*"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", avisos_do_impresso.CABECALHO],
     )
 
     # Health no root (usado pelo healthcheck do container) e também sob /v1.

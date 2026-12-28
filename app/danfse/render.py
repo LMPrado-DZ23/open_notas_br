@@ -295,7 +295,9 @@ def _qr_code(pdf: canvas.Canvas, conteudo: str, x: float, y: float) -> None:
         transform=[TAMANHO_QR / (direita - esquerda), 0, 0, TAMANHO_QR / (cima - baixo), 0, 0],
     )
     desenho.add(widget)
-    fundo_branco(pdf, x, y, TAMANHO_QR, TAMANHO_QR)
+    # O branco passa 1 mm do símbolo: a marca d'água não encosta nos módulos da borda.
+    folga = 0.1 * cm
+    fundo_branco(pdf, x - folga, y - folga, TAMANHO_QR + 2 * folga, TAMANHO_QR + 2 * folga)
     renderPDF.draw(desenho, pdf, x, y)
 
 

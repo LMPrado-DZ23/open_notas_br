@@ -131,12 +131,11 @@ def test_unidades_de_transporte_e_de_carga_do_documento_vinculado() -> None:
     assert "CONT0000001" in _textos(gerar_damdfe(dados))
 
 
-def test_sem_qr_code_diz_que_nao_veio_no_xml() -> None:
+def test_sem_qr_code_o_lugar_fica_vazio_e_o_aviso_vai_fora_do_papel() -> None:
     dados = extrair_damdfe(g.mdfe_damdfe())
     dados.qr_code = ""
     textos = _textos(gerar_damdfe(dados))
-    assert "QR CODE não presente" in textos
-    assert not any(t.startswith("Consulte em") for t in textos)
+    assert not any("QR CODE" in t or t.startswith("Consulte em") for t in textos)
 
 
 @pytest.mark.parametrize("lista", ["reboques", "condutores"])

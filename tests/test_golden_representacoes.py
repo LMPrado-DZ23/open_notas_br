@@ -503,11 +503,6 @@ def _campos() -> list[Any]:
         ),
         (
             "damdfe",
-            "Impresso gerado do XML (MOC MDF-e 3.00b, Anexo II)",
-            "fonte do leiaute declarada (o rodapé antigo dizia que não havia XSD de MDF-e)",
-        ),
-        (
-            "damdfe",
             "CT-e - 3525 0111 2223 3300 0181 5700 1000 0004 5611 2345 6787",
             "documentos vinculados",
         ),
@@ -732,7 +727,7 @@ def test_qr_code_e_o_do_campo_do_xml(nome: str, esperado: str | None) -> None:
 
 @pytest.mark.parametrize(
     ("nome", "suplemento"),
-    [("dacte", "CTe/infCTeSupl"), ("damdfe", "MDFe/infMDFeSupl"), ("dacte_os", "CTeOS/infCTeSupl")],
+    [("dacte", "CTe/infCTeSupl"), ("dacte_os", "CTeOS/infCTeSupl")],
 )
 def test_sem_qr_no_xml_o_pdf_sai_sem_qr_e_diz_por_que(nome: str, suplemento: str) -> None:
     caso = POR_NOME[nome]

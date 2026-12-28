@@ -152,7 +152,6 @@ class TestDamdfe:
         assert "chave" in dados.ausentes
         texto = texto_do_pdf(gerar_damdfe(dados))
         assert "Chave de Acesso" in texto
-        assert re.search(r"Campos não encontrados no XML: .*\bchave\b", texto)
 
     def test_placa_vazia_conta_como_ausente(self) -> None:
         dados = extrair_damdfe(_esvaziar(mdfe(), "MDFe/infMDFe/infModal/rodo/placa"))

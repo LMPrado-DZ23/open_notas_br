@@ -48,4 +48,3 @@ Sao Paulo Rio de Janeiro MG
 MODAL RODOVIÁRIO
 Modal Tipo do transportador Tara (kg) Capacidade (kg) Capacidade (m³) Valor da carga (R$)
 1-Rodoviário 1-ETC 8500 25000 60 10.000,00
-Impresso gerado do XML (MOC MDF-e 3.00b, Anexo II); o XML autorizado prevalece.

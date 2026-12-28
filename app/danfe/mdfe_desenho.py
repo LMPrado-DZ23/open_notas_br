@@ -86,31 +86,13 @@ class _Damdfe:
 
     # ------------------------------------------------------------------ páginas
     def _nova_folha(self) -> None:
-        self._rodape()
         self.pdf.showPage()
         self.paginas += 1
         self.y = self._cabecalho()
 
     def fechar(self) -> int:
-        self._rodape()
         self.pdf.showPage()
         return self.paginas
-
-    def _rodape(self) -> None:
-        f, altura = self.folha, ESTILO.altura_da_folha
-        f.texto(
-            ESTILO.margem,
-            altura - 8,
-            "Impresso gerado do XML (MOC MDF-e 3.00b, Anexo II); o XML autorizado prevalece.",
-            corpo=5.5,
-        )
-        if self.dados.ausentes:
-            f.texto(
-                ESTILO.margem,
-                altura - 5,
-                f"Campos não encontrados no XML: {', '.join(self.dados.ausentes)}",
-                corpo=5.5,
-            )
 
     def _linhas(self, texto: str, largura: float, corpo: float, fonte: str = "") -> list[str]:
         return quebrar(texto, fonte or ESTILO.normal, corpo, largura * mm)
@@ -171,8 +153,6 @@ class _Damdfe:
                 f.y(margem + MARGEM_QR / mm + LADO_QR),
                 LADO_QR * mm,
             )
-        else:
-            self._escrever(x_qr, margem, ["QR CODE não presente", "no XML autorizado"], corpo=6.5)
         y = max(y, margem + LADO_QR + 2 * MARGEM_QR / mm + 1)
         y = self._caixas(
             y,
