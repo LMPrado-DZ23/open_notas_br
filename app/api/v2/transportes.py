@@ -70,12 +70,14 @@ from app.api.v2.documentos import (
     cancelamentos_incertos,
     cancelamentos_pendentes,
     descartar_intencao_ausente,
-    desfazer_pedido,
+    desfazer_tentativa,
     emissao_pode_estar_ativa,
     evento_cabe,
+    evento_de_outro_pedido,
     exigir_ambiente,
     pedido_anterior,
     registro_obrigatorio,
+    reler_pedido,
     rotas_de_contingencia,
 )
 from app.certificates.cofre import ErroCertificado
@@ -1144,10 +1146,12 @@ async def _pedir_evento(
         )
     )
     assert gravado is not None  # o serviço só responde sobre linha gravada
+    ja_existia = False
     if enviado:
         await db.refresh(evento, with_for_update=True)
     else:
         # O mesmo evento já estava registrado (pela v1 ou por outra `idempotencia`): nada foi enviado agora.
+        ja_existia = evento_de_outro_pedido(evento, gravado)
         ligar(gravado)
         await db.flush()
     if evento.estado == "situacao_incerta":
@@ -1164,7 +1168,7 @@ async def _pedir_evento(
         await _gravar_estado(db, tenant, registro, documento)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento")
     await db.commit()
-    return await _saida_evento(db, doc, evento, ja_existia=False)
+    return await _saida_evento(db, doc, evento, ja_existia=ja_existia)
 
 
 async def _falha_do_evento(
@@ -1207,7 +1211,9 @@ async def _pedido_nao_saiu(
     """O pedido não chegou ao autorizador: volta ao que era antes desta requisição (ou some, se ela o criou)."""
     evento = await evento_gravado(db, registro_id, pedido.idempotencia)
     if evento is not None and evento.estado == "situacao_incerta":
-        await desfazer_pedido(db, evento, anterior)
+        registro = await db.get(DocumentoV2, registro_id)
+        assert registro is not None  # o pedido aponta para ele
+        await desfazer_tentativa(db, tenant, registro, evento, anterior)
         await _acompanhar(db, tenant, registro_id)
 
 
@@ -1341,7 +1347,7 @@ async def _reconsultar_evento(
     # A trava de quem envia o evento, antes do documento, como lá: a linha não some sob uma tentativa que a esteja reservando.
     await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{definicao.codigo}")
     documento = await _reler(db, registro)
-    await db.refresh(evento, with_for_update=True)
+    await reler_pedido(db, evento)
     if evento.estado != "situacao_incerta":
         # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou), e pode ter apagado a linha.
         await db.commit()

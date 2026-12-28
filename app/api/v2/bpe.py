@@ -55,9 +55,10 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     decidir_cancelamentos,
-    desfazer_pedido,
+    desfazer_tentativa,
     emissao_pode_estar_ativa,
     evento_cabe,
+    evento_de_outro_pedido,
     evento_sem_desfecho,
     exigir_ambiente,
     fechar_cancelamento,
@@ -66,6 +67,7 @@ from app.api.v2.documentos import (
     reconferir_no_envio,
     refletir_cancelamento,
     registro_obrigatorio,
+    travar_linhas,
     verificar_cota,
 )
 from app.bpe import ErroBPe, gerador, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servico
@@ -290,10 +292,9 @@ def montar_router(
     # ----------------------------------------------------------------------------------- emissão
 
     async def _retomar(db: AsyncSession, registro: DocumentoV2) -> None:
-        """Depois da rede (e da releitura do documento fiscal com trava, feita pelo serviço): o registro relido com
-        trava, para gravar o estado sobre o que está no banco agora. A trava é a da linha, a última da ordem única
-        (`app.contrato_v2.venda`): a consultiva da referência vem antes do documento, e aqui ele já está travado."""
-        await db.refresh(registro, with_for_update=True)
+        """Depois da rede: o documento fiscal e o registro relidos com trava, nessa ordem, para gravar o estado sobre o que
+        está no banco agora. São as últimas da ordem única (`app.contrato_v2.venda`): a consultiva da referência vem antes."""
+        await travar_linhas(db, registro)
 
     async def _numero_reaproveitado(
         db: AsyncSession,
@@ -823,8 +824,9 @@ def montar_router(
         assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
         uf = servico.uf_do_documento(documento)
         url = await _url(db, registro, uf, ServicoSefaz.BPE_RECEPCAO_EVENTO)
-        # A linha do registro antes do pedido: gravá-lo já a trava (chave estrangeira), e dois pedidos se esperariam.
-        await db.refresh(registro, with_for_update=True)
+        # O documento e o registro antes do pedido: gravá-lo já trava o registro (chave estrangeira), e dois pedidos se
+        # esperariam.
+        await _retomar(db, registro)
         antes = registro.estado
         if item is None:
             item = EventoV2(
@@ -841,6 +843,7 @@ def montar_router(
         item.created_at = datetime.now(UTC)
         await refletir_cancelamento(db, registro)
         await db.commit()
+        tentativa = item.created_at
         transporte = SefazSimuladaBPe() if _simulacao(registro) else transporte_real
         evento_v2 = item
 
@@ -876,17 +879,19 @@ def montar_router(
                 raise
             # O A1 não abriu a conexão mTLS, ou o serviço recusou antes de gravar a intenção (sem certificado ativo,
             # outro pedido em voo): nada saiu, como no circuito aberto.
-            await _retomar_evento(db, tenant, registro, item)
             if primeira:
-                await desfazer_pedido(db, item, anterior)
+                await desfazer_tentativa(db, tenant, registro, item, anterior, tentativa=tentativa)
+            else:
+                await _retomar_evento(db, tenant, registro, item)
             await fechar_cancelamento(db, tenant, registro, antes=antes)
             await db.commit()
             raise
         except CircuitoAberto as exc:
-            await _retomar_evento(db, tenant, registro, item)
             if primeira:
                 # Nada saiu nesta nem em outra tentativa: o bilhete segue como estava.
-                await desfazer_pedido(db, item, anterior)
+                await desfazer_tentativa(db, tenant, registro, item, anterior, tentativa=tentativa)
+            else:
+                await _retomar_evento(db, tenant, registro, item)
             await fechar_cancelamento(db, tenant, registro, antes=antes)
             await db.commit()
             raise ErroDeCliente(
@@ -906,8 +911,11 @@ def montar_router(
                 pode_ter_sido_processada=True,
                 referencia=referencia,
             ) from exc
-        # O serviço gravou o desfecho e o documento fiscal (commit): agora a referência v2 e o pedido de evento.
+        # O serviço gravou o desfecho e o documento fiscal (commit): agora a referência v2 e o pedido de evento. O evento que
+        # já existia volta sem commit: solta as travas do serviço, sem expirar o resultado.
+        await db.commit()
         await _retomar_evento(db, tenant, registro, item)
+        ja_existia = evento_de_outro_pedido(item, resultado.registro)
         if resultado.aceito:
             item.estado = "registrado"
             item.nfe_evento_id = resultado.registro.id
@@ -929,7 +937,7 @@ def montar_router(
             await fechar_cancelamento(db, tenant, registro, antes=antes)
             await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
-        return await _saida_evento(db, item, ja_existia=False)
+        return await _saida_evento(db, item, ja_existia=ja_existia)
 
     async def _retomar_evento(
         db: AsyncSession, tenant: Tenant, registro: DocumentoV2, item: EventoV2
@@ -939,7 +947,11 @@ def montar_router(
         O envio do evento pode ter terminado em `rollback()` (a reserva era de outra tentativa): ele expira `tenant`,
         `registro` e `item` mesmo com `expire_on_commit=False`, e ler atributo expirado fora de E/S assíncrona é
         `MissingGreenlet`. Por isso os três são relidos antes de qualquer atributo.
+
+        A transação do serviço que recusou acaba aqui: esperar pela trava do pedido segurando o documento pararia quem tem
+        o pedido e quer o documento.
         """
+        await db.rollback()
         for objeto in (tenant, registro, item):
             await db.refresh(objeto)
         await travar(db, tenant.id, f"v2ev:{registro.id}:{item.idempotencia}")

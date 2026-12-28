@@ -50,9 +50,10 @@ from app.api.v2.documentos import (
     buscar_registro,
     cancelamentos_pendentes,
     descartar_intencao_ausente,
-    desfazer_pedido,
+    desfazer_tentativa,
     emissao_pode_estar_ativa,
     evento_cabe,
+    evento_de_outro_pedido,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
@@ -61,6 +62,7 @@ from app.api.v2.documentos import (
     reconferir_no_envio,
     refletir_cancelamento,
     registro_obrigatorio,
+    reler_pedido,
     verificar_cota,
 )
 from app.certificates.cofre import CertificadoA1, ErroCertificado
@@ -740,7 +742,11 @@ async def pedir_evento_nf3e(
     # Persistente antes do serviço: o cancelamento já registrado (pelo v1) volta sem commit, e o evento é relido.
     await refletir_cancelamento(db, registro)
 
+    ja_existia = False
+
     def ligar(intencao: NfeEvento) -> None:
+        nonlocal ja_existia
+        ja_existia = evento_de_outro_pedido(evento, intencao)
         evento.nfe_evento_id = intencao.id
 
     transporte = _simulado(registro.ambiente, transporte_real)
@@ -773,15 +779,12 @@ async def pedir_evento_nf3e(
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
-        await desfazer_pedido(db, evento, antes_do_pedido)
-        await db.refresh(documento)
-        await _travar_documento_e_registro(db, registro, documento)
+        await desfazer_tentativa(db, tenant, registro, evento, antes_do_pedido)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
     except CircuitoAberto as exc:
-        await desfazer_pedido(db, evento, antes_do_pedido)
-        await _travar_documento_e_registro(db, registro, documento)
+        await desfazer_tentativa(db, tenant, registro, evento, antes_do_pedido)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -842,7 +845,7 @@ async def pedir_evento_nf3e(
         },
     )
     await db.commit()
-    return await _saida_evento(db, evento, ja_existia=False)
+    return await _saida_evento(db, evento, ja_existia=ja_existia)
 
 
 async def _montador(
@@ -956,7 +959,7 @@ async def reconsultar_evento_nf3e(
         await travar(db, tenant_id, servico.trava_do_evento(chave_do_documento, ligada.tipo_evento))
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
-    await db.refresh(evento, with_for_update=True)
+    await reler_pedido(db, evento)
     if evento.estado != "situacao_incerta":
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=True)

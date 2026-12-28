@@ -58,6 +58,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     pedido_anterior,
     registro_obrigatorio,
+    reler_pedido,
     verificar_cota,
 )
 from app.api.v2.transportes import (
@@ -1440,10 +1441,11 @@ async def pedir_evento(
         await db.rollback()
         gravado = await evento_gravado(db, registro_id, pedido.idempotencia)
         assert gravado is not None  # confirmado acima; só esta requisição o apaga
+        await db.refresh(tenant)
+        # O registro antes do pedido, como na reconsulta do evento.
+        await db.refresh(registro, with_for_update=True)
         await desfazer_pedido(db, gravado, anterior)
         await db.flush()
-        await db.refresh(tenant)
-        await db.refresh(registro, with_for_update=True)
         await _gravar_estado(db, tenant, registro)
         await db.commit()
         raise nao_saiu
@@ -1619,7 +1621,7 @@ async def reconsultar_evento(
 
     fatura, documento = await _fatura(db, registro, travada=True)
     await db.refresh(registro, with_for_update=True)
-    await db.refresh(evento, with_for_update=True)
+    await reler_pedido(db, evento)
     assert fatura is not None and documento is not None
     if evento.estado != "situacao_incerta":
         # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou).

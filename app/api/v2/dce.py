@@ -53,11 +53,12 @@ from app.api.v2.documentos import (
     buscar_registro,
     cancelamentos_pendentes,
     descartar_intencao_ausente,
-    desfazer_pedido,
+    desfazer_tentativa,
     emissao_pode_estar_ativa,
     emitido_offline,
     estado_com_prova,
     evento_cabe,
+    evento_de_outro_pedido,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
@@ -66,6 +67,7 @@ from app.api.v2.documentos import (
     reconferir_no_envio,
     refletir_cancelamento,
     registro_obrigatorio,
+    reler_pedido,
     rotas_de_contingencia,
     verificar_cota,
     xml_servido,
@@ -793,8 +795,12 @@ async def pedir_evento(
     # Persistente antes do serviço; o commit é o da intenção, na mesma transação.
     await refletir_cancelamento(db, registro)
     gravado_v2 = item
+    tentativa = item.created_at
+    ja_existia = False
 
     def ligar(intencao: NfeEvento) -> None:
+        nonlocal ja_existia
+        ja_existia = evento_de_outro_pedido(gravado_v2, intencao)
         gravado_v2.nfe_evento_id = intencao.id
 
     transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
@@ -811,18 +817,14 @@ async def pedir_evento(
         )
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
-        for objeto in (tenant, registro, item, documento):
-            await db.refresh(objeto)
         if primeira:
-            await desfazer_pedido(db, item, anterior)
-        await _fechado(db, registro, documento)
+            await desfazer_tentativa(db, tenant, registro, item, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
     except CircuitoAberto as exc:
         if primeira:
-            await desfazer_pedido(db, item, anterior)
-        await _fechado(db, registro, documento)
+            await desfazer_tentativa(db, tenant, registro, item, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -864,7 +866,7 @@ async def pedir_evento(
     else:
         await fechar_cancelamento(db, tenant, registro, antes=antes)
     await db.commit()
-    return await _saida_evento(db, item, ja_existia=False)
+    return await _saida_evento(db, item, ja_existia=ja_existia)
 
 
 def _circuito_evento(registro: DocumentoV2) -> str:
@@ -929,7 +931,7 @@ async def reconsultar_evento(
         ) from exc
     # `servico.consultar` já releu o documento com trava; agora o registro e o evento, nessa ordem.
     await db.refresh(registro, with_for_update=True)
-    await db.refresh(item, with_for_update=True)
+    await reler_pedido(db, item)
     if item.estado != "situacao_incerta":
         await db.commit()
         return await _saida_evento(db, item, ja_existia=True)
