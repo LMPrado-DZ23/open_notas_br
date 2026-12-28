@@ -98,6 +98,7 @@ from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
     RESERVA_DO_EVENTO,
+    desligar_pedidos,
     detalhe_do_evento,
     enviado_desde,
     limite_da_ausencia,
@@ -3100,14 +3101,16 @@ async def _registro_deste_pedido(
             NfeEvento, evento.nfe_evento_id, populate_existing=True
         )
         return ligado
-    return await _registro_local_orfao(db, evento, documento_id, codigo)
+    for orfao in await _orfaos_de_mesmo_texto(db, evento, documento_id, codigo):
+        if desde_o_pedido(evento, orfao):
+            return orfao
+    return None
 
 
-async def _registro_local_orfao(
+async def _orfaos_de_mesmo_texto(
     db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
-) -> NfeEvento | None:
-    """`NfeEvento` do documento e do tipo, sem `EventoV2` ligado, cujo texto reproduz o hash deste pedido e que não é de
-    antes dele."""
+) -> list[NfeEvento]:
+    """`NfeEvento` do documento e do tipo, sem `EventoV2` ligado, cujo texto reproduz o hash deste pedido."""
     vinculados = select(EventoV2.nfe_evento_id).where(EventoV2.nfe_evento_id.is_not(None))
     candidatos = (
         await db.scalars(
@@ -3120,10 +3123,18 @@ async def _registro_local_orfao(
             .order_by(NfeEvento.sequencia)
         )
     ).all()
-    for candidato in candidatos:
-        if _reproduz_o_pedido(evento, candidato.xml_evento) and desde_o_pedido(evento, candidato):
-            return candidato
-    return None
+    return [item for item in candidatos if _reproduz_o_pedido(evento, item.xml_evento)]
+
+
+async def _orfao_sem_data(
+    db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
+) -> bool:
+    """Há evento registrado com o texto deste pedido, sem outro dono e sem o instante do envio (veio da consulta, ou é de
+    antes da coluna): a data do registro não o deu a este pedido, mas também não prova que não é dele."""
+    return any(
+        orfao.proc_evento is not None and orfao.ultimo_envio_em is None
+        for orfao in await _orfaos_de_mesmo_texto(db, evento, documento_id, codigo)
+    )
 
 
 def _mesmo_pedido(evento: EventoV2, gravado: NfeEvento | None, xml: str | None) -> bool:
@@ -3145,12 +3156,16 @@ def reproduz_o_hash(evento: EventoV2, dados: dict[str, Any]) -> bool:
 
 
 def desde_o_pedido(
-    evento: EventoV2, linha: NfeEvento | None, registrado_em: str | None = None
+    evento: EventoV2,
+    linha: NfeEvento | None,
+    registrado_em: str | None = None,
+    montado_em: str | None = None,
 ) -> bool:
     """O evento de mesmo conteúdo não é de antes do pedido, e pode ser o dele: a carta X, a Y e a X de novo são três.
 
-    Vale o início do envio, se ele saiu daqui; se veio da consulta, a data do registro (`registrado_em`, ou a da prova
-    da linha). Com o relógio do autorizador atrasado, a dúvida fica."""
+    Vale o início do envio, se ele saiu daqui; se veio da consulta, a data do registro (`registrado_em`, `dhRegEvento`) e a
+    de quem o montou (`montado_em`, `dhEvento`), ou as da linha. São dois relógios: o do autorizador adiantado não basta
+    para dar ao pedido um evento anterior a ele, e qualquer um atrasado deixa a dúvida."""
     if evento.tipo in EVENTOS_UNICOS:
         return True
     if linha is not None:
@@ -3158,13 +3173,24 @@ def desde_o_pedido(
             return enviado_desde(linha, evento.created_at)
         prova = etree.fromstring(linha.proc_evento.encode("utf-8"), provas.PARSER_SEGURO)
         registrado_em = prova.findtext(".//{*}dhRegEvento")
-    registro = provas.instante(registrado_em)
-    return registro is not None and registro >= evento.created_at
+        montado_em = _raiz(linha.xml_evento).findtext(".//{*}dhEvento")
+    registro, montagem = provas.instante(registrado_em), provas.instante(montado_em)
+    return (
+        registro is not None
+        and montagem is not None
+        and registro >= evento.created_at
+        # Sem fração de segundo no leiaute: o evento montado logo depois do pedido traz o segundo dele.
+        and montagem >= evento.created_at.replace(microsecond=0)
+    )
+
+
+def _raiz(xml: str | None) -> etree._Element:
+    return etree.fromstring((xml or "<x/>").encode("utf-8"), provas.PARSER_SEGURO)
 
 
 def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
     """O texto do evento no XML (justificativa, correção, chave substituta) reproduz o hash deste pedido."""
-    raiz = etree.fromstring((xml or "<x/>").encode("utf-8"), provas.PARSER_SEGURO)
+    raiz = _raiz(xml)
     dados = {
         campo: raiz.findtext(f".//{{{NS}}}{tag}") for campo, tag in _CAMPOS_DO_PEDIDO[evento.tipo]
     }
@@ -3282,7 +3308,12 @@ async def reconsultar_evento(
             """Fora da sequência deste pedido, a carta de mesmo texto registrada antes dele é outra."""
             return item.com_prova and (
                 (orfao is not None and item.sequencia == orfao.sequencia)
-                or desde_o_pedido(evento, None, item.dh_registro)
+                or desde_o_pedido(
+                    evento,
+                    None,
+                    item.dh_registro,
+                    _raiz(item.xml_evento).findtext(".//{*}dhEvento"),
+                )
             )
 
         candidato = min(
@@ -3317,12 +3348,10 @@ async def reconsultar_evento(
                 db, tenant_id=tenant.id, documento=documento, prova=outra_carta
             )
             da_outra.ultimo_envio_em = None  # o envio daqui era deste texto, não da carta de lá
-            evento.estado = "nao_registrado"
-            evento.nfe_evento_id = None
-            evento.rejeicao = {
-                "cStat": "573",
-                "xMotivo": "a sequência já tem carta de correção de outro texto",
-            }
+            # O achado só pelo texto (de antes da ligação) sai com os outros pedidos desta sequência.
+            evento.nfe_evento_id = da_outra.id
+            await db.flush()
+            await desligar_pedidos(db, da_outra.id, duplicidade="573")
         elif candidato is not None and prova_este(candidato):
             gravado = await evento_servico.gravar_prova(
                 db, tenant_id=tenant.id, documento=documento, prova=candidato
@@ -3336,8 +3365,11 @@ async def reconsultar_evento(
             # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo (o cancelamento é um só por nota).
             and (
                 orfao is not None
-                or not await envio_recente(
-                    db, documento.id, str(definicao.codigo), limite, duplicidade="573"
+                or not (
+                    await envio_recente(
+                        db, documento.id, str(definicao.codigo), limite, duplicidade="573"
+                    )
+                    or await _orfao_sem_data(db, evento, documento.id, str(definicao.codigo))
                 )
             )
             and await descartar_intencao_ausente(db, orfao.id if orfao else None, limite=limite)

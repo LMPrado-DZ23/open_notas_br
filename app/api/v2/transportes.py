@@ -1377,7 +1377,12 @@ async def _registro_que_reproduz(
         if (
             not _reproduz_o_pedido(evento, detalhe)
             or (nosso is not None and detalhe_do_evento(nosso.xml_evento) != detalhe)
-            or not desde_o_pedido(evento, nosso, item.findtext(".//{*}dhRegEvento"))
+            or not desde_o_pedido(
+                evento,
+                nosso,
+                item.findtext(".//{*}dhRegEvento"),
+                item.findtext(".//{*}dhEvento"),
+            )
         ):
             continue
         if gravado is None:

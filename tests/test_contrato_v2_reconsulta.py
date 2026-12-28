@@ -594,6 +594,7 @@ async def _evento_com_queda_depois_do_registro(
             cstat=cstat,
             protocolo="135260000000055",
             sequencia=int(sequencia[1]) if sequencia else 1,
+            registrado_em=datetime.now(UTC).isoformat(timespec="seconds"),
         )
 
     transporte_falso["impl"] = autoridade
@@ -763,6 +764,8 @@ async def test_pedido_de_antes_do_vinculo_na_intencao_acha_o_registro_pelo_texto
         .where(EventoV2.idempotencia.in_([outra["idempotencia"], pedido_evento["idempotencia"]]))
         .values(nfe_evento_id=None)
     )
+    # Naquela versão também não havia o instante do envio: quem data o registro é a prova.
+    await sessao_db.execute(update(NfeEvento).values(ultimo_envio_em=None))
     await sessao_db.commit()
     await _envelhecer(sessao_db, pedido_evento["idempotencia"])
     transporte_falso["impl"] = _proibido()

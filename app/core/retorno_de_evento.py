@@ -30,6 +30,7 @@ que antecede a rede; quem apaga, marca ou fecha a tentativa relê esse instante 
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.contrato_v2 import EventoV2
 
 MARCA = "retorno do autorizador sem prova (não é aceite): "
 #: `motivo` da linha sem desfecho que a consulta provou não estar no autorizador, quando ela não pode ser apagada (o pedido
@@ -143,6 +145,30 @@ def detalhe_do_evento(evento: str | bytes | etree._Element | None) -> bytes:
             return b""
     detalhe = next(raiz.iterfind(".//{*}detEvento"), None)
     return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
+
+
+async def desligar_pedidos(db: AsyncSession, linha_id: uuid.UUID, *, duplicidade: str) -> None:
+    """A consulta provou que a sequência desta linha é, no autorizador, de um evento de outro conteúdo: a linha passa a ser
+    a dele, e a prova dele não registra os pedidos do `/v2` que ela tinha. O que este sistema enviou nessa sequência não foi
+    registrado, nem será: os pedidos sem desfecho ficam `nao_registrado`, e a repetição vai à sequência seguinte.
+
+    Não serve ao evento único (cancelamento, encerramento): lá o do outro sistema cumpre o pedido.
+    """
+    pedidos = await db.scalars(
+        select(EventoV2)
+        .where(EventoV2.nfe_evento_id == linha_id)
+        # O pedido que está sendo repetido agora espera o documento que esta transação tem: ele relê a linha antes de usá-la.
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    for pedido in pedidos.all():
+        pedido.nfe_evento_id = None
+        if pedido.estado == "situacao_incerta":
+            pedido.estado = "nao_registrado"
+            pedido.rejeicao = {
+                "cStat": duplicidade,
+                "xMotivo": "a sequência já tem, no autorizador, evento de outro conteúdo",
+            }
 
 
 def recusa_em_duvida(
@@ -464,6 +490,7 @@ __all__ = [
     "RetornoSemProva",
     "agora",
     "concluindo",
+    "desligar_pedidos",
     "detalhe_do_evento",
     "enviado_desde",
     "exigir_sem_reserva_vigente",

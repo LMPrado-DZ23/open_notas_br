@@ -70,6 +70,7 @@ from app.core.retorno_de_evento import (
     Duvida,
     RetornoSemProva,
     concluindo,
+    desligar_pedidos,
     detalhe_do_evento,
     exigir_sem_reserva_vigente,
     foto_do_desfecho,
@@ -517,6 +518,7 @@ async def _gravar_eventos(
             )
             .with_for_update()
         )
+        registrado = etree.tostring(evento_xml, encoding="unicode")
         if gravado is None:
             gravado = NfeEvento(
                 tenant_id=documento.tenant_id,
@@ -525,11 +527,12 @@ async def _gravar_eventos(
                 sequencia=consultado.sequencia,
             )
             db.add(gravado)
+        elif gravado.proc_evento is None and not _mesmo_conteudo(gravado, registrado):
+            # O envio daqui era de outro conteúdo, não deste evento.
+            gravado.ultimo_envio_em = None
+            if consultado.tipo != evento_nf3e.TIPO_CANCELAMENTO:
+                await desligar_pedidos(db, gravado.id, duplicidade=evento_nf3e.CSTAT_DUPLICADO)
         if gravado.proc_evento is None:
-            registrado = etree.tostring(evento_xml, encoding="unicode")
-            if detalhe_do_evento(gravado.xml_evento) != detalhe_do_evento(registrado):
-                # O envio daqui era de outro conteúdo, não deste evento.
-                gravado.ultimo_envio_em = None
             gravado.cstat = consultado.cstat
             gravado.motivo = consultado.motivo
             gravado.protocolo_evento = consultado.protocolo
@@ -537,6 +540,10 @@ async def _gravar_eventos(
             gravado.proc_evento = consultado.proc_evento.decode("utf-8")
         if consultado.tipo == evento_nf3e.TIPO_CANCELAMENTO:
             _marcar_cancelada(documento, consultado.motivo)
+
+
+def _mesmo_conteudo(evento: NfeEvento, xml: str | bytes) -> bool:
+    return detalhe_do_evento(evento.xml_evento) == detalhe_do_evento(xml)
 
 
 def _marcar_cancelada(documento: FiscalDocument, motivo: str | None) -> None:
@@ -720,6 +727,15 @@ async def _transmitir_evento(
         await db.refresh(documento)
         if evento.proc_evento is None:
             raise
+        if tipo != evento_nf3e.TIPO_CANCELAMENTO and not _mesmo_conteudo(evento, assinado):
+            # A prova é a do evento que outro sistema registrou nesta sequência, e o pedido já saiu dela (`_gravar_eventos`).
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_SEQUENCIA_EM_USO,
+                detalhe=(
+                    f"a sequência {evento.sequencia} do evento {tipo} é, no autorizador, de um evento de outro conteúdo: o "
+                    "deste pedido NÃO foi registrado; repita o pedido, e ele sai na sequência seguinte"
+                ),
+            ) from exc
         return RegistroEvento(evento=evento, ja_registrado=True)
     # A recusa da repetição fala só dela: a linha segue sem desfecho, com o XML que tinha.
     em_duvida = duvida.existe and proc is None and retorno.cstat != evento_nf3e.CSTAT_DUPLICADO
@@ -859,6 +875,18 @@ async def registrar_de_pagamento(
     trava = f"evento:nf3e:{documento.chave}:{tipo}"
     await travar(db, documento.tenant_id, trava)
     protocolo = _exigir_autorizada(documento, f"evento {tipo}")
+    if reaproveitar is not None:
+        # Quem chama a leu antes da trava do documento: a consulta pode ter gravado a prova nela, ou tê-la apagado.
+        reaproveitar = await db.scalar(
+            select(NfeEvento)
+            .where(NfeEvento.id == reaproveitar.id)
+            .execution_options(populate_existing=True)
+        )
+        if reaproveitar is not None and reaproveitar.proc_evento is not None:
+            if _mesmo_conteudo(reaproveitar, montar(protocolo, reaproveitar.sequencia, _agora())):
+                return RegistroEvento(evento=reaproveitar, ja_registrado=True)
+            # A sequência é, no autorizador, de um evento de outro conteúdo: este vai à seguinte.
+            reaproveitar = None
     evento = await _intencao_de_sequencia(db, documento, tipo, reaproveitar)
     assinado = montar(protocolo, evento.sequencia, _agora())
     return await _transmitir_evento(
