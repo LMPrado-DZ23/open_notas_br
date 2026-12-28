@@ -5148,7 +5148,7 @@ está riscado.
    B sai. Se A está autorizada com a chave de B, a chave volta a ela e B não sai. Se A está autorizada com outra chave (A normal, B off-line), B
    sai: já foi entregue ao consumidor, e o cancelamento por substituição de A exige B autorizada (NT 2018.004). É o passo 6 de
    `docs/integrations/pdv-nfce.md`. Até o cancelamento, as duas notas
-   valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele.
+   valem. A NF-e não tem esse evento: ali vale a regra da venda, e B (EPEC ou FS-DA) só é transmitida depois do cancelamento comum de A.
 
 9. **No impresso.** A nota com 120 imprime como autorizada. Na NFC-e o `xMsg` sai na área de mensagem fiscal (Manual do DANFE NFC-e v6.0,
    item 3.1.8). No DANFE da NF-e o quadro "Reservado ao Fisco" só se preenche por orientação da UF (Anexo II, item 3.1.9), e nenhuma está em
