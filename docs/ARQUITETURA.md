@@ -1,5 +1,8 @@
 # Arquitetura
 
+Onde está cada arquivo, rota e tabela: [MAPA.md](MAPA.md), gerado do código. Este documento descreve primeiro a
+biblioteca de auditoria de XML (`src/notasbr/`); o serviço, com a transmissão aos autorizadores, está em `app/`.
+
 ## Princípio condutor
 
 O núcleo não deve exigir instalação pesada para ser útil. Um contador que quer
@@ -33,6 +36,8 @@ opcionais para o resto**. Hoje o núcleo instala com zero dependências.
 ```
 
 ## Módulos
+
+Caminhos relativos a `src/notasbr/`.
 
 | Módulo | Responsabilidade | Depende de |
 |---|---|---|
@@ -103,7 +108,7 @@ Se você adicionar um módulo, adicione o import.
 
 ## Testes
 
-151 testes, organizados por camada: unidade (chave, cadastros, xml_util), regra a
+Os testes da biblioteca são organizados por camada: unidade (chave, cadastros, xml_util), regra a
 regra (uma mutação por caso, a partir de fixture autoconsistente), CLI (códigos de
 saída e JSON) e API (só roda com o extra instalado).
 
@@ -140,9 +145,8 @@ Cada linha é um limite **demonstrado por teste**, com o mecanismo e a limitaç�
   representação em produção: `BLOCKED`.
 - Concorrência multi-processo não foi testada; idempotência foi verificada com um processo por vez.
 
-## O que mudaria com transmissão
+## Onde fica a transmissão
 
-A camada de transporte entraria ao lado de `auditor`, não dentro das regras:
-`transport/` com envelope SOAP, resolução de endpoint por UF e ambiente, e um
-cliente de certificado A1. As regras continuariam lendo XML — inclusive o XML da
-resposta da SEFAZ. Essa separação é o motivo de o núcleo não conhecer rede.
+No serviço, em `app/`, e não nesta biblioteca: envelope SOAP em `app/nfe/soap.py`, cliente em
+`app/nfe/transporte.py`, certificado A1 em `app/certificates/` e os endereços por UF na tabela `webservices_sefaz`.
+A biblioteca continua sem conhecer rede.

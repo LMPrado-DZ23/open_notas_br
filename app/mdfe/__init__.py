@@ -1,7 +1,7 @@
-"""Validação de XML de MDF-e contra o schema oficial 3.00: o documento **e** o modal rodoviário.
+"""MDF-e (modelo 58): gerador, transmissão, eventos e validação no XSD oficial 3.00, documento **e** modal rodoviário.
 
-Mesma função do validador de CT-e: existir **antes** do gerador, para que ele nasça validado.
-Sem isso, o gerador produz XML bem formado e inválido, e o erro só aparece no autorizador.
+Mesma função do validador de CT-e: o gerador valida aqui o que monta. Sem isso, o XML sai bem formado e inválido, e o
+erro só aparece no autorizador.
 
 **Por que o modal é validado à parte.** No `mdfe_v3.00.xsd` o conteúdo de `infModal` é `xs:any` com
 `processContents="skip"`: o XSD principal aceita qualquer coisa ali, inclusive `<rodo/>` vazio. O autorizador

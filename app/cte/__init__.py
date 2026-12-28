@@ -1,8 +1,7 @@
-"""Validação de XML de CT-e contra o schema oficial 4.00.
+"""CT-e (modelo 57): gerador, transmissão, eventos e validação no XSD oficial 4.00.
 
-O gerador de CT-e ainda não existe; esta camada existe para que ele nasça **validado**. Sem
-isso, o gerador produz XML que parece correto e é recusado na primeira transmissão, sem
-indicar o campo errado.
+O gerador valida aqui o que monta: sem isso, XML que parece correto é recusado na primeira transmissão, sem indicar o
+campo errado.
 
 Schema: `src/notasbr/schemas/cte-4.00/cte_v4.00.xsd`, obtido do Portal do Conhecimento de
 Transporte Eletrônico (origem, data e hash em `ORIGEM.md` e `data/xsd_manifest.json`).

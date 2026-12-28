@@ -1,4 +1,4 @@
-"""`POST /v1/nfce/gerar` — gera e assina NFC-e localmente, sem transmissão."""
+"""NFC-e (`/v1/nfce`): gerar sem transmitir, emitir, cancelar, consultar recibo e regularizar."""
 
 from __future__ import annotations
 

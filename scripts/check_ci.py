@@ -58,6 +58,7 @@ CHECAGENS: tuple[Checagem, ...] = (
     # Emenda 01: requisito ONB atendido precisa de teste que cite o id.
     Checagem("metas de mutação", [sys.executable, "-m", "scripts.gerar_mutacao", "--check"]),
     Checagem("mapa ONB -> teste", [sys.executable, "-m", "scripts.gerar_mapa_onb", "--check"]),
+    Checagem("mapa do codigo", [sys.executable, "-m", "scripts.gerar_mapa", "--check"]),
     Checagem(
         "colecao Postman",
         [sys.executable, "-m", "scripts.gerar_postman", "--check"],
