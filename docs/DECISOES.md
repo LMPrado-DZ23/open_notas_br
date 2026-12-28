@@ -3481,6 +3481,11 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   `retorno_de_evento.registrar_pedido` o faz `registrado`, em todo modelo: se a linha tem outro conteúdo, ele sai `nao_registrado`, sem
   webhook. A mesma conferência vale para o que a API mostra: a sequência e o protocolo da linha só aparecem no pedido de mesmo conteúdo.
   Pedido sem linha é reconhecido pelo texto, como antes. O pedido de antes da 0100 não tem o resumo, e para ele vale a ligação.
+- **O pedido é relido depois da rede.** A consulta pode provar o evento com a resposta ainda a caminho. O serviço então desfaz a
+  transação, e o rollback expira a sessão inteira: quem responde relê o pedido com trava antes de registrá-lo e, se a consulta já o
+  registrou (e avisou), não grava nem avisa de novo. Sai um `evento.registrado` só, em todo modelo.
+- **Na NF3e, soltar o pedido e a trilha são o mesmo commit**, no serviço da consulta: vale para a reconsulta do evento, a do documento, a
+  consulta da `/v1` e a da contingência. O ator é quem consultou.
 - **Limite: evento do mesmo segundo.** O leiaute não tem fração de segundo no `dhEvento`. Um evento de outro sistema, de mesmo
   conteúdo, montado no mesmo segundo do pedido e registrado depois dele, fecha o pedido que ficou sem linha: nada no XML os separa.
   Recusar o segundo inteiro deixaria incerto, para sempre, o pedido cujo evento é o dele.

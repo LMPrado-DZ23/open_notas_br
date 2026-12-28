@@ -11,21 +11,24 @@ import ast
 import asyncio
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from app.api.v1 import nfe_emissao
+from app.api.v2 import dce as dce_v2
 from app.api.v2 import documentos as documentos_v2
 from app.api.v2 import nf3e as nf3e_v2
 from app.api.v2 import transportes as transportes_v2
 from app.api.v2.documentos import desde_o_pedido
+from app.bpe import servico as bpe_servico
 from app.bpe.simulador import SefazSimuladaBPe
 from app.certificates.cofre import ErroCertificado
 from app.contrato_v2.simulador import SefazSimulada
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
+from app.core.resiliencia import CircuitoAberto
 from app.core.retorno_de_evento import detalhe_do_evento, ligar_pedido, registrar_pedido
 from app.core.ufs import sigla_de
 from app.db.models.auditoria import AuditoriaEvento
@@ -33,11 +36,15 @@ from app.db.models.contrato_v2 import EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
+from app.dce import servico as dce_servico
+from app.dfe_servicos import servico as dfe_servico
+from app.dfe_servicos import vinculacao as dfe_vinculacao
 from app.dfe_servicos.simulador import SefazSimulada as SefazSimuladaDfe
 from app.nf3e import servico as nf3e_servico
 from app.nf3e.simulador import AutorizadorSimulado
 from app.nfag.perfil import PERFIL as PERFIL_NFAG
 from app.nfcom.perfil import PERFIL as PERFIL_NFCOM
+from app.nfe import evento_servico as nfe_servico
 from app.nfgas.perfil import PERFIL as PERFIL_NFGAS
 from lxml import etree
 from sqlalchemy import select
@@ -105,6 +112,18 @@ class Fisco:
         self.eventos: dict[tuple[str, str], str] = {}
         #: Ligado, recusa o evento em vez de o registrar.
         self.recusa = False
+        #: Corre com o evento já registrado e a resposta ainda a caminho; ``falha`` é o que o pedido recebe no lugar dela.
+        self.registrado: Callable[[], Awaitable[None]] | None = None
+        self.falha: Exception | None = None
+
+    async def responde(self, corpo: bytes, resposta: bytes) -> bytes:
+        resposta = self.recebe(corpo, resposta)
+        if self.registrado is not None:
+            corre, self.registrado = self.registrado, None
+            await corre()
+            if self.falha is not None:
+                raise self.falha
+        return resposta
 
     def recebe(self, corpo: bytes, resposta: bytes) -> bytes:
         raiz = etree.fromstring(corpo)
@@ -146,7 +165,7 @@ def fisco(rede, monkeypatch) -> Fisco:
         original = classe.enviar
 
         async def enviar(self, *, _original=original, **pedido: Any) -> bytes:
-            return guarda.recebe(pedido["corpo"], await _original(self, **pedido))
+            return await guarda.responde(pedido["corpo"], await _original(self, **pedido))
 
         monkeypatch.setattr(classe, "enviar", enviar)
     return guarda
@@ -302,6 +321,132 @@ async def test_consulta_com_o_pedido_na_rede_nao_o_registra_com_a_prova_de_outro
     if modelo == "nf3e":
         assert resposta.json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO", resposta.text
         assert estados == {"deste-0001": "nao_registrado"}
+
+
+def _portas(modelo: str) -> tuple[str, ...]:
+    return ("evento", "documento", *(("v1",) if modelo in CONSULTA_V1 else ()))
+
+
+@pytest.mark.parametrize("falha", [None, TimeoutError("sem resposta")], ids=["responde", "cai"])
+@pytest.mark.parametrize(
+    ("modelo", "tipo", "porta"),
+    [
+        (modelo, tipo, porta)
+        for modelo in (*REPETIVEIS, "nfce", "dce")
+        for tipo in ("cancelamento", *(REPETIVEIS[modelo][:1] if modelo in REPETIVEIS else ()))
+        for porta in _portas(modelo)
+    ],
+)
+async def test_consulta_que_prova_o_evento_antes_da_resposta_nao_derruba_o_pedido(
+    cliente, tenant_pronto, rede, fisco, avisos, app_teste, sessao_db, modelo, tipo, porta, falha
+) -> None:
+    """O autorizador registrou o evento, e a consulta grava a prova dele em outra conexão antes de a resposta chegar."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    chave = await _pela_v1(documento, app_teste, sessao_db)
+    dados = REPETIVEIS[modelo][1] if tipo != "cancelamento" else None
+
+    async def consulta_no_meio() -> None:
+        if porta == "v1":
+            await _consultar_v1(documento, chave)
+        elif porta == "documento":
+            await documento.reconsultar()
+        else:
+            await cliente.post(
+                f"{documento.rota}/eventos/deste-0001/reconsultar", headers=documento.cab
+            )
+
+    fisco.registrado, fisco.falha = consulta_no_meio, falha
+    avisos.clear()
+    feito = await documento.pedir(tipo, dados, "deste-0001")
+    conteudo = detalhe_do_evento((await linha(NfeEvento)).xml_evento)
+    if feito.status_code == 409:
+        # Onde o serviço não devolve a linha que outra requisição concluiu, ele manda repetir o pedido.
+        assert feito.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", feito.text
+        feito = await documento.pedir(tipo, dados, "deste-0001")
+    if feito.status_code == 504:
+        assert falha is not None, feito.text
+        await envelhecer()
+        await _reconsultar(documento, "deste-0001")
+    else:
+        assert feito.status_code in (200, 201), feito.text
+        assert feito.json()["estado"] == "registrado", feito.text
+    assert await _estados(conteudo) == {"deste-0001": "registrado"}
+    assert await documento.estado() == ("cancelado" if tipo == "cancelamento" else "autorizado")
+    assert avisos.count("evento.registrado") == 1
+
+
+@pytest.mark.parametrize(
+    ("modelo", "tipo", "modulo", "funcao"),
+    [
+        ("nfe", "cancelamento", nfe_servico, "registrar"),
+        ("nfe", "carta_correcao", nfe_servico, "registrar"),
+        ("bpe", "cancelamento", bpe_servico, "registrar_evento"),
+        ("bpe", "vinculacao_pagamento", bpe_servico, "registrar_evento"),
+        ("nfcom", "cancelamento", dfe_servico, "cancelar"),
+        ("nfcom", "vinculacao_pagamento", dfe_vinculacao, "vincular"),
+        ("nf3e", "cancelamento", nf3e_servico, "cancelar"),
+        ("dce", "cancelamento", dce_servico, "cancelar"),
+    ],
+    ids=lambda valor: valor if isinstance(valor, str) else "",
+)
+async def test_consulta_que_registra_antes_da_releitura_avisa_uma_vez(
+    cliente, tenant_pronto, rede, fisco, avisos, monkeypatch, modelo, tipo, modulo, funcao
+) -> None:
+    """O serviço gravou o desfecho, e a consulta de outra conexão registra o pedido antes de quem o enviou o reler."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    original = getattr(modulo, funcao)
+
+    async def seguido_da_consulta(*args: Any, **campos: Any) -> Any:
+        feito = await original(*args, **campos)
+        await _reconsultar(documento, "deste-0001")
+        return feito
+
+    monkeypatch.setattr(modulo, funcao, seguido_da_consulta)
+    avisos.clear()
+    dados = REPETIVEIS[modelo][1] if tipo != "cancelamento" else None
+    feito = await documento.pedir(tipo, dados, "deste-0001")
+    assert (feito.status_code, feito.json()["estado"]) == (201, "registrado"), feito.text
+    assert await documento.estado() == ("cancelado" if tipo == "cancelamento" else "autorizado")
+    assert avisos.count("evento.registrado") == 1
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "bpe", "nfcom"])
+async def test_resposta_com_prova_vale_sobre_o_pedido_dado_por_ausente_no_meio(
+    cliente, tenant_pronto, rede, fisco, avisos, modelo
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+
+    async def dado_por_ausente() -> None:
+        await gravar("UPDATE eventos_v2 SET estado = 'nao_registrado'")
+
+    fisco.registrado = dado_por_ausente
+    avisos.clear()
+    feito = await documento.pedir()
+    assert (feito.json()["estado"], await documento.estado()) == ("registrado", "cancelado")
+    assert avisos.count("evento.registrado") == 1
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "cte", "bpe", "nfcom", "nf3e", "dce"])
+async def test_circuito_aberto_com_a_linha_ja_de_outra_tentativa_responde_que_nada_saiu(
+    cliente, tenant_pronto, rede, modelo
+) -> None:
+    """A reserva da linha passou a outra requisição: o serviço desfaz a transação, e a resposta ainda usa o documento."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+
+    async def outra_toma_a_linha() -> None:
+        rede.durante = None
+        await gravar("UPDATE nfe_eventos SET reservado_ate = now() + interval '9 minutes'")
+        raise CircuitoAberto(5)
+
+    rede.durante = outra_toma_a_linha
+    resposta = await documento.pedir()
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["pode_ter_sido_processada"] is False
+    assert await documento.estado() == "autorizado"
 
 
 @pytest.mark.parametrize("modelo", list(ROTA_V1))
@@ -561,7 +706,7 @@ async def _dois_pedidos_sem_resposta(
 def avisos(monkeypatch) -> list[str]:
     """Os `tipo_evento` dos webhooks de evento que as rotas mandaram gravar."""
     vistos: list[str] = []
-    for modulo in (documentos_v2, nf3e_v2, transportes_v2):
+    for modulo in (dce_v2, documentos_v2, nf3e_v2, transportes_v2):
         original = modulo.avisar
 
         async def avisar(*args: Any, _original=original, **campos: Any) -> None:
@@ -667,6 +812,38 @@ async def test_reconsulta_que_solta_o_pedido_deixa_trilha_e_responde_por_ela(
         trilha = await sessao.scalars(
             select(AuditoriaEvento.resultado).where(
                 AuditoriaEvento.acao == f"v2.{modelo}.evento.reconsultar"
+            )
+        )
+        assert trilha.all() == ["nao_registrado"]
+
+
+@pytest.mark.parametrize("porta", ["evento", "v1"])
+async def test_nf3e_pedido_solto_tem_trilha_mesmo_se_o_processo_cai_depois(
+    cliente, tenant_pronto, rede, fisco, app_teste, sessao_db, monkeypatch, porta
+) -> None:
+    """A consulta solta o pedido no commit dela; a trilha vai junto, e não no commit seguinte da rota."""
+    tipo, dados, _ = REPETIVEIS["nf3e"]
+    documento = await _com_evento_alheio(cliente, tenant_pronto, "nf3e")
+    chave = await _pela_v1(documento, app_teste, sessao_db)
+    rede.cai = True
+    await documento.pedir(tipo, dados, "deste-0001")
+    rede.cai = False
+    await envelhecer()
+
+    async def cai(*_args: Any) -> None:
+        raise RuntimeError("o processo caiu")
+
+    if porta == "v1":
+        await _consultar_v1(documento, chave)
+    else:
+        monkeypatch.setattr(nf3e_v2, "_travar_documento_e_registro", cai)
+        with pytest.raises(RuntimeError, match="caiu"):
+            await _reconsultar(documento, "deste-0001")
+    assert (await linha(EventoV2)).estado == "nao_registrado"
+    async with obter_sessionmaker()() as sessao:
+        trilha = await sessao.scalars(
+            select(AuditoriaEvento.resultado).where(
+                AuditoriaEvento.acao == "v2.nf3e.evento.reconsultar"
             )
         )
         assert trilha.all() == ["nao_registrado"]

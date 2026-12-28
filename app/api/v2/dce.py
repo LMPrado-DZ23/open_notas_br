@@ -803,6 +803,7 @@ async def pedir_evento(
     except CircuitoAberto as exc:
         if primeira:
             await desfazer_pedido(db, item, anterior)
+        await db.refresh(documento)
         await _fechado(db, registro, documento)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()

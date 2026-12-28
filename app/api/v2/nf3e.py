@@ -443,7 +443,11 @@ async def reconsultar_nf3e(
     await db.commit()
     try:
         situacao = await servico.reconsultar(
-            db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
+            db,
+            documento,
+            transporte=_simulado(registro.ambiente, transporte_real),
+            url=url,
+            ator=tenant.api_key_prefix,
         )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
@@ -780,6 +784,7 @@ async def pedir_evento_nf3e(
         raise
     except CircuitoAberto as exc:
         await desfazer_pedido(db, evento, antes_do_pedido)
+        await db.refresh(documento)
         await _travar_documento_e_registro(db, registro, documento)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
@@ -931,7 +936,11 @@ async def reconsultar_evento_nf3e(
     await db.commit()
     try:
         situacao = await servico.reconsultar(
-            db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
+            db,
+            documento,
+            transporte=_simulado(registro.ambiente, transporte_real),
+            url=url,
+            ator=tenant.api_key_prefix,
         )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
@@ -956,11 +965,11 @@ async def reconsultar_evento_nf3e(
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
-    #: A sequência é de evento de outro sistema: o serviço soltou este pedido ao gravar a consulta desta requisição.
-    solto = evento.estado == "nao_registrado" and evento.id in situacao.pedidos_soltos
-    if evento.estado != "situacao_incerta" and not solto:
+    if evento.estado != "situacao_incerta":
         await db.commit()
-        return await _saida_evento(db, evento, ja_existia=True)
+        # A sequência é de evento de outro sistema: o serviço soltou este pedido, com a trilha, ao gravar esta consulta.
+        solto = evento.estado == "nao_registrado" and evento.id in situacao.pedidos_soltos
+        return await _saida_evento(db, evento, ja_existia=not solto)
     # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`). Sem ligação, o serviço a apagou
     # porque nada saiu, e o processo caiu antes de desfazer o pedido.
     gravado = (
@@ -968,7 +977,7 @@ async def reconsultar_evento_nf3e(
         if evento.nfe_evento_id
         else None
     )
-    if not solto and gravado is None and evento.created_at < limite:
+    if gravado is None and evento.created_at < limite:
         gravado = await _registro_que_reproduz(
             db, registro, documento, evento, str(definicao.codigo)
         )

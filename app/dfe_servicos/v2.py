@@ -1027,7 +1027,12 @@ async def pedir_evento(
     # fica `situacao_incerta`, e a rejeição é o resto.
     incerto = (duplicado and not aceito) or desfecho.desfecho_pendente
     await _fechado(perfil, db, registro, documento)
-    if aceito:
+    # Se outra requisição concluiu a linha no meio do envio, o rollback do serviço expirou o pedido.
+    await db.refresh(item, with_for_update=True)
+    if item.estado == "registrado":
+        # A consulta registrou o pedido enquanto esta resposta vinha (e já avisou): nada a regravar.
+        pass
+    elif aceito:
         registrar_pedido(item, gravado, duplicidade=DUPLICIDADE_DE_EVENTO)
         await refletir_cancelamento(db, registro)
         # Contrato do aviso: o `evento.registrado` do cancelamento já sai com o documento `cancelado`.

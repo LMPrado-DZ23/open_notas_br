@@ -463,7 +463,9 @@ async def consultar_nf3e(
     # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
     limite = await limite_da_ausencia(db)
     try:
-        situacao = await servico.reconsultar(db, documento, transporte=transporte, url=url)
+        situacao = await servico.reconsultar(
+            db, documento, transporte=transporte, url=url, ator=tenant.api_key_prefix
+        )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê e nada muda; repetir é seguro.
         raise consulta_sem_resposta(

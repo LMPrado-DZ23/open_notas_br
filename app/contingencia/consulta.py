@@ -150,7 +150,11 @@ async def _consultar_de_servicos(
         ).cstat
         await sessao.commit()
         return cstat
-    return (await nf3e.reconsultar(sessao, documento, transporte=transporte, url=alvo.url)).cstat
+    return (
+        await nf3e.reconsultar(
+            sessao, documento, transporte=transporte, url=alvo.url, ator="contingencia:consulta"
+        )
+    ).cstat
 
 
 async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: TransporteSOAP) -> str:

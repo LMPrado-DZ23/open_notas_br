@@ -390,6 +390,7 @@ async def emitir_nfse(
         await db.flush()
     except IntegrityError:
         await db.rollback()
+        await db.refresh(tenant)  # o rollback expira a sessão inteira
         existente = await _buscar_por_idempotencia(db, tenant.id, chave)
         if existente is None:
             raise HTTPException(

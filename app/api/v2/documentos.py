@@ -3042,11 +3042,14 @@ async def pedir_evento(
         # A resposta chegou depois da rede: documento fiscal e registro relidos com trava, nessa ordem.
         await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
         await db.refresh(registro, with_for_update=True)
-        registrar_pedido(evento, gravado, duplicidade="573")
-        await avisar_registrado(db, tenant, registro, evento)
-        if pedido.tipo in EVENTOS_DE_CANCELAMENTO:
-            registro.estado = "cancelado"
-            await avisar(db, tenant, registro)
+        await db.refresh(evento, with_for_update=True)
+        # A reconsulta pode ter registrado o pedido enquanto esta resposta vinha (e já avisou): nada a regravar.
+        if evento.estado != "registrado":
+            registrar_pedido(evento, gravado, duplicidade="573")
+            await avisar_registrado(db, tenant, registro, evento)
+            if pedido.tipo in EVENTOS_DE_CANCELAMENTO:
+                registro.estado = "cancelado"
+                await avisar(db, tenant, registro)
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.evento",

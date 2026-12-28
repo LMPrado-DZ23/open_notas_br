@@ -60,6 +60,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1
 from app.contingencia import servico as contingencia
+from app.core import auditoria
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
@@ -81,6 +82,7 @@ from app.core.retorno_de_evento import (
 from app.core.ufs import sigla_de
 from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.contrato_v2 import EventoV2
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -563,8 +565,11 @@ async def reconsultar(
     *,
     transporte: TransporteSOAP,
     url: str,
+    ator: str,
 ) -> consulta_nf3e.Situacao:
-    """Consulta a chave e grava o que a resposta prova. Exceções de transporte e de leiaute sobem sem gravar."""
+    """Consulta a chave e grava o que a resposta prova. Exceções de transporte e de leiaute sobem sem gravar.
+
+    `ator`: quem consultou, na trilha dos pedidos do `/v2` que a consulta soltou, gravada no mesmo commit."""
     situacao = await consulta_nf3e.consultar(
         transporte, url=url, chave=documento.chave or "", tp_amb=tp_amb(documento.ambiente)
     )
@@ -604,6 +609,22 @@ async def reconsultar(
             documento.codigo_status = situacao.cstat
             documento.mensagem_status = situacao.motivo
     await _fechar_fatura(db, documento)
+    for solto_id in situacao.pedidos_soltos:
+        solto = await db.get_one(EventoV2, solto_id)
+        await auditoria.registrar(
+            db,
+            acao="v2.nf3e.evento.reconsultar",
+            recurso_tipo="evento_v2",
+            ator=ator,
+            tenant_id=documento.tenant_id,
+            recurso_id=documento.chave,
+            resultado=solto.estado,
+            detalhe={
+                "chave": documento.chave,
+                "cstat": situacao.cstat,
+                "idempotency_key": solto.idempotencia,
+            },
+        )
     await db.commit()
     return situacao
 

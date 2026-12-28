@@ -900,7 +900,10 @@ def montar_router(
             ) from exc
         # O serviço gravou o desfecho e o documento fiscal (commit): agora a referência v2 e o pedido de evento.
         await _retomar_evento(db, tenant, registro, item)
-        if resultado.aceito:
+        if item.estado == "registrado":
+            # A consulta registrou o pedido enquanto esta resposta vinha (e já avisou): nada a regravar.
+            pass
+        elif resultado.aceito:
             registrar_pedido(item, resultado.registro, duplicidade=DUPLICIDADE_DE_EVENTO)
             await refletir_cancelamento(db, registro)
             await avisar_registrado(db, tenant, registro, item)

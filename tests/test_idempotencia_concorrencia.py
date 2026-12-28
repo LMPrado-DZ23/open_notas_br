@@ -18,6 +18,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from app.api.v1 import emissoes
 from app.core import idempotencia
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
@@ -119,6 +120,30 @@ class TestRepeticaoSequencial:
             )
         ).scalar_one()
         assert total == 2
+
+
+class TestConstraint:
+    """A segunda camada, com a sessão real: o rollback expira o tenant, e a recuperação ainda o usa."""
+
+    @pytest.mark.parametrize(("apagada", "status"), [(False, 200), (True, 409)])
+    async def test_a_fatura_de_outra_transacao_e_recuperada(
+        self, cliente, pronto, monkeypatch, apagada, status
+    ) -> None:
+        cabecalho = {**pronto["cabecalho"], "Idempotency-Key": CHAVE}
+        primeira = await cliente.post("/v1/emissoes", json=CORPO, headers=cabecalho)
+        assert primeira.status_code == 201, primeira.text
+        original = emissoes._buscar_por_idempotencia
+        buscas: list[str] = []
+
+        async def busca(*args):
+            buscas.append(args[2])
+            return None if apagada or len(buscas) == 1 else await original(*args)
+
+        monkeypatch.setattr(emissoes, "_buscar_por_idempotencia", busca)
+        segunda = await cliente.post("/v1/emissoes", json=CORPO, headers=cabecalho)
+        assert (segunda.status_code, len(buscas)) == (status, 2), segunda.text
+        if not apagada:
+            assert segunda.json()["invoice_id"] == primeira.json()["invoice_id"]
 
 
 class TestSimultaneidade:
