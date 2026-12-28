@@ -3,10 +3,9 @@
 Fontes: MOC 7.0, Anexo I e Visão Geral (seção 8.5, RECOPI); NT 2021.003 v1.50 (GTIN); NT 2021.004 v1.35 (`tpAto`); NT
 2024.003 v1.10 (`agropecuario`); NT 2025.002-RTC v1.62; NT 2026.002 v1.11 (`tpImp` 6).
 
-Fora daqui, por falta de tabela versionada no repositório: prefixo GS1 do GTIN (882 e 884, "Tabela Prefixo GS1"), GTIN no
-cadastro (9I03 e 9I12, CCG), unidade tributável por NCM no comércio exterior (817, "Tabela de NCM e respectiva Utrib", NT
-2016.003 v3.70), dígito da IE por UF (211) e regime especial por UF (941). E, por serem facultativas e a critério da UF, as
-do `agropecuario` que cruzam NCM e guia (835, 836, 309, 310 e 312) e o prazo do `dhSaiEnt` (504 a 506), que vira aviso.
+Fora daqui: o GTIN no cadastro (9I03 e 9I12), que só a SEFAZ consulta, e o dígito da IE por UF (211), sem roteiro versionado. As
+facultativas, a critério da UF, viram aviso (`app.contrato_v2.avisos`): prazo do `dhSaiEnt` (504 a 506), regime especial (941) e as
+do `agropecuario` que cruzam NCM e guia (309, 310, 312, 835 e 836).
 """
 
 from __future__ import annotations
@@ -20,6 +19,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from app.contrato_v2.regras import CENTAVO, MOC, NT_TIPO_2, Arvore, Contexto, Registrar, _regra
 from app.nfe.totais import caminho
 from app.rtc.nfe import suframa_valida
+from app.tax.tabelas_nfe import prefixo_gs1_valido, unidade_do_comercio_exterior
 from notasbr.cadastros import cnpj_valido, cpf_valido, mesma_raiz
 from notasbr.chave import cnpj_da_chave
 
@@ -37,6 +37,10 @@ SERIES_DA_AVULSA = range(890, 900)
 SEM_CODIGO_DO_PRODUTO = frozenset({"91", "99"})
 #: LC02: telefone celular inteligente, sempre identificado pelo IMEI.
 NCM_SMARTPHONE = "85171300"
+#: I14-10 (817): além da exportação, as operações vinculadas a ela.
+CFOP_VINCULADO_A_EXPORTACAO = frozenset(
+    {"1501", "2501", "5501", "5502", "5504", "5505", "6501", "6502", "6504", "6505"}
+)
 XPROD_HOMOLOGACAO = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
 
 
@@ -362,11 +366,13 @@ def _suframa_do_destinatario(ctx: Contexto, registrar: Registrar) -> None:
 
 def _gtin(n: int, det: Arvore, registrar: Registrar) -> None:
     comercial, tributavel = (str(caminho(det, "prod", tag)) for tag in ("cEAN", "cEANTrib"))
-    for tag, codigo, regra in (
-        ("cEAN", comercial, "I03-10 (611)"),
-        ("cEANTrib", tributavel, "I12-10 (612)"),
+    for tag, codigo, regra, do_prefixo in (
+        ("cEAN", comercial, "I03-10 (611)", "I03-20 (882)"),
+        ("cEANTrib", tributavel, "I12-10 (612)", "I12-20 (884)"),
     ):
-        if codigo != SEM_GTIN and not gtin_valido(codigo):
+        if codigo == SEM_GTIN:
+            continue
+        if not gtin_valido(codigo):
             _regra(
                 registrar,
                 f"{NT_GTIN}, {regra}: {tag} com dígito de controle inválido",
@@ -374,6 +380,15 @@ def _gtin(n: int, det: Arvore, registrar: Registrar) -> None:
                 tag=tag,
                 recebido=codigo,
                 esperado="GTIN de 8, 12, 13 ou 14 dígitos com dígito válido, ou SEM GTIN",
+            )
+        elif not prefixo_gs1_valido(codigo):
+            _regra(
+                registrar,
+                f"{NT_GTIN}, {do_prefixo}: {tag} com prefixo inválido",
+                item=n,
+                tag=tag,
+                recebido=codigo,
+                esperado="prefixo da Tabela Prefixo GS1 do Portal da NF-e; o GTIN de 14 dígitos não começa com zero",
             )
     if (comercial == SEM_GTIN) != (tributavel == SEM_GTIN):
         falta, regra = (
@@ -423,6 +438,25 @@ def _unidade_tributavel(ctx: Contexto, n: int, det: Arvore, registrar: Registrar
             tag="vUnTrib",
             recebido=str(calculado),
             esperado=str(total),
+        )
+
+
+def _unidade_do_comercio_exterior(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
+    """NCM fora da tabela, ou ainda sem vigência na emissão, não tem unidade a comparar."""
+    exportacao = ctx.ide["tpNF"] == "1" and ctx.ide["idDest"] == "3"
+    vinculada = caminho(det, "prod", "CFOP") in CFOP_VINCULADO_A_EXPORTACAO
+    if ctx.modelo != "55" or not (exportacao or vinculada):
+        return
+    informada = str(caminho(det, "prod", "uTrib"))
+    esperada = unidade_do_comercio_exterior(str(caminho(det, "prod", "NCM")), ctx.data_emissao)
+    if esperada is not None and informada.upper() != esperada.upper():
+        _regra(
+            registrar,
+            f"{MOC}, I14-10 (817): unidade tributável incompatível com o NCM em operação com o comércio exterior",
+            item=n,
+            tag="uTrib",
+            recebido=informada,
+            esperado=esperada,
         )
 
 
@@ -554,6 +588,7 @@ def conferir(ctx: Contexto, extra: Complementos, registrar: Registrar) -> None:
     for n, det in enumerate(ctx.det, start=1):
         _gtin(n, det, registrar)
         _unidade_tributavel(ctx, n, det, registrar)
+        _unidade_do_comercio_exterior(ctx, n, det, registrar)
         _recopi(ctx, n, det, registrar)
         _identificacao_do_produto(n, det, registrar)
         _subapuracao_na_zfm(ctx, extra, n, det, registrar)

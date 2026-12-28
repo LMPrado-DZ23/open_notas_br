@@ -971,7 +971,8 @@ async def test_capacidades_dizem_o_que_cada_modelo_tem(cliente, tenant_pronto):
     }
     for grupos, fora in por_modelo.values():
         assert all(t in grupos for t in ("cEAN", "uTrib", "obsItem", "retTrib", "agropecuario"))
-        assert {"cana", "cIndOp", "infProdNFF", "prefixo do GTIN", "uTrib por NCM"} <= fora
+        assert {"cana", "cIndOp", "infProdNFF", "GTIN no CCG", "dígito da IEST"} <= fora
+        assert not {"prefixo do GTIN", "uTrib por NCM", "tpAto por UF"} & fora
     grupos_nfe, fora_nfe = por_modelo["nfe"]
     grupos_nfce, fora_nfce = por_modelo["nfce"]
     so_nfe = {"dhSaiEnt", "IEST", "ISUF", "nRECOPI", "tpCredPresIBSZFM", "gContranotaPR"}

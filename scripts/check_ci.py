@@ -135,6 +135,11 @@ CHECAGENS: tuple[Checagem, ...] = (
         "tabela de CFOP",
         [sys.executable, "-m", "scripts.extrair_cfop", "--check"],
     ),
+    # Prefixo GS1 e uTrib por NCM: `app/tax/data/gs1_prefixos.json` e `ncm_utrib.json.gz` saem das planilhas do Portal.
+    Checagem(
+        "tabelas do Portal da NF-e",
+        [sys.executable, "-m", "scripts.extrair_tabelas_nfe", "--check"],
+    ),
     # Rastreabilidade (B2): requisito -> fonte oficial -> implementacao -> teste -> evidencia. Reprova
     # requisito obrigatorio sem fonte registrada e caminho citado que nao existe.
     Checagem(

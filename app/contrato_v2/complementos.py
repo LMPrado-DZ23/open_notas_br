@@ -159,7 +159,7 @@ class ComplementosDoItem(Estrito):
         pattern=r"^(?:SEM GTIN|[0-9]{8}|[0-9]{12,14})$",
         description=(
             "GTIN da unidade comercial (I03): dígito conferido (611). Omitido, sai SEM GTIN. Vai junto com cEANTrib (885 "
-            "e 886); o cadastro no CCG e o prefixo GS1 ficam com a SEFAZ"
+            "e 886); o prefixo GS1 é conferido na tabela do Portal (882 e 884); o cadastro no CCG fica com a SEFAZ"
         ),
     )
     cEANTrib: str | None = Field(

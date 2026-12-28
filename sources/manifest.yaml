@@ -6252,6 +6252,56 @@ fontes:
       Alíquotas e regras do Imposto Seletivo, citadas em app/tributario/regimes.py. O Capítulo IV produz efeitos a partir de
       2 de fevereiro de 2027 (art. 40, III).
     limitacao: "O início da incidência e do destaque foi adiado para 01/03/2027 pelo comunicado conjunto de 23/12/2026."
+  - id: F-PORTAL-NFE-NCM-UTRIB-IT-2024-001-V2-40
+    requisito: [REQ-2]
+    orgao: "Portal da NF-e"
+    titulo: "Tabela de NCM 2022 com a uTrib do comércio exterior (IT 2024.001 v2.40)"
+    arquivo: sources/oficiais/tabelas-nfe-2026-12-28/it-2024.001-v2.40-ncm-utrib-vig-20261001.xlsx
+    bytes: 310404
+    sha256: afc8bfc94c4f957572dbcb94be2b1b0ce226124dc6d4d60eea94163305de98af
+    url: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=/NJarYc9nus="
+    nome_original: "IT2024.001v2.40 - Tabela NCM 2022 com Utrib_Comércio Exterior_vigência 01.10.26.xlsx"
+    data_acesso: "2026-12-28"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Unidade tributável por NCM e vigência de cada NCM, da regra I14-10 (817) da NF-e (scripts/extrair_tabelas_nfe.py).
+    limitacao: >
+      O rótulo do link no Portal diz "Vigente a partir de 01/02/2026"; o nome do arquivo e o da aba dizem 01/10/2026, a data da v2.40
+      do IT 2024.001. O motor usa as datas de cada linha. Nenhuma linha traz fim de vigência, e NCM extinto não consta: a unidade
+      dele em nota emitida antes da extinção não está aqui.
+  - id: F-PORTAL-NFE-PREFIXO-GS1
+    requisito: [REQ-2]
+    orgao: "Portal da NF-e"
+    titulo: "Tabela Prefixo GS1"
+    arquivo: sources/oficiais/tabelas-nfe-2026-12-28/tabela-prefixo-gs1.xlsx
+    bytes: 22170
+    sha256: 6f75b924f7fc97a2b5c4b6483479c035304ec642b48eebc61bd2b1afb5b62606
+    url: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=/NJarYc9nus="
+    nome_original: "Tabela_Prefixo_GS1.xlsx"
+    data_acesso: "2026-12-28"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Faixas de prefixo válidas e a explicação de como tirá-lo do GTIN, das regras I03-20 (882) e I12-20 (884).
+    limitacao: >
+      Sem data de vigência nem versão. A coluna indEsp é só ilustração, segundo a própria tabela.
+  - id: F-PORTAL-NFE-REGIME-ESPECIAL
+    requisito: [REQ-2]
+    orgao: "Portal da NF-e"
+    titulo: "Tabela de Padrões de Regime Especial de crédito e/ou débito (Regra Z13-10)"
+    arquivo: sources/oficiais/tabelas-nfe-2026-12-28/tabela-padroes-regime-especial.xlsx
+    bytes: 9860
+    sha256: c10d2fdb149fd8cd82383d41d82db9a1acbd2b11714b549c3184549baec5dcd2
+    url: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=/NJarYc9nus="
+    nome_original: "Tabela de Padrões de Regime Especial.xlsx"
+    data_acesso: "2026-12-28"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Padrão do nProc por UF, da regra Z13-10 (941), facultativa: aviso em app/contrato_v2/avisos.py.
+    limitacao: >
+      Só o Paraná consta. A expressão regular da planilha não é executada: a do motor é própria, ancorada, e conferida com os exemplos.
   - id: F-CFOP-PORTAL-NFE-V210
     requisito: [REQ-2]
     orgao: "Portal da NF-e"

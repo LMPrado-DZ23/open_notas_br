@@ -155,15 +155,10 @@ SO_EM_DEBITO_OU_CREDITO = {
 
 #: Limites que não são um campo do pedido: entram em `indisponiveis` das capacidades.
 LIMITES = {
-    "prefixo do GTIN": (
-        "o prefixo (882 e 884) e o cadastro no CCG não são conferidos: a Tabela Prefixo GS1 não está versionada"
+    "GTIN no CCG": "o Cadastro Centralizado de GTIN (9I03 e 9I12, NT 2021.003 v1.50) só a SEFAZ consulta",
+    "dígito da IEST": (
+        "a IE do substituto (211) não é conferida pela regra de cada UF: o roteiro de cálculo por UF não está versionado"
     ),
-    "uTrib por NCM": (
-        "a unidade tributável do comércio exterior (I14-10, 817) não é conferida: falta a Tabela de NCM e respectiva "
-        "Utrib da NT 2016.003 v3.70"
-    ),
-    "dígito da IEST": "a IE do substituto (211) não é conferida pela regra de cada UF",
-    "tpAto por UF": "o regime especial do procRef (941) não é conferido: a tabela por UF não está versionada",
 }
 LIMITE_TIPO_2 = {
     "tpImp=6 com tpEmis=9": (
@@ -212,13 +207,15 @@ CAPACIDADES: dict[str, list[Any]] = {
         COMPRA_GOV_NFE,
         "finNFe 1 a 4, tpNF, idDest, indFinal, indPres, indIntermed, infIntermed",
         "NFC-e sem destinatário (consumidor não identificado)",
-        "GTIN com dígito conferido (cEAN, cEANTrib) e cBarra, cBarraTrib (NT 2021.003 v1.50 e NT 2020.005 v1.21)",
-        "uTrib, qTrib e vUnTrib diferentes da unidade comercial",
+        "GTIN com dígito e prefixo GS1 conferidos (cEAN, cEANTrib) e cBarra, cBarraTrib (NT 2021.003 v1.50 e NT 2020.005 "
+        "v1.21)",
+        "uTrib, qTrib e vUnTrib diferentes da unidade comercial, com a uTrib por NCM conferida no comércio exterior (817)",
         "NVE, nFCI, infProdEmb, identProd e obsItem no item",
         "xFant, xCpl, fone, IM, CNAE e gIdentificacaoAdicional no emitente; xCpl, fone, IM, cCIBObra e "
         "gIdentificacaoAdicional no destinatário",
         "cMunFGIBS com indPres 5 (NT 2025.002-RTC v1.62)",
-        "retTrib; infAdFisco, obsCont, obsFisco e procRef com tpAto (NT 2021.004 v1.35)",
+        "retTrib; infAdFisco, obsCont, obsFisco e procRef com tpAto (NT 2021.004 v1.35), com aviso do regime especial fora "
+        "do padrão da UF (941)",
         "agropecuario: receituário de defensivo ou guia de trânsito (NT 2024.003 v1.10)",
         *COMPLEMENTOS_NFE,
     ],
