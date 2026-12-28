@@ -4239,26 +4239,39 @@ testes em `tests/test_nfe_campos_comuns.py`.
 - **Emitente no pedido, sem cadastro novo.** A identidade do emitente da NF-e sempre veio inteira no pedido; não há cadastro dela
   no motor. `xFant`, `xCpl`, `fone`, `IM` e `CNAE` seguem o mesmo caminho. `IEST` é por nota: vale a da UF do destinatário.
   `telefone`, que o contrato já aceitava e não escrevia, continua fora do XML para não mudar nota de quem já o manda; o campo é `fone`.
-- **O que recusa e o que avisa.** Regra obrigatória ou de conta exata recusa antes de numerar, inclusive 630 (`vProd` =
-  `vUnTrib` x `qTrib`) e 350 (RECOPI), facultativas no MOC mas só alcançáveis por campo novo. O que fica a critério da UF vira aviso: 504 a
-  506 (`dhSaiEnt`), 347 em operação interna (`IEST`) e 625 (SUFRAMA).
+- **O que recusa e o que avisa.** Recusa antes de numerar só a regra que a fonte traz como obrigatória, a partir da data dela. A
+  que fica a critério da UF (coluna "Facul.") vira aviso, porque a UF que não a aplica autoriza a nota: 504 a 506 (`dhSaiEnt`), 347
+  em operação interna (`IEST`), 625 (SUFRAMA), 630 (`vProd` = `vUnTrib` x `qTrib`; MOC, p. 93) e 350 (RECOPI; MOC, p. 99). O que o
+  leiaute só descreve, sem regra de validação, também avisa: LC02, LC03 e Z13.
+- **Etapa 2 da NT 2025.002-RTC v1.62 (p. 7).** 1291 a 1302 (`gIdentificacaoAdicional` e `gContranotaPR`) só recusam a nota emitida
+  desde 22/02/2027 em homologação e 22/03/2027 em produção. Até lá os campos saem sem conferência.
 - **GTIN (NT 2021.003 v1.50).** Conferidos dígito (611, 612), prefixo (882, 884; ver a seção de 2026-12-28), par
   `cEAN`/`cEANTrib` (885, 886) e item com ISSQN (887). O cadastro no CCG só a SEFAZ tem.
 - **`retTrib`.** Fica fora da conferência de totais: nenhum grupo do item soma nele. Zero é ausência (`TDec_1302Opc`).
 - **`tpImp`.** O XML leva o tipo; o PDF não muda. O `a4` daqui é paisagem, então o `tpImp` 1 explícito também recebe
   `DANFE_DIFERE_DO_TPIMP`; omitido, continua saindo 1, sem aviso, como antes.
-- **`tpImp` 6 (NT 2026.002 v1.11).** A NF-e segue as condições da NFC-e (705, 708, 715 a 718, 348, 382, 742, 753, 755 a 760, 766) e leva
+- **`tpImp` 6 (NT 2026.002 v1.11).** A NF-e segue as condições da NFC-e (705, 708, 715 a 718, 348, 382, 742, 753, 755 a 760, 766, 780) e leva
   `infNFeSupl` com o QR Code v3 e as URLs da NFC-e da UF. A extensão ao tipo 6 das regras 750, 751 e 752 está **riscada** na página 19 da NT e não
   é aplicada. Fora: a emissão off-line (`tpEmis` 9) e o impresso.
 - **NFC-e, da mesma NT.** `indPres` 5 passa a ser aceito, com `cMunFGIBS` obrigatório (1005, NT 2025.002-RTC v1.62), e o CFOP 5.910
   entra nas listas da N12-40 e da N12-44. `indTot` 0 passa a ser recusado (774).
+- **CST 61 e CFOP do varejo (mesma NT, p. 12 e 15 a 17).** O CST 61 entrou na N12-30. A N12-40 e a N12-44 não o citam: o CFOP dele é
+  conferido pela lista inteira da I08-150 (725). As observações dizem que "poderá ser permitido" o 5.949 no RS (CST 90, CSOSN 900) e
+  em SP (CST 40, CSOSN 900), e o 5.405 no CE (CST 90, CSOSN 900): o motor aceita e a SEFAZ decide, como no CST 90. Na N12a-40, o
+  texto do RS diz "CST 90"; vale a I08-150, que dá CSOSN 900 ou CST 90.
+- **Limite do varejo (W16-30, 780; mesma NT, p. 18, e MOC, p. 122).** NFC-e e `tpImp` 6 com `vNF` acima de R$ 200.000,00 são recusados.
+  É o valor padrão; a UF pode ter outro, que nenhuma fonte versionada lista.
+- **Atraso do varejo (B09-40, 704; mesma NT, p. 8).** Não é conferido: a conta é entre o `dhEmi` e o relógio da SEFAZ na recepção.
+  Está nos limites das capacidades.
+- **`cMunFGIBS` (B12a).** Só vai sem o endereço do destinatário, e a E05-10 (726) exige esse endereço em toda NF-e. O campo fica só na
+  NFC-e; na NF-e, inclusive com `tpImp` 6, é recusado com as duas regras citadas.
 - **Não montados, com 409.** `cana` (grupo ZC), `infProdNFF` (só o aplicativo da NFF) e `cIndOp` (B25d): a NF-e só admite 010104 e
   010105, e a 1110 exige com eles o grupo `retirada`.
 - **DANFE.** O A4 já imprimia `IEST`, `infAdFisco` e `infCpl`, o que o MOC 7.0, Anexo II, 3.1.8, manda. `obsCont` é facultativo e não sai. O GTIN
   não está entre as colunas obrigatórias do 3.1.7 e não é impresso.
-- **`identProd` (NT 2025.002-RTC v1.62, LC02 e LC03).** O grupo informado é conferido: NCM 85171300 só com o tipo 04 (IMEI), e os tipos
-  que não são 91 nem 99 pedem ao menos um `cIdentProd`. A NT chama o grupo de obrigatório para esse NCM, mas não traz rejeição para a
-  falta: a venda sem ele não é recusada.
+- **`identProd` (NT 2025.002-RTC v1.62, p. 21, LC02 e LC03).** O leiaute pede o tipo 04 (IMEI) no NCM 85171300 e ao menos um
+  `cIdentProd` nos tipos que não são 91 nem 99. Não há rejeição, e o XSD aceita: a nota sai com aviso. O mesmo vale para o `tpAto` fora
+  do `indProc` 0 (Z13, NT 2021.004 v1.35, p. 13). A falta do grupo no NCM 85171300 não gera aviso.
 - **Importação de planilha.** O CSV de lote é só de NFS-e: não há coluna de NF-e a acrescentar.
 - **`/v1`.** Não muda: os campos são do `/v2`.
 
@@ -4274,8 +4287,8 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
   homologação em 01/09/2026, produção em 05/10/2026. NF-e de saída, com `finNFe` 1 ou 3, que referencia NFC-e, CF-e ou NF-e com
   `tpImp` 6 (679), e CFOP 5.929/6.929 com NFC-e referenciada (375): homologação em 01/09/2026, produção em 14/12/2026. A v1.11 só
   adiou a produção. A simulação segue a homologação.
-- **`tpImp` da nota referenciada.** Não está na chave. Se a nota está na conta, o motor lê o XML dela; se não está, sai o aviso
-  `REFERENCIA_NAO_CONFERIDA`. A nota de outra conta conta como desconhecida. `refNFeSig` (código zerado) só recebe o aviso: a regra
+- **`tpImp` da nota referenciada.** Não está na chave. Se a nota está na conta e foi autorizada, o motor lê o XML autorizado; se não,
+  sai o aviso `REFERENCIA_NAO_CONFERIDA`. A nota de outra conta conta como desconhecida. `refNFeSig` (código zerado) só recebe o aviso: a regra
   fala da tag `refNFe`.
 - **Contranota de produtor.** Com `refNFP` vedado, o caminho é `refNFe` com a NF-e do produtor. BA10-20 a BA10-50 são facultativas da
   UF e não são conferidas.
@@ -4289,8 +4302,9 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
   2024.001. Valem as datas das linhas, e a mais nova é 01/10/2026. Nenhuma linha traz fim de vigência.
 - **Prefixo GS1 (I03-20 e I12-20, 882 e 884; NT 2021.003 v1.50, p. 11).** GTIN em 14 posições; seis zeros à frente indicam GTIN-8, com o
   prefixo da 7ª à 9ª; nos outros, da 2ª à 4ª. Faixa especial (circulação restrita, ISSN, ISBN, cupom) é válida: a tabela diz que a
-  marca é ilustração. A tabela diz também que o GTIN-14 não começa com zero, e esse código é recusado: o produto vai com o GTIN-13. Pela
-  Tabela 2 da nota (p. 10), as duas já valem em toda autorizadora: AM e BA entraram na etapa 1, em 12/09/2022.
+  marca é ilustração. O roteiro de validação da planilha completa o código com zeros até 14 posições e só consulta a faixa. A frase "o
+  primeiro algarismo do GTIN-14 não pode ser zero" fala da composição do código, não de rejeição: `07891000315507` é aceito, com o
+  aviso `GTIN_14_COM_ZERO_A_FRENTE`. Pela Tabela 2 da nota (p. 10), as duas já valem em toda autorizadora: AM e BA entraram na etapa 1, em 12/09/2022.
 
 **Só avisa**, porque a nota dá a regra como facultativa da UF:
 
@@ -4304,3 +4318,9 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
 **`tpImp` 6 e três regras só da NFC-e.** B25b-70 (1005, NT 2025.002-RTC v1.62, p. 39), I05k-10 (1165, mesma nota, p. 43) e E18-10 (730, MOC
 7.0, Anexo I, p. 87) têm o modelo 65 na coluna do modelo, e nenhuma está na lista de regras que a NT 2026.002 v1.11 (p. 3) estende ao
 Tipo 2. Não se aplicam à NF-e com `tpImp` 6.
+
+**Data do aviso.** Sem `dhEmi` no pedido, os avisos que dependem da data usam a emissão gravada na nota, e não a hora da chamada. A
+repetição da mesma referência devolve os mesmos avisos. Se o XML já foi apagado, vale a hora do registro.
+
+**Nomes no OpenAPI.** Classe nova com o nome de uma publicada faz o FastAPI renomear as duas. As dos campos novos são
+`ObservacaoNfeIn`, `ProcRefNfeIn` e `RetTribNfeIn`; os componentes já publicados não mudaram.

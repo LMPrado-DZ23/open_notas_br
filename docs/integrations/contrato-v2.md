@@ -436,8 +436,8 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `caracteristica_transporte` | string ou null | não |
 | `caracteristica_servico` | string ou null | não |
 | `observacoes` | string ou null | não |
-| `observacoes_contribuinte` | lista de app__cte__schemas__ObservacaoIn | não |
-| `observacoes_fisco` | lista de app__cte__schemas__ObservacaoIn | não |
+| `observacoes_contribuinte` | lista de ObservacaoIn | não |
+| `observacoes_fisco` | lista de ObservacaoIn | não |
 | `autorizados_xml` | lista de string | não |
 | `versao_processo` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -663,8 +663,8 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `origem_calculo` | string ou null | não |
 | `destino_calculo` | string ou null | não |
 | `observacoes` | string ou null | não |
-| `observacoes_contribuinte` | lista de app__cte__schemas__ObservacaoIn | não |
-| `observacoes_fisco` | lista de app__cte__schemas__ObservacaoIn | não |
+| `observacoes_contribuinte` | lista de ObservacaoIn | não |
+| `observacoes_fisco` | lista de ObservacaoIn | não |
 | `autorizados_xml` | lista de string | não |
 | `versao_processo` | string ou null | não |
 | `chaves_complementadas` | lista de string | não |
@@ -1210,9 +1210,9 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `cMunFGIBS` | string ou null | não |
 | `tpImp` | string ou null | não |
 | `infAdFisco` | string ou null | não |
-| `obsCont` | lista de app__contrato_v2__complementos__ObservacaoIn ou null | não |
-| `obsFisco` | lista de app__contrato_v2__complementos__ObservacaoIn ou null | não |
-| `procRef` | lista de app__contrato_v2__complementos__ProcRefIn ou null | não |
+| `obsCont` | lista de ObservacaoNfeIn ou null | não |
+| `obsFisco` | lista de ObservacaoNfeIn ou null | não |
+| `procRef` | lista de ProcRefNfeIn ou null | não |
 | `agropecuario` | AgropecuarioIn ou null | não |
 | `tpEmis` | `1` \| `4` \| `5` \| `6` \| `7` \| `9` | não |
 | `dhCont` | string ou null | não |
@@ -1409,7 +1409,14 @@ Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
   contrário (rejeições 835 e 309).
 - `ANIMAL_SEM_GUIA`: gado bovino sem guia de trânsito, com emitente na BA, em GO, no MA ou em MT (rejeição 836).
 - `GUIA_ANIMAL_SEM_ANIMAL` e `GUIA_VEGETAL_SEM_VEGETAL`: guia sem o produto dela (rejeições 310 e 312).
-- `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota que não está na conta, ou uma `refNFeSig`. Se for
+- `GTIN_14_COM_ZERO_A_FRENTE`: `cEAN` ou `cEANTrib` de 14 dígitos que começa com zero, também na NFC-e. A nota sai.
+- `UNIDADE_TRIBUTAVEL_DIVERGENTE`: `vUnTrib` x `qTrib` diferente do `vProd`, também na NFC-e (rejeição 630).
+- `RECOPI_INVALIDO`: `nRECOPI` fora da estrutura ou com dígito errado (rejeição 350).
+- `IDENTPROD_FORA_DO_LEIAUTE`: `identProd` sem `cIdentProd`, ou NCM 85171300 com tipo diferente de 04, também na NFC-e.
+  O leiaute pede, mas nenhuma regra recusa.
+- `TPATO_FORA_DA_SEFAZ`: `procRef` com `tpAto` e `indProc` diferente de 0, também na NFC-e. O leiaute pede, mas nenhuma
+  regra recusa.
+- `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota sem XML autorizado na conta, ou uma `refNFeSig`. Se for
   NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).
 
 ## O que a NF-e passou a recusar
@@ -1425,6 +1432,12 @@ Brasília; `simulacao` segue a data de homologação. A repetição de uma refer
 | 679 | NF-e de saída, com `finNFe` 1 ou 3, que referencia NFC-e, CF-e ou NF-e da conta com `tpImp` 6 | 01/09/2026 | 14/12/2026 |
 | 375 | CFOP 5.929 ou 6.929 com `refNFe` de NFC-e | 01/09/2026 | 14/12/2026 |
 | 817 | `uTrib` (ou `uCom`, sem ela) diferente da unidade do NCM na exportação e nos CFOP vinculados a ela | sempre | sempre |
+
+Na NFC-e, e na NF-e com `tpImp` 6, também são recusados o `vNF` acima de R$ 200.000,00 (780; é o valor padrão, e a UF pode
+ter outro) e o `indTot` 0 (774). A 704, `dhEmi` mais de 5 minutos antes da recepção, quem confere é a SEFAZ.
+
+Os campos `gIdentificacaoAdicional` e `gContranotaPR` só são conferidos (1291 a 1302) na nota emitida desde 22/02/2027 em
+homologação e 22/03/2027 em produção.
 
 ## Avisos de webhook
 
