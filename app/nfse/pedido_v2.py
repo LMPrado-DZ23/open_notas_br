@@ -23,6 +23,7 @@ from app.contrato_v2.nfse import (
     ConteudoNfseV2In,
     DestinatarioNfseIn,
     DocAjusteBCIn,
+    EmitenteNfseIn,
     EnderecoNfseIn,
     EndEventoIn,
     IbsCbsNfseIn,
@@ -112,13 +113,17 @@ def do_payload(payload: dict[str, Any] | None) -> ConteudoNfseV2In | None:
 def campos_da_fatura(conteudo: ConteudoNfseV2In) -> dict[str, Any]:
     """Os campos que a fatura guarda em coluna, tirados do pedido."""
     documento = conteudo.documento
-    toma = documento.toma
+    # Na importação emitida pelo tomador (`tpEmit` 2), o tomador é o `emitente`.
+    toma: Any = documento.toma
+    tomador_documento = (toma.CNPJ or toma.CPF) if toma else None
+    if documento.tpEmit == "2":
+        toma, tomador_documento = conteudo.emitente, conteudo.emitente.CNPJ
     return {
         "dps": conteudo,
         "valor": _reais(documento.valores.vServPrest.vServ_cents),
         "descricao": documento.serv.cServ.xDescServ,
         "data_competencia": documento.dCompet,
-        "tomador_documento": (toma.CNPJ or toma.CPF) if toma else None,
+        "tomador_documento": tomador_documento,
         "tomador_nome": toma.xNome[:200] if toma and toma.xNome else None,
     }
 
@@ -231,7 +236,8 @@ def _conferir_digitos(conteudo: ConteudoNfseV2In) -> None:
     documento = conteudo.documento
     detalhes = []
     if not cnpj_valido(conteudo.emitente.CNPJ):
-        detalhes.append({"regra": "E0080", "tag": "emitente.CNPJ"})
+        regra_ = {"2": "E0188", "3": "E0248"}.get(documento.tpEmit, "E0080")
+        detalhes.append({"regra": regra_, "tag": "emitente.CNPJ"})
     for papel, pessoa, do_cnpj, do_cpf in (
         ("toma", documento.toma, "E0188", "E0206"),
         ("dest", documento.dest, "E0911", "E0913"),
@@ -316,17 +322,10 @@ def montar(
         enviada_em=enviada_em,
         d_compet=documento.dCompet,
         tp_emit=documento.tpEmit,
-        prestador=Prestador(
-            documento=emitente.CNPJ,
-            op_simp_nac=emitente.regTrib.opSimpNac,
-            reg_esp_trib=emitente.regTrib.regEspTrib,
-            reg_ap_trib_sn=emitente.regTrib.regApTribSN,
-            inscricao_municipal=emitente.IM,
-            telefone=emitente.fone,
-            email=emitente.email,
-        ),
-        tomador=_pessoa(documento.toma),
-        intermediario=_pessoa(documento.interm),
+        c_motivo_emis_ti=documento.cMotivoEmisTI,
+        prestador=_prestador(emitente, documento),
+        tomador=_tomador_ou_intermediario(emitente, documento, "2", documento.toma),
+        intermediario=_tomador_ou_intermediario(emitente, documento, "3", documento.interm),
         c_trib_nac=servico.cServ.cTribNac,
         c_trib_mun=servico.cServ.cTribMun,
         c_nbs=servico.cServ.cNBS,
@@ -354,6 +353,51 @@ def montar(
         ibscbs=_ibscbs(documento),
         ver_aplic=VER_APLIC_PADRAO,
         versao_leiaute=versao_leiaute,
+    )
+
+
+def _prestador(emitente: EmitenteNfseIn, documento: InfDpsIn) -> Prestador:
+    """`prest`: o emitente ou, na importação de serviço, o prestador do exterior.
+
+    O do exterior não está no cadastro do Simples (E0160, linha 247: `opSimpNac` 1) e não tem regime especial quando
+    quem emite é o tomador ou o intermediário (E0179, linha 258).
+    """
+    fora = documento.prest
+    prestador = Prestador(documento="")
+    if documento.tpEmit == "1":
+        prestador = Prestador(
+            documento=emitente.CNPJ,
+            op_simp_nac=emitente.regTrib.opSimpNac,
+            reg_esp_trib=emitente.regTrib.regEspTrib,
+            reg_ap_trib_sn=emitente.regTrib.regApTribSN,
+            inscricao_municipal=emitente.IM,
+            telefone=emitente.fone,
+            email=emitente.email,
+        )
+    if fora is not None:
+        prestador.nif, prestador.c_nao_nif = fora.NIF, fora.cNaoNIF
+        prestador.nome, prestador.endereco = fora.xNome, _endereco(fora.end)
+        prestador.telefone, prestador.email = fora.fone, fora.email
+    return prestador
+
+
+def _tomador_ou_intermediario(
+    emitente: EmitenteNfseIn, documento: InfDpsIn, tp_emit: str, pessoa: PessoaNfseIn | None
+) -> Tomador | None:
+    """`toma` ou `interm`; o que emite a DPS (`tpEmit` igual a `tp_emit`) é o `emitente` e sai só com a inscrição."""
+    if documento.tpEmit != tp_emit:
+        return _pessoa(pessoa)
+    if pessoa is not None:
+        codigo, tag = ("E0225", "toma") if tp_emit == "2" else ("E0295", "interm")
+        raise ErroRegraDps(
+            codigo, tag, f"com tpEmit = {tp_emit} o {tag} é o `emitente` do pedido: não o informe"
+        )
+    return Tomador(
+        nome="",
+        documento=emitente.CNPJ,
+        inscricao_municipal=emitente.IM,
+        telefone=emitente.fone,
+        email=emitente.email,
     )
 
 

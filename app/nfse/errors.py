@@ -424,6 +424,14 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
         "o município de incidência não tem convênio ativo: a DPS de ME/EPP que apura o ISSQN fora do "
         "Simples precisa de `pAliq`.",
     ),
+    # Anexo I v1.02, linha 578.
+    "E0641": (
+        "É obrigatorio o preenchimento do campo pAliq quando ocorrer as condições abaixo simultaneamente: 1) O emitente "
+        "da DPS é o Tomador/Adquirente ou Intermediário do serviço (tpEmit = 2 ou 3); 2) o convênio do município de "
+        'incidência do ISSQN (município de incidência = município Emissor) não está "Ativo" na data de competência '
+        "informada na DPS.",
+        "na importação de serviço, o município sem convênio ativo exige a alíquota do ISSQN: informe `pAliq`.",
+    ),
     # Anexo I v1.02, linha 610.
     "E0859": (
         "Não é permitido informar cIndOp quando houver indicação de não tributação IBS/CBS conforme "

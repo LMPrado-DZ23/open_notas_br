@@ -1721,7 +1721,7 @@ citadas são as da planilha.
 | E0247 | 301 | e-mail do tomador sem `@` ou sem domínio com ponto (o "etc." da regra não foi inventado) |
 | E0316 | 379 | NBS que não existe na tabela do Anexo B versionada (`app/tax/data/nbs.json.gz`) |
 | E0318 | 380 | exportação (tomador ou intermediário no exterior, ou `cPaisPrestacao`) emitida pelo prestador sem NBS |
-| E0370 | 401 | os 13 subitens de obra: a biblioteca não monta o grupo `obra` |
+| E0370 | 401 | os 13 subitens de obra sem o grupo `obra` (ver a seção de 28/12/2026) |
 | E0390 | 418 | item 12 e subitem 17.10 sem `atvEvento` |
 | E0304 | 371 | `cPaisPrestacao = BR`: o XSD aceita, a regra não; sem a recusa, contava como exportação |
 | E0529 | 525 | exportação (`tribISSQN = 3`) pelo prestador com prestação no Brasil, quando o ISSQN do serviço é devido no local da prestação, ou no do tomador com endereço no Brasil (cenários 6, 10, 34, 38, 66 e 80) |
@@ -3972,7 +3972,7 @@ linhas 5 e 43 a 90; E1263, E1302 a E1311, E1515, E1517 e E1555) e os XSD 1.01 e 
   (`nbr5891-half-even-v1`) e o único que o Anexo I cita. A conferência com a SEFIN depende da produção restrita.
 - **Fora da simulação, por falta de dado ou de fonte:** alíquota do ISSQN que a DPS não traz; IBS e CBS da compra governamental,
   da classificação com tributação regular, de ano sem alíquota e de `cClassTrib` fora da tabela; crédito presumido.
-- **Capacidades.** `obra` existe no XSD, e é o emissor que não o monta. `gTribSN` (que a NT 009 v1.02 põe no que a SEFIN
+- **Capacidades.** `obra` existe no XSD, e o emissor o monta desde 28/12/2026. `gTribSN` (que a NT 009 v1.02 põe no que a SEFIN
   devolve) e `opSimpNac` 4 estão na NT 009 v1.02 e não estão no Anexo I nem no XSD publicados com ela; um teste cai quando o
   XSD os trouxer.
 - **Sem fonte:** data para desligar o 1.01, o que o MEI declara em 2027 e os pesos do dígito verificador da chave.
@@ -4134,3 +4134,54 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 - A NF3e continua sem conferir a alíquota do ano (316, 321 e 326).
 - A NT CT-e 2027.001, p. 6, revoga a 909 (complementar do Simples com chaves de meses diferentes) e cria a 1119: um só CT-e complementado. O motor
   ainda recusa pela 909. Com a 1119 em vigor o mesmo pedido, com dois ou mais complementados, continua recusado, por outro código.
+
+## 2026-12-28 — Obra, importação de serviço e os grupos da DPS que faltavam na NFS-e nacional
+
+Fontes: `tiposComplexos_v1.01.xsd` e `_v1.02.xsd` (`TCInfoObra`, `TCInfDPS`, `TCInfoPrestador`), Anexo I v1.02 (aba "RN
+DPS_NFS-e 1.02"; as linhas citadas são as dela, nenhuma com data de vigência nem marcada como alerta) e NT 008 v1.03, p. 17, 22 e
+23, conferidas na imagem das páginas: sem texto riscado. Sem migration.
+
+### Obra (`serv/obra`)
+
+- **Uma identificação só** (`xs:choice`): `cObra`, `cCIB` ou `end` (com `CEP` ou `endExt`); `inscImobFisc` acompanha
+  qualquer delas, e sozinho não basta.
+- **Município da prestação.** `cLocPrestacao` tem de estar em `data/ibge_municipios.json` ou ser `0000000`, águas marítimas
+  (E0302, linha 369).
+- **Quem exige e quem proíbe.** Os 13 subitens da E0370 (linha 401) exigem; o 99.01.01 aceita; os outros recusam (E0372,
+  linha 402). O texto da regra traz "07.05,01" e "1414.03": são 07.05.01 e 14.14.03.
+- **Prestação no exterior.** A E0384 (linha 409) manda informar o endereço no exterior. Lida ao pé da letra: com
+  `cPaisPrestacao`, `cObra` e `cCIB` também são recusados, e não só o CEP (E0382, linha 408). Com o município da prestação no
+  Brasil, `endExt` é recusado (E0386, linha 410).
+- **Obra e imóvel não andam juntos.** A E0931 (linha 621) proíbe o grupo `imovel` nos onze subitens do item 7. A E0932 (linha
+  622) o exigia aqui pelo `cIndOp` 02XXXX em qualquer serviço, e a obra com esse `cIndOp` não saía de jeito nenhum: a E0931,
+  que é a regra do serviço, prevalece. 14.14.03 e 14.14.04 não estão na E0931 e seguem a E0932.
+- **Ficam com a SEFIN**, com mensagem e orientação no catálogo (`REGRAS_REMOTAS`): o dígito verificador do CIB (E0373 e E0933,
+  linhas 405 e 635: "7 caracteres + DV", sem o algoritmo publicado) e o CEP no município da prestação (E0380 e E0398, linhas 407
+  e 428: a relação de CEP por município é a DNE dos Correios, que não está em `sources/`). Aqui se conferem só o tamanho e a
+  forma.
+- **Impresso** (NT 008 v1.03, notas 9 e 10): "Inf. Obra - Cód. Obra:", "- CIB:", "- CEP:" ou "- CEP Ext.:", "Inf. Imóvel -
+  CIB:" ou "- CEP:" e "Insc. Imob.:". O rótulo antigo, "Cod. Obra:", era o da v1.02, que o gerador oficial 1.0.0 ainda usa.
+- **`/v1`.** `obra` entra em `/v1/emissoes`, e a substituição da v1 passa a aceitar os mesmos grupos da emissão: sem isso, a
+  nota de obra não teria substituta. A substituta leva os grupos do pedido dela, nunca os da nota antiga. Pedido da v1 com
+  algum desses grupos passa no XSD antes de reservar número, como o do `/v2`.
+
+### Importação de serviço (`tpEmit` 2 e 3)
+
+- O tomador ou o intermediário emite a DPS do serviço que comprou do exterior. `emitente` continua sendo quem emite e assina;
+  `documento.prest` é o prestador do exterior e `documento.cMotivoEmisTI`, o motivo, que a regra só aceita com 1 (E0031, linha
+  173). `toma` (ou `interm`) sai do `emitente`, só com a inscrição (E0225, E0236, E0295 e E0291).
+- **Regime do prestador do exterior**: `opSimpNac` 1, porque ele não está no cadastro do Simples (E0160, linha 247), e
+  `regEspTrib` 0 (E0179, linha 258). `emitente.regTrib` é o de quem emite: é conferido com o cadastro e não vai na DPS.
+- **Exigências**: NBS (E0320, linha 381), comércio exterior (E0331, linha 386), `docRef` (E0420, linha 441), operação
+  tributável (E0531, linha 529) e ISSQN retido por quem emite (E0650 e E0652, linhas 560 e 561).
+- **Regras só do prestador** não se aplicam: E0241 (linha 284) e E0530 (linha 526) citam `tpEmit` 1. A E0500 (linha 521) aceita o
+  ajuste do comércio exterior com `tribISSQN` 1 nesse caso.
+- **Impresso**: `emit` da nota é o tomador ou o intermediário, e o bloco do prestador sai de `prest`. A UF do
+  cabeçalho é a de `emit/enderNac`. No endereço do exterior
+  aparecem a cidade e o código postal (NT 008 v1.03, p. 17), também para o tomador e o intermediário.
+- **Fica com a SEFIN**: E0641 (linha 578, alíquota obrigatória quando o convênio do município não está ativo).
+
+### Tags da DPS que continuam fora
+
+`chNFSeRej` (E0034, linha 175) e `vReceb` (E0424, linha 448) são vedadas na Sefin Nacional. `finNFSe` só tem o valor 0. `prest/CPF` e
+`prest/CAEPF` pedem emitente pessoa física, que o cadastro não tem. `gTribSN` e `opSimpNac` 4 não estão no XSD publicado.

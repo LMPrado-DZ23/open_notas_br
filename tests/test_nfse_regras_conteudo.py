@@ -50,6 +50,7 @@ from app.nfse.dps import (
 )
 from lxml import etree
 
+from tests.nfse_importacao_comum import ENDERECO_NO_EXTERIOR, de_quem_importa
 from tests.test_nfse_leiaute_102 import _erros, _schema
 
 NO_BRASIL = Endereco("Rua A", "1", "Centro", "5208707", "GO", "74000000")
@@ -514,6 +515,8 @@ CASOS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
         ibs(tp_ente_gov="1", tp_oper="4"),
     ),
     ("E0932", ibs(c_ind_op="020101"), ibs(c_ind_op="020101", imovel=COM_UNIDADE)),
+    ("E0302", {"c_loc_prestacao": "3550309"}, {"c_loc_prestacao": "3550308"}),
+    ("E0302", {"c_loc_prestacao": "9999999"}, {"c_loc_prestacao": "0000000"}),
     ("E0372", {"obra": Obra(c_obra="1")}, NA_OBRA),
     ("E0372", {"obra": Obra(c_obra="1")}, {**NO_99_01_01, "obra": Obra(c_obra="1")}),
     (
@@ -627,8 +630,54 @@ def test_condominio_aceita_imovel_com_qualquer_cindop() -> None:
     assert not [c for violada, c, _, _ in regras_conteudo.regras(no_99_05) if violada]
 
 
-def test_dps_do_tomador_nao_passa_pelas_regras_do_prestador() -> None:
-    construir_dps(entrada(tp_emit="2", **trib(p_aliq=D(6), tp_ret_issqn="2")))
+@pytest.mark.parametrize("tp_emit", ["2", "3"])
+def test_quem_importa_nao_responde_pelas_regras_do_prestador(tp_emit: str) -> None:
+    """E0530, E0241 e E0293 (linhas 526, 284 e 353) excetuam quem importa; a E0595 (linha 565) vale para todos."""
+    fora = {"c_pais_prestacao": "US", "c_loc_prestacao": None}
+    construir_dps(entrada(**de_quem_importa(tp_emit, c_trib_nac="030401", **fora)))
+    construir_dps(entrada(**de_quem_importa(tp_emit, c_trib_nac="170501")))
+    acima = Tributacao(trib_issqn="1", tp_ret_issqn=tp_emit, p_aliq=D(6))
+    with pytest.raises(ErroRegraDps) as recusa:
+        construir_dps(entrada(**de_quem_importa(tp_emit, tributacao=acima)))
+    assert recusa.value.regra == "E0595"
+
+
+@pytest.mark.parametrize(
+    ("trocas", "regra"),
+    [
+        ({"prestador": Prestador(documento="11222333000181")}, "E0086"),
+        (
+            {
+                "prestador": Prestador(
+                    documento="", nif="1", nome=" ", endereco=ENDERECO_NO_EXTERIOR
+                )
+            },
+            "E0122",
+        ),
+        ({"tomador": Tomador(nome="Com nome", documento="11444777000161")}, "E0225"),
+        ({"tomador": Tomador(nome="", nif="1")}, "E0225"),
+    ],
+)
+def test_regra_da_importacao_que_a_rota_nao_alcanca(trocas: dict[str, Any], regra: str) -> None:
+    """O contrato já impede estes casos; quem chama a biblioteca direto recebe a mesma regra."""
+    with pytest.raises(ErroRegraDps) as recusa:
+        construir_dps(entrada(**de_quem_importa(**trocas)))
+    assert recusa.value.regra == regra
+
+
+def test_endereco_do_prestador_do_exterior_incompleto() -> None:
+    sem_cidade = replace(ENDERECO_NO_EXTERIOR, cidade="")
+    prestador = Prestador(documento="", nif="1", nome="Acme", endereco=sem_cidade)
+    with pytest.raises(ErroDps, match="do prestador exige"):
+        construir_dps(entrada(**de_quem_importa(prestador=prestador)))
+
+
+@pytest.mark.parametrize("tp_emit", ["2", "3"])
+def test_importacao_sem_o_documento_de_quem_emite(tp_emit: str) -> None:
+    quem = "tomador" if tp_emit == "2" else "intermediario"
+    for ausente in (None, Tomador(nome="", documento=None)):
+        with pytest.raises(ErroDps):
+            construir_dps(entrada(**de_quem_importa(tp_emit, **{quem: ausente})))
 
 
 def test_subitens_que_vedam_o_imovel_sao_os_da_regra() -> None:

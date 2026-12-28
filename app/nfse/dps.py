@@ -142,15 +142,22 @@ class EnderecoExterior:
 
 @dataclass(slots=True)
 class Prestador:
-    """Prestador do serviço e seu regime tributário."""
+    """Prestador do serviço e seu regime tributário.
 
-    documento: str  # CNPJ (ou CPF)
+    O do exterior não tem CNPJ nem CPF: vai com `nif` ou `c_nao_nif`, nome e endereço, na DPS de quem importa o serviço.
+    """
+
+    documento: str  # CNPJ (ou CPF); vazio no prestador do exterior
     op_simp_nac: str = "1"
     reg_esp_trib: str = "0"
     reg_ap_trib_sn: str | None = None
     inscricao_municipal: str | None = None
     telefone: str | None = None
     email: str | None = None
+    nif: str | None = None
+    c_nao_nif: str | None = None
+    nome: str | None = None
+    endereco: Endereco | EnderecoExterior | None = None
 
 
 @dataclass(slots=True)
@@ -526,6 +533,8 @@ class DpsInput:
     v_desc_cond: Decimal | None = None
     ibscbs: Ibscbs | None = None
     tp_emit: str = "1"
+    #: `cMotivoEmisTI`: por que o tomador ou o intermediário emite. A regra só aceita 1, importação de serviço.
+    c_motivo_emis_ti: str | None = None
     ver_aplic: str = VER_APLIC_PADRAO
     intermediario: Tomador | None = None
     c_pais_prestacao: str | None = None
@@ -544,6 +553,12 @@ class DpsInput:
     #: Instante real do envio, quando `dh_emi` é o do cliente (`/v2`): é ele, e não `dh_emi`, que diz qual estrutura o
     #: leiaute do ambiente aceita hoje. `None` = `dh_emi`.
     enviada_em: datetime | None = None
+
+    @property
+    def documento_do_emitente(self) -> str:
+        """CNPJ ou CPF de quem emite a DPS, que é o do `Id` dela e o da chave da nota."""
+        emitente = {"2": self.tomador, "3": self.intermediario}.get(self.tp_emit, self.prestador)
+        return (emitente.documento or "") if emitente is not None else ""
 
 
 def versao_da_dps(entrada: DpsInput) -> VersaoLeiaute:
@@ -565,7 +580,9 @@ def id_dps(c_mun: str, documento: str, serie: str | int, n_dps: int) -> str:
     # CNPJ (alfanumérico aceito: `TSIdDPS` é `DPS[0-9]{7}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{20}`) ou CPF.
     doc = normalizar_documento(documento)
     if not doc:
-        raise ErroDps("documento do prestador ausente: é ele que define o Id da DPS")
+        raise ErroDps(
+            "documento do prestador ausente, ou do tomador ou intermediário que emite: é ele que define o Id da DPS"
+        )
     tp_insc = "1" if len(doc) == 11 else "2"
     return f"DPS{c_mun}{tp_insc}{doc.zfill(14)}{int(serie):05d}{int(n_dps):015d}"
 
@@ -709,11 +726,14 @@ def _validar(entrada: DpsInput) -> None:
                 "comExt exige mdPrestacao, vincPrest, tpMoeda, mecAFComexP, mecAFComexT, movTempBens e mdic"
             )
 
+    _validar_endereco(prest.endereco, "prestador")
     for papel, pessoa in (("tomador", entrada.tomador), ("intermediário", entrada.intermediario)):
         if pessoa is not None:
             # E0233 (linha 280): o tomador identificado tem nome; E0292 (linha 350): o intermediário, só com NIF.
+            # Quem emite vai sem nome (E0225 e E0295).
+            emite = entrada.tp_emit == ("2" if papel == "tomador" else "3")
             exige_nome = not pessoa.c_nao_nif if papel == "tomador" else bool(pessoa.nif)
-            if exige_nome and not (pessoa.nome or "").strip():
+            if exige_nome and not emite and not (pessoa.nome or "").strip():
                 raise ErroDps(f"nome do {papel} é obrigatório quando informado")
             if pessoa.documento:
                 doc = normalizar_cnpj(pessoa.documento)
@@ -986,12 +1006,14 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
 
 
 def _validar_conteudo(entrada: DpsInput) -> None:
-    """As regras do conteúdo fiscal (`app/nfse/regras_conteudo.py`), com o prestador emitindo."""
+    """As regras do conteúdo fiscal (`app/nfse/regras_conteudo.py`)."""
     from app.nfse.regras_conteudo import regras
 
-    if entrada.tp_emit != "1":
-        return
-    for violada, regra, campo, motivo in regras(entrada):
+    _recusar(regras(entrada))
+
+
+def _recusar(regras: list[tuple[bool, str, str, str]]) -> None:
+    for violada, regra, campo, motivo in regras:
         if violada:
             raise ErroRegraDps(regra, campo, motivo)
 
@@ -1475,6 +1497,10 @@ def _prestador(pai: ET.Element, prestador: Prestador) -> None:
         _sub(elemento, "CNPJ", doc)
     elif len(doc) == 11:
         _sub(elemento, "CPF", doc)
+    elif prestador.nif is not None:
+        _sub(elemento, "NIF", prestador.nif)
+    elif prestador.c_nao_nif is not None:
+        _sub(elemento, "cNaoNIF", prestador.c_nao_nif)
     else:
         raise ErroDps(
             "documento do prestador inválido: precisa ser CPF (11 dígitos) ou CNPJ (14), "
@@ -1482,6 +1508,8 @@ def _prestador(pai: ET.Element, prestador: Prestador) -> None:
         )
 
     _opt(elemento, "IM", prestador.inscricao_municipal)
+    _opt(elemento, "xNome", prestador.nome)
+    _endereco(elemento, prestador.endereco)
     _opt(elemento, "fone", apenas_digitos(prestador.telefone) or None)
     _opt(elemento, "email", prestador.email)
 
@@ -1648,6 +1676,9 @@ def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool, versao: VersaoLeiau
 # ---------------------------------------------------------------------------
 def construir_dps(entrada: DpsInput) -> ET.Element:
     """Monta o elemento `DPS` completo, não assinado, na versão de leiaute da entrada (ADR 0017)."""
+    from app.nfse.regras_conteudo import de_quem_emite
+
+    _recusar(de_quem_emite(entrada))
     _validar(entrada)
     versao = versao_da_dps(entrada)
     # O 1.02 nasceu do XSD 1.01 da NT 009: a estrutura é a da NT 009 em qualquer data.
@@ -1666,7 +1697,7 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     inf = _sub(raiz, "infDPS")
     inf.set(
         "Id",
-        id_dps(entrada.c_mun_emissor, entrada.prestador.documento, entrada.serie, entrada.n_dps),
+        id_dps(entrada.c_mun_emissor, entrada.documento_do_emitente, entrada.serie, entrada.n_dps),
     )
 
     _sub(inf, "tpAmb", tp_amb(entrada.ambiente))
@@ -1676,6 +1707,7 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     _sub(inf, "nDPS", str(int(entrada.n_dps)))
     _sub(inf, "dCompet", (entrada.d_compet or entrada.dh_emi.date()).isoformat())
     _sub(inf, "tpEmit", entrada.tp_emit)
+    _opt(inf, "cMotivoEmisTI", entrada.c_motivo_emis_ti)
     if nt009:
         _sub(inf, "finNFSe", "0")
     _sub(inf, "cLocEmi", entrada.c_mun_emissor)

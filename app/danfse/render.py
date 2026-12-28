@@ -297,7 +297,7 @@ def _cabecalho(desenho: _Desenhista, dados: DanfseData) -> None:
     pdf.drawRightString(
         LARGURA - MARGEM,
         topo - 4 * mm,
-        f"Município: {_juntar(dados.local_emissao, dados.prestador.uf) or TRACO}",
+        f"Município: {_juntar(dados.local_emissao, dados.uf_emissao) or TRACO}",
     )
 
     # Chave de acesso (Code 128) à esquerda; QR code da consulta pública à direita (NT 008).

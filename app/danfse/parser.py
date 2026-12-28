@@ -238,10 +238,28 @@ def _todos(raiz, caminho: str) -> list[str]:
     return [valor for no in nos if (valor := texto(no))]
 
 
-def _pessoa(raiz, prefixo: str) -> Pessoa | None:
+def _caminhos_das_pessoas(tp_emit: str | None) -> dict[str, tuple[str, ...]]:
+    """`CAMINHOS` com o grupo `emit` da nota no lugar de quem emitiu a DPS.
+
+    Na importação de serviço (`tpEmit` 2 e 3) `emit` é o tomador ou o intermediário, e a DPS o traz sem nome nem
+    endereço (E0225, E0236, E0295 e E0291, Anexo I v1.02); o prestador do exterior está inteiro em `prest`.
+    """
+    emissor = {"2": "tomador", "3": "intermediario"}.get(tp_emit or "")
+    if emissor is None:
+        return CAMINHOS
+    trocados = dict(CAMINHOS)
+    for campo in ("doc", "nome", "im", "telefone", "email"):
+        do_prestador = CAMINHOS[f"prestador_{campo}"]
+        do_emit = tuple(c for c in do_prestador if c.startswith("infNFSe/emit/"))
+        trocados[f"prestador_{campo}"] = tuple(c for c in do_prestador if c not in do_emit)
+        trocados[f"{emissor}_{campo}"] = CAMINHOS[f"{emissor}_{campo}"] + do_emit
+    return trocados
+
+
+def _pessoa(raiz, prefixo: str, caminhos: dict[str, tuple[str, ...]]) -> Pessoa | None:
     """Monta uma pessoa a partir dos campos com o prefixo informado."""
-    documento = _procurar(raiz, CAMINHOS.get(f"{prefixo}_doc", ())) or ""
-    nome = _procurar(raiz, CAMINHOS.get(f"{prefixo}_nome", ())) or ""
+    documento = _procurar(raiz, caminhos[f"{prefixo}_doc"]) or ""
+    nome = _procurar(raiz, caminhos[f"{prefixo}_nome"]) or ""
     if not documento and not nome:
         return None
 
@@ -250,7 +268,7 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
     # da NFS-e (`emit`) não tem `end`: traz tudo em `enderNac`, inclusive a UF.
     # Alguns leiautes trazem o endereço sem grupo nenhum.
     bases = tuple(
-        dict.fromkeys(caminho.rsplit("/", 1)[0] for caminho in CAMINHOS[f"{prefixo}_doc"])
+        dict.fromkeys(caminho.rsplit("/", 1)[0] for caminho in caminhos[f"{prefixo}_doc"])
     )
 
     def candidatos(*sufixos: str) -> tuple[str, ...]:
@@ -268,15 +286,17 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
     return Pessoa(
         documento=documento,
         nome=nome,
-        inscricao_municipal=_procurar(raiz, CAMINHOS.get(f"{prefixo}_im", ())) or "",
-        telefone=_procurar(raiz, CAMINHOS.get(f"{prefixo}_telefone", ())) or "",
-        email=_procurar(raiz, CAMINHOS.get(f"{prefixo}_email", ())) or "",
+        inscricao_municipal=_procurar(raiz, caminhos.get(f"{prefixo}_im", ())) or "",
+        telefone=_procurar(raiz, caminhos[f"{prefixo}_telefone"]) or "",
+        email=_procurar(raiz, caminhos[f"{prefixo}_email"]) or "",
         endereco=", ".join(endereco_partes),
         codigo_municipio=codigo_municipio,
-        municipio=nome_municipio,
+        # No exterior, a cidade e o código postal (`endExt`) ocupam os mesmos campos (NT 008 v1.03, p. 17).
+        municipio=nome_municipio or _procurar(raiz, candidatos("end/endExt/xCidade")) or "",
         # A UF do XML (só o emitente tem) prevalece sobre a da tabela.
         uf=_procurar(raiz, candidatos("enderNac/UF")) or uf_tabela,
-        cep=_procurar(raiz, candidatos("enderNac/CEP", "end/endNac/CEP")) or "",
+        cep=_procurar(raiz, candidatos("enderNac/CEP", "end/endNac/CEP", "end/endExt/cEndPost"))
+        or "",
     )
 
 
@@ -374,12 +394,14 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
     dados.tipo_ambiente = valor("tipo_ambiente")
     dados.emitente = valor("emitente")
 
-    dados.prestador = _pessoa(raiz, "prestador") or Pessoa()
+    pessoas = _caminhos_das_pessoas(_procurar(raiz, CAMINHOS["emitente"]))
+    dados.prestador = _pessoa(raiz, "prestador", pessoas) or Pessoa()
+    dados.uf_emissao = _procurar(raiz, ("infNFSe/emit/enderNac/UF",)) or dados.prestador.uf
     dados.prestador.opcao_simples = valor("prestador_opcao_simples")
     dados.prestador.regime_simples = valor("prestador_regime_simples")
-    dados.tomador = _pessoa(raiz, "tomador")
-    dados.intermediario = _pessoa(raiz, "intermediario")
-    dados.destinatario = _pessoa(raiz, "destinatario")
+    dados.tomador = _pessoa(raiz, "tomador", pessoas)
+    dados.intermediario = _pessoa(raiz, "intermediario", pessoas)
+    dados.destinatario = _pessoa(raiz, "destinatario", pessoas)
     # NT 008, nota 3: destinatário que é o próprio tomador sai só como mensagem. Vale para o
     # `indDest = 0` (o leiaute nem traz `dest`) e para um `dest` com o documento do tomador.
     # Documento vazio (`cNaoNIF`) não identifica ninguém: dois vazios não são a mesma pessoa.

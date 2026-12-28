@@ -1,8 +1,8 @@
 """Regras do Anexo I v1.02 que se decidem com o conteúdo fiscal da DPS (regime, pessoas, ISSQN, retenções, IBS/CBS).
 
 Cada regra é `(violada, código, tag a corrigir, o que a regra pede)` e cita a linha da aba "RN DPS_NFS-e 1.02" de
-`sources/oficiais/nfse-nacional-v102-2026-12-14/`. Valem para a DPS do prestador (`tpEmit` 1), a única que o serviço
-emite. Ficam com a SEFIN as que dependem de cadastro (CNPJ, CPF, CNC, Simples), do convênio ou da parametrização do
+`sources/oficiais/nfse-nacional-v102-2026-12-14/`. As de quem emite a DPS (`de_quem_emite`) vêm antes das
+outras. Ficam com a SEFIN as que dependem de cadastro (CNPJ, CPF, CNC, Simples), do convênio ou da parametrização do
 município e da calculadora do IBS/CBS: a recusa volta com o código dela.
 """
 
@@ -10,10 +10,13 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from app.danfse.localidades import municipio
 from app.nfse.dps import (
     AGUAS_MARITIMAS,
     INCIDENCIA_NO_LOCAL_DA_PRESTACAO,
     INCIDENCIA_NO_TOMADOR,
+    PAIS_BRASIL_ISO3166_1,
+    PAIS_DESCONHECIDO,
     SUBITENS_COM_OBRA,
     SUBITENS_DE_CONSTRUCAO,
     AjusteBC,
@@ -70,6 +73,122 @@ def _com_nif(pessoa: Tomador | None) -> bool:
 
 def _email_invalido(pessoa: Tomador | None) -> bool:
     return pessoa is not None and bool(pessoa.email) and not email_valido(str(pessoa.email))
+
+
+def de_quem_emite(entrada: DpsInput) -> list[Regra]:
+    """Quem emite a DPS: o prestador (`tpEmit` 1) ou, na importação de serviço, o tomador (2) ou o intermediário (3)."""
+    p = entrada.prestador
+    if entrada.tp_emit not in ("2", "3"):
+        return [
+            (
+                any(v is not None for v in (p.nif, p.c_nao_nif, p.nome, p.endereco)),
+                "E0112",  # linha 215 (E0114, E0121 e E0128: linhas 218, 225 e 229)
+                "prest",
+                "o prestador que emite vai só com CNPJ ou CPF: sem NIF, nome nem endereço",
+            ),
+            (
+                entrada.c_motivo_emis_ti is not None,
+                "E0029",  # linha 172
+                "cMotivoEmisTI",
+                "cMotivoEmisTI só é informado quando o tomador ou o intermediário emite (tpEmit 2 ou 3)",
+            ),
+        ]
+    tomador = entrada.tp_emit == "2"
+    emitente = entrada.tomador if tomador else entrada.intermediario
+    end = p.endereco
+    trib = entrada.tributacao
+    nbs = entrada.ibscbs.c_nbs if entrada.ibscbs is not None else entrada.c_nbs
+    return [
+        (
+            entrada.c_motivo_emis_ti != "1",
+            "E0031",  # linha 173
+            "cMotivoEmisTI",
+            "a DPS do tomador ou do intermediário exige cMotivoEmisTI = 1, importação de serviço",
+        ),
+        (
+            bool(p.documento),
+            "E0086",  # linha 210 (E0109, linha 214, para o CPF)
+            "prest",
+            "na DPS do tomador ou do intermediário o prestador não tem CNPJ nem CPF",
+        ),
+        (
+            end is None,
+            "E0129",  # linha 228
+            "prest",
+            "a DPS do tomador ou do intermediário exige o prestador do exterior (prest), com o endereço",
+        ),
+        (
+            p.c_nao_nif == "0",
+            "E0115",  # linha 219
+            "prest.cNaoNIF",
+            "cNaoNIF 0 do prestador não é aceito",
+        ),
+        (
+            isinstance(end, Endereco),
+            "E0142",  # linha 235 (E0124, linha 230)
+            "prest.end",
+            "o endereço do prestador é no exterior (endExt)",
+        ),
+        (
+            isinstance(end, EnderecoExterior)
+            and end.codigo_pais in (PAIS_BRASIL_ISO3166_1, PAIS_DESCONHECIDO),
+            "E0146",  # linha 236
+            "prest.end.cPais",
+            "o país do prestador tem de existir na tabela ISO e ser diferente do Brasil",
+        ),
+        (
+            not (p.nome or "").strip(),
+            "E0122",  # linha 226 (E0123, linha 227)
+            "prest.xNome",
+            "o prestador do exterior exige nome ou razão social",
+        ),
+        (
+            bool(p.email) and not email_valido(str(p.email)),
+            "E0148",  # linha 245
+            "prest.email",
+            "e-mail do prestador fora da estrutura exigida",
+        ),
+        (
+            emitente is not None
+            and bool(
+                emitente.nif or emitente.c_nao_nif or emitente.nome.strip() or emitente.endereco
+            ),
+            # Linhas 269, 272, 279 e 281 (tomador); 339, 342, 349 e 351 (intermediário).
+            "E0225" if tomador else "E0295",
+            "toma" if tomador else "interm",
+            "quem emite a DPS vai só com CNPJ ou CPF: sem NIF, nome nem endereço",
+        ),
+        (
+            nbs is None,
+            "E0320",  # linha 381
+            "cNBS",
+            "a importação de serviço exige um item da NBS",
+        ),
+        (
+            entrada.comercio_exterior is None,
+            "E0331",  # linha 386
+            "comExt",
+            "a importação de serviço exige o grupo de comércio exterior",
+        ),
+        (
+            entrada.info_compl is None or not entrada.info_compl.doc_ref,
+            "E0420",  # linha 441
+            "docRef",
+            "a DPS do tomador ou do intermediário exige o documento de referência (infoCompl/docRef)",
+        ),
+        (
+            trib.trib_issqn != "1",
+            "E0531",  # linha 529
+            "tribISSQN",
+            "na DPS do tomador ou do intermediário a operação é tributável (tribISSQN = 1)",
+        ),
+        (
+            trib.tp_ret_issqn != entrada.tp_emit,
+            "E0650" if tomador else "E0652",  # linhas 560 e 561
+            "tpRetISSQN",
+            f"quem emite a DPS retém o ISSQN (tpRetISSQN = {entrada.tp_emit})",
+        ),
+    ]
 
 
 def regras(entrada: DpsInput) -> list[Regra]:
@@ -148,7 +267,8 @@ def _tomador(entrada: DpsInput) -> list[Regra]:
         (
             # Linha 284, item 1 (o item 2 é a retenção). Só na operação tributável: com exportação, a aba
             # "EXPORTACAO_EMISSÃO_NFS-e" aceita o tomador no exterior neste serviço (cenários 58, 62 e 72).
-            entrada.tributacao.trib_issqn == "1"
+            entrada.tp_emit == "1"
+            and entrada.tributacao.trib_issqn == "1"
             and entrada.c_trib_nac in INCIDENCIA_NO_TOMADOR
             and not (_documento(toma) and _no_brasil(toma)),
             "E0241",
@@ -226,7 +346,7 @@ def _intermediario(entrada: DpsInput) -> list[Regra]:
             "cNaoNIF 0 do intermediário não é aceito na Sefin Nacional",
         ),
         (
-            retido and not _no_brasil(interm),
+            retido and entrada.tp_emit != "3" and not _no_brasil(interm),
             "E0293",  # linha 353
             "interm.end",
             "retenção pelo intermediário (tpRetISSQN = 3) exige o endereço nacional dele",
@@ -247,8 +367,16 @@ def _intermediario(entrada: DpsInput) -> list[Regra]:
 
 
 def _servico(entrada: DpsInput) -> list[Regra]:
-    """Comércio exterior (linhas 387 a 398), obra (402 a 410) e atividade/evento (419 a 431)."""
-    achadas: list[Regra] = []
+    """Local (linha 369), comércio exterior (387 a 398), obra (402 a 410) e atividade/evento (419 a 431)."""
+    local = entrada.c_loc_prestacao or ""
+    achadas: list[Regra] = [
+        (
+            local not in ("", AGUAS_MARITIMAS) and municipio(local) is None,
+            "E0302",  # linha 369
+            "cLocPrestacao",
+            "o município da prestação não está na tabela do IBGE",
+        )
+    ]
     comex = entrada.comercio_exterior
     if comex is not None:
         bens = comex.mov_temp_bens
@@ -453,10 +581,11 @@ def _valores(entrada: DpsInput) -> list[Regra]:
             "prestador com regime especial não informa ajuste da base do ISSQN",
         ),
         (
-            comex is not None and entrada.tributacao.trib_issqn != "3",
+            comex is not None
+            and entrada.tributacao.trib_issqn != ("3" if entrada.tp_emit == "1" else "1"),
             "E0500",  # linha 521
             "vAjusteBCIBSCBSComExt",
-            "o ajuste do comércio exterior só vale na exportação (tribISSQN = 3)",
+            "o ajuste do comércio exterior só vale na exportação (tribISSQN = 3) ou na importação de serviço (tpEmit 2 ou 3)",
         ),
         (
             comex is not None and -comex > valor,
@@ -484,6 +613,7 @@ def _issqn(entrada: DpsInput) -> list[Regra]:
     return [
         (
             tributavel
+            and entrada.tp_emit == "1"
             and bool(entrada.c_pais_prestacao)
             and (
                 codigo in INCIDENCIA_NO_LOCAL_DA_PRESTACAO

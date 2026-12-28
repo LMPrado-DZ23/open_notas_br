@@ -121,7 +121,7 @@ class RegTribIn(Estrito):
 
 
 class EmitenteNfseIn(Estrito):
-    """`prest`: o prestador, que é o emitente da DPS (`tpEmit` 1)."""
+    """Quem emite a DPS: o prestador (`tpEmit` 1) ou, na importação de serviço, o tomador (2) ou o intermediário (3)."""
 
     CNPJ: Cnpj
     IM: str | None = Field(
@@ -134,15 +134,37 @@ class EmitenteNfseIn(Estrito):
         default=None,
         min_length=1,
         max_length=300,
-        description="aceito e fora da DPS: o leiaute veda o nome do prestador que é o emitente (E0121)",
+        description="aceito e fora da DPS: o leiaute veda o nome de quem emite (E0121, E0225 e E0295)",
     )
     end: EnderecoNfseIn | None = Field(
         default=None,
-        description="aceito e fora da DPS: o leiaute veda o endereço do prestador que é o emitente (E0128)",
+        description="aceito e fora da DPS: o leiaute veda o endereço de quem emite (E0128, E0236 e E0291)",
     )
     fone: str | None = Field(default=None, pattern=r"^[0-9]{6,20}$")
     email: str | None = Field(default=None, min_length=1, max_length=80)
     regTrib: RegTribIn
+
+
+class PrestadorExteriorIn(Estrito):
+    """`prest` da importação de serviço (`tpEmit` 2 ou 3): o prestador do exterior, com um entre `NIF` e `cNaoNIF`."""
+
+    NIF: str | None = Field(default=None, min_length=1, max_length=40, pattern=r"\S")
+    cNaoNIF: str | None = Field(
+        default=None,
+        pattern=r"^[0-2]$",
+        description="motivo de não ter NIF; 0 não é aceito (E0115)",
+    )
+    xNome: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    end: EnderecoNfseIn = Field(
+        description="com `endExt` (E0142) e país diferente do Brasil (E0146)"
+    )
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{6,20}$")
+    email: str | None = Field(default=None, min_length=1, max_length=80)
+
+    @model_validator(mode="after")
+    def _escolha(self) -> Self:
+        _um(self, "NIF", "cNaoNIF")
+        return self
 
 
 # ------------------------------------------------------------------------------------------- serviço
@@ -582,9 +604,19 @@ class InfDpsIn(Estrito):
         description="município emissor: escolhe a configuração fiscal do tenant"
     )
     dCompet: date = Field(description="data da prestação do serviço (AAAA-MM-DD)")
-    tpEmit: Literal["1"] = Field(
+    tpEmit: Literal["1", "2", "3"] = Field(
         default="1",
-        description="só o prestador emite por aqui; DPS do tomador ou do intermediário não é montada",
+        description=(
+            "quem emite: 1 prestador, 2 tomador, 3 intermediário. O tomador e o intermediário só emitem na importação "
+            "de serviço, com `prest` e `cMotivoEmisTI`; quem emite é sempre o `emitente` do pedido"
+        ),
+    )
+    cMotivoEmisTI: Literal["1", "2", "3", "4"] | None = Field(
+        default=None,
+        description="obrigatório com `tpEmit` 2 e 3, e a regra só aceita 1, importação de serviço (E0031)",
+    )
+    prest: PrestadorExteriorIn | None = Field(
+        default=None, description="o prestador do exterior; só com `tpEmit` 2 e 3 (E0112 e E0129)"
     )
     toma: PessoaNfseIn | None = None
     indDest: Literal["0", "1"] | None = Field(

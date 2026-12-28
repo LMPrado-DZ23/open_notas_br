@@ -32,7 +32,7 @@ CNPJ_TOMADOR = "11222333000181"
 def _nota(op_simp_nac: str | None) -> NotaOriginal:
     return NotaOriginal(
         c_loc_emi="5200258",
-        prestador="11222333000181",
+        emitente="11222333000181",
         op_simp_nac=op_simp_nac,
         tomador=CNPJ_TOMADOR,
         v_serv=Decimal("10.00"),

@@ -21,6 +21,7 @@ from app.db.models.tenant import TenantFiscalConfig
 from app.nfse.adapter import RespostaEmissao, SefinMockAdapter
 from app.nfse.constants import VersaoLeiaute
 from app.nfse.errors import ErroSefin, TipoErroFiscal
+from app.nfse.schemas import GruposNt009In
 from sqlalchemy import select, update
 
 from tests.contrato_v2_nfse_comum import MUNICIPIO, corpo
@@ -180,6 +181,12 @@ FORA = {"end": {"endExt": NO_EXTERIOR, "xLgr": "Main", "nro": "1", "xBairro": "D
         ({"cObra": "1"}, FORA_DO_PAIS, "E0384", "endExt"),
         ({"cCIB": "ABC1234X"}, FORA_DO_PAIS, "E0384", "endExt"),
         (FORA, {}, "E0386", "endExt"),
+        (
+            {"cObra": "1"},
+            {"documento__serv__locPrest": {"cLocPrestacao": "3550309"}},
+            "E0302",
+            "cLocPrestacao",
+        ),
         ({"cObra": "obra \U0001f3d7"}, {}, None, None),
         ({"end": {"CEP": "01001000", **ENDERECO, "xLgr": "Rua \U0001f3d7"}}, {}, "XSD", "xLgr"),
         ({"end": {"CEP": "01001000", **ENDERECO, "xCpl": " fundos"}}, {}, "XSD", "xCpl"),
@@ -503,6 +510,8 @@ FIXO = {
     },
     "documento__dCompet": "2026-12-01",
 }
+#: Os grupos que a substituição da v1 ganhou: a base não os tinha no pedido dela.
+GRUPOS = set(GruposNt009In.model_fields)
 IMPRESSAO_DA_BASE = "e2495c41b7632cb816523062f64e5d8af12d083e1379b935d28ab3c0b2d5c3a9"
 
 
@@ -512,3 +521,32 @@ def test_pedido_antigo_tem_a_impressao_da_base() -> None:
     com_nulo = corpo(**FIXO)
     com_nulo["documento"]["serv"]["obra"] = None
     assert hash_do_pedido(PedidoNfseV2In.model_validate(com_nulo)) == IMPRESSAO_DA_BASE
+
+
+async def test_v1_pedido_gravado_antes_do_campo_repete_sem_conflito(
+    cliente, normal, sefin, sessao_db
+) -> None:
+    """A base gravava o pedido sem as chaves novas: emissão e substituição repetidas devolvem a mesma fatura."""
+    emitida = await _na_v1(cliente, normal, "antigo-v1-0001")
+    assert emitida.status_code == 201, emitida.text
+
+    async def trocar():
+        return await cliente.post(
+            f"/v1/emissoes/{emitida.json()['invoice_id']}/substituicao",
+            json={"valor": "11.00", "descricao": "Obra", "codigo_cancelamento": "05"},
+            headers={**cabecalho(normal), "Idempotency-Key": "antigo-v1-0002"},
+        )
+
+    trocada = await trocar()
+    assert trocada.status_code == 201, trocada.text
+    sessao_db.expire_all()
+    for fatura in (await sessao_db.scalars(select(Invoice))).all():
+        # A emissão grava o corpo sem os campos nulos, como a base; a substituição grava todos.
+        gravadas = GRUPOS & fatura.payload.keys()
+        assert gravadas == (set() if fatura.idempotency_key == "antigo-v1-0001" else GRUPOS)
+        fatura.payload = {k: v for k, v in fatura.payload.items() if k not in GRUPOS}
+    await sessao_db.commit()
+    repetida = await _na_v1(cliente, normal, "antigo-v1-0001")
+    assert repetida.status_code == 200 and repetida.json()["chave"] == emitida.json()["chave"]
+    de_novo = await trocar()
+    assert de_novo.status_code == 200 and de_novo.json()["chave"] == trocada.json()["chave"]

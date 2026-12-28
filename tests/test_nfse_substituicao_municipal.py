@@ -565,6 +565,18 @@ class TestRecusaAntesDeEnviar:
         assert (await _contador(sessao_db, prestador)) == 2
         assert (await _fatura(sessao_db, original)).status is StatusFatura.AUTORIZADA
 
+    async def test_grupo_da_dps_nacional_e_recusado_pelo_nome(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+
+        resposta_http = await _substituir(cliente, prestador, original, obra={"c_obra": "1"})
+
+        assert resposta_http.status_code == 422, resposta_http.text
+        assert "ABRASF" in resposta_http.text and "obra" in resposta_http.text
+        assert transporte.operacoes() == ["GerarNfse"]
+        assert (await _contador(sessao_db, prestador)) == 2
+
     async def test_documento_municipal_sem_a_referencia_gravada(
         self, cliente, sessao_db, prestador, transporte
     ) -> None:

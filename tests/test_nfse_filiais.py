@@ -277,6 +277,16 @@ async def test_onb_071_na_rota_municipal_vale_o_prestador_do_certificado(
         (f"<DPS><infDPS><prest><CNPJ>{FILIAL}</CNPJ></prest></infDPS></DPS>", FILIAL),
         ("<DPS><infDPS><prest><CPF>11144477735</CPF></prest></infDPS></DPS>", "11144477735"),
         ("<DPS><infDPS><prest/></infDPS></DPS>", ""),
+        (
+            "<DPS><infDPS><tpEmit>2</tpEmit><prest><NIF>1</NIF></prest>"
+            f"<toma><CNPJ>{FILIAL}</CNPJ></toma></infDPS></DPS>",
+            FILIAL,
+        ),
+        (
+            "<DPS><infDPS><tpEmit>3</tpEmit><prest><NIF>1</NIF></prest>"
+            "<toma><CPF>00000000191</CPF></toma></infDPS></DPS>",
+            "",
+        ),
     ],
 )
 def test_onb_031_prestador_lido_da_dps(dps, esperado) -> None:

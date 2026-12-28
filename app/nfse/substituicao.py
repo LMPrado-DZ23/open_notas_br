@@ -55,7 +55,7 @@ from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.nfse import evento_em_voo, grupos_nt009, pedido_v2
 from app.nfse.adapter import RespostaEmissao, SefinAdapter
 from app.nfse.competencia import mes
-from app.nfse.constants import FUSO_BR
+from app.nfse.constants import FUSO_BR, GRUPO_DO_EMITENTE
 from app.nfse.dps import (
     MOTIVOS_SUBSTITUICAO,
     DpsInput,
@@ -132,7 +132,8 @@ class NotaOriginal:
     """O que a substituição precisa da nota antiga, lido da DPS dentro da NFS-e autorizada."""
 
     c_loc_emi: str | None
-    prestador: str | None
+    #: CNPJ ou CPF de quem emitiu a DPS: o prestador ou, na importação de serviço, o tomador ou o intermediário.
+    emitente: str | None
     op_simp_nac: str | None
     tomador: str | None
     v_serv: Decimal | None
@@ -168,9 +169,10 @@ def ler_original(documento: FiscalDocument) -> NotaOriginal:
             "dá para conferir as regras da substituição"
         )
     valor = texto_em(inf, "valores/vServPrest/vServ")
+    quem = GRUPO_DO_EMITENTE.get(texto_em(inf, "tpEmit") or "1", "prest")
     return NotaOriginal(
         c_loc_emi=texto_em(inf, "cLocEmi"),
-        prestador=texto_em(inf, "prest/CNPJ") or texto_em(inf, "prest/CPF"),
+        emitente=texto_em(inf, f"{quem}/CNPJ") or texto_em(inf, f"{quem}/CPF"),
         op_simp_nac=texto_em(inf, "prest/regTrib/opSimpNac"),
         tomador=texto_em(inf, "toma/CNPJ")
         or texto_em(inf, "toma/CPF")
@@ -431,7 +433,7 @@ async def substituir(
     competencia = _competencia(nota, dados)
 
     config = await _config_do_tenant(
-        sessao, tenant.id, documento.ambiente, nota.c_loc_emi, preferir_cnpj=nota.prestador
+        sessao, tenant.id, documento.ambiente, nota.c_loc_emi, preferir_cnpj=nota.emitente
     )
     # A mesma decisão de rota da emissão (`decidir_rota_da_emissao`).
     rota = decidir_rota_da_emissao(
@@ -489,9 +491,9 @@ async def substituir(
     )
     prestador = await _prestador(sessao, tenant, config, nova, certificado.cnpj)
     # E0042: a chave da substituída tem o município e a inscrição do emitente desta DPS.
-    if nota.prestador is None or _documento(nota.prestador) != _documento(prestador):
+    if nota.emitente is None or _documento(nota.emitente) != _documento(prestador):
         raise SubstituicaoRecusada(
-            "E0042: a substituta tem de ser emitida pelo mesmo prestador da NFS-e substituída"
+            "E0042: a substituta tem de ser emitida pelo mesmo emitente da NFS-e substituída"
         )
 
     sessao.add(nova)
