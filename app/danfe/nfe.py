@@ -391,15 +391,16 @@ class EtiquetasVolume:
 
 
 class CupomNfce:
-    """Representação `nfce/cupom` — DANFE NFC-e em bobina de 80 mm."""
+    """Representação `nfce/cupom` — DANFE NFC-e em bobina de 80 mm ou 58 mm (`app.danfe.nfce_desenho.com_largura`)."""
 
     tipo = TipoRepresentacao(documento="nfce", formato="cupom")
 
     def gerar(self, xml: bytes) -> bytes:
-        from app.danfe.nfce import extrair_cupom, gerar_cupom
+        from app.danfe.nfce import extrair_cupom
+        from app.danfe.nfce_desenho import gerar_cupom, largura_atual
 
         exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NFC-e", modelo="65")
-        return gerar_cupom(extrair_cupom(xml))
+        return gerar_cupom(extrair_cupom(xml), largura_mm=largura_atual())
 
 
 class Dacte:

@@ -26,7 +26,8 @@ from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 from app.danfe.formatos import quebrar
 from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
-from app.danfe.nfce import extrair_cupom, gerar_cupom
+from app.danfe.nfce import extrair_cupom
+from app.danfe.nfce_desenho import gerar_cupom
 from app.danfe.nfe import extrair_nfe, gerar_danfe_simplificado
 from pypdf import PdfReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -130,13 +131,13 @@ class TestNfceRamos:
         dados = extrair_cupom(xml)
         assert dados.valor_desconto == "10,00"
         corpo = texto_do_pdf(gerar_cupom(dados))
-        assert "DESCONTO" in corpo
+        assert "Desconto R$" in corpo
         assert "10,00" in corpo
 
     def test_desconto_zerado_nao_ocupa_linha_no_cupom(self) -> None:
         dados = extrair_cupom(nfe(modelo="65", valor_item="38.90"))
         assert dados.valor_desconto == "0,00"
-        assert "DESCONTO" not in texto_do_pdf(gerar_cupom(dados))
+        assert "Desconto" not in texto_do_pdf(gerar_cupom(dados))
 
     def test_informacoes_adicionais_entram_no_cupom(self) -> None:
         xml = _anexar(nfe(modelo="65"), "NFe/infNFe", "infAdic")

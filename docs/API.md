@@ -1016,6 +1016,7 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG, DANFGas 
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `via` | query | não | consumidor\|estabelecimento | NFC-e e BP-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4; MOC BP-e 1.00b Anexo II §2.2.10) |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
 
 - `200`: PDF
 - `409`: Contingência sem direito a impresso (EPEC não registrado, SVC sem autorização)
@@ -2978,6 +2979,7 @@ Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de
 | `referencia` | path | sim | string |  |
 | `formato` | query | não | a4\|simplificado\|cupom | NF-e: a4 (padrão) ou simplificado; NFC-e: cupom |
 | `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via, que fica à disposição do Fisco até a autorização (MOC 7.0 Anexo IV §4) |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
 | `If-None-Match` | header | não | string |  |
 
 - `200`: PDF
@@ -3435,7 +3437,8 @@ Representação impressa do documento (DANFE simplificado, DANFSe)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `invoice_id` | path | sim | string |  |
-| `formato` | query | não | string | danfe_simplificado (NF-e) ou danfse (NFS-e) |
+| `formato` | query | não | string | danfe_simplificado (NF-e), cupom (NFC-e) ou danfse (NFS-e) |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
 
 - `200`: PDF da representação
 - `404`: Emissão não encontrada
@@ -5268,6 +5271,7 @@ Gera DANFE ou etiquetas a partir do XML autorizado
 | `volumes` | query | não | integer | Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem. |
 | `volume_inicial` | query | não | integer | Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total. |
 | `quantidade` | query | não | integer | Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume. |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
 
 Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 

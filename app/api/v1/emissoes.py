@@ -41,6 +41,7 @@ from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.danfe.situacao import situacao_do_documento
 from app.danfse.service import ErroDanfse, obter_danfse
@@ -703,8 +704,9 @@ async def baixar_representacao(
     invoice_id: uuid.UUID,
     formato: str = Query(
         default="danfe_simplificado",
-        description="danfe_simplificado (NF-e) ou danfse (NFS-e)",
+        description="danfe_simplificado (NF-e), cupom (NFC-e) ou danfse (NFS-e)",
     ),
+    largura: LarguraDaBobina | None = Query(default=None, description=DESCRICAO_DA_LARGURA),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
@@ -713,6 +715,8 @@ async def baixar_representacao(
     Pedir representação inexistente devolve 422 com a lista do que existe — nunca
     um PDF incompleto, que pareceria válido.
     """
+    if largura and formato != "cupom":
+        raise HTTPException(status_code=HTTP_422, detail="`largura` é só do formato cupom")
     resultado = await db.execute(
         select(Invoice).where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)
     )
@@ -734,6 +738,7 @@ async def baixar_representacao(
             documento.xml_autorizado.encode("utf-8"),
             formato=formato,
             situacao=await situacao_do_documento(db, documento),
+            largura_mm=int(largura or 80),
         )
     except ErroRepresentacao as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc

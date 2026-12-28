@@ -172,3 +172,32 @@ async def test_pdf_de_homologacao_tem_a_marca_de_homologacao_e_nao_a_de_simulaca
     texto = " ".join(_texto(resposta.content).split())
     assert "EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO" in texto
     assert not faixa_em_toda_folha(resposta.content)
+
+
+@pytest.mark.parametrize(
+    ("parametros", "largura_mm"), [({}, 80), ({"largura": "80"}, 80), ({"largura": "58"}, 58)]
+)
+async def test_pdf_do_cupom_na_largura_pedida(cliente, tenant_pronto, parametros, largura_mm):
+    corpo = pedido_nfce()
+    await _emitido(cliente, tenant_pronto, corpo, modelo="nfce")
+    resposta = await cliente.get(
+        f"/v2/nfce/documentos/{corpo['referencia']}/pdf",
+        params=parametros,
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 200, resposta.text
+    pagina = PdfReader(io.BytesIO(resposta.content)).pages[0]
+    assert float(pagina.mediabox.width) == pytest.approx(largura_mm * 72 / 25.4)
+    assert faixa_em_toda_folha(resposta.content)
+
+
+@pytest.mark.parametrize(("modelo", "largura"), [("nfe", "58"), ("nfce", "57")])
+async def test_largura_fora_do_cupom_ou_inexistente_e_recusada(
+    cliente, tenant_pronto, modelo, largura
+):
+    resposta = await cliente.get(
+        f"/v2/{modelo}/documentos/qualquer/pdf",
+        params={"largura": largura},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 422, resposta.text

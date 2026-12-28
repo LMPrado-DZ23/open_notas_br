@@ -3661,3 +3661,17 @@ fundo de toda folha, em todos os impressos do motor. O campo do protocolo sai va
 metadado, e o arquivo recebido nunca entra no PDF. Roda no processo filho dos impressos. O aviso do Pillow de 2026-12-23 continua sem
 alcançar o motor: abrir PNG e JPEG não carrega o `ImageMath`, e `tests/test_danfe_logo.py` prova. O gerador aceita o logotipo; o cadastro
 por estabelecimento e a rota ainda não existem, então nenhuma rota recebe imagem de cliente.
+
+## 2026-12-28 — Cupom da NFC-e no modelo do manual 6.0, em 80 mm e 58 mm
+
+Fonte: Manual de Padrões do DANFE NFC-e e QR Code, versão 6.0, itens 3.1.1 a 3.1.8, 3.3 e 3.4.
+
+- A largura é opção do pedido do impresso (`largura=80|58`, padrão 80) nas quatro rotas que geram o cupom e na ferramenta MCP
+  `gerar_representacao`. Fora do cupom ela é recusada, em vez de ignorada. O manual exige papel de 56 mm ou mais e margens laterais
+  de 2 mm ou mais (3.3): 58 mm cabe, com 5 mm de margem (48 mm impressos); em 80 mm, 4 mm (72 mm).
+- O manual não fixa a letra nem a posição das colunas dos itens (3.1.2): código e descrição numa linha, quantidade, unitário e total
+  em colunas na de baixo, para o mesmo desenho servir às duas larguras. QR Code centralizado (figura 5), de 28 mm.
+- Valor unitário e quantidade saem com as casas do XML, sem arredondar: só caem os zeros à direita.
+- Saíram o título "DANFE NFC-e", o rodapé do produto e a frase sobre tributos sem valor: não estão no modelo. O total aproximado
+  dos tributos sai quando o XML traz `vTotTrib`.
+- Limite: o logotipo (3.1.1, opcional) não é impresso no cupom; nenhuma rota recebe logotipo ainda.

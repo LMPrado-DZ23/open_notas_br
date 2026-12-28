@@ -269,6 +269,11 @@ _BASE: Final = (
                 "enum": ["a4", "simplificado", "cupom"],
                 "description": "NF-e: a4 (padrão) ou simplificado; NFC-e: cupom; os demais modelos ignoram",
             },
+            "largura": {
+                "type": "string",
+                "enum": ["80", "58"],
+                "description": "NFC-e: largura da bobina do cupom em mm (padrão 80)",
+            },
         },
         ("modelo", "referencia"),
         ("modelo", "referencia"),

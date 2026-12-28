@@ -68,6 +68,7 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.situacao import situacao_do_documento
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
@@ -613,12 +614,15 @@ async def representacao(
             "Anexo II §2.2.10)"
         ),
     ),
+    largura: LarguraDaBobina | None = Query(default=None, description=DESCRICAO_DA_LARGURA),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
     linha = await _linha(db, tenant, chave)
     documento = await _documento(db, linha)
     tipo, formato, *_ = _REPRESENTACAO[linha.modelo]
+    if largura and linha.modelo != "65":
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="`largura` é só do cupom da NFC-e")
     if via == "estabelecimento" and linha.modelo not in ("65", "63"):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -663,6 +667,7 @@ async def representacao(
             simulacao=simulacao,
             contingencia=info,
             situacao=await situacao_do_documento(db, documento),
+            largura_mm=int(largura or 80),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

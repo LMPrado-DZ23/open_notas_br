@@ -157,7 +157,7 @@ ID_PAISAGEM = [caso.nome for caso in PAISAGEM]
 
 PROTOCOLO = {
     "danfe_a4": "135250000000001 15/01/2025 10:31:00",
-    "danfce": "135250000000001 15/01/2025 10:31:00",
+    "danfce": "135250000000001 Data de autorização 15/01/2025 10:31:00",
     "dacte": "135250000000002 20/01/2025 09:05:00",
     "damdfe": "135250000000003 21/01/2025 08:05:00",
     "dacte_os": "152260000000001 26/11/2026 12:00:05",
@@ -395,12 +395,12 @@ def _campos() -> list[Any]:
         ("danfce", "Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica", "3.1.1 texto"),
         (
             "danfce",
-            "Produto 2 10.0000 UN x 3,89 38,90",
+            "Produto 2 10 UN 3,89 38,90",
             "3.1.2 itens: descrição, qtde, un, unit, total",
         ),
         ("danfce", "Qtde. total de itens 2", "3.1.3: quantidade total de itens"),
-        ("danfce", "TOTAL R$ 77,80", "3.1.3 valor total"),
-        ("danfce", "PAGAMENTO (Dinheiro) 77,80", "3.1.3 forma de pagamento e valor pago"),
+        ("danfce", "Valor total R$ 77,80", "3.1.3 valor total"),
+        ("danfce", "Dinheiro 77,80", "3.1.3 forma de pagamento e valor pago"),
         (
             "danfce",
             f"Consulte pela Chave de Acesso em {URL_CONSULTA_NFCE}",
@@ -408,9 +408,9 @@ def _campos() -> list[Any]:
         ),
         ("danfce", chave_formatada(xml_nfce), "3.1.4 chave em 11 blocos"),
         ("danfce", "CONSUMIDOR CPF: 111.444.777-35", "3.1.6: rótulo do consumidor"),
-        ("danfce", "NFC-e número 123", "3.1.7 número"),
-        ("danfce", "Série 1", "3.1.7 série"),
-        ("danfce", "Emissão 15/01/2025 10:30", "3.1.7 data e hora de emissão"),
+        ("danfce", "NFC-e nº 000.000.123", "3.1.7 número"),
+        ("danfce", "Série 001", "3.1.7 série"),
+        ("danfce", "Série 001 15/01/2025 10:30", "3.1.7 data e hora de emissão"),
         (
             "danfce",
             "Protocolo de autorização: " + PROTOCOLO["danfce"],
@@ -844,22 +844,22 @@ def test_nfce_rotulo_do_consumidor(consumidor: str | None, esperado: str) -> Non
 def test_nfce_totais_pagamentos_troco_mensagem_fiscal_e_entrega() -> None:
     caso = POR_NOME["danfce"]
     corpo = texto_do(caso, nfce_cupom(extras=True))
-    assert "ACRÉSCIMOS (frete, seguro, outras desp.) 2,00" in corpo
-    assert "DESCONTO 1,00" in corpo
-    assert "VALOR A PAGAR R$ 77,80" in corpo
-    assert "PAGAMENTO (Dinheiro) 77,80" in corpo
-    assert "PAGAMENTO (PIX) 50,00" in corpo, "mais de uma forma de pagamento"
-    assert "TROCO 0,20" in corpo
+    assert "Acréscimos R$ 2,00" in corpo
+    assert "Desconto R$ 1,00" in corpo
+    assert "Valor a Pagar R$ 77,80" in corpo
+    assert "Dinheiro 77,80" in corpo
+    assert "PIX 50,00" in corpo, "mais de uma forma de pagamento"
+    assert "Troco R$ 0,20" in corpo
     assert "Mensagem fiscal da UF" in corpo
     assert "Consumidor Exemplo" in corpo
     assert "Rua Entrega, 9, Centro, Sao Paulo, SP" in corpo, "entrega em domicílio: nome e endereço"
     padrao = texto_do(caso, nfce_cupom())
-    assert "VALOR A PAGAR" not in padrao and "ACRÉSCIMOS" not in padrao and "TROCO" not in padrao
+    assert "Valor a Pagar" not in padrao and "Acréscimos" not in padrao and "Troco" not in padrao
 
 
 def test_nfce_valor_de_acrescimo_ilegivel_nao_quebra_a_geracao() -> None:
     xml = com_campo(nfce_cupom(extras=True), "NFe/infNFe/total/ICMSTot/vFrete", "abc")
-    assert "ACRÉSCIMOS" not in texto_do(POR_NOME["danfce"], xml)
+    assert "Acréscimos" not in texto_do(POR_NOME["danfce"], xml)
 
 
 def test_nfce_sem_url_de_consulta_no_xml_diz_que_nao_ha() -> None:

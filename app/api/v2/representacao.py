@@ -1,7 +1,7 @@
 """`GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa do documento (ONB-051).
 
 O PDF sai **do XML**, pelo mesmo gerador das rotas v1 (`app.danfe`): DANFE (A4 ou simplificado) para a NF-e,
-DANFCe (cupom) para a NFC-e. Com prova (`autorizado`/`cancelado`) o gerador recebe o `nfeProc`; sem prova
+DANFCe (cupom, em 80 mm ou, com `largura=58`, em 58 mm) para a NFC-e. Com prova (`autorizado`/`cancelado`) o gerador recebe o `nfeProc`; sem prova
 (rejeitado, denegado, incerto, em processamento) recebe o XML assinado, e é o próprio gerador que estampa a
 marca de "SEM VALOR FISCAL" (`app.danfe.comum.avisos_sem_valor_fiscal`: sem protocolo, homologação, protocolo
 que não é de autorização). Em contingência sem autorização sai o que o manual manda: off-line, FS-DA e EPEC registrado, com
@@ -30,6 +30,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.danfe.situacao import situacao_do_documento
 from app.db.models.tenant import Tenant
@@ -68,6 +69,7 @@ async def pdf_documento(
             "Anexo IV §4)"
         ),
     ),
+    largura: LarguraDaBobina | None = Query(default=None, description=DESCRICAO_DA_LARGURA),
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
@@ -82,6 +84,10 @@ async def pdf_documento(
             detalhes=[
                 {"campo": "formato", "esperado": sorted(FORMATOS[codigo]), "recebido": escolhido}
             ],
+        )
+    if largura and escolhido != "cupom":
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe="`largura` é só do cupom da NFC-e (formato=cupom)"
         )
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
@@ -108,6 +114,7 @@ async def pdf_documento(
             simulacao=registro.ambiente == "simulacao",
             contingencia=info_do_impresso(linha, via_estabelecimento=via == "estabelecimento"),
             situacao=await situacao_do_documento(db, documento),
+            largura_mm=int(largura or 80),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
