@@ -90,6 +90,17 @@ def test_679_saida_nao_referencia_nota_de_varejo(modelo):
     ]
 
 
+@pytest.mark.parametrize("ambiente", ["homologacao", "simulacao"])
+def test_679_e_375_valem_antes_na_homologacao(ambiente):
+    corpo = _com(V(), ambiente=ambiente, NFref=[{"refNFe": _chave("65")}])
+    corpo["itens"][0]["CFOP"] = "5929"
+    assert _achadas(_com(corpo, dhEmi="2026-08-31T23:59:59-03:00")) == []
+    assert _achadas(_com(corpo, dhEmi="2026-09-01T00:00:00-03:00")) == [
+        ("NFref[1]/refNFe", None),
+        ("CFOP", 1),
+    ]
+
+
 @pytest.mark.parametrize("campos", [{"finNFe": "2"}, {"finNFe": "4"}, {"tpNF": "0"}])
 def test_679_dispensa_complementar_devolucao_e_entrada(campos):
     """As outras recusas da nota montada pela metade não interessam aqui."""
