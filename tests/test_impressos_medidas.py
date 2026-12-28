@@ -148,7 +148,8 @@ def _faixas(pagina: Pagina) -> list[tuple[float, float]]:
 
 
 COM_QUADROS = sorted(
-    set(XML_POR_REPRESENTACAO) - {("nfe", "etiquetas"), ("nfce", "cupom"), ("nfse", "danfse")}
+    set(XML_POR_REPRESENTACAO)
+    - {("nfe", "etiquetas"), ("nfce", "cupom"), ("nfse", "danfse"), ("mdfe", "damdfe")}
 )
 
 

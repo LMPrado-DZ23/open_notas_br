@@ -162,6 +162,8 @@ def test_a_faixa_ocupa_o_meio_da_folha_a4_a_45_graus_sem_sair_dela(representacao
     for pagina in ler_paginas(pdf):
         (faixa,) = _faixas(pagina)
         assert faixa.seno == pytest.approx(faixa.cosseno, abs=1e-3)
+        # O DAMDFE tem o código de barras no alto, à direita (figura 2.7.1): a marca encolhe para não passar por ele.
+        fracao = 0.65 if formato == "damdfe" else 0.75
         comprimento = stringWidth(faixa.texto, faixa.fonte, faixa.corpo)
         cantos = [
             (
@@ -175,7 +177,7 @@ def test_a_faixa_ocupa_o_meio_da_folha_a4_a_45_graus_sem_sair_dela(representacao
         assert sum(x for x, _ in cantos) / 4 == pytest.approx(pagina.largura / 2, abs=1)
         assert sum(y for _, y in cantos) / 4 == pytest.approx(pagina.altura / 2, abs=1)
         # Lida de longe: ocupa mais de três quartos do menor lado.
-        assert comprimento * faixa.cosseno > 0.75 * min(pagina.largura, pagina.altura)
+        assert comprimento * faixa.cosseno > fracao * min(pagina.largura, pagina.altura)
 
 
 @pytest.mark.parametrize("representacao", sorted(XML_POR_REPRESENTACAO))

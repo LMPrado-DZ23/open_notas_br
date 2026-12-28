@@ -79,11 +79,11 @@ class TestExtracao:
 
 
 class TestPdf:
-    def test_paisagem(self, xml_mdfe: bytes) -> None:
+    def test_retrato(self, xml_mdfe: bytes) -> None:
         pdf = gerar_damdfe(extrair_damdfe(xml_mdfe))
         assert pdf.startswith(b"%PDF")
         pagina = PdfReader(BytesIO(pdf)).pages[0]
-        assert float(pagina.mediabox.width) > float(pagina.mediabox.height)
+        assert float(pagina.mediabox.width) < float(pagina.mediabox.height)
 
     def test_conteudo(self, xml_mdfe: bytes) -> None:
         corpo = texto(gerar_damdfe(extrair_damdfe(xml_mdfe)))
@@ -204,10 +204,10 @@ class TestXmlDoGerador:
         """Seguro e produto predominante não estão na figura 2.7.1 do Anexo II: não são impressos."""
         corpo = texto(gerar_damdfe(extrair_damdfe(proc)))
         assert "1-Rodoviário" in corpo
-        assert "REBOQUE DEF4G56 RNTRC 87654321" in corpo
-        assert "VALE-PEDÁGIO" in corpo
-        assert "11.444.777/0001-61 / 22.333.444/0001-81 / 998877" in corpo
-        assert "— / 22.333.444/0001-81 / —" in corpo
+        assert "DEF4G56 87654321" in corpo
+        assert "Vale Pedágio" in corpo
+        assert "11.444.777/0001-61 22.333.444/0001-81 998877" in corpo
+        assert "- 22.333.444/0001-81 -" in corpo
         assert "SEGURADORA DE TESTE" not in corpo
         assert "ELETRONICOS DIVERSOS" not in corpo
 
@@ -222,4 +222,4 @@ class TestXmlDoGerador:
         dados = extrair_damdfe(etree.tostring(raiz))
         assert dados.reboques == []
         assert dados.vale_pedagio == []
-        assert "VALE-PEDÁGIO" not in texto(gerar_damdfe(dados))
+        assert "Vale Pedágio" not in texto(gerar_damdfe(dados))

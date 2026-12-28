@@ -3691,3 +3691,14 @@ Fonte: NT 008 SE/CGNFS-e v1.03.01, itens 2.2 a 2.5 e Anexo I.
   Sans Serif; os campos do Simples Nacional (`regApIBSCBSSN`, `cAtvSN`, `gTribSN`, `vReceitaBrutaSN`) não estão nos XSD versionados e
   são lidos pelos caminhos da NT, saindo com traço quando ausentes; a atividade do Simples sai só com o código; o canhoto, opcional
   (nota 13), não sai.
+
+## 2026-12-28 — DAMDFE no modelo do Anexo II do MOC MDF-e 3.00b
+
+Fonte: MOC MDF-e 3.00b, Anexo II, itens 2.1, 2.3, 2.4, 2.5, 2.6.1 e figuras 2.7.1 e 2.7.2.
+
+- A4 em retrato, como nas figuras (o item 2.6.1 admite retrato ou paisagem). O cabeçalho se repete em toda folha, com FL n/N.
+- Modal, tipo do transportador, percurso, tara, capacidades e valor da carga não estão na figura: saem abaixo dela (item 2.1).
+- Nenhum fundo é preenchido. A marca d'água fica centrada e menor, para não passar sob o código de barras e o QR Code, cujos
+  fundos brancos a cortariam.
+- Limites: o logotipo do emitente não é impresso; só o modelo rodoviário segue figura própria.
+

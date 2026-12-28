@@ -68,6 +68,7 @@ from typing import Any
 import pytest
 import segno
 from app.danfe import gerar
+from app.danfe.comum import chave_em_blocos
 from PIL import Image
 from pypdf import PdfReader
 from reportlab.lib.units import mm
@@ -152,7 +153,7 @@ CASOS = [
 ]
 POR_NOME = {caso.nome: caso for caso in CASOS}
 ID_CASOS = [caso.nome for caso in CASOS]
-PAISAGEM = [POR_NOME[nome] for nome in ("dacte", "damdfe", "dacte_os")]
+PAISAGEM = [POR_NOME[nome] for nome in ("dacte", "dacte_os")]
 ID_PAISAGEM = [caso.nome for caso in PAISAGEM]
 
 PROTOCOLO = {
@@ -246,7 +247,7 @@ def texto_fora_da_area(pdf: bytes, *, area_util: bool = True) -> list[str]:
 
     Área útil: o trecho inteiro, medido com a métrica da fonte, cabe até 8 mm da borda direita e
     fica acima de 12 mm do pé da folha; abaixo disso só as linhas do rodapé ("Gerado
-    localmente..." e "Campos não encontrados...").
+    localmente..." ou "Impresso gerado..." e "Campos não encontrados...").
     """
     fora: list[str] = []
     paginas = PdfReader(BytesIO(pdf)).pages
@@ -254,7 +255,9 @@ def texto_fora_da_area(pdf: bytes, *, area_util: bool = True) -> list[str]:
         largura = float(paginas[trecho.pagina - 1].mediabox.width)
         altura = float(paginas[trecho.pagina - 1].mediabox.height)
         limite_x = largura - (8 * mm if area_util else 0)
-        rodape = trecho.texto.startswith(("Gerado localmente", "Campos não encontrados"))
+        rodape = trecho.texto.startswith(
+            ("Gerado localmente", "Impresso gerado", "Campos não encontrados")
+        )
         piso = 0 if (rodape or not area_util) else 12 * mm
         dentro_x = trecho.x >= 0 and trecho.x + trecho.largura <= limite_x + 0.5
         if not (dentro_x and piso <= trecho.y <= altura):
@@ -458,49 +461,56 @@ def _campos() -> list[Any]:
         ("damdfe", "FL 1/1", "fig. 2.7.1: FL n/N"),
         ("damdfe", "Transportadora Exemplo LTDA", "fig. 2.7.1 emitente: razão social"),
         ("damdfe", "RNTRC 12345678", "fig. 2.7.1 emitente: RNTRC (rodo/infANTT/RNTRC)"),
-        ("damdfe", "MDF-e 77 Série 1 Modelo 58", "fig. 2.7.1: modelo, série, número"),
+        ("damdfe", "Modelo 58 Série 1 Número 77", "fig. 2.7.1: modelo, série, número"),
         ("damdfe", "21/01/2025 08:00", "fig. 2.7.1: data e hora de emissão"),
-        ("damdfe", "UF DE INÍCIO SP", "fig. 2.7.1: UF de carregamento"),
-        ("damdfe", "UF DE FIM RJ", "fig. 2.7.1: UF de descarregamento"),
-        ("damdfe", "QUANTIDADE DE CT-e 1", "fig. 2.7.1: Qtd. CTe"),
-        ("damdfe", "QUANTIDADE DE NF-e 1", "fig. 2.7.1: Qtd. NFe"),
+        ("damdfe", "UF Carreg. SP", "fig. 2.7.1: UF de carregamento"),
+        ("damdfe", "UF Descarreg. RJ", "fig. 2.7.1: UF de descarregamento"),
+        ("damdfe", "Qtd. CT-e 1", "fig. 2.7.1: Qtd. CTe"),
+        ("damdfe", "Qtd. NF-e 1", "fig. 2.7.1: Qtd. NFe"),
         (
             "damdfe",
-            "PLACA DO VEÍCULO ABC1D23 RNTRC 12345678",
+            "Placa RNTRC ABC1D23 12345678",
             "fig. 2.7.1 veículo: placa e RNTRC (veicTracao/placa; sem prop, o RNTRC do emitente)",
         ),
         (
             "damdfe",
-            "REBOQUE DEF4G56 RNTRC 87654321",
+            "DEF4G56 87654321",
             "fig. 2.7.1 veículo: reboque com placa e RNTRC (veicReboque/placa e prop/RNTRC)",
         ),
         (
             "damdfe",
-            "MUNICÍPIO/UF Sao Paulo / SP CEP 01001000",
+            "Sao Paulo / SP CEP 01001000",
             "fig. 2.7.1 emitente: município, UF e CEP",
         ),
         ("damdfe", "1-Rodoviário", "XSD 3.00: ide/modal (o leitor antigo lia ide/modTransp)"),
-        ("damdfe", "UFs DO PERCURSO MG", "XSD 3.00: ide/infPercurso/UFPer"),
-        ("damdfe", "TARA (kg) 8500", "XSD 3.00b: veicTracao/tara"),
-        ("damdfe", "CAPACIDADE (kg) 25000", "XSD 3.00b: veicTracao/capKG"),
-        ("damdfe", "TIPO DO TRANSPORTADOR 1-ETC", "XSD 3.00: ide/tpTransp (1 ETC, 2 TAC, 3 CTC)"),
         (
             "damdfe",
-            "CONDUTOR 111.444.777-35 Condutor Exemplo",
+            "Carregamento Descarga UFs Sao Paulo Rio de Janeiro MG",
+            "XSD 3.00: ide/infPercurso/UFPer",
+        ),
+        ("damdfe", "1-ETC 8500 25000", "XSD 3.00b: veicTracao/tara e capKG"),
+        ("damdfe", "Tipo do transportador", "XSD 3.00: ide/tpTransp (1 ETC, 2 TAC, 3 CTC)"),
+        (
+            "damdfe",
+            "Condutor CPF Nome 111.444.777-35 Condutor Exemplo",
             "fig. 2.7.1 condutor: CPF e nome, nessa ordem (veicTracao/condutor)",
         ),
         (
             "damdfe",
-            "VALE-PEDÁGIO 11.444.777/0001-61 / 22.333.444/0001-81 / 998877",
+            "11.444.777/0001-61 22.333.444/0001-81 998877",
             "fig. 2.7.1 vale pedágio: responsável CNPJ, fornecedor CNPJ, nº comprovante (disp/CNPJPg, CNPJForn, "
             "nCompra)",
         ),
         (
             "damdfe",
-            "Gerado localmente por open_notas_br a partir do XML (MOC MDF-e 3.00b, Anexo II, fig. 2.7.1)",
+            "Impresso gerado do XML (MOC MDF-e 3.00b, Anexo II)",
             "fonte do leiaute declarada (o rodapé antigo dizia que não havia XSD de MDF-e)",
         ),
-        ("damdfe", "35250111222333000181570010000004561123456787", "documentos vinculados"),
+        (
+            "damdfe",
+            "CT-e - 3525 0111 2223 3300 0181 5700 1000 0004 5611 2345 6787",
+            "documentos vinculados",
+        ),
         # DACTE OS: MOC CT-e 4.00 Anexo II, item 4 (correlação XML do CT-e OS x DACTE OS)
         ("dacte_os", chave_formatada(xml_cteos), "2.4 e item 4: chave (Id de infCte) em 11 blocos"),
         ("dacte_os", PROTOCOLO["dacte_os"], "item 4: nProt + dhRecbto de infProt"),
@@ -980,15 +990,15 @@ def test_damdfe_imprime_todas_as_chaves_de_cte_e_de_nfe(quantidade: int) -> None
     pdf = gerar("mdfe", xml, formato="damdfe")
     corpo = colapsar(texto_normalizado(pdf))
     for chave in [*chaves_cte, *chaves_nfe]:
-        assert corpo.count(chave) == 1
+        assert corpo.count(chave_em_blocos(chave)) == 1
     assert texto_fora_da_area(pdf) == []
 
 
 def test_damdfe_com_varios_condutores_lista_todos() -> None:
     corpo = colapsar(texto_normalizado(gerar("mdfe", mdfe_damdfe(condutores=3), formato="damdfe")))
-    assert "CONDUTOR 111.444.777-35 Condutor Exemplo" in corpo
-    assert "CONDUTOR 111.444.777-35 Condutor 2" in corpo
-    assert "CONDUTOR 111.444.777-35 Condutor 3" in corpo
+    assert "111.444.777-35 Condutor Exemplo" in corpo
+    assert "111.444.777-35 Condutor 2" in corpo
+    assert "111.444.777-35 Condutor 3" in corpo
 
 
 def test_damdfe_ignora_chave_de_nfe_e_condutor_vazios() -> None:
@@ -997,11 +1007,11 @@ def test_damdfe_ignora_chave_de_nfe_e_condutor_vazios() -> None:
     )
     xml = com_campo(xml, "MDFe/infMDFe/infModal/rodo/veicTracao/condutor/xNome", "")
     corpo = colapsar(texto_normalizado(gerar("mdfe", xml, formato="damdfe")))
-    assert "CHAVES DAS NF-e" not in corpo
+    assert "NF-e - " not in corpo
     assert "CONDUTOR" not in corpo
 
 
-@pytest.mark.parametrize("caso", PAISAGEM[:2], ids=ID_PAISAGEM[:2])
+@pytest.mark.parametrize("caso", [POR_NOME["dacte"], POR_NOME["damdfe"]], ids=["dacte", "damdfe"])
 def test_documento_longo_repete_cabecalho_e_numera_as_folhas(caso: Caso) -> None:
     quantidade = 300
     xml = (
@@ -1017,7 +1027,8 @@ def test_documento_longo_repete_cabecalho_e_numera_as_folhas(caso: Caso) -> None
         assert rotulo.format(ordem, total) in pagina
         assert chave_formatada(xml) in pagina
     for pagina in paginas[1:]:
-        assert "EMITENTE Transportadora Exemplo LTDA" in pagina
+        rotulo_do_emitente = "EMITENTE " if caso.nome == "dacte" else ""
+        assert rotulo_do_emitente + "Transportadora Exemplo LTDA" in pagina
 
 
 # ----------------------------------------------------------------------

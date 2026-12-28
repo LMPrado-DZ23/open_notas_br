@@ -333,7 +333,7 @@ class TestDamdfeRamos:
         dados = extrair_damdfe(xml)
         assert dados.informacoes_adicionais == "Pedido 1234 do cliente"
         corpo = texto_do_pdf(gerar_damdfe(dados))
-        assert "INFORMAÇÕES COMPLEMENTARES" in corpo
+        assert "Observações" in corpo
         assert "Pedido 1234 do cliente" in corpo
 
     def test_qvol_ilegivel_fica_registrado_nas_ausencias(self) -> None:
