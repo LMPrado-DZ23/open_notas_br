@@ -51,7 +51,13 @@ from app.nfe.reconciliacao import (
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import validar_xsd
-from app.nfe.veredito import CSTAT_AUTORIZADA, CSTAT_SEM_PROVA, Alerta, ler_alertas
+from app.nfe.veredito import (
+    CSTAT_AUTORIZADA,
+    CSTAT_SEM_PROVA,
+    Alerta,
+    ler_alertas,
+    texto_do_protocolo,
+)
 
 NS = f"{{{NS_NFE}}}"
 
@@ -86,7 +92,7 @@ class ResultadoEmissao:
 
 def _texto(elemento: etree._Element, tag: str) -> str | None:
     alvo = elemento.find(f".//{NS}{tag}")
-    return alvo.text if alvo is not None and alvo.text else None
+    return ((alvo.text or "").strip() or None) if alvo is not None else None
 
 
 def _protocolo_da_nota(resposta: RespostaSefaz, chave: str) -> etree._Element | None:
@@ -97,7 +103,7 @@ def _protocolo_da_nota(resposta: RespostaSefaz, chave: str) -> etree._Element | 
     informacoes = protocolos[0].findall(f"{NS}infProt")
     if len(informacoes) != 1:
         return None
-    if informacoes[0].findtext(f"{NS}chNFe") != chave:
+    if texto_do_protocolo(informacoes[0], "chNFe") != chave:
         return None
     return protocolos[0]
 
@@ -148,7 +154,7 @@ def interpretar_autorizacao(
     `nProt` (A5) e o ambiente e o `digVal` da nota enviada (`_e_da_nota`). Autorização que não confere não é autorização nem
     rejeição: o `cStat` que sai é o que já significa "sem prova", e a consulta da chave decide.
     """
-    cstat = resposta.elemento.findtext(f"{NS}cStat") or ""
+    cstat = (resposta.elemento.findtext(f"{NS}cStat") or "").strip()
     motivo = resposta.elemento.findtext(f"{NS}xMotivo")
     recibo = _texto(resposta.elemento, "nRec")
     protocolo_xml = _protocolo_da_nota(resposta, chave)
@@ -158,15 +164,10 @@ def interpretar_autorizacao(
     if protocolo_xml is not None and cstat in CSTAT_AUTORIZADA | {"104"}:
         inf = protocolo_xml.find(f"{NS}infProt")
         assert inf is not None  # garantido por _protocolo_da_nota
-        cstat_nota = inf.findtext(f"{NS}cStat")
-        numero_protocolo = inf.findtext(f"{NS}nProt")
+        cstat_nota = texto_do_protocolo(inf, "cStat")
+        numero_protocolo = texto_do_protocolo(inf, "nProt")
         alertas = ler_alertas(inf)
-        if (
-            cstat_nota in CSTAT_AUTORIZADA
-            and numero_protocolo
-            and numero_protocolo.strip()
-            and _e_da_nota(inf, assinada)
-        ):
+        if cstat_nota in CSTAT_AUTORIZADA and numero_protocolo and _e_da_nota(inf, assinada):
             cstat = cstat_nota
             motivo = inf.findtext(f"{NS}xMotivo")
             protocolo = numero_protocolo

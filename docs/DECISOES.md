@@ -5133,7 +5133,8 @@ está riscado.
    `situacao_incerta`, e a consulta decide. O mesmo vale para o protocolo com `tpAmb` de outro ambiente (ou sem ele) ou com `digVal` de outro
    XML: a resposta do envio passa pela conferência que já valia na consulta e no recibo (`conferir_protocolo`, em
    `app/nfe/nfeproc_verificacao.py`). O `digVal` é opcional no `infProt` (`leiauteNFe_v4.00.xsd`): quando não vem, a resposta síncrona não é
-   recusada por isso.
+   recusada por isso. O espaço em volta dos campos do `infProt`, e qualquer espaço no `digVal` (`base64Binary`), não muda o desfecho
+   (`texto_do_protocolo`, em `app/nfe/veredito.py`); o `protNFe` é guardado como veio.
 6. **Documento já gravado como rejeitado com 120.** O estado é derivado na leitura (`estado_vigente`, `status_vigente`), sem corrigir o banco em
    massa: a prova só vem da SEFAZ. A reconsulta grava a prova com o mesmo número e a mesma chave. Até lá a repetição não transmite, a
    substituição recebe 409 e o número não volta à fila. Os workers da contingência recolhem a linha antiga sozinhos (`na_fila`).

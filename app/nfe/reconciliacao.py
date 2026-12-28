@@ -47,6 +47,7 @@ from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
+from app.nfe.veredito import sem_espaco, texto_do_protocolo
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +93,8 @@ def digest_assinado(xml_assinado: str | None) -> str | None:
     """`DigestValue` da assinatura do XML gravado, comparável ao `digVal` do protocolo: lido pelo parser endurecido, no
     namespace XMLDSig (prefixo e atributos do elemento são os que o XML tiver)."""
     raiz = etree.fromstring((xml_assinado or "<x/>").encode("utf-8"), parser_endurecido())
-    return raiz.findtext(
-        f".//{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}Reference/{{{NS_DSIG}}}DigestValue"
+    return sem_espaco(
+        raiz.findtext(f".//{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}Reference/{{{NS_DSIG}}}DigestValue")
     )
 
 
@@ -357,7 +358,7 @@ def cstat_da_prova(documento: FiscalDocument) -> str:
     """
     if documento.xml_autorizado:
         raiz = _parse_xml(documento.xml_autorizado.encode("utf-8"), contexto="proc gravado")
-        cstat = raiz.findtext(".//{*}infProt/{*}cStat")
+        cstat = (raiz.findtext(".//{*}infProt/{*}cStat") or "").strip()
         if cstat:
             return cstat
     codigo = documento.codigo_status or ""
@@ -488,8 +489,7 @@ async def reconciliar(
         raise ValueError("resposta de consulta pertence a outro ambiente")
     if situacao.protocolo_xml:
         protocolo_raiz = _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe")
-        protocolo_chave = protocolo_raiz.findtext(f".//{{{NS}}}chNFe")
-        if protocolo_chave != chave:
+        if texto_do_protocolo(protocolo_raiz, "chNFe") != chave:
             raise ValueError("protocolo de consulta pertence a outra chave")
 
     # Importados na chamada: os dois dependem deste módulo.
@@ -531,8 +531,8 @@ async def reconciliar(
         try:
             xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
         except NfeProcInvalido as exc:
-            dig_val = _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe").findtext(
-                f".//{{{NS}}}digVal"
+            dig_val = texto_do_protocolo(
+                _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe"), "digVal"
             )
             if exc.motivo != "digval_divergente" or not dig_val:
                 raise

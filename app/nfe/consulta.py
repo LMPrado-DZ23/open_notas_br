@@ -20,7 +20,7 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
-from app.nfe.veredito import CSTAT_AUTORIZADA
+from app.nfe.veredito import CSTAT_AUTORIZADA, texto_do_protocolo
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
@@ -121,15 +121,14 @@ def interpretar_retorno(xml_fiscal: bytes) -> SituacaoNFe:
     if protocolos:
         protocolo = protocolos[0]
         protocolo_xml = etree.tostring(protocolo, encoding="utf-8")
-        numeros = protocolo.xpath(".//nfe:nProt/text()", namespaces=ns)
-        numero_protocolo = numeros[0] if numeros else None
+        numero_protocolo = texto_do_protocolo(protocolo, "nProt")
 
     return SituacaoNFe(
         chave=chave,
         cstat=texto("cStat") or "",
         motivo=texto("xMotivo"),
         ambiente=texto("tpAmb") or "",
-        protocolo=numero_protocolo.strip() if numero_protocolo else None,
+        protocolo=numero_protocolo,
         protocolo_xml=protocolo_xml,
     )
 
