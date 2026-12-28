@@ -70,6 +70,7 @@ from app.core.retorno_de_evento import (
     Duvida,
     RetornoSemProva,
     concluindo,
+    detalhe_do_evento,
     exigir_sem_reserva_vigente,
     foto_do_desfecho,
     pode_estar_registrado,
@@ -525,10 +526,14 @@ async def _gravar_eventos(
             )
             db.add(gravado)
         if gravado.proc_evento is None:
+            registrado = etree.tostring(evento_xml, encoding="unicode")
+            if detalhe_do_evento(gravado.xml_evento) != detalhe_do_evento(registrado):
+                # O envio daqui era de outro conteúdo, não deste evento.
+                gravado.ultimo_envio_em = None
             gravado.cstat = consultado.cstat
             gravado.motivo = consultado.motivo
             gravado.protocolo_evento = consultado.protocolo
-            gravado.xml_evento = etree.tostring(evento_xml, encoding="unicode")
+            gravado.xml_evento = registrado
             gravado.proc_evento = consultado.proc_evento.decode("utf-8")
         if consultado.tipo == evento_nf3e.TIPO_CANCELAMENTO:
             _marcar_cancelada(documento, consultado.motivo)

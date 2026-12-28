@@ -50,6 +50,7 @@ from app.api.v2.documentos import (
     buscar_registro,
     cancelamentos_pendentes,
     descartar_intencao_ausente,
+    desde_o_pedido,
     desfazer_pedido,
     emissao_pode_estar_ativa,
     envio_recente,
@@ -1015,8 +1016,18 @@ async def _registro_que_reproduz(
     evento: EventoV2,
     tipo_evento: str,
 ) -> NfeEvento | None:
-    """Para o pedido sem linha: o evento com prova que tem o conteúdo dele. Os que a consulta lista já estão gravados
-    (`servico.reconsultar`)."""
+    """Para o pedido sem linha: o evento com prova que tem o conteúdo dele e não é de antes dele. Os que a consulta lista já
+    estão gravados (`servico.reconsultar`). A vinculação cancelada não prova pedido nenhum."""
+    desfeitas = {
+        ler_xml((xml or "").encode("utf-8")).findtext(f".//{{{NS}}}nProtVincPgto")
+        for xml in await db.scalars(
+            select(NfeEvento.xml_evento).where(
+                NfeEvento.fiscal_document_id == documento.id,
+                NfeEvento.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO_VINCULACAO,
+                NfeEvento.proc_evento.is_not(None),
+            )
+        )
+    }
     for linha in await db.scalars(
         select(NfeEvento)
         .where(
@@ -1026,6 +1037,10 @@ async def _registro_que_reproduz(
         )
         .order_by(NfeEvento.sequencia)
     ):
+        if not desde_o_pedido(evento, linha) or (
+            tipo_evento == evento_nf3e.TIPO_VINCULACAO and linha.protocolo_evento in desfeitas
+        ):
+            continue
         for dados in await _dados_do_evento(db, registro, evento.tipo, linha.xml_evento or ""):
             if reproduz_o_hash(evento, dados):
                 return linha

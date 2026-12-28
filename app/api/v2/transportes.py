@@ -71,6 +71,7 @@ from app.api.v2.documentos import (
     cancelamentos_incertos,
     cancelamentos_pendentes,
     descartar_intencao_ausente,
+    desde_o_pedido,
     desfazer_pedido,
     emissao_pode_estar_ativa,
     envio_recente,
@@ -1251,16 +1252,23 @@ def _provas_listadas(
     doc: _Doc, elemento: etree._Element, *, chave: str, tp_amb: str, tipo_evento: str
 ) -> Iterator[tuple[int, etree._Element]]:
     """Os `procEvento` da consulta que provam um evento do tipo neste documento, com a sequência de cada um: chave,
-    ambiente e tipo iguais, `cStat` de registro e protocolo. Fora do XSD, ou divergindo em qualquer um, não prova nada."""
+    ambiente e tipo iguais no pedido e no retorno, a mesma sequência nos dois, `cStat` de registro e protocolo. Fora do
+    XSD, ou divergindo em qualquer um, não prova nada."""
     leiaute = doc.leiaute
     ns = leiaute.ns
     esperado = {leiaute.tag_chave: chave, "tpAmb": tp_amb, "tpEvento": tipo_evento}
-    prefixo = f"{{{ns}}}{leiaute.retorno}/{{{ns}}}infEvento/{{{ns}}}"
+    prefixo, pedido = (
+        f"{{{ns}}}{parte}/{{{ns}}}infEvento/{{{ns}}}" for parte in (leiaute.retorno, leiaute.evento)
+    )
     for achado in elemento.iter(f"{{{ns}}}{leiaute.proc}"):
         item = copy.deepcopy(achado)
         etree.cleanup_namespaces(item)
         if (
-            any(item.findtext(prefixo + tag) != valor for tag, valor in esperado.items())
+            any(
+                item.findtext(parte + tag) != valor
+                for parte in (prefixo, pedido)
+                for tag, valor in esperado.items()
+            )
             or item.findtext(f"{prefixo}cStat") not in leiaute.registrado
             or not item.findtext(f"{prefixo}nProt")
             or not item.findtext(f"{prefixo}nSeqEvento")
@@ -1270,7 +1278,9 @@ def _provas_listadas(
             leiaute.validar(etree.tostring(item))
         except (ValueError, ErroValidacaoNFe):
             continue
-        yield int(item.findtext(f"{prefixo}nSeqEvento") or ""), item
+        sequencia = int(item.findtext(f"{prefixo}nSeqEvento") or "")
+        if sequencia == int(item.findtext(f"{pedido}nSeqEvento") or ""):
+            yield sequencia, item
 
 
 def _prova_na_consulta(
@@ -1336,8 +1346,8 @@ async def _registro_que_reproduz(
     tp_amb: str,
     tipo_evento: str,
 ) -> NfeEvento | None:
-    """Para o pedido sem linha: o evento com prova, gravado aqui ou listado na consulta, com o conteúdo dele. O listado
-    ganha a linha dele, nunca a de outro conteúdo."""
+    """Para o pedido sem linha: o evento com prova, gravado aqui ou listado na consulta, com o conteúdo dele e que não é
+    de antes dele. O listado ganha a linha dele, nunca a de outro conteúdo."""
     linhas = {
         linha.sequencia: linha
         for linha in await db.scalars(
@@ -1351,8 +1361,10 @@ async def _registro_que_reproduz(
         )
     }
     for linha in linhas.values():
-        if linha.proc_evento is not None and _reproduz_o_pedido(
-            evento, detalhe_do_evento(linha.xml_evento)
+        if (
+            linha.proc_evento is not None
+            and _reproduz_o_pedido(evento, detalhe_do_evento(linha.xml_evento))
+            and desde_o_pedido(evento, linha)
         ):
             return linha
     for sequencia, item in _provas_listadas(
@@ -1360,10 +1372,12 @@ async def _registro_que_reproduz(
     ):
         detalhe = _detalhe_do_proc(doc, item)
         gravado = linhas.get(sequencia)
-        if not _reproduz_o_pedido(evento, detalhe) or (
-            gravado is not None
-            and gravado.xml_evento
-            and detalhe_do_evento(gravado.xml_evento) != detalhe
+        # Sem XML, a linha é a de um envio daqui recusado em 631: ele não é o do evento que está lá.
+        nosso = gravado if gravado is not None and gravado.xml_evento else None
+        if (
+            not _reproduz_o_pedido(evento, detalhe)
+            or (nosso is not None and detalhe_do_evento(nosso.xml_evento) != detalhe)
+            or not desde_o_pedido(evento, nosso, item.findtext(".//{*}dhRegEvento"))
         ):
             continue
         if gravado is None:
@@ -1374,6 +1388,8 @@ async def _registro_que_reproduz(
                 sequencia=sequencia,
             )
             db.add(gravado)
+        if nosso is None:
+            gravado.ultimo_envio_em = None
         _gravar_prova(doc, documento, gravado, item)
         await db.flush()
         return gravado
@@ -1383,20 +1399,23 @@ async def _registro_que_reproduz(
 def _pode_listar(
     doc: _Doc, elemento: etree._Element, tipo_evento: str, sequencia_evento: int | None
 ) -> bool:
-    """A consulta fala deste evento, com prova ou sem, ou lista um que não se lê: ele não está ausente. Sem a
-    `sequencia_evento`, vale qualquer evento do `tipo_evento`."""
+    """A consulta fala deste evento, no pedido ou no retorno, com prova ou sem, ou lista um que não se lê: ele não está
+    ausente. Sem a `sequencia_evento`, vale qualquer evento do `tipo_evento`."""
     ns, leiaute = doc.leiaute.ns, doc.leiaute
     proc = f"{{{ns}}}{leiaute.proc}"
     for item in elemento.iter(proc):
         if item.find(proc) is not None:
             continue  # invólucro (`xs:any`): o evento processado vem dentro, e é lido na volta dele
-        inf = f"{{{ns}}}{leiaute.evento}/{{{ns}}}infEvento/{{{ns}}}"
-        tipo = (item.findtext(f"{inf}tpEvento") or "").strip()
-        sequencia = (item.findtext(f"{inf}nSeqEvento") or "").strip().lstrip("0")
-        if not tipo or not sequencia:
-            return True
-        if tipo == tipo_evento and (sequencia_evento is None or sequencia == str(sequencia_evento)):
-            return True
+        for parte in (leiaute.evento, leiaute.retorno):
+            inf = f"{{{ns}}}{parte}/{{{ns}}}infEvento/{{{ns}}}"
+            tipo = (item.findtext(f"{inf}tpEvento") or "").strip()
+            sequencia = (item.findtext(f"{inf}nSeqEvento") or "").strip().lstrip("0")
+            if parte == leiaute.evento and not (tipo and sequencia):
+                return True
+            if tipo == tipo_evento and (
+                sequencia_evento is None or sequencia == str(sequencia_evento)
+            ):
+                return True
     return False
 
 

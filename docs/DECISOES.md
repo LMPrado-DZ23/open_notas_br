@@ -3447,7 +3447,13 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Pedido incerto sem linha de evento.** Quando nada sai, o serviço apaga a intenção e a rota desfaz o pedido, em dois commits. Se o
   processo cai entre eles, o pedido fica `situacao_incerta` sem linha. A reconsulta da NF3e, do CT-e, do CT-e OS e do MDF-e o decide
   assim, passada a janela do envio:
-  - há evento com prova, gravado aqui ou listado na consulta, com o conteúdo do pedido (o hash dele): `registrado`, ligado a essa linha.
+  - há evento com prova, gravado aqui ou listado na consulta, com o conteúdo do pedido (o hash dele) e que não é de antes dele:
+    `registrado`, ligado a essa linha. A data só importa no evento que se repete (carta de correção, condutor, vinculação e o
+    cancelamento dela): a carta X, a Y e a X de novo são três eventos, e a primeira não prova o terceiro pedido. Vale o início do envio
+    (`ultimo_envio_em`), se o evento saiu daqui; se veio da consulta, o `dhRegEvento`. Relógio do autorizador atrasado deixa o pedido
+    incerto, sem tolerância. O cancelamento e o encerramento são únicos por documento, e valem em qualquer data. A vinculação já
+    cancelada não prova pedido nenhum: na NF3e ela não fecha o pedido antigo, e na NFCom, na NFAg e na NFGás não responde pelo pedido
+    novo de mesmo conteúdo, que vai na sequência seguinte (`documentos.desde_o_pedido`).
     Nos transportes isso vale para cancelamento, carta de correção, inclusão de condutor e encerramento; os outros eventos têm campos
     demais para refazer o pedido a partir do XML, e ficam na regra seguinte. Na NF3e vale para os três eventos do emitente;
   - a consulta lista evento do mesmo tipo que não reproduz o pedido: `situacao_incerta`. Dizer `nao_registrado` arriscaria o evento em
@@ -3455,6 +3461,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
     vai na sequência seguinte e, registrado, fecha também o pedido antigo na próxima reconsulta. Se o documento já foi cancelado com
     outro texto, não há o que pedir de novo, e o pedido antigo fica como está;
   - a consulta traz o protocolo do documento e nenhum evento do tipo: `nao_registrado`, se nenhum envio daquele tipo é recente (abaixo).
+  A carta de correção da NF-e segue a mesma regra de data. Nela, a carta de mesmo texto gravada aqui e enviada antes do pedido não o
+  prova nem o prende; a que só a consulta mostra, registrada antes, o deixa incerto.
   Na NF-e e na NFC-e a sequência já gravada aqui não conta como "listada", e na NFCom, na NFAg, na NFGás e no BP-e a que tem prova
   gravada também não. O pedido de `/v2/recebidos` tem sempre a linha dele.
 - **O que é prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, por rota nenhuma (`/v1`,

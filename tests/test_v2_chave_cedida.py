@@ -1769,6 +1769,9 @@ async def test_carta_573_com_outro_texto_na_sequencia_nao_vira_registrada(
     )
     assert reconsulta.json()["estado"] == "nao_registrado", reconsulta.text
     assert reconsulta.json()["rejeicao"]["cStat"] == "573"
+    async with obter_sessionmaker()() as sessao:
+        da_outra = (await sessao.scalars(select(NfeEvento))).one()
+    assert da_outra.proc_evento and da_outra.ultimo_envio_em is None, "o envio daqui não a data"
     de_novo = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/eventos", json=deste)
     assert de_novo.json().get("estado") == "registrado", de_novo.text
     assert de_novo.json()["sequencia"] == 2

@@ -178,6 +178,8 @@ COM_XML = frozenset({"autorizado", "cancelado", "cancelamento_pendente"})
 #: Eventos que, registrados, deixam o documento `cancelado` (110111 e, na NFC-e, 110112 da NT 2018.004).
 CODIGO_CANCELAMENTO = "110111"
 EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"})
+#: Um só por documento: o que está registrado é o deste pedido, seja de quando for. Os outros se repetem.
+EVENTOS_UNICOS = EVENTOS_DE_CANCELAMENTO | {"encerramento"}
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
 A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 #: Por quanto tempo um documento em `processando` ainda pode ter a emissão original em andamento. A
@@ -3104,7 +3106,8 @@ async def _registro_deste_pedido(
 async def _registro_local_orfao(
     db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
 ) -> NfeEvento | None:
-    """`NfeEvento` do documento e do tipo, sem `EventoV2` ligado, cujo texto reproduz o hash deste pedido."""
+    """`NfeEvento` do documento e do tipo, sem `EventoV2` ligado, cujo texto reproduz o hash deste pedido e que não é de
+    antes dele."""
     vinculados = select(EventoV2.nfe_evento_id).where(EventoV2.nfe_evento_id.is_not(None))
     candidatos = (
         await db.scalars(
@@ -3118,7 +3121,7 @@ async def _registro_local_orfao(
         )
     ).all()
     for candidato in candidatos:
-        if _reproduz_o_pedido(evento, candidato.xml_evento):
+        if _reproduz_o_pedido(evento, candidato.xml_evento) and desde_o_pedido(evento, candidato):
             return candidato
     return None
 
@@ -3139,6 +3142,24 @@ def reproduz_o_hash(evento: EventoV2, dados: dict[str, Any]) -> bool:
         "dados": dados,
     }
     return bool(hash_canonico(pedido) == evento.hash_pedido)
+
+
+def desde_o_pedido(
+    evento: EventoV2, linha: NfeEvento | None, registrado_em: str | None = None
+) -> bool:
+    """O evento de mesmo conteúdo não é de antes do pedido, e pode ser o dele: a carta X, a Y e a X de novo são três.
+
+    Vale o início do envio, se ele saiu daqui; se veio da consulta, a data do registro (`registrado_em`, ou a da prova
+    da linha). Com o relógio do autorizador atrasado, a dúvida fica."""
+    if evento.tipo in EVENTOS_UNICOS:
+        return True
+    if linha is not None:
+        if linha.ultimo_envio_em is not None or linha.proc_evento is None:
+            return enviado_desde(linha, evento.created_at)
+        prova = etree.fromstring(linha.proc_evento.encode("utf-8"), provas.PARSER_SEGURO)
+        registrado_em = prova.findtext(".//{*}dhRegEvento")
+    registro = provas.instante(registrado_em)
+    return registro is not None and registro >= evento.created_at
 
 
 def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
@@ -3256,6 +3277,14 @@ async def reconsultar_evento(
             conhecidas.discard(orfao.sequencia)
         #: A carta de correção é registro deste pedido só com o mesmo texto: a sequência pode ter a de outro sistema.
         carta = evento.tipo == "carta_correcao"
+
+        def prova_este(item: reconsulta.EventoConsultado) -> bool:
+            """Fora da sequência deste pedido, a carta de mesmo texto registrada antes dele é outra."""
+            return item.com_prova and (
+                (orfao is not None and item.sequencia == orfao.sequencia)
+                or desde_o_pedido(evento, None, item.dh_registro)
+            )
+
         candidato = min(
             (
                 item
@@ -3265,7 +3294,7 @@ async def reconsultar_evento(
                 and (not carta or _mesmo_pedido(evento, orfao, item.xml_evento))
             ),
             # O que prova vem antes: um evento listado que não confere não esconde o que confere.
-            key=lambda item: (not item.com_prova, item.sequencia),
+            key=lambda item: (not prova_este(item), item.sequencia),
             default=None,
         )
         outra_carta = next(
@@ -3281,19 +3310,20 @@ async def reconsultar_evento(
             ),
             None,
         )
-        if (candidato is None or not candidato.com_prova) and outra_carta is not None:
+        if (candidato is None or not prova_este(candidato)) and outra_carta is not None:
             # A sequência deste pedido é de outra carta, com prova: este texto não foi registrado nela (o 573 falava da
             # outra). A carta de lá fica gravada na sequência, e o pedido sai livre para a seguinte.
-            await evento_servico.gravar_prova(
+            da_outra = await evento_servico.gravar_prova(
                 db, tenant_id=tenant.id, documento=documento, prova=outra_carta
             )
+            da_outra.ultimo_envio_em = None  # o envio daqui era deste texto, não da carta de lá
             evento.estado = "nao_registrado"
             evento.nfe_evento_id = None
             evento.rejeicao = {
                 "cStat": "573",
                 "xMotivo": "a sequência já tem carta de correção de outro texto",
             }
-        elif candidato is not None and candidato.com_prova:
+        elif candidato is not None and prova_este(candidato):
             gravado = await evento_servico.gravar_prova(
                 db, tenant_id=tenant.id, documento=documento, prova=candidato
             )

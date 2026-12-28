@@ -382,11 +382,20 @@ async def vincular(
             momento=momento,
         )
 
+    # A vinculação já cancelada não responde por este pedido: ele pede uma nova.
+    desfeitas = {
+        protocolo_vinculado_do_xml(perfil, desfeita.xml_evento)
+        for desfeita in await _eventos(db, documento, evento.TIPO_CANCELAMENTO_VINCULACAO)
+        if desfeita.proc_evento is not None
+    }
     anterior = await _do_mesmo_pedido(
         db,
         documento,
         evento.TIPO_VINCULACAO,
-        lambda gravado: pagamentos_do_xml(perfil, gravado.xml_evento) == pagamentos,
+        lambda gravado: (
+            gravado.protocolo_evento not in desfeitas
+            and pagamentos_do_xml(perfil, gravado.xml_evento) == pagamentos
+        ),
     )
     return await _registrar(
         perfil,
