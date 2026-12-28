@@ -6,8 +6,8 @@ fatura": homologação até 11/01/2027 e produção até 18/01/2027. O regime no
 
 - **Resíduo de arredondamento** (NF3e e NFAg §5.4, p. 10; NFCom §8.4, p. 13; NFGás §7.4, p. 10): soma de -0,01 vai como 0,00.
 - **Disposição transitória** (NF3e, NFAg e NFGás §4.1, p. 7; NFCom §7.1, p. 10): de 01/01/2027 até a véspera do regime novo, a soma
-  negativa dos totais de IBS, CBS, Simples, estorno e valor líquido vai como 0,00. A lista traz também a 459 (`vProd`), mas não
-  a regra que proíbe a soma negativa dele, e o §5.3.1 a mantém: `vProd` negativo continua recusado.
+  negativa dos totais de IBS, CBS, Simples, estorno e valor líquido vai como 0,00. A lista traz também a 459 (`vProd`), mas o
+  §5.3.1 mantém a vedação da soma negativa dele: `vProd` negativo continua recusado.
 - **Item de ajuste** (cClass 9000101, rejeição 1093): NF3e e NFAg §5.3.1, p. 9; NFCom §8.3.1, p. 13; NFGás §7.3.1, p. 10.
 - **`vTotDFe`** (rejeição 365): a data é a da incidência, em `app.tributario.incidencia`.
 """

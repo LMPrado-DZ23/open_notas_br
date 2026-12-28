@@ -196,7 +196,9 @@ async def test_credito_maior_que_a_fatura_e_recusado_em_qualquer_data(
     recusada = await emitir_v2(cliente, modelo, cabecalho, corpo)
     assert recusada.status_code == 422, recusada.text
     assert "REGRA_LEIAUTE" in recusada.text
-    assert {"nf3e": "497", "nfcom": "514", "nfag": "G167", "nfgas": "514"}[modelo] in recusada.text
+    assert {"nf3e": "497", "nfcom": "514", "nfag": "§§5.3.1 e 5.5", "nfgas": "514"}[
+        modelo
+    ] in recusada.text
 
 
 @pytest.mark.parametrize(
@@ -314,6 +316,18 @@ async def test_nfgas_so_leva_valor_liquido_com_indsemcst_desde_a_adequacao(
     recusada = await emitir_v2(cliente, modelo, cabecalho, corpo)
     assert recusada.status_code == 422
     assert "valor líquido não vai em item com indSemCST" in recusada.text
+
+
+@pytest.mark.parametrize(("quando", "status"), [(VESPERA_PRODUCAO, 422), (PRODUCAO, 200)])
+@pytest.mark.parametrize("modelo", ["nfgas"])
+async def test_nfgas_em_producao_leva_valor_liquido_com_indsemcst_na_data_dela(
+    cliente, sessao_db, transporte_falso, cabecalho, modelo: str, quando: str, status: int
+) -> None:
+    await em_producao(sessao_db, transporte_falso, modelo)
+    corpo = _exemplo_da_nt(modelo, quando) | {"ambiente": "producao"}
+    emitida = await _emitir_v1(cliente, modelo, cabecalho, corpo)
+    assert emitida.status_code == status, emitida.text
+    assert ("valor líquido não vai em item com indSemCST" in emitida.text) is (status == 422)
 
 
 @pytest.mark.parametrize("modelo", ["nfag", "nfgas"])

@@ -4128,7 +4128,8 @@ por -1"), o `indSemCST` entre os itens sem valor líquido (NF3e e NFGás p. 4, N
    serve nos dois casos.
 2. **"Até" é o último dia, e o motor muda nele.** Antes da data o autorizador pode ainda estar na regra anterior; depois, não.
 3. **`vProd` negativo é sempre recusado.** A lista da disposição transitória traz a 459 (total do `vProd`), mas não a regra que proíbe a soma
-   negativa (NF3e 497, NFCom e NFGás 514, NFAg G167), e o §5.3.1 a mantém. O caminho é o do §5.5: limitar a dedução ao valor da fatura.
+   negativa (NF3e 497, NFCom e NFGás 514). O Anexo I da NFAg não tem essa regra: a G167 dela (p. 22) é a própria 459. Ali a recusa vem da NT
+   2027.001: o §5.3.1 (p. 8) manda "manter a vedação de somatório negativo" e o §5.5 (p. 10) manda limitar a dedução ao valor da fatura.
 4. **O item de ajuste só cabe desde 01/03/2027.** A 1093 pede T > 0, e até 28/02/2027 o `vTotDFe` não leva IBS nem CBS. O 9000101 era aceito
    sem condição, e o teste o usava com soma positiva: agora é 422.
 5. **"Sem valores incidentes" é conferido.** A 1093 não o lista, mas o §5.2.1 e o §5.3 dizem que o ajuste não produz incidência. A NFAg não
@@ -4136,6 +4137,11 @@ por -1"), o `indSemCST` entre os itens sem valor líquido (NF3e e NFGás p. 4, N
 6. **Só o ICMS ST entra no `vNF` da NFGás.** A G150 cita "ICMS ST (quando informado)". O FCP ST tem campo próprio (`vFCPST`) e fica fora,
    porque a regra não o cita.
 7. **Resíduo é -0,01 exato.** A nota limita a "até R$ 0,01"; -0,02 é recusado.
+8. **O impresso repete o XML.** A linha TOTAL dos quatro impressos soma as linhas com sinal, e o resíduo sai 0,00, como no total. O ICMS do item
+   devolvido ou de dedução no DANFGas (Anexo II, p. 9) e os tributos do DANFE-COM saem com o sinal do item; antes saíam positivos.
+9. **Campo novo ausente não entra no hash.** A `/v2` da NF3e guarda o hash do pedido com os nulos. `indDevolucao` e `indSemCST` ausentes ficam
+   fora dele, para a referência gravada antes continuar a mesma; os outros nulos ficam, porque tirá-los mudaria todo hash já gravado. A trava é
+   geral: `tests/test_idempotencia_hash_congelado.py` guarda, por rota e modelo com chave de idempotência, corpos e o hash que `0edb9caf` lhes dava.
 
 ### O que fica fora
 

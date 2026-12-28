@@ -833,10 +833,11 @@ def _somar(documento: DocumentoNFAgIn, valor: Callable[[DetNFAgIn], int | None])
     return sum(sinal(det) * (valor(det) or 0) for _, det in documento.normais())
 
 
-#: Regra do Anexo I (pp. 21 a 23) que recusa a soma negativa de cada total; o `vNF` é fórmula, e o leiaute não o admite negativo.
+#: Regra que recusa a soma negativa de cada total: a do Anexo I (pp. 21 a 23) ou, no `vProd`, que lá não tem uma, a da NT
+#: 2027.001 v1.00 (pp. 8 e 10). O `vNF` é fórmula, e o leiaute não o admite negativo.
 NEGATIVOS = {
     "IBSCBSTot.vBCIBSCBS_cents": "G146 (rejeição 500)",
-    "vProd_cents": "G167",
+    "vProd_cents": "NT 2027.001 v1.00 da NFAg §§5.3.1 e 5.5",
     "vPIS_cents": "G168 (rejeição 504)",
     "vCOFINS_cents": "G169 (rejeição 505)",
     "vTFU_cents": "G170 (rejeição 506)",
