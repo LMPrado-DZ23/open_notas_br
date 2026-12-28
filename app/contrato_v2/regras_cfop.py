@@ -5,11 +5,11 @@
 - 327 e 328: `indDevol`; 508: `indRetor` e `indRemes`; 693: `indRetor` e `indAnula`; 694: `indRetor` e `indRemes`; 698:
   `indRetor`.
 
-Só entram as obrigatórias. Fora daqui, porque a UF decide se as aplica: 660 e 362 (`indComb`) e 663 (`indRetor`). A 159
-(`indExcIBSCBS`, NT 2026.007 v1.11) só vale para emitente sem IE, e o pedido exige a IE.
+Só entram as obrigatórias. Fora daqui, porque a UF decide se as aplica: 660 (`indComb`, que vira aviso), 362 (`indComb`) e 663
+(`indRetor`). A 159 (`indExcIBSCBS`, NT 2026.007 v1.11) só vale para emitente sem IE, e o pedido exige a IE.
 
-Exceções que não aparecem no código porque o pedido ainda não monta o grupo e responde 409 antes: `comb`, `veicProd`,
-`entrega`, `retirada` e `gCompraGov`, e as finalidades 5 e 6.
+Exceções que não aparecem no código porque o pedido ainda não monta o grupo e responde 409 antes: `veicProd`, `entrega`,
+`retirada` e `gCompraGov`, e as finalidades 5 e 6.
 """
 
 from __future__ import annotations
@@ -44,6 +44,13 @@ CFOP_SEM_DIFAL = frozenset({"6552", "6922", "6929"})
 CFOP_VENDA_A_ORDEM = frozenset({"6118", "6119", "6122", "6123"})
 GAS_NATURAL = "27112100"
 ENERGIA_ELETRICA = "27160000"
+#: 508, exceção 5: os produtos da ANP que não são derivados de petróleo (biocombustíveis e gás natural).
+ANP_FORA_DO_PETROLEO = frozenset(
+    {
+        "820101001", "820101010", "810102001", "810102004", "810102002", "810102003", "810101002", "810101001",
+        "810101003", "220101003", "220101004", "220101002", "220101001", "220101005", "220101006", "560101001",
+    }
+)  # fmt: skip
 
 
 #: Regra recusada, valor recebido e valor esperado.
@@ -83,8 +90,13 @@ def _finalidade(ctx: Contexto, det: Arvore) -> Recusa | None:
     return None
 
 
+def _derivado_de_petroleo(det: Arvore) -> bool:
+    produto = caminho(det, "prod", "comb", "cProdANP")
+    return produto is not None and produto not in ANP_FORA_DO_PETROLEO
+
+
 def _cst_dispensado(ctx: Contexto, det: Arvore, cst: str) -> bool:
-    """508: exceções 2, 6, 7, 8 e 9 e a observação do Ceará."""
+    """508: exceções 2, 5, 6, 7, 8 e 9 e a observação do Ceará."""
     codigo = _cfop(det)
     interna = ctx.ide["idDest"] == "1"
     if cst in {"50", "51"} and ctx.ide["finNFe"] == "4":
@@ -96,7 +108,9 @@ def _cst_dispensado(ctx: Contexto, det: Arvore, cst: str) -> bool:
             interna and codigo in {"5906", "5907"}
         )
     if cst == "30":
-        return ctx.ide["idDest"] == "2" and caminho(det, "prod", "NCM") == ENERGIA_ELETRICA
+        return ctx.ide["idDest"] == "2" and (
+            caminho(det, "prod", "NCM") == ENERGIA_ELETRICA or _derivado_de_petroleo(det)
+        )
     if cst == "90":
         return ctx.uf_emitente == "CE" and codigo in {"5403", "5405"}
     return interna and cst in CST_A_CRITERIO_DA_UF

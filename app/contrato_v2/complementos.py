@@ -9,11 +9,11 @@ regras do MOC e das notas técnicas estão em `app.contrato_v2.regras_complement
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, Field
 
-from app.contrato_v2.tipos import Centavos, Estrito
+from app.contrato_v2.tipos import SO_INTEIRO, Centavos, Estrito, Ppm
 from app.core.identificadores import Cnpj
 from app.nfe.pedido import EmitenteIn
 from notasbr.cadastros import PADRAO_CPF
@@ -105,6 +105,81 @@ class IdentProdIn(Estrito):
         default=None, max_length=500
     )
     indAutomotor: str | None = Field(default=None, pattern=r"^[01]$")
+
+
+#: Percentual maior que zero: o XSD não aceita `pBio` nem `pOrig` zerados.
+PpmPositivo = Annotated[int, Field(gt=0, le=1_000_000), SO_INTEIRO]
+Encerrante = Annotated[str, Field(pattern=r"^[0-9]{1,12}(\.[0-9]{1,3})?$")]
+
+
+class CideIn(Estrito):
+    qBCProd_dec: str = Field(pattern=r"^[0-9]{1,12}(\.[0-9]{1,4})?$")
+    vAliqProd_dec: str = Field(pattern=r"^[0-9]{1,11}(\.[0-9]{1,4})?$")
+    vCIDE_cents: Centavos
+
+
+class EncerranteIn(Estrito):
+    """Leitura do bico da bomba, antes e depois do abastecimento."""
+
+    nBico: str = Field(pattern=r"^[0-9]{1,3}$")
+    nBomba: str | None = Field(default=None, pattern=r"^[0-9]{1,3}$")
+    nTanque: str = Field(pattern=r"^[0-9]{1,3}$")
+    vEncIni_dec: Encerrante
+    vEncFin_dec: Encerrante = Field(description="maior que vEncIni_dec (380)")
+
+
+class OrigCombIn(Estrito):
+    indImport: Literal["0", "1"] = Field(description="0 nacional, 1 importado")
+    cUFOrig: str = Field(pattern=r"^[0-9]{2}$", description="código do IBGE da UF de origem")
+    pOrig_ppm: PpmPositivo = Field(description="percentual originário da UF")
+
+
+class CombIn(Estrito):
+    """`comb` (grupo LA): combustíveis e lubrificantes. Unidade, `pBio`, `origComb` e o CST seguem a Tabela de Combustíveis
+    Sujeitos à Tributação Monofásica do Portal da NF-e na data da emissão."""
+
+    cProdANP: str = Field(
+        pattern=r"^[0-9]{9}$",
+        description="código da Tabela de Produtos da ANP (761); GLP é 210203001",
+    )
+    descANP: str = Field(min_length=2, max_length=95)
+    pGLP_ppm: Ppm | None = Field(
+        default=None,
+        description=(
+            "GLP derivado do petróleo. No produto 210203001, e só nele (461), pGLP, pGNn e pGNi somam 100% (855)"
+        ),
+    )
+    pGNn_ppm: Ppm | None = Field(default=None, description="gás natural nacional (GLGNn)")
+    pGNi_ppm: Ppm | None = Field(default=None, description="gás natural importado (GLGNi)")
+    vPart_cents: Centavos | None = Field(
+        default=None, description="valor de partida por quilograma de GLP, sem ICMS: facultativo"
+    )
+    CODIF: str | None = Field(
+        default=None, pattern=r"^[0-9]{1,21}$", description="registro no CODIF, onde a UF o exige"
+    )
+    qTemp_dec: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{1,12}(\.[0-9]{1,4})?$",
+        description="quantidade faturada à temperatura ambiente, quando a ajustada é outra",
+    )
+    UFCons: str = Field(pattern=r"^[A-Z]{2}$", description="UF de consumo; EX no exterior")
+    CIDE: CideIn | None = None
+    encerrante: EncerranteIn | None = Field(
+        default=None,
+        description="venda na bomba: na NF-e, só com CFOP 5656 ou 5667 (379); a falta na NFC-e sai com aviso (378)",
+    )
+    pBio_ppm: PpmPositivo | None = Field(
+        default=None,
+        description="índice de mistura do biocombustível, só no produto em que a tabela o prevê (907 e 908)",
+    )
+    origComb: list[OrigCombIn] | None = Field(
+        default=None,
+        max_length=30,
+        description=(
+            "origem por UF: soma 100%, com tolerância de 0,1 (958). Nos gases 210203001, 210203003, 210203004 e "
+            "210203005, a soma é por indImport"
+        ),
+    )
 
 
 class RetTribNfeIn(Estrito):
@@ -260,6 +335,7 @@ class ComplementosDoDocumento(Estrito):
 
 
 __all__ = [
+    "CombIn",
     "ComplementosDoDestinatario",
     "ComplementosDoDocumento",
     "ComplementosDoItem",

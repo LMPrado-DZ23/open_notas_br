@@ -539,6 +539,14 @@ def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
             recebido=None,
             esperado="informado",
         )
+    if fin == "4" and len(refs) > 1:
+        _regra(
+            registrar,
+            "NT 2025.002-RTC v1.62, B25-40 (255): NF-e de devolução possui mais de uma NF referenciada",
+            tag="NFref",
+            recebido=len(refs),
+            esperado=1,
+        )
     for indice, det_pag in enumerate(_det_pag(ctx), start=1):
         if fin in {"3", "4"} and det_pag.get("tPag") != "90":
             _regra(
@@ -970,9 +978,10 @@ def _conta(
     grupo: object,
     valor: str,
     fatores: Iterable[str],
-    escala: int,
+    escala: int | Decimal,
     *,
     tolerancia: int = 0,
+    regra: str = "nbr5891-half-even-v1",
 ) -> None:
     """Confere `grupo[valor] == arredonda_par(produto dos fatores x escala)` em centavos, se tudo existe.
 
@@ -994,7 +1003,7 @@ def _conta(
             tag=f"{tag}/{valor}",
             esperado=esperado,
             recebido=_centavos(v),
-            regra="nbr5891-half-even-v1",
+            regra=regra,
         )
 
 

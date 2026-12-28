@@ -39,11 +39,13 @@ from pydantic import AwareDatetime, BaseModel, Field
 from app.contrato_v2 import (
     regras,
     regras_cfop,
+    regras_combustivel,
     regras_complementos,
     regras_referencias,
     regras_rtc,
 )
 from app.contrato_v2.complementos import (
+    CombIn,
     ComplementosDoDestinatario,
     ComplementosDoDocumento,
     ComplementosDoItem,
@@ -131,7 +133,6 @@ INDISPONIVEIS_DOCUMENTO = {
     ),
 }
 INDISPONIVEIS_ITEM = {
-    "comb": "combustível (grupo LA) ainda não montado",
     "veicProd": "veículo novo (grupo JA) ainda não montado",
     "med": "medicamento (grupo K) ainda não montado",
     "arma": "armamento (grupo L) ainda não montado",
@@ -165,6 +166,15 @@ LIMITES = {
     "atraso do dhEmi no varejo": (
         "a NFC-e e a NF-e com tpImp 6 em tpEmis 1, 6 ou 7 que chegam à SEFAZ mais de 5 minutos depois do dhEmi são "
         "rejeitadas (704, NT 2026.002 v1.11, B09-40): quem mede é o relógio dela, e o motor não confere"
+    ),
+    "alíquotas do IBS e da CBS monofásicos": (
+        "a conta do gIBSCBSMono é conferida (quantidade ou base x alíquota), mas não a alíquota: a Tabela de Combustíveis "
+        "Sujeitos à Tributação Monofásica do IBS e CBS e a de Valores de Referência ainda não foram publicadas (NT "
+        "2025.002-RTC v1.62)"
+    ),
+    "mistura de etanol fora do obrigatório": (
+        "o pBio das classes 620004 e 620005 (1043 e 1059) e a conta do gpBioDiferenca não são conferidos: a Tabela Índice de "
+        "mistura do Biocombustível não está versionada"
     ),
     "dígito da IEST": (
         "a IE do substituto (211) não é conferida pela regra de cada UF: o roteiro de cálculo por UF não está versionado"
@@ -230,6 +240,8 @@ CAPACIDADES: dict[str, list[Any]] = {
         "v1.21)",
         "uTrib, qTrib e vUnTrib diferentes da unidade comercial, com a uTrib por NCM conferida no comércio exterior (817)",
         "NVE, nFCI, infProdEmb, identProd e obsItem no item",
+        "comb (CIDE, encerrante, pBio, origComb), com o código da ANP, a unidade, o CST e o ICMS monofásico conferidos nas "
+        "tabelas do Portal (NT 2023.001 v1.60)",
         "xFant, xCpl, fone, IM, CNAE e gIdentificacaoAdicional no emitente; xCpl, fone, IM, cCIBObra e "
         "gIdentificacaoAdicional no destinatário",
         "retTrib; infAdFisco, obsCont, obsFisco e procRef com tpAto (NT 2021.004 v1.35), com aviso do regime especial fora "
@@ -369,8 +381,10 @@ class ItemV2In(ComplementosDoItem):
     IBSCBS: IbsCbsIn | None = None
     impostoDevol: ImpostoDevolIn | None = None
     infAdProd: str | None = Field(default=None, min_length=1, max_length=500)
-    comb: Any | None = Field(default=None, description="não montado: 409 CAPACIDADE_INDISPONIVEL")
-    veicProd: Any | None = Field(default=None, description="não montado: 409")
+    comb: CombIn | None = None
+    veicProd: Any | None = Field(
+        default=None, description="não montado: 409 CAPACIDADE_INDISPONIVEL"
+    )
     med: Any | None = Field(default=None, description="não montado: 409")
     arma: Any | None = Field(default=None, description="não montado: 409")
     rastro: Any | None = Field(default=None, description="não montado: 409")
@@ -757,7 +771,7 @@ def _prod(item: ItemV2In, unitario: Decimal, erros: _Coletor, n: int) -> dict[st
         valor = getattr(item, campo)
         if valor is not None and valor != []:
             prod[campo] = valor
-    for campo in ("infProdEmb", "identProd"):
+    for campo in ("infProdEmb", "identProd", "comb"):
         grupo = _grupo(getattr(item, campo), f"itens[{n}].{campo}", erros)
         if grupo:
             prod[campo] = grupo
@@ -1306,6 +1320,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         erros.add,
     )
     regras_referencias.conferir(contexto, pedido.ambiente, erros.add)
+    regras_combustivel.conferir(contexto, erros.add)
     if pedido.gCompraGov is not None:
         if eh_nfce:
             compra_governamental.recusar_na_nfce(erros.add)

@@ -18,10 +18,11 @@ simulação usam a data de teste (a simulação responde como homologação, `ap
 As regras que saem das tabelas de CST, de `cClassTrib` e de crédito presumido (UB13-10 a UB14-60, indicadores, alíquota
 do ano, monofásico, UB120-20, UB122-10/12, UB122a-10/20) estão em `app.rtc.nfe`.
 
-Fora daqui, porque dependem da Tabela de Combustíveis Sujeitos à Tributação Monofásica ou de grupo que o pedido não
-monta (`finNFe` 5/6, `DFeReferenciado`, `gPagAntecipado`, `emit/dest` adicionais): UB62-10, UB89b-10, UB99b-10, N12-110,
+Fora daqui, porque dependem da tabela de combustíveis do IBS e da CBS, ainda não publicada, ou de grupo que o pedido não
+monta (`finNFe` 5/6, `DFeReferenciado`, `gPagAntecipado`, `emit/dest` adicionais): UB62-10, UB89b-10, UB99b-10,
 B25.1-30, C24 a C27, E22, E23, VC01 a VC04, VD01 a VD03, UB116-40, UB118a-10. A lista nomeada está em
-`docs/REFERENCIAS.md` (NT 2025.002 v1.62).
+`docs/REFERENCIAS.md` (NT 2025.002 v1.62). As de combustível (LA01-30, N12-110 e as contas do `gIBSCBSMono`) estão em
+`app.contrato_v2.regras_combustivel`.
 """
 
 from __future__ import annotations

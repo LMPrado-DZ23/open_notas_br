@@ -19,6 +19,7 @@ from pydantic import Field
 from app.contrato_v2.grupos import IbsCbsIn
 from app.contrato_v2.pedido import ItemV2In, PedidoV2In, data_emissao, id_dest_efetivo
 from app.contrato_v2.regras import CENTAVO, MOC, NT_TIPO_2
+from app.contrato_v2.regras_combustivel import NT_MONOFASICO
 from app.contrato_v2.regras_complementos import NT_AGRO, recopi_valido
 from app.contrato_v2.regras_rtc import ETAPA_3, NT
 from app.core.fiscal import FUSO_BRASILIA
@@ -26,6 +27,7 @@ from app.nfe.vigencias import VIRADA
 from app.rtc.regras import CompraGov, aliquotas_do_art_473, parcelas
 from app.rtc.simples_nfe import NT_SIMPLES, informa_ativ_sn
 from app.tax import cfop
+from app.tax.tabelas_nfe import combustivel_monofasico
 from app.tributario.aviso_total_dfe import AvisoOut, ressalva_do_vnftot
 
 NT_PROCESSO = "NT 2021.004 v1.35"
@@ -222,6 +224,79 @@ def _da_identificacao(item: ItemV2In) -> list[tuple[str, str, str, str]]:
     ]
 
 
+#: LA11-10: os produtos vendidos na bomba.
+_ANP_NA_BOMBA = frozenset(
+    {
+        "810101002", "810101001", "220101005", "220101006", "320103001", "320102002", "320102001", "320102003",
+        "820101033", "820101034", "420106001", "820101011", "820101003", "820101013", "820101012", "420106002",
+        "420301004",
+    }
+)  # fmt: skip
+#: Óleo diesel e biodiesel: o valor retido anteriormente soma parcelas de alíquotas diferentes (NT 2023.001, 2.6.7).
+_ANP_DO_DIESEL = ("420", "820")
+
+
+def _do_combustivel(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, str, str]]:
+    """As facultativas do grupo LA e as contas do ICMS monofásico que a NT 2023.001 deixou de recusar."""
+    if item.comb is None:
+        if cfop.indicador(item.CFOP, "indComb") not in {1, 2}:
+            return []
+        return [
+            (
+                "CFOP_DE_COMBUSTIVEL_SEM_COMB",
+                "prod/comb",
+                f"{MOC}, LA01-20 (660)",
+                f"o CFOP {item.CFOP} é de combustível ou lubrificante e pede o grupo comb: a SEFAZ da UF pode recusar a "
+                "nota (regra facultativa)",
+            )
+        ]
+    codigo = item.comb.cProdANP
+    achados = []
+    varejo = pedido.nfce is not None or pedido.tpImp == "6"
+    if varejo and item.comb.encerrante is None and codigo in _ANP_NA_BOMBA:
+        achados.append(
+            (
+                "COMBUSTIVEL_SEM_ENCERRANTE",
+                "prod/comb/encerrante",
+                f"{NT_TIPO_2}, LA11-10 (378)",
+                "venda de combustível na bomba sem o encerrante: a SEFAZ da UF pode recusar a nota (regra facultativa)",
+            )
+        )
+    tabela = combustivel_monofasico(codigo, data_emissao(pedido))
+    icms = item.ICMS
+    if tabela is None or icms is None:
+        return achados
+    for campo in ("adRemICMS", "adRemICMSReten", "adRemICMSDif", "adRemICMSRet"):
+        aliquota = getattr(icms, f"{campo}_dec")
+        # Com `pRedAdRem`, a alíquota da nota é a reduzida.
+        if aliquota is None or icms.pRedAdRem_ppm or Decimal(aliquota) == tabela.adRemICMS:
+            continue
+        achados.append(
+            (
+                "ALIQUOTA_MONOFASICA_DIFERENTE",
+                f"imposto/ICMS/{campo}",
+                f"{NT_MONOFASICO} e Tabela de Combustíveis Sujeitos à Tributação Monofásica do ICMS",
+                f"{campo} {aliquota}, e a tabela traz {tabela.adRemICMS} por {tabela.uTrib} na data da emissão: confira, a "
+                "não ser que o imposto tenha sido retido em outra vigência. Nenhuma regra de validação recusa a nota",
+            )
+        )
+    retido = (icms.qBCMonoRet_dec, icms.adRemICMSRet_dec, icms.vICMSMonoRet_cents)
+    if None not in retido and not codigo.startswith(_ANP_DO_DIESEL):
+        quantidade, aliquota, valor = (Decimal(str(parte)) for parte in retido)
+        calculado = (quantidade * aliquota).quantize(CENTAVO, rounding=ROUND_HALF_EVEN)
+        if abs(valor.scaleb(-2) - calculado) > CENTAVO:
+            achados.append(
+                (
+                    "ICMS_RETIDO_DIVERGENTE",
+                    "imposto/ICMS/vICMSMonoRet",
+                    f"{NT_MONOFASICO}, N45",
+                    f"qBCMonoRet x adRemICMSRet dá {calculado}, diferente do vICMSMonoRet: confira o valor. Nenhuma regra "
+                    "de validação recusa a nota",
+                )
+            )
+    return achados
+
+
 def _dos_itens(pedido: PedidoV2In) -> list[AvisoV2Out]:
     emissao = data_emissao(pedido)
     avisos: list[AvisoV2Out] = []
@@ -248,6 +323,7 @@ def _dos_itens(pedido: PedidoV2In) -> list[AvisoV2Out]:
                 )
             )
         achados += _da_identificacao(item)
+        achados += _do_combustivel(pedido, item)
         avisos += [_aviso(*achado, n) for achado in achados]
     return avisos
 

@@ -703,7 +703,7 @@ def test_total_de_ibs_cbs_e_de_quantidade_monofasica():
     ("mudar", "capacidade"),
     [
         (_set(compra={"xPed": "1"}), "compra"),
-        (_item(comb={"cProdANP": "1"}), "comb"),
+        (_item(veicProd={"tpOp": "1"}), "veicProd"),
         (_set(finNFe="5"), "finNFe=5"),
     ],
 )

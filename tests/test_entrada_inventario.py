@@ -53,7 +53,7 @@ ABERTOS = {
     **{
         f"app.contrato_v2.pedido.ItemV2In.{campo}": _NAO_MONTADO
         for campo in (
-            "comb", "veicProd", "med", "arma", "rastro", "detExport", "gCred", "DFeReferenciado",
+            "veicProd", "med", "arma", "rastro", "detExport", "gCred", "DFeReferenciado",
             "infProdNFF",
         )
     },
