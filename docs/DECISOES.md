@@ -4294,11 +4294,13 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
   fala da tag `refNFe`.
 - **Repetição e `REFERENCIA_NAO_CONFERIDA`.** O aviso depende do que a conta sabe da nota referenciada na hora da resposta: some se
   ela é autorizada depois e aparece se o XML dela é apagado. O documento e o status não mudam, e nada é guardado para repeti-lo.
-- **Nota própria cancelada referenciada.** Sai o aviso `REFERENCIA_CANCELADA` para `refNFe`, `refNFeSig`, `gCompraGov/refDFeAnt` e
-  `DFeReferenciado/chaveAcesso`, nunca recusa, e só com a nota da própria conta (a de outra não é lida). A NT 2025.002-RTC v1.62 tem como
-  obrigatórias a 3BA02-30 (686, complementar), a 3BA02-70 (1095, crédito de multa e juros ou retorno), a BB05-170 (1214) e a 3VC02-10
-  (1343): o autorizador recusa; o motor não, porque só conhece o estado que a conta gravou. Como o `REFERENCIA_NAO_CONFERIDA`, segue o
-  estado da nota na hora da resposta.
+- **Nota própria cancelada referenciada.** Recusa 422 antes de numerar, só com nota da própria conta cancelada com prova e com a chave
+  da UF do emitente (NT 2025.002-RTC v1.62, p. 41, 91 e 94): 3BA02-30 (686), NF-e complementar e `refNFe` de modelo 55, desde 29/03/2027
+  em homologação e 26/04/2027 em produção; 3VC02-10 (1343), item de NF-e com chave de modelo 55, nas mesmas datas; BB05-170 (1214),
+  `gCompraGov/refDFeAnt`, desde 01/07/2026 e 03/08/2026. As exceções de contingência e EPEC dispensam a nota inexistente, e a cancelada
+  existe; a de UF diversa vale como "o autorizador pode não a ter". Nos demais casos e com o cancelamento sem confirmação sai o aviso
+  `REFERENCIA_CANCELADA`, que não recusa. A 3BA02-70 (1095) é de `finNFe` 5, que o pedido não monta: entra com o `tpNFCredito`. A nota de
+  outra conta não é lida. Antes das datas, o MOC 7.0 tem a 686 como facultativa.
 - **Contranota de produtor.** Com `refNFP` vedado, o caminho é `refNFe` com a NF-e do produtor. BA10-20 a BA10-50 são facultativas da
   UF e não são conferidas.
 - **Riscado na nota e não aplicado:** BA05-10, BA06-10, BA12-10 a BA15-10, BA20-10, BA20-20, I08-184, I08-186 e VC02-50. VC02-40 vale

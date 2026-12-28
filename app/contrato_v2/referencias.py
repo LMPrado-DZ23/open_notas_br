@@ -4,14 +4,17 @@ BA02-35 (679, NT 2026.002 v1.11) e VC02-40 (679, NT 2025.002-RTC v1.62) pelo `tp
 autorizada é lida e, se for do DANFE Simplificado Tipo 2, recusa o pedido; a que não está, a que está sem o XML autorizado e a
 referência com código zerado (`refNFeSig`) saem com aviso.
 
-Nota da conta cancelada e referenciada, no cabeçalho ou no item, sai com aviso, sem recusa. A de outra conta não é lida.
+Nota da conta cancelada: 3BA02-30 (686), BB05-170 (1214) e 3VC02-10 (1343) recusam, cada uma no seu caso e desde a sua data
+(NT 2025.002-RTC v1.62, p. 41, 91 e 94). Fora deles, e com o cancelamento sem confirmação do autorizador, sai aviso. A
+3BA02-70 (1095) é de nota de crédito (finNFe 5), que o pedido não monta. A nota de outra conta não é lida.
 """
 
 from __future__ import annotations
 
 import uuid
+from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contrato_v2.avisos import AvisoV2Out
@@ -19,7 +22,15 @@ from app.contrato_v2.pedido import PedidoV2In, _Coletor, data_emissao
 from app.contrato_v2.regras import _regra
 from app.contrato_v2.regras_dfe_item import VC02_40, saida_sem_varejo
 from app.contrato_v2.regras_referencias import BA02_35, modelo_da_chave, varejo_vedado
-from app.db.models.invoice import FiscalDocument
+from app.contrato_v2.regras_rtc import ETAPA_3, Etapa
+from app.cte.comum import codigo_da_uf
+from app.db.models.invoice import FiscalDocument, NfeEvento
+
+NT = "NT 2025.002-RTC v1.62"
+#: A BB05 é da v1.40 (p. 5 e 6).
+COMPRA_GOV = Etapa("v1.40", homologacao=date(2026, 7, 1), producao=date(2026, 8, 3))
+#: Cancelamento e cancelamento por substituição.
+EVENTOS_DE_CANCELAMENTO = ("110111", "110112")
 
 
 def _referencias(pedido: PedidoV2In) -> dict[tuple[str, int | None], tuple[str, str]]:
@@ -59,67 +70,121 @@ async def _tp_imp(
     return [(tag, n, regra, achados.get(chave)) for (tag, n), (chave, regra) in referencias.items()]
 
 
-def _citadas(pedido: PedidoV2In) -> list[tuple[str, int | None, str, str]]:
-    """(tag, item, regra que recusa a nota cancelada, chave) de cada NF-e ou NFC-e que o pedido referencia."""
-    nt = "NT 2025.002-RTC v1.62"
-    cabecalho = f"{nt}, 3BA02-30 (686) e 3BA02-70 (1095)"
-    citadas: list[tuple[str, int | None, str, str]] = [
-        (f"NFref[{indice}]/{campo}", None, cabecalho, chave)
+def _citadas(pedido: PedidoV2In) -> list[tuple[str, int | None, str]]:
+    """(tag, item, chave) de cada documento que o pedido referencia."""
+    citadas: list[tuple[str, int | None, str]] = [
+        (f"NFref[{indice}]/{campo}", None, chave)
         for indice, ref in enumerate(pedido.NFref or [], start=1)
         for campo, chave in (("refNFe", ref.refNFe), ("refNFeSig", ref.refNFeSig))
         if chave is not None
     ]
     anteriores = pedido.gCompraGov.refDFeAnt if pedido.gCompraGov is not None else None
     citadas += [
-        (f"gCompraGov/refDFeAnt[{indice}]", None, f"{nt}, BB05-170 (1214)", chave)
+        (f"gCompraGov/refDFeAnt[{indice}]", None, chave)
         for indice, chave in enumerate(anteriores or [], start=1)
     ]
     citadas += [
-        (f"DFeReferenciado[{indice}]/chaveAcesso", n, f"{nt}, 3VC02-10 (1343)", ref.chaveAcesso)
+        (f"DFeReferenciado[{indice}]/chaveAcesso", n, ref.chaveAcesso)
         for n, item in enumerate(pedido.itens, start=1)
         for indice, ref in enumerate(item.DFeReferenciado or [], start=1)
     ]
     return citadas
 
 
-async def _avisos_das_canceladas(
+async def _canceladas(
     db: AsyncSession, tenant_id: uuid.UUID, pedido: PedidoV2In
-) -> list[AvisoV2Out]:
+) -> list[tuple[str, int | None, str, bool]]:
+    """(tag, item, chave, comprovado) das referências a nota da conta cancelada (`True`) ou com cancelamento sem
+    confirmação (`False`)."""
     citadas = _citadas(pedido)
     if not citadas:
         return []
-    # Até o `tpEmis`: a `refNFeSig` zera o código numérico e, com ele, o dígito verificador.
-    sem_codigo = func.left(FiscalDocument.chave, 35)
-    canceladas = set(
-        await db.scalars(
-            select(FiscalDocument.chave).where(
-                FiscalDocument.tenant_id == tenant_id,
-                FiscalDocument.codigo_status == "CANCELADA",
-                sem_codigo.in_([chave[:35] for _, _, _, chave in citadas]),
-            )
+    cancelada = FiscalDocument.codigo_status.is_not_distinct_from("CANCELADA")
+    # A linha do evento só fica sem o documento cancelado enquanto o autorizador não confirma.
+    pedida = exists().where(
+        NfeEvento.fiscal_document_id == FiscalDocument.id,
+        NfeEvento.tipo_evento.in_(EVENTOS_DE_CANCELAMENTO),
+    )
+    linhas = await db.execute(
+        select(FiscalDocument.chave, cancelada).where(
+            FiscalDocument.tenant_id == tenant_id,
+            # Até o `tpEmis`: a `refNFeSig` zera o código numérico e, com ele, o dígito verificador.
+            func.left(FiscalDocument.chave, 35).in_([chave[:35] for _, _, chave in citadas]),
+            or_(cancelada, pedida),
         )
     )
-    prefixos = {str(chave)[:35] for chave in canceladas}
-    return [
-        AvisoV2Out(
-            codigo="REFERENCIA_CANCELADA",
-            item=n,
-            tag=tag,
-            regra=regra,
-            fonte=regra,
-            mensagem="a nota referenciada é desta conta e está cancelada: a SEFAZ pode recusar esta nota",
-        )
-        for tag, n, regra, chave in citadas
-        if (chave[:35] in prefixos if tag.endswith("refNFeSig") else chave in canceladas)
-    ]
+    estados = {str(chave): bool(comprovado) for chave, comprovado in linhas}
+    achadas = []
+    for tag, n, chave in citadas:
+        casa = 35 if tag.endswith("refNFeSig") else 44
+        for outra, comprovado in estados.items():
+            if outra[:casa] == chave[:casa]:
+                achadas.append((tag, n, chave, comprovado))
+                break
+    return achadas
 
 
-async def recusar_tipo_2(db: AsyncSession, tenant_id: uuid.UUID, pedido: PedidoV2In) -> None:
+def _recusa_da_cancelada(
+    tag: str, item: int | None, chave: str, pedido: PedidoV2In, modelo: str
+) -> str | None:
+    """A regra que recusa esta referência à nota cancelada, ou `None`.
+
+    As três só com a chave da UF do emitente: a de outra UF o autorizador pode não ter (exceção 1 da 3VC02-10 e da BB05-170;
+    condição da 3BA02-30). As demais exceções dispensam a nota inexistente, e a que está cancelada existe."""
+    if chave[:2] != codigo_da_uf(pedido.emitente.uf):
+        return None
+    emissao = data_emissao(pedido)
+    if item is not None:
+        if modelo == "55" == modelo_da_chave(chave) and ETAPA_3.vigente(emissao, pedido.ambiente):
+            return f"{NT}, 3VC02-10 (1343): DF-e referenciado no item cancelado"
+    elif tag.startswith("gCompraGov"):
+        if COMPRA_GOV.vigente(emissao, pedido.ambiente):
+            return f"{NT}, BB05-170 (1214): DF-e anterior da compra governamental cancelado"
+    elif (
+        tag.endswith("refNFe")
+        and pedido.finNFe == "2"
+        and modelo_da_chave(chave) == "55"
+        and ETAPA_3.vigente(emissao, pedido.ambiente)
+    ):
+        return f"{NT}, 3BA02-30 (686): NF-e complementar referencia NF-e cancelada"
+    return None
+
+
+async def recusar_referencias(
+    db: AsyncSession, tenant_id: uuid.UUID, pedido: PedidoV2In, modelo: str
+) -> None:
     erros = _Coletor()
     for tag, n, regra, tp_imp in await _tp_imp(db, tenant_id, pedido):
         if tp_imp == "6":
             _regra(erros.add, regra, item=n, tag=tag, recebido="tpImp 6", esperado="outro tpImp")
+    for tag, n, chave, comprovado in await _canceladas(db, tenant_id, pedido):
+        recusa = _recusa_da_cancelada(tag, n, chave, pedido, modelo) if comprovado else None
+        if recusa is not None:
+            _regra(
+                erros.add,
+                recusa,
+                item=n,
+                tag=tag,
+                recebido="nota cancelada",
+                esperado="nota não cancelada",
+            )
     erros.levantar()
+
+
+def _aviso_da_cancelada(tag: str, item: int | None, comprovado: bool) -> AvisoV2Out:
+    if item is not None:
+        regra = f"{NT}, grupo 3B"
+    else:
+        regra = f"{NT}, BB05-170" if tag.startswith("gCompraGov") else f"{NT}, grupo 3A"
+    situacao = "está cancelada" if comprovado else "tem cancelamento sem confirmação do autorizador"
+    return AvisoV2Out(
+        codigo="REFERENCIA_CANCELADA",
+        item=item,
+        tag=tag,
+        regra=regra,
+        fonte=regra,
+        mensagem=f"a nota referenciada é desta conta e {situacao}: confira a chave",
+    )
 
 
 async def avisos_das_referencias(
@@ -140,7 +205,10 @@ async def avisos_das_referencias(
         for tag, n, regra, tp_imp in await _tp_imp(db, tenant_id, pedido)
         if tp_imp is None
     ]
-    return nao_conferidas + await _avisos_das_canceladas(db, tenant_id, pedido)
+    return nao_conferidas + [
+        _aviso_da_cancelada(tag, n, comprovado)
+        for tag, n, _, comprovado in await _canceladas(db, tenant_id, pedido)
+    ]
 
 
-__all__ = ["avisos_das_referencias", "recusar_tipo_2"]
+__all__ = ["avisos_das_referencias", "recusar_referencias"]
