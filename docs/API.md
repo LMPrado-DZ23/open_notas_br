@@ -987,7 +987,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
-- `409`: Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado
+- `409`: Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado; ou NF-e em EPEC sem o evento registrado
 - `504`: Autorizador inacessível ou SOAP Fault: pode ter sido recebido; a linha fica em sem_confirmacao
 - `422`: Validation Error
 

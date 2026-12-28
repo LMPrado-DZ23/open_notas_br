@@ -326,6 +326,8 @@ FORA_DE_LUGAR = [
         "errado-depois-de-comentario",
         "errado-em-elemento-filho",
         "vazio-e-outro-errado",
+        "so-comentario",
+        "outro-namespace",
     )
     for tag in ("digVal", "tpAmb", "chNFe", "nProt", "cStat")
 ] + [pytest.param("dois-infprot", "infProt", id="dois-infprot")]
@@ -356,6 +358,8 @@ def _fora_de_lugar(como: str, tag: str, prot: str) -> str:
         "errado-depois-de-comentario": f"<{tag}><!-- c -->{ERRADO[tag]}</{tag}>",
         "errado-em-elemento-filho": f"<{tag}><outro>{ERRADO[tag]}</outro></{tag}>",
         "vazio-e-outro-errado": f"<{tag}/><{tag}>{ERRADO[tag]}</{tag}>",
+        "so-comentario": f"<{tag}><!-- {ERRADO[tag]} --></{tag}>",
+        "outro-namespace": f'<{tag} xmlns="urn:outro">{ERRADO[tag]}</{tag}>',
     }[como]
     return f"{inicio}<infProt{inf_prot.replace(campo[0], novo, 1)}"
 
@@ -401,7 +405,11 @@ async def test_campo_aninhado_ou_repetido_nunca_autoriza_nem_rejeita(
         ("<x><digVal>AB=</digVal></x>", ""),
         ("<digVal><!-- c -->AB=</digVal>", "AB="),
         ("<digVal>A<!-- c -->B=</digVal>", "AB="),
-        ("<digVal><!-- c --></digVal>", None),
+        ("<digVal><!-- c --></digVal>", ""),
+        ("<digVal><?p AB=?></digVal>", ""),
+        ('<digVal xmlns="urn:outro">AB=</digVal>', ""),
+        ('<digVal xmlns="">AB=</digVal>', ""),
+        ('<digVal>AB=</digVal><digVal xmlns="urn:outro">AB=</digVal>', ""),
         ("<digVal><x>AB=</x></digVal>", ""),
         ("<digVal>AB=<x/></digVal>", ""),
         ("<digVal/><digVal>AB=</digVal>", ""),

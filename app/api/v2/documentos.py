@@ -1212,7 +1212,8 @@ async def _outra_nota_da_venda(
             continue
         situacao = await _situacao_na_venda(db, outra, ambiente=registro.ambiente)
         if situacao == AUTORIZADA_NA_VENDA:
-            return outra.referencia, False
+            # Com o XML e sem a prova completa do `/v2` (`nProt` de 17 dígitos), ela continua incerta.
+            return outra.referencia, contingencia_v2.estado_vigente(outra) in A_RECONSULTAR
         if (
             situacao is not None
             and contingencia_v2.estado_vigente(outra) in A_RECONSULTAR

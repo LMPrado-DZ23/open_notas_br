@@ -273,6 +273,11 @@ def epec_sem_registro(linha: DocumentoContingencia) -> bool:
     return linha.tp_emis == TPEMIS_EPEC and contingencia.epec_registro(linha) is None
 
 
+def falta_o_epec(linha: DocumentoContingencia) -> bool:
+    """O evento precisa sair antes da nota: sem registro, e o autorizador não disse que já o tem (573 ou 485)."""
+    return epec_sem_registro(linha) and linha.epec_cstat not in CSTAT_EPEC_JA_REGISTRADO
+
+
 def rejeicao_da_linha(linha: DocumentoContingencia) -> dict[str, Any] | None:
     """`cStat` e `xMotivo` literais da recusa (ONB-033): do EPEC ou da transmissão posterior."""
     if linha.status == STATUS_EPEC_RECUSADO:
@@ -388,6 +393,7 @@ __all__ = [
     "estado_da_linha",
     "estado_vigente",
     "exigir_nao_substituida",
+    "falta_o_epec",
     "linha_da_anterior",
     "linha_de",
     "modalidades",

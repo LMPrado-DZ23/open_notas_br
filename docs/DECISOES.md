@@ -4161,7 +4161,7 @@ está riscado.
    XML: a resposta do envio passa pela conferência que já valia na consulta e no recibo (`conferir_protocolo`, em
    `app/nfe/nfeproc_verificacao.py`). O `digVal` é opcional no `infProt` (`leiauteNFe_v4.00.xsd`): quando não vem, a resposta síncrona não é
    recusada por isso. O espaço em volta dos campos do `infProt`, e qualquer espaço no `digVal` (`base64Binary`), não muda o desfecho
-   (`texto_do_protocolo`, em `app/nfe/veredito.py`); o `protNFe` é guardado como veio. Campo aninhado, repetido ou com elemento
+   (`texto_do_protocolo`, em `app/nfe/veredito.py`); o `protNFe` é guardado como veio. Campo aninhado, repetido, de outro namespace, só com comentário ou com elemento
    dentro não confere: a nota fica incerta. Na consulta e no recibo, o `cStat` de fora não basta: o próprio `infProt` precisa autorizar e
    trazer o `nProt`, como no envio.
 6. **Documento já gravado como rejeitado com 120.** O estado é derivado na leitura (`estado_vigente`, `status_vigente`), sem corrigir o banco em
@@ -4180,13 +4180,19 @@ está riscado.
    `docs/integrations/pdv-nfce.md`. Até o cancelamento, as duas notas
    valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele.
 
-9. **No fim do prazo dela, a substituta sai sem a resposta da primeira.** B já foi entregue ao comprador, e a consulta de A pode nunca trazer
-   desfecho. Quando faltam 6 horas ou menos para o prazo de transmissão de B, ou ele já venceu, A ainda é consultada antes, e B sai (com o EPEC,
-   se faltava) na chamada e no worker, mesmo sem a resposta (`FOLGA_DA_ANTERIOR`, em `app/api/v2/contingencia.py`). Autorizada, B traz A em
+9. **No fim do prazo dela, a substituta que pode ter sido entregue sai sem a resposta da primeira.** Vale para a off-line e a EPEC com o
+   evento registrado: B já pode estar com o comprador, e a consulta de A pode nunca trazer desfecho. Quando faltam 6 horas ou menos para o
+   prazo de transmissão de B, ou ele já venceu, A ainda é consultada antes, e B sai na chamada e no worker, mesmo sem a resposta
+   (`FOLGA_DA_ANTERIOR`, em `app/api/v2/contingencia.py`). A EPEC sem o evento registrado (sem resposta, recusado ou 573 sem protocolo) não tem
+   impresso (MOC 7.0 §3.3.1), então ninguém a recebeu: nem o evento nem a nota saem enquanto A está sem desfecho, também depois do prazo.
+   A FS-DA também pode ter sido entregue, mas não tem prazo gravado e não entra na janela: B espera enquanto A não se resolver. Autorizada, B traz A em
    `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: A pode estar autorizada e precisar de cancelamento. A segue incerta e em
    `/v2/pendentes`, e a reconsulta a resolve. Com a mesma chave não há segunda nota: o autorizador recusa a duplicidade (204). As 6 horas são
    escolha do motor, não da norma: cobrem várias tentativas do worker, que espera no máximo 1 hora entre elas.
    Repetir a transmissão de B já autorizada devolve a autorização, sem consultar A.
+10. **A nota EPEC só é transmitida depois do evento.** `POST /v1/contingencia/{chave}/transmitir` enviava a nota sem o EPEC registrado, e o
+   autorizador a recusa (468, MOC 7.0 Anexo I, 2AB08-40). Agora é 409 `EVENTO_NAO_PERMITIDO_NO_ESTADO`, com o caminho do EPEC. A já enviada e
+   sem desfecho é consultada antes. Com 573 ou 485 a nota vai: o autorizador diz que já tem o evento.
 
 ### Divergências da fonte
 

@@ -246,7 +246,7 @@ async def consultar(
         409: {
             "description": (
                 "Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição "
-                "está transmitindo este documento, e nada foi reenviado"
+                "está transmitindo este documento, e nada foi reenviado; ou NF-e em EPEC sem o evento registrado"
             )
         },
         504: {
@@ -325,6 +325,17 @@ async def transmitir_linha(
         if contingencia.status_vigente(linha) == STATUS_SEM_CONFIRMACAO
         else None
     )
+    falta_o_epec = (
+        ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe="o EPEC desta NF-e não está registrado: a nota só é transmitida depois dele (MOC 7.0 §3.3.1)",
+            proxima_acao=f"envie o EPEC em POST /v1/contingencia/{chave}/epec",
+        )
+        if contingencia_v2.falta_o_epec(linha)
+        else None
+    )
+    if falta_o_epec is not None and alvo is None:
+        raise falta_o_epec
     uf, modelo, tp_emis = linha.uf, linha.modelo, linha.tp_emis
     como_consultar = desfecho.como_consultar(linha, documento)
     reservado = contingencia.reservar_envio(
@@ -375,6 +386,8 @@ async def transmitir_linha(
                     pode_ter_sido_processada=True,
                 )
             )
+        if falta_o_epec is not None:
+            return await sem_envio(falta_o_epec)
         linha, documento, autorizada = await retomar()
         if autorizada:
             return _ja_autorizada(linha, documento)
