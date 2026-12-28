@@ -11,7 +11,8 @@ from collections.abc import Callable, Sequence
 
 import pytest
 from app.api.v2 import documentos
-from app.contrato_v2 import simulador
+from app.contingencia import servico as contingencia
+from app.contrato_v2 import numeracao, simulador
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
@@ -32,6 +33,7 @@ from tests.contingencia_v2_comum import (
     com_webhook,
     corpo_em_contingencia,
     emitir,
+    epec,
     prot_nfe,
     recusa,
     rota,
@@ -374,22 +376,26 @@ async def test_outra_empresa_nao_ve_a_nota_nem_os_alertas(cliente, tenant_pronto
     outro_tenant = await tenant_com_escopo(cliente)
     for sufixo in ("", "/reconsultar"):
         alheia = await rota(cliente, outro_tenant, "nfce", corpo["referencia"], sufixo)
-        assert alheia.status_code == 404 and "172" not in alheia.text
+        assert alheia.status_code == 404 and "Alerta" not in alheia.text
 
 
 # ------------------------------------------------------------------------------ contingência e eventos da autorizada
 
 
-async def test_offline_transmitida_depois_fica_autorizada_com_os_alertas(
-    cliente, tenant_pronto, sefaz, sessao_db
+@pytest.mark.parametrize(
+    ("modelo", "tp_emis"), [("nfce", "9"), ("nfe", "4")], ids=["offline", "epec"]
+)
+async def test_transmitida_depois_fica_autorizada_com_os_alertas(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo, tp_emis
 ) -> None:
-    corpo = corpo_em_contingencia("nfce", "9")
-    assert (await emitir(cliente, tenant_pronto, "nfce", corpo)).json()[
+    sefaz.evento = epec()
+    corpo = corpo_em_contingencia(modelo, tp_emis)
+    assert (await emitir(cliente, tenant_pronto, modelo, corpo)).json()[
         "estado"
     ] == "em_contingencia"
     sefaz.envio = autoriza((("172", ALERTA_172),))
-    await rota(cliente, tenant_pronto, "nfce", corpo["referencia"], "/regularizar")
-    lida = (await rota(cliente, tenant_pronto, "nfce", corpo["referencia"])).json()
+    await rota(cliente, tenant_pronto, modelo, corpo["referencia"], "/regularizar")
+    lida = (await rota(cliente, tenant_pronto, modelo, corpo["referencia"])).json()
     assert (lida["estado"], lida["prova"]["cStat"]) == ("autorizado", "120")
     assert lida["contingencia"]["situacao"] == "autorizada"
     assert [a["codigo"] for a in lida["avisos"]] == ["ALERTA_SEFAZ_172"]
@@ -432,7 +438,7 @@ async def test_offline_rejeitada_com_alertas_os_mostra(cliente, tenant_pronto, s
 
 
 @pytest.mark.parametrize("modelo", ["nfce", "nfe"])
-async def test_autorizada_com_alerta_tem_danfe_e_se_cancela(
+async def test_autorizada_com_alerta_tem_danfe_e_aceita_eventos(
     cliente, tenant_pronto, sefaz, modelo
 ) -> None:
     sefaz.envio = autoriza((("172", ALERTA_172),))
@@ -441,6 +447,20 @@ async def test_autorizada_com_alerta_tem_danfe_e_se_cancela(
     danfe = await rota(cliente, tenant_pronto, modelo, corpo["referencia"], "/pdf")
     assert danfe.status_code == 200 and danfe.content.startswith(b"%PDF"), danfe.text
     sefaz.evento = cancelamento
+    if modelo == "nfe":  # a NFC-e não tem carta de correção
+        carta = await rota(
+            cliente,
+            tenant_pronto,
+            modelo,
+            corpo["referencia"],
+            "/eventos",
+            json={
+                "tipo": "carta_correcao",
+                "idempotencia": "corrigir-0001",
+                "dados": {"correcao": "corrige a descricao do volume transportado"},
+            },
+        )
+        assert carta.json()["estado"] == "registrado", carta.text
     cancelada = await rota(
         cliente,
         tenant_pronto,
@@ -520,6 +540,12 @@ async def test_rejeitada_com_120_se_conserta_pela_reconsulta_sem_reemitir(
     outra = _corpo(modelo, substitui_referencia=ref)
     barrada = await emitir(cliente, tenant_pronto, modelo, outra)
     assert (barrada.status_code, barrada.json()["codigo"]) == (409, "TENTATIVA_ANTERIOR_NAO_FINAL")
+    assert "a referência anterior está em situacao_incerta" in barrada.text
+    async with obter_sessionmaker()() as outra_sessao:
+        gravado = await outra_sessao.scalar(
+            select(DocumentoV2).where(DocumentoV2.referencia == ref)
+        )
+        assert await numeracao.documentos_descartados_da_cadeia(outra_sessao, gravado) == ()
     pendentes = (await cliente.get("/v2/pendentes", headers=tenant_pronto["cabecalho"])).json()
     vistos = {(i["origem"], i["chave"], i["estado"]) for i in pendentes["itens"]}
     esperados = {("documento_v2", antes["chave"], "situacao_incerta")}
@@ -554,6 +580,32 @@ async def test_rejeitada_com_120_se_conserta_pela_reconsulta_sem_reemitir(
     # A numeração segue do próximo.
     seguinte = (await emitir(cliente, tenant_pronto, modelo, _corpo(modelo))).json()
     assert (seguinte["estado"], seguinte["numero"]) == ("autorizado", antes["numero"] + 1)
+
+
+@pytest.mark.parametrize(
+    ("valores", "volta"),
+    [
+        ({"ultimo_cstat": "120"}, True),
+        ({"ultimo_cstat": "999"}, False),
+        ({"ultimo_cstat": "120", "modelo": "57"}, False),
+        ({"ultimo_cstat": "120", "status": "autorizada"}, False),
+    ],
+    ids=["nfce-120", "nfce-999", "cte-120", "ja-autorizada"],
+)
+async def test_so_a_linha_rejeitada_com_autorizacao_da_nfe_volta_a_consulta(
+    cliente, tenant_pronto, sefaz, valores, volta
+) -> None:
+    await emitir(cliente, tenant_pronto, "nfce", corpo_em_contingencia("nfce", "9"))
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(
+            update(DocumentoContingencia).values({"status": "rejeitada", **valores})
+        )
+        achadas = await sessao.scalar(
+            select(func.count())
+            .select_from(DocumentoContingencia)
+            .where(contingencia.rejeitada_sem_veredito())
+        )
+    assert achadas == int(volta)
 
 
 async def test_rejeitada_com_120_que_nao_consta_termina_sem_nota_e_libera_o_numero(
@@ -605,6 +657,13 @@ async def test_rejeitada_com_120_que_ja_cedeu_a_chave_volta_a_ser_a_nota_da_vend
         "120",
     )
     assert (lida_b["estado"], lida_b["chave"]) == ("rejeitado", None)
+    trilha = await sessao_db.scalars(
+        select(AuditoriaEvento).where(AuditoriaEvento.acao == "v2.nfce.reconsultar")
+    )
+    assert {(e.resultado, e.detalhe["cstat"]) for e in trilha} == {
+        ("autorizado", "120"),
+        ("rejeitado", "204"),
+    }
 
 
 @pytest.mark.parametrize("desfecho", ["a-substituta-tem-a-nota", "nao-consta", "sem-veredito"])

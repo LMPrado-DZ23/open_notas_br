@@ -2554,7 +2554,7 @@ async def _divergencia(
         detalhe={
             "chave": exc.chave,
             "cstat": etree.fromstring(exc.protocolo_xml, parser_endurecido()).findtext(
-                f".//{{{NS}}}cStat"
+                ".//{*}cStat"
             ),
             "idempotency_key": referencia,
             "motivo": causa,

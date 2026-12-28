@@ -8,6 +8,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from app.api.v1 import nfe_emissao
 from app.bpe import autorizacao as bpe
 from app.contingencia import transmissao
 from app.contrato_v2 import avisos, prova
@@ -205,17 +206,32 @@ def test_linha_rejeitada_com_autorizacao_volta_a_consulta(
 
 
 @pytest.mark.parametrize(
-    ("cstat", "autorizada", "cancelada", "esperado"),
+    ("cstat", "autorizada", "cancelada", "esperado", "trilha", "metrica"),
     [
-        ("120", False, False, True),
-        ("104", False, False, True),
-        ("120", True, False, False),
-        ("120", False, True, False),
-        ("204", False, False, False),
-        ("999", False, False, False),
+        ("120", False, False, True, "sem_confirmacao", "ambigua"),
+        ("104", False, False, True, "sem_confirmacao", "ambigua"),
+        ("120", True, False, False, "autorizada", "autorizada"),
+        ("120", False, True, False, "cancelada", "rejeitada"),
+        ("204", False, False, False, "rejeitada", "rejeitada"),
+        ("999", False, False, False, "rejeitada", "rejeitada"),
     ],
 )
-def test_sem_prova(cstat: str, autorizada: bool, cancelada: bool, esperado: bool) -> None:
+def test_sem_prova(
+    cstat: str, autorizada: bool, cancelada: bool, esperado: bool, trilha: str, metrica: str
+) -> None:
     campos = dict.fromkeys(ResultadoEmissao.__dataclass_fields__)
     campos.update(cstat=cstat, autorizada=autorizada, cancelada=cancelada)
-    assert ResultadoEmissao(**campos).sem_prova is esperado
+    resultado = ResultadoEmissao(**campos)
+    assert resultado.sem_prova is esperado
+    assert nfe_emissao.desfecho_da_emissao(resultado) == trilha
+    assert nfe_emissao.desfecho_na_metrica(resultado) == metrica
+
+
+@pytest.mark.parametrize(
+    ("documento", "invalido"), [("nfe", False), ("nfce", False), ("cte", True), ("mdfe", True)]
+)
+def test_o_impresso_so_aceita_120_na_nfe_e_na_nfce(documento: str, invalido: bool) -> None:
+    impressos = comum.avisos_sem_valor_fiscal(
+        documento, ambiente="1", status="120", protocolo="152260000000001"
+    )
+    assert any(comum.TEXTO_INVALIDO in aviso for aviso in impressos) is invalido

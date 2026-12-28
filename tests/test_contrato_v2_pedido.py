@@ -331,6 +331,11 @@ def test_instante_exige_fuso(texto, esperado):
         ("105", False, False, "processando"),
         ("302", False, False, "denegado"),
         ("539", False, False, "situacao_incerta"),
+        # O autorizador diz que autorizou ou processou, e a prova não veio.
+        ("100", False, False, "situacao_incerta"),
+        ("104", False, False, "situacao_incerta"),
+        ("120", False, False, "situacao_incerta"),
+        ("150", False, False, "situacao_incerta"),
         ("225", False, False, "rejeitado"),
     ],
 )

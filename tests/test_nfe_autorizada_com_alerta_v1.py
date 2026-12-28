@@ -22,6 +22,7 @@ from tests.contingencia_v2_comum import chave_de, recusa
 from tests.contrato_v2_comum import situacao
 from tests.recebidos_comum import nota_completa
 from tests.test_contingencia_nfce import _offline, _pedido
+from tests.test_contingencia_nfe import CONTINGENCIA
 from tests.test_nfce_consulta_recibo import RECIBO as RECIBO_NFCE
 from tests.test_nfce_substituicao_regras import AGORA, SUBSTITUTA, _doc, _par, _proc
 from tests.test_nfe_autorizada_com_alerta import (
@@ -116,6 +117,17 @@ async def test_v1_sem_a_prova_nao_rejeita_nem_repete_o_envio(
     assert (certa["autorizada"], certa["cstat"]) == (True, "120")
     sessao_db.expire_all()
     assert await _fatura(sessao_db) is StatusFatura.AUTORIZADA
+
+
+async def test_v1_na_svc_sem_a_prova_a_linha_espera_a_consulta(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    sefaz.envio = autoriza(nprot="")
+    dados = await _emitir(
+        cliente, tenant_pronto, "nfe", tipo_emissao="7", contingencia=CONTINGENCIA
+    )
+    assert (dados.status_code, dados.json()["autorizada"]) == (201, False), dados.text
+    assert await sessao_db.scalar(select(DocumentoContingencia.status)) == "sem_confirmacao"
 
 
 @pytest.mark.parametrize("modelo", ["nfce", "nfe"])
