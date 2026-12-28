@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -41,6 +41,36 @@ logger = logging.getLogger(__name__)
 
 class ErroDeLote(Exception):
     """Falha ao criar ou processar lote."""
+
+
+#: Motivo gravado no lote e em cada linha que não chegou a ser emitida.
+ACESSO_REVOGADO = "o acesso que pediu este lote foi revogado; a linha não foi emitida"
+
+
+async def interromper(sessao: AsyncSession, tenant: Tenant, *, dos_vinculos: bool) -> int:
+    """Para os lotes por processar ou em curso pedidos com chave da empresa e, com `dos_vinculos`, os de outro consumidor.
+
+    O lote é emissão nova feita depois, sem chave na mão. `processar` relê a situação antes de cada linha.
+    """
+    parados = update(BatchJob).where(
+        BatchJob.tenant_id == tenant.id,
+        BatchJob.status.in_((StatusLote.PENDENTE, StatusLote.PROCESSANDO)),
+    )
+    if not dos_vinculos:
+        parados = parados.where(
+            or_(BatchJob.consumidor_id.is_(None), BatchJob.consumidor_id == tenant.consumidor_id)
+        )
+    feito = await sessao.scalars(
+        parados.values(status=StatusLote.FALHOU, erro=ACESSO_REVOGADO).returning(BatchJob.id)
+    )
+    return len(feito.all())
+
+
+async def _interrompido(sessao: AsyncSession, job: BatchJob, *, travar_lote: bool = False) -> bool:
+    situacao = select(BatchJob.status).where(BatchJob.id == job.id)
+    return StatusLote.FALHOU is await sessao.scalar(
+        situacao.with_for_update() if travar_lote else situacao
+    )
 
 
 def _agora() -> datetime:
@@ -140,7 +170,10 @@ async def processar(
     """
     from app.nfse import servico as emissao_service
 
-    job.status = StatusLote.PROCESSANDO
+    # Com trava, para a situação gravada aqui não apagar a interrupção que chega ao mesmo tempo.
+    interrompido = await _interrompido(sessao, job, travar_lote=True)
+    if not interrompido:
+        job.status = StatusLote.PROCESSANDO
     job.iniciado_em = _agora()
     job.processadas = job.sucesso = job.falhas = 0
     await sessao.commit()
@@ -150,12 +183,13 @@ async def processar(
     falhas = 0
 
     for linha in lote.linhas:
-        if not linha.valida:
+        interrompido = interrompido or await _interrompido(sessao, job)
+        if interrompido or not linha.valida:
             relatorio.append(
                 {
                     "linha": linha.numero_linha,
                     "status": "ignorada",
-                    "erro": linha.erro,
+                    "erro": linha.erro or ACESSO_REVOGADO,
                     "idempotency_key": linha.idempotency_key,
                 }
             )
@@ -207,7 +241,10 @@ async def processar(
     job.finalizado_em = _agora()
     # `PARCIAL` existe justamente para lote com falha: chamar de CONCLUIDO
     # esconderia que alguma linha não virou nota.
-    job.status = StatusLote.CONCLUIDO if falhas == 0 else StatusLote.PARCIAL
+    if interrompido:
+        job.status = StatusLote.FALHOU
+    else:
+        job.status = StatusLote.CONCLUIDO if falhas == 0 else StatusLote.PARCIAL
     await sessao.flush()
     logger.info(
         "lote_processado",

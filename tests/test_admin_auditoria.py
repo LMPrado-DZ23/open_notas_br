@@ -71,6 +71,7 @@ async def test_revogar_chave_gera_evento(cliente, com_admin, sessao_db) -> None:
     assert eventos[-1]["recurso_id"] == str(tenant.id)
     assert eventos[-1]["resultado"] == "revogada"
     assert eventos[-1]["ator"] == "admin"
+    assert eventos[-1]["detalhe"].pop("revogada_em")
     assert eventos[-1]["detalhe"] == {"prefixo_anterior": prefixo}
 
 

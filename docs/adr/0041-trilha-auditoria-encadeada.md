@@ -38,8 +38,8 @@ física; `motivo`, texto livre).
    exige elo completo, `seq` = último + 1 e `hash_anterior` = último hash, e avança a cabeça. Duas transações na mesma
    cadeia entram em fila; rollback desfaz evento e cabeça juntos — não há buraco. Evento sem elo é recusado pelo
    banco, inclusive por SQL direto. A trilha é a **última** trava de uma operação (depois do documento fiscal e do
-   registro v2). Antes da cabeça, `encadear` segura a empresa (`FOR KEY SHARE`, a trava que a chave estrangeira do evento pegaria em seguida),
-   para não cruzar com quem trava a empresa e depois audita.
+   registro v2). Antes da cabeça, `encadear` grava o que a sessão ainda tem pendente (a mudança da própria empresa, por
+   exemplo), para não cruzar com quem trava a empresa e depois audita.
    **Nunca durante a rede.** A trava dura até o commit de quem registrou; se a operação audita e só depois chama o
    autorizador, a prefeitura, a SEFIN, uma LCR ou um webhook, todo evento do tenant fica na fila esperando a resposta
    (e a operação que abre outra sessão do mesmo tenant espera por ela mesma, até o `statement_timeout`). Duas saídas:

@@ -71,6 +71,9 @@ class SessaoFalsa:
         self.executadas.append(consulta)
         return ResultadoFalso(self._existente)
 
+    async def scalar(self, _consulta: object) -> None:
+        return None  # a situação do lote: ninguém o interrompeu
+
     def __contains__(self, _objeto: object) -> bool:
         return False  # objetos soltos: nada a reler depois do rollback
 

@@ -74,6 +74,8 @@ CHAVES_PERMITIDAS = frozenset(
         # Rotação e revogação de chave: os prefixos (como em `ator`), nunca a chave nem o hash.
         "prefixo_anterior",
         "prefixo_novo",
+        # Quando a credencial caiu: o registro vem depois do corte (`app/tenants/revogacao.py`).
+        "revogada_em",
         # O antes de uma troca de chave e até quando a anterior ainda vale.
         "escopos_anteriores",
         "expira_em_anterior",

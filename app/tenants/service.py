@@ -32,7 +32,7 @@ from app.db.empresa_travada import travar_empresa
 from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
 from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.tenants import chaves
+from app.tenants import chaves, revogacao
 from app.tenants import repository as repo
 from app.tenants.schemas import TenantCreate
 from app.webhooks import segredo
@@ -180,6 +180,8 @@ async def rotacionar_chave(
 async def _gravar_chave_nova(
     sessao: AsyncSession, tenant: Tenant, *, expira_em: datetime | None, escopos: list[str] | None
 ) -> tuple[Tenant, str]:
+    """Com a empresa travada. A revogação que ainda não entrou na trilha entra antes da chave que a sucede."""
+    await revogacao.registrar_anotadas(sessao, tenant)
     chave_completa, prefixo, chave_hash = gerar_api_key()
     tenant.api_key_prefix = prefixo
     tenant.api_key_hash = chave_hash
@@ -489,11 +491,12 @@ async def registrar_troca_de_chave(
 async def revogar_chaves(
     sessao: AsyncSession, tenant_id: uuid.UUID, *, ator: str
 ) -> tuple[Tenant, int]:
-    """Mata toda chave da empresa sem emitir outra: a principal, as anteriores em sobreposição e as adicionais.
+    """Corta toda chave da empresa sem emitir outra: a principal, as anteriores em sobreposição e as adicionais.
 
     O hash vira valor aleatório: a chave antiga deixa de casar em **qualquer** busca. A empresa fica sem chave até que a
     plataforma ou o consumidor dono emita outra. Devolve quantas caíram além da principal. O vínculo é credencial de outro
-    consumidor: quem o encerra é `consumidores.service.revogar_acesso`.
+    consumidor: quem o encerra é `consumidores.service.revogar_acesso`. Não passa pela trilha: só anota o que registrar depois
+    (`revogacao`). Repetir não muda a principal já revogada.
     """
     # Com trava: a troca ou a criação em curso termina antes, e a chave que ela deixou é encerrada aqui.
     try:
@@ -501,10 +504,22 @@ async def revogar_chaves(
     except NoResultFound as exc:
         raise ErroDeTenant(f"tenant {tenant_id} não encontrado") from exc
 
-    tenant.api_key_hash = secrets.token_hex(32)
-    tenant.api_key_revogada_em = datetime.now(UTC)
-    tenant.api_key_expira_em = None
-    return tenant, await chaves.encerrar_todas(sessao, tenant_id, ator=ator)
+    encerradas = await chaves.encerrar_todas(sessao, tenant, ator=ator)
+    if tenant.api_key_revogada_em is None:
+        tenant.api_key_hash = secrets.token_hex(32)
+        tenant.api_key_revogada_em = datetime.now(UTC)
+        tenant.api_key_expira_em = None
+        revogacao.anotar(
+            tenant,
+            acao="tenant.revogar_chave",
+            recurso_tipo="tenant",
+            recurso_id=tenant.id,
+            ator=ator,
+            resultado="revogada",
+            detalhe={"prefixo_anterior": tenant.api_key_prefix},
+        )
+        await sessao.flush()
+    return tenant, encerradas
 
 
 async def definir_config_fiscal(

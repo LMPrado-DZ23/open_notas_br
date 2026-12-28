@@ -203,7 +203,7 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
     autorizado_por: Mapped[str] = mapped_column(String(16), nullable=False)
     revogado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     chave_prefixo: Mapped[str | None] = mapped_column(String(16))
-    chave_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    chave_hash: Mapped[str | None] = mapped_column(String(64))
     chave_emitida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Prazo do vínculo (ADR 0025): vencido, a credencial deixa de autenticar como se tivesse sido revogada.
     expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -222,6 +222,13 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
         CheckConstraint(
             "delegacao IS NOT NULL OR NOT (escopos ? 'exportacao')",
             name="exportacao_so_delegada",
+        ),
+        # Parcial para a revogação não esperar por quem grava exportação do vínculo (`app/db/empresa_travada.py`).
+        Index(
+            "uq_vinculos_consumidor_chave_hash",
+            "chave_hash",
+            unique=True,
+            postgresql_where=text("chave_hash IS NOT NULL"),
         ),
         # Um vínculo ativo por par: autorizar de novo sem revogar é conflito, não duplicata silenciosa.
         Index(

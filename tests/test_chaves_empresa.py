@@ -14,6 +14,7 @@ from app.api.deps import ROTAS_SO_DO_DONO
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
+from app.db.empresa_travada import travar_empresa
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.enums import StatusTenant
 from app.db.models.tenant import ChaveDeTenant, Tenant
@@ -394,6 +395,21 @@ class TestAlcance:
             ("5200258", "producao", "11222333000181"),
             ("3550308", "homologacao", None),
         }
+
+    async def test_cadastro_fiscal_completa_o_prestador_so_fora_de_producao(
+        self, cliente, cenario
+    ) -> None:
+        """Decisão escrita: em homologação o escopo cria e completa. O prestador já dito não é trocado: o outro vira cadastro."""
+        chave = _cab((await _criar(cliente, cenario, escopos=["cadastro_fiscal"]))["api_key"])
+        rota, matriz, filial = "/v1/me/config-fiscal", "11222333000181", "11222333000262"
+        for corpo, esperado in (
+            (CONFIG, [None]),
+            ({**CONFIG, "cnpj_prestador": matriz}, [matriz]),
+            ({**CONFIG, "cnpj_prestador": filial}, [matriz, filial]),
+        ):
+            assert (await cliente.put(rota, json=corpo, headers=chave)).status_code == 200
+            gravados = (await cliente.get(rota, headers=chave)).json()
+            assert sorted(str(c["cnpj_prestador"]) for c in gravados) == [str(c) for c in esperado]
 
     async def test_cadastro_fiscal_nao_tira_a_empresa_de_producao(self, cliente, cenario) -> None:
         chave = _cab((await _criar(cliente, cenario, escopos=["cadastro_fiscal"]))["api_key"])
@@ -868,6 +884,28 @@ class TestOrdemDasTravas:
             await da_operacao.commit()
             await revogar
             await da_revogacao.commit()
+
+    async def test_quem_muda_a_empresa_e_audita_nao_cruza_com_a_revogacao(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """A mudança da empresa vai ao banco antes da cabeça da trilha, mesmo quando quem muda não a grava antes de auditar."""
+        uma = await _criar(cliente, cenario)
+        id_ = uuid.UUID(cenario["tenant"]["id"])
+        async with obter_sessionmaker()() as da_revogacao:
+            await travar_empresa(da_revogacao, id_)
+            habilitar = asyncio.create_task(
+                cliente.put(
+                    f"/v1/admin/tenants/{id_}/producao",
+                    json={"modelos": ["nfe"]},
+                    headers=CAB_ADMIN,
+                )
+            )
+            await asyncio.sleep(0.5)
+            assert not habilitar.done(), "espera a revogação"
+            await servico.revogar(da_revogacao, id_, uuid.UUID(uma["id"]), ator="teste")
+            await da_revogacao.commit()
+        assert (await habilitar).status_code == 200
+        assert await _le(cliente, uma["api_key"]) == 401
 
     @pytest.mark.parametrize(("encerrar", "rodadas"), [(True, 25), (False, 20)])
     async def test_volume_sem_nenhuma_falha(self, cliente, com_vinculos, encerrar, rodadas) -> None:

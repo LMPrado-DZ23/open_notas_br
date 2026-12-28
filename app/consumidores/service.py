@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import auditoria as trilha
+from app.batches import service as lotes
 from app.core.security import PREFIXO_CHAVE_CONSUMIDOR, gerar_api_key, hash_api_key
 from app.db.empresa_travada import travar_empresa
 from app.db.models.auditoria import AuditoriaEvento
@@ -34,6 +34,7 @@ from app.db.models.consumidor import (
     VinculoConsumidor,
 )
 from app.db.models.tenant import Tenant
+from app.tenants import revogacao
 from app.tenants import service as tenant_service
 from app.tenants.schemas import TenantCreate
 
@@ -560,27 +561,19 @@ class AcessoRevogado:
 
     chaves_encerradas: int
     vinculos: list[tuple[VinculoConsumidor, str]]
+    lotes_interrompidos: int
 
 
 async def revogar_acesso(
     sessao: AsyncSession, tenant_id: uuid.UUID, *, ator: str, encerrar_vinculos: bool
 ) -> AcessoRevogado:
-    """Revoga toda chave da empresa e, se pedido, os vínculos vigentes, na mesma transação e cada um na trilha.
+    """Corta toda chave da empresa e, se pedido, os vínculos vigentes, na mesma transação, e para o lote que elas deixaram na
+    fila. Não espera pela trilha: quem chama confirma e então registra (`revogacao.registrar_a_parte`).
 
     Tenant inexistente: `ErroDeTenant`. O vínculo é credencial de outro consumidor: sem o pedido explícito, continua
     valendo e volta na resposta.
     """
     tenant, encerradas = await tenant_service.revogar_chaves(sessao, tenant_id, ator=ator)
-    await trilha.registrar(
-        sessao,
-        acao="tenant.revogar_chave",
-        recurso_tipo="tenant",
-        recurso_id=str(tenant_id),
-        tenant_id=tenant_id,
-        ator=ator,
-        resultado="revogada",
-        detalhe={"prefixo_anterior": tenant.api_key_prefix},
-    )
     # Com a empresa travada, ninguém autoriza, revoga nem emite credencial de vínculo até o fim desta transação.
     vigentes = set(
         await sessao.scalars(
@@ -596,18 +589,18 @@ async def revogar_acesso(
         for vinculo, _slug in vinculos:
             vinculo.revogado_em = datetime.now(UTC)
             vinculo.chave_hash = None
-            await trilha.registrar(
-                sessao,
+            revogacao.anotar(
+                tenant,
                 acao="vinculo.revogar",
                 recurso_tipo="vinculo_consumidor",
-                recurso_id=str(vinculo.id),
-                tenant_id=tenant_id,
+                recurso_id=vinculo.id,
                 ator=ator,
                 resultado="revogado",
                 detalhe={"escopos": ",".join(sorted(vinculo.escopos))},
             )
         await sessao.flush()
-    return AcessoRevogado(encerradas, vinculos)
+    interrompidos = await lotes.interromper(sessao, tenant, dos_vinculos=encerrar_vinculos)
+    return AcessoRevogado(encerradas, vinculos, interrompidos)
 
 
 async def listar_vinculos_do_consumidor(

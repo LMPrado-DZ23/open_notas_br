@@ -20,6 +20,7 @@ from app.core.security import gerar_api_key, hash_api_key
 from app.core.transmissao import exigir_escopo_de_emissao
 from app.db.empresa_travada import travar_empresa
 from app.db.models.tenant import ChaveDeTenant, Tenant
+from app.tenants import revogacao
 
 NOME_DA_ANTERIOR = "principal anterior"
 
@@ -112,7 +113,6 @@ async def revogar(
 async def _na_trilha(
     sessao: AsyncSession, chave: ChaveDeTenant, *, acao: str, antes: str, ator: str
 ) -> None:
-    """Situação antes e depois, escopos e prazo. O nome é texto livre de quem criou e fica fora."""
     await auditoria.registrar(
         sessao,
         acao=acao,
@@ -121,14 +121,19 @@ async def _na_trilha(
         tenant_id=chave.tenant_id,
         ator=ator,
         resultado="revogada" if chave.revogada_em else "criada",
-        detalhe={
-            "prefixo_novo": chave.prefixo,
-            "status_anterior": antes,
-            "status_novo": "revogada" if chave.revogada_em else "ativa",
-            "escopos": "sem restrição" if chave.escopos is None else ", ".join(chave.escopos),
-            "expira_em": chave.expira_em.isoformat() if chave.expira_em else "sem prazo",
-        },
+        detalhe=_detalhe(chave, antes=antes),
     )
+
+
+def _detalhe(chave: ChaveDeTenant, *, antes: str) -> dict[str, str]:
+    """Situação antes e depois, escopos e prazo. O nome é texto livre de quem criou e fica fora."""
+    return {
+        "prefixo_novo": chave.prefixo,
+        "status_anterior": antes,
+        "status_novo": "revogada" if chave.revogada_em else "ativa",
+        "escopos": "sem restrição" if chave.escopos is None else ", ".join(chave.escopos),
+        "expira_em": chave.expira_em.isoformat() if chave.expira_em else "sem prazo",
+    }
 
 
 async def por_hash(sessao: AsyncSession, chave_hash: str) -> ChaveDeTenant | None:
@@ -163,14 +168,21 @@ async def encerrar_anteriores(sessao: AsyncSession, tenant_id: uuid.UUID) -> Non
     await sessao.flush()
 
 
-async def encerrar_todas(sessao: AsyncSession, tenant_id: uuid.UUID, *, ator: str) -> int:
-    """Revoga toda chave em vigor da empresa além da principal, adicionais e anteriores, cada uma na trilha."""
-    vivas = (await sessao.scalars(select(ChaveDeTenant).where(_em_vigor(tenant_id)))).all()
+async def encerrar_todas(sessao: AsyncSession, tenant: Tenant, *, ator: str) -> int:
+    """Revoga toda chave em vigor da empresa além da principal, adicionais e anteriores, cada uma anotada para a trilha."""
+    vivas = (await sessao.scalars(select(ChaveDeTenant).where(_em_vigor(tenant.id)))).all()
     for chave in vivas:
         _revogar(chave)
+        revogacao.anotar(
+            tenant,
+            acao="tenant.chave.revogar",
+            recurso_tipo="chave_tenant",
+            recurso_id=chave.id,
+            ator=ator,
+            resultado="revogada",
+            detalhe=_detalhe(chave, antes="ativa"),
+        )
     await sessao.flush()
-    for chave in vivas:
-        await _na_trilha(sessao, chave, acao="tenant.chave.revogar", antes="ativa", ator=ator)
     return len(vivas)
 
 

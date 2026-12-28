@@ -217,9 +217,14 @@ async def revogar_chave_do_tenant(
     **O vínculo não cai sozinho:** é a credencial de outro consumidor, que continua acessando a empresa. A resposta lista
     os que seguem ativos, e `encerrar_vinculos=true` os encerra junto. Repetir com o parâmetro encerra os que ficaram.
 
+    **O corte vale na hora, com qualquer volume de uso:** é confirmado antes do registro na trilha, e nenhum pedido que chegue
+    depois da resposta é aceito. O que já tinha sido aceito termina, menos o lote: as linhas que ele ainda não emitiu param. Se
+    a trilha não responder a tempo, `registro_pendente` vem verdadeiro; repetir completa o registro sem duplicar.
+
     `404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não
     descobre pelo código de erro).
     """
+    from app.tenants import revogacao
     from app.tenants import service as tenant_service
 
     try:
@@ -230,6 +235,7 @@ async def revogar_chave_do_tenant(
     except tenant_service.ErroDeTenant as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail="tenant não encontrado") from exc
+    registrado = await revogacao.registrar_a_parte(tenant_id)
     vinculos = [VinculoOut.model_validate(vinculo) for vinculo, _slug in feito.vinculos]
     for saida, (_vinculo, slug) in zip(vinculos, feito.vinculos, strict=True):
         saida.consumidor = slug
@@ -238,6 +244,8 @@ async def revogar_chave_do_tenant(
         chaves_encerradas=feito.chaves_encerradas,
         vinculos_encerrados=vinculos if encerrar_vinculos else [],
         vinculos_ativos=[] if encerrar_vinculos else vinculos,
+        lotes_interrompidos=feito.lotes_interrompidos,
+        registro_pendente=not registrado,
     )
 
 

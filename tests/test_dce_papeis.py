@@ -172,11 +172,12 @@ def test_migration_0084_vai_e_volta_com_tenant_existente() -> None:
         "select count(*) from information_schema.columns "
         "where table_name = 'tenants' and column_name = $1"
     )
-    subida = _alembic("upgrade", "0084")
+    # Pela última e depois por nome: o banco pode ter ficado em qualquer versão, conforme o arquivo que rodou antes.
+    subida = _alembic("upgrade", "head")
     assert subida.returncode == 0, subida.stderr
     _rodar(_limpar())
     try:
-        descida = _alembic("downgrade", "-1")
+        descida = _alembic("downgrade", "0079")
         assert descida.returncode == 0, descida.stderr
         assert _rodar(_sql(coluna, "papeis_dce")) == 0
         _rodar(
@@ -190,7 +191,7 @@ def test_migration_0084_vai_e_volta_com_tenant_existente() -> None:
             _rodar(_sql("select papeis_dce is null from tenants where slug = $1", "mig-0084"))
             is True
         )
-        assert _alembic("downgrade", "-1").returncode == 0
+        assert _alembic("downgrade", "0079").returncode == 0
         assert _rodar(_sql("select count(*) from tenants where slug = $1", "mig-0084")) == 1
     finally:
         _rodar(_limpar())

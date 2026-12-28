@@ -42,6 +42,14 @@ def _tabelas() -> object:
     )
 
 
+def _unicos() -> object:
+    """Os índices únicos dos dois hashes, com o predicado: parcial na 0097, restrição comum antes."""
+    return _sql(
+        "select string_agg(indexname || ':' || (indexdef like '%IS NOT NULL%')::text, ' ' order by indexname) "
+        "from pg_indexes where indexname in ('uq_tenants_api_key_hash', 'uq_vinculos_consumidor_chave_hash')"
+    )
+
+
 @pytest.fixture
 def na_0091():
     preparar = subprocess.run(
@@ -81,6 +89,15 @@ def test_ida_e_volta_com_chave_e_vinculo_existentes(na_0091) -> None:
     conferencia = _alembic("check")
     assert conferencia.returncode == 0, conferencia.stdout + conferencia.stderr
     assert _tabelas() == 2 and _sql(FOTO, TENANT) == antes
+    assert _unicos() == "uq_tenants_api_key_hash:true uq_vinculos_consumidor_chave_hash:true"
+    for repetida in (
+        "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
+        "select gen_random_uuid(), 'outra', nome, api_key_prefix, api_key_hash from tenants where id = $1",
+        "insert into vinculos_consumidor (id, consumidor_slug, tenant_id, escopos, autorizado_por, chave_hash) "
+        "values (gen_random_uuid(), 'outro', $1, '[]', 'x', 'v-0097')",
+    ):
+        with pytest.raises(asyncpg.UniqueViolationError):
+            _sql(repetida, TENANT)
 
     nova = "insert into chaves_tenant (id, tenant_id, nome, prefixo, chave_hash, escopos, principal_anterior, expira_em) "
     recusadas = (
@@ -134,7 +151,12 @@ def test_ida_e_volta_com_chave_e_vinculo_existentes(na_0091) -> None:
         _sql(pendente, TENANT)
     assert _alembic("downgrade", "0091").returncode != 0
     _sql("delete from vinculos_consumidor where consumidor_id is null")
+    _sql("update tenants set revogacoes_a_registrar = '[{}]' where id = $1", TENANT)
+    recusada = _alembic("downgrade", "0091")
+    assert recusada.returncode != 0 and "1 empresa(s)" in recusada.stderr
+    _sql("update tenants set revogacoes_a_registrar = null where id = $1", TENANT)
 
     descida = _alembic("downgrade", "0091")
     assert descida.returncode == 0, descida.stderr
     assert _tabelas() == 0 and _sql(FOTO, TENANT) == antes
+    assert _unicos() == "uq_tenants_api_key_hash:false uq_vinculos_consumidor_chave_hash:false"

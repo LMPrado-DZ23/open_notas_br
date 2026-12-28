@@ -435,6 +435,15 @@ class AcessoRevogadoOut(BaseModel):
     vinculos_ativos: list[VinculoOut] = Field(
         description="Autorizações a outros consumidores que **continuam valendo**; `encerrar_vinculos=true` as encerra"
     )
+    lotes_interrompidos: int = Field(
+        description="Lotes pedidos pelo acesso cortado que ainda tinham linhas por emitir: elas não serão emitidas"
+    )
+    registro_pendente: bool = Field(
+        description=(
+            "O acesso está cortado, mas a trilha não respondeu a tempo. Repita a chamada: ela só completa o registro, com "
+            "o autor da primeira"
+        )
+    )
 
 
 class VinculoCredencialOut(VinculoOut):
