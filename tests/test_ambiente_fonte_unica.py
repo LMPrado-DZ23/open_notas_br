@@ -16,6 +16,7 @@ Defeitos que estes testes fecharam (todos vermelhos antes da correção):
 
 from __future__ import annotations
 
+import re
 import uuid
 
 import pytest
@@ -94,11 +95,14 @@ async def _endpoints(sessao_db, servico: ServicoSefaz, *, modelo: str) -> None:
 
 
 def _gravador(transporte_falso, resposta: bytes) -> list[tuple[str, bytes]]:
+    """Responde pelo ambiente perguntado, como o autorizador."""
     enviados: list[tuple[str, bytes]] = []
 
     async def gravar(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
         enviados.append((url, corpo))
-        return resposta
+        perguntado = re.search(rb"<tpAmb>[12]</tpAmb>", corpo)
+        assert perguntado
+        return re.sub(rb"<tpAmb>[12]</tpAmb>", perguntado[0], resposta, count=1)
 
     transporte_falso["impl"] = gravar
     return enviados

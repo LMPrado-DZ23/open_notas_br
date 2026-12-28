@@ -171,8 +171,8 @@ async def _candidatos(
     """Registros v2 que podem estar pendentes pela regra da leitura; o resto, ela mesma diz que não está.
 
     - Estado gravado pendente: candidato (a regra confirma ou já o vê resolvido pela v1).
-    - Transporte gravado `autorizado` com cancelamento pela v1 sem `procEvento` (o 631 grava a data sem o
-      protocolo): `transportes.estado_de` diz `cancelamento_pendente`. Com o `procEvento`, `cancelado` (fora).
+    - Transporte gravado `autorizado` com cancelamento pela v1 sem `procEvento` (631, que não traz o evento; as linhas
+      antigas têm também a data): `transportes.estado_de` diz `cancelamento_pendente`. Com o `procEvento`, `cancelado` (fora).
 
     Os outros caminhos da regra a partir de um estado gravado de desfecho não existem: o v2 grava `autorizado`,
     `encerrado` e `cancelado` só com prova completa, que nunca é sobrescrita; `rejeitado` e `denegado` só com o
@@ -199,7 +199,10 @@ async def _candidatos(
                 and_(
                     DocumentoV2.modelo.in_(TRANSPORTE),
                     FiscalDocument.xml_autorizado.is_not(None),
-                    FiscalDocument.cancelado_em.is_not(None),
+                    or_(
+                        FiscalDocument.cancelado_em.is_not(None),
+                        transportes.cancelamento_em_duplicidade(),
+                    ),
                     ~cancelamento_provado,
                 ),
             ),
@@ -234,6 +237,9 @@ async def _estados_efetivos(
         [f.id for f, _ in faturas.values() if f.status is StatusFatura.PROCESSANDO],
     )
     incertos = await cancelamentos_incertos(db, [r.id for r, _ in candidatos])
+    duplicados = await transportes.com_cancelamento_em_duplicidade(
+        db, [d.id for _, d in transporte if d.xml_autorizado]
+    )
     estados = []
     for registro, documento in candidatos:
         if registro.modelo in TRANSPORTE:
@@ -243,7 +249,8 @@ async def _estados_efetivos(
                 eventos_provados=eventos.get(documento.id, frozenset()) if documento else (),
                 em_contingencia=documento is not None
                 and (documento.chave or "") in em_contingencia,
-                cancelamento_incerto=registro.id in incertos,
+                cancelamento_incerto=registro.id in incertos
+                or (documento is not None and documento.id in duplicados),
             )
         elif registro.modelo in nfse.VIAS:
             fatura, nota = faturas.get(registro.id, (None, None))

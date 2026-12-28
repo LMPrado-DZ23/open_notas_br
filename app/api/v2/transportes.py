@@ -36,7 +36,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -92,6 +92,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.numeracao import manter_marca_do_numero
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
 from app.contrato_v2.tags_base import PedidoEmTags
 from app.contrato_v2.tags_cte import CTeTagsV2In
@@ -113,7 +114,11 @@ from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
 from app.core.identificadores import Cnpj
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import detalhe_do_evento, limite_da_ausencia
+from app.core.retorno_de_evento import (
+    CSTAT_DUPLICIDADE,
+    detalhe_do_evento,
+    limite_da_ausencia,
+)
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
@@ -125,6 +130,7 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
+from app.danfe.situacao import situacao_do_documento
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS_PENDENTE,
@@ -140,9 +146,11 @@ from app.mdfe import evento as evento_mdfe
 from app.mdfe import evento_retorno as retorno_mdfe
 from app.mdfe import evento_servico as servico_mdfe
 from app.nfe import numeracao
-from app.nfe.reconciliacao import veredito_gravado
+from app.nfe.reconciliacao import anotar_consulta, protocolo_diverge, veredito_gravado
 from app.nfe.transporte import TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem, cancelado_pela_consulta
 from app.nfe.validacao import ErroValidacaoNFe
+from app.transportes.eventos_da_consulta import gravar_eventos, travar_cancelamento
 from app.transportes.reconciliacao import DocumentoNaoEncontrado, RetornoInconsistente
 from app.tributario.aviso_total_dfe import avisos_do_xml
 from notasbr.chave import cnpj_da_chave, codigo_uf, montar_chave
@@ -395,8 +403,8 @@ DOCUMENTOS = (
 async def eventos_com_prova(
     db: AsyncSession, documentos: Collection[uuid.UUID]
 ) -> dict[uuid.UUID, frozenset[str]]:
-    """Tipos de evento com `procEvento` gravado, por documento, numa consulta só. (O 631 marca a data do
-    cancelamento sem trazer o protocolo: data sem `procEvento` não é prova.)"""
+    """Tipos de evento com `procEvento` gravado, por documento, numa consulta só. (Até 2026-12-28 o 631
+    marcava a data do cancelamento sem trazer o protocolo: data sem `procEvento` não é prova.)"""
     if not documentos:
         return {}
     linhas = await db.execute(
@@ -412,6 +420,31 @@ async def eventos_com_prova(
     for documento_id, tipo in linhas:
         provados.setdefault(documento_id, set()).add(tipo)
     return {documento_id: frozenset(tipos) for documento_id, tipos in provados.items()}
+
+
+def cancelamento_em_duplicidade() -> ColumnElement[bool]:
+    """Do `FiscalDocument` da consulta: o autorizador disse que já há um cancelamento (631). Pedido pela v1, ele não tem
+    `EventoV2` que diga que falta o desfecho. Quando o evento chega, a prova dele vale antes disto (`estado_de`)."""
+    return exists().where(
+        NfeEvento.fiscal_document_id == FiscalDocument.id,
+        NfeEvento.tipo_evento == TIPO_CANCELAMENTO,
+        NfeEvento.cstat == CSTAT_DUPLICIDADE,
+    )
+
+
+async def com_cancelamento_em_duplicidade(
+    db: AsyncSession, documentos: Collection[uuid.UUID]
+) -> frozenset[uuid.UUID]:
+    """Dos documentos dados, os de `cancelamento_em_duplicidade`, numa consulta só."""
+    if not documentos:
+        return frozenset()
+    return frozenset(
+        await db.scalars(
+            select(FiscalDocument.id).where(
+                FiscalDocument.id.in_(documentos), cancelamento_em_duplicidade()
+            )
+        )
+    )
 
 
 async def chaves_em_contingencia(
@@ -446,7 +479,8 @@ def estado_de(
 
     A regra, sem banco: `eventos_provados` são os tipos com `procEvento` gravado (`eventos_com_prova`) e
     `em_contingencia` diz se a chave tem linha de contingência sem desfecho (`chaves_em_contingencia`), e
-    `cancelamento_incerto`, se há cancelamento pedido e sem desfecho (`cancelamentos_incertos`). A leitura de um
+    `cancelamento_incerto`, se há cancelamento pedido e sem desfecho (`cancelamentos_incertos`, e na v1
+    `com_cancelamento_em_duplicidade`). A leitura de um
     documento e a lista de pendentes buscam esses fatos e chamam esta mesma função.
     """
     if documento is None:
@@ -483,7 +517,10 @@ async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocu
     contingencia_pendente = False
     incerto = False
     if documento is not None and documento.xml_autorizado:
-        incerto = registro.id in await cancelamentos_incertos(db, [registro.id])
+        incerto = bool(
+            await cancelamentos_incertos(db, [registro.id])
+            or await com_cancelamento_em_duplicidade(db, [documento.id])
+        )
         if documento.cancelado_em is not None or documento.encerrado_em is not None:
             eventos = (await eventos_com_prova(db, [documento.id])).get(documento.id, frozenset())
     elif documento is not None:
@@ -573,6 +610,26 @@ async def _gravar_estado(
         else None
     )
     await avisar_mudanca(db, tenant, registro, anterior=anterior)
+
+
+async def registro_acompanha_cancelamento(db: AsyncSession, documento: FiscalDocument) -> None:
+    """O registro do `/v2` do documento que uma consulta provou cancelado passa a `cancelado`, com aviso. Na transação de
+    quem chama, que já travou o documento."""
+    await db.flush()
+    registro = await db.scalar(
+        select(DocumentoV2)
+        .where(
+            DocumentoV2.tenant_id == documento.tenant_id,
+            DocumentoV2.fiscal_document_id == documento.id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if registro is None:
+        return
+    tenant = await db.get(Tenant, registro.tenant_id)
+    assert tenant is not None  # chave estrangeira com CASCADE
+    await _gravar_estado(db, tenant, registro, documento)
 
 
 # ---------------------------------------------------------------------------- emissão
@@ -858,7 +915,13 @@ async def _reconsultar(
     elemento = await _consultar(db, doc, registro, chave, transporte_real)
     try:
         resultado = await transportes_consulta.aplicar(
-            db, tenant_id=tenant.id, documento=doc.consulta, chave=chave, elemento=elemento
+            db,
+            tenant_id=tenant.id,
+            documento=doc.consulta,
+            chave=chave,
+            ambiente=tp_amb_do_contrato_v2(registro.ambiente),
+            elemento=elemento,
+            origem=Origem(tenant.api_key_prefix, f"v2.{doc.modelo}.reconsultar"),
         )
     except (ValueError, RetornoInconsistente, ErroValidacaoNFe, DocumentoNaoEncontrado) as exc:
         raise _resposta_invalida(referencia, exc) from exc
@@ -895,7 +958,7 @@ async def _reconsultar(
 def com_sha(corpo: bytes, media: str, if_none_match: str | None = None) -> Response:
     """Corpo com `ETag` e `X-Sha256` (ONB-050); `If-None-Match` igual devolve 304 sem corpo."""
     resumo = hashlib.sha256(corpo).hexdigest()
-    cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo}
+    cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"}
     if if_none_match == cabecalhos["ETag"]:
         return Response(status_code=304, headers=cabecalhos)
     return Response(content=corpo, media_type=media, headers=cabecalhos)
@@ -931,6 +994,7 @@ async def _pdf(
             corpo if documento.xml_autorizado else xml_do_impresso(doc.codigo, corpo),
             formato=formato,
             simulacao=registro.ambiente == "simulacao",
+            situacao=await situacao_do_documento(db, documento),
         )
     except (ErroRepresentacao, XmlInvalido, etree.XMLSyntaxError) as exc:
         raise ErroDeCliente(
@@ -1475,12 +1539,20 @@ async def _reconsultar_evento(
     limite = await limite_da_ausencia(db)
     elemento = await _consultar(db, doc, registro, chave, transporte_real)
     try:
-        situacao = transportes_consulta.interpretar(doc.consulta, elemento, chave=chave)
+        situacao = transportes_consulta.interpretar(
+            doc.consulta,
+            elemento,
+            chave=chave,
+            ambiente=tp_amb_do_contrato_v2(registro.ambiente),
+        )
     except ValueError as exc:
         raise _resposta_invalida(referencia, exc) from exc
 
     # A trava de quem envia o evento, antes do documento, como lá: a linha não some sob uma tentativa que a esteja reservando.
     await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{tipo_evento}")
+    # A consulta pode listar o cancelamento feito em outro sistema, seja qual for o evento deste pedido.
+    if situacao.encerramentos:
+        await travar_cancelamento(db, tenant.id, documento.tipo_documento, chave)
     documento = await _reler(db, registro)
     await reler_pedido(db, evento)
     if evento.estado != "situacao_incerta":
@@ -1529,6 +1601,14 @@ async def _reconsultar_evento(
         evento.estado = "nao_registrado"
         await db.flush()
         await _gravar_estado(db, tenant, registro, documento)
+    # Depois do evento deste pedido: o cancelamento de outro sistema na mesma sequência não é o dele.
+    if not protocolo_diverge(documento, situacao.protocolo):
+        gravados = await gravar_eventos(db, documento, situacao.encerramentos)
+        anotar_consulta(documento, situacao.cstat_consulta)
+        await _gravar_estado(db, tenant, registro, documento)
+        if gravados.cancelamento is not None:
+            origem = Origem(tenant.api_key_prefix, f"v2.{doc.modelo}.evento.reconsultar")
+            await cancelado_pela_consulta(db, documento, gravados.cancelamento, origem)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento.reconsultar")
     await db.commit()
     return await _saida_evento(db, doc, evento, ja_existia=False)
@@ -1613,6 +1693,7 @@ def _rotas(doc: _Doc) -> APIRouter:
         "/documentos/{referencia}/reconsultar",
         response_model=DocumentoV2Out,
         summary=f"Consulta a autoridade pela chave do {nome} e grava o veredito com prova (nunca reenvia)",
+        description=DESCRICAO_RECONSULTAR,
     )
     async def reconsultar(
         referencia: str,
@@ -1807,5 +1888,6 @@ __all__ = [
     "evento_implementado",
     "evento_obrigatorio",
     "eventos_com_prova",
+    "registro_acompanha_cancelamento",
     "router",
 ]

@@ -1770,7 +1770,7 @@ criou. Recusar localmente com ela reprovaria o que a SEFIN aceita.
   padrão e só `https`. Uma por ambiente: nota de produção não é consultada no endereço da homologação. Sem a base, o
   certificado nem é aberto e o DANFSe é o gerado aqui. O destino continua passando pela lista de hosts oficiais.
 - `X-DANFSe-Origem` diz `propria` ou `adn`. `X-DANFSe-Reserva` diz o motivo da geração própria: `rota-sem-fonte`,
-  `host-nao-permitido` (base fora dos hosts oficiais e da lista de espelhos), `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `adn-sem-nfse` ou
+  `host-nao-permitido` (base fora dos hosts oficiais e da lista de espelhos), `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `nota-nao-vigente`, `adn-sem-nfse` ou
   `adn-<tipo do erro>`. Emissão sem XML autorizado, ou com XML que não se lê, é 422 sem consultar o ADN.
 - O cliente real nasce em `app/nfse/factory.py` e o dublê vem de `duble_da_nota`, com a nota gravada. O uso do
   certificado é gravado antes da consulta: nada fica travado no banco durante a rede.
@@ -3530,7 +3530,7 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   seguinte não sai na sequência 2. O 631 de outra origem fica gravado sem XML, e o pedido seguinte sai na próxima sequência. A inclusão
   de condutor e de DF-e segue como era: repetir é incluir de novo.
 - **O que não mudou.** O cancelamento do CT-e e os eventos únicos do MDF-e aceitam 631 sempre. Cancelar e encerrar só têm efeito com o
-  evento aceito. Recusa sem tentativa anterior pendente continua final.
+  evento aceito (desde 2026-12-28 o cancelamento aceito por 631 espera a prova; ver a decisão dos impressos). Recusa sem tentativa anterior pendente continua final.
 - **Resposta.** `200` com o `cstat` e o `motivo` da recusa e `desfecho_pendente: true` (campo novo, na v1). No `/v2`, o pedido fica
   `situacao_incerta`, com a recusa em `rejeicao`, sem o aviso `evento.rejeitado`; o documento segue `cancelamento_pendente` até a
   reconsulta.
@@ -4656,3 +4656,158 @@ base, e o motor não a refaz: quem emite decide se o ICMS monofásico entra nela
 **Impresso.** Com CST 61, o DANFE A4 e o da NFC-e trazem o texto da NT 2023.001 (item 6, p. 44) nas informações complementares, além do
 `infCpl`. Se o `infCpl` já traz o texto, ele não se repete. O XML não muda. Os textos dos CST 02, 15 e 53 ficam para o lote que refaz o
 desenho do DANFE.
+
+## 2026-12-26 — Impressos: marca de cancelamento, código de barras na medida e DANFSe com descrição
+
+**Defeito (alto).** O PDF de documento cancelado ou substituído saía igual ao do válido, em todo modelo.
+
+- **NFS-e:** marca "CANCELADA" e "SUBSTITUÍDA" pela NT 008 v1.03.01, itens 2.5.1 e 2.5.2 (diagonal, 50 pontos ou mais,
+  Arial, cinza K35). A Helvetica do PDF tem as medidas da Arial e não exige arquivo de fonte.
+- **Demais modelos: regra do produto.** Nenhum manual em `sources/` (NF-e, NFC-e, CT-e, CT-e OS, MDF-e, BP-e, NFCom, NFAg,
+  NFGás, NF3e e DC-e) pede marca de cancelamento. O MOC 7.0 (Anexo II, 3.10.1) e o MOC CT-e 4.00 (Anexo II, 2.21.1)
+  admitem marca d'água que "não prejudique a legibilidade dos dados impressos". Todos levam a mesma marca da NFS-e, por
+  baixo do conteúdo, em toda folha, e uma por etiqueta de volume; o código de barras e o QR Code têm fundo branco com a
+  margem de silêncio. A palavra é a mesma no CT-e e nos outros de nome masculino. Na bobina e na etiqueta o corpo é o
+  maior que cabe (o mínimo de 50 pontos é da NFS-e, que é A4).
+- **Só marca com prova** (`app/danfe/situacao.py`): cancelamento registrado, no prazo, fora dele, por substituição da
+  NFC-e (110112), de ofício na NFS-e, ou entregue pela distribuição de DF-e; no transporte, o `procEvento`, porque o 631
+  não traz o evento. "SUBSTITUÍDA" vem do evento da NFS-e, do 240140 do Fisco (lido também na consulta do CT-e e do
+  CT-e OS), da situação 102 no BP-e ou da substituta autorizada aqui (abaixo). O 110112 do MDF-e é encerramento e não marca.
+- **A substituta autorizada aqui já marca a original.** Mesma empresa, mesmo ambiente, mesmo modelo, com prova de
+  autorização e `infCteSub/chCte` ou `gSub/ch*` igual à chave. A regra oficial de cada modelo diz que a autorização da
+  substituta substitui a original, por evento que o próprio Fisco gera:
+  - CT-e, CT-e Simplificado e CT-e OS: MOC CT-e 4.00, Visão Geral, p. 27 (240140, modelos 57 e 67), 3.7.2, p. 28 ("no
+    momento da autorização dos documentos") e p. 88 (código 208, "O CTe foi substituído");
+  - NFCom: MOC NFCom 1.00a, Anexo I, 2.3, p. 21 ("altera a situação da NFCom para NFCom Substituída");
+  - NFAg: MOC NFAg 1.00l, Anexo I, 2.3, p. 24; NFGás: MOC NFGas 1.00g, Anexo I, 2.3, p. 25 (o mesmo texto);
+  - NF3e: MOC NF3e 1.00a, Visão Geral, p. 25 (eventos de marcação) e p. 65 (código 208, "A NF3e foi Substituída - Documento
+    Inválido - Sem Valor Fiscal").
+  A substituta não pode ser cancelada; se ainda assim estiver cancelada aqui, ou uma consulta a disser encerrada, a original sai a
+  confirmar. A busca usa
+  o índice de expressão da migration 0098, sem coluna nova, e vale para o que já estava gravado. No BP-e a substituição
+  (`tpBPe` 3) não é emitida por este motor.
+- **Situação incerta sai com "SITUAÇÃO A CONFIRMAR":** pedido de cancelamento sem desfecho, duplicidade (573, 631) sem o
+  evento, consulta 101, 102, 151 ou 155 sem a prova gravada, substituição da NFS-e a confirmar. O papel não se diz
+  cancelado nem se passa por válido. A alternativa de recusar o PDF deixaria sem impresso quem pode ter nota válida.
+- **Consulta que contradiz a nota autorizada.** 101, 102, 151 ou 155 sem o evento não provam o cancelamento: a autorização, o
+  protocolo e o estado ficam, e o sinal vai para `resposta_bruta.consulta_encerrada`, com o instante da última consulta que o
+  disse. Vale na consulta da NF-e, da NFC-e, do CT-e,
+  do CT-e OS e do MDF-e e na reconsulta de evento do `/v2`. No CT-e e no MDF-e a
+  resposta traz o protocolo da autorização (100) junto do 101 da consulta, e vale o da consulta: a rota passa a responder
+  `cstat` 101 e `autorizada: false`, em vez de 100 ou de recusa. O `/reconsultar` do `/v2` não pergunta por documento `autorizado`,
+  então não descobre o cancelamento feito em outro sistema; o contrato diz isso e aponta a consulta do `/v1`.
+- **A consulta que lista o cancelamento registrado resolve o estado.** O `procEvento` listado com chave, `tpAmb`, `tpEvento` e
+  `nSeqEvento` iguais no pedido e no retorno, `cStat` de registro (135 ou 155 na NF-e e na NFC-e; 135 no CT-e, no CT-e OS e no
+  MDF-e) e `nProt` é gravado como o evento pedido aqui, e o documento passa a cancelado, com a fatura e o registro do `/v2`. Valem
+  o 110111 e, na NF-e e na NFC-e, o 110112; no MDF-e o 110112 é o encerramento e não cancela. O 240140 do CT-e e do CT-e OS segue
+  o mesmo caminho e deixa "SUBSTITUÍDA". Evento que não confere não prova nada: fica só o sinal do 101. A resposta fora do XSD
+  não prova evento. No CT-e e no MDF-e, se a sequência tem aqui, sem prova, um pedido de outro teor, o evento gravado é o do autorizador e o
+  pedido do `/v2` termina `nao_registrado`; na NF-e e na NFC-e vale a regra que a reconsulta do evento já tinha, em que o evento
+  registrado na sequência do pedido é a prova dele.
+- **O cancelamento tem de ser o desta autorização.** O 110111 ou 110112 que cita no `detEvento` o `nProt` de outra autorização não prova
+  nada, na consulta, na reconsulta do evento e na duplicidade (573); no CT-e, no CT-e OS e no MDF-e também. O 110112 só existe no modelo 65 (NT
+  2018.004) e não cancela NF-e. O evento sem `nProt` no `detEvento`, que o leiaute exige, também não prova, e nota sem protocolo gravado
+  não cancela por este caminho: cancelar não tem volta.
+- **Nota sem resposta e já cancelada no Fisco.** Na NF-e e na NFC-e a consulta 101, 151 ou 155 grava as duas provas de uma vez, a
+  autorização e o cancelamento, se a resposta traz o `protNFe` com `cStat` 100 ou 150, conferido com o XML assinado daqui (chave,
+  ambiente, `digVal`), e o evento. Sem uma delas nada é gravado: autorizar uma nota que o Fisco diz cancelada, só com o protocolo,
+  mandaria ao cliente um aviso de `autorizado` falso. O estado segue `situacao_incerta` e a saída é reconsultar. No transporte a
+  regra já existente é outra: 101 com protocolo e sem evento grava a autorização com o sinal.
+- **O cancelamento achado pela consulta vai para a trilha.** Ação `documento.cancelado_pela_consulta`, na transação que grava a prova: ator
+  (prefixo da chave ou o worker), rota, tipo e sequência do evento e protocolo. Vale para toda rota e fila que consulta NF-e, NFC-e,
+  CT-e, CT-e OS e MDF-e.
+- **Chave só de leitura pode levar o documento a cancelado, em homologação.** A consulta só grava o que o Fisco prova, e em produção
+  ela já exige escopo de emissão. Tirar a marca exige esse escopo sempre (403).
+- **O cancelamento de transporte achado por uma consulta chega ao `/v2`.** O registro passa a `cancelado`, com um aviso só, também quando o
+  documento já estava autorizado, como na NF-e. A ordem das travas é linha da contingência, documento, registro do `/v2`, fatura, trilha.
+- **A contingência termina com o cancelamento achado.** A linha da contingência fecha na transação que grava a prova
+  (`app/contingencia/desfecho.py`, `fechar_linha_do_cancelado`), na NF-e, na NFC-e, no CT-e, no CT-e OS, no CT-e Simplificado e no MDF-e.
+  Antes ela esperava o `sincronizar`, que só olha registro ainda sem desfecho: com o registro já `cancelado`, a linha ficava pendente para
+  sempre e o worker avisava prazo vencido de documento cancelado. Na NFCom, na NFAg, na NFGás e na DC-e, a consulta do `/v1` que acha o
+  cancelamento não fecha a linha: ela segue aberta, e o registro `em_contingencia`, até o worker ou o GET do `/v2`. O worker também fecha,
+  antes de olhar o prazo e o escopo da chave, a linha cujo documento já tem a prova.
+- **Um aviso só para a nota achada cancelada.** A autorização e o cancelamento gravados juntos não geram o aviso de `autorizado`: o
+  cliente receberia, por um instante, uma nota válida que não existe. Quem estava em contingência recebe também `contingencia.saiu`.
+- **Duplicidade (631) não cancela.** No CT-e, no CT-e OS e no MDF-e o 631 diz que há um cancelamento na sequência, sem protocolo e sem dizer
+  qual autorização ele cita. Vale a regra do item "tem de ser o desta autorização": o pedido segue aceito sem prova, a data só é gravada
+  com o evento, e o `/v2` responde `cancelamento_pendente` enquanto ele não vem. Data gravada por 631 antes de 2026-12-28 fica como está. O
+  encerramento do MDF-e continua a valer com o 631.
+- **Protocolo de outra autorização.** Se a consulta traz `nProt` diferente do gravado, a resposta não fala desta autorização: na
+  NF-e e na NFC-e nada dela é gravado, nem o sinal nem o evento, e o log leva só o identificador interno do documento. O CT-e, o
+  CT-e OS e o MDF-e já recusavam a resposta. Sem `nProt`, o 101 marca.
+- **Um 100 ou 150 posterior, sozinho, não apaga o sinal.** Ele acaba com a prova do evento (o papel passa a
+  "CANCELADA" ou "SUBSTITUÍDA") ou com a confirmação do item seguinte. O cancelamento e a substituição não se desfazem: a lista de eventos do MOC CT-e 4.00, Visão
+  Geral, 3.7.1 (p. 27 e 28), e o MOC 7.0, 3.4.2 (p. 43), têm evento que desfaz outro (110181, 240131, 610111 e a prorrogação da
+  suspensão do ICMS), e nenhum desfaz o 110111 ou o 240140. O 100 que chega depois é resposta mais velha ou de ambiente de
+  autorização ainda sem o evento: o MOC 7.0, 3.3.17.2 (p. 41), diz que o compartilhamento entre eles leva tempo. Por isso a data do
+  retorno não decide: o `dhRecbto` mais novo pode vir de quem ainda não sabe, e `retConsSitCTe` e `retConsSitMDFe` não têm data no
+  XSD. A gravação trava a linha relida depois da rede.
+- **Saída da nota válida marcada por engano: confirmação pedida pelo emitente.** Na NF-e e na NFC-e é o
+  `POST /v1/{nfe,nfce}/{chave}/reconciliar`, que já existia e recusava a nota autorizada; no CT-e, no CT-e OS e no MDF-e, que não têm
+  essa rota, o parâmetro `confirmar` de `GET /v1/transportes/consulta`. O sinal só sai se uma consulta nova responde 100 ou 150, com
+  o protocolo gravado, e não lista cancelamento nem substituição, nem mesmo sem prova. A carta de correção e os outros eventos não
+  impedem, porque não encerram o documento. Se outra consulta tornou a dizer encerrado enquanto esta esperava a rede, o sinal fica. O
+  pedido exige escopo de emissão, não vale sem o sinal (422, sem consultar) e deixa `marca_retirada`, `marca_mantida`, `cancelada` ou
+  `substituida` na trilha. As filas internas, que usam o mesmo serviço, não confirmam. Risco que resta: o 100 pode vir de ambiente
+  de autorização ainda sem o evento; por isso a confirmação é ato do emitente, e a consulta seguinte que disser 101 marca de novo.
+- **Consulta só fala do documento do mesmo ambiente.** `tpAmb` ausente ou diferente do pedido na resposta não grava nada, e a chave
+  consultada em outro ambiente não alcança o documento gravado. Vale em NF-e, NFC-e, CT-e, CT-e OS, MDF-e, NFCom, NFAg, NFGás e NF3e;
+  o BP-e e a DC-e já conferiam.
+- **Cópia antiga.** O PDF não é guardado: sai do XML a cada pedido. A exportação e os webhooks levam XML, não PDF. O `/v1`
+  responde `Cache-Control: no-store`; o `/v2`, `no-cache` com `ETag` do conteúdo, que muda com a marca. PDF que o cliente
+  já baixou não tem como ser recolhido.
+- **`POST /v1/representacoes`** recebe só o XML: marca quando a chave é de documento do próprio tenant, emitido ou
+  recebido, no `tpAmb` do XML. Chave que o tenant não tem sai sem marca, e a rota não consulta autorizador. XML de outro
+  documento (ou de nenhum) é recusado com 422 em todos os formatos. O PDF é gerado fora do laço de eventos.
+- **Número que não é do leiaute.** Os impressos só formatam decimal dentro do maior tamanho dos XSD (15 inteiros e 10 casas, sem
+  expoente); o resto sai como veio, até 30 caracteres. Parcela ilegível de uma soma impressa recusa o PDF (422), porque não há
+  total a mostrar; no cupom da NFC-e a linha de acréscimos não sai.
+- **Etiquetas de documento grande.** `qVol` aceita 15 dígitos, e cada pedido gera até 2.000 etiquetas. `volume_inicial` e
+  `quantidade` pedem uma parte, sempre numerada pelo total do documento ("Volume 201/2500"), e o 422 diz os pedidos que faltam. Até
+  2.000 volumes, `volumes` continua a valer sobre o XML; acima, o total é o declarado, e um `volumes` menor só limita quantas saem.
+- **O que se repete em cada folha tem limite de 400 caracteres por campo** (o maior texto do XSD que cabe no cabeçalho, o endereço, é
+  menor). O valor inteiro sai uma vez, no quadro dele. Conteúdo de QR Code que não cabe num QR Code recusa o PDF (422).
+- **DANFSe do ADN:** nota que não está vigente sai sempre da geração própria (`X-DANFSe-Reserva: nota-nao-vigente`): não há
+  fonte que diga se o PDF do ADN traz a marca.
+
+**Código de barras.** O DANFE saía com menos de 6 cm (MOC 7.0, Anexo II, item 2) e o DACTE e o DAMDFE com menos de 1,5 cm
+de altura (MOC CT-e 4.00, 2.17; MOC MDF-e 3.00b, 2.2). O módulo passa a 0,265 mm, entre o mínimo de 0,02 cm e o máximo de
+0,03 cm, com dez módulos de silêncio, dentro dos 9 cm da área. Na chave com letras o módulo diminui para caber, sem passar
+do mínimo. O teste mede as barras no PDF e decodifica o código com um leitor próprio.
+
+**DANFSe (NT 008 v1.03.01, 2.4.5).** Código sai com a descrição do Anexo I v1.02; data, valor, percentual, CNPJ (inclusive
+alfanumérico), CPF, CEP, telefone, código de tributação e NBS, com máscara. Código que o Anexo I não descreve sai como
+veio; NIF também.
+
+- **O gerador oficial e o Anexo I divergem** na redação de nove códigos (por exemplo, `cStat` 100: "NFS-e Regular" no gerador,
+  "NFS-e Gerada" no Anexo I; `ambGer` 2: "Ambiente de Homologação" no gerador, "Sefin Nacional NFS-e" no Anexo I). Vale o
+  Anexo I, que é o "leiaute" a que a NT remete. A lista é `REDACAO_DIFERENTE` em `tests/test_danfse_oraculo_oficial.py`, e
+  diferença nova reprova.
+- `tpBM` 2 a 4 têm na descrição marcadores de parâmetros do município (`'ppBM'`, `'vInfoBM'`, `'aliqDifBM'`) que o XML não
+  traz: a descrição sai sem eles.
+- Textos que a própria NT dá valem sobre o Anexo I: a suspensão da exigibilidade (p. 19) e o bloco do ISSQN não sujeito, que leva
+  "apenas" a frase da nota 4 (p. 23).
+- As reticências depois de 37, 77 ou 167 caracteres são opção para o campo que não comporta o texto (2.1): aqui o texto quebra
+  de linha e sai inteiro.
+- **PIS e COFINS por competência (2.4.5, nota 7, p. 23; também 2.1.9, p. 10).** A nota manda imprimir PIS, COFINS e "Descrição
+  contrib. sociais - retidas" "para as NFS-e emitidas com data de competência até o final do ano-calendário de 2026". Lida na
+  página renderizada, sem trecho riscado. O comunicado de 23/12/2026 (item 2) mantém PIS e COFINS devidos até 28/02/2027, e a nota
+  não foi ajustada. Leitura adotada: até 31/12/2026 a linha sai sempre; em 01 e 02/2027, só se o XML informa algum dos três campos,
+  para não esconder valor devido; de 01/03/2027 em diante não sai. IRRF, contribuição previdenciária e a soma das contribuições
+  retidas não têm a nota e continuam. Competência ilegível não suprime nada.
+- **Total de Ajustes (Deduções/Reduções) do ISSQN (2.4.5, p. 20).** A versão 1.03.01 (15/12/2026) corrige a fórmula: é
+  `vAjusteBCISSQN` + `vCalcAjusteBCISSQN`, sem a parcela do IBS/CBS (`vCalcAjusteBCIBSCBS`), que a 1.03 somava. O motor imprimia só
+  uma das duas, a da SEFIN antes da informada. Somar não conta em dobro: o Anexo I v1.02 define `vCalcAjusteBCISSQN` como o
+  percentual calculado ou a soma dos documentos, nunca o valor informado, e o `vBC` (E1295; NT 009, p. 8) usa a mesma soma. No leiaute
+  anterior à NT 009, que a nota não cita, vale `vCalcDR` ou, sem ele, `vDedRed/vDR`. Nenhuma das parcelas presente: traço (nota 14).
+  Parcela ilegível recusa o PDF (422). O DANFSe Especial não tem esse campo, e "Ajustes da base de cálculo" (IBS/CBS) não mudou.
+- **Obra e imóvel nas informações complementares (2.4.5, p. 22, e notas 9 e 10, p. 23, lidas na página renderizada).** A obra sai por
+  `cObra`, `cCIB`, `CEP` ou `cEndPost`, e o imóvel por `cCIB` ou `CEP` de cada `gUnidImob`, com os rótulos da nota ("Inf. Obra -",
+  "Inf. Imóvel -"). "Insc. Imob.:" vem depois dos dois, na ordem que a página 22 dá, com a da obra e as dos imóveis. A nota 9 fala em
+  "dados informados no respectivo grupo", e a tabela da página 22 nomeia os campos: vale a tabela, então logradouro, município e os
+  valores da locação não saem ali (são quadros do DANFSe Especial, que não é gerado).
+- **Pendente por falta de leiaute:** `regApIBSCBSSN`, `cAtvSN`, `gTribSN` e `vReceitaBrutaSN` não existem no XSD v1.02
+  (`docs/REFERENCIAS.md` §3).
+
+**Folhas.** O DANFE de um item cabe em uma folha; a primeira linha dos quadros não encosta na borda; quadro de até meia
+folha (o do ICMS do DACTE, por exemplo) não se divide, e o maior continua com o título repetido.

@@ -92,6 +92,7 @@ from app.nfe.pedido import (
     gerar_nfce_assinado,
 )
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -1318,7 +1319,7 @@ async def simular_recibo_nfce(
 @router.get(
     "/{chave}/situacao",
     response_model=SituacaoOut,
-    summary="Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)",
+    summary="Consulta a situação da NFC-e modelo 65 na SEFAZ",
 )
 async def situacao_nfce(
     chave: str,
@@ -1328,6 +1329,10 @@ async def situacao_nfce(
     transporte: TransporteSOAP = Depends(obter_transporte),
     ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
+    """Se a chave é de uma NFC-e sua, já autorizada aqui, a consulta que lista o cancelamento registrado grava a prova dele: a
+    nota passa a cancelada, como no cancelamento pedido aqui. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF
+    passa a sair com "SITUAÇÃO A CONFIRMAR", e o 100 de outra consulta não tira a marca. Para a nota válida marcada por
+    engano, `POST /v1/nfce/{chave}/reconciliar`. Resposta com o protocolo de outra autorização não grava nada."""
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     efetivo = ambiente_da_consulta(
         tenant,
@@ -1353,7 +1358,15 @@ async def situacao_nfce(
             servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
         ),
     )
-    situacao = _validar_resposta(chave, bruto)
+    situacao = _validar_resposta(chave, bruto, ambiente=efetivo)
+    await evento_servico.registrar_consulta(
+        db,
+        tenant_id=tenant.id,
+        chave=chave,
+        ambiente=efetivo,
+        resposta=bruto,
+        origem=Origem(tenant.api_key_prefix, "nfce.situacao"),
+    )
     return SituacaoOut(
         chave=chave,
         cstat=situacao.cstat,
@@ -1375,6 +1388,15 @@ async def reconciliar_nfce(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ReconciliacaoOut:
+    """Também é por aqui que o emitente confirma a NFC-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e
+    cujo PDF sai com "SITUAÇÃO A CONFIRMAR". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não
+    lista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a
+    marca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota
+    autorizada sem a marca é 422.
+
+    Nota sem resposta que o Fisco já cancelou (101, 151 ou 155): termina cancelada, se a resposta traz o protocolo da autorização
+    e o evento de cancelamento. Faltando um dos dois, nada é gravado; consulte de novo mais tarde, sem reenviar a nota.
+    """
     exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
@@ -1391,6 +1413,8 @@ async def reconciliar_nfce(
             url=url,
             ambiente=tp_amb(ambiente),
             modelo_esperado=MODELO_NFCE,
+            confirmar=True,
+            origem=Origem(tenant.api_key_prefix, "nfce.reconciliar"),
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
         raise ErroDeCliente(
@@ -1402,7 +1426,7 @@ async def reconciliar_nfce(
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
-    if not resultado.cancelada:
+    if not (resultado.cancelada or resultado.confirmacao):
         metricas.registrar_emissao(
             autorizador=uf.upper(),
             resultado="autorizada" if resultado.autorizada else "rejeitada",
@@ -1414,11 +1438,7 @@ async def reconciliar_nfce(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=chave,
-        resultado=(
-            "cancelada"
-            if resultado.cancelada
-            else ("autorizada" if resultado.autorizada else "sem_autorizacao")
-        ),
+        resultado=resultado.desfecho,
         detalhe={"chave": chave, "cstat": resultado.cstat, "uf": uf.upper()},
     )
     await db.commit()

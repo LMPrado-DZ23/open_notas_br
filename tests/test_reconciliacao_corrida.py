@@ -30,6 +30,7 @@ from app.transportes import reconciliacao as transportes
 from lxml import etree
 from sqlalchemy import event, func, select, update
 
+from tests.apoio_origem import ORIGEM
 from tests.contrato_v2_comum import (
     NS,
     NS_DSIG,
@@ -111,6 +112,7 @@ async def _reconciliar(sessao, tenant_id, transporte):
         transporte=transporte,
         url="https://homologacao.sefaz.invalida/nfe/ws",
         ambiente="2",
+        origem=ORIGEM,
     )
 
 
@@ -371,9 +373,11 @@ async def test_consulta_de_transporte_nao_degrada_autorizacao_em_andamento(
                 tenant_id=tenant_id,
                 tipo_documento=tipo,
                 chave="5" * 44,
+                ambiente="2",
                 retorno=SimpleNamespace(chave="5" * 44, cstat="217", autorizada=False),
                 montar_proc=lambda *_: pytest.fail("rejeição não monta prova"),
                 validar_proc=lambda _: pytest.fail("rejeição não valida prova"),
+                origem=ORIGEM,
             )
         await sessao_db.rollback()
 
@@ -906,6 +910,7 @@ async def test_transporte_rejeitado_com_protocolo_e_atualizado_pela_consulta(
         tenant_id=tenant_id,
         tipo_documento=tipo,
         chave="5" * 44,
+        ambiente="2",
         retorno=SimpleNamespace(
             chave="5" * 44,
             cstat=cstat,
@@ -915,6 +920,7 @@ async def test_transporte_rejeitado_com_protocolo_e_atualizado_pela_consulta(
         ),
         montar_proc=lambda assinado, prova: assinado + prova,
         validar_proc=lambda _: None,
+        origem=ORIGEM,
     )
 
     assert (resultado.autorizada, resultado.protocolo) == (protocolo is not None, protocolo)

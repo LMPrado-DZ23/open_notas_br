@@ -405,7 +405,8 @@ class TestCancelamento:
         # Duplicidade diz que o evento existe, mas não devolve protocolo: o aceite vem sem prova.
         assert retorno.json()["comprovado"] is False
         assert retorno.json()["protocolo"] is None
-        assert (await _documento(sessao_db)).cancelado_em is not None
+        # O 631 não diz qual autorização foi cancelada: quem prova é o evento que a consulta lista.
+        assert (await _documento(sessao_db)).cancelado_em is None
         eventos = await _eventos(sessao_db)
         # Duplicidade não devolve o par evento/protocolo: não há `proc` a montar.
         assert eventos[0].proc_evento is None
@@ -1515,7 +1516,8 @@ class TestDesfechoDesconhecido:
         eventos = await _eventos(sessao_db)
         assert [(e.sequencia, e.cstat) for e in eventos] == [(1, "631")]
         assert JUSTIFICATIVA in (eventos[0].xml_evento or "")
-        assert (await _documento(sessao_db)).cancelado_em is not None
+        # O 631 não diz qual autorização foi cancelada: quem prova é o evento que a consulta lista.
+        assert (await _documento(sessao_db)).cancelado_em is None
 
         # Repetir devolve o mesmo desfecho sem prova, sem nova chamada.
         replay = await cliente.post(
@@ -3243,7 +3245,9 @@ class TestRecusaDaRepeticao:
 
         aceito = await cliente.post(f"{BASE}/{rota}", json=corpo, headers=cab)
         assert (aceito.json()["aceito"], aceito.json()["comprovado"]) == (True, False), aceito.text
-        assert getattr(await _documento(sessao_db), efeito) is not None
+        # O 631 encerra, mas não cancela: o cancelamento espera o evento que cita o protocolo desta autorização.
+        gravado = getattr(await _documento(sessao_db), efeito)
+        assert (gravado is None) == (rota == "cancelar")
 
     async def test_confirmacao_do_contratante_sem_resposta_108_631_e_novo_pedido(
         self, cliente, tenant_pronto, mdfe_recebido, roteiro, sessao_db

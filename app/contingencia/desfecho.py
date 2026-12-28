@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bpe.variante import da_raiz
@@ -102,18 +103,54 @@ async def sincronizar(
     await fechar_fatura(
         db, documento, StatusFatura.CANCELADA if cancelada else StatusFatura.AUTORIZADA
     )
+    await _auditar_sincronia(db, linha, documento, ator=ator, cancelada=cancelada)
+    await db.commit()
+    return True
+
+
+async def fechar_linha_do_cancelado(
+    db: AsyncSession, documento: FiscalDocument, *, ator: str
+) -> None:
+    """A linha da contingência do documento que uma consulta acaba de provar cancelado: o autorizador o aceitou, e a
+    contingência terminou. Sem commit, na transação que grava o cancelamento: fora dela a linha ficaria pendente, porque
+    `sincronizar` decide pelo registro do `/v2`, que já passou a `cancelado`. Quem chama relê o documento com
+    `reler_com_trava`, que trava a linha antes dele, e já levou o estado ao registro e à fatura."""
+    # A releitura repõe a linha com o que está gravado: o que quem chama anotou nela vai ao banco antes.
+    await db.flush()
+    linha = await db.scalar(
+        select(DocumentoContingencia)
+        .where(
+            DocumentoContingencia.tenant_id == documento.tenant_id,
+            DocumentoContingencia.fiscal_document_id == documento.id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if linha is None or linha.status == STATUS_AUTORIZADA:
+        return
+    contingencia.anotar_autorizada_por_consulta(linha)
+    linha.proxima_tentativa = None
+    await _auditar_sincronia(db, linha, documento, ator=ator, cancelada=True)
+
+
+async def _auditar_sincronia(
+    db: AsyncSession,
+    linha: DocumentoContingencia,
+    documento: FiscalDocument,
+    *,
+    ator: str,
+    cancelada: bool,
+) -> None:
     await auditoria.registrar(
         db,
         acao="contingencia.sincronizar",
         recurso_tipo=documento.tipo_documento,
         recurso_id=linha.chave,
         ator=ator,
-        tenant_id=tenant_id,
+        tenant_id=linha.tenant_id,
         resultado="cancelada" if cancelada else "autorizada",
         detalhe={"chave": linha.chave, "modelo": linha.modelo, "protocolo": documento.protocolo},
     )
-    await db.commit()
-    return True
 
 
 async def gravar_retorno(
@@ -178,4 +215,11 @@ async def gravar_retorno(
     return proxima_acao
 
 
-__all__ = ["acompanhar_v2", "como_consultar", "gravar_retorno", "sincronizar", "status_efetivo"]
+__all__ = [
+    "acompanhar_v2",
+    "como_consultar",
+    "fechar_linha_do_cancelado",
+    "gravar_retorno",
+    "sincronizar",
+    "status_efetivo",
+]

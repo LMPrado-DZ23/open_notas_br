@@ -24,12 +24,13 @@ from reportlab.pdfgen import canvas
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
+    ALTURA_CODIGO_TRANSPORTE,
     ZONA_AVISO_PAISAGEM,
-    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
     linhas_contingencia,
     protocolo_com_data,
     qr_para_imagem,
@@ -40,11 +41,11 @@ from app.danfe.cte import (
     _campo_icms,
     _data,
     _documento,
-    _moeda,
     _procurar,
     campos_ibs_cbs,
     campos_partilha_icms,
 )
+from app.danfe.formatos import moeda, para_repetir
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro
 
@@ -230,12 +231,12 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         tomador_telefone=campo(f"{toma}/fone"),
         descricao_servico=campo("infCte/infCTeNorm/infServico/xDescServ"),
         quantidade=campo("infCte/infCTeNorm/infServico/infQ/qCarga"),
-        valor_servico=_moeda(campo("infCte/vPrest/vTPrest")),
-        valor_receber=_moeda(campo("infCte/vPrest/vRec")),
+        valor_servico=moeda(campo("infCte/vPrest/vTPrest")),
+        valor_receber=moeda(campo("infCte/vPrest/vRec")),
         cst_icms=_campo_icms(icms, "CST"),
-        base_icms=_moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
+        base_icms=moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
         aliquota_icms=_campo_icms(icms, "pICMS", "pICMSSTRet", "pICMSOutraUF"),
-        valor_icms=_moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
+        valor_icms=moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
         reducao_bc_icms=_campo_icms(icms, "pRedBC", "pRedBCOutraUF"),
         observacoes=campo("infCte/compl/xObs"),
         tipo_emissao=campo(f"{ide}/tpEmis"),
@@ -263,7 +264,7 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         qr_code=campo("infCTeSupl/qrCodCTe"),
         # Só os `Comp` de `vPrest`: o `infGTVe` também tem `Comp`, com outro significado.
         componentes=[
-            (_procurar(comp, "xNome"), _moeda(_procurar(comp, "vComp")))
+            (_procurar(comp, "xNome"), moeda(_procurar(comp, "vComp")))
             for comp in inf.iterfind("{*}vPrest/{*}Comp")
         ],
     )
@@ -271,7 +272,7 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
     if imp is not None:
         dados.partilha_icms = campos_partilha_icms(imp)
         dados.ibs_cbs = campos_ibs_cbs(imp)
-        dados.valor_total_dfe = _moeda(_procurar(imp, "vTotDFe"))
+        dados.valor_total_dfe = moeda(_procurar(imp, "vTotDFe"))
     obrigatorios = {
         "chave": dados.chave,
         "numero": dados.numero,
@@ -339,10 +340,8 @@ def _cabecalho(f: Folhas, dados: DadosDacteOS) -> float:
     )
     y -= 4 * mm
     if dados.chave:
-        CodigoDeBarrasChave(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(
-            pdf, margem, y - 7 * mm
-        )
-        y -= 9 * mm
+        desenhar_codigo_da_chave(pdf, dados.chave, margem, y + 1.5 * mm, ALTURA_CODIGO_TRANSPORTE)
+        y -= 16.5 * mm
     if f.folha > 1:
         pdf.setFont("Helvetica-Bold", 7)
         pdf.setFillColor(ESCURO)
@@ -495,13 +494,15 @@ def _quadros(f: Folhas, dados: DadosDacteOS) -> None:
 def gerar_dacte_os(dados: DadosDacteOS) -> bytes:
     """Gera o DACTE OS em PDF (A4 paisagem), com quantas folhas forem necessárias."""
 
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DACTE OS {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

@@ -72,6 +72,7 @@ from app.api.v2.documentos import (
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.venda import conferir_venda, outra_nota_da_venda, travar_anterior
 from app.core import auditoria
@@ -91,6 +92,7 @@ from app.core.transmissao import (
 from app.danfe import ErroRepresentacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nf3e import gerar_danf3e
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -415,6 +417,7 @@ async def consultar_nf3e(
     "/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
     summary="Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)",
+    description=DESCRICAO_RECONSULTAR,
 )
 async def reconsultar_nf3e(
     referencia: str,
@@ -508,7 +511,9 @@ async def reconsultar_nf3e(
 def _com_sha(corpo: bytes, media: str) -> Response:
     resumo = hashlib.sha256(corpo).hexdigest()
     return Response(
-        content=corpo, media_type=media, headers={"ETag": f'"{resumo}"', "X-Sha256": resumo}
+        content=corpo,
+        media_type=media,
+        headers={"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"},
     )
 
 
@@ -553,7 +558,10 @@ async def pdf_nf3e(
     xml = documento.xml_autorizado if com_prova else documento.xml_assinado
     try:
         pdf = await gerar_pdf(
-            gerar_danf3e, (xml or "").encode("utf-8"), simulacao=registro.ambiente == "simulacao"
+            gerar_danf3e,
+            (xml or "").encode("utf-8"),
+            simulacao=registro.ambiente == "simulacao",
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

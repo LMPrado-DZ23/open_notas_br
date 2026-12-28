@@ -79,6 +79,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.venda import (
     conferir_venda,
@@ -104,6 +105,7 @@ from app.core.transmissao import (
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -513,6 +515,7 @@ async def consultar(
     "/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
     summary="Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+    description=DESCRICAO_RECONSULTAR,
 )
 async def reconsultar(
     referencia: str,
@@ -640,7 +643,7 @@ async def pdf_documento(
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     xml = (documento.xml_autorizado or documento.xml_assinado) if documento else None
-    if not xml:
+    if documento is None or not xml:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
@@ -652,6 +655,7 @@ async def pdf_documento(
             xml.encode("utf-8"),
             formato=formato or "dace",
             simulacao=_simulacao(registro),
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

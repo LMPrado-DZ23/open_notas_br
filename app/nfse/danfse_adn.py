@@ -20,6 +20,7 @@ from app.certificates import service as certificados
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import ErroDeCertificadoDeTenant
 from app.core.config import Settings
+from app.danfe.marca_dagua import SituacaoImpressa
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -34,6 +35,8 @@ XML_ILEGIVEL = "xml-ilegivel"
 SEM_CERTIFICADO = "sem-certificado"
 CERTIFICADO_INUTILIZAVEL = "certificado-inutilizavel"
 LEIAUTE_SEM_ENDPOINT = "leiaute-sem-endpoint"
+#: Nota cancelada, substituída ou de situação incerta: nada garante que o PDF do ADN traga a marca d'água; sai o nosso.
+NOTA_NAO_VIGENTE = "nota-nao-vigente"
 
 
 class ClienteDanfse(Protocol):
@@ -64,6 +67,8 @@ async def fonte_do_adn(
     invoice: Invoice,
     documento: FiscalDocument,
     settings: Settings,
+    *,
+    situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
 ) -> FonteDoAdn:
     """O cliente do ADN para o DANFSe deste documento, ou o motivo de não haver um."""
     base = _base(settings, documento.ambiente)
@@ -71,6 +76,8 @@ async def fonte_do_adn(
         return FonteDoAdn(None, ROTA_SEM_FONTE)
     if not base_do_danfse_permitida(settings, documento.ambiente, base):
         return FonteDoAdn(None, HOST_NAO_PERMITIDO)
+    if situacao is not SituacaoImpressa.VIGENTE:
+        return FonteDoAdn(None, NOTA_NAO_VIGENTE)
     if not documento.xml_autorizado:
         # Sem XML autorizado não há DANFSe, nem do ADN: a geração própria responde com a recusa.
         return FonteDoAdn(None, SEM_XML_AUTORIZADO)

@@ -572,7 +572,7 @@ consulta, DANFSe e cancelamento aceito.
 | Emissão na SEFIN | ✅ **real, autorizada** em Produção Restrita (§15); mTLS e `GET /dps/{id}` confirmados (§11) |
 | `cStat` do documento | ✅ persistido (`codigo_status = 100`) desde §78 — antes só existia dentro do XML. `protocolo` fica nulo **de propósito**: a NFS-e Nacional não emite número de protocolo |
 | Cancelamento e eventos | ✅ evento aceito pela SEFIN na nota de 25/11 (§15) |
-| DANFSe | ✅ PDF gerado (4.014 bytes) na nota autorizada; leiaute conferido contra NT 008 v1.02; cabeçalho v2.1 da NT 008 v1.03 |
+| DANFSe | ✅ PDF gerado (4.014 bytes) na nota autorizada; leiaute conferido contra NT 008 v1.02; cabeçalho v2.1 da NT 008 v1.03.01 |
 | Produção fiscal | ❌ **nunca**. Produção Restrita é ambiente de teste; não é prova de produção |
 
 > **Produção Restrita ≠ produção.** Uma nota autorizada em homologação prova o contrato e a assinatura,

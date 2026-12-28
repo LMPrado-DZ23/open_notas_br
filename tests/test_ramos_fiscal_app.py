@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 from app.cnpj.client import BrasilApiCnpj
 from app.cte.gerador import gerar
-from app.danfse.render import _linhas
+from app.danfe.formatos import quebrar
 from app.nfe.gerador import gerar_nfe
 from app.nfse.errors import extrair_mensagens
 from app.tax import classificacoes
@@ -140,18 +140,16 @@ LARGURA_40 = stringWidth("X" * 40, *FONTE)
 
 
 class TestQuebraDeLinha:
-    def test_texto_vazio_devolve_uma_linha_vazia(self) -> None:
-        """Campo opcional vazio devolve `[""]` (e não lista vazia) para o desenhista manter a
-        altura reservada do bloco."""
-        assert _linhas("", FONTE, LARGURA_40) == [""]
-        assert _linhas("   ", FONTE, LARGURA_40) == [""]
+    def test_texto_vazio_nao_ocupa_linha(self) -> None:
+        assert quebrar("", *FONTE, LARGURA_40) == []
+        assert quebrar("   ", *FONTE, LARGURA_40) == []
 
     def test_palavra_longa_nao_perde_nada(self) -> None:
         """Palavra maior que a largura quebra por caractere: nada passa da margem e nada some
         (truncar perderia o texto do serviço)."""
         palavra = "X" * 60
 
-        linhas = _linhas(palavra, FONTE, LARGURA_40)
+        linhas = quebrar(palavra, *FONTE, LARGURA_40)
         assert len(linhas) > 1
         assert "".join(linhas) == palavra
 

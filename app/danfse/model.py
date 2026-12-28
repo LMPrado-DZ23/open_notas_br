@@ -8,9 +8,10 @@ está registrada em `docs/REFERENCIAS.md`.
 
 Regra do produto que o modelo respeita: **o XML autorizado prevalece sobre o
 PDF**. Todo campo aqui é derivado do XML; nada é calculado a partir de outro
-campo do PDF, para que conferência seja possível. Códigos ficam como estão no XML
-(o PDF imprime o código); a única decodificação é a do código IBGE do município
-para nome e UF, que a NT 008 exige (`app/danfse/localidades.py`).
+campo do PDF, para que conferência seja possível. Códigos, datas e
+documentos ficam como estão no XML, e `app/danfse/apresentacao.py` os escreve com a
+descrição e a máscara da NT 008 na hora de imprimir; aqui a única decodificação é a do
+código IBGE do município para nome e UF (`app/danfse/localidades.py`).
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ class Pessoa:
     """Prestador, tomador, destinatário ou intermediário."""
 
     documento: str = ""
+    #: O documento é um NIF (estrangeiro): sai como veio, sem a máscara de CNPJ ou CPF.
+    documento_e_nif: bool = False
     nome: str = ""
     inscricao_municipal: str = ""
     telefone: str = ""
@@ -62,41 +65,18 @@ class TributacaoIssqn:
     nao_sujeito: bool = False
 
 
-#: `tpRetPisCofins` em que a NT 008 manda tratar PIS e COFINS como retidos, não como débito próprio.
-PIS_COFINS_RETIDOS = "1"
-
-
 @dataclass(slots=True)
 class TributacaoFederal:
-    """Bloco federal exceto CBS (§5.9)."""
+    """Bloco federal exceto CBS, já com a regra do `tpRetPisCofins` da NT 008 v1.03.01 (2.4.5, página 20) aplicada."""
 
     ret_irrf: str = ""
     ret_cp: str = ""
-    ret_csll: str = ""
-    pis: str = ""
-    cofins: str = ""
+    contribuicoes_retidas: str = ""
+    pis_debito: str = ""
+    cofins_debito: str = ""
     ret_pis_cofins: str = ""
-
-    @property
-    def pis_cofins_retidos(self) -> bool:
-        return self.ret_pis_cofins == PIS_COFINS_RETIDOS
-
-    @property
-    def pis_debito(self) -> str:
-        """PIS de apuração própria; vazio quando retido (NT 008: o débito próprio é zero)."""
-        return "" if self.pis_cofins_retidos else self.pis
-
-    @property
-    def cofins_debito(self) -> str:
-        return "" if self.pis_cofins_retidos else self.cofins
-
-    @property
-    def pis_retido(self) -> str:
-        return self.pis if self.pis_cofins_retidos else ""
-
-    @property
-    def cofins_retido(self) -> str:
-        return self.cofins if self.pis_cofins_retidos else ""
+    #: A linha de PIS, COFINS e descrição das contribuições retidas sai? (NT 008 v1.03.01, 2.4.5, nota 7)
+    imprime_pis_cofins: bool = True
 
 
 @dataclass(slots=True)
@@ -151,13 +131,14 @@ class Totais:
 class TributosAproximados:
     """Totais aproximados de tributos da Lei 12.741/2012 (`totTrib`), já com `R$` ou `%`.
 
-    Vazio quando a DPS não informa valor (`indTotTrib`, `pTotTribSN`): o PDF imprime traço, como a
-    NT 008 manda para campo sem informação no XML (nota 12), e não zero.
+    `simples_nacional` é a alíquota do `pTotTribSN`, a outra forma da mesma informação (NT 008 v1.03.01, nota 12). Vazio
+    quando a DPS não informa valor (`indTotTrib`): o PDF imprime traço (nota 14), e não zero.
     """
 
     federal: str = ""
     estadual: str = ""
     municipal: str = ""
+    simples_nacional: str = ""
 
 
 @dataclass(slots=True)

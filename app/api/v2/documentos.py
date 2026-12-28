@@ -95,6 +95,7 @@ from app.contrato_v2.pedido import (
     hash_canonico,
 )
 from app.contrato_v2.prorrogacao import RespostaDoFiscoOut
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.referencias import avisos_das_referencias, recusar_tipo_2
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
@@ -172,6 +173,7 @@ from app.nfe.reconciliacao import (
     tem_autorizacao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.nfse.atendimento import Atendimento
 from app.transportes import registro as registro_do_transportador
@@ -2138,6 +2140,7 @@ def emissao_pode_estar_ativa(registro: DocumentoV2) -> bool:
     "/{modelo}/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
     summary="Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+    description=DESCRICAO_RECONSULTAR,
 )
 async def reconsultar_documento(
     modelo: ModeloV2,
@@ -2230,6 +2233,7 @@ async def _reconsultar(
             url=url,
             ambiente=tp_amb_do_contrato_v2(registro.ambiente),
             modelo_esperado=str(cfg.codigo),
+            origem=Origem(tenant.api_key_prefix, f"v2.{modelo}.reconsultar"),
         )
     except ProtocoloDeOutraAssinatura as exc:
         return await _chave_de_outra_tentativa(
@@ -2402,6 +2406,30 @@ async def registro_acompanha_prova(db: AsyncSession, documento: FiscalDocument) 
     tenant = await db.get(Tenant, registro.tenant_id)
     assert tenant is not None
     await avisar(db, tenant, registro)
+
+
+async def registro_acompanha_cancelamento(db: AsyncSession, documento: FiscalDocument) -> None:
+    """O registro do `/v2` da nota que uma consulta provou cancelada passa a `cancelado`, com aviso. Na transação de quem
+    chama, que já travou o documento. Vale de qualquer estado: a nota que estava em contingência também avisa a saída
+    dela, e a que estava sem desfecho passa direto a `cancelado`, com um aviso só."""
+    await db.flush()
+    registro = await db.scalar(
+        select(DocumentoV2)
+        .where(
+            DocumentoV2.tenant_id == documento.tenant_id,
+            DocumentoV2.fiscal_document_id == documento.id,
+            DocumentoV2.modelo.in_((ModeloV2.NFE.value, ModeloV2.NFCE.value)),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if registro is None:
+        return
+    anterior, registro.estado = registro.estado, "cancelado"
+    registro.rejeicao = None
+    tenant = await db.get(Tenant, registro.tenant_id)
+    assert tenant is not None
+    await avisar_mudanca(db, tenant, registro, anterior=anterior)
 
 
 async def _herdeira_da_chave(
@@ -2764,7 +2792,7 @@ async def _completar_prova(
         )
 
     nfeproc: str | None = None
-    protocolo: str | None = None
+    situacao: reconsulta.SituacaoConsultada | None = None
     if not completa(documento.xml_autorizado):
         situacao = await _consultar_situacao(
             db, cfg, registro, documento, transporte_real, referencia=referencia
@@ -2773,16 +2801,29 @@ async def _completar_prova(
         nfeproc = reconsulta.nfeproc_da_consulta(
             documento.xml_assinado or "", situacao, tp_amb=tp_amb
         )
-        protocolo = situacao.protocolo
+        await evento_servico.travar_para_a_consulta(
+            db, tenant.id, documento.chave or "", situacao.eventos
+        )
 
     atual = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
     if atual is None:
         raise _documento_fiscal_removido(referencia)
     documento = atual
     fechado = await fechado_por_outra_requisicao(db, registro)
-    if not completa(documento.xml_autorizado) and completa(nfeproc):
-        # Grava a prova e leva o registro junto, com o aviso (`registro_acompanha_prova`).
-        await registrar_autorizacao(db, documento, protocolo=protocolo, xml_autorizado=str(nfeproc))
+    if situacao is not None:
+        if not completa(documento.xml_autorizado) and completa(nfeproc):
+            # Grava a prova e leva o registro junto, com o aviso (`registro_acompanha_prova`).
+            await registrar_autorizacao(
+                db, documento, protocolo=situacao.protocolo, xml_autorizado=str(nfeproc)
+            )
+        await evento_servico.aplicar_consulta(
+            db,
+            documento,
+            cstat=situacao.cstat,
+            protocolo=situacao.protocolo,
+            eventos=situacao.eventos,
+            origem=Origem(tenant.api_key_prefix, f"v2.{registro.modelo}.reconsultar"),
+        )
     anterior = registro.estado
     if not fechado and completa(documento.xml_autorizado):
         registro.estado = estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
@@ -3749,6 +3790,10 @@ async def reconsultar_evento(
             tenant.id,
             evento_servico.trava_do_evento(documento.chave, str(definicao.codigo)),
         )
+        # A consulta pode listar o cancelamento feito em outro sistema, seja qual for o evento deste pedido.
+        await evento_servico.travar_para_a_consulta(
+            db, tenant.id, documento.chave, situacao.eventos
+        )
         await travar_linhas(db, registro)
         await reler_pedido(db, evento)
         if evento.estado != "situacao_incerta":
@@ -3774,7 +3819,7 @@ async def reconsultar_evento(
 
         def prova_este(item: reconsulta.EventoConsultado) -> bool:
             """Fora da sequência deste pedido, a carta de mesmo texto registrada antes dele é outra."""
-            return item.com_prova and (
+            return item.prova_na_nota(documento.protocolo) and (
                 (orfao is not None and item.sequencia == orfao.sequencia)
                 or desde_o_pedido(evento, None, item.dh_registro)
             )
@@ -3854,6 +3899,14 @@ async def reconsultar_evento(
             # pendente não é registro: é a intenção gravada antes da rede, que não chegou lá, e sai com a sequência.
             evento.estado = "nao_registrado"
             await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
+        await evento_servico.aplicar_consulta(
+            db,
+            documento,
+            cstat=situacao.cstat,
+            protocolo=situacao.protocolo,
+            eventos=situacao.eventos,
+            origem=Origem(tenant.api_key_prefix, f"v2.{modelo}.evento.reconsultar"),
+        )
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.evento.reconsultar",

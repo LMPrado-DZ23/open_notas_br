@@ -2,7 +2,7 @@
 DANFE-COM
 Documento Auxiliar da Nota Fiscal Fatura de Serviços de Comunicação Eletrônica
 NFCom 321 Série 1
-Emissão 13/12/2026 FL 1/2
+Emissão 13/12/2026 FL 1/1
 EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL
 EMITENTE
 RAZÃO SOCIAL TELECOM TESTE LTDA
@@ -37,12 +37,5 @@ INFORMAÇÕES FISCAIS Mensagem do fisco
 AVISO EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL
 MENSAGEM DE INTERESSE DO CONTRIBUINTE
 INFORMAÇÕES Obrigado por ser cliente
-Gerado por open_notas_br a partir do XML (MOC NFCom, Anexo II v1.00); o XML autorizado prevalece.
-=== página 2 ===
-DANFE-COM
-Documento Auxiliar da Nota Fiscal Fatura de Serviços de Comunicação Eletrônica
-NFCom 321 Série 1
-Emissão 13/12/2026 FL 2/2
-EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL
 QR CODE
 Gerado por open_notas_br a partir do XML (MOC NFCom, Anexo II v1.00); o XML autorizado prevalece.

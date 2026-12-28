@@ -69,6 +69,7 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.situacao import situacao_do_documento
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS,
@@ -86,6 +87,7 @@ from app.nfe.reconciliacao import (
     tem_autorizacao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
 
@@ -355,7 +357,9 @@ async def transmitir_linha(
 
     if alvo is not None:
         try:
-            cstat = await consulta.consultar(db, alvo, transporte)
+            cstat = await consulta.consultar(
+                db, alvo, transporte, origem=Origem(ator, "contingencia.transmitir")
+            )
         except consulta.ConsultaSemDesfecho:
             cstat = None
         except (ErroDeCliente, ErroCertificado) as exc:
@@ -663,6 +667,7 @@ async def representacao(
             formato=formato,
             simulacao=simulacao,
             contingencia=info,
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

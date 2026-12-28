@@ -26,18 +26,24 @@ manual do parceiro logístico; os campos e a ordem seguem as imagens fornecidas.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from dataclasses import dataclass, field, replace
 from io import BytesIO
 
 from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
 
-from app.danfe.comum import avisos_sem_valor_fiscal, desenhar_avisos
+from app.danfe.base import ErroRepresentacao
+from app.danfe.comum import (
+    MODULO,
+    avisos_sem_valor_fiscal,
+    desenhar_avisos,
+    desenhar_codigo_de_barras,
+)
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import como_veio, decimal_do_xml, para_repetir, quebrar
+from app.danfe.marca_dagua import CanvasComMarca
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA, ALTURA = A4
@@ -47,6 +53,9 @@ CINZA = colors.HexColor("#eeeeee")
 LINHA = colors.HexColor("#777777")
 ALTURA_ETIQUETA = 88 * mm
 LARGURA_UTIL = LARGURA - 2 * MARGEM
+#: Etiquetas de um pedido: `qVol` aceita 15 dígitos no leiaute. O documento com mais volumes sai em partes.
+LIMITE_ETIQUETAS = 2000
+_QVOL = re.compile(r"[0-9]{1,15}")
 
 
 @dataclass(slots=True)
@@ -132,19 +141,94 @@ def _formatar_data_hora(valor: str) -> str:
 
 
 def _formatar_peso(valor: str) -> str:
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):.3f}".replace(".", ",")
-    except (InvalidOperation, ValueError):
-        return valor
+    numero = decimal_do_xml(valor)
+    return como_veio(valor) if numero is None else f"{numero:.3f}".replace(".", ",")
 
 
-def extrair_etiquetas(xml: bytes | str, *, quantidade_volumes: int | None = None) -> DadosEtiqueta:
+def _grupos_declarados(raiz, ausentes: list[str]) -> list[tuple[int, Volume]]:
+    """Quantos volumes cada `transp/vol` declara, e o que a etiqueta de cada um imprime.
+
+    `qVol` é a QUANTIDADE de volumes do grupo: 2 são duas caixas e duas etiquetas. O peso do leiaute é o total do grupo,
+    e a etiqueta diz isso, em vez de dividir por qVol e inventar peso por caixa.
+    """
+    grupos = []
+    for elemento in raiz.iter():
+        if local(elemento.tag) != "vol":
+            continue
+        declarado = _procurar(elemento, "qVol")
+        if _QVOL.fullmatch(declarado or "1"):
+            quantidade = max(1, int(declarado or "1"))
+        else:
+            # `qVol` ilegível não pode virar 1 etiqueta em silêncio: menos etiquetas que caixas faz o volume viajar
+            # sem identificação. A ausência avisa o operador, que informa a quantidade no pedido.
+            quantidade = 1
+            ausentes.append(
+                f"transp/vol/qVol ilegível ({como_veio(declarado)!r}): 1 etiqueta por grupo"
+            )
+        dados = Volume(
+            indice=0,
+            total=0,
+            quantidade=declarado,
+            especie=_procurar(elemento, "esp"),
+            peso_liquido=_formatar_peso(_procurar(elemento, "pesoL")),
+            peso_bruto=_formatar_peso(_procurar(elemento, "pesoB")),
+            marca=_procurar(elemento, "marca"),
+        )
+        grupos.append((quantidade, para_repetir(dados)))
+    return grupos
+
+
+def _volumes_do_pedido(
+    grupos: list[tuple[int, Volume]],
+    *,
+    volumes: int | None,
+    volume_inicial: int,
+    quantidade: int | None,
+) -> list[Volume]:
+    """Os volumes `volume_inicial` em diante, numerados pelo total do documento.
+
+    O total é o declarado no XML; `volumes` o troca. Acima do teto de um pedido o declarado sempre vale: ali `volumes`
+    é uma parte do documento, e "Volume 1/200" numa carga de 2500 seria número errado.
+    """
+    declarado = sum(quantos for quantos, _ in grupos)
+    total = volumes or declarado or 1
+    if declarado > LIMITE_ETIQUETAS and total < declarado:
+        total, quantidade = declarado, min(quantidade or total, total)
+    if volume_inicial > total:
+        raise ErroRepresentacao(
+            f"`volume_inicial` é {volume_inicial}, e o documento tem {total} volume(s)"
+        )
+    ultimo = min(total, volume_inicial + quantidade - 1) if quantidade else total
+    if ultimo - volume_inicial >= LIMITE_ETIQUETAS:
+        seguinte = volume_inicial + LIMITE_ETIQUETAS
+        # Sem repetir o `volumes` que dá o total, a parte sairia com o do XML.
+        parte = f"volumes={total}&volume_inicial" if volumes else "volume_inicial"
+        raise ErroRepresentacao(
+            f"o pedido é de {ultimo - volume_inicial + 1} etiquetas, e cada pedido gera até {LIMITE_ETIQUETAS}. Peça em "
+            f"partes: `{parte}={volume_inicial}&quantidade={LIMITE_ETIQUETAS}`, depois "
+            f"`{parte}={seguinte}&quantidade={min(LIMITE_ETIQUETAS, ultimo - seguinte + 1)}`, até o volume {ultimo}"
+        )
+    pedidos: list[Volume] = []
+    antes = 0
+    # O volume além do declarado sai sem peso, em vez de repetir o do último grupo.
+    for quantos, dados in [*grupos, (total, Volume(indice=0, total=0))]:
+        de, ate = max(volume_inicial, antes + 1), min(ultimo, antes + quantos)
+        pedidos += [replace(dados, indice=i, total=total) for i in range(de, ate + 1)]
+        antes += quantos
+    return pedidos
+
+
+def extrair_etiquetas(
+    xml: bytes | str,
+    *,
+    quantidade_volumes: int | None = None,
+    volume_inicial: int = 1,
+    quantidade: int | None = None,
+) -> DadosEtiqueta:
     """Extrai os dados da etiqueta do XML autorizado.
 
-    `quantidade_volumes` sobrepõe o que o XML declara, para o caso comum de nota
-    sem `transp/vol` preenchido.
+    `quantidade_volumes` é o total de volumes no lugar do que o XML declara, para a nota sem `transp/vol`;
+    `volume_inicial` e `quantidade` pedem uma parte das etiquetas.
     """
     dados = xml.encode("utf-8") if isinstance(xml, str) else xml
     raiz = parse_seguro(dados)
@@ -174,48 +258,12 @@ def extrair_etiquetas(xml: bytes | str, *, quantidade_volumes: int | None = None
         destinatario_cep=_formatar_cep(_procurar(raiz, "NFe/infNFe/dest/enderDest/CEP")),
     )
 
-    # `transp/vol/qVol` é a QUANTIDADE de volumes do grupo, não um volume.
-    # Um `vol` com qVol=2 significa duas caixas e precisa de duas etiquetas — tratar
-    # cada grupo como um volume produziria metade das etiquetas necessárias.
-    # O peso no leiaute é o total do grupo; ele é impresso como peso da nota, e a
-    # etiqueta diz isso, em vez de dividir por qVol e inventar peso por caixa.
-    for elemento in raiz.iter():
-        if local(elemento.tag) != "vol":
-            continue
-        declarado = _procurar(elemento, "qVol")
-        try:
-            quantidade_de_volumes = max(1, int(declarado or "1"))
-        except ValueError:
-            # `qVol` ilegível não pode virar 1 etiqueta em silêncio: imprimir menos
-            # etiquetas que caixas faz o volume viajar sem identificação. Registra a
-            # ausência para o operador passar `quantidade_volumes` explicitamente.
-            quantidade_de_volumes = 1
-            nota.ausentes.append(f"transp/vol/qVol ilegível ({declarado!r}): 1 etiqueta por grupo")
-        for _ in range(quantidade_de_volumes):
-            nota.volumes.append(
-                Volume(
-                    indice=len(nota.volumes) + 1,
-                    total=0,
-                    quantidade=_procurar(elemento, "qVol"),
-                    especie=_procurar(elemento, "esp"),
-                    peso_liquido=_formatar_peso(_procurar(elemento, "pesoL")),
-                    peso_bruto=_formatar_peso(_procurar(elemento, "pesoB")),
-                    marca=_procurar(elemento, "marca"),
-                )
-            )
-
-    total = quantidade_volumes or len(nota.volumes) or 1
-    if not nota.volumes:
-        # Nota sem `transp/vol`: imprime a quantidade informada, sem peso.
-        nota.volumes = [Volume(indice=i, total=total) for i in range(1, total + 1)]
-    else:
-        # A quantidade informada manda: se pediram mais etiquetas do que o XML
-        # declara, as extras saem sem peso em vez de repetir o peso do primeiro.
-        while len(nota.volumes) < total:
-            nota.volumes.append(Volume(indice=len(nota.volumes) + 1, total=total))
-        nota.volumes = nota.volumes[:total]
-    for volume in nota.volumes:
-        volume.total = total
+    nota.volumes = _volumes_do_pedido(
+        _grupos_declarados(raiz, nota.ausentes),
+        volumes=quantidade_volumes,
+        volume_inicial=volume_inicial,
+        quantidade=quantidade,
+    )
 
     obrigatorios = {
         "numero_nota": nota.numero_nota,
@@ -226,7 +274,7 @@ def extrair_etiquetas(xml: bytes | str, *, quantidade_volumes: int | None = None
     # Preserva o que a extração já registrou (ex.: `qVol` ilegível): sobrescrever aqui
     # apagaria o aviso de contagem de etiquetas.
     nota.ausentes = nota.ausentes + [campo for campo, valor in obrigatorios.items() if not valor]
-    return nota
+    return para_repetir(nota)
 
 
 def _prefixo_codigo(nome: str) -> str:
@@ -247,9 +295,11 @@ def codigo_do_volume(dados: DadosEtiqueta, volume: Volume) -> str:
 
 
 def _desenhar_etiqueta(
-    pdf: canvas.Canvas, dados: DadosEtiqueta, volume: Volume, topo: float
+    pdf: CanvasComMarca, dados: DadosEtiqueta, volume: Volume, topo: float
 ) -> None:
     base = topo - ALTURA_ETIQUETA
+    # As etiquetas são recortadas: cada uma leva a sua marca d'água.
+    pdf.areas_da_marca.append((MARGEM, base, LARGURA_UTIL, ALTURA_ETIQUETA))
     pdf.setStrokeColor(LINHA)
     pdf.rect(MARGEM, base, LARGURA_UTIL, ALTURA_ETIQUETA, fill=0, stroke=1)
     y = topo - 7 * mm
@@ -297,8 +347,8 @@ def _desenhar_etiqueta(
 
     # Código de barras
     codigo = codigo_do_volume(dados, volume)
-    barra = code128.Code128(codigo, barHeight=11 * mm, barWidth=0.62)
-    barra.drawOn(pdf, MARGEM + 4 * mm, y - 11 * mm)
+    barra = code128.Code128(codigo, barHeight=11 * mm, barWidth=MODULO, quiet=0)
+    desenhar_codigo_de_barras(pdf, barra, MARGEM + 4 * mm, y)
     pdf.setFont("Helvetica", 8)
     pdf.setFillColor(ESCURO)
     pdf.drawString(MARGEM + 4 * mm, y - 14.5 * mm, codigo)
@@ -314,7 +364,9 @@ def _desenhar_etiqueta(
     pdf.drawString(MARGEM + 4 * mm, y, (dados.destinatario_nome or "—")[:60])
     y -= 4.5 * mm
     pdf.setFont("Helvetica", 8)
-    for parte in _quebrar(dados.destinatario_endereco, 78):
+    for parte in quebrar(
+        dados.destinatario_endereco or "—", "Helvetica", 8, LARGURA - 2 * MARGEM - 8 * mm
+    ):
         pdf.drawString(MARGEM + 4 * mm, y, parte)
         y -= 3.6 * mm
     if dados.destinatario_cep:
@@ -353,21 +405,6 @@ def _desenhar_etiqueta(
         "Coleta = data de saída/emissão da NF-e. Peso = total do grupo de volumes "
         "no XML, não o peso desta caixa.",
     )
-
-
-def _quebrar(texto_: str, largura: int) -> list[str]:
-    linhas: list[str] = []
-    atual = ""
-    for palavra in (texto_ or "").split():
-        if len(atual) + len(palavra) + 1 > largura:
-            if atual:
-                linhas.append(atual)
-            atual = palavra
-        else:
-            atual = f"{atual} {palavra}".strip()
-    if atual:
-        linhas.append(atual)
-    return linhas or ["—"]
 
 
 def gerar_etiquetas(dados: DadosEtiqueta) -> bytes:

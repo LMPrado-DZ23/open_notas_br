@@ -62,6 +62,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import reconciliacao
 from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -187,6 +188,16 @@ async def _uma(
     tenant_id, chave = linha.tenant_id, linha.chave
     tenant = await sessao.get(Tenant, tenant_id)
     assert tenant is not None  # a linha tem chave estrangeira com CASCADE para o tenant
+    # Relido com trava (linha, depois documento: a ordem da rota): outra transação pode tê-lo autorizado agora.
+    # Antes do prazo e do escopo: com a prova gravada não há o que avisar nem transmitir.
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
+    )
+    assert documento is not None and documento.xml_assinado
+    if await desfecho.sincronizar(
+        sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+    ):
+        return "autorizadas"
     contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
     try:
         # A mesma trava da rota: o worker não transmite o que o tenant não poderia transmitir.
@@ -202,15 +213,6 @@ async def _uma(
         )
         return "bloqueadas"
 
-    # Relido com trava (linha, depois documento: a ordem da rota): outra transação pode tê-lo autorizado agora.
-    documento = await reler_com_trava(
-        sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
-    )
-    assert documento is not None and documento.xml_assinado
-    if await desfecho.sincronizar(
-        sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
-    ):
-        return "autorizadas"
     perfil = perfil_de(MODELO)
     try:
         url = await contingencia.url_do_servico(
@@ -249,6 +251,7 @@ async def _uma(
                 url=url_consulta,
                 ambiente=ambiente,
                 modelo_esperado=MODELO,
+                origem=Origem(ATOR, "contingencia.regularizar"),
             )
         except _ERROS_DA_CONSULTA as exc:
             await sessao.rollback()

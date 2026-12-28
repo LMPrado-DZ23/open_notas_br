@@ -41,7 +41,7 @@ def _banco():
     assert preparar.returncode == 0, preparar.stderr
     assert _alembic("upgrade", "head").returncode == 0
     _sql("delete from tenants where id = $1", TENANT)
-    descida = _alembic("downgrade", "0089")
+    descida = _alembic("downgrade", "0098")
     assert descida.returncode == 0, descida.stderr
     try:
         yield
@@ -92,7 +92,7 @@ def test_os_indices_sobem_descem_e_sao_usados() -> None:
         "substituida-1500",
     )
     assert DAS_FATURAS in plano, plano
-    assert _alembic("downgrade", "0089").returncode == 0
+    assert _alembic("downgrade", "0098").returncode == 0
     assert _definicao() is None and _definicao(DAS_FATURAS) is None
 
 
@@ -112,7 +112,7 @@ def test_a_repeticao_refaz_o_indice_que_uma_criacao_interrompida_deixou_invalido
 
 
 @pytest.mark.parametrize(
-    ("comando", "faixa"), [("upgrade", "0089:0099"), ("downgrade", "0099:0089")]
+    ("comando", "faixa"), [("upgrade", "0098:0099"), ("downgrade", "0099:0098")]
 )
 def test_nenhum_comando_da_0099_bloqueia_a_escrita(comando: str, faixa: str) -> None:
     gerado = _alembic(comando, faixa, "--sql")

@@ -262,13 +262,13 @@ def validar_motivo(dados: SubstituicaoIn) -> None:
         raise SubstituicaoRecusada("E0078: `codigo_cancelamento` 99 exige `motivo` (xMotivo)")
 
 
-async def substituta_pendente(sessao: AsyncSession, tenant: Tenant, original: Invoice) -> bool:
+async def substituta_pendente(sessao: AsyncSession, original: Invoice) -> bool:
     """Já há substituta desta nota sem desfecho (`PROCESSANDO`) ou com a troca ainda a confirmar?"""
     achado = await sessao.scalar(
         select(InvoiceEvent.id)
         .join(Invoice, Invoice.id == InvoiceEvent.invoice_id)
         .where(
-            InvoiceEvent.tenant_id == tenant.id,
+            InvoiceEvent.tenant_id == original.tenant_id,
             InvoiceEvent.tipo.in_(("timeout_ambiguo", "envio_iniciado")),
             InvoiceEvent.requisicao["substitui"]["invoice_id"].astext == str(original.id),
             Invoice.status == StatusFatura.PROCESSANDO,
@@ -343,7 +343,7 @@ async def _conferir_estado(
         raise SubstituicaoInvalida(
             f"fatura {original.status.value}: só NFS-e autorizada e não cancelada pode ser substituída (E0046)"
         )
-    if await substituta_pendente(sessao, tenant, original):
+    if await substituta_pendente(sessao, original):
         raise SubstituicaoInvalida(
             "já há uma substituta desta NFS-e sem desfecho do autorizador ou com a troca ainda a confirmar: "
             "reconcilie a substituta em POST /v1/emissoes/{id}/reconciliar antes de pedir outra"

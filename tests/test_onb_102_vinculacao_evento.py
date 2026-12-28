@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -75,7 +76,16 @@ class Svrs:
                 self.chave,
                 protocolo=prot_nfe(self.chave, "A" * 27 + "="),
                 eventos=tuple(
-                    xml + ret_evento(self.chave, tipo=t, sequencia=s, nprot=_protocolo(t, s))
+                    xml
+                    + ret_evento(
+                        self.chave,
+                        tipo=t,
+                        sequencia=s,
+                        nprot=_protocolo(t, s),
+                        registrado_em=(datetime.now(UTC) + timedelta(seconds=1)).isoformat(
+                            timespec="seconds"
+                        ),
+                    )
                     for (t, s), xml in eventos
                 ),
             )

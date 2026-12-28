@@ -15,6 +15,8 @@ NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
 SERVICO = servicos_soap.MDFE_CONSULTA
 VERSAO = "3.00"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
+#: O 110112 do MDF-e é o encerramento, que não invalida o documento.
+EVENTO_CANCELAMENTO = "110111"
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +26,11 @@ class SituacaoMDFe:
     motivo: str | None
     protocolo: str | None = None
     protocolo_xml: bytes | None = None
+    #: `cStat` e `xMotivo` da própria consulta; `cstat` é o do protocolo, que segue 100 depois do cancelamento.
+    cstat_consulta: str = ""
+    motivo_consulta: str | None = None
+    #: `procEventoMDFe` do cancelamento que a consulta listou, e o que não diz de que evento fala. Ainda sem conferir.
+    encerramentos: tuple[bytes, ...] = ()
 
     @property
     def autorizada(self) -> bool:
@@ -57,7 +64,9 @@ async def consultar_situacao(
     )
 
 
-def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> SituacaoMDFe:
+def interpretar_retorno(
+    dados: bytes | etree._Element, *, chave: str, ambiente: str
+) -> SituacaoMDFe:
     """Interpreta ``retConsSitMDFe`` e preserva o ``protMDFe`` recebido."""
     if isinstance(dados, bytes):
         try:
@@ -79,8 +88,11 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
         valores = raiz.xpath(f"{caminho}/text()", namespaces=ns)
         return valores[0].strip() if valores else None
 
+    if texto("./mdfe:tpAmb") != ambiente:
+        raise ValueError("ambiente ausente ou divergente da consulta")
     cstat = texto("./mdfe:cStat") or ""
     motivo = texto("./mdfe:xMotivo")
+    cstat_consulta, motivo_consulta = cstat, motivo
     protocolo_xml: bytes | None = None
     protocolo: str | None = None
     protocolos = raiz.xpath("./mdfe:protMDFe", namespaces=ns)
@@ -104,11 +116,22 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
         motivo=motivo.strip() if motivo else None,
         protocolo=protocolo.strip() if protocolo else None,
         protocolo_xml=protocolo_xml,
+        cstat_consulta=cstat_consulta,
+        motivo_consulta=motivo_consulta,
+        encerramentos=tuple(
+            etree.tostring(item)
+            for item in raiz.xpath(
+                ".//mdfe:procEventoMDFe[not(.//mdfe:eventoMDFe/mdfe:infEvento/mdfe:tpEvento)"
+                f" or mdfe:eventoMDFe/mdfe:infEvento/mdfe:tpEvento='{EVENTO_CANCELAMENTO}']",
+                namespaces=ns,
+            )
+        ),
     )
 
 
 __all__ = [
     "CSTAT_AUTORIZADA",
+    "EVENTO_CANCELAMENTO",
     "SERVICO",
     "SituacaoMDFe",
     "interpretar_retorno",

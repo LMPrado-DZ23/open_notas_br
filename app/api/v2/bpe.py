@@ -82,6 +82,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.venda import conferir_venda, outra_nota_da_venda, travar_anterior
 from app.core import auditoria
@@ -97,6 +98,7 @@ from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_tra
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -522,6 +524,7 @@ def montar_router(
         "/documentos/{referencia}/reconsultar",
         response_model=DocumentoV2Out,
         summary="Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        description=DESCRICAO_RECONSULTAR,
     )
     async def reconsultar(
         referencia: str,
@@ -720,6 +723,7 @@ def montar_router(
                     servico.xml_da_representacao(documento),
                     formato=formato or "dabpe",
                     simulacao=_simulacao(registro),
+                    situacao=await situacao_do_documento(db, documento),
                 )
             except ErroRepresentacao as exc:
                 raise ErroDeCliente(

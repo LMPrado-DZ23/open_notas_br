@@ -58,6 +58,7 @@ from app.core.transmissao import (
 from app.danfe import ErroRepresentacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nf3e import gerar_danf3e
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
@@ -428,7 +429,11 @@ async def pdf_nf3e(
     documento = await servico.documento_da_chave(db, tenant_id=tenant.id, chave=chave)
     xml = documento.xml_autorizado or documento.xml_assinado or ""
     try:
-        pdf = await gerar_pdf(gerar_danf3e, xml.encode("utf-8"))
+        pdf = await gerar_pdf(
+            gerar_danf3e,
+            xml.encode("utf-8"),
+            situacao=await situacao_do_documento(db, documento),
+        )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o DANF3E: {exc}"
@@ -436,7 +441,7 @@ async def pdf_nf3e(
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"X-Sha256": hashlib.sha256(pdf).hexdigest()},
+        headers={"X-Sha256": hashlib.sha256(pdf).hexdigest(), "Cache-Control": "no-store"},
     )
 
 

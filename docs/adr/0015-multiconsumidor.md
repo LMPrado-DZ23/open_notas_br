@@ -170,8 +170,11 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
   token recusado com o IP esgotado responde 429 em vez de 401; erro que não é de armazenamento no limitador deixou
   de virar 503/passe livre e sobe como erro (500).
 - Migration `0045` só com coluna nova nula, índice e FK sobre dado que já satisfaz a regra; o downgrade recusa com
-  dado nas colunas novas. Os índices são criados sem `CONCURRENTLY` (padrão do projeto): bloqueiam **escrita** em
+  dado nas colunas novas. Os índices da `0045` são criados sem `CONCURRENTLY`: bloqueiam **escrita** em
   `webhook_deliveries` e `dlq` enquanto varrem a tabela — aplicar fora do pico em base grande.
+- **Regra para índice novo em tabela com dado:** `CREATE INDEX CONCURRENTLY` fora de transação (`autocommit_block`), como
+  na `0064` e na `0098`; o passo a passo, inclusive o do índice inválido, está em `docs/runbooks/lentidao.md`. As migrations
+  já publicadas que criam índice comum (`0045`, `0075`, `0082`, `0088`) não são reescritas.
 
 ## Fora destas fatias
 

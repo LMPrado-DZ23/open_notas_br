@@ -33,6 +33,7 @@ from sqlalchemy.util import await_only
 
 from tests.apoio_evento_nfse import MOTIVOS_SEM_PROVA, evento_do_pedido, evento_xml, sem_prova
 from tests.contrato_v2_transportes_comum import contar, gravar, linha, referencia
+from tests.impressos_comum import ler_paginas, marcas
 from tests.nfe_comum import tenant_com_escopo
 from tests.test_integracoes import cabecalho, pronto
 
@@ -495,6 +496,37 @@ async def test_onb_040_122_cancelamento_com_xml_por_rota(cliente, pronto, sefin)
     depois = await pedir(cliente, pronto, ref, "cancelamento", CANCELAR, idem="evento-0002")
     assert depois.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     assert sefin.chamadas["evento"] == 1
+
+
+def _marcas(pdf: bytes) -> set[str]:
+    return {m.texto for pagina in ler_paginas(pdf) for m in marcas(pagina)}
+
+
+async def test_onb_051_danfse_acompanha_o_cancelamento(cliente, pronto, sefin) -> None:
+    """Válida sem marca; pedido sem resposta, a confirmar; evento provado, cancelada. O `ETag` antigo não vale mais."""
+    ref = (await autorizada(cliente, pronto))["referencia"]
+    vistos = []
+    etag = ""
+
+    async def imprimir() -> None:
+        nonlocal etag
+        pdf = await cliente.get(
+            f"{BASE}/{ref}/pdf", headers={**cabecalho(pronto), "If-None-Match": etag}
+        )
+        assert pdf.status_code == 200, pdf.text
+        etag = pdf.headers["ETag"]
+        vistos.append(_marcas(pdf.content))
+
+    await imprimir()
+    sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
+    assert (await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)).status_code == 504
+    await imprimir()
+    sefin.erro_da_consulta_do_evento = None
+    assert (await ler(cliente, pronto, f"{ref}/reconsultar", "post")).json()[
+        "estado"
+    ] == "cancelado"
+    await imprimir()
+    assert vistos == [set(), {"SITUAÇÃO A CONFIRMAR"}, {"CANCELADA"}]
 
 
 async def test_onb_041_manifestacao_do_prestador(cliente, pronto, sefin) -> None:
@@ -1183,7 +1215,7 @@ async def test_danfse_que_nao_sai_e_409(cliente, pronto, sefin, monkeypatch) -> 
 
     doc = await autorizada(cliente, pronto)
 
-    def falha(_xml: Any) -> bytes:
+    def falha(_xml: Any, *, situacao: Any) -> bytes:
         raise nfse.ErroDanfse("XML sem o que o DANFSe exige")
 
     monkeypatch.setattr(nfse, "gerar_do_xml", falha)

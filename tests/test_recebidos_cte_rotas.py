@@ -457,7 +457,7 @@ class TestIsolamento:
 
         chamadas: list[tuple[str, str]] = []
 
-        def explodir(tipo: str, _xml: bytes, *, formato: str) -> bytes:
+        def explodir(tipo: str, _xml: bytes, *, formato: str, **_k: object) -> bytes:
             chamadas.append((tipo, formato))
             raise ErroRepresentacao("proc ilegível")
 

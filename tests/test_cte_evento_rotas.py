@@ -339,7 +339,8 @@ class TestCancelamento:
         assert resposta.status_code == 200, resposta.text
         corpo = resposta.json()
         assert (corpo["aceito"], corpo["duplicado"], corpo["comprovado"]) == (True, True, False)
-        assert (await _documento(sessao_db)).cancelado_em is not None
+        # O 631 não diz qual autorização foi cancelada: quem prova é o evento que a consulta lista.
+        assert (await _documento(sessao_db)).cancelado_em is None
 
     async def test_573_e_recusa_e_nao_cancela(
         self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
@@ -1121,7 +1122,8 @@ class TestRecusaDaRepeticao:
 
         estado["resposta"] = ret_evento("631", protocolo=None)
         assert (await cancelar(cliente, cab)).json()["aceito"] is True
-        assert (await _documento(sessao_db)).cancelado_em is not None
+        # O 631 não diz qual autorização foi cancelada: quem prova é o evento que a consulta lista.
+        assert (await _documento(sessao_db)).cancelado_em is None
 
     async def test_circuito_aberto_devolve_a_linha_recusada_ao_que_era(
         self, cliente, tenant_pronto, documento_cte, capturar, sessao_db, monkeypatch

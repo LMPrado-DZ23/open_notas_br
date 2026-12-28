@@ -4501,7 +4501,7 @@ Corpo: `application/json`: ConsultaReciboNfceSimuladaIn
 
 ### `GET /v1/nfce/{chave}/situacao`
 
-Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)
+Consulta a situação da NFC-e modelo 65 na SEFAZ
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -4697,7 +4697,7 @@ Corpo: `application/json`: PedidoNfeIn
 
 ### `GET /v1/nfe/{chave}/situacao`
 
-Consulta a situação da NF-e na SEFAZ (não altera nada)
+Consulta a situação da NF-e na SEFAZ
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -5256,7 +5256,9 @@ Gera DANFE ou etiquetas a partir do XML autorizado
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `formato` | query | não | string | danfe, danfe_simplificado, etiquetas (NF-e), danfse (NFS-e) ou outro formato de GET /v1/representacoes (dacte, dacte_os, damdfe, cupom) |
-| `volumes` | query | não | integer | Quantidade de etiquetas. Sem isso, usa o transp/vol do XML. |
+| `volumes` | query | não | integer | Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem. |
+| `volume_inicial` | query | não | integer | Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total. |
+| `quantidade` | query | não | integer | Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume. |
 
 Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 
@@ -6007,6 +6009,7 @@ Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento
 | `chave` | query | sim | string |  |
 | `uf` | query | sim | string |  |
 | `ambiente` | query | sim | 1\|2 | 1 produção, 2 homologação |
+| `confirmar` | query | não | boolean | Pede para tirar a marca "SITUAÇÃO A CONFIRMAR" que uma consulta anterior deixou no documento autorizado. Ela só sai se esta consulta responde 100 ou 150 com o protocolo gravado e não lista cancelamento nem substituição; senão a resposta traz o código da marca com `autorizada` falso. Exige o escopo `emissao`, fica na trilha de auditoria e, sem marca, é 422. |
 
 - `200`: Successful Response
 - `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio

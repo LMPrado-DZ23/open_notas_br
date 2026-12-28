@@ -353,7 +353,8 @@ do serviço.
 - **"Coleta" não existe na NF-e.** O campo usa a data de saída/emissão e declara
   isso impresso. [A VALIDAR] se o parceiro logístico usa outro critério.
 - Sem `transp/vol`, o número de etiquetas vem do parâmetro `volumes`; as que não
-  têm lastro no XML saem **sem peso**.
+  têm lastro no XML saem **sem peso**. Cada pedido gera até 2.000; `volume_inicial` e
+  `quantidade` pedem o resto, numerado pelo total do documento.
 
 **Pendente nesta fase**: emissão de NF-e (SEFAZ), cancelamento, inutilização,
 carta de correção, e cupom de NFC-e. Todos exigem certificado e webservice da

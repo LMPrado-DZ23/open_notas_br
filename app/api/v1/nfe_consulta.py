@@ -35,10 +35,11 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import reconciliacao
+from app.nfe import evento_servico, reconciliacao
 from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from notasbr.chave import modelo_da_chave
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
@@ -168,7 +169,7 @@ def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e
     return chave
 
 
-def _validar_resposta(chave: str, bruto: bytes) -> SituacaoNFe:
+def _validar_resposta(chave: str, bruto: bytes, *, ambiente: AmbienteFiscal) -> SituacaoNFe:
     # Raiz errada, DOCTYPE ou XML mal formado não chegam aqui: o `desenvelopar` do `ClienteSefaz` só entrega o
     # `retConsSitNFe` do serviço (registro de serviços) e recusa o resto como resposta inesperada (504 mapeado).
     situacao = interpretar_retorno(bruto)
@@ -176,6 +177,11 @@ def _validar_resposta(chave: str, bruto: bytes) -> SituacaoNFe:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe="o autorizador devolveu situação para outra chave",
+        )
+    if situacao.ambiente != tp_amb(ambiente):
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o autorizador respondeu a consulta por outro ambiente; nada foi gravado",
         )
     return situacao
 
@@ -242,7 +248,7 @@ def falha_da_consulta(exc: Exception, *, consultar: str) -> ErroDeCliente:
 @router.get(
     "/{chave}/situacao",
     response_model=SituacaoOut,
-    summary="Consulta a situação da NF-e na SEFAZ (não altera nada)",
+    summary="Consulta a situação da NF-e na SEFAZ",
 )
 async def situacao_nfe(
     chave: str,
@@ -252,6 +258,10 @@ async def situacao_nfe(
     transporte: TransporteSOAP = Depends(obter_transporte),
     ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
+    """Se a chave é de uma NF-e sua, já autorizada aqui, a consulta que lista o cancelamento registrado grava a prova dele: a
+    nota passa a cancelada, como no cancelamento pedido aqui. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF
+    passa a sair com "SITUAÇÃO A CONFIRMAR", e o 100 de outra consulta não tira a marca. Para a nota válida marcada por
+    engano, `POST /v1/nfe/{chave}/reconciliar`. Resposta com o protocolo de outra autorização não grava nada."""
     chave = _validar_chave(chave)
     efetivo = ambiente_da_consulta(
         tenant,
@@ -277,7 +287,15 @@ async def situacao_nfe(
             servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
         ),
     )
-    situacao = _validar_resposta(chave, bruto)
+    situacao = _validar_resposta(chave, bruto, ambiente=efetivo)
+    await evento_servico.registrar_consulta(
+        db,
+        tenant_id=tenant.id,
+        chave=chave,
+        ambiente=efetivo,
+        resposta=bruto,
+        origem=Origem(tenant.api_key_prefix, "nfe.situacao"),
+    )
     return SituacaoOut(
         chave=chave,
         cstat=situacao.cstat,
@@ -299,6 +317,15 @@ async def reconciliar_nfe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ReconciliacaoOut:
+    """Também é por aqui que o emitente confirma a NF-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e
+    cujo PDF sai com "SITUAÇÃO A CONFIRMAR". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não
+    lista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a
+    marca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota
+    autorizada sem a marca é 422.
+
+    Nota sem resposta que o Fisco já cancelou (101, 151 ou 155): termina cancelada, se a resposta traz o protocolo da autorização
+    e o evento de cancelamento. Faltando um dos dois, nada é gravado; consulte de novo mais tarde, sem reenviar a nota.
+    """
     exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave)
 
@@ -318,6 +345,8 @@ async def reconciliar_nfe(
             url=url,
             ambiente=tp_amb(ambiente),
             modelo_esperado=MODELO_NFE,
+            confirmar=True,
+            origem=Origem(tenant.api_key_prefix, "nfe.reconciliar"),
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
         raise ErroDeCliente(
@@ -329,7 +358,7 @@ async def reconciliar_nfe(
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
-    if not resultado.cancelada:
+    if not (resultado.cancelada or resultado.confirmacao):
         metricas.registrar_emissao(
             autorizador=circuito.upper(),
             resultado="autorizada" if resultado.autorizada else "rejeitada",
@@ -341,11 +370,7 @@ async def reconciliar_nfe(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=chave,
-        resultado=(
-            "cancelada"
-            if resultado.cancelada
-            else ("autorizada" if resultado.autorizada else "sem_autorizacao")
-        ),
+        resultado=resultado.desfecho,
         detalhe={"chave": chave, "cstat": resultado.cstat, "uf": uf.upper()},
     )
     await db.commit()

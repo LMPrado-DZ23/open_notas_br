@@ -17,8 +17,9 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from app.danfe.formatos import quebrar
 from app.danfse.parser import parse_danfse
-from app.danfse.render import _caber, _linhas, gerar_danfse
+from app.danfse.render import _caber, gerar_danfse
 from pypdf import PdfReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
@@ -32,6 +33,7 @@ NOME_TOMADOR = "CLIENTE EXEMPLO DA SILVA"
 FIXTURE = Path(__file__).with_name("fixtures") / "danfse_oracle.xml"
 FIXTURE_PRE_NT009 = FIXTURE.with_name("danfse_oracle_pre_nt009.xml")
 NFSE_XML = FIXTURE.read_text(encoding="utf-8")
+_LOGRADOURO = "<xLgr>Rua Exemplo</xLgr><nro>10</nro><xBairro>Centro</xBairro>"
 
 
 class TestParser:
@@ -284,7 +286,7 @@ class TestLeiauteCompleto:
             "123456789012345678901234567890",
         )
         assert (issqn.beneficio_municipal, issqn.calculo_bm) == ("3", "10,00")
-        assert issqn.total_deducoes == "5,00"
+        assert issqn.total_deducoes == "10,00"  # vAjusteBCISSQN 5,00 + vCalcAjusteBCISSQN 5,00
         assert issqn.regime_especial == "0"
 
     def test_beneficio_informado_so_na_dps(self) -> None:
@@ -300,21 +302,17 @@ class TestLeiauteCompleto:
 
     def test_pis_cofins_proprios(self) -> None:
         federal = parse_danfse(FIXTURE_PRE_NT009.read_text(encoding="utf-8")).federal
-        assert (federal.pis, federal.cofins, federal.ret_pis_cofins) == ("1,24", "5,70", "2")
         assert (federal.pis_debito, federal.cofins_debito) == ("1,24", "5,70")
-        assert (federal.pis_retido, federal.cofins_retido) == ("", "")
-        assert federal.pis_cofins_retidos is False
+        assert (federal.contribuicoes_retidas, federal.ret_pis_cofins) == ("1,90", "2")
 
     def test_pis_cofins_retidos_nao_sao_debito_proprio(self) -> None:
-        """NT 008 (`tpRetPisCofins = 1`): sai como retido; o débito próprio fica vazio, sem somar."""
+        """NT 008 v1.03.01, página 20 (`tpRetPisCofins = 1`): soma nas contribuições retidas; o débito próprio é zero."""
         xml = FIXTURE_PRE_NT009.read_text(encoding="utf-8").replace(
             "<tpRetPisCofins>2</tpRetPisCofins>", "<tpRetPisCofins>1</tpRetPisCofins>"
         )
         federal = parse_danfse(xml).federal
-        assert federal.pis_cofins_retidos is True
-        assert (federal.pis_debito, federal.cofins_debito) == ("", "")
-        assert (federal.pis_retido, federal.cofins_retido) == ("1,24", "5,70")
-        assert federal.ret_csll == "1,90"
+        assert (federal.pis_debito, federal.cofins_debito) == ("0,00", "0,00")
+        assert federal.contribuicoes_retidas == "8,84"
 
     def test_ibscbs_localidade_reducoes_e_aliquotas_efetivas(self) -> None:
         ibscbs = parse_danfse(FIXTURE_PRE_NT009.read_text(encoding="utf-8")).ibscbs
@@ -339,7 +337,7 @@ class TestLeiauteCompleto:
         assert parse_danfse(NFSE_XML).informacoes_complementares == [
             "Inf. Cont.: Atendimento agendado pelo aplicativo.",
             "Doc. Ref.: REF-2026-7",
-            "Cod. Obra: OBRA-42",
+            "Inf. Obra - Cód. Obra: OBRA-42",
             "Insc. Imob.: IMOB-0001",
             "Núm. Ped.: PED-123",
             "Item Ped.: 1, 2",
@@ -351,6 +349,48 @@ class TestLeiauteCompleto:
             "Cod. Evt.: EVT-2026-11",
             "Doc. Tec.: DOC-TEC-55",
         ]
+
+    @pytest.mark.parametrize(
+        ("identificacao", "impresso"),
+        [
+            ("<cCIB>1A2B3C4D</cCIB>", "Inf. Obra - CIB: 1A2B3C4D"),
+            (f"<end><CEP>01001000</CEP>{_LOGRADOURO}</end>", "Inf. Obra - CEP: 01001000"),
+            (
+                "<end><endExt><cEndPost>1000-205</cEndPost><xCidade>Cidade Exemplo</xCidade>"
+                f"<xEstProvReg>Região Exemplo</xEstProvReg></endExt>{_LOGRADOURO}</end>",
+                "Inf. Obra - CEP Ext.: 1000-205",
+            ),
+        ],
+    )
+    def test_obra_sem_cno_sai_com_a_identificacao_que_o_xml_traz(
+        self, identificacao: str, impresso: str
+    ) -> None:
+        """NT 008 v1.03.01, página 23, nota 9: `cObra`, `cCIB` ou endereço (`xs:choice` de `TCInfoObra`)."""
+        xml = _trocado("<cObra>OBRA-42</cObra>", identificacao)
+        itens = parse_danfse(xml).informacoes_complementares
+        assert itens[2:4] == [impresso, "Insc. Imob.: IMOB-0001"]
+        assert f"{impresso} | Insc. Imob.: IMOB-0001 | Núm. Ped.:" in _texto_de(xml)[0]
+
+    def test_imoveis_da_operacao_saem_todos(self) -> None:
+        """NT 008 v1.03.01, páginas 22 e 23 (nota 10): CIB ou CEP de cada unidade, e a inscrição depois da obra e do
+        imóvel."""
+        unidades = (
+            "<gUnidImob><inscImobFisc>IMOB-0002</inscImobFisc><cCIB>1A2B3C4D</cCIB></gUnidImob>"
+            f"<gUnidImob><end><CEP>01001000</CEP>{_LOGRADOURO}</end></gUnidImob>"
+            "<gUnidImob><inscImobFisc>IMOB-0003</inscImobFisc><cCIB>5E6F7G8H</cCIB></gUnidImob>"
+        )
+        xml = _trocado(
+            "<cIndOp>100301</cIndOp>\n          <valores>",
+            f"<cIndOp>100301</cIndOp><imovel><cMun>3550308</cMun>{unidades}</imovel><valores>",
+        )
+        esperado = [
+            "Inf. Obra - Cód. Obra: OBRA-42",
+            "Inf. Imóvel - CIB: 1A2B3C4D, 5E6F7G8H",
+            "Inf. Imóvel - CEP: 01001000",
+            "Insc. Imob.: IMOB-0001, IMOB-0002, IMOB-0003",
+        ]
+        assert parse_danfse(xml).informacoes_complementares[2:6] == esperado
+        assert " | ".join(esperado) in _texto_de(xml)[0]
 
     def test_item_de_pedido_vazio_nao_entra(self) -> None:
         vazio = NFSE_XML.replace("<xItemPed>2</xItemPed>", "<xItemPed></xItemPed>")
@@ -416,18 +456,20 @@ class TestPDF:
 
     def test_prestador_aparece(self, texto: str) -> None:
         assert NOME_PRESTADOR in texto
-        assert CNPJ_PRESTADOR in texto
+        assert "11.222.333/0001-81" in texto
+        assert CNPJ_PRESTADOR not in texto
 
     def test_tomador_aparece(self, texto: str) -> None:
         assert NOME_TOMADOR in texto
 
     def test_numero_e_competencia(self, texto: str) -> None:
         assert "152" in texto
-        assert "2026-11-25" in texto
+        assert "25/11/2026" in texto
+        assert "2026-11-25" not in texto
 
     def test_servico_aparece(self, texto: str) -> None:
         assert "Corte de cabelo masculino" in texto
-        assert "060101" in texto
+        assert "06.01.01" in texto
 
     def test_secao_ibscbs_renderizada(self, texto: str) -> None:
         assert "NÃO INFORMADO" not in texto
@@ -475,6 +517,11 @@ def _texto_de(xml: str) -> tuple[str, int]:
     return " ".join(texto.split()), len(paginas)
 
 
+def _trocado(antes: str, depois: str) -> str:
+    assert antes in NFSE_XML
+    return NFSE_XML.replace(antes, depois)
+
+
 class TestLeiauteImpresso:
     """O que o leiaute completo imprime (os valores em si são conferidos contra o oficial)."""
 
@@ -493,7 +540,7 @@ class TestLeiauteImpresso:
         colapsado = " ".join(texto.split())
         for trecho in (
             "Rio de Janeiro / RJ",
-            "3304557 / 20040002",
+            "3304557 / 20.040-002",
             "Belo Horizonte / MG",
             "INTERMEDIARIO EXEMPLO DOS SANTOS",
             "DESTINATARIO EXEMPLO LTDA",
@@ -527,15 +574,14 @@ class TestLeiauteImpresso:
             "<tpRetPisCofins>2</tpRetPisCofins>", "<tpRetPisCofins>1</tpRetPisCofins>"
         )
         texto, _ = _texto_de(xml)
-        assert "PIS retido 1,24" in texto
-        assert "COFINS retido 5,70" in texto
-        assert "débito próprio" not in texto
+        assert "PIS/COFINS Retido" in texto and "8,84" in texto
+        assert "1,24" not in texto and "5,70" not in texto
 
     def test_issqn_nao_sujeito(self) -> None:
         texto, _ = _texto_de(
             NFSE_XML.replace("<tribISSQN>1</tribISSQN>", "<tribISSQN>4</tribISSQN>")
         )
-        assert "ISSQN NÃO SUJEITO" in texto
+        assert "TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN" in texto
 
     def test_nome_e_endereco_longos_quebram_linha_sem_cortar(self) -> None:
         """Dado cadastral não some: valor maior que a célula continua na linha de baixo."""
@@ -606,10 +652,10 @@ FONTE_TESTE = ("Helvetica", 10.0)
 
 def test_linhas_quebra_por_largura_sem_perder_nada() -> None:
     largura = stringWidth("aaaaa", *FONTE_TESTE)
-    assert _linhas("", FONTE_TESTE, largura) == [""]
-    assert _linhas("aa aa aa", FONTE_TESTE, largura) == ["aa aa", "aa"]
+    assert quebrar("", *FONTE_TESTE, largura) == []
+    assert quebrar("aa aa aa", *FONTE_TESTE, largura) == ["aa aa", "aa"]
     # Palavra maior que a linha quebra por caractere; o resto continua na mesma linha.
-    assert _linhas("a" * 12 + " b", FONTE_TESTE, largura) == ["aaaaa", "aaaaa", "aa b"]
+    assert quebrar("a" * 12 + " b", *FONTE_TESTE, largura) == ["aaaaa", "aaaaa", "aa b"]
 
 
 def test_rotulo_maior_que_a_celula_termina_em_reticencias() -> None:

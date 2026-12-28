@@ -41,9 +41,10 @@ from app.cte.comum import endereco_xml
 from app.cte.consulta import consultar_status as consultar_status_cte
 from app.cte.consulta_situacao import consultar_situacao
 from app.cte.gerador import gerar, gerar_assinado
+from app.danfe.formatos import quebrar
 from app.danfse.model import DanfseData, TributacaoIssqn
 from app.danfse.parser import extrair_chave, parse_danfse
-from app.danfse.render import _formatar_chave, _linhas, gerar_danfse
+from app.danfse.render import _formatar_chave, gerar_danfse
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.enums import AmbienteFiscal
 from app.mdfe import ErroMDFe
@@ -732,17 +733,17 @@ class TestParserDoDANFSe:
 
 class TestRenderizadorDoDANFSe:
     def test_palavra_maior_que_a_largura_nao_perde_nada(self) -> None:
-        # `_linhas` parte a palavra por caractere em vez de estourar a coluna: nenhum pedaço
+        # `quebrar` parte a palavra por caractere em vez de estourar a coluna: nenhum pedaço
         # passa da largura e, juntos, os pedaços são a palavra inteira.
         fonte, largura = ("Helvetica", 10.0), stringWidth("X" * 40, "Helvetica", 10.0)
-        linhas = _linhas("X" * 130, fonte, largura)
+        linhas = quebrar("X" * 130, *fonte, largura)
         assert "".join(linhas) == "X" * 130
         assert all(stringWidth(linha, *fonte) <= largura for linha in linhas)
 
     def test_quebra_entre_palavras_respeita_a_largura(self) -> None:
         fonte = ("Helvetica", 10.0)
         largura = stringWidth("A" * 100, *fonte)
-        assert _linhas("A" * 100 + " " + "B" * 30, fonte, largura) == ["A" * 100, "B" * 30]
+        assert quebrar("A" * 100 + " " + "B" * 30, *fonte, largura) == ["A" * 100, "B" * 30]
 
     def test_chave_e_agrupada_de_quatro_em_quatro(self) -> None:
         assert _formatar_chave("12345678") == "1234 5678"
@@ -755,7 +756,7 @@ class TestRenderizadorDoDANFSe:
 
         assert pdf.startswith(b"%PDF")
         texto = "\n".join(pagina.extract_text() or "" for pagina in PdfReader(BytesIO(pdf)).pages)
-        assert "NÃO SUJEITO" in texto
+        assert "OPERAÇÃO NÃO SUJEITA AO ISSQN" in texto
 
 
 class TestLogDeRaizes:

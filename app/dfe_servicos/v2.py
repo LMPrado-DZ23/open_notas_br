@@ -94,6 +94,7 @@ from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_h
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -659,7 +660,7 @@ async def pdf_documento(
     registro = await registro_obrigatorio(db, tenant, motor.modelo, referencia)
     documento = await documento_do_registro(db, registro)
     xml = (documento.xml_autorizado or documento.xml_assinado) if documento else None
-    if not xml:
+    if documento is None or not xml:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
@@ -671,6 +672,7 @@ async def pdf_documento(
             xml.encode("utf-8"),
             formato=formato or motor.perfil.formato_pdf,
             simulacao=_simulacao(registro),
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

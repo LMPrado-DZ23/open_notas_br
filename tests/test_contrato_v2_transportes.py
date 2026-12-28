@@ -1248,7 +1248,8 @@ async def test_onb_040_reconsulta_decide_enquanto_o_envio_espera(
 async def test_onb_031_prova_da_consulta_que_nao_e_deste_evento_nao_vale(
     estraga, cliente, tenant_pronto, sefaz
 ) -> None:
-    """Sequência, tipo, chave, ambiente, cStat, protocolo, conteúdo ou XSD divergente: continua incerto."""
+    """Sequência, tipo, chave, ambiente, cStat, protocolo ou XSD divergente: continua incerto. Conteúdo divergente é outro
+    cancelamento, registrado na sequência deste: o documento está cancelado, e este pedido não foi registrado."""
     doc = await autorizado(cliente, tenant_pronto, "cte")
     sefaz.cai_no_evento = True
     await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
@@ -1269,7 +1270,8 @@ async def test_onb_031_prova_da_consulta_que_nao_e_deste_evento_nao_vale(
         f"/v2/cte/documentos/{doc['referencia']}/eventos/evento-0001/reconsultar",
         "post",
     )
-    assert resposta.json()["estado"] == "situacao_incerta", resposta.text
+    esperado = "nao_registrado" if tag == "xJust" else "situacao_incerta"
+    assert resposta.json()["estado"] == esperado, resposta.text
 
 
 @pytest.mark.parametrize("modelo", MODELOS)

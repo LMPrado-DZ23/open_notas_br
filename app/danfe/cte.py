@@ -26,24 +26,25 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
 
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
+    ALTURA_CODIGO_TRANSPORTE,
     ZONA_AVISO_PAISAGEM,
-    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
     linhas_contingencia,
     protocolo_com_data,
     qr_para_imagem,
     titulo_contingencia_cte,
 )
+from app.danfe.formatos import moeda, para_repetir
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
@@ -168,15 +169,6 @@ def _procurar(raiz, *caminhos: str) -> str:
     return ""
 
 
-def _moeda(valor: str) -> str:
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except (InvalidOperation, ValueError):
-        return valor
-
-
 def _documento(valor: str) -> str:
     return formatar_documento(valor)
 
@@ -287,10 +279,10 @@ def _filhos(raiz, caminho: str):
 def _rotulados(grupo, campos: tuple[tuple[str, str, bool], ...]) -> list[tuple[str, str]]:
     """(rótulo, valor) dos `campos` presentes em `grupo`; `True` no terceiro item formata como moeda."""
     linhas = []
-    for rotulo, caminho, moeda in campos:
+    for rotulo, caminho, em_reais in campos:
         valor = _procurar(grupo, caminho)
         if valor:
-            linhas.append((rotulo, _moeda(valor) if moeda else valor))
+            linhas.append((rotulo, moeda(valor) if em_reais else valor))
     return linhas
 
 
@@ -386,7 +378,7 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
         classe = _procurar(grupo, "tarifa/CL")
         campo("CLASSE DA TARIFA", CLASSES_TARIFA.get(classe, classe))
         campo("CÓDIGO DA TARIFA", _procurar(grupo, "tarifa/cTar"))
-        campo("VALOR DA TARIFA", _moeda(_procurar(grupo, "tarifa/vTar")))
+        campo("VALOR DA TARIFA", moeda(_procurar(grupo, "tarifa/vTar")))
         campo(
             "ARTIGOS PERIGOSOS",
             "; ".join(
@@ -402,8 +394,8 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
         campo("DIREÇÃO", DIRECOES.get(direcao, direcao))
         campo("VIAGEM", _procurar(grupo, "nViag"))
         campo("BALSAS", ", ".join(_procurar(e, "xBalsa") for e in _filhos(grupo, "balsa")))
-        campo("VALOR DA PRESTAÇÃO (BC DO AFRMM)", _moeda(_procurar(grupo, "vPrest")))
-        campo("AFRMM", _moeda(_procurar(grupo, "vAFRMM")))
+        campo("VALOR DA PRESTAÇÃO (BC DO AFRMM)", moeda(_procurar(grupo, "vPrest")))
+        campo("AFRMM", moeda(_procurar(grupo, "vAFRMM")))
         tipo = _procurar(grupo, "tpNav")
         campo("TIPO DE NAVEGAÇÃO", {"0": "0-Interior", "1": "1-Cabotagem"}.get(tipo, tipo))
         campo(
@@ -426,7 +418,7 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
         campo("RESPONSÁVEL PELO FATURAMENTO", RESPONSAVEL_FATURAMENTO.get(resp, resp))
         emi = _procurar(grupo, "trafMut/ferrEmi")
         campo("FERROVIA EMITENTE", RESPONSAVEL_FATURAMENTO.get(emi, emi))
-        campo("VALOR DO FRETE (TRÁFEGO MÚTUO)", _moeda(_procurar(grupo, "trafMut/vFrete")))
+        campo("VALOR DO FRETE (TRÁFEGO MÚTUO)", moeda(_procurar(grupo, "trafMut/vFrete")))
         campo("CT-e DA FERROVIA DE ORIGEM", _procurar(grupo, "trafMut/chCTeFerroOrigem"))
         campo(
             "FERROVIAS ENVOLVIDAS",
@@ -436,7 +428,7 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
             ),
         )
     elif nome == "duto":
-        campo("VALOR DA TARIFA", _moeda(_procurar(grupo, "vTar")))
+        campo("VALOR DA TARIFA", moeda(_procurar(grupo, "vTar")))
         campo("INÍCIO DA PRESTAÇÃO", _data_curta(_procurar(grupo, "dIni")))
         campo("FIM DA PRESTAÇÃO", _data_curta(_procurar(grupo, "dFim")))
         campo("REFERÊNCIA DO PAGAMENTO", _data_curta(_procurar(grupo, "dRefPgto")))
@@ -467,7 +459,7 @@ def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
         )
     indicador = _procurar(raiz, "CTe/infCte/ide/indIEToma")
     dados.indicador_ie_tomador = INDICADOR_IE_TOMADOR.get(indicador, indicador)
-    dados.valor_carga_averbacao = _moeda(
+    dados.valor_carga_averbacao = moeda(
         _procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/vCargaAverb")
     )
     dados.outras_caracteristicas = _procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/xOutCat")
@@ -485,7 +477,7 @@ def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
             TIPOS_OUTROS.get(tipo, tipo),
             _procurar(outro, "descOutros"),
             _procurar(outro, "nDoc"),
-            _moeda(_procurar(outro, "vDocFisc")),
+            moeda(_procurar(outro, "vDocFisc")),
         ]
         dados.outros_documentos.append(" ".join(filter(None, partes)))
     dados.chaves_dce = [
@@ -511,9 +503,9 @@ def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
     icms = next((g for e in imp if local(e.tag) == "ICMS" for g in e), None)
     deson = _campo_icms(icms, "vICMSDeson")
     if deson:
-        dados.desoneracao_icms = f"{_moeda(deson)} (cBenef {_campo_icms(icms, 'cBenef')})"
-    dados.valor_total_tributos = _moeda(_procurar(imp, "vTotTrib"))
-    dados.valor_total_dfe = _moeda(_procurar(imp, "vTotDFe"))
+        dados.desoneracao_icms = f"{moeda(deson)} (cBenef {_campo_icms(icms, 'cBenef')})"
+    dados.valor_total_tributos = moeda(_procurar(imp, "vTotTrib"))
+    dados.valor_total_dfe = moeda(_procurar(imp, "vTotDFe"))
     dados.informacoes_fisco = _procurar(imp, "infAdFisco")
     dados.partilha_icms = campos_partilha_icms(imp)
     dados.ibs_cbs = campos_ibs_cbs(imp)
@@ -602,16 +594,16 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         ),
         origem=_municipio_uf(raiz, "Ini"),
         destino=_municipio_uf(raiz, "Fim"),
-        valor_servico=_moeda(_procurar(raiz, "CTe/infCte/vPrest/vTPrest")),
-        valor_receber=_moeda(_procurar(raiz, "CTe/infCte/vPrest/vRec")),
+        valor_servico=moeda(_procurar(raiz, "CTe/infCte/vPrest/vTPrest")),
+        valor_receber=moeda(_procurar(raiz, "CTe/infCte/vPrest/vRec")),
         cst_icms=_campo_icms(icms, "CST"),
-        base_icms=_moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
+        base_icms=moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
         aliquota_icms=_campo_icms(icms, "pICMS", "pICMSSTRet", "pICMSOutraUF"),
-        valor_icms=_moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
+        valor_icms=moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
         reducao_bc_icms=_campo_icms(icms, "pRedBC", "pRedBCOutraUF"),
         qr_code=_procurar(raiz, "CTe/infCTeSupl/qrCodCTe", "infCTeSupl/qrCodCTe"),
         observacoes=_procurar(raiz, "CTe/infCte/compl/xObs"),
-        valor_carga=_moeda(_procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/vCarga")),
+        valor_carga=moeda(_procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/vCarga")),
         produto_predominante=_procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/proPred"),
     )
 
@@ -622,7 +614,7 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         if local(elemento.tag) != "Comp":
             continue
         nome = _procurar(elemento, "xNome")
-        valor = _moeda(_procurar(elemento, "vComp"))
+        valor = moeda(_procurar(elemento, "vComp"))
         if nome:
             dados_dacte.componentes.append((nome, valor))
 
@@ -708,9 +700,8 @@ def _cabecalho(f: Folhas, dados: DadosDacte) -> float:
     )
     y -= 4 * mm
     if dados.chave:
-        barra = CodigoDeBarrasChave(dados.chave, barHeight=7 * mm, barWidth=0.4)
-        barra.drawOn(pdf, margem, y - 7 * mm)
-        y -= 9 * mm
+        desenhar_codigo_da_chave(pdf, dados.chave, margem, y + 1.5 * mm, ALTURA_CODIGO_TRANSPORTE)
+        y -= 16.5 * mm
     if f.folha > 1:
         # Folhas adicionais repetem emitente, inscrição, CNPJ e natureza da operação.
         pdf.setFont("Helvetica-Bold", 7)
@@ -878,13 +869,15 @@ def _quadros(f: Folhas, dados: DadosDacte) -> None:
 def gerar_dacte(dados: DadosDacte) -> bytes:
     """Gera o DACTE em PDF (A4 paisagem), com quantas folhas forem necessárias."""
 
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DACTE {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

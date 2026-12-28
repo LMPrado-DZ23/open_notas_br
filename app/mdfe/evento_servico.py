@@ -14,7 +14,7 @@ Mesmo desenho do serviço de eventos do CT-e, com o que o MOC do MDF-e muda. Reg
    sequência — só os campos que vierem, porque o schema do retorno os deixa opcionais);
 6. **evento e auditoria vão no mesmo commit**: sem trilha não há aceite gravado;
 7. **cancelamento marca `cancelado_em` e encerramento marca `encerrado_em`**, mas só com aceite — marcar antes
-   seria mentir no banco;
+   seria mentir no banco. No cancelamento, o aceite por 631 não basta: falta o evento que cita o protocolo desta autorização;
 8. **MDF-e encerrado não recebe evento novo, e a recusa é aqui, sem chamar o autorizador**: o MOC MDF-e 3.00b
    rejeita com 609 ("MDFe já está encerrado na base de dados") o cancelamento (§6.1.1, regra K06), a inclusão de
    condutor (§6.3.1, K04) e a inclusão de DF-e (§6.4.1, K04). O próprio encerramento já aceito é devolvido como
@@ -41,7 +41,8 @@ enviada e não sabemos o desfecho). A escolha da sequência de um pedido novo:
 O 631 diz que **existe** um evento naquela sequência; não diz qual, nem devolve protocolo. Por isso:
 
 - **cancelamento e encerramento**: o evento é único por MDF-e, então "já existe" responde ao pedido. Vale
-  como aceite, sem protocolo e sem `procEventoMDFe` (`comprovado = false`). O XML guardado é o da tentativa
+  como aceite, sem protocolo e sem `procEventoMDFe` (`comprovado = false`). O MDF-e só é dado por cancelado quando a
+  consulta da chave lista o evento com o protocolo desta autorização. O XML guardado é o da tentativa
   pendente, se havia uma; senão, o enviado agora;
 - **inclusão de condutor e de DF-e**: só é aceite quando o pedido repete uma tentativa pendente nossa de
   mesmo `detEvento` — aí o que está no autorizador só pode ser o que enviamos antes. Sem tentativa pendente
@@ -646,7 +647,9 @@ async def registrar(
             elif not aceito:
                 # O evento desta sequência é de outra origem: o conteúdo dele não é o que este pedido enviou.
                 registro.xml_evento = None
-        if aceito and tipo == construtor.TIPO_CANCELAMENTO:
+        # O 631 não diz qual autorização o cancelamento de lá cita: só o evento registrado agora, ou o que a consulta lista
+        # com o `nProt` desta (`app.transportes.eventos_da_consulta`), cancela o documento.
+        if resultado.registrado and tipo == construtor.TIPO_CANCELAMENTO:
             documento.cancelado_em = datetime.now(UTC)
         if aceito and tipo == construtor.TIPO_ENCERRAMENTO:
             documento.encerrado_em = datetime.now(UTC)

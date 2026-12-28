@@ -1,7 +1,7 @@
 """índices da venda em `documentos_v2` e `invoices` (uma venda, uma nota)
 
 Revision ID: 0099
-Revises: 0089
+Revises: 0098
 Create Date: 2026-12-27
 
 A venda é a cadeia de `substitui_referencia`, lida em toda emissão que substitui e em toda leitura de documento autorizado
@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "0099"
-down_revision: str | None = "0089"
+down_revision: str | None = "0098"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

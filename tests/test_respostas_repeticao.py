@@ -36,6 +36,7 @@ from app.transportes import reconciliacao as transportes
 from sqlalchemy import delete, select
 
 from tests import cteos_comum
+from tests.apoio_origem import ORIGEM
 from tests.contrato_v2_comum import evento_enviado, prot_nfe, ret_evento, situacao
 from tests.contrato_v2_comum import referencia as referencia_v2
 from tests.disputa import gravar, situacao_gravada
@@ -653,9 +654,11 @@ async def test_consulta_de_transporte_nao_grava_codigo_que_nao_decide(
         tenant_id=tenant_id,
         tipo_documento="cte",
         chave="5" * 44,
+        ambiente="2",
         retorno=SimpleNamespace(chave="5" * 44, cstat=cstat, motivo="Motivo", autorizada=False),
         montar_proc=lambda *_: pytest.fail("sem autorização não monta prova"),
         validar_proc=lambda _: pytest.fail("sem autorização não valida prova"),
+        origem=ORIGEM,
     )
 
     assert resultado.cstat == cstat
@@ -684,6 +687,7 @@ async def test_consulta_de_nfe_nao_grava_codigo_que_nao_decide(
         transporte=TransporteResposta(resposta_situacao(cstat=cstat, protocolo=None)),
         url="https://homologacao.sefaz.invalida/nfe/ws",
         ambiente="2",
+        origem=ORIGEM,
     )
 
     assert resultado.cstat == cstat

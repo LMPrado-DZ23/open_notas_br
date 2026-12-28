@@ -17,8 +17,10 @@ espera a rede. Por isso o documento é relido com trava depois da resposta, e pr
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from lxml import etree
 from sqlalchemy import select
@@ -31,6 +33,7 @@ from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
+    CSTAT_AUTORIZADA,
     CSTAT_NAO_CONSTA,
     SituacaoNFe,
     interpretar_retorno,
@@ -42,7 +45,10 @@ from app.nfe.consulta import (
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, NfeProcVerificado, verificar_nfeproc
 from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
+
+logger = logging.getLogger(__name__)
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
@@ -91,17 +97,25 @@ def digest_assinado(xml_assinado: str | None) -> str | None:
 
 
 async def registrar_autorizacao(
-    sessao: AsyncSession, documento: FiscalDocument, *, protocolo: str | None, xml_autorizado: str
+    sessao: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    protocolo: str | None,
+    xml_autorizado: str,
+    ja_cancelada: bool = False,
 ) -> None:
     """O único ponto que grava a prova de autorização no documento fiscal: o processado (`nfeProc` e afins) e o
     protocolo. Sem commit, na transação de quem chama, que já travou o documento.
 
     O registro do `/v2` da NF-e ou NFC-e que terminara sem nota acompanha na mesma transação
     (`app.api.v2.documentos.registro_acompanha_prova`): recibo da v1, reconciliação, consulta, retorno do envio, SVC e
-    regularização da contingência passam por aqui. `tests/test_prova_gravada_inventario.py` recusa outro ponto.
+    regularização da contingência passam por aqui. Com `ja_cancelada`, quem chama cancela a nota em seguida, na mesma
+    transação, e o registro vai de uma vez ao estado final, com um aviso só. `tests/test_prova_gravada_inventario.py` recusa outro ponto.
     """
     documento.protocolo = protocolo
     documento.xml_autorizado = xml_autorizado
+    if ja_cancelada:
+        return
     # Importado na chamada: o `/v2` depende deste módulo.
     from app.api.v2.documentos import registro_acompanha_prova
 
@@ -141,8 +155,19 @@ class ResultadoReconciliacao:
     protocolo: str | None
     xml_autorizado: bytes | None
     documento_id: uuid.UUID
-    #: Cancelada por outra requisição durante a consulta: tem prova, mas não é autorizada.
+    #: Cancelada, com prova: por outra requisição durante a consulta, ou pelo evento que a própria consulta listou.
     cancelada: bool = False
+    #: O pedido foi confirmar a nota já autorizada que uma consulta disse encerrada: nada foi emitido.
+    confirmacao: bool = False
+
+    @property
+    def desfecho(self) -> str:
+        """O resultado que vai para a trilha."""
+        if self.cancelada:
+            return "cancelada"
+        if self.confirmacao:
+            return "marca_retirada" if self.autorizada else "marca_mantida"
+        return "autorizada" if self.autorizada else "sem_autorizacao"
 
 
 def montar_procnfe(nfe_assinada: bytes, protocolo_xml: bytes) -> bytes:
@@ -180,6 +205,15 @@ def _verificar_procnfe(documento: FiscalDocument, protocolo_xml: bytes) -> NfePr
     )
 
 
+def _autorizacao_da_cancelada(documento: FiscalDocument, protocolo_xml: bytes) -> bytes | None:
+    """O `nfeProc` da nota que a consulta diz cancelada, se o `protNFe` é de autorização e confere com o XML assinado daqui."""
+    try:
+        verificado = _verificar_procnfe(documento, protocolo_xml)
+    except NfeProcInvalido:
+        return None
+    return verificado.xml_original if verificado.cstat in CSTAT_AUTORIZADA else None
+
+
 def tem_autorizacao(documento: FiscalDocument) -> bool:
     """Há prova de autorização gravada: nenhuma resposta posterior de consulta, recibo ou envio a substitui.
 
@@ -201,6 +235,90 @@ def foi_cancelada(documento: FiscalDocument) -> bool:
 def autorizacao_vigente(documento: FiscalDocument) -> bool:
     """Autorizado e não cancelado: o que as respostas chamam de autorizado. MDF-e encerrado continua autorizado."""
     return tem_autorizacao(documento) and not foi_cancelada(documento)
+
+
+#: Consulta que diz o documento encerrado: cancelado (101; 151 e 155, fora do prazo) ou substituído (102).
+CSTAT_ENCERRADO = frozenset({"101", "102", "151", "155"})
+_CONSULTA_ENCERRADA = "consulta_encerrada"
+_CONSULTA_ENCERRADA_EM = "consulta_encerrada_em"
+#: `xMotivo` da confirmação que não tirou o sinal: a consulta anterior vale, e a nova não provou o contrário.
+MOTIVO_A_CONFIRMAR = (
+    "uma consulta disse o documento encerrado, sem o evento que o prove, e esta não provou que ele vale: a situação segue "
+    "a confirmar"
+)
+
+
+def marca_da_consulta(documento: FiscalDocument) -> tuple[str, str] | None:
+    """O `cStat` que disse o documento encerrado e o instante da última consulta que o disse; `None` sem o sinal."""
+    bruto = documento.resposta_bruta or {}
+    if _CONSULTA_ENCERRADA not in bruto:
+        return None
+    return bruto[_CONSULTA_ENCERRADA], bruto.get(_CONSULTA_ENCERRADA_EM, "")
+
+
+def consulta_diz_encerrado(documento: FiscalDocument) -> bool:
+    return marca_da_consulta(documento) is not None
+
+
+def protocolo_diverge(documento: FiscalDocument, protocolo: str | None) -> bool:
+    """A consulta trouxe protocolo, e ele não é o da autorização gravada: a resposta não fala desta autorização, e nada
+    dela é gravado. O registro no log não leva chave nem protocolo."""
+    if not protocolo or protocolo == documento.protocolo:
+        return False
+    logger.warning(
+        "consulta de situação com protocolo de outra autorização; nada foi gravado",
+        extra={"documento_id": str(documento.id), "tipo_documento": documento.tipo_documento},
+    )
+    return True
+
+
+def anotar_consulta(documento: FiscalDocument, cstat: str) -> bool:
+    """Guarda o que a consulta disse sobre um documento com prova de autorização, sem tocar a prova nem o estado.
+
+    101, 102, 151 e 155 sem o evento não provam o cancelamento, e o impresso não pode sair como válido. Um 100 posterior
+    não apaga o sinal: nenhum evento do emitente ou do Fisco desfaz o cancelamento ou a substituição (relações de eventos
+    do MOC 7.0 e do MOC CT-e 4.00, Visão Geral, 3.7.1), e ele pode ser resposta mais velha, ou de autorizador ainda sem o
+    evento. O sinal acaba com a prova do evento ou com a confirmação pedida pelo emitente (`retirar_marca`). Quem
+    chama travou o documento e conferiu o `nProt` da resposta (`protocolo_diverge`). Responde se havia o que gravar.
+    """
+    if cstat not in CSTAT_ENCERRADO or not autorizacao_vigente(documento):
+        return False
+    marca = marca_da_consulta(documento)
+    documento.resposta_bruta = {
+        **(documento.resposta_bruta or {}),
+        _CONSULTA_ENCERRADA: marca[0] if marca else cstat,
+        _CONSULTA_ENCERRADA_EM: datetime.now(UTC).isoformat(),
+    }
+    return True
+
+
+def retirar_marca(
+    documento: FiscalDocument,
+    marca: tuple[str, str] | None,
+    *,
+    cstat: str,
+    protocolo: str | None,
+    encerramento_listado: bool,
+) -> bool:
+    """A saída do documento válido marcado por uma consulta errada, só na confirmação que o emitente pede.
+
+    `marca` é a de antes da consulta nova: se outra consulta tornou a dizer encerrado enquanto esta esperava a rede, o
+    sinal fica. A resposta tem de dizer autorizado, com o protocolo gravado, e não listar cancelamento nem substituição,
+    nem mesmo sem prova. Quem chama travou o documento."""
+    if (
+        marca is None
+        or marca != marca_da_consulta(documento)
+        or cstat not in CSTAT_AUTORIZADA
+        or protocolo != documento.protocolo
+        or encerramento_listado
+    ):
+        return False
+    documento.resposta_bruta = {
+        campo: valor
+        for campo, valor in (documento.resposta_bruta or {}).items()
+        if campo not in (_CONSULTA_ENCERRADA, _CONSULTA_ENCERRADA_EM)
+    } or None
+    return True
 
 
 def motivo_gravado(documento: FiscalDocument) -> str | None:
@@ -285,6 +403,8 @@ async def reconciliar(
     url: str,
     ambiente: str,
     modelo_esperado: str = "55",
+    confirmar: bool = False,
+    origem: Origem,
 ) -> ResultadoReconciliacao:
     """Consulta a situação da chave e atualiza o documento.
 
@@ -294,6 +414,17 @@ async def reconciliar(
 
     Se essa transação também já o cancelou, é `cancelada=True` e `autorizada=False`, com a mesma prova e `cStat`
     vazio: o banco não guarda o código de situação da nota cancelada.
+
+    `confirmar` é o pedido explícito do emitente: a nota autorizada que uma consulta disse encerrada
+    (`consulta_diz_encerrado`) também é consultada. O evento listado grava a prova do cancelamento; `retirar_marca` diz
+    quando o sinal sai; se ele fica, o resultado traz o `cStat` dele e `autorizada=False`. Sem `confirmar` (worker), ou
+    sem o sinal, documento com prova é recusado.
+
+    O documento sem autorização gravada que a consulta diz cancelado termina cancelado se a resposta traz as duas provas: o
+    `protNFe` de autorização, conferido com o XML assinado daqui, e o evento. Sem uma delas nada é gravado: o documento segue
+    sem confirmação, e a saída é consultar de novo.
+
+    `origem` é quem perguntou e por qual rota, para a trilha do cancelamento que a consulta achar.
 
     Se o documento foi removido, ou a chave passou a outro documento, é `DocumentoNaoEncontrado`.
 
@@ -310,7 +441,8 @@ async def reconciliar(
     ambiente_documento = _tp_ambiente_documento(documento)
     if ambiente != ambiente_documento:
         raise ValueError("ambiente da consulta diverge do ambiente persistido do documento")
-    if tem_autorizacao(documento):
+    marca = marca_da_consulta(documento) if confirmar and autorizacao_vigente(documento) else None
+    if tem_autorizacao(documento) and marca is None:
         raise ValueError("documento já possui evidência persistida de autorização")
 
     pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
@@ -325,12 +457,20 @@ async def reconciliar(
     situacao: SituacaoNFe = interpretar_retorno(resposta.xml_fiscal)
     if situacao.chave != chave:
         raise ValueError("resposta de consulta pertence a outra chave")
+    if situacao.ambiente != ambiente:
+        raise ValueError("resposta de consulta pertence a outro ambiente")
     if situacao.protocolo_xml:
         protocolo_raiz = _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe")
         protocolo_chave = protocolo_raiz.findtext(f".//{{{NS}}}chNFe")
         if protocolo_chave != chave:
             raise ValueError("protocolo de consulta pertence a outra chave")
 
+    # Importados na chamada: os dois dependem deste módulo.
+    from app.contrato_v2 import reconsulta
+    from app.nfe import evento_servico
+
+    eventos = reconsulta.eventos_da_resposta(resposta.xml_fiscal, chave=chave, tp_amb=ambiente)
+    await evento_servico.travar_para_a_consulta(sessao, tenant_id, chave, eventos)
     atual = await reler_com_trava(
         sessao, tenant_id, FiscalDocument.id == documento.id, FiscalDocument.chave == chave
     )
@@ -338,14 +478,31 @@ async def reconciliar(
         raise DocumentoNaoEncontrado(chave)
     documento = atual
     if tem_autorizacao(documento):
+        encerramento_listado = await evento_servico.aplicar_consulta(
+            sessao,
+            documento,
+            cstat=situacao.cstat,
+            protocolo=situacao.protocolo,
+            eventos=eventos,
+            origem=origem,
+        )
+        retirar_marca(
+            documento,
+            marca,
+            cstat=situacao.cstat,
+            protocolo=situacao.protocolo,
+            encerramento_listado=encerramento_listado,
+        )
         await sessao.commit()
         cancelada = foi_cancelada(documento)
+        mantida = marca_da_consulta(documento) if marca is not None and not cancelada else None
         return ResultadoReconciliacao(
             chave=chave,
-            cstat=cstat_gravado(documento),
-            motivo=motivo_gravado(documento),
-            autorizada=not cancelada,
+            cstat=mantida[0] if mantida else cstat_gravado(documento),
+            motivo=MOTIVO_A_CONFIRMAR if mantida else motivo_gravado(documento),
+            autorizada=not cancelada and mantida is None,
             cancelada=cancelada,
+            confirmacao=marca is not None,
             protocolo=documento.protocolo,
             xml_autorizado=(
                 documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
@@ -354,7 +511,10 @@ async def reconciliar(
         )
 
     xml_autorizado: bytes | None = None
-    if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
+    ja_cancelada = evento_servico.cancelamento_provado(eventos, situacao.protocolo) is not None
+    if situacao.cstat in CSTAT_ENCERRADO and situacao.protocolo_xml and ja_cancelada:
+        xml_autorizado = _autorizacao_da_cancelada(documento, situacao.protocolo_xml)
+    elif situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
         try:
             xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
         except NfeProcInvalido as exc:
@@ -384,14 +544,25 @@ async def reconciliar(
             documento,
             protocolo=situacao.protocolo,
             xml_autorizado=xml_autorizado.decode("utf-8"),
+            ja_cancelada=ja_cancelada,
+        )
+        await evento_servico.aplicar_consulta(
+            sessao,
+            documento,
+            cstat=situacao.cstat,
+            protocolo=situacao.protocolo,
+            eventos=eventos,
+            origem=origem,
         )
     await sessao.commit()
+    cancelada = xml_autorizado is not None and foi_cancelada(documento)
 
     return ResultadoReconciliacao(
         chave=chave,
         cstat=situacao.cstat,
         motivo=situacao.motivo,
-        autorizada=xml_autorizado is not None,
+        autorizada=xml_autorizado is not None and not cancelada,
+        cancelada=cancelada,
         protocolo=situacao.protocolo if xml_autorizado else None,
         xml_autorizado=xml_autorizado,
         documento_id=documento.id,
@@ -399,23 +570,29 @@ async def reconciliar(
 
 
 __all__ = [
+    "CSTAT_ENCERRADO",
+    "MOTIVO_A_CONFIRMAR",
     "TIPO_DO_MODELO",
     "DocumentoNaoEncontrado",
     "ProtocoloDeOutraAssinatura",
     "ResultadoReconciliacao",
     "ambiente_do_documento",
+    "anotar_consulta",
     "aplicar_recibo",
     "autorizacao_vigente",
+    "consulta_diz_encerrado",
     "consulta_registra",
     "cstat_da_prova",
     "cstat_gravado",
     "digest_assinado",
     "foi_cancelada",
     "gravar_autorizacao",
+    "marca_da_consulta",
     "montar_procnfe",
     "motivo_gravado",
     "reconciliar",
     "registrar_autorizacao",
+    "retirar_marca",
     "tem_autorizacao",
     "veredito_gravado",
 ]

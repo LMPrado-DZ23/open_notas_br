@@ -351,7 +351,13 @@ def qr_para_imagem(conteudo: str) -> ImageReader | None:
     if not conteudo:
         return None
     buffer = BytesIO()
-    segno.make(conteudo, error="m").save(buffer, kind="png", scale=3, border=1)
+    try:
+        codigo = segno.make(conteudo, error="m")
+    except segno.DataOverflowError as exc:
+        from app.danfe.base import ErroRepresentacao
+
+        raise ErroRepresentacao("o conteúdo do QR Code no XML não cabe num QR Code") from exc
+    codigo.save(buffer, kind="png", scale=3, border=1)
     buffer.seek(0)
     return ImageReader(buffer)
 
@@ -481,3 +487,76 @@ class CodigoDeBarrasChave(code128.Code128):
         simbolos = simbolos_code128_chave(self.validated)
         self.encoded = [*simbolos, dv_code128(simbolos), _STOP]
         return self.encoded
+
+
+#: Módulo (a barra mais fina) de 0,26 mm, entre o mínimo de 0,02 cm (MOC 7.0 e DC-e, Anexo II) e o máximo de 0,03 cm
+#: (MOC CT-e 4.00, Anexo II, 2.17; MOC MDF-e 3.00b, Anexo II, 2.2). A chave numérica sai com 7,3 cm, acima dos 6 cm
+#: que o MOC 7.0 (Anexo II, item 2) exige do DANFE.
+MODULO = 0.75
+#: Área do código com as margens: 9 cm na horizontal (CT-e e MDF-e, os mesmos itens). A chave com CNPJ alfanumérico
+#: ocupa mais módulos, e o módulo dela diminui para caber.
+LARGURA_MAXIMA = 90 * mm
+#: Margem de silêncio de cada lado, em módulos: 10 nos três manuais.
+SILENCIO = 10
+#: DANFE: mínimo de 0,8 cm (MOC 7.0, Anexo II, item 2). DACE e DANFSe não fixam altura.
+ALTURA_CODIGO = 10 * mm
+#: DACTE e DAMDFE: de 1,5 a 2,5 cm.
+ALTURA_CODIGO_TRANSPORTE = 15 * mm
+
+
+def fundo_branco(pdf: Canvas, x: float, y: float, largura: float, altura: float) -> None:
+    """Tira a marca d'água de trás de um código que o leitor precisa ver sobre branco."""
+    pdf.saveState()
+    pdf.setFillColor(colors.white)
+    pdf.rect(x, y, largura, altura, fill=1, stroke=0)
+    pdf.restoreState()
+
+
+def desenhar_codigo_de_barras(
+    pdf: Canvas,
+    codigo: code128.Code128,
+    x: float,
+    topo: float,
+    *,
+    largura_maxima: float = LARGURA_MAXIMA,
+) -> None:
+    """Desenha `codigo` a partir de `x`, com a margem de silêncio e o fundo branco dentro da área."""
+    modulos = codigo.width / codigo.barWidth
+    codigo.barWidth = min(codigo.barWidth, largura_maxima / (modulos + 2 * SILENCIO))
+    codigo.lquiet = codigo.rquiet = SILENCIO * codigo.barWidth
+    codigo.quiet = 1
+    base = topo - codigo.barHeight
+    fundo_branco(pdf, x, base, codigo.width, codigo.barHeight)
+    pdf.saveState()
+    pdf.setFillColor(colors.black)
+    codigo.drawOn(pdf, x, base)
+    pdf.restoreState()
+
+
+def desenhar_codigo_da_chave(
+    pdf: Canvas,
+    chave: str,
+    x: float,
+    topo: float,
+    altura: float,
+    *,
+    largura_maxima: float = LARGURA_MAXIMA,
+) -> None:
+    """Código de barras da chave (ou dos "Dados da NF-e" do FS-DA)."""
+    desenhar_codigo_de_barras(
+        pdf,
+        CodigoDeBarrasChave(chave, barHeight=altura, barWidth=MODULO, quiet=0),
+        x,
+        topo,
+        largura_maxima=largura_maxima,
+    )
+
+
+#: Quatro módulos de margem do QR Code (ISO/IEC 18004) na menor versão que as URLs dos documentos ocupam.
+MARGEM_QR = 3 * mm
+
+
+def desenhar_qr(pdf: Canvas, imagem: ImageReader, x: float, y: float, lado: float) -> None:
+    """QR Code de `lado` com o canto inferior esquerdo em `x`, `y` e a margem clara em volta."""
+    fundo_branco(pdf, x - MARGEM_QR, y - MARGEM_QR, lado + 2 * MARGEM_QR, lado + 2 * MARGEM_QR)
+    pdf.drawImage(imagem, x, y, width=lado, height=lado, mask="auto")

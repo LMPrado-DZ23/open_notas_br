@@ -34,6 +34,10 @@ NS_CTE = "http://www.portalfiscal.inf.br/cte"
 #: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
 SERVICO = servicos_soap.CTE_CONSULTA
 VERSAO = "4.00"
+#: "CTe de Substituição": marcação que o Fisco gera na original quando autoriza a substituta (MOC CT-e 4.00, Visão
+#: Geral, p. 27 e §3.7.2, p. 28), nos modelos 57 e 67.
+EVENTO_SUBSTITUICAO = "240140"
+EVENTO_CANCELAMENTO = "110111"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 SCHEMA_PEDIDO = raiz_schemas() / "cte-4.00" / "consSitCTe_v4.00.xsd"
 
@@ -53,6 +57,12 @@ class SituacaoCTe:
     motivo: str | None
     protocolo: str | None = None
     protocolo_xml: bytes | None = None
+    #: `cStat` e `xMotivo` da própria consulta; `cstat` é o do protocolo, que segue 100 depois do cancelamento.
+    cstat_consulta: str = ""
+    motivo_consulta: str | None = None
+    #: `procEventoCTe` do cancelamento e do 240140 (CT-e de Substituição autorizado) que a consulta listou, e o que não diz
+    #: de que evento fala. Ainda sem conferir.
+    encerramentos: tuple[bytes, ...] = ()
 
     @property
     def autorizada(self) -> bool:
@@ -90,7 +100,7 @@ async def consultar_situacao(
     )
 
 
-def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> SituacaoCTe:
+def interpretar_retorno(dados: bytes | etree._Element, *, chave: str, ambiente: str) -> SituacaoCTe:
     """Interpreta ``retConsSitCTe`` preservando o ``protCTe`` recebido."""
     if isinstance(dados, bytes):
         try:
@@ -113,8 +123,11 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
         valores = raiz.xpath(f"{caminho}/text()", namespaces=ns)
         return valores[0].strip() if valores else None
 
+    if texto("./cte:tpAmb") != ambiente:
+        raise ValueError("ambiente ausente ou divergente da consulta")
     cstat = texto("./cte:cStat") or ""
     motivo = texto("./cte:xMotivo")
+    cstat_consulta, motivo_consulta = cstat, motivo
     protocolo_xml: bytes | None = None
     protocolo: str | None = None
     protocolos = raiz.xpath("./cte:protCTe", namespaces=ns)
@@ -138,11 +151,23 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
         motivo=motivo.strip() if motivo else None,
         protocolo=protocolo.strip() if protocolo else None,
         protocolo_xml=protocolo_xml,
+        cstat_consulta=cstat_consulta,
+        motivo_consulta=motivo_consulta,
+        encerramentos=tuple(
+            etree.tostring(item)
+            for item in raiz.xpath(
+                f".//cte:procEventoCTe[not(.//cte:eventoCTe/cte:infEvento/cte:tpEvento)"
+                f" or cte:eventoCTe/cte:infEvento/cte:tpEvento[.='{EVENTO_CANCELAMENTO}' or .='{EVENTO_SUBSTITUICAO}']]",
+                namespaces=ns,
+            )
+        ),
     )
 
 
 __all__ = [
     "CSTAT_AUTORIZADA",
+    "EVENTO_CANCELAMENTO",
+    "EVENTO_SUBSTITUICAO",
     "SCHEMA_PEDIDO",
     "SERVICO",
     "SituacaoCTe",

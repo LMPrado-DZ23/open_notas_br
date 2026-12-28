@@ -22,6 +22,7 @@ from app.core import servicos_soap
 from app.nfe.consulta import (
     CSTAT_AUTORIZADA,
     interpretar_retorno,
+    modelo_da_chave,
     montar_consSitNFe,
     validar_pedido,
     validar_retorno,
@@ -35,6 +36,7 @@ from app.nfe.evento import (
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from app.nfe.reconciliacao import montar_procnfe
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 #: Evento registrado (135), registrado sem vínculo (136) e registrado fora do prazo (155): MOC 7.0, tabela de
@@ -50,6 +52,18 @@ def cstat_registrado(tipo: str) -> frozenset[str]:
     """Os `cStat` que dizem que um evento deste tipo está registrado."""
     cancela = tipo in (TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO)
     return CSTAT_CANCELAMENTO_HOMOLOGADO if cancela else CSTAT_EVENTO_REGISTRADO
+
+
+#: Descrição de `POST /v2/{modelo}/documentos/{referencia}/reconsultar` no contrato.
+DESCRICAO_RECONSULTAR = (
+    "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao "
+    "autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem "
+    "marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, "
+    "`GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou "
+    "`POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). "
+    "Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a "
+    "`cancelado` também aqui."
+)
 
 
 class RespostaDeOutraChave(ValueError):
@@ -68,8 +82,10 @@ class EventoConsultado:
     dh_registro: str | None
     xml_evento: str
     xml_retorno: str
-    #: Evento e retorno falam desta nota, deste tipo, desta sequência e deste ambiente.
+    #: Evento e retorno falam desta nota, deste tipo, desta sequência e deste ambiente, e o tipo existe no modelo dela.
     confere: bool
+    #: `nProt` do `detEvento`: no cancelamento, a autorização que ele cancela.
+    protocolo_citado: str | None = None
 
     @property
     def com_prova(self) -> bool:
@@ -78,6 +94,13 @@ class EventoConsultado:
             and self.cstat in cstat_registrado(self.tp_evento)
             and bool(re.fullmatch(PADRAO_PROTOCOLO, self.protocolo or ""))
             and instante(self.dh_registro) is not None
+        )
+
+    def prova_na_nota(self, protocolo: str | None) -> bool:
+        """`com_prova`, e o cancelamento cita a autorização do `protocolo` (o leiaute exige o `nProt`; cancelar não tem volta)."""
+        return self.com_prova and (
+            self.tp_evento not in (TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO)
+            or (self.protocolo_citado is not None and self.protocolo_citado == protocolo)
         )
 
 
@@ -122,13 +145,27 @@ def _eventos(raiz: etree._Element, *, chave: str, tp_amb: str) -> tuple[EventoCo
                 dh_registro=_texto(inf_retorno, f"{{{NS}}}dhRegEvento"),
                 xml_evento=etree.tostring(evento, encoding="unicode"),
                 xml_retorno=etree.tostring(retorno, encoding="unicode"),
-                confere=all(
+                protocolo_citado=_texto(inf_evento, f"{{{NS}}}detEvento/{{{NS}}}nProt"),
+                # O 110112 é só da NFC-e (NT 2018.004).
+                confere=(tipo != TP_CANCELAMENTO_SUBSTITUICAO or modelo_da_chave(chave) == "65")
+                and all(
                     fala_do_evento(inf, chave=chave, tipo=tipo, sequencia=sequencia, tp_amb=tp_amb)
                     for inf in (inf_evento, inf_retorno)
                 ),
             )
         )
     return tuple(lidos)
+
+
+def eventos_da_resposta(
+    xml_fiscal: bytes, *, chave: str, tp_amb: str
+) -> tuple[EventoConsultado, ...]:
+    """Os eventos que o `retConsSitNFe` lista; nenhum, se ele não passa no XSD: resposta fora do leiaute não prova evento."""
+    try:
+        validar_retorno(xml_fiscal)
+    except ErroValidacaoNFe:
+        return ()
+    return _eventos(etree.fromstring(xml_fiscal, PARSER_SEGURO), chave=chave, tp_amb=tp_amb)
 
 
 async def consultar(
@@ -148,6 +185,8 @@ async def consultar(
         raise RespostaDeOutraChave(
             f"a consulta respondeu sobre {situacao.chave or 'nenhuma chave'}"
         )
+    if situacao.ambiente != tp_amb:
+        raise RespostaDeOutraChave("a consulta respondeu por outro ambiente")
     raiz = etree.fromstring(resposta.xml_fiscal, PARSER_SEGURO)
     return SituacaoConsultada(
         chave=chave,
@@ -186,5 +225,6 @@ __all__ = [
     "SituacaoConsultada",
     "consultar",
     "cstat_registrado",
+    "eventos_da_resposta",
     "nfeproc_da_consulta",
 ]

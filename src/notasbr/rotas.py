@@ -2657,7 +2657,7 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)"""
+        """`GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ"""
         return self._chamar(
             "GET",
             f"/v1/nfce/{_p(chave)}/situacao",
@@ -3058,7 +3058,7 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ (não altera nada)"""
+        """`GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ"""
         return self._chamar(
             "GET",
             f"/v1/nfe/{_p(chave)}/situacao",

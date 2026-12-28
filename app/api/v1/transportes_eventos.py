@@ -122,7 +122,11 @@ class EventoOut(BaseModel):
     )
     comprovado: bool = Field(
         default=False,
-        description="true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+        description=(
+            "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados. Cancelamento aceito sem "
+            "prova (631) não cancela o documento aqui: chame GET /v1/transportes/consulta, que grava o evento com o "
+            "protocolo desta autorização"
+        ),
     )
 
 

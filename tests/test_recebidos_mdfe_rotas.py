@@ -391,7 +391,7 @@ class TestIsolamento:
 
         chamadas: list[tuple[str, str]] = []
 
-        def explodir(documento: str, _xml: bytes, *, formato: str) -> bytes:
+        def explodir(documento: str, _xml: bytes, *, formato: str, **_k: object) -> bytes:
             chamadas.append((documento, formato))
             raise ErroRepresentacao("mdfeProc ilegível")
 

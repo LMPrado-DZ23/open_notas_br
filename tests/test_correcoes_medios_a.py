@@ -41,6 +41,7 @@ from lxml import etree
 from sqlalchemy import select, update
 
 from tests import bpe_comum, nf3e_comum
+from tests.apoio_origem import ORIGEM
 from tests.construir import nfe
 from tests.test_nfce_consulta import (
     CHAVE_NFCE,
@@ -249,6 +250,7 @@ async def test_reconciliar_documento_cancelado_nao_repete_o_motivo_da_autorizaca
         url="https://homologacao.sefaz.invalida/nfce/consulta",
         modelo_esperado="65",
         ambiente="2",
+        origem=ORIGEM,
     )
 
     assert (resultado.cancelada, resultado.autorizada) == (True, False)

@@ -181,7 +181,9 @@ class EventoMDFeOut(BaseModel):
         default=False,
         description=(
             "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) "
-            "diz que o evento existe no autorizador, mas vem sem protocolo e sem prova"
+            "diz que o evento existe no autorizador, mas vem sem protocolo e sem prova. "
+            "O cancelamento assim não cancela o MDF-e aqui: chame GET /v1/transportes/consulta, que grava o evento com o "
+            "protocolo desta autorização"
         ),
     )
 

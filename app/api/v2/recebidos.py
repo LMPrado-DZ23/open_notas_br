@@ -59,6 +59,7 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
+from app.danfe.situacao import situacao_do_recebido
 from app.db.models.distribuicao_dfe import NSU_ZERO, DistribuicaoDfeControle
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import AmbienteFiscal
@@ -1266,7 +1267,11 @@ async def pdf_recebido(
     )
     try:
         pdf = await gerar_pdf(
-            gerar_representacao, documento, xml.encode("utf-8"), formato=representacao
+            gerar_representacao,
+            documento,
+            xml.encode("utf-8"),
+            formato=representacao,
+            situacao=await situacao_do_recebido(sessao, linha),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

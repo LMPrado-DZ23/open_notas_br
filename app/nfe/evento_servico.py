@@ -45,9 +45,10 @@ from app.core import retorno_de_evento, servicos_soap, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
-from app.db.documento_travado import fechar_fatura
-from app.db.models.enums import StatusFatura
+from app.db.documento_travado import fechar_fatura, reler_com_trava
+from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.nfe.consulta import interpretar_retorno as interpretar_situacao
 from app.nfe.evento import (
     TP_CANCELAMENTO,
     TP_CANCELAMENTO_PRORROGACAO_1,
@@ -69,7 +70,12 @@ from app.nfe.evento import (
     validar_env_evento,
     validar_env_evento_proprio,
 )
-from app.nfe.reconciliacao import foi_cancelada
+from app.nfe.reconciliacao import (
+    anotar_consulta,
+    autorizacao_vigente,
+    foi_cancelada,
+    protocolo_diverge,
+)
 from app.nfe.transporte import (
     ClienteSefaz,
     ErroSefazDefinitivo,
@@ -77,6 +83,7 @@ from app.nfe.transporte import (
     RespostaSefaz,
     TransporteSOAP,
 )
+from app.nfe.trilha_da_consulta import Origem, cancelado_pela_consulta
 from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -210,7 +217,7 @@ async def _prova(
     tp_amb: str,
     aceita: Callable[[reconsulta.EventoConsultado], bool],
 ) -> reconsulta.EventoConsultado | None:
-    """O primeiro evento com prova (protocolo e data do registro) que `aceita` na consulta de situação, se houver.
+    """O primeiro evento que `aceita` na consulta de situação, se houver: quem chama exige a prova (`prova_na_nota`).
 
     Consulta sem endpoint, sem resposta, recusada ou com resposta inválida não prova nada: `None`.
     """
@@ -221,7 +228,7 @@ async def _prova(
     except (ErroTransporte, ErroSefazDefinitivo, ErroValidacaoNFe, reconsulta.RespostaDeOutraChave):
         return None
     return min(
-        (item for item in situacao.eventos if item.com_prova and aceita(item)),
+        (item for item in situacao.eventos if aceita(item)),
         key=lambda item: item.sequencia,
         default=None,
     )
@@ -303,6 +310,102 @@ async def gravar_prova(
     registro.proc_evento = prova.xml_retorno
     registro.reservado_ate = None
     return registro
+
+
+def _cancelamentos(
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+) -> list[reconsulta.EventoConsultado]:
+    return [item for item in eventos if item.tp_evento in TIPOS_CANCELAMENTO]
+
+
+def cancelamento_provado(
+    eventos: tuple[reconsulta.EventoConsultado, ...], protocolo: str | None
+) -> reconsulta.EventoConsultado | None:
+    """O cancelamento listado que prova o da nota autorizada com este `protocolo`; `None` se nenhum prova."""
+    return min(
+        (item for item in _cancelamentos(eventos) if item.prova_na_nota(protocolo)),
+        key=lambda item: item.sequencia,
+        default=None,
+    )
+
+
+async def travar_para_a_consulta(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    chave: str,
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+) -> None:
+    """A trava dos cancelamentos da nota, quando a consulta lista algum. Antes da linha do documento, como em `registrar`.
+    Sem cancelamento a consulta não grava evento e não espera quem está transmitindo um."""
+    if _cancelamentos(eventos):
+        await travar(sessao, tenant_id, trava_do_evento(chave, TP_CANCELAMENTO))
+
+
+async def aplicar_consulta(
+    sessao: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    cstat: str,
+    protocolo: str | None,
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+    origem: Origem,
+) -> bool:
+    """O que uma consulta de situação prova sobre a nota já autorizada aqui: o cancelamento listado (110111 ou 110112) com
+    prova é gravado e cancela a nota, a fatura e o registro do `/v2`; sem ele, o 101 só deixa o sinal (`anotar_consulta`).
+    Resposta com o protocolo de outra autorização não grava nada. O cancelamento gravado deixa uma linha na trilha, com a
+    `origem` da consulta.
+
+    Quem chama tem a trava do cancelamento (`travar_para_a_consulta`) e a do documento, e faz o commit. Responde se a
+    consulta lista algum cancelamento, com prova ou sem.
+    """
+    listados = _cancelamentos(eventos)
+    if not autorizacao_vigente(documento) or protocolo_diverge(documento, protocolo):
+        return bool(listados)
+    prova = cancelamento_provado(eventos, documento.protocolo)
+    if prova is None:
+        anotar_consulta(documento, cstat)
+        return bool(listados)
+    evento = await gravar_prova(
+        sessao, tenant_id=documento.tenant_id, documento=documento, prova=prova
+    )
+    documento.codigo_status = "CANCELADA"
+    # Importado na chamada: o `/v2` depende deste módulo.
+    from app.api.v2.documentos import registro_acompanha_cancelamento
+
+    # Documento, registro do /v2, fatura: a ordem das travas (`fechar_fatura`).
+    await registro_acompanha_cancelamento(sessao, documento)
+    await _cancelar(sessao, documento, motivo=prova.motivo)
+    await cancelado_pela_consulta(sessao, documento, evento, origem)
+    return True
+
+
+async def registrar_consulta(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    ambiente: AmbienteFiscal,
+    resposta: bytes,
+    origem: Origem,
+) -> None:
+    """`aplicar_consulta` no documento do tenant com esta chave e ambiente, se houver, relido depois da rede. Quem chama já
+    conferiu que o `retConsSitNFe` é desta chave e deste ambiente."""
+    situacao = interpretar_situacao(resposta)
+    eventos = reconsulta.eventos_da_resposta(resposta, chave=chave, tp_amb=tp_amb(ambiente))
+    await travar_para_a_consulta(sessao, tenant_id, chave, eventos)
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.chave == chave, FiscalDocument.ambiente == ambiente
+    )
+    if documento is not None:
+        await aplicar_consulta(
+            sessao,
+            documento,
+            cstat=situacao.cstat,
+            protocolo=situacao.protocolo,
+            eventos=eventos,
+            origem=origem,
+        )
+    await sessao.commit()
 
 
 async def cancelamento_com_prova(
@@ -761,6 +864,7 @@ async def registrar(
             tp_amb=tp_amb(documento.ambiente),
             aceita=lambda item: (
                 item.tp_evento in tipos
+                and item.prova_na_nota(documento.protocolo)
                 and (cancela or ler(item.xml_evento) == conteudo)
                 and (proprio is None or item.sequencia == sequencia)
             ),
