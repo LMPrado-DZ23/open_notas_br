@@ -1,7 +1,8 @@
 """Nenhum lugar do motor fixa 15 posições no protocolo da NF-e e da NFC-e (NT 2025.002-RTC v1.62, §5.1: 15 ou 17).
 
-Acha o limite pela forma (regex `{15}`, `len()` contra 15 ou 16, `max_length=15`, `String(15)`, `[:15]`), e não por
-lista de arquivos: um limite novo falha aqui até ser corrigido ou justificado. A lista diz o que cada um mede.
+Acha o limite pela forma (regex `{15}` ou `{1,15}`, `len()` contra 15 ou 16, `max_length=15`, `String(15)`, `[:15]`, ou uma
+constante que vale 15), e não por lista de arquivos: um limite novo falha aqui até ser corrigido ou justificado, também na
+função que já tem um. A lista diz o que cada um mede. Não vê o tamanho guardado em variável nem `range`.
 """
 
 from __future__ import annotations
@@ -9,6 +10,8 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections import Counter
+from collections.abc import Set
 from pathlib import Path
 
 import pytest
@@ -36,6 +39,9 @@ JUSTIFICADOS: dict[str, set[str]] = {
         "app/nfe/evento.py PADRAO_PROTOCOLO",
     },
     "`TNSU`": {
+        "app/api/v1/transportes_mdfe_dfe.py ConsultaDistribuicaoIn.nsu",
+        "app/api/v2/recebidos.py SincronizarRecebidosIn.nsu",
+        "app/mcp/ferramentas.py _BASE",
         "app/api/v2/recebidos.py ConfigurarDistribuicaoIn.nsu_inicial",
         *(
             f"app/db/models/distribuicao_dfe.py DistribuicaoDfeControle.{campo}"
@@ -61,12 +67,37 @@ JUSTIFICADOS: dict[str, set[str]] = {
         "app/api/v1/nfe_recibo.py consultar_recibo",
         "app/db/models/invoice.py FiscalDocument.recibo",
         "app/db/models/nfce_consulta_recibo.py NfceConsultaRecibo.recibo",
+        "app/nfe/consulta_recibo_nfce_offline.py _validar_recibo",
         "app/nfe/recibo.py montar_consReciNFe",
         "app/nfe/servico.py emitir.documento.recibo",
     },
     "`idLote`, escolhido por quem envia": {
-        f"app/nfe/{modulo}.py montar_env_evento"
-        for modulo in ("epec", "evento", "eventos_rtc", "manifestacao")
+        "app/nfe/lote.py montar_enviNFe",
+        *(
+            f"app/nfe/{modulo}.py montar_env_evento"
+            for modulo in ("epec", "evento", "eventos_rtc", "manifestacao")
+        ),
+    },
+    "mínimo de 15 caracteres da justificativa e da correção": {
+        "app/api/v1/transportes_transmissao.py exigir_contingencia_so_no_offline",
+        "app/api/v2/dce.py _justificativa",
+        "app/bpe/evento.py _justificativa",
+        "app/contrato_v2/contingencia.py EntradaEmContingencia._dados_so_na_contingencia",
+        "app/cte/evento.py montar_cancelamento",
+        "app/dfe_servicos/v1.py EmissaoV1._contingencia_so_no_offline",
+        "app/dfe_servicos/v2.py _justificativa",
+        "app/nfe/cancelamento_nfce_offline.py _validar_justificativa",
+        "app/nfe/evento.py cancelamento",
+        "app/nfe/evento.py carta_correcao",
+        "app/nfe/inutilizacao.py montar_inutilizacao",
+        "app/nfe/manifestacao.py montar_evento",
+        "app/nfse/evento.py PedidoCancelamento.validar",
+    },
+    "parte inteira de valor e de quantidade": {
+        "app/contrato_v2/grupos.py VolIn.qVol",
+        "app/contrato_v2/pedido.py FORMATO_DEC",
+        "app/contrato_v2/prova.py _DECIMAL_NFSE",
+        "app/contrato_v2/tipos.py Decimal_",
     },
     "inscrição municipal, nome, pedido e outros campos do leiaute de cada documento": {
         "app/api/v2/nf3e.py _conferir_dados",
@@ -99,26 +130,44 @@ JUSTIFICADOS: dict[str, set[str]] = {
 }
 
 
-def _constante(no: ast.AST | None, *valores: int) -> bool:
+def _constantes_de_15(fonte: str) -> set[str]:
+    """Nomes que valem 15 em qualquer módulo (`TAMANHO = 15`)."""
+    return {
+        ast.unparse(alvo)
+        for no in ast.walk(ast.parse(fonte))
+        if isinstance(no, ast.Assign | ast.AnnAssign)
+        and isinstance(no.value, ast.Constant)
+        and _constante(no.value, frozenset(), 15)
+        for alvo in (no.targets if isinstance(no, ast.Assign) else [no.target])
+    }
+
+
+def _constante(no: ast.AST | None, nomes: Set[str], *valores: int) -> bool:
+    if isinstance(no, ast.Set | ast.Tuple | ast.List):
+        return any(_constante(e, nomes, *valores) for e in no.elts)
+    if isinstance(no, ast.Name | ast.Attribute):
+        return ast.unparse(no).rsplit(".", 1)[-1] in nomes
     return isinstance(no, ast.Constant) and type(no.value) is int and no.value in valores
 
 
-def _fixa_15(no: ast.AST) -> bool:
+def _fixa_15(no: ast.AST, nomes: Set[str]) -> bool:
     if isinstance(no, ast.Constant):
-        return isinstance(no.value, str) and "{15}" in no.value
+        return isinstance(no.value, str) and re.search(r"\{(\d*,)?15\}", no.value) is not None
     if isinstance(no, ast.Compare):
         lados = [no.left, *no.comparators]
         tamanho = any(isinstance(x, ast.Call) and ast.unparse(x.func) == "len" for x in lados)
-        return tamanho and any(_constante(x, 15, 16) for x in lados)
+        return tamanho and any(_constante(x, nomes, 15, 16) for x in lados)
     if isinstance(no, ast.Call):
-        coluna = ast.unparse(no.func).endswith("String") and any(_constante(a, 15) for a in no.args)
-        return coluna or any(k.arg == "max_length" and _constante(k.value, 15) for k in no.keywords)
-    return isinstance(no, ast.Slice) and _constante(no.upper, 15)
+        tamanhos = [k.value for k in no.keywords if k.arg in {"max_length", "length"}]
+        if ast.unparse(no.func).rsplit(".", 1)[-1] in {"String", "VARCHAR"}:
+            tamanhos += no.args
+        return any(_constante(t, nomes, 15) for t in tamanhos)
+    return isinstance(no, ast.Slice) and _constante(no.upper, nomes, 15)
 
 
-def limites_de_15(fonte: str) -> set[str]:
-    """Quem fixa 15 posições: `Classe.campo`, `funcao` ou `CONSTANTE`. Docstring não conta."""
-    achados: set[str] = set()
+def limites_de_15(fonte: str, nomes: Set[str] = frozenset()) -> set[str]:
+    """Quem fixa 15 posições: `Classe.campo`, `funcao` ou `CONSTANTE`, com ` x2` se forem dois. Docstring não conta."""
+    achados: Counter[str] = Counter()
 
     def descer(no: ast.AST, dono: tuple[str, ...]) -> None:
         if isinstance(no, ast.Expr) and isinstance(no.value, ast.Constant):
@@ -129,19 +178,23 @@ def limites_de_15(fonte: str) -> set[str]:
             dono = (*dono, ast.unparse(no.targets[0]))
         elif isinstance(no, ast.AnnAssign):
             dono = (*dono, ast.unparse(no.target))
-        if _fixa_15(no):
-            achados.add(".".join(dono))
+        if _fixa_15(no, nomes):
+            achados[".".join(dono)] += 1
         for filho in ast.iter_child_nodes(no):
             descer(filho, dono)
 
     descer(ast.parse(fonte), ())
-    return achados
+    return {dono if vezes == 1 else f"{dono} x{vezes}" for dono, vezes in achados.items()}
 
 
 @pytest.mark.parametrize(
     "fonte",
     [
         'PROTOCOLO = re.compile(r"[0-9]{15}")',
+        'PROTOCOLO = re.compile(r"[0-9]{1,15}")',
+        "PROTOCOLO = len(p) in {15}",
+        "PROTOCOLO: Mapped[str] = mapped_column(sa.String(length=15))",
+        "PROTOCOLO: Mapped[str] = mapped_column(VARCHAR(15))",
         "PROTOCOLO = len(p) == 15",
         "PROTOCOLO = not 1 <= len(p) <= 15",
         "PROTOCOLO = len(p) < 16",
@@ -155,12 +208,31 @@ def test_o_inventario_acha_cada_forma_do_limite(fonte) -> None:
     assert limites_de_15(fonte.replace("15", "18").replace("16", "19")) == set()
 
 
+def test_o_inventario_segue_a_constante_nomeada() -> None:
+    nomes = _constantes_de_15("TAMANHO: Final = 15\nOUTRO = 18\n")
+    assert nomes == {"TAMANHO"}
+    for uso in ("len(p) == TAMANHO", "len(p) <= leiaute.TAMANHO", "p[:TAMANHO]"):
+        assert limites_de_15(f"PROTOCOLO = {uso}", nomes) == {"PROTOCOLO"}
+        assert limites_de_15(f"PROTOCOLO = {uso}".replace("TAMANHO", "OUTRO"), nomes) == set()
+
+
+def test_um_limite_novo_na_mesma_funcao_nao_se_esconde_no_justificado() -> None:
+    funcao = "def prova(p, q):\n    return len(p) == 15"
+    assert limites_de_15(funcao) == {"prova"}
+    assert limites_de_15(f"{funcao} and len(q) == 15") == {"prova x2"}
+
+
 def test_todo_limite_de_15_posicoes_e_justificado() -> None:
-    achados = {
-        f"{arquivo.as_posix()} {dono}"
+    fontes = {
+        arquivo.as_posix(): arquivo.read_text(encoding="utf-8")
         for raiz in ("app", "src/notasbr")
         for arquivo in Path(raiz).rglob("*.py")
-        for dono in limites_de_15(arquivo.read_text(encoding="utf-8"))
+    }
+    nomes = set().union(*map(_constantes_de_15, fontes.values()))
+    achados = {
+        f"{arquivo} {dono}"
+        for arquivo, fonte in fontes.items()
+        for dono in limites_de_15(fonte, nomes)
     }
     declarados = set().union(*JUSTIFICADOS.values())
     assert achados - declarados == set(), "protocolo da NF-e e da NFC-e tem 15 ou 17 posições"
