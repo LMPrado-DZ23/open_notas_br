@@ -131,6 +131,7 @@ from app.mdfe import evento_servico as servico_mdfe
 from app.nfe import numeracao
 from app.nfe.reconciliacao import anotar_consulta, protocolo_diverge, veredito_gravado
 from app.nfe.transporte import TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem, cancelado_pela_consulta
 from app.nfe.validacao import ErroValidacaoNFe
 from app.transportes.eventos_da_consulta import (
     detalhe_do_evento,
@@ -568,6 +569,26 @@ async def _gravar_estado(
     await avisar_mudanca(db, tenant, registro, anterior=anterior)
 
 
+async def registro_acompanha_cancelamento(db: AsyncSession, documento: FiscalDocument) -> None:
+    """O registro do `/v2` do documento que uma consulta provou autorizado e cancelado de uma vez passa a `cancelado`, com
+    aviso. Na transação de quem chama, que já travou o documento."""
+    await db.flush()
+    registro = await db.scalar(
+        select(DocumentoV2)
+        .where(
+            DocumentoV2.tenant_id == documento.tenant_id,
+            DocumentoV2.fiscal_document_id == documento.id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if registro is None:
+        return
+    tenant = await db.get(Tenant, registro.tenant_id)
+    assert tenant is not None  # chave estrangeira com CASCADE
+    await _gravar_estado(db, tenant, registro, documento)
+
+
 # ---------------------------------------------------------------------------- emissão
 
 
@@ -846,6 +867,7 @@ async def _reconsultar(
             chave=chave,
             ambiente=tp_amb_do_contrato_v2(registro.ambiente),
             elemento=elemento,
+            origem=Origem(tenant.api_key_prefix, f"v2.{doc.modelo}.reconsultar"),
         )
     except (ValueError, RetornoInconsistente, ErroValidacaoNFe, DocumentoNaoEncontrado) as exc:
         raise _resposta_invalida(referencia, exc) from exc
@@ -1386,9 +1408,12 @@ async def _reconsultar_evento(
         await _gravar_estado(db, tenant, registro, documento)
     # Depois do evento deste pedido: o cancelamento de outro sistema na mesma sequência não é o dele.
     if not protocolo_diverge(documento, situacao.protocolo):
-        await gravar_eventos(db, documento, situacao.encerramentos)
+        gravados = await gravar_eventos(db, documento, situacao.encerramentos)
         anotar_consulta(documento, situacao.cstat_consulta)
         await _gravar_estado(db, tenant, registro, documento)
+        if gravados.cancelamento is not None:
+            origem = Origem(tenant.api_key_prefix, f"v2.{doc.modelo}.evento.reconsultar")
+            await cancelado_pela_consulta(db, documento, gravados.cancelamento, origem)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento.reconsultar")
     await db.commit()
     return await _saida_evento(db, doc, evento, ja_existia=False)
@@ -1668,5 +1693,6 @@ __all__ = [
     "evento_implementado",
     "evento_obrigatorio",
     "eventos_com_prova",
+    "registro_acompanha_cancelamento",
     "router",
 ]

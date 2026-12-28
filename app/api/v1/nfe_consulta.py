@@ -39,6 +39,7 @@ from app.nfe import evento_servico, reconciliacao
 from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from notasbr.chave import modelo_da_chave
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
@@ -267,7 +268,12 @@ async def situacao_nfe(
     )
     situacao = _validar_resposta(chave, bruto, ambiente=efetivo)
     await evento_servico.registrar_consulta(
-        db, tenant_id=tenant.id, chave=chave, ambiente=efetivo, resposta=bruto
+        db,
+        tenant_id=tenant.id,
+        chave=chave,
+        ambiente=efetivo,
+        resposta=bruto,
+        origem=Origem(tenant.api_key_prefix, "nfe.situacao"),
     )
     return SituacaoOut(
         chave=chave,
@@ -294,7 +300,11 @@ async def reconciliar_nfe(
     cujo PDF sai com "SITUAÇÃO A CONFIRMAR". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não
     lista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a
     marca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota
-    autorizada sem a marca é 422."""
+    autorizada sem a marca é 422.
+
+    Nota sem resposta que o Fisco já cancelou (101, 151 ou 155): termina cancelada, se a resposta traz o protocolo da autorização
+    e o evento de cancelamento. Faltando um dos dois, nada é gravado; consulte de novo mais tarde, sem reenviar a nota.
+    """
     exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave)
 
@@ -315,6 +325,7 @@ async def reconciliar_nfe(
             ambiente=tp_amb(ambiente),
             modelo_esperado=MODELO_NFE,
             confirmar=True,
+            origem=Origem(tenant.api_key_prefix, "nfe.reconciliar"),
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
         raise ErroDeCliente(

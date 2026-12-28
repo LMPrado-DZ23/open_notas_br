@@ -45,6 +45,7 @@ from app.nfe.consulta import (
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, NfeProcVerificado, verificar_nfeproc
 from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
 
 logger = logging.getLogger(__name__)
@@ -194,6 +195,19 @@ def _verificar_procnfe(documento: FiscalDocument, protocolo_xml: bytes) -> NfePr
         chave_esperada=documento.chave,
         tp_amb_esperado=_tp_ambiente_documento(documento),
     )
+
+
+def _autorizacao_da_cancelada(
+    documento: FiscalDocument, protocolo_xml: bytes | None
+) -> bytes | None:
+    """O `nfeProc` da nota que a consulta diz cancelada, se o `protNFe` é de autorização e confere com o XML assinado daqui."""
+    if protocolo_xml is None:
+        return None
+    try:
+        verificado = _verificar_procnfe(documento, protocolo_xml)
+    except NfeProcInvalido:
+        return None
+    return verificado.xml_original if verificado.cstat in CSTAT_AUTORIZADA else None
 
 
 def tem_autorizacao(documento: FiscalDocument) -> bool:
@@ -386,6 +400,7 @@ async def reconciliar(
     ambiente: str,
     modelo_esperado: str = "55",
     confirmar: bool = False,
+    origem: Origem = ORIGEM_INTERNA,
 ) -> ResultadoReconciliacao:
     """Consulta a situação da chave e atualiza o documento.
 
@@ -400,6 +415,12 @@ async def reconciliar(
     (`consulta_diz_encerrado`) também é consultada. O evento listado grava a prova do cancelamento; `retirar_marca` diz
     quando o sinal sai; se ele fica, o resultado traz o `cStat` dele e `autorizada=False`. Sem `confirmar` (worker), ou
     sem o sinal, documento com prova é recusado.
+
+    O documento sem autorização gravada que a consulta diz cancelado termina cancelado se a resposta traz as duas provas: o
+    `protNFe` de autorização, conferido com o XML assinado daqui, e o evento. Sem uma delas nada é gravado: o documento segue
+    sem confirmação, e a saída é consultar de novo.
+
+    `origem` é quem perguntou e por qual rota, para a trilha do cancelamento que a consulta achar.
 
     Se o documento foi removido, ou a chave passou a outro documento, é `DocumentoNaoEncontrado`.
 
@@ -459,6 +480,7 @@ async def reconciliar(
             cstat=situacao.cstat,
             protocolo=situacao.protocolo,
             eventos=eventos,
+            origem=origem,
         )
         retirar_marca(
             documento,
@@ -485,7 +507,11 @@ async def reconciliar(
         )
 
     xml_autorizado: bytes | None = None
-    if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
+    if situacao.cstat in CSTAT_ENCERRADO and evento_servico.cancelamento_provado(
+        eventos, situacao.protocolo
+    ):
+        xml_autorizado = _autorizacao_da_cancelada(documento, situacao.protocolo_xml)
+    elif situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
         try:
             xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
         except NfeProcInvalido as exc:
@@ -522,6 +548,7 @@ async def reconciliar(
             cstat=situacao.cstat,
             protocolo=situacao.protocolo,
             eventos=eventos,
+            origem=origem,
         )
     await sessao.commit()
     cancelada = xml_autorizado is not None and foi_cancelada(documento)

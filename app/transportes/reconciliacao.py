@@ -33,6 +33,7 @@ from app.nfe.reconciliacao import (
     marca_da_consulta,
     retirar_marca,
 )
+from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem, cancelado_pela_consulta
 from app.transportes import eventos_da_consulta
 
 
@@ -127,6 +128,7 @@ async def aplicar_retorno(
     montar_proc: Callable[[bytes, bytes], bytes],
     validar_proc: Callable[[bytes], None],
     marca: tuple[str, str] | None = None,
+    origem: Origem = ORIGEM_INTERNA,
 ) -> ResultadoReconciliacaoLocal:
     """Aplica um retorno já obtido, sem fazer qualquer chamada externa.
 
@@ -136,6 +138,8 @@ async def aplicar_retorno(
 
     `marca` só vem na confirmação pedida pelo emitente (`marca_a_confirmar`, lida antes da rede): `retirar_marca` diz quando ela
     sai. Se fica, o resultado traz o `cStat` dela e `autorizada=False`.
+
+    `origem` é quem perguntou e por qual rota, para a trilha do cancelamento que a consulta achar.
     """
     encerramentos = getattr(retorno, "encerramentos", ())
     if encerramentos:
@@ -168,7 +172,9 @@ async def aplicar_retorno(
         if protocolo_retorno != documento.protocolo and not (encerrada and not protocolo_retorno):
             raise RetornoInconsistente("protocolo divergente da prova persistida")
         xml_existente = documento.xml_autorizado.encode("utf-8")
-        provados = await eventos_da_consulta.gravar_eventos(sessao, documento, encerramentos)
+        gravados = await eventos_da_consulta.gravar_eventos(sessao, documento, encerramentos)
+        if gravados.cancelamento is not None:
+            await cancelado_pela_consulta(sessao, documento, gravados.cancelamento, origem)
         anotou = anotar_consulta(documento, consultado)
         retirar_marca(
             documento,
@@ -178,10 +184,10 @@ async def aplicar_retorno(
             encerramento_listado=bool(encerramentos),
         )
         # A marca retirada é confirmada com a linha da trilha, por quem pediu.
-        if provados or anotou:
+        if gravados.provados or anotou:
             await sessao.commit()
         cancelada = foi_cancelada(documento)
-        substituida = EVENTO_SUBSTITUICAO in provados
+        substituida = EVENTO_SUBSTITUICAO in gravados.provados
         mantida = marca_da_consulta(documento) if marca is not None and not cancelada else None
         a_confirmar = mantida[0] if mantida and not substituida else None
         return _resultado(
@@ -224,8 +230,14 @@ async def aplicar_retorno(
     if xml_autorizado:
         documento.protocolo = retorno.protocolo
         documento.xml_autorizado = xml_autorizado.decode("utf-8")
-        await eventos_da_consulta.gravar_eventos(sessao, documento, encerramentos)
+        gravados = await eventos_da_consulta.gravar_eventos(sessao, documento, encerramentos)
         anotar_consulta(documento, consultado)
+        if gravados.cancelamento is not None:
+            # Importado na chamada: o `/v2` depende deste módulo.
+            from app.api.v2.transportes import registro_acompanha_cancelamento
+
+            await registro_acompanha_cancelamento(sessao, documento)
+            await cancelado_pela_consulta(sessao, documento, gravados.cancelamento, origem)
     await sessao.commit()
 
     return _resultado(

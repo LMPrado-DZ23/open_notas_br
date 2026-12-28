@@ -61,6 +61,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import reconciliacao
 from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -248,6 +249,7 @@ async def _uma(
                 url=url_consulta,
                 ambiente=ambiente,
                 modelo_esperado=MODELO,
+                origem=Origem(ATOR, "contingencia.regularizar"),
             )
         except _ERROS_DA_CONSULTA as exc:
             await sessao.rollback()

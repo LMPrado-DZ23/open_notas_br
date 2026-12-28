@@ -559,8 +559,14 @@ _OUTRO_EVENTO: dict[str, tuple[str, dict[str, Any]]] = {
 def _lista(cstat: str, *procs: bytes):
     def troca(raiz: etree._Element) -> None:
         _encerra(cstat, com_protocolo=True)(raiz)
+        autorizacao = next(raiz.iter("{*}infProt")).findtext("{*}nProt")
         for proc in procs:
             raiz.append(etree.fromstring(proc))
+            # O cancelamento cita a autorização deste documento.
+            for citado in raiz[-1].iterfind(".//{*}evCancCTe/{*}nProt"):
+                citado.text = autorizacao
+            for citado in raiz[-1].iterfind(".//{*}evCancMDFe/{*}nProt"):
+                citado.text = autorizacao
 
     return troca
 

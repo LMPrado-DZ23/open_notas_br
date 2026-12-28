@@ -86,6 +86,7 @@ from app.nfe.reconciliacao import (
     tem_autorizacao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
 
@@ -353,7 +354,9 @@ async def transmitir_linha(
 
     if alvo is not None:
         try:
-            cstat = await consulta.consultar(db, alvo, transporte)
+            cstat = await consulta.consultar(
+                db, alvo, transporte, origem=Origem(ator, "contingencia.transmitir")
+            )
         except consulta.ConsultaSemDesfecho:
             cstat = None
         except (ErroDeCliente, ErroCertificado) as exc:

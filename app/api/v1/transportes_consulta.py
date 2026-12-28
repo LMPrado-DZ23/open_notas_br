@@ -57,6 +57,7 @@ from app.nfe.transporte import (
     TransporteSOAP,
 )
 from app.nfe.transporte_tenant import TransporteDoTenant
+from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem
 from app.transportes import reconciliacao
 
 logger = logging.getLogger(__name__)
@@ -210,6 +211,7 @@ async def aplicar(
     ambiente: str,
     elemento: etree._Element,
     marca: tuple[str, str] | None = None,
+    origem: Origem = ORIGEM_INTERNA,
 ) -> reconciliacao.ResultadoReconciliacaoLocal:
     """Grava no documento deste tenant e do ambiente consultado o que o retorno prova (`app.transportes.reconciliacao`)."""
     autorizacao = _PERFIS[documento][3]
@@ -223,6 +225,7 @@ async def aplicar(
         montar_proc=autorizacao.montar_proc,
         validar_proc=autorizacao.validar_proc,
         marca=marca,
+        origem=origem,
     )
 
 
@@ -295,6 +298,10 @@ async def consultar_por_chave(
             ambiente=ambiente,
             elemento=elemento,
             marca=marca,
+            origem=Origem(
+                tenant.api_key_prefix,
+                "transportes.confirmar" if confirmar else "transportes.consulta",
+            ),
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
         raise _nao_encontrado() from exc

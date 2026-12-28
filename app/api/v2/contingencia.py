@@ -50,6 +50,7 @@ from app.db.session import get_session
 from app.dfe_servicos import v2 as nucleo
 from app.nfe import epec
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(tags=["contrato-v2"])
@@ -157,7 +158,8 @@ async def reconsultar(
     await db.commit()
     try:
         if enviada:
-            cstat = await consulta.consultar(db, alvo, transporte)
+            origem = Origem(ator, f"v2.{registro.modelo}.reconsultar")
+            cstat = await consulta.consultar(db, alvo, transporte, origem=origem)
         else:
             cstat = await _procurar_epec(db, alvo, transporte)
     except (

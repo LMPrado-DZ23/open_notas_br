@@ -44,6 +44,7 @@ from app.nfe import reconciliacao as reconciliacao_nfe
 from app.nfe.consulta import CSTAT_NAO_CONSTA
 from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem
 from app.nfe.validacao import ErroValidacaoNFe
 from app.transportes import reconciliacao as reconciliacao_transporte
 
@@ -153,8 +154,15 @@ async def _consultar_de_servicos(
     return (await nf3e.reconsultar(sessao, documento, transporte=transporte, url=alvo.url)).cstat
 
 
-async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: TransporteSOAP) -> str:
-    """`cStat` da situação da chave; a autorização, se houver, já sai gravada no documento."""
+async def consultar(
+    sessao: AsyncSession,
+    alvo: AlvoDaConsulta,
+    transporte: TransporteSOAP,
+    *,
+    origem: Origem = ORIGEM_INTERNA,
+) -> str:
+    """`cStat` da situação da chave; a autorização, se houver, já sai gravada no documento. `origem` vai para a trilha do
+    cancelamento que a consulta achar."""
 
     async def chamada() -> str:
         if alvo.modelo in _DE_SERVICOS:
@@ -168,6 +176,7 @@ async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: Tran
                 url=alvo.url,
                 ambiente=alvo.ambiente,
                 modelo_esperado=alvo.modelo,
+                origem=origem,
             )
             return resultado.cstat
         tipo, _, modulo, autorizacao = _TRANSPORTE[alvo.modelo]
@@ -185,6 +194,7 @@ async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: Tran
             ),
             montar_proc=autorizacao.montar_proc,
             validar_proc=autorizacao.validar_proc,
+            origem=origem,
         )
         return aplicado.cstat
 

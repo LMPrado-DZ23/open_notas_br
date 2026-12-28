@@ -132,6 +132,7 @@ from app.nfe.reconciliacao import (
     tem_autorizacao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.nfse.atendimento import Atendimento
 from app.transportes import registro as registro_do_transportador
@@ -1968,6 +1969,7 @@ async def _reconsultar(
             url=url,
             ambiente=tp_amb_do_contrato_v2(registro.ambiente),
             modelo_esperado=str(cfg.codigo),
+            origem=Origem(tenant.api_key_prefix, f"v2.{modelo}.reconsultar"),
         )
     except ProtocoloDeOutraAssinatura as exc:
         return await _chave_de_outra_tentativa(
@@ -2513,6 +2515,7 @@ async def _completar_prova(
             cstat=situacao.cstat,
             protocolo=situacao.protocolo,
             eventos=situacao.eventos,
+            origem=Origem(tenant.api_key_prefix, f"v2.{registro.modelo}.reconsultar"),
         )
     anterior = registro.estado
     if not fechado and completa(documento.xml_autorizado):
@@ -3091,10 +3094,10 @@ async def reconsultar_evento(
                 if item.tp_evento == definicao.codigo and item.sequencia not in conhecidas
             ),
             # O que prova vem antes: um evento listado que não confere não esconde o que confere.
-            key=lambda item: (not item.com_prova, item.sequencia),
+            key=lambda item: (not item.prova_na_nota(documento.protocolo), item.sequencia),
             default=None,
         )
-        if candidato is not None and candidato.com_prova:
+        if candidato is not None and candidato.prova_na_nota(documento.protocolo):
             gravado = await evento_servico.gravar_prova(
                 db, tenant_id=tenant.id, documento=documento, prova=candidato
             )
@@ -3121,6 +3124,7 @@ async def reconsultar_evento(
             cstat=situacao.cstat,
             protocolo=situacao.protocolo,
             eventos=situacao.eventos,
+            origem=Origem(tenant.api_key_prefix, f"v2.{modelo}.evento.reconsultar"),
         )
     await auditoria.registrar(
         db,

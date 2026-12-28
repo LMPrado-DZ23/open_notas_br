@@ -43,6 +43,14 @@ class _Registrado:
     proc_evento: str
 
 
+@dataclass(frozen=True, slots=True)
+class Gravados:
+    """O que uma consulta provou: os tipos de evento, também os já gravados, e o cancelamento cuja prova entrou agora."""
+
+    provados: frozenset[str]
+    cancelamento: NfeEvento | None
+
+
 async def travar_cancelamento(
     sessao: AsyncSession, tenant_id: uuid.UUID, tipo_documento: str, chave: str
 ) -> None:
@@ -58,16 +66,18 @@ def detalhe_do_evento(evento: etree._Element | None, ns: str) -> bytes:
 
 async def gravar_eventos(
     sessao: AsyncSession, documento: FiscalDocument, listados: Iterable[bytes]
-) -> frozenset[str]:
+) -> Gravados:
     """Grava uma vez cada evento que passa no XSD e cujo pedido e retorno falam desta chave e deste ambiente; o cancelamento
     também data o documento. Quem chama tem as duas travas (`travar_cancelamento` e a linha). Responde os
-    tipos que a consulta prova, também os que já estavam gravados.
+    tipos que a consulta prova, também os que já estavam gravados, e o cancelamento gravado agora, que quem chama leva ao
+    registro do `/v2` e à trilha (`cancelado_pela_consulta`).
 
     Na sequência do evento pode haver um pedido daqui sem desfecho. Se o autorizador registrou o mesmo `detEvento`, a prova é
     a dele. Se registrou outro, o pedido daqui não foi registrado: o do `/v2` termina `nao_registrado`, sem apontar para
     um evento que não é o seu.
     """
     provados: set[str] = set()
+    cancelamento: NfeEvento | None = None
     for bruto in listados:
         prova = _prova(bruto, documento)
         if prova is None:
@@ -103,8 +113,9 @@ async def gravar_eventos(
         linha.reservado_ate = None
         if prova.tipo == EVENTO_CANCELAMENTO:
             documento.cancelado_em = documento.cancelado_em or datetime.now(UTC)
+            cancelamento = linha
         await sessao.flush()
-    return frozenset(provados)
+    return Gravados(frozenset(provados), cancelamento)
 
 
 def _mesmo_pedido(gravado: str | None, registrado: str) -> bool:
@@ -150,6 +161,10 @@ def _prova(bruto: bytes, documento: FiscalDocument) -> _Registrado | None:
         or do_pedido != do_retorno
         or retorno.cstat != CSTAT_VINCULADO
         or not retorno.protocolo
+        or (
+            retorno.tipo_evento == EVENTO_CANCELAMENTO
+            and pedido.findtext(f".//{{{ns}}}detEvento//{{{ns}}}nProt") != documento.protocolo
+        )
     ):
         return None
     return _Registrado(
@@ -163,4 +178,4 @@ def _prova(bruto: bytes, documento: FiscalDocument) -> _Registrado | None:
     )
 
 
-__all__ = ["detalhe_do_evento", "gravar_eventos", "travar_cancelamento"]
+__all__ = ["Gravados", "detalhe_do_evento", "gravar_eventos", "travar_cancelamento"]
