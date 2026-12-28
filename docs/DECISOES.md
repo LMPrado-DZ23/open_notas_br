@@ -5015,7 +5015,8 @@ porque o impresso foi conferido, e porque o item 3.1 (p. 8) não admite informa�
 **Simulação.** O documento do ambiente `simulacao` perde os avisos em vermelho e leva uma faixa cinza em diagonal, "SEM VALOR FISCAL", no
 fundo de toda folha, em todos os impressos do motor. O campo do protocolo sai vazio: o número que o simulador devolve não é do Fisco.
 
-- A faixa é ligada pelo ambiente do pedido **ou** pelo `verAplic` do simulador no XML, e nenhum parâmetro a desliga.
+- Quem liga a faixa é o registro do documento no `/v2`: ambiente `simulacao` sai com ela, os outros sem ela. Documento sem
+  registro segue o `verAplic` do protocolo, só com `tpAmb` 2. Nenhum parâmetro a desliga.
 - O texto de homologação não sai na simulação: nenhum autorizador recebeu o documento. Contingência, falta de protocolo, rejeição e
   situação (cancelada, substituída) continuam com os avisos delas; situação e faixa saem em linhas paralelas.
 - Na etiqueta de volume, a marca ocupa só a parte abaixo da tarja cinza dos campos, que antes escondia as últimas letras. Vale também

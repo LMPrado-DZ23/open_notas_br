@@ -2,11 +2,13 @@
 
 Cada rota, com o documento do ambiente `simulacao` (autorizado, rejeitado e cancelado), sai com a faixa "SEM VALOR
 FISCAL" em toda folha. Com o mesmo documento registrado como de homologação ou de produção, sai sem ela em toda folha,
-ainda que o XML traga o `verAplic` do simulador. Rota de PDF nova que não entre aqui reprova.
+ainda que o XML traga o `verAplic` do simulador. Rota de PDF nova que não entre aqui reprova, mesmo que não declare o PDF
+na resposta.
 """
 
 from __future__ import annotations
 
+import inspect
 import uuid
 from collections.abc import Iterable
 from decimal import Decimal
@@ -14,14 +16,17 @@ from io import BytesIO
 
 import pytest
 from app.core.resiliencia import registro_padrao
+from app.danfe.marca_dagua import APLICATIVO_SIMULADOR
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.session import obter_sessionmaker
 from app.main import app
+from fastapi import FastAPI, Response
+from fastapi.routing import iter_route_contexts
 from pypdf import PdfReader
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from tests import bpe_comum, dce_comum, nfag_comum, nfcom_comum, nfgas_comum
 from tests import bpe_variantes as variantes
@@ -34,10 +39,14 @@ from tests import test_nfcom_v2 as nfcom_v2
 from tests import test_nfgas_v2 as nfgas_v2
 from tests.contingencia_v2_comum import ENTRADA, cadastrar_endpoints
 from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
 from tests.contrato_v2_transportes_comum import pedido as pedido_transporte
 from tests.contrato_v2_transportes_comum import preparar
 from tests.golden_pdf import faixa_em_toda_folha
 from tests.nf3e_comum import endpoints as endpoints_nf3e
+from tests.test_contrato_v2_transportes import _offline
+
+PDF = "application/pdf"
 
 #: Rota do documento no v2 (por modelo), a do PDF pela chave no v1 e o formato do XML enviado a `/v1/representacoes`.
 FAMILIAS: dict[str, tuple[str, tuple[str, ...], str]] = {
@@ -76,15 +85,75 @@ def _circuitos_limpos():
     registro_padrao.resetar()
 
 
-def test_toda_rota_de_impresso_esta_no_inventario() -> None:
-    publicadas = {
+def _do_projeto(modulo: str | None) -> bool:
+    return (modulo or "").startswith(("app.", "tests."))
+
+
+def _devolve_pdf(funcao: object, vistas: set[object]) -> bool:
+    """O tipo do PDF está no código da função ou no de uma função do projeto que ela chama."""
+    funcao = inspect.unwrap(funcao) if callable(funcao) else funcao
+    if not inspect.isfunction(funcao) or funcao in vistas:
+        return False
+    vistas.add(funcao)
+    alcancadas = [c.cell_contents for c in funcao.__closure__ or ()]
+    codigos = [funcao.__code__]
+    for codigo in codigos:
+        if PDF in codigo.co_consts:
+            return True
+        codigos += filter(inspect.iscode, codigo.co_consts)
+        globais = [funcao.__globals__[n] for n in codigo.co_names if n in funcao.__globals__]
+        modulos = [g for g in globais if inspect.ismodule(g) and _do_projeto(g.__name__)]
+        alcancadas += globais
+        alcancadas += [getattr(m, n, None) for m in modulos for n in codigo.co_names]
+    return PDF in [a for a in alcancadas if isinstance(a, str)] or any(
+        _devolve_pdf(a, vistas) for a in alcancadas if _do_projeto(getattr(a, "__module__", None))
+    )
+
+
+def _rotas_de_impresso(aplicacao: FastAPI) -> set[str]:
+    """As que declaram `application/pdf` na resposta e as que só o devolvem."""
+    declaradas = {
         caminho
-        for caminho, operacoes in app.openapi()["paths"].items()
+        for caminho, operacoes in aplicacao.openapi()["paths"].items()
         for operacao in operacoes.values()
-        if "application/pdf" in str(operacao.get("responses"))
+        if PDF in str(operacao.get("responses"))
     }
+    return declaradas | {
+        rota.path
+        for rota in iter_route_contexts(aplicacao.routes)
+        if _devolve_pdf(rota.endpoint, set())
+    }
+
+
+def test_toda_rota_de_impresso_esta_no_inventario() -> None:
     cobertas = {rota for v2, v1, _ in FAMILIAS.values() for rota in (v2, *v1)}
-    assert publicadas == cobertas | set(AVULSAS) | set(PENDENTES_DA_NFSE)
+    assert _rotas_de_impresso(app) == cobertas | set(AVULSAS) | set(PENDENTES_DA_NFSE)
+
+
+def _resposta_montada(pdf: bytes) -> Response:
+    return Response(content=pdf, media_type=PDF)
+
+
+def test_o_inventario_ve_a_rota_que_devolve_pdf_sem_declarar() -> None:
+    avulsa = FastAPI()
+
+    @avulsa.get("/direta")
+    async def direta() -> Response:
+        return Response(content=b"%PDF", media_type="application/pdf")
+
+    @avulsa.get("/por-funcao")
+    async def por_funcao() -> Response:
+        return _resposta_montada(b"%PDF")
+
+    @avulsa.get("/declarada", responses={200: {"content": {"application/pdf": {}}}})
+    async def declarada() -> Response:
+        return Response()
+
+    @avulsa.get("/xml")
+    async def xml() -> Response:
+        return Response(content=b"<a/>", media_type="application/xml")
+
+    assert _rotas_de_impresso(avulsa) == {"/direta", "/por-funcao", "/declarada"}
 
 
 async def _tenant(familia: str, cliente, sessao_db, transporte_falso, tenant_pronto):
@@ -302,15 +371,74 @@ async def test_emissao_e_recebido_do_documento_simulado(cliente, tenant_pronto, 
     )
 
 
+def _pedido_em_contingencia(familia: str) -> dict:
+    if familia in TRANSPORTES:
+        return _offline(familia, ambiente="simulacao")
+    if familia == "nfce":
+        return pedido_nfce(ambiente="simulacao", tpEmis="9", **ENTRADA)
+    if familia == "dce":
+        return _pedido(familia, tpEmis="2")
+    return _pedido(familia, tpEmis="5" if familia == "nfe" else "2", **ENTRADA)
+
+
+@pytest.mark.parametrize(
+    "familia", ["nfe", "nfce", "dce", "nfcom", "nfag", "nfgas", *sorted(TRANSPORTES)]
+)
 async def test_contingencia_do_documento_simulado(
-    cliente, tenant_pronto, sessao_db, transporte_falso
+    familia, cliente, tenant_pronto, sessao_db, transporte_falso
 ) -> None:
-    await cadastrar_endpoints(sessao_db)
-    corpo = pedido_nfce(ambiente="simulacao", tpEmis="9", **ENTRADA)
+    tenant = tenant_pronto
+    if familia in ("nfe", "nfce"):
+        await cadastrar_endpoints(sessao_db)
+    else:
+        tenant = await _tenant(familia, cliente, sessao_db, transporte_falso, tenant_pronto)
+    corpo = _pedido_em_contingencia(familia)
     resposta = await cliente.post(
-        "/v2/nfce/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
+        f"/v2/{familia}/documentos", json=corpo, headers=cabecalho(tenant["cabecalho"], corpo)
     )
-    assert resposta.status_code in (200, 201, 202), resposta.text
-    documento = await _documento(corpo["referencia"])
-    rota = f"/v1/contingencia/{documento.chave}/representacao"
-    await _conferir(cliente, tenant_pronto, corpo["referencia"], [("GET", rota, {})])
+    assert resposta.json()["estado"] == "em_contingencia", resposta.text
+    referencia = corpo["referencia"]
+    documento = await _documento(referencia)
+    pedidos = [
+        ("GET", f"/v1/contingencia/{documento.chave}/representacao", {}),
+        ("GET", f"/v2/{familia}/documentos/{referencia}/pdf", {}),
+    ]
+    await _conferir(cliente, tenant, referencia, pedidos)
+
+
+@pytest.mark.parametrize("familia", ["bpe", "bpe-ta", "nf3e"])
+async def test_modelo_sem_contingencia_no_v2_a_recusa_na_simulacao(
+    familia, cliente, tenant_pronto, sessao_db, transporte_falso
+) -> None:
+    """A off-line do BP-e e da NF3e só sai pelo `/v1`, que não tem o ambiente `simulacao`."""
+    tenant = await _tenant(familia, cliente, sessao_db, transporte_falso, tenant_pronto)
+    corpo = _pedido(familia, tpEmis="2", **ENTRADA)
+    resposta = await cliente.post(
+        f"/v2/{familia}/documentos", json=corpo, headers=cabecalho(tenant["cabecalho"], corpo)
+    )
+    assert resposta.status_code == 422, resposta.text
+
+
+async def test_documento_sem_registro_no_v2_segue_o_protocolo(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    """Sem registro no `/v2`, quem diz que a nota é do simulador é o protocolo dela, com `tpAmb` 2."""
+    saida = await _emitir(cliente, tenant_pronto, "nfe")
+    documento = await _documento(saida["referencia"])
+    rota = f"/v1/nfe/{documento.chave}/danfe"
+    await sessao_db.execute(
+        delete(DocumentoV2).where(DocumentoV2.referencia == saida["referencia"])
+    )
+    await sessao_db.commit()
+
+    simulado = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
+    assert faixa_em_toda_folha(simulado.content), simulado.text
+
+    await sessao_db.execute(
+        update(FiscalDocument)
+        .where(FiscalDocument.id == documento.id)
+        .values(xml_autorizado=documento.xml_autorizado.replace(APLICATIVO_SIMULADOR, "SVRS1"))
+    )
+    await sessao_db.commit()
+    do_autorizador = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
+    assert _sem_faixa_em_folha_nenhuma(do_autorizador.content), do_autorizador.text

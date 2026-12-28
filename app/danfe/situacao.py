@@ -191,18 +191,20 @@ async def _cancelado_na_distribuicao(
     return achado is not None
 
 
-async def e_de_simulacao(db: AsyncSession, documento: FiscalDocument) -> bool:
-    """O registro do documento diz que ele é do ambiente `simulacao`: é o que liga a faixa do impresso."""
-    achado = await db.scalar(
-        select(DocumentoV2.id)
-        .where(
-            DocumentoV2.tenant_id == documento.tenant_id,
-            DocumentoV2.fiscal_document_id == documento.id,
-            DocumentoV2.ambiente == "simulacao",
+async def e_de_simulacao(db: AsyncSession, documento: FiscalDocument) -> bool | None:
+    """O registro do documento diz se ele é do ambiente `simulacao`: é o que liga a faixa do impresso.
+
+    `None` se o documento não tem registro no `/v2`: quem decide é o protocolo do XML.
+    """
+    ambientes = set(
+        await db.scalars(
+            select(DocumentoV2.ambiente).where(
+                DocumentoV2.tenant_id == documento.tenant_id,
+                DocumentoV2.fiscal_document_id == documento.id,
+            )
         )
-        .limit(1)
     )
-    return achado is not None
+    return "simulacao" in ambientes if ambientes else None
 
 
 async def situacao_do_recebido(db: AsyncSession, linha: DocumentoRecebido) -> SituacaoImpressa:
