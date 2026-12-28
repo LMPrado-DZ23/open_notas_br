@@ -4146,7 +4146,9 @@ está riscado.
 ### Decisões
 
 1. **O 120 vale nos dois modelos.** A nota diz "inicialmente somente para a NFC-e" (p. 4), mas a tabela é "da validação da NF-e". Se a SEFAZ
-   responder 120 numa NF-e com protocolo da própria chave, recusá-lo repetiria o defeito.
+   responder 120 numa NF-e com protocolo da própria chave, recusá-lo repetiria o defeito. A nota também não separa os modelos no efeito (tabela
+   da p. 4: "Autorização"), no armazenamento (p. 5) nem no grupo PR13 do `protNFe`, que é dos dois desde a NT 2018.005 (pp. 5 e 6). O que é só do
+   65 é a única regra com efeito de alerta, a 5E17-65 (p. 24): hoje não se espera 120 numa NF-e.
 2. **Não vale nos outros.** Os manuais e notas em `sources/` foram varridos por "com alerta". Só o BP-e o usa, e para evento: o 134, "Evento
    registrado com alerta para situação" (`MOC-BPe-VisaoGeral-v1.00b.pdf`, p. 50). CT-e, MDF-e, NFCom, NF3e, NFAg, NFGás, BP-e e DC-e ficam
    com o conjunto deles.
@@ -4155,11 +4157,25 @@ está riscado.
 4. **Sem migration.** Os da autorização já ficam no `protNFe` do `xml_autorizado`; os da rejeição, em `rejeicao.alertas` do registro, só quando
    há. O texto é da SEFAZ: vai cortado em 255, até 5, e não entra em log, auditoria nem webhook.
 5. **Sem a prova, incerta.** 100, 120 ou 150 sem protocolo ou de outra chave, e 104 sem o `protNFe` da nota: a nota pode valer. O estado é
-   `situacao_incerta`, e a consulta decide.
+   `situacao_incerta`, e a consulta decide. O mesmo vale para o protocolo com `tpAmb` de outro ambiente (ou sem ele) ou com `digVal` de outro
+   XML: a resposta do envio passa pela conferência que já valia na consulta e no recibo (`conferir_protocolo`, em
+   `app/nfe/nfeproc_verificacao.py`). O `digVal` é opcional no `infProt` (`leiauteNFe_v4.00.xsd`): quando não vem, a resposta síncrona não é
+   recusada por isso.
 6. **Documento já gravado como rejeitado com 120.** O estado é derivado na leitura (`estado_vigente`, `status_vigente`), sem corrigir o banco em
    massa: a prova só vem da SEFAZ. A reconsulta grava a prova com o mesmo número e a mesma chave. Até lá a repetição não transmite, a
-   substituição recebe 409 e o número não volta à fila. Se a venda já tinha sido reemitida com a mesma chave, a consulta devolve a chave a quem o
-   autorizador autorizou; se a chave ficou com a substituta, ou não consta, a primeira termina sem nota.
+   substituição recebe 409 e o número não volta à fila. Os workers da contingência recolhem a linha antiga sozinhos (`na_fila`).
+7. **Venda já reemitida com a mesma chave.** A substituta (B) herdou a chave da primeira (A) e recebeu 204. Quando a consulta traz a chave
+   autorizada para o XML de A, a chave, a autorização e a linha da contingência voltam a A, e B termina `rejeitado` com 204. A regra mora só em
+   `app/api/v2/devolucao.py` e é chamada por `reconciliar`, por onde passam a reconsulta, a consulta antes de reenviar, os dois workers e as
+   rotas `reconciliar`, `transmitir` e `regularizacao` da `/v1`. Provado com `tpEmis` 1 (`tests/test_nfe_autorizada_com_alerta.py`), 9, 4 e 5 e
+   com três tentativas (`tests/test_v2_chave_cedida_contingencia.py`). Se a chave ficou com B, ou não consta, A termina sem nota. Se ninguém da
+   venda assinou o XML autorizado, nada é autorizado: 409 `AUTORIZACAO_DE_OUTRO_XML` e aviso ao operador, agora também em contingência.
+8. **A substituta em contingência espera a primeira nota.** Enquanto A estiver incerta, B não é transmitida nem tem o EPEC enviado: A é
+   consultada antes (`resolver_anterior`), e sem resposta nada sai (504 `AUTORIZADOR_INACESSIVEL`; no worker, a linha é adiada). Se A não consta,
+   B sai. Se A está autorizada com a chave de B, a chave volta a ela e B não sai. Se A está autorizada com outra chave (A normal, B off-line), B
+   sai: já foi entregue ao consumidor, e o cancelamento por substituição de A exige B autorizada (NT 2018.004). É o passo 6 de
+   `docs/integrations/pdv-nfce.md`. Até o cancelamento, as duas notas
+   valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele.
 
 ### Divergências da fonte
 
@@ -4173,6 +4189,9 @@ está riscado.
 - Nenhuma transmissão real: o 120 foi exercitado só com autorizador dublê.
 - O catálogo de rejeições não ganhou 120 nem 172: ele vem do Anexo I do MOC, que não os traz, e nenhum dos dois é rejeição.
 - O recibo da `/v1` grava a prova e não fecha a fatura, como já era com o 100.
+- A off-line antiga com 120 substituída por uma tentativa com outra chave (por exemplo, em emissão normal) não entra na fila do worker, que não
+  mexe em venda substituída. A reconsulta de A a resolve.
+- A devolução da chave depende da cadeia de `substitui_referencia`, que só o `/v2` tem.
 
-Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py` e `tests/test_nfe_veredito.py` (com a varredura
-que recusa outra cópia do conjunto).
+Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
+`tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).

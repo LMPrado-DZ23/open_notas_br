@@ -1384,10 +1384,14 @@ SEFAZ em `mensagem`, até 255 caracteres; compare pelo prefixo, porque a lista d
 na repetição, na consulta e na reconsulta. A rejeição também pode trazer alertas, e continua rejeição. O aviso de
 webhook tem o corpo mínimo de sempre: leia o documento para ver os alertas. Na `/v1` não há campo novo: `cstat` traz
 120 e os alertas estão no `protNFe` do `xml_autorizado`.
-Autorização que chega sem o protocolo desta nota fica em `situacao_incerta`, nunca `rejeitado`: reconsulte.
+Autorização que chega sem o protocolo desta nota, de outro ambiente ou de outro XML fica em `situacao_incerta`, nunca
+`rejeitado`: reconsulte.
 NF-e ou NFC-e que uma versão anterior gravou como `rejeitado` com `cStat` 120 aparece agora em `situacao_incerta` e em
 `GET /v2/pendentes`. Chame `/reconsultar`: ela vira `autorizado` com a prova, sem nova emissão. Até lá a venda não
-aceita outra nota (409 `TENTATIVA_ANTERIOR_NAO_FINAL`). Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
+aceita outra nota (409 `TENTATIVA_ANTERIOR_NAO_FINAL`). Se a venda já tinha sido reemitida com a mesma chave, reconsulte
+qualquer das duas: a autorizada fica com a chave, e a outra termina `rejeitado` com 204. A substituta em contingência que
+ainda não saiu espera a primeira: sem resposta sobre ela, `/regularizar` devolve 504 e nada é transmitido.
+Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
 
 Três avisos falam de rejeição pelo autorizador:
 

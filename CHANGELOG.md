@@ -13,7 +13,12 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * NF-e e NFC-e com 100, 120, 150 ou 104 sem o protocolo da própria nota ficam em `situacao_incerta` (na `/v1`, fatura em
   processamento; na contingência, `sem_confirmacao`), e não mais rejeitadas.
 * Documento gravado como `rejeitado` com `cStat` 120 por versão anterior aparece em `situacao_incerta` e em `GET /v2/pendentes`: a
-  reconsulta (`/v2`) ou a reconciliação (`/v1`) grava a prova, sem reemitir. Até lá a venda não aceita outra nota.
+  reconsulta (`/v2`) ou a reconciliação (`/v1`) grava a prova, sem reemitir. Até lá a venda não aceita outra nota. A emitida em
+  contingência é consultada sozinha pelo worker.
+* Venda reemitida com a mesma chave depois de um 120: a consulta devolve a chave e a autorização à primeira nota, agora também em
+  contingência (off-line, EPEC e FS-DA) e pelas rotas da `/v1`. A substituta em contingência que ainda não saiu espera o desfecho da primeira.
+* A resposta do envio da NF-e e da NFC-e só autoriza com o `tpAmb` do ambiente e, quando vem, o `digVal` do XML enviado, na `/v1` e na
+  `/v2`. Se um deles diverge, a nota fica sem desfecho e a consulta decide. Antes a `/v1` devolvia `autorizada: true`.
 * `cenario_simulacao` da NF-e e da NFC-e ganha `autorizar_com_alerta`.
 * `POST /v1/nfe/{chave}/reconciliar` e o da NFC-e passam a fechar a fatura como autorizada quando a consulta traz a prova.
 * `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a
