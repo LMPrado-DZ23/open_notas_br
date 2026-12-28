@@ -154,6 +154,8 @@ def test_cfop_que_dispensa_a_identificacao_do_exterior(cfop):
     corpo = _com(c.venda_interna(), idDest="3")
     assert {"720", "790"} & set(_regras(_item(corpo, CFOP="7101")))
     assert not {"720", "790"} & set(_regras(_item(corpo, CFOP=cfop)))
+    contribuinte = _comb(_abastecimento_no_porto(CFOP=cfop), UFCons="GO")
+    assert not {"720", "790"} & set(_regras(contribuinte))
 
 
 # ------------------------------------------------------------------ totais de quantidade
@@ -219,6 +221,14 @@ def test_total_da_quantidade_e_a_soma_arredondada(cst, modelo, quantidades, tota
     soma = sum(map(Decimal, quantidades))
     assert abs(soma - Decimal(total)) <= CENTAVO / 2
     assert _erros(_com_quantidades(cst, quantidades, total, modelo), modelo) == []
+
+
+@pytest.mark.parametrize(
+    ("quantidade", "extremos"), [("32.457", ("32.45", "32.47")), ("10.005", ("9.99", "10.01"))]
+)
+def test_o_total_arredonda_ao_mais_proximo_e_o_meio_ao_par(quantidade, extremos):
+    for informado in extremos:
+        assert _erros(_com_quantidades("61", [quantidade], informado, "65"), "65") == []
 
 
 @pytest.mark.parametrize(
@@ -299,6 +309,14 @@ def test_mei_com_cst_comum_segue_recusado():
         if cst != "61":
             _item(corpo, ICMS={"orig": "0", "CST": cst})
         assert any("(782" in d.get("regra", "") for d in _erros(corpo)) == recusado
+
+
+def test_mei_que_vende_ao_exterior_com_cst_avisa():
+    """A 782 não vale na operação com o exterior: sobra a 590, que é da UF."""
+    corpo = _item(_com(c.venda_interna(), idDest="3"), CFOP="7501")
+    corpo["emitente"]["crt"] = "4"
+    assert "782" not in _regras(corpo)
+    assert ("CST_NO_SIMPLES_NACIONAL", "imposto/ICMS/CST") in _avisos(corpo)
 
 
 # ------------------------------------------------------------------ impresso
