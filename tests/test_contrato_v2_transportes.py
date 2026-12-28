@@ -16,7 +16,7 @@ from app.contrato_v2.modelos import MODELOS as CATALOGO
 from app.contrato_v2.modelos import ModeloV2
 from app.core import resiliencia
 from app.core.cota_emissao import EmissaoCota
-from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, TEXTO_MDFE_CONTINGENCIA, TEXTO_SIMULACAO
+from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, TEXTO_MDFE_CONTINGENCIA
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import ServicoSefaz
@@ -50,7 +50,7 @@ from tests.contrato_v2_transportes_comum import (
     preparar,
     referencia,
 )
-from tests.golden_pdf import colapsar, texto_normalizado
+from tests.golden_pdf import colapsar, faixa_em_toda_folha, texto_normalizado
 from tests.test_contingencia_cte import _linha_ws, ret_status
 
 CANCELAR = {"justificativa": JUSTIFICATIVA}
@@ -609,7 +609,7 @@ async def test_onb_051_070_offline_simulado_do_transporte(
     rota = f"/v2/{modelo}/documentos/{ref}"
     pdf = await ler(cliente, tenant_pronto, f"{rota}/pdf")
     texto = colapsar(texto_normalizado(pdf.content))
-    assert TEXTO_SIMULACAO in texto
+    assert faixa_em_toda_folha(pdf.content)
     assert (TEXTO_MDFE_CONTINGENCIA if modelo == "mdfe" else TEXTO_CTE_CONTINGENCIA) in texto
     assert pedido(modelo)["emitente"]["cnpj"][:2] in texto
     final = await ler(cliente, tenant_pronto, f"{rota}/regularizar", "post")

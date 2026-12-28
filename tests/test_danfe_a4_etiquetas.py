@@ -11,7 +11,8 @@ from io import BytesIO
 
 import pytest
 from app.danfe import gerar
-from app.danfe.a4 import extrair_danfe_a4, gerar_danfe_a4
+from app.danfe.a4 import extrair_danfe_a4
+from app.danfe.a4_desenho import gerar_danfe_a4
 from app.danfe.etiquetas import (
     codigo_do_volume,
     extrair_etiquetas,
@@ -180,7 +181,7 @@ class TestDanfeA4:
     def test_extrai_volumes_e_frete(self, xml_com_volumes: bytes) -> None:
         dados = extrair_danfe_a4(xml_com_volumes)
         assert len(dados.volumes) == 2
-        assert dados.modalidade_frete.startswith("9-")
+        assert dados.modalidade_frete.startswith("9 - ")
 
     def test_pdf_valido_e_contem_campos(self, xml_com_volumes: bytes) -> None:
         pdf = gerar_danfe_a4(extrair_danfe_a4(xml_com_volumes))
@@ -192,12 +193,12 @@ class TestDanfeA4:
         assert "1.000,00" in texto
         assert "CÁLCULO DO IMPOSTO" in texto
         assert "TRANSPORTADOR" in texto
-        assert "A VALIDAR" in texto
+        assert "A VALIDAR" not in texto
 
-    def test_paisagem(self, xml_com_volumes: bytes) -> None:
+    def test_retrato(self, xml_com_volumes: bytes) -> None:
         pdf = gerar_danfe_a4(extrair_danfe_a4(xml_com_volumes))
         pagina = PdfReader(BytesIO(pdf)).pages[0]
-        assert float(pagina.mediabox.width) > float(pagina.mediabox.height)
+        assert float(pagina.mediabox.width) < float(pagina.mediabox.height)
 
 
 class TestDispatch:

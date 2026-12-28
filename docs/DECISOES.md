@@ -4989,3 +4989,40 @@ por -1"), o `indSemCST` entre os itens sem valor líquido (NF3e e NFGás p. 4, N
   item, na mesma seção do preço final, e entra com ele. O motor ainda confere pela NT 2026.004, sem o fator.
 - Valor líquido na NF3e e na NFCom: o pedido delas não tem `vItemLiq` nem `vProdLiq`, e a 1054 não se aplica.
 - NT 2026.007 v1.12: trata só de NF-e e NFC-e (emissão sem IE e cadastro na Receita). Nada muda nestes quatro modelos.
+
+## 2026-12-28 — DANFE A4 no modelo do MOC, faixa da simulação e logotipo do emitente
+
+**Modelo.** O DANFE A4 passa ao Anexo III.02 do MOC 7.0, Anexo II (retrato, folhas soltas), conferido item a item na página
+renderizada. A versão em paisagem que o motor tinha não seguia o modelo III.04 e nenhuma rota permitia escolhê-la: saiu, em vez
+de ser refeita. `tpImp` do XML continua como o cliente informa e não muda o impresso. O "[A VALIDAR]" do rodapé do DANFE A4 sai
+porque o impresso foi conferido, e porque o item 3.1 (p. 8) não admite informação que não conste do XML.
+
+**O que o manual não resolve, e como ficou.**
+
+- **Valor que não cabe no campo.** A letra não encolhe abaixo do item 3.7. O valor ocupa até três linhas; o que passa termina em
+  "..." e sai inteiro em Informações Complementares, com o nome do quadro e do campo.
+- **Retirada e entrega (3.1.4 e 3.1.5)** são quadros facultativos: entram depois do destinatário quando há espaço; sem espaço, vão
+  por extenso para as Informações Complementares, que continuam na folha seguinte (3.1.8).
+- **Fatura (3.1.6).** Sem cobrança no XML, o quadro leva as formas de pagamento. Só o ISSQN é suprimido, e só quando a nota não tem
+  nada dele (3.3.3).
+- **Avisos** (homologação, contingência, falta de protocolo, uso não autorizado) têm faixa própria acima do quadro do emitente, em toda
+  folha. Na homologação a frase sai também em Informações Complementares, onde o item 3 (p. 8) a pede.
+- **Volumes.** Um por linha, até três; os demais saem por extenso.
+- **NT 2026.010 v1.10.** Fica o bloco "Total do IBS/CBS/IS" logo depois do cálculo do imposto (4.1). A NT traz também um modelo de
+  referência próprio (p. 11), com colunas de IBS/CBS por item e QR Code: os itens 4.2 a 4.10 continuam pendentes, como já estava em
+  `docs/REFERENCIAS.md` §36.
+
+**Simulação.** O documento do ambiente `simulacao` perde os avisos em vermelho e leva uma faixa cinza em diagonal, "SEM VALOR FISCAL", no
+fundo de toda folha, em todos os impressos do motor. O campo do protocolo sai vazio: o número que o simulador devolve não é do Fisco.
+
+- A faixa é ligada pelo ambiente do pedido **ou** pelo `verAplic` do simulador no XML, e nenhum parâmetro a desliga.
+- O texto de homologação não sai na simulação: nenhum autorizador recebeu o documento. Contingência, falta de protocolo, rejeição e
+  situação (cancelada, substituída) continuam com os avisos delas; situação e faixa saem em linhas paralelas.
+- Na etiqueta de volume, a marca ocupa só a parte abaixo da tarja cinza dos campos, que antes escondia as últimas letras. Vale também
+  para a situação (cancelada, substituída).
+- Exceção: "NFS-e SEM VALIDADE JURÍDICA" no DANFSe, que a NT 008 v1.03.01 (2.4.3, p. 16) manda imprimir com `tpAmb` 2.
+
+**Logotipo (3.1.3).** Opcional, PNG ou JPEG, até 1 MB e 4 milhões de pixels, conferidos antes de decodificar. A imagem é regravada, sem
+metadado, e o arquivo recebido nunca entra no PDF. Roda no processo filho dos impressos. O aviso do Pillow de 2026-12-23 continua sem
+alcançar o motor: abrir PNG e JPEG não carrega o `ImageMath`, e `tests/test_danfe_logo.py` prova. O gerador aceita o logotipo; o cadastro
+por estabelecimento e a rota ainda não existem, então nenhuma rota recebe imagem de cliente.

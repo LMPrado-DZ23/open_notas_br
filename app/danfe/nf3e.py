@@ -419,11 +419,11 @@ base.registrar(Danf3e())
 def gerar_danf3e(
     xml: bytes,
     *,
-    simulacao: bool = False,
+    simulacao: bool | None = None,
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
 ) -> bytes:
     """DANF3E pelo catálogo de representações: data do PDF tirada do XML (bytes estáveis) e, no ambiente
-    `simulacao` do contrato v2, a marca de simulação no lugar da de homologação."""
+    `simulacao` do contrato v2, a faixa da simulação no lugar do texto de homologação."""
     return base.gerar("nf3e", xml, formato="danf3e", simulacao=simulacao, situacao=situacao)
 
 

@@ -398,7 +398,7 @@ oficiais antes de produção.
 
 | Documento | Formato | Página |
 |---|---|---|
-| NF-e | `danfe` | A4 paisagem |
+| NF-e | `danfe` | A4 retrato |
 | NF-e | `danfe_simplificado` | A4 etiqueta |
 | NF-e | `etiquetas` | A4, 2 por folha |
 | NFC-e | `cupom` | bobina 80 mm |

@@ -220,7 +220,9 @@ def texto_do_protocolo(dados: DadosDace) -> str:
     """Campo "PROTOCOLO DE AUTORIZAÇÃO"; na contingência sem protocolo, "EMITIDA EM CONTINGÊNCIA" (§2.5.1)."""
     if dados_em_contingencia(dados):
         return TEXTO_DCE_CONTINGENCIA
-    return protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "sem protocolo no XML"
+    return protocolo_com_data(
+        dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
+    )
 
 
 def dados_em_contingencia(dados: DadosDace) -> bool:

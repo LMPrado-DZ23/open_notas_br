@@ -15,7 +15,6 @@ import pytest
 from app.contrato_v2 import venda
 from app.contrato_v2.contingencia import sem_campos_de_contingencia
 from app.core.resiliencia import registro_padrao
-from app.danfe.comum import TEXTO_SIMULACAO
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument
 from app.dce import xsd as dce_xsd
@@ -34,7 +33,7 @@ from tests.contingencia_v2_comum import (
     rota,
 )
 from tests.dfe_servicos_comum import DOCUMENTOS, Doc
-from tests.golden_pdf import colapsar, texto_normalizado
+from tests.golden_pdf import colapsar, faixa_em_toda_folha, texto_normalizado
 from tests.venda_comum import PROVA, barrada, gravar_no_documento, referencias_gravadas
 
 
@@ -343,7 +342,7 @@ async def test_onb_070_051_offline_simulado_nao_fala_com_o_autorizador(
     doc = await _em_contingencia(cliente, tenant, caso, ambiente="simulacao")
     pdf = await rota(cliente, tenant, caso.slug, doc["referencia"], "/pdf")
     texto = colapsar(texto_normalizado(pdf.content))
-    assert caso.texto in texto and TEXTO_SIMULACAO in texto
+    assert caso.texto in texto and faixa_em_toda_folha(pdf.content)
     final = await rota(cliente, tenant, caso.slug, doc["referencia"], "/regularizar")
     assert final.json()["estado"] == "autorizado", final.text
     assert final.json()["autoridade"] == "simulador" and autoridade.chamadas == []

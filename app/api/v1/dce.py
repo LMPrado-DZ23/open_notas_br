@@ -55,7 +55,7 @@ from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
-from app.danfe.situacao import situacao_do_documento
+from app.danfe.situacao import e_de_simulacao, situacao_do_documento
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -569,6 +569,7 @@ async def dace(
             "dce",
             xml.encode("utf-8"),
             formato=formato,
+            simulacao=await e_de_simulacao(db, documento),
             situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:

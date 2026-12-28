@@ -36,6 +36,7 @@ from app.danfe.comum import (
     avisos_sem_valor_fiscal,
     desenhar_avisos,
     desenhar_codigo_da_chave,
+    protocolo_com_data,
 )
 from app.danfe.deterministico import novo_canvas
 from app.danfe.formatos import exigir_documento, moeda, quebrar
@@ -240,7 +241,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     pdf.setFont("Times-Bold", 7)
     pdf.drawString(MARGEM, y, "PROTOCOLO DE AUTORIZAÇÃO DE USO")
     pdf.setFont("Times-Roman", 8)
-    pdf.drawString(MARGEM + 62 * mm, y, dados.protocolo or "—")
+    pdf.drawString(MARGEM + 62 * mm, y, protocolo_com_data(dados.protocolo, "", ausente="—"))
     y -= 5 * mm
 
     def bloco(titulo: str, linhas: list[tuple[str, str]]) -> None:
@@ -347,12 +348,13 @@ class DanfeSimplificado:
 
 
 class DanfeA4:
-    """Representação `nfe/danfe` — DANFE A4 (paisagem)."""
+    """Representação `nfe/danfe` — DANFE A4 retrato, no modelo do MOC 7.0 (Anexo II, Anexo III.02)."""
 
     tipo = TipoRepresentacao(documento="nfe", formato="danfe")
 
     def gerar(self, xml: bytes) -> bytes:
-        from app.danfe.a4 import extrair_danfe_a4, gerar_danfe_a4
+        from app.danfe.a4 import extrair_danfe_a4
+        from app.danfe.a4_desenho import gerar_danfe_a4
 
         exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NF-e", modelo="55")
         return gerar_danfe_a4(extrair_danfe_a4(xml))

@@ -336,7 +336,9 @@ def _cabecalho(f: Folhas, dados: DadosDacteOS) -> float:
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
     pdf.drawString(
-        margem + 170 * mm, y, protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—"
+        margem + 170 * mm,
+        y,
+        protocolo_com_data(dados.protocolo, dados.data_autorizacao, ausente="—"),
     )
     y -= 4 * mm
     if dados.chave:

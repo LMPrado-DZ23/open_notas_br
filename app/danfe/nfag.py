@@ -308,7 +308,9 @@ def _protocolo(dados: DadosDanfag) -> list[tuple[str, str]]:
     return [
         (
             "PROTOCOLO DE AUTORIZAÇÃO:",
-            protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "sem protocolo no XML",
+            protocolo_com_data(
+                dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
+            ),
         )
     ]
 

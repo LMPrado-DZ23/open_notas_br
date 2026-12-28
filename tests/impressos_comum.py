@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from io import BytesIO
 from pathlib import Path
@@ -19,6 +19,7 @@ from app.ctesimp.gerador import gerar_assinado as gerar_ctesimp
 from app.ctesimp.schemas import CTeSimplificadoIn
 from lxml import etree
 from pypdf import PdfReader
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from tests import (
     golden_documentos,
@@ -138,6 +139,8 @@ class Pagina:
     textos: list[Texto]
     #: Área das imagens (o QR Code), sem cor.
     imagens: list[Retangulo]
+    #: Linhas traçadas, como retângulos sem altura ou sem largura.
+    linhas: list[Retangulo] = field(default_factory=list)
 
 
 def _vezes(a: list[float], b: list[float]) -> list[float]:
@@ -156,7 +159,7 @@ def ler_paginas(pdf: bytes) -> list[Pagina]:
 
 
 def _ler(pagina) -> Pagina:
-    """Interpreta só o que o ReportLab escreve: `q Q cm re f S rg k g Tf Tm Td Tj Do`."""
+    """Interpreta só o que o ReportLab escreve: `q Q cm re m l f S rg k g Tf Tm Td Tj Do`."""
     fontes = {
         nome: str(fonte.get_object()["/BaseFont"]).lstrip("/")
         for nome, fonte in pagina["/Resources"]["/Font"].items()
@@ -169,6 +172,8 @@ def _ler(pagina) -> Pagina:
     retangulos: list[Retangulo] = []
     textos: list[Texto] = []
     imagens: list[Retangulo] = []
+    linhas: list[Retangulo] = []
+    ponta = (0.0, 0.0)
     for ordem, (operandos, operador) in enumerate(pagina.get_contents().operations):
         op = operador.decode()
         if op == "q":
@@ -181,6 +186,21 @@ def _ler(pagina) -> Pagina:
             cor = (op, tuple(float(v) for v in operandos))
         elif op == "re":
             pendentes.append(tuple(float(v) for v in operandos))
+        elif op == "m":
+            ponta = _ponto(matriz, *(float(v) for v in operandos))
+        elif op == "l":
+            x, y = _ponto(matriz, *(float(v) for v in operandos))
+            linhas.append(
+                Retangulo(
+                    ordem,
+                    min(x, ponta[0]),
+                    min(y, ponta[1]),
+                    abs(x - ponta[0]),
+                    abs(y - ponta[1]),
+                    None,
+                )
+            )
+            ponta = (x, y)
         elif op in ("f", "f*", "S", "s", "B", "B*", "b", "b*", "n"):
             preenche = op[0] in "fBb"
             for x, y, w, h in pendentes:
@@ -228,7 +248,12 @@ def _ler(pagina) -> Pagina:
                 )
             )
     return Pagina(
-        float(pagina.mediabox.width), float(pagina.mediabox.height), retangulos, textos, imagens
+        float(pagina.mediabox.width),
+        float(pagina.mediabox.height),
+        retangulos,
+        textos,
+        imagens,
+        linhas,
     )
 
 
@@ -446,3 +471,68 @@ def decodificar(digitos: str) -> str:
 def marcas(pagina: Pagina) -> list[Texto]:
     """Os textos inclinados da folha: só a marca d'água é."""
     return [t for t in pagina.textos if abs(t.seno) > 0.01]
+
+
+# --------------------------------------------------------------------------- desenho
+
+
+def caixa_do_texto(texto: Texto) -> tuple[float, float, float, float]:
+    """Esquerda, base, direita e topo das letras: maiúscula com 0,68 do corpo e descendente com 0,2 (Times e Helvetica)."""
+    return (
+        texto.x,
+        texto.y - 0.2 * texto.corpo,
+        texto.x + stringWidth(texto.texto, texto.fonte, texto.corpo),
+        texto.y + 0.68 * texto.corpo,
+    )
+
+
+def _tracos(pagina: Pagina) -> list[tuple[float, float, float, float]]:
+    """Toda linha visível: as traçadas e as quatro bordas de cada retângulo só com traço."""
+    tracos = [(r.x, r.y, r.direita, r.topo) for r in pagina.linhas]
+    for r in pagina.retangulos:
+        if r.cor is None:
+            tracos += [
+                (r.x, r.y, r.direita, r.y),
+                (r.x, r.topo, r.direita, r.topo),
+                (r.x, r.y, r.x, r.topo),
+                (r.direita, r.y, r.direita, r.topo),
+            ]
+    return tracos
+
+
+def _cruzam(a: tuple[float, ...], b: tuple[float, ...], folga: float) -> bool:
+    return min(a[2], b[2]) - max(a[0], b[0]) > folga and min(a[3], b[3]) - max(a[1], b[1]) > folga
+
+
+def defeitos_de_desenho(pagina: Pagina, *, margem: float) -> list[str]:
+    """O que se vê errado numa folha: texto cruzando linha, outro texto ou imagem, ou fora da margem (em mm).
+
+    Sem cruzar linha nenhuma, o texto está inteiro dentro do quadro em que começa. A marca d'água, inclinada, fica fora.
+    """
+    textos = [t for t in pagina.textos if t.texto.strip() and abs(t.seno) < 0.001]
+    caixas = [caixa_do_texto(t) for t in textos]
+    tracos = _tracos(pagina)
+    barras = [
+        (r.x, r.y, r.direita, r.topo) for r in pagina.retangulos if r.cor == ("rg", (0.0, 0.0, 0.0))
+    ] + [(r.x, r.y, r.direita, r.topo) for r in pagina.imagens]
+    borda = margem * MM - 0.01
+    defeitos = []
+    for texto, caixa in zip(textos, caixas, strict=True):
+        if (
+            caixa[0] < borda
+            or caixa[1] < borda
+            or caixa[2] > pagina.largura - borda
+            or caixa[3] > pagina.altura - borda
+        ):
+            defeitos.append(f"fora da margem: {texto.texto!r}")
+        for x0, y0, x1, y1 in tracos:
+            # A linha tem espessura zero: cruza quando passa por dentro da caixa.
+            if _cruzam(caixa, (x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1), 0.15):
+                defeitos.append(f"linha sobre o texto: {texto.texto!r}")
+                break
+        if any(_cruzam(caixa, barra, 0.15) for barra in barras):
+            defeitos.append(f"código ou imagem sobre o texto: {texto.texto!r}")
+    for (um, a), (outro, b) in itertools.combinations(zip(textos, caixas, strict=True), 2):
+        if _cruzam(a, b, 0.15):
+            defeitos.append(f"texto sobre texto: {um.texto!r} e {outro.texto!r}")
+    return defeitos

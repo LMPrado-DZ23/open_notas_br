@@ -50,7 +50,7 @@ from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_h
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
-from app.danfe.situacao import situacao_do_documento
+from app.danfe.situacao import e_de_simulacao, situacao_do_documento
 from app.db.documento_travado import fechar_fatura
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -651,6 +651,7 @@ async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSe
             motor.perfil.slug,
             conteudo.encode("utf-8"),
             formato=motor.perfil.formato_pdf,
+            simulacao=await e_de_simulacao(db, gravado),
             situacao=await situacao_do_documento(db, gravado),
         )
     except ErroRepresentacao as exc:

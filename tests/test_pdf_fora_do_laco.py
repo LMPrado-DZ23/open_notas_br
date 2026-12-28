@@ -35,6 +35,7 @@ from notasbr.erros import XmlInvalido
 from tests import pdf_de_mentira
 from tests.construir import nfe
 from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
+from tests.danfe_casos import logo_de_exemplo
 from tests.impressos_comum import XML_POR_REPRESENTACAO
 from tests.test_emissoes_ramos import NFSE_XML
 from tests.test_impressos_situacao import _cancelar, _documento, _marca, _pdf_do_xml
@@ -80,10 +81,11 @@ class TestMesmoPdf:
                 formato="danfe",
                 contingencia=InfoContingencia(via_estabelecimento=True),
             ),
+            partial(gerar, "nfe", nfe(), formato="danfe", logo=logo_de_exemplo()),
             partial(EtiquetasVolume(quantidade_volumes=3).gerar, nfe()),
             partial(gerar_do_xml, NFSE_XML),
         ],
-        ids=["danfe", "simulacao", "contingencia", "etiquetas", "danfse"],
+        ids=["danfe", "simulacao", "contingencia", "logo", "etiquetas", "danfse"],
     )
     async def test_os_bytes_sao_os_mesmos_de_dentro_do_processo(self, no_processo, chamada) -> None:
         pdf = await gerar_pdf(chamada.func, *chamada.args, **chamada.keywords)
