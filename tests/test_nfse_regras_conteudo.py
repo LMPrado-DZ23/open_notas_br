@@ -642,6 +642,8 @@ def test_codigo_da_obra_acima_do_tamanho_e_recusado_na_montagem() -> None:
 def test_endereco_da_obra_tem_cep_ou_exterior_e_so_um(endereco: EnderecoSimples) -> None:
     with pytest.raises(ErroDps, match="da obra exige CEP ou endereço no exterior"):
         construir_dps(entrada(**{**NA_OBRA, "obra": Obra(endereco=endereco)}))
+    with pytest.raises(ErroDps, match="CEP da obra inválido"):
+        construir_dps(entrada(**{**NA_OBRA, "obra": Obra(endereco=replace(CEP, cep="0100100"))}))
 
 
 def test_e0574_nao_se_confunde_com_a_e0427() -> None:

@@ -58877,6 +58877,17 @@
             ],
             "description": "`serv/atvEvento` (item 2.14)"
           },
+          "obra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObraIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/obra`: obrigatório quando o serviço da configuração é de um dos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
+          },
           "imovel": {
             "anyOf": [
               {
@@ -60003,7 +60014,7 @@
               }
             ],
             "title": "Xnome",
-            "description": "aceito e fora da DPS: o leiaute veda o nome do prestador que é o emitente (E0121)"
+            "description": "aceito e fora da DPS: o leiaute veda o nome de quem emite (E0121, E0225 e E0295)"
           },
           "end": {
             "anyOf": [
@@ -60014,7 +60025,7 @@
                 "type": "null"
               }
             ],
-            "description": "aceito e fora da DPS: o leiaute veda o endereço do prestador que é o emitente (E0128)"
+            "description": "aceito e fora da DPS: o leiaute veda o endereço de quem emite (E0128, E0236 e E0291)"
           },
           "fone": {
             "anyOf": [
@@ -60052,7 +60063,7 @@
           "regTrib"
         ],
         "title": "EmitenteNfseIn",
-        "description": "`prest`: o prestador, que é o emitente da DPS (`tpEmit` 1)."
+        "description": "Quem emite a DPS: o prestador (`tpEmit` 1) ou, na importação de serviço, o tomador (2) ou o intermediário (3)."
       },
       "EmitenteOSIn": {
         "properties": {
@@ -62115,7 +62126,7 @@
           "bairro"
         ],
         "title": "EnderecoEventoIn",
-        "description": "`atvEvento/end`: CEP **ou** endereço no exterior."
+        "description": "`atvEvento/end` e `obra/end`: CEP **ou** endereço no exterior."
       },
       "EnderecoExteriorSimplesIn": {
         "properties": {
@@ -77016,10 +77027,43 @@
           },
           "tpEmit": {
             "type": "string",
-            "const": "1",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
             "title": "Tpemit",
-            "description": "só o prestador emite por aqui; DPS do tomador ou do intermediário não é montada",
+            "description": "quem emite: 1 prestador, 2 tomador, 3 intermediário. O tomador e o intermediário só emitem na importação de serviço, com `prest` e `cMotivoEmisTI`; quem emite é sempre o `emitente` do pedido",
             "default": "1"
+          },
+          "cMotivoEmisTI": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmotivoemisti",
+            "description": "obrigatório com `tpEmit` 2 e 3, e a regra só aceita 1, importação de serviço (E0031)"
+          },
+          "prest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrestadorExteriorIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "o prestador do exterior; só com `tpEmit` 2 e 3 (E0112 e E0129)"
           },
           "toma": {
             "anyOf": [
@@ -77620,10 +77664,43 @@
           },
           "tpEmit": {
             "type": "string",
-            "const": "1",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
             "title": "Tpemit",
-            "description": "só o prestador emite por aqui; DPS do tomador ou do intermediário não é montada",
+            "description": "quem emite: 1 prestador, 2 tomador, 3 intermediário. O tomador e o intermediário só emitem na importação de serviço, com `prest` e `cMotivoEmisTI`; quem emite é sempre o `emitente` do pedido",
             "default": "1"
+          },
+          "cMotivoEmisTI": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmotivoemisti",
+            "description": "obrigatório com `tpEmit` 2 e 3, e a regra só aceita 1, importação de serviço (E0031)"
+          },
+          "prest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrestadorExteriorIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "o prestador do exterior; só com `tpEmit` 2 e 3 (E0112 e E0129)"
           },
           "toma": {
             "anyOf": [
@@ -87876,6 +87953,17 @@
             ],
             "description": "`serv/atvEvento` (item 2.14)"
           },
+          "obra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObraIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/obra`: obrigatório quando o serviço da configuração é de um dos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
+          },
           "imovel": {
             "anyOf": [
               {
@@ -88238,6 +88326,124 @@
         ],
         "title": "NsuNegadoOut",
         "description": "O AN negou o NSU inicial declarado. Declare outro em `/v2/recebidos/configurar` enquanto nada chegou da fila."
+      },
+      "ObraIn": {
+        "properties": {
+          "c_obra": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Obra"
+          },
+          "c_cib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Cib"
+          },
+          "endereco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "insc_imob_fisc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Insc Imob Fisc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ObraIn",
+        "description": "`serv/obra`: `c_obra` (CNO ou CEI), `c_cib` **ou** `endereco`, com a inscrição imobiliária se houver."
+      },
+      "ObraNfseIn": {
+        "properties": {
+          "inscImobFisc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inscimobfisc",
+            "description": "inscrição imobiliária fiscal, do cadastro da prefeitura"
+          },
+          "cObra": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cobra",
+            "description": "código da obra: CNO ou CEI"
+          },
+          "cCIB": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ccib",
+            "description": "código do Cadastro Imobiliário Brasileiro; o dígito é conferido pela SEFIN (E0373)"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`CEP` com `cLocPrestacao` e `endExt` com `cPaisPrestacao` (E0382 a E0386); o CEP no município da prestação é conferido pela SEFIN (E0380)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ObraNfseIn",
+        "description": "`obra` (`TCInfoObra`): o código da obra, o CIB **ou** o endereço, com a inscrição imobiliária se houver."
       },
       "ObsDCeIn": {
         "properties": {
@@ -93345,6 +93551,81 @@
           "itens"
         ],
         "title": "PreflightOut"
+      },
+      "PrestadorExteriorIn": {
+        "properties": {
+          "NIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nif"
+          },
+          "cNaoNIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-2]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnaonif",
+            "description": "motivo de não ter NIF; 0 não é aceito (E0115)"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Xnome"
+          },
+          "end": {
+            "$ref": "#/components/schemas/EnderecoNfseIn",
+            "description": "com `endExt` (E0142) e país diferente do Brasil (E0146)"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "end"
+        ],
+        "title": "PrestadorExteriorIn",
+        "description": "`prest` da importação de serviço (`tpEmit` 2 ou 3): o prestador do exterior, com um entre `NIF` e `cNaoNIF`."
       },
       "PreviaSimplesIn": {
         "properties": {
@@ -98997,13 +99278,14 @@
           },
           "obra": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/ObraNfseIn"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Obra",
-            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+            "description": "obrigatório nos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
           },
           "atvEvento": {
             "anyOf": [
@@ -99054,13 +99336,14 @@
           },
           "obra": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/ObraNfseIn"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Obra",
-            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+            "description": "obrigatório nos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
           },
           "atvEvento": {
             "anyOf": [
@@ -109871,6 +110154,77 @@
       },
       "app__nfse__schemas__SubstituicaoIn": {
         "properties": {
+          "ajuste_bc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AjusteBCIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`valores/vAjusteBC` (itens 2.3 e 2.13)"
+          },
+          "atividade_evento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AtividadeEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/atvEvento` (item 2.14)"
+          },
+          "obra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObraIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/obra`: obrigatório quando o serviço da configuração é de um dos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
+          },
+          "imovel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImovelIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/imovel` (item 2.6)"
+          },
+          "bens_moveis": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BemMovelIn"
+                },
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bens Moveis",
+            "description": "`IBSCBS/bensMoveis` (item 2.7)"
+          },
+          "condominios": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CondominiosIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/condominios` (itens 2.15 e 2.19)"
+          },
           "valor": {
             "anyOf": [
               {
@@ -109995,7 +110349,7 @@
           "codigo_cancelamento"
         ],
         "title": "SubstituicaoIn",
-        "description": "Substituição de NFS-e: o serviço da nota nova (a substituta) e o motivo da troca.\n\nContrato único de `POST /v1/emissoes/{id}/substituicao`, para a NFS-e nacional e a municipal ABRASF 2.04: os\ncampos de negócio são os de `EmissaoIn`; o ambiente, o município e o prestador são os da nota substituída.\nO domínio de `codigo_cancelamento` depende do leiaute da nota substituída e é conferido por ele."
+        "description": "Substituição de NFS-e: o serviço da nota nova (a substituta) e o motivo da troca.\n\nContrato único de `POST /v1/emissoes/{id}/substituicao`, para a NFS-e nacional e a municipal ABRASF 2.04: os\ncampos de negócio e os grupos da DPS nacional são os de `EmissaoIn`; o ambiente, o município e o prestador são os\nda nota substituída. A substituta não herda grupo nenhum: a nota de obra repete `obra`.\nO domínio de `codigo_cancelamento` depende do leiaute da nota substituída e é conferido por ele."
       },
       "app__tax__schemas__CatalogoOut": {
         "properties": {
