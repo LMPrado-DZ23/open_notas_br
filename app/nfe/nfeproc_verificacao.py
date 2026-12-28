@@ -95,6 +95,18 @@ def _certificado_embutido(signature: etree._Element) -> str:
     )
 
 
+def conferir_protocolo(inf_prot: etree._Element, *, tp_amb: str, digest: str | None) -> None:
+    """O `infProt` é deste ambiente e, se traz o `digVal` (opcional no leiaute), do XML com este `DigestValue`.
+
+    Conferência única do vínculo entre o protocolo e a nota: a da resposta síncrona (`app.nfe.servico`) e a do `nfeProc`
+    trazido por consulta ou recibo (`verificar_nfeproc`)."""
+    if inf_prot.findtext(f"{{{NS_NFE}}}tpAmb") != tp_amb:
+        raise _erro("ambiente_divergente", "tpAmb do protocolo diverge do esperado")
+    dig_val = inf_prot.findtext(f"{{{NS_NFE}}}digVal")
+    if dig_val is not None and dig_val != digest:
+        raise _erro("digval_divergente", "digVal do protocolo diverge do DigestValue assinado")
+
+
 def verificar_nfeproc(
     xml: bytes,
     *,
@@ -155,13 +167,11 @@ def verificar_nfeproc(
     inf_prot = _filho_unico(prot, f"{{{NS_NFE}}}infProt", "infProt")
     if inf_prot.findtext(f"{{{NS_NFE}}}chNFe") != chave:
         raise _erro("chave_divergente", "chNFe do protocolo diverge do infNFe")
-    if inf_prot.findtext(f"{{{NS_NFE}}}tpAmb") != tp_amb_esperado:
-        raise _erro("ambiente_divergente", "tpAmb do protocolo diverge do esperado")
     digest = signature.findtext(
         f"{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}Reference/{{{NS_DSIG}}}DigestValue"
     )
-    dig_val = inf_prot.findtext(f"{{{NS_NFE}}}digVal")
-    if not digest or dig_val != digest:
+    conferir_protocolo(inf_prot, tp_amb=tp_amb_esperado, digest=digest)
+    if not digest or inf_prot.find(f"{{{NS_NFE}}}digVal") is None:
         raise _erro("digval_divergente", "digVal do protocolo diverge do DigestValue assinado")
 
     try:
@@ -194,4 +204,4 @@ def verificar_nfeproc(
     )
 
 
-__all__ = ["NfeProcInvalido", "NfeProcVerificado", "verificar_nfeproc"]
+__all__ = ["NfeProcInvalido", "NfeProcVerificado", "conferir_protocolo", "verificar_nfeproc"]

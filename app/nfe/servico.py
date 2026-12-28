@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
@@ -39,9 +40,11 @@ from app.nfe import numeracao, responsavel_tecnico_servico
 from app.nfe.assinatura import gerar_e_assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.lote import montar_enviNFe
+from app.nfe.nfeproc_verificacao import NfeProcInvalido, conferir_protocolo
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
 from app.nfe.reconciliacao import (
     cstat_gravado,
+    digest_assinado,
     foi_cancelada,
     registrar_autorizacao,
     tem_autorizacao,
@@ -99,6 +102,19 @@ def _protocolo_da_nota(resposta: RespostaSefaz, chave: str) -> etree._Element | 
     return protocolos[0]
 
 
+def _e_da_nota(inf_prot: etree._Element, assinada: bytes) -> bool:
+    """O protocolo é do ambiente e do XML enviados? A chave igual não basta: o autorizador pode ter, com ela, outro XML."""
+    try:
+        conferir_protocolo(
+            inf_prot,
+            tp_amb=_texto(etree.fromstring(assinada, parser_endurecido()), "tpAmb") or "",
+            digest=digest_assinado(assinada.decode("utf-8")),
+        )
+    except NfeProcInvalido:
+        return False
+    return True
+
+
 def _montar_procnfe(nota_assinada: bytes, protocolo: etree._Element) -> bytes:
     """Monta a distribuição com o protocolo selecionado, preservando a resposta original."""
 
@@ -128,7 +144,9 @@ def interpretar_autorizacao(
     """Lê `retEnviNFe`: lote (`cStat`), protocolo da nota enviada e o `procNFe` quando autorizada.
 
     Usado pela emissão e pela transmissão posterior da contingência (mesma chave, mesmo XML assinado): as duas
-    precisam da mesma regra — autorização só com `protNFe` da chave enviada, `cStat` de autorização (`app.nfe.veredito`) e `nProt` (A5).
+    precisam da mesma regra — autorização só com `protNFe` da chave enviada, `cStat` de autorização (`app.nfe.veredito`),
+    `nProt` (A5) e o ambiente e o `digVal` da nota enviada (`_e_da_nota`). Autorização que não confere não é autorização nem
+    rejeição: o `cStat` que sai é o que já significa "sem prova", e a consulta da chave decide.
     """
     cstat = resposta.elemento.findtext(f"{NS}cStat") or ""
     motivo = resposta.elemento.findtext(f"{NS}xMotivo")
@@ -143,7 +161,12 @@ def interpretar_autorizacao(
         cstat_nota = inf.findtext(f"{NS}cStat")
         numero_protocolo = inf.findtext(f"{NS}nProt")
         alertas = ler_alertas(inf)
-        if cstat_nota in CSTAT_AUTORIZADA and numero_protocolo and numero_protocolo.strip():
+        if (
+            cstat_nota in CSTAT_AUTORIZADA
+            and numero_protocolo
+            and numero_protocolo.strip()
+            and _e_da_nota(inf, assinada)
+        ):
             cstat = cstat_nota
             motivo = inf.findtext(f"{NS}xMotivo")
             protocolo = numero_protocolo

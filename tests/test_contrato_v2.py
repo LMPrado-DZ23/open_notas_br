@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -23,7 +24,7 @@ from lxml import etree
 from sqlalchemy import select, update
 
 from tests.contrato_v2_comum import cabecalho, item, pedido, pedido_nfce, referencia, totais
-from tests.nfe_comum import autorizar_enviado, retorno_evento, retorno_nfe
+from tests.nfe_comum import retorno_evento, retorno_nfe
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
@@ -577,9 +578,18 @@ async def test_homologacao_autoriza_pela_sefaz_com_prova(cliente, tenant_pronto,
     assert doc["prova"]["nProt"] == "152260000000001"
 
 
-async def test_protocolo_sem_tpamb_nao_vira_autorizado(cliente, tenant_pronto, transporte_falso):
-    """ONB-031: `protNFe` com 100 mas sem `tpAmb`/`dhRecbto` não é prova completa."""
-    transporte_falso["impl"] = autorizar_enviado
+@pytest.mark.parametrize("campo", ["tpAmb", "dhRecbto"])
+async def test_protocolo_incompleto_nao_vira_autorizado(
+    campo, cliente, tenant_pronto, transporte_falso
+):
+    """ONB-031: `protNFe` com 100 mas sem `tpAmb` ou sem `dhRecbto` não é prova completa."""
+
+    async def sem_o_campo(*, url, corpo, timeout_s):
+        lote, protocolo = _resposta_homologacao(corpo).split(b"<infProt>")
+        tag = campo.encode()
+        return lote + b"<infProt>" + re.sub(b"<%s>[^<]+</%s>" % (tag, tag), b"", protocolo)
+
+    transporte_falso["impl"] = sem_o_campo
     _, doc = await _emitido(cliente, tenant_pronto, ambiente="homologacao")
     assert doc["estado"] == "situacao_incerta"
     # A reconsulta que completa (ou não) essa prova está em `test_contrato_v2_reconsulta.py`.
@@ -669,8 +679,13 @@ async def test_reconsulta_com_protocolo_de_outro_ambiente_fica_incerta(
 ):
     from app.api.v2 import documentos
 
-    async def falsa(*args, **kwargs):
+    async def falsa(*args, chave, **kwargs):
+        do_documento = await sessao_db.scalar(
+            select(FiscalDocument.id).where(FiscalDocument.chave == chave)
+        )
+
         class R:
+            documento_id = do_documento
             autorizada = True
             cstat = "100"
             motivo = None

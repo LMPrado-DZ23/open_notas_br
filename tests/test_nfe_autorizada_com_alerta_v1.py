@@ -4,6 +4,7 @@ recibo, situação, reconciliação, contingência, cancelamento por substituiç
 
 from __future__ import annotations
 
+import re
 import uuid
 
 import pytest
@@ -28,12 +29,14 @@ from tests.test_nfce_substituicao_regras import AGORA, SUBSTITUTA, _doc, _par, _
 from tests.test_nfe_autorizada_com_alerta import (
     ALERTA_172,
     CINCO,
+    DIVERGENTES,
     NS,
     _digest,
     _envelope,
     _grupos,
     autoriza,
     consulta_120,
+    divergente,
     protocolo_120,
     sefaz,
 )
@@ -117,6 +120,54 @@ async def test_v1_sem_a_prova_nao_rejeita_nem_repete_o_envio(
     assert (certa["autorizada"], certa["cstat"]) == (True, "120")
     sessao_db.expire_all()
     assert await _fatura(sessao_db) is StatusFatura.AUTORIZADA
+
+
+@pytest.mark.parametrize(("caso", "cstat"), DIVERGENTES)
+@pytest.mark.parametrize("modelo", ["nfce", "nfe"])
+async def test_v1_protocolo_que_nao_e_o_da_nota_enviada_fica_incerto(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo, caso, cstat
+) -> None:
+    def recebe(corpo: bytes) -> bytes:
+        sefaz.recebidas[chave_de(corpo)] = corpo
+        return divergente(caso, cstat)(corpo)
+
+    sefaz.envio = recebe
+    dados = (await _emitir(cliente, tenant_pronto, modelo, "alerta-v1-0005")).json()
+    assert (dados["autorizada"], dados["protocolo"], dados["xml_autorizado"]) == (False, None, None)
+    assert await _fatura(sessao_db) is StatusFatura.PROCESSANDO
+    repetida = await _emitir(cliente, tenant_pronto, modelo, "alerta-v1-0005")
+    assert repetida.json()["pode_ter_sido_processada"] is True, repetida.text
+    assert sefaz.quantas("envio") == 1
+    consulta_120(sefaz)
+    certa = (await _reconciliar(cliente, tenant_pronto, modelo, dados["chave"])).json()
+    assert (certa["autorizada"], certa["cstat"]) == (True, "120")
+
+
+@pytest.mark.parametrize("modelo", ["nfce", "nfe"])
+async def test_v1_protocolo_sem_digval_continua_autorizando(
+    cliente, tenant_pronto, sefaz, modelo
+) -> None:
+    """`digVal` é opcional no `infProt` (`leiauteNFe_v4.00.xsd`): a falta dele não é divergência."""
+    sefaz.envio = lambda corpo: re.sub(rb"<digVal>[^<]+</digVal>", b"", autoriza()(corpo))
+    dados = (await _emitir(cliente, tenant_pronto, modelo)).json()
+    assert (dados["autorizada"], dados["cstat"]) == (True, "120")
+
+
+@pytest.mark.parametrize("modelo", ["nfce", "nfe"])
+async def test_v1_chave_autorizada_para_outro_xml_nao_tem_a_quem_voltar(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo
+) -> None:
+    """Nota só da `/v1` não tem cadeia de `substitui_referencia`: nada é autorizado, e a nota continua sem desfecho."""
+    sefaz.envio = autoriza(nprot="")
+    chave = (await _emitir(cliente, tenant_pronto, modelo)).json()["chave"]
+    sefaz.consulta = lambda corpo: situacao(chave, protocolo=protocolo_120(chave, "A" * 27 + "="))
+    resposta = await _reconciliar(cliente, tenant_pronto, modelo, chave)
+    assert (resposta.status_code, resposta.json()["codigo"]) == (422, "PEDIDO_INVALIDO"), (
+        resposta.text
+    )
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    assert (documento.protocolo, documento.xml_autorizado) == (None, None)
+    assert await _fatura(sessao_db) is StatusFatura.PROCESSANDO
 
 
 async def test_v1_na_svc_sem_a_prova_a_linha_espera_a_consulta(

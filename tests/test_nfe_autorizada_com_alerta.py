@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Callable, Sequence
 
 import pytest
@@ -215,6 +216,64 @@ async def test_autorizacao_sem_prova_fica_incerta_e_a_consulta_a_resolve(
     lida = (await rota(cliente, tenant_pronto, modelo, corpo["referencia"], "/reconsultar")).json()
     assert (lida["estado"], lida["prova"]["cStat"]) == ("autorizado", "120")
     assert [a["mensagem"] for a in lida["avisos"]] == [texto for _, texto in CINCO]
+    assert sefaz.quantas("envio") == 1
+
+
+def divergente(caso: str, cstat: str) -> Callable[[bytes], bytes]:
+    """Autorização cujo `infProt` não é o da nota enviada: `digVal` de outro XML, outro ambiente ou nenhum."""
+    padrao, troca = {
+        "digval": (rb"<digVal>[^<]+</digVal>", b"<digVal>" + b"A" * 27 + b"=</digVal>"),
+        "ambiente": (rb"<tpAmb>2</tpAmb>", b"<tpAmb>1</tpAmb>"),
+        "sem-ambiente": (rb"<tpAmb>2</tpAmb>", b""),
+    }[caso]
+
+    def responder(corpo: bytes) -> bytes:
+        lote, inf = autoriza(cstat=cstat)(corpo).split(b"<infProt", 1)
+        trocado, vezes = re.subn(padrao, troca, inf, count=1)
+        assert vezes == 1
+        return lote + b"<infProt" + trocado
+
+    return responder
+
+
+DIVERGENTES = [
+    pytest.param(caso, cstat, id=f"{caso}-{cstat}")
+    for caso in ("digval", "ambiente", "sem-ambiente")
+    for cstat in ("100", "120", "150")
+]
+
+
+@pytest.mark.parametrize(("caso", "cstat"), DIVERGENTES)
+@pytest.mark.parametrize(
+    ("modelo", "tp_emis"), [("nfce", "1"), ("nfe", "1"), ("nfe", "7"), ("nfce", "9"), ("nfe", "4")]
+)
+async def test_protocolo_que_nao_e_o_da_nota_enviada_nao_autoriza_nem_rejeita(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo, tp_emis, caso, cstat
+) -> None:
+    """A resposta síncrona passa pela mesma conferência da consulta (`conferir_protocolo`)."""
+
+    def recebe(corpo: bytes) -> bytes:
+        sefaz.recebidas[chave_de(corpo)] = corpo
+        return divergente(caso, cstat)(corpo)
+
+    sefaz.envio = recebe
+    corpo = _corpo(modelo) if tp_emis == "1" else corpo_em_contingencia(modelo, tp_emis)
+    ref = corpo["referencia"]
+    lida = (await emitir(cliente, tenant_pronto, modelo, corpo)).json()
+    if tp_emis in ("4", "9"):
+        await rota(cliente, tenant_pronto, modelo, ref, "/regularizar")
+        lida = (await rota(cliente, tenant_pronto, modelo, ref)).json()
+
+    esperado = "em_contingencia" if tp_emis in ("4", "9") else "situacao_incerta"
+    assert (lida["estado"], _prova(lida)) == (esperado, None)
+    if tp_emis != "1":
+        assert lida["contingencia"]["situacao"] == "sem_confirmacao"
+    documento = await sessao_db.scalar(select(FiscalDocument))
+    assert (documento.protocolo, documento.xml_autorizado) == (None, None)
+
+    consulta_120(sefaz)
+    certa = (await rota(cliente, tenant_pronto, modelo, ref, "/reconsultar")).json()
+    assert (certa["estado"], certa["prova"]["cStat"]) == ("autorizado", "120")
     assert sefaz.quantas("envio") == 1
 
 
