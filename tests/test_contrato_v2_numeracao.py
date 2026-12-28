@@ -19,7 +19,7 @@ from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from sqlalchemy import select, update
 
-from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce, sem_campos_comuns
 
 
 @pytest.fixture(autouse=True)
@@ -453,7 +453,7 @@ async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
     corpo = pedido(serie=44)
     primeira = await _emitir(cliente, tenant_pronto, corpo)
     assert primeira.status_code == 201
-    antigo = PedidoV2In.model_validate(corpo).model_dump(mode="json")
+    antigo = sem_campos_comuns(PedidoV2In.model_validate(corpo).model_dump(mode="json"))
     for posterior in (
         "tpEmis",
         "dhCont",

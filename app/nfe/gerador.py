@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -17,6 +17,7 @@ from app.nfe.base import (
     VERSAO,
     ConteudoPronto,
     Destinatario,
+    Emitente,
     ErroDeNFe,
     NotaFiscal,
     PisCofins,
@@ -315,6 +316,7 @@ def dados_destinatario(destinatario: Destinatario) -> dict[str, object]:
         for tag, valor in (
             ("xLgr", destinatario.logradouro),
             ("nro", destinatario.numero),
+            ("xCpl", destinatario.complemento),
             ("xBairro", destinatario.bairro),
             ("cMun", destinatario.codigo_municipio),
             ("xMun", destinatario.municipio),
@@ -322,16 +324,51 @@ def dados_destinatario(destinatario: Destinatario) -> dict[str, object]:
             ("CEP", destinatario.cep),
             ("cPais", destinatario.codigo_pais),
             ("xPais", destinatario.pais),
+            ("fone", destinatario.fone),
         )
         if valor
     }
     if endereco:
         dados["enderDest"] = endereco
     dados["indIEDest"] = destinatario.ind_ie_dest
-    if destinatario.ie:
-        dados["IE"] = destinatario.ie
-    if destinatario.email:
-        dados["email"] = destinatario.email
+    for tag, valor in (
+        ("IE", destinatario.ie),
+        ("ISUF", destinatario.suframa),
+        ("IM", destinatario.inscricao_municipal),
+        ("email", destinatario.email),
+        ("cCIBObra", destinatario.cib_obra),
+        ("gIdentificacaoAdicional", destinatario.identificacao_adicional),
+    ):
+        if valor:
+            dados[tag] = valor
+    return dados
+
+
+def dados_emitente(emitente: Emitente, complemento: Mapping[str, object]) -> dict[str, object]:
+    """Grupo `emit` do contrato v2 em árvore de tags: o emitente e o que `ConteudoPronto.emit` acrescenta."""
+    endereco = complemento.get("enderEmit", {})
+    assert isinstance(endereco, Mapping)
+    dados: dict[str, object] = {
+        **({"CPF": emitente.cpf} if emitente.cpf is not None else {"CNPJ": emitente.cnpj}),
+        "xNome": emitente.nome,
+        "IE": emitente.ie,
+        "CRT": emitente.crt,
+        **complemento,
+        "enderEmit": {
+            "xLgr": emitente.logradouro,
+            "nro": emitente.numero,
+            "xBairro": emitente.bairro,
+            "cMun": emitente.codigo_municipio,
+            "xMun": emitente.municipio,
+            "UF": emitente.uf,
+            "CEP": emitente.cep,
+            **endereco,
+        },
+    }
+    if emitente.tp_regime_ibscbs is not None:
+        dados["tpRegimeIBSCBS"] = emitente.tp_regime_ibscbs
+    if emitente.inscricao_suframa is not None:
+        dados["ISUFEmit"] = emitente.inscricao_suframa
     return dados
 
 
@@ -344,8 +381,8 @@ def _suplemento(
     dia: int,
     assinar_qrcode: Callable[[str], str] | None,
 ) -> None:
-    """`infNFeSupl` da NFC-e (QR Code v3 ou v2 e URL de consulta); a NF-e não tem o grupo."""
-    if nota.modelo == "65":
+    """`infNFeSupl` (QR Code v3 ou v2 e URL de consulta) da NFC-e e da NF-e com `tpImp` 6."""
+    if nota.com_qrcode:
         supl = _sub(raiz, "infNFeSupl", None)
         if nota.versao_qrcode == "2":
             # QR Code v2: só na emissão normal, com o CSC aberto do cofre (`app.nfe.qrcode_uf`, `app.nfe.csc`).
@@ -435,32 +472,11 @@ def _infnfe_pronto(
     if nota.dh_contingencia is not None:
         ide["dhCont"] = dh_emi(nota.dh_contingencia)
         ide["xJust"] = (nota.justificativa_contingencia or "").strip()
-    emitente = nota.emitente
     dados: dict[str, object] = {
         "@versao": VERSAO,
         "@Id": f"NFe{chave}",
         "ide": ide,
-        "emit": {
-            **({"CPF": emitente.cpf} if emitente.cpf is not None else {"CNPJ": emitente.cnpj}),
-            "xNome": emitente.nome,
-            "enderEmit": {
-                "xLgr": emitente.logradouro,
-                "nro": emitente.numero,
-                "xBairro": emitente.bairro,
-                "cMun": emitente.codigo_municipio,
-                "xMun": emitente.municipio,
-                "UF": emitente.uf,
-                "CEP": emitente.cep,
-            },
-            "IE": emitente.ie,
-            "CRT": emitente.crt,
-            **(
-                {"tpRegimeIBSCBS": regime}
-                if (regime := emitente.tp_regime_ibscbs) is not None
-                else {}
-            ),
-            **({"ISUFEmit": isuf} if (isuf := emitente.inscricao_suframa) is not None else {}),
-        },
+        "emit": dados_emitente(nota.emitente, conteudo.emit),
         "det": [{"@nItem": str(n), **det} for n, det in enumerate(conteudo.det, start=1)],
         "total": conteudo.total,
         "transp": conteudo.transp,
@@ -472,12 +488,12 @@ def _infnfe_pronto(
     total_nf = icms_tot["vNF"]
     assert isinstance(total_nf, Decimal)
     dados["pag"] = conteudo.pag
-    for tag in ("infIntermed", "cobr", "gPgtoVinc"):
+    for tag in ("infIntermed", "cobr", "gPgtoVinc", "infAdic", "agropecuario"):
         grupo = getattr(conteudo, tag)
         if grupo is not None:
             dados[tag] = grupo
     if nota.informacoes_adicionais:
-        dados["infAdic"] = {"infCpl": nota.informacoes_adicionais}
+        dados["infAdic"] = {**(conteudo.infAdic or {}), "infCpl": nota.informacoes_adicionais}
     if nota.responsavel_tecnico is not None:
         dados["infRespTec"] = nota.responsavel_tecnico.grupo(chave)
     alvo = leiaute.elemento("")

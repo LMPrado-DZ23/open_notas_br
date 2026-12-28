@@ -396,6 +396,10 @@ class _Pronto(BaseModel):
 class PedidoNfeProntoIn(_Pronto, PedidoNfeIn):
     """NF-e (55) do contrato v2 com tributos prontos. Não aparece em nenhuma rota."""
 
+    #: Só com `tpImp` 6 (`NotaFiscal.com_qrcode`): as URLs da NFC-e da UF.
+    url_qrcode: str | None = None
+    url_consulta: str | None = None
+
 
 class PedidoNfceProntoIn(_Pronto, PedidoNfceIn):
     """NFC-e (65) do contrato v2 com tributos prontos. Não aparece em nenhuma rota."""
@@ -641,6 +645,26 @@ def _item(item: ItemIn | ItemProntoIn, acrescimos: dict[str, Decimal]) -> Item:
     return montado
 
 
+def emitente_da_nota(emitente: EmitenteIn) -> Emitente:
+    return Emitente(
+        cnpj=emitente.cnpj or "",
+        cpf=emitente.cpf,
+        nome=emitente.nome,
+        ie=emitente.ie,
+        crt=emitente.crt,
+        logradouro=emitente.logradouro,
+        numero=emitente.numero,
+        bairro=emitente.bairro,
+        municipio=emitente.municipio,
+        codigo_municipio=emitente.codigo_municipio,
+        uf=emitente.uf,
+        cep=emitente.cep,
+        telefone=emitente.telefone,
+        inscricao_suframa=emitente.inscricao_suframa,
+        tp_regime_ibscbs=emitente.tpRegimeIBSCBS,
+    )
+
+
 def montar_nota(
     pedido: PedidoNfeIn,
     *,
@@ -673,23 +697,7 @@ def montar_nota(
     nota = NotaFiscal(
         numero=numero,
         serie=serie,
-        emitente=Emitente(
-            cnpj=pedido.emitente.cnpj or "",
-            cpf=pedido.emitente.cpf,
-            nome=pedido.emitente.nome,
-            ie=pedido.emitente.ie,
-            crt=pedido.emitente.crt,
-            logradouro=pedido.emitente.logradouro,
-            numero=pedido.emitente.numero,
-            bairro=pedido.emitente.bairro,
-            municipio=pedido.emitente.municipio,
-            codigo_municipio=pedido.emitente.codigo_municipio,
-            uf=pedido.emitente.uf,
-            cep=pedido.emitente.cep,
-            telefone=pedido.emitente.telefone,
-            inscricao_suframa=pedido.emitente.inscricao_suframa,
-            tp_regime_ibscbs=pedido.emitente.tpRegimeIBSCBS,
-        ),
+        emitente=emitente_da_nota(pedido.emitente),
         destinatario=destinatario,
         itens=[
             _item(item, extras)

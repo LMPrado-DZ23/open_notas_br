@@ -121,6 +121,14 @@ class Destinatario:
     id_estrangeiro: str | None = None
     codigo_pais: str | None = None
     pais: str | None = None
+    complemento: str | None = None
+    fone: str | None = None
+    suframa: str | None = None
+    inscricao_municipal: str | None = None
+    #: `cCIBObra`: cadastro imobiliário da obra.
+    cib_obra: str | None = None
+    #: `gIdentificacaoAdicional`: `CPFAdicional` ou `CNPJAdicional` (NT 2025.002-RTC v1.62).
+    identificacao_adicional: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,7 +142,7 @@ class ConteudoPronto:
     """
 
     #: Campos do `ide` decididos pelo chamador (`tpNF`, `idDest`, `finNFe`, `indFinal`, `indPres`,
-    #: `indIntermed`), a lista `NFref` e o grupo `gCompraGov`.
+    #: `indIntermed`, `tpImp`, datas e município do consumo), a lista `NFref` e o grupo `gCompraGov`.
     ide: Mapping[str, object]
     #: `None` só no modelo 65 (consumidor não identificado, MOC 7.0 Anexo I, regra E01-20 só para o 55).
     destinatario: Destinatario | None
@@ -149,6 +157,11 @@ class ConteudoPronto:
     cobr: Mapping[str, object] | None = None
     #: Vinculação com a transação de pagamento (grupo YC, NT 2026.006 v1.02).
     gPgtoVinc: Mapping[str, object] | None = None
+    #: Tags do `emit` além das de `Emitente`; `enderEmit` soma `xCpl` e `fone` ao endereço.
+    emit: Mapping[str, object] = field(default_factory=dict)
+    #: `infAdFisco`, `obsCont`, `obsFisco` e `procRef`; o `infCpl` é o de `NotaFiscal.informacoes_adicionais`.
+    infAdic: Mapping[str, object] | None = None
+    agropecuario: Mapping[str, object] | None = None
 
 
 #: `modFrete` contratado pelo remetente (0, CIF) ou com transporte próprio dele (3).
@@ -254,7 +267,7 @@ class NotaFiscal:
     forma_pagamento: str | None = None
     #: `tpAmb`: 1=produção, 2=homologação. Sem padrão (só por nome): quem monta a nota decide o ambiente.
     ambiente: str = field(kw_only=True)
-    #: URL pública que compõe o QR Code da UF. Obrigatória somente para modelo 65.
+    #: URL pública que compõe o QR Code da UF. Obrigatória na nota com QR Code (`com_qrcode`).
     url_qrcode: str | None = None
     #: URL pública distinta para consulta da NFC-e pela chave de acesso.
     url_consulta: str | None = None
@@ -301,13 +314,21 @@ class NotaFiscal:
             for item in self.itens
         ]
 
+    @property
+    def com_qrcode(self) -> bool:
+        """NFC-e, ou NF-e com DANFE Simplificado Tipo 2 (NT 2026.002 v1.11, ZX02-10, 394)."""
+        return self.modelo == "65" or (
+            self.conteudo is not None and self.conteudo.ide.get("tpImp") == "6"
+        )
+
     def validar(self) -> None:
         if self.modelo not in {"55", "65"}:
             raise ErroDeNFe("modelo deve ser '55' (NF-e) ou '65' (NFC-e)")
-        if self.modelo == "65" and not self.url_qrcode:
-            raise ErroDeNFe("NFC-e exige URL pública para o QR Code")
-        if self.modelo == "65" and not self.url_consulta:
-            raise ErroDeNFe("NFC-e exige URL pública de consulta pela chave")
+        nota = "NFC-e" if self.modelo == "65" else "NF-e com tpImp 6"
+        if self.com_qrcode and not self.url_qrcode:
+            raise ErroDeNFe(f"{nota} exige URL pública para o QR Code")
+        if self.com_qrcode and not self.url_consulta:
+            raise ErroDeNFe(f"{nota} exige URL pública de consulta pela chave")
         if self.modelo == "65" and self.tipo_emissao not in {"1", "4", "9"}:
             raise ErroDeNFe(
                 "NFC-e aceita tpEmis 1 (normal), 9 (contingência offline) ou, só em SP, 4 (EPEC)"

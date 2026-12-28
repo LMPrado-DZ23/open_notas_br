@@ -79,6 +79,7 @@ from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import (
     CAPACIDADES,
     CAPACIDADES_NFCE,
+    NfceV2In,
     PedidoConvertido,
     converter,
     hash_canonico,
@@ -1442,16 +1443,17 @@ async def emitir_documento(
     convertido = _com_contingencia(converter(pedido, modelo_codigo=str(cfg.codigo)), pedido)
     regra = regras.MODALIDADES.get((str(cfg.codigo), pedido.tpEmis))
     posterior = regra is not None and regra.transmissao_posterior
-    if pedido.nfce is not None:
+    if pedido.nfce is not None or pedido.tpImp == "6":
         # QR Code v3 (o /v2 não monta o v2) e URLs da UF conferidos no registry antes de numerar; sem URL no pedido,
-        # as da fonte entram na nota.
+        # as da fonte entram na nota. A NF-e com tpImp 6 usa as da NFC-e (NT 2026.002 v1.11, ZX02-20).
+        informado = pedido.nfce or NfceV2In()
         try:
             urls = qrcode_uf.resolver(
                 uf=pedido.emitente.uf,
                 tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
                 versao="3",
-                url_qrcode=pedido.nfce.url_qrcode,
-                url_consulta=pedido.nfce.url_consulta,
+                url_qrcode=informado.url_qrcode,
+                url_consulta=informado.url_consulta,
                 tp_emis=pedido.tpEmis,
                 pessoa_fisica=pedido.emitente.cpf is not None,
                 hoje=datetime.now(FUSO_BRASILIA).date(),

@@ -36,7 +36,15 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.contrato_v2 import regras, regras_cfop, regras_rtc
+from app.contrato_v2 import regras, regras_cfop, regras_complementos, regras_rtc
+from app.contrato_v2.complementos import (
+    ComplementosDoDestinatario,
+    ComplementosDoDocumento,
+    ComplementosDoItem,
+    EmitenteV2In,
+    ObservacaoIn,
+    RetTribIn,
+)
 from app.contrato_v2.contingencia import EntradaEmContingencia
 from app.contrato_v2.grupos import (
     MILHAO,
@@ -67,19 +75,19 @@ from app.contrato_v2.grupos import (
 from app.contrato_v2.tipos import arredonda_par
 from app.core.ambiente import ambiente_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.core.identificadores import Cnpj, CnpjOuCpf
 from app.db.models.enums import AmbienteFiscal
 from app.nfe import compra_gov as compra_governamental
 from app.nfe import leiaute
 from app.nfe.base import ConteudoPronto, Destinatario
-from app.nfe.gerador import dados_destinatario
+from app.nfe.gerador import dados_destinatario, dados_emitente
 from app.nfe.pedido import (
-    EmitenteIn,
     ItemProntoIn,
     PedidoNfceProntoIn,
     PedidoNfeIn,
     PedidoNfeProntoIn,
+    emitente_da_nota,
 )
 from app.nfe.totais import ZERO, calcular, valor_item
 from app.nfe.totais import caminho as valor_em
@@ -89,6 +97,7 @@ from app.rtc.grupos import CompraGovIn
 from app.rtc.regras import CompraGov
 from app.rtc.simples_nfe import conferir_item_pelo_regime, conferir_regime_do_emitente
 
+SEM_GTIN = regras_complementos.SEM_GTIN
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
 FORMATO_DEC = re.compile(r"[0-9]{1,15}(\.[0-9]{1,10})?")
 CENTAVO = Decimal("0.01")
@@ -101,6 +110,11 @@ INDISPONIVEIS_DOCUMENTO = {
     "autXML": "autorização para obter XML (grupo GA) ainda não montada",
     "exporta": "exportação (grupo ZA) ainda não montada",
     "compra": "informações de compra (grupo ZB) ainda não montadas",
+    "cana": "aquisição de cana (grupo ZC) ainda não montada",
+    "cIndOp": (
+        "indicador do local da operação (B25d, NT 2025.002-RTC v1.62): na NF-e, a tabela v1.03.00 só permite 010104 e "
+        "010105, e os dois exigem o local de retirada (1110), ainda não montado"
+    ),
     "infRespTec": (
         "responsável técnico (grupo ZD) não vem no pedido: o motor monta com os dados do tenant "
         "(PUT /v1/me/responsavel-tecnico)"
@@ -118,6 +132,7 @@ INDISPONIVEIS_ITEM = {
     "rastro": "rastreabilidade (grupo I80) ainda não montada",
     "detExport": "exportação do item (grupo I03) ainda não montada",
     "gCred": "crédito presumido do ICMS (gCred) ainda não montado",
+    "infProdNFF": "produto da Nota Fiscal Fácil (NT 2021.002): só o aplicativo da NFF emite (tpEmis 3)",
     "DFeReferenciado": "documento referenciado no item (NT 2025.002-RTC v1.62, VC01 a VC04) ainda não montado",
 }
 #: Finalidades do XSD que o motor ainda não monta: nota de débito e de crédito exigem `tpNFDebito` e
@@ -138,10 +153,39 @@ SO_EM_DEBITO_OU_CREDITO = {
     "gCredPresIBSZFM": _MOTIVO_UB14_60.format("810001"),
 }
 
+#: Limites que não são um campo do pedido: entram em `indisponiveis` das capacidades.
+LIMITES = {
+    "prefixo do GTIN": (
+        "o prefixo (882 e 884) e o cadastro no CCG não são conferidos: a Tabela Prefixo GS1 não está versionada"
+    ),
+    "uTrib por NCM": (
+        "a unidade tributável do comércio exterior (I14-10, 817) não é conferida: falta a Tabela de NCM e respectiva "
+        "Utrib da NT 2016.003 v3.70"
+    ),
+    "dígito da IEST": "a IE do substituto (211) não é conferida pela regra de cada UF",
+    "tpAto por UF": "o regime especial do procRef (941) não é conferido: a tabela por UF não está versionada",
+}
+LIMITE_TIPO_2 = {
+    "tpImp=6 com tpEmis=9": (
+        "NF-e com DANFE Simplificado Tipo 2 em contingência off-line (NT 2026.002 v1.11) ainda não montada: use tpEmis 1, "
+        "4, 5, 6 ou 7"
+    ),
+    "PDF do tpImp": (
+        "o PDF daqui não segue o tpImp: o formato a4 sai sempre em paisagem e não há impresso do Simplificado Tipo 2; a "
+        "emissão devolve o aviso DANFE_DIFERE_DO_TPIMP"
+    ),
+}
+
 COMPRA_GOV_NFE = (
     "gCompraGov (tpEnteGov 1 a 6, tpOperGov 1 a 4, refDFeAnt) com gTribCompraGov no item e ICMSPrevistoPagtoAntecip no "
     "tpOperGov 4 (NT 2025.002-RTC v1.62, BB e UB82a; NT 2026.008 v1.02, NB01)"
 )
+#: O que só a NF-e tem dos campos complementares.
+COMPLEMENTOS_NFE = [
+    "dhSaiEnt e dPrevEntrega; tpImp 0, 1, 2, 3 e 6 (DANFE Simplificado Tipo 2, com o QR Code da NFC-e: NT 2026.002 v1.11)",
+    "IEST e gContranotaPR no emitente, ISUF no destinatário",
+    "nRECOPI e tpCredPresIBSZFM no produto",
+]
 CAPACIDADES: dict[str, list[Any]] = {
     "grupos": [
         "ICMS (todos os grupos por CST e CSOSN do leiaute 4.00, ICMSPart, ICMSST)",
@@ -168,6 +212,15 @@ CAPACIDADES: dict[str, list[Any]] = {
         COMPRA_GOV_NFE,
         "finNFe 1 a 4, tpNF, idDest, indFinal, indPres, indIntermed, infIntermed",
         "NFC-e sem destinatário (consumidor não identificado)",
+        "GTIN com dígito conferido (cEAN, cEANTrib) e cBarra, cBarraTrib (NT 2021.003 v1.50 e NT 2020.005 v1.21)",
+        "uTrib, qTrib e vUnTrib diferentes da unidade comercial",
+        "NVE, nFCI, infProdEmb, identProd e obsItem no item",
+        "xFant, xCpl, fone, IM, CNAE e gIdentificacaoAdicional no emitente; xCpl, fone, IM, cCIBObra e "
+        "gIdentificacaoAdicional no destinatário",
+        "cMunFGIBS com indPres 5 (NT 2025.002-RTC v1.62)",
+        "retTrib; infAdFisco, obsCont, obsFisco e procRef com tpAto (NT 2021.004 v1.35)",
+        "agropecuario: receituário de defensivo ou guia de trânsito (NT 2024.003 v1.10)",
+        *COMPLEMENTOS_NFE,
     ],
     "indisponiveis": [
         *(
@@ -176,6 +229,8 @@ CAPACIDADES: dict[str, list[Any]] = {
                 **INDISPONIVEIS_DOCUMENTO,
                 **INDISPONIVEIS_ITEM,
                 **SO_EM_DEBITO_OU_CREDITO,
+                **LIMITES,
+                **LIMITE_TIPO_2,
             }.items()
         ),
         *(
@@ -188,11 +243,21 @@ CAPACIDADES: dict[str, list[Any]] = {
 VEDADOS_NFCE = {
     "gCompraGov": "vedado na NFC-e: NT 2025.002-RTC v1.62, BB01-10 (rejeição 1006)",
     "ICMSPrevistoPagtoAntecip": "vedado na NFC-e: NT 2026.008 v1.02, NB01-10 (rejeição 1280)",
+    "dhSaiEnt": "vedado na NFC-e: MOC 7.0, Anexo I, B10-10 (rejeição 705)",
+    "dPrevEntrega": "vedado na NFC-e: NT 2025.002-RTC v1.62, B10a-10 (rejeição 1153)",
+    "IEST": "vedado na NFC-e: MOC 7.0, Anexo I, C18-10 (rejeição 718)",
+    "gContranotaPR": "vedado na NFC-e: NT 2025.002-RTC v1.62, C26-10 (rejeição 1295)",
+    "ISUF": "vedado na NFC-e: MOC 7.0, Anexo I, E18-10 (rejeição 730)",
+    "nRECOPI": "vedado na NFC-e: MOC 7.0, Anexo I, LB01-10 (rejeição 348)",
+    "tpCredPresIBSZFM": "vedado na NFC-e: NT 2025.002-RTC v1.62, I05k-10 (rejeição 1165)",
 }
 CAPACIDADES_NFCE = {
-    "grupos": [grupo for grupo in CAPACIDADES["grupos"] if grupo != COMPRA_GOV_NFE],
+    "grupos": [
+        *(g for g in CAPACIDADES["grupos"] if g not in {COMPRA_GOV_NFE, *COMPLEMENTOS_NFE}),
+        "tpImp 4 e 5",
+    ],
     "indisponiveis": [
-        *CAPACIDADES["indisponiveis"],
+        *(i for i in CAPACIDADES["indisponiveis"] if i["capacidade"] not in LIMITE_TIPO_2),
         *({"capacidade": nome, "motivo": motivo} for nome, motivo in VEDADOS_NFCE.items()),
     ],
 }
@@ -206,7 +271,7 @@ class CalculoIn(Estrito):
     arredondamento: str = Field(min_length=1, max_length=64)
 
 
-class DestinatarioV2In(Estrito):
+class DestinatarioV2In(ComplementosDoDestinatario):
     """Destinatário (grupo E). Endereço opcional só na NFC-e (MOC 7.0, Anexo I, 726/788).
 
     Exatamente um de `documento` (CPF ou CNPJ) e `idEstrangeiro` (operação com o exterior).
@@ -229,7 +294,7 @@ class DestinatarioV2In(Estrito):
     email: str | None = Field(default=None, min_length=1, max_length=60)
 
 
-class ItemV2In(Estrito):
+class ItemV2In(ComplementosDoItem):
     cProd: str = Field(min_length=1, max_length=60)
     xProd: str = Field(min_length=1, max_length=120)
     NCM: str = Field(pattern=r"^[0-9]{8}$")
@@ -295,6 +360,7 @@ class ItemV2In(Estrito):
     rastro: Any | None = Field(default=None, description="não montado: 409")
     detExport: Any | None = Field(default=None, description="não montado: 409")
     gCred: Any | None = Field(default=None, description="não montado: 409")
+    infProdNFF: Any | None = Field(default=None, description="não montado: 409")
     DFeReferenciado: Any | None = Field(default=None, description="não montado: 409")
     vItem_cents: Centavos | None = Field(
         default=None,
@@ -377,6 +443,7 @@ class TotalV2In(Estrito):
     vTotTrib_cents: Centavos | None = None
     ISSQNtot: IssqnTotIn | None = None
     ISTot: IsTotIn | None = None
+    retTrib: RetTribIn | None = None
     IBSCBSTot: dict[str, Any] | None = Field(
         default=None, description="árvore do IBSCBSTot com as tags do leiaute + sufixo de unidade"
     )
@@ -390,7 +457,7 @@ class TotalV2In(Estrito):
 
 
 class NfceV2In(Estrito):
-    """Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave."""
+    """Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave. Na NF-e, só com `tpImp` 6."""
 
     url_qrcode: str | None = Field(
         default=None,
@@ -406,7 +473,7 @@ class NfceV2In(Estrito):
     )
 
 
-class PedidoV2In(EntradaEmContingencia):
+class PedidoV2In(EntradaEmContingencia, ComplementosDoDocumento):
     """Pedido de emissão de NF-e ou NFC-e no contrato v2."""
 
     referencia: str = Field(
@@ -443,7 +510,7 @@ class PedidoV2In(EntradaEmContingencia):
     indPres: str = Field(pattern=r"^[0-9]$")
     indIntermed: str | None = Field(default=None, pattern=r"^[0-9]$")
     NFref: list[NfRefIn] | None = Field(default=None, max_length=999)
-    emitente: EmitenteIn
+    emitente: EmitenteV2In
     destinatario: DestinatarioV2In | None = None
     itens: list[ItemV2In] = Field(min_length=1, max_length=990)
     total: TotalV2In
@@ -461,6 +528,8 @@ class PedidoV2In(EntradaEmContingencia):
     autXML: Any | None = Field(default=None, description="não montado: 409")
     exporta: Any | None = Field(default=None, description="não montado: 409")
     compra: Any | None = Field(default=None, description="não montado: 409")
+    cana: Any | None = Field(default=None, description="não montado: 409")
+    cIndOp: Any | None = Field(default=None, description="não montado: 409")
     infRespTec: Any | None = Field(
         default=None,
         description="vem da configuração do tenant (PUT /v1/me/responsavel-tecnico); no pedido: 409",
@@ -570,6 +639,18 @@ def _modelo(modelo: BaseModel | None, onde: str, erros: _Coletor) -> dict[str, o
     return _arvore(modelo.model_dump(exclude_none=True), onde, erros)
 
 
+def _grupo(modelo: BaseModel | None, onde: str, erros: _Coletor) -> dict[str, object] | None:
+    """Como `_modelo`, para o grupo em que tudo é opcional: vazio, sairia uma tag sem conteúdo no XML."""
+    arvore = _modelo(modelo, onde, erros)
+    if arvore == {}:
+        erros.add(CodigoErro.PEDIDO_INVALIDO, campo=onde, esperado="ao menos um campo do grupo")
+    return arvore
+
+
+def _observacao(observacao: ObservacaoIn) -> dict[str, object]:
+    return {"@xCampo": observacao.xCampo, "xTexto": observacao.xTexto}
+
+
 # ----------------------------------------------------------------------------------- produto e impostos
 
 
@@ -614,12 +695,33 @@ def _conferir_produto(item: ItemV2In, n: int, erros: _Coletor) -> Decimal:
     return unitario
 
 
+def _tributavel(
+    item: ItemV2In, comercial: tuple[str, Decimal, Decimal], n: int, erros: _Coletor
+) -> tuple[str, Decimal, Decimal]:
+    """`uTrib`, `qTrib` e `vUnTrib`: os do pedido, ou os da unidade comercial."""
+    if item.uTrib is None and item.qTrib_dec is None and item.vUnTrib_dec is None:
+        return comercial
+    if item.uTrib is None or item.qTrib_dec is None or item.vUnTrib_dec is None:
+        erros.add(
+            CodigoErro.PEDIDO_INVALIDO,
+            item=n,
+            campo="uTrib",
+            esperado="uTrib, qTrib_dec e vUnTrib_dec juntos",
+        )
+        return comercial
+    quantidade = Decimal(item.qTrib_dec)
+    if quantidade <= 0:
+        erros.add(CodigoErro.PEDIDO_INVALIDO, item=n, campo="qTrib_dec", esperado="> 0")
+    return item.uTrib, quantidade, Decimal(item.vUnTrib_dec)
+
+
 def _prod(item: ItemV2In, unitario: Decimal, erros: _Coletor, n: int) -> dict[str, object]:
     quantidade = Decimal(item.qCom_dec).quantize(Decimal("0.0001"))
     unitario_xml = unitario.quantize(Decimal("1E-10"))
+    u_trib, q_trib, v_un_trib = _tributavel(item, (item.uCom, quantidade, unitario_xml), n, erros)
     prod: dict[str, object] = {
         "cProd": item.cProd,
-        "cEAN": "SEM GTIN",
+        "cEAN": item.cEAN or SEM_GTIN,
         "xProd": item.xProd,
         "NCM": item.NCM,
         "CFOP": item.CFOP,
@@ -627,17 +729,22 @@ def _prod(item: ItemV2In, unitario: Decimal, erros: _Coletor, n: int) -> dict[st
         "qCom": quantidade,
         "vUnCom": unitario_xml,
         "vProd": Decimal(item.vProd_cents).scaleb(-2),
-        "cEANTrib": "SEM GTIN",
-        "uTrib": item.uCom,
-        "qTrib": quantidade,
-        "vUnTrib": unitario_xml,
+        "cEANTrib": item.cEANTrib or SEM_GTIN,
+        "uTrib": u_trib,
+        "qTrib": q_trib,
+        "vUnTrib": v_un_trib,
         "indTot": item.indTot,
     }
     campos = ("CEST", "indEscala", "CNPJFab", "cBenef", "EXTIPI", "nDPI", "xPed", "nItemPed")
-    for campo in (*campos, "indBemMovelUsado", "cAtivSN"):
+    complementos = ("cBarra", "cBarraTrib", "NVE", "nFCI", "nRECOPI", "tpCredPresIBSZFM")
+    for campo in (*campos, "indBemMovelUsado", "cAtivSN", *complementos):
         valor = getattr(item, campo)
-        if valor is not None:
+        if valor is not None and valor != []:
             prod[campo] = valor
+    for campo in ("infProdEmb", "identProd"):
+        grupo = _grupo(getattr(item, campo), f"itens[{n}].{campo}", erros)
+        if grupo:
+            prod[campo] = grupo
     # `vFrete`, `vSeg`, `vDesc` e `vOutro` são `TDec_1302Opc` no XSD: zero não é valor aceito, é ausência.
     for campo in ("vFrete", "vSeg", "vDesc", "vOutro"):
         valor = getattr(item, f"{campo}_cents")
@@ -761,6 +868,17 @@ def _det(item: ItemV2In, n: int, unitario: Decimal, erros: _Coletor) -> dict[str
         det["impostoDevol"] = devol
     if item.infAdProd is not None:
         det["infAdProd"] = item.infAdProd
+    if item.obsItem is not None:
+        observacoes = {
+            tag: _observacao(observacao)
+            for tag in ("obsCont", "obsFisco")
+            if (observacao := getattr(item.obsItem, tag)) is not None
+        }
+        if not observacoes:
+            erros.add(
+                CodigoErro.PEDIDO_INVALIDO, item=n, campo="obsItem", esperado="obsCont ou obsFisco"
+            )
+        det["obsItem"] = observacoes
     if item.vItem_cents is not None:
         det["vItem"] = Decimal(item.vItem_cents).scaleb(-2)
     _divergencias(
@@ -783,10 +901,61 @@ def _ide(pedido: PedidoV2In) -> dict[str, str]:
         ide["idDest"] = pedido.idDest
     if pedido.indIntermed is not None:
         ide["indIntermed"] = pedido.indIntermed
+    if pedido.dhSaiEnt is not None:
+        ide["dhSaiEnt"] = dh_emi(pedido.dhSaiEnt)
+    if pedido.dPrevEntrega is not None:
+        ide["dPrevEntrega"] = pedido.dPrevEntrega.isoformat()
+    if pedido.cMunFGIBS is not None:
+        ide["cMunFGIBS"] = pedido.cMunFGIBS
+    if pedido.tpImp is not None:
+        ide["tpImp"] = pedido.tpImp
     return ide
 
 
-def _id_dest_efetivo(pedido: PedidoV2In) -> str:
+def _emit(pedido: PedidoV2In, erros: _Coletor) -> dict[str, object]:
+    """Tags do `emit` que o pedido acrescenta às da identificação da nota, conferidas no XSD com o grupo inteiro."""
+    emitente = pedido.emitente
+    emit: dict[str, object] = {
+        tag: valor
+        for tag in ("xFant", "IEST", "IM", "CNAE")
+        if (valor := getattr(emitente, tag)) is not None
+    }
+    endereco = {t: v for t in ("xCpl", "fone") if (v := getattr(emitente, t)) is not None}
+    if endereco:
+        emit["enderEmit"] = endereco
+    for tag in ("gIdentificacaoAdicional", "gContranotaPR"):
+        grupo = _grupo(getattr(emitente, tag), f"emitente.{tag}", erros)
+        if grupo:
+            emit[tag] = grupo
+    if emit:
+        dados = dados_emitente(emitente_da_nota(emitente), emit)
+        _divergencias(leiaute.conferir(leiaute.elemento("emit"), dados, onde="emit"), erros)
+    return emit
+
+
+def _inf_adic(pedido: PedidoV2In, erros: _Coletor) -> dict[str, object] | None:
+    inf_adic: dict[str, object] = {}
+    if pedido.infAdFisco is not None:
+        inf_adic["infAdFisco"] = pedido.infAdFisco
+    for tag in ("obsCont", "obsFisco"):
+        observacoes = getattr(pedido, tag)
+        if observacoes:
+            inf_adic[tag] = [_observacao(observacao) for observacao in observacoes]
+    if pedido.procRef:
+        inf_adic["procRef"] = [p.model_dump(exclude_none=True) for p in pedido.procRef]
+    if not inf_adic:
+        return None
+    _divergencias(leiaute.conferir(leiaute.elemento("infAdic"), inf_adic, onde="infAdic"), erros)
+    return inf_adic
+
+
+def _ret_trib(pedido: PedidoV2In, erros: _Coletor) -> dict[str, object]:
+    """`retTrib`, fora da soma dos itens. Os valores são `TDec_1302Opc` no XSD: zero é ausência."""
+    informado = _grupo(pedido.total.retTrib, "total.retTrib", erros) or {}
+    return {tag: valor for tag, valor in informado.items() if valor}
+
+
+def id_dest_efetivo(pedido: PedidoV2In) -> str:
     if pedido.idDest is not None:
         return pedido.idDest
     dest = pedido.destinatario
@@ -798,7 +967,7 @@ def _id_dest_efetivo(pedido: PedidoV2In) -> str:
     return "1" if uf is None or uf == pedido.emitente.uf else "2"
 
 
-def _destinatario(pedido: PedidoV2In) -> Destinatario | None:
+def _destinatario(pedido: PedidoV2In, erros: _Coletor) -> Destinatario | None:
     dest = pedido.destinatario
     if dest is None:
         return None
@@ -818,6 +987,14 @@ def _destinatario(pedido: PedidoV2In) -> Destinatario | None:
         id_estrangeiro=dest.idEstrangeiro,
         codigo_pais=dest.cPais,
         pais=dest.xPais,
+        complemento=dest.xCpl,
+        fone=dest.fone,
+        suframa=dest.ISUF,
+        inscricao_municipal=dest.IM,
+        cib_obra=dest.cCIBObra,
+        identificacao_adicional=_grupo(
+            dest.gIdentificacaoAdicional, "destinatario.gIdentificacaoAdicional", erros
+        ),
     )
 
 
@@ -965,7 +1142,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     eh_nfce = modelo_codigo == "65"
     if eh_nfce and pedido.nfce is None:
         erros.add(CodigoErro.PEDIDO_INVALIDO, campo="nfce", esperado="obrigatório no modelo 65")
-    if not eh_nfce and pedido.nfce is not None:
+    if not eh_nfce and pedido.nfce is not None and pedido.tpImp != "6":
         erros.add(CodigoErro.PEDIDO_INVALIDO, campo="nfce", esperado="ausente no modelo 55")
     if pedido.cenario_simulacao is not None and pedido.ambiente != "simulacao":
         erros.add(
@@ -993,7 +1170,8 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             campo="destinatario",
             esperado="exatamente um de documento ou idEstrangeiro",
         )
-    destinatario = _destinatario(pedido)
+    emit = _emit(pedido, erros)
+    destinatario = _destinatario(pedido, erros)
     dest = dados_destinatario(destinatario) if destinatario is not None else None
     if dest is not None:
         _divergencias(leiaute.conferir(leiaute.elemento("dest"), dest, onde="dest"), erros)
@@ -1015,11 +1193,19 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
 
     cobr = _modelo(pedido.cobr, "cobr", erros)
     vinculados = _pagamentos_vinculados(pedido.gPgtoVinc)
-    for tag, grupo in (("cobr", cobr), ("gPgtoVinc", vinculados)):
+    inf_adic = _inf_adic(pedido, erros)
+    agropecuario = _grupo(pedido.agropecuario, "agropecuario", erros)
+    for tag, grupo in (
+        ("cobr", cobr),
+        ("gPgtoVinc", vinculados),
+        ("agropecuario", agropecuario),
+    ):
         if grupo is not None:
             _divergencias(leiaute.conferir(leiaute.elemento(tag), grupo, onde=tag), erros)
 
+    ret_trib = _ret_trib(pedido, erros)
     informado = _modelo(pedido.total, "total", erros) or {}
+    informado.pop("retTrib", None)
     grupos_total = ("vProdLiqTot", "ISSQNtot", "ISTot", "IBSCBSTot", "vNFTot")
     arvore_informada = {
         "ICMSTot": {k: v for k, v in informado.items() if k not in grupos_total},
@@ -1063,8 +1249,10 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     _conferir_totais({**calculado, **icms_tot}, informado, erros)
     for n, item_det in enumerate(det, start=1):
         _conferir_v_item(item_det, n, emissao, erros)
+    if ret_trib:
+        totais.grupo["retTrib"] = ret_trib
     _divergencias(leiaute.conferir(leiaute.elemento("total"), totais.grupo, onde="total"), erros)
-    ide_efetivo = {**ide, "idDest": _id_dest_efetivo(pedido)}
+    ide_efetivo = {**ide, "idDest": id_dest_efetivo(pedido)}
     contexto = regras.Contexto(
         modelo=modelo_codigo,
         crt=pedido.emitente.crt,
@@ -1086,6 +1274,22 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     )
     regras.conferir(contexto, erros.add)
     regras_cfop.conferir(contexto, emissao, erros.add)
+    regras_complementos.conferir(
+        contexto,
+        regras_complementos.Complementos(
+            saida=emissao
+            if pedido.dhSaiEnt is None
+            else pedido.dhSaiEnt.astimezone(FUSO_BRASILIA).date(),
+            homologacao=pedido.ambiente == "homologacao",
+            emit=emit,
+            ie_emitente=pedido.emitente.ie,
+            codigo_municipio_emitente=pedido.emitente.codigo_municipio,
+            emitente_pessoa_fisica=pedido.emitente.cpf is not None,
+            inf_adic=inf_adic,
+            agropecuario=agropecuario,
+        ),
+        erros.add,
+    )
     if pedido.gCompraGov is not None:
         if eh_nfce:
             compra_governamental.recusar_na_nfce(erros.add)
@@ -1181,6 +1385,9 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         infIntermed=intermed,
         cobr=cobr,
         gPgtoVinc=vinculados,
+        emit=emit,
+        infAdic=inf_adic,
+        agropecuario=agropecuario,
     )
     comum: dict[str, Any] = {
         "emitente": pedido.emitente,
@@ -1191,7 +1398,8 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         "conteudo": conteudo,
     }
     convertido: PedidoNfeIn
-    if pedido.nfce is not None:
+    if eh_nfce:
+        assert pedido.nfce is not None
         convertido = PedidoNfceProntoIn(
             **comum, url_qrcode=pedido.nfce.url_qrcode, url_consulta=pedido.nfce.url_consulta
         )

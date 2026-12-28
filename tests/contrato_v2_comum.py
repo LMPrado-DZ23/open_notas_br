@@ -6,6 +6,13 @@ import copy
 import uuid
 from datetime import UTC, datetime, timedelta, timezone
 
+from app.contrato_v2.complementos import (
+    ComplementosDoDestinatario,
+    ComplementosDoDocumento,
+    ComplementosDoItem,
+    EmitenteV2In,
+)
+from app.nfe.pedido import EmitenteIn
 from lxml import etree
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +54,21 @@ async def envelhecer_envios(sessao: AsyncSession) -> None:
         await sessao.execute(
             text(f"UPDATE {tabela} SET ultimo_envio_em = ultimo_envio_em - interval '1 hour'")
         )
+
+
+def sem_campos_comuns(dados: dict) -> dict:
+    """O `model_dump` do pedido como era antes de `app.contrato_v2.complementos`: tira os campos, que estão ausentes."""
+    novos_do_emitente = set(EmitenteV2In.model_fields) - set(EmitenteIn.model_fields)
+    for parte, campos in (
+        (dados, {*ComplementosDoDocumento.model_fields, "cana", "cIndOp"}),
+        (dados["emitente"], novos_do_emitente),
+        (dados["destinatario"], ComplementosDoDestinatario.model_fields),
+        (dados["total"], {"retTrib"}),
+        *((i, {*ComplementosDoItem.model_fields, "infProdNFF"}) for i in dados["itens"]),
+    ):
+        for campo in campos:
+            assert parte.pop(campo) is None
+    return dados
 
 
 def item(**extra) -> dict:

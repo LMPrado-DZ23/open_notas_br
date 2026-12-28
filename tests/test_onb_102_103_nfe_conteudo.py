@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from tests import nfe_conteudo_comum as c
-from tests.contrato_v2_comum import cabecalho
+from tests.contrato_v2_comum import cabecalho, sem_campos_comuns
 from tests.test_nfe_emissao_servico import PEDIDO
 
 NS = "{http://www.portalfiscal.inf.br/nfe}"
@@ -721,7 +721,7 @@ async def test_onb_102_103_repeticao_de_pedido_gravado_antes_dos_campos_novos(
     corpo = c.venda_interna()
     corpo["referencia"] = uuid.uuid4().hex
     assert (await _emitir(cliente, tenant_pronto, corpo, "nfe")).status_code == 201
-    dados = PedidoV2In.model_validate(corpo).model_dump(mode="json")
+    dados = sem_campos_comuns(PedidoV2In.model_validate(corpo).model_dump(mode="json"))
     antigo = {k: v for k, v in dados.items() if k not in {"gPgtoVinc", "tpEmis", "dhCont", "xJust"}}
     antigo["emitente"].pop("tpRegimeIBSCBS")
     antigo["total"].pop("vProdLiqTot_cents")

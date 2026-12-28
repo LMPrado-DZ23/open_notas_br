@@ -1,21 +1,23 @@
 """Avisos da emissão da NF-e e da NFC-e: o documento foi aceito, mas a norma pede algo que nenhuma validação cobra na data.
 
 Aviso não muda o documento nem o desfecho. O do total sai do XML gravado (`app.tributario.aviso_total_dfe`); os outros são
-função do pedido. Por isso a repetição da mesma referência devolve os mesmos avisos sem que nada precise ser guardado. Só a
-nota emitida desde 2027 tem aviso.
+função do pedido. Por isso a repetição da mesma referência devolve os mesmos avisos sem que nada precise ser guardado. Os
+do IBS e da CBS só saem na nota emitida desde 2027; os do DANFE, da saída, da IEST e da SUFRAMA, em qualquer data.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from pydantic import Field
 
 from app.contrato_v2.grupos import IbsCbsIn
-from app.contrato_v2.pedido import PedidoV2In, data_emissao
+from app.contrato_v2.pedido import PedidoV2In, data_emissao, id_dest_efetivo
+from app.contrato_v2.regras import MOC
 from app.contrato_v2.regras_rtc import ETAPA_3, NT
+from app.core.fiscal import FUSO_BRASILIA
 from app.nfe.vigencias import VIRADA
 from app.rtc.regras import CompraGov, aliquotas_do_art_473, parcelas
 from app.rtc.simples_nfe import NT_SIMPLES, informa_ativ_sn
@@ -114,12 +116,87 @@ def _fora_do_art_473(
     return avisos
 
 
+def _aviso(codigo: str, tag: str, fonte: str, mensagem: str, item: int | None = None) -> AvisoV2Out:
+    return AvisoV2Out(
+        codigo=codigo, item=item, tag=tag, regra=fonte, fonte=fonte, mensagem=mensagem
+    )
+
+
+#: `tpImp` da NF-e que o PDF daqui não imprime como pedido.
+_IMPRESSO = {
+    "0": "0 (sem DANFE) e o PDF continua disponível",
+    "1": "1 (retrato) e o PDF no formato a4 sai em paisagem",
+    "3": "3 (simplificado) e o PDF padrão é o a4: peça formato=simplificado",
+    "6": "6 (Simplificado Tipo 2) e esse impresso ainda não existe aqui: o PDF sai no formato a4 ou simplificado",
+}
+#: B10-20 e B10-30 (504 e 505): dias aceitos entre a autorização e a saída, para mais ou para menos.
+_PRAZO_DA_SAIDA = timedelta(days=30)
+
+
+def _da_saida(pedido: PedidoV2In) -> list[AvisoV2Out]:
+    """504, 505 e 506 são facultativas, a critério da UF: não recusam o pedido."""
+    if pedido.dhSaiEnt is None:
+        return []
+    emissao = pedido.dhEmi or datetime.now(FUSO_BRASILIA)
+    if pedido.tpNF == "1" and pedido.dhSaiEnt < emissao:
+        regra, problema = "B10-40 (506)", "a saída é anterior à emissão"
+    elif abs(pedido.dhSaiEnt - emissao) > _PRAZO_DA_SAIDA:
+        regra, problema = "B10-20/B10-30 (504/505)", "a data está a mais de 30 dias da emissão"
+    else:
+        return []
+    return [
+        _aviso(
+            "DHSAIENT_FORA_DO_ACEITO",
+            "ide/dhSaiEnt",
+            f"{MOC}, {regra}",
+            f"{problema}: a SEFAZ da UF do emitente pode recusar a nota (regra facultativa)",
+        )
+    ]
+
+
+def _dos_complementos(pedido: PedidoV2In) -> list[AvisoV2Out]:
+    avisos = _da_saida(pedido)
+    if pedido.tpImp in _IMPRESSO:
+        avisos.append(
+            _aviso(
+                "DANFE_DIFERE_DO_TPIMP",
+                "ide/tpImp",
+                f"{MOC}, B21",
+                f"a nota leva tpImp {_IMPRESSO[pedido.tpImp]}",
+            )
+        )
+    if pedido.emitente.IEST is not None and id_dest_efetivo(pedido) == "1":
+        avisos.append(
+            _aviso(
+                "IEST_EM_OPERACAO_INTERNA",
+                "emit/IEST",
+                f"{MOC}, C18-14 (347)",
+                "a IE do substituto tributário em operação interna só é aceita nas UFs que a admitem; nas outras a SEFAZ "
+                "recusa a nota",
+            )
+        )
+    if pedido.destinatario is None or pedido.destinatario.ISUF is None:
+        avisos += [
+            _aviso(
+                "SUFRAMA_SEM_INSCRICAO",
+                "dest/ISUF",
+                f"{MOC}, N28-10 (625)",
+                "desoneração do ICMS pela SUFRAMA (motDesICMS 7) sem a inscrição do destinatário: a SEFAZ da UF pode "
+                "recusar a nota (regra facultativa)",
+                n,
+            )
+            for n, item in enumerate(pedido.itens, start=1)
+            if item.ICMS is not None and item.ICMS.motDesICMS == "7" and item.CFOP[0] not in "12"
+        ]
+    return avisos
+
+
 def avisos_do_pedido(pedido: PedidoV2In) -> list[AvisoV2Out]:
     """Avisos de um pedido **aceito** pela conferência (`app.contrato_v2.pedido.converter`)."""
+    avisos = _dos_complementos(pedido)
     emissao = data_emissao(pedido)
     if emissao < VIRADA:
-        return []
-    avisos: list[AvisoV2Out] = []
+        return avisos
     simples = informa_ativ_sn(pedido.emitente.crt, pedido.emitente.tpRegimeIBSCBS)
     # Complementar e devolução seguem a nota de origem, e a NT as dispensa (UB18-20 e UB37-20, exceção 2).
     compra = (

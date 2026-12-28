@@ -93,6 +93,9 @@ JUSTIFICADOS: dict[str, set[str]] = {
         "app/nfe/manifestacao.py montar_evento",
         "app/nfse/evento.py PedidoCancelamento.validar",
     },
+    "tamanho da inscrição municipal (`emit/IM` e `dest/IM`)": {
+        "app/contrato_v2/complementos.py InscricaoMunicipal",
+    },
     "parte inteira de valor e de quantidade": {
         "app/contrato_v2/grupos.py VolIn.qVol",
         "app/contrato_v2/pedido.py FORMATO_DEC",

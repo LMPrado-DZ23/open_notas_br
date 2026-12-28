@@ -268,11 +268,18 @@ class ContextoNfe:
         )
 
 
+def suframa_valida(inscricao: str) -> bool:
+    """DV da inscrição na SUFRAMA: módulo 11 com pesos 2 a 9, zero para resto 0 ou 1, o mesmo da chave de acesso; o setor
+    (dois primeiros dos nove dígitos) não pode ser "00" (MOC 7.0, Anexo XI.01, p. 236)."""
+    return not inscricao.zfill(9).startswith("00") and (
+        digito_verificador(inscricao[:-1]) == inscricao[-1]
+    )
+
+
 def conferir_suframa_do_emitente(
     registrar: regras.Registrar, isuf: str | None, cmun_emit: str
 ) -> None:
-    """C22-10 (1185) e C22-20 (1186). DV: módulo 11 com pesos 2 a 9, zero para resto 0 ou 1, o mesmo da chave de
-    acesso; o setor (dois primeiros dos nove dígitos) não pode ser "00" (MOC 7.0, Anexo XI.01, p. 236)."""
+    """C22-10 (1185) e C22-20 (1186)."""
     if isuf is None:
         return
     tag = "emit/ISUFEmit"
@@ -284,7 +291,7 @@ def conferir_suframa_do_emitente(
             esperado="emitente em município da ZFM ou de ALC",
             recebido=cmun_emit,
         )
-    if isuf.zfill(9).startswith("00") or digito_verificador(isuf[:-1]) != isuf[-1]:
+    if not suframa_valida(isuf):
         registrar(
             CodigoErro.REGRA_LEIAUTE,
             tag=tag,
@@ -719,4 +726,5 @@ __all__ = [
     "conferir_item",
     "conferir_suframa_do_emitente",
     "ncm_permite_cbs_zero",
+    "suframa_valida",
 ]
