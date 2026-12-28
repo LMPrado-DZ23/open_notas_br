@@ -131,8 +131,7 @@ def _proc_cte(tipo: str, sequencia: str) -> str:
 def test_transporte_evento_listado_sem_prova_nao_e_ausente(listado, esperado) -> None:
     """Irmão do M590: o `procEventoCTe` que não prova liberava a mesma `idempotencia` para novo envio."""
     doc = SimpleNamespace(leiaute=v2_transportes._CTE)
-    gravado = SimpleNamespace(tipo_evento="110111", sequencia=1)
-    assert v2_transportes._pode_listar(doc, _ret_com(listado), gravado) is esperado
+    assert v2_transportes._pode_listar(doc, _ret_com(listado), "110111", 1) is esperado
 
 
 # ------------------------------------------------------------------------------- EPEC da NFC-e
