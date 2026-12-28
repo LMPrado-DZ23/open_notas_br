@@ -221,6 +221,8 @@ def _com_no_emitente(xml: bytes, campo: str, valor: str) -> bytes:
 
 def test_endereco_do_emitente_maior_que_o_xsd_nao_sobrepoe_nada() -> None:
     enorme = " ".join(f"trecho{i:03d}" for i in range(200))
-    xml = _com_no_emitente(g.cte_dacte(), "xLgr", enorme)
+    xml = g.cte_dacte()
+    for campo in ("xLgr", "xMun", "fone"):
+        xml = _com_no_emitente(xml, campo, enorme)
     (pagina,) = ler_paginas(_pdf(xml))
     assert defeitos_de_desenho(pagina, margem=4.9) == []

@@ -144,3 +144,14 @@ def test_sem_qr_nao_ha_imagem_nem_frase_no_papel() -> None:
     (pagina,) = ler_paginas(pdf)
     assert pagina.imagens == []
     assert "qrCodCTe" not in _corpo(pdf)
+
+
+def test_sem_dados_do_proprietario_a_linha_dele_nao_sai() -> None:
+    def sem_proprietario(raiz: ET.Element) -> None:
+        for pai in raiz.iter():
+            for filho in list(pai):
+                if local(filho.tag) == "prop":
+                    pai.remove(filho)
+
+    corpo = _corpo(_pdf(transformar(g.cteos_dacte_os(), sem_proprietario)))
+    assert "PLACA DO VEÍCULO" in corpo and "TAF DO PROPRIETÁRIO" not in corpo
