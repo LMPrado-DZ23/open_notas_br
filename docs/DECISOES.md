@@ -3446,14 +3446,30 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   prova: o cancelamento é único, e a consulta diz que ela segue autorizada. A resposta de `nao_registrado` deixa de trazer `sequencia`.
 - **Pedido incerto sem linha de evento.** Quando nada sai, o serviço apaga a intenção e a rota desfaz o pedido, em dois commits. Se o
   processo cai entre eles, o pedido fica `situacao_incerta` sem linha. A reconsulta da NF3e, do CT-e, do CT-e OS e do MDF-e o decide
-  como a dos outros modelos: `nao_registrado`, passada a janela do envio, se a consulta não lista nenhum evento do mesmo tipo.
+  assim, passada a janela do envio:
+  - há evento com prova, gravado aqui ou listado na consulta, com o conteúdo do pedido (o hash dele): `registrado`, ligado a essa linha.
+    Nos transportes isso vale para cancelamento, carta de correção, inclusão de condutor e encerramento; os outros eventos têm campos
+    demais para refazer o pedido a partir do XML, e ficam na regra seguinte. Na NF3e vale para os três eventos do emitente;
+  - a consulta lista evento do mesmo tipo que não reproduz o pedido: `situacao_incerta`. Dizer `nao_registrado` arriscaria o evento em
+    dobro, porque o cliente pode ter escrito o mesmo conteúdo de outra forma. A saída é pedir o evento com outra `idempotencia`: ele
+    vai na sequência seguinte e, registrado, fecha também o pedido antigo na próxima reconsulta. Se o documento já foi cancelado com
+    outro texto, não há o que pedir de novo, e o pedido antigo fica como está;
+  - a consulta traz o protocolo do documento e nenhum evento do tipo: `nao_registrado`, se nenhum envio daquele tipo é recente (abaixo).
+  Na NF-e e na NFC-e a sequência já gravada aqui não conta como "listada", e na NFCom, na NFAg, na NFGás e no BP-e a que tem prova
+  gravada também não. O pedido de `/v2/recebidos` tem sempre a linha dele.
 - **O que é prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, por rota nenhuma (`/v1`,
   `/v2` ou worker), começou nos 10 minutos antes de ela sair, ou depois. O pedido do `/v2` não basta: o envio da `/v1` que cai solta a
   reserva e não deixa pedido, e a consulta apagava a linha dele. O instante fica na linha do evento (`ultimo_envio_em`, em `nfe_eventos`
   e `eventos_recebido`), pelo relógio do banco, gravado por `retorno_de_evento.reservar`, por onde todo envio passa, no commit que
   antecede a rede. Quem apaga, marca ou fecha o relê sob a trava, depois da resposta, contra o limite tirado antes da pergunta
-  (`limite_da_ausencia` e `enviado_desde`). Vale para a reconsulta de todos os modelos, inclusive NF-e, NFC-e e NF3e, para o
-  cancelamento decidido pela consulta do documento (NFCom, NFAg, NFGás e BP-e) e, pela série de passos da nota, para a NFS-e.
+  (`limite_da_ausencia` e `enviado_desde`). O pedido sem linha não tem instante próprio: conta o envio de qualquer evento daquele tipo no
+  documento que não tenha prova do registro (`documentos.envio_recente`). Prova é o retorno com protocolo. O do 573 da NF-e e da NFC-e
+  fica guardado em `proc_evento` sem ele, volta à linha quando o reenvio cai e não esconde esse reenvio. O próprio 573, ou o
+  631 dos transportes e dos eventos da NFCom, da NFAg, da NFGás e do BP-e que não são cancelamento, também impede o `nao_registrado` do
+  pedido sem linha, de qualquer data: o autorizador disse que o evento existe. No cancelamento desses quatro e na NF3e fica a regra que
+  já havia para a duplicidade: passada a janela, vale a consulta que não lista o evento. Vale para a reconsulta de todos os modelos,
+  inclusive NF-e, NFC-e e NF3e, para o cancelamento decidido pela consulta do documento (NFCom, NFAg, NFGás e BP-e) e, pela série de
+  passos da nota, para a NFS-e.
 - **Linha de versão anterior.** Na 0082, a linha sem prova recebe o instante da migration: não se sabe quando foi o último envio, só que
   não foi depois dela, e a espera de 10 minutos recomeça. Nula (processo da versão anterior ainda no ar durante a troca), vale a data
   de criação, além da data dos pedidos ligados. **Ressalva:** a repetição feita por esse processo antigo, numa linha que já recebeu o

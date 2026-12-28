@@ -40,7 +40,7 @@ from typing import Annotated, Any, Literal, NoReturn
 from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
@@ -700,6 +700,10 @@ async def fechar_cancelamento(
         await avisar(db, tenant, registro)
 
 
+#: Duplicidade de evento: `CSTAT_DUPLICADO` dos transportes, da NFCom, da NFAg, da NFGás e do BP-e.
+DUPLICIDADE_DE_EVENTO = "631"
+
+
 async def descartar_intencao_ausente(
     db: AsyncSession,
     intencao_id: uuid.UUID | None,
@@ -773,20 +777,31 @@ async def descartar_ausentes_da_consulta(
 
 
 async def envio_recente(
-    db: AsyncSession, documento_id: uuid.UUID, tipo_evento: str, limite: datetime
+    db: AsyncSession,
+    documento_id: uuid.UUID,
+    tipo_evento: str,
+    limite: datetime,
+    *,
+    duplicidade: str | None = None,
 ) -> bool:
-    """Algum envio deste tipo de evento do documento, ainda sem prova, é posterior ao `limite`: a consulta não o prova ausente."""
+    """Algum envio deste tipo de evento do documento, ainda sem prova do registro, é posterior ao `limite`: a consulta não o
+    prova ausente. Prova é o retorno guardado com protocolo: o do 573 da NF-e fica em `proc_evento` sem ele. Com a
+    `duplicidade` (o `cStat` do modelo), conta também a linha que a recebeu, de qualquer data: o autorizador disse que o
+    evento existe."""
     linhas = await db.scalars(
         select(NfeEvento)
         .where(
             NfeEvento.fiscal_document_id == documento_id,
             NfeEvento.tipo_evento == tipo_evento,
-            NfeEvento.proc_evento.is_(None),
+            or_(NfeEvento.proc_evento.is_(None), NfeEvento.protocolo_evento.is_(None)),
         )
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    return any(enviado_desde(linha, limite) for linha in linhas.all())
+    return any(
+        enviado_desde(linha, limite) or (duplicidade is not None and linha.cstat == duplicidade)
+        for linha in linhas.all()
+    )
 
 
 async def decidir_cancelamentos(
@@ -883,7 +898,10 @@ async def _decidir_outros_eventos(
     """Pedido de evento que não é cancelamento, sem desfecho: com a prova gravada (a consulta a trouxe), `registrado`;
     com a consulta conhecendo o documento sem listar o evento, nenhum envio dele nem pedido ligado depois do `limite`,
     `nao_registrado`, e a intenção sem desfecho sai (`descartar_intencao_ausente`, que decide juntos os pedidos da mesma
-    linha). O 631 gravado diz que o evento está lá: nunca `nao_registrado`."""
+    linha). O 631 gravado diz que o evento está lá: nunca `nao_registrado`.
+
+    O pedido sem linha não tem sequência: conta qualquer evento do tipo dele, listado sem a prova gravada aqui, enviado há
+    pouco ou acusado em duplicidade."""
     pedidos = (
         await db.scalars(
             select(EventoV2)
@@ -912,13 +930,28 @@ async def _decidir_outros_eventos(
             continue
         if gravado is not None and (
             (gravado.tipo_evento, gravado.sequencia) in set(listados)
-            # 631: `CSTAT_DUPLICADO` da NFCom, NFAg, NFGás e BP-e.
-            or gravado.cstat == "631"
+            or gravado.cstat == DUPLICIDADE_DE_EVENTO
         ):
             # Listado sem a prova que combina com este pedido, ou acusado em duplicidade: não está ausente.
             continue
         if gravado is None:
-            pedido.estado = "nao_registrado"
+            definicao = MODELOS[ModeloV2(registro.modelo)].evento(pedido.tipo)
+            assert definicao is not None  # evento só é gravado com tipo do catálogo do modelo
+            tipo_evento = str(definicao.codigo)
+            provadas = await db.scalars(
+                select(NfeEvento.sequencia).where(
+                    NfeEvento.fiscal_document_id == documento.id,
+                    NfeEvento.tipo_evento == tipo_evento,
+                    NfeEvento.proc_evento.is_not(None),
+                )
+            )
+            sem_prova = {sequencia for tipo, sequencia in listados if tipo == tipo_evento} - set(
+                provadas
+            )
+            if not sem_prova and not await envio_recente(
+                db, documento.id, tipo_evento, limite, duplicidade=DUPLICIDADE_DE_EVENTO
+            ):
+                pedido.estado = "nao_registrado"
         else:
             # Falso com reserva viva, envio ou pedido ligado posterior ao `limite`: segue sem desfecho.
             await descartar_intencao_ausente(db, gravado.id, limite=limite)
@@ -3098,18 +3131,23 @@ def _mesmo_pedido(evento: EventoV2, gravado: NfeEvento | None, xml: str | None) 
     return _reproduz_o_pedido(evento, xml)
 
 
+def reproduz_o_hash(evento: EventoV2, dados: dict[str, Any]) -> bool:
+    """O pedido com estes `dados` tem o hash deste: o conteúdo é o mesmo, na forma em que o cliente o mandou."""
+    pedido: dict[str, object] = {
+        "tipo": evento.tipo,
+        "idempotencia": evento.idempotencia,
+        "dados": dados,
+    }
+    return bool(hash_canonico(pedido) == evento.hash_pedido)
+
+
 def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
     """O texto do evento no XML (justificativa, correção, chave substituta) reproduz o hash deste pedido."""
     raiz = etree.fromstring((xml or "<x/>").encode("utf-8"), provas.PARSER_SEGURO)
     dados = {
         campo: raiz.findtext(f".//{{{NS}}}{tag}") for campo, tag in _CAMPOS_DO_PEDIDO[evento.tipo]
     }
-    pedido: dict[str, object] = {
-        "tipo": evento.tipo,
-        "idempotencia": evento.idempotencia,
-        "dados": dados,
-    }
-    return None not in dados.values() and hash_canonico(pedido) == evento.hash_pedido
+    return None not in dados.values() and reproduz_o_hash(evento, dados)
 
 
 def _com_prova_local(gravado: NfeEvento) -> bool:
@@ -3268,7 +3306,9 @@ async def reconsultar_evento(
             # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo (o cancelamento é um só por nota).
             and (
                 orfao is not None
-                or not await envio_recente(db, documento.id, str(definicao.codigo), limite)
+                or not await envio_recente(
+                    db, documento.id, str(definicao.codigo), limite, duplicidade="573"
+                )
             )
             and await descartar_intencao_ausente(db, orfao.id if orfao else None, limite=limite)
         ):

@@ -26,7 +26,7 @@ import hashlib
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
 from pydantic import Field
@@ -52,6 +52,7 @@ from app.api.v2.documentos import (
     descartar_intencao_ausente,
     desfazer_pedido,
     emissao_pode_estar_ativa,
+    envio_recente,
     evento_cabe,
     exigir_ambiente,
     fechado_por_outra_requisicao,
@@ -60,6 +61,7 @@ from app.api.v2.documentos import (
     refletir_cancelamento,
     registro_da_emissao,
     registro_obrigatorio,
+    reproduz_o_hash,
     verificar_cota,
 )
 from app.certificates.cofre import CertificadoA1, ErroCertificado
@@ -958,6 +960,10 @@ async def reconsultar_evento_nf3e(
         if evento.nfe_evento_id
         else None
     )
+    if gravado is None and evento.created_at < limite:
+        gravado = await _registro_que_reproduz(
+            db, registro, documento, evento, str(definicao.codigo)
+        )
     if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif (
@@ -966,8 +972,10 @@ async def reconsultar_evento_nf3e(
         # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
         and not situacao.pode_listar(str(definicao.codigo), gravado.sequencia if gravado else None)
         and (
-            gravado is None
-            or (
+            # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo.
+            not await envio_recente(db, documento.id, str(definicao.codigo), limite)
+            if gravado is None
+            else (
                 await _ninguem_enviando(db, gravado.id, limite)
                 # A intenção do cancelamento não chegou lá: sai, com os pedidos ligados a ela, como nos outros modelos.
                 # Ficando, o pedido seguinte a reenviava como dúvida, e a recusa dele voltava a ficar incerta.
@@ -998,6 +1006,65 @@ async def reconsultar_evento_nf3e(
     )
     await db.commit()
     return await _saida_evento(db, evento, ja_existia=False)
+
+
+async def _registro_que_reproduz(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    evento: EventoV2,
+    tipo_evento: str,
+) -> NfeEvento | None:
+    """Para o pedido sem linha: o evento com prova que tem o conteúdo dele. Os que a consulta lista já estão gravados
+    (`servico.reconsultar`)."""
+    for linha in await db.scalars(
+        select(NfeEvento)
+        .where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == tipo_evento,
+            NfeEvento.proc_evento.is_not(None),
+        )
+        .order_by(NfeEvento.sequencia)
+    ):
+        for dados in await _dados_do_evento(db, registro, evento.tipo, linha.xml_evento or ""):
+            if reproduz_o_hash(evento, dados):
+                return linha
+    return None
+
+
+async def _dados_do_evento(
+    db: AsyncSession, registro: DocumentoV2, tipo: str, xml: str
+) -> list[dict[str, Any]]:
+    """O evento registrado de volta aos `dados` da rota (`_DADOS_EVENTO`), em cada forma em que o pedido pode tê-los."""
+    raiz = ler_xml(xml.encode("utf-8"))
+
+    def campo(tag: str) -> str:
+        return raiz.findtext(f".//{{{NS}}}{tag}") or ""
+
+    if tipo == "cancelamento":
+        return [{"justificativa": campo("xJust")}]
+    if tipo == "cancelamento_vinculacao":
+        # O pedido aponta a vinculação pela `idempotencia`; o evento, pelo protocolo.
+        vinculadas = await db.scalars(
+            select(EventoV2.idempotencia)
+            .join(NfeEvento, NfeEvento.id == EventoV2.nfe_evento_id)
+            .where(
+                EventoV2.documento_id == registro.id,
+                EventoV2.tipo == "vinculacao_pagamento",
+                NfeEvento.protocolo_evento == campo("nProtVincPgto"),
+            )
+        )
+        return [{"idempotencia_vinculacao": idempotencia} for idempotencia in vinculadas]
+    pagamento = raiz.find(f".//{{{NS}}}pgto")
+    # Obrigatório no 110300 (`TPagamentoRTC`), que só é gravado depois do XSD.
+    assert pagamento is not None
+    dados = {
+        "idTransacao": pagamento.get("idTransacao"),
+        **{tag: campo(tag) for tag in ("tpMeioPgto", "CNPJReceb", "CNPJBasePSP")},
+    }
+    com_numero = {**dados, "nPag": pagamento.get("nPag")}
+    # `nPag` é opcional no pedido, e vale 1.
+    return [com_numero, dados] if com_numero["nPag"] == "1" else [com_numero]
 
 
 async def _ninguem_enviando(db: AsyncSession, evento_id: uuid.UUID, limite: datetime) -> bool:
