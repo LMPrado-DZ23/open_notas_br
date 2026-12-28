@@ -58,6 +58,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    linha_do_pedido,
     nao_consta_a_confirmar,
     pedido_anterior,
     reconferir_no_envio,
@@ -83,7 +84,12 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
-from app.core.retorno_de_evento import enviado_desde, limite_da_ausencia
+from app.core.retorno_de_evento import (
+    enviado_desde,
+    ligar_pedido,
+    limite_da_ausencia,
+    registrar_pedido,
+)
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -467,7 +473,11 @@ async def reconsultar_nf3e(
     await db.commit()
     try:
         situacao = await servico.reconsultar(
-            db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
+            db,
+            documento,
+            transporte=_simulado(registro.ambiente, transporte_real),
+            url=url,
+            ator=tenant.api_key_prefix,
         )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
@@ -605,7 +615,7 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
 
 
 async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool) -> EventoV2Out:
-    registrado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    registrado = await linha_do_pedido(db, evento)
     return EventoV2Out(
         tipo=evento.tipo,
         idempotencia=evento.idempotencia,
@@ -620,9 +630,8 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
 async def _marcar_registrado(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2, evento: EventoV2, gravado: NfeEvento
 ) -> None:
-    evento.nfe_evento_id = gravado.id
-    evento.estado = "registrado"
-    evento.rejeicao = None
+    if not registrar_pedido(evento, gravado, duplicidade=evento_nf3e.CSTAT_DUPLICADO):
+        return
     await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
     if gravado.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO:
         registro.estado = "cancelado"
@@ -776,7 +785,7 @@ async def pedir_evento_nf3e(
     def ligar(intencao: NfeEvento) -> None:
         nonlocal ja_existia
         ja_existia = evento_de_outro_pedido(evento, intencao)
-        evento.nfe_evento_id = intencao.id
+        ligar_pedido(evento, intencao)
 
     transporte = _simulado(registro.ambiente, transporte_real)
     chave_circuito = _circuito(registro.ambiente, uf, "evento")
@@ -964,7 +973,11 @@ async def reconsultar_evento_nf3e(
     await db.commit()
     try:
         situacao = await servico.reconsultar(
-            db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
+            db,
+            documento,
+            transporte=_simulado(registro.ambiente, transporte_real),
+            url=url,
+            ator=tenant.api_key_prefix,
         )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
@@ -991,7 +1004,9 @@ async def reconsultar_evento_nf3e(
     await reler_pedido(db, evento)
     if evento.estado != "situacao_incerta":
         await db.commit()
-        return await _saida_evento(db, evento, ja_existia=True)
+        # A sequência é de evento de outro sistema: o serviço soltou este pedido, com a trilha, ao gravar esta consulta.
+        solto = evento.estado == "nao_registrado" and evento.id in situacao.pedidos_soltos
+        return await _saida_evento(db, evento, ja_existia=not solto)
     # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`). Sem ligação, o serviço a apagou
     # porque nada saiu, e o processo caiu antes de desfazer o pedido.
     gravado = (
@@ -1003,6 +1018,8 @@ async def reconsultar_evento_nf3e(
         gravado = await _registro_que_reproduz(
             db, registro, documento, evento, str(definicao.codigo)
         )
+        if gravado is not None:
+            ligar_pedido(evento, gravado)
     if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif (

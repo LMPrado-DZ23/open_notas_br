@@ -15,20 +15,33 @@ import pytest
 from app.certificates.cofre import ErroCertificado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.retorno_de_evento import conteudo_do_pedido
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.invoice import NfeEvento
 from app.db.session import obter_engine, obter_sessionmaker
 from app.nfe import evento_servico
 from sqlalchemy import event, select, update
 from sqlalchemy.util import await_only
 
 from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
+from tests.contrato_v2_transportes_comum import gravar
 from tests.dfe_servicos_comum import DOCUMENTOS
-from tests.test_cancelamento_pendente import (  # noqa: F401
+from tests.test_cancelamento_pendente import (
     JUSTIFICATIVA,
     SIMULADORES,
     _circuitos_limpos,
+    _Documento,
+    rede,
+)
+from tests.test_onb_040_prova_alheia import (
+    REPETIVEIS,
+    VINCULACAO_NFE,
+    avisos,
+    fisco,
 )
 from tests.venda_comum import PEDIDOS, Venda
+
+__all__ = ["_circuitos_limpos", "avisos", "fisco", "rede"]
 
 SERVICOS = [doc.slug for doc in DOCUMENTOS]
 MODELOS = ["nfe", "nfce", *PEDIDOS, *SERVICOS]
@@ -431,3 +444,63 @@ async def test_o_evento_do_proprio_pedido_nao_vem_com_ja_existia(
     repetida = await pedir(vendas, referencia, 1)
     assert (repetida.status_code, repetida.json()["estado"]) == (201, "registrado"), repetida.text
     assert repetida.json()["ja_existia"] is False
+
+
+async def _registrados() -> list[tuple[str, int]]:
+    """Cada pedido registrado e a sequência do evento dele, que tem prova e o conteúdo que ele mandou."""
+    async with obter_sessionmaker()() as sessao:
+        pares = (
+            await sessao.execute(
+                select(EventoV2, NfeEvento)
+                .join(NfeEvento, NfeEvento.id == EventoV2.nfe_evento_id)
+                .where(EventoV2.estado == "registrado")
+                .order_by(EventoV2.idempotencia)
+            )
+        ).all()
+    assert all(linha.proc_evento and conteudo_do_pedido(pedido, linha) for pedido, linha in pares)
+    return [(pedido.idempotencia, linha.sequencia) for pedido, linha in pares]
+
+
+@pytest.mark.parametrize(
+    ("modelo", "tipo", "um", "outro"),
+    [
+        *((modelo, *caso) for modelo, caso in REPETIVEIS.items()),
+        ("nfe", *VINCULACAO_NFE),
+        ("nfce", *VINCULACAO_NFE),
+    ],
+    ids=str,
+)
+async def test_dois_eventos_diferentes_ao_mesmo_tempo_saem_os_dois_uma_vez_cada(
+    cliente, tenant_pronto, rede, fisco, avisos, modelo, tipo, um, outro
+) -> None:
+    """Duas conexões, dois eventos de conteúdo diferente no mesmo documento. O que chega com o outro na rede pode ouvir "em
+    andamento" e repetir; nenhum recebe erro do banco, se perde ou é registrado duas vezes."""
+    for _ in range(3):
+        documento = _Documento(cliente, tenant_pronto, modelo)
+        await documento.emitir()
+        await gravar("DELETE FROM eventos_v2")
+        await gravar("DELETE FROM nfe_eventos")
+        fisco.eventos.clear()
+        avisos.clear()
+
+        async def ate_registrar(dados, idempotencia: str) -> None:
+            for _ in range(40):
+                feito = await documento.pedir(tipo, dados, idempotencia)  # noqa: B023
+                if feito.status_code != 409:
+                    break
+                assert feito.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", feito.text
+                await asyncio.sleep(0.05)
+            assert (feito.status_code, feito.json()["estado"]) == (201, "registrado"), feito.text
+
+        with devagar_com_o_registro():
+            await asyncio.wait_for(
+                asyncio.gather(
+                    ate_registrar(um, "evento-0001"), ate_registrar(outro, "evento-0002")
+                ),
+                60,
+            )
+        registrados = await _registrados()
+        assert [idempotencia for idempotencia, _ in registrados] == ["evento-0001", "evento-0002"]
+        assert sorted(sequencia for _, sequencia in registrados) == [1, 2]
+        assert len(fisco.eventos) == 2
+        assert avisos.count("evento.registrado") == 2

@@ -40,6 +40,8 @@ from app.core.retorno_de_evento import (
     concluindo,
     detalhe_do_evento,
     fault_no_evento,
+    ligar_pedido,
+    registrar_pedido,
     reservar,
     transmitir,
 )
@@ -304,7 +306,7 @@ async def pedir(
         )
         db.add(evento)
     evento.estado = "situacao_incerta"
-    evento.nfe_evento_id = linha.id
+    ligar_pedido(evento, linha)
     tentativa = evento.created_at = datetime.now(UTC)
     await db.commit()
     assinado, sequencia = (linha.xml_evento or "").encode("utf-8"), linha.sequencia
@@ -385,20 +387,21 @@ async def pedir(
 
     async with concluindo(db, linha, retomar_trava, dono):
         await travar_linhas(db, registro)
+        await db.refresh(evento, with_for_update=True)
         if proc is not None:
             linha.cstat, linha.motivo = resultado.cstat, resultado.motivo
             linha.protocolo_evento = resultado.protocolo
             linha.proc_evento = proc.decode("utf-8")
             linha.reservado_ate = None
-            evento.estado, evento.rejeicao = "registrado", None
-            await rotas.avisar(
-                db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo
-            )
+            # A reconsulta pode ter registrado o pedido enquanto esta resposta vinha (e já avisou): nada a regravar.
+            if evento.estado != "registrado":
+                registrar_pedido(evento, linha, duplicidade="573")
+                await rotas.avisar_registrado(db, tenant, registro, evento)
         elif resultado.cstat in CSTAT_JA_REGISTRADO:
             # O 573 não prova este evento: fica incerto, e a reconsulta procura a prova.
             linha.cstat, linha.motivo = resultado.cstat, resultado.motivo
             linha.reservado_ate = None
-        else:
+        elif evento.estado != "registrado":
             evento.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
             if not duvida.existe:
                 # Recusado sem outra tentativa em dúvida: a linha some, e a sequência fica livre.

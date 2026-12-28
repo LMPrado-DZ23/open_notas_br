@@ -944,7 +944,7 @@ async def test_reconsulta_que_mostra_outro_evento_na_sequencia_libera_o_pedido(
     sefaz.listados = (_proc(alheio),)
     resposta = await _reconsultar(cliente, tenant_pronto, ref, corpo)
     assert resposta.json()["estado"] == "nao_registrado", resposta.text
-    assert "outro evento do mesmo tipo" in resposta.json()["rejeicao"]["xMotivo"]
+    assert "evento de outro conteúdo" in resposta.json()["rejeicao"]["xMotivo"]
     seguinte = await _pedir(cliente, tenant_pronto, ref, corpo)
     assert (seguinte.json()["estado"], seguinte.json()["sequencia"]) == ("registrado", 2)
 

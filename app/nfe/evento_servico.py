@@ -737,6 +737,7 @@ async def registrar(
     # Intenção antes do envio. A linha pendente não é tocada: o XML dela é o da tentativa que pode estar no autorizador.
     # O 573 sem prova do 110112 (sequência fixa) dá lugar à nova tentativa, e volta se ela não der em nada.
     antes: dict[str, str | None] | None = None
+    await retorno_de_evento.travar_linhas_do_evento(sessao, documento.id)
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant_id,

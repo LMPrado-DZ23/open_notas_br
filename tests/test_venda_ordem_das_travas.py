@@ -1,15 +1,16 @@
 """A ordem única das travas da venda (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`), conferida pelo que cada transação faz.
 
-Cada trava consultiva (`pg_try_advisory_xact_lock`) e cada `SELECT ... FOR UPDATE` dos documentos fiscais e dos registros do
-`/v2` é anotada com a conexão que a pediu; o `COMMIT`/`ROLLBACK` fecha a transação. Dentro de cada transação, a primeira vez que cada trava
-aparece tem de seguir a ordem: referência nova, venda, referências que já existem, evento, documento. Um serviço que
-inverta (a anterior antes da venda, o documento antes da venda) faz o teste falhar.
+Cada trava consultiva (`pg_try_advisory_xact_lock`), cada `SELECT ... FOR UPDATE` das tabelas da ordem e cada gravação de pedido
+de evento é anotada com a conexão que a pediu; o `COMMIT`/`ROLLBACK` fecha a transação. Dentro de cada transação, a primeira vez que
+cada trava aparece tem de seguir a ordem, e o pedido só é gravado com o documento e o registro travados. Um serviço que inverta (a
+anterior antes da venda, o documento antes da venda, a trava do evento com o documento na mão) faz o teste falhar.
 """
 
 from __future__ import annotations
 
 import asyncio
 import importlib
+import re
 import time
 from collections import defaultdict
 
@@ -23,17 +24,46 @@ from sqlalchemy.util import await_only
 
 from tests.contrato_v2_comum import referencia
 from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
+from tests.contrato_v2_transportes_comum import envelhecer
 from tests.dfe_servicos_comum import DOCUMENTOS
-from tests.test_cancelamento_pendente import JUSTIFICATIVA, SIMULADORES
+from tests.test_cancelamento_pendente import (
+    JUSTIFICATIVA,
+    SIMULADORES,
+    _circuitos_limpos,
+    _Documento,
+    rede,
+)
+from tests.test_onb_040_prova_alheia import (
+    REPETIVEIS,
+    VINCULACAO_NFE,
+    _reconsultar,
+    fisco,
+)
 from tests.test_venda_dfe_servicos import _rejeitada
 from tests.venda_comum import PEDIDOS, Venda
 
+__all__ = ["_circuitos_limpos", "fisco", "rede"]
+
+#: As linhas da ordem: tabela -> degrau.
+LINHAS = {
+    "documentos_contingencia": "contingencia",
+    "fiscal_documents": "documento",
+    "documentos_v2": "registro",
+    "eventos_v2": "linha_do_pedido",
+    "invoices": "fatura",
+    "auditoria_cadeias": "trilha",
+}
+GRAVA_PEDIDO = re.compile(r"(insert into|update|delete from) eventos_v2\b")
 DEGRAU = {nome: posicao for posicao, nome in enumerate(ORDEM_DAS_TRAVAS)}
+
+
+GRAVACAO = "gravação do pedido de evento"
 
 
 class Gravador:
     def __init__(self, nova: set[str]) -> None:
         self.nova = nova
+        self.pausado = False
         self.chaves: dict[int, str] = {}
         self.abertas: dict[int, list[tuple[str, str]]] = defaultdict(list)
         self.transacoes: list[list[tuple[str, str]]] = []
@@ -41,7 +71,9 @@ class Gravador:
     def degrau(self, chave: str) -> str | None:
         if chave.startswith("v2cadeia:"):
             return "venda"
-        if chave.startswith(("evento:", "v2ev:")):
+        if chave.startswith("v2ev:"):
+            return "pedido_de_evento"
+        if chave.startswith("evento:"):
             return "evento"
         if chave.startswith("v2:"):
             return (
@@ -52,6 +84,8 @@ class Gravador:
         return None
 
     def antes(self, conn, cursor, statement, parameters, context, executemany) -> None:
+        if self.pausado:
+            return
         dono = id(conn.connection.dbapi_connection)
         texto = statement.lower()
         if "pg_try_advisory_xact_lock" in texto:
@@ -61,14 +95,22 @@ class Gravador:
                 if chave is not None and (nome := self.degrau(chave)) is not None:
                     self.abertas[dono].append((nome, chave))
         elif "for update" in texto:
-            for tabela in ("fiscal_documents", "documentos_v2"):
-                if f"from {tabela}" in texto:
-                    self.abertas[dono].append(("documento", tabela))
+            for tabela, nome in LINHAS.items():
+                if re.search(rf"\bfrom {tabela}\b", texto):
+                    self.abertas[dono].append((nome, tabela))
+        elif GRAVA_PEDIDO.match(texto):
+            self.abertas[dono].append(("linha_do_pedido", GRAVACAO))
 
     def fim(self, conn) -> None:
         dono = id(conn.connection.dbapi_connection)
         if self.abertas.get(dono):
             self.transacoes.append(self.abertas.pop(dono))
+
+    async def passar_o_tempo(self) -> None:
+        """O relógio do teste grava os pedidos por fora do motor: não é uma transação dele."""
+        self.pausado = True
+        await envelhecer()
+        self.pausado = False
 
     def invertidas(self) -> list[str]:
         erros = []
@@ -78,6 +120,8 @@ class Gravador:
             for nome, chave in transacao:
                 if chave in vistas:
                     continue
+                if chave == GRAVACAO and not {"fiscal_documents", "documentos_v2"} <= vistas:
+                    erros.append(f"pedido gravado sem o documento e o registro: {transacao}")
                 vistas.add(chave)
                 if DEGRAU[nome] < maior:
                     erros.append(
@@ -115,8 +159,9 @@ def test_o_gravador_acusa_a_inversao() -> None:
     gravador.transacoes = [
         [("referencia_existente", "v2:nfcom:a"), ("venda", "v2cadeia:nfcom:a")],
         [("referencia_nova", "v2:nfcom:nova"), ("venda", "v2cadeia:nfcom:a"), ("documento", "fd")],
+        [("documento", "fiscal_documents"), ("linha_do_pedido", GRAVACAO)],
     ]
-    assert len(gravador.invertidas()) == 1
+    assert len(gravador.invertidas()) == 2
 
 
 async def _substituta(cliente, tenant, doc, gravador, anterior: str):
@@ -172,7 +217,7 @@ async def _cancelar_duas_vezes(vendas: Venda, gravador) -> None:
     await vendas.cancelar(b)
     travas = {par for t in gravador.transacoes for par in t}
     assert any(nome == "evento" for nome, _ in travas), travas
-    assert ("documento", "documentos_v2") in travas, "a linha do registro também é travada"
+    assert ("registro", "documentos_v2") in travas, "a linha do registro também é travada"
     assert gravador.invertidas() == []
 
 
@@ -183,6 +228,55 @@ async def test_o_evento_e_a_repeticao_dele_seguem_a_ordem(
     """O evento é travado antes do documento e do registro: na ordem inversa, o pedido repetido no meio do envio e o
     próprio envio esperavam um pelo outro."""
     await _cancelar_duas_vezes(Venda(cliente, tenant_pronto, modelo), gravador)
+
+
+@pytest.mark.parametrize(
+    ("modelo", "tipo", "dados"),
+    [
+        *((modelo, tipo, dados) for modelo, (tipo, dados, _) in REPETIVEIS.items()),
+        ("nfe", *VINCULACAO_NFE[:2]),
+        ("nfce", *VINCULACAO_NFE[:2]),
+        *((modelo, "cancelamento", JUSTIFICATIVA) for modelo in ("dce", *REPETIVEIS)),
+    ],
+    ids=str,
+)
+async def test_evento_registrado_recusado_e_reconsultado_seguem_a_ordem(
+    cliente, tenant_pronto, rede, fisco, gravador, modelo, tipo, dados
+) -> None:
+    """Carta de correção, vinculação, condutor e cancelamento: o que se recusa, o que fica sem resposta, a reconsulta que não o
+    acha, a repetição que o registra e a reconsulta que o acha."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    gravador.transacoes.clear()
+    fisco.recusa = True
+    recusado = await documento.pedir(tipo, dados, "recusado-0001")
+    assert recusado.json()["estado"] == "rejeitado", recusado.text
+    fisco.recusa = False
+    rede.cai = True
+    assert (await documento.pedir(tipo, dados, "evento-0001")).status_code == 504
+    rede.cai = False
+    await _reconsultar(documento, "evento-0001")
+    await gravador.passar_o_tempo()
+    await _reconsultar(documento, "evento-0001")
+    feito = await documento.pedir(tipo, dados, "evento-0001")
+    assert feito.json()["estado"] == "registrado", feito.text
+    await _reconsultar(documento, "evento-0001")
+    if tipo != "cancelamento":
+        # O registrado cuja resposta se perdeu, que a consulta encontra.
+        fisco.registrado, fisco.falha = _nada, TimeoutError("sem resposta")
+        repetivel = REPETIVEIS.get(modelo, VINCULACAO_NFE)
+        outros = repetivel[2] if repetivel[0] == tipo else VINCULACAO_NFE[2]
+        assert (await documento.pedir(tipo, outros, "evento-0002")).status_code == 504
+        await gravador.passar_o_tempo()
+        await _reconsultar(documento, "evento-0002")
+    feitas = [par for transacao in gravador.transacoes for par in transacao]
+    assert ("linha_do_pedido", GRAVACAO) in feitas
+    assert ("registro", "documentos_v2") in feitas
+    assert gravador.invertidas() == []
+
+
+async def _nada() -> None:
+    """A resposta se perde sem que nada corra no meio."""
 
 
 @pytest.mark.parametrize("modelo", ["bpe", "bpe-tm", "bpe-ta"])

@@ -61,6 +61,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    linha_do_pedido,
     nao_consta_a_confirmar,
     pedido_anterior,
     reconferir_no_envio,
@@ -96,7 +97,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import limite_da_ausencia
+from app.core.retorno_de_evento import ligar_pedido, limite_da_ausencia, registrar_pedido
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -691,7 +692,7 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
 
 
 async def _saida_evento(db: AsyncSession, item: EventoV2, *, ja_existia: bool) -> EventoV2Out:
-    registrado = await db.get(NfeEvento, item.nfe_evento_id) if item.nfe_evento_id else None
+    registrado = await linha_do_pedido(db, item)
     return EventoV2Out(
         tipo=item.tipo,
         idempotencia=item.idempotencia,
@@ -812,7 +813,7 @@ async def pedir_evento(
     def ligar(intencao: NfeEvento) -> None:
         nonlocal ja_existia
         ja_existia = evento_de_outro_pedido(gravado_v2, intencao)
-        gravado_v2.nfe_evento_id = intencao.id
+        ligar_pedido(gravado_v2, intencao)
 
     transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
     try:
@@ -889,9 +890,7 @@ def _circuito_evento(registro: DocumentoV2) -> str:
 async def _marcar_registrado(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2, item: EventoV2, gravado: NfeEvento
 ) -> None:
-    item.nfe_evento_id = gravado.id
-    item.estado = "registrado"
-    item.rejeicao = None
+    registrar_pedido(item, gravado, duplicidade=evento.CSTAT_DUPLICADO)
     await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=item.tipo)
     registro.estado = "cancelado"
     await avisar(db, tenant, registro)

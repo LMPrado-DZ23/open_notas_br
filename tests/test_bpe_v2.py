@@ -488,7 +488,7 @@ class TestEventos:
             )
 
         _autorizador(transporte_falso, responde)
-        original = rota_bpe.avisar
+        original = rota_bpe.avisar_registrado
         quedas: list[int] = []
 
         async def cai_uma_vez(*args, **kwargs):
@@ -497,7 +497,7 @@ class TestEventos:
                 raise RuntimeError("o processo caiu")
             return await original(*args, **kwargs)
 
-        monkeypatch.setattr(rota_bpe, "avisar", cai_uma_vez)
+        monkeypatch.setattr(rota_bpe, "avisar_registrado", cai_uma_vez)
         extra = {"tipo": tipo, "idempotencia": "queda-0001", "dados": dados}
         with pytest.raises(RuntimeError, match="caiu"):
             await cliente.post(

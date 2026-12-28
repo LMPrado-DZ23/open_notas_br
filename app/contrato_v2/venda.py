@@ -11,8 +11,13 @@ Ordem única das travas, em todo modelo (`ORDEM_DAS_TRAVAS`; `tests/test_venda_o
 1. a referência nova (`v2:<modelo>:<nova>`), que ninguém mais enxerga enquanto a transação que a cria não termina;
 2. a venda (`v2cadeia:<modelo>:<raiz>`);
 3. as referências que já existem na cadeia (`v2:<modelo>:<ref>`: a anterior, a dona da assinatura);
-4. o evento (`evento:...`, `v2ev:...`);
-5. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os registros, a fatura e a trilha.
+4. o pedido de evento (`v2ev:<registro>:<idempotencia>`) e depois o evento (`evento:...`), que é o mesmo por qualquer rota;
+5. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os
+   registros, os pedidos de evento, a fatura e a trilha.
+
+O pedido de evento só é gravado com o documento e o registro travados: a chave estrangeira dele pede a trava do registro, e
+dois pedidos do mesmo documento se esperariam. Nenhuma trava consultiva é pedida com linha travada: quem volta da rede
+termina a transação antes de tomá-la outra vez.
 
 A referência anterior vem depois da venda, e não antes: quem já segura a venda (a devolução da chave da NF-e, que só
 descobre a dona da assinatura lendo sob a trava da venda) trava referências existentes depois dela, e a anterior antes
@@ -124,7 +129,19 @@ async def tentativas_da_cadeia(
 
 
 #: Os degraus da ordem das travas, do primeiro ao último (ver o cabeçalho do módulo).
-ORDEM_DAS_TRAVAS = ("referencia_nova", "venda", "referencia_existente", "evento", "documento")
+ORDEM_DAS_TRAVAS = (
+    "referencia_nova",
+    "venda",
+    "referencia_existente",
+    "pedido_de_evento",
+    "evento",
+    "contingencia",
+    "documento",
+    "registro",
+    "linha_do_pedido",
+    "fatura",
+    "trilha",
+)
 
 AUTORIZADA_NA_VENDA = "está autorizada"
 #: O núcleo de serviços (NFCom, NFAg, NFGás), o BP-e e a DC-e gravam 101 quando a consulta diz "cancelada" sem trazer o

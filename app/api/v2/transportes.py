@@ -67,6 +67,7 @@ from app.api.v2.documentos import (
     _documento,
     avisar,
     avisar_mudanca,
+    avisar_registrado,
     buscar_registro,
     cancelamentos_incertos,
     descartar_intencao_ausente,
@@ -77,6 +78,7 @@ from app.api.v2.documentos import (
     evento_cabe,
     evento_de_outro_pedido,
     exigir_ambiente,
+    linha_do_pedido,
     pedido_anterior,
     reconsultar_cancelamentos,
     registro_da_emissao,
@@ -117,7 +119,9 @@ from app.core.rejeicoes import com_orientacao
 from app.core.retorno_de_evento import (
     CSTAT_DUPLICIDADE,
     detalhe_do_evento,
+    ligar_pedido,
     limite_da_ausencia,
+    registrar_pedido,
 )
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
@@ -1035,7 +1039,7 @@ def _prova_evento(doc: _Doc, proc: str | None) -> ProvaEventoTransporteOut:
 async def _saida_evento(
     db: AsyncSession, doc: _Doc, evento: EventoV2, *, ja_existia: bool
 ) -> EventoTransporteV2Out:
-    gravado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    gravado = await linha_do_pedido(db, evento)
     return EventoTransporteV2Out(
         tipo=evento.tipo,
         idempotencia=evento.idempotencia,
@@ -1172,7 +1176,7 @@ async def _pedir_evento(
         """Na transação que grava a intenção, antes da rede: a queda do processo deixa o evento incerto, com a linha."""
         nonlocal enviado, tentativa
         enviado, tentativa = True, datetime.now(UTC)
-        evento.nfe_evento_id = linha.id
+        ligar_pedido(evento, linha)
         evento.estado = "situacao_incerta"
         evento.rejeicao = None
         # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
@@ -1230,9 +1234,10 @@ async def _pedir_evento(
         ligar(gravado)
         await db.flush()
     if evento.estado == "situacao_incerta":
-        if gravado.proc_evento is not None:
-            await _marcar_registrado(db, tenant, registro, evento)
-        elif not resultado.aceito:
+        registrado = gravado.proc_evento is not None and await _marcar_registrado(
+            db, tenant, registro, evento, gravado
+        )
+        if not registrado and not resultado.aceito:
             evento.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
             # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
             if not resultado.desfecho_pendente:
@@ -1306,11 +1311,11 @@ async def _acompanhar(db: AsyncSession, tenant: Tenant, registro_id: uuid.UUID) 
 
 
 async def _marcar_registrado(
-    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, evento: EventoV2
-) -> None:
-    evento.estado = "registrado"
-    evento.rejeicao = None
-    await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, evento: EventoV2, gravado: NfeEvento
+) -> bool:
+    registrado = registrar_pedido(evento, gravado, duplicidade=DUPLICIDADE_DE_EVENTO)
+    await avisar_registrado(db, tenant, registro, evento)
+    return registrado
 
 
 async def _auditar_evento(
@@ -1470,7 +1475,12 @@ async def _registro_que_reproduz(
         if (
             not _reproduz_o_pedido(evento, detalhe)
             or (nosso is not None and detalhe_do_evento(nosso.xml_evento) != detalhe)
-            or not desde_o_pedido(evento, nosso, item.findtext(".//{*}dhRegEvento"))
+            or not desde_o_pedido(
+                evento,
+                nosso,
+                item.findtext(".//{*}dhRegEvento"),
+                item.findtext(".//{*}dhEvento"),
+            )
         ):
             continue
         if gravado is None:
@@ -1572,6 +1582,8 @@ async def _reconsultar_evento(
         gravado = await _registro_que_reproduz(
             db, doc, documento, evento, elemento, tp_amb=tp_amb, tipo_evento=tipo_evento
         )
+        if gravado is not None:
+            ligar_pedido(evento, gravado)
     # Sem XML, a sequência é de um evento de outra origem (631): o deste pedido foi recusado, e não há o que procurar.
     alheio = gravado is not None and gravado.proc_evento is None and not gravado.xml_evento
     if gravado is not None and gravado.proc_evento is None and not alheio:
@@ -1580,8 +1592,7 @@ async def _reconsultar_evento(
             _gravar_prova(doc, documento, gravado, item)
             await db.flush()
     if gravado is not None and gravado.proc_evento is not None:
-        evento.nfe_evento_id = gravado.id
-        await _marcar_registrado(db, tenant, registro, evento)
+        await _marcar_registrado(db, tenant, registro, evento, gravado)
         await _gravar_estado(db, tenant, registro, documento)
     elif alheio or (
         # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.

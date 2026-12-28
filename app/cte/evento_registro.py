@@ -69,6 +69,7 @@ from app.core.retorno_de_evento import (
     reservar,
     sem_os_de_outra_origem,
     transmitir,
+    travar_linhas_do_evento,
 )
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
@@ -722,6 +723,7 @@ async def registrar(
     # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
     duvida = Duvida(pode_estar_registrado(registro))
     recusada: dict[str, Any] | None = None
+    await travar_linhas_do_evento(db, documento_id)
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant_id,

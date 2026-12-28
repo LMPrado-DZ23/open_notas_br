@@ -16,11 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ambiente import tp_amb
 from app.core.idempotencia import travar
-from app.core.retorno_de_evento import detalhe_do_evento
+from app.core.retorno_de_evento import CSTAT_DUPLICIDADE, desligar_pedidos, detalhe_do_evento
 from app.core.xml_seguro import parser_endurecido
 from app.cte import evento_retorno as retorno_cte
 from app.cte.consulta_situacao import EVENTO_CANCELAMENTO
-from app.db.models.contrato_v2 import EventoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.mdfe import evento_retorno as retorno_mdfe
@@ -99,7 +98,7 @@ async def gravar_eventos(
             )
             sessao.add(linha)
         elif detalhe_do_evento(linha.xml_evento) != detalhe_do_evento(prova.xml_evento):
-            await _desligar_pedidos(sessao, linha)
+            await desligar_pedidos(sessao, linha.id, duplicidade=CSTAT_DUPLICIDADE)
         linha.cstat = prova.cstat
         linha.motivo = prova.motivo
         linha.protocolo_evento = prova.protocolo
@@ -111,15 +110,6 @@ async def gravar_eventos(
             cancelamento = linha
         await sessao.flush()
     return Gravados(frozenset(provados), cancelamento)
-
-
-async def _desligar_pedidos(sessao: AsyncSession, linha: NfeEvento) -> None:
-    pedidos = await sessao.scalars(
-        select(EventoV2).where(EventoV2.nfe_evento_id == linha.id).with_for_update()
-    )
-    for pedido in pedidos:
-        pedido.nfe_evento_id = None
-        pedido.estado = "nao_registrado"
 
 
 def _prova(bruto: bytes, documento: FiscalDocument) -> _Registrado | None:

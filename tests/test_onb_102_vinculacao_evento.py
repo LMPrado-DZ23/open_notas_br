@@ -723,7 +723,7 @@ async def test_onb_102_prova_de_outro_pagamento_nao_registra_este(
     corpo = await _reconsultar(cliente, tenant_pronto, ref, idem)
     assert (corpo["estado"], corpo["prova_evento"]["nProt"]) == ("nao_registrado", None)
     assert corpo["rejeicao"]["cStat"] == "573"
-    assert "outro evento deste tipo" in corpo["rejeicao"]["xMotivo"]
+    assert "evento de outro conteúdo" in corpo["rejeicao"]["xMotivo"]
     # O de lá fica gravado na sequência dele, com a prova.
     linha = await sessao_db.scalar(select(NfeEvento))
     assert (linha.sequencia, linha.protocolo_evento) == (1, _protocolo("110300", 1))

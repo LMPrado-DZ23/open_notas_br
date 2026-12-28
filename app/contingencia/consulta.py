@@ -128,7 +128,7 @@ async def alvo_da_linha(
 
 
 async def _consultar_de_servicos(
-    sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: TransporteSOAP
+    sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: TransporteSOAP, ator: str
 ) -> str:
     """NFCom, NFAg, NFGás, NF3e, BP-e e DC-e: a reconsulta do próprio documento, que relê com trava e grava o que a resposta prova."""
     documento = (
@@ -151,7 +151,9 @@ async def _consultar_de_servicos(
         ).cstat
         await sessao.commit()
         return cstat
-    return (await nf3e.reconsultar(sessao, documento, transporte=transporte, url=alvo.url)).cstat
+    return (
+        await nf3e.reconsultar(sessao, documento, transporte=transporte, url=alvo.url, ator=ator)
+    ).cstat
 
 
 async def consultar(
@@ -162,11 +164,11 @@ async def consultar(
     origem: Origem,
 ) -> str:
     """`cStat` da situação da chave; a autorização, se houver, já sai gravada no documento. `origem` vai para a trilha do
-    cancelamento que a consulta achar."""
+    cancelamento que a consulta achar e do pedido de evento que ela soltar."""
 
     async def chamada() -> str:
         if alvo.modelo in _DE_SERVICOS:
-            return await _consultar_de_servicos(sessao, alvo, transporte)
+            return await _consultar_de_servicos(sessao, alvo, transporte, origem.ator)
         if alvo.modelo not in _TRANSPORTE:
             resultado = await reconciliacao_nfe.reconciliar(
                 sessao,

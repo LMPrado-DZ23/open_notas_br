@@ -83,6 +83,7 @@ from app.core.retorno_de_evento import (
     reservar,
     sem_os_de_outra_origem,
     transmitir,
+    travar_linhas_do_evento,
 )
 from app.core.transmissao import MODELO_MDFE as SLUG_MDFE
 from app.core.transmissao import exigir_producao_habilitada
@@ -584,6 +585,7 @@ async def registrar(
 
     # Intenção antes do envio. Linha pendente que já existe não é tocada: o XML dela é o da tentativa que
     # pode estar no autorizador, e só um desfecho conhecido a substitui.
+    await travar_linhas_do_evento(db, documento_id)
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant_id,

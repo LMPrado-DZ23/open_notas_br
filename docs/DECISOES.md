@@ -2674,7 +2674,8 @@ Desenho, para esse lote:
   complementar, o ajuste e o estorno são documentos novos (finalidade no XML), sem `substitui_referencia`: não entram
   na cadeia e não são barrados. Teste por família: documento novo com a anterior autorizada sai.
 - **Ordem das travas** (cabeçalho de `venda.py`, `ORDEM_DAS_TRAVAS`): referência nova, venda, referências existentes
-  (anterior, dona da assinatura), evento, documento. Diferente da ordem pedida (anterior antes da venda) de propósito:
+  (anterior, dona da assinatura), pedido de evento, evento e as linhas: contingência, documento, registro, pedido, fatura e trilha. O
+  pedido só é gravado com o documento e o registro travados, e nenhuma trava consultiva é pedida com linha na mão. Diferente da ordem pedida (anterior antes da venda) de propósito:
   a devolução da chave da NF-e já segura a venda quando descobre e trava a dona da assinatura, que pode ser a anterior de
   outra substituta; a anterior antes da venda inverteria a ordem com esse caminho (o impasse que a revisão def7 já
   apontou). A anterior ainda em criação (def7) é coberta por `conferir_raiz`: travada a anterior, a raiz é recalculada,
@@ -3612,10 +3613,11 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   - há evento com prova, gravado aqui ou listado na consulta, com o conteúdo do pedido (o hash dele) e que não é de antes dele:
     `registrado`, ligado a essa linha. A data só importa no evento que se repete (carta de correção, condutor, vinculação e o
     cancelamento dela): a carta X, a Y e a X de novo são três eventos, e a primeira não prova o terceiro pedido. Vale o início do envio
-    (`ultimo_envio_em`), se o evento saiu daqui; se veio da consulta, o `dhRegEvento`. Relógio do autorizador atrasado deixa o pedido
-    incerto, sem tolerância. O cancelamento e o encerramento são únicos por documento, e valem em qualquer data. A vinculação já
-    cancelada não prova pedido nenhum: na NF3e ela não fecha o pedido antigo, e na NFCom, na NFAg e na NFGás não responde pelo pedido
-    novo de mesmo conteúdo, que vai na sequência seguinte (`documentos.desde_o_pedido`).
+    (`ultimo_envio_em`), se o evento saiu daqui; se veio da consulta, o `dhRegEvento` e o `dhEvento`, os dois. São relógios
+    diferentes: com o do autorizador adiantado, o evento que outro sistema montou antes do pedido não o fecha. Qualquer um dos dois
+    atrasado deixa o pedido incerto, sem tolerância. O cancelamento e o encerramento são únicos por documento, e valem em qualquer
+    data. A vinculação já cancelada não prova pedido nenhum: na NF3e ela não fecha o pedido antigo, e na NFCom, na NFAg e na NFGás não
+    responde pelo pedido novo de mesmo conteúdo, que vai na sequência seguinte (`documentos.desde_o_pedido`).
     Nos transportes isso vale para cancelamento, carta de correção, inclusão de condutor e encerramento; os outros eventos têm campos
     demais para refazer o pedido a partir do XML, e ficam na regra seguinte. Na NF3e vale para os três eventos do emitente;
   - a consulta lista evento do mesmo tipo que não reproduz o pedido: `situacao_incerta`. Dizer `nao_registrado` arriscaria o evento em
@@ -3624,18 +3626,34 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
     outro texto, não há o que pedir de novo, e o pedido antigo fica como está;
   - a consulta traz o protocolo do documento e nenhum evento do tipo: `nao_registrado`, se nenhum envio daquele tipo é recente (abaixo).
   A carta de correção da NF-e segue a mesma regra de data. Nela, a carta de mesmo texto gravada aqui e enviada antes do pedido não o
-  prova nem o prende; a que só a consulta mostra, registrada antes, o deixa incerto.
+  prova nem o prende; a que só a consulta mostra, registrada antes, o deixa incerto. O mesmo vale para a gravada aqui sem o instante
+  do envio (veio da consulta, ou é de antes da coluna): a data não a dá ao pedido, mas também não prova que ela é de outro.
   Na NF-e e na NFC-e a sequência já gravada aqui não conta como "listada", e na NFCom, na NFAg, na NFGás e no BP-e a que tem prova
   gravada também não. O pedido de `/v2/recebidos` tem sempre a linha dele.
-- **Bases de desenvolvimento do `main` de 11 a 17/12/2026.** A versão anterior ao vínculo na intenção (`08742486`) existiu só no `main`,
-  em nenhuma tag, e não gravava `ultimo_envio_em`. Carta de correção da NF-e registrada por ela e deixada sem ligação ao pedido não tem
-  suporte: a reconsulta pode responder `nao_registrado`, e pedir de novo enviaria outra carta. Nessas bases, confira a carta na
-  consulta da nota antes de repetir o pedido, ou recrie a base.
-- **Relógio do autorizador adiantado.** Um evento de outro sistema, de mesmo conteúdo e na mesma chave, registrado instantes antes do
-  pedido, pode ter `dhRegEvento` posterior a ele e fechá-lo como `registrado`. Só ocorre com o pedido sem linha de evento.
-- **Dois pedidos de carta de correção da NF-e com o mesmo texto.** Se outro sistema registrou uma carta de outro texto na sequência
-  deles, a reconsulta simultânea dos dois pode deixar um como `registrado`. Confira a carta na consulta da nota. Correção em lote
-  próprio.
+- **A sequência que é de outro.** Outro sistema pode ter registrado, na sequência que este usou, um evento de outro conteúdo. A prova
+  dele não registra o pedido daqui, nem pela reconsulta nem quando a consulta corre com o pedido na rede e a resposta é a duplicidade.
+  Na NF-e e na NF3e a linha passa a ser a do evento de lá, e todos os pedidos ligados a ela saem: os sem desfecho ficam
+  `nao_registrado`, porque a sequência que eles usaram nunca será deles, e a repetição vai à seguinte
+  (`retorno_de_evento.desligar_pedidos`). O envio da NF3e que estava na rede responde `409 EVENTO_SEQUENCIA_EM_USO`, como no CT-e. Nos
+  outros modelos a linha só recebe prova do próprio conteúdo, e o pedido segue incerto. O cancelamento e o encerramento ficam fora: são
+  únicos por documento, e o que outro sistema registrou, com outra justificativa, cumpre o pedido na NF-e, na NFC-e, na DC-e, na NFCom,
+  na NFAg, na NFGás e na NF3e; vale a justificativa registrada.
+- **O conteúdo é conferido ao registrar.** Soltar os pedidos da linha não basta: o que outra transação segura fica para trás
+  (`skip_locked`, porque esperar por ele trava a NF3e), e o que uma reconsulta leu antes da trava está velho. O pedido guarda o SHA-256
+  do `detEvento` que mandou (`eventos_v2.detalhe_sha256`, 0100, gravado com a ligação, antes da rede), e só
+  `retorno_de_evento.registrar_pedido` o faz `registrado`, em todo modelo: se a linha tem outro conteúdo, ele sai `nao_registrado`, sem
+  webhook. A mesma conferência vale para o que a API mostra: a sequência e o protocolo da linha só aparecem no pedido de mesmo conteúdo.
+  Pedido sem linha é reconhecido pelo texto, como antes. O pedido de antes da 0100 não tem o resumo, e para ele vale a ligação.
+- **O pedido é relido depois da rede.** A consulta pode provar o evento com a resposta ainda a caminho. O serviço então desfaz a
+  transação, e o rollback expira a sessão inteira: quem responde relê o pedido com trava antes de registrá-lo e, se a consulta já o
+  registrou (e avisou), não grava nem avisa de novo. Sai um `evento.registrado` só, em todo modelo.
+- **Na NF3e, soltar o pedido e a trilha são o mesmo commit**, no serviço da consulta: vale para a reconsulta do evento, a do documento, a
+  consulta da `/v1` e a da contingência. O ator é quem consultou.
+- **Limite: evento do mesmo segundo.** O leiaute não tem fração de segundo no `dhEvento`. Um evento de outro sistema, de mesmo
+  conteúdo, montado no mesmo segundo do pedido e registrado depois dele, fecha o pedido que ficou sem linha: nada no XML os separa.
+  Recusar o segundo inteiro deixaria incerto, para sempre, o pedido cujo evento é o dele.
+- **Relógio do autorizador adiantado.** Um evento de outro sistema, de mesmo conteúdo e na mesma chave, só fecha o pedido sem linha se as
+  duas datas dele, a do registro e a da montagem, são do pedido em diante. Resta o caso em que os dois relógios estão adiantados.
 - **O que é prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, por rota nenhuma (`/v1`,
   `/v2` ou worker), começou nos 10 minutos antes de ela sair, ou depois. O pedido do `/v2` não basta: o envio da `/v1` que cai solta a
   reserva e não deixa pedido, e a consulta apagava a linha dele. O instante fica na linha do evento (`ultimo_envio_em`, em `nfe_eventos`

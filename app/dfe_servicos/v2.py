@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v2.documentos import (
     A_RECONSULTAR,
+    DUPLICIDADE_DE_EVENTO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -45,6 +46,7 @@ from app.api.v2.documentos import (
     ProvaEventoOut,
     ProvaOut,
     avisar,
+    avisar_registrado,
     buscar_registro,
     decidir_cancelamentos,
     desfazer_tentativa,
@@ -57,6 +59,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    linha_do_pedido,
     nao_consta_a_confirmar,
     pedido_anterior,
     reconferir_no_envio,
@@ -64,6 +67,7 @@ from app.api.v2.documentos import (
     registro_da_emissao,
     registro_obrigatorio,
     rotas_de_contingencia,
+    travar_linhas,
     verificar_cota,
     xml_servido,
 )
@@ -89,7 +93,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import limite_da_ausencia, nada_saiu
+from app.core.retorno_de_evento import ligar_pedido, limite_da_ausencia, nada_saiu, registrar_pedido
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -751,7 +755,7 @@ def _prova_evento(perfil: Perfil, proc: str | None) -> ProvaEventoOut:
 async def _saida_evento(
     perfil: Perfil, db: AsyncSession, item: EventoV2, *, ja_existia: bool
 ) -> EventoV2Out:
-    registrado = await db.get(NfeEvento, item.nfe_evento_id) if item.nfe_evento_id else None
+    registrado = await linha_do_pedido(db, item)
     return EventoV2Out(
         tipo=item.tipo,
         idempotencia=item.idempotencia,
@@ -933,8 +937,9 @@ async def pedir_evento(
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_evento)
     url_consulta = await _url(perfil, db, registro, uf, perfil.ws_consulta)
-    # A linha do registro antes do pedido: gravá-lo já a trava (chave estrangeira), e dois pedidos se esperariam.
-    await db.refresh(registro, with_for_update=True)
+    # O documento e o registro antes do pedido: gravá-lo já trava o registro (chave estrangeira), e dois pedidos se
+    # esperariam.
+    await travar_linhas(db, registro)
     antes = registro.estado
     if item is None:
         item = EventoV2(
@@ -963,7 +968,7 @@ async def pedir_evento(
     def ligar(intencao: NfeEvento) -> None:
         nonlocal ja_existia
         ja_existia = evento_de_outro_pedido(evento_v2, intencao)
-        evento_v2.nfe_evento_id = intencao.id
+        ligar_pedido(evento_v2, intencao)
         gravou.append(True)
 
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
@@ -1051,17 +1056,20 @@ async def pedir_evento(
     # fica `situacao_incerta`, e a rejeição é o resto.
     incerto = (duplicado and not aceito) or desfecho.desfecho_pendente
     await _fechado(perfil, db, registro, documento)
+    # Se outra requisição concluiu a linha no meio do envio, o rollback do serviço expirou o pedido.
+    await db.refresh(item, with_for_update=True)
     if aceito:
-        # Com a prova gravada por outra requisição no meio da rede, o serviço desfaz a transação e expira o pedido.
-        await db.refresh(item)
         ja_existia = ja_existia or evento_de_outro_pedido(item, gravado)
-        item.estado = "registrado"
-        item.nfe_evento_id = gravado.id
+    if item.estado == "registrado":
+        # A consulta registrou o pedido enquanto esta resposta vinha (e já avisou): nada a regravar.
+        pass
+    elif aceito:
+        registrar_pedido(item, gravado, duplicidade=DUPLICIDADE_DE_EVENTO)
         await refletir_cancelamento(db, registro)
         # Contrato do aviso: o `evento.registrado` do cancelamento já sai com o documento `cancelado`.
         if cancelou:
             registro.estado = "cancelado"
-        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+        await avisar_registrado(db, tenant, registro, item)
         # 134 e 136 registram o cancelamento sem mudar o documento: não há estado novo a avisar.
         if cancelou:
             await avisar(db, tenant, registro)
