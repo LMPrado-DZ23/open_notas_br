@@ -393,6 +393,12 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/integracoes/dz23/vendas`: DZ23: venda/fatura paga vira NFS-e
 - `POST /v1/integracoes/brizu/atendimentos`: Brizu: atendimento pago vira NFS-e
 
+## logos
+
+- `PUT /v1/me/logos/{documento}`: Guarda ou troca o logotipo do emitente que sai nos impressos
+- `GET /v1/me/logos/{documento}`: Dados do logotipo do emitente (a imagem não volta)
+- `DELETE /v1/me/logos/{documento}`: Remove o logotipo do emitente; idempotente
+
 ## lotes
 
 - `POST /v1/lotes`: Importa CSV de emissões e cria o lote

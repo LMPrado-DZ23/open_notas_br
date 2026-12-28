@@ -82,10 +82,16 @@ def obter(documento: str, formato: str) -> RepresentacaoImpressa:
 
 
 def gerar_com_situacao(
-    representacao: RepresentacaoImpressa, xml: bytes, *, situacao: SituacaoImpressa
+    representacao: RepresentacaoImpressa,
+    xml: bytes,
+    *,
+    situacao: SituacaoImpressa,
+    logo: bytes | None = None,
 ) -> bytes:
     """`representacao.gerar` com a marca d'água da `situacao`. Função de módulo: vai para outra thread ou processo."""
-    with com_situacao(situacao), marca_de_simulacao(xml_do_simulador(xml)):
+    from app.danfe.logo import com_logo
+
+    with com_situacao(situacao), marca_de_simulacao(xml_do_simulador(xml)), com_logo(logo):
         return representacao.gerar(xml)
 
 

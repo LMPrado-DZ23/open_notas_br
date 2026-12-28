@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.cadastro.logos import logo_do_emitente
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
 from app.danfe import ErroRepresentacao
@@ -91,6 +92,7 @@ async def danfe_da_nfe(
             documento.xml_autorizado.encode("utf-8"),
             formato=FORMATO_PADRAO,
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
         )
     except ErroRepresentacao as exc:
         # Renderizador recusando XML salvo é defeito nosso, não do cliente: 422 com o motivo.

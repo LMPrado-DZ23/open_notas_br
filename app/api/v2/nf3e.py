@@ -60,6 +60,7 @@ from app.api.v2.documentos import (
     registro_obrigatorio,
     verificar_cota,
 )
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
@@ -541,6 +542,7 @@ async def pdf_nf3e(
             (xml or "").encode("utf-8"),
             simulacao=registro.ambiente == "simulacao",
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

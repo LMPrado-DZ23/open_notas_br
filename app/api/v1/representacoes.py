@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.cadastro.logos import logo_do_emitente
 from app.danfe import ErroRepresentacao, RepresentacaoImpressa, disponiveis, obter
 from app.danfe.base import gerar_com_situacao
 from app.danfe.etiquetas import LIMITE_ETIQUETAS
@@ -136,7 +137,13 @@ async def gerar_representacao(
 
     try:
         situacao = await situacao_do_xml(db, tenant.id, conteudo)
-        pdf = await gerar_pdf(gerar_com_situacao, representacao, conteudo, situacao=situacao)
+        pdf = await gerar_pdf(
+            gerar_com_situacao,
+            representacao,
+            conteudo,
+            situacao=situacao,
+            logo=await logo_do_emitente(db, tenant.id, conteudo),
+        )
     except XmlInvalido as exc:
         raise HTTPException(status_code=HTTP_422, detail=f"XML inválido: {exc}") from exc
     except ErroRepresentacao as exc:

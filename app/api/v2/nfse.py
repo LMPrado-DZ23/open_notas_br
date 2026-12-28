@@ -72,6 +72,7 @@ from app.api.v2.transportes import (
     evento_implementado,
     evento_obrigatorio,
 )
+from app.cadastro.logos import logo_do_emitente
 from app.certificates import service as certificados
 from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import prova as provas
@@ -1220,6 +1221,7 @@ async def pdf_nfse_v2(
             gerar_do_xml,
             documento.xml_autorizado,
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
         )
     except (ErroDanfse, ErroRepresentacao) as exc:
         raise ErroDeCliente(

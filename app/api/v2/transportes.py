@@ -78,6 +78,7 @@ from app.api.v2.documentos import (
     registro_obrigatorio,
     rotas_de_contingencia,
 )
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.cofre import ErroCertificado
 from app.contingencia.regras import AUTORIZADOR_NORMAL
 from app.contrato_v2 import contingencia as contingencia_v2
@@ -941,6 +942,7 @@ async def _pdf(
             formato=formato,
             simulacao=registro.ambiente == "simulacao",
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, corpo),
         )
     except (ErroRepresentacao, XmlInvalido, etree.XMLSyntaxError) as exc:
         raise ErroDeCliente(

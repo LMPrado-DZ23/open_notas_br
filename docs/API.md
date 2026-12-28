@@ -3949,6 +3949,45 @@ Corpo: `application/json`: object
 - `422`: Payload inválido
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
+## logos
+
+### `PUT /v1/me/logos/{documento}`
+
+Guarda ou troca o logotipo do emitente que sai nos impressos
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `documento` | path | sim | string |  |
+
+Corpo: `application/json`: LogoIn
+
+- `200`: Successful Response
+- `201`: Primeiro logotipo deste documento
+- `422`: LOGO_FORMATO_NAO_ACEITO, LOGO_GRANDE_DEMAIS, LOGO_PIXELS_DEMAIS, LOGO_ILEGIVEL ou documento inválido; a logo anterior continua valendo
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v1/me/logos/{documento}`
+
+Dados do logotipo do emitente (a imagem não volta)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `documento` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/me/logos/{documento}`
+
+Remove o logotipo do emitente; idempotente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `documento` | path | sim | string |  |
+
+- `204`: Successful Response
+- `422`: Validation Error
+
 ## lotes
 
 ### `POST /v1/lotes`

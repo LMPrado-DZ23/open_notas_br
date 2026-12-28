@@ -31,6 +31,7 @@ from app.api.deps import get_session, tenant_atual
 from app.api.v1.nfe_emissao import MODO_DE_EMISSAO, obter_cota, obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
+from app.cadastro.logos import logo_do_emitente
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
@@ -435,6 +436,7 @@ async def pdf_nf3e(
             gerar_danf3e,
             xml.encode("utf-8"),
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

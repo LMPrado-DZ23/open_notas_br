@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """475 rotas públicas do contrato, uma por método."""
+    """478 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -1957,6 +1957,47 @@ class Rotas:
             "PUT",
             "/v1/me/integra-contador/limites",
             corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_logos_por_documento(
+        self,
+        documento: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/logos/{documento}` — Dados do logotipo do emitente (a imagem não volta)"""
+        return self._chamar(
+            "GET",
+            f"/v1/me/logos/{_p(documento)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v1_me_logos_por_documento(
+        self,
+        documento: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v1/me/logos/{documento}` — Guarda ou troca o logotipo do emitente que sai nos impressos"""
+        return self._chamar(
+            "PUT",
+            f"/v1/me/logos/{_p(documento)}",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_me_logos_por_documento(
+        self,
+        documento: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/me/logos/{documento}` — Remove o logotipo do emitente; idempotente"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/me/logos/{_p(documento)}",
             cabecalhos=cabecalhos,
         )
 

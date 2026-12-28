@@ -57,6 +57,7 @@ from app.db.models.invoice import (
     NfeEventoRTC,
     NfeManifestacao,
 )
+from app.db.models.logo_emitente import LogoEmitente
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
@@ -110,6 +111,7 @@ __all__ = [
     "InvoiceEvent",
     "ItemDLQ",
     "LimiteIntegraContador",
+    "LogoEmitente",
     "MunicipioNFSe",
     "NfceCancelamento",
     "NfceConsultaRecibo",

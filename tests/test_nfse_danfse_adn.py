@@ -590,7 +590,7 @@ class TestRota:
 
         geradas: list[str | None] = []
 
-        def falha(xml: str | None, *, situacao: Any) -> bytes:
+        def falha(xml: str | None, **_k: Any) -> bytes:
             geradas.append(xml)
             raise ErroDanfse("sem PDF")
 

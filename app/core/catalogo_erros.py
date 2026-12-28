@@ -184,6 +184,11 @@ class CodigoErro(StrEnum):
     VENDA_NAO_ENCONTRADA = "VENDA_NAO_ENCONTRADA"
     #: CSRT (NT 2018.005 §2.2): a UF já tem 5 CSRT gravados; o sexto exige revogar um antes.
     CSRT_LIMITE_DA_UF = "CSRT_LIMITE_DA_UF"
+    #: Logotipo do emitente (`PUT /v1/me/logos/{documento}`): o motivo da recusa. A logo anterior continua valendo.
+    LOGO_FORMATO_NAO_ACEITO = "LOGO_FORMATO_NAO_ACEITO"
+    LOGO_GRANDE_DEMAIS = "LOGO_GRANDE_DEMAIS"
+    LOGO_PIXELS_DEMAIS = "LOGO_PIXELS_DEMAIS"
+    LOGO_ILEGIVEL = "LOGO_ILEGIVEL"
     #: Integra Contador (ADR 0042): o tenant não configurou a credencial do contrato com o Serpro.
     INTEGRA_CONTADOR_CREDENCIAL_AUSENTE = "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
     #: Autenticação ou token recusado pelo Serpro (consumer key/secret, ou 401 depois da renovação).
@@ -890,6 +895,34 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Exportação fora do acesso delegado",
         mensagem="o pedido inclui documento, direção ou período que o tenant não concedeu a este acesso",
         proxima_acao="consulte a delegação do vínculo e peça só o que ela cobre; ampliar é ato do tenant",
+    ),
+    CodigoErro.LOGO_FORMATO_NAO_ACEITO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Formato de logotipo não aceito",
+        mensagem="o logotipo precisa ser um arquivo PNG ou JPEG; nada foi alterado",
+        proxima_acao="converta a imagem para PNG ou JPEG e envie de novo",
+    ),
+    CodigoErro.LOGO_GRANDE_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo grande demais",
+        mensagem="o arquivo do logotipo passa de 1 MiB (1.048.576 bytes); nada foi alterado",
+        proxima_acao="reduza o arquivo e envie de novo",
+    ),
+    CodigoErro.LOGO_PIXELS_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo com pixels demais",
+        mensagem="a imagem passa de 4.000.000 de pixels; nada foi alterado",
+        proxima_acao="reduza as medidas da imagem e envie de novo",
+    ),
+    CodigoErro.LOGO_ILEGIVEL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo ilegível",
+        mensagem="o arquivo do logotipo não pôde ser lido (base64 inválido ou imagem incompleta); nada foi alterado",
+        proxima_acao="confira o base64 e o arquivo e envie de novo",
     ),
     CodigoErro.CSRT_LIMITE_DA_UF: Definicao(
         origem=OrigemErro.VALIDACAO,

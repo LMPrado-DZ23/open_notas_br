@@ -27,6 +27,7 @@ from app.bpe import evento, servico
 from app.bpe.autorizacao import CSTAT_INCERTA
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.variante import COMUM, Variante, da_raiz
+from app.cadastro.logos import logo_do_emitente
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
@@ -706,6 +707,7 @@ async def dabpe(
             servico.xml_da_representacao(documento),
             formato="dabpe",
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, servico.xml_da_representacao(documento)),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

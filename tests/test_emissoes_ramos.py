@@ -1026,7 +1026,7 @@ class TestRepresentacaoHandler:
         doc = documento_da(invoice)
         chamadas: list[tuple[Any, ...]] = []
 
-        def gerar(tipo: str, xml: bytes, *, formato: str, situacao: Any) -> bytes:
+        def gerar(tipo: str, xml: bytes, *, formato: str, **_k: Any) -> bytes:
             chamadas.append((tipo, xml, formato))
             return b"%PDF-1.4 repr"
 

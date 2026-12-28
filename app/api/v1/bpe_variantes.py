@@ -39,6 +39,7 @@ from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.bpe import evento, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servico
 from app.bpe.pedido import ContingenciaBPeIn, EmitenteBPeIn
 from app.bpe.variante import TA, TM, Variante
+from app.cadastro.logos import logo_do_emitente
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import tolerar_texto
 from app.core.ambiente import tp_amb
@@ -333,6 +334,9 @@ def montar_router(
                     servico.xml_da_representacao(documento),
                     formato="dabpe",
                     situacao=await situacao_do_documento(db, documento),
+                    logo=await logo_do_emitente(
+                        db, tenant.id, servico.xml_da_representacao(documento)
+                    ),
                 )
             except ErroRepresentacao as exc:
                 raise ErroDeCliente(
