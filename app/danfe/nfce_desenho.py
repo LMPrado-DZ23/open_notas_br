@@ -15,6 +15,7 @@ o que não cabe na largura continua na linha de baixo. A altura é a do conteúd
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -223,17 +224,19 @@ def _itens(bobina: _Bobina, itens: list[ItemCupom]) -> None:
     bobina.texto("CÓDIGO  DESCRIÇÃO", fonte=NEGRITO, alinhar="e")
     bobina.colunas(("QTD UN", "VL UNIT", "VL TOTAL"), fonte=NEGRITO)
     for item in itens:
-        bobina.texto(f"{item.codigo} {item.descricao}", alinhar="e")
+        marca = "" if item.soma_no_total else " (não soma no total)"
+        bobina.texto(f"{item.codigo} {item.descricao}{marca}", alinhar="e")
         quantidade = f"{item.quantidade} {item.unidade}"
         if not bobina.colunas((quantidade, item.valor_unitario, item.valor_total)):
             bobina.par(f"{quantidade} x {item.valor_unitario}", item.valor_total)
 
 
 def _totais(bobina: _Bobina, dados: DadosCupom) -> None:
-    """Divisão III: acréscimos, desconto e valor a pagar só quando há."""
+    """Divisão III: desconto, acréscimos, demais componentes e valor a pagar, só quando há."""
     bobina.par("Qtde. total de itens", str(len(dados.itens)))
     desconto = dados.valor_desconto not in ("", "0,00")
-    ajustado = desconto or bool(dados.valor_acrescimos)
+    diferente = bool(dados.valor_total) and dados.valor_total != dados.valor_produtos
+    ajustado = desconto or diferente or bool(dados.valor_acrescimos or dados.componentes)
     destaque = bobina.corpo + 2
     total = dados.valor_produtos or "—"
     if ajustado:
@@ -244,6 +247,8 @@ def _totais(bobina: _Bobina, dados: DadosCupom) -> None:
         bobina.par("Desconto R$", dados.valor_desconto)
     if dados.valor_acrescimos:
         bobina.par("Acréscimos R$", dados.valor_acrescimos)
+    for rotulo, valor in dados.componentes:
+        bobina.par(rotulo, valor)
     if ajustado:
         bobina.par("Valor a Pagar R$", dados.valor_total, fonte=NEGRITO, corpo=destaque)
     bobina.par("FORMA PAGAMENTO", "VALOR PAGO R$", fonte=NEGRITO)
@@ -281,7 +286,8 @@ def _identificacao(bobina: _Bobina, dados: DadosCupom, avisos: list[str]) -> Non
     """Divisão VII, com a contingência repetida abaixo dela (item 3.1.8)."""
     bobina.y -= 1 * mm
     numero = dados.numero or "—"
-    if numero.isdigit():
+    # `nNF` tem até 9 algarismos (XSD); o que passa disso sai como veio, sem virar número.
+    if re.fullmatch(r"[0-9]{1,9}", numero):
         numero = f"{int(numero):011,}".replace(",", ".")
     serie = dados.serie.zfill(3) if dados.serie else "—"
     contingencia = em_contingencia_offline("nfce", dados.tipo_emissao, dados.protocolo)

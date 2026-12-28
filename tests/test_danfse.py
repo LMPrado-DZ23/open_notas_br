@@ -590,7 +590,8 @@ class TestLeiauteImpresso:
         texto, paginas = _texto_de(xml)
         assert paginas == 1
         for longo in (nome, endereco):
-            assert longo[:70] in texto and longo.strip() not in texto
+            # Com os 7 pt da NT, a célula de 10,19 cm leva cerca de 60 letras em caixa alta.
+            assert longo[:55] in texto and longo.strip() not in texto
         assert "CLIENTE COM NOME EMPRESARIAL MUITO LONGO CLIENTE" in texto
         assert "..." in texto
 

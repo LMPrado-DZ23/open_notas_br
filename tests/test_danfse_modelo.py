@@ -18,7 +18,8 @@ from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
 from sqlalchemy import select, update
 
-from tests.impressos_comum import defeitos_de_desenho, ler_paginas, marcas
+from tests.consumidor_comum import CORPO_NFSE, preparar_emissao_nfse
+from tests.impressos_comum import MM, defeitos_de_desenho, ler_paginas, marcas
 from tests.test_contrato_v2_nfse import autorizada, ler, pronto, sefin, tenant
 from tests.test_integracoes import cabecalho
 
@@ -268,3 +269,101 @@ def test_texto_enorme_do_xml_nao_prende_o_gerador() -> None:
     paginas = ler_paginas(gerar_danfse(parse_danfse(xml)))
     assert time.perf_counter() - inicio < 20
     assert len(paginas) == 1 and defeitos_de_desenho(paginas[0], margem=MARGEM_MM) == []
+
+
+# --------------------------------------------------- informações complementares (NT 008, 2.1.13 e 2.4.5)
+
+#: Todos os campos complementares menos o `xInfComp`, que é o único que a NT deixa abreviar.
+DEMAIS = [
+    f"NFS-e Subst.: {'5' * 50}",
+    f"Doc. Ref.: {'DOCREF-' + 'D' * 248}",
+    "Inf. Obra - Cód. Obra: OBRA-0000000000000000000000001",
+    "Inf. Obra - CIB: CIB00001",
+    "Inf. Obra - CEP: 74000000",
+    "Inf. Imóvel - CIB: CIB00002",
+    f"Insc. Imob.: {'9' * 30}",
+    "Cod. Evt.: EVENTO-0000000000000001",
+    f"Doc. Tec.: {'T' * 40}",
+    f"Núm. Ped.: {'P' * 60}",
+    "Item Ped.: " + ", ".join(f"ITEM{n:02d}-{'I' * 40}" for n in range(1, 11)),
+    f"Inf. A. T. Mun.: {'MUNICIPIO ' * 40}FIM-DA-ADMINISTRACAO",
+]
+
+
+def _bloco_complementar(pdf: bytes) -> str:
+    """O texto abaixo do título "INFORMAÇÕES COMPLEMENTARES", sem espaços."""
+    (pagina,) = ler_paginas(pdf)
+    textos = [t for t in pagina.textos if abs(t.seno) < 0.001]
+    (titulo,) = [t for t in textos if t.texto == "INFORMAÇÕES COMPLEMENTARES"]
+    return "".join("".join(t.texto.split()) for t in textos if t.y < titulo.y)
+
+
+def test_so_o_xinfcomp_e_abreviado_e_os_demais_saem_inteiros() -> None:
+    dados = parse_danfse(XML)
+    dados.descricao_servico = "DESCRICAO LONGA " * 90
+    dados.informacoes_complementares = [f"Inf. Cont.: {'CONTRIBUINTE ' * 160}", *DEMAIS]
+    pdf = gerar_danfse(dados)
+    bloco = _bloco_complementar(pdf)
+    for campo in DEMAIS:
+        assert "".join(campo.split()) in bloco, campo[:30]
+    assert re.search(r"Inf\.Cont\.:(CONTRIBUINTE)+[A-Z]*\.\.\.\|NFS-eSubst\.:", bloco)
+    assert "TotaisAproximadosdosTributos" in bloco
+    (pagina,) = ler_paginas(pdf)
+    assert defeitos_de_desenho(pagina, margem=MARGEM_MM) == []
+
+
+def test_o_que_nao_cabe_numa_folha_e_avisado_e_nao_some_em_silencio() -> None:
+    """99 itens de pedido de 60 letras não cabem na única folha: os que faltam são anunciados."""
+    dados = parse_danfse(XML)
+    itens = ", ".join(f"ITEM{n:02d}-{'W' * 50}" for n in range(1, 100))
+    dados.informacoes_complementares = ["Inf. Cont.: texto", f"Item Ped.: {itens}"]
+    pdf = gerar_danfse(dados)
+    bloco = _bloco_complementar(pdf)
+    assert "ITEM99-" not in bloco
+    assert "".join(render.AVISO_DE_CORTE.split()) in bloco
+    assert "TotaisAproximadosdosTributos" in bloco
+    (pagina,) = ler_paginas(pdf)
+    assert defeitos_de_desenho(pagina, margem=MARGEM_MM) == []
+
+
+def test_dado_cadastral_no_limite_da_nt_nao_some() -> None:
+    """2.4.5: nome e endereço só viram reticências acima de 77 caracteres (com 7 pt, em caixa mista)."""
+    dados = parse_danfse(XML)
+    nome = "Razão Social de Exemplo Comércio e Serviços Profissionais Reunidos Ltda"
+    dados.prestador.nome = nome
+    (pagina,) = ler_paginas(gerar_danfse(dados))
+    assert nome in [t.texto for t in pagina.textos]
+
+
+def test_conteudo_nunca_sai_abaixo_de_7_pontos() -> None:
+    """2.4.3 e 2.4.4: o conteúdo dos campos tem 7 pt; texto longo termina em reticências, não encolhe."""
+    dados = parse_danfse(_longos())
+    (pagina,) = ler_paginas(gerar_danfse(dados))
+    rotulos = [t for t in pagina.textos if t.fonte == "Helvetica" and abs(t.seno) < 0.001]
+    assert min(t.corpo for t in rotulos if t.texto.endswith("...")) >= 7
+
+
+def test_qr_code_tem_o_simbolo_com_1_52_cm() -> None:
+    """2.4.3: o QR Code, e não só o quadro dele, tem no mínimo 1,52 cm."""
+    (pagina,) = ler_paginas(gerar_danfse(parse_danfse(XML)))
+    pretos = [
+        r
+        for r in pagina.retangulos
+        if r.cor == ("rg", (0.0, 0.0, 0.0)) and r.x > 17 * 10 * MM and r.topo > 800 - 4 * 10 * MM
+    ]
+    largura = max(r.direita for r in pretos) - min(r.x for r in pretos)
+    altura = max(r.topo for r in pretos) - min(r.y for r in pretos)
+    assert largura >= 1.52 * 10 * MM - 0.01 and altura >= 1.52 * 10 * MM - 0.01
+
+
+async def test_chave_de_idempotencia_v2_do_cliente_nao_derruba_o_impresso(cliente, tenant) -> None:
+    cab = cabecalho(tenant)
+    await preparar_emissao_nfse(cliente, cab)
+    emitido = await cliente.post(
+        "/v1/emissoes", json=CORPO_NFSE, headers={**cab, "Idempotency-Key": "v2:pedido-0001"}
+    )
+    assert emitido.status_code == 201, emitido.text
+    emissao = emitido.json()["invoice_id"]
+    for rota in ("danfse", "representacao?formato=danfse"):
+        resposta = await cliente.get(f"/v1/emissoes/{emissao}/{rota}", headers=cab)
+        assert resposta.status_code == 200, (rota, resposta.text)

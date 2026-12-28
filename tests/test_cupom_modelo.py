@@ -7,6 +7,7 @@ mais e margens laterais de 2 mm ou mais).
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
 
 import pytest
 from app.danfe import gerar, nfce_desenho
@@ -307,3 +308,174 @@ def test_epec_e_segunda_via_da_contingencia() -> None:
     xml = g.nfce_cupom(tp_emis="9", com_protocolo=False)
     corpo = _corpo(_cupom(xml, 58, contingencia=InfoContingencia(via_estabelecimento=True)))
     assert "Via do Estabelecimento" in corpo
+
+
+# ------------------------------------------------------- valor a pagar (manual 3.1.3; NT 2025.002, W60)
+
+
+def _local(elemento) -> str:
+    return elemento.tag.rsplit("}", 1)[-1]
+
+
+def _primeiro(raiz, nome: str):
+    return next(e for e in raiz.iter() if _local(e) == nome)
+
+
+def _novo(pai, nome: str, texto: str | None = None):
+    filho = pai.makeelement(pai.tag.rsplit("}", 1)[0] + "}" + nome, {})
+    filho.text = texto
+    pai.append(filho)
+    return filho
+
+
+def _no_total(campo: str, valor: str):
+    def mudar(raiz) -> None:
+        tot = _primeiro(raiz, "ICMSTot")
+        alvo = next((e for e in tot if _local(e) == campo), None)
+        if alvo is None:
+            _novo(tot, campo, valor)
+        else:
+            alvo.text = valor
+
+    return mudar
+
+
+def _servicos(raiz) -> None:
+    _novo(_novo(_primeiro(raiz, "total"), "ISSQNtot"), "vServ", "4.00")
+
+
+def _pis_e_cofins_st(raiz) -> None:
+    imposto = _primeiro(raiz, "imposto")
+    for grupo, valor, soma in (
+        ("PISST", ("vPIS", "1.50"), "indSomaPISST"),
+        ("COFINSST", ("vCOFINS", "2.50"), "indSomaCOFINSST"),
+    ):
+        no = _novo(imposto, grupo)
+        _novo(no, valor[0], valor[1])
+        _novo(no, soma, "1")
+
+
+def _desonerado(raiz) -> None:
+    icms = _primeiro(raiz, "ICMS00")
+    _novo(icms, "vICMSDeson", "7.00")
+    _novo(icms, "indDeduzDeson", "1")
+
+
+def _a_pagar(*mudancas, vnf: str, vnftot: str = "", troco: str = "") -> bytes:
+    def mudar(raiz) -> None:
+        for mudanca in mudancas:
+            mudanca(raiz)
+        _no_total("vNF", vnf)(raiz)
+        if vnftot:
+            _novo(_primeiro(raiz, "total"), "vNFTot", vnftot)
+        pago = Decimal(vnftot or vnf) + Decimal(troco or "0")
+        _primeiro(raiz, "vPag").text = f"{pago:.2f}"
+        if troco:
+            _novo(_primeiro(raiz, "pag"), "vTroco", troco)
+
+    return transformar(g.nfce_cupom(), mudar)
+
+
+#: (XML, linha do componente, valor a pagar). Os itens somam 77,80.
+COMPONENTES = {
+    "icms_st": (_a_pagar(_no_total("vST", "10.00"), vnf="87.80"), "ICMS-ST R$ 10,00", "87,80"),
+    "fcp_st": (_a_pagar(_no_total("vFCPST", "2.00"), vnf="79.80"), "FCP-ST R$ 2,00", "79,80"),
+    "monofasico": (
+        _a_pagar(_no_total("vICMSMonoReten", "5.00"), vnf="82.80"),
+        "ICMS monofásico retido R$ 5,00",
+        "82,80",
+    ),
+    "ipi": (_a_pagar(_no_total("vIPI", "3.00"), vnf="80.80"), "IPI R$ 3,00", "80,80"),
+    "ipi_devolvido": (
+        _a_pagar(_no_total("vIPIDevol", "3.00"), vnf="80.80"),
+        "IPI devolvido R$ 3,00",
+        "80,80",
+    ),
+    "ii": (_a_pagar(_no_total("vII", "1.00"), vnf="78.80"), "II R$ 1,00", "78,80"),
+    "servicos": (_a_pagar(_servicos, vnf="81.80"), "Serviços R$ 4,00", "81,80"),
+    "pis_cofins_st": (
+        _a_pagar(_pis_e_cofins_st, vnf="81.80"),
+        "PIS-ST e COFINS-ST R$ 4,00",
+        "81,80",
+    ),
+    "desonerado": (
+        _a_pagar(_desonerado, vnf="70.80"),
+        "ICMS desonerado deduzido R$ -7,00",
+        "70,80",
+    ),
+    "ibs_cbs": (_a_pagar(vnf="77.80", vnftot="98.80"), "IBS/CBS/IS R$ 21,00", "98,80"),
+    "ibs_cbs_com_frete": (
+        _a_pagar(_no_total("vFrete", "3.00"), vnf="80.80", vnftot="101.80"),
+        "IBS/CBS/IS R$ 21,00",
+        "101,80",
+    ),
+    "st_com_troco": (
+        _a_pagar(_no_total("vST", "10.00"), vnf="87.80", troco="4.00"),
+        "ICMS-ST R$ 10,00",
+        "87,80",
+    ),
+}
+
+
+@pytest.mark.parametrize("largura", LARGURAS)
+@pytest.mark.parametrize("caso", COMPONENTES)
+def test_valor_a_pagar_e_o_total_do_xml_e_fecha_com_pagos_menos_troco(caso, largura) -> None:
+    xml, componente, a_pagar = COMPONENTES[caso]
+    paginas = _cupom(xml, largura)
+    linhas = [" ".join(linha.split()) for p in paginas for linha in _linhas(p)]
+    assert f"Valor a Pagar R$ {a_pagar}" in linhas
+    assert "Valor total R$ 77,80" in linhas
+    assert linhas.index("Valor total R$ 77,80") < linhas.index(componente)
+    assert linhas.index(componente) < linhas.index(f"Valor a Pagar R$ {a_pagar}")
+
+    def numero(texto: str) -> Decimal:
+        return Decimal(texto.replace(".", "").replace(",", "."))
+
+    inicio = linhas.index("FORMA PAGAMENTO VALOR PAGO R$") + 1
+    pago = numero(linhas[inicio].rsplit(" ", 1)[1])
+    troco = next((numero(t.rsplit(" ", 1)[1]) for t in linhas if t.startswith("Troco R$")), 0)
+    assert pago - troco == numero(a_pagar)
+
+
+def test_item_que_nao_soma_no_total_sai_marcado() -> None:
+    def mudar(raiz) -> None:
+        [e for e in raiz.iter() if _local(e) == "indTot"][1].text = "0"
+        _no_total("vProd", "38.90")(raiz)
+        _no_total("vNF", "38.90")(raiz)
+
+    corpo = _corpo(_cupom(transformar(g.nfce_cupom(), mudar), 80))
+    assert corpo.count("(não soma no total)") == 1
+    assert "Valor total R$ 38,90" in corpo
+
+
+@pytest.mark.parametrize(
+    ("codigo", "nome"),
+    [
+        ("14", "Duplicata Mercantil"),
+        ("16", "Depósito Bancário"),
+        ("18", "Transferência Bancária"),
+        ("19", "Fidelidade, Cashback"),
+        ("20", "PIX Estático"),
+        ("21", "Crédito em Loja"),
+        ("22", "Pagamento Eletrônico não Informado"),
+        ("23", "PIX Automático"),
+        ("24", "TEF Book Transfer"),
+        ("91", "Pagamento Posterior"),
+    ],
+)
+def test_forma_de_pagamento_da_tabela_oficial_sai_pelo_nome(codigo, nome) -> None:
+    xml = com_campo(g.nfce_cupom(), f"{INF}/pag/detPag/tPag", codigo)
+    assert f"{nome} 77,80" in _corpo(_cupom(xml, 80))
+
+
+def test_outros_sai_com_a_descricao_do_xml() -> None:
+    def mudar(raiz) -> None:
+        _primeiro(raiz, "tPag").text = "99"
+        _novo(_primeiro(raiz, "detPag"), "xPag", "Vale da loja")
+
+    assert "Vale da loja 77,80" in _corpo(_cupom(transformar(g.nfce_cupom(), mudar), 58))
+
+
+def test_numero_gigante_no_xml_nao_derruba_o_cupom() -> None:
+    xml = com_campo(g.nfce_cupom(), f"{INF}/ide/nNF", "9" * 5000)
+    assert _cupom(xml, 80)

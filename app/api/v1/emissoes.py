@@ -120,9 +120,11 @@ def _recusar_representacao_municipal(documento: FiscalDocument) -> None:
 async def _emissao_de_simulacao(db: AsyncSession, invoice: Invoice) -> bool:
     """A emissão nasceu no ambiente `simulacao` do contrato v2? Vem do registro gravado, nunca do XML."""
     chave = invoice.idempotency_key or ""
-    if not chave.startswith("v2:"):
+    partes = chave.split(":", 2)
+    # A `Idempotency-Key` é texto do cliente: começar por `v2:` não faz dela uma chave do contrato v2.
+    if len(partes) != 3 or partes[0] != "v2":
         return False
-    _, modelo, referencia = chave.split(":", 2)
+    _, modelo, referencia = partes
     ambiente = await db.scalar(
         select(DocumentoV2.ambiente).where(
             DocumentoV2.tenant_id == invoice.tenant_id,

@@ -50,7 +50,8 @@ NEGRITO = "Helvetica-Bold"
 CORPO_TITULO = 7.0
 CORPO_ROTULO = 6.0
 CORPO = 7.0
-CORPO_MINIMO = 6.0
+#: Menor letra do conteúdo dos campos (itens 2.4.3 e 2.4.4): texto longo termina em reticências.
+CORPO_MINIMO = 7.0
 #: Sombreamento de 5% (item 2.2.3).
 CINZA = colors.HexColor("#f2f2f2")
 VERMELHO = colors.HexColor("#cc0000")
@@ -69,6 +70,12 @@ LIMITE_COMPLEMENTARES = 1997
 MAXIMO_NUMA_LINHA = 600
 #: Linhas guardadas para as informações complementares quando a descrição do serviço é longa.
 RESERVA_DE_COMPLEMENTARES = 6
+#: O único campo complementar que a NT deixa abreviar (itens 2.1.13 e 2.4.5).
+ROTULO_DO_CONTRIBUINTE = "Inf. Cont.:"
+#: A NT exige uma página só e os demais campos inteiros; o que mesmo assim não cabe é anunciado, nunca some calado.
+AVISO_DE_CORTE = "Há informações complementares que não cabem nesta folha: consulte a NFS-e pela chave de acesso."
+#: Mais texto complementar do que uma folha comporta: o XML pode trazer megabytes, e medir tudo prenderia o gerador.
+MAXIMO_DE_COMPLEMENTARES = 40_000
 
 TRACO = "-"
 RETICENCIAS = "..."
@@ -240,10 +247,43 @@ def _quebrar(texto: str, maximo: int) -> list[str]:
     return [*linhas[: maximo - 1], ultima]
 
 
+def _linhas_complementares(itens: Sequence[str]) -> list[str]:
+    texto = " | ".join(filter(None, itens))[:MAXIMO_DE_COMPLEMENTARES]
+    return quebrar(" ".join(texto.split()), NORMAL, CORPO, 20.2 * cm) if texto else []
+
+
+def _separar_contribuinte(itens: Sequence[str]) -> tuple[str, list[str]]:
+    contribuinte = next((i for i in itens if i.startswith(ROTULO_DO_CONTRIBUINTE)), "")
+    return contribuinte, [i for i in itens if i != contribuinte]
+
+
+def _complementares(itens: Sequence[str], livres: int) -> list[str]:
+    """As informações complementares em até `livres` linhas: só o texto do contribuinte encurta."""
+    contribuinte, demais = _separar_contribuinte(itens)
+    minimo = len(ROTULO_DO_CONTRIBUINTE)
+    # O limite de 1997 letras do bloco (item 2.4.5) sai todo do texto do contribuinte.
+    maximo = max(minimo, LIMITE_COMPLEMENTARES - len(" | ".join(demais)) - 3)
+
+    def montar(letras: int) -> list[str]:
+        return _linhas_complementares([_limitar(contribuinte, letras), *demais])
+
+    linhas = montar(maximo)
+    if len(linhas) <= livres:
+        return linhas
+    if len(montar(minimo)) > livres:
+        return [*montar(minimo)[: max(0, livres - 1)], AVISO_DE_CORTE]
+    cabe, nao_cabe = minimo, min(maximo, len(contribuinte))
+    while nao_cabe - cabe > 1:
+        meio = (cabe + nao_cabe) // 2
+        cabe, nao_cabe = (meio, nao_cabe) if len(montar(meio)) <= livres else (cabe, meio)
+    return montar(cabe)
+
+
 def _qr_code(pdf: canvas.Canvas, conteudo: str, x: float, y: float) -> None:
     if len(conteudo) > LIMITE_REPETIDO:
         raise ErroRepresentacao("a chave de acesso no XML é longa demais para o QR Code")
-    widget = QrCodeWidget(conteudo)
+    # Sem borda no símbolo, que tem de medir 1,52 cm (item 2.4.3); o branco da folha em volta é a zona livre.
+    widget = QrCodeWidget(conteudo, barBorder=0)
     esquerda, baixo, direita, cima = widget.getBounds()
     desenho = Drawing(
         TAMANHO_QR,
@@ -623,12 +663,17 @@ def _servico_e_complementares(folha: _Folha, dados: DanfseData) -> None:
     for bloco in blocos:
         bloco(rascunho, dados)
     # Rótulo da descrição, rótulo do bloco final e a folga até a borda.
-    sobra = BASE - folha.y - rascunho.y - 0.36 - 0.40 - 0.10
+    sobra = BASE - folha.y - rascunho.y - 0.36 - 0.40 - 0.12
     linhas_livres = int(sobra / PASSO)
+    tributos = _quebrar(_linha_dos_tributos(dados), 2)
+    # A descrição só ocupa o que os campos que saem inteiros deixam.
+    contribuinte, demais = _separar_contribuinte(dados.informacoes_complementares)
+    minimo = _limitar(contribuinte, len(ROTULO_DO_CONTRIBUINTE))
+    reserva = len(_linhas_complementares([minimo, *demais])) + len(tributos)
 
     descricao = _quebrar(
         _limitar(dados.descricao_servico, LIMITE_DESCRICAO) or TRACO,
-        max(1, linhas_livres - RESERVA_DE_COMPLEMENTARES),
+        max(1, linhas_livres - max(RESERVA_DE_COMPLEMENTARES, reserva)),
     )
     folha.texto(
         COLUNAS[0] + 0.08, folha.y + 0.23, 10.0, "Descrição do Serviço", fonte=NEGRITO, corpo=6
@@ -637,10 +682,8 @@ def _servico_e_complementares(folha: _Folha, dados: DanfseData) -> None:
     folha.paragrafo(descricao)
     # As complementares ficam com o que a descrição deixou; a linha dos tributos é fixa (item 2.4.5).
     abaixo = 0.06 + rascunho.y + 0.40
-    tributos = _quebrar(_linha_dos_tributos(dados), 2)
     livres = int((BASE - folha.y - abaixo - 0.08) / PASSO) - len(tributos)
-    complementares = _limitar(" | ".join(dados.informacoes_complementares), LIMITE_COMPLEMENTARES)
-    linhas = _quebrar(complementares, livres) if complementares and livres > 0 else []
+    linhas = _complementares(dados.informacoes_complementares, livres)
     # O que sobra da página aumenta o quadro da descrição (itens 2.3.1 a 2.3.4).
     folha.y += max(0.0, BASE - 0.08 - folha.y - abaixo - PASSO * (len(linhas) + len(tributos)))
     folha.y += 0.06

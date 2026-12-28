@@ -3702,3 +3702,17 @@ Fonte: MOC MDF-e 3.00b, Anexo II, itens 2.1, 2.3, 2.4, 2.5, 2.6.1 e figuras 2.7.
   fundos brancos a cortariam.
 - Limites: o logotipo do emitente não é impresso; só o modelo rodoviário segue figura própria.
 
+## 2026-12-28 — Cupom e DANFSe: achados da revisão impm1
+
+- Cupom: "Valor a Pagar" é o `vNFTot` e, sem ele, o `vNF`. Entre a soma dos itens e ele sai uma linha por componente diferente
+  de zero (ICMS-ST, FCP-ST, monofásico retido, IPI, IPI devolvido, II, serviços, PIS-ST e COFINS-ST, desonerado deduzido e
+  IBS/CBS/IS). O manual 6.0 é anterior a esses componentes: as linhas e os rótulos são acréscimo do projeto, e eles não vão
+  para "Acréscimos", que o manual define como frete, seguro e outras. Item com `indTot` 0 sai com "(não soma no total)".
+- Cupom: nomes das formas de pagamento do Anexo I do leiaute e do IT 2024.002 v1.11; a 99 sai com o `xPag`. O IT 2024.002 v1.11
+  altera a descrição do código 18 sem transcrevê-la: fica "Transferência Bancária".
+- DANFSe: só o `xInfComp` é abreviado (NT 008, 2.1.13 e 2.4.5). A descrição do serviço cede linhas aos demais campos. Quando
+  nem assim tudo cabe na página única (por exemplo, dezenas de itens de pedido), a última linha avisa que há informações
+  fora da folha e manda consultar a nota pela chave.
+- DANFSe: conteúdo com no mínimo 7 pt. Com isso um nome todo em caixa alta termina em reticências perto de 60 letras, antes
+  das 77 da NT, que não cabem na célula de 10,19 cm nesse corpo. O símbolo do QR Code mede 1,52 cm, sem a borda dentro dele.
+

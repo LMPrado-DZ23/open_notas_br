@@ -29,6 +29,8 @@ class ItemCupom:
     unidade: str = ""
     valor_unitario: str = ""
     valor_total: str = ""
+    #: Falso no item com `indTot` 0, cujo valor não entra na soma dos produtos.
+    soma_no_total: bool = True
 
 
 @dataclass(slots=True)
@@ -59,6 +61,8 @@ class DadosCupom:
     itens: list[ItemCupom] = field(default_factory=list)
     valor_produtos: str = ""
     valor_acrescimos: str = ""
+    #: (rótulo, valor) do que mais separa a soma dos itens do valor a pagar.
+    componentes: list[tuple[str, str]] = field(default_factory=list)
     valor_desconto: str = ""
     valor_total: str = ""
     pagamentos: list[tuple[str, str]] = field(default_factory=list)
@@ -84,9 +88,19 @@ FORMAS_PAGAMENTO = {
     "11": "Vale Refeição",
     "12": "Vale Presente",
     "13": "Vale Combustível",
+    "14": "Duplicata Mercantil",
     "15": "Boleto Bancário",
+    "16": "Depósito Bancário",
     "17": "PIX",
+    "18": "Transferência Bancária",
+    "19": "Fidelidade, Cashback",
+    "20": "PIX Estático",
+    "21": "Crédito em Loja",
+    "22": "Pagamento Eletrônico não Informado",
+    "23": "PIX Automático",
+    "24": "TEF Book Transfer",
     "90": "Sem Pagamento",
+    "91": "Pagamento Posterior",
     "99": "Outros",
 }
 
@@ -159,6 +173,51 @@ def _acrescimos(raiz) -> str:
     return moeda(total) if None not in parcelas and total > 0 else ""
 
 
+#: Componentes do `vNF` além de frete, seguro, outras e desconto (W16-10, `app.nfe.totais`), como o XML os totaliza.
+COMPONENTES_DO_TOTAL = (
+    ("ICMS-ST R$", "ICMSTot/vST"),
+    ("FCP-ST R$", "ICMSTot/vFCPST"),
+    ("ICMS monofásico retido R$", "ICMSTot/vICMSMonoReten"),
+    ("IPI R$", "ICMSTot/vIPI"),
+    ("IPI devolvido R$", "ICMSTot/vIPIDevol"),
+    ("II R$", "ICMSTot/vII"),
+    ("Serviços R$", "ISSQNtot/vServ"),
+)
+
+
+def _componentes(raiz) -> list[tuple[str, str]]:
+    """O que separa a soma dos itens do valor a pagar, uma linha por parcela diferente de zero."""
+    parcelas = [
+        (rotulo, _procurar(raiz, f"NFe/infNFe/total/{caminho}"))
+        for rotulo, caminho in COMPONENTES_DO_TOTAL
+    ]
+    # PIS-ST, COFINS-ST e o desonerado deduzido só entram no total pelos itens que o declaram.
+    somados: list[Decimal] = []
+    deduzidos: list[Decimal] = []
+    for det in raiz.iter():
+        if local(det.tag) != "det":
+            continue
+        for grupo, campo, soma in (
+            ("PISST", "vPIS", "indSomaPISST"),
+            ("COFINSST", "vCOFINS", "indSomaCOFINSST"),
+        ):
+            if _procurar(det, f"imposto/{grupo}/{soma}") == "1":
+                somados.append(
+                    decimal_do_xml(_procurar(det, f"imposto/{grupo}/{campo}")) or Decimal(0)
+                )
+        for icms in det.iter():
+            if _procurar(icms, "indDeduzDeson") == "1":
+                deduzidos.append(decimal_do_xml(_procurar(icms, "vICMSDeson")) or Decimal(0))
+    vnf = decimal_do_xml(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF"))
+    vnftot = decimal_do_xml(_procurar(raiz, "NFe/infNFe/total/vNFTot"))
+    parcelas += [
+        ("PIS-ST e COFINS-ST R$", str(sum(somados, Decimal(0)))),
+        ("ICMS desonerado deduzido R$", str(-sum(deduzidos, Decimal(0)))),
+        ("IBS/CBS/IS R$", str(vnftot - vnf) if vnf is not None and vnftot is not None else ""),
+    ]
+    return [(rotulo, moeda(v)) for rotulo, v in parcelas if v and decimal_do_xml(v) != 0]
+
+
 def _pagamentos(raiz) -> list[tuple[str, str]]:
     """Todas as formas de pagamento (`detPag`), cada uma com o seu valor pago."""
     formas = []
@@ -166,7 +225,10 @@ def _pagamentos(raiz) -> list[tuple[str, str]]:
         if local(elemento.tag) != "detPag":
             continue
         tpag = _procurar(elemento, "tPag")
-        formas.append((FORMAS_PAGAMENTO.get(tpag, tpag), moeda(_procurar(elemento, "vPag"))))
+        nome = FORMAS_PAGAMENTO.get(tpag, tpag)
+        if tpag == "99":
+            nome = _procurar(elemento, "xPag") or nome
+        formas.append((nome, moeda(_procurar(elemento, "vPag"))))
     return formas
 
 
@@ -235,7 +297,11 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         valor_produtos=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vProd")),
         valor_acrescimos=_acrescimos(raiz),
         valor_desconto=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
-        valor_total=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF")),
+        componentes=_componentes(raiz),
+        # O valor a pagar é o que a SEFAZ confere com os pagamentos (NT 2025.002, W60): `vNFTot` e, sem ele, `vNF`.
+        valor_total=moeda(
+            _procurar(raiz, "NFe/infNFe/total/vNFTot", "NFe/infNFe/total/ICMSTot/vNF")
+        ),
         pagamentos=_pagamentos(raiz),
         troco=moeda(_procurar(raiz, "NFe/infNFe/pag/vTroco")),
         qr_code=_procurar_qr_code(raiz),
@@ -258,6 +324,7 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
                 unidade=_procurar(det, "prod/uCom"),
                 valor_unitario=_numero(_procurar(det, "prod/vUnCom"), 2),
                 valor_total=moeda(_procurar(det, "prod/vProd")),
+                soma_no_total=_procurar(det, "prod/indTot") != "0",
             )
         )
 
