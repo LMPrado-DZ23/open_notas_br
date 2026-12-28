@@ -66,6 +66,8 @@ NFSE = (
     "Anexo I da DPS (1 tributável, 1 não retido, 0 sem regime especial) e está em docs/DECISOES.md"
 )
 
+QUEM_EMITE = "sem `tpEmit`, o emitente é o prestador, como o contrato diz; quem importa serviço declara 2 ou 3"
+
 #: `arquivo:Classe.campo=valor`, `arquivo:<tag>=valor` ou `arquivo:expressão=valor` -> por que fica.
 MANTIDOS: dict[str, str] = {
     "cte/comum.py:Icms*.grupo=*": "nome do grupo do XSD que a própria classe representa",
@@ -111,7 +113,8 @@ MANTIDOS: dict[str, str] = {
     "nfe/base.py:*=0": AUSENCIA,
     "nfe/pedido.py:*=0": AUSENCIA,
     "contrato_v2/pedido.py:ItemV2In.vDesc_cents=0": AUSENCIA,
-    "contrato_v2/nfse.py:InfDpsIn.tpEmit=1": DO_MODELO,
+    "contrato_v2/nfse.py:InfDpsIn.tpEmit=1": QUEM_EMITE,
+    "nfse/pedido_v2.py:documento.get('tpEmit')=1": QUEM_EMITE,
     "nfe/pedido.py:PedidoNfceIn.*": SO_NFCE,
     "nfse/dps.py:*": NFSE,
     "nfse/servico.py:*": NFSE,

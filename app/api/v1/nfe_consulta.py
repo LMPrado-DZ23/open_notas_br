@@ -179,7 +179,7 @@ def _validar_resposta(chave: str, bruto: bytes, *, ambiente: AmbienteFiscal) -> 
             detalhe="o autorizador devolveu situação para outra chave",
         )
     if situacao.ambiente != tp_amb(ambiente):
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador respondeu a consulta por outro ambiente; nada foi gravado",
         )

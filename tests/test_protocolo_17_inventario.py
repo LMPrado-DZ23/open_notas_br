@@ -33,6 +33,9 @@ JUSTIFICADOS: dict[str, set[str]] = {
         "app/mdfe/evento.py PADRAO_PROTOCOLO",
         "app/db/models/documento_recebido.py EventoRecebido.protocolo_evento",
     },
+    "protocolo de evento da NF-e no pedido de cancelamento dele: os pacotes desses eventos só aceitam 15": {
+        "app/contrato_v2/evento_proprio.py DadosCancelamento.nProtEvento",
+    },
     "o padrão de 15 ou 17, e o de 15 dos modelos fora da NF-e": {
         "app/contrato_v2/prova.py _PROTOCOLO_DA_NFE",
         "app/contrato_v2/prova.py prova_completa",
@@ -101,6 +104,9 @@ JUSTIFICADOS: dict[str, set[str]] = {
         "app/contrato_v2/pedido.py FORMATO_DEC",
         "app/contrato_v2/prova.py _DECIMAL_NFSE",
         "app/contrato_v2/tipos.py Decimal_",
+        "app/danfe/etiquetas.py _QVOL",
+        "app/danfe/formatos.py _DECIMAL",
+        "app/importacao/colunas.py _SIMPLES",
     },
     "inscrição municipal, nome, pedido e outros campos do leiaute de cada documento": {
         "app/api/v2/nf3e.py _conferir_dados",
@@ -262,12 +268,19 @@ def test_contrato_publico_nao_limita_o_protocolo_da_nota() -> None:
         if re.search("protocolo|nProt", campo)
         and re.search(r'\{1[56]\}|"maxLength": 1[56]\b', json.dumps(tipo))
     }
-    # Três do CT-e (15) e a vinculação da NFCom, da NFAg e da NFGás (16).
+    # Três do CT-e (15), a vinculação da NFCom, da NFAg e da NFGás (16) e o protocolo de evento da NF-e, que o XSD do
+    # cancelamento dele só aceita com 15.
     assert limitados == {
         "CancelamentoComprovanteIn.protocolo_comprovante",
         "CancelamentoDesacordoIn.protocolo_desacordo",
         "CancelamentoInsucessoIn.protocolo_insucesso",
         "CancelamentoVinculacaoIn.protocolo_vinculacao",
+        *(
+            f"DadosCancelamento{evento}In.nProtEvento"
+            for evento in (
+                *("Comprovante", "Conciliacao", "Insucesso", "Prorrogacao", "SegundaProrrogacao"),
+            )
+        ),
     }
 
 
@@ -292,6 +305,11 @@ def test_tprot_de_cada_pacote_oficial() -> None:
         "nfe-eventos-rtc-1.00/tiposBasico_v1.03.xsd": PADRAO_PROTOCOLO,
         # Cancelamento por substituição: `nProt` da nota no pedido. 422 quando a nota tem 17.
         "nfe-cancsubst-1.00/tiposBasico_v1.03.xsd": so_15,
+        # Eventos do Ambiente Nacional e da prorrogação do ICMS: o `nProt` neles é o do evento a cancelar.
+        **{
+            f"nfe-{pacote}-1.00/tiposBasico_v1.03.xsd": so_15
+            for pacote in ("ator", "econf", "entrega", "insucesso", "prorrogacao")
+        },
         # Serviços do Ambiente Nacional, só NF-e: resumo da distribuição, manifestação e EPEC.
         "nfe-distdfe-1.01/tiposDistDFe_v1.01.xsd": so_15,
         "nfe-manifestacao-1.00/tiposBasico_v1.03.xsd": so_15,
