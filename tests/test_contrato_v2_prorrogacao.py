@@ -17,11 +17,12 @@ from app.db.models.contrato_v2 import EventoV2
 from app.db.models.distribuicao_dfe import DistribuicaoDfeDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz
-from app.nfe import evento
+from app.db.session import obter_engine
+from app.nfe import evento as evento_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 from app.recebidos import leitura_nfe
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from tests.contrato_v2_comum import DESTINATARIO, EMITENTE, NS, cabecalho, item, pedido, referencia
 from tests.nfe_comum import tenant_com_escopo
@@ -269,10 +270,10 @@ def test_o_det_evento_e_conferido_no_xsd_dele(tipo) -> None:
     xml = (
         f'<envEvento xmlns="{NS}"><detEvento versao="1.00"><nProt>1</nProt></detEvento></envEvento>'
     )
-    with patch.object(evento, "validar_xml", wraps=evento.validar_xml) as conferir:
+    with patch.object(evento_nfe, "validar_xml", wraps=evento_nfe.validar_xml) as conferir:
         conferir.side_effect = [None, DEFAULT]
         with pytest.raises(ErroValidacaoNFe):
-            evento.validar_env_evento_proprio(xml.encode(), tipo=tipo)
+            evento_nfe.validar_env_evento_proprio(xml.encode(), tipo=tipo)
     assert conferir.call_args.kwargs["arquivo"] == f"e{tipo}_v1.00.xsd"
 
 
@@ -426,6 +427,19 @@ async def test_protocolo_do_pedido_a_cancelar(cliente, tenant_pronto, sefaz) -> 
     externo = await _pedir(cliente, tenant_pronto, ref, _cancelar("1", outro, nSeqEvento=12))
     assert externo.status_code == 201, externo.text
     assert _tag(sefaz.eventos[-1][1], "idPedidoCancelado") == f"ID111500{chave}12"
+
+
+async def test_a_sequencia_do_pedido_cancelado_reconhece_o_cancelamento(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """O pedido informou a sequência 12, e o cancelamento dele saiu na 1."""
+    ref, _ = await _remessa(cliente, tenant_pronto)
+    corpo = _cancelar("1", "343260000000077", nSeqEvento=12)
+    sefaz.respostas = [TimeoutError("sem resposta")]
+    assert (await _pedir(cliente, tenant_pronto, ref, corpo)).status_code == 504
+    sefaz.listados = (_proc(sefaz.eventos[-1][1]),)
+    consulta = await _reconsultar(cliente, tenant_pronto, ref, corpo)
+    assert (consulta.json()["estado"], consulta.json()["sequencia"]) == ("registrado", 1)
 
 
 # ------------------------------------------------------------------ desfecho
@@ -660,6 +674,23 @@ async def test_a_resposta_do_fisco_aparece_no_evento_respondido(
             "justStaOutra": "Fora do regime",
         }
     ]
+    # A distribuição é lida uma vez por listagem, e não por evento; sem prorrogação na nota, nenhuma.
+    outra, _ = await _remessa(cliente, tenant_pronto)
+    lidas: list[str] = []
+
+    def contar(conn, cursor, statement, parameters, context, executemany) -> None:
+        if "from dfe_distribuicao_documentos" in statement.lower():
+            lidas.append(statement)
+
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", contar)
+    try:
+        assert len(await _eventos(cliente, tenant_pronto, ref)) == 3
+        assert len(lidas) == 1
+        await _eventos(cliente, tenant_pronto, outra)
+        assert len(lidas) == 1
+    finally:
+        event.remove(motor, "after_cursor_execute", contar)
     # O pedido repetido também a traz.
     repetido = await _pedir(cliente, tenant_pronto, ref, corpo)
     assert len(repetido.json()["respostas_fisco"]) == 1, repetido.text

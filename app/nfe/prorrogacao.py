@@ -21,7 +21,7 @@ from app.core.ambiente import tp_amb
 from app.core.ufs import codigo_de
 from app.core.xml_seguro import ler_xml_externo
 from app.db.models.distribuicao_dfe import DistribuicaoDfeDocumento
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.invoice import FiscalDocument
 from app.nfe.evento import (
     TP_CANCELAMENTO_PRORROGACAO_1,
     TP_CANCELAMENTO_PRORROGACAO_2,
@@ -66,6 +66,8 @@ RESPOSTA: Final = {
     TP_CANCELAMENTO_PRORROGACAO_1: "411502",
     TP_CANCELAMENTO_PRORROGACAO_2: "411503",
 }
+#: `Id` do evento respondido → as respostas a ele.
+Respostas = dict[str, list[etree._Element]]
 _CANCELAMENTO: Final = "Cancelamento de Pedido de Prorrogação"
 CANCELAMENTO_1: Final = _tipo(
     TP_CANCELAMENTO_PRORROGACAO_1,
@@ -126,13 +128,9 @@ async def cancelamento(
     }
 
 
-async def respostas_do_fisco(
-    sessao: AsyncSession, documento: FiscalDocument, linha: NfeEvento
-) -> list[etree._Element]:
-    """Os `procEventoNFe` com que o Fisco respondeu este evento, na ordem dele, do que a distribuição de DF-e já trouxe a
-    este tenant. A última é a que vale (§3.6). A mesma resposta pode ter vindo a mais de um interessado."""
-    tipo = RESPOSTA[linha.tipo_evento]
-    pedido_ = f"ID{linha.tipo_evento}{documento.chave}{linha.sequencia:02d}"
+async def respostas_do_fisco(sessao: AsyncSession, documento: FiscalDocument) -> Respostas:
+    """Os `procEventoNFe` com que o Fisco respondeu os eventos da nota, na ordem dele, do que a distribuição de DF-e já trouxe
+    a este tenant. A última é a que vale (§3.6). A mesma resposta pode ter vindo a mais de um interessado."""
     gravados = await sessao.scalars(
         select(DistribuicaoDfeDocumento.xml).where(
             DistribuicaoDfeDocumento.tenant_id == documento.tenant_id,
@@ -141,17 +139,22 @@ async def respostas_do_fisco(
             DistribuicaoDfeDocumento.chave == documento.chave,
         )
     )
-    respostas: dict[int, etree._Element] = {}
+    por_evento: dict[str, dict[int, etree._Element]] = {}
     for xml in gravados:
         raiz = ler_xml_externo(xml.encode("utf-8"))
+        respondido = raiz.findtext(f".//{{{NS}}}detEvento/{{{NS}}}idPedido") or ""
         if (
-            raiz.findtext(f"{{{NS}}}evento/{{{NS}}}infEvento/{{{NS}}}tpEvento") == tipo
-            and raiz.findtext(f".//{{{NS}}}detEvento/{{{NS}}}idPedido") == pedido_
+            raiz.findtext(f"{{{NS}}}evento/{{{NS}}}infEvento/{{{NS}}}tpEvento")
+            == RESPOSTA.get(respondido[2:8])
             and raiz.findtext(f"{{{NS}}}retEvento/{{{NS}}}infEvento/{{{NS}}}cStat")
             in CSTAT_EVENTO_REGISTRADO
         ):
-            respostas[int(raiz.findtext(f".//{{{NS}}}nSeqEvento") or 0)] = raiz
-    return [respostas[sequencia] for sequencia in sorted(respostas)]
+            sequencia = int(raiz.findtext(f".//{{{NS}}}nSeqEvento") or 0)
+            por_evento.setdefault(respondido, {})[sequencia] = raiz
+    return {
+        respondido: [respostas[sequencia] for sequencia in sorted(respostas)]
+        for respondido, respostas in por_evento.items()
+    }
 
 
 __all__ = [
@@ -160,6 +163,7 @@ __all__ = [
     "PRORROGACAO_1",
     "PRORROGACAO_2",
     "RESPOSTA",
+    "Respostas",
     "cancelamento",
     "pedido",
     "respostas_do_fisco",

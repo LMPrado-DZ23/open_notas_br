@@ -4210,6 +4210,9 @@ Vale para os eventos que a repetição reenvia (ECONF, insucesso, comprovante, a
 3. **Depois da rede**, quem enviou retoma a trava do pedido e o relê. Se uma repetição já o decidiu ou o reenviou, vale o que ela gravou: um aviso e uma linha de trilha por evento.
 4. **Cancelamento disputado.** Dois pedidos para cancelar o mesmo evento usam a mesma sequência (na prorrogação, a da primeira tentativa). "Já cancelado" é conferido de novo com a trava do evento na mão: o segundo recebe 409,
    nada sai, e o protocolo do primeiro fica. Nenhum desfecho sem prova toca linha com prova.
+   Se o primeiro ficou sem resposta e o segundo informa **outro protocolo** (evento de outro sistema: o motor não sabe qual é o certo), o segundo sai na mesma sequência, e por isso só um
+   dos dois pode ser registrado. Recusá-lo prenderia o cancelamento certo: na ECONF e nos eventos de entrega a consulta da nota não prova a ausência do primeiro. A prova é só de quem pediu aquele
+   protocolo, conferido pelo hash do pedido: o outro fica `nao_registrado`, sem protocolo, e pedi-lo de novo é 409.
 5. **Ordem das travas:** pedido, evento (chave e tipo; uma só para os quatro da prorrogação), contingência, documento fiscal, documento v2 e, por fim, as linhas do evento. A reconsulta segue a mesma.
 6. **Eventos antigos.** No cancelamento da nota e na carta de correção, a repetição do pedido incerto continua só devolvendo o estado. Mudou a ordem das travas: a linha do
    documento v2 é travada antes de gravar o pedido, porque a chave estrangeira já a trava, e dois pedidos diferentes se esperavam até o banco derrubar um.

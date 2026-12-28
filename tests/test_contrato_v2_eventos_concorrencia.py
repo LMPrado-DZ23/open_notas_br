@@ -615,6 +615,97 @@ async def test_pedido_incerto_fecha_com_a_prova_que_outro_pedido_trouxe(
     assert _conferir_fechado(repetida, 1) == feito[0].json()["prova_evento"]["nProt"]
 
 
+def _com_protocolos(tipo: str) -> tuple[dict, dict]:
+    """Dois cancelamentos do mesmo evento de outro sistema, com protocolos diferentes: o motor não sabe qual é o certo."""
+    _, montar = CANCELAMENTOS[tipo]
+    corpos = montar("343260000000071"), montar("343260000000072")
+    for corpo in corpos:
+        corpo["dados"]["nSeqEvento"] = 1
+    return corpos
+
+
+async def _no_evento(cliente, tenant, ref: str, corpo: dict) -> dict:
+    lista = await cliente.get(f"/v2/nfe/documentos/{ref}/eventos", headers=tenant["cabecalho"])
+    return next(e for e in lista.json() if e["idempotencia"] == corpo["idempotencia"])
+
+
+@pytest.mark.parametrize("fechar", [_pedir, _reconsultar])
+@pytest.mark.parametrize("tipo", CANCELAMENTOS)
+async def test_cancelamento_com_outro_protocolo_nao_recebe_a_prova_alheia(
+    cliente, tenant_pronto, nacional, autorizador, tipo, fechar
+) -> None:
+    ref, _ = await _nota(cliente, tenant_pronto)
+    errado, certo = _com_protocolos(tipo)
+    autorizador.respostas = [TimeoutError("sem resposta")]
+    assert (await _pedir(cliente, tenant_pronto, ref, errado)).status_code == 504
+    registrado = await _pedir(cliente, tenant_pronto, ref, certo)
+    assert (registrado.json()["estado"], registrado.json()["sequencia"]) == ("registrado", 1)
+    enviados = len(autorizador.eventos)
+
+    na_lista = await _no_evento(cliente, tenant_pronto, ref, errado)
+    assert (na_lista["estado"], na_lista["prova_evento"]["nProt"]) == ("situacao_incerta", None)
+    resposta = await fechar(cliente, tenant_pronto, ref, errado)
+    if fechar is _pedir:
+        assert (resposta.status_code, resposta.json()["codigo"]) == (
+            409,
+            "EVENTO_NAO_PERMITIDO_NO_ESTADO",
+        ), resposta.text
+    na_lista = await _no_evento(cliente, tenant_pronto, ref, errado)
+    assert (na_lista["estado"], na_lista["prova_evento"]["nProt"]) == ("nao_registrado", None)
+    assert na_lista["rejeicao"]["cStat"] == "573"
+    repetido = await _pedir(cliente, tenant_pronto, ref, errado)
+    assert repetido.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO", repetido.text
+    protocolo = _conferir_fechado(await _pedir(cliente, tenant_pronto, ref, certo), 1)
+    assert protocolo == registrado.json()["prova_evento"]["nProt"]
+    assert len(autorizador.eventos) == enviados
+    assert sum(autorizador.registrados.values()) == 1
+
+
+@pytest.mark.parametrize("registrado", [0, 1])
+@pytest.mark.parametrize("tipo", CANCELAMENTOS)
+async def test_os_dois_sem_resposta_e_a_consulta_diz_de_quem_e_o_registro(
+    cliente, tenant_pronto, nacional, autorizador, tipo, registrado
+) -> None:
+    """A linha é uma só para os dois, e o registrado pode ser o de qualquer um."""
+    ref, _ = await _nota(cliente, tenant_pronto)
+    corpos = _com_protocolos(tipo)
+    for corpo in corpos:
+        autorizador.respostas = [TimeoutError("sem resposta")]
+        assert (await _pedir(cliente, tenant_pronto, ref, corpo)).status_code == 504
+    autorizador.listados = (_proc(autorizador.eventos[registrado][1]),)
+    dono = await _reconsultar(cliente, tenant_pronto, ref, corpos[registrado])
+    assert dono.json()["estado"] == "registrado", dono.text
+    alheio = await _reconsultar(cliente, tenant_pronto, ref, corpos[1 - registrado])
+    assert (alheio.json()["estado"], alheio.json()["prova_evento"]["nProt"]) == (
+        "nao_registrado",
+        None,
+    ), alheio.text
+
+
+async def test_a_prova_alheia_que_chega_no_meio_da_repeticao_nao_fecha_o_pedido(
+    cliente, tenant_pronto, nacional, autorizador, monkeypatch
+) -> None:
+    ref, _ = await _nota(cliente, tenant_pronto)
+    errado, certo = _com_protocolos("cancelamento_prorrogacao_1")
+    autorizador.respostas = [TimeoutError("sem resposta")]
+    assert (await _pedir(cliente, tenant_pronto, ref, errado)).status_code == 504
+    original = documentos._certificado_ativo
+    feito = []
+
+    async def abre_o_certificado(db, tenant):
+        certificado = await original(db, tenant)
+        if not feito:
+            feito.append(None)
+            feito[0] = await _pedir(cliente, tenant_pronto, ref, certo)
+        return certificado
+
+    monkeypatch.setattr(documentos, "_certificado_ativo", abre_o_certificado)
+    repetido = await _pedir(cliente, tenant_pronto, ref, errado)
+    assert feito[0].json()["estado"] == "registrado", feito[0].text
+    assert repetido.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO", repetido.text
+    assert sum(autorizador.registrados.values()) == 1
+
+
 async def test_pedido_livre_nao_toma_a_prova_de_outro(
     cliente, tenant_pronto, nacional, autorizador, sessao_db, monkeypatch
 ) -> None:

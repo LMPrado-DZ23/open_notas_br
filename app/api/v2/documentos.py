@@ -196,6 +196,14 @@ EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"
 #: evento sem desfecho é repetir o pedido, que reenvia o mesmo XML na mesma sequência (registrado,
 #: volta 573). Com a resposta já gravada, nada sai.
 EVENTOS_REENVIADOS = frozenset(DADOS_POR_TIPO)
+#: Dos reenviados, os que cancelam outro evento: dois pedidos podem dividir a linha, com protocolos diferentes.
+CANCELAMENTOS_REENVIADOS = frozenset(
+    tipo for tipo, dados in DADOS_POR_TIPO.items() if dados.TIPO.cancela is not None
+)
+#: Os que o Fisco responde com outro evento.
+EVENTOS_RESPONDIDOS = frozenset(
+    tipo for tipo, dados in DADOS_POR_TIPO.items() if dados.TIPO.codigo in prorrogacao.RESPOSTA
+)
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
 A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 #: Por quanto tempo um documento em `processando` ainda pode ter a emissão original em andamento. A
@@ -2768,18 +2776,32 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
     )
 
 
-async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool) -> EventoV2Out:
+async def _saida_evento(
+    db: AsyncSession,
+    evento: EventoV2,
+    *,
+    ja_existia: bool,
+    lidas: prorrogacao.Respostas | None = None,
+) -> EventoV2Out:
+    """`lidas` são as respostas do Fisco da nota, para a lista não as ler por evento."""
     registrado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
     documento = await db.get(DocumentoV2, evento.documento_id)
     assert documento is not None
+    if (
+        registrado is not None
+        and evento.estado == "situacao_incerta"
+        and _com_prova_local(registrado)
+        and not _prova_deste_pedido(evento, registrado)
+    ):
+        registrado = None
     respostas = None
-    if registrado is not None and registrado.tipo_evento in prorrogacao.RESPOSTA:
+    if registrado is not None and evento.tipo in EVENTOS_RESPONDIDOS:
         nota = await _documento(db, documento)
         assert nota is not None
-        respostas = [
-            RespostaDoFiscoOut.do_xml(raiz)
-            for raiz in await prorrogacao.respostas_do_fisco(db, nota, registrado)
-        ]
+        if lidas is None:
+            lidas = await prorrogacao.respostas_do_fisco(db, nota)
+        id_evento = f"ID{registrado.tipo_evento}{nota.chave}{registrado.sequencia:02d}"
+        respostas = [RespostaDoFiscoOut.do_xml(raiz) for raiz in lidas.get(id_evento, ())]
     return EventoV2Out(
         tipo=evento.tipo,
         idempotencia=evento.idempotencia,
@@ -2886,6 +2908,11 @@ async def pedir_evento(
             ligada = await _linha_ligada(db, existente)
             if ligada is not None and _com_prova_local(ligada):
                 # A resposta chegou e foi gravada, e a requisição caiu antes de fechar o pedido: nada a enviar.
+                if not _prova_deste_pedido(existente, ligada):
+                    _liberar(existente)
+                    await db.commit()
+                    assert isinstance(pedido.dados, DadosProprios)
+                    raise pedido.dados.TIPO.ja_cancelado(ligada.sequencia)
                 await _travar_documento(db, tenant, registro)
                 chave = await db.scalar(
                     select(FiscalDocument.chave).where(
@@ -3067,7 +3094,11 @@ async def pedir_evento(
             raise evento_servico.EventoEmAndamento() from None
         return await _saida_evento(db, evento, ja_existia=False)
     except evento_servico.EventoJaRegistrado as exc:
-        if existente is None or existente.nfe_evento_id != exc.linha.id:
+        if (
+            existente is None
+            or existente.nfe_evento_id != exc.linha.id
+            or not _prova_deste_pedido(existente, exc.linha)
+        ):
             # Outro pedido cancelou o mesmo evento enquanto este esperava a trava: nada saiu, e a prova dele fica.
             assert isinstance(pedido.dados, DadosProprios)
             raise pedido.dados.TIPO.ja_cancelado(exc.linha.sequencia) from None
@@ -3425,10 +3456,47 @@ async def _registro_local_orfao(
 
 def _mesmo_pedido(evento: EventoV2, gravado: NfeEvento | None, xml: str | None) -> bool:
     """O evento listado (`xml`) é o deste pedido? Com a intenção gravada, o mesmo `detEvento` dela
-    (`detalhe_do_evento`, a comparação única); sem ela, o texto que reproduz o hash do pedido."""
+    (`detalhe_do_evento`, a comparação única); sem ela, o texto que reproduz o hash do pedido. A intenção do cancelamento
+    de outro evento pode ser a de outro pedido, com outro protocolo: nele vale sempre o hash."""
+    if evento.tipo in CANCELAMENTOS_REENVIADOS:
+        return _cancela_o_mesmo(evento, xml)
     if gravado is not None and gravado.xml_evento:
         return detalhe_do_evento(xml) == detalhe_do_evento(gravado.xml_evento)
     return _reproduz_o_pedido(evento, xml)
+
+
+def _cancela_o_mesmo(evento: EventoV2, xml: str | None) -> bool:
+    """O protocolo e a sequência que o XML cancela reproduzem o hash deste pedido, que pode ter informado a sequência ou não."""
+    raiz = etree.fromstring((xml or "<x/>").encode("utf-8"), provas.PARSER_SEGURO)
+    protocolo = raiz.findtext(f".//{{{NS}}}detEvento/{{{NS}}}nProtEvento") or raiz.findtext(
+        f".//{{{NS}}}detEvento/{{{NS}}}nProt"
+    )
+    cancelado = raiz.findtext(f".//{{{NS}}}detEvento/{{{NS}}}idPedidoCancelado")
+    sequencia = cancelado[-2:] if cancelado else raiz.findtext(f".//{{{NS}}}nSeqEvento")
+    informados: tuple[dict[str, object], ...] = ({}, {"nSeqEvento": int(sequencia or 0)})
+    return any(
+        hash_canonico(
+            {
+                "tipo": evento.tipo,
+                "idempotencia": evento.idempotencia,
+                "dados": {"nProtEvento": protocolo, **informado},
+            }
+        )
+        == evento.hash_pedido
+        for informado in informados
+    )
+
+
+def _prova_deste_pedido(evento: EventoV2, linha: NfeEvento) -> bool:
+    """A prova da linha ligada é a deste pedido? Só no cancelamento a linha pode ser de dois."""
+    return evento.tipo not in CANCELAMENTOS_REENVIADOS or _cancela_o_mesmo(evento, linha.xml_evento)
+
+
+def _liberar(evento: EventoV2) -> None:
+    """O registrado na sequência é o de outro pedido, e este não foi registrado."""
+    evento.estado = "nao_registrado"
+    evento.nfe_evento_id = None
+    evento.rejeicao = {"cStat": "573", "xMotivo": "a sequência já tem outro evento do mesmo tipo"}
 
 
 def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
@@ -3543,7 +3611,10 @@ async def reconsultar_evento(
     if orfao is not None and _com_prova_local(orfao):
         if evento.tipo in EVENTOS_REENVIADOS:
             await _travar_documento(db, tenant, registro)
-        await marcar_registrado(orfao)
+        if _prova_deste_pedido(evento, orfao):
+            await marcar_registrado(orfao)
+        else:
+            _liberar(evento)
     else:
         limite = await limite_da_ausencia(db)
         situacao = await _consultar_situacao(
@@ -3615,16 +3686,12 @@ async def reconsultar_evento(
             await evento_servico.gravar_prova(
                 db, tenant_id=tenant.id, documento=documento, prova=outra_carta
             )
-            evento.estado = "nao_registrado"
-            evento.nfe_evento_id = None
-            evento.rejeicao = {
-                "cStat": "573",
-                "xMotivo": (
-                    "a sequência já tem outro evento do mesmo tipo"
-                    if proprio
-                    else "a sequência já tem carta de correção de outro texto"
-                ),
-            }
+            _liberar(evento)
+            if not proprio:
+                evento.rejeicao = {
+                    "cStat": "573",
+                    "xMotivo": "a sequência já tem carta de correção de outro texto",
+                }
         elif candidato is not None and candidato.com_prova:
             gravado = await evento_servico.gravar_prova(
                 db, tenant_id=tenant.id, documento=documento, prova=candidato
@@ -3692,7 +3759,12 @@ async def listar_eventos(
             .order_by(EventoV2.created_at, EventoV2.id)
         )
     ).all()
-    return [await _saida_evento(db, evento, ja_existia=False) for evento in eventos]
+    lidas = None
+    if any(evento.tipo in EVENTOS_RESPONDIDOS for evento in eventos):
+        documento = await _documento(db, registro)
+        assert documento is not None
+        lidas = await prorrogacao.respostas_do_fisco(db, documento)
+    return [await _saida_evento(db, evento, ja_existia=False, lidas=lidas) for evento in eventos]
 
 
 @router.get(
