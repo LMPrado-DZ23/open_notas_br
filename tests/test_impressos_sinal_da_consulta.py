@@ -81,9 +81,14 @@ async def _ultima_auditoria(acao: str) -> AuditoriaEvento:
 # --------------------------------------------------------------------------- NF-e e NFC-e
 
 
-def _evento_nfe(chave: str, tipo: str = "110111", cstat: str = "135") -> str:
-    """O `evento` e o `retEvento`, sem o `procEventoNFe` que `situacao` põe em volta."""
-    proc = etree.fromstring(recebidos_comum.proc_evento(chave, tipo=tipo, cstat=cstat))
+def _evento_nfe(
+    chave: str, tipo: str = "110111", cstat: str = "135", autorizacao: str = PROTOCOLO
+) -> str:
+    """O `evento` e o `retEvento`, sem o `procEventoNFe` que `situacao` põe em volta. O cancelamento cita a `autorizacao`."""
+    citada = autorizacao if tipo in ("110111", "110112") else ""
+    proc = etree.fromstring(
+        recebidos_comum.proc_evento(chave, tipo=tipo, cstat=cstat, autorizacao=citada)
+    )
     return "".join(etree.tostring(filho, encoding="unicode") for filho in proc)
 
 
@@ -437,7 +442,12 @@ async def test_reconsulta_de_outro_evento_no_v2_grava_o_cancelamento_listado(
     protocolo = prot_nfe(chave, await r._digest(sessao_db, chave), nprot=doc["prova"]["nProt"])
     _sefaz_responde(
         transporte_falso,
-        situacao(chave, cstat="101", protocolo=protocolo, eventos=(_evento_nfe(chave),)),
+        situacao(
+            chave,
+            cstat="101",
+            protocolo=protocolo,
+            eventos=(_evento_nfe(chave, autorizacao=doc["prova"]["nProt"]),),
+        ),
     )
     resposta = await cliente.post(
         f"{base}/eventos/evento-cce-1/reconsultar", headers=tenant_pronto["cabecalho"]
@@ -461,7 +471,12 @@ async def test_reconsulta_que_completa_a_prova_tambem_grava_o_cancelamento_lista
     protocolo = prot_nfe(chave, await r._digest(sessao_db, chave), nprot=doc["prova"]["nProt"])
     _sefaz_responde(
         transporte_falso,
-        situacao(chave, cstat="101", protocolo=protocolo, eventos=(_evento_nfe(chave),)),
+        situacao(
+            chave,
+            cstat="101",
+            protocolo=protocolo,
+            eventos=(_evento_nfe(chave, autorizacao=doc["prova"]["nProt"]),),
+        ),
     )
     base = f"/v2/nfe/documentos/{corpo['referencia']}"
     resposta = await cliente.post(f"{base}/reconsultar", headers=tenant_pronto["cabecalho"])
@@ -490,7 +505,10 @@ async def test_consulta_que_traz_a_autorizacao_e_o_cancelamento_deixa_a_nota_can
     chave = await sessao_db.scalar(select(FiscalDocument.chave))
     protocolo = prot_nfe(chave, await r._digest(sessao_db, chave))
     _sefaz_responde(
-        transporte_falso, situacao(chave, protocolo=protocolo, eventos=(_evento_nfe(chave),))
+        transporte_falso,
+        situacao(
+            chave, protocolo=protocolo, eventos=(_evento_nfe(chave, autorizacao="152260000000001"),)
+        ),
     )
     base = f"/v2/nfe/documentos/{corpo['referencia']}"
     if pela == "v1":
@@ -518,7 +536,12 @@ async def test_cancelamento_de_outro_sistema_na_sequencia_do_pedido_daqui(
     protocolo = prot_nfe(chave, await r._digest(sessao_db, chave), nprot=doc["prova"]["nProt"])
     _sefaz_responde(
         transporte_falso,
-        situacao(chave, cstat="101", protocolo=protocolo, eventos=(_evento_nfe(chave),)),
+        situacao(
+            chave,
+            cstat="101",
+            protocolo=protocolo,
+            eventos=(_evento_nfe(chave, autorizacao=doc["prova"]["nProt"]),),
+        ),
     )
     await _consultar_nota(cliente, tenant_pronto, "nfe", chave)
     assert (await _pdf(cliente, tenant_pronto, f"{base}/pdf"))[0] == "CANCELADA"

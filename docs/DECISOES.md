@@ -3531,7 +3531,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   registrado na sequência do pedido é a prova dele.
 - **O cancelamento tem de ser o desta autorização.** O 110111 ou 110112 que cita no `detEvento` o `nProt` de outra autorização não prova
   nada, na consulta, na reconsulta do evento e na duplicidade (573); no CT-e, no CT-e OS e no MDF-e também. O 110112 só existe no modelo 65 (NT
-  2018.004) e não cancela NF-e. Se o evento não traz `nProt` no `detEvento`, que o leiaute exige, a divergência não é presumida.
+  2018.004) e não cancela NF-e. O evento sem `nProt` no `detEvento`, que o leiaute exige, também não prova, e nota sem protocolo gravado
+  não cancela por este caminho: cancelar não tem volta.
 - **Nota sem resposta e já cancelada no Fisco.** Na NF-e e na NFC-e a consulta 101, 151 ou 155 grava as duas provas de uma vez, a
   autorização e o cancelamento, se a resposta traz o `protNFe` com `cStat` 100 ou 150, conferido com o XML assinado daqui (chave,
   ambiente, `digVal`), e o evento. Sem uma delas nada é gravado: autorizar uma nota que o Fisco diz cancelada, só com o protocolo,
@@ -3542,8 +3543,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   CT-e, CT-e OS e MDF-e.
 - **Chave só de leitura pode levar o documento a cancelado, em homologação.** A consulta só grava o que o Fisco prova, e em produção
   ela já exige escopo de emissão. Tirar a marca exige esse escopo sempre (403).
-- **Transporte autorizado e cancelado na mesma consulta do `/v1`.** O registro do `/v2` passa a `cancelado`, com um aviso. O documento já
-  autorizado que é cancelado pelo `/v1` continua sem aviso até a próxima reconsulta do `/v2`, como no cancelamento pedido pelo `/v1`.
+- **O cancelamento de transporte achado por uma consulta chega ao `/v2`.** O registro passa a `cancelado`, com um aviso só, também quando o
+  documento já estava autorizado, como na NF-e. A ordem das travas é documento, registro do `/v2`, trilha.
 - **Protocolo de outra autorização.** Se a consulta traz `nProt` diferente do gravado, a resposta não fala desta autorização: na
   NF-e e na NFC-e nada dela é gravado, nem o sinal nem o evento, e o log leva só o identificador interno do documento. O CT-e, o
   CT-e OS e o MDF-e já recusavam a resposta. Sem `nProt`, o 101 marca.

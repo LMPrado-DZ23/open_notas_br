@@ -197,12 +197,8 @@ def _verificar_procnfe(documento: FiscalDocument, protocolo_xml: bytes) -> NfePr
     )
 
 
-def _autorizacao_da_cancelada(
-    documento: FiscalDocument, protocolo_xml: bytes | None
-) -> bytes | None:
+def _autorizacao_da_cancelada(documento: FiscalDocument, protocolo_xml: bytes) -> bytes | None:
     """O `nfeProc` da nota que a consulta diz cancelada, se o `protNFe` é de autorização e confere com o XML assinado daqui."""
-    if protocolo_xml is None:
-        return None
     try:
         verificado = _verificar_procnfe(documento, protocolo_xml)
     except NfeProcInvalido:
@@ -507,8 +503,10 @@ async def reconciliar(
         )
 
     xml_autorizado: bytes | None = None
-    if situacao.cstat in CSTAT_ENCERRADO and evento_servico.cancelamento_provado(
-        eventos, situacao.protocolo
+    if (
+        situacao.cstat in CSTAT_ENCERRADO
+        and situacao.protocolo_xml
+        and evento_servico.cancelamento_provado(eventos, situacao.protocolo)
     ):
         xml_autorizado = _autorizacao_da_cancelada(documento, situacao.protocolo_xml)
     elif situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:

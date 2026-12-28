@@ -570,8 +570,8 @@ async def _gravar_estado(
 
 
 async def registro_acompanha_cancelamento(db: AsyncSession, documento: FiscalDocument) -> None:
-    """O registro do `/v2` do documento que uma consulta provou autorizado e cancelado de uma vez passa a `cancelado`, com
-    aviso. Na transação de quem chama, que já travou o documento."""
+    """O registro do `/v2` do documento que uma consulta provou cancelado passa a `cancelado`, com aviso. Na transação de
+    quem chama, que já travou o documento."""
     await db.flush()
     registro = await db.scalar(
         select(DocumentoV2)

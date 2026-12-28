@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -16,7 +17,7 @@ from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfe import reconciliacao, trilha_da_consulta
 from lxml import etree
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from tests import test_contingencia_rede_livre as rede_livre
 from tests import test_contrato_v2_reconsulta as r
@@ -108,13 +109,6 @@ async def _conferir_trilha(chave: str, rota_: str, ator: str | None = None) -> N
     assert evento.protocolo_evento
 
 
-def _cita(evento: str, protocolo: str) -> str:
-    """O evento com o `nProt` da autorização que ele cancela, como o leiaute do 110111 e do 110112 manda."""
-    citado = evento.replace("</descEvento>", f"</descEvento><nProt>{protocolo}</nProt>", 1)
-    assert citado != evento
-    return citado
-
-
 # --------------------------------------------------------------------------- a trilha
 
 
@@ -125,7 +119,9 @@ async def test_nota_cancelada_pela_consulta_deixa_linha_na_trilha(
 ) -> None:
     chave, _ = await _marcada(cliente, sessao_db, tenant_pronto, transporte_falso, modelo)
     assert await _linhas() == []
-    _sefaz_responde(transporte_falso, _consulta(chave, "101", _cita(_evento_nfe(chave), PROTOCOLO)))
+    _sefaz_responde(
+        transporte_falso, _consulta(chave, "101", _evento_nfe(chave, autorizacao=PROTOCOLO))
+    )
     if pela == "reconciliar":
         await _reconciliar(cliente, tenant_pronto, modelo, chave)
     for _ in range(2):  # a repetição não acha nada novo
@@ -206,7 +202,7 @@ async def test_reconsulta_do_v2_que_acha_o_cancelamento_deixa_linha_na_trilha(
         sufixo = "eventos/evento-cce-1/reconsultar"
     chave, autorizacao = doc["chave"], doc["prova"]["nProt"]
     protocolo = prot_nfe(chave, await r._digest(sessao_db, chave), nprot=autorizacao)
-    evento = _cita(_evento_nfe(chave), autorizacao)
+    evento = _evento_nfe(chave, autorizacao=autorizacao)
     _sefaz_responde(
         transporte_falso, situacao(chave, cstat="101", protocolo=protocolo, eventos=(evento,))
     )
@@ -257,7 +253,7 @@ async def test_nota_sem_resposta_e_ja_cancelada_termina_cancelada_com_as_duas_pr
         cliente, sessao_db, tenant_pronto, transporte_falso
     )
     protocolo = prot_nfe(chave, await r._digest(sessao_db, chave))
-    evento = _cita(_evento_nfe(chave), AUTORIZACAO)
+    evento = _evento_nfe(chave, autorizacao=AUTORIZACAO)
     _sefaz_responde(
         transporte_falso, situacao(chave, cstat=cstat, protocolo=protocolo, eventos=(evento,))
     )
@@ -284,12 +280,12 @@ async def test_nota_sem_resposta_e_ja_cancelada_termina_cancelada_com_as_duas_pr
 
 def _sem_prova(caso: str, chave: str, digest: str) -> bytes:
     protocolo = prot_nfe(chave, digest)
-    evento = _cita(_evento_nfe(chave), AUTORIZACAO)
+    evento = _evento_nfe(chave, autorizacao=AUTORIZACAO)
     eventos: tuple[str, ...] = (evento,)
     if caso == "sem protocolo":
         protocolo = ""
     elif caso == "sem protocolo e evento que não cita":
-        protocolo, eventos = "", (_evento_nfe(chave),)
+        protocolo, eventos = "", (_evento_nfe(chave, autorizacao=""),)
     elif caso == "protocolo do cancelamento":
         protocolo = protocolo.replace("<cStat>100</cStat>", "<cStat>101</cStat>")
     elif caso == "outra assinatura":
@@ -297,7 +293,7 @@ def _sem_prova(caso: str, chave: str, digest: str) -> bytes:
     elif caso == "sem evento":
         eventos = ()
     elif caso == "evento de outra autorização":
-        eventos = (_cita(_evento_nfe(chave), OUTRO_PROTOCOLO),)
+        eventos = (_evento_nfe(chave, autorizacao=OUTRO_PROTOCOLO),)
     cstat = "999" if caso == "consulta que não diz cancelada" else "101"
     return situacao(chave, cstat=cstat, protocolo=protocolo, eventos=eventos)
 
@@ -359,7 +355,7 @@ async def test_nfce_da_contingencia_ja_cancelada_termina_cancelada(
 
     autoridade.envio = cai
     assert (await rodar())["sem_confirmacao"] == 1
-    evento = _cita(_evento_nfe(chave), AUTORIZACAO)
+    evento = _evento_nfe(chave, autorizacao=AUTORIZACAO)
     autoridade.consulta = lambda _corpo: situacao(
         chave, cstat="101", protocolo=prot_nfe(chave, digest), eventos=(evento,)
     )
@@ -386,7 +382,7 @@ async def test_nfe_da_contingencia_ja_cancelada_deixa_a_origem_na_trilha(
     digest = await r._digest(sessao_db, chave)
     autoridade.envio = cai
     await rodar_worker(autoridade)
-    evento = _cita(_evento_nfe(chave), AUTORIZACAO)
+    evento = _evento_nfe(chave, autorizacao=AUTORIZACAO)
     autoridade.consulta = lambda _corpo: situacao(
         chave, cstat="101", protocolo=prot_nfe(chave, digest), eventos=(evento,)
     )
@@ -432,12 +428,13 @@ async def test_cte_da_contingencia_do_v1_ja_cancelado_deixa_a_origem_na_trilha(
 # --------------------------------------------------------------------------- evento que não é o desta nota
 
 
+@pytest.mark.parametrize("citada", [OUTRO_PROTOCOLO, ""], ids=["cita outra", "não cita"])
 @pytest.mark.parametrize("com_protocolo", [True, False], ids=["com protNFe", "sem protNFe"])
-async def test_cancelamento_que_cita_outra_autorizacao_nao_cancela(
-    cliente, sessao_db, tenant_pronto, transporte_falso, com_protocolo
+async def test_cancelamento_que_nao_cita_esta_autorizacao_nao_cancela(
+    cliente, sessao_db, tenant_pronto, transporte_falso, com_protocolo, citada
 ) -> None:
     chave, pdf = await _nota(sessao_db, tenant_pronto, "nfe")
-    alheio = _cita(_evento_nfe(chave), OUTRO_PROTOCOLO)
+    alheio = _evento_nfe(chave, autorizacao=citada)
     protocolo = PROTOCOLO if com_protocolo else None
     _sefaz_responde(transporte_falso, _consulta(chave, "101", alheio, protocolo=protocolo))
     await _consultar_nota(cliente, tenant_pronto, "nfe", chave)
@@ -454,7 +451,7 @@ async def test_cancelamento_por_substituicao_so_vale_na_nfce(
     cliente, sessao_db, tenant_pronto, transporte_falso, modelo, cancela
 ) -> None:
     chave, pdf = await _nota(sessao_db, tenant_pronto, modelo)
-    evento = _cita(_evento_nfe(chave, "110112"), PROTOCOLO)
+    evento = _evento_nfe(chave, "110112", autorizacao=PROTOCOLO)
     _sefaz_responde(transporte_falso, _consulta(chave, "101", evento))
     await _consultar_nota(cliente, tenant_pronto, modelo, chave)
     assert len(await _eventos()) == cancela
@@ -513,16 +510,21 @@ async def test_pedido_de_cancelamento_so_registra_com_o_evento_desta_autorizacao
     assert ((await _gravado(chave)).codigo_status == "CANCELADA") is not alheio
 
 
-@pytest.mark.parametrize("alheio", [True, False], ids=["outra autorização", "a desta nota"])
+@pytest.mark.parametrize(
+    "citada",
+    [OUTRO_PROTOCOLO, "", AUTORIZACAO],
+    ids=["outra autorização", "nenhuma", "a desta nota"],
+)
 async def test_duplicidade_do_cancelamento_so_vale_com_o_evento_desta_autorizacao(
-    cliente, tenant_pronto, transporte_falso, sessao_db, alheio
+    cliente, tenant_pronto, transporte_falso, sessao_db, citada
 ) -> None:
+    alheio = citada != AUTORIZACAO
     from tests.nfe_comum import retorno_evento
 
     await r._consulta_cadastrada(sessao_db)
     _, doc = await r._emitido(cliente, tenant_pronto, transporte_falso)
     chave = doc["chave"]
-    evento = _cita(_evento_nfe(chave), OUTRO_PROTOCOLO if alheio else AUTORIZACAO)
+    evento = _evento_nfe(chave, autorizacao=citada)
     listado = _consulta(chave, "101", evento, protocolo=AUTORIZACAO)
 
     async def responder(*, corpo: bytes, **_: Any) -> bytes:
@@ -590,6 +592,121 @@ async def test_autorizacao_e_cancelamento_juntos_na_reconsulta_do_v2(
     assert estados.count("cancelado") == 1
 
 
+async def _registro_v2(referencia: str) -> DocumentoV2:
+    async with obter_sessionmaker()() as sessao:
+        return (
+            await sessao.scalars(select(DocumentoV2).where(DocumentoV2.referencia == referencia))
+        ).one()
+
+
+@pytest.mark.parametrize("pela", ["consulta", "confirmar"])
+@pytest.mark.parametrize("modelo", TRANSPORTES)
+async def test_cancelamento_de_transporte_ja_autorizado_achado_na_v1_leva_o_registro_do_v2(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo, pela
+) -> None:
+    await com_webhook(cliente, tenant_pronto)
+    chave, _ = await _transporte_marcado(cliente, tenant_pronto, sefaz, modelo)
+    async with obter_sessionmaker()() as sessao:
+        referencia = (await sessao.scalars(select(DocumentoV2.referencia))).one()
+    antes = await avisos(sessao_db, referencia)
+    sefaz.troca_na_consulta = _lista("101", _proc_transporte(modelo, chave))
+    if pela == "confirmar":
+        await _confirmar(cliente, tenant_pronto, TRANSPORTES[modelo], chave)
+    await _consultar(cliente, tenant_pronto, TRANSPORTES[modelo], chave)
+    assert (await _registro_v2(referencia)).estado == "cancelado"
+    um_aviso = [*antes, ("documento.estado_alterado", "cancelado")]
+    assert await avisos(sessao_db, referencia) == um_aviso
+    base = f"/v2/{modelo}/documentos/{referencia}/reconsultar"
+    assert (await ler(cliente, tenant_pronto, base, "post")).json()["estado"] == "cancelado"
+    assert await avisos(sessao_db, referencia) == um_aviso
+    await _conferir_trilha(chave, f"transportes.{pela}")
+
+
+async def test_reconsulta_do_v2_que_acha_o_transporte_ja_autorizado_e_cancelado_avisa_uma_vez(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    """Enquanto o `/v2` espera a rede, a consulta da v1 grava a autorização; a resposta dele já traz o cancelamento."""
+    await com_webhook(cliente, tenant_pronto)
+    sefaz.cai = True
+    corpo = pedido_transporte("cte")
+    await emitir_transporte(cliente, tenant_pronto, "cte", corpo)
+    (chave,) = sefaz.documentos
+
+    async def autoriza_pela_v1() -> None:
+        sefaz.durante = None
+        assert (
+            await _consultar(cliente, tenant_pronto, TRANSPORTES["cte"], chave)
+        ).status_code == 200
+        assert (await _gravado(chave)).xml_autorizado
+        sefaz.troca_na_consulta = _lista("101", _proc_transporte("cte", chave))
+
+    sefaz.durante = autoriza_pela_v1
+    base = f"/v2/cte/documentos/{corpo['referencia']}/reconsultar"
+    resposta = await ler(cliente, tenant_pronto, base, "post")
+    assert (resposta.status_code, resposta.json()["estado"]) == (200, "cancelado")
+    estados = [estado for _, estado in await avisos(sessao_db, corpo["referencia"])]
+    assert estados.count("cancelado") == 1
+    await _conferir_trilha(chave, "v2.cte.reconsultar")
+
+
+async def _esperar_na_trava(olho: Any, pedidos: list[asyncio.Task[Any]]) -> None:
+    esperando = text(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+        "AND wait_event_type = 'Lock'"
+    )
+    async with asyncio.timeout(60):
+        while await olho.scalar(esperando) < 1:
+            assert not any(p.done() for p in pedidos), [p.result() for p in pedidos if p.done()]
+            await olho.rollback()
+            await asyncio.sleep(0.01)
+        await olho.rollback()
+
+
+@pytest.mark.parametrize("primeiro", ["v1", "v2"])
+async def test_v1_e_v2_ao_mesmo_tempo_cancelam_uma_vez_e_nao_se_travam(
+    cliente, tenant_pronto, sefaz, sessao_db, primeiro
+) -> None:
+    """Os dois já têm a resposta e esperam o documento: a ordem documento, registro, trilha vale nos dois."""
+    await com_webhook(cliente, tenant_pronto)
+    doc = await autorizado(cliente, tenant_pronto, "mdfe")
+    chave, referencia = doc["chave"], doc["referencia"]
+    sefaz.processa, sefaz.cai_no_evento = False, True
+    dados = {"municipio_ibge": "5208707"}
+    await pedir(cliente, tenant_pronto, "mdfe", referencia, "encerramento", dados)
+    sefaz.troca_na_consulta = _lista("101", _proc_transporte("mdfe", chave))
+    evento = f"/v2/mdfe/documentos/{referencia}/eventos/evento-0001/reconsultar"
+    pedir_por = {
+        "v1": lambda: _consultar(cliente, tenant_pronto, TRANSPORTES["mdfe"], chave),
+        "v2": lambda: ler(cliente, tenant_pronto, evento, "post"),
+    }
+    ordem = [primeiro, "v2" if primeiro == "v1" else "v1"]
+    pedidos: list[asyncio.Task[Any]] = []
+    async with obter_sessionmaker()() as trava, obter_sessionmaker()() as olho:
+        await trava.execute(
+            select(FiscalDocument.id).where(FiscalDocument.chave == chave).with_for_update()
+        )
+        for posicao, via in enumerate(ordem, start=1):
+            pedidos.append(asyncio.create_task(pedir_por[via]()))
+            async with asyncio.timeout(60):
+                while sefaz.envios["consulta"] < posicao:
+                    await asyncio.sleep(0.01)
+            if posicao == 1:
+                # O primeiro já tem a trava do cancelamento e espera o documento; o segundo espera por ele.
+                await _esperar_na_trava(olho, pedidos)
+        await trava.commit()
+        respostas = await asyncio.gather(*pedidos)
+    assert [r.status_code for r in respostas] == [200, 200], [r.text for r in respostas]
+    assert (await _registro_v2(referencia)).estado == "cancelado"
+    estados = [
+        estado
+        for tipo, estado in await avisos(sessao_db, referencia)
+        if tipo == "documento.estado_alterado"
+    ]
+    assert estados.count("cancelado") == 1
+    quem = {"v1": "transportes.consulta", "v2": "v2.mdfe.evento.reconsultar"}
+    await _conferir_trilha(chave, quem[primeiro])
+
+
 async def test_reconciliacao_sem_origem_tambem_deixa_linha(sessao_db, tenant_pronto) -> None:
     """Chamada de serviço que não diz quem perguntou."""
     from app.db.models.enums import AmbienteFiscal
@@ -623,12 +740,20 @@ async def test_chave_so_de_leitura_grava_o_que_o_fisco_prova_e_aparece_na_trilha
         assert await sessao.scalar(select(func.count()).select_from(NfeEvento)) == 1
 
 
-@pytest.mark.parametrize(
-    ("tipo", "prova"), [("110111", False), ("110112", False), ("110110", True)]
-)
-def test_so_o_cancelamento_depende_da_autorizacao_citada(tipo, prova) -> None:
+@pytest.mark.parametrize("tipo", ["110111", "110112"])
+def test_o_cancelamento_so_prova_na_nota_do_protocolo_que_cita(tipo) -> None:
+    def lido(tipo: str, citada: str) -> Any:
+        resposta = _consulta(chave, "101", _evento_nfe(chave, tipo, autorizacao=citada))
+        (evento,) = eventos_da_resposta(_fiscal(resposta), chave=chave, tp_amb="2")
+        assert evento.com_prova
+        return evento
+
     chave = "35250111222333000181650010000001231123456782"
-    resposta = _consulta(chave, "101", _cita(_evento_nfe(chave, tipo), OUTRO_PROTOCOLO))
-    (evento,) = eventos_da_resposta(_fiscal(resposta), chave=chave, tp_amb="2")
-    assert evento.com_prova and evento.prova_na_nota(PROTOCOLO) is prova
-    assert evento.prova_na_nota(OUTRO_PROTOCOLO)
+    assert lido(tipo, PROTOCOLO).prova_na_nota(PROTOCOLO)
+    assert not lido(tipo, PROTOCOLO).prova_na_nota(OUTRO_PROTOCOLO)
+    # Nota sem protocolo gravado não cancela por este caminho, cite o evento alguém ou ninguém.
+    assert not lido(tipo, PROTOCOLO).prova_na_nota(None)
+    assert not lido(tipo, "").prova_na_nota(None) and not lido(tipo, "").prova_na_nota("")
+    assert not lido(tipo, "").prova_na_nota(PROTOCOLO)
+    # A regra é só do cancelamento.
+    assert lido("110110", "").prova_na_nota(PROTOCOLO)

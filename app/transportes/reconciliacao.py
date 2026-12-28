@@ -117,6 +117,23 @@ async def marca_a_confirmar(
     return marca_da_consulta(documento) if autorizacao_vigente(documento) else None
 
 
+async def _levar_cancelamento(
+    sessao: AsyncSession,
+    documento: FiscalDocument,
+    gravados: eventos_da_consulta.Gravados,
+    origem: Origem,
+) -> None:
+    """O cancelamento que esta consulta gravou chega ao registro do `/v2`, com aviso, e à trilha. O documento já está
+    travado: registro e trilha vêm depois dele, nessa ordem, como na NF-e (`evento_servico.aplicar_consulta`)."""
+    if gravados.cancelamento is None:
+        return
+    # Importado na chamada: o `/v2` depende deste módulo.
+    from app.api.v2.transportes import registro_acompanha_cancelamento
+
+    await registro_acompanha_cancelamento(sessao, documento)
+    await cancelado_pela_consulta(sessao, documento, gravados.cancelamento, origem)
+
+
 async def aplicar_retorno(
     sessao: AsyncSession,
     *,
@@ -173,8 +190,7 @@ async def aplicar_retorno(
             raise RetornoInconsistente("protocolo divergente da prova persistida")
         xml_existente = documento.xml_autorizado.encode("utf-8")
         gravados = await eventos_da_consulta.gravar_eventos(sessao, documento, encerramentos)
-        if gravados.cancelamento is not None:
-            await cancelado_pela_consulta(sessao, documento, gravados.cancelamento, origem)
+        await _levar_cancelamento(sessao, documento, gravados, origem)
         anotou = anotar_consulta(documento, consultado)
         retirar_marca(
             documento,
@@ -232,12 +248,7 @@ async def aplicar_retorno(
         documento.xml_autorizado = xml_autorizado.decode("utf-8")
         gravados = await eventos_da_consulta.gravar_eventos(sessao, documento, encerramentos)
         anotar_consulta(documento, consultado)
-        if gravados.cancelamento is not None:
-            # Importado na chamada: o `/v2` depende deste módulo.
-            from app.api.v2.transportes import registro_acompanha_cancelamento
-
-            await registro_acompanha_cancelamento(sessao, documento)
-            await cancelado_pela_consulta(sessao, documento, gravados.cancelamento, origem)
+        await _levar_cancelamento(sessao, documento, gravados, origem)
     await sessao.commit()
 
     return _resultado(

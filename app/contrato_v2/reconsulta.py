@@ -92,10 +92,10 @@ class EventoConsultado:
         )
 
     def prova_na_nota(self, protocolo: str | None) -> bool:
-        """`com_prova`, e o cancelamento não cita outra autorização que não a do `protocolo`."""
+        """`com_prova`, e o cancelamento cita a autorização do `protocolo` (o leiaute exige o `nProt`; cancelar não tem volta)."""
         return self.com_prova and (
             self.tp_evento not in (TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO)
-            or self.protocolo_citado in (None, protocolo)
+            or (self.protocolo_citado is not None and self.protocolo_citado == protocolo)
         )
 
 
