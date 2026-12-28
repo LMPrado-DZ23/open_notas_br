@@ -257,6 +257,28 @@ def simples(itens: int = 3, **opcoes: Any) -> bytes:
     return sem_campo(sem_campo(xml, "NFe/infNFe/emit/IM"), "NFe/infNFe/infAdic/infAdFisco")
 
 
+#: Seis palavras das letras mais largas: 59 posições, sem onde encurtar.
+PALAVRAS_LARGAS = " ".join(["W" * 9] * 6)
+
+
+def _endereco_longo(raiz: ET.Element) -> None:
+    emitente = _achar(raiz, "NFe", "infNFe", "emit", "enderEmit")
+    for campo in ("xLgr", "nro", "xBairro", "xMun"):
+        _definir(emitente, campo, PALAVRAS_LARGAS)
+
+
+def _reboque_e_exterior(raiz: ET.Element) -> None:
+    inf = _achar(raiz, "NFe", "infNFe")
+    for placa, uf in (("REB1A23", "MG"), ("REB4B56", "")):
+        reboque = _filho(_achar(inf, "transp"), "reboque")
+        _filho(reboque, "placa", placa)
+        if uf:
+            _filho(reboque, "UF", uf)
+    endereco = _achar(inf, "dest", "enderDest")
+    _definir(endereco, "cPais", "2496")
+    _definir(endereco, "xPais", "Estados Unidos")
+
+
 def logo_de_exemplo(formato: str = "PNG", tamanho: tuple[int, int] = (400, 300)) -> bytes:
     imagem = Image.new("RGB", tamanho, "#1d4f91")
     desenho = ImageDraw.Draw(imagem)
@@ -309,6 +331,8 @@ CASOS: dict[str, tuple[Callable[[], bytes], dict[str, Any]]] = {
     "com-logo": (simples, {"logo": logo_de_exemplo()}),
     "simulacao": (lambda: simples(tp_amb="2"), {"simulacao": True}),
     "simulacao-60-itens": (lambda: nota(60, tp_amb="2"), {"simulacao": True}),
+    "endereco-longo": (lambda: nota(2, _endereco_longo), {"logo": logo_de_exemplo()}),
+    "reboque-e-exterior": (lambda: nota(2, _todos_os_quadros, _reboque_e_exterior), {}),
     "simulacao-cancelada": (
         lambda: simples(tp_amb="2"),
         {"simulacao": True, "situacao": SituacaoImpressa.CANCELADA},

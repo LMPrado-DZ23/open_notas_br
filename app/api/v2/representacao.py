@@ -6,7 +6,7 @@ DANFCe (cupom, em 80 mm ou, com `largura=58`, em 58 mm) para a NFC-e. Com prova 
 marca de "SEM VALOR FISCAL" (`app.danfe.comum.avisos_sem_valor_fiscal`: sem protocolo, homologação, protocolo
 que não é de autorização). Em contingência sem autorização sai o que o manual manda: off-line, FS-DA e EPEC registrado, com
 a expressão de cada um; com o EPEC sem registro não há impresso (MOC 7.0 §3.3.1). Documento do ambiente `simulacao` sai com a marca própria de simulação
-(`app.danfe.comum.TEXTO_SIMULACAO`), distinta da de homologação. Sem XML nenhum (nada foi gerado) → `409 DOCUMENTO_SEM_XML_AUTORIZADO`.
+(a faixa de `app.danfe.marca_dagua`), distinta da de homologação. Sem XML nenhum (nada foi gerado) → `409 DOCUMENTO_SEM_XML_AUTORIZADO`.
 
 Como na rota de XML: `ETag` e `X-Sha256` com o sha256 do PDF. A geração é determinística
 (`app.danfe.deterministico`: data do PDF tirada do próprio documento, sem `/ID` aleatório), então o mesmo XML dá

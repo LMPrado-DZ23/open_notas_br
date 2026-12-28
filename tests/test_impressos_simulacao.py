@@ -19,6 +19,7 @@ from app.danfe.marca_dagua import (
     SituacaoImpressa,
     em_simulacao,
     marca_de_simulacao,
+    xml_do_simulador,
 )
 from app.dce import simulador as simulador_dce
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -199,15 +200,15 @@ def test_documento_simulado_e_cancelado_leva_as_duas_marcas_sem_se_cruzarem(repr
             assert distancia > faixa.corpo and situacao.cor != faixa.cor
 
 
-def test_xml_autorizado_pelo_simulador_leva_a_faixa_mesmo_sem_o_ambiente_informado() -> None:
+def test_xml_sem_registro_com_o_protocolo_do_simulador_leva_a_faixa() -> None:
     xml = re.sub(
         rb"(<(\w+:)?infProt>.*?</(?:\w+:)?tpAmb>)",
         rb"\1<\2verAplic>SIMULADOR-ONB</\2verAplic>",
         g.nfe_danfe(),
         flags=re.S,
-    )
+    ).replace(b"tpAmb>1<", b"tpAmb>2<")
     assert xml != g.nfe_danfe()
-    for opcoes in ({}, {"simulacao": False}, {"situacao": CANCELADA}):
+    for opcoes in ({}, {"situacao": CANCELADA}):
         assert _sem_faixa(ler_paginas(base.gerar("nfe", xml, formato="danfe", **opcoes))) == []
     assert _sem_faixa(ler_paginas(base.gerar("nfe", g.nfe_danfe(), formato="danfe"))) == [1]
 
@@ -317,3 +318,60 @@ async def test_pela_rota_o_codigo_numerico_da_nota_simulada_e_sorteado(
         codigos.add(_do_xml(xml, "cNF"))
         assert int(_do_xml(xml, "cNF")) != int(_do_xml(xml, "nNF"))
     assert len(codigos) == 3 and "00000000" not in codigos
+
+
+# --------------------------------------------------------------------------- de onde vem a faixa no XML sem registro
+
+
+def _producao(xml: bytes, **campos: bytes) -> bytes:
+    """`xml` com cada campo do cliente trocado pelo nome do simulador."""
+    for tag in campos:
+        xml, trocados = re.subn(
+            rb"(<(?:\w+:)?" + tag.encode() + rb">)[^<]*", rb"\g<1>SIMULADOR-ONB", xml, count=1
+        )
+        assert trocados == 1, tag
+    return xml
+
+
+@pytest.mark.parametrize("campo", ["xProd", "infCpl", "xNome", "verProc"])
+@pytest.mark.parametrize("tp_amb", [b"1", b"2"])
+def test_campo_que_o_cliente_escreve_nao_liga_a_faixa(campo, tp_amb) -> None:
+    base_ = g.nfe_danfe().replace(b"tpAmb>1<", b"tpAmb>" + tp_amb + b"<")
+    xml = _producao(base_, **{campo: b""})
+    assert not xml_do_simulador(xml)
+    (pagina,) = ler_paginas(base.gerar("nfe", xml, formato="danfe"))
+    assert not _faixas(pagina)
+    escrito = " ".join(t.texto for t in pagina.textos)
+    protocolo = re.search(rb"nProt>([0-9]+)<", xml)[1].decode()
+    assert protocolo in escrito
+
+
+def _com_ver_aplic(tp_amb: bytes) -> bytes:
+    xml = g.nfe_danfe().replace(b"tpAmb>1<", b"tpAmb>" + tp_amb + b"<")
+    return re.sub(rb"(verAplic>)SP<", rb"\g<1>SIMULADOR-ONB<", xml)
+
+
+def test_so_o_protocolo_do_simulador_liga_e_producao_nunca() -> None:
+    assert xml_do_simulador(_com_ver_aplic(b"2"))
+    assert not xml_do_simulador(_com_ver_aplic(b"1"))
+    assert _sem_faixa(ler_paginas(base.gerar("nfe", _com_ver_aplic(b"1"), formato="danfe"))) == [1]
+    # O registro diz que não é simulação: o XML não decide.
+    nao = base.gerar("nfe", _com_ver_aplic(b"2"), formato="danfe", simulacao=False)
+    assert _sem_faixa(ler_paginas(nao)) == [1]
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        b"nao e xml",
+        # Outro namespace, o mesmo nome.
+        b'<a xmlns="urn:x"><protNFe><infProt><verAplic>SIMULADOR-ONB</verAplic></infProt></protNFe></a>',
+        # Fora do protocolo.
+        b'<a xmlns="http://www.portalfiscal.inf.br/nfe"><infProt><verAplic>SIMULADOR-ONB</verAplic>'
+        b"</infProt><verAplic>SIMULADOR-ONB</verAplic></a>",
+        b'<a xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><protNFe><infProt>'
+        b"<verAplic>SIMULADOR-ONB</verAplic></infProt></protNFe></NFe></a>",
+    ],
+)
+def test_fora_do_lugar_do_protocolo_nao_conta(xml) -> None:
+    assert not xml_do_simulador(xml)

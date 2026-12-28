@@ -397,7 +397,7 @@ base.registrar(Danf3e())
 def gerar_danf3e(
     xml: bytes,
     *,
-    simulacao: bool = False,
+    simulacao: bool | None = None,
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
 ) -> bytes:
     """DANF3E pelo catálogo de representações: data do PDF tirada do XML (bytes estáveis) e, no ambiente

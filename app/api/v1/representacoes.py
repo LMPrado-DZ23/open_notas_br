@@ -27,7 +27,7 @@ from app.danfe.etiquetas import LIMITE_ETIQUETAS
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import Danfse, EtiquetasVolume, registrar_todas
-from app.danfe.situacao import situacao_do_xml
+from app.danfe.situacao import simulacao_do_xml, situacao_do_xml
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from notasbr.erros import XmlInvalido
@@ -146,6 +146,7 @@ async def gerar_representacao(
             conteudo,
             situacao=situacao,
             largura_mm=int(largura or 80),
+            simulacao=await simulacao_do_xml(db, tenant.id, conteudo),
         )
     except XmlInvalido as exc:
         raise HTTPException(status_code=HTTP_422, detail=f"XML inválido: {exc}") from exc

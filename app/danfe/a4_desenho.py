@@ -144,21 +144,17 @@ def _montar_topo(dados: DadosDanfeA4, ajuste: Ajuste, *, tem_logo: bool) -> _Top
     nome = ajuste.linhas(
         "EMITENTE, NOME", dados.emitente_nome, util, fonte=NEGRITO, corpo=12, limite=5
     )
+    cep = f"CEP {dados.emitente_cep}" if dados.emitente_cep else ""
+    cidade = "  ".join(filter(None, (dados.emitente_municipio_uf, cep)))
+    linhas_da_cidade = [(cidade, 2)]
+    if len(quebrar(cidade, NEGRITO, 8, util * mm)) > 2:
+        # Município longo demais: a UF e o CEP têm linha própria e não saem do quadro.
+        municipio, _, uf = dados.emitente_municipio_uf.rpartition("/")
+        linhas_da_cidade = [(municipio, 1), ("  ".join(filter(None, (uf, cep))), 1)]
     endereco: list[str] = []
     for parte, limite in (
         (dados.emitente_endereco, 6),
-        (
-            "  ".join(
-                filter(
-                    None,
-                    (
-                        dados.emitente_municipio_uf,
-                        f"CEP {dados.emitente_cep}" if dados.emitente_cep else "",
-                    ),
-                )
-            ),
-            2,
-        ),
+        *linhas_da_cidade,
         (f"Fone/Fax {dados.emitente_telefone}" if dados.emitente_telefone else "", 1),
     ):
         endereco += ajuste.linhas(

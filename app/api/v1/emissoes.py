@@ -44,9 +44,8 @@ from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import registrar_todas as registrar_representacoes
-from app.danfe.situacao import situacao_do_documento
+from app.danfe.situacao import e_de_simulacao, situacao_do_documento
 from app.danfse.service import ErroDanfse, gerar_do_xml, obter_danfse
-from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -115,24 +114,6 @@ def _recusar_representacao_municipal(documento: FiscalDocument) -> None:
                 "a representação é a do município (código de verificação no XML autorizado)"
             ),
         )
-
-
-async def _emissao_de_simulacao(db: AsyncSession, invoice: Invoice) -> bool:
-    """A emissão nasceu no ambiente `simulacao` do contrato v2? Vem do registro gravado, nunca do XML."""
-    chave = invoice.idempotency_key or ""
-    partes = chave.split(":", 2)
-    # A `Idempotency-Key` é texto do cliente: começar por `v2:` não faz dela uma chave do contrato v2.
-    if len(partes) != 3 or partes[0] != "v2":
-        return False
-    _, modelo, referencia = partes
-    ambiente = await db.scalar(
-        select(DocumentoV2.ambiente).where(
-            DocumentoV2.tenant_id == invoice.tenant_id,
-            DocumentoV2.modelo == modelo,
-            DocumentoV2.referencia == referencia,
-        )
-    )
-    return ambiente == "simulacao"
 
 
 def _documento_out(documento: FiscalDocument | None) -> DocumentoOut | None:
@@ -686,7 +667,7 @@ async def baixar_danfse(
 
     _recusar_representacao_municipal(documento)
     situacao = await situacao_do_documento(db, documento)
-    simulacao = await _emissao_de_simulacao(db, invoice)
+    simulacao = await e_de_simulacao(db, documento)
     # O ADN nunca recebeu a nota de simulação: nada a consultar.
     fonte = (
         danfse_adn.FonteDoAdn(None, "simulacao")
@@ -763,7 +744,7 @@ async def baixar_representacao(
     _recusar_representacao_municipal(documento)
 
     situacao = await situacao_do_documento(db, documento)
-    simulacao = await _emissao_de_simulacao(db, invoice)
+    simulacao = await e_de_simulacao(db, documento)
     try:
         if formato == "danfse" and documento.tipo_documento is TipoDocumento.NFSE:
             pdf = await gerar_pdf(

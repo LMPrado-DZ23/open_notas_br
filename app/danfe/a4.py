@@ -382,6 +382,29 @@ def _contingencia(raiz) -> str:
     return f"Emitida em contingência {nome} desde {data_hora_completa(inicio)}. Motivo: {motivo}."
 
 
+#: `cPais` do Brasil na tabela do BACEN.
+PAIS_BRASIL = "1058"
+
+
+def _fora_do_leiaute(raiz) -> list[str]:
+    """O que o modelo do DANFE não tem campo para mostrar e o item 3.10.5 do Anexo II permite copiar neste quadro:
+    as placas dos reboques e o país do destinatário do exterior."""
+    partes = []
+    transporte = next((e for e in raiz.iter() if local(e.tag) == "transp"), ())
+    reboques = [
+        "/".join(filter(None, (placa, _procurar(e, "UF"))))
+        for e in transporte
+        if local(e.tag) == "reboque" and (placa := _procurar(e, "placa"))
+    ]
+    if reboques:
+        partes.append(f"Reboque: {', '.join(reboques)}.")
+    pais = "NFe/infNFe/dest/enderDest"
+    if _procurar(raiz, f"{pais}/cPais") not in ("", PAIS_BRASIL):
+        nome = _procurar(raiz, f"{pais}/xPais") or _procurar(raiz, f"{pais}/cPais")
+        partes.append(f"País do destinatário: {nome}.")
+    return partes
+
+
 def _informacoes_complementares(raiz) -> str:
     """`infAdFisco` e `infCpl` (item 3.1.8), o ICMS desonerado, que o item 3.10.5 manda copiar, e a frase da
     homologação, que o item 3 manda pôr neste quadro."""
@@ -389,6 +412,7 @@ def _informacoes_complementares(raiz) -> str:
     partes = [
         f"{TEXTO_HOMOLOGACAO['nfe']}." if homologada else "",
         _contingencia(raiz),
+        *_fora_do_leiaute(raiz),
         _procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
         _procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
     ]
