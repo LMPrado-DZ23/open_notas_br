@@ -58,6 +58,11 @@ def test_sobe_desce_e_sobe_sem_perder_linha_a_emitir() -> None:
         recusada = _alembic("downgrade", "0089")
         assert recusada.returncode != 0 and "1 importação(ões) em andamento" in recusada.stderr
         assert _sql("select count(*) from importacao_linhas where tenant_id = $1", TENANT) == [(1,)]
+        # A recusa não deixa o banco na 0098 sem o índice dela: ele volta na subida.
+        assert _alembic("upgrade", "head").returncode == 0
+        assert _sql(
+            "select 1 from pg_indexes where indexname = 'ix_fiscal_documents_chave_substituida'"
+        )
 
         _sql("update importacoes set estado = 'concluida' where id = $1", IMPORTACAO)
         descida = _alembic("downgrade", "0089")

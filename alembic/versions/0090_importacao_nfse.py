@@ -144,6 +144,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # A 0098, logo acima, apaga o índice fora de transação. A versão dela é confirmada aqui: numa recusa daqui para baixo, o
+    # banco fica na 0090, e a próxima subida refaz o índice; sem isso, ficaria na 0098 sem ele.
+    with op.get_context().autocommit_block():
+        pass
     op.execute("LOCK TABLE importacoes IN ACCESS EXCLUSIVE MODE")
     abertas = (
         op.get_bind()
