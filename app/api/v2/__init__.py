@@ -9,6 +9,7 @@ from app.api.v2 import (
     credenciais,
     dce,
     documentos,
+    importacoes,
     nfag,
     nfcom,
     nfgas,
@@ -33,6 +34,7 @@ router.include_router(transportes.router)
 router.include_router(nfse.router)
 router.include_router(nfse_municipal.router)
 router.include_router(nfse_municipal_lotes.router)
+router.include_router(importacoes.router)
 router.include_router(nfcom.router)
 router.include_router(nfag.router)
 router.include_router(nfgas.router)

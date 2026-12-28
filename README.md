@@ -480,6 +480,17 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `EXPORTACAO_NAO_CONCLUIDA` | 409 | exportação em lote: o ZIP não está pronto (pendente, em processamento, falhou ou foi cancelada) |
 | `EXPORTACAO_EXPIRADA` | 410 | exportação em lote: o ZIP passou do prazo e foi apagado; o XML fiscal continua guardado |
 | `EXPORTACAO_FORA_DA_DELEGACAO` | 403 | exportação em lote: o pedido inclui documento, direção ou período que o tenant não concedeu a este acesso |
+| `IMPORTACAO_NAO_ENCONTRADA` | 404 | importação em lote da NFS-e (`/v2/{modelo}/importacoes`): não há importação com este identificador, neste modelo, para esta credencial |
+| `IMPORTACAO_ARQUIVO_INVALIDO` | 422 | importação em lote: extensão, codificação, separador, cabeçalho, coluna ou quantidade de linhas fora do contrato; nada foi gravado |
+| `IMPORTACAO_LIMITE` | 429 | importação em lote: o tenant já tem o máximo de prévias e importações abertas |
+| `IMPORTACAO_FILA_CHEIA` | 429 | importação em lote: envios de arquivo demais ao mesmo tempo, no processo ou desta empresa; o arquivo não foi lido. Repita depois de `Retry-After` |
+| `IMPORTACAO_ENVIO_LENTO` | 408 | importação em lote: o arquivo não chegou inteiro em 30 s; ele não foi lido e nada foi criado. Envie de novo por uma conexão mais rápida ou divida o arquivo |
+| `IMPORTACAO_ENVIO_ILEGIVEL` | 400 | importação em lote: o corpo não é um `multipart/form-data` legível (`boundary` ausente, `charset` não aceito); nada foi criado. Corrija o `Content-Type` |
+| `IMPORTACAO_EXPIRADA` | 410 | importação em lote: a prévia venceu sem confirmação ou foi descartada, ou o conteúdo das linhas passou do prazo de guarda |
+| `IMPORTACAO_JA_CONFIRMADA` | 409 | importação em lote: a prévia já foi confirmada; a confirmação vale uma vez só |
+| `IMPORTACAO_HASH_DIVERGENTE` | 409 | importação em lote: o `hash_previa` citado não é o da prévia; na linha, o pedido mudou desde a prévia |
+| `IMPORTACAO_SEM_LINHA_VALIDA` | 422 | importação em lote: a prévia não tem linha válida para emitir |
+| `IMPORTACAO_LINHA_NAO_EMITIDA` | 409 | situação da linha, não resposta HTTP: ela não foi emitida depois da confirmação (acesso perdido, falha repetida, cancelamento ou fim do prazo de espera); veja `motivo` |
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:

@@ -6249,6 +6249,40 @@ _CELULAS_CONTRATO_V2 = (
         ),
         escopo=Escopo(operacao="contrato v2: NFS-e nacional"),
     ),
+    _c(
+        "NFS-e nacional",
+        "transmissão",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_importacao_emissao.py",
+        nota=(
+            "POST /v2/nfse-nacional/importacoes, PostgreSQL real e SEFIN falsa: CSV ou TXT com cabeçalho, prévia por linha com as "
+            "funções da emissão unitária (nada emitido, numerado nem enviado), confirmação única pelo hash da prévia, emissão "
+            "no worker pela referência da linha, sem duplicar em reenvio, dois workers ou queda no meio; linha incerta espera a "
+            "reconsulta; cancelamento e prazo de espera só do que não foi enviado; CSV das recusadas para corrigir e reenviar; rodízio "
+            "entre empresas. Sem NF-e, NFC-e e outros modelos, "
+            "obra, exportação, evento, intermediário e dedução (docs/DECISOES.md, 2026-12-26)"
+        ),
+        escopo=Escopo(operacao="importação em lote com prévia"),
+    ),
+    _c(
+        "NFS-e municipal (ABRASF)",
+        "transmissão",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CONTRATO_MUNICIPAL,
+        evidencia="tests/test_importacao_municipal.py",
+        nota=(
+            "POST /v2/nfse-municipal/importacoes, PostgreSQL real e município falso: CSV ou TXT com cabeçalho, prévia por linha com as "
+            "funções da emissão unitária (nada emitido, numerado nem enviado), confirmação única pelo hash da prévia, emissão "
+            "no worker pela referência da linha, sem duplicar em reenvio, dois workers ou queda no meio; linha incerta espera a "
+            "reconsulta; cancelamento e prazo de espera só do que não foi enviado; CSV das recusadas para corrigir e reenviar; rodízio "
+            "entre empresas. Sem NF-e, NFC-e e outros modelos, "
+            "obra, exportação, evento, intermediário e dedução (docs/DECISOES.md, 2026-12-26)"
+        ),
+        escopo=Escopo(operacao="importação em lote com prévia"),
+    ),
 )
 
 

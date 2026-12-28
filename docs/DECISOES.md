@@ -3782,6 +3782,53 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
 - **Documento que já existe.** Repetição pela mesma `Idempotency-Key` e consulta não passam pela tabela
   (`tests/test_cfop_reenvio.py`).
 
+## 2026-12-26 — Importação em lote da NFS-e no `/v2`, com prévia
+
+- **Escopo.** `POST /v2/{nfse-nacional,nfse-municipal}/importacoes`. NF-e, NFC-e e os outros modelos **ficam fora desta versão**,
+  assim como obra, exportação de serviço, evento, intermediário e dedução da base. O arquivo não tem coluna para eles, e coluna
+  desconhecida é recusada. A importação da `/v1` (`POST /v1/lotes`) não muda.
+- **A prévia usa as funções da emissão.** Cada linha vira o `PedidoNfseV2In` (ou o municipal) da rota unitária e passa pelo mesmo
+  esquema e pelas mesmas conferências locais (`nfse._conferir_rota`, `corpo_municipal.conferir`, `nfse_municipal.conferir_municipio`).
+  Não há regra fiscal copiada. Só a leitura do arquivo é própria. O que depende da hora da emissão (A1, numeração, cota, cadastro na
+  prefeitura) sai em `nao_conferido`. A prévia não numera, não registra documento e não usa a rede.
+- **A chave é a `referencia` da linha**, com o hash do pedido, como na unitária. Reenviar o arquivo, confirmar outra prévia dele ou
+  repetir a linha depois de uma queda acha o mesmo documento. Referência repetida no arquivo recusa todas as ocorrências: escolher
+  uma seria adivinhar.
+- **Confirmação.** Cita o `hash_previa`, que cobre o emitente, o arquivo e o resultado de cada linha, e vale uma vez, sob trava de linha.
+  Na emissão tudo é conferido de novo: acesso de quem pediu, ambiente, cadastro, data e o hash do pedido.
+- **Quem decide a linha é o que ficou gravado.** Depois de cada tentativa, com erro ou sem, o worker procura o documento com o hash
+  da linha. Existindo, ela fica `enviada` e nunca volta à fila: a incerta é resolvida pela reconsulta ou pelo varredor. Não existindo,
+  nada saiu, e a linha pode tentar de novo. Isso vale também para a recusa local: com a DPS na rede, a troca de versão do worker pode
+  passar a recusar a linha ou a montar outro pedido, e a nota que já existe vem primeiro.
+- **CSV das recusadas.** Traz só o que comprovadamente não tem nota. A linha que a autoridade recusou sai com nova `referencia`, igual a
+  cada download, e a antiga em `substitui_referencia`. A incerta não sai: reenviá-la com outra referência arriscaria duas notas.
+- **Fórmula de planilha.** A célula que começa com `=`, `+`, `-`, `@`, tabulação ou CR sai com apóstrofo, e a leitura o tira. O dado
+  que já começava com apóstrofo e fórmula ganha outro, para a volta ser exata.
+- **Número ambíguo é recusado.** `1.234` e `1,234` podem ser mil ou um e pouco. Aceita `1234`, `1234,56`, `1234.56` e `1.234,56`.
+- **O arquivo não para a API.** Leitura, montagem dos pedidos e hash da prévia rodam em threads próprias, no máximo dois arquivos por
+  processo; os outros esperam sem conexão do banco. O CSV das recusadas usa as mesmas threads. O custo é linear, com teto de colunas, de
+  caracteres por linha e de linhas em branco antes do passo que cada um encareceria. **Limite aceito:** a montagem e a gravação das linhas
+  rodam no laço, em blocos de 100, e a coleta de lixo do Python pode pará-lo por 0,2 a 0,3 s num arquivo de mil linhas.
+- **Recusa definitiva sai com o código e o motivo da rota unitária.** Se o motivo é do arquivo inteiro (acesso, escopo, ambiente,
+  certificado, procuração), as linhas restantes saem com ele de uma vez, menos a que já tem documento. Autoridade fora do ar ou
+  circuito aberto antes de registrar o documento não gasta tentativa: a linha espera.
+- **A espera tem fim.** `POST .../{id}/cancelar` tira da fila o que não foi enviado, e `IMPORTACAO_ESPERA_MAX_HORAS` (168) faz o mesmo
+  sozinho. A linha sai `nao_emitida` com o motivo, a importação conclui e as células seguem o prazo normal de guarda. A linha com
+  documento registrado, que pode ter ido à rede, não é cancelada nem vence. Com uma linha em emissão no momento, ninguém sabe em que
+  ponto ela está: o cancelamento é gravado, e o worker encerra as outras quando ela terminar. Na prévia, cancelar a descarta. Sem coluna
+  nova: `expira_em` é o prazo da espera, e o cancelamento o iguala a `confirmada_em`.
+- **O envio tem vaga, e só depois da autenticação.** A rota recebe a requisição sem declarar o formulário: o FastAPI leria o corpo antes
+  das dependências. A credencial, a cota e o escopo saem dos cabeçalhos, pelas mesmas dependências das outras rotas, e a recusa responde
+  sem ler o corpo. Só então a empresa ocupa uma vaga: 8 por processo da API e 2 por empresa, contando as credenciais dos vinculados dela,
+  do começo do corpo ao fim da prévia. O excedente recebe `429 IMPORTACAO_FILA_CHEIA` com `Retry-After`. O corpo inteiro tem 30 s para
+  chegar (`408 IMPORTACAO_ENVIO_LENTO`), e a recepção não segura conexão do banco. Formulário que o leitor não entende (`boundary`,
+  `charset`) é `400 IMPORTACAO_ENVIO_ILEGIVEL`. O limite de bytes é contado enquanto o corpo passa.
+  O formulário continua no OpenAPI, como `EnvioDaImportacaoIn`, tirado do mesmo modelo que valida os campos.
+- **Uma empresa não segura as outras.** Uma linha por vez, na ordem de quem espera há mais tempo, e no máximo uma importação por empresa
+  em emissão, decidida sob trava consultiva da empresa (`FOR UPDATE` sozinho não vê a trava recém-gravada em outra importação). Cada
+  processo do worker usa até 3 das vagas de job com importação. O lote consome a cota de emissão da própria empresa.
+- **TXT** é texto delimitado com cabeçalho (`;`, tabulação ou `|`) e as mesmas colunas. Leiaute posicional de prefeitura não é aceito.
+
 ## 2026-12-26 — Apuração da NFS-e municipal do `/v2` e filial no municipal (revisão trem2m)
 
 - **ISS da NFS-e municipal do `/v2`** (fatura com `conteudo_v2`): é o `ValorIss` que o município informou na nota

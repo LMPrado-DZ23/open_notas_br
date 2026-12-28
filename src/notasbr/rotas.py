@@ -6734,6 +6734,95 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v2_por_modelo_importacoes(
+        self,
+        modelo: str | int,
+        *,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/importacoes` — Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/importacoes",
+            formulario=formulario,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_importacoes_por_importacao_id(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/importacoes/{importacao_id}` — Progresso da importação: linhas por situação e documentos por estado"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_importacoes_por_importacao_id_cancelar(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/importacoes/{importacao_id}/cancelar` — Cancela as linhas ainda não enviadas, ou descarta a prévia"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/cancelar",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_importacoes_por_importacao_id_confirmar(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/importacoes/{importacao_id}/confirmar` — Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/confirmar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_importacoes_por_importacao_id_linhas(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/importacoes/{importacao_id}/linhas` — Resultado por linha: situação, motivo e documento"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/linhas",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_importacoes_por_importacao_id_recusadas(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/importacoes/{importacao_id}/recusadas` — CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/recusadas",
+            cabecalhos=cabecalhos,
+        )
+
     def post_v2_por_modelo_inutilizacoes(
         self,
         modelo: str | int,

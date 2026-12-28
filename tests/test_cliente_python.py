@@ -1198,6 +1198,42 @@ class TestIntegraContadorServicos:
         assert transporte.ultima["url"].endswith("/v1/integra-contador/emissoes")
 
 
+class TestImportacao:
+    """Importação em lote da NFS-e: envio em multipart, confirmação com o hash, progresso, linhas e CSV."""
+
+    class _Json(TransporteFalso):
+        def __call__(self, *args, **kwargs):
+            resposta = super().__call__(*args, **kwargs)
+            return Resposta(resposta.status, resposta.corpo, {"content-type": "application/json"})
+
+    def test_envio_da_previa_leva_o_arquivo_e_o_emitente(self) -> None:
+        transporte = self._Json(corpo={"id": "i1", "hash_previa": "a" * 64})
+        saida = _cliente(transporte).enviar_importacao(
+            "nfse-nacional", "notas.csv", b"referencia\r\n", ambiente="homologacao"
+        )
+        assert saida["id"] == "i1"
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v2/nfse-nacional/importacoes")
+        assert b'name="arquivo"; filename="notas.csv"' in transporte.ultima["corpo"]
+        assert b'name="ambiente"\r\n\r\nhomologacao' in transporte.ultima["corpo"]
+
+    def test_confirmacao_progresso_linhas_e_csv(self) -> None:
+        transporte = self._Json(corpo={"estado": "confirmada", "itens": []})
+        cliente = _cliente(transporte)
+        assert cliente.confirmar_importacao("nfse-municipal", "i1", "a" * 64)["estado"]
+        assert json.loads(transporte.ultima["corpo"]) == {"hash_previa": "a" * 64}
+        assert transporte.ultima["url"].endswith("/v2/nfse-municipal/importacoes/i1/confirmar")
+        assert cliente.cancelar_importacao("nfse-municipal", "i1")["estado"]
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v2/nfse-municipal/importacoes/i1/cancelar")
+        cliente.importacao("nfse-municipal", "i1")
+        assert transporte.ultima["url"].endswith("/v2/nfse-municipal/importacoes/i1")
+        cliente.linhas_da_importacao("nfse-municipal", "i1", situacao="enviada", limite=5)
+        assert transporte.ultima["url"].endswith("/linhas?situacao=enviada&limite=5")
+        csv = _cliente(TransporteFalso(corpo=b"\xef\xbb\xbfreferencia\r\n"))
+        assert csv.baixar_recusadas("nfse-municipal", "i1").endswith(b"referencia\r\n")
+
+
 class TestExportacao:
     """Exportação de XML em lote (ADR 0025): pedido, acompanhamento, cancelamento e download conferido."""
 

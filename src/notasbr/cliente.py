@@ -1703,6 +1703,55 @@ class Cliente:
             )
         return resposta.corpo
 
+    # --- importação em lote da NFS-e com prévia (contrato v2) -------------------------------------
+
+    def enviar_importacao(
+        self, modelo: str, nome_arquivo: str, conteudo: bytes, **campos: str
+    ) -> dict[str, Any]:
+        """`POST /v2/{modelo}/importacoes` — a prévia do CSV ou TXT, linha a linha; nada é emitido.
+
+        `modelo`: `nfse-nacional` ou `nfse-municipal`. `campos`: `ambiente`, `emitente_cnpj`, `emitente_municipio`,
+        `emitente_simples`, `emitente_regime_especial` e os opcionais do formulário.
+        """
+        formulario: dict[str, CampoFormulario] = {
+            **campos,
+            "arquivo": (nome_arquivo, conteudo, "text/csv"),
+        }
+        return dict(
+            self._chamar_rota("POST", f"/v2/{modelo}/importacoes", formulario=formulario) or {}
+        )
+
+    def confirmar_importacao(
+        self, modelo: str, importacao_id: str, hash_previa: str
+    ) -> dict[str, Any]:
+        """`POST .../{id}/confirmar` — vale uma vez; as linhas válidas da prévia vão para a emissão."""
+        caminho = f"/v2/{modelo}/importacoes/{importacao_id}/confirmar"
+        return self._json(self._pedir("POST", caminho, corpo={"hash_previa": hash_previa}))
+
+    def cancelar_importacao(self, modelo: str, importacao_id: str) -> dict[str, Any]:
+        """`POST .../{id}/cancelar` — desiste das linhas ainda não enviadas, ou descarta a prévia. Pode ser repetido."""
+        caminho = f"/v2/{modelo}/importacoes/{importacao_id}/cancelar"
+        return self._json(self._pedir("POST", caminho))
+
+    def importacao(self, modelo: str, importacao_id: str) -> dict[str, Any]:
+        """`GET /v2/{modelo}/importacoes/{id}` — linhas por situação e documentos por estado."""
+        return self._json(self._pedir("GET", f"/v2/{modelo}/importacoes/{importacao_id}"))
+
+    def linhas_da_importacao(
+        self, modelo: str, importacao_id: str, **filtros: Any
+    ) -> dict[str, Any]:
+        """`GET .../{id}/linhas` — resultado por linha; `filtros`: `situacao`, `limite`, `deslocamento`."""
+        caminho = f"/v2/{modelo}/importacoes/{importacao_id}/linhas"
+        return dict(self._chamar_rota("GET", caminho, consulta=filtros) or {})
+
+    def baixar_recusadas(self, modelo: str, importacao_id: str) -> bytes:
+        """`GET .../{id}/recusadas` — CSV das linhas sem nota, com o motivo, para corrigir e reenviar."""
+        return self._pedir(
+            "GET",
+            f"/v2/{modelo}/importacoes/{importacao_id}/recusadas",
+            cabecalhos={"Accept": "text/csv"},
+        ).corpo
+
 
 __all__ = [
     "CODIGO_TIMEOUT",

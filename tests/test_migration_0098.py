@@ -24,7 +24,7 @@ def _apagar() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _na_0089():
+def _na_0090():
     preparar = subprocess.run(
         [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
         cwd=RAIZ,
@@ -35,7 +35,7 @@ def _na_0089():
     assert preparar.returncode == 0, preparar.stderr
     assert _alembic("upgrade", "head").returncode == 0
     _apagar()
-    assert _alembic("downgrade", "0089").returncode == 0
+    assert _alembic("downgrade", "0090").returncode == 0
     _rodar(
         _executar(
             "insert into tenants (id, slug, nome, api_key_hash, api_key_prefix) "
@@ -77,7 +77,7 @@ def test_0098_acha_a_substituta_gravada_antes_dela_e_desce_sem_perder_dado() -> 
     )
     assert len(achadas) == 2
 
-    assert _alembic("downgrade", "0089").returncode == 0
+    assert _alembic("downgrade", "0090").returncode == 0
     assert _rodar(_executar(INDICE)) == []
     depois = _rodar(_executar("select id from fiscal_documents where tenant_id = $1", TENANT))
     assert sorted(depois) == sorted(antes)
@@ -100,7 +100,7 @@ def test_0098_troca_o_indice_invalido_que_uma_criacao_interrompida_deixou() -> N
     assert valido and "Sub><ch" in definicao
 
 
-@pytest.mark.parametrize(("de", "comando"), [("0089", "upgrade"), ("0098", "downgrade")])
+@pytest.mark.parametrize(("de", "comando"), [("0090", "upgrade"), ("0098", "downgrade")])
 def test_0098_nao_bloqueia_a_escrita(de: str, comando: str) -> None:
     """Com uma transação aberta na frente, a migration espera; a escrita que chega depois não entra na fila dela."""
     gravar = "insert into fiscal_documents (id, tenant_id) values (gen_random_uuid(), $1)"
@@ -118,7 +118,7 @@ def test_0098_nao_bloqueia_a_escrita(de: str, comando: str) -> None:
             await transacao.start()
             await aberta.execute(gravar, TENANT)
             migration = asyncio.create_task(
-                asyncio.to_thread(_alembic, comando, "0098" if comando == "upgrade" else "0089")
+                asyncio.to_thread(_alembic, comando, "0098" if comando == "upgrade" else "0090")
             )
             async with asyncio.timeout(120):
                 while not await outra.fetchval(esperando):

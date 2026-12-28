@@ -456,6 +456,17 @@ export type CodigoErro =
   | "EXPORTACAO_NAO_CONCLUIDA"
   | "EXPORTACAO_EXPIRADA"
   | "EXPORTACAO_FORA_DA_DELEGACAO"
+  | "IMPORTACAO_NAO_ENCONTRADA"
+  | "IMPORTACAO_ARQUIVO_INVALIDO"
+  | "IMPORTACAO_LIMITE"
+  | "IMPORTACAO_FILA_CHEIA"
+  | "IMPORTACAO_ENVIO_LENTO"
+  | "IMPORTACAO_ENVIO_ILEGIVEL"
+  | "IMPORTACAO_EXPIRADA"
+  | "IMPORTACAO_JA_CONFIRMADA"
+  | "IMPORTACAO_HASH_DIVERGENTE"
+  | "IMPORTACAO_SEM_LINHA_VALIDA"
+  | "IMPORTACAO_LINHA_NAO_EMITIDA"
   | "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
   | "INTEGRA_CONTADOR_CREDENCIAL_INVALIDA"
   | "INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL"
@@ -1092,6 +1103,75 @@ export interface LoteRps {
   municipio_ibge?: string;
   /** `RecepcionarLoteRpsSincrono`: as notas voltam na própria chamada. */
   sincrono?: boolean;
+}
+
+export type ModeloImportacao = "nfse-nacional" | "nfse-municipal";
+export type SituacaoLinhaImportacao = "recusada" | "valida" | "na_fila" | "enviada" | "nao_emitida";
+
+/** Campos do formulário de `enviarImportacao`, com os nomes da rota. */
+export interface EmitenteImportacao {
+  ambiente: "simulacao" | "homologacao" | "producao";
+  emitente_cnpj: string;
+  emitente_municipio: string;
+  emitente_simples: string;
+  emitente_regime_especial: string;
+  emitente_simples_apuracao?: string;
+  emitente_inscricao_municipal?: string;
+}
+
+export interface ErroLinhaImportacao {
+  codigo: string;
+  campo: string | null;
+  motivo: string;
+}
+
+export interface LinhaImportacao {
+  linha: number;
+  referencia: string | null;
+  situacao: SituacaoLinhaImportacao;
+  valor_cents: number | null;
+  /** A referência já tinha documento com o mesmo conteúdo: confirmar não emite outro. */
+  ja_existia: boolean;
+  erros: ErroLinhaImportacao[];
+  documento: { estado: string; chave: string | null; motivo: ErroLinhaImportacao | null } | null;
+}
+
+/** Importação em lote da NFS-e: `previa` espera a confirmação com o `hash_previa` dela. */
+export interface Importacao {
+  id: string;
+  modelo: ModeloImportacao;
+  ambiente: string;
+  estado: "previa" | "confirmada" | "concluida" | "expirada";
+  nome_arquivo: string;
+  arquivo_sha256: string;
+  codificacao: string;
+  separador: string;
+  colunas: string[];
+  colunas_ignoradas: string[];
+  linhas_em_branco: number;
+  hash_previa: string;
+  total_linhas: number;
+  validas: number;
+  recusadas: number;
+  valor_total_cents: number;
+  situacoes: Record<string, number>;
+  documentos: Record<string, number>;
+  nao_conferido: string[];
+  expira_em: string | null;
+  criada_em: string;
+  confirmada_em: string | null;
+  concluida_em: string | null;
+}
+
+export interface PreviaImportacao extends Importacao {
+  linhas: LinhaImportacao[];
+}
+
+export interface LinhasImportacao {
+  total: number;
+  limite: number;
+  deslocamento: number;
+  itens: LinhaImportacao[];
 }
 
 /** Lote de RPS da NFS-e municipal ABRASF 2.04: `enviado` espera `consultarLoteRps` até sair da fila. */
@@ -1942,6 +2022,73 @@ export class ClienteNotas {
       corpo.append("apelido", apelido);
     }
     return this.pedir<Certificado>("/v1/me/certificados", { method: "POST", body: corpo });
+  }
+
+  /** `POST /v2/{modelo}/importacoes` — a prévia do CSV ou TXT, linha a linha. Nada é emitido. */
+  enviarImportacao(
+    modelo: ModeloImportacao,
+    arquivo: Blob,
+    nomeArquivo: string,
+    emitente: EmitenteImportacao,
+  ): Promise<PreviaImportacao> {
+    const corpo = new FormData();
+    corpo.append("arquivo", arquivo, nomeArquivo);
+    for (const [nome, valor] of Object.entries(emitente)) {
+      if (valor !== undefined) {
+        corpo.append(nome, valor);
+      }
+    }
+    return this.pedir<PreviaImportacao>(`/v2/${modelo}/importacoes`, { method: "POST", body: corpo });
+  }
+
+  /** `POST /v2/{modelo}/importacoes/{id}/confirmar` — vale uma vez só; cite o `hash_previa` mostrado. */
+  confirmarImportacao(modelo: ModeloImportacao, importacaoId: string, hashPrevia: string): Promise<Importacao> {
+    return this.pedir<Importacao>(
+      `/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/confirmar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hash_previa: hashPrevia }),
+      },
+    );
+  }
+
+  /** `POST /v2/{modelo}/importacoes/{id}/cancelar` — desiste das linhas ainda não enviadas, ou descarta a prévia. */
+  cancelarImportacao(modelo: ModeloImportacao, importacaoId: string): Promise<Importacao> {
+    return this.pedir<Importacao>(
+      `/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/cancelar`,
+      { method: "POST" },
+    );
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{id}` — linhas por situação e documentos por estado. */
+  importacao(modelo: ModeloImportacao, importacaoId: string): Promise<Importacao> {
+    return this.pedir<Importacao>(`/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}`);
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{id}/linhas` — situação, motivo e documento de cada linha. */
+  linhasDaImportacao(
+    modelo: ModeloImportacao,
+    importacaoId: string,
+    filtro: { situacao?: SituacaoLinhaImportacao; limite?: number; deslocamento?: number } = {},
+  ): Promise<LinhasImportacao> {
+    const consulta = new URLSearchParams();
+    for (const [nome, valor] of Object.entries(filtro)) {
+      if (valor !== undefined) {
+        consulta.append(nome, String(valor));
+      }
+    }
+    return this.pedir<LinhasImportacao>(
+      `/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/linhas?${consulta.toString()}`,
+    );
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{id}/recusadas` — CSV das linhas sem nota, para corrigir e reenviar. */
+  async baixarRecusadas(modelo: ModeloImportacao, importacaoId: string): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(
+      `/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/recusadas`,
+    );
+    return resposta.arrayBuffer();
   }
 
   /** `POST /v1/integracoes/dz23/vendas` — venda paga vira **NFS-e** (não NF-e). */
@@ -6562,6 +6709,36 @@ export class Rotas {
   /** `GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc); em contingência, o assinado */
   getV2PorModeloDocumentosPorReferenciaXml(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/importacoes` — Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido */
+  postV2PorModeloImportacoes(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/importacoes`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{importacao_id}` — Progresso da importação: linhas por situação e documentos por estado */
+  getV2PorModeloImportacoesPorImportacaoId(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/importacoes/{importacao_id}/cancelar` — Cancela as linhas ainda não enviadas, ou descarta a prévia */
+  postV2PorModeloImportacoesPorImportacaoIdCancelar(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/importacoes/{importacao_id}/confirmar` — Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker */
+  postV2PorModeloImportacoesPorImportacaoIdConfirmar(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}/confirmar`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{importacao_id}/linhas` — Resultado por linha: situação, motivo e documento */
+  getV2PorModeloImportacoesPorImportacaoIdLinhas(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}/linhas`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{importacao_id}/recusadas` — CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar */
+  getV2PorModeloImportacoesPorImportacaoIdRecusadas(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}/recusadas`, opcoes);
   }
 
   /** `POST /v2/{modelo}/inutilizacoes` — Inutiliza uma faixa de numeração, idempotente por referência, com prova */

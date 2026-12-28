@@ -42,6 +42,7 @@ from app.api.v1.router import router as v1_router
 from app.api.v2 import bpe as bpe_v2
 from app.api.v2 import nf3e as nf3e_v2
 from app.api.v2 import router as v2_router
+from app.api.v2.importacoes import declarar_envio
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.consumidores.cota import LimiteDoConsumidor
@@ -304,7 +305,7 @@ def criar_app() -> FastAPI:
         dependencies=[Depends(exigir_texto_limpo)],
     )
     gerar_openapi = app.openapi
-    app.openapi = lambda: declarar_413(gerar_openapi())  # type: ignore[method-assign]
+    app.openapi = lambda: declarar_413(declarar_envio(gerar_openapi()))  # type: ignore[method-assign]
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
     # `RATE_LIMIT_HABILITADO=false` (o padrão). Antes desta linha o middleware existia e nunca era

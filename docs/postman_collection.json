@@ -10083,6 +10083,203 @@
       ]
     },
     {
+      "name": "importacoes",
+      "item": [
+        {
+          "name": "Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/importacoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "importacoes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Progresso da importação: linhas por situação e documentos por estado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/importacoes/{importacao_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "importacoes",
+                "{importacao_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancela as linhas ainda não enviadas, ou descarta a prévia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/importacoes/{importacao_id}/cancelar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "importacoes",
+                "{importacao_id}",
+                "cancelar"
+              ]
+            },
+            "description": "A linha que já tem documento segue o curso dela. Se uma linha está em emissão agora, as outras saem da fila assim que ela terminar. Cada linha cancelada fica `nao_emitida`, com o motivo, e volta no CSV das recusadas. Repetir a chamada, ou cancelar a que já acabou, não muda nada."
+          }
+        },
+        {
+          "name": "Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/importacoes/{importacao_id}/confirmar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "importacoes",
+                "{importacao_id}",
+                "confirmar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hash_previa\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Resultado por linha: situação, motivo e documento",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/importacoes/{importacao_id}/linhas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "importacoes",
+                "{importacao_id}",
+                "linhas"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/importacoes/{importacao_id}/recusadas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "importacoes",
+                "{importacao_id}",
+                "recusadas"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "integra-contador",
       "item": [
         {

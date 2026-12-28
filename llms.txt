@@ -366,6 +366,15 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/admin/permissoes`: Catálogo de permissões e papéis (para os painéis master)
 - `GET /v1/admin/tenants-alvo`: Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
 
+## importacoes
+
+- `POST /v2/{modelo}/importacoes`: Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido
+- `GET /v2/{modelo}/importacoes/{importacao_id}`: Progresso da importação: linhas por situação e documentos por estado
+- `GET /v2/{modelo}/importacoes/{importacao_id}/linhas`: Resultado por linha: situação, motivo e documento
+- `POST /v2/{modelo}/importacoes/{importacao_id}/confirmar`: Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker
+- `POST /v2/{modelo}/importacoes/{importacao_id}/cancelar`: Cancela as linhas ainda não enviadas, ou descarta a prévia
+- `GET /v2/{modelo}/importacoes/{importacao_id}/recusadas`: CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar
+
 ## integra-contador
 
 - `PUT /v1/me/integra-contador/credencial`: Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam

@@ -3692,6 +3692,94 @@ Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
 - `200`: Successful Response
 - `422`: Validation Error
 
+## importacoes
+
+### `POST /v2/{modelo}/importacoes`
+
+Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+
+Corpo: `multipart/form-data`: EnvioDaImportacaoIn
+
+- `201`: Successful Response
+- `400`: O formulário não pôde ser lido (IMPORTACAO_ENVIO_ILEGIVEL)
+- `408`: O arquivo não chegou inteiro no prazo (IMPORTACAO_ENVIO_LENTO)
+- `413`: Arquivo acima de 5 MiB
+- `422`: Arquivo ilegível, coluna desconhecida ou emitente inválido
+- `429`: O tenant já tem o máximo de importações abertas (IMPORTACAO_LIMITE), ou há envios demais agora (IMPORTACAO_FILA_CHEIA, com `Retry-After`)
+
+### `GET /v2/{modelo}/importacoes/{importacao_id}`
+
+Progresso da importação: linhas por situação e documentos por estado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/importacoes/{importacao_id}/linhas`
+
+Resultado por linha: situação, motivo e documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+| `situacao` | query | não | recusada\|valida\|na_fila\|enviada\|nao_emitida |  |
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/importacoes/{importacao_id}/confirmar`
+
+Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+Corpo: `application/json`: ConfirmacaoIn
+
+- `202`: Successful Response
+- `409`: Já confirmada, ou hash diferente do da prévia
+- `410`: Prévia vencida
+- `422`: Nenhuma linha válida
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/{modelo}/importacoes/{importacao_id}/cancelar`
+
+Cancela as linhas ainda não enviadas, ou descarta a prévia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+- `202`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/importacoes/{importacao_id}/recusadas`
+
+CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+- `200`: Separador `;`, UTF-8 com BOM; célula que a planilha leria como fórmula vem com apóstrofo
+- `410`: O conteúdo das linhas passou do prazo de guarda e foi apagado
+- `422`: Validation Error
+
 ## integra-contador
 
 ### `PUT /v1/me/integra-contador/credencial`
