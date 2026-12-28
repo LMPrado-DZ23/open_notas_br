@@ -20,7 +20,6 @@ from lxml import etree
 from app.contrato_v2.prova import PARSER_SEGURO, instante
 from app.core import servicos_soap
 from app.nfe.consulta import (
-    CSTAT_AUTORIZADA,
     interpretar_retorno,
     montar_consSitNFe,
     validar_pedido,
@@ -30,6 +29,7 @@ from app.nfe.evento import TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO, fala_d
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from app.nfe.reconciliacao import montar_procnfe
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+from app.nfe.veredito import CSTAT_AUTORIZADA
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 #: Evento registrado (135), registrado sem vínculo (136) e registrado fora do prazo (155): MOC 7.0, tabela de

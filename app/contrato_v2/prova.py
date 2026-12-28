@@ -1,6 +1,7 @@
 """Estado com prova (ONB-030 a ONB-033): `autorizado` só existe com prova completa.
 
-Prova de autorização de NF-e/NFC-e (ONB-031; MOC 7.0, itens 2.2.6.2, 4.3.5 e 5.2): `cStat` 100 ou 150,
+Prova de autorização de NF-e/NFC-e (ONB-031; MOC 7.0, itens 2.2.6.2, 4.3.5 e 5.2): `cStat` 100, 120 ou 150
+(`app.nfe.veredito`),
 protocolo `nProt` de 15 dígitos, chave de 44 posições com DV módulo 11 válido e o modelo certo nas
 posições 21-22, `tpAmb` igual ao ambiente pedido e `dhRecbto`. Faltou qualquer peça: `situacao_incerta`,
 nunca `autorizado`.
@@ -15,11 +16,13 @@ from typing import Any
 
 from lxml import etree
 
+from app.nfe import veredito
 from app.nfse.leiaute import perfil, versao_do_xml
 from notasbr import chave as notasbr_chave
 from notasbr.chave import forma_chave, modelo_da_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
+#: Uso autorizado nos DF-e fora da NF-e e da NFC-e, que têm a tabela delas em `app.nfe.veredito`.
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 #: Uso denegado (NF-e/NFC-e): MOC 7.0, tabela de códigos de retorno.
 CSTAT_DENEGADA = frozenset({"110", "301", "302", "303"})
@@ -256,9 +259,14 @@ def prova_nfse_municipal_completa(prova: dict[str, str | None]) -> bool:
     return all(prova.values())
 
 
+def cstat_que_autoriza(modelo: str) -> frozenset[str]:
+    """Os `cStat` de uso autorizado do modelo: o 120 (com alerta) só existe na NF-e e na NFC-e."""
+    return veredito.CSTAT_AUTORIZADA if modelo in veredito.MODELOS else CSTAT_AUTORIZADA
+
+
 def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) -> bool:
     return (
-        prova["cStat"] in CSTAT_AUTORIZADA
+        prova["cStat"] in cstat_que_autoriza(modelo)
         and bool(re.fullmatch(r"[0-9]{15}", prova["nProt"] or ""))
         and chave_valida(prova["chave"], modelo)
         and prova["tpAmb"] == tp_amb
@@ -282,14 +290,14 @@ def denegada(modelo: str, cstat: str | None) -> bool:
 
 
 def estado_do_desfecho(*, cstat: str, autorizada: bool, prova_ok: bool) -> str:
-    """Traduz o desfecho da autorização para o vocabulário da ONB-030."""
+    """Traduz o desfecho da autorização da NF-e e da NFC-e para o vocabulário da ONB-030."""
     if autorizada:
         return "autorizado" if prova_ok else "situacao_incerta"
     if cstat in CSTAT_PROCESSANDO:
         return "processando"
     if cstat in CSTAT_DENEGADA:
         return "denegado"
-    if cstat in CSTAT_INCERTA:
+    if cstat in CSTAT_INCERTA | veredito.CSTAT_SEM_PROVA:
         return "situacao_incerta"
     return "rejeitado"
 
@@ -298,6 +306,7 @@ __all__ = [
     "CAMPOS_PROVA",
     "apurado_pela_autoridade_nfse",
     "chave_valida",
+    "cstat_que_autoriza",
     "denegada",
     "estado_do_desfecho",
     "extrair_prova",

@@ -15,7 +15,7 @@ a do `/v1` (`app.api.v1.contingencia`, `app.contingencia.desfecho`):
 from __future__ import annotations
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -28,8 +28,8 @@ from app.api.v2 import dce, documentos, nfag, nfcom, nfgas, transportes
 from app.api.v2.documentos import DocumentoV2Out, avisar_mudanca, registro_obrigatorio
 from app.contingencia import consulta, desfecho
 from app.contingencia import servico as contingencia
+from app.contrato_v2 import avisos, reconsulta
 from app.contrato_v2 import contingencia as contrato
-from app.contrato_v2 import reconsulta
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.simulador_contingencia import autorizador_simulado
 from app.core import auditoria
@@ -51,6 +51,7 @@ from app.dfe_servicos import v2 as nucleo
 from app.nfe import epec
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.veredito import Alerta
 
 router = APIRouter(tags=["contrato-v2"])
 
@@ -70,9 +71,14 @@ def _estado_provado(registro: DocumentoV2, documento: FiscalDocument) -> str:
 
 
 async def acompanhar(
-    db: AsyncSession, linha: DocumentoContingencia, documento: FiscalDocument
+    db: AsyncSession,
+    linha: DocumentoContingencia,
+    documento: FiscalDocument,
+    *,
+    alertas: Sequence[Alerta] = (),
 ) -> None:
-    """Estado do registro do `/v2` deste documento, com os avisos da mudança (sem commit). Documento do `/v1`: nada."""
+    """Estado do registro do `/v2` deste documento, com os avisos da mudança (sem commit). Documento do `/v1`: nada.
+    `alertas`: os que vieram com a rejeição da NF-e ou da NFC-e."""
     # No banco antes de reler o registro: a releitura repõe o objeto com o que está gravado.
     await db.flush()
     registro = await db.scalar(
@@ -98,7 +104,8 @@ async def acompanhar(
     if estado is None or estado == registro.estado:
         return
     anterior, registro.estado = registro.estado, estado
-    registro.rejeicao = contrato.rejeicao_da_linha(linha)
+    rejeicao = contrato.rejeicao_da_linha(linha)
+    registro.rejeicao = rejeicao and avisos.com_alertas(rejeicao, alertas)
     await avisar_mudanca(db, tenant, registro, anterior=anterior)
 
 
@@ -144,6 +151,11 @@ async def reconsultar(
         contrato.SITUACAO_INCERTA,
     ):
         return False
+    if linha.status != contingencia.status_vigente(linha):
+        # Rejeitada por engano (o 120 que o motor não reconhecia): volta a ser linha sem confirmação, e o registro acompanha.
+        linha, documento = await _reler(db, tenant.id, linha.chave)
+        linha.status = contingencia.status_vigente(linha)
+        await acompanhar(db, linha, documento)
     enviada = linha.status == STATUS_SEM_CONFIRMACAO
     if not enviada and not contrato.epec_sem_registro(linha):
         return True

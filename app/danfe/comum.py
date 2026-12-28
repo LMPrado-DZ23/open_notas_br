@@ -44,6 +44,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from app.core.ambiente import tp_amb
 from app.db.models.enums import AmbienteFiscal
+from app.nfe.veredito import CSTAT_AUTORIZADA
 
 #: `tpAmb` lido do XML, comparado com os códigos da fonte única.
 PRODUCAO = tp_amb(AmbienteFiscal.PRODUCAO)
@@ -94,8 +95,9 @@ VERMELHO = colors.HexColor("#b00020")
 ZONA_AVISO_PAISAGEM = (138 * mm, 232 * mm)
 
 
-#: `cStat` de uso autorizado: 100 (autorizado) e 150 (autorizado fora de prazo).
+#: `cStat` de uso autorizado: 100 (autorizado) e 150 (autorizado fora de prazo). A NF-e e a NFC-e têm também o 120.
 STATUS_AUTORIZADO = frozenset({"100", "150"})
+_STATUS_DO_DOCUMENTO = {"nfe": CSTAT_AUTORIZADA, "nfce": CSTAT_AUTORIZADA}
 
 #: Contingência off-line da NFC-e (`tpEmis` 9): texto em duas linhas, DANFE NFC-e 6.0, item 3.1.8.
 TIPO_EMISSAO_CONTINGENCIA_OFFLINE = "9"
@@ -308,7 +310,7 @@ def avisos_sem_valor_fiscal(
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)
-    elif status not in STATUS_AUTORIZADO:
+    elif status not in _STATUS_DO_DOCUMENTO.get(documento, STATUS_AUTORIZADO):
         avisos.append(f"{TEXTO_INVALIDO} (cStat {status or 'ausente'})")
     return avisos
 

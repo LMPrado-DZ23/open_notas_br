@@ -315,10 +315,11 @@ async def transmitir_linha(
             rotulo=f"autorização de {perfil.rotulo}",
         )
 
-    # Envio anterior sem desfecho (queda, 204 ou processo que caiu no meio): o documento pode estar autorizado.
+    # Envio anterior sem desfecho (queda, 204, autorização sem prova ou processo que caiu no meio): o documento pode estar
+    # autorizado.
     alvo = (
         await consulta.alvo_da_linha(db, linha, simulada=simulada)
-        if linha.status == STATUS_SEM_CONFIRMACAO
+        if contingencia.status_vigente(linha) == STATUS_SEM_CONFIRMACAO
         else None
     )
     uf, modelo, tp_emis = linha.uf, linha.modelo, linha.tp_emis

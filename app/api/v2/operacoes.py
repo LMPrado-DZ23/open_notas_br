@@ -83,6 +83,7 @@ from app.nfe.inutilizacao import (
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.veredito import CSTAT_SEM_PROVA
 
 router = APIRouter(tags=["contrato-v2"])
 #: Antes do `router`, cuja rota genérica de série só aceita número.
@@ -93,8 +94,8 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 CSTAT_INUTILIZADA = ("102", "256")
 #: Uso denegado: o autorizador guarda a NF-e e o número está consumido (MOC 7.0 §5.1.6).
 CSTAT_DENEGADA = frozenset(provas.CSTAT_DENEGADA)
-#: Sem veredito ainda (envio sem confirmação, lote em processamento, duplicidade): o número pode existir lá.
-STATUS_EM_ABERTO = frozenset({"SEM_CONF", "103", "105", *provas.CSTAT_INCERTA})
+#: Sem veredito ainda (envio sem confirmação, lote em processamento, duplicidade, autorização sem prova): o número pode existir lá.
+STATUS_EM_ABERTO = frozenset({"SEM_CONF", "103", "105", *provas.CSTAT_INCERTA, *CSTAT_SEM_PROVA})
 
 
 def _tipo(modelo: str) -> TipoDocumento:

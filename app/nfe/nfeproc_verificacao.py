@@ -20,6 +20,7 @@ from signxml.exceptions import InvalidCertificate
 
 from app.core.erro_seguro import falha_do_xsd
 from app.nfe.validacao import MAX_XML_BYTES, _base, _parse_xml, _parser_seguro
+from app.nfe.veredito import tirar_alertas
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 from notasbr.xmldsig import NS_DSIG, algoritmo_fora_do_leiaute, instante_do_documento
 
@@ -105,7 +106,7 @@ def verificar_nfeproc(
     if len(xml) > MAX_XML_BYTES:
         raise _erro("tamanho", f"XML excede o limite de {MAX_XML_BYTES} bytes")
     try:
-        raiz = _parse_xml(xml, contexto="procNFe")
+        raiz = tirar_alertas(_parse_xml(xml, contexto="procNFe"))
     except Exception as exc:
         if isinstance(exc, NfeProcInvalido):
             raise

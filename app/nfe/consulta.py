@@ -20,13 +20,12 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from app.nfe.veredito import CSTAT_AUTORIZADA
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO: Final = "4.00"
 
-#: cStat que significam "autorizada" na consulta (mesma regra da autorização).
-CSTAT_AUTORIZADA: Final = frozenset({"100", "150"})
 #: cStat 217 = "NF-e não consta na base de dados da SEFAZ" — resposta válida, não erro.
 CSTAT_NAO_CONSTA: Final = "217"
 #: cStat de processamento: ainda não há veredito.
@@ -133,7 +132,6 @@ def interpretar_retorno(xml_fiscal: bytes) -> SituacaoNFe:
 
 
 __all__ = [
-    "CSTAT_AUTORIZADA",
     "CSTAT_EM_PROCESSAMENTO",
     "CSTAT_NAO_CONSTA",
     "SituacaoNFe",

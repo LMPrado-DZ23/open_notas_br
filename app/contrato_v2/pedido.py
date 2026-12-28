@@ -434,7 +434,9 @@ class PedidoV2In(EntradaEmContingencia):
     infCpl: str | None = Field(default=None, max_length=5000)
     nfce: NfceV2In | None = None
     #: Só em `simulacao`: escolhe o desfecho da SEFAZ simulada (para o cliente testar cada caminho).
-    cenario_simulacao: Literal["autorizar", "rejeitar", "denegar", "sem_resposta"] | None = None
+    cenario_simulacao: (
+        Literal["autorizar", "autorizar_com_alerta", "rejeitar", "denegar", "sem_resposta"] | None
+    ) = None
     cobr: Any | None = Field(default=None, description="não montado: 409 CAPACIDADE_INDISPONIVEL")
     retirada: Any | None = Field(default=None, description="não montado: 409")
     entrega: Any | None = Field(default=None, description="não montado: 409")

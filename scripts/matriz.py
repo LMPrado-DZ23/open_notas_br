@@ -1068,7 +1068,8 @@ _CELULAS_NFE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_nfe_emitir_rota.py",
-        nota="POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real",
+        nota="POST /v1/nfe/emitir devolve protocolo e procNFe; o 120 (autorizada com alerta, NT 2026.002 v1.11 §2) autoriza "
+        "como o 100 e o 150 (tests/test_nfe_autorizada_com_alerta.py); HOMOLOGATED só com protocolo real",
     ),
     _c(
         "NF-e (55)",
@@ -1303,7 +1304,9 @@ _CELULAS_NFCE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CERTIFICADO_A1,
         evidencia="tests/test_nfce_emitir_rota.py",
-        nota="protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação",
+        nota="protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; o 120 (autorizada "
+        "com alerta, NT 2026.002 v1.11 §2) autoriza e os alertas chegam ao cliente "
+        "(tests/test_nfe_autorizada_com_alerta.py); sem homologação",
     ),
     _c(
         "NFC-e (65)",

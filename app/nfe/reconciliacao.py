@@ -4,7 +4,7 @@ Fluxo que este módulo fecha (o item mais caro da F1):
 
 1. o envio da NF-e estourou o tempo e o documento ficou em `SEM_CONF`;
 2. reenviar às cegas pode duplicar (a SEFAZ talvez tenha autorizado);
-3. então **consulta-se a chave**: `100/150` → recupera protocolo e monta o `procNFe` a partir do XML assinado
+3. então **consulta-se a chave**: `100`, `120` ou `150` → recupera protocolo e monta o `procNFe` a partir do XML assinado
    que já está guardado; `217` → a chave não existe, o documento nunca foi autorizado e o número pode ser
    reutilizado/reemitido; qualquer outro `cStat` → registra o motivo e mantém o estado.
 
@@ -27,8 +27,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import rejeicoes, servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.xml_seguro import parser_endurecido
-from app.db.documento_travado import reler_com_trava
-from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.documento_travado import fechar_fatura, reler_com_trava
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
     CSTAT_NAO_CONSTA,
@@ -226,7 +226,7 @@ def cstat_da_prova(documento: FiscalDocument) -> str:
 
 
 def cstat_gravado(documento: FiscalDocument) -> str:
-    """`cStat` que as respostas montadas do gravado devolvem: vazio na cancelada, onde o 100/150 do protocolo faria
+    """`cStat` que as respostas montadas do gravado devolvem: vazio na cancelada, onde o `cStat` do protocolo faria
     o cliente que só olha o código tratá-la como válida."""
     return "" if foi_cancelada(documento) else cstat_da_prova(documento)
 
@@ -385,6 +385,8 @@ async def reconciliar(
             protocolo=situacao.protocolo,
             xml_autorizado=xml_autorizado.decode("utf-8"),
         )
+        # A fatura da v1 pode ter ficado em processamento, ou rejeitada pela versão que não reconhecia o 120.
+        await fechar_fatura(sessao, documento, StatusFatura.AUTORIZADA)
     await sessao.commit()
 
     return ResultadoReconciliacao(

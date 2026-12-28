@@ -58,7 +58,14 @@ from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2 import status_servico as status_por_modelo
-from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido, avisos_do_total
+from app.contrato_v2.avisos import (
+    AvisoV2Out,
+    avisos_da_sefaz,
+    avisos_do_documento,
+    avisos_do_pedido,
+    com_alertas,
+    sem_alertas,
+)
 from app.contrato_v2.contingencia import ContingenciaV2Out
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
@@ -132,6 +139,8 @@ from app.nfe.pedido import EPEC_NFCE_FORA, ContingenciaIn, PedidoNfeIn
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import (
     ProtocoloDeOutraAssinatura,
+    cstat_da_prova,
+    cstat_gravado,
     digest_assinado,
     foi_cancelada,
     gravar_autorizacao,
@@ -251,7 +260,8 @@ class EmissaoV2Out(DocumentoV2Out):
             "alíquota da compra governamental contraria o art. 473 da LC 214/2025 e nenhuma regra de validação a recusa "
             "(os dois só na resposta da emissão), e "
             "`TOTAL_COM_CBS_IBS_DE_TESTE`, quando o vNFTot de 01/01 a 28/02/2027 soma IBS ou CBS, ainda não cobrados "
-            "(também na consulta)"
+            "(também na consulta), e `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código), um por alerta que a SEFAZ mandou "
+            "com a autorização (cStat 120) ou com a rejeição, até 5, com o `xMsg` literal em `mensagem` (também na consulta)"
         ),
     )
 
@@ -650,13 +660,14 @@ async def _situacao_na_venda(
     documento = await db.scalar(consulta.with_for_update() if travar else consulta)
     if documento is not None and tem_autorizacao(documento):
         return None if foi_cancelada(documento) else AUTORIZADA_NA_VENDA
+    estado = contingencia_v2.estado_vigente(tentativa)
     divergente = (tentativa.rejeicao or {}).get(
         "codigo"
     ) == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
     return (
         "tem a chave autorizada para outro XML"
         if divergente
-        else (None if tentativa.estado in SUBSTITUIVEIS else f"está em {tentativa.estado}")
+        else (None if estado in SUBSTITUIVEIS else f"está em {estado}")
     )
 
 
@@ -1124,7 +1135,8 @@ def xml_servido(registro: DocumentoV2, documento: FiscalDocument | None) -> byte
         xml = documento.xml_assinado
     if not xml:
         raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO, detalhe=f"estado atual: {registro.estado}"
+            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
+            detalhe=f"estado atual: {contingencia_v2.estado_vigente(registro)}",
         )
     return xml.encode("utf-8")
 
@@ -1140,7 +1152,7 @@ async def _saida(
     return DocumentoV2Out(
         modelo=registro.modelo,
         referencia=registro.referencia,
-        estado=registro.estado,
+        estado=contingencia_v2.estado_vigente(registro),
         ja_existia=ja_existia,
         ambiente=registro.ambiente,
         autoridade="simulador" if registro.ambiente == "simulacao" else "sefaz",
@@ -1148,14 +1160,19 @@ async def _saida(
         serie=int(documento.serie) if documento and documento.serie else None,
         chave=documento.chave if documento else None,
         prova=ProvaOut(**prova),
-        rejeicao=com_orientacao(MODELOS[ModeloV2(registro.modelo)].codigo, registro.rejeicao),
+        rejeicao=com_orientacao(
+            MODELOS[ModeloV2(registro.modelo)].codigo, sem_alertas(registro.rejeicao)
+        ),
         contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         outra_nota_da_venda=await _outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
-        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
+        avisos=[
+            *avisos_do_xml(documento.xml_assinado if documento else None),
+            *avisos_da_sefaz(documento.xml_autorizado if documento else None, registro.rejeicao),
+        ],
     )
 
 
@@ -1179,7 +1196,7 @@ async def _outra_nota_da_venda(
 
 
 def _emitido(pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out) -> EmissaoV2Out:
-    avisos = [*avisos_do_pedido(pedido), *avisos_do_total(saida.avisos)]
+    avisos = [*avisos_do_pedido(pedido), *avisos_do_documento(saida.avisos)]
     return EmissaoV2Out(**saida.model_dump(exclude={"avisos"}), avisos=avisos)
 
 
@@ -1510,10 +1527,10 @@ async def emitir_documento(
                 detalhe=f"substitui_referencia {pedido.substitui_referencia} não existe",
             )
         await db.refresh(anterior)
-        if anterior.estado not in SUBSTITUIVEIS:
+        if (estado_anterior := contingencia_v2.estado_vigente(anterior)) not in SUBSTITUIVEIS:
             raise ErroDeCliente(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-                detalhe=f"a referência anterior está em {anterior.estado}",
+                detalhe=f"a referência anterior está em {estado_anterior}",
             )
         await conferir_venda(db, tenant, modelo, raiz, ambiente=pedido.ambiente)
         documento_anterior = await _documento(db, anterior)
@@ -1830,7 +1847,10 @@ async def emitir_documento(
         )
         if not resultado.autorizada and registro.estado != "processando":
             registro.rejeicao = sem_apagar_divergencia(
-                registro, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+                registro,
+                com_alertas(
+                    {"cStat": resultado.cstat, "xMotivo": resultado.motivo}, resultado.alertas
+                ),
             )
     # As linhas foram lidas antes da rede: relidas (já travadas pelo serviço, antes do documento), mostram se a prova
     # (da v1 no meio do envio, ou a do próprio retorno) já as fechou.
@@ -1839,7 +1859,7 @@ async def emitir_documento(
         if linha.status == STATUS_AUTORIZADA:
             # A prova fechou a linha antes desta resposta (no próprio envio ou pela v1 no meio dele).
             contingencia.anotar_transmissao(linha, cstat=resultado.cstat, motivo=resultado.motivo)
-        elif resultado.cstat in provas.CSTAT_INCERTA:
+        elif resultado.cstat in provas.CSTAT_INCERTA or resultado.sem_prova:
             contingencia.anotar_duplicidade(linha, cstat=resultado.cstat, motivo=resultado.motivo)
         else:
             contingencia.anotar_tentativa(
@@ -2083,6 +2103,10 @@ async def _reconsultar(
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     if await rotas_de_contingencia().reconsultar(db, tenant, registro, transporte=transporte_real):
         return await _saida(db, registro, await _documento(db, registro))
+    # Rejeitada por engano (o 120 que o motor não reconhecia): daqui em diante é a situação incerta que sempre foi.
+    if (vigente := contingencia_v2.estado_vigente(registro)) != registro.estado:
+        registro.estado = vigente
+        await avisar(db, tenant, registro)
     documento = await _documento(db, registro)
     if registro.estado == "cancelamento_pendente":
         # Quem decide é a prova do evento, que a consulta de situação lista.
@@ -2095,8 +2119,8 @@ async def _reconsultar(
     if documento is not None and not documento.chave and documento.numero:
         herdeira = await _herdeira_da_chave(db, tenant, modelo, registro, documento)
         if herdeira is not None and (
-            herdeira.estado in A_RECONSULTAR
-            or (registro.estado == "erro_envio" and herdeira.estado in SUBSTITUIVEIS)
+            contingencia_v2.estado_vigente(herdeira) in A_RECONSULTAR
+            or (registro.estado in CEDEU_E_PODE_CHEGAR and herdeira.estado in SUBSTITUIVEIS)
         ):
             # A chave passou à substituta: quem pergunta é ela, com o desfecho dela desconhecido ou também sem nota
             # (o "não consta" que encerrou esta não é definitivo enquanto a chave não tem nota de outro XML). A
@@ -2111,8 +2135,12 @@ async def _reconsultar(
                 transporte_real=transporte_real,
                 pela_anterior=True,
             )
+            await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
             await db.refresh(registro)
+            await _encerrar_incerta_que_cedeu(db, tenant, registro, herdeira)
             return await _saida(db, registro, await _documento(db, registro))
+        if herdeira is not None:
+            await _encerrar_incerta_que_cedeu(db, tenant, registro, herdeira)
     if (
         documento is None
         or not documento.chave
@@ -2256,10 +2284,34 @@ async def _perguntar(
     )
 
 
+#: Estados da tentativa que cedeu a chave e cuja nota ainda pode aparecer no autorizador: o lote que chega depois do 217 e
+#: a autorizada com alerta que foi lida como rejeição (`estado_vigente`), a única incerta que chegou a ceder a chave.
+CEDEU_E_PODE_CHEGAR = frozenset({"erro_envio", "situacao_incerta"})
+
+
+async def _encerrar_incerta_que_cedeu(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, herdeira: DocumentoV2
+) -> None:
+    """A incerta que cedeu a chave termina sem nota quando a chave está autorizada para o XML da substituta, ou não consta
+    no autorizador (217): em nenhum dos dois casos existe nota desta. Sem isso ela barraria a venda para sempre."""
+    if registro.estado != "situacao_incerta" or herdeira.estado in A_RECONSULTAR:
+        return
+    dela = await _documento(db, herdeira)
+    if dela is None or not (tem_autorizacao(dela) or cstat_gravado(dela) == "217"):
+        return
+    registro.estado = "erro_envio"
+    registro.rejeicao = {
+        "cStat": "217",
+        "xMotivo": f"a chave ficou com a tentativa {herdeira.referencia}; esta terminou sem nota",
+    }
+    await avisar(db, tenant, registro)
+    await db.commit()
+
+
 async def _herdou_a_chave(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2, documento: FiscalDocument
 ) -> bool:
-    """Uma tentativa anterior da cadeia em `erro_envio` (lote que pode chegar depois do 217) cedeu a chave a esta
+    """Uma tentativa anterior da cadeia em `CEDEU_E_PODE_CHEGAR` cedeu a chave a esta
     (`_cnf_da_mesma_chave`): a nota dela pode chegar com esta chave, e a reconsulta desta, terminada sem nota, pergunta.
     A rejeitada que cedeu a chave não tem nota a chegar."""
     referencia = registro.substitui_referencia
@@ -2268,7 +2320,7 @@ async def _herdou_a_chave(
     ):
         dela = await _documento(db, anterior)
         if (
-            anterior.estado == "erro_envio"
+            contingencia_v2.estado_vigente(anterior) in CEDEU_E_PODE_CHEGAR
             and dela is not None
             and not dela.chave
             and dela.numero == documento.numero
@@ -2458,7 +2510,7 @@ async def _chave_de_outra_tentativa(
             resultado=resultado,
             detalhe={
                 "chave": exc.chave,
-                "cstat": "100" if quem is dono else "204",
+                "cstat": cstat_da_prova(documento_dono) if quem is dono else "204",
                 "idempotency_key": quem.referencia,
                 "motivo": motivo,
             },
@@ -2501,7 +2553,9 @@ async def _divergencia(
         resultado="autorizacao_de_outro_xml",
         detalhe={
             "chave": exc.chave,
-            "cstat": "100",
+            "cstat": etree.fromstring(exc.protocolo_xml, parser_endurecido()).findtext(
+                f".//{{{NS}}}cStat"
+            ),
             "idempotency_key": referencia,
             "motivo": causa,
         },
@@ -2848,7 +2902,7 @@ async def pedir_evento(
     if not evento_cabe(antes, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {registro.estado}",
+            detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {contingencia_v2.estado_vigente(registro)}",
         )
     documento = await _documento(db, registro)
     assert documento is not None and documento.chave  # `autorizado` só existe com documento e prova

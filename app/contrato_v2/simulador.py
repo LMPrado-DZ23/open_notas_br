@@ -12,8 +12,8 @@ Marcas de simulação, para nenhuma prova sintética passar por real:
 - `verAplic` é `SIMULADOR-ONB` e todo `xMotivo` começa com `SIMULACAO:`;
 - o `nProt` sintético começa com `9`.
 
-Cenários (`cenario_simulacao` do pedido): `autorizar` (cStat 100), `rejeitar` (cStat 999, "erro não
-catalogado"), `denegar` (cStat 302, uso denegado) e `sem_resposta` (o envio estoura; nada é registrado, e
+Cenários (`cenario_simulacao` do pedido): `autorizar` (cStat 100), `autorizar_com_alerta` (cStat 120, com dois alertas
+no grupo PR13 da NT 2026.002 v1.11, p. 6), `rejeitar` (cStat 999, "erro não catalogado"), `denegar` (cStat 302, uso denegado) e `sem_resposta` (o envio estoura; nada é registrado, e
 a consulta posterior responde 217, "não consta").
 
 Inutilização (`inutNFe`) é sempre homologada (cStat 102, protocolo sintético). `cenario` vale só para a
@@ -44,9 +44,16 @@ URL_SIMULADOR = "https://simulador.sefaz.invalid/nfe"
 
 CENARIOS = {
     "autorizar": ("100", "SIMULACAO: Autorizado o uso da NF-e"),
+    "autorizar_com_alerta": ("120", "SIMULACAO: Autorizado o uso da NF-e, com alerta"),
     "rejeitar": ("999", "SIMULACAO: Rejeição: Erro não catalogado"),
     "denegar": ("302", "SIMULACAO: Uso Denegado: Irregularidade fiscal do destinatário"),
 }
+#: Os alertas do cenário `autorizar_com_alerta`: a mensagem da regra 5E17-65 (NT 2026.002 v1.11, p. 24) e uma sem `cMsg`,
+#: que a nota deixa opcional (PR14, p. 6).
+ALERTAS = (
+    "<cMsg>172</cMsg><xMsg>SIMULACAO: Alerta: Situação do CNPJ destinatário inabilitado no momento da "
+    "autorização</xMsg><xMsg>SIMULACAO: Alerta sem código</xMsg>"
+)
 
 
 def _agora() -> str:
@@ -109,6 +116,7 @@ class SefazSimulada:
         chave = inf.attrib["Id"][3:]
         digest = raiz.findtext(f".//{{{NS_DSIG}}}DigestValue") or ""
         cstat, motivo = CENARIOS[self.cenario]
+        alertas = ALERTAS if cstat == "120" else ""
         protocolo = "" if cstat == "999" else f"<nProt>{_protocolo(chave)}</nProt>"
         momento = _agora()
         return _envelope(
@@ -119,7 +127,7 @@ class SefazSimulada:
             f'<protNFe versao="4.00"><infProt><tpAmb>{TP_AMB}</tpAmb><verAplic>{VER_APLIC}</verAplic>'
             f"<chNFe>{chave}</chNFe><dhRecbto>{momento}</dhRecbto>{protocolo}"
             f"<digVal>{digest}</digVal><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>"
-            "</infProt></protNFe></retEnviNFe>"
+            f"{alertas}</infProt></protNFe></retEnviNFe>"
         )
 
     def _evento(self, raiz: etree._Element) -> bytes:

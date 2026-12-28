@@ -649,7 +649,8 @@ export interface DocumentoV2 {
    * `null` quando não há, e nos outros modelos. */
   outra_nota_da_venda: string | null;
   sequencia_aviso: number;
-  /** Não impedem a emissão. Na emissão e na consulta: `TOTAL_COM_CBS_IBS_DE_TESTE` (01 e 02/2027), `SIMPLES_SEM_GTRIBSN`,
+  /** Não impedem a emissão. Na emissão e na consulta: `TOTAL_COM_CBS_IBS_DE_TESTE` (01 e 02/2027), `ALERTA_SEFAZ_<cMsg>` (NF-e e
+   * NFC-e: alerta da SEFAZ; com `cStat` 120 a nota está autorizada), `SIMPLES_SEM_GTRIBSN`,
    * `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. Só na emissão da NF-e: `COMPRA_GOV_FORA_DO_ART_473` (alíquota da compra
    * governamental contrária ao art. 473 da LC 214/2025). */
   avisos: AvisoDeDocumento[];

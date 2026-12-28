@@ -26,6 +26,7 @@ from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.nfe.consulta import modelo_da_chave
 from app.nfe.epec import TIPO_EVENTO, ResultadoEPEC
 from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.veredito import CSTAT_AUTORIZADA
 
 
 class RegularizacaoInvalida(ValueError):
@@ -157,7 +158,7 @@ async def enfileirar(
 
 
 def _status_do_retorno(cstat: str) -> StatusRegularizacao:
-    if cstat in {"100", "150"}:
+    if cstat in CSTAT_AUTORIZADA:
         return StatusRegularizacao.SIMULADA
     if cstat == "217":
         return StatusRegularizacao.NAO_CONSTA

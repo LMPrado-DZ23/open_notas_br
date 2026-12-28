@@ -16,6 +16,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.nfe.consulta import modelo_da_chave
 from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.veredito import CSTAT_AUTORIZADA
 
 
 class DocumentoNaoEncontrado(LookupError):
@@ -123,7 +124,7 @@ def _status_do_retorno(cstat: str) -> StatusConsultaReciboNfce:
         return StatusConsultaReciboNfce.SIMULADO_PROCESSANDO
     if cstat == "104":
         return StatusConsultaReciboNfce.SIMULADO_PROCESSADO
-    if cstat in {"100", "150"}:
+    if cstat in CSTAT_AUTORIZADA:
         return StatusConsultaReciboNfce.SIMULADO_AUTORIZADO
     if cstat == "106":
         return StatusConsultaReciboNfce.SIMULADO_INEXISTENTE

@@ -38,6 +38,7 @@ from app.db.models.contingencia import (
 )
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
+from app.nfe import veredito
 
 EM_CONTINGENCIA = "em_contingencia"
 SITUACAO_INCERTA = "situacao_incerta"
@@ -180,7 +181,7 @@ def bloco(linha: DocumentoContingencia | None) -> ContingenciaV2Out | None:
         autorizador=linha.autorizador,
         dhCont=linha.dh_cont,
         xJust=linha.justificativa,
-        situacao=linha.status,
+        situacao=saida.status,
         prazo_transmissao=linha.prazo_transmissao,
         prazo_regra=saida.prazo_regra,
         fora_do_prazo=saida.fora_do_prazo,
@@ -247,11 +248,25 @@ def estado_da_linha(linha: DocumentoContingencia) -> str | None:
         return None
     if linha.status == STATUS_EPEC_RECUSADO:
         return "rejeitado"
-    if linha.status == STATUS_REJEITADA:
+    if contingencia.status_vigente(linha) == STATUS_REJEITADA:
         return "denegado" if denegada(linha.modelo, linha.ultimo_cstat) else "rejeitado"
     if epec_sem_registro(linha):
         return SITUACAO_INCERTA
     return EM_CONTINGENCIA
+
+
+def estado_vigente(registro: DocumentoV2) -> str:
+    """O estado gravado, salvo a NF-e ou NFC-e `rejeitado` com `cStat` de autorização: a autorizada com alerta (120) que o
+    motor não reconhecia. Ela pode valer na SEFAZ: está em `situacao_incerta`, a reconsulta a fecha com a prova, e até lá
+    nenhuma outra nota da mesma venda sai nem reaproveita o número."""
+    cstat = (registro.rejeicao or {}).get("cStat")
+    if (
+        registro.estado == "rejeitado"
+        and MODELOS[ModeloV2(registro.modelo)].codigo in veredito.MODELOS
+        and cstat in veredito.CSTAT_SEM_PROVA
+    ):
+        return SITUACAO_INCERTA
+    return registro.estado
 
 
 def epec_sem_registro(linha: DocumentoContingencia) -> bool:
@@ -262,7 +277,7 @@ def rejeicao_da_linha(linha: DocumentoContingencia) -> dict[str, Any] | None:
     """`cStat` e `xMotivo` literais da recusa (ONB-033): do EPEC ou da transmissão posterior."""
     if linha.status == STATUS_EPEC_RECUSADO:
         return {"cStat": linha.epec_cstat, "xMotivo": linha.epec_motivo}
-    if linha.status == STATUS_REJEITADA:
+    if contingencia.status_vigente(linha) == STATUS_REJEITADA:
         return {"cStat": linha.ultimo_cstat, "xMotivo": linha.ultimo_motivo}
     return None
 
@@ -371,6 +386,7 @@ __all__ = [
     "e_simulada",
     "epec_sem_registro",
     "estado_da_linha",
+    "estado_vigente",
     "exigir_nao_substituida",
     "linha_da_anterior",
     "linha_de",

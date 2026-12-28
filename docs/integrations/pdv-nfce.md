@@ -184,6 +184,13 @@ A resposta 201 vem com `autorizada` `false`, `cstat` vazio e o bloco `contingenc
 (`prazo_transmissao`: fim do primeiro dia útil seguinte, Anexo IV §2 e §3). O QR Code off-line é assinado pelo
 motor com o A1 do cofre; o campo `assinatura_qrcode` do pedido é obsoleto e ignorado.
 
+### Autorizada com alerta (`cstat` 120)
+
+Desde 05/10/2026 a SEFAZ pode autorizar a NFC-e com alerta (NT 2026.002 v1.11, §2). `autorizada` é `true` e `cstat` é
+`120`: entregue a nota e não a emita de novo. Os alertas estão no `protNFe` do `xml_autorizado` (`cMsg` e `xMsg`, até 5);
+no `/v2`, em `avisos`. Se uma versão anterior gravou a nota como rejeitada com `120`, chame
+`POST /v1/nfce/{chave}/reconciliar` (ou, na off-line, `POST /v1/nfce/{chave}/regularizacao`): a consulta traz a prova.
+
 ## 4. Imprimir
 
 `GET /v1/contingencia/{chave}/representacao` devolve o DANFE NFC-e com "EMITIDA EM CONTINGÊNCIA"; `via=estabelecimento`
@@ -194,7 +201,7 @@ imprime a 2ª via do estabelecimento (Anexo IV §4). Depois da autorização, a 
 O **worker** transmite sozinho as NFC-e off-line pendentes (`app.contingencia.regularizacao_nfce`): uma por vez, com
 reserva por prazo (dois workers não pegam a mesma), espera crescente (1, 5, 15 e 60 min) e, antes de reenviar o que
 ficou sem resposta, **consulta a chave**. Vencido o prazo legal, sai uma vez o webhook `contingencia.prazo_vencido`;
-a transmissão continua (a autorização sai "fora de prazo", 150). O worker respeita a trava de produção e o escopo
+a transmissão continua (a autorização sai "fora de prazo", 150, ou 120 se houver alerta). O worker respeita a trava de produção e o escopo
 da chave, como as rotas.
 
 O PDV acompanha por `GET /v1/nfce/{chave}/regularizacao` ou `GET /v1/contingencia/{chave}` (e a lista

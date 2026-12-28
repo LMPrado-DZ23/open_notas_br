@@ -4125,3 +4125,54 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 - A NF3e continua sem conferir a alíquota do ano (316, 321 e 326).
 - A NT CT-e 2027.001, p. 6, revoga a 909 (complementar do Simples com chaves de meses diferentes) e cria a 1119: um só CT-e complementado. O motor
   ainda recusa pela 909. Com a 1119 em vigor o mesmo pedido, com dois ou mais complementados, continua recusado, por outro código.
+
+## 2026-12-28 — `cStat` 120: NF-e e NFC-e autorizadas com alerta
+
+**O fato.** A NT 2026.002 v1.11 (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.002-v.1.11.pdf`) criou o resultado 120,
+"Autorizado o uso da NF-e, com alerta", em produção desde 05/10/2026 (p. 3; a v1.11 só adiou I08-180, BA02-35 e VC02-40). O motor só
+reconhecia 100 e 150 e gravava a nota como rejeitada, embora ela valha na SEFAZ. As páginas 3 a 6 e 24 foram conferidas na imagem: nada do §2
+está riscado.
+
+| O que a nota diz | Onde | No motor |
+|---|---|---|
+| 100, 120 e 150 autorizam | §2.1, p. 4 | `app/nfe/veredito.py`, fonte única da NF-e e da NFC-e |
+| A nota "será autorizada normalmente", sem ser "corrigida e novamente transmitida" | p. 5 | estado `autorizado`, com a prova |
+| Fora de prazo e com alerta: 120, não 150 | p. 5 | os três valem; o 150 que trouxer alertas também os mostra |
+| Até 5 alertas; a rejeição traz os achados até ela | §2.2, p. 5 | `avisos` na autorização e na rejeição |
+| Grupo PR13 (0-5): `cMsg` 0-1, de 1 a 4 dígitos; `xMsg` 1-1, até 255 | p. 6 | `ler_alertas` |
+| Vale na autorização, no recibo e na consulta | §2.3, p. 5 | os três caminhos |
+| 5E17-65, modelo 65, mensagem 172, efeito alerta | p. 24 | texto do simulador; a regra é do autorizador |
+
+### Decisões
+
+1. **O 120 vale nos dois modelos.** A nota diz "inicialmente somente para a NFC-e" (p. 4), mas a tabela é "da validação da NF-e". Se a SEFAZ
+   responder 120 numa NF-e com protocolo da própria chave, recusá-lo repetiria o defeito.
+2. **Não vale nos outros.** Os manuais e notas em `sources/` foram varridos por "com alerta". Só o BP-e o usa, e para evento: o 134, "Evento
+   registrado com alerta para situação" (`MOC-BPe-VisaoGeral-v1.00b.pdf`, p. 50). CT-e, MDF-e, NFCom, NF3e, NFAg, NFGás, BP-e e DC-e ficam
+   com o conjunto deles.
+3. **Os alertas saem em `avisos`**, que o contrato já tem, na emissão, na repetição e na leitura. Um campo próprio mudaria a resposta de toda nota;
+   a lista sem alerta continua como era. O código é `ALERTA_SEFAZ_<cMsg>`, com prefixo próprio para não colidir com os do motor.
+4. **Sem migration.** Os da autorização já ficam no `protNFe` do `xml_autorizado`; os da rejeição, em `rejeicao.alertas` do registro, só quando
+   há. O texto é da SEFAZ: vai cortado em 255, até 5, e não entra em log, auditoria nem webhook.
+5. **Sem a prova, incerta.** 100, 120 ou 150 sem protocolo ou de outra chave, e 104 sem o `protNFe` da nota: a nota pode valer. O estado é
+   `situacao_incerta`, e a consulta decide.
+6. **Documento já gravado como rejeitado com 120.** O estado é derivado na leitura (`estado_vigente`, `status_vigente`), sem corrigir o banco em
+   massa: a prova só vem da SEFAZ. A reconsulta grava a prova com o mesmo número e a mesma chave. Até lá a repetição não transmite, a
+   substituição recebe 409 e o número não volta à fila. Se a venda já tinha sido reemitida com a mesma chave, a consulta devolve a chave a quem o
+   autorizador autorizou; se a chave ficou com a substituta, ou não consta, a primeira termina sem nota.
+
+### Divergências da fonte
+
+- `leiauteConsSitNFe_v4.00.xsd` não tem o grupo dos alertas no `protNFe`, também no pacote PL_010d v1.03; a nota diz que a consulta o devolve
+  (§2.3). Pelo XSD, a resposta certa da SEFAZ seria recusada.
+- `leiauteNFe_v4.00.xsd` aceita de 0 a 5 pares, mas exige o `cMsg` que a nota deixa opcional (PR14).
+- Nos dois casos o XSD confere a resposta sem os alertas, e o `protNFe` é guardado como veio.
+
+### O que fica fora
+
+- Nenhuma transmissão real: o 120 foi exercitado só com autorizador dublê.
+- O catálogo de rejeições não ganhou 120 nem 172: ele vem do Anexo I do MOC, que não os traz, e nenhum dos dois é rejeição.
+- O recibo da `/v1` grava a prova e não fecha a fatura, como já era com o 100.
+
+Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py` e `tests/test_nfe_veredito.py` (com a varredura
+que recusa outra cópia do conjunto).
