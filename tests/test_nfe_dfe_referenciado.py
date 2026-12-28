@@ -17,9 +17,12 @@ from app.contrato_v2.regras_dfe_item import emitente_de_fora
 from app.contrato_v2.regras_rtc import Etapa
 from app.contrato_v2.simulador import SefazSimulada
 from app.core.catalogo_erros import ErroDeCliente
+from app.db.models.enums import AmbienteFiscal
+from app.db.models.invoice import FiscalDocument
 from app.nfe.base import digito_verificador
 from pydantic import ValidationError
 from scripts.gerar_integracao_v2 import REFERENCIA_NO_ITEM
+from sqlalchemy import update
 
 from tests import nfe_conteudo_comum as c
 from tests.nfe_comum import tenant_com_escopo
@@ -430,6 +433,19 @@ async def _cancelada(cliente, tenant) -> str:
     return chave
 
 
+async def _ambiente_da_nota(sessao, chave: str, ambiente: AmbienteFiscal) -> None:
+    await sessao.execute(
+        update(FiscalDocument).where(FiscalDocument.chave == chave).values(ambiente=ambiente)
+    )
+    await sessao.commit()
+
+
+async def _cancelada_em_producao(cliente, tenant, sessao) -> str:
+    chave = await _cancelada(cliente, tenant)
+    await _ambiente_da_nota(sessao, chave, AmbienteFiscal.PRODUCAO)
+    return chave
+
+
 def _citando(chave: str) -> tuple[dict, dict]:
     """A nota citada no cabeçalho (`refNFe` e `refNFeSig`, de código zerado) e no item; juntos a VC01-20 recusa."""
     sig = _com_dv(chave[:35] + "0" * 8)
@@ -515,7 +531,7 @@ def _em_producao(dia: str) -> dict:
 async def test_cada_regra_recusa_a_cancelada_desde_a_vigencia(
     cliente, tenant_pronto, sessao_db, monta, antes, desde, achada
 ):
-    chave = await _cancelada(cliente, tenant_pronto)
+    chave = await _cancelada_em_producao(cliente, tenant_pronto, sessao_db)
     recusa = monta(chave, **_em_producao(desde))
     assert await _recusas(sessao_db, tenant_pronto, recusa) == [achada]
     assert await _recusas(sessao_db, tenant_pronto, monta(chave, **_em_producao(antes))) == []
@@ -529,7 +545,7 @@ async def test_cada_regra_recusa_a_cancelada_desde_a_vigencia(
 
 
 async def test_excecoes_das_regras_da_cancelada(cliente, tenant_pronto, sessao_db):
-    chave = await _cancelada(cliente, tenant_pronto)
+    chave = await _cancelada_em_producao(cliente, tenant_pronto, sessao_db)
     abril = _em_producao("2027-04-26")
     de_outra_uf = c.EMITENTE | {"uf": "SP"}
     for corpo, modelo in [
@@ -579,6 +595,7 @@ async def test_cancelamento_sem_confirmacao_avisa_e_nao_recusa(
     with monkeypatch.context() as sem_resposta:
         sem_resposta.setattr(SefazSimulada, "enviar", queda)
         await _evento(cliente, tenant_pronto, referencia)
+    await _ambiente_da_nota(sessao_db, chave, AmbienteFiscal.PRODUCAO)
     corpo = _complementar(chave, **_em_producao("2027-04-26"))
     assert await _recusas(sessao_db, tenant_pronto, corpo) == []
     avisos = await avisos_das_referencias(
@@ -589,7 +606,7 @@ async def test_cancelamento_sem_confirmacao_avisa_e_nao_recusa(
 
 
 async def test_nota_cancelada_de_outra_conta_nao_e_revelada(cliente, tenant_pronto, sessao_db):
-    chave = await _cancelada(cliente, tenant_pronto)
+    chave = await _cancelada_em_producao(cliente, tenant_pronto, sessao_db)
     outro = await tenant_com_escopo(cliente)
     enviado = await cliente.post(
         "/v1/me/certificados",
@@ -598,6 +615,25 @@ async def test_nota_cancelada_de_outra_conta_nao_e_revelada(cliente, tenant_pron
         headers=outro["cabecalho"],
     )
     assert enviado.status_code == 201, enviado.text
+    await _ambiente_da_nota(sessao_db, chave, AmbienteFiscal.HOMOLOGACAO)
     assert await _emitidas(cliente, outro, chave) == []
+    await _ambiente_da_nota(sessao_db, chave, AmbienteFiscal.PRODUCAO)
     corpo = _complementar(chave, **_em_producao("2027-04-26"))
     assert await _recusas(sessao_db, outro, corpo) == []
+
+
+@pytest.mark.parametrize(
+    ("da_nota", "do_pedido"),
+    [(AmbienteFiscal.HOMOLOGACAO, "producao"), (AmbienteFiscal.PRODUCAO, "homologacao")],
+)
+async def test_nota_cancelada_de_outro_ambiente_e_como_desconhecida(
+    cliente, tenant_pronto, sessao_db, da_nota, do_pedido
+):
+    chave = await _cancelada(cliente, tenant_pronto)
+    await _ambiente_da_nota(sessao_db, chave, da_nota)
+    campos = {"ambiente": do_pedido, "dhEmi": "2027-04-26T10:00:00-03:00"}
+    conta = uuid.UUID(tenant_pronto["tenant"]["id"])
+    for corpo in (_complementar(chave, **campos), _no_item(chave, **campos)):
+        assert await _recusas(sessao_db, tenant_pronto, corpo) == []
+        avisos = await avisos_das_referencias(sessao_db, conta, _pedido(corpo))
+        assert "REFERENCIA_CANCELADA" not in {a.codigo for a in avisos}

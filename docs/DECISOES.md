@@ -4294,7 +4294,7 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
   fala da tag `refNFe`.
 - **Repetição e `REFERENCIA_NAO_CONFERIDA`.** O aviso depende do que a conta sabe da nota referenciada na hora da resposta: some se
   ela é autorizada depois e aparece se o XML dela é apagado. O documento e o status não mudam, e nada é guardado para repeti-lo.
-- **Nota própria cancelada referenciada.** Recusa 422 antes de numerar, só com nota da própria conta cancelada com prova e com a chave
+- **Nota própria cancelada referenciada.** Recusa 422 antes de numerar, só com nota da própria conta, do ambiente do pedido, cancelada com prova e com a chave
   da UF do emitente (NT 2025.002-RTC v1.62, p. 41, 91 e 94): 3BA02-30 (686), NF-e complementar e `refNFe` de modelo 55, desde 29/03/2027
   em homologação e 26/04/2027 em produção; 3VC02-10 (1343), item de NF-e com chave de modelo 55, nas mesmas datas; BB05-170 (1214),
   `gCompraGov/refDFeAnt`, desde 01/07/2026 e 03/08/2026. As exceções de contingência e EPEC dispensam a nota inexistente, e a cancelada

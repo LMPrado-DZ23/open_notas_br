@@ -14,7 +14,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contrato_v2.avisos import AvisoV2Out
@@ -23,6 +23,7 @@ from app.contrato_v2.regras import _regra
 from app.contrato_v2.regras_dfe_item import VC02_40, saida_sem_varejo
 from app.contrato_v2.regras_referencias import BA02_35, modelo_da_chave, varejo_vedado
 from app.contrato_v2.regras_rtc import ETAPA_3, Etapa
+from app.core.ambiente import ambiente_do_contrato_v2
 from app.cte.comum import codigo_da_uf
 from app.db.models.invoice import FiscalDocument, NfeEvento
 
@@ -70,6 +71,18 @@ async def _tp_imp(
     return [(tag, n, regra, achados.get(chave)) for (tag, n), (chave, regra) in referencias.items()]
 
 
+def _das_chaves(citadas: list[tuple[str, int | None, str]]) -> ColumnElement[bool]:
+    """As chaves citadas, por busca no índice (conta, chave). A `refNFeSig` zera o código numérico e, com ele, o dígito
+    verificador: vale o intervalo das chaves que começam igual até o `tpEmis`. Só há dígitos nas nove posições seguintes."""
+    exatas = [chave for tag, _, chave in citadas if not tag.endswith("refNFeSig")]
+    intervalos = [
+        FiscalDocument.chave.between(chave[:35] + "0" * 9, chave[:35] + "9" * 9)
+        for tag, _, chave in citadas
+        if tag.endswith("refNFeSig")
+    ]
+    return or_(FiscalDocument.chave.in_(exatas), *intervalos)
+
+
 def _citadas(pedido: PedidoV2In) -> list[tuple[str, int | None, str]]:
     """(tag, item, chave) de cada documento que o pedido referencia."""
     citadas: list[tuple[str, int | None, str]] = [
@@ -108,8 +121,9 @@ async def _canceladas(
     linhas = await db.execute(
         select(FiscalDocument.chave, cancelada).where(
             FiscalDocument.tenant_id == tenant_id,
-            # Até o `tpEmis`: a `refNFeSig` zera o código numérico e, com ele, o dígito verificador.
-            func.left(FiscalDocument.chave, 35).in_([chave[:35] for _, _, chave in citadas]),
+            # A nota de outro ambiente é como a desconhecida.
+            FiscalDocument.ambiente == ambiente_do_contrato_v2(pedido.ambiente),
+            _das_chaves(citadas),
             or_(cancelada, pedida),
         )
     )
