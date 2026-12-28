@@ -10,12 +10,16 @@ import uuid
 
 import pytest
 from app.contrato_v2.pedido import PedidoV2In
+from app.contrato_v2.referencias import avisos_das_referencias
 from app.contrato_v2.regras_dfe_item import emitente_de_fora
 from app.nfe.base import digito_verificador
 from pydantic import ValidationError
 from scripts.gerar_integracao_v2 import REFERENCIA_NO_ITEM
 
 from tests import nfe_conteudo_comum as c
+from tests.nfe_comum import tenant_com_escopo
+from tests.test_contrato_v2 import _evento
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_campos_comuns import _com, _item
 from tests.test_nfe_combustivel import _avisos, _regras
 from tests.test_nfe_referencias_vedadas import _tipo_2_emitida
@@ -376,7 +380,7 @@ def test_1329_aceita_a_chave_de_cada_modelo_de_dfe(modelo, cnpj):
 
 
 @pytest.mark.parametrize("cnpj", [OUTRO_CNPJ, "12ABC34501DE35"], ids=["numérico", "alfanumérico"])
-@pytest.mark.parametrize("n_cfe", ["001012", "000012", "123012", "123456", "000000"])
+@pytest.mark.parametrize("n_cfe", ["001012", "000012", "123012", "123456", "000001", "999999"])
 def test_1329_aceita_o_cupom_sat_com_qualquer_numero(n_cfe, cnpj):
     """NT 2025.002-RTC v1.62, p. 85, VC02-03, observação 1: todos os modelos de DF-e."""
     chave = _cupom_sat(n_cfe, cnpj=cnpj)
@@ -390,9 +394,83 @@ def test_1329_aceita_o_cupom_sat_com_qualquer_numero(n_cfe, cnpj):
         _cupom_sat("001012", aamm="2613"),
         _cupom_sat("001012", aamm="9901"),
         _cupom_sat("001012", cnpj="0" * 14),
+        _cupom_sat("000000"),
         _cupom_sat("001012")[:43] + str((int(_cupom_sat("001012")[43]) + 1) % 10),
     ],
-    ids=["UF", "mês", "ano futuro", "documento zerado", "DV"],
+    ids=["UF", "mês", "ano futuro", "documento zerado", "número zerado", "DV"],
 )
 def test_1329_ainda_recusa_o_cupom_sat_impossivel(chave):
     assert "1329" in _em(_devolucao({"chaveAcesso": chave, "nItem": "1"}, dhEmi=ABRIL))
+
+
+def _canceladas(avisos: list[dict]) -> list[tuple[str, int | None, str]]:
+    return [
+        (a["tag"], a["item"], a["regra"].split(", ")[1])
+        for a in avisos
+        if a["codigo"] == "REFERENCIA_CANCELADA"
+    ]
+
+
+async def _nota_propria(cliente, tenant) -> tuple[str, str]:
+    referencia = uuid.uuid4().hex
+    resposta = await _emitir(cliente, tenant, c.venda_interna() | {"referencia": referencia}, "nfe")
+    assert resposta.status_code == 201, resposta.text
+    return referencia, resposta.json()["chave"]
+
+
+def _citando(chave: str) -> tuple[dict, dict]:
+    """A nota citada no cabeçalho (`refNFe` e `refNFeSig`, de código zerado) e no item; juntos a VC01-20 recusa."""
+    sig = _com_dv(chave[:35] + "0" * 8)
+    cabecalho = c.venda_interna() | {"NFref": [{"refNFe": chave}, {"refNFeSig": sig}]}
+    item = _venda({"chaveAcesso": chave, "nItem": "1"})
+    return cabecalho | {"referencia": uuid.uuid4().hex}, item | {"referencia": uuid.uuid4().hex}
+
+
+async def _emitidas(cliente, tenant, chave: str) -> list[tuple[str, int | None, str]]:
+    """Emite as duas notas que citam a `chave`; a repetição devolve os mesmos avisos."""
+    achadas = []
+    for corpo in _citando(chave):
+        resposta = await _emitir(cliente, tenant, corpo, "nfe")
+        assert resposta.status_code == 201, resposta.text
+        repetida = await _emitir(cliente, tenant, corpo, "nfe")
+        assert (repetida.status_code, repetida.json()["avisos"]) == (200, resposta.json()["avisos"])
+        achadas += _canceladas(resposta.json()["avisos"])
+    return achadas
+
+
+async def test_nota_propria_cancelada_referenciada_sai_com_aviso(cliente, tenant_pronto, sessao_db):
+    """3BA02-30, 3BA02-70, BB05-170 e 3VC02-10: o motor avisa, não recusa."""
+    referencia, chave = await _nota_propria(cliente, tenant_pronto)
+    assert await _emitidas(cliente, tenant_pronto, chave) == []
+
+    cancelada, _ = await _evento(cliente, tenant_pronto, referencia)
+    assert cancelada.status_code == 201, cancelada.text
+    assert await _emitidas(cliente, tenant_pronto, chave) == [
+        ("NFref[1]/refNFe", None, "3BA02-30 (686) e 3BA02-70 (1095)"),
+        ("NFref[2]/refNFeSig", None, "3BA02-30 (686) e 3BA02-70 (1095)"),
+        ("DFeReferenciado[1]/chaveAcesso", 1, "3VC02-10 (1343)"),
+    ]
+
+    compra = {"tpEnteGov": "1", "pRedutor_ppm": 0, "tpOperGov": "2", "refDFeAnt": [chave]}
+    pedido = PedidoV2In.model_validate(c.venda_interna() | {"gCompraGov": compra})
+    avisos = await avisos_das_referencias(
+        sessao_db, uuid.UUID(tenant_pronto["tenant"]["id"]), pedido
+    )
+    assert _canceladas([a.model_dump() for a in avisos]) == [
+        ("gCompraGov/refDFeAnt[1]", None, "BB05-170 (1214)")
+    ]
+
+
+async def test_nota_cancelada_de_outra_conta_nao_e_revelada(cliente, tenant_pronto):
+    referencia, chave = await _nota_propria(cliente, tenant_pronto)
+    cancelada, _ = await _evento(cliente, tenant_pronto, referencia)
+    assert cancelada.status_code == 201, cancelada.text
+    outro = await tenant_com_escopo(cliente)
+    enviado = await cliente.post(
+        "/v1/me/certificados",
+        files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+        data={"senha": SENHA.decode(), "apelido": "a1"},
+        headers=outro["cabecalho"],
+    )
+    assert enviado.status_code == 201, enviado.text
+    assert await _emitidas(cliente, outro, chave) == []

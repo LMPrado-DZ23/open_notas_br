@@ -1421,6 +1421,8 @@ Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
   regra recusa.
 - `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota sem XML autorizado na conta, ou uma `refNFeSig`. Se for
   NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).
+- `REFERENCIA_CANCELADA`: a nota referenciada no cabeçalho ou no item é desta conta e está cancelada. A SEFAZ pode
+  recusar (rejeições 686, 1095, 1214 ou 1343, conforme o campo e a finalidade).
 - `CFOP_DE_COMBUSTIVEL_SEM_COMB`: CFOP de combustível ou lubrificante sem o grupo `comb`, também na NFC-e (rejeição 660).
 - `COMBUSTIVEL_SEM_ENCERRANTE`: produto vendido na bomba, na NFC-e ou na NF-e com `tpImp` 6, sem `comb.encerrante`
   (rejeição 378).

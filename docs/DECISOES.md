@@ -4294,6 +4294,11 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
   fala da tag `refNFe`.
 - **Repetição e `REFERENCIA_NAO_CONFERIDA`.** O aviso depende do que a conta sabe da nota referenciada na hora da resposta: some se
   ela é autorizada depois e aparece se o XML dela é apagado. O documento e o status não mudam, e nada é guardado para repeti-lo.
+- **Nota própria cancelada referenciada.** Sai o aviso `REFERENCIA_CANCELADA` para `refNFe`, `refNFeSig`, `gCompraGov/refDFeAnt` e
+  `DFeReferenciado/chaveAcesso`, nunca recusa, e só com a nota da própria conta (a de outra não é lida). A NT 2025.002-RTC v1.62 tem como
+  obrigatórias a 3BA02-30 (686, complementar), a 3BA02-70 (1095, crédito de multa e juros ou retorno), a BB05-170 (1214) e a 3VC02-10
+  (1343): o autorizador recusa; o motor não, porque só conhece o estado que a conta gravou. Como o `REFERENCIA_NAO_CONFERIDA`, segue o
+  estado da nota na hora da resposta.
 - **Contranota de produtor.** Com `refNFP` vedado, o caminho é `refNFe` com a NF-e do produtor. BA10-20 a BA10-50 são facultativas da
   UF e não são conferidas.
 - **Riscado na nota e não aplicado:** BA05-10, BA06-10, BA12-10 a BA15-10, BA20-10, BA20-20, I08-184, I08-186 e VC02-50. VC02-40 vale
@@ -4425,5 +4430,7 @@ MEI só com o CFOP 5102) continua recusada com CSOSN; no CST monofásico, que a 
 v1.62, p. 67, 70, 73 e 77) definem a conta (`qTrib` x alíquota e, na gasolina C, com a mistura). São de implementação futura e dependem de
 tabela ainda não publicada: entram quando ela sair.
 
-**Chave do CF-e SAT no item (VC02-03, observação 1).** Todos os modelos de DF-e são aceitos. Na chave do 59 as posições do número e do
-`tpEmis` da NF-e caem dentro da série e do número do cupom: a 1329 confere só UF, ano, mês, documento e dígito verificador.
+**Chave do CF-e SAT no item (VC02-03, observação 1).** Todos os modelos de DF-e são aceitos. A chave do 59 é cUF, AAMM, CNPJ, 59, série
+do equipamento (9), número do cupom (6), código (6) e DV (ER SAT 2.29.04, 4.7, p. 122; `sources/oficiais/sat-2026-12-28/`). Sem `tpEmis`.
+O número começa em 000001 e reinicia depois de 999999 (p. 68 e 110); 000000 é o cupom do teste fim a fim (p. 24). A 1329 recusa o número
+zerado; a série e o código não são conferidos.
