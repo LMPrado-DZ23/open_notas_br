@@ -65,6 +65,8 @@ class CodigoErro(StrEnum):
     TRILHA_INDISPONIVEL = "TRILHA_INDISPONIVEL"
     #: As vagas de geração de PDF estão tomadas (`app.danfe.fora_do_laco`). O documento não muda.
     GERADOR_DE_PDF_OCUPADO = "GERADOR_DE_PDF_OCUPADO"
+    #: As vagas de decodificação de logotipo estão tomadas (`app.api.v1.logos`). Nada muda.
+    LOGO_OCUPADO = "LOGO_OCUPADO"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
@@ -511,6 +513,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="há PDFs demais sendo gerados agora; o documento não foi alterado",
         proxima_acao="repita depois do tempo de `Retry-After`",
     ),
+    CodigoErro.LOGO_OCUPADO: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Logotipos demais sendo processados",
+        mensagem="há logotipos demais sendo processados agora; nada foi alterado",
+        proxima_acao="repita depois do tempo de `Retry-After`",
+    ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,
         status=503,
@@ -921,7 +931,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.VALIDACAO,
         status=422,
         titulo="Logotipo ilegível",
-        mensagem="o arquivo do logotipo não pôde ser lido (base64 inválido ou imagem incompleta); nada foi alterado",
+        mensagem="o arquivo do logotipo não pôde ser lido (base64 inválido, imagem incompleta ou JPEG com varreduras demais); nada foi alterado",
         proxima_acao="confira o base64 e o arquivo e envie de novo",
     ),
     CodigoErro.CSRT_LIMITE_DA_UF: Definicao(

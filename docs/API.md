@@ -3964,6 +3964,7 @@ Corpo: `application/json`: LogoIn
 - `200`: Successful Response
 - `201`: Primeiro logotipo deste documento
 - `422`: LOGO_FORMATO_NAO_ACEITO, LOGO_GRANDE_DEMAIS, LOGO_PIXELS_DEMAIS, LOGO_ILEGIVEL ou documento inválido; a logo anterior continua valendo
+- `503`: LOGO_OCUPADO: logos demais em decodificação; repetir após `Retry-After`
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/me/logos/{documento}`

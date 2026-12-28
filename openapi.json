@@ -9355,6 +9355,9 @@
           "422": {
             "description": "LOGO_FORMATO_NAO_ACEITO, LOGO_GRANDE_DEMAIS, LOGO_PIXELS_DEMAIS, LOGO_ILEGIVEL ou documento inválido; a logo anterior continua valendo"
           },
+          "503": {
+            "description": "LOGO_OCUPADO: logos demais em decodificação; repetir após `Retry-After`"
+          },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }

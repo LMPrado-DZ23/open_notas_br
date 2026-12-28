@@ -3666,8 +3666,20 @@ por estabelecimento e a rota ainda não existiam (entraram em 2026-12-28, abaixo
 
 - **De quem é.** Uma por tenant e documento do emitente (CNPJ, inclusive alfanumérico, ou CPF), em `logos_emitente`
   (migration 0105). Todo caminho que gera PDF carrega a do tenant do documento para o documento do grupo `emit` do XML
-  (`app/cadastro/logos.py`); `tests/test_logos_emitente.py` reprova chamada de `gerar_pdf` sem ela. Hoje só o DANFE A4
-  desenha; os demais geradores recebem e ignoram.
+  (`app/cadastro/logos.py`); `tests/test_logos_emitente.py` reprova função que entrega `application/pdf` sem ela. Hoje só
+  o DANFE A4 desenha; os demais geradores recebem e ignoram.
+- **Teto de varreduras do JPEG: 32.** No JPEG progressivo cada varredura percorre a imagem inteira e uma vazia ocupa 14
+  bytes: 1 MiB com 73.148 delas ocupava um decodificador por 6 minutos. Os marcadores `SOS` são contados segmento a
+  segmento antes de abrir a imagem. O progressivo do libjpeg usa 6 (cinza), 10 (cor) e 18 (CMYK). Pior arquivo que passa,
+  medido (Windows, máquina em uso): 0,93 s (2.000 x 2.000, 32 varreduras aritméticas e 1 MiB de segmentos EXIF miúdos);
+  sem os segmentos, 0,36 s; o PNG mais lento (1 x 4.000.000, RGBA de 16 bits), 0,41 s.
+- **Admissão.** `EmThread` (as vagas, filas e cotas do gerador de PDF, com thread no lugar do processo): 2 decodificações,
+  8 em espera no processo; por empresa, 1 e 3 em espera; por consumidor, 1 e 5. Acima disso, `503 LOGO_OCUPADO` com
+  `Retry-After`. A vaga volta quando a thread termina, mesmo que quem pediu tenha desistido. Não há prazo que interrompa a
+  thread: o que limita o trabalho são os tetos de bytes, pixels e varreduras.
+- **Leitura no impresso** com `statement_timeout` próprio de 2 s (lock incluído), devolvido ao valor da rota em seguida.
+- **Log.** O `PIL` entra nas bibliotecas presas em `WARNING`: em `DEBUG` imprimia os metadados do arquivo enviado.
+- **Reenvio** da mesma imagem não muda nada, salvo `referencia` diferente enviada, que é gravada (e entra na trilha).
 - **O que se guarda.** A cópia regravada por `app/danfe/logo.py` (PNG; JPEG quando o PNG passaria de 1 MiB e não
   reabriria), nunca o arquivo recebido. `sha256`, `formato`, `largura`, `altura` e `bytes` descrevem o **arquivo
   enviado**, para o cliente comparar com o dele. A `referencia` é guardada e não volta.

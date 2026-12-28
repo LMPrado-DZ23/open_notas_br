@@ -10,6 +10,7 @@ import logging
 import random
 import re
 import struct
+import threading
 import uuid
 import zlib
 from datetime import UTC, datetime, timedelta
@@ -19,8 +20,18 @@ from pathlib import Path
 import pytest
 from app.api.v1 import logos
 from app.cadastro.logos import documento_do_emitente, logo_do_emitente
+from app.consumidores import contexto as contexto_consumidor
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.logging import configurar_logging
 from app.danfe import base
-from app.danfe.logo import LIMITE_BYTES, MotivoRecusa, abrir_logo, regravar_logo
+from app.danfe.logo import (
+    LIMITE_BYTES,
+    LIMITE_VARREDURAS,
+    LogoRecusada,
+    MotivoRecusa,
+    abrir_logo,
+    regravar_logo,
+)
 from app.danfe.nfe import registrar_todas
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.logo_emitente import LogoEmitente
@@ -110,10 +121,17 @@ async def test_guarda_consulta_reenvia_troca_e_remove(cliente, sessao_db, dono) 
     }
     assert (await cliente.get(_rota(), headers=dono)).json() == dados
 
-    repetida = await _enviar(cliente, dono, original, referencia="outra")
-    assert repetida.status_code == 200 and repetida.json() == dados
+    for extra in ({}, {"referencia": "loja 1"}):
+        repetida = await _enviar(cliente, dono, original, **extra)
+        assert repetida.status_code == 200 and repetida.json() == dados
     (linha,) = await _linhas(sessao_db)
     assert linha.referencia == "loja 1"
+    outra_referencia = await _enviar(cliente, dono, original, referencia="outra")
+    assert outra_referencia.status_code == 200
+    assert outra_referencia.json() | {"atualizado_em": None} == dados | {"atualizado_em": None}
+    dados = outra_referencia.json()
+    (linha,) = await _linhas(sessao_db)
+    assert linha.referencia == "outra"
     assert linha.imagem != original and Image.open(BytesIO(linha.imagem)).size == (600, 450)
 
     nova = _imagem("JPEG")
@@ -285,6 +303,199 @@ async def test_dois_envios_simultaneos_nao_duplicam(cliente, sessao_db, dono, mo
     assert len(await _linhas(sessao_db)) == 1
 
 
+# --------------------------------------------------------------------------- varreduras do JPEG
+
+
+def _progressivo(varreduras: int, modo: str = "RGB") -> bytes:
+    """JPEG progressivo com a última varredura (e o que vem antes dela) repetida até `varreduras`."""
+    saida = BytesIO()
+    Image.new(modo, (64, 64)).save(saida, "JPEG", progressive=True)
+    conteudo = saida.getvalue()
+    fim = conteudo.rindex(b"\xff\xd9")
+    ultima = conteudo[conteudo.rindex(b"\xff\xda", 0, fim) : fim]
+    faltam = varreduras - conteudo.count(b"\xff\xda")
+    assert faltam >= 0
+    return conteudo[:fim] + ultima * faltam + conteudo[fim:]
+
+
+@pytest.mark.parametrize("modo", ["L", "RGB", "CMYK"])
+def test_jpeg_progressivo_comum_passa(modo) -> None:
+    saida = BytesIO()
+    Image.new(modo, (64, 64)).save(saida, "JPEG", progressive=True)
+    assert regravar_logo(saida.getvalue()).formato == "JPEG"
+
+
+def test_jpeg_no_teto_de_varreduras_passa() -> None:
+    assert regravar_logo(_progressivo(LIMITE_VARREDURAS)).formato == "JPEG"
+
+
+@pytest.mark.parametrize("sobra", [b"", b"\xff", b"\xff\x00\xff\xd0", b"\xff\x01"])
+def test_jpeg_acima_do_teto_e_recusado_sem_abrir(monkeypatch, sobra) -> None:
+    conteudo = _progressivo(LIMITE_VARREDURAS + 1)
+    # Bytes soltos antes de um marcador, como o decodificador os tolera, não escondem a varredura.
+    conteudo = conteudo.replace(b"\xff\xda", sobra + b"\xff\xda")
+    monkeypatch.setattr(Image, "open", lambda *a, **k: pytest.fail("abriu"))
+    with pytest.raises(LogoRecusada) as recusa:
+        regravar_logo(conteudo)
+    assert recusa.value.motivo is MotivoRecusa.ILEGIVEL and "varreduras" in str(recusa.value)
+
+
+def test_miniatura_dentro_de_um_segmento_e_o_que_vem_depois_do_fim_nao_contam() -> None:
+    """A miniatura do EXIF tem os próprios marcadores: ficam dentro do segmento, que o decodificador pula."""
+    foto = _progressivo(LIMITE_VARREDURAS)
+    dados = b"\xff\xda" * (LIMITE_VARREDURAS + 1)
+    comentario = b"\xff\xfe" + struct.pack(">H", len(dados) + 2) + dados
+    depois = b"\xff\xda\x00\x02" * (LIMITE_VARREDURAS + 1)
+    assert regravar_logo(foto[:2] + comentario + foto[2:] + depois).formato == "JPEG"
+
+
+@pytest.mark.parametrize("cauda", [b"", b"\xff\xe0", b"\xff\xe0\x00"])
+def test_jpeg_cortado_no_meio_de_um_marcador_e_ilegivel(cauda) -> None:
+    with pytest.raises(LogoRecusada) as recusa:
+        regravar_logo(b"\xff\xd8\xff\xe0\x00\x00" + cauda)
+    assert recusa.value.motivo is MotivoRecusa.ILEGIVEL
+
+
+async def test_rota_recusa_varreduras_demais(cliente, dono) -> None:
+    anterior = (await _enviar(cliente, dono, _imagem("PNG"))).json()
+    recusada = await _enviar(cliente, dono, _progressivo(LIMITE_VARREDURAS + 1))
+    assert recusada.status_code == 422 and recusada.json()["codigo"] == "LOGO_ILEGIVEL"
+    assert (await cliente.get(_rota(), headers=dono)).json() == anterior
+
+
+# --------------------------------------------------------------------------- admissão
+
+
+@pytest.fixture
+def decodificador_preso(monkeypatch):
+    """Segura a decodificação de quem enviar `PRESA`; as outras imagens seguem."""
+    presa = _imagem("PNG", (7, 7))
+    comecou, soltar = threading.Event(), threading.Event()
+
+    def regravar(conteudo: bytes):
+        if conteudo == presa:
+            comecou.set()
+            assert soltar.wait(30)
+        return regravar_logo(conteudo)
+
+    monkeypatch.setattr(logos, "regravar_logo", regravar)
+    yield presa, comecou, soltar
+    soltar.set()
+
+
+async def test_uma_empresa_nao_ocupa_o_decodificador_das_outras(
+    cliente, dono, decodificador_preso
+) -> None:
+    presa, comecou, soltar = decodificador_preso
+    outra = (await tenant_com_escopo(cliente))["cabecalho"]
+    muitos = [asyncio.create_task(_enviar(cliente, dono, presa)) for _ in range(20)]
+    assert await asyncio.to_thread(comecou.wait, 10)
+    # Uma gera e três esperam: as outras dezesseis são recusadas na hora.
+    async with asyncio.timeout(10):
+        while sum(tarefa.done() for tarefa in muitos) < 16:
+            await asyncio.sleep(0.01)
+    recusadas = [tarefa.result() for tarefa in muitos if tarefa.done()]
+    for recusada in recusadas:
+        assert recusada.status_code == 503, recusada.text
+        assert recusada.json()["codigo"] == "LOGO_OCUPADO" and recusada.json()["retryable"] is True
+        assert int(recusada.headers["Retry-After"]) > 0
+
+    async with asyncio.timeout(10):
+        assert (await _enviar(cliente, outra, _imagem("PNG"))).status_code == 201
+    soltar.set()
+    codigos = sorted(r.status_code for r in await asyncio.gather(*muitos))
+    assert codigos == [200] * 3 + [201] + [503] * 16
+    assert (logos._DECODIFICADORES._pedidos, logos._DECODIFICADORES._cotas) == (0, {})
+
+
+async def _como_empresa(conteudo: bytes, empresa: uuid.UUID):
+    with contexto_consumidor.usando(None, empresa):
+        return await logos._DECODIFICADORES.rodar(logos.regravar_logo, conteudo)
+
+
+async def test_teto_do_processo_e_desistencia_so_soltam_a_vaga_no_fim_da_thread(
+    decodificador_preso,
+) -> None:
+    presa, comecou, soltar = decodificador_preso
+    vagas = logos._DECODIFICADORES
+    empresa = uuid.uuid4()
+    gerando = asyncio.create_task(_como_empresa(presa, empresa))
+    assert await asyncio.to_thread(comecou.wait, 10)
+    na_fila = [asyncio.create_task(_como_empresa(presa, empresa)) for _ in range(3)]
+    outras = [asyncio.create_task(_como_empresa(presa, uuid.uuid4())) for _ in range(6)]
+    await asyncio.sleep(0.05)
+    assert vagas._pedidos == 10
+    with pytest.raises(ErroDeCliente) as cheio:
+        await _como_empresa(presa, uuid.uuid4())
+    assert cheio.value.codigo is CodigoErro.LOGO_OCUPADO
+
+    for tarefa in (gerando, *na_fila, *outras[1:]):
+        tarefa.cancel()
+    await asyncio.sleep(0.05)
+    # Quem esperava saiu; a thread de quem desistiu continua ocupada e contada.
+    assert vagas._pedidos == 2 and ("empresa", empresa) in vagas._cotas
+    soltar.set()
+    assert (await outras[0]).formato == "PNG"
+    for tarefa in (gerando, *na_fila, *outras[1:]):
+        with pytest.raises(asyncio.CancelledError):
+            await tarefa
+    async with asyncio.timeout(10):
+        while vagas._pedidos:
+            await asyncio.sleep(0.01)
+    assert vagas._cotas == {}
+
+
+async def test_vaga_volta_depois_de_erro() -> None:
+    for _ in range(12):
+        with pytest.raises(LogoRecusada):
+            await _como_empresa(b"nao e imagem", uuid.uuid4())
+    assert (logos._DECODIFICADORES._pedidos, logos._DECODIFICADORES._cotas) == (0, {})
+
+
+# --------------------------------------------------------------------------- log e prazo
+
+
+def test_metadado_da_imagem_nao_vai_para_o_log_em_nivel_nenhum(capsys) -> None:
+    exif = Image.Exif()
+    exif[0x013B] = "SEGREDO-NO-EXIF"
+    info = PngImagePlugin.PngInfo()
+    info.add_text("Author", "SEGREDO-NO-PNG")
+    raiz = logging.getLogger()
+    antes = (raiz.level, list(raiz.handlers))
+    try:
+        configurar_logging("DEBUG", json_output=True)
+        regravar_logo(_imagem("JPEG", exif=exif))
+        regravar_logo(_imagem("PNG", pnginfo=info, exif=exif))
+        saida = capsys.readouterr().out
+    finally:
+        raiz.setLevel(antes[0])
+        raiz.handlers[:] = antes[1]
+    assert "SEGREDO" not in saida and "PIL." not in saida
+
+
+async def test_leitura_presa_no_banco_desiste_logo_e_o_impresso_sai_sem(
+    cliente, sessao_db, dono, caplog
+) -> None:
+    assert (await _enviar(cliente, dono, _imagem("PNG"))).status_code == 201
+    (linha,) = await _linhas(sessao_db)
+    tenant_id, imagem = linha.tenant_id, linha.imagem
+    xml = f"<a><emit><CNPJ>{CNPJ}</CNPJ></emit></a>"
+    prazo = text("select current_setting('statement_timeout')")
+    antes = await sessao_db.scalar(prazo)
+    assert await logo_do_emitente(sessao_db, tenant_id, xml) == imagem
+    assert await sessao_db.scalar(prazo) == antes, "o prazo curto é só da leitura da logo"
+    await sessao_db.commit()
+
+    async with sessao_db.bind.connect() as travando:
+        await travando.execute(text("lock table logos_emitente in access exclusive mode"))
+        with caplog.at_level(logging.WARNING):
+            async with asyncio.timeout(10):
+                assert await logo_do_emitente(sessao_db, tenant_id, xml) is None
+        await travando.rollback()
+    assert "logo_do_emitente_indisponivel" in caplog.text
+    assert await sessao_db.scalar(prazo) == antes
+
+
 # --------------------------------------------------------------------------- escopo e isolamento
 
 
@@ -427,41 +638,57 @@ def test_o_emitente_e_achado_em_todos_os_leiautes(representacao) -> None:
 # --------------------------------------------------------------------------- inventário
 
 
-def _sem_logo(codigo: str) -> list[int]:
-    """Linhas das chamadas que geram PDF para a rota sem passar a logo carregada pelo tenant e pelo XML."""
+def _do_corpo(no: ast.AST):
+    """O que a função executa: sem o decorador e sem as funções de dentro, que são conferidas à parte."""
+    yield no
+    if not isinstance(no, ast.AsyncFunctionDef | ast.FunctionDef):
+        for filho in ast.iter_child_nodes(no):
+            yield from _do_corpo(filho)
+
+
+def _sem_logo(codigo: str) -> list[str]:
+    """Funções que entregam `application/pdf` sem passar adiante a logo lida pelo tenant e pelo XML.
+
+    O que marca o caminho é o tipo entregue (no corpo, e não no decorador), e não o nome de quem gera o PDF.
+    """
     faltam = []
-    for no in ast.walk(ast.parse(codigo)):
-        if not isinstance(no, ast.Call):
+    for funcao in ast.walk(ast.parse(codigo)):
+        if not isinstance(funcao, ast.AsyncFunctionDef | ast.FunctionDef):
             continue
-        nome = getattr(no.func, "id", None) or getattr(no.func, "attr", "")
-        if nome not in ("gerar_pdf", "obter_danfse"):
-            continue
-        valor = next((ast.unparse(k.value) for k in no.keywords if k.arg == "logo"), "")
-        # Em `app/danfse/service.py` a logo chega por parâmetro, de quem chama `obter_danfse`.
-        if not (valor.startswith("await logo_do_emitente(") or valor == "logo"):
-            faltam.append(no.lineno)
+        nos = [no for instrucao in funcao.body for no in _do_corpo(instrucao)]
+        entrega = any(isinstance(n, ast.Constant) and n.value == "application/pdf" for n in nos)
+        logos_passadas = [
+            ast.unparse(n.value) for n in nos if isinstance(n, ast.keyword) and n.arg == "logo"
+        ]
+        # Quem recebe a logo por parâmetro tem de repassá-la.
+        repassa = any(a.arg == "logo" for a in funcao.args.kwonlyargs + funcao.args.args)
+        usa = "logo" in logos_passadas or any(ast.unparse(n) == "com_logo(logo)" for n in nos)
+        if (
+            entrega and not any(v.startswith("await logo_do_emitente(") for v in logos_passadas)
+        ) or (repassa and not usa):
+            faltam.append(funcao.name)
     return faltam
 
 
 @pytest.mark.parametrize(
-    "codigo",
-    ["gerar_pdf(f, x)", "obter_danfse(d, c, situacao=s)", "gerar_pdf(f, x, logo=None)"],
+    "corpo",
+    [
+        "    return Response(await desenhar(x), media_type='application/pdf')",
+        "    return com_sha(await outro(x, logo=None), 'application/pdf')",
+        "    pdf = await outro(x, logo=b'')\n    return Response(pdf, media_type='application/pdf')",
+    ],
 )
-def test_inventario_enxerga_a_chamada_sem_logo(codigo) -> None:
-    assert _sem_logo(codigo) == [1]
+def test_inventario_enxerga_o_caminho_sem_logo(corpo) -> None:
+    assert _sem_logo(f"async def rota(x):\n{corpo}") == ["rota"]
+    assert _sem_logo("async def meio(x, *, logo):\n    return await outro(x)") == ["meio"]
 
 
-def test_todo_caminho_que_gera_pdf_carrega_a_logo() -> None:
+def test_todo_caminho_que_entrega_pdf_carrega_a_logo() -> None:
     faltam = {
-        arquivo.relative_to(APP).as_posix(): linhas
+        arquivo.relative_to(APP).as_posix(): funcoes
         for arquivo in APP.rglob("*.py")
-        if (linhas := _sem_logo(arquivo.read_text(encoding="utf-8")))
+        # `app/danfe` desenha com a logo do contexto (`app.danfe.logo.com_logo`): não lê cadastro.
+        if arquivo.relative_to(APP).parts[0] != "danfe"
+        and (funcoes := _sem_logo(arquivo.read_text(encoding="utf-8")))
     }
     assert faltam == {}
-    repassam = [
-        arquivo.relative_to(APP).as_posix()
-        for arquivo in APP.rglob("*.py")
-        if "logo=logo)" in arquivo.read_text(encoding="utf-8")
-        and "gerar_pdf(" in arquivo.read_text(encoding="utf-8")
-    ]
-    assert repassam == ["danfse/service.py"]

@@ -9,6 +9,7 @@ processo filho de `app.danfe.fora_do_laco`.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -25,6 +26,11 @@ from app.danfe.base import ErroRepresentacao
 ASSINATURAS = {"PNG": b"\x89PNG\r\n\x1a\n", "JPEG": b"\xff\xd8\xff"}
 LIMITE_BYTES = 1024 * 1024
 LIMITE_PIXELS = 4_000_000
+#: Varreduras de um JPEG. Cada uma percorre a imagem inteira e uma vazia ocupa poucos bytes: sem teto, 1 MB prende o
+#: decodificador por minutos. O progressivo do libjpeg usa 6 (cinza), 10 (cor) ou 18 (CMYK).
+LIMITE_VARREDURAS = 32
+#: O próximo marcador: `FF` seguido do código. `FF 00` é dado, `FF D0` a `FF D7` são reinícios e `FF FF` é enchimento.
+_MARCADOR = re.compile(rb"\xff[^\x00\xd0-\xd7\xff]")
 #: O quadro tem cerca de 2 cm: acima disto a imagem só engorda o PDF.
 LADO_IMPRESSO = 600
 
@@ -66,12 +72,34 @@ def _em_rgba(imagem: Image.Image) -> Image.Image:
     return imagem.convert("RGBA")
 
 
+def _varreduras(jpeg: bytes) -> int:
+    """Varreduras (`SOS`) que o decodificador vai percorrer, lidas segmento a segmento até o fim da primeira imagem.
+
+    O conteúdo de cada segmento é pulado pelo tamanho dele (a miniatura do EXIF não conta), e o que houver entre
+    segmentos, como os dados comprimidos, é atravessado até o marcador seguinte, como o libjpeg faz.
+    """
+    total, posicao = 0, 2
+    while total <= LIMITE_VARREDURAS and (marcador := _MARCADOR.search(jpeg, posicao)):
+        codigo, posicao = jpeg[marcador.end() - 1], marcador.end()
+        if codigo == 0xD9:  # fim da imagem
+            break
+        # Os demais marcadores têm segmento, com o tamanho nos dois primeiros bytes.
+        if codigo not in (0x01, 0xD8):
+            total += codigo == 0xDA
+            posicao += max(int.from_bytes(jpeg[posicao : posicao + 2]), 2)
+    return total
+
+
 def _decodificar(conteudo: bytes) -> tuple[str, tuple[int, int], Image.Image]:
     if len(conteudo) > LIMITE_BYTES:
         raise LogoRecusada(MotivoRecusa.TAMANHO, f"o logotipo passa de {LIMITE_BYTES // 1024} KB")
     formato = next((f for f, inicio in ASSINATURAS.items() if conteudo.startswith(inicio)), None)
     if formato is None:
         raise LogoRecusada(MotivoRecusa.FORMATO, _ILEGIVEL)
+    if formato == "JPEG" and _varreduras(conteudo) > LIMITE_VARREDURAS:
+        raise LogoRecusada(
+            MotivoRecusa.ILEGIVEL, f"o JPEG tem mais de {LIMITE_VARREDURAS} varreduras"
+        )
     try:
         with Image.open(BytesIO(conteudo), formats=tuple(ASSINATURAS)) as original:
             medidas = original.size
@@ -134,6 +162,7 @@ def logo_atual() -> ImageReader | None:
 
 __all__ = [
     "LIMITE_BYTES",
+    "LIMITE_VARREDURAS",
     "LogoRecusada",
     "LogoRegravada",
     "MotivoRecusa",

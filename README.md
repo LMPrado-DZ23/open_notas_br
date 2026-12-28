@@ -443,7 +443,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `LOGO_FORMATO_NAO_ACEITO` | 422 | logotipo do emitente: o arquivo não é PNG nem JPEG; a logo anterior continua valendo |
 | `LOGO_GRANDE_DEMAIS` | 422 | logotipo do emitente: arquivo acima de 1 MiB; a logo anterior continua valendo |
 | `LOGO_PIXELS_DEMAIS` | 422 | logotipo do emitente: imagem acima de 4.000.000 de pixels; a logo anterior continua valendo |
-| `LOGO_ILEGIVEL` | 422 | logotipo do emitente: base64 inválido ou imagem incompleta; a logo anterior continua valendo |
+| `LOGO_ILEGIVEL` | 422 | logotipo do emitente: base64 inválido, imagem incompleta ou JPEG com mais de 32 varreduras; a logo anterior continua valendo |
+| `LOGO_OCUPADO` | 503 | logotipos demais sendo processados (no processo, ou da empresa); nada mudou — `retryable: true`, respeitar `Retry-After` |
 | `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
 | `EVENTO_NAO_ENCONTRADO` | 404 | contrato v2 (`/v2`): não há pedido de evento com esta idempotência na referência deste tenant |

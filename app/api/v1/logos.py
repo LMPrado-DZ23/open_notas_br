@@ -7,10 +7,8 @@ gravar e remover pedem `emissao`, consultar pede `leitura`. O arquivo recebido n
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import hashlib
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Response, status
@@ -22,6 +20,7 @@ from app.api.deps import tenant_atual
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
+from app.danfe.fora_do_laco import EmThread
 from app.danfe.logo import LIMITE_BYTES, LogoRecusada, MotivoRecusa, regravar_logo
 from app.db.models.logo_emitente import LogoEmitente
 from app.db.models.tenant import Tenant
@@ -40,8 +39,9 @@ _CODIGOS = {
     MotivoRecusa.PIXELS: CodigoErro.LOGO_PIXELS_DEMAIS,
     MotivoRecusa.ILEGIVEL: CodigoErro.LOGO_ILEGIVEL,
 }
-#: Decodificar imagem é CPU e memória: fora do laço de eventos, e poucas de cada vez.
-_DECODIFICADORES = ThreadPoolExecutor(2, thread_name_prefix="logo")
+#: Decodificar imagem é CPU e memória: fora do laço de eventos, duas de cada vez, com fila curta e uma vaga por empresa
+#: e por consumidor. Quem passa disso recebe 503 na hora, sem o arquivo ficar na memória.
+_DECODIFICADORES = EmThread(2, 0, ocupado=CodigoErro.LOGO_OCUPADO)
 
 
 class LogoIn(BaseModel):
@@ -129,6 +129,9 @@ async def _auditar(
                 "inválido; a logo anterior continua valendo"
             )
         },
+        503: {
+            "description": "LOGO_OCUPADO: logos demais em decodificação; repetir após `Retry-After`"
+        },
     },
 )
 async def gravar_logo(
@@ -151,9 +154,7 @@ async def gravar_logo(
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.LOGO_ILEGIVEL, detalhe="base64 inválido") from exc
     try:
-        nova = await asyncio.get_running_loop().run_in_executor(
-            _DECODIFICADORES, regravar_logo, conteudo
-        )
+        nova = await _DECODIFICADORES.rodar(regravar_logo, conteudo)
     except LogoRecusada as exc:
         raise ErroDeCliente(_CODIGOS[exc.motivo], detalhe=str(exc)) from exc
     resumo = hashlib.sha256(conteudo).hexdigest()
@@ -165,7 +166,7 @@ async def gravar_logo(
         registro = LogoEmitente(tenant_id=tenant.id, documento=canonico)
         db.add(registro)
         response.status_code = status.HTTP_201_CREATED
-    elif registro.sha256 == resumo:
+    elif registro.sha256 == resumo and dados.referencia in (None, registro.referencia):
         return _saida(registro)
     registro.imagem = nova.imagem
     registro.sha256 = resumo

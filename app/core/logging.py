@@ -49,6 +49,7 @@ CAMPOS_SENSIVEIS = frozenset(
 #: - `uvicorn.access`: a linha de acesso traz o caminho cru (chave de acesso, CNPJ) — o log da requisição
 #:   (`app.main`) já registra o *template* da rota;
 #: - `httpx`/`httpcore`: URL de cada chamada de saída (consulta de CNPJ, webhook do cliente);
+#: - `PIL`: em DEBUG imprime os metadados (EXIF, blocos de texto) da imagem que o cliente enviou como logotipo;
 #: Ficam em WARNING no mínimo, qualquer que seja o `LOG_LEVEL`: nenhum nível de diagnóstico as libera.
 BIBLIOTECAS_QUE_VAZAM_DADO = (
     "sqlalchemy.engine",
@@ -57,6 +58,7 @@ BIBLIOTECAS_QUE_VAZAM_DADO = (
     "uvicorn.access",
     "httpx",
     "httpcore",
+    "PIL",
 )
 
 _RESERVADOS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), None)).keys()) | {
