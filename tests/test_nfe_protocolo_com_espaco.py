@@ -23,6 +23,7 @@ from tests.test_contingencia_nfce import _offline
 from tests.test_contingencia_nfe import CONTINGENCIA
 from tests.test_nfe_autorizada_com_alerta import (
     NS,
+    OUTRA_CHAVE,
     _corpo,
     _digest,
     _envelope,
@@ -239,6 +240,19 @@ async def test_v1_na_reconciliacao_o_espaco_nao_muda_a_autorizacao(
     _consulta(sefaz, caso)
     certa = (await _reconciliar(cliente, tenant_pronto, modelo, chave)).json()
     assert (certa["autorizada"], certa["cstat"]) == (True, "120"), certa
+
+
+async def test_v1_consulta_desta_chave_com_o_protocolo_de_outra_nao_decide(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    sefaz.envio = autoriza(nprot="")
+    chave = (await _emitir(cliente, tenant_pronto, "nfe")).json()["chave"]
+    de_outra = protocolo_120(OUTRA_CHAVE, "A" * 27 + "=")
+    sefaz.consulta = lambda _corpo: situacao(chave, cstat="120", protocolo=de_outra)
+    resposta = await _reconciliar(cliente, tenant_pronto, "nfe", chave)
+    assert (resposta.status_code, resposta.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
+    assert "outra chave" in resposta.text
+    assert await sessao_db.scalar(select(FiscalDocument.xml_autorizado)) is None
 
 
 @pytest.mark.parametrize("caso", DIGVAL)
