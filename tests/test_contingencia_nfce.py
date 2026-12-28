@@ -514,6 +514,7 @@ async def test_retorno_que_se_diz_autorizado_sem_proc_nao_autoriza(
             protocolo="135260000000001",
             proc=None,
             autorizada=True,
+            alertas=(),
         )
 
     monkeypatch.setattr(
