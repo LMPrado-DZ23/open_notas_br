@@ -3465,6 +3465,15 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   prova nem o prende; a que só a consulta mostra, registrada antes, o deixa incerto.
   Na NF-e e na NFC-e a sequência já gravada aqui não conta como "listada", e na NFCom, na NFAg, na NFGás e no BP-e a que tem prova
   gravada também não. O pedido de `/v2/recebidos` tem sempre a linha dele.
+- **Bases de desenvolvimento do `main` de 11 a 17/12/2026.** A versão anterior ao vínculo na intenção (`08742486`) existiu só no `main`,
+  em nenhuma tag, e não gravava `ultimo_envio_em`. Carta de correção da NF-e registrada por ela e deixada sem ligação ao pedido não tem
+  suporte: a reconsulta pode responder `nao_registrado`, e pedir de novo enviaria outra carta. Nessas bases, confira a carta na
+  consulta da nota antes de repetir o pedido, ou recrie a base.
+- **Relógio do autorizador adiantado.** Um evento de outro sistema, de mesmo conteúdo e na mesma chave, registrado instantes antes do
+  pedido, pode ter `dhRegEvento` posterior a ele e fechá-lo como `registrado`. Só ocorre com o pedido sem linha de evento.
+- **Dois pedidos de carta de correção da NF-e com o mesmo texto.** Se outro sistema registrou uma carta de outro texto na sequência
+  deles, a reconsulta simultânea dos dois pode deixar um como `registrado`. Confira a carta na consulta da nota. Correção em lote
+  próprio.
 - **O que é prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, por rota nenhuma (`/v1`,
   `/v2` ou worker), começou nos 10 minutos antes de ela sair, ou depois. O pedido do `/v2` não basta: o envio da `/v1` que cai solta a
   reserva e não deixa pedido, e a consulta apagava a linha dele. O instante fica na linha do evento (`ultimo_envio_em`, em `nfe_eventos`

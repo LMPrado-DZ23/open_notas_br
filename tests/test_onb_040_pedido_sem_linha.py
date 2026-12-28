@@ -597,6 +597,23 @@ async def test_nf3e_vinculacao_de_outro_conteudo_deixa_incerto_e_outra_idempoten
     assert (lido["estado"], lido["sequencia"]) == ("registrado", 2), lido
 
 
+async def test_nf3e_vinculacao_posterior_de_outro_conteudo_nao_fecha_o_pedido(nota) -> None:
+    """Ser de depois do pedido não basta: a de outro pagamento é pulada, e a do pedido, na sequência seguinte, o fecha."""
+    await nota.abrir("vinculacao_pagamento", "vincula-0001", **nf3e.PAGAMENTO)
+    outro = {**nf3e.PAGAMENTO, "idTransacao": "E1234567820261210PIX0002"}
+    alheia = await nota.pedir("vinculacao_pagamento", "vincula-0002", **outro)
+    assert (alheia.json()["estado"], alheia.json()["sequencia"]) == ("registrado", 1), alheia.text
+    await nota.listar()
+    lido = await nota.reconsultar("vincula-0001")
+    assert (lido["estado"], lido["prova_evento"]["nProt"]) == ("situacao_incerta", None), lido
+
+    de_novo = await nota.pedir("vinculacao_pagamento", "vincula-0003", **nf3e.PAGAMENTO)
+    assert (de_novo.json()["estado"], de_novo.json()["sequencia"]) == ("registrado", 2)
+    await nota.listar()
+    lido = await nota.reconsultar("vincula-0001")
+    assert (lido["estado"], lido["sequencia"]) == ("registrado", 2), lido
+
+
 async def test_nf3e_cancelamento_da_vinculacao_reproduz_o_pedido_pelo_protocolo_dela(nota) -> None:
     await nota.pedir("vinculacao_pagamento", "vincula-0001", **nf3e.PAGAMENTO)
     dados = {"idempotencia_vinculacao": "vincula-0001"}
