@@ -26,6 +26,8 @@ from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.validacao import ErroValidacaoNFe
 from sqlalchemy import select
 
+from tests.apoio_origem import ORIGEM
+
 CHAVE = "5" * 44
 PROTOCOLO = "135260000000099"
 
@@ -154,6 +156,7 @@ class TestReconciliacao:
                 transporte=transporte,
                 url="https://producao.sefaz.invalida/nfe/ws",
                 ambiente="1",
+                origem=ORIGEM,
             )
 
         assert transporte.chamadas == 0
@@ -182,6 +185,7 @@ class TestReconciliacao:
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
                 ambiente="2",
+                origem=ORIGEM,
             )
 
         assert transporte.chamadas == 0
@@ -202,6 +206,7 @@ class TestReconciliacao:
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
                 ambiente="2",
+                origem=ORIGEM,
             )
 
         atualizado = await sessao_db.get(FiscalDocument, documento.id)
@@ -223,6 +228,7 @@ class TestReconciliacao:
             transporte=transporte,
             url="https://homologacao.sefaz.invalida/nfe/ws",
             ambiente="2",
+            origem=ORIGEM,
         )
 
         assert resultado.autorizada is False
@@ -244,6 +250,7 @@ class TestReconciliacao:
             transporte=transporte,
             url="https://homologacao.sefaz.invalida/nfe/ws",
             ambiente="2",
+            origem=ORIGEM,
         )
 
         assert resultado.autorizada is False
@@ -259,6 +266,7 @@ class TestReconciliacao:
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
                 ambiente="2",
+                origem=ORIGEM,
             )
 
 

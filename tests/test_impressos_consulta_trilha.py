@@ -21,6 +21,7 @@ from sqlalchemy import func, select, text, update
 
 from tests import test_contingencia_rede_livre as rede_livre
 from tests import test_contrato_v2_reconsulta as r
+from tests.apoio_origem import ORIGEM
 from tests.contingencia_v2_comum import (
     Autoridade,
     avisos,
@@ -708,8 +709,10 @@ async def test_v1_e_v2_ao_mesmo_tempo_cancelam_uma_vez_e_nao_se_travam(
     await _conferir_trilha(chave, quem[primeiro])
 
 
-async def test_reconciliacao_sem_origem_tambem_deixa_linha(sessao_db, tenant_pronto) -> None:
-    """Chamada de serviço que não diz quem perguntou."""
+async def test_reconciliacao_chamada_por_servico_deixa_linha_da_origem(
+    sessao_db, tenant_pronto
+) -> None:
+    """Chamada de serviço, sem rota: a linha sai com a origem que ele declara."""
     from app.db.models.enums import AmbienteFiscal
     from app.nfe import evento_servico
 
@@ -721,9 +724,10 @@ async def test_reconciliacao_sem_origem_tambem_deixa_linha(sessao_db, tenant_pro
         chave=chave,
         ambiente=AmbienteFiscal.HOMOLOGACAO,
         resposta=_fiscal(_consulta(chave, "101", _evento_nfe(chave))),
+        origem=ORIGEM,
     )
     assert reconciliacao.foi_cancelada(await _gravado(chave))
-    await _conferir_trilha(chave, "interna", "servico")
+    await _conferir_trilha(chave, ORIGEM.rota, ORIGEM.ator)
 
 
 async def test_chave_so_de_leitura_grava_o_que_o_fisco_prova_e_aparece_na_trilha(

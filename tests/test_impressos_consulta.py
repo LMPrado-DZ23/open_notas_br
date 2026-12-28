@@ -22,6 +22,7 @@ from lxml import etree
 from sqlalchemy import select, text, update
 
 from tests import nf3e_comum as nf3e
+from tests.apoio_origem import ORIGEM
 from tests.contrato_v2_comum import situacao as ret_cons_sit_nfe
 from tests.contrato_v2_transportes_comum import (
     JUSTIFICATIVA,
@@ -203,6 +204,7 @@ async def test_consulta_de_homologacao_nao_marca_nota_de_producao(sessao_db, ten
             chave=documento.chave or "",
             ambiente=ambiente,
             resposta=resposta,
+            origem=ORIGEM,
         )
         gravado = await _gravado(documento.chave or "")
         assert _sem_o_instante(gravado.resposta_bruta) == esperado

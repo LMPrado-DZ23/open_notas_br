@@ -24,6 +24,7 @@ from lxml import etree
 from sqlalchemy import select, update
 
 from tests import recebidos_comum, recebidos_cte_comum, recebidos_mdfe_comum
+from tests.apoio_origem import ORIGEM
 from tests.contrato_v2_comum import cabecalho, pedido, prot_nfe, situacao
 from tests.contrato_v2_transportes_comum import (
     JUSTIFICATIVA,
@@ -372,6 +373,7 @@ async def test_reconciliacao_do_worker_nao_confirma_a_nota_marcada(
             transporte=None,  # type: ignore[arg-type]
             url="",
             ambiente="2",
+            origem=ORIGEM,
         )
 
 
@@ -948,6 +950,7 @@ async def test_consulta_de_homologacao_nao_grava_o_evento_na_nota_de_producao(
         chave=chave,
         ambiente=AmbienteFiscal.HOMOLOGACAO,
         resposta=resposta,
+        origem=ORIGEM,
     )
     gravado = await _gravado(chave)
     assert gravado.resposta_bruta is None and await _eventos() == []

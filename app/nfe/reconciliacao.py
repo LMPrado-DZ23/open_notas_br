@@ -45,7 +45,7 @@ from app.nfe.consulta import (
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, NfeProcVerificado, verificar_nfeproc
 from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
-from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
 
 logger = logging.getLogger(__name__)
@@ -404,7 +404,7 @@ async def reconciliar(
     ambiente: str,
     modelo_esperado: str = "55",
     confirmar: bool = False,
-    origem: Origem = ORIGEM_INTERNA,
+    origem: Origem,
 ) -> ResultadoReconciliacao:
     """Consulta a situação da chave e atualiza o documento.
 

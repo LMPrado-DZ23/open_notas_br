@@ -17,6 +17,8 @@ from app.nfe.nfeproc_verificacao import NfeProcVerificado
 from app.nfe.validacao import ErroValidacaoNFe
 from sqlalchemy import select
 
+from tests.apoio_origem import ORIGEM
+
 CHAVE_NFCE = "5" * 20 + "65" + "5" * 22
 CHAVE_NFCE_OUTRA = "6" * 20 + "65" + "6" * 22
 CHAVE_NFE = "5" * 44
@@ -169,6 +171,7 @@ async def test_reconciliar_nfce_autoriza_com_protocolo(sessao_db, tenant_id, mon
         url="https://homologacao.sefaz.invalida/nfce/consulta",
         modelo_esperado="65",
         ambiente="2",
+        origem=ORIGEM,
     )
 
     assert resultado.autorizada is True
@@ -196,6 +199,7 @@ async def test_reconciliar_nfce_preserva_desfecho_sem_autorizar(
         url="https://homologacao.sefaz.invalida/nfce/consulta",
         modelo_esperado="65",
         ambiente="2",
+        origem=ORIGEM,
     )
 
     assert resultado.autorizada is False
@@ -216,6 +220,7 @@ async def test_reconciliar_nfce_chave_de_outro_tenant_e_tipo_isolada(sessao_db, 
             url="https://homologacao.sefaz.invalida/nfce/consulta",
             modelo_esperado="65",
             ambiente="2",
+            origem=ORIGEM,
         )
 
     documento = await sessao_db.scalar(
@@ -232,6 +237,7 @@ async def test_reconciliar_nfce_chave_de_outro_tenant_e_tipo_isolada(sessao_db, 
             url="https://homologacao.sefaz.invalida/nfce/consulta",
             modelo_esperado="65",
             ambiente="2",
+            origem=ORIGEM,
         )
 
 
@@ -246,6 +252,7 @@ async def test_reconciliar_nfce_recusa_modelo_esperado_desconhecido(sessao_db, t
             url="https://homologacao.sefaz.invalida/nfce/consulta",
             modelo_esperado="99",
             ambiente="2",
+            origem=ORIGEM,
         )
 
 
@@ -262,6 +269,7 @@ async def test_reconciliar_nfce_recusa_protocolo_de_outra_chave(sessao_db, tenan
             url="https://homologacao.sefaz.invalida/nfce/consulta",
             modelo_esperado="65",
             ambiente="2",
+            origem=ORIGEM,
         )
 
 

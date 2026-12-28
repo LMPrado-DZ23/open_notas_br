@@ -79,7 +79,7 @@ from app.nfe.transporte import (
     RespostaSefaz,
     TransporteSOAP,
 )
-from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem, cancelado_pela_consulta
+from app.nfe.trilha_da_consulta import Origem, cancelado_pela_consulta
 from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -295,7 +295,7 @@ async def aplicar_consulta(
     cstat: str,
     protocolo: str | None,
     eventos: tuple[reconsulta.EventoConsultado, ...],
-    origem: Origem = ORIGEM_INTERNA,
+    origem: Origem,
 ) -> bool:
     """O que uma consulta de situação prova sobre a nota já autorizada aqui: o cancelamento listado (110111 ou 110112) com
     prova é gravado e cancela a nota, a fatura e o registro do `/v2`; sem ele, o 101 só deixa o sinal (`anotar_consulta`).
@@ -333,7 +333,7 @@ async def registrar_consulta(
     chave: str,
     ambiente: AmbienteFiscal,
     resposta: bytes,
-    origem: Origem = ORIGEM_INTERNA,
+    origem: Origem,
 ) -> None:
     """`aplicar_consulta` no documento do tenant com esta chave e ambiente, se houver, relido depois da rede. Quem chama já
     conferiu que o `retConsSitNFe` é desta chave e deste ambiente."""

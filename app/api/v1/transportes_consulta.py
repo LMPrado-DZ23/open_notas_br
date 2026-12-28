@@ -57,7 +57,7 @@ from app.nfe.transporte import (
     TransporteSOAP,
 )
 from app.nfe.transporte_tenant import TransporteDoTenant
-from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem
+from app.nfe.trilha_da_consulta import Origem
 from app.transportes import reconciliacao
 
 logger = logging.getLogger(__name__)
@@ -211,7 +211,7 @@ async def aplicar(
     ambiente: str,
     elemento: etree._Element,
     marca: tuple[str, str] | None = None,
-    origem: Origem = ORIGEM_INTERNA,
+    origem: Origem,
 ) -> reconciliacao.ResultadoReconciliacaoLocal:
     """Grava no documento deste tenant e do ambiente consultado o que o retorno prova (`app.transportes.reconciliacao`)."""
     autorizacao = _PERFIS[documento][3]

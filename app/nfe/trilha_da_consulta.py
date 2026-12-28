@@ -21,10 +21,6 @@ class Origem:
     rota: str
 
 
-#: Consulta feita por serviço que não disse a origem: a linha sai mesmo assim.
-ORIGEM_INTERNA = Origem(ator="servico", rota="interna")
-
-
 async def cancelado_pela_consulta(
     sessao: AsyncSession, documento: FiscalDocument, evento: NfeEvento, origem: Origem
 ) -> None:
@@ -55,4 +51,4 @@ async def cancelado_pela_consulta(
     )
 
 
-__all__ = ["ACAO", "ORIGEM_INTERNA", "Origem", "cancelado_pela_consulta"]
+__all__ = ["ACAO", "Origem", "cancelado_pela_consulta"]

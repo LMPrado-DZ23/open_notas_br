@@ -33,7 +33,7 @@ from app.nfe.reconciliacao import (
     marca_da_consulta,
     retirar_marca,
 )
-from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem, cancelado_pela_consulta
+from app.nfe.trilha_da_consulta import Origem, cancelado_pela_consulta
 from app.transportes import eventos_da_consulta
 
 
@@ -121,6 +121,7 @@ async def _levar_cancelamento(
     sessao: AsyncSession,
     documento: FiscalDocument,
     gravados: eventos_da_consulta.Gravados,
+    *,
     origem: Origem,
 ) -> None:
     """O cancelamento que esta consulta gravou chega ao registro do `/v2`, com aviso, e à trilha. O documento já está
@@ -145,7 +146,7 @@ async def aplicar_retorno(
     montar_proc: Callable[[bytes, bytes], bytes],
     validar_proc: Callable[[bytes], None],
     marca: tuple[str, str] | None = None,
-    origem: Origem = ORIGEM_INTERNA,
+    origem: Origem,
 ) -> ResultadoReconciliacaoLocal:
     """Aplica um retorno já obtido, sem fazer qualquer chamada externa.
 
@@ -190,7 +191,7 @@ async def aplicar_retorno(
             raise RetornoInconsistente("protocolo divergente da prova persistida")
         xml_existente = documento.xml_autorizado.encode("utf-8")
         gravados = await eventos_da_consulta.gravar_eventos(sessao, documento, encerramentos)
-        await _levar_cancelamento(sessao, documento, gravados, origem)
+        await _levar_cancelamento(sessao, documento, gravados, origem=origem)
         anotou = anotar_consulta(documento, consultado)
         retirar_marca(
             documento,
@@ -248,7 +249,7 @@ async def aplicar_retorno(
         documento.xml_autorizado = xml_autorizado.decode("utf-8")
         gravados = await eventos_da_consulta.gravar_eventos(sessao, documento, encerramentos)
         anotar_consulta(documento, consultado)
-        await _levar_cancelamento(sessao, documento, gravados, origem)
+        await _levar_cancelamento(sessao, documento, gravados, origem=origem)
     await sessao.commit()
 
     return _resultado(

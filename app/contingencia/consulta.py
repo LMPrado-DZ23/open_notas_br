@@ -44,7 +44,7 @@ from app.nfe import reconciliacao as reconciliacao_nfe
 from app.nfe.consulta import CSTAT_NAO_CONSTA
 from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
-from app.nfe.trilha_da_consulta import ORIGEM_INTERNA, Origem
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import ErroValidacaoNFe
 from app.transportes import reconciliacao as reconciliacao_transporte
 
@@ -159,7 +159,7 @@ async def consultar(
     alvo: AlvoDaConsulta,
     transporte: TransporteSOAP,
     *,
-    origem: Origem = ORIGEM_INTERNA,
+    origem: Origem,
 ) -> str:
     """`cStat` da situação da chave; a autorização, se houver, já sai gravada no documento. `origem` vai para a trilha do
     cancelamento que a consulta achar."""
