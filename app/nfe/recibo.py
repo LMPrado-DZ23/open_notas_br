@@ -109,12 +109,15 @@ def interpretar_retorno(xml_fiscal: bytes) -> ResultadoRecibo:
 
     resultados: list[ResultadoPorChave] = []
     for protocolo in raiz.xpath(".//nfe:protNFe", namespaces=ns):
+        inf_prot = protocolo.find(f"{{{NS}}}infProt")
+        if inf_prot is None:
+            continue
         resultados.append(
             ResultadoPorChave(
-                chave=texto_do_protocolo(protocolo, "chNFe") or "",
-                cstat=texto_do_protocolo(protocolo, "cStat") or "",
-                motivo=texto_do_protocolo(protocolo, "xMotivo"),
-                protocolo=texto_do_protocolo(protocolo, "nProt"),
+                chave=texto_do_protocolo(inf_prot, "chNFe") or "",
+                cstat=texto_do_protocolo(inf_prot, "cStat") or "",
+                motivo=texto_do_protocolo(inf_prot, "xMotivo") or None,
+                protocolo=texto_do_protocolo(inf_prot, "nProt") or None,
                 protocolo_xml=etree.tostring(protocolo, encoding="utf-8"),
             )
         )

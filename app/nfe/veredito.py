@@ -83,10 +83,17 @@ def sem_espaco(valor: str | None) -> str | None:
     return re.sub(r"[ \t\r\n]+", "", valor or "") or None
 
 
-def texto_do_protocolo(no: etree._Element, tag: str) -> str | None:
+def texto_do_protocolo(inf_prot: etree._Element, tag: str) -> str | None:
     """O campo do `infProt` sem o espaço em volta; o `digVal` (`DigestValueType`, `xmldsig-core-schema_v1.01.xsd`), sem
-    espaço nenhum. Vazio é ausente."""
-    texto = no.findtext(f".//{{{NS}}}{tag}")
+    espaço nenhum. Vazio é ausente (`None`). O campo é o filho direto e único, só com texto (comentário não o corta):
+    aninhado, repetido ou com elemento dentro sai `""`, que não confere com nada nem passa por ausente."""
+    achados = list(inf_prot.iter(f"{{{NS}}}{tag}"))
+    if not achados:
+        return None
+    campo = achados[0]
+    if len(achados) > 1 or campo.getparent() is not inf_prot or campo.find("*") is not None:
+        return ""
+    texto = campo.xpath("string()")
     return sem_espaco(texto) if tag == "digVal" else (texto or "").strip(" \t\r\n") or None
 
 

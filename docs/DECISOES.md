@@ -2716,6 +2716,8 @@ Desenho, para esse lote:
   Exceção (junção com o lote do 120, 2026-12-28): a NFC-e off-line (`tpEmis` 9) sai mesmo com a normal (`tpEmis` 1) da venda
   autorizada. Ela já foi entregue, e a normal só se cancela por substituição (110112) com a off-line autorizada (NT 2018.004
   §2.7, regras P15-10 e 5P31-10); barrada, a venda ficaria com a nota errada. Até o cancelamento, as duas valem.
+  A outra exceção é da NF-e e da NFC-e: nas últimas 6 horas do prazo dela, a contingência sai com a anterior ainda incerta
+  (`_deixa_sair`).
 - **Finalidades fiscais**: `tests/test_venda_finalidades.py` emite, com a original autorizada, complemento, ajuste e estorno
   da NF-e, substituição e ajuste da NFCom, substituição da NFAg, da NFGás e da NF3e, e complemento e substituição do CT-e e
   do CT-e OS e substituição do CT-e Simplificado. O motor não monta BP-e de substituição nem NF3e de ajuste, e a anulação
@@ -5134,7 +5136,9 @@ está riscado.
    XML: a resposta do envio passa pela conferência que já valia na consulta e no recibo (`conferir_protocolo`, em
    `app/nfe/nfeproc_verificacao.py`). O `digVal` é opcional no `infProt` (`leiauteNFe_v4.00.xsd`): quando não vem, a resposta síncrona não é
    recusada por isso. O espaço em volta dos campos do `infProt`, e qualquer espaço no `digVal` (`base64Binary`), não muda o desfecho
-   (`texto_do_protocolo`, em `app/nfe/veredito.py`); o `protNFe` é guardado como veio.
+   (`texto_do_protocolo`, em `app/nfe/veredito.py`); o `protNFe` é guardado como veio. Campo aninhado, repetido ou com elemento
+   dentro não confere: a nota fica incerta. Na consulta e no recibo, o `cStat` de fora não basta: o próprio `infProt` precisa autorizar e
+   trazer o `nProt`, como no envio.
 6. **Documento já gravado como rejeitado com 120.** O estado é derivado na leitura (`estado_vigente`, `status_vigente`), sem corrigir o banco em
    massa: a prova só vem da SEFAZ. A reconsulta grava a prova com o mesmo número e a mesma chave. Até lá a repetição não transmite, a
    substituição recebe 409 e o número não volta à fila. Os workers da contingência recolhem a linha antiga sozinhos (`na_fila`).
@@ -5150,10 +5154,17 @@ está riscado.
    sai: já foi entregue ao consumidor, e o cancelamento por substituição de A exige B autorizada (NT 2018.004). É o passo 6 de
    `docs/integrations/pdv-nfce.md`. Até o cancelamento, as duas notas
    valem. A NF-e não tem esse evento: ali vale a regra da venda, e B (EPEC ou FS-DA) só é transmitida depois do cancelamento comum de A.
-
-9. **No impresso.** A nota com 120 imprime como autorizada. Na NFC-e o `xMsg` sai na área de mensagem fiscal (Manual do DANFE NFC-e v6.0,
-   item 3.1.8). No DANFE da NF-e o quadro "Reservado ao Fisco" só se preenche por orientação da UF (Anexo II, item 3.1.9), e nenhuma está em
-   `sources/`: fica em branco. A incerta sai sem valor fiscal e sem alerta.
+9. **No fim do prazo dela, a substituta sai sem a resposta da primeira.** B já foi entregue ao comprador, e a consulta de A pode nunca trazer
+   desfecho. Quando faltam 6 horas ou menos para o prazo de transmissão de B, ou ele já venceu, A ainda é consultada antes, e B sai (com o EPEC,
+   se faltava) na chamada e no worker, mesmo sem a resposta (`FOLGA_DA_ANTERIOR`, em `app/contrato_v2/venda.py`; a conferência da venda antes do envio usa a mesma
+   regra). Autorizada, B traz A em
+   `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: A pode estar autorizada e precisar de cancelamento. A segue incerta e em
+   `/v2/pendentes`, e a reconsulta a resolve. Com a mesma chave não há segunda nota: o autorizador recusa a duplicidade (204). As 6 horas são
+   escolha do motor, não da norma: cobrem várias tentativas do worker, que espera no máximo 1 hora entre elas.
+   Repetir a transmissão de B já autorizada devolve a autorização, sem consultar A.
+10. **No impresso.** A nota com 120 imprime como autorizada. Na NFC-e o `xMsg` sai na área de mensagem fiscal (Manual do DANFE NFC-e v6.0,
+    item 3.1.8). No DANFE da NF-e o quadro "Reservado ao Fisco" só se preenche por orientação da UF (Anexo II, item 3.1.9), e nenhuma está em
+    `sources/`: fica em branco. A incerta sai sem valor fiscal e sem alerta.
 
 ### Divergências da fonte
 
@@ -5170,6 +5181,10 @@ está riscado.
 - A off-line antiga com 120 substituída por uma tentativa com outra chave (por exemplo, em emissão normal) não entra na fila do worker, que não
   mexe em venda substituída. A reconsulta de A a resolve.
 - A devolução da chave depende da cadeia de `substitui_referencia`, que só o `/v2` tem.
+- Envio perdido, com a consulta sempre devolvendo o protocolo sem `digVal` ou com ele vazio: a nota fica sem desfecho, como já era. A consulta
+  exige o `digVal`, porque sem ele nada liga o protocolo ao XML.
+- O `nfeProc` guarda o `protNFe` como a SEFAZ mandou. Se vier espaço em volta de `tpAmb`, `chNFe`, `nProt`, `cStat`, `dhRecbto`, `xMotivo` ou
+  `verAplic`, o arquivo não passa no XSD de quem o recebe. A nota vale, e o motor não reescreve a prova.
 
 Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
 `tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).

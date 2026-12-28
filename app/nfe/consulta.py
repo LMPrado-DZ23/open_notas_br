@@ -121,7 +121,9 @@ def interpretar_retorno(xml_fiscal: bytes) -> SituacaoNFe:
     if protocolos:
         protocolo = protocolos[0]
         protocolo_xml = etree.tostring(protocolo, encoding="utf-8")
-        numero_protocolo = texto_do_protocolo(protocolo, "nProt")
+        inf_prot = protocolo.find(f"{{{NS}}}infProt")
+        if inf_prot is not None:
+            numero_protocolo = texto_do_protocolo(inf_prot, "nProt") or None
 
     return SituacaoNFe(
         chave=chave,

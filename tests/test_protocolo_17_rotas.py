@@ -24,18 +24,23 @@ import tests.test_contrato_v2_cancelamento_substituicao as subst
 import tests.test_nfe_eventos_rtc_rota as rtc
 import tests.test_onb_102_vinculacao_evento as onb
 import tests.test_recebidos_rotas as recebidos
+from tests import contingencia_v2_comum as contingencia
 from tests import exportacao_comum, recebidos_comum
 from tests.contrato_v2_comum import envelhecer_envios
 from tests.eventos_rtc_comum import endpoints_svrs
 from tests.nfe_comum import retorno_evento
 from tests.test_contrato_v2_operacoes import _inutilizar, _pedido_inut
 from tests.test_nfce_cancelamento_v1 import _cancelar as _cancelar_nfce_v1
+from tests.test_nfe_autorizada_com_alerta import _corpo as _nota
+from tests.test_nfe_autorizada_com_alerta import autoriza, consulta_120, sefaz
+from tests.test_nfe_autorizada_com_alerta_v1 import _emitir, _endpoint_do_recibo
 from tests.test_nfe_eventos_rtc_rota import CHAVE
 from tests.test_nfe_inutilizacao_rota import _corpo, _retorno
+from tests.test_nfe_protocolo_com_espaco import recibo_do_lote
 from tests.test_onb_102_vinculacao_evento import _circuitos_limpos
 from tests.test_recebidos_rotas import _sincronizar
 
-__all__ = ["_circuitos_limpos"]
+__all__ = ["_circuitos_limpos", "sefaz"]
 # Fixtures de outros arquivos, com o nome delas.
 svrs, transporte_rtc = onb.svrs, rtc.transporte_rtc
 an, endpoints_an = recebidos.an, recebidos.endpoints_an
@@ -147,6 +152,39 @@ async def test_nota_de_17_sem_resposta_e_provada_pela_reconsulta(
     assert resposta.status_code == 200, resposta.text
     assert resposta.json()["prova"]["nProt"] == DA_NOTA, resposta.text
     assert resposta.json()["estado"] == "autorizado"
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+@pytest.mark.parametrize("caminho", ["envio", "consulta"])
+async def test_nota_com_alerta_e_protocolo_de_17_e_provada_no_v2(
+    cliente, tenant_pronto, sefaz, modelo, caminho
+) -> None:
+    corpo = _nota(modelo)
+    if caminho == "envio":
+        sefaz.envio = autoriza(nprot=DA_NOTA)
+    else:
+        sefaz.envio = sefaz.recebe_e_cai
+    emitida = await contingencia.emitir(cliente, tenant_pronto, modelo, corpo)
+    if caminho == "consulta":
+        assert emitida.status_code == 504, emitida.text
+        consulta_120(sefaz, nprot=DA_NOTA)
+        await contingencia.rota(cliente, tenant_pronto, modelo, corpo["referencia"], "/reconsultar")
+    lida = (await contingencia.rota(cliente, tenant_pronto, modelo, corpo["referencia"])).json()
+    assert (lida["estado"], lida["prova"]["nProt"]) == ("autorizado", DA_NOTA)
+    assert lida["prova"]["cStat"] == "120"
+
+
+async def test_recibo_do_lote_com_protocolo_de_17_prova_a_nota(
+    cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+) -> None:
+    await _endpoint_do_recibo(sessao_db)
+    transporte_falso["impl"] = recibo_do_lote(sefaz, lambda prot: _com_17(prot.encode()).decode())
+    await _emitir(cliente, tenant_pronto, "nfe")
+    recibo = await cliente.post(
+        "/v1/nfe/recibos/123456789012345?uf=GO", headers=tenant_pronto["cabecalho"]
+    )
+    assert recibo.json()["documentos_atualizados"] == 1, recibo.text
+    assert await sessao_db.scalar(select(FiscalDocument.protocolo)) == DA_NOTA
 
 
 @pytest.mark.parametrize("modelo", ["nfe", "nfce"])

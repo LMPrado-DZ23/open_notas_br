@@ -138,7 +138,9 @@ class ComAvisos(BaseModel):
             "Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, "
             "BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o "
             "documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a "
-            "autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`"
+            "autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. "
+            "`OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra "
+            "tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
         ),
     )
 

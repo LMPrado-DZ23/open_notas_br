@@ -69,6 +69,7 @@ from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2 import status_servico as status_por_modelo
 from app.contrato_v2.avisos import (
     AvisoV2Out,
+    aviso_de_outra_nota,
     avisos_da_sefaz,
     avisos_do_documento,
     avisos_do_pedido,
@@ -107,11 +108,13 @@ from app.contrato_v2.referencias import avisos_das_referencias, recusar_tipo_2
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.venda import (
+    A_RECONSULTAR,
     SUBSTITUIVEIS,
     conferir_e_soltar,
     conferir_raiz,
     conferir_venda,
     outra_nota_da_venda,
+    outra_sem_resposta,
     tem_autorizacao_de_outro_xml,
     travar_cadeia,
 )
@@ -234,8 +237,6 @@ CANCELAMENTOS_REENVIADOS = frozenset(
 EVENTOS_RESPONDIDOS = frozenset(
     tipo for tipo, dados in DADOS_POR_TIPO.items() if dados.TIPO.codigo in prorrogacao.RESPOSTA
 )
-#: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
-A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 
 
 def nao_consta_a_confirmar(registro: DocumentoV2) -> bool:
@@ -295,10 +296,10 @@ class DocumentoV2Out(ComAvisos):
             "substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a "
             "substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da "
             "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
-            "disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em "
-            "contingência, os dois "
-            "lados vêm nulos. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` "
-            "e a traz sempre nula"
+            "disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso "
+            "`OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do "
+            "autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que "
+            "não aceita `substitui_referencia` e a traz sempre nula"
         ),
     )
     sequencia_aviso: int
@@ -1235,6 +1236,8 @@ async def _saida(
     ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = provas.extrair_prova(documento.xml_autorizado if documento else None)
+    outra_nota = await outra_nota_da_venda(db, registro, documento)
+    sem_resposta = None if outra_nota else await outra_sem_resposta(db, registro, documento)
     return DocumentoV2Out(
         modelo=registro.modelo,
         referencia=registro.referencia,
@@ -1253,11 +1256,12 @@ async def _saida(
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
-        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
+        outra_nota_da_venda=outra_nota or sem_resposta,
         sequencia_aviso=registro.sequencia_aviso,
         avisos=[
             *avisos_do_xml(documento.xml_assinado if documento else None),
             *avisos_da_sefaz(documento.xml_autorizado if documento else None, registro.rejeicao),
+            *([aviso_de_outra_nota(sem_resposta)] if sem_resposta else []),
         ],
     )
 

@@ -6,14 +6,19 @@ confere sem ele. O `protNFe` é guardado como veio.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Callable
 
 import pytest
+from app.contrato_v2.prova import extrair_prova
 from app.core.resiliencia import registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
+from app.nfe import veredito
+from app.nfe.nfeproc_verificacao import NfeProcInvalido, inf_prot_de
 from app.nfe.reconciliacao import cstat_da_prova, digest_assinado
+from app.nfe.validacao import ErroValidacaoNFe
 from lxml import etree
 from sqlalchemy import select
 
@@ -94,6 +99,27 @@ def _consulta(sefaz, caso: str | None) -> None:
         return situacao(chave, cstat="120", protocolo=espacado(caso, prot) if caso else prot)
 
     sefaz.consulta = responder
+
+
+def recibo_do_lote(sefaz, trocar: Callable[[str], str]):
+    """O autorizador que recebe a nota em lote (105) e a autoriza no recibo, com o `protNFe` que `trocar` devolve."""
+
+    async def lote(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        if b"<consReciNFe" not in corpo:
+            sefaz.recebidas[chave_de(corpo)] = corpo
+            return _envelope(
+                f'<retEnviNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><cStat>105</cStat>'
+                "<xMotivo>Lote em processamento</xMotivo><nRec>123456789012345</nRec></retEnviNFe>"
+            )
+        ((chave, enviado),) = sefaz.recebidas.items()
+        return _envelope(
+            f'<retConsReciNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+            "<nRec>123456789012345</nRec><cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
+            "<cUF>52</cUF><dhRecbto>2026-12-02T10:00:00-03:00</dhRecbto>"
+            f"{trocar(protocolo_120(chave, _digest(enviado)))}</retConsReciNFe>"
+        )
+
+    return lote
 
 
 async def _emitida(cliente, tenant, modelo: str, tp_emis: str) -> str:
@@ -272,23 +298,8 @@ async def test_a_dona_da_assinatura_e_achada_com_o_digval_espacado(
 async def test_no_recibo_do_lote_o_espaco_nao_muda_a_autorizacao(
     cliente, tenant_pronto, sefaz, sessao_db, transporte_falso, caso
 ) -> None:
-    async def lote(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
-        if b"<consReciNFe" not in corpo:
-            sefaz.recebidas[chave_de(corpo)] = corpo
-            return _envelope(
-                f'<retEnviNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><cStat>105</cStat>'
-                "<xMotivo>Lote em processamento</xMotivo><nRec>123456789012345</nRec></retEnviNFe>"
-            )
-        ((chave, enviado),) = sefaz.recebidas.items()
-        return _envelope(
-            f'<retConsReciNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
-            "<nRec>123456789012345</nRec><cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
-            "<cUF>52</cUF><dhRecbto>2026-12-02T10:00:00-03:00</dhRecbto>"
-            f"{espacado(caso, protocolo_120(chave, _digest(enviado)))}</retConsReciNFe>"
-        )
-
     await _endpoint_do_recibo(sessao_db)
-    transporte_falso["impl"] = lote
+    transporte_falso["impl"] = recibo_do_lote(sefaz, lambda prot: espacado(caso, prot))
     await _emitir(cliente, tenant_pronto, "nfe")
     recibo = await cliente.post(
         "/v1/nfe/recibos/123456789012345?uf=GO", headers=tenant_pronto["cabecalho"]
@@ -307,3 +318,154 @@ def test_o_digest_da_nota_e_o_cstat_gravado_saem_sem_espaco() -> None:
     for cstat, esperado in (("\n 120 ", "120"), (" ", "")):
         proc = f"<nfeProc><infProt><cStat>{cstat}</cStat></infProt></nfeProc>"
         assert cstat_da_prova(FiscalDocument(xml_autorizado=proc)) == esperado
+
+
+# ------------------------------------------------------------------------------ o campo é o filho direto e único
+
+
+FORA_DE_LUGAR = [
+    pytest.param(como, tag, id=f"{como}-{tag}")
+    for como in (
+        "aninhado",
+        "repetido",
+        "aninhado-a-mais",
+        "errado-depois-de-comentario",
+        "errado-em-elemento-filho",
+        "vazio-e-outro-errado",
+    )
+    for tag in ("digVal", "tpAmb", "chNFe", "nProt", "cStat")
+] + [pytest.param("dois-infprot", "infProt", id="dois-infprot")]
+
+
+#: Um valor que não é o da nota, com a forma do campo; no `nProt`, a forma é a única conferência.
+ERRADO = {
+    "digVal": "A" * 27 + "=",
+    "tpAmb": "1",
+    "chNFe": OUTRA_CHAVE,
+    "nProt": " ",
+    "cStat": "104",
+}
+
+
+def _fora_de_lugar(como: str, tag: str, prot: str) -> str:
+    if como == "dois-infprot":
+        inf = re.search(r"<infProt.*</infProt>", prot, re.DOTALL)
+        assert inf
+        return prot.replace(inf[0], inf[0] * 2)
+    inicio, inf_prot = prot.split("<infProt", 1)
+    campo = re.search(f"<{tag}>[^<]*</{tag}>", inf_prot)
+    assert campo
+    novo = {
+        "aninhado": f"<outro>{campo[0]}</outro>",
+        "repetido": campo[0] * 2,
+        "aninhado-a-mais": f"{campo[0]}<outro>{campo[0]}</outro>",
+        "errado-depois-de-comentario": f"<{tag}><!-- c -->{ERRADO[tag]}</{tag}>",
+        "errado-em-elemento-filho": f"<{tag}><outro>{ERRADO[tag]}</outro></{tag}>",
+        "vazio-e-outro-errado": f"<{tag}/><{tag}>{ERRADO[tag]}</{tag}>",
+    }[como]
+    return f"{inicio}<infProt{inf_prot.replace(campo[0], novo, 1)}"
+
+
+@pytest.mark.parametrize(("como", "tag"), FORA_DE_LUGAR)
+@pytest.mark.parametrize(
+    ("modelo", "onde"),
+    [("nfce", "envio"), ("nfe", "envio"), ("nfce", "consulta"), ("nfe", "consulta")],
+)
+async def test_campo_aninhado_ou_repetido_nunca_autoriza_nem_rejeita(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo, onde, como, tag
+) -> None:
+    def no_envio(corpo: bytes) -> bytes:
+        sefaz.recebidas[chave_de(corpo)] = corpo
+        return _fora_de_lugar(como, tag, autoriza()(corpo).decode()).encode()
+
+    def na_consulta(corpo: bytes) -> bytes:
+        chave = chave_de(corpo)
+        prot = protocolo_120(chave, _digest(sefaz.recebidas[chave]))
+        return situacao(chave, cstat="120", protocolo=_fora_de_lugar(como, tag, prot))
+
+    sefaz.envio = no_envio if onde == "envio" else sefaz.recebe_e_cai
+    ref = await _emitida(cliente, tenant_pronto, modelo, "1")
+    if onde == "consulta":
+        sefaz.consulta = na_consulta
+        (chave,) = sefaz.recebidas
+        # O XSD da resposta a recusa; aqui importa só o que ficou gravado.
+        with contextlib.suppress(ErroValidacaoNFe):
+            await _reconciliar(cliente, tenant_pronto, modelo, chave)
+    estado = select(DocumentoV2.estado).where(DocumentoV2.referencia == ref)
+    assert await sessao_db.scalar(estado) == "situacao_incerta"
+    assert await sessao_db.scalar(select(FiscalDocument.xml_autorizado)) is None
+
+
+@pytest.mark.parametrize(
+    ("miolo", "esperado"),
+    [
+        ("", None),
+        ("<digVal/>", None),
+        ("<digVal> A B= </digVal>", "AB="),
+        ("<digVal>AB=</digVal><digVal>AB=</digVal>", ""),
+        ("<digVal>AB=</digVal><x><digVal>AB=</digVal></x>", ""),
+        ("<x><digVal>AB=</digVal></x>", ""),
+        ("<digVal><!-- c -->AB=</digVal>", "AB="),
+        ("<digVal>A<!-- c -->B=</digVal>", "AB="),
+        ("<digVal><!-- c --></digVal>", None),
+        ("<digVal><x>AB=</x></digVal>", ""),
+        ("<digVal>AB=<x/></digVal>", ""),
+        ("<digVal/><digVal>AB=</digVal>", ""),
+    ],
+)
+def test_leitura_do_campo_do_infprot(miolo, esperado) -> None:
+    inf = etree.fromstring(f'<infProt xmlns="{NS}">{miolo}</infProt>')
+    assert veredito.texto_do_protocolo(inf, "digVal") == esperado
+    proc = f'<nfeProc xmlns="{NS}"><infProt>{miolo}</infProt></nfeProc>'
+    assert extrair_prova(proc)["digVal"] == (esperado or None)
+
+
+@pytest.mark.parametrize("troca", ["cstat-104", "sem-nprot"])
+@pytest.mark.parametrize("modelo", ["nfce", "nfe"])
+async def test_na_consulta_o_infprot_que_nao_autoriza_nao_vale_pelo_cstat_de_fora(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo, troca
+) -> None:
+    """O retorno diz 120, e o protocolo dentro dele, não: a mesma exigência do envio."""
+    sefaz.envio = sefaz.recebe_e_cai
+    ref = await _emitida(cliente, tenant_pronto, modelo, "1")
+
+    def responder(corpo: bytes) -> bytes:
+        chave = chave_de(corpo)
+        prot = protocolo_120(
+            chave,
+            _digest(sefaz.recebidas[chave]),
+            cstat="104" if troca == "cstat-104" else "120",
+        )
+        if troca == "sem-nprot":
+            prot = re.sub("<nProt>[^<]+</nProt>", "", prot)
+        return situacao(chave, cstat="120", protocolo=prot)
+
+    sefaz.consulta = responder
+    resposta = await rota(cliente, tenant_pronto, modelo, ref, "/reconsultar")
+    assert (resposta.status_code, resposta.json()["codigo"]) == (504, "AUTORIZADOR_INACESSIVEL")
+    assert await sessao_db.scalar(select(FiscalDocument.xml_autorizado)) is None
+
+
+@pytest.mark.parametrize("comentario", ["15226<!-- c -->0000000001", "<!-- c -->152260000000001"])
+async def test_na_consulta_o_nprot_cortado_por_comentario_e_gravado_inteiro(
+    cliente, tenant_pronto, sefaz, sessao_db, comentario
+) -> None:
+    sefaz.envio = sefaz.recebe_e_cai
+    ref = await _emitida(cliente, tenant_pronto, "nfce", "1")
+
+    def responder(corpo: bytes) -> bytes:
+        chave = chave_de(corpo)
+        prot = protocolo_120(chave, _digest(sefaz.recebidas[chave]))
+        prot = re.sub("<nProt>[^<]+</nProt>", f"<nProt>{comentario}</nProt>", prot)
+        return situacao(chave, cstat="120", protocolo=prot)
+
+    sefaz.consulta = responder
+    lida = (await rota(cliente, tenant_pronto, "nfce", ref, "/reconsultar")).json()
+    assert (lida["estado"], lida["prova"]["nProt"]) == ("autorizado", "152260000000001")
+    assert await sessao_db.scalar(select(FiscalDocument.protocolo)) == "152260000000001"
+
+
+@pytest.mark.parametrize("quantos", [0, 2])
+def test_protocolo_sem_um_infprot_so_nao_e_lido(quantos) -> None:
+    with pytest.raises(NfeProcInvalido, match="infProt"):
+        inf_prot_de(f'<protNFe xmlns="{NS}">{"<infProt/>" * quantos}</protNFe>'.encode())

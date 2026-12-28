@@ -102,14 +102,16 @@ def autoriza(
     return responder
 
 
-def consulta_120(sefaz: Autoridade, alertas: Sequence[tuple[str | None, str]] = ()) -> None:
+def consulta_120(
+    sefaz: Autoridade, alertas: Sequence[tuple[str | None, str]] = (), **extra: str
+) -> None:
     """A consulta de quem recebeu a nota: `retConsSitNFe` 120 com o `protNFe` e os alertas dele."""
 
     def responder(corpo: bytes) -> bytes:
         chave = chave_de(corpo)
         if chave not in sefaz.recebidas:
             return situacao(chave, cstat="217")
-        prot = protocolo_120(chave, _digest(sefaz.recebidas[chave]), alertas)
+        prot = protocolo_120(chave, _digest(sefaz.recebidas[chave]), alertas, **extra)
         return situacao(chave, cstat="120", protocolo=prot)
 
     sefaz.consulta = responder

@@ -42,7 +42,12 @@ from app.nfe.consulta import (
     validar_pedido,
     validar_retorno,
 )
-from app.nfe.nfeproc_verificacao import NfeProcInvalido, NfeProcVerificado, verificar_nfeproc
+from app.nfe.nfeproc_verificacao import (
+    NfeProcInvalido,
+    NfeProcVerificado,
+    inf_prot_de,
+    verificar_nfeproc,
+)
 from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 from app.nfe.trilha_da_consulta import Origem
@@ -487,10 +492,11 @@ async def reconciliar(
         raise ValueError("resposta de consulta pertence a outra chave")
     if situacao.ambiente != ambiente:
         raise ValueError("resposta de consulta pertence a outro ambiente")
-    if situacao.protocolo_xml:
-        protocolo_raiz = _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe")
-        if texto_do_protocolo(protocolo_raiz, "chNFe") != chave:
-            raise ValueError("protocolo de consulta pertence a outra chave")
+    if (
+        situacao.protocolo_xml
+        and texto_do_protocolo(inf_prot_de(situacao.protocolo_xml), "chNFe") != chave
+    ):
+        raise ValueError("protocolo de consulta pertence a outra chave")
 
     # Importados na chamada: os dois dependem deste módulo.
     from app.contrato_v2 import reconsulta
@@ -531,9 +537,7 @@ async def reconciliar(
         try:
             xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
         except NfeProcInvalido as exc:
-            dig_val = texto_do_protocolo(
-                _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe"), "digVal"
-            )
+            dig_val = texto_do_protocolo(inf_prot_de(situacao.protocolo_xml), "digVal")
             if exc.motivo != "digval_divergente" or not dig_val:
                 raise
             outra = ProtocoloDeOutraAssinatura(

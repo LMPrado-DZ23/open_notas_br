@@ -656,13 +656,30 @@ def avisos_da_sefaz(
     ]
 
 
+CODIGO_OUTRA_NOTA: Final = "OUTRA_NOTA_SEM_RESPOSTA"
+
+
+def aviso_de_outra_nota(referencia: str) -> AvisoOut:
+    """Esta nota saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda."""
+    return AvisoOut(
+        codigo=CODIGO_OUTRA_NOTA,
+        mensagem=(
+            f"a tentativa {referencia} da mesma venda segue sem resposta do autorizador e pode estar autorizada: "
+            "reconsulte-a; se vier autorizada, ela precisa ser cancelada no prazo de cancelamento"
+        ),
+        fonte="MOC 7.0 §3.5; NT 2018.004 §2",
+    )
+
+
 def avisos_do_documento(avisos: Sequence[AvisoOut]) -> list[AvisoV2Out]:
-    """Os que a consulta também devolve (o do total e os alertas da SEFAZ), no formato da emissão."""
+    """Os que a consulta também devolve (o do total, os alertas da SEFAZ e o da outra nota), no formato da emissão."""
     return [
         AvisoV2Out(
             **aviso.model_dump(),
             tag=(
-                "protNFe/infProt/xMsg" if aviso.codigo.startswith(CODIGO_ALERTA) else "total/vNFTot"
+                "protNFe/infProt/xMsg"
+                if aviso.codigo.startswith(CODIGO_ALERTA)
+                else {CODIGO_OUTRA_NOTA: "outra_nota_da_venda"}.get(aviso.codigo, "total/vNFTot")
             ),
             regra=aviso.fonte,
         )
@@ -672,6 +689,7 @@ def avisos_do_documento(avisos: Sequence[AvisoOut]) -> list[AvisoV2Out]:
 
 __all__ = [
     "AvisoV2Out",
+    "aviso_de_outra_nota",
     "avisos_da_sefaz",
     "avisos_do_documento",
     "avisos_do_pedido",

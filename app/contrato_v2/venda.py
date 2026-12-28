@@ -28,8 +28,10 @@ a anterior, a raiz é calculada de novo (`conferir_raiz`), e se mudou a substitu
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import AsyncIterator, Collection
+from datetime import timedelta
 from typing import Any
 
 from lxml import etree
@@ -39,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contrato_v2 import contingencia
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.reconsulta import CSTAT_CANCELAMENTO_HOMOLOGADO
-from app.core import xml_seguro
+from app.core import retorno_de_evento, xml_seguro
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar as _travar
 from app.db.models.contingencia import DocumentoContingencia
@@ -56,6 +58,10 @@ from app.nfe.reconciliacao import (
 
 #: Estados terminados **sem nota**: só eles podem ser substituídos por uma tentativa nova (ONB-021).
 SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
+#: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
+A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
+#: Quanto falta para o fim do prazo da substituta em contingência quando ela deixa de esperar a primeira nota.
+FOLGA_DA_ANTERIOR = timedelta(hours=6)
 
 
 async def raiz_da_cadeia(
@@ -181,48 +187,51 @@ async def conferir_venda(
     ambiente: str,
     exceto: uuid.UUID | None = None,
     travar: bool = False,
-    entregue: FiscalDocument | None = None,
+    entregue: DocumentoContingencia | None = None,
 ) -> None:
     """Uma venda, uma nota: 409 `TENTATIVA_ANTERIOR_NAO_FINAL`, com a referência, se alguma tentativa da cadeia (salvo
-    `exceto`, a que está nascendo) barra outra nota. `travar`: os documentos lidos com trava. `entregue`: o documento em
-    contingência que já circula e agora vai ao autorizador; ele não é barrado pela nota que só sai com ele autorizado
-    (`_sai_por_substituicao`)."""
-    async for referencia, situacao in _que_barram(
+    `exceto`, a que está nascendo) barra outra nota. `travar`: os documentos lidos com trava. `entregue`: a linha do
+    documento em contingência que já circula e agora vai ao autorizador; nem toda tentativa a barra (`_deixa_sair`)."""
+    async for tentativa, situacao in _que_barram(
         db, tenant.id, modelo, raiz, ambiente=ambiente, exceto={exceto}, travar=travar
     ):
-        if situacao == AUTORIZADA_NA_VENDA and await _sai_por_substituicao(
-            db, tenant.id, referencia, entregue
-        ):
+        if entregue is not None and await _deixa_sair(db, tentativa, situacao, entregue):
             continue
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=(
-                f"a tentativa {referencia} da mesma venda (cadeia de substitui_referencia) {situacao}: "
+                f"a tentativa {tentativa.referencia} da mesma venda (cadeia de substitui_referencia) {situacao}: "
                 "outra nota daria duas à mesma venda"
             ),
-            referencia=referencia,
+            referencia=tentativa.referencia,
         )
 
 
-async def _sai_por_substituicao(
-    db: AsyncSession, tenant_id: uuid.UUID, referencia: str, entregue: FiscalDocument | None
+def fim_do_prazo(linha: DocumentoContingencia) -> bool:
+    """O documento em contingência não espera mais a resposta da primeira nota: falta a `FOLGA_DA_ANTERIOR`, ou menos."""
+    prazo = linha.prazo_transmissao
+    return prazo is not None and retorno_de_evento.agora() >= prazo - FOLGA_DA_ANTERIOR
+
+
+async def _deixa_sair(
+    db: AsyncSession, tentativa: DocumentoV2, situacao: str, entregue: DocumentoContingencia
 ) -> bool:
-    """A NFC-e normal que se cancela pela off-line da mesma venda (110112). O evento exige a off-line autorizada (NT
-    2018.004 §2.7, regras P15-10 e 5P31-10): barrar a transmissão dela deixaria a venda com a nota errada para sempre."""
-    if entregue is None or entregue.tipo_documento != TipoDocumento.NFCE:
+    """A NF-e ou NFC-e em contingência já foi entregue ao comprador, e vai ao autorizador apesar de outra tentativa:
+
+    - incerta, quando o prazo dela está no fim (`fim_do_prazo`): a resposta pode nunca vir;
+    - NFC-e normal autorizada, quando esta é a off-line: a normal se cancela por substituição (110112), e o evento exige
+      a off-line autorizada (NT 2018.004 §2.7, regras P15-10 e 5P31-10)."""
+    if entregue.modelo not in ("55", "65"):
         return False
-    chave = await db.scalar(
-        select(FiscalDocument.chave)
-        .join(DocumentoV2, DocumentoV2.fiscal_document_id == FiscalDocument.id)
-        .where(
-            DocumentoV2.tenant_id == tenant_id,
-            DocumentoV2.modelo == str(ModeloV2.NFCE),
-            DocumentoV2.referencia == referencia,
-        )
+    if situacao != AUTORIZADA_NA_VENDA:
+        return contingencia.estado_vigente(tentativa) in A_RECONSULTAR and fim_do_prazo(entregue)
+    dela = await db.get(FiscalDocument, tentativa.fiscal_document_id)
+    assert dela is not None  # a autorização foi lida nele
+    return (
+        entregue.modelo == "65"
+        and entregue.tp_emis == _TPEMIS_OFFLINE
+        and (dela.chave or "")[34:35] == _TPEMIS_NORMAL
     )
-    return (chave or "")[34:35] == _TPEMIS_NORMAL and (entregue.chave or "")[
-        34:35
-    ] == _TPEMIS_OFFLINE
 
 
 async def _que_barram(
@@ -234,8 +243,8 @@ async def _que_barram(
     ambiente: str,
     exceto: Collection[uuid.UUID | None],
     travar: bool = False,
-) -> AsyncIterator[tuple[str, str]]:
-    """A referência e a situação de cada tentativa da venda que barra outra nota: a cadeia de `raiz` e, à medida que aparecem,
+) -> AsyncIterator[tuple[DocumentoV2, str]]:
+    """Cada tentativa da venda, com a situação dela, que barra outra nota: a cadeia de `raiz` e, à medida que aparecem,
     as cadeias das notas ligadas a ela por substituição fiscal."""
     tentativas = await tentativas_da_cadeia(db, tenant_id, modelo, raiz)
     vistas = {tentativa.id for tentativa in tentativas}
@@ -243,11 +252,11 @@ async def _que_barram(
         if tentativa.id not in exceto:
             situacao = await situacao_na_venda(db, tentativa, ambiente=ambiente, travar=travar)
             if situacao is not None:
-                yield tentativa.referencia, situacao
+                yield tentativa, situacao
         # Lida depois da situação: a troca grava a substituta e o cancelamento da substituída na mesma transação.
         ligadas, vale_outra = await _ligadas(db, tentativa)
         if vale_outra:
-            yield tentativa.referencia, SUBSTITUIDA_POR_OUTRA
+            yield tentativa, SUBSTITUIDA_POR_OUTRA
         for ligada in ligadas:
             if ligada.id not in vistas:
                 raiz_dela = await raiz_da_cadeia(db, tenant_id, modelo, ligada.referencia)
@@ -476,24 +485,52 @@ async def _cancelamento_provado(db: AsyncSession, documento: FiscalDocument) -> 
     return achado is not None
 
 
+def chave_assinada(documento: FiscalDocument | None) -> str | None:
+    """A chave do XML assinado da tentativa de NF-e ou NFC-e, que continua nele depois de ela a ceder."""
+    achada = re.search(r'Id="NFe([0-9A-Z]{44})"', (documento and documento.xml_assinado) or "")
+    return achada and achada[1]
+
+
 async def outra_nota_da_venda(
     db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None
 ) -> str | None:
     """Outra tentativa autorizada da mesma venda (a anterior que chegou tarde depois de a substituta sair com outra
     chave, pela SVC, por exemplo): o autorizador tem as duas notas, e o emitente cancela uma no prazo. A que esta
     substituiu fiscalmente não conta, nem enquanto a troca não é confirmada."""
+    async for tentativa, situacao in _outras_da_venda(db, registro, documento):
+        if situacao in (AUTORIZADA_NA_VENDA, SUBSTITUIDA_POR_OUTRA):
+            return tentativa.referencia
+    return None
+
+
+async def outra_sem_resposta(
+    db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None
+) -> str | None:
+    """A tentativa de NF-e ou NFC-e da mesma venda que segue incerta com outra chave, e por isso pode estar autorizada:
+    esta nota saiu no fim do prazo dela sem a resposta (`_deixa_sair`)."""
+    async for tentativa, _situacao in _outras_da_venda(db, registro, documento):
+        if contingencia.estado_vigente(tentativa) in A_RECONSULTAR:
+            dela = await db.get(FiscalDocument, tentativa.fiscal_document_id)
+            assert documento is not None  # sem ele, `_outras_da_venda` não traz nenhuma
+            if chave_assinada(dela) not in (None, documento.chave):
+                return tentativa.referencia
+    return None
+
+
+async def _outras_da_venda(
+    db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None
+) -> AsyncIterator[tuple[DocumentoV2, str]]:
+    """As outras tentativas da venda que barrariam esta nota, se ela está autorizada."""
     if documento is None or not tem_autorizacao(documento) or foi_cancelada(documento):
-        return None
+        return
     modelo = ModeloV2(registro.modelo)
     raiz = await raiz_da_cadeia(db, registro.tenant_id, modelo, registro.referencia)
     ligadas, _ = await _ligadas(db, registro)
     exceto = {registro.id, *(ligada.id for ligada in ligadas)}
-    async for referencia, situacao in _que_barram(
+    async for achada in _que_barram(
         db, registro.tenant_id, modelo, raiz, ambiente=registro.ambiente, exceto=exceto
     ):
-        if situacao in (AUTORIZADA_NA_VENDA, SUBSTITUIDA_POR_OUTRA):
-            return referencia
-    return None
+        yield achada
 
 
 async def conferir_raiz(
@@ -549,7 +586,7 @@ async def conferir_documento_e_soltar(
     tenant = await db.get_one(Tenant, tenant_id, populate_existing=True)
     try:
         if registro is not None:
-            entregue = await db.get(FiscalDocument, fiscal_document_id)
+            entregue = await contingencia.linha_de(db, registro)
             await _conferir_com_trava(db, tenant, registro, entregue=entregue)
     finally:
         await db.commit()
@@ -586,7 +623,7 @@ async def _conferir_com_trava(
     tenant: Tenant,
     registro: DocumentoV2,
     *,
-    entregue: FiscalDocument | None = None,
+    entregue: DocumentoContingencia | None = None,
 ) -> None:
     # A leitura da cadeia relê os registros do banco (`populate_existing`): o que está só na sessão vai antes.
     await db.flush()
@@ -606,16 +643,19 @@ async def _conferir_com_trava(
 
 __all__ = [
     "AUTORIZADA_NA_VENDA",
+    "A_RECONSULTAR",
     "CANCELAMENTO_SEM_PROVA",
     "ORDEM_DAS_TRAVAS",
     "SUBSTITUIDA_POR_OUTRA",
     "SUBSTITUIVEIS",
+    "chave_assinada",
     "conferir_documento_e_soltar",
     "conferir_e_soltar",
     "conferir_fatura_e_soltar",
     "conferir_raiz",
     "conferir_venda",
     "outra_nota_da_venda",
+    "outra_sem_resposta",
     "raiz_da_cadeia",
     "reconferir_antes_do_envio",
     "situacao_na_venda",

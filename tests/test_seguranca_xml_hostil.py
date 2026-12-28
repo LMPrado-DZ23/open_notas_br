@@ -304,8 +304,16 @@ class TestXswNfe:
         assert verificar_nfeproc(proc, chave_esperada=chave, tp_amb_esperado="2").chave == chave
 
     @pytest.mark.parametrize("atributo", ["ID", "{urn:atacante}Id", "id"])
+    @pytest.mark.parametrize(
+        ("esconderijo", "motivos"),
+        [
+            ("protNFe", {"assinatura", "estrutura"}),
+            # Dentro do `infProt`, o `tpAmb` aninhado da cópia já recusa antes da assinatura.
+            ("infProt", {"ambiente_divergente"}),
+        ],
+    )
     def test_copia_assinada_escondida_com_outro_id_nao_valida_o_adulterado(
-        self, monkeypatch, atributo: str
+        self, monkeypatch, atributo: str, esconderijo: str, motivos: set[str]
     ) -> None:
         import copy
 
@@ -323,9 +331,9 @@ class TestXswNfe:
         escondida = copy.deepcopy(inf)
         del escondida.attrib["Id"]
         escondida.set(atributo, f"NFe{chave}")
-        raiz.find(f".//{{{NS_NFE}}}infProt").append(escondida)
+        raiz.find(f".//{{{NS_NFE}}}{esconderijo}").append(escondida)
         inf.find(f".//{{{NS_NFE}}}vProd").text = "1.00"  # o adulterado, que o negócio leria
 
         with pytest.raises(NfeProcInvalido) as erro:
             verificar_nfeproc(etree.tostring(raiz), chave_esperada=chave, tp_amb_esperado="2")
-        assert erro.value.motivo in {"assinatura", "estrutura"}
+        assert erro.value.motivo in motivos

@@ -1574,15 +1574,27 @@ async def test_duzentas_quedas_juntas_nao_perdem_aviso(sessao_db) -> None:
     assert avisos.perdidos() == antes
 
 
-async def test_encerramento_no_meio_conta_os_destinatarios_e_e_retomado(sessao_db) -> None:
+async def test_encerramento_no_meio_conta_os_destinatarios_e_e_retomado(
+    sessao_db, monkeypatch
+) -> None:
     await _muitos_tenants(sessao_db, 300, ha=timedelta(hours=1))
     antes = avisos.perdidos()
+    gravar, parou, gravados = avisos._gravar_aviso, asyncio.Event(), []
+
+    async def para_no_quinto(*args) -> None:
+        if len(gravados) == 5:
+            parou.set()
+            await asyncio.Event().wait()
+        await gravar(*args)
+        gravados.append(args)
+
+    monkeypatch.setattr(avisos, "_gravar_aviso", para_no_quinto)
     await _sucesso(_CHAVE)
-    while not (await _ultimos_estados(sessao_db)).get("normalizado"):
-        await asyncio.sleep(0.05)
+    await parou.wait()
     await avisos.esperar_avisos(0)
+    monkeypatch.setattr(avisos, "_gravar_aviso", gravar)
     feitos = (await _ultimos_estados(sessao_db))["normalizado"]
-    assert 0 < feitos < 300
+    assert feitos == 5
     # A métrica conta destinatários, não rodadas.
     assert avisos.perdidos() - antes == 300 - feitos
     # Outro processo (ou este, religado) retoma no primeiro sucesso.
