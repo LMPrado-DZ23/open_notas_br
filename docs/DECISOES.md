@@ -4328,3 +4328,44 @@ repetição da mesma referência devolve os mesmos avisos. Se o XML já foi apag
 
 **Nomes no OpenAPI.** Classe nova com o nome de uma publicada faz o FastAPI renomear as duas. As dos campos novos são
 `ObservacaoNfeIn`, `ProcRefNfeIn` e `RetTribNfeIn`; os componentes já publicados não mudaram.
+
+## 2026-12-28: combustíveis na NF-e e na NFC-e (`comb` e ICMS monofásico)
+
+**Fontes.** NT 2023.001 v1.60 (p. 28 a 44), NT 2026.002 v1.11 (p. 13 a 15), NT 2025.002-RTC v1.62 (p. 37, 45, 46 e 66 a 76), MOC 7.0,
+Anexo I (p. 97 e 98), a Tabela de Combustíveis Sujeitos à Tributação Monofásica do ICMS (05/12/2025) e a Tabela de Códigos de
+Produtos da ANP (18/11/2024). As duas planilhas estão em `sources/oficiais/combustiveis-2026-12-28/` e viram dado por
+`scripts/extrair_tabelas_nfe.py`. As regras estão em `app/contrato_v2/regras_combustivel.py`.
+
+**O pedido.** `itens[].comb` tem todos os campos do grupo LA, nos modelos 55 e 65. Percentuais em ppm, valores em centavos e, onde o
+leiaute tem mais casas, `_dec`. Pedido sem `comb` tem o mesmo hash de antes.
+
+**Recusa (422)** o que é obrigatório na fonte: 761, 461, 855, 854, 379 (só na 55), 380, 907, 908, 909, 747, 958, 959, 960, 767, 768, 769 e
+1106; e as contas 962, 964, 1221, 1222, 1232, 1233, 1234, 1237, 1249, 1252, 1262 e 1265, com um centavo de tolerância. Todas valem nos
+dois ambientes, sem data futura.
+
+- **CST 02, 15, 53 e 61 sem `comb` (959).** A N12-100 pede um produto da tabela. Sem `cProdANP` não há produto, e o motor recusa. É leitura
+  nossa do texto, não frase dele.
+- **Soma do GLP (855).** Exatamente 100: a regra não dá tolerância. A da origem (958) dá 0,1.
+- **Origem dos gases (LA21-20).** GLP, propano e butano somam 100% em cada `indImport` presente. A regra não obriga a informar os dois.
+
+**Só avisa.** `CFOP_DE_COMBUSTIVEL_SEM_COMB` (660) e `COMBUSTIVEL_SEM_ENCERRANTE` (378) são facultativas da UF.
+`ALIQUOTA_MONOFASICA_DIFERENTE` e `ICMS_RETIDO_DIVERGENTE` vêm das regras N38-10, N40-10, N44-10 e N45-10, revogadas: a SEFAZ não recusa
+mais, e o combustível comprado antes da troca de alíquota sai com a antiga. A alíquota comparada é a da data da emissão. No óleo diesel e no
+biodiesel o valor retido soma parcelas diferentes, e não há aviso de valor.
+
+**Não entra.** LA03d-10 (856, `vPart`), revogada. A 362 (transportador na venda de combustível), facultativa.
+
+**IBS e CBS.** O `gIBSCBSMono` já existia; agora as contas dele são conferidas. Desde 01/03/2027, em produção, só a CBS por quantidade é
+aceita (a regra já estava no motor). O produto da tabela do ICMS monofásico pode sair sem o grupo `IBSCBS` (UB12-10, exceção 2). As
+alíquotas não são conferidas: a Tabela de Combustíveis do IBS e da CBS e a de Valores de Referência ainda não foram publicadas. Quem emite
+informa a alíquota e responde por ela. A mistura de etanol fora do obrigatório (1043 e 1059) também não é conferida: a Tabela
+Índice de mistura do Biocombustível não está versionada.
+
+**Tabela do ICMS para 2027.** A linha vigente não tem fim. Até a tabela nova entrar no repositório, vale a de 2026, e a diferença só gera aviso.
+
+**Devolução (B25-40, 255).** `finNFe` 4 com mais de um `NFref` é recusado. A regra já vale nos dois ambientes.
+
+**508.** A exceção 5 (CST 30 interestadual com derivado de petróleo) passou a valer, porque agora há `cProdANP` para conferir.
+
+**Impresso.** Com CST 61, o DANFE A4 e o da NFC-e trazem o texto da NT 2023.001 (item 6, p. 44) nas informações complementares, além do
+`infCpl`. O XML não muda. Os textos dos CST 02, 15 e 53 ficam para o lote que refaz o desenho do DANFE.

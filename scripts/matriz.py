@@ -1055,7 +1055,9 @@ _CELULAS_NFE = (
             "dele, IE do substituto por UF (211, sem roteiro versionado). Prefixo GS1 (882, 884), uTrib por NCM no comércio exterior "
             "(817) e os avisos do regime especial (941) e do agropecuario (309, 310, 312, 835, 836) pelas tabelas do Portal "
             "(scripts.extrair_tabelas_nfe --check) em tests/test_nfe_tabelas_portal.py; referências vedadas pela NT 2026.002 "
-            "v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py. Aviso do limite do tpImp 6 (780); 1291 a 1302 só na "
+            "v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py. Combustíveis (comb, ICMS monofásico pelas "
+            "tabelas do Portal e contas do gIBSCBSMono; NT 2023.001 v1.60) em tests/test_nfe_combustivel.py e "
+            "tests/test_nfe_combustivel_tabelas.py; faltam as alíquotas monofásicas do IBS e da CBS, sem tabela publicada. Aviso do limite do tpImp 6 (780); 1291 a 1302 só na "
             "etapa 2 (22/02 e 22/03/2027). A 704 depende do relógio da SEFAZ e não é conferida"
         ),
     ),

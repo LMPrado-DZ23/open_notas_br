@@ -183,6 +183,54 @@ def _processamento() -> list[str]:
     ]
 
 
+#: Item da NFC-e de um botijão de 13 kg a R$ 110,00, em 2026: 13 kg x R$ 1,47 = R$ 19,11 de ICMS cobrado antes.
+ITEM_BOTIJAO: dict[str, Any] = {
+    "cProd": "P13",
+    "xProd": "BOTIJAO DE GAS 13 KG",
+    "NCM": "27111910",
+    "CEST": "0601100",
+    "CFOP": "5656",
+    "uCom": "UN",
+    "qCom_dec": "1.0000",
+    "vUnCom_dec": "110.00",
+    "vProd_cents": 11000,
+    "uTrib": "KG",
+    "qTrib_dec": "13.0000",
+    "vUnTrib_dec": "8.4615384615",
+    "indTot": "1",
+    "comb": {"cProdANP": "210203001", "descANP": "GLP", "pGLP_ppm": 1_000_000, "UFCons": "GO"},
+    "ICMS": {
+        "orig": "0",
+        "CST": "61",
+        "qBCMonoRet_dec": "13.0000",
+        "adRemICMSRet_dec": "1.4700",
+        "vICMSMonoRet_cents": 1911,
+    },
+    "PIS": {"CST": "04"},
+    "COFINS": {"CST": "04"},
+}
+
+
+def _combustivel() -> list[str]:
+    return [
+        "## Combustíveis e botijão de gás",
+        "",
+        "`itens[].comb` leva o grupo de combustíveis e lubrificantes na NF-e e na NFC-e. Item de um botijão de 13 kg na NFC-e, com o",
+        "ICMS monofásico cobrado antes (CST 61, que vale também no Simples):",
+        "",
+        "```json",
+        *json.dumps(ITEM_BOTIJAO, ensure_ascii=False, indent=2).splitlines(),
+        "```",
+        "",
+        "- O botijão é vendido por unidade e tributado em quilogramas: `uTrib` é a da tabela do ICMS monofásico (rejeição 854).",
+        "- No total vão `qBCMonoRet_dec` e `vICMSMonoRet_cents`, a soma dos itens. O valor não entra no `vNF`.",
+        "- `pGLP_ppm`, `pGNn_ppm` e `pGNi_ppm` somam 1000000 (855). Com gás natural, a NF-e para revenda leva também `origComb` (909).",
+        "- CST 02, 15, 53 ou 61 sem `comb` é recusado (959), e produto da tabela com outro CST também (960). Lubrificante não está nela:",
+        "  use o CST ou o CSOSN dele, com `comb`.",
+        "- As alíquotas monofásicas do IBS e da CBS são as que você informar: a tabela oficial delas ainda não foi publicada.",
+    ]
+
+
 def montar() -> str:
     from app.main import criar_app
 
@@ -348,6 +396,15 @@ def montar() -> str:
         "  regra recusa.",
         "- `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota sem XML autorizado na conta, ou uma `refNFeSig`. Se for",
         "  NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).",
+        "- `CFOP_DE_COMBUSTIVEL_SEM_COMB`: CFOP de combustível ou lubrificante sem o grupo `comb`, também na NFC-e (rejeição 660).",
+        "- `COMBUSTIVEL_SEM_ENCERRANTE`: produto vendido na bomba, na NFC-e ou na NF-e com `tpImp` 6, sem `comb.encerrante`",
+        "  (rejeição 378).",
+        "- `ALIQUOTA_MONOFASICA_DIFERENTE`: alíquota do ICMS monofásico diferente da tabela do Portal na data da emissão, também na",
+        "  NFC-e. Nenhuma regra recusa; confira se o imposto foi retido em outra vigência.",
+        "- `ICMS_RETIDO_DIVERGENTE`: no CST 61, `vICMSMonoRet` diferente de `qBCMonoRet` x `adRemICMSRet`, também na NFC-e. Nenhuma",
+        "  regra recusa.",
+        "",
+        *_combustivel(),
         "",
         "## O que a NF-e passou a recusar",
         "",
@@ -362,6 +419,7 @@ def montar() -> str:
         "| 679 | NF-e de saída, com `finNFe` 1 ou 3, que referencia NFC-e, CF-e ou NF-e da conta com `tpImp` 6 | 01/09/2026 | 14/12/2026 |",
         "| 375 | CFOP 5.929 ou 6.929 com `refNFe` de NFC-e | 01/09/2026 | 14/12/2026 |",
         "| 817 | `uTrib` (ou `uCom`, sem ela) diferente da unidade do NCM na exportação e nos CFOP vinculados a ela | sempre | sempre |",
+        "| 255 | `finNFe` 4 com mais de um `NFref` | sempre | sempre |",
         "",
         "Na NFC-e, e na NF-e com `tpImp` 6, também é recusado o `indTot` 0 (774). A 704,",
         "`dhEmi` mais de 5 minutos antes da recepção, quem confere é a SEFAZ.",
