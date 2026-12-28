@@ -7,26 +7,34 @@ responder a duplicidade. Todos os modelos, com o simulador de cada um guardando 
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import re
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
 from app.api.v1 import nfe_emissao
+from app.api.v2 import documentos as documentos_v2
 from app.api.v2 import nf3e as nf3e_v2
+from app.api.v2 import transportes as transportes_v2
 from app.api.v2.documentos import desde_o_pedido
 from app.bpe.simulador import SefazSimuladaBPe
+from app.certificates.cofre import ErroCertificado
 from app.contrato_v2.simulador import SefazSimulada
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
-from app.core.retorno_de_evento import detalhe_do_evento
+from app.core.retorno_de_evento import detalhe_do_evento, ligar_pedido, registrar_pedido
 from app.core.ufs import sigla_de
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
 from app.dfe_servicos.simulador import SefazSimulada as SefazSimuladaDfe
+from app.nf3e import servico as nf3e_servico
 from app.nf3e.simulador import AutorizadorSimulado
 from app.nfag.perfil import PERFIL as PERFIL_NFAG
 from app.nfcom.perfil import PERFIL as PERFIL_NFCOM
@@ -95,6 +103,8 @@ class Fisco:
 
     def __init__(self) -> None:
         self.eventos: dict[tuple[str, str], str] = {}
+        #: Ligado, recusa o evento em vez de o registrar.
+        self.recusa = False
 
     def recebe(self, corpo: bytes, resposta: bytes) -> bytes:
         raiz = etree.fromstring(corpo)
@@ -107,8 +117,9 @@ class Fisco:
             )
         lugar = (inf.findtext("{*}tpEvento"), inf.findtext("{*}nSeqEvento").lstrip("0"))
         retorno = etree.fromstring(resposta).xpath("//*[starts-with(local-name(), 'retEvento')]")[0]
-        if lugar in self.eventos:
+        if self.recusa or lugar in self.eventos:
             codigo = b"573" if etree.QName(retorno).localname == "retEvento" else b"631"
+            codigo = b"999" if self.recusa else codigo
             resposta = re.sub(rb"<nProt>\d+</nProt>", b"", resposta)
             return resposta.replace(b"<cStat>135<", b"<cStat>%s<" % codigo)
         # O protocolo do simulador é o mesmo para os dois conteúdos; aqui cada registro tem o seu.
@@ -219,14 +230,16 @@ async def _reconsultar(documento: _Documento, *idempotencias: str) -> None:
 
 
 async def _estados(conteudo: bytes) -> dict[str, str]:
-    """O estado de cada pedido. A linha ligada é do conteúdo dele em qualquer estado; no `registrado`, com a prova."""
+    """O estado de cada pedido. A linha ligada é do conteúdo dele em qualquer estado; o `registrado` tem linha, com a prova."""
     async with obter_sessionmaker()() as sessao:
         pedidos = (await sessao.scalars(select(EventoV2))).all()
         for pedido in pedidos:
             ligada = pedido.nfe_evento_id and await sessao.get(NfeEvento, pedido.nfe_evento_id)
             if ligada:
                 assert detalhe_do_evento(ligada.xml_evento) == conteudo, "linha de outro evento"
-            assert pedido.estado != "registrado" or ligada.proc_evento, "registrado sem prova"
+            if pedido.estado == "registrado":
+                assert ligada, "registrado sem linha"
+                assert ligada.proc_evento, "registrado sem prova"
         return {pedido.idempotencia: pedido.estado for pedido in pedidos}
 
 
@@ -368,6 +381,7 @@ async def test_nf3e_pedido_rejeitado_nao_mostra_a_prova_de_outro_conteudo(
         ("rejeitado", {"cStat": "999"}, None)
     ]
     assert lidos[0]["prova_evento"]["nProt"] is None
+    assert (await linha(EventoV2)).nfe_evento_id is None
 
 
 def _com_data(xml: str, tag: str, daqui_a: timedelta) -> str:
@@ -521,3 +535,346 @@ async def test_nf3e_cancelamento_de_outro_sistema_cumpre_o_pedido(
     (lido,) = (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json()
     assert (lido["estado"], await documento.estado()) == ("registrado", "cancelado")
     assert outra["justificativa"] in (await linha(NfeEvento)).xml_evento
+
+
+#: Rodadas das disputas: a ordem das duas conexões é a que o banco der, sem atraso injetado.
+RODADAS = 12
+
+
+async def _dois_pedidos_sem_resposta(
+    documento: _Documento, rede, modelo: str, *, linha_comum: bool = True
+) -> bytes:
+    """Dois pedidos iguais que caíram, ligados à mesma linha. Devolve o conteúdo deles."""
+    tipo, dados, _ = REPETIVEIS[modelo]
+    rede.cai = True
+    for idempotencia in ("deste-0001", "deste-0002"):
+        caiu = await documento.pedir(tipo, dados, idempotencia)
+        assert caiu.status_code == 504 or not linha_comum, caiu.text
+    rede.cai = False
+    await envelhecer()
+    async with obter_sessionmaker()() as sessao:
+        primeira = await sessao.scalar(select(NfeEvento).where(NfeEvento.sequencia == 1))
+        return detalhe_do_evento(primeira.xml_evento)
+
+
+@pytest.fixture
+def avisos(monkeypatch) -> list[str]:
+    """Os `tipo_evento` dos webhooks de evento que as rotas mandaram gravar."""
+    vistos: list[str] = []
+    for modulo in (documentos_v2, nf3e_v2, transportes_v2):
+        original = modulo.avisar
+
+        async def avisar(*args: Any, _original=original, **campos: Any) -> None:
+            vistos.append(campos.get("tipo_evento", ""))
+            await _original(*args, **campos)
+
+        monkeypatch.setattr(modulo, "avisar", avisar)
+    return vistos
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nf3e", "cte", "mdfe"])
+async def test_duas_reconsultas_ao_mesmo_tempo_nao_registram_com_a_prova_de_outro(
+    cliente, tenant_pronto, rede, fisco, avisos, modelo
+) -> None:
+    """Uma reconsulta por pedido, em duas conexões, com os dois pedidos na mesma linha."""
+    for _ in range(RODADAS):
+        fisco.eventos.clear()
+        documento = await _com_evento_alheio(cliente, tenant_pronto, modelo)
+        conteudo = await _dois_pedidos_sem_resposta(
+            documento, rede, modelo, linha_comum=modelo == "nfe"
+        )
+        avisos.clear()
+        respostas = await asyncio.gather(
+            *(
+                cliente.post(
+                    f"{documento.rota}/eventos/{idempotencia}/reconsultar", headers=documento.cab
+                )
+                for idempotencia in ("deste-0001", "deste-0002")
+            )
+        )
+        lidos = [resposta.json() for resposta in respostas if resposta.status_code == 200]
+        assert len(lidos) == 2, [resposta.text for resposta in respostas]
+        assert "registrado" not in {lido["estado"] for lido in lidos}, lidos
+        assert [lido["prova_evento"]["nProt"] for lido in lidos] == [None, None]
+        estados = await _estados(conteudo)
+        if modelo in SOLTAM_O_PEDIDO:
+            assert estados == {"deste-0001": "nao_registrado", "deste-0002": "nao_registrado"}
+        if modelo == "nfe":
+            # A segunda relê o pedido que a primeira soltou, e não o decide de novo.
+            assert sorted(lido["ja_existia"] for lido in lidos) == [False, True]
+        assert "evento.registrado" not in avisos
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nf3e"])
+async def test_pedido_que_outra_transacao_segurava_sai_na_reconsulta_dele(
+    cliente, tenant_pronto, rede, fisco, avisos, modelo
+) -> None:
+    """A linha do pedido estava presa quando a consulta entregou a sequência ao evento de lá: ele fica para trás, incerto e
+    ligado, e a reconsulta dele o solta. A repetição, com a mesma `idempotencia`, registra na sequência seguinte."""
+    tipo, dados, _ = REPETIVEIS[modelo]
+    documento = await _com_evento_alheio(cliente, tenant_pronto, modelo)
+    rede.cai = True
+    assert (await documento.pedir(tipo, dados, "deste-0001")).status_code == 504
+    rede.cai = False
+    await envelhecer()
+    conteudo = detalhe_do_evento((await linha(NfeEvento)).xml_evento)
+    # Outro pedido da mesma linha: é a reconsulta dele que entrega a sequência.
+    await gravar(
+        "INSERT INTO eventos_v2 (id, tenant_id, documento_id, tipo, idempotencia, hash_pedido, estado, nfe_evento_id, "
+        "created_at) SELECT gen_random_uuid(), tenant_id, documento_id, tipo, 'outro-0001', hash_pedido, estado, "
+        "nfe_evento_id, created_at FROM eventos_v2"
+    )
+    avisos.clear()
+    async with obter_sessionmaker()() as detentora:
+        await detentora.scalar(
+            select(EventoV2).where(EventoV2.idempotencia == "deste-0001").with_for_update()
+        )
+        await asyncio.wait_for(
+            cliente.post(f"{documento.rota}/eventos/outro-0001/reconsultar", headers=documento.cab),
+            timeout=20,
+        )
+        await detentora.rollback()
+    lido = await cliente.post(
+        f"{documento.rota}/eventos/deste-0001/reconsultar", headers=documento.cab
+    )
+    assert (lido.json()["estado"], lido.json()["prova_evento"]["nProt"]) == ("nao_registrado", None)
+    assert lido.json()["rejeicao"]["cStat"] == SOLTAM_O_PEDIDO[modelo]
+    assert "evento.registrado" not in avisos
+    await gravar("DELETE FROM eventos_v2 WHERE idempotencia = 'outro-0001'")
+    assert await _estados(conteudo) == {"deste-0001": "nao_registrado"}
+    feito = await documento.pedir(tipo, dados, "deste-0001")
+    assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2), feito.text
+    assert await _estados(conteudo) == {"deste-0001": "registrado"}
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nf3e"])
+async def test_reconsulta_que_solta_o_pedido_deixa_trilha_e_responde_por_ela(
+    cliente, tenant_pronto, rede, fisco, modelo
+) -> None:
+    tipo, dados, _ = REPETIVEIS[modelo]
+    documento = await _com_evento_alheio(cliente, tenant_pronto, modelo)
+    rede.cai = True
+    await documento.pedir(tipo, dados, "deste-0001")
+    rede.cai = False
+    await envelhecer()
+    rota = f"{documento.rota}/eventos/deste-0001/reconsultar"
+    lidos = [(await cliente.post(rota, headers=documento.cab)).json() for _ in range(2)]
+    assert [(lido["estado"], lido["ja_existia"]) for lido in lidos] == [
+        ("nao_registrado", False),
+        ("nao_registrado", True),
+    ]
+    async with obter_sessionmaker()() as sessao:
+        trilha = await sessao.scalars(
+            select(AuditoriaEvento.resultado).where(
+                AuditoriaEvento.acao == f"v2.{modelo}.evento.reconsultar"
+            )
+        )
+        assert trilha.all() == ["nao_registrado"]
+
+
+async def test_nf3e_pedido_solto_por_outra_consulta_ja_estava_decidido(
+    cliente, tenant_pronto, rede, fisco, app_teste, sessao_db, monkeypatch
+) -> None:
+    """A consulta da `/v1` solta o pedido com a reconsulta dele na rede: esta não o decide de novo."""
+    documento = await _com_evento_alheio(cliente, tenant_pronto, "nf3e")
+    chave = await _pela_v1(documento, app_teste, sessao_db)
+    rede.cai = True
+    await documento.pedir("vinculacao_pagamento", PAGAMENTO, "deste-0001")
+    rede.cai = False
+    original = nf3e_servico.reconsultar
+
+    async def depois_da_v1(*args: Any, **campos: Any) -> Any:
+        monkeypatch.setattr(nf3e_servico, "reconsultar", original)
+        await _consultar_v1(documento, chave)
+        return await original(*args, **campos)
+
+    monkeypatch.setattr(nf3e_servico, "reconsultar", depois_da_v1)
+    lido = await cliente.post(
+        f"{documento.rota}/eventos/deste-0001/reconsultar", headers=documento.cab
+    )
+    assert (lido.json()["estado"], lido.json()["ja_existia"]) == ("nao_registrado", True)
+
+
+async def test_nf3e_pedido_solto_nao_fica_com_evento_igual_de_outra_sequencia(
+    cliente, tenant_pronto, rede, fisco
+) -> None:
+    """O autorizador tem o de outro conteúdo na sequência que este usou, e um igual ao deste na seguinte: não foi ele."""
+    documento = await _com_evento_alheio(cliente, tenant_pronto, "nf3e")
+    pedido = ("vinculacao_pagamento", PAGAMENTO)
+    rede.cai = True
+    await documento.pedir(*pedido, "igual-0001")
+    rede.cai = False
+    await envelhecer()
+    await _reconsultar(documento, "igual-0001")
+    assert (await documento.pedir(*pedido, "igual-0001")).json()["sequencia"] == 2
+    await gravar("DELETE FROM eventos_v2")
+    await gravar("DELETE FROM nfe_eventos")
+
+    rede.cai = True
+    await documento.pedir(*pedido, "deste-0001")
+    rede.cai = False
+    await envelhecer()
+    lido = await cliente.post(
+        f"{documento.rota}/eventos/deste-0001/reconsultar", headers=documento.cab
+    )
+    assert (lido.json()["estado"], lido.json()["sequencia"]) == ("nao_registrado", None), lido.text
+
+
+async def test_nf3e_repeticao_que_cai_no_meio_nao_mostra_o_protocolo_de_outro(
+    cliente, tenant_pronto, rede, fisco, app_teste, sessao_db, monkeypatch
+) -> None:
+    """A consulta entrega a sequência ao evento de lá com a repetição já aberta, e a repetição não chega a sair."""
+    documento = await _com_evento_alheio(cliente, tenant_pronto, "nf3e")
+    chave = await _pela_v1(documento, app_teste, sessao_db)
+    guardados, fisco.eventos = fisco.eventos, {}
+    rede.cai = True
+    await documento.pedir("vinculacao_pagamento", PAGAMENTO, "deste-0001")
+    rede.cai = False
+    await envelhecer()
+    await _reconsultar(documento, "deste-0001")
+
+    original, registrar = nf3e_v2._travar_documento_e_registro, nf3e_servico.registrar_de_pagamento
+
+    async def trava_depois_da_consulta(*args: Any) -> Any:
+        monkeypatch.setattr(nf3e_v2, "_travar_documento_e_registro", original)
+        fisco.eventos = guardados
+        await asyncio.wait_for(_consultar_v1(documento, chave), timeout=20)
+        return await original(*args)
+
+    async def nao_abre(*_args: Any, **_campos: Any) -> None:
+        raise ErroCertificado("o A1 não abriu a conexão")
+
+    monkeypatch.setattr(nf3e_v2, "_travar_documento_e_registro", trava_depois_da_consulta)
+    monkeypatch.setattr(nf3e_servico, "registrar_de_pagamento", nao_abre)
+    caiu = await documento.pedir("vinculacao_pagamento", PAGAMENTO, "deste-0001")
+    assert caiu.status_code >= 400, caiu.text
+    (lido,) = (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json()
+    assert (lido["estado"], lido["sequencia"]) == ("nao_registrado", None)
+    assert lido["prova_evento"]["nProt"] is None
+
+    monkeypatch.setattr(nf3e_servico, "registrar_de_pagamento", registrar)
+    feito = await documento.pedir("vinculacao_pagamento", PAGAMENTO, "deste-0001")
+    assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2), feito.text
+
+
+@pytest.mark.parametrize("modelo", ["cte", "cte-simplificado", "cteos", "mdfe", "bpe"])
+async def test_linha_recusada_que_deu_lugar_a_outro_pedido_nao_prova_o_primeiro(
+    cliente, tenant_pronto, rede, fisco, modelo
+) -> None:
+    """O processo caiu entre gravar a recusa e fechar o pedido, e a sequência livre foi para outro pedido daqui."""
+    tipo, dados, outro = REPETIVEIS[modelo]
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    fisco.recusa = True
+    recusado = await documento.pedir(tipo, dados, "deste-0001")
+    assert recusado.json()["estado"] == "rejeitado", recusado.text
+    fisco.recusa = False
+    await gravar("UPDATE eventos_v2 SET estado = 'situacao_incerta', rejeicao = NULL")
+    feito = await documento.pedir(tipo, outro, "outro-0001")
+    assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 1), feito.text
+    await envelhecer()
+    await _reconsultar(documento, "deste-0001")
+    lidos = (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json()
+    assert {
+        lido["idempotencia"]: (
+            lido["estado"],
+            lido["sequencia"],
+            bool(lido["prova_evento"]["nProt"]),
+        )
+        for lido in lidos
+    } == {"deste-0001": ("nao_registrado", None, False), "outro-0001": ("registrado", 1, True)}
+
+
+def test_pedido_de_evento_so_vira_registrado_numa_funcao() -> None:
+    """A conferência do conteúdo está em `registrar_pedido`. Ficam fora a NFS-e e os recebidos, que têm tabela de evento e
+    conferência próprias."""
+    fora = {
+        "app/core/retorno_de_evento.py",
+        "app/api/v2/nfse.py",
+        "app/api/v2/recebidos_eventos.py",
+    }
+    raiz = Path(__file__).parents[1]
+    achados = [
+        f"{arquivo.relative_to(raiz).as_posix()}:{no.lineno}"
+        for arquivo in (raiz / "app").rglob("*.py")
+        if arquivo.relative_to(raiz).as_posix() not in fora
+        for no in ast.walk(ast.parse(arquivo.read_text(encoding="utf-8")))
+        if isinstance(no, ast.Assign)
+        and isinstance(no.value, ast.Constant)
+        and no.value.value == "registrado"
+        and any(isinstance(alvo, ast.Attribute) and alvo.attr == "estado" for alvo in no.targets)
+    ]
+    assert achados == []
+
+
+def _pedido_e_linha(tipo: str = "carta_correcao") -> tuple[EventoV2, NfeEvento]:
+    linha_dele = NfeEvento(id=uuid.uuid4(), xml_evento="<e><detEvento>daqui</detEvento></e>")
+    pedido = EventoV2(tipo=tipo, estado="situacao_incerta")
+    ligar_pedido(pedido, linha_dele)
+    return pedido, linha_dele
+
+
+def test_registrar_pedido_confere_o_conteudo_da_linha() -> None:
+    pedido, linha_dele = _pedido_e_linha()
+    pedido.rejeicao = {"cStat": "108"}
+    assert registrar_pedido(pedido, linha_dele, duplicidade="573")
+    assert (pedido.estado, pedido.nfe_evento_id, pedido.rejeicao) == (
+        "registrado",
+        linha_dele.id,
+        None,
+    )
+
+    pedido, linha_dele = _pedido_e_linha()
+    linha_dele.xml_evento = "<e><detEvento>de outro</detEvento></e>"
+    assert not registrar_pedido(pedido, linha_dele, duplicidade="573")
+    assert (pedido.estado, pedido.nfe_evento_id) == ("nao_registrado", None)
+    assert pedido.rejeicao["cStat"] == "573"
+
+    # Único por documento: o cancelamento de outro texto cumpre o pedido.
+    pedido, linha_dele = _pedido_e_linha("cancelamento")
+    linha_dele.xml_evento = "<e><detEvento>de outro</detEvento></e>"
+    assert registrar_pedido(pedido, linha_dele, duplicidade="573")
+
+    # Pedido de antes da coluna: não há conteúdo guardado, e vale a ligação.
+    pedido, linha_dele = _pedido_e_linha()
+    pedido.detalhe_sha256 = None
+    assert registrar_pedido(pedido, linha_dele, duplicidade="573")
+
+
+async def test_registrar_pedido_grava_a_ligacao_que_outra_transacao_zerou(
+    cliente, tenant_pronto, rede, fisco
+) -> None:
+    """O pedido lido antes de a ligação cair não fica `registrado` sem linha."""
+    tipo, dados, _ = REPETIVEIS["nfe"]
+    documento = _Documento(cliente, tenant_pronto, "nfe")
+    await documento.emitir()
+    assert (await documento.pedir(tipo, dados, "deste-0001")).json()["estado"] == "registrado"
+    await gravar("UPDATE eventos_v2 SET estado = 'situacao_incerta'")
+    async with obter_sessionmaker()() as sessao:
+        pedido = await sessao.scalar(select(EventoV2))
+        gravada = await sessao.scalar(select(NfeEvento))
+        await gravar("UPDATE eventos_v2 SET nfe_evento_id = NULL")
+        assert registrar_pedido(pedido, gravada, duplicidade="573")
+        await sessao.commit()
+    assert (await linha(EventoV2)).nfe_evento_id == gravada.id
+
+
+async def test_nfe_sem_linha_quem_reconhece_a_carta_e_o_texto(
+    cliente, tenant_pronto, rede, fisco
+) -> None:
+    """O autorizador lista o mesmo texto com outra descrição do evento (`descEvento` com acento): o conteúdo guardado, da
+    linha que saiu, não o recusa."""
+    tipo, dados, _ = REPETIVEIS["nfe"]
+    documento = _Documento(cliente, tenant_pronto, "nfe")
+    await documento.emitir()
+    feito = await documento.pedir(tipo, dados, "deste-0001")
+    await gravar("DELETE FROM nfe_eventos")
+    await gravar(
+        "UPDATE eventos_v2 SET estado = 'situacao_incerta', detalhe_sha256 = repeat('0', 64), "
+        "created_at = created_at - interval '1 minute'"
+    )
+    lido = await cliente.post(
+        f"{documento.rota}/eventos/deste-0001/reconsultar", headers=documento.cab
+    )
+    assert lido.json()["estado"] == "registrado", lido.text
+    assert lido.json()["prova_evento"]["nProt"] == feito.json()["prova_evento"]["nProt"]

@@ -58,6 +58,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    linha_do_pedido,
     pedido_anterior,
     refletir_cancelamento,
     registro_da_emissao,
@@ -77,7 +78,12 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
-from app.core.retorno_de_evento import enviado_desde, limite_da_ausencia
+from app.core.retorno_de_evento import (
+    enviado_desde,
+    ligar_pedido,
+    limite_da_ausencia,
+    registrar_pedido,
+)
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -570,7 +576,7 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
 
 
 async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool) -> EventoV2Out:
-    registrado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    registrado = await linha_do_pedido(db, evento)
     return EventoV2Out(
         tipo=evento.tipo,
         idempotencia=evento.idempotencia,
@@ -585,9 +591,8 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
 async def _marcar_registrado(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2, evento: EventoV2, gravado: NfeEvento
 ) -> None:
-    evento.nfe_evento_id = gravado.id
-    evento.estado = "registrado"
-    evento.rejeicao = None
+    if not registrar_pedido(evento, gravado, duplicidade=evento_nf3e.CSTAT_DUPLICADO):
+        return
     await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
     if gravado.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO:
         registro.estado = "cancelado"
@@ -735,7 +740,7 @@ async def pedir_evento_nf3e(
     await refletir_cancelamento(db, registro)
 
     def ligar(intencao: NfeEvento) -> None:
-        evento.nfe_evento_id = intencao.id
+        ligar_pedido(evento, intencao)
 
     transporte = _simulado(registro.ambiente, transporte_real)
     chave_circuito = _circuito(registro.ambiente, uf, "evento")
@@ -951,7 +956,9 @@ async def reconsultar_evento_nf3e(
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
-    if evento.estado != "situacao_incerta":
+    #: A sequência é de evento de outro sistema: o serviço soltou este pedido ao gravar a consulta desta requisição.
+    solto = evento.estado == "nao_registrado" and evento.id in situacao.pedidos_soltos
+    if evento.estado != "situacao_incerta" and not solto:
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=True)
     # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`). Sem ligação, o serviço a apagou
@@ -961,10 +968,12 @@ async def reconsultar_evento_nf3e(
         if evento.nfe_evento_id
         else None
     )
-    if gravado is None and evento.created_at < limite:
+    if not solto and gravado is None and evento.created_at < limite:
         gravado = await _registro_que_reproduz(
             db, registro, documento, evento, str(definicao.codigo)
         )
+        if gravado is not None:
+            ligar_pedido(evento, gravado)
     if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif (

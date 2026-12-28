@@ -15,6 +15,7 @@ XSD não foi conferida contra o autorizador. Estar no leiaute não basta: quem g
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 
 from lxml import etree
@@ -62,6 +63,8 @@ class Situacao:
     eventos: tuple[EventoConsultado, ...] = field(default_factory=tuple)
     #: Eventos listados fora do leiaute oficial: não provam nada, mas também não permitem dizer que um evento falta.
     ilegiveis: int = 0
+    #: Pedidos do `/v2` que ficaram `nao_registrado` ao gravar os eventos: a sequência é de evento de outro sistema.
+    pedidos_soltos: frozenset[uuid.UUID] = frozenset()
 
     def pode_listar(self, tipo: str, sequencia: int | None) -> bool:
         """A resposta fala deste evento, com prova ou sem, ou tem um que não se lê: ele não está ausente. Sem a

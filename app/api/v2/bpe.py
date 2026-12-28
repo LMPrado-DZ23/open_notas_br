@@ -46,6 +46,7 @@ from app.api.v2.documentos import (
     A_RECONSULTAR,
     CODIGO_CANCELAMENTO,
     COM_XML,
+    DUPLICIDADE_DE_EVENTO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -53,6 +54,7 @@ from app.api.v2.documentos import (
     ProvaEventoOut,
     ProvaOut,
     avisar,
+    avisar_registrado,
     buscar_registro,
     decidir_cancelamentos,
     desfazer_pedido,
@@ -61,6 +63,7 @@ from app.api.v2.documentos import (
     evento_sem_desfecho,
     exigir_ambiente,
     fechar_cancelamento,
+    linha_do_pedido,
     pedido_anterior,
     refletir_cancelamento,
     registro_da_emissao,
@@ -87,7 +90,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
-from app.core.retorno_de_evento import limite_da_ausencia, nada_saiu
+from app.core.retorno_de_evento import ligar_pedido, limite_da_ausencia, nada_saiu, registrar_pedido
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -736,7 +739,7 @@ def montar_router(
         )
 
     async def _saida_evento(db: AsyncSession, item: EventoV2, *, ja_existia: bool) -> EventoV2Out:
-        registrado = await db.get(NfeEvento, item.nfe_evento_id) if item.nfe_evento_id else None
+        registrado = await linha_do_pedido(db, item)
         return EventoV2Out(
             tipo=item.tipo,
             idempotencia=item.idempotencia,
@@ -837,7 +840,7 @@ def montar_router(
         gravou: list[bool] = []
 
         def ligar(intencao: NfeEvento) -> None:
-            evento_v2.nfe_evento_id = intencao.id
+            ligar_pedido(evento_v2, intencao)
             gravou.append(True)
 
         # O processo pode ter caído depois de o serviço gravar o desfecho e antes de o `EventoV2` ser fechado: o evento
@@ -898,10 +901,9 @@ def montar_router(
         # O serviço gravou o desfecho e o documento fiscal (commit): agora a referência v2 e o pedido de evento.
         await _retomar_evento(db, tenant, registro, item)
         if resultado.aceito:
-            item.estado = "registrado"
-            item.nfe_evento_id = resultado.registro.id
+            registrar_pedido(item, resultado.registro, duplicidade=DUPLICIDADE_DE_EVENTO)
             await refletir_cancelamento(db, registro)
-            await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+            await avisar_registrado(db, tenant, registro, item)
             if resultado.cancelou and registro.estado != "cancelado":
                 registro.estado = "cancelado"
                 await avisar(db, tenant, registro)

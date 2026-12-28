@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v2.documentos import (
     A_RECONSULTAR,
+    DUPLICIDADE_DE_EVENTO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -45,6 +46,7 @@ from app.api.v2.documentos import (
     ProvaEventoOut,
     ProvaOut,
     avisar,
+    avisar_registrado,
     buscar_registro,
     decidir_cancelamentos,
     desfazer_pedido,
@@ -56,6 +58,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    linha_do_pedido,
     pedido_anterior,
     refletir_cancelamento,
     registro_da_emissao,
@@ -80,7 +83,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import limite_da_ausencia, nada_saiu
+from app.core.retorno_de_evento import ligar_pedido, limite_da_ausencia, nada_saiu, registrar_pedido
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -726,7 +729,7 @@ def _prova_evento(perfil: Perfil, proc: str | None) -> ProvaEventoOut:
 async def _saida_evento(
     perfil: Perfil, db: AsyncSession, item: EventoV2, *, ja_existia: bool
 ) -> EventoV2Out:
-    registrado = await db.get(NfeEvento, item.nfe_evento_id) if item.nfe_evento_id else None
+    registrado = await linha_do_pedido(db, item)
     return EventoV2Out(
         tipo=item.tipo,
         idempotencia=item.idempotencia,
@@ -934,7 +937,7 @@ async def pedir_evento(
     gravou: list[bool] = []
 
     def ligar(intencao: NfeEvento) -> None:
-        evento_v2.nfe_evento_id = intencao.id
+        ligar_pedido(evento_v2, intencao)
         gravou.append(True)
 
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
@@ -1025,13 +1028,12 @@ async def pedir_evento(
     incerto = (duplicado and not aceito) or desfecho.desfecho_pendente
     await _fechado(perfil, db, registro, documento)
     if aceito:
-        item.estado = "registrado"
-        item.nfe_evento_id = gravado.id
+        registrar_pedido(item, gravado, duplicidade=DUPLICIDADE_DE_EVENTO)
         await refletir_cancelamento(db, registro)
         # Contrato do aviso: o `evento.registrado` do cancelamento já sai com o documento `cancelado`.
         if cancelou:
             registro.estado = "cancelado"
-        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+        await avisar_registrado(db, tenant, registro, item)
         # 134 e 136 registram o cancelamento sem mudar o documento: não há estado novo a avisar.
         if cancelou:
             await avisar(db, tenant, registro)

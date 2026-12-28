@@ -97,11 +97,15 @@ from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
+    EVENTOS_UNICOS,
     RESERVA_DO_EVENTO,
+    conteudo_do_pedido,
     desligar_pedidos,
     detalhe_do_evento,
     enviado_desde,
+    ligar_pedido,
     limite_da_ausencia,
+    registrar_pedido,
 )
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.core.ufs import siglas
@@ -179,8 +183,6 @@ COM_XML = frozenset({"autorizado", "cancelado", "cancelamento_pendente"})
 #: Eventos que, registrados, deixam o documento `cancelado` (110111 e, na NFC-e, 110112 da NT 2018.004).
 CODIGO_CANCELAMENTO = "110111"
 EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"})
-#: Um só por documento: o que está registrado é o deste pedido, seja de quando for. Os outros se repetem.
-EVENTOS_UNICOS = EVENTOS_DE_CANCELAMENTO | {"encerramento"}
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
 A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 #: Por quanto tempo um documento em `processando` ainda pode ter a emissão original em andamento. A
@@ -844,18 +846,15 @@ async def decidir_cancelamentos(
     ):
         if registro.estado == "cancelado":
             prova = await db.scalar(
-                select(NfeEvento.id).where(
+                select(NfeEvento).where(
                     NfeEvento.fiscal_document_id == documento.id,
                     NfeEvento.tipo_evento == CODIGO_CANCELAMENTO,
                     NfeEvento.proc_evento.is_not(None),
                 )
             )
             if prova is not None:
-                pedido.nfe_evento_id = prova
-                pedido.estado = "registrado"
-                await avisar(
-                    db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo
-                )
+                registrar_pedido(pedido, prova, duplicidade=DUPLICIDADE_DE_EVENTO)
+                await avisar_registrado(db, tenant, registro, pedido)
         elif (
             ausente
             and pedido.created_at < limite
@@ -925,9 +924,8 @@ async def _decidir_outros_eventos(
             else None
         )
         if gravado is not None and gravado.proc_evento is not None:
-            pedido.estado = "registrado"
-            pedido.rejeicao = None
-            await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+            registrar_pedido(pedido, gravado, duplicidade=DUPLICIDADE_DE_EVENTO)
+            await avisar_registrado(db, tenant, registro, pedido)
             continue
         if pedido.created_at >= limite:
             continue
@@ -1032,6 +1030,14 @@ async def avisar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2, **extr
         },
         consumidor_origem=registro.consumidor_id,
     )
+
+
+async def avisar_registrado(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, pedido: EventoV2
+) -> None:
+    """`evento.registrado`, só se a prova era do conteúdo deste pedido (`registrar_pedido`)."""
+    if pedido.estado == "registrado":
+        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
 
 
 async def avisar_mudanca(
@@ -2739,8 +2745,14 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
     )
 
 
+async def linha_do_pedido(db: AsyncSession, evento: EventoV2) -> NfeEvento | None:
+    """A linha a mostrar no pedido. A que passou a evento de outro conteúdo não é dele: nem a sequência, nem a prova."""
+    linha = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    return linha if linha is not None and conteudo_do_pedido(evento, linha) else None
+
+
 async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool) -> EventoV2Out:
-    registrado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    registrado = await linha_do_pedido(db, evento)
     documento = await db.get(DocumentoV2, evento.documento_id)
     assert documento is not None
     return EventoV2Out(
@@ -2920,7 +2932,7 @@ async def pedir_evento(
 
     def ligar(linha: NfeEvento) -> None:
         """Na transação da intenção do serviço: a queda depois do desfecho deixa o evento ligado ao pedido certo."""
-        evento.nfe_evento_id = linha.id
+        ligar_pedido(evento, linha)
 
     try:
         resultado = await executar(
@@ -3030,9 +3042,8 @@ async def pedir_evento(
         # A resposta chegou depois da rede: documento fiscal e registro relidos com trava, nessa ordem.
         await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
         await db.refresh(registro, with_for_update=True)
-        evento.nfe_evento_id = gravado.id
-        evento.estado = "registrado"
-        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+        registrar_pedido(evento, gravado, duplicidade="573")
+        await avisar_registrado(db, tenant, registro, evento)
         if pedido.tipo in EVENTOS_DE_CANCELAMENTO:
             registro.estado = "cancelado"
             await avisar(db, tenant, registro)
@@ -3253,9 +3264,11 @@ async def reconsultar_evento(
             # Antes do aviso, que grava o registro: o documento é sempre travado primeiro.
             documento.codigo_status = "CANCELADA"
             await db.flush()
-        evento.nfe_evento_id = gravado.id
-        evento.estado = "registrado"
-        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
+        if evento.nfe_evento_id is None:
+            # Sem linha, foi o texto do pedido que reconheceu o evento: o conteúdo guardado era o da linha que saiu.
+            ligar_pedido(evento, gravado)
+        registrar_pedido(evento, gravado, duplicidade="573")
+        await avisar_registrado(db, tenant, registro, evento)
         if evento.tipo in EVENTOS_DE_CANCELAMENTO:
             registro.estado = "cancelado"
             await avisar(db, tenant, registro)
@@ -3275,17 +3288,18 @@ async def reconsultar_evento(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
         cstat_consulta = situacao.cstat
-        # A trava volta e o evento é relido: outro pedido pode tê-lo resolvido enquanto a autoridade respondia.
         await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
-        await db.refresh(evento)
-        if evento.estado != "situacao_incerta":
-            await db.commit()
-            return await _saida_evento(db, evento, ja_existia=True)
         # A trava de quem envia o evento, por qualquer rota: a linha não some sob uma tentativa que a esteja reservando.
         # Os dois cancelamentos (110111 e 110112) dividem a mesma, como em `evento_servico.registrar`.
         cancela = definicao.codigo in evento_servico.TIPOS_CANCELAMENTO
         trava = "cancelamento" if cancela else definicao.codigo
         await travar(db, tenant.id, f"evento:{documento.chave}:{trava}")
+        # Relido depois das duas travas: a reconsulta de outro pedido da mesma linha pode tê-lo resolvido enquanto a
+        # autoridade respondia, ou enquanto esta esperava.
+        await db.refresh(evento)
+        if evento.estado != "situacao_incerta":
+            await db.commit()
+            return await _saida_evento(db, evento, ja_existia=True)
         orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (

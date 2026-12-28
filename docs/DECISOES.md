@@ -3475,6 +3475,15 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   outros modelos a linha só recebe prova do próprio conteúdo, e o pedido segue incerto. O cancelamento e o encerramento ficam fora: são
   únicos por documento, e o que outro sistema registrou, com outra justificativa, cumpre o pedido na NF-e, na NFC-e, na DC-e, na NFCom,
   na NFAg, na NFGás e na NF3e; vale a justificativa registrada.
+- **O conteúdo é conferido ao registrar.** Soltar os pedidos da linha não basta: o que outra transação segura fica para trás
+  (`skip_locked`, porque esperar por ele trava a NF3e), e o que uma reconsulta leu antes da trava está velho. O pedido guarda o SHA-256
+  do `detEvento` que mandou (`eventos_v2.detalhe_sha256`, 0100, gravado com a ligação, antes da rede), e só
+  `retorno_de_evento.registrar_pedido` o faz `registrado`, em todo modelo: se a linha tem outro conteúdo, ele sai `nao_registrado`, sem
+  webhook. A mesma conferência vale para o que a API mostra: a sequência e o protocolo da linha só aparecem no pedido de mesmo conteúdo.
+  Pedido sem linha é reconhecido pelo texto, como antes. O pedido de antes da 0100 não tem o resumo, e para ele vale a ligação.
+- **Limite: evento do mesmo segundo.** O leiaute não tem fração de segundo no `dhEvento`. Um evento de outro sistema, de mesmo
+  conteúdo, montado no mesmo segundo do pedido e registrado depois dele, fecha o pedido que ficou sem linha: nada no XML os separa.
+  Recusar o segundo inteiro deixaria incerto, para sempre, o pedido cujo evento é o dele.
 - **O que é prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, por rota nenhuma (`/v1`,
   `/v2` ou worker), começou nos 10 minutos antes de ela sair, ou depois. O pedido do `/v2` não basta: o envio da `/v1` que cai solta a
   reserva e não deixa pedido, e a consulta apagava a linha dele. O instante fica na linha do evento (`ultimo_envio_em`, em `nfe_eventos`

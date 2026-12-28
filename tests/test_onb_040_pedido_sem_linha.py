@@ -85,8 +85,12 @@ def _ha(minutos: int) -> str:
 
 async def _sem_linha(*idempotencias: str, passa_o_tempo: bool = True) -> None:
     """A intenção do pedido que caiu saiu do banco, e a chave estrangeira zerou a ligação dele. `idempotencias`: todos os
-    pedidos que ficam sem linha, os de antes inclusive."""
+    pedidos que ficam sem linha, os de antes inclusive. O conteúdo guardado é trocado: outro sistema escreve o mesmo texto com
+    outra descrição do evento (`descEvento` com acento), e sem linha quem reconhece o evento é o texto."""
     await gravar("DELETE FROM nfe_eventos WHERE cstat IS NULL")
+    await gravar(
+        "UPDATE eventos_v2 SET detalhe_sha256 = repeat('0', 64) WHERE nfe_evento_id IS NULL"
+    )
     async with obter_sessionmaker()() as sessao:
         sem_linha = await sessao.scalars(select(EventoV2).where(EventoV2.nfe_evento_id.is_(None)))
         assert sorted((item.idempotencia, item.estado) for item in sem_linha) == [

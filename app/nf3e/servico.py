@@ -49,7 +49,7 @@ import logging
 import secrets
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -484,12 +484,14 @@ def _rastrear_sem_prova(documento: FiscalDocument, *, tipo: str | None, campo: s
 
 async def _gravar_eventos(
     db: AsyncSession, documento: FiscalDocument, situacao: consulta_nf3e.Situacao
-) -> None:
+) -> frozenset[uuid.UUID]:
     """Eventos do emitente que a consulta lista **com prova desta nota** (`evento.conferir_prova`) e que ainda não a têm
     aqui. O que não prova não é gravado nem muda a nota: fica o rastro, e a consulta segue com o resto.
 
-    Cancelamento registrado marca o documento `CANCELADA`; a vinculação e o cancelamento dela só ganham a prova.
+    Cancelamento registrado marca o documento `CANCELADA`; a vinculação e o cancelamento dela só ganham a prova. Devolve os
+    pedidos do `/v2` que soltou.
     """
+    soltos: set[uuid.UUID] = set()
     for consultado in situacao.eventos:
         if consultado.tipo not in evento_nf3e.TIPOS_DO_EMITENTE:
             continue
@@ -531,7 +533,9 @@ async def _gravar_eventos(
             # O envio daqui era de outro conteúdo, não deste evento.
             gravado.ultimo_envio_em = None
             if consultado.tipo != evento_nf3e.TIPO_CANCELAMENTO:
-                await desligar_pedidos(db, gravado.id, duplicidade=evento_nf3e.CSTAT_DUPLICADO)
+                soltos |= await desligar_pedidos(
+                    db, gravado.id, duplicidade=evento_nf3e.CSTAT_DUPLICADO
+                )
         if gravado.proc_evento is None:
             gravado.cstat = consultado.cstat
             gravado.motivo = consultado.motivo
@@ -540,6 +544,7 @@ async def _gravar_eventos(
             gravado.proc_evento = consultado.proc_evento.decode("utf-8")
         if consultado.tipo == evento_nf3e.TIPO_CANCELAMENTO:
             _marcar_cancelada(documento, consultado.motivo)
+    return frozenset(soltos)
 
 
 def _mesmo_conteudo(evento: NfeEvento, xml: str | bytes) -> bool:
@@ -594,7 +599,7 @@ async def reconsultar(
     if situacao.ilegiveis:
         _rastrear_sem_prova(documento, tipo=None, campo="leiaute")
     if tem_autorizacao(documento):
-        await _gravar_eventos(db, documento, situacao)
+        situacao = replace(situacao, pedidos_soltos=await _gravar_eventos(db, documento, situacao))
         if situacao.cstat in CSTAT_ENCERRADA and not foi_cancelada(documento):
             documento.codigo_status = situacao.cstat
             documento.mensagem_status = situacao.motivo
