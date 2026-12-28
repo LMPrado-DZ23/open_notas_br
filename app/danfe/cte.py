@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.comum import (
@@ -36,6 +37,9 @@ from app.danfe.formatos import moeda
 from app.danfe.mdfe_modais import numero_do_xml
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
+
+if TYPE_CHECKING:
+    from app.danfe.ctesimp import DadosDacteSimp
 
 
 @dataclass(slots=True)
@@ -331,9 +335,9 @@ def _data_curta(valor: str) -> str:
     return f"{achado.group(3)}/{achado.group(2)}/{achado.group(1)}" if achado else valor
 
 
-def _extrair_modal(raiz, dados: DadosDacte) -> None:
+def _extrair_modal(inf, dados: DadosDacte | DadosDacteSimp) -> None:
     """Campos do grupo do modal não rodoviário, na ordem do leiaute (Anexo I, itens 3.2 a 3.6)."""
-    inf_modal = next(iter(_filhos(raiz, "CTe/infCte/infCTeNorm/infModal")), None)
+    inf_modal = next(iter((*_filhos(inf, "infCTeNorm/infModal"), *_filhos(inf, "infModal"))), None)
     if inf_modal is None:
         return
     grupo = next((filho for filho in inf_modal if local(filho.tag) in TITULOS_DO_MODAL), None)
@@ -347,27 +351,27 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
             dados.modal_detalhes.append((rotulo, valor))
 
     if nome == "aereo":
-        campo("NÚMERO DA MINUTA", _procurar(grupo, "nMinu"))
-        retira = _procurar(raiz, "CTe/infCte/ide/retira")
-        campo("RETIRA", {"0": "SIM [X] NÃO [ ]", "1": "SIM [ ] NÃO [X]"}.get(retira, retira))
-        campo("DADOS RELATIVOS À RETIRADA DA CARGA", _procurar(raiz, "CTe/infCte/ide/xDetRetira"))
-        campo("CARACTERÍSTICA ADICIONAL DO SERVIÇO", _procurar(raiz, "CTe/infCte/compl/xCaracSer"))
         campo("Nº OPERACIONAL DO CONHECIMENTO AÉREO", _procurar(grupo, "nOCA"))
+        classe = _procurar(grupo, "tarifa/CL")
+        campo("CLASSE DA TARIFA", CLASSES_TARIFA.get(classe, classe))
+        campo("CÓDIGO DA TARIFA", _procurar(grupo, "tarifa/cTar"))
+        campo("VALOR DA TARIFA", moeda(_procurar(grupo, "tarifa/vTar")))
+        campo("NÚMERO DA MINUTA", _procurar(grupo, "nMinu"))
+        retira = _procurar(inf, "ide/retira")
+        campo("RETIRA", {"0": "SIM [X] NÃO [ ]", "1": "SIM [ ] NÃO [X]"}.get(retira, retira))
+        campo("DADOS RELATIVOS À RETIRADA DA CARGA", _procurar(inf, "ide/xDetRetira"))
+        campo("CARACTERÍSTICA ADICIONAL DO SERVIÇO", _procurar(inf, "compl/xCaracSer"))
         campo("DATA PREVISTA DA ENTREGA", _data_curta(_procurar(grupo, "dPrevAereo")))
         campo("DIMENSÃO", _procurar(grupo, "natCarga/xDime"))
         campo(
             "INFORMAÇÕES DE MANUSEIO",
             ", ".join((e.text or "").strip() for e in _filhos(grupo, "natCarga/cInfManu")),
         )
-        classe = _procurar(grupo, "tarifa/CL")
-        campo("CLASSE DA TARIFA", CLASSES_TARIFA.get(classe, classe))
-        campo("CÓDIGO DA TARIFA", _procurar(grupo, "tarifa/cTar"))
-        campo("VALOR DA TARIFA", moeda(_procurar(grupo, "tarifa/vTar")))
         campo(
             "ARTIGOS PERIGOSOS",
             "; ".join(
                 f"ONU {_procurar(p, 'nONU')} volumes {_procurar(p, 'qTotEmb')} "
-                f"qtd {_procurar(p, 'infTotAP/qTotProd')} un {_procurar(p, 'infTotAP/uniAP')}"
+                f"qtd {numero_do_xml(_procurar(p, 'infTotAP/qTotProd'))} un {_procurar(p, 'infTotAP/uniAP')}"
                 for p in _filhos(grupo, "peri")
             ),
         )
@@ -494,7 +498,8 @@ def _extrair_complementos(raiz, dados: DadosDacte) -> None:
     )
     dados.outras_caracteristicas = _procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/xOutCat")
     dados.rntrc = _procurar(raiz, "CTe/infCte/infCTeNorm/infModal/rodo/RNTRC")
-    _extrair_modal(raiz, dados)
+    for inf in _filhos(raiz, "CTe/infCte"):
+        _extrair_modal(inf, dados)
     for outro in _filhos(raiz, "CTe/infCte/infCTeNorm/infDoc/infOutros"):
         tipo = _procurar(outro, "tpDoc")
         partes = [

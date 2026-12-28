@@ -3750,7 +3750,18 @@ informações específicas para cada modal (`app/danfe/dacte_desenho.py`).
 - O que o XML traz e a figura não tem sai em quadro próprio ou no quadro vizinho: indicador de IE do tomador, partilha
   do ICMS, IBS e CBS, ICMS desonerado, outras quantidades e valor para averbação.
 - O QR Code (22 mm e margem de 3 mm) fica no alto à direita, acima do caminho da marca d'água.
+- Peso em tonelada (`cUnid` 02) sai convertido para quilograma nos quadros em KG; litros, MMBTU e o `tpMed` que não
+  é peso bruto, base ou aferido vão às outras quantidades.
+- `ObsCont` e `ObsFisco` (`xTexto`) saem nos quadros "Uso exclusivo do emissor" e "Reservado ao Fisco".
+- Fora do lugar da figura, por não terem quadro próprio aqui: o texto do CT-e globalizado e o `infAdFisco` saem nas
+  observações gerais. `xCaracAd` não está em figura nenhuma e não é impresso. O canhoto do aéreo é o mesmo dos demais.
 - Limites: sem o logotipo do emitente; o DACTE em FS-DA (`tpEmis` 5) não leva o segundo código de barras.
+
+## 2026-12-28 — DACTE do CT-e Simplificado sobre o mesmo modelo
+
+A NT CT-e 2024.002 não traz figura própria: o simplificado passa de A4 paisagem com rodapé de recados a A4 retrato,
+com o canhoto, o cabeçalho e os quadros do DACTE e um quadro por entrega (`app/danfe/dacte_simp_desenho.py`). O campo
+ausente vai no `X-Representacao-Avisos`.
 
 ## 2026-12-28 — DACTE OS no modelo do Anexo II (figuras 6.1 e 6.2)
 

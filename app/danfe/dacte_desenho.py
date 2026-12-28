@@ -39,9 +39,10 @@ if TYPE_CHECKING:
 
     from app.danfe.cte import DadosDacte
     from app.danfe.cteos import DadosDacteOS
+    from app.danfe.ctesimp import DadosDacteSimp
 
     #: O DACTE e o DACTE OS dividem o canhoto, o cabeçalho e os quadros de valores e de imposto.
-    type Dados = DadosDacte | DadosDacteOS
+    type Dados = DadosDacte | DadosDacteOS | DadosDacteSimp
 
 LARGURA_DA_FOLHA = A4[0] / mm
 ESTILO = Estilo(
@@ -118,6 +119,20 @@ class Montagem:
 
     def fila(self, quadro: str, *campos: tuple[str, str, float]) -> Fila:
         return self.ajuste.fila(quadro, [Campo(*campo) for campo in campos])
+
+    def modal(self, titulo: str, itens: list[tuple[str, str]]) -> None:
+        """Quatro campos por linha, como nas figuras; o rótulo ou valor comprido ocupa dois lugares. A ordem fica."""
+        quarto = UTIL / 4
+        linhas: list[list[tuple[str, str, float]]] = [[]]
+        for rotulo, valor in itens:
+            largura = quarto if len(rotulo) <= 38 and len(valor) <= 30 else 2 * quarto
+            if sum(campo[2] for campo in linhas[-1]) + largura > UTIL:
+                linhas.append([])
+            linhas[-1].append((rotulo, valor, largura))
+        for linha in linhas:
+            sobra = UTIL - sum(campo[2] for campo in linha)
+            linha += [("", "", quarto)] * round(sobra / quarto)
+        self.blocos.append((titulo, [self.fila(titulo, *linha) for linha in linhas]))
 
     def grade(self, titulo: str, itens: list[tuple[str, str]], colunas: int) -> None:
         """Pares (rótulo, valor) em `colunas` campos por linha."""
@@ -236,7 +251,7 @@ class Montagem:
         self.blocos.append(("", filas))
 
     def componentes(self) -> None:
-        d = self.dados
+        d = cast("DadosDacte | DadosDacteOS", self.dados)
         itens = d.componentes
         totais = [
             ("VALOR TOTAL DA PRESTAÇÃO DO SERVIÇO", d.valor_servico),
@@ -336,7 +351,7 @@ class Montagem:
         especificas = [("RNTRC DA EMPRESA", d.rntrc)] if d.rntrc or not d.modal_detalhes else []
         especificas += d.modal_detalhes
         titulo = d.modal_titulo or "INFORMAÇÕES ESPECÍFICAS DO MODAL RODOVIÁRIO"
-        self.grade(titulo, especificas, 2)
+        self.modal(titulo, especificas)
         modal = self.blocos.pop()
         # As sobras de todos os quadros vão inteiras para as observações: nada é cortado em silêncio.
         observacoes += self.ajuste.sobras

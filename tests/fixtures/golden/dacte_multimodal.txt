@@ -20,7 +20,7 @@ de Transporte Eletrônico
 MODAL
 MULTIMODAL
 FL
-1/2
+1/1
 MODELO
 57
 SÉRIE
@@ -161,40 +161,4 @@ APÓLICE
 AP1
 AVERBAÇÃO
 AV1
-=== página 2 ===
-IDENTIFICAÇÃO DO EMITENTE
-Transportadora Exemplo LTDA
-CNPJ/CPF 11.222.333/0001-81 IE 111111111111
-Rua Exemplo, 100, Centro
-Sao Paulo/SP CEP 01001000
-TELEFONE 1155556666
-DACTE
-Documento Auxiliar do Conhecimento
-de Transporte Eletrônico
-MODAL
-MULTIMODAL
-FL
-2/2
-MODELO
-57
-SÉRIE
-1
-NÚMERO
-456
-DATA E HORA DE EMISSÃO
-20/01/2025 09:00
-INSC. SUFRAMA DESTINATÁRIO
-Chave de acesso
-3525 0111 2223 3300 0181 5700 1000 0004 5610 0000 4560
-Consulta em http://www.cte.fazenda.gov.br/portal
-Protocolo de Autorização de Uso
-135250000000002 20/01/2025 09:05:00
-TIPO DO CT-e
-0-Normal
-TIPO DO SERVIÇO
-0-Normal
-INDICADOR DO CT-E GLOBALIZADO
-SIM [ ] NÃO [X]
-CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO
-6353 - Prestacao de servico de transporte
 USO EXCLUSIVO DO EMISSOR DO CT-E RESERVADO AO FISCO
