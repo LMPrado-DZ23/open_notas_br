@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,8 @@ from app.danfse.render import gerar_danfse
 from app.danfse.service import gerar_do_xml
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
+from pypdf import PdfReader
+from reportlab.lib.pagesizes import A4
 from sqlalchemy import select, update
 
 from tests.consumidor_comum import CORPO_NFSE, preparar_emissao_nfse
@@ -367,3 +371,42 @@ async def test_chave_de_idempotencia_v2_do_cliente_nao_derruba_o_impresso(client
     for rota in ("danfse", "representacao?formato=danfse"):
         resposta = await cliente.get(f"/v1/emissoes/{emissao}/{rota}", headers=cab)
         assert resposta.status_code == 200, (rota, resposta.text)
+
+
+# --------------------------------------------------------------------------- logomarca (NT 008, p. 17)
+
+
+def _imagens(pdf: bytes) -> list[tuple[float, float, float, float]]:
+    """(x, y, largura, altura) em pontos de cada imagem posta na folha."""
+    conteudo = PdfReader(BytesIO(pdf)).pages[0].get_contents().get_data()
+    achadas = re.findall(rb"([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm\s*/\S+ Do", conteudo)
+    return [(float(x), float(y), float(w), float(h)) for w, h, x, y in achadas]
+
+
+def test_logomarca_oficial_e_a_do_manifesto() -> None:
+    manifesto = Path("sources/manifest.yaml").read_text(encoding="utf-8")
+    for caminho in (
+        render.LOGOMARCA,
+        Path("sources/oficiais/marca-nfse-2026-12-28") / render.LOGOMARCA.name,
+    ):
+        assert hashlib.sha256(caminho.read_bytes()).hexdigest() in manifesto, caminho
+
+
+def test_logomarca_sai_no_quadro_da_nt_sem_deformar() -> None:
+    pdf = gerar_danfse(parse_danfse(XML))
+    ((x, y, largura, altura),) = _imagens(pdf)
+    # Quadro de 4,00 x 0,85 cm a 0,49 cm da esquerda e 0,44 cm do topo.
+    assert x >= 0.49 * 10 * MM - 0.01 and x + largura <= 4.49 * 10 * MM + 0.01
+    assert y >= A4[1] - 1.29 * 10 * MM - 0.01 and y + altura <= A4[1] - 0.44 * 10 * MM + 0.01
+    assert max(largura / (4.00 * 10 * MM), altura / (0.85 * 10 * MM)) == pytest.approx(1, 0.001)
+    assert largura / altura == pytest.approx(540 / 107, 0.001)
+    (pagina,) = ler_paginas(pdf)
+    assert "NFS-e" not in [t.texto for t in pagina.textos]
+
+
+def test_sem_o_arquivo_da_logomarca_o_nome_sai_por_extenso(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(render, "LOGOMARCA", tmp_path / "ausente.png")
+    pdf = gerar_danfse(parse_danfse(XML))
+    assert _imagens(pdf) == []
+    (pagina,) = ler_paginas(pdf)
+    assert "NFS-e" in [t.texto for t in pagina.textos]

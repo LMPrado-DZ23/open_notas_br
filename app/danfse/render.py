@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from io import BytesIO
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from reportlab.graphics import renderPDF
@@ -49,6 +50,9 @@ NORMAL = "Helvetica"
 NEGRITO = "Helvetica-Bold"
 CORPO_TITULO = 7.0
 CORPO_ROTULO = 6.0
+#: Logomarca oficial da NFS-e (sources/manifest.yaml) e o quadro dela no cabeçalho, em cm (NT 008, p. 17).
+LOGOMARCA = Path(__file__).with_name("logo-nfse-assinatura-horizontal.png")
+QUADRO_DA_LOGOMARCA = (0.49, 0.44, 4.00, 0.85)
 CORPO = 7.0
 #: Menor letra do conteúdo dos campos (itens 2.4.3 e 2.4.4): texto longo termina em reticências.
 CORPO_MINIMO = 7.0
@@ -295,12 +299,29 @@ def _qr_code(pdf: canvas.Canvas, conteudo: str, x: float, y: float) -> None:
     renderPDF.draw(desenho, pdf, x, y)
 
 
+def _logomarca(folha: _Folha) -> None:
+    """A marca oficial, sem deformar, no quadro da NT; a transparência deixa o sombreado aparecer."""
+    if not LOGOMARCA.is_file():
+        folha.texto(0.55, 0.95, 4.0, "NFS-e", fonte=NEGRITO, corpo=18)
+        folha.texto(0.55, 1.29, 4.3, "Nota Fiscal de Serviço eletrônica", corpo=CORPO_ROTULO)
+        return
+    x, topo, largura, altura = QUADRO_DA_LOGOMARCA
+    folha.pdf.drawImage(
+        str(LOGOMARCA),
+        x * cm,
+        A4[1] - (topo + altura) * cm,
+        largura * cm,
+        altura * cm,
+        mask="auto",
+        preserveAspectRatio=True,
+        anchor="w",
+    )
+
+
 def _cabecalho(folha: _Folha, dados: DanfseData, *, simulacao: bool) -> None:
     pdf = folha.pdf
     folha.fundo(ESQUERDA, TOPO, DIREITA - ESQUERDA, 1.46 - TOPO)
-    # A logomarca oficial não está versionada: o nome sai por extenso no quadro dela.
-    folha.texto(0.55, 0.95, 4.0, "NFS-e", fonte=NEGRITO, corpo=18)
-    folha.texto(0.55, 1.29, 4.3, "Nota Fiscal de Serviço eletrônica", corpo=CORPO_ROTULO)
+    _logomarca(folha)
     for y, titulo in ((0.68, VERSAO_DANFSE), (1.03, "Documento Auxiliar da NFS-e")):
         folha.texto(10.5, y, 10.0, titulo, fonte=NEGRITO, corpo=9, centro=True)
     # O aviso é o da nota gerada em produção restrita (item 2.4.3); a simulação nunca chega lá e leva só a faixa.

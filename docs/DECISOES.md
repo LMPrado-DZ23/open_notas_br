@@ -3687,7 +3687,9 @@ Fonte: NT 008 SE/CGNFS-e v1.03.01, itens 2.2 a 2.5 e Anexo I.
   (homologação). O sinal é o ambiente gravado no registro, nunca o XML: no envio de XML avulso decide o `tpAmb`.
 - A emissão `/v1` de um documento do contrato v2 é reconhecida pela `idempotency_key` (`v2:{modelo}:{referencia}`); em simulação o
   ADN nem é consultado.
-- Limites: a logomarca oficial da NFS-e não está em `sources/` (o nome sai por extenso); sai Helvetica no lugar de Arial e Microsoft
+- Logomarca: a assinatura horizontal oficial (manifesto, F-NFSE-LOGOMARCA-20261228), no quadro de 4,00 x 0,85 cm da NT (p. 17),
+  sem deformar: a imagem é um pouco mais larga que o quadro e sai com 4,00 x 0,79 cm. Sem o arquivo, sai o nome por extenso.
+- Limites: sai Helvetica no lugar de Arial e Microsoft
   Sans Serif; os campos do Simples Nacional (`regApIBSCBSSN`, `cAtvSN`, `gTribSN`, `vReceitaBrutaSN`) não estão nos XSD versionados e
   são lidos pelos caminhos da NT, saindo com traço quando ausentes; a atividade do Simples sai só com o código; o canhoto, opcional
   (nota 13), não sai.
