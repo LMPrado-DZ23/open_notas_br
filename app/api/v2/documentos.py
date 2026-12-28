@@ -807,6 +807,28 @@ async def desfazer_pedido(
     evento.created_at = anterior.created_at
 
 
+async def desfazer_se_for_desta(
+    db: AsyncSession, evento: EventoV2, anterior: PedidoAnterior | None, *, tentativa: datetime
+) -> None:
+    """`desfazer_pedido`, com o pedido relido com trava (quem chama já tem as anteriores), só se ele ainda está sem desfecho
+    e é o desta requisição. `tentativa`: o `created_at` que ela gravou; quem retoma o pedido grava outro.
+
+    O que a reconsulta já deu por `nao_registrado` fica assim. Se outra requisição o decidiu ou retomou, o erro desta não
+    diz o que houve com ele: 409, e a repetição mostra o desfecho."""
+    await db.refresh(evento, with_for_update=True)
+    if evento.estado == "nao_registrado":
+        return
+    if evento.estado != "situacao_incerta" or evento.created_at != tentativa:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe=(
+                "esta requisição não enviou o evento, mas outra decidiu ou retomou o mesmo pedido enquanto ela terminava; "
+                "repita o pedido para ver o desfecho"
+            ),
+        )
+    await desfazer_pedido(db, evento, anterior)
+
+
 async def desfazer_tentativa(
     db: AsyncSession,
     tenant: Tenant,
@@ -814,11 +836,9 @@ async def desfazer_tentativa(
     evento: EventoV2,
     anterior: PedidoAnterior | None,
     *,
-    tentativa: datetime | None = None,
+    tentativa: datetime,
 ) -> None:
-    """`desfazer_pedido` sob a trava do pedido, a do documento e a do registro, sem derrubar outra requisição da mesma
-    `idempotencia`. `tentativa`: o `created_at` que esta gravou, nos modelos em que a repetição retoma o pedido sem
-    desfecho; se já é outro, o pedido é de quem o retomou, e fica.
+    """`desfazer_se_for_desta` sob a trava do pedido, a do documento e a do registro.
 
     Nada desta requisição está por gravar. A transação é desfeita antes, para não esperar pela trava do pedido segurando o
     documento; o que quem chama ainda usa, além do tenant, do registro e do evento, ele relê."""
@@ -827,9 +847,7 @@ async def desfazer_tentativa(
         await db.refresh(objeto)
     await travar(db, tenant.id, f"v2ev:{registro.id}:{evento.idempotencia}")
     await travar_linhas(db, registro)
-    await db.refresh(evento, with_for_update=True)
-    if tentativa is None or evento.created_at == tentativa:
-        await desfazer_pedido(db, evento, anterior)
+    await desfazer_se_for_desta(db, evento, anterior, tentativa=tentativa)
 
 
 async def reler_pedido(db: AsyncSession, evento: EventoV2) -> None:
@@ -2774,6 +2792,7 @@ async def pedir_evento(
     await refletir_cancelamento(db, registro)
     # `registrar` faz commit próprio; o evento v2 já fica gravado como incerto antes do envio.
     await db.commit()
+    tentativa = evento.created_at
 
     def ligar(linha: NfeEvento) -> None:
         """Na transação da intenção do serviço: a queda depois do desfecho deixa o evento ligado ao pedido certo."""
@@ -2808,7 +2827,7 @@ async def pedir_evento(
         )
     except evento_servico.DocumentoJaCancelado as exc:
         # Outro pedido (com outra `idempotencia`) cancelou a nota enquanto este esperava a trava: nada saiu.
-        await desfazer_tentativa(db, tenant, registro, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -2817,7 +2836,7 @@ async def pedir_evento(
         ) from exc
     except evento_servico.EventoEmAndamento:
         # O mesmo evento está na rede por outro pedido: nada saiu deste, e a `idempotencia` continua livre.
-        await desfazer_tentativa(db, tenant, registro, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
@@ -2835,7 +2854,7 @@ async def pedir_evento(
     except ErroValidacaoNFe as exc:
         # O evento montado não passou na validação local: nada saiu. O registro some, como no circuito
         # aberto, para a mesma `idempotencia` não ficar presa num estado incerto que nunca se resolve.
-        await desfazer_tentativa(db, tenant, registro, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -2845,13 +2864,13 @@ async def pedir_evento(
         ) from exc
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
-        await desfazer_tentativa(db, tenant, registro, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
     except CircuitoAberto as exc:
         # Nada saiu: a mesma `idempotencia` pode ser repetida depois.
-        await desfazer_tentativa(db, tenant, registro, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(

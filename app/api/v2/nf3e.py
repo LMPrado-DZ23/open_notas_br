@@ -737,7 +737,7 @@ async def pedir_evento_nf3e(
     # Repetição de um pedido que a reconsulta provou não registrado: a intenção sem prova dele é reaproveitada.
     anterior = await db.get(NfeEvento, existente.nfe_evento_id) if existente else None
     evento.estado = "situacao_incerta"
-    evento.created_at = datetime.now(UTC)
+    evento.created_at = tentativa = datetime.now(UTC)
     db.add(evento)
     # Persistente antes do serviço: o cancelamento já registrado (pelo v1) volta sem commit, e o evento é relido.
     await refletir_cancelamento(db, registro)
@@ -779,12 +779,12 @@ async def pedir_evento_nf3e(
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
-        await desfazer_tentativa(db, tenant, registro, evento, antes_do_pedido)
+        await desfazer_tentativa(db, tenant, registro, evento, antes_do_pedido, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
     except CircuitoAberto as exc:
-        await desfazer_tentativa(db, tenant, registro, evento, antes_do_pedido)
+        await desfazer_tentativa(db, tenant, registro, evento, antes_do_pedido, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 from contextlib import contextmanager
+from datetime import timedelta
 
 import pytest
 from app.certificates.cofre import ErroCertificado
@@ -152,7 +153,7 @@ async def test_a_recusa_nao_apaga_o_pedido_que_a_repeticao_retomou(
 ) -> None:
     """O primeiro envio nem sai (circuito aberto ou certificado) e desfaz o pedido; a repetição dele, no meio, já o retomou e está na rede.
     O pedido é da repetição, que registra o cancelamento."""
-    rota = _rota(modelo.split("-")[0])
+    rota = _rota(modelo)
     vendas = Venda(cliente, tenant_pronto, modelo)
     referencia = await vendas.autorizada()
     desfazer = rota.desfazer_tentativa
@@ -178,7 +179,7 @@ async def test_a_recusa_nao_apaga_o_pedido_que_a_repeticao_retomou(
     primeira = await asyncio.wait_for(pedir(vendas, referencia, 1), 60)
     desfeito.set()
     repetida = await asyncio.wait_for(repeticao[0], 60)
-    assert primeira.status_code >= 400, primeira.text
+    assert primeira.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", primeira.text
     assert (repetida.status_code, repetida.json()["estado"]) == (201, "registrado"), repetida.text
     assert [pedido.estado for pedido in await _do_pedido(referencia, 1)] == ["registrado"]
     assert (await vendas.ler(referencia))["estado"] == "cancelado"
@@ -189,7 +190,7 @@ async def test_a_recusa_espera_a_repeticao_que_ja_leu_o_pedido(
     cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
 ) -> None:
     """A repetição leu o pedido e ainda não gravou a tentativa dela: a recusa espera pela trava do pedido, e não o apaga."""
-    rota = _rota(modelo.split("-")[0])
+    rota = _rota(modelo)
     vendas = Venda(cliente, tenant_pronto, modelo)
     referencia = await vendas.autorizada()
     desfazer = rota.desfazer_tentativa
@@ -222,9 +223,47 @@ async def test_a_recusa_espera_a_repeticao_que_ja_leu_o_pedido(
         repetida = await asyncio.wait_for(repeticao[0], 60)
     finally:
         event.remove(motor, "after_cursor_execute", parar_na_leitura)
-    assert primeira.status_code == 504, primeira.text
+    assert primeira.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", primeira.text
     assert (repetida.status_code, repetida.json()["estado"]) == (201, "registrado"), repetida.text
     assert (await vendas.ler(referencia))["estado"] == "cancelado"
+
+
+@pytest.mark.parametrize("no_meio", ["registrado", "nao_registrado", "retomado"])
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_a_recusa_nao_mexe_no_pedido_que_outra_decidiu_ou_retomou(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo, no_meio
+) -> None:
+    """Nada saiu desta requisição, mas o pedido já não é dela: fica como a outra deixou. A resposta só diz que nada foi
+    enviado quando isso vale para o pedido."""
+    rota = _rota(modelo)
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    desfazer = rota.desfazer_tentativa
+    deixado: list[EventoV2] = []
+
+    async def desfazer_depois(*args, **kwargs):
+        (pedido,) = await _do_pedido(referencia, 1)
+        novo = (
+            {"created_at": pedido.created_at + timedelta(seconds=1)}
+            if no_meio == "retomado"
+            else {"estado": no_meio}
+        )
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(update(EventoV2).where(EventoV2.id == pedido.id).values(**novo))
+            await outra.commit()
+        deixado.extend(await _do_pedido(referencia, 1))
+        await desfazer(*args, **kwargs)
+
+    async def enviar(original, corpo):
+        raise CircuitoAberto(1.0)
+
+    monkeypatch.setattr(rota, "desfazer_tentativa", desfazer_depois)
+    simular(monkeypatch, enviar)
+    recusada = await pedir(vendas, referencia, 1)
+    esperado = (504 if no_meio == "nao_registrado" else 409, no_meio == "nao_registrado")
+    assert (recusada.status_code, "nada foi enviado" in recusada.text) == esperado, recusada.text
+    (antes,), (depois,) = deixado, await _do_pedido(referencia, 1)
+    assert (depois.estado, depois.created_at) == (antes.estado, antes.created_at)
 
 
 @pytest.mark.parametrize("modelo", COM_RECONSULTA)
@@ -298,6 +337,9 @@ async def test_a_recusa_grava_o_pedido_depois_do_documento_e_do_registro(
 
 
 def _rota(modelo: str):
+    modelo = modelo.split("-")[0] if modelo.startswith("bpe") else modelo
+    if modelo in ("nfe", "nfce"):
+        return importlib.import_module("app.api.v2.documentos")
     if modelo in TRANSPORTES:
         return importlib.import_module("app.api.v2.transportes")
     if modelo in SERVICOS:

@@ -53,7 +53,7 @@ from app.api.v2.documentos import (
     buscar_registro,
     cancelamentos_incertos,
     cancelamentos_pendentes,
-    desfazer_pedido,
+    desfazer_se_for_desta,
     evento_cabe,
     exigir_ambiente,
     pedido_anterior,
@@ -1357,7 +1357,9 @@ async def pedir_evento(
             response.status_code = HTTP_200
             return await _saida_evento(db, existente, ja_existia=True)
         # A autoridade confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
-    fatura, documento = await _fatura(db, registro)
+    # As linhas antes de conferir o estado e o pedido pendente, que outra requisição pode estar gravando.
+    fatura, documento = await _fatura(db, registro, travada=True)
+    await db.refresh(registro, with_for_update=True)
     estado = await _estado(db, registro, fatura, documento)
     if not evento_cabe(estado, pedido.tipo) or fatura is None or documento is None:
         raise ErroDeCliente(
@@ -1399,6 +1401,9 @@ async def pedir_evento(
     # Relógio do banco, o mesmo do pedido que o serviço grava logo depois (`_iniciado`).
     evento.created_at = func.clock_timestamp()
     db.add(evento)
+    await db.flush()
+    await db.refresh(evento)
+    tentativa = evento.created_at
     # Intenção confirmada antes da rede: a queda do processo deixa o evento incerto, reconsultável.
     await db.commit()
 
@@ -1439,12 +1444,13 @@ async def pedir_evento(
     if nao_saiu is not None:
         # Recusa local: nada saiu, e a mesma `idempotencia` pode ser corrigida e repetida.
         await db.rollback()
-        gravado = await evento_gravado(db, registro_id, pedido.idempotencia)
-        assert gravado is not None  # confirmado acima; só esta requisição o apaga
-        await db.refresh(tenant)
-        # O registro antes do pedido, como na reconsulta do evento.
+        for objeto in (tenant, registro, evento):
+            await db.refresh(objeto)
+        # A ordem da reconsulta do evento: a trava do pedido, a fatura, o registro e o pedido.
+        await travar(db, tenant.id, f"v2ev:{registro_id}:{pedido.idempotencia}")
+        await _fatura(db, registro, travada=True)
         await db.refresh(registro, with_for_update=True)
-        await desfazer_pedido(db, gravado, anterior)
+        await desfazer_se_for_desta(db, evento, anterior, tentativa=tentativa)
         await db.flush()
         await _gravar_estado(db, tenant, registro)
         await db.commit()

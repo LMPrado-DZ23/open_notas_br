@@ -1093,16 +1093,17 @@ async def _pedir_evento(
         hash_pedido=hash_pedido,
     )
     enviado = False
+    tentativa = datetime.now(UTC)
 
     def ligar(linha: NfeEvento) -> None:
         """Na transação que grava a intenção, antes da rede: a queda do processo deixa o evento incerto, com a linha."""
-        nonlocal enviado
-        enviado = True
+        nonlocal enviado, tentativa
+        enviado, tentativa = True, datetime.now(UTC)
         evento.nfe_evento_id = linha.id
         evento.estado = "situacao_incerta"
         evento.rejeicao = None
         # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
-        evento.created_at = datetime.now(UTC)
+        evento.created_at = tentativa
         db.add(evento)
 
     try:
@@ -1120,8 +1121,9 @@ async def _pedir_evento(
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
         await db.rollback()
-        # Sem a intenção gravada (`enviado` falso) não há pedido incerto a desfazer: `_pedido_nao_saiu` não acha.
-        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
+        # Sem a intenção gravada (`enviado` falso) não há pedido desta requisição a desfazer.
+        if enviado:
+            await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior, tentativa=tentativa)
         raise
     except ErroDeCliente as exc:
         await db.rollback()
@@ -1133,6 +1135,7 @@ async def _pedir_evento(
                 registro_id=registro_id,
                 pedido=pedido,
                 anterior=anterior,
+                tentativa=tentativa,
                 referencia=referencia,
             ) from exc
         raise  # recusa local: nada foi gravado nem enviado
@@ -1179,6 +1182,7 @@ async def _falha_do_evento(
     registro_id: uuid.UUID,
     pedido: EventoTransporteV2In,
     anterior: PedidoAnterior | None,
+    tentativa: datetime,
     referencia: str,
 ) -> ErroDeCliente:
     """A tentativa saiu (a intenção foi confirmada antes da rede) e terminou em erro: o que fica do pedido."""
@@ -1188,7 +1192,7 @@ async def _falha_do_evento(
     ):
         # Circuito aberto (nada saiu) ou sequência ocupada por evento de outra origem: este pedido não foi registrado, e
         # a mesma `idempotencia` pode ir de novo. O SOAP Fault não entra: fica sem desfecho, como a queda.
-        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
+        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior, tentativa=tentativa)
         return falha
     await _acompanhar(db, tenant, registro_id)
     if falha.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -1207,13 +1211,15 @@ async def _pedido_nao_saiu(
     registro_id: uuid.UUID,
     pedido: EventoTransporteV2In,
     anterior: PedidoAnterior | None,
+    *,
+    tentativa: datetime,
 ) -> None:
     """O pedido não chegou ao autorizador: volta ao que era antes desta requisição (ou some, se ela o criou)."""
     evento = await evento_gravado(db, registro_id, pedido.idempotencia)
-    if evento is not None and evento.estado == "situacao_incerta":
+    if evento is not None:
         registro = await db.get(DocumentoV2, registro_id)
         assert registro is not None  # o pedido aponta para ele
-        await desfazer_tentativa(db, tenant, registro, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await _acompanhar(db, tenant, registro_id)
 
 
