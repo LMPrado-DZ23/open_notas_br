@@ -16,7 +16,14 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   lá o documento sai com o aviso `SIMPLES_REGRA_ADIADA`. A rejeição 315 passa a alcançar o CRT 2 e o CRT 1 com `tpRegimeIBSCBS` 1.
 * BP-e, BP-e TA e BP-e TM: **alíquota do IBS e da CBS fora do ano passa a receber 422** (rejeições 316, 321 e 326; NT BP-e 2026.004 v1.02).
 * NFGás: `fatorPCS` e `fatorPTZ` não multiplicam mais o valor do item (rejeições 435 e 1050), porque a NT 2026.004 v1.02 os retirou da conta.
-* `cClass` 9000101 (ajuste de valor negativo) aceito em NF3e, NFCom, NFAg e NFGás.
+* `cClass` 9000101 (ajuste de valor negativo) aceito em NF3e, NFCom, NFAg e NFGás, **só nas condições da rejeição 1093**: um por documento,
+  CST 410 e cClassTrib 410999, sem tributo, quantidade 1, e `vProd` que zera a soma negativa dos outros itens sem passar do IBS mais a CBS do
+  `vTotDFe`. Antes de 01/03/2027 é 422.
+* NF3e: item de dedução (`cClass` 5xxxxxx), `indDevolucao` e `indSemCST`. `ICMS` deixa de ser obrigatório: cada item leva `ICMS` ou
+  `indSemCST`. NFCom: `indDevolucao`.
+* NF3e, NFCom, NFAg e NFGás: total com soma negativa é 422 com a rejeição do campo. Soma de -0,01 vai como 0,00 desde 11/01/2027 em
+  homologação e 18/01/2027 em produção; entre 01/01/2027 e a véspera, a soma negativa de IBS, CBS, Simples, estorno e valor líquido também.
+* NFGás, nas mesmas datas: **o `vNF` passa a somar o ICMS ST** (rejeição 460), e o valor líquido passa em item com `indSemCST`.
 * CBS de 2027 conferida antes do envio (rejeições 1037 e 326): no cClassTrib de alíquota padrão só passa 10,4%, com as exceções
   de cada nota técnica (tributação regular, `gALCZFMCBS`, compra da União e Simples em excesso de sublimite).
 * NFAg e NFGás com CBS zero em 2027: decide o regime de `PUT /v1/me/config-fiscal` com `regime_inicio`. Regime normal, Simples
