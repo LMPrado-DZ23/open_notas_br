@@ -58,6 +58,9 @@ from app.nfse.errors import (
     extrair_cstat as _extrair_cstat,
 )
 from app.nfse.leiaute import versao_do_xml
+from app.nfse.nota_simulada import ano_mes_da_dps
+from app.nfse.nota_simulada import chave_simulada as _chave_simulada
+from app.nfse.nota_simulada import nfse_da_dps as _nfse_de_dps
 from app.nfse.transport import (
     TIMEOUT_CONSULTA,
     TIMEOUT_LEITURA,
@@ -612,7 +615,7 @@ class SefinMockAdapter:
 
         id_dps = _extrair_id_dps(dps_assinada)
         versao = _versao_para_o_duble(dps_assinada)
-        chave = _chave_simulada(id_dps, versao)
+        chave = _chave_simulada(id_dps, versao, ano_mes_da_dps(dps_assinada))
         substituida = _substituicao_da_dps(dps_assinada)
         if substituida is not None and substituida[0] in self._substituidas:
             # E0046 do Anexo I: nota cancelada (inclusive por substituição) não pode ser substituída.
@@ -837,135 +840,6 @@ def _versao_para_o_duble(xml: bytes) -> VersaoLeiaute:
         return VersaoLeiaute.V1_01
 
 
-def _nfse_de_dps(
-    dps: bytes,
-    chave: str,
-    versao: VersaoLeiaute = VersaoLeiaute.V1_01,
-    representacao: tuple[str, str] | None = None,
-) -> bytes:
-    """Monta um XML de NFS-e autorizada a partir da DPS recebida.
-
-    Dublê: valores de IBS/CBS são proporcionais fixos (0,10% de IBS e 0,90% de
-    CBS), só para o documento ter conteúdo coerente. **Não** é cálculo fiscal.
-    """
-    from decimal import Decimal
-
-    from notasbr.erros import XmlInvalido
-    from notasbr.xml_util import local, parse_seguro, texto
-
-    try:
-        raiz_dps = parse_seguro(dps)
-    except XmlInvalido:
-        # Só XML inválido cai aqui: antes um `except Exception` engolia qualquer erro e o
-        # documento seguia com base de IBS/CBS zerada, sem sinal nenhum.
-        raiz_dps = None
-
-    def buscar(caminho: list[str]) -> str:
-        if raiz_dps is None:
-            return ""
-        atual = raiz_dps
-        for parte in caminho:
-            proximo = None
-            for filho in atual:
-                if local(filho.tag) == parte:
-                    proximo = filho
-                    break
-            if proximo is None:
-                return ""
-            atual = proximo
-        return texto(atual) or ""
-
-    valor = buscar(["infDPS", "valores", "vServPrest", "vServ"]) or "0.00"
-    descricao = buscar(["infDPS", "serv", "cServ", "xDescServ"])
-    c_trib = buscar(["infDPS", "serv", "cServ", "cTribNac"])
-    c_nbs = buscar(["infDPS", "serv", "cServ", "cNBS"])
-    municipio = buscar(["infDPS", "cLocEmi"])
-    c_trib_mun = buscar(["infDPS", "serv", "cServ", "cTribMun"])
-    op_simp_nac = buscar(["infDPS", "prest", "regTrib", "opSimpNac"])
-    substituida = _substituicao_da_dps(dps)
-    prestador_doc = buscar(["infDPS", "prest", "CNPJ"]) or buscar(["infDPS", "prest", "CPF"])
-    prestador_nome = buscar(["infDPS", "prest", "xNome"])
-    # O tomador e o local da prestação voltam como foram na DPS: a substituição confere os dois contra a nota antiga.
-    tag_tomador, tomador_doc = next(
-        ((tag, doc) for tag in ("CNPJ", "CPF", "NIF") if (doc := buscar(["infDPS", "toma", tag]))),
-        ("CNPJ", ""),
-    )
-    local_prestacao = buscar(["infDPS", "serv", "locPrest", "cLocPrestacao"]) or municipio
-    tomador_nome = buscar(["infDPS", "toma", "xNome"])
-    competencia = buscar(["infDPS", "dCompet"])
-    serie = buscar(["infDPS", "serie"])
-    numero_dps = buscar(["infDPS", "nDPS"])
-    dh_emi = buscar(["infDPS", "dhEmi"])
-    tp_amb = buscar(["infDPS", "tpAmb"])
-
-    try:
-        base = Decimal(valor)
-    except Exception:
-        base = Decimal("0")
-    ibs_total = (base * Decimal("0.001")).quantize(Decimal("0.01"))
-    cbs = (base * Decimal("0.009")).quantize(Decimal("0.01"))
-
-    def esc(valor_texto: str) -> str:
-        return valor_texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-    subst = ""
-    if substituida is not None:
-        antiga, c_motivo, x_motivo = substituida
-        motivo = f"<xMotivo>{esc(x_motivo)}</xMotivo>" if x_motivo else ""
-        subst = f"<subst><chSubstda>{esc(antiga)}</chSubstda><cMotivo>{esc(c_motivo)}</cMotivo>{motivo}</subst>"
-    prest = f"<prest><CNPJ>{esc(prestador_doc)}</CNPJ>"
-    if op_simp_nac:
-        prest += f"<regTrib><opSimpNac>{esc(op_simp_nac)}</opSimpNac></regTrib>"
-    prest += "</prest>"
-    trib_mun = f"<cTribMun>{esc(c_trib_mun)}</cTribMun>" if c_trib_mun else ""
-
-    emit_repres = ""
-    if representacao is not None:
-        indicador, documento = representacao
-        tag = "CNPJ" if len(documento) == 14 else "CPF"
-        emit_repres = (
-            f"<emitRepres><indRepresentacao>{esc(indicador)}</indRepresentacao>"
-            f"<{tag}>{esc(documento)}</{tag}></emitRepres>"
-        )
-
-    return (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<NFSe xmlns="{NS_NFSE_MOCK}" versao="{versao.value}">'
-        f'<infNFSe Id="NFS{chave}">'
-        f"<nNFSe>{esc(numero_dps or '1')}</nNFSe>"
-        "<cStat>100</cStat>"
-        "<dhProc>2026-11-25T13:12:43-03:00</dhProc>"
-        "<ambGer>2</ambGer><finNFSe>0</finNFSe>"
-        f"<emit><CNPJ>{esc(prestador_doc)}</CNPJ><xNome>{esc(prestador_nome)}</xNome></emit>"
-        f"{emit_repres}"
-        f"<DPS><infDPS><tpAmb>{esc(tp_amb)}</tpAmb><serie>{esc(serie)}</serie><nDPS>{esc(numero_dps)}</nDPS>"
-        f"<dCompet>{esc(competencia)}</dCompet><dhEmi>{esc(dh_emi)}</dhEmi>"
-        f"<cLocEmi>{esc(municipio)}</cLocEmi>{subst}{prest}"
-        f"<toma><{tag_tomador}>{esc(tomador_doc)}</{tag_tomador}><xNome>{esc(tomador_nome)}</xNome></toma>"
-        f"<serv><locPrest><cLocPrestacao>{esc(local_prestacao)}</cLocPrestacao></locPrest>"
-        f"<cServ><cTribNac>{esc(c_trib)}</cTribNac>{trib_mun}<cNBS>{esc(c_nbs)}</cNBS>"
-        f"<xDescServ>{esc(descricao)}</xDescServ></cServ></serv>"
-        f"<valores><vServPrest><vServ>{esc(valor)}</vServ></vServPrest>"
-        "<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN>"
-        "<pAliq>0.0500</pAliq></tribMun></trib></valores>"
-        # Classificação na DPS e valores na NFS-e, nos caminhos do XSD 1.01 (NT 009).
-        "<IBSCBS><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib>"
-        "</valores></IBSCBS>"
-        "</infDPS></DPS>"
-        f"<valores><vLiq>{esc(valor)}</vLiq></valores>"
-        f"<IBSCBS><valores><vBC>{esc(valor)}</vBC>"
-        "<uf><pIBSUF>0.10</pIBSUF><pAliqEfetUF>0.10</pAliqEfetUF></uf>"
-        "<mun><pIBSMun>0.00</pIBSMun><pAliqEfetMun>0.00</pAliqEfetMun></mun>"
-        "<fed><pCBS>0.90</pCBS><pAliqEfetCBS>0.90</pAliqEfetCBS></fed></valores>"
-        f"<totCIBS><vTotNF>{(base + ibs_total + cbs).quantize(Decimal('0.01'))}</vTotNF>"
-        f"<gIBS><vIBSTot>{ibs_total}</vIBSTot>"
-        f"<gIBSUFTot><vIBSUF>{ibs_total}</vIBSUF></gIBSUFTot>"
-        "<gIBSMunTot><vIBSMun>0.00</vIBSMun></gIBSMunTot></gIBS>"
-        f"<gCBS><vCBS>{cbs}</vCBS></gCBS></totCIBS></IBSCBS>"
-        "</infNFSe></NFSe>"
-    ).encode()
-
-
 def _extrair_id_dps(dps: bytes) -> str | None:
     """Lê o atributo `Id` de `infDPS` sem depender de namespace."""
     from notasbr.erros import XmlInvalido
@@ -981,32 +855,3 @@ def _extrair_id_dps(dps: bytes) -> str | None:
         if local(elemento.tag) == "infDps":
             return elemento.get("Id")
     return None
-
-
-def _chave_simulada(id_dps: str | None, versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> str:
-    """Chave de 50 posições determinística para o dublê.
-
-    1.01: dígitos tirados do hash do `Id` da DPS, só para ter formato estável, com o tipo de inscrição e a inscrição do
-    prestador nas posições 9 a 23, que a prova da nota confere. 1.02: a chave é montada com as
-    partes do item 2.17 da NT 009 v1.02 — município, tipo de inscrição, inscrição e **série** vêm do `Id` da DPS
-    (`DPS` + cMun (7) + tpInsc (1) + inscrição (14) + série (5) + nDPS (15)), e o código de 4 posições é
-    alfanumérico (letras maiúsculas do hash). O DV não é o módulo 11 da SEFIN: não é chave válida.
-    """
-    import hashlib
-
-    from notasbr.cadastros import cnpj_alfanumerico
-
-    base = (id_dps or "sem-id").encode()
-    digest = hashlib.sha256(base).hexdigest()
-    digitos = "".join(c for c in digest if c.isascii() and c.isdigit()).ljust(50, "0")
-    if not id_dps or len(id_dps) != 45:
-        return f"{digitos[:8]}2{digitos[9:50]}"
-    c_mun, tp_insc, inscricao = id_dps[3:10], id_dps[10], id_dps[11:25]
-    if versao is VersaoLeiaute.V1_01:
-        if cnpj_alfanumerico(inscricao):
-            # O `TSChaveNFSe` do XSD 1.01 não admite as letras nas posições em que o CNPJ alfanumérico as tem.
-            return f"{digitos[:8]}{tp_insc}{digitos[9:50]}"
-        return f"{digitos[:8]}{tp_insc}{inscricao}{digitos[23:50]}"
-    serie, n_dps = id_dps[25:30], id_dps[30:45]
-    codigo = digest[:4].upper()
-    return f"{c_mun}2{tp_insc}{inscricao}{n_dps[-13:]}2612{serie}{codigo}{digitos[0]}"

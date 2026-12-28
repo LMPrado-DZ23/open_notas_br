@@ -76,7 +76,7 @@ async def _emitir_v1(cliente, tenant):
 
 @pytest.mark.parametrize("final", ["autorizado", "cancelado"])
 @pytest.mark.parametrize(
-    ("desfecho", "status"), [("resposta", 201), ("queda", 504), ("fault", 502)]
+    ("desfecho", "status"), [("resposta", 201), ("queda", 504), ("fault", 504)]
 )
 async def test_v2_emissao_atrasada_nao_muda_o_estado_que_a_reconsulta_fechou(
     cliente, tenant, transporte_falso, desfecho: str, status: int, final: str

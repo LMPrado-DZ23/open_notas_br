@@ -38,21 +38,24 @@ from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import LEITURA_SO_LE, CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import Cnpj
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import limite_da_ausencia, recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.documento_travado import fechar_fatura
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
-from app.dfe_servicos import Perfil, evento, servico, vinculacao
+from app.dfe_servicos import Perfil, evento, regime_cadastro, servico, vinculacao
+from app.dfe_servicos.autorizacao import CSTAT_AUTORIZADA
 from app.dfe_servicos.consulta import Status, consultar_status
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -121,6 +124,8 @@ class Motor:
     #: `gerar_documento(db, tenant=, emitente=, documento=, totais=, serie=, ambiente=, dh_emissao=,
     #: certificado=, contingencia=)`: reserva o número, gera, assina, valida e grava sem commit.
     gerar_documento: Callable[..., Awaitable[FiscalDocument]]
+    #: O leiaute não traz o CRT: `conferir` recebe também o do cadastro fiscal, em `crt_cadastro` (NFAg e NFGás).
+    crt_do_cadastro: bool = False
 
 
 def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
@@ -200,7 +205,7 @@ async def documento(perfil: Perfil, db: AsyncSession, tenant: Tenant, chave: str
 
 
 def momento(pedido: Any) -> datetime:
-    """A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4)."""
+    """A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e a regra do `vTotDFe` (NT 2027.001)."""
     return (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
 
 
@@ -215,7 +220,10 @@ async def gerar(
     *,
     numero: int | None = None,
 ) -> FiscalDocument:
-    totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=quando)
+    cadastro = await regime_cadastro.argumento(
+        motor.crt_do_cadastro, db, tenant, pedido.emitente.CNPJ, ambiente, quando.date()
+    )
+    totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=quando, **cadastro)
     if dados is not None and dados.dh_cont > quando:
         raise ErroDeCliente(
             CodigoErro.REGRA_LEIAUTE,
@@ -314,6 +322,7 @@ async def _repeticao(
             ),
             chave=gravado.chave,
             proxima_acao=f"POST /v1/{perfil.slug}/{gravado.chave}/consultar",
+            pode_ter_sido_processada=True,
         )
     return Emissao(
         gravado,
@@ -412,24 +421,10 @@ async def emitir(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             chave=gerado.chave,
+            pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        # O documento gravado (e o número) fica com o desfecho consultável pela chave, que vai na resposta.
-        await servico.anotar_falha(perfil, db, gerado, mensagem=str(exc))
-        if not servico.fechado(gerado):
-            # Não foi recebido: a repetição da mesma chave envia este mesmo documento.
-            await fechar_fatura(db, gerado, StatusFatura.ERRO)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=(
-                f"o autorizador recusou o envelope da {perfil.rotulo} (SOAP Fault); a {perfil.rotulo} não foi "
-                "recebida"
-            ),
-            motivo=str(exc),
-            chave=gerado.chave,
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await servico.anotar_falha(
             perfil, db, gerado, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc)
         )
@@ -439,6 +434,7 @@ async def emitir(
             detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
             chave=gerado.chave,
             proxima_acao=f"POST /v1/{perfil.slug}/{gerado.chave}/consultar",
+            pode_ter_sido_processada=True,
         ) from exc
     await auditoria.registrar(
         db,
@@ -535,19 +531,34 @@ async def consultar(
         ambiente=tp_amb(AmbienteFiscal(gravado.ambiente)),
         servico=perfil.ws_consulta,
     )
+    # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.consultar(perfil, db, gravado, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
+            retryable=True,
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"consulta sem resposta: {exc}",
         ) from exc
+    if situacao.cstat in CSTAT_AUTORIZADA:
+        # Na chamada: o `/v2` importa esta rota.
+        from app.api.v2.documentos import descartar_ausentes_da_consulta
+
+        # A nota autorizada, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
+        await descartar_ausentes_da_consulta(
+            db,
+            gravado.id,
+            listados={(item.tipo, item.sequencia) for item in situacao.eventos},
+            limite=limite,
+        )
     await auditoria.registrar(
         db,
         acao=f"{perfil.slug}.consultar",
@@ -593,16 +604,21 @@ async def status(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {sigla}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"o autorizador recusou a consulta de status ({exc})",
             motivo=str(exc),
+            retryable=True,
+            proxima_acao=LEITURA_SO_LE,
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"status sem resposta: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"status sem resposta: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
 
 
@@ -629,8 +645,11 @@ async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSe
             detalhe=f"a {motor.perfil.rotulo} {chave} não tem XML gravado para representar",
         )
     try:
-        pdf = gerar_representacao(
-            motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
+        pdf = await gerar_pdf(
+            gerar_representacao,
+            motor.perfil.slug,
+            conteudo.encode("utf-8"),
+            formato=motor.perfil.formato_pdf,
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
@@ -659,7 +678,8 @@ async def cancelar(
             transporte=transporte,
             url=url,
             url_consulta=url_consulta,
-        )
+        ),
+        consultar=f"POST /v1/{motor.perfil.slug}/{chave}/consultar",
     )
 
 
@@ -731,7 +751,8 @@ async def vincular(
             transporte=transporte,
             url=url,
             url_consulta=url_consulta,
-        )
+        ),
+        consultar=f"POST /v1/{motor.perfil.slug}/{chave}/consultar",
     )
 
 
@@ -755,18 +776,23 @@ async def cancelar_vinculacao(
             transporte=transporte,
             url=url,
             url_consulta=url_consulta,
-        )
+        ),
+        consultar=f"POST /v1/{motor.perfil.slug}/{chave}/consultar",
     )
 
 
-async def _no_autorizador[R](chamada: Awaitable[R]) -> R:
-    """Os erros de rede do evento no vocabulário do catálogo (a intenção fica gravada)."""
+async def _no_autorizador[R: servico.Cancelamento | vinculacao.Registro](
+    chamada: Awaitable[R], *, consultar: str
+) -> R:
+    """Os erros de rede do evento no vocabulário do catálogo (a intenção fica gravada). A recusa em dúvida
+    (`desfecho_pendente`) também é 504, como na NF-e e na NF3e: a v1 nunca a devolve com status de sucesso."""
     try:
-        return await chamada
+        resultado = await chamada
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
@@ -778,6 +804,9 @@ async def _no_autorizador[R](chamada: Awaitable[R]) -> R:
             ),
             pode_ter_sido_processada=True,
         ) from exc
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo, consultar=consultar)
+    return resultado
 
 
 def campos_evento(

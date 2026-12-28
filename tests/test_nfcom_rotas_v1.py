@@ -319,7 +319,7 @@ class TestEmissao:
         assert documento.codigo_status == "SEM_CONF" and documento.xml_assinado
         assert resposta.json()["chave"] == documento.chave
 
-    async def test_soap_fault_e_502(self, cliente, tenant, transporte_falso) -> None:
+    async def test_soap_fault_e_504_como_a_queda(self, cliente, tenant, transporte_falso) -> None:
         transporte_falso["resposta"] = (
             b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
             b"<soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code><soap:Reason><soap:Text>"
@@ -328,8 +328,9 @@ class TestEmissao:
 
         resposta = await _emitir(cliente, tenant)
 
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault não prova que a NFCom não foi recebida: como a queda, consultável pela chave.
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
         gravada = await cliente.get(
             f"/v1/nfcom/{resposta.json()['chave']}", headers=tenant["cabecalho"]
         )

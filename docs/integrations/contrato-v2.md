@@ -1239,7 +1239,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `exporta` | objeto ou null | não |
 | `compra` | objeto ou null | não |
 | `infRespTec` | objeto ou null | não |
-| `gCompraGov` | objeto ou null | não |
+| `gCompraGov` | CompraGovIn ou null | não |
 | `gPagAntecipado` | objeto ou null | não |
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
@@ -1321,8 +1321,17 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
   vão na DPS (E0121 e E0128). ME/EPP e não optante não mandam `totTrib.indTotTrib` (E0712 e E0713).
 - O corpo anterior, com os campos de `POST /v1/emissoes` e os tributos da configuração, é aceito e está
   obsoleto; os dois não se misturam, e a mesma `referencia` no outro formato é `IDEMPOTENCIA_CONFLITO`.
-- `apurado_pela_autoridade` traz o que a SEFIN calculou (`vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`,
-  `vTotalRet_cents`, `vLiq_cents` e, em `IBSCBS`, os valores do IBS e da CBS). Não muda o estado.
+- `apurado_pela_autoridade` traz o que a SEFIN calculou, na emissão e na consulta: `vBC_cents` (base do
+  ISSQN), `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`, `vIBSUF_cents`, `vIBSMun_cents`,
+  `vIBSTot_cents`, `vCBS_cents` e `vTotNF_cents`; em `IBSCBS`, o grupo inteiro, com a base do IBS e da CBS em
+  `IBSCBS.valores.vBC_cents`. O que a nota não traz é `null`, nunca zero. Não muda o estado.
+- `vTotNF` é igual a `vLiq` nas competências de 2026 e soma `vCBS` e `vIBSTot` a partir de 2027 (Anexo I v1.02,
+  E1555). `vLiq` já vem sem o ISSQN retido. Até a competência 28/02/2027, o valor a cobrar é o `vLiq`: ver Avisos
+  na resposta.
+- `GET /v2/capacidades`, em `conteudo_fiscal` da `nfse-nacional`, diz o que o pedido aceita. `obra`, `gTribSN` e
+  `opSimpNac` 4 não são aceitos.
+- Na simulação, a nota sai da DPS enviada e as contas são as do Anexo I pela competência. O que a DPS não traz (a
+  alíquota do ISSQN que o município parametriza, o redutor da compra governamental) fica fora da nota.
 - Substituição: `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`, com a `referencia` da nota nova
   no corpo e no `Idempotency-Key`, `cMotivo`, `xMotivo` e o mesmo conteúdo da emissão; `documento.dCompet` é
   a competência da substituída. `substituicao` mostra as duas pontas; a antiga fica `cancelado` quando a SEFIN
@@ -1347,15 +1356,50 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
 ## Avisos na resposta
 
 `avisos` (`codigo`, `mensagem`, `fonte`) não impede a emissão. De 01/01 a 28/02/2027 (data de Brasília),
-BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás com IBS e CBS trazem
-`TOTAL_COM_CBS_IBS_DE_TESTE`: o `vTotDFe` soma IBS e CBS porque a nota técnica vigente manda, mas nada disso
-é cobrado. Cobre o valor sem esses tributos. Documento em que os dois valem zero não traz o aviso.
+NF-e, NFC-e e NFS-e nacional (pela competência) com IBS e CBS trazem `TOTAL_COM_CBS_IBS_DE_TESTE`: o total (`vNFTot`
+ou `vTotNF`) soma IBS e CBS
+porque a norma vigente manda, mas nada disso é cobrado. Cobre o valor sem esses tributos: o `vNF` na NF-e e na
+NFC-e, o `vLiq` na NFS-e. Documento em que os dois valem zero não traz o aviso. Vem na emissão, na consulta, na
+repetição e na simulação.
+Na NFC-e com `vNFTot`, o autorizador exige pagamento que cubra o `vNFTot` (865). Para registrar só o `vNF`, emita
+sem `vItem` e sem `vNFTot`, aceitos até a data em `obrigatorio_desde`. Na NF-e a 865 não tem data e não é aplicada.
+Até 28/02/2027 a NF-e e a NFC-e aceitam as alíquotas de 2026 e as de 2027: IBS da UF de 0,1% ou 0,05%, IBS do
+município de 0% ou 0,05% e CBS de 0,9% ou 10,4% (NT 2025.002-RTC v1.62, p. 7). Desde 01/03/2027, só as de 2027.
+Na NF-e com `gCompraGov` de União, Estado, Distrito Federal ou Município (`tpEnteGov` 1 a 4), a resposta da emissão
+traz `COMPRA_GOV_FORA_DO_ART_473` por item e alíquota que contraria o art. 473 da LC 214/2025 sem que a nota
+técnica a recuse: o IBS até a data em `obrigatorio_desde` (em 2027), e de 2029 em diante o IBS e, desde 2033, a CBS
+do ente que deveria estar zerado. A `mensagem` diz qual ente é. A compra presencial dispensada de licitação (§ 2º)
+não segue o artigo, e o pedido não informa esse caso: nela, desconsidere o aviso.
+Em BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás, o `vTotDFe` soma IBS e CBS só a partir de
+01/03/2027 (data de Brasília), e por isso não há aviso do total.
 Nas rotas da v1 que devolvem só o XML gerado (BP-e e variantes, NFCom, NFAg, NFGás, CT-e, CT-e OS e CT-e
-Simplificado), o mesmo código vem no cabeçalho `X-Aviso`.
+Simplificado), os mesmos códigos vêm no cabeçalho `X-Aviso`, separados por vírgula.
+
+Três avisos falam de rejeição pelo autorizador:
+
+- `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 01/01/2027 em diante com CBS zero (rejeição 326). Com o regime do emitente em
+  `PUT /v1/me/config-fiscal`, com `regime_inicio`, regime normal, Simples e MEI passam a receber 422.
+- `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo `IBSCBS`, que leva o
+  `gTribSN` (rejeições 1101 e 1103).
+- `SIMPLES_REGRA_ADIADA`: NFCom, BP-e ou CT-e em produção até 28/02/2027 com `gTribSN` que não corresponde ao
+  regime do emitente (rejeições 1101 e 1103 a 1106). O documento sai agora e é recusado a partir de 01/03/2027.
 
 ## Avisos de webhook
 
 Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
+
+## `pode_ter_sido_processada`
+
+**Todo** problema do `/v2` (`application/problem+json`) traz este booleano, inclusive o `404`, o `401`, o `422`,
+o `429` e o `500`. Fala da referência do pedido (no evento, da `idempotencia` dele).
+
+| Valor | O que quer dizer | O que fazer |
+|---|---|---|
+| `false` | há prova de que ela nunca foi recebida nesta conta e neste modelo, ou de que nada saiu | pode repetir **com a mesma referência** |
+| `true` | foi recebida, está em andamento, já existiu, ou não dá para provar | reconsultar antes de qualquer outro envio |
+
+Um pedido ainda a caminho não aparece na consulta: repetir com a mesma referência é seguro porque os dois se
+encontram na trava e viram um documento só. Com referência nova não há essa garantia.
 
 ## Limites da distribuição DF-e
 
@@ -1393,13 +1437,18 @@ passaram a ser obrigatórios saiu com valores fixos. Repetir a chave declarando 
 IDEMPOTENCIA_CONFLITO`. Antes de usar chave nova, consulte o documento da chave antiga: se ele foi
 autorizado, uma chave nova emite a segunda nota da mesma venda.
 
+## Referência com o registro apagado
+
+A `referencia` já usada cujo registro foi apagado no serviço não emite de novo: `409 IDEMPOTENCIA_CONFLITO`, mesmo
+com o corpo igual. Confira no autorizador se o documento saiu antes de emitir com outra `referencia`.
+
 ## Códigos de erro usados pelo v2
 
 | Código | HTTP | `retryable` | Próxima ação |
 |---|---|---|---|
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, bpe, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal, nfcom, nfag, nfgas, nf3e, dce, integra-contador) e do escopo `producao` na chave |
 | `AUTORIZACAO_DE_OUTRO_XML` | 409 | não | não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o caso com o suporte; o documento fica como está, com a causa e o protocolo recebido em `rejeicao` |
-| `AUTORIZADOR_INACESSIVEL` | 504 | sim | se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação antes de reenviar |
+| `AUTORIZADOR_INACESSIVEL` | 504 | sim | `pode_ter_sido_processada` fala da operação fiscal da nota e só é false com prova de que nada foi enviado (recusa do motor antes de qualquer envio): então repita a MESMA requisição, com a mesma Idempotency-Key. Numa consulta sem resposta ele é true: a consulta só lê e pode ser repetida; não emita de novo até ela responder. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação antes de reenviar |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
@@ -1415,13 +1464,14 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | não | liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant |
-| `ESCOPO_INSUFICIENTE` | 403 | não | use uma chave com `emissao` para escrever, ou `leitura` para consultar; ou rotacione a chave com os escopos necessários |
+| `ESCOPO_INSUFICIENTE` | 403 | não | use uma chave com `emissao` para escrever, ou `leitura` para consultar; se a sua não tem, só a administração da plataforma emite uma com mais escopos ou mais prazo |
 | `EVENTO_FORA_DO_PRAZO` | 409 | não | siga o procedimento da UF para documento fora do prazo; o serviço não transmite evento vencido |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | não | confira o tipo de evento em GET /v2/capacidades |
 | `EVENTO_NAO_ENCONTRADO` | 404 | não | liste GET .../documentos/{referencia}/eventos e use a idempotência de um evento pedido |
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | não | consulte o documento; só documento autorizado com prova recebe cancelamento |
 | `EVENTO_REVOGADO` | 422 | não | siga o que `detail` indica no lugar do evento; os vigentes estão em GET /v2/capacidades |
 | `EVENTO_SEQUENCIA_EM_USO` | 409 | não | o evento NÃO foi registrado por este pedido; consulte o documento no autorizador e, se o evento ainda for necessário, repita o pedido: ele sairá na sequência seguinte |
+| `GERADOR_DE_PDF_OCUPADO` | 503 | sim | repita depois do tempo de `Retry-After` |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | sim | aguarde e repita a mesma requisição; a chave de idempotência garante um só documento |

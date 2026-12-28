@@ -9,7 +9,18 @@ Regra aplicada: `GET`/`HEAD`/`OPTIONS` exigem `leitura`; o resto exige `emissao`
 
 from __future__ import annotations
 
+import asyncio
+import uuid
+from datetime import datetime
 from typing import Any
+
+import pytest
+from app.core.security import hash_api_key
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.tenant import Tenant
+from app.db.session import obter_sessionmaker
+from app.tenants import service as tenant_service
+from sqlalchemy import select
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -124,6 +135,185 @@ class TestEscopoDeEmissao:
         assert emissao.status_code == 201, emissao.text
         assert leitura.status_code == 403
         assert "leitura" in leitura.json()["detail"]
+
+
+class TestRotacaoNaoAmplia:
+    """A chave só emite, para si mesma, uma chave que pode o mesmo ou menos (a regra do consumidor, ADR 0015)."""
+
+    async def test_escopo_a_mais_e_recusado_e_a_chave_atual_continua(
+        self, cliente, sessao_db
+    ) -> None:
+        tenant = await _preparar(cliente, "amplia-escopo")
+        chave = (await _rotacionar(cliente, tenant["api_key"], escopos=["leitura", "emissao"]))[
+            "api_key"
+        ]
+
+        recusada = await cliente.post(
+            "/v1/me/rotacionar-chave",
+            json={"escopos": ["leitura", "producao", "eventos"]},
+            headers=cabecalho(chave),
+        )
+
+        assert recusada.status_code == 403, recusada.text
+        corpo = recusada.json()
+        assert corpo["codigo"] == "ESCOPO_INSUFICIENTE"
+        assert "eventos, producao" in corpo["detail"]
+        assert (await cliente.get("/v1/me", headers=cabecalho(chave))).status_code == 200
+        assert len(await _rotacoes(sessao_db)) == 1, "a recusa não registra rotação"
+
+    @pytest.mark.parametrize("corpo", [None, {}, {"escopos": None, "dias_validade": None}])
+    async def test_o_que_nao_e_pedido_e_herdado(self, cliente, corpo) -> None:
+        tenant = await _preparar(cliente, "herda")
+        atual = await _rotacionar(
+            cliente, tenant["api_key"], dias_validade=30, escopos=["leitura", "emissao"]
+        )
+
+        nova = await cliente.post(
+            "/v1/me/rotacionar-chave", json=corpo, headers=cabecalho(atual["api_key"])
+        )
+
+        assert nova.status_code == 200, nova.text
+        assert nova.json()["api_key"] != atual["api_key"]
+        for campo in ("api_key_escopos", "api_key_expira_em"):
+            assert nova.json()[campo] == atual[campo], campo
+
+    async def test_prazo_maior_e_recusado_e_menor_passa(self, cliente) -> None:
+        tenant = await _preparar(cliente, "amplia-prazo")
+        atual = await _rotacionar(cliente, tenant["api_key"], dias_validade=30)
+
+        recusada = await cliente.post(
+            "/v1/me/rotacionar-chave",
+            json={"dias_validade": 31},
+            headers=cabecalho(atual["api_key"]),
+        )
+        assert recusada.status_code == 403, recusada.text
+        assert recusada.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+        assert "tempo" in recusada.json()["detail"]
+
+        menor = await _rotacionar(cliente, atual["api_key"], dias_validade=29)
+        assert menor["api_key_expira_em"] < atual["api_key_expira_em"]
+        assert menor["api_key_escopos"] is None
+
+    async def test_restringir_e_nenhum_escopo_continuam_valendo(self, cliente) -> None:
+        tenant = await _preparar(cliente, "restringe")
+        chave = (await _rotacionar(cliente, tenant["api_key"], escopos=["leitura", "emissao"]))[
+            "api_key"
+        ]
+
+        assert (await _rotacionar(cliente, chave, escopos=[]))["api_key_escopos"] == []
+
+    async def test_chave_sem_restricao_pode_pedir_producao(self, cliente) -> None:
+        tenant = await _preparar(cliente, "sem-restricao")
+
+        nova = await _rotacionar(cliente, tenant["api_key"], escopos=["emissao", "producao"])
+
+        assert nova["api_key_escopos"] == ["emissao", "producao"]
+
+    async def test_chave_revogada_durante_a_rotacao_continua_revogada(
+        self, cliente, sessao_db, monkeypatch
+    ) -> None:
+        """A revogação entra depois da autenticação e antes da trava: a rotação não pode desfazê-la."""
+        tenant = await _preparar(cliente, "revoga-corrida")
+        original = tenant_service.rotacionar_pela_chave
+
+        async def com_revogacao_no_meio(sessao, registro, **pedido):
+            await tenant_service.revogar_chave(sessao_db, registro.id)
+            await sessao_db.commit()
+            return await original(sessao, registro, **pedido)
+
+        monkeypatch.setattr(tenant_service, "rotacionar_pela_chave", com_revogacao_no_meio)
+        resposta = await cliente.post(
+            "/v1/me/rotacionar-chave", headers=cabecalho(tenant["api_key"])
+        )
+
+        assert resposta.status_code == 401, resposta.text
+        assert "api_key" not in resposta.json()
+        registro = await sessao_db.get(Tenant, uuid.UUID(tenant["id"]), populate_existing=True)
+        assert registro.api_key_revogada_em is not None
+
+    async def test_a_linha_esta_travada_entre_a_conferencia_e_a_troca(
+        self, cliente, monkeypatch
+    ) -> None:
+        tenant = await _preparar(cliente, "trava-rotacao")
+        original = tenant_service.rotacionar_chave
+        travada: list[bool] = []
+
+        async def espia(sessao, tenant_id, **pedido):
+            async with obter_sessionmaker()() as outra:
+                livre = await outra.scalar(
+                    select(Tenant.id)
+                    .where(Tenant.id == tenant_id)
+                    .with_for_update(skip_locked=True)
+                )
+            travada.append(livre is None)
+            return await original(sessao, tenant_id, **pedido)
+
+        monkeypatch.setattr(tenant_service, "rotacionar_chave", espia)
+        await _rotacionar(cliente, tenant["api_key"])
+
+        assert travada == [True]
+
+    async def test_duas_rotacoes_da_mesma_chave_so_uma_vale(self, cliente) -> None:
+        tenant = await _preparar(cliente, "duas-rotacoes")
+
+        respostas = await asyncio.gather(
+            *(
+                cliente.post("/v1/me/rotacionar-chave", headers=cabecalho(tenant["api_key"]))
+                for _ in range(2)
+            )
+        )
+
+        assert sorted(r.status_code for r in respostas) == [200, 401]
+        [valida] = [r.json()["api_key"] for r in respostas if r.status_code == 200]
+        assert (await cliente.get("/v1/me", headers=cabecalho(valida))).status_code == 200
+
+
+async def _rotacoes(sessao_db) -> list[AuditoriaEvento]:
+    return list(
+        await sessao_db.scalars(
+            select(AuditoriaEvento)
+            .where(AuditoriaEvento.acao == "tenant.rotacionar_chave")
+            .order_by(AuditoriaEvento.criado_em)
+        )
+    )
+
+
+class TestRotacaoNaTrilha:
+    async def test_prefixos_escopos_prazo_e_autor_sem_a_chave(self, cliente, sessao_db) -> None:
+        tenant = await _preparar(cliente, "trilha-rotacao")
+        await _preparar(cliente, "trilha-vizinho")
+        primeira = await _rotacionar(
+            cliente, tenant["api_key"], dias_validade=30, escopos=["leitura", "emissao"]
+        )
+        ampla = await _preparar(cliente, "trilha-ampla")
+        segunda = await _rotacionar(cliente, ampla["api_key"])
+
+        limitada, sem_limite = await _rotacoes(sessao_db)
+
+        assert str(limitada.tenant_id) == tenant["id"]
+        assert limitada.ator == tenant["api_key_prefix"]
+        assert limitada.detalhe == {
+            "prefixo_anterior": tenant["api_key_prefix"],
+            "prefixo_novo": primeira["api_key_prefix"],
+            "escopos": "leitura, emissao",
+            "expira_em": datetime.fromisoformat(primeira["api_key_expira_em"]).isoformat(),
+        }
+        assert str(sem_limite.tenant_id) == ampla["id"]
+        assert sem_limite.detalhe["escopos"] == "sem restrição"
+        assert sem_limite.detalhe["expira_em"] == "sem prazo"
+        gravado = f"{limitada.detalhe} {limitada.ator} {sem_limite.detalhe} {sem_limite.ator}"
+        for chave in (tenant["api_key"], primeira["api_key"], segunda["api_key"]):
+            assert chave not in gravado
+            assert hash_api_key(chave) not in gravado
+
+    async def test_a_emissao_guarda_o_prefixo_da_chave_nova(self, cliente, sessao_db) -> None:
+        tenant = await _preparar(cliente, "trilha-emissao")
+
+        evento = await sessao_db.scalar(
+            select(AuditoriaEvento).where(AuditoriaEvento.acao == "tenant.criar")
+        )
+
+        assert evento.detalhe == {"prefixo_novo": tenant["api_key_prefix"]}
 
 
 class TestPrazoEEscopo:

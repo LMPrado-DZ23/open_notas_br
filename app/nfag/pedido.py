@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -59,6 +59,7 @@ from app.nfag.perfil import PERFIL
 from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
+from app.tributario import incidencia
 from notasbr.chave import cnpj_da_chave
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
@@ -105,7 +106,7 @@ ROTULOS_IBSCBS = Rotulos(
         "compra_gov_grupo": f"{ANEXO}, G136 (rejeição 398, p. 19)",
         "compra_gov_vedado": f"{ANEXO}, G137 (rejeição 399, p. 19)",
         "compra_gov_soma": f"{ANEXO}, G138 (rejeição 400, p. 19)",
-        "compra_gov_zero": f"{ANEXO}, compras governamentais (rejeição 347, p. 19)",
+        "compra_gov_zero": f"{ANEXO}, compras governamentais (rejeição 347, p. 19); NT 2027.001 v1.00 §6 (p. 10)",
         "alczfm_suframa": f"{NT_RTC} §5, regra 003 (rejeição 1021, p. 10)",
         "alczfm_area": f"{NT_RTC} §5, regra 004 (rejeição 1022, p. 10)",
         "alczfm_valor": f"{NT_RTC} §5, vTribRegCBS (rejeição 1024, p. 10)",
@@ -748,7 +749,9 @@ def _decimal(texto: str | None, padrao: str = "1") -> Decimal:
     return Decimal(texto if texto is not None else padrao)
 
 
-def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto) -> None:
+def _conferir_item(
+    erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto, crt_cadastro: str | None
+) -> None:
     prod, imposto = det.prod, det.imposto
     bruto = (
         _decimal(prod.vItem_dec)
@@ -813,13 +816,17 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto) -
         u = imposto.TFU
         ibscbs.aritmetica(erros, n, "TFU", u.vBCTFU_cents, u.pTFU_ppm, u.vTFU_cents, regra=regra)
     classe = tabelas.cclass("nfag", prod.cClass)
+    cbs_zero, rotulos = ibscbs.cbs_zero_pelo_cadastro(
+        contexto, ROTULOS_IBSCBS, imposto.IBSCBS, crt_cadastro
+    )
     ibscbs.conferir_item(
         erros,
         n,
         imposto.IBSCBS,
         contexto=contexto,
-        rotulos=ROTULOS_IBSCBS,
+        rotulos=rotulos,
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
+        cbs_zero=cbs_zero,
     )
 
 
@@ -827,7 +834,7 @@ def _somar(documento: DocumentoNFAgIn, valor: Callable[[DetNFAgIn], int | None])
     return sum(sinal(det) * (valor(det) or 0) for _, det in documento.normais())
 
 
-def calcular_totais(documento: DocumentoNFAgIn, *, ano_emissao: int) -> Totais:
+def calcular_totais(documento: DocumentoNFAgIn, *, emissao: date) -> Totais:
     """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G155 a G178)."""
     normais = [det for _, det in documento.normais()]
     tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in normais)
@@ -852,8 +859,15 @@ def calcular_totais(documento: DocumentoNFAgIn, *, ano_emissao: int) -> Totais:
     # Sem item normal (regra 03, rejeição 1062), vProd e as retenções somam 0.
     agregadas = sum(det.gAgregadora.vTotDFe_cents for _, det in documento.agregadoras())
     v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf + agregadas
-    # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vNF; a partir de 2027 soma IBS e CBS.
-    v_tot = v_nf + (tributos.vIBS + tributos.vCBS if ano_emissao >= 2027 else 0)
+    # NT 2027.001 v1.00 §5, p. 9 (rejeição 365): até 28/02/2027 vTotDFe = vNF; de 01/03/2027 em diante soma o IBS e a CBS e
+    # tira o vProd do item de ajuste.
+    v_tot = v_nf
+    if incidencia.ha_incidencia(emissao):
+        ajuste = _somar(
+            documento,
+            lambda d: d.prod.vProd_cents if d.prod.cClass == tabelas.CCLASS_AJUSTE else 0,
+        )
+        v_tot += tributos.vIBS + tributos.vCBS - ajuste
     return Totais(
         vProd=v_prod,
         vProdLiq=(
@@ -894,7 +908,7 @@ def _conferir_totais(erros: Coletor, informado: TotalNFAgIn, totais: Totais) -> 
     # NT 2026.004 (rejeição 1054): o total líquido, quando há item com valor líquido, é a soma deles.
     if totais.vProdLiq is not None or informado.vProdLiq_cents is not None:
         pares.append(("vProdLiq_cents", informado.vProdLiq_cents, totais.vProdLiq or 0))
-    # `vTotDFe` é fórmula do vNF (NT 2026.004 §4), não soma de itens: confere só quando informado.
+    # `vTotDFe` é fórmula do vNF (NT 2027.001, rejeição 365), não soma de itens: confere só quando informado.
     if informado.vTotDFe_cents is not None:
         pares.append(("vTotDFe_cents", informado.vTotDFe_cents, totais.vTotDFe))
     for tag, recebido, esperado in pares:
@@ -929,11 +943,12 @@ def conferir(
     *,
     dh_emissao: datetime,
     ambiente: str,
+    crt_cadastro: str | None = None,
 ) -> Totais:
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
 
     `dh_emissao` em Brasília e `ambiente` (`homologacao`, `producao` ou `simulacao`) decidem as alíquotas do IBS/CBS
-    aceitas (NT 2026.004 v1.02 §3).
+    aceitas (NT 2026.004 v1.02 §3). `crt_cadastro`: o CRT que o cadastro fiscal afirma, porque o leiaute não o traz.
     """
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento, ano_atual=dh_emissao.year)
@@ -978,8 +993,8 @@ def conferir(
             fonte=f"{ANEXO} (pp. 20-21)",
         )
     for n, det in documento.normais():
-        _conferir_item(erros, n, det, contexto)
-    totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
+        _conferir_item(erros, n, det, contexto, crt_cadastro)
+    totais = calcular_totais(documento, emissao=dh_emissao.date())
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()
     return totais

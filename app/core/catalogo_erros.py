@@ -63,6 +63,8 @@ class CodigoErro(StrEnum):
     LIMITADOR_INDISPONIVEL = "LIMITADOR_INDISPONIVEL"
     #: O registro à parte da trilha (uso do certificado, revogação indeterminada) não pôde ser gravado.
     TRILHA_INDISPONIVEL = "TRILHA_INDISPONIVEL"
+    #: As vagas de geração de PDF estão tomadas (`app.danfe.fora_do_laco`). O documento não muda.
+    GERADOR_DE_PDF_OCUPADO = "GERADOR_DE_PDF_OCUPADO"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
@@ -250,6 +252,13 @@ class Definicao:
     origem: OrigemErro = OrigemErro.VALIDACAO
 
 
+#: A ação de toda consulta de documento sem resposta: ela não prova nada sobre a nota (revisão fault4, R2).
+CONSULTA_SO_LE = "a consulta só lê e pode ser repetida; não emita de novo até ela responder"
+#: A ação das leituras que não falam de documento nosso (status do serviço, distribuição DF-e, MDF-e não encerrados):
+#: só repetir. "Não emita de novo" não cabe nelas (revisão fault5).
+LEITURA_SO_LE = "repita a consulta: ela só lê, e nada foi gravado"
+
+
 CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.ESCOPO_INSUFICIENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -258,7 +267,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="a chave de API não tem o escopo exigido por este método",
         proxima_acao=(
             "use uma chave com `emissao` para escrever, ou `leitura` para consultar; "
-            "ou rotacione a chave com os escopos necessários"
+            "se a sua não tem, só a administração da plataforma emite uma com mais escopos ou mais prazo"
         ),
     ),
     CodigoErro.CERTIFICADO_AUSENTE: Definicao(
@@ -432,8 +441,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Autorizador inacessível",
         mensagem="não foi possível obter resposta do autorizador",
         proxima_acao=(
-            "se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma "
-            "Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
+            "`pode_ter_sido_processada` fala da operação fiscal da nota e só é false com prova de que nada foi enviado "
+            "(recusa do motor antes de qualquer envio): então repita a MESMA requisição, com a mesma Idempotency-Key. Numa "
+            f"consulta sem resposta ele é true: {CONSULTA_SO_LE}. No `/v2`, "
+            "documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
             "o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação "
             "antes de reenviar"
         ),
@@ -495,6 +506,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Trilha de auditoria indisponível",
         mensagem="não foi possível registrar o uso do certificado; nada foi assinado nem enviado com ele",
         proxima_acao="repita em alguns segundos; se persistir, é incidente de infraestrutura (banco de dados)",
+    ),
+    CodigoErro.GERADOR_DE_PDF_OCUPADO: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Gerador de PDF ocupado",
+        mensagem="há PDFs demais sendo gerados agora; o documento não foi alterado",
+        proxima_acao="repita depois do tempo de `Retry-After`",
     ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,
@@ -1327,6 +1346,31 @@ class ErroDeCliente(Exception):
         self.extras = extras
 
 
+def proxima_da_consulta(rota: str | None = None) -> str:
+    """`CONSULTA_SO_LE`, citando a rota que repete a consulta quando há uma."""
+    return CONSULTA_SO_LE if rota is None else f"{CONSULTA_SO_LE} ({rota})"
+
+
+def consulta_sem_resposta(
+    codigo: CodigoErro,
+    *,
+    detalhe: str | None = None,
+    rota: str | None = None,
+    retry_after: int | None = None,
+    **extras: object,
+) -> ErroDeCliente:
+    """A consulta de um documento que ficou sem resposta (queda, HTML, circuito, fora do leiaute, SOAP Fault): a nota
+    pode estar no autorizador, então `pode_ter_sido_processada` é verdadeiro e a ação é repetir a consulta."""
+    return ErroDeCliente(
+        codigo,
+        detalhe=detalhe,
+        retry_after=retry_after,
+        pode_ter_sido_processada=True,
+        proxima_acao=proxima_da_consulta(rota),
+        **extras,
+    )
+
+
 def definicao(codigo: CodigoErro) -> Definicao:
     return CATALOGO[codigo]
 
@@ -1344,6 +1388,9 @@ def problema(
     quais escopos a chave tem). O `codigo` **nunca** muda por causa disso.
     """
     item = definicao(codigo)
+    # O caso concreto pode dizer que repetir é seguro onde o código, em geral, não é (o SOAP Fault de uma consulta, que
+    # só lê, sob `AUTORIZADOR_RECUSOU`).
+    retryable = bool(extras.pop("retryable", item.retryable))
     campos: dict[str, object] = {
         "codigo": str(codigo),
         "proxima_acao": item.proxima_acao,
@@ -1355,7 +1402,7 @@ def problema(
         detalhe=detalhe or item.mensagem,
         tipo=f"{BASE_URI}/{str(codigo).lower().replace('_', '-')}",
         origem=item.origem,
-        retryable=item.retryable,
+        retryable=retryable,
         instancia=instancia,
         extras=campos,
     )
@@ -1363,8 +1410,12 @@ def problema(
 
 __all__ = [
     "CATALOGO",
+    "CONSULTA_SO_LE",
+    "LEITURA_SO_LE",
     "CodigoErro",
     "Definicao",
     "ErroDeCliente",
     "OrigemErro",
+    "consulta_sem_resposta",
+    "proxima_da_consulta",
 ]

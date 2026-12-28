@@ -14,10 +14,10 @@ import hashlib
 import logging
 from decimal import Decimal
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -109,6 +109,8 @@ class Settings(BaseSettings):
     #: trilha de auditoria (`auditoria_cadeia.verificar`): não abrem cofre e não assinam nada.
     master_encryption_keys_anteriores: str = ""
     admin_api_token: str = ""
+    #: Credencial de `/metrics` (`Authorization: Bearer`). Vazia: a rota só existe em development e test.
+    metricas_token: str = ""
     # -- identidade (token OIDC/JWT dos sistemas DZ23) -----------------
     #: Emissor esperado (`iss`). Vazio desliga a autenticação por token.
     oidc_issuer: str = ""
@@ -174,6 +176,17 @@ class Settings(BaseSettings):
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.
     nfe_schemas_dir: str = ""
 
+    #: Geração de PDF (`app.danfe.fora_do_laco`): processos por processo da API, criados no primeiro uso, e o prazo de cada
+    #: PDF em segundos. Passou, a geração é interrompida. O teto do prazo, somado à espera por vaga, fica abaixo de
+    #: `db_idle_tx_timeout_ms`: a requisição segura a conexão do banco enquanto o PDF sai.
+    pdf_geracoes_simultaneas: int = Field(default=3, ge=1, le=16)
+    pdf_prazo_segundos: float = Field(default=30.0, ge=1, le=90)
+    #: Quantas dessas vagas uma empresa ocupa ao mesmo tempo: menos que o total, para sobrar vaga às outras.
+    pdf_geracoes_por_empresa: int = Field(default=1, ge=1)
+    #: O mesmo para um consumidor, somadas as empresas dele: também menos que o total, e não menos que por empresa.
+    #: Os três que não combinam são ajustados, com aviso (`_limites_de_pdf_coerentes`).
+    pdf_geracoes_por_consumidor: int = Field(default=2, ge=1)
+
     #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
     #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
     exportacao_max_ativas_por_tenant: int = 2
@@ -218,8 +231,10 @@ class Settings(BaseSettings):
     rtc_ibs_aliquota_2026: Decimal = Field(default=Decimal("0.001"))
 
     # -- webhooks (Fase 5) --------------------------------------------
+    #: Prazo **total** de uma entrega, em segundos: resolver o nome, conectar, enviar e receber o status. As tentativas não
+    #: são configuráveis: são as 72 h da ONB-060 (`app.webhooks.service.BACKOFF_SEGUNDOS`).
+    #: Fora de 1 a 60, vale o limite mais próximo (`_prazo_do_webhook_na_faixa`).
     webhook_timeout_seconds: int = 10
-    webhook_max_attempts: int = 5
 
     # -- cofre do A1: conferência ICP-Brasil (ADR 0040) ---------------
     #: Pacote oficial das ACs credenciadas (AC Raiz/ITI). Relativo à raiz do projeto ou absoluto.
@@ -241,6 +256,60 @@ class Settings(BaseSettings):
     certificado_revogacao_cache_falha_s: int = 300
 
     # -- derivados ----------------------------------------------------
+    @model_validator(mode="before")
+    @classmethod
+    def _vazia_vale_o_padrao(cls, dados: dict[str, Any]) -> dict[str, Any]:
+        """`VARIAVEL=` no `.env` é variável não preenchida. Só em campo que não é texto: em texto, vazio é valor."""
+        return {
+            nome: valor
+            for nome, valor in dados.items()
+            if not (
+                isinstance(valor, str)
+                and not valor.strip()
+                and (campo := cls.model_fields.get(nome)) is not None
+                and campo.default is not None
+                and not isinstance(campo.default, str)
+            )
+        }
+
+    @field_validator("webhook_timeout_seconds")
+    @classmethod
+    def _prazo_do_webhook_na_faixa(cls, valor: int) -> int:
+        """Qualquer número subia antes de a faixa existir: quem já tem um fora dela continua subindo, com aviso."""
+        usado = min(max(valor, 1), 60)
+        if usado != valor:
+            # Tudo no texto: na partida o log ainda não tem o formato que mostra `extra`.
+            logger.warning(
+                "WEBHOOK_TIMEOUT_SECONDS=%d está fora da faixa de 1 a 60: vale %d", valor, usado
+            )
+        return usado
+
+    @model_validator(mode="after")
+    def _limites_de_pdf_coerentes(self) -> Self:
+        """O limite maior manda no menor: o consumidor cabe no total, com uma vaga de sobra, e a empresa no consumidor.
+
+        O que não cabe desce ao maior valor que cabe, e a API sobe. O aviso é só do que alguém escreveu: o padrão se
+        ajusta calado ao total escolhido.
+        """
+        total = self.pdf_geracoes_simultaneas
+        por_consumidor = min(self.pdf_geracoes_por_consumidor, max(1, total - 1))
+        por_empresa = min(self.pdf_geracoes_por_empresa, por_consumidor)
+        for nome, vale, limite in (
+            ("pdf_geracoes_por_consumidor", por_consumidor, f"PDF_GERACOES_SIMULTANEAS={total}"),
+            (
+                "pdf_geracoes_por_empresa",
+                por_empresa,
+                f"PDF_GERACOES_POR_CONSUMIDOR={por_consumidor}",
+            ),
+        ):
+            pedido = getattr(self, nome)
+            if pedido == vale:
+                continue
+            if nome in self.model_fields_set:
+                logger.warning("%s=%d não cabe em %s: vale %d", nome.upper(), pedido, limite, vale)
+            setattr(self, nome, vale)
+        return self
+
     @field_validator("log_level")
     @classmethod
     def _normalizar_nivel(cls, valor: str) -> str:
@@ -339,8 +408,15 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Configuração em cache (uma leitura de ambiente por processo)."""
-    return Settings()
+    """Configuração em cache (uma leitura de ambiente por processo).
+
+    Valor inválido impede a subida, com o nome da variável como ela está no `.env` e sem repetir o valor.
+    """
+    try:
+        return Settings()
+    except ValidationError as exc:
+        erros = "; ".join(f"{str(e['loc'][0]).upper()}: {e['msg']}" for e in exc.errors())
+        raise ValueError(f"configuração inválida: {erros}") from None
 
 
 def reload_settings() -> Settings:

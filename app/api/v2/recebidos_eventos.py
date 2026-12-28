@@ -51,7 +51,7 @@ from app.contrato_v2.modelos import EVENTOS_DO_RECEBIDO, EventoModelo, ModeloV2
 from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
 from app.core.ambiente import ambiente_fiscal
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.retorno_de_evento import AUSENTE, enviado_desde, limite_da_ausencia
@@ -432,7 +432,7 @@ async def reconsultar_evento(
     try:
         situacao = transportes_consulta.interpretar(documento, elemento, chave=chave)
     except ValueError as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"consulta com resposta inválida ({exc}); nada foi gravado",
         ) from exc
@@ -459,7 +459,7 @@ async def reconsultar_evento(
         elif (
             evento.cstat is None
             and situacao.protocolo_xml is not None
-            and not transportes._pode_listar(doc, elemento, gravado)
+            and not transportes._pode_listar(doc, elemento, evento.tipo_evento, evento.sequencia)
             and await _sem_envio_recente(db, evento, limite)
         ):
             # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.

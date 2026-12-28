@@ -38,25 +38,32 @@ from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz
-from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
+from app.core.retorno_de_evento import (
+    EM_VOO,
+    RESERVA_DA_EMISSAO,
+    limite_da_ausencia,
+    recusa_em_duvida,
+)
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
 )
 from app.danfe import ErroRepresentacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nf3e import gerar_danf3e
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nf3e import ErroNF3e, servico
+from app.nf3e.consulta import CSTAT_COM_AUTORIZACAO
 from app.nf3e.pedido import NF3eIn
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.reconciliacao import cstat_da_prova
@@ -290,12 +297,9 @@ async def _abrir_fatura(
         409: {"description": "Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo"},
         422: {"description": "Pedido inválido, tributo ou total divergente, fora do leiaute"},
         501: {"description": "Sem endpoint da NF3e para a UF e o ambiente"},
-        502: {
-            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
-        },
         504: {
             "description": (
-                "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com "
+                "Sem resposta válida (queda, SOAP Fault ou retorno fora do leiaute): consulte antes de reenviar; com "
                 "`pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
             )
         },
@@ -372,13 +376,8 @@ async def emitir_nf3e(
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         raise _incerto(exc, gravado[0].chave or "") from exc
     return await _saida(db, documento)
 
@@ -429,7 +428,7 @@ async def pdf_nf3e(
     documento = await servico.documento_da_chave(db, tenant_id=tenant.id, chave=chave)
     xml = documento.xml_autorizado or documento.xml_assinado or ""
     try:
-        pdf = gerar_danf3e(xml.encode("utf-8"))
+        pdf = await gerar_pdf(gerar_danf3e, xml.encode("utf-8"))
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o DANF3E: {exc}"
@@ -461,17 +460,57 @@ async def consultar_nf3e(
         tp_amb=tp_amb(documento.ambiente),
         servico=ServicoSefaz.NF3E_CONSULTA,
     )
+    # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
+    limite = await limite_da_ausencia(db)
     try:
-        await servico.reconsultar(db, documento, transporte=transporte, url=url)
+        situacao = await servico.reconsultar(db, documento, transporte=transporte, url=url)
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê e nada muda; repetir é seguro.
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado",
+            motivo=str(exc),
+            retryable=True,
+            rota=f"POST /v1/nf3e/{chave}/consultar",
+        ) from None
     except ErroTransporte as exc:
-        raise _incerto(exc, chave) from exc
+        # A queda da consulta: a mesma orientação das outras consultas, não a do envio (`_incerto`).
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="sem resposta válida do autorizador (sem resposta); nada foi gravado",
+            chave=chave,
+            rota=f"POST /v1/nf3e/{chave}/consultar",
+        ) from exc
     except ErroNF3e as exc:
         # A consulta é leitura: resposta inválida não muda nada, nem lá nem aqui. Repetir é seguro.
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta da consulta fora do leiaute ou de outra NF3e, nada gravado: {exc}",
-            proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
+            rota=f"POST /v1/nf3e/{chave}/consultar",
         ) from exc
+    if situacao.cstat in CSTAT_COM_AUTORIZACAO and not situacao.ilegiveis:
+        # Na chamada: o `/v2` importa esta rota.
+        from app.api.v2.documentos import descartar_ausentes_da_consulta
+
+        # A trava de cada evento pendente, como a de quem o envia: o cancelamento que relê a linha não a vê sumir no meio.
+        # O commit antes solta a do documento: quem cancela trava o evento e depois o documento, nessa ordem.
+        documento_id, tenant_id = documento.id, documento.tenant_id
+        await db.commit()
+        pendentes = await db.scalars(
+            select(NfeEvento.tipo_evento)
+            .where(NfeEvento.fiscal_document_id == documento_id, NfeEvento.cstat.is_(None))
+            .distinct()
+        )
+        for tipo in sorted(pendentes.all()):
+            await travar(db, tenant_id, f"evento:nf3e:{chave}:{tipo}")
+        # A NF3e autorizada, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
+        await descartar_ausentes_da_consulta(
+            db,
+            documento_id,
+            listados={(item.tipo, item.sequencia) for item in situacao.eventos},
+            limite=limite,
+        )
+        await db.commit()
     return await _saida(db, documento)
 
 
@@ -499,7 +538,7 @@ async def cancelar_nf3e(
     )
     certificado = await servico.certificado_do_emitente(db, tenant.id, cnpj_da_chave(chave))
     try:
-        await servico.cancelar(
+        resultado = await servico.cancelar(
             db,
             documento,
             justificativa=pedido.justificativa,
@@ -521,6 +560,11 @@ async def cancelar_nf3e(
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
         raise _incerto(exc, chave) from exc
+    if resultado.desfecho_pendente:
+        # A recusa da repetição não diz se o cancelamento sem resposta foi registrado: segue sem desfecho.
+        raise recusa_em_duvida(
+            resultado.cstat, resultado.motivo, consultar=f"POST /v1/nf3e/{chave}/consultar"
+        )
     return await _saida(db, documento)
 
 

@@ -21,6 +21,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -83,8 +84,11 @@ async def danfe_da_nfe(
 
     registrar_representacoes()
     try:
-        pdf = gerar_representacao(
-            "nfe", documento.xml_autorizado.encode("utf-8"), formato=FORMATO_PADRAO
+        pdf = await gerar_pdf(
+            gerar_representacao,
+            "nfe",
+            documento.xml_autorizado.encode("utf-8"),
+            formato=FORMATO_PADRAO,
         )
     except ErroRepresentacao as exc:
         # Renderizador recusando XML salvo é defeito nosso, não do cliente: 422 com o motivo.

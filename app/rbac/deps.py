@@ -39,6 +39,7 @@ from app.consumidores.cota import recusar_se_ip_esgotado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models import Papel, Usuario, UsuarioPapel
+from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.rbac.autorizacao import (
@@ -69,6 +70,13 @@ class Sujeito:
     @property
     def tenant_id(self) -> str:
         return self.contexto.tenant_id
+
+    @property
+    def ator(self) -> str:
+        """Quem agiu, para a trilha: `usuario:<id>` da pessoa, ou o prefixo da chave de API que o serviço usou."""
+        if self.contexto.servico is not None and self.tenant is not None:
+            return self.tenant.api_key_prefix
+        return f"usuario:{self.contexto.usuario_id}"
 
 
 def configuracao_do_provedor(settings: Settings) -> ConfiguracaoProvedor:
@@ -189,6 +197,10 @@ async def sujeito_atual(
             recusar_se_ip_esgotado(request)
             raise HTTPException(status_code=HTTP_401, detail="credencial inválida")
 
+        if tenant.status is not StatusTenant.ATIVO:
+            # A mesma recusa da chave de API: suspender a empresa vale para as pessoas também.
+            raise HTTPException(status_code=HTTP_403, detail="conta suspensa")
+
         usuario = await _resolver_usuario(db, identidade)
         if not usuario.ativo:
             raise ErroDeCliente(CodigoErro.ESCOPO_INSUFICIENTE, detalhe="usuário inativo")
@@ -205,7 +217,7 @@ async def sujeito_atual(
             consumidor = await consumidor_ativo(db, tenant.consumidor_id)
         except TenantSuspenso as exc:
             raise HTTPException(status_code=HTTP_403, detail="conta suspensa") from exc
-        await marcar_consumidor(request, db, consumidor, tenant.id, settings)
+        await marcar_consumidor(request, db, consumidor, tenant, settings)
         return Sujeito(tenant=tenant, contexto=contexto, identidade=identidade)
 
     if x_api_key:

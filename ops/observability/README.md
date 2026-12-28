@@ -42,6 +42,9 @@ docker compose -f ops/observability/docker-compose.observability.yml up -d
 # Prometheus: http://localhost:9090/alerts
 ```
 
+Fora de `development` e `test`, `/metrics` exige `METRICAS_TOKEN` (`docs/OPERACAO.md`, seção 11): descomente
+`authorization` em `prometheus.yml` e monte o arquivo com o valor.
+
 ## Ensaios realizados
 
 | Data | Ensaio | Resultado |

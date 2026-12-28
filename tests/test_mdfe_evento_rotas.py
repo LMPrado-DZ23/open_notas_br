@@ -347,7 +347,6 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
-            "desfecho_pendente": False,
         }
 
         # O que saiu: uma chamada, para a URL da tabela, com evento válido nos dois schemas.
@@ -1942,7 +1941,10 @@ class TestReservaDaTentativa:
             monkeypatch,
             resposta_de_a=_ret("110111", cstat="108", protocolo=None),
         )
-        assert (await a).json()["desfecho_pendente"] is True
+        resposta_de_a = await a
+        assert (
+            resposta_de_a.status_code == 504 and resposta_de_a.json()["desfecho_pendente"] is True
+        )
         await self._c_nao_entra_e_b_conclui(
             cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
         )
@@ -2247,7 +2249,6 @@ class TestPagamentoOperacao:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
-            "desfecho_pendente": False,
         }
         evento = evento_enviado(enviados[0]["corpo"])
         construtor_mdfe._validar(etree.tostring(evento))
@@ -3190,16 +3191,17 @@ class TestRecusaDaRepeticao:
         xml = (await _eventos(sessao_db))[0].xml_evento
 
         recusada = await alterar(cliente, cab)
-        assert recusada.status_code == 200, recusada.text
+        # A v1 nunca devolve a dúvida com status de sucesso: 504, em todo modelo.
+        assert recusada.status_code == 504, recusada.text
         corpo = recusada.json()
         assert (corpo["cstat"], corpo["motivo"]) == ("108", "Servico paralisado")
-        assert (corpo["aceito"], corpo["desfecho_pendente"]) == (False, True)
+        assert corpo["desfecho_pendente"] is True
         [linha] = await _eventos(sessao_db)
         assert (linha.cstat, linha.xml_evento, linha.reservado_ate) == (None, xml, None)
 
         repetida = await alterar(cliente, cab)
         assert repetida.status_code == 200, repetida.text
-        assert (repetida.json()["aceito"], repetida.json()["desfecho_pendente"]) == (True, False)
+        assert repetida.json()["aceito"] is True and "desfecho_pendente" not in repetida.json()
         assert (await alterar(cliente, cab)).json()["sequencia"] == 1
         assert _sequencias(enviados) == ["1", "1", "1"]
         assert [(e.sequencia, e.cstat, e.xml_evento) for e in await _eventos(sessao_db)] == [
@@ -3232,7 +3234,9 @@ class TestRecusaDaRepeticao:
         xml = (await _eventos(sessao_db))[0].xml_evento
 
         recusado = await cliente.post(f"{BASE}/{rota}", json=corpo, headers=cab)
-        assert recusado.json()["desfecho_pendente"] is True, recusado.text
+        assert recusado.status_code == 504 and recusado.json()["desfecho_pendente"] is True, (
+            recusado.text
+        )
         [linha] = await _eventos(sessao_db)
         assert (linha.cstat, linha.xml_evento) == (None, xml)
         assert getattr(await _documento(sessao_db), efeito) is None
@@ -3253,14 +3257,14 @@ class TestRecusaDaRepeticao:
         xml = (await _eventos_recebido(sessao_db))[0].xml_evento
 
         recusada = await confirmar(cliente, cab)
-        assert recusada.status_code == 200, recusada.text
+        assert recusada.status_code == 504, recusada.text
         assert (recusada.json()["cstat"], recusada.json()["desfecho_pendente"]) == ("108", True)
         [linha] = await _eventos_recebido(sessao_db)
         assert (linha.cstat, linha.xml_evento, linha.reservado_ate) == (None, xml, None)
 
         repetida = await confirmar(cliente, cab)
         assert repetida.status_code == 200, repetida.text
-        assert (repetida.json()["aceito"], repetida.json()["desfecho_pendente"]) == (True, False)
+        assert repetida.json()["aceito"] is True and "desfecho_pendente" not in repetida.json()
         assert (await confirmar(cliente, cab)).json()["sequencia"] == 1
         assert _sequencias(enviados) == ["1", "1", "1"]
         assert [
@@ -3286,7 +3290,7 @@ class TestRecusaDaRepeticao:
             else (alterar, "110118", _eventos)
         )
         fila.append(_ret(tipo, cstat="108", protocolo=None))
-        assert (await pedir(cliente, cab)).json()["desfecho_pendente"] is False
+        assert "desfecho_pendente" not in (await pedir(cliente, cab)).json()
         [recusada] = await ler(sessao_db)
         antes = (recusada.cstat, recusada.motivo, recusada.xml_evento)
 
@@ -3336,8 +3340,8 @@ class TestRecusaDaRepeticao:
         )
         primeira = await pedir(cliente, cab)
         assert do_outro[0].status_code == 504
-        assert primeira.status_code == 200, primeira.text
-        assert (primeira.json()["cstat"], primeira.json()["desfecho_pendente"]) == (
+        assert primeira.status_code == (504 if da_primeira == "108" else 200), primeira.text
+        assert (primeira.json()["cstat"], primeira.json().get("desfecho_pendente", False)) == (
             da_primeira,
             da_primeira == "108",
         )

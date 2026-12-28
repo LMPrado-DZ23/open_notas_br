@@ -72,6 +72,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.identificadores import ChaveDeAcesso
+from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
 from app.cte import ibscbs_pedido
@@ -93,7 +94,7 @@ from app.nfe.reconciliacao import (
     motivo_gravado,
     tem_autorizacao,
 )
-from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from app.nfe.transporte import TransporteSOAP
 from app.tributario.aviso_total_dfe import (
     CABECALHO_OPENAPI,
     ComAvisos,
@@ -115,7 +116,6 @@ PERFIL_CTE_OS = _Perfil(
     erros_de_leiaute=(ErroCTeOS,),
     regra_leiaute=REGRA_XSD,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 
@@ -358,15 +358,6 @@ class EventoCTeOSOut(BaseModel):
         default=False,
         description="true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
     )
-    desfecho_pendente: bool = Field(
-        default=False,
-        description=(
-            "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
-            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já "
-            "registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se "
-            "decide em POST .../eventos/{idempotencia}/reconsultar"
-        ),
-    )
 
 
 async def _registrar_evento(
@@ -386,6 +377,8 @@ async def _registrar_evento(
     except evento_cte.ErroLeiauteEventoCTe as exc:
         # Fora do XSD do evento: nada foi gravado nem transmitido.
         raise recusa_de_leiaute(exc, regra=evento_cte.REGRA_XSD) from exc
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoCTeOSOut(**asdict(resultado))
 
 

@@ -74,7 +74,9 @@ class RetornoSemProva(ErroDeCliente):
     """`AUTORIZADOR_INACESSIVEL` (504) mantido pelo contrato, com o retorno bruto para gravar."""
 
     def __init__(self, *, detalhe: str, elemento: etree._Element) -> None:
-        super().__init__(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=detalhe)
+        super().__init__(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=detalhe, pode_ter_sido_processada=True
+        )
         self.bruto = etree.tostring(elemento, encoding="unicode")[:LIMITE]
 
 
@@ -118,6 +120,60 @@ def nada_saiu(erro: BaseException) -> bool:
         erro.codigo in RECUSAS_ANTES_DA_REDE
         # O circuito aberto que o serviço do evento já traduziu.
         or erro.extras.get("pode_ter_sido_processada") is False
+    )
+
+
+def detalhe_do_evento(evento: str | bytes | etree._Element | None) -> bytes:
+    """O `detEvento` do pedido em C14N exclusiva: o que o evento pede, igual dentro ou fora do envelope do autorizador
+    (`procEvento*`) e sem `dhEvento`, sequência nem assinatura. A comparação única de conteúdo dos eventos: dois pedidos
+    são o mesmo evento só com o mesmo detalhe (a carta de correção de outro texto, a vinculação de outro pagamento, o
+    desacordo de outro motivo não são). Vazio sem XML legível ou sem `detEvento`."""
+    if evento is None:
+        return b""
+    if isinstance(evento, etree._Element):
+        raiz = evento
+    else:
+        bruto = evento.encode("utf-8") if isinstance(evento, str) else evento
+        try:
+            # Na chamada: o parser endurecido mora fora do núcleo do evento.
+            from app.core.xml_seguro import parser_endurecido
+
+            raiz = etree.fromstring(bruto, parser_endurecido())
+        except etree.XMLSyntaxError:
+            return b""
+    detalhe = next(raiz.iterfind(".//{*}detEvento"), None)
+    return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
+
+
+def recusa_em_duvida(
+    cstat: str | None, motivo: str | None, *, consultar: str | None = None
+) -> ErroDeCliente:
+    """A resposta da v1 à recusa da repetição de uma tentativa sem resposta (`desfecho_pendente`): 504, como a queda.
+
+    Uma regra só para a v1, em todo modelo: a dúvida nunca sai com status de sucesso, que quem olha só o status tomaria
+    por aceite. `consultar` é a rota que consulta o documento e solta a tentativa ausente; sem ela (a consulta do modelo
+    não lê eventos), a saída é repetir o mesmo pedido."""
+    if consultar is not None:
+        acao = (
+            f"repita o MESMO pedido ou consulte o documento ({consultar}): a consulta que mostra o documento autorizado "
+            "sem o evento, 10 minutos depois do último envio, solta a tentativa"
+        )
+    else:
+        acao = (
+            "repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha; o evento pedido "
+            "por /v2 se decide em POST .../eventos/{idempotencia}/reconsultar"
+        )
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=(
+            f"o autorizador recusou a repetição (cStat {cstat}), e a recusa não diz se a tentativa anterior, sem "
+            "resposta, foi registrada: o evento segue sem desfecho"
+        ),
+        cstat=cstat,
+        motivo=motivo,
+        pode_ter_sido_processada=True,
+        desfecho_pendente=True,
+        proxima_acao=acao,
     )
 
 
@@ -408,12 +464,14 @@ __all__ = [
     "RetornoSemProva",
     "agora",
     "concluindo",
+    "detalhe_do_evento",
     "enviado_desde",
     "exigir_sem_reserva_vigente",
     "foto_do_desfecho",
     "guardar",
     "limite_da_ausencia",
     "pode_estar_registrado",
+    "recusa_em_duvida",
     "reservar",
     "retomar_e_reler",
     "sem_os_de_outra_origem",

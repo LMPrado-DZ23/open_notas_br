@@ -57,6 +57,7 @@ from app.api.v2.documentos import (
     evento_cabe,
     exigir_ambiente,
     pedido_anterior,
+    registro_da_emissao,
     registro_obrigatorio,
     verificar_cota,
 )
@@ -89,7 +90,9 @@ from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.retorno_de_evento import limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
-from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
+from app.danfe import ErroRepresentacao
+from app.danfe.fora_do_laco import gerar_pdf
+from app.danfse.service import ErroDanfse, gerar_do_xml
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
@@ -116,6 +119,7 @@ from app.nfse.errors import ErroSefin
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.schemas import EmissaoIn
+from app.tributario.aviso_total_dfe import avisos_do_xml
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
 BASE = "/v2/nfse-nacional/documentos"
@@ -204,18 +208,56 @@ class ProvaNfseOut(ProvaOut):
     dhProc: str | None = None
 
 
+class ApuradoNfseOut(BaseModel):
+    """O que a SEFIN calculou, lido da NFS-e autorizada. O que ela não traz é nulo, nunca zero."""
+
+    model_config = ConfigDict(extra="allow")
+
+    vBC_cents: int | None = Field(
+        default=None,
+        description="base do ISSQN; a do IBS e da CBS está em `IBSCBS.valores.vBC_cents`",
+    )
+    pAliqAplic_ppm: int | None = None
+    vISSQN_cents: int | None = None
+    vTotalRet_cents: int | None = None
+    vLiq_cents: int | None = Field(
+        default=None, description="serviço menos descontos e retenções, com o ISSQN quando retido"
+    )
+    vIBSUF_cents: int | None = None
+    vIBSMun_cents: int | None = None
+    vIBSTot_cents: int | None = None
+    vCBS_cents: int | None = None
+    vTotNF_cents: int | None = Field(
+        default=None,
+        description=(
+            "total da nota (`IBSCBS/totCIBS/vTotNF`): igual a `vLiq` nas competências de 2026, e `vLiq` + `vCBS` + "
+            "`vIBSTot` a partir de 2027 (Anexo I v1.02, linha 73, E1555). Até 28/02/2027 a CBS e o IBS são destaque de "
+            "teste, sem cobrança: o valor a cobrar é `vLiq_cents`, e a resposta traz o aviso `TOTAL_COM_CBS_IBS_DE_TESTE`"
+        ),
+    )
+    IBSCBS: dict[str, Any] | None = Field(
+        default=None, description="o grupo inteiro, com as tags do leiaute e a unidade no nome"
+    )
+
+
+def _apurado(xml: str | None) -> ApuradoNfseOut | None:
+    lido = provas.apurado_pela_autoridade_nfse(xml)
+    if lido is None:
+        return None
+    return ApuradoNfseOut(**{**lido, **provas.totais_do_ibs_cbs_nfse(lido)})
+
+
 class DocumentoNfseV2Out(DocumentoV2Out):
     autoridade: Literal["sefin_nacional", "simulador"]  # type: ignore[assignment]
     prova: ProvaNfseOut
     leiaute: dict[str, str] | None = Field(  # type: ignore[assignment]
         description="lido do XML da NFS-e ou, sem ela, da DPS enviada; nulo sem XML ou com versão que não se reconhece"
     )
-    apurado_pela_autoridade: dict[str, Any] | None = Field(
+    apurado_pela_autoridade: ApuradoNfseOut | None = Field(
         default=None,
         description=(
-            "o que a SEFIN calculou (`infNFSe/valores` e, em `IBSCBS`, `infNFSe/IBSCBS`), com as tags do leiaute e "
-            "`_cents`/`_ppm`: `vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`. O que o "
-            "emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
+            "o que a SEFIN calculou (`infNFSe/valores` e `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`. "
+            "O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
         ),
     )
     substituicao: VinculoNfseV2Out | None = None
@@ -448,7 +490,7 @@ async def _saida(
             "prova": ProvaNfseOut(**prova),
             "chave": documento.chave if documento else None,
             "leiaute": await _leiaute_usado(db, fatura, documento),
-            "apurado_pela_autoridade": provas.apurado_pela_autoridade_nfse(xml),
+            "apurado_pela_autoridade": _apurado(xml),
             "substituicao": vinculo,
         }
     saida = DocumentoNfseMunicipalV2Out if municipal else DocumentoNfseV2Out
@@ -467,6 +509,7 @@ async def _saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(xml),
         **extras,
     )
 
@@ -747,7 +790,7 @@ async def aceitar(
     exigir_ambiente(pedido.ambiente, settings, tenant, via.modelo)
     exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, f"v2:{via.modelo}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, via.modelo, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, via.modelo, pedido.referencia)
     if existente is not None:
         conferir_hash(existente.hash_pedido, hash_do_pedido(pedido))
         response.status_code = HTTP_200
@@ -986,7 +1029,7 @@ async def substituir_nfse_v2(
         {"substitui": referencia, **pedido.model_dump(mode="json", exclude_none=True)}
     )
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
         conferir_hash(existente.hash_pedido, hash_pedido)
         response.status_code = HTTP_200
@@ -1213,8 +1256,8 @@ async def pdf_nfse_v2(
 ) -> Response:
     documento, _ = await autorizado(db, tenant, referencia)
     try:
-        pdf = gerar_pdf_do_documento(documento)
-    except ErroDanfse as exc:
+        pdf = await gerar_pdf(gerar_do_xml, documento.xml_autorizado)
+    except (ErroDanfse, ErroRepresentacao) as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc

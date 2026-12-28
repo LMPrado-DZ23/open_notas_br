@@ -20,7 +20,8 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from app.bpe.conferencia import Coletor, aritmetica, municipio_confere, total
+from app.bpe import ibscbs
+from app.bpe.conferencia import Coletor, municipio_confere, total
 from app.bpe.pedido import (
     UF,
     UF_OU_EX,
@@ -36,9 +37,10 @@ from app.bpe.pedido import (
 )
 from app.contrato_v2.grupos import Centavos, Estrito
 from app.core.catalogo_erros import CodigoErro
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import em_brasilia
 from app.core.idempotencia_corpo import Antes
 from app.core.identificadores import Cnpj
+from app.tributario import incidencia
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
 #: F63 (rejeição 434): o valor do bilhete não passa de R$ 9.999.999,99.
@@ -283,8 +285,15 @@ def _conferir_viagens(erros: Coletor, documento: DocumentoTAIn) -> None:
             )
 
 
-def _conferir_valores(erros: Coletor, documento: DocumentoTAIn, *, ano_emissao: int) -> int:
-    """Regras F63 a F73, IBS/CBS e `vTotDFe` (F140 com a NT 2026.004 §4); devolve o `vTotDFe` do motor."""
+def _conferir_valores(
+    erros: Coletor,
+    emitente: EmitenteTAIn,
+    documento: DocumentoTAIn,
+    *,
+    dh_emissao: datetime,
+    ambiente: str,
+) -> int:
+    """Regras F63 a F73, IBS/CBS e `vTotDFe` (F140 com a NT 2027.001 §6); devolve o `vTotDFe` do motor."""
     valor, imp = documento.infValorBPe, documento.imp
     if valor.vBP_cents > LIMITE_VBP:
         erros.regra("infValorBPe.vBP_cents", f"F63 (rejeição 434, {NT}): acima de R$ 9.999.999,99")
@@ -327,53 +336,26 @@ def _conferir_valores(erros: Coletor, documento: DocumentoTAIn, *, ano_emissao: 
         cartao = pagamento.card
         if cartao is not None and cartao.CNPJ is not None and not cnpj_valido(cartao.CNPJ):
             erros.regra(f"pag[{n}].card.CNPJ", f"F73 (rejeição 502, {NT})")
-    grupo = imp.IBSCBS.gIBSCBS
-    if grupo is None:
-        v_ibs = v_cbs = 0
-    else:
-        regra = f"{NT}, F91, F101 e F112 (rejeições 318, 323 e 327)"
-        aritmetica(
-            erros,
-            "gIBSUF",
-            grupo.vBC_cents,
-            grupo.gIBSUF.pIBSUF_ppm,
-            grupo.gIBSUF.vIBSUF_cents,
-            regra,
-        )
-        aritmetica(
-            erros,
-            "gIBSMun",
-            grupo.vBC_cents,
-            grupo.gIBSMun.pIBSMun_ppm,
-            grupo.gIBSMun.vIBSMun_cents,
-            regra,
-        )
-        aritmetica(
-            erros, "gCBS", grupo.vBC_cents, grupo.gCBS.pCBS_ppm, grupo.gCBS.vCBS_cents, regra
-        )
-        soma = grupo.gIBSUF.vIBSUF_cents + grupo.gIBSMun.vIBSMun_cents
-        if grupo.vIBS_cents != soma:
-            erros.add(
-                CodigoErro.TRIBUTO_INCONSISTENTE,
-                grupo="gIBSCBS.vIBS",
-                esperado=soma,
-                recebido=grupo.vIBS_cents,
-                regra=f"vIBS = vIBSUF + vIBSMun ({NT}, F103, rejeição 317)",
-            )
-        v_ibs, v_cbs = grupo.vIBS_cents, grupo.gCBS.vCBS_cents
-    # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vBP; de 2027 em diante vBP - vDesconto + vIBS + vCBS.
-    v_tot = (
-        valor.vBP_cents
-        if ano_emissao < 2027
-        else valor.vBP_cents - valor.vDesconto_cents + v_ibs + v_cbs
-    )
+    g = ibscbs.conferir(
+        erros,
+        imp.IBSCBS,
+        emitente,
+        dh_emissao=dh_emissao,
+        ambiente=ambiente,
+        regra=f"{NT}, F91, F101, F103 e F112 (rejeições 318, 323, 317 e 327)",
+    ).gIBSCBS
+    v_ibs, v_cbs = (g.vIBS_cents, g.gCBS.vCBS_cents) if g is not None else (0, 0)
+    # Rejeição 365: até 28/02/2027 vTotDFe = vBP; a partir de 01/03/2027 vBP - vDesconto + vIBS + vCBS.
+    v_tot = valor.vBP_cents
+    if incidencia.ha_incidencia(em_brasilia(dh_emissao).date()):
+        v_tot += v_ibs + v_cbs - valor.vDesconto_cents
     if imp.vTotDFe_cents is not None:
         total(
             erros,
             "imp.vTotDFe_cents",
             v_tot,
             imp.vTotDFe_cents,
-            "NT BP-e 2026.004 v1.02 §4 (rejeição 365)",
+            ibscbs.REGRA_TOTAL,
         )
     return v_tot
 
@@ -383,16 +365,18 @@ def conferir(
     documento: DocumentoTAIn,
     *,
     dh_emissao: datetime,
+    ambiente: str,
     contingencia: ContingenciaBPeIn | None = None,
 ) -> TotaisTA:
-    """Confere o pedido inteiro e devolve o que o motor monta; qualquer divergência recusa (nunca corrige)."""
+    """Confere o pedido inteiro e devolve o que o motor monta; qualquer divergência recusa (nunca corrige). `ambiente`:
+    o de `app.bpe.pedido.conferir`."""
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento, dh_emissao)
+    ibscbs.conferir_emitente(erros, emitente)
     _conferir_viagens(erros, documento)
     if contingencia is not None and contingencia.dhCont > dh_emissao:
         erros.regra("contingencia.dhCont", f"F07 (rejeição 417, {NT}): entrada depois da emissão")
-    ano = dh_emissao.astimezone(FUSO_BRASILIA).year
-    v_tot = _conferir_valores(erros, documento, ano_emissao=ano)
+    v_tot = _conferir_valores(erros, emitente, documento, dh_emissao=dh_emissao, ambiente=ambiente)
     erros.levantar()
     return TotaisTA(vTotDFe=v_tot)
 

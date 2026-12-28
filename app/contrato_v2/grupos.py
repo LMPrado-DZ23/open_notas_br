@@ -119,6 +119,14 @@ class IcmsIn(Estrito):
     vCredICMSSN_cents: Centavos | None = None
 
 
+class IcmsPrevistoNfeIn(Estrito):
+    """`ICMS/ICMSPrevistoPagtoAntecip` (NB01, NT 2026.008 v1.02): o ICMS que incidirá no fornecimento futuro."""
+
+    vICMSPrevisto_cents: Centavos = Field(
+        description="0 quando o fornecimento não terá ICMS devido (NB02, observação 1)"
+    )
+
+
 class IcmsUfDestIn(Estrito):
     """Grupo `ICMSUFDest` (DIFAL a consumidor final não contribuinte, NT 2015.003)."""
 
@@ -243,7 +251,7 @@ class AlcZfmCbsIn(Estrito):
 
 class CbsIn(Estrito):
     pCBS_ppm: Ppm
-    #: UB56a (NT 2025.002-RTC v1.61): fornecimento do art. 408 da LC 214/25, tributado pelo PIS/COFINS. Só "1".
+    #: UB56a (NT 2025.002-RTC v1.62): fornecimento do art. 408 da LC 214/25, tributado pelo PIS/COFINS. Só "1".
     indTransicao408: str | None = Field(default=None, pattern=r"^1$")
     gDif: DifIn | None = None
     gDevTrib: DevTribIn | None = None
@@ -253,7 +261,7 @@ class CbsIn(Estrito):
 
 
 class RedBcIn(Estrito):
-    """`gRedBC` (UB16a, NT 2025.002-RTC v1.61): redução da base dos arts. 406 e 407 da LC 214/25.
+    """`gRedBC` (UB16a, NT 2025.002-RTC v1.62): redução da base dos arts. 406 e 407 da LC 214/25.
 
     Só com `indBemMovelUsado` 2 ou 3 (regra UB16a-10, conferida em `app.contrato_v2.regras_rtc`).
     """
@@ -276,7 +284,7 @@ class GIbsCbsIn(Estrito):
 class ValoresIbsCbsIn(Estrito):
     """`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.
 
-    `competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.61) como **obrigatório** no XSD. Fica opcional aqui
+    `competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.62) como **obrigatório** no XSD. Fica opcional aqui
     para que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD.
     """
 
@@ -299,7 +307,7 @@ class TribSnIn(Estrito):
 class EstornoCredIn(Estrito):
     vIBSEstCred_cents: Centavos
     vCBSEstCred_cents: Centavos
-    #: UB118a (NT 2025.002-RTC v1.61): data do perecimento, perda, roubo ou furto (AAAA-MM-DD).
+    #: UB118a (NT 2025.002-RTC v1.62): data do perecimento, perda, roubo ou furto (AAAA-MM-DD).
     dPerda: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
@@ -312,7 +320,7 @@ class CredPresIn(Estrito):
 class CredPresOperIn(Estrito):
     vBCCredPres_cents: Centavos
     cCredPres: str = Field(min_length=1, max_length=2)
-    #: UB122a (NT 2025.002-RTC v1.61): declaração de pagamento ao fornecedor. O texto literal é a enumeração do XSD.
+    #: UB122a (NT 2025.002-RTC v1.62): declaração de pagamento ao fornecedor. O texto literal é a enumeração do XSD.
     xDecPag: str | None = Field(default=None, min_length=1, max_length=1000)
     gIBSCredPres: CredPresIn | None = None
     gCBSCredPres: CredPresIn | None = None
@@ -520,6 +528,7 @@ __all__ = [
     "IbsSnIn",
     "IbsUfIn",
     "IcmsIn",
+    "IcmsPrevistoNfeIn",
     "IcmsUfDestIn",
     "IiIn",
     "ImpostoDevolIn",

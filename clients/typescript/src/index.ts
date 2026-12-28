@@ -439,6 +439,7 @@ export type CodigoErro =
   | "PEDIDO_INVALIDO"
   | "REGRA_LEIAUTE"
   | "REPRESENTACAO_BLOQUEADA"
+  | "GERADOR_DE_PDF_OCUPADO"
   | "SIMPLES_DIVERGENCIA_DE_FONTES"
   | "SIMPLES_NAO_SUPORTADO"
   | "SIMPLES_SEM_TABELA_VIGENTE"
@@ -648,7 +649,9 @@ export interface DocumentoV2 {
    * `null` quando não há, e nos outros modelos. */
   outra_nota_da_venda: string | null;
   sequencia_aviso: number;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão. Na emissão e na consulta: `TOTAL_COM_CBS_IBS_DE_TESTE` (01 e 02/2027), `SIMPLES_SEM_GTRIBSN`,
+   * `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. Só na emissão da NF-e: `COMPRA_GOV_FORA_DO_ART_473` (alíquota da compra
+   * governamental contrária ao art. 473 da LC 214/2025). */
   avisos: AvisoDeDocumento[];
 }
 
@@ -872,7 +875,7 @@ export interface BPeOut {
   proxima_acao?: string | null;
   /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
   ja_existia?: boolean;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -887,7 +890,7 @@ export interface EventoBPeOut {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
-  /** Excesso de bagagem com IBS e CBS em 01 e 02/2027: o mesmo aviso do documento. */
+  /** Os mesmos avisos do documento, quando algum se aplica ao evento. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -1182,6 +1185,40 @@ export interface ListaCest {
   procedencia: Procedencia;
 }
 
+/** Texto do Convênio s/nº de 1970 (CONFAZ), com o ato que o deu. */
+export interface RedacaoCfop {
+  titulo: string;
+  nota_explicativa: string;
+  ato: string;
+  inicio: string;
+  fim: string | null;
+}
+
+export interface ItemCfop {
+  codigo: string;
+  descricao: string;
+  /** Código de grupo (ex.: 5100): não vai em documento, e a fonte não traz a vigência dele. */
+  grupo: boolean;
+  sentido: "entrada" | "saida";
+  destino: "interna" | "interestadual" | "exterior";
+  inicio: string | null;
+  fim: string | null;
+  vigente: boolean | null;
+  revogado: boolean;
+  indicadores: Record<string, number> | null;
+  redacao: RedacaoCfop | null;
+}
+
+export interface ListaCfop {
+  total: number;
+  tamanho_tabela: number;
+  itens: ItemCfop[];
+  procedencia: Procedencia & {
+    fonte_nota_explicativa: string;
+    sha256_nota_explicativa: string;
+  };
+}
+
 /** PIS ou COFINS do item: 01 e 02 levam `aliquota` e `valor`; 04 a 09, só o `cst`. */
 export interface PisCofinsDoItem {
   cst: string;
@@ -1320,7 +1357,7 @@ export interface DocumentoTransporte {
   /** Presente quando o documento foi emitido em contingência (MDF-e tpEmis 2). */
   contingencia?: Contingencia | null;
   em_processamento?: boolean;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -1339,8 +1376,6 @@ export interface EventoTransporte {
    * com `false`.
    */
   comprovado?: boolean;
-  /** Esta recusa é da repetição de uma tentativa que ficou sem resposta: o evento segue sem desfecho. */
-  desfecho_pendente?: boolean;
 }
 
 /** Evento de marcação do Fisco (240140, 240160 a 240162, 240170; 240150/240151 só na NFCom). */
@@ -1391,7 +1426,7 @@ export interface NFComOut {
   contingencia?: Contingencia | null;
   /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
   ja_existia?: boolean;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -1436,8 +1471,6 @@ export interface EventoDCe {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
-  /** Esta recusa é da repetição de uma tentativa que ficou sem resposta: o evento segue sem desfecho. */
-  desfecho_pendente?: boolean;
   proxima_acao?: string | null;
 }
 
@@ -1506,7 +1539,7 @@ export interface CteOsGravado {
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoGravado[];
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -1538,7 +1571,7 @@ export interface Nf3e {
   /** Como resolver: presente em `sem_confirmacao` e no número que é de outra nota (539). */
   proxima_acao?: string | null;
   contingencia?: Contingencia | null;
-  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  /** Não impedem a emissão; os códigos são `SIMPLES_SEM_GTRIBSN`, `SIMPLES_REGRA_ADIADA` e `CBS_ZERO_SEM_REGRA`. */
   avisos?: AvisoDeDocumento[];
 }
 
@@ -2059,6 +2092,18 @@ export class ClienteNotas {
   /** `GET /v1/tabelas/cest/{codigo}` — inclui revogado, com a flag. */
   consultarCest(codigo: string): Promise<ItemCest[]> {
     return this.pedir<ItemCest[]>(`/v1/tabelas/cest/${encodeURIComponent(codigo)}`);
+  }
+
+  /** `GET /v1/tabelas/cfop?q=` — só CFOP vigente; código com ou sem ponto. */
+  buscarCfop(termo: string, limite = 20): Promise<ListaCfop> {
+    const consulta = new URLSearchParams({ q: termo, limite: String(limite) });
+    return this.pedir<ListaCfop>(`/v1/tabelas/cfop?${consulta.toString()}`);
+  }
+
+  /** `GET /v1/tabelas/cfop/{codigo}` — consulta com vigência opcional; inclui revogado, com a flag. */
+  consultarCfop(codigo: string, quando?: string): Promise<ItemCfop> {
+    const consulta = quando ? `?quando=${encodeURIComponent(quando)}` : "";
+    return this.pedir<ItemCfop>(`/v1/tabelas/cfop/${encodeURIComponent(codigo)}${consulta}`);
   }
 
   /**
@@ -4110,7 +4155,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 475 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 482 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5322,6 +5367,11 @@ export class Rotas {
     return this.#chamar("POST", `/v1/representacoes`, opcoes);
   }
 
+  /** `GET /v1/tabelas/cclasstrib/{codigo}` — Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80) */
+  getV1TabelasCclasstribPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cclasstrib/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
   /** `GET /v1/tabelas/cest` — Busca CEST por código, NCM ou descrição (só vigente) */
   getV1TabelasCest(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tabelas/cest`, opcoes);
@@ -5330,6 +5380,36 @@ export class Rotas {
   /** `GET /v1/tabelas/cest/{codigo}` — Consulta um CEST por código (inclui revogado, com a flag) */
   getV1TabelasCestPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tabelas/cest/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/cfop` — Busca CFOP por código ou descrição (só vigente) */
+  getV1TabelasCfop(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cfop`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/cfop/{codigo}` — Consulta um CFOP por código (com vigência; inclui revogado, com a flag) */
+  getV1TabelasCfopPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cfop/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/classificacoes` — Lista CST-IS e cClassTribIS vigentes na data */
+  getV1TabelasImpostoSeletivoClassificacoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/classificacoes`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}` — Consulta um cClassTribIS por código e data */
+  getV1TabelasImpostoSeletivoClassificacoesPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/classificacoes/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/conferencia` — Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data */
+  getV1TabelasImpostoSeletivoConferencia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/conferencia`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/ncm/{ncm}` — Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI */
+  getV1TabelasImpostoSeletivoNcmPorNcm(ncm: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/ncm/${encodeURIComponent(ncm)}`, opcoes);
   }
 
   /** `GET /v1/tabelas/nbs` — Busca NBS por código ou descrição */

@@ -63,10 +63,11 @@ class Situacao:
     #: Eventos listados fora do leiaute oficial: não provam nada, mas também não permitem dizer que um evento falta.
     ilegiveis: int = 0
 
-    def pode_listar(self, tipo: str, sequencia: int) -> bool:
-        """A resposta fala deste evento, com prova ou sem, ou tem um que não se lê: ele não está ausente."""
+    def pode_listar(self, tipo: str, sequencia: int | None) -> bool:
+        """A resposta fala deste evento, com prova ou sem, ou tem um que não se lê: ele não está ausente. Sem a
+        `sequencia`, vale qualquer evento do `tipo`."""
         return self.ilegiveis > 0 or any(
-            (e.tipo, e.sequencia) == (tipo, sequencia) for e in self.eventos
+            e.tipo == tipo and sequencia in (None, e.sequencia) for e in self.eventos
         )
 
 

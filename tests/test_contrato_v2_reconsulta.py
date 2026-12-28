@@ -17,7 +17,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.ops import WebhookDelivery
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from tests.contrato_v2_comum import (
     NS,
@@ -125,7 +125,7 @@ async def _envelhecer(sessao_db, idempotencia: str) -> None:
     await sessao_db.execute(
         update(EventoV2)
         .where(EventoV2.idempotencia == idempotencia)
-        .values(created_at=datetime.now(UTC) - timedelta(minutes=11))
+        .values(created_at=EventoV2.created_at - timedelta(minutes=11))
     )
     await envelhecer_envios(sessao_db)
     await sessao_db.commit()
@@ -773,6 +773,152 @@ async def test_pedido_de_antes_do_vinculo_na_intencao_acha_o_registro_pelo_texto
     )
 
     assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2), feito.text
+
+
+async def test_carta_sem_registro_local_so_e_deste_pedido_com_o_mesmo_texto(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """Pedido de antes de a intenção ser gravada: não há `NfeEvento`. A carta que a consulta lista é a deste pedido só
+    quando o texto dela é o dele."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    cab = tenant_pronto["cabecalho"]
+    enviados: list[str] = []
+
+    async def cai(*, url, corpo, timeout_s):
+        enviados.append(evento_enviado(corpo))
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    pedido_evento = {
+        "tipo": "carta_correcao",
+        "idempotencia": referencia(),
+        "dados": {"correcao": "Corrigir o endereco de entrega para Rua B, 200"},
+    }
+    caiu = await cliente.post(f"/v2/nfe/documentos/{ref}/eventos", json=pedido_evento, headers=cab)
+    assert caiu.status_code == 504, caiu.text
+    await sessao_db.execute(delete(NfeEvento).where(NfeEvento.tipo_evento == "110110"))
+    await sessao_db.commit()
+    digest = await _digest(sessao_db, chave)
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar"
+
+    async def reconsultar(carta: str, ha: int = 0) -> dict:
+        registro = datetime.now(UTC) - timedelta(minutes=ha)
+        prova = ret_evento(
+            chave,
+            tipo="110110",
+            nprot="135260000000011",
+            registrado_em=registro.isoformat(timespec="seconds"),
+        )
+        _responder(
+            transporte_falso,
+            situacao(chave, protocolo=prot_nfe(chave, digest), eventos=(carta + prova,)),
+        )
+        return (await cliente.post(rota, headers=cab)).json()
+
+    de_outro_texto = await reconsultar(enviados[0].replace("Rua B, 200", "Rua C, 300"))
+    assert de_outro_texto["estado"] == "situacao_incerta", de_outro_texto
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    de_antes = await reconsultar(enviados[0], ha=30)
+    assert de_antes["estado"] == "situacao_incerta", "a de mesmo texto, mas de antes do pedido"
+    a_deste_pedido = await reconsultar(enviados[0])
+    assert (a_deste_pedido["estado"], a_deste_pedido["sequencia"]) == ("registrado", 1)
+    assert a_deste_pedido["prova_evento"]["nProt"] == "135260000000011"
+
+
+async def test_carta_de_mesmo_texto_e_de_antes_do_pedido_nao_o_prova(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """Carta X, carta Y e carta X de novo, que não saiu: a primeira, sem pedido ligado a ela, é de outro envio."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    cab = tenant_pronto["cabecalho"]
+    texto = "Corrigir o endereco de entrega para Rua B, 200"
+
+    async def registra(*, url, corpo, timeout_s):
+        sequencia = int(re.search(rb"<nSeqEvento>(\d+)<", corpo)[1])
+        return retorno_evento(
+            chave=chave, tipo="110110", protocolo=f"13526000000001{sequencia}", sequencia=sequencia
+        )
+
+    transporte_falso["impl"] = registra
+    for correcao in (texto, "Corrigir o numero do endereco para 300"):
+        antes = await cliente.post(
+            f"/v1/nfe/{chave}/carta-correcao", json={"correcao": correcao}, headers=cab
+        )
+        assert antes.status_code == 200, antes.text
+
+    async def cai(*, url, corpo, timeout_s):
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    pedido_evento = {
+        "tipo": "carta_correcao",
+        "idempotencia": referencia(),
+        "dados": {"correcao": texto},
+    }
+    rota = f"/v2/nfe/documentos/{ref}/eventos"
+    assert (await cliente.post(rota, json=pedido_evento, headers=cab)).status_code == 504
+    await sessao_db.execute(delete(NfeEvento).where(NfeEvento.cstat.is_(None)))
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    digest = await _digest(sessao_db, chave)
+    _responder(transporte_falso, situacao(chave, protocolo=prot_nfe(chave, digest)))
+
+    lido = await cliente.post(f"{rota}/{pedido_evento['idempotencia']}/reconsultar", headers=cab)
+
+    assert lido.json()["estado"] == "nao_registrado", lido.text
+
+
+async def test_carta_de_fora_de_antes_do_pedido_nao_prova_a_intencao_de_outra_sequencia(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """A intenção daqui está na sequência 1; a carta de mesmo texto que outro sistema registrou antes está na 2."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    cab = tenant_pronto["cabecalho"]
+    enviados: list[str] = []
+
+    async def cai(*, url, corpo, timeout_s):
+        enviados.append(evento_enviado(corpo))
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    pedido_evento = {
+        "tipo": "carta_correcao",
+        "idempotencia": referencia(),
+        "dados": {"correcao": "Corrigir o endereco de entrega para Rua B, 200"},
+    }
+    rota = f"/v2/nfe/documentos/{ref}/eventos"
+    assert (await cliente.post(rota, json=pedido_evento, headers=cab)).status_code == 504
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    digest = await _digest(sessao_db, chave)
+    de_fora = (
+        enviados[0]
+        .replace("<nSeqEvento>1<", "<nSeqEvento>2<")
+        .replace(f'110110{chave}01"', f'110110{chave}02"')
+    )
+
+    async def reconsultar(*eventos: str) -> dict:
+        _responder(
+            transporte_falso, situacao(chave, protocolo=prot_nfe(chave, digest), eventos=eventos)
+        )
+        idempotencia = pedido_evento["idempotencia"]
+        return (await cliente.post(f"{rota}/{idempotencia}/reconsultar", headers=cab)).json()
+
+    segunda = de_fora + ret_evento(
+        chave,
+        tipo="110110",
+        sequencia=2,
+        nprot="135260000000012",
+        registrado_em=(datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds"),
+    )
+    assert (await reconsultar(segunda))["estado"] == "situacao_incerta"
+    nossa = enviados[0] + ret_evento(chave, tipo="110110", nprot="135260000000011")
+    lido = await reconsultar(segunda, nossa)
+    assert (lido["estado"], lido["sequencia"]) == ("registrado", 1), lido
 
 
 async def test_registro_local_orfao_sem_prova_nunca_vira_nao_registrado(

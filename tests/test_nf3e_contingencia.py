@@ -336,13 +336,15 @@ class TestTransmissaoPosterior:
         situacao = (await cliente.get(f"/v1/nf3e/{chave}", headers=emissor["cabecalho"])).json()
         assert (situacao["situacao"], situacao["cstat"]) == ("sem_confirmacao", None)
 
-    async def test_fault_nao_grava(self, cliente, emissor, autorizador) -> None:
+    async def test_fault_fica_sem_confirmacao(self, cliente, emissor, autorizador) -> None:
+        """O Fault não prova que a NF3e ficou de fora: 504, e a próxima transmissão consulta antes."""
         chave = await _em_contingencia(cliente, emissor)
         autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
         resposta = await _transmitir(cliente, emissor, chave)
-        assert resposta.status_code == 502, resposta.text
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
         situacao = (await cliente.get(f"/v1/nf3e/{chave}", headers=emissor["cabecalho"])).json()
-        assert situacao["situacao"] == "contingencia"
+        assert situacao["situacao"] == "sem_confirmacao"
 
     async def test_resposta_atrasada_nao_desfaz_a_autorizacao_da_consulta(
         self, cliente, emissor, autorizador

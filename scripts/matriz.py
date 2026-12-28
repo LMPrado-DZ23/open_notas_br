@@ -1011,13 +1011,18 @@ _CELULAS_NFE = (
             "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, "
             "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; CST, "
             "cClassTrib, indicadores e alíquota do ano da NF-e e da NFC-e pelas tabelas da SVRS na data de emissão "
-            "(app/rtc/nfe.py, NT 2025.002-RTC v1.61 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador "
+            "(app/rtc/nfe.py, NT 2025.002-RTC v1.62 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador "
             "está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, "
             "tests/test_rtc_documentos_cte_rotas.py; "
-            "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
+            "compra governamental (gCompraGov, gTribCompraGov, ICMSPrevistoPagtoAntecip) pelo /v2 em "
+            "tests/test_nfe_compra_gov.py, com o aviso COMPRA_GOV_FORA_DO_ART_473 na alíquota contrária ao art. 473 da LC "
+            "214/2025 que nenhuma regra da NT recusa; "
+            "NT 2025.002-RTC v1.62 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
-            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
+            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. CFOP pela tabela do "
+            "Portal v2.10 (app/tax/data/cfop.json, scripts.extrair_cfop --check): 770 no /v1 e no /v2; 722, 327, 328, "
+            "508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py)"
         ),
     ),
     *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
@@ -1029,9 +1034,9 @@ _CELULAS_NFE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL "
-            "010i v1.02, NT 2025.002 v1.60) carregados pelo "
+            "010i v1.03, NT 2025.002 v1.60) carregados pelo "
             "teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número "
-            "(tests/test_nfe_rotas_v1_leiaute.py); dia de transmissão sem pacote instalado (NT 2025.002 v1.61, p. 6) "
+            "(tests/test_nfe_rotas_v1_leiaute.py); dia de transmissão sem pacote instalado (NT 2025.002 v1.62, p. 6) "
             "recusado com LEIAUTE_INDISPONIVEL_NA_DATA (tests/test_leiaute_vigencia.py)"
         ),
     ),
@@ -1254,7 +1259,8 @@ _CELULAS_NFCE = (
             "(data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, "
             "RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); "
             "preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da "
-            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
+            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido. CFOP pela tabela "
+            "do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py)"
         ),
     ),
     *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
@@ -1596,7 +1602,8 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
             "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item (CST, "
             "cClassTrib e alíquota pelas tabelas da SVRS, tests/test_rtc_documentos_cte_rotas.py) e "
             "IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, "
-            "eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e "
+            "eventos e DACTE pelas rotas do CT-e; CFOP na relação do manual e vigente na data de emissão (676, "
+            "tests/test_cfop_emissao.py); transporte falso. Ficam com o autorizador as regras de base e "
             "cadastro (lista em app/ctesimp/gerador.py)"
         ),
         escopo=Escopo(operacao="CT-e Simplificado (tpCTe 5/6)"),
@@ -1763,7 +1770,8 @@ _CELULAS_EVENTOS_CTE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_onb_150_cteos_grupos.py",
-        nota="interpretação, conferir em homologação: a NT CT-e 2026.005 v1.01 §10 (p. 12) diz CTe, sem o modelo; o motor recusa "
+        nota="revogada pela NT CT-e 2027.001 v1.00, p. 6, que cria a 1119 (um só CT-e complementado), ainda fora do motor. Interpretação, conferir em "
+        "homologação: a NT CT-e 2026.005 v1.01 §10 (p. 12) diz CTe, sem o modelo; o motor recusa "
         "também no 67 o complementar do Simples com chaves de meses diferentes",
         escopo=Escopo(operacao="rejeição 909 no complementar"),
     ),
@@ -1882,12 +1890,13 @@ _CELULAS_CTE = (
             "papéis (rem/exped/receb/dest/toma4), componentes, ICMS de todos os grupos do TImp com desoneração, "
             "ICMSUFFim, IBS/CBS (gIBSCBS, gTribRegular, gTribSN, estorno) e vTotDFe, carga com valor próprio, "
             "NF-e/outros/DC-e, docAnt, multimodal, observações e autXML vêm do pedido e são conferidos pelas "
-            "regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.01 "
+            "regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.02 "
             "(tests/test_cte_conteudo.py); CST, cClassTrib, indicadores e alíquota do IBS/CBS pelas tabelas da SVRS na "
             "data de emissão, antes do certificado e do número (311 a 315, 388, 316/321/326, 366 a 369, 381 a 385, "
             "389/391/393, 319/324/328, 322, 330 a 332, 303/304, 1056/1057; tests/test_rtc_documentos_cte_rotas.py); "
             "pedido reduzido do contrato anterior recebe 422 com a lista do que "
-            "informar"
+            "informar; CFOP na relação do manual e vigente na data de emissão (676; app/tax/data/cfop.json, "
+            "tests/test_cfop_emissao.py)"
         ),
     ),
     _c(
@@ -2386,7 +2395,8 @@ _CELULAS_NFCOM = (
             "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
             "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
             "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
-            "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da "
+            "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; CFOP vigente "
+            "na data de emissão (433, tests/test_cfop_emissao.py); tabelas da "
             "SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento "
             "409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC "
             "v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) "
@@ -2395,8 +2405,9 @@ _CELULAS_NFCOM = (
             "(tests/test_nfcom_ibscbs.py); DV do CNPJ do destinatário (G22, tests/test_dfe_servicos_cnpj_destinatario.py); CNPJ com letras da emissão ao cancelamento, no QR Code "
             "e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 "
             "p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, "
-            "ICMSUFDest, retTrib, gCompraGov, ISUFEmit e gDif (nenhum cClassTrib da NFCom o permite)"
-            + _NOTA_UFS_NFCOM
+            "ICMSUFDest, retTrib, gCompraGov, ISUFEmit e gDif (nenhum cClassTrib da NFCom o permite). gTribSN e "
+            "tpRegimeIBSCBS do Simples, com os totais (NT 2026.005 v1.02, 1090, 1091, 1100 a 1106 e 1110 a 1112; "
+            "tests/test_simples_gtribsn.py)" + _NOTA_UFS_NFCOM
         ),
     ),
     _nfcom(
@@ -2891,7 +2902,8 @@ _CELULAS_NFGAS = (
             "p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos "
             "itens), gFat, gAgencia com gHistCons, "
             "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
-            "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: "
+            "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; CFOP na relação do manual e vigente na data de "
+            "emissão (433, tests/test_cfop_emissao.py); vTotDFe = vNF em 2026. Fora: "
             "nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §9; pgtoVinc, NT "
             "2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as "
             "27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
@@ -3074,7 +3086,8 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de "
         "valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, "
         "CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do "
-        "certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; complementar e "
+        "certificado (tests/test_cteos_grupo_h.py), a 676 também pela vigência do CFOP na data de emissão "
+        "(tests/test_cfop_emissao.py); a 753 (percurso) fica com o autorizador; complementar e "
         "substituição (tpCTe 1 e 3), seg, cobr, infGTVe, refCTeCanc e autXML com as regras locais do grupo H, "
         "inclusive as das NT 2023.001 (927), 2024.001 (933 a 936) e 2026.005 (909) "
         "(tests/test_onb_150_cteos_grupos.py); a GTV-e é só referenciada: o serviço não a emite",
@@ -3275,8 +3288,10 @@ _CELULAS_BPE = (
             "regras F07 a F104 do §5.3 antes de montar, base x alíquota NBR 5891 e somas exatas (tests/"
             "test_bpe_gerador.py). CNPJ numérico ou alfanumérico (NT Conjunta DF-e 2025.001: aceito do pedido ao cancelamento, "
             "422 CNPJ_ALFANUMERICO_NAO_ACEITO antes da implantação do ambiente; o TA sem data, docs/DECISOES.md). "
-            "Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409); tpBPe fora da tabela é 422"
-            + _NOTA_UFS_BPE
+            "gTribSN e tpRegimeIBSCBS do Simples (NT 2026.005 v1.02, 1090, 1091 e 1100 a 1106; tests/test_simples_gtribsn.py). "
+            "Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409); tpBPe fora da tabela é 422; a "
+            "compra governamental (347) e a CBS zero com gALCZFMCBS dependem de grupos que o pedido não tem. Alíquotas do ano (316, 321 e "
+            "326) conferidas nos três tipos" + _NOTA_UFS_BPE
         ),
         fonte="docs/adr/0043-bpe-pacote-xsd-e-vigencias.md",
     ),
@@ -3549,7 +3564,8 @@ _CELULAS_BPE_TM = _variante_bpe(
         "geração": (
             "POST /v1/bpe-tm e /v2/bpe-tm/documentos (tpBPe 4, modais 1, 3 e 4): viagens agregadas por equipamento "
             "contador (detBPeTM/det), regras H12 a H43 antes de montar, ICMS NBR 5891, somas exatas (tests/"
-            "test_bpe_tm_gerador.py). Fora: IBS/CBS do TM e gCompraGov (409)"
+            "test_bpe_tm_gerador.py); IBS/CBS, gTribSN e tpRegimeIBSCBS do trecho, com IBSCBSTot e vTotDFe (NT 2026.005 "
+            "v1.01; tests/test_simples_gtribsn.py). Fora: gCompraGov (409)"
         ),
         "xsd": "XML da rota validado no bpeTM_v1.00.xsd e o processado no procBPeTM_v1.00.xsd (pacote oficial)",
         "transmissão": (
@@ -3624,7 +3640,8 @@ _CELULAS_BPE_TA = _variante_bpe(
         "geração": (
             "POST /v1/bpe-ta e /v2/bpe-ta/documentos (modal 2, tpBPe 0, tpCompra 0 e 1): voo, aeroportos IATA, "
             "IBS/CBS obrigatório sem ICMS, vTotDFe sempre montado, regras F12 a F73 e F140 (tests/"
-            "test_bpe_ta_gerador.py). Fora: tpBPe 3, tpCompra 2, gMultaJuros, gCompraGov e diferimento, redução, "
+            "test_bpe_ta_gerador.py); gTribSN e tpRegimeIBSCBS do Simples (NT 2026.005 v1.02, tests/"
+            "test_simples_gtribsn.py). Fora: tpBPe 3, tpCompra 2, gMultaJuros, gCompraGov e diferimento, redução, "
             "devolução e tributação regular do IBS/CBS (409)"
         ),
         "xsd": "XML da rota validado no bpeTA_v1.00.xsd (pacote oficial); o processado não tem XSD publicado",
@@ -3735,7 +3752,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         _EVIDENCIA_NF3E_V1,
         "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com "
         "ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC "
-        "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; chave com DV ASCII-48 "
+        "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; CFOP de 5250 a 5258, vigente na data "
+        "de emissão (433, tests/test_cfop_emissao.py); chave com DV ASCII-48 "
         "(CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste "
         "(descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
     ),
@@ -4115,12 +4133,12 @@ _NAO_APLICAVEL_REFORMA_MEI = {
     ),
 }
 _IBS_CBS_REGULAR = (
-    "base do art. 12 da LC 214/2025 menos ICMS, FCP, DIFAL, FCP do destino, PIS, COFINS e ISS do pedido (NT "
-    "2025.002, UB16-10); o não pedido sem declaração em ibs_cbs.nao_incidentes nem regra do regime ou da "
+    "base do art. 12 da LC 214/2025 menos ICMS, FCP, DIFAL, FCP do destino, PIS, COFINS e ISS do pedido (§2º, "
+    "V); o não pedido sem declaração em ibs_cbs.nao_incidentes nem regra do regime ou da "
     "operação deixa IBS e CBS pendentes; 2026: IBS 0,1% estadual (art. 343) e CBS 0,9% (art. 346); 2027-2028: IBS 0,05% + 0,05% "
-    "(art. 344) e CBS com a alíquota informada (art. 347); sem ela, 10,4% em 2027 (comunicado conjunto RFB/CGIBS de "
-    "23/12/2026) e pendente em 2028; em 01 e 02/2027 o destaque é teste, sem incidência; 2029 em diante pendente (art. 18, "
-    "§8º); CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71; grupo IBSCBS validado no XSD pelo /v2"
+    "(art. 344) e CBS com a alíquota informada (art. 347); sem ela, 10,4% em 2027 (Tabela de Alíquotas da CBS, "
+    "Resolução do Senado Federal 61/2026) e pendente em 2028; em 01 e 02/2027 o destaque é teste, sem incidência; 2029 em diante pendente (art. 18, "
+    "§8º); CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.80; grupo IBSCBS validado no XSD pelo /v2"
 )
 _EVIDENCIA_SIMPLES_LC214 = "tests/test_simples_lc214.py"
 #: Simples x CBS/IBS de 2027 em diante: parcela no DAS pela prévia; por item, pendente (pesquisa na nota).
@@ -4135,12 +4153,12 @@ _SIMPLES_REFORMA = (
 )
 _IS_PENDENTE = (
     "fato gerador anterior a 01/03/2027: não aplicável (comunicado conjunto RFB/CGIBS de 23/12/2026, item 1). Dele em "
-    "diante a rota devolve IS pendente com fonte_faltante. Pesquisa de 2026-12-14: a LC 214/2025 (arts. 419, 421 e 422) "
-    "remete as alíquotas à lei ordinária, que não existe; a Medida Provisória 1.399/2026 (Planalto, versionada com "
-    "sha256) fixa as de 2027 por fator sobre a TIPI, com efeitos a partir de 2/2/2027, mas majora imposto do art. "
-    "153, VIII, e só produz efeitos em 2027 se convertida em lei até 31/12/2026 (Constituição, art. 62, §2º): em "
-    "2026-12-14 estava na comissão mista do Congresso; e o grupo IS da NF-e e suas regras (UB01-10 a UB07-10) "
-    "seguem 'Implementação Futura' na NT 2025.002 v1.53"
+    "diante a rota devolve IS pendente com fonte_faltante, e IBS e CBS com IS no pedido também. As fontes existem desde "
+    "12/2026: Lei 15.588/2026 (arts. 19 a 27) e tabelas do IT 2026.004 v1.00, extraídas por "
+    "scripts/extrair_imposto_seletivo.py e consultadas e conferidas por data em GET /v1/tabelas/imposto-seletivo "
+    "(tests/test_imposto_seletivo_tabelas.py). Falta o cálculo, com desenho em docs/DECISOES.md: a rota não recebe NCM, "
+    "EX TIPI, quantidade, preço no varejo nem os ajustes do veículo; e o grupo IS da NF-e e suas regras (UB01-10 a "
+    "UB07-10) seguem 'Implementação Futura' na NT 2025.002"
 )
 
 
@@ -4199,7 +4217,6 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             documento,
             capacidade,
             Implementacao.IMPLEMENTATION_PENDING,
-            dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
             evidencia=_EVIDENCIA_IBS_CBS,
             nota=_IS_PENDENTE,
             escopo=escopo,
@@ -4546,7 +4563,9 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "Retry-After e X-RateLimit-*; vinculado conta na própria cota; prefixo de chave falsa não esgota a cota "
             "de ninguém; cota de emissão por tenant e consumidor. Webhook do consumidor (POST /v1/consumidor/webhook, "
             "segredo selado com AAD próprio) recebe só os avisos dos documentos que ele criou pelo vínculo ativo; o "
-            "tenant recebe todos (tests/test_consumidores_webhook.py)",
+            "tenant recebe todos (tests/test_consumidores_webhook.py); consumidor suspenso não recebe. Entrega com prazo "
+            "total, tentativa gravada antes da rede e duas simultâneas por tenant e por destino "
+            "(tests/test_webhook_prazo_e_vagas.py)",
         ),
         CAPACIDADES_UNIVERSAIS[19]: (
             Implementacao.IMPLEMENTED,
@@ -5821,27 +5840,25 @@ _CELULAS_SIMPLES_COMPLETO = (
 _ADIAMENTO = "Adiamento da CBS, do IBS e do IS (01 e 02/2027)"
 _DEPENDE_DO_AJUSTE = (
     "depende do ajuste dos atos normativos e técnicos anunciado no item 5 do comunicado conjunto RFB/CGIBS de 23/12/2026, "
-    "ainda não publicado. Pesquisa de 2026-12-24: comunicado, Ato Conjunto RFB/CGIBS 27/2026 e cronograma da Receita, "
-    "versionados em sources/oficiais/adiamento-rtc-2026-12-24. Lista dos pontos em docs/DECISOES.md"
+    "que não chegou a esta regra do motor. Pesquisa de 2026-12-27: sources/oficiais/adiamento-rtc-2026-12-24 e "
+    "sources/oficiais/leva-dfe-2026-12-23 (os eventos v1.01 são de lote próprio). Lista dos pontos em docs/DECISOES.md"
 )
 ATO_DA_CBS_DE_2027 = "ato que fixa a alíquota de referência da CBS de 2027"
+CBS_DE_2027_CONFERIDA = "alíquota da CBS de 2027 conferida antes do envio"
+NFE_PELA_NT_AJUSTADA = "NF-e e NFC-e de 01 e 02/2027 pela nota técnica ajustada"
+REDUTOR_DE_2027 = "redutor de compras governamentais de 2027"
+_PORTAL_CBS = "sources/oficiais/portal-nfe-2026-12-26/cbs-aliquotas-20261224.xlsx"
+_EVIDENCIA_PUBLICADAS = "tests/test_aliquotas_publicadas.py"
 #: Regras que seguem o ato publicado, com a data antiga: prontas, mas sem confirmação para 01 e 02/2027.
 _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
-    "vTotDFe com IBS e CBS por fora": (
-        "BP-e, BP-e TA, evento de excesso de bagagem, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás somam IBS "
-        "e CBS ao total desde 01/01/2027, como as NT publicadas mandam; a resposta de 01/01 a 28/02/2027 traz o aviso "
-        "TOTAL_COM_CBS_IBS_DE_TESTE (tests/test_aviso_total_dfe.py)",
-        "NT 2026.004 v1.02, §4 (rejeição 365), e NT CT-e 2025.001 v1.14b, §7",
+    "vTotNF da NFS-e nacional com IBS e CBS por fora": (
+        "o total soma IBS e CBS desde 01/01/2027, como o Anexo I publicado manda; a resposta de 01/01 a 28/02/2027 traz o "
+        "aviso TOTAL_COM_CBS_IBS_DE_TESTE (tests/test_nfse_nacional_2027.py)",
+        "Anexo I v1.02 da NFS-e nacional, E1555",
     ),
-    "alíquota da CBS de 2027 conferida antes do envio": (
-        "o motor calcula o destaque com 10,4%, mas não recusa outro número no documento: a NT não traz o valor que o "
-        "autorizador confere",
-        "NT 2025.002 v1.61, UB56-20, e NT 2026.004 v1.02, §3",
-    ),
-    "regras da NF-e com data de 2027": (
-        "etapas 2 e 3 (22/03 e 26/04/2027 em produção), data mínima da perda em 01/01/2027 (UB118a-30) e cClassTrib com "
-        "vigência desde 01/01/2027 seguem como publicados",
-        "NT 2025.002 v1.61 e tabela de cClassTrib da calculadora 1.7.3",
+    "cClassTrib com vigência desde 01/01/2027": (
+        "as classificações novas valem desde 01/01/2027, como publicadas",
+        "tabela de cClassTrib da calculadora 1.7.3",
     ),
     "eventos da reforma com data de habilitação em 2027": (
         "211122 e 211134 liberados em 11/01 (teste) e 18/01/2027 (produção), e a devolução de venda 'anterior a "
@@ -5854,22 +5871,101 @@ _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
         "Resolução CGSN 190/2026, art. 9º; Resolução CGSN 196/2026, art. 8º; Resolução CGSN 140/2018, art. 144-C",
     ),
 }
+VTOTDFE_NA_TRANSICAO = "vTotDFe com IBS e CBS por fora"
+ALIQUOTAS_NA_TRANSICAO = "alíquotas de 2026 e de 2027 aceitas na transição"
 _CELULAS_ADIAMENTO = (
+    _c(
+        _ADIAMENTO,
+        VTOTDFE_NA_TRANSICAO,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_aviso_total_dfe.py",
+        nota=(
+            "BP-e, BP-e TA, BP-e TM, evento de excesso de bagagem, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: até "
+            "28/02/2027 o total não soma IBS nem CBS; desde 01/03/2027 (data de Brasília) soma os dois e, nas notas-fatura, tira o "
+            "vProd do item de ajuste 9000101 (tests/test_cclass_ajuste.py)"
+        ),
+        fonte="NT 2027.001 v1.00 de cada modelo, p. 3 e rejeição 365",
+        escopo=Escopo(vigencia="01/2027 e 02/2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        ALIQUOTAS_NA_TRANSICAO,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_PUBLICADAS,
+        nota=(
+            "BP-e, BP-e TA, BP-e TM, CT-e, CT-e OS, CT-e Simplificado, NFCom, NFAg e NFGás, em produção e homologação: CBS 0,9% ou 10,4%, IBS da UF 0,1% ou "
+            "0,05% e do município zero ou 0,05%, em qualquer combinação; desde 01/03/2027, só as de 2027, e a compra governamental "
+            "segue a rejeição 347 (NFAg e NFGás). A NF3e não confere a alíquota do ano. A NF-e e a NFC-e aceitam as mesmas (NT 2025.002 v1.62, p. 7)"
+        ),
+        fonte="NT 2027.001 v1.00 de cada modelo, p. 3 e rejeição 347",
+        escopo=Escopo(vigencia="01/2027 e 02/2027"),
+    ),
     _c(
         _ADIAMENTO,
         ATO_DA_CBS_DE_2027,
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-        evidencia="tests/test_adiamento_incidencia.py",
+        evidencia=_EVIDENCIA_PUBLICADAS,
         nota=(
-            "sem alíquota informada, a CBS de 2027 sai a 10,4%, número do comunicado conjunto RFB/CGIBS de 23/12/2026, com "
-            "aviso no cálculo por item, na simulação e na apuração; a informada pelo contribuinte prevalece. Pesquisa de "
-            "2026-12-24: o comunicado não cita o ato, e a resolução do Senado (LC 214/2025, arts. 18 e 347) não foi "
-            "localizada nas fontes versionadas"
+            "sem alíquota informada, a CBS de 2027 sai a 10,4%, com aviso da origem no cálculo por item, na simulação e na "
+            "apuração; a informada pelo contribuinte prevalece. A Tabela de Alíquotas da CBS (IT 2026.002 v2.00) cita o ato: "
+            "Resolução do Senado Federal 61/2026 (10,5%) menos 0,1 ponto percentual do art. 347 da LC 214/2025"
         ),
-        fonte="sources/oficiais/adiamento-rtc-2026-12-24/comunicado-conjunto-cgibs-rfb-2026-12-23.html, pergunta A",
+        fonte=_PORTAL_CBS,
         escopo=Escopo(vigencia="2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        CBS_DE_2027_CONFERIDA,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_PUBLICADAS,
+        nota=(
+            "NF-e, NFC-e, CT-e, CT-e OS, NFAg, NFGás e NFCom recusam CBS diferente de 10,4% no cClassTrib de alíquota padrão, "
+            "com as exceções da NT (tributação regular e gALCZFMCBS, zero; compra da União, 10,5%); homologação de 2026 "
+            "aceita também a de 2027; em 01 e 02/2027 passa também a de 2026. CRT 2 sem tpRegimeIBSCBS: CBS zero no CT-e, no CT-e OS e na NFCom, sem conferência na "
+            "NF-e e na NFC-e (exceção 4). NFAg e NFGás não têm CRT no leiaute: decide o regime do cadastro com vigência "
+            "declarada. O zero é recusado no regime normal, no Simples e no MEI, e aceito com o aviso CBS_ZERO_SEM_REGRA no "
+            "excesso de sublimite (analogia com a NFCom) e quando o cadastro não afirma o regime "
+            "(tests/test_cbs_zero_cadastro.py). Alíquota uniforme ou fixa e o ano de 2028 ficam com o autorizador: a tabela não traz o número"
+        ),
+        fonte="NT 2025.002 v1.61, UB56-20 (rejeição 1037); NT 2026.004 v1.02, §3, e NT 2026.005, §6 (rejeição 326)",
+        escopo=Escopo(vigencia="2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        REDUTOR_DE_2027,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_PUBLICADAS,
+        nota=(
+            "39,7%, só em 2027, por app.tributario.aliquotas_publicadas.redutor_compra_governamental e em GET "
+            "/v1/tax/aliquotas; NFAg e NFGás recusam gCompraGov com outro redutor (ou diferente de zero, nas exceções do art. "
+            "472, parágrafo único, da LC 214/2025) no fornecimento que inicia a operação"
+        ),
+        fonte="sources/oficiais/portal-nfe-2026-12-26/cbs-redutor-gov-20261224.xlsx",
+        escopo=Escopo(vigencia="2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        NFE_PELA_NT_AJUSTADA,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        evidencia="tests/test_rtc_documentos.py",
+        nota=(
+            "até 28/02/2027 aceita IBS estadual de 0,1% ou 0,05%, municipal de 0% ou 0,05% e CBS de 0,9% ou 10,4%; a soma na "
+            "compra da União e, em produção, a CBS monofásica só ad rem começam em 01/03/2027. O vNFTot continua somando IBS e "
+            "CBS, com o aviso TOTAL_COM_CBS_IBS_DE_TESTE. As etapas 2 e 3 (22/03 e 26/04/2027) e a data mínima da perda "
+            "(UB118a-30) não mudaram. Também em tests/test_nfe_compra_gov.py e tests/test_nfe_nfce_2027.py. Não confirmado na SEFAZ"
+        ),
+        fonte=(
+            "sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2025.002-v1.62-rtc-nf-e-ibs-cbs-is-261223-1900.pdf, p. 7, 53 a 60, 72 e 75; "
+            "sources/oficiais/nfe-2027-2026-12-22/NT-2026.008-v1.02.pdf, VB01-10, p. 7"
+        ),
+        escopo=Escopo(vigencia="01/2027 e 02/2027"),
     ),
     *(
         _c(
@@ -5934,8 +6030,10 @@ _CELULAS_CONTRATO_V2 = (
             "DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e "
             "manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
             "serviço, tributação do ISS, retenções e IBS/CBS no pedido, com as tags do infDPS, conferidos pelas regras do "
-            "Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade "
-            "(tests/test_contrato_v2_nfse_conteudo.py). Sem motor: grupo obra, DPS do tomador ou do intermediário e rota "
+            "Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade, com o total de "
+            "2027 (vTotNF) e a simulação que calcula pela competência e passa no XSD "
+            "(tests/test_contrato_v2_nfse_conteudo.py e tests/test_nfse_nacional_2027.py). Arredondamento do IBS e da "
+            "CBS pela SEFIN sem fonte, a conferir na produção restrita. Sem motor: grupo obra, DPS do tomador ou do intermediário e rota "
             "municipal ABRASF"
         ),
         escopo=Escopo(operacao="contrato v2: NFS-e nacional"),
@@ -6223,6 +6321,11 @@ def validar() -> list[str]:
         f"regra do Simples: {_DIVERGENCIA_ANEXO_I}",
         *_REGRAS_SEM_AJUSTE,
         ATO_DA_CBS_DE_2027,
+        NFE_PELA_NT_AJUSTADA,
+        CBS_DE_2027_CONFERIDA,
+        REDUTOR_DE_2027,
+        VTOTDFE_NA_TRANSICAO,
+        ALIQUOTAS_NA_TRANSICAO,
     )
 
     for celula in CELULAS:

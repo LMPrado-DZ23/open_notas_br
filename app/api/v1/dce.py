@@ -38,13 +38,13 @@ from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
-from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
+from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO, recusa_em_duvida
 from app.core.transmissao import (
     RESPOSTA_SEM_PRODUCAO,
     exigir_escopo_de_consulta,
@@ -54,6 +54,7 @@ from app.core.transmissao import (
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -158,13 +159,6 @@ class EventoDCeOut(BaseModel):
     duplicado: bool
     comprovado: bool = Field(
         description="há procEventoDCe gravado: só com ele o cancelamento é aceito"
-    )
-    desfecho_pendente: bool = Field(
-        default=False,
-        description=(
-            "true quando esta recusa (`cstat`) é da repetição de um cancelamento que ficou sem resposta: ela não prova "
-            "que o anterior ficou de fora, e só a consulta decide"
-        ),
     )
     proxima_acao: str | None = None
 
@@ -344,11 +338,12 @@ async def gerar_dce(
             )
         },
         429: {"description": "Cota de emissão excedida; a repetição da mesma chave não gasta cota"},
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
         503: {
             "description": "Cota de emissão sem contagem (limitador fora do ar): nada foi emitido"
         },
-        504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+        504: {
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
+        },
     },
 )
 async def emitir_dce(
@@ -402,16 +397,8 @@ async def emitir_dce(
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o envelope da DC-e (SOAP Fault)",
-            motivo=str(exc),
-            chave=chave,
-            proxima_acao=f"POST /v1/dce/{chave}/consultar",
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -469,6 +456,7 @@ async def status_dce(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
@@ -478,7 +466,9 @@ async def status_dce(
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe="status sem resposta válida do autorizador"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="status sem resposta válida do autorizador",
+            pode_ter_sido_processada=False,
         ) from exc
     return StatusDCeOut(
         autorizador=servicos.autorizador(),
@@ -517,13 +507,14 @@ async def consultar_dce(
     try:
         await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
+            retryable=True,
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
         ) from exc
@@ -572,7 +563,7 @@ async def dace(
     xml = documento.xml_autorizado or documento.xml_assinado or ""
     formato = "dace" if modelo == "completa" else "dace_resumida"
     try:
-        pdf = gerar_representacao("dce", xml.encode("utf-8"), formato=formato)
+        pdf = await gerar_pdf(gerar_representacao, "dce", xml.encode("utf-8"), formato=formato)
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
@@ -629,6 +620,8 @@ async def cancelar_dce(
             pode_ter_sido_processada=True,
             proxima_acao=f"POST /v1/dce/{chave}/consultar",
         ) from exc
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     registro = resultado.registro
     return EventoDCeOut(
         chave=chave,
@@ -640,10 +633,9 @@ async def cancelar_dce(
         aceito=resultado.aceito,
         duplicado=resultado.duplicado,
         comprovado=registro.proc_evento is not None,
-        desfecho_pendente=resultado.desfecho_pendente,
         proxima_acao=(
             f"POST /v1/dce/{chave}/consultar"
-            if resultado.desfecho_pendente or (resultado.duplicado and not resultado.aceito)
+            if resultado.duplicado and not resultado.aceito
             else None
         ),
     )

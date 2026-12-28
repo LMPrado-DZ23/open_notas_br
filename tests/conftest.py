@@ -10,6 +10,7 @@ O `PYTHONPATH` já é o `pyproject.toml` quem define (`pythonpath = ["src", "."]
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 
@@ -289,6 +290,17 @@ def cliente_real_com_rede_trocada(monkeypatch):
     from app.core import rede_real
 
     monkeypatch.setattr(rede_real, "bloqueada", lambda conf: False)
+
+
+@pytest.fixture(autouse=True)
+def pdf_em_thread(monkeypatch):
+    """O PDF sai numa thread deste processo: o dublê do gerador vale e a cobertura enxerga o desenho.
+
+    O processo à parte da produção é conferido em `tests/test_pdf_fora_do_laco.py`, que devolve o original.
+    """
+    from app.danfe import fora_do_laco
+
+    monkeypatch.setattr(fora_do_laco, "executar", asyncio.to_thread)
 
 
 @pytest.fixture(autouse=True)

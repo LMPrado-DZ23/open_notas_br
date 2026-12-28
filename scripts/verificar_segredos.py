@@ -60,8 +60,14 @@ REGRAS: tuple[Regra, ...] = (
     ),
     Regra(
         "token_github",
-        re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"),
+        re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})"),
         "token de acesso do GitHub",
+    ),
+    Regra(
+        "chave_do_motor",
+        # `app/core/security.py`: prefixo e `token_urlsafe(32)`, sempre 43 caracteres.
+        re.compile(r"\bnbc?_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"),
+        "chave de API deste motor (tenant ou consumidor)",
     ),
     Regra(
         "token_openai",

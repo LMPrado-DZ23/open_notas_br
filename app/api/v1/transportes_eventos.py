@@ -32,6 +32,7 @@ from app.api.v1.transportes import recusa_de_leiaute
 from app.contrato_v2.prova import PARSER_SEGURO
 from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj
+from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
 from app.cte import evento_prestacao as prestacao
@@ -123,15 +124,6 @@ class EventoOut(BaseModel):
         default=False,
         description="true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
     )
-    desfecho_pendente: bool = Field(
-        default=False,
-        description=(
-            "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
-            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já "
-            "registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se "
-            "decide em POST .../eventos/{idempotencia}/reconsultar"
-        ),
-    )
 
 
 async def _registrar(**kwargs: Any) -> EventoOut:
@@ -140,6 +132,8 @@ async def _registrar(**kwargs: Any) -> EventoOut:
     except construtor.ErroLeiauteEventoCTe as exc:
         # Fora do XSD do evento: nada foi gravado nem transmitido.
         raise recusa_de_leiaute(exc, regra=construtor.REGRA_XSD) from exc
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoOut(**asdict(resultado))
 
 
@@ -459,6 +453,8 @@ async def registrar_prestacao(
 
 
 def _evento_da_prestacao(resultado: EventoRegistrado) -> EventoOut:
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoOut(**asdict(resultado))
 
 

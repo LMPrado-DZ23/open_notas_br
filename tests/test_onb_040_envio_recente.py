@@ -364,7 +364,9 @@ async def test_dce_573_seguido_de_circuito_aberto_continua_em_duvida(
     depois = await dce.unico(NfeEvento)
     assert (depois.xml_evento, depois.reservado_ate) == (com_573, None), "a linha do 573 fica"
     recusado = await cancelar("501")
-    assert recusado.json()["desfecho_pendente"] is True, recusado.text
+    assert recusado.status_code == 504 and recusado.json()["desfecho_pendente"] is True, (
+        recusado.text
+    )
     assert (await dce.unico(NfeEvento)).cstat is None, "a recusa da repetição não encerra a dúvida"
 
 

@@ -308,7 +308,10 @@ async def test_onb_080_nfse_de_municipio_nao_aderente_diz_se_ha_driver(
 def test_onb_080_autorizador_inacessivel_so_manda_repetir_quando_nada_saiu() -> None:
     definicao = CATALOGO[CodigoErro.AUTORIZADOR_INACESSIVEL]
     assert "pode ter sido recebido" not in definicao.mensagem
-    assert "`pode_ter_sido_processada` for false" in definicao.proxima_acao
+    assert (
+        "só é false com prova de que nada foi enviado (recusa do motor antes de qualquer envio): então repita a MESMA"
+        in definicao.proxima_acao
+    )
     assert "consulte a situação antes de reenviar" in definicao.proxima_acao
 
 
@@ -585,7 +588,12 @@ async def _cru(cabecalhos: list[tuple[bytes, bytes]], pedacos: list[bytes]) -> t
     async def send(mensagem):
         enviados.append(mensagem)
 
-    scope = {"type": "http", "path": "/v2/nfe/documentos", "headers": cabecalhos}
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/v2/nfe/documentos",
+        "headers": cabecalhos,
+    }
     await LimiteDoCorpo(_rota_de_ensaio)(scope, receive, send)
     return enviados[0]["status"], len(pedacos) - len(fila)
 

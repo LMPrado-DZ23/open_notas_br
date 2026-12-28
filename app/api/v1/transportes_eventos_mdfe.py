@@ -27,6 +27,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso
+from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -183,15 +184,6 @@ class EventoMDFeOut(BaseModel):
             "diz que o evento existe no autorizador, mas vem sem protocolo e sem prova"
         ),
     )
-    desfecho_pendente: bool = Field(
-        default=False,
-        description=(
-            "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
-            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já "
-            "registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se "
-            "decide em POST .../eventos/{idempotencia}/reconsultar"
-        ),
-    )
 
 
 def _hoje_em_brasilia() -> date:
@@ -215,6 +207,8 @@ async def _registrar(
     resultado = await registrar(
         db, tenant=tenant, transporte=transporte, chave=chave, pedido=pedido
     )
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoMDFeOut(**asdict(resultado))
 
 
@@ -360,6 +354,8 @@ async def confirmacao_servico_mdfe(
     resultado = await evento_contratante.registrar(
         db, tenant=tenant, transporte=transporte, chave=chave, ambiente=pedido.ambiente
     )
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoMDFeOut(**asdict(resultado))
 
 

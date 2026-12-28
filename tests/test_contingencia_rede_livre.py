@@ -243,15 +243,29 @@ async def test_sem_endpoint_de_consulta_nao_reenvia(
     assert sefaz.envios[chave] == 1
 
 
+async def test_soap_fault_deixa_a_linha_sem_confirmacao_e_a_proxima_consulta(
+    cliente, tenant_pronto, chave, sefaz
+) -> None:
+    """O SOAP Fault não prova que a NFC-e ficou de fora: a linha fica sem confirmação (antes, voltava ao que era, com a
+    chave livre), e a próxima transmissão consulta a chave antes de reenviar."""
+    sefaz.modo = "fault"
+    resposta = await _transmitir(cliente, tenant_pronto, chave)
+    assert resposta.status_code == 504 and resposta.json()["pode_ter_sido_processada"] is True
+    assert (await _linha(chave)).status == "sem_confirmacao"
+    sefaz.modo = "autorizar"
+    await _transmitir(cliente, tenant_pronto, chave)
+    assert sefaz.consultas[chave] == 1
+
+
 async def test_nada_enviado_a_linha_volta_ao_que_era(cliente, tenant_pronto, chave, sefaz) -> None:
     antes = await _linha(chave)
     circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
     for _ in range(circuito.limite_falhas):
         circuito.registrar_falha()
-    assert (await _transmitir(cliente, tenant_pronto, chave)).status_code == 504
+    circuito_aberto = await _transmitir(cliente, tenant_pronto, chave)
+    assert circuito_aberto.status_code == 504
+    assert circuito_aberto.json()["pode_ter_sido_processada"] is False
     registro_padrao.resetar()
-    sefaz.modo = "fault"
-    assert (await _transmitir(cliente, tenant_pronto, chave)).status_code == 502
     depois = await _linha(chave)
     for campo in ("status", "ultimo_motivo", "proxima_tentativa", "tentativas", "transmitido_em"):
         assert getattr(depois, campo) == getattr(antes, campo), campo
@@ -299,7 +313,9 @@ def _assumir(chave: str, **valores: Any):
 
 
 @pytest.mark.parametrize(
-    ("modo", "status_http"), [("rejeitar", 409), ("cair", 409), ("fault", 502)]
+    # O Fault é como a queda: a linha que outra requisição resolveu responde 409, e o desfecho dela fica.
+    ("modo", "status_http"),
+    [("rejeitar", 409), ("cair", 409), ("fault", 409)],
 )
 async def test_desfecho_de_outra_requisicao_nao_e_sobrescrito(
     modo, status_http, cliente, tenant_pronto, chave, sefaz
@@ -307,6 +323,26 @@ async def test_desfecho_de_outra_requisicao_nao_e_sobrescrito(
     sefaz.modo, sefaz.antes_de_responder = modo, _assumir(chave)
     resposta = await _transmitir(cliente, tenant_pronto, chave)
     assert resposta.status_code == status_http, resposta.text
+    linha = await _linha(chave)
+    assert (linha.status, linha.ultimo_cstat, linha.ultimo_motivo) == (
+        "rejeitada",
+        "539",
+        "da outra",
+    )
+
+
+async def test_nada_enviado_nao_desfaz_o_que_outra_requisicao_gravou(
+    cliente, tenant_pronto, chave, transporte_falso
+) -> None:
+    """O A1 não abriu, mas a linha já é de outra requisição: o erro sobe e o desfecho dela fica."""
+
+    async def sem_a1(**_: Any) -> bytes:
+        await _assumir(chave)(chave)
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE)
+
+    transporte_falso["impl"] = sem_a1
+    resposta = await _transmitir(cliente, tenant_pronto, chave)
+    assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
     linha = await _linha(chave)
     assert (linha.status, linha.ultimo_cstat, linha.ultimo_motivo) == (
         "rejeitada",
@@ -447,6 +483,30 @@ async def test_rota_em_voo_enquanto_a_consulta_do_worker_falha(
     assert (await _rodar(Cai(), datetime.now(UTC)))["adiadas"] == 1  # type: ignore[arg-type]
     linha = await _linha(chave)
     assert (linha.ultimo_motivo, linha.proxima_tentativa) == (EM_VOO, OUTRO)
+
+
+async def test_worker_sem_envio_nao_desfaz_o_que_outra_requisicao_gravou(
+    cliente, tenant_pronto, chave, sefaz, monkeypatch
+) -> None:
+    """Circuito aberto depois de a reserva do worker passar a outra requisição: nada sai, e o desfecho dela fica."""
+    circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
+    for _ in range(circuito.limite_falhas):
+        circuito.registrar_falha()
+    original = regularizacao_nfce.executar
+
+    async def assumida_antes(*args: Any, **opcoes: Any) -> Any:
+        await _assumir(chave)(chave)
+        return await original(*args, **opcoes)
+
+    monkeypatch.setattr(regularizacao_nfce, "executar", assumida_antes)
+    assert (await _rodar(sefaz, datetime.now(UTC)))["adiadas"] == 1
+    assert sefaz.envios[chave] == 0
+    linha = await _linha(chave)
+    assert (linha.status, linha.ultimo_motivo, linha.proxima_tentativa) == (
+        "rejeitada",
+        "da outra",
+        None,
+    )
 
 
 @pytest.mark.parametrize("modo", ["rejeitar", "cair", "fault"])

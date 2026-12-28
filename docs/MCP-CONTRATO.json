@@ -1014,7 +1014,7 @@
         "rota": {
           "status": 201,
           "media_type": "application/json",
-          "esquema": "DocumentoV2Out"
+          "esquema": "EmissaoV2Out"
         }
       }
     },
@@ -1065,7 +1065,7 @@
         "rota": {
           "status": 201,
           "media_type": "application/json",
-          "esquema": "DocumentoV2Out"
+          "esquema": "EmissaoV2Out"
         }
       }
     },

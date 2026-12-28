@@ -361,6 +361,23 @@ class TestConsulta:
         )
         assert resposta.status_code == 504, resposta.text
 
+    async def test_soap_fault_e_502_como_no_v2(
+        self, cliente, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        """SOAP Fault do AN: 502 `AUTORIZADOR_RECUSOU`, como em `/v2/recebidos` (antes, a exceção saía crua: 500)."""
+        transporte_dfe["resposta"] = (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+            b"<soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b"<soap:Reason><soap:Text>falha</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>"
+        )
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 502, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+
 
 class TestConsultaBordas:
     async def test_sem_certificado_e_422(self, cliente, sessao_db, tenant_pronto) -> None:

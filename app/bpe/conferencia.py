@@ -77,7 +77,7 @@ def aritmetica(
         )
 
 
-def total(erros: Coletor, tag: str, esperado: int, recebido: int, regra: str) -> None:
+def total(erros: Coletor, tag: str, esperado: int, recebido: int | None, regra: str) -> None:
     if esperado != recebido:
         erros.add(
             CodigoErro.TOTAL_DIVERGENTE, tag=tag, esperado=esperado, recebido=recebido, regra=regra

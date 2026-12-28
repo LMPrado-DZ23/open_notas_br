@@ -189,7 +189,11 @@ class CTeSimplificadoIn(BaseModel):
     valor_total_tributos: Dinheiro | None = None
     informacoes_fisco: str | None = Field(default=None, min_length=1, max_length=2000)
     valor_total_dfe: Dinheiro | None = Field(
-        default=None, description="total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+        default=None,
+        description=(
+            "total/vTotDFe: obrigatório com IBS/CBS nos itens (360); vTPrest até 28/02/2027, mais IBS e CBS desde "
+            "01/03/2027 (365)"
+        ),
     )
     rntrc: str | None = Field(default=None, min_length=8, max_length=8, pattern=r"^[0-9]{8}$")
     aereo: AereoIn | None = None

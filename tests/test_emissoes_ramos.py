@@ -963,7 +963,7 @@ class TestDanfseHandler:
     async def test_pdf_gerado(self, monkeypatch) -> None:
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice)
-        monkeypatch.setattr(danfse_service, "gerar_pdf_do_documento", lambda _doc: b"%PDF-1.4 fake")
+        monkeypatch.setattr(danfse_service, "gerar_do_xml", lambda _xml: b"%PDF-1.4 fake")
 
         resposta = await emissoes.baixar_danfse(
             invoice.id,
@@ -1000,10 +1000,10 @@ class TestDanfseHandler:
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice, xml_autorizado=None)
 
-        def falhar(_doc):
+        def falhar(_xml):
             raise ErroDanfse("documento sem XML autorizado")
 
-        monkeypatch.setattr(danfse_service, "gerar_pdf_do_documento", falhar)
+        monkeypatch.setattr(danfse_service, "gerar_do_xml", falhar)
 
         with pytest.raises(emissoes.HTTPException) as erro:
             await emissoes.baixar_danfse(

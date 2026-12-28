@@ -120,12 +120,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -204,11 +202,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -728,12 +723,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -812,11 +805,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -1192,12 +1182,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -1276,11 +1264,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -1801,11 +1786,8 @@
           "501": {
             "description": "Sem endpoint da NF3e para a UF e o ambiente"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
-          },
           "504": {
-            "description": "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
+            "description": "Sem resposta válida (queda, SOAP Fault ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -3011,7 +2993,7 @@
           "admin"
         ],
         "summary": "Reprocessar Dlq",
-        "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado).\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo.",
+        "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do\nworker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda;\nquem o encerra é `POST /v1/admin/dlq/{item_id}/descartar`.\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo.",
         "operationId": "reprocessar_dlq_v1_admin_dlq__item_id__replay_post",
         "parameters": [
           {
@@ -3108,6 +3090,129 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/admin/dlq/{item_id}/descartar": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Encerra um item da DLQ sem refazer o trabalho, com motivo",
+        "description": "A saída do item que o replay recusa (aviso já entregue, entrega apagada, vínculo revogado) ou que não vale refazer.\n\nVale para qualquer fila. Nada é enviado e a entrega não muda. Item encerrado não volta: `409`, igual para o de outro\ntenant e para o inexistente.",
+        "operationId": "descartar_dlq_v1_admin_dlq__item_id__descartar_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "consumidor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Como no replay: informado, o item precisa ser dele",
+              "title": "Consumidor Id"
+            },
+            "description": "Como no replay: informado, o item precisa ser dele"
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DescartarDlqIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Descartar Dlq V1 Admin Dlq  Item Id  Descartar Post"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Item inexistente neste tenant, ou já encerrado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3268,13 +3373,105 @@
         }
       }
     },
+    "/v1/admin/tenants/{tenant_id}/chave": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Emite uma API key nova para um tenant que já existe (operação de plataforma)",
+        "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).",
+        "operationId": "emitir_chave_do_tenant_v1_admin_tenants__tenant_id__chave_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmitirChaveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantKeyRotacionadaOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tenant inexistente, ou administração desligada"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
     "/v1/admin/tenants/{tenant_id}/producao": {
       "put": {
         "tags": [
           "admin"
         ],
         "summary": "Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e",
-        "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e\n(`nfse-nacional`, `nfse-municipal`) as duas chaves bastam.",
+        "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074; `POST /v1/admin/tenants/{tenant_id}/chave` se a atual não tem), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e\n(`nfse-nacional`, `nfse-municipal`) as duas chaves bastam.",
         "operationId": "habilitar_producao_v1_admin_tenants__tenant_id__producao_put",
         "parameters": [
           {
@@ -3987,7 +4184,7 @@
           "tenants"
         ],
         "summary": "Gera nova API key e invalida a anterior",
-        "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nCorpo é opcional: sem ele, o comportamento antigo continua (chave sem prazo e sem restrição).",
+        "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.",
         "operationId": "rotacionar_chave_v1_me_rotacionar_chave_post",
         "parameters": [
           {
@@ -4358,7 +4555,7 @@
           "consumidores"
         ],
         "summary": "Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem",
-        "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
+        "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais, ou prazo maior que o dela, responde `403 ESCOPO_INSUFICIENTE` e não cria credencial; sem `dias_validade`, a nova herda o prazo. Ampliar é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
         "operationId": "emitir_credencial_v1_consumidor_credenciais_post",
         "parameters": [
           {
@@ -8465,7 +8662,9 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "maximum": 9999,
+                  "minimum": 1
                 },
                 {
                   "type": "null"
@@ -8628,7 +8827,9 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "maximum": 9999,
+                  "minimum": 1
                 },
                 {
                   "type": "null"
@@ -8688,7 +8889,7 @@
           "tributacao"
         ],
         "summary": "Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)",
-        "description": "A apuração do ano passa a fechar com estas alíquotas (em 2027, no lugar do padrão do comunicado conjunto RFB/CGIBS de 23/12/2026), e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
+        "description": "A apuração do ano passa a fechar com estas alíquotas (em 2027, no lugar do padrão publicado, CBS de 10,4% e IBS de 0,1%), e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
         "operationId": "definir_v1_me_aliquotas_ibscbs__ano__put",
         "parameters": [
           {
@@ -11160,6 +11361,677 @@
         }
       }
     },
+    "/v1/tabelas/cclasstrib/{codigo}": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80)",
+        "description": "A tabela que o motor usa para conferir os documentos; a de `/v1/tax/classificacoes` é a da calculadora.",
+        "operationId": "consultar_cclasstrib_v1_tabelas_cclasstrib__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "quando",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)",
+              "title": "Quando"
+            },
+            "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CClassTribOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Código fora da tabela ou fora da vigência na data"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/imposto-seletivo/classificacoes": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Lista CST-IS e cClassTribIS vigentes na data",
+        "operationId": "listar_classificacoes_is_v1_tabelas_imposto_seletivo_classificacoes_get",
+        "parameters": [
+          {
+            "name": "quando",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)",
+              "title": "Quando"
+            },
+            "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)"
+          },
+          {
+            "name": "cst",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{3}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "CST-IS",
+              "title": "Cst"
+            },
+            "description": "CST-IS"
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "nfe",
+                    "nfce",
+                    "dere",
+                    "dir",
+                    "duimp"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só as permitidas no documento",
+              "title": "Modelo"
+            },
+            "description": "Só as permitidas no documento"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaClassificacaoIsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/imposto-seletivo/classificacoes/{codigo}": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Consulta um cClassTribIS por código e data",
+        "operationId": "consultar_classificacao_is_v1_tabelas_imposto_seletivo_classificacoes__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "quando",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)",
+              "title": "Quando"
+            },
+            "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaClassificacaoIsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Código fora da tabela ou fora da vigência na data"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/imposto-seletivo/ncm/{ncm}": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI",
+        "description": "Não calcula o imposto: a base e os ajustes de cada produto estão na Lei 15.588/2026.",
+        "operationId": "consultar_ncm_is_v1_tabelas_imposto_seletivo_ncm__ncm__get",
+        "parameters": [
+          {
+            "name": "ncm",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ncm"
+            }
+          },
+          {
+            "name": "quando",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)",
+              "title": "Quando"
+            },
+            "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaProdutoIsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NCM fora da tabela ou fora da vigência na data"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/imposto-seletivo/conferencia": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data",
+        "operationId": "conferir_is_v1_tabelas_imposto_seletivo_conferencia_get",
+        "parameters": [
+          {
+            "name": "cst",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{3}$",
+              "title": "Cst"
+            }
+          },
+          {
+            "name": "cclasstribis",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}$",
+              "title": "Cclasstribis"
+            }
+          },
+          {
+            "name": "ncm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{8}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ncm"
+            }
+          },
+          {
+            "name": "ex_tipi",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ex Tipi"
+            }
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "nfe",
+                    "nfce",
+                    "dere",
+                    "dir",
+                    "duimp"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Modelo"
+            }
+          },
+          {
+            "name": "quando",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)",
+              "title": "Quando"
+            },
+            "description": "Data do fato gerador ou da emissão (padrão: hoje em Brasília)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConferenciaIsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/cfop": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Busca CFOP por código ou descrição (só vigente)",
+        "description": "Código com ou sem ponto. O de grupo aparece com `grupo=true`; o revogado e o futuro não aparecem.",
+        "operationId": "buscar_cfop_v1_tabelas_cfop_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Código ou trecho da descrição",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Código ou trecho da descrição"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Máximo de itens na resposta",
+              "default": 20,
+              "title": "Limite"
+            },
+            "description": "Máximo de itens na resposta"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaCfopOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/cfop/{codigo}": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Consulta um CFOP por código (com vigência; inclui revogado, com a flag)",
+        "operationId": "consultar_cfop_v1_tabelas_cfop__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "quando",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data da operação (padrão: hoje)",
+              "title": "Quando"
+            },
+            "description": "Data da operação (padrão: hoje)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemCfopOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Código não existe na tabela oficial"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/gerar": {
       "post": {
         "tags": [
@@ -12566,11 +13438,8 @@
           "409": {
             "description": "Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado"
           },
-          "502": {
-            "description": "SOAP Fault: o autorizador recusou o envelope; nada gravado"
-          },
           "504": {
-            "description": "Autorizador inacessível; a linha fica em sem_confirmacao"
+            "description": "Autorizador inacessível ou SOAP Fault: pode ter sido recebido; a linha fica em sem_confirmacao"
           },
           "422": {
             "description": "Validation Error",
@@ -14933,7 +15802,7 @@
           "apuracao"
         ],
         "summary": "Consolida a competência (só documentos autorizados)",
-        "description": "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de 23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano} ou, em 2027, pelo padrão do mesmo comunicado (10,4% e 0,1%), e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
+        "description": "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de 23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano} ou, em 2027, pelo padrão publicado (CBS 10,4% e IBS 0,1%), e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
         "operationId": "consolidar_v1_apuracoes_post",
         "parameters": [
           {
@@ -15926,12 +16795,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -17315,12 +18182,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -17833,12 +18698,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -18835,12 +19698,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -18925,14 +19786,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -19536,12 +20394,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -19626,14 +20482,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -20237,12 +21090,10 @@
             },
             "headers": {
               "X-Aviso": {
-                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "description": "só quando há aviso: os códigos do campo `avisos` das respostas em JSON, separados por vírgula. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e, CT-e e CT-e OS, em produção até 28/02/2027): o grupo do Simples quebra uma regra que passa a rejeitar em 01/03/2027",
                 "schema": {
                   "type": "string",
-                  "enum": [
-                    "TOTAL_COM_CBS_IBS_DE_TESTE"
-                  ]
+                  "example": "SIMPLES_REGRA_ADIADA"
                 }
               }
             }
@@ -20327,14 +21178,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -21016,14 +21864,11 @@
           "429": {
             "description": "Cota de emissão excedida; a repetição da mesma chave não gasta cota"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Cota de emissão sem contagem (limitador fora do ar): nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -31329,7 +32174,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentoV2Out"
+                  "$ref": "#/components/schemas/EmissaoV2Out"
                 }
               }
             }
@@ -35701,9 +36546,9 @@
               }
             ],
             "title": "Aliquota Cbs",
-            "description": "Fração de 0 a 1 (0.088 = 8,8%), até 6 casas.",
+            "description": "Fração de 0 a 1 (0.104 = 10,4%), até 6 casas.",
             "examples": [
-              "0.088"
+              "0.104"
             ]
           },
           "aliquota_ibs": {
@@ -35822,6 +36667,18 @@
           "fonte": {
             "type": "string",
             "title": "Fonte"
+          },
+          "redutor_compra_governamental": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redutor Compra Governamental",
+            "description": "Fração do redutor da CBS nas compras da administração direta, autarquias e fundações (0.397 em 2027); `null`: ano sem redutor publicado"
           }
         },
         "type": "object",
@@ -36751,6 +37608,140 @@
         ],
         "title": "ApuracaoSimplesOut"
       },
+      "ApuradoNfseOut": {
+        "properties": {
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents",
+            "description": "base do ISSQN; a do IBS e da CBS está em `IBSCBS.valores.vBC_cents`"
+          },
+          "pAliqAplic_ppm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paliqaplic Ppm"
+          },
+          "vISSQN_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vissqn Cents"
+          },
+          "vTotalRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotalret Cents"
+          },
+          "vLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vliq Cents",
+            "description": "serviço menos descontos e retenções, com o ISSQN quando retido"
+          },
+          "vIBSUF_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vibsuf Cents"
+          },
+          "vIBSMun_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vibsmun Cents"
+          },
+          "vIBSTot_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vibstot Cents"
+          },
+          "vCBS_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcbs Cents"
+          },
+          "vTotNF_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotnf Cents",
+            "description": "total da nota (`IBSCBS/totCIBS/vTotNF`): igual a `vLiq` nas competências de 2026, e `vLiq` + `vCBS` + `vIBSTot` a partir de 2027 (Anexo I v1.02, linha 73, E1555). Até 28/02/2027 a CBS e o IBS são destaque de teste, sem cobrança: o valor a cobrar é `vLiq_cents`, e a resposta traz o aviso `TOTAL_COM_CBS_IBS_DE_TESTE`"
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ibscbs",
+            "description": "o grupo inteiro, com as tags do leiaute e a unidade no nome"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ApuradoNfseOut",
+        "description": "O que a SEFIN calculou, lido da NFS-e autorizada. O que ela não traz é nulo, nunca zero."
+      },
       "AquavTag": {
         "properties": {
           "vPrest_cents": {
@@ -37520,6 +38511,80 @@
         ],
         "title": "AvisoOut"
       },
+      "AvisoV2Out": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "identificador estável do aviso"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "fonte": {
+            "type": "string",
+            "title": "Fonte",
+            "description": "ato oficial que sustenta o aviso"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item",
+            "description": "item da nota; `null` quando é do documento"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag",
+            "description": "campo do leiaute de que o aviso fala"
+          },
+          "regra": {
+            "type": "string",
+            "title": "Regra",
+            "description": "norma que pede o campo; o mesmo texto de `fonte`"
+          },
+          "obrigatorio_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obrigatorio Desde",
+            "description": "data em que a produção passa a recusar a falta; `null` sem data publicada"
+          },
+          "obrigatorio_desde_homologacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obrigatorio Desde Homologacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensagem",
+          "fonte",
+          "tag",
+          "regra"
+        ],
+        "title": "AvisoV2Out"
+      },
       "BPeEmitirIn": {
         "properties": {
           "serie": {
@@ -37623,7 +38688,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -37998,6 +39063,66 @@
           "arquivo"
         ],
         "title": "Body_gerar_representacao_v1_representacoes_post"
+      },
+      "CClassTribOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "cst": {
+            "type": "string",
+            "title": "Cst"
+          },
+          "vigente": {
+            "type": "boolean",
+            "title": "Vigente"
+          },
+          "quando": {
+            "type": "string",
+            "format": "date",
+            "title": "Quando"
+          },
+          "aliquota_padrao": {
+            "type": "boolean",
+            "title": "Aliquota Padrao",
+            "description": "`true`: vale a alíquota do ano; `false`: uniforme, fixa ou sem alíquota"
+          },
+          "reducao_ibs_ppm": {
+            "type": "integer",
+            "title": "Reducao Ibs Ppm"
+          },
+          "reducao_cbs_ppm": {
+            "type": "integer",
+            "title": "Reducao Cbs Ppm"
+          },
+          "documentos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documentos",
+            "description": "Documentos que aceitam o código na data"
+          },
+          "na_calculadora": {
+            "type": "boolean",
+            "title": "Na Calculadora",
+            "description": "Se a calculadora da Receita também o tem na data; `false` não invalida o código"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "cst",
+          "vigente",
+          "quando",
+          "aliquota_padrao",
+          "reducao_ibs_ppm",
+          "reducao_cbs_ppm",
+          "documentos",
+          "na_calculadora"
+        ],
+        "title": "CClassTribOut"
       },
       "CServIn": {
         "properties": {
@@ -38739,7 +39864,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -39140,7 +40265,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)"
+            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "valor_liquido": {
             "anyOf": [
@@ -39800,7 +40925,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)"
+            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "valor_liquido": {
             "anyOf": [
@@ -40331,7 +41456,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)"
+            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "valor_liquido": {
             "anyOf": [
@@ -40987,7 +42112,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "rntrc": {
             "anyOf": [
@@ -41699,7 +42824,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "rntrc": {
             "anyOf": [
@@ -42221,7 +43346,7 @@
               }
             ],
             "title": "Valor Total Dfe",
-            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360); vTPrest até 28/02/2027, mais IBS e CBS desde 01/03/2027 (365)"
           },
           "rntrc": {
             "anyOf": [
@@ -45608,6 +46733,170 @@
         "type": "object",
         "title": "CiotTag"
       },
+      "ClassificacaoIsOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "cst": {
+            "type": "string",
+            "title": "Cst"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "fundamento_lc_214": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundamento Lc 214"
+          },
+          "fundamento_lei_15588": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundamento Lei 15588"
+          },
+          "ncms": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncms",
+            "description": "Prefixos de NCM; `null`: todos; vazia: a classificação não é de produto"
+          },
+          "tipo_aliquota": {
+            "type": "string",
+            "title": "Tipo Aliquota"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "Percentual, quando é da própria classificação"
+          },
+          "percentual_reducao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentual Reducao"
+          },
+          "regra_reducao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regra Reducao"
+          },
+          "base_de_calculo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base De Calculo"
+          },
+          "tributacao_regular": {
+            "type": "boolean",
+            "title": "Tributacao Regular"
+          },
+          "exige_grupo": {
+            "type": "boolean",
+            "title": "Exige Grupo"
+          },
+          "exige_reducao": {
+            "type": "boolean",
+            "title": "Exige Reducao"
+          },
+          "documentos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documentos"
+          },
+          "inicio_vigencia": {
+            "type": "string",
+            "format": "date",
+            "title": "Inicio Vigencia"
+          },
+          "fim_vigencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim Vigencia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "cst",
+          "nome",
+          "descricao",
+          "fundamento_lc_214",
+          "fundamento_lei_15588",
+          "ncms",
+          "tipo_aliquota",
+          "aliquota",
+          "percentual_reducao",
+          "regra_reducao",
+          "base_de_calculo",
+          "tributacao_regular",
+          "exige_grupo",
+          "exige_reducao",
+          "documentos",
+          "inicio_vigencia",
+          "fim_vigencia"
+        ],
+        "title": "ClassificacaoIsOut"
+      },
       "ClassificacaoOut": {
         "properties": {
           "codigo": {
@@ -47437,6 +48726,60 @@
         "title": "Conferencia",
         "description": "Os valores devidos que a Receita tem de calcular igual para transmitir (regra f, `indicadorComparacao`)."
       },
+      "ConferenciaIsOut": {
+        "properties": {
+          "quando": {
+            "type": "string",
+            "format": "date",
+            "title": "Quando"
+          },
+          "incide": {
+            "type": "boolean",
+            "title": "Incide",
+            "description": "Se o imposto já incide e se destaca na data; a tabela vale antes disso"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso",
+            "description": "Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter mudado as alíquotas"
+          },
+          "procedencia": {
+            "items": {
+              "$ref": "#/components/schemas/FonteIsOut"
+            },
+            "type": "array",
+            "title": "Procedencia"
+          },
+          "valida": {
+            "type": "boolean",
+            "title": "Valida"
+          },
+          "motivos": {
+            "items": {
+              "$ref": "#/components/schemas/MotivoIsOut"
+            },
+            "type": "array",
+            "title": "Motivos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quando",
+          "incide",
+          "aviso",
+          "procedencia",
+          "valida",
+          "motivos"
+        ],
+        "title": "ConferenciaIsOut"
+      },
       "ConferenciaPrevia": {
         "properties": {
           "rbt12": {
@@ -47625,6 +48968,204 @@
         ],
         "title": "ConhecimentoIn",
         "description": "`infCTe` com a prestação parcial de um CT-e Simplificado (NT MDF-e 2024.002 v1.01)."
+      },
+      "ConsultaClassificacaoIsOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "cst": {
+            "type": "string",
+            "title": "Cst"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "fundamento_lc_214": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundamento Lc 214"
+          },
+          "fundamento_lei_15588": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundamento Lei 15588"
+          },
+          "ncms": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncms",
+            "description": "Prefixos de NCM; `null`: todos; vazia: a classificação não é de produto"
+          },
+          "tipo_aliquota": {
+            "type": "string",
+            "title": "Tipo Aliquota"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "Percentual, quando é da própria classificação"
+          },
+          "percentual_reducao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentual Reducao"
+          },
+          "regra_reducao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regra Reducao"
+          },
+          "base_de_calculo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base De Calculo"
+          },
+          "tributacao_regular": {
+            "type": "boolean",
+            "title": "Tributacao Regular"
+          },
+          "exige_grupo": {
+            "type": "boolean",
+            "title": "Exige Grupo"
+          },
+          "exige_reducao": {
+            "type": "boolean",
+            "title": "Exige Reducao"
+          },
+          "documentos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documentos"
+          },
+          "inicio_vigencia": {
+            "type": "string",
+            "format": "date",
+            "title": "Inicio Vigencia"
+          },
+          "fim_vigencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim Vigencia"
+          },
+          "quando": {
+            "type": "string",
+            "format": "date",
+            "title": "Quando"
+          },
+          "incide": {
+            "type": "boolean",
+            "title": "Incide",
+            "description": "Se o imposto já incide e se destaca na data; a tabela vale antes disso"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso",
+            "description": "Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter mudado as alíquotas"
+          },
+          "procedencia": {
+            "items": {
+              "$ref": "#/components/schemas/FonteIsOut"
+            },
+            "type": "array",
+            "title": "Procedencia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "cst",
+          "nome",
+          "descricao",
+          "fundamento_lc_214",
+          "fundamento_lei_15588",
+          "ncms",
+          "tipo_aliquota",
+          "aliquota",
+          "percentual_reducao",
+          "regra_reducao",
+          "base_de_calculo",
+          "tributacao_regular",
+          "exige_grupo",
+          "exige_reducao",
+          "documentos",
+          "inicio_vigencia",
+          "fim_vigencia",
+          "quando",
+          "incide",
+          "aviso",
+          "procedencia"
+        ],
+        "title": "ConsultaClassificacaoIsOut",
+        "description": "A classificação com o que toda consulta do imposto informa: data, incidência, aviso e procedência."
       },
       "ConsultaDistribuicaoIn": {
         "properties": {
@@ -51775,6 +53316,20 @@
         "title": "DescargaIn",
         "description": "`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga\nprópria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26), salvo no\ncarregamento posterior."
       },
+      "DescartarDlqIn": {
+        "properties": {
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoDoDescarte",
+            "description": "Por que o trabalho não será refeito. Declarado por quem encerra; vai para a trilha de auditoria"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "title": "DescartarDlqIn"
+      },
       "DescontoCondominioIn": {
         "properties": {
           "tp_desconto": {
@@ -55359,7 +56914,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -55981,7 +57536,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "modelo": {
             "type": "string",
@@ -56115,15 +57670,13 @@
           "apurado_pela_autoridade": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/ApuradoNfseOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Apurado Pela Autoridade",
-            "description": "o que a SEFIN calculou (`infNFSe/valores` e, em `IBSCBS`, `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`: `vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
+            "description": "o que a SEFIN calculou (`infNFSe/valores` e `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
           },
           "substituicao": {
             "anyOf": [
@@ -56168,7 +57721,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "modelo": {
             "type": "string",
@@ -56310,15 +57863,13 @@
           "apurado_pela_autoridade": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/ApuradoNfseOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Apurado Pela Autoridade",
-            "description": "o que a SEFIN calculou (`infNFSe/valores` e, em `IBSCBS`, `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`: `vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
+            "description": "o que a SEFIN calculou (`infNFSe/valores` e `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
           },
           "substituicao": {
             "anyOf": [
@@ -56625,7 +58176,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "modelo": {
             "type": "string",
@@ -57589,6 +59140,161 @@
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
       },
+      "EmissaoV2Out": {
+        "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoV2Out"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão: o que a norma pede e a nota não trouxe, `COMPRA_GOV_FORA_DO_ART_473`, quando a alíquota da compra governamental contraria o art. 473 da LC 214/2025 e nenhuma regra de validação a recusa (os dois só na resposta da emissão), e `TOTAL_COM_CBS_IBS_DE_TESTE`, quando o vNFTot de 01/01 a 28/02/2027 soma IBS ou CBS, ainda não cobrados (também na consulta)"
+          },
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "vocabulário da ONB-030"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "sefaz",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao",
+            "description": "cStat e xMotivo literais da autoridade"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "presente no documento emitido em contingência: modalidade, dhCont, xJust, prazo e situação (ONB-043)"
+          },
+          "leiaute": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Leiaute"
+          },
+          "calculo": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Calculo"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "outra_nota_da_venda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outra Nota Da Venda",
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+          },
+          "sequencia_aviso": {
+            "type": "integer",
+            "title": "Sequencia Aviso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "estado",
+          "ambiente",
+          "autoridade",
+          "prova",
+          "leiaute",
+          "calculo",
+          "sequencia_aviso"
+        ],
+        "title": "EmissaoV2Out",
+        "description": "Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem, junto do aviso do\ntotal, que elas repetem."
+      },
       "EmissorDCeIn": {
         "properties": {
           "tipo": {
@@ -58173,6 +59879,23 @@
           },
           "enderEmit": {
             "$ref": "#/components/schemas/EnderecoNFComIn"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs"
           }
         },
         "additionalProperties": false,
@@ -58862,6 +60585,52 @@
         ],
         "title": "EmitirCcmei",
         "description": "`EMITIRCCMEI121`: o PDF do Certificado da Condição de MEI; sem parâmetro."
+      },
+      "EmitirChaveIn": {
+        "properties": {
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade"
+          },
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "leitura",
+                    "emissao",
+                    "eventos",
+                    "recebidos",
+                    "producao"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dias_validade",
+          "escopos"
+        ],
+        "title": "EmitirChaveIn",
+        "description": "Chave nova emitida pela plataforma para um tenant que já existe. Pode ampliar o que a atual tem.\n\nOs dois campos são obrigatórios, para ninguém dar acesso amplo por esquecimento: `null` em `escopos` é chave sem\nrestrição, e em `dias_validade`, sem prazo. Lista vazia é \"nenhum escopo\"."
       },
       "EmitirComprovante": {
         "properties": {
@@ -62289,7 +64058,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -62420,12 +64189,6 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
-            "default": false
           }
         },
         "type": "object",
@@ -62497,12 +64260,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "há procEventoDCe gravado: só com ele o cancelamento é aceito"
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de um cancelamento que ficou sem resposta: ela não prova que o anterior ficou de fora, e só a consulta decide",
-            "default": false
           },
           "proxima_acao": {
             "anyOf": [
@@ -62833,12 +64590,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) diz que o evento existe no autorizador, mas vem sem protocolo e sem prova",
-            "default": false
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
             "default": false
           }
         },
@@ -65266,7 +67017,7 @@
               "padrao_do_comunicado"
             ],
             "title": "Origem",
-            "description": "`oficial`: tabela de referência da calculadora da Receita para o ano. `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}. `padrao_do_comunicado`: 2027 sem alíquota gravada (CBS 10,4% e IBS 0,1%, comunicado conjunto RFB/CGIBS de 23/12/2026)."
+            "description": "`oficial`: tabela de referência da calculadora da Receita para o ano. `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}. `padrao_do_comunicado`: 2027 sem alíquota gravada (CBS 10,4%, Tabela de Alíquotas da CBS e comunicado conjunto RFB/CGIBS de 23/12/2026; IBS 0,1%)."
           },
           "ano": {
             "type": "integer",
@@ -65275,7 +67026,7 @@
           "aliquota_cbs": {
             "type": "string",
             "title": "Aliquota Cbs",
-            "description": "Fração (0.088 = 8,8%)."
+            "description": "Fração (0.104 = 10,4%)."
           },
           "aliquota_ibs": {
             "type": "string",
@@ -65335,6 +67086,29 @@
         ],
         "title": "FonteAliquotaIbsCbsOut",
         "description": "De onde veio a alíquota de IBS/CBS usada na consolidação — copiada no momento em que ela rodou."
+      },
+      "FonteIsOut": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "title": "Documento"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteIsOut"
       },
       "FonteOut": {
         "properties": {
@@ -67110,6 +68884,16 @@
                 "type": "null"
               }
             ]
+          },
+          "gTribSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribSnDFeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -67183,7 +68967,7 @@
           "cClassTrib"
         ],
         "title": "IbsCbsComSnIn",
-        "description": "`TTribNFAg`: o da NFGás e o `gTribSN`."
+        "description": "`TTribNFAg`, `TTribNFCom` e `TTribBPe`: o da NFGás e o `gTribSN`."
       },
       "IbsCbsCteTag": {
         "properties": {
@@ -67545,6 +69329,16 @@
           },
           "gCBS": {
             "$ref": "#/components/schemas/CbsTotIn"
+          },
+          "gTribSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "gEstornoCred": {
             "anyOf": [
@@ -71371,6 +73165,24 @@
         "title": "IcmsPrevistoIn",
         "description": "`gICMSPrevistoPagtoAntecip`: ICMS a incidir no fornecimento futuro (NT 2026.004 v1.02, pp. 5-6)."
       },
+      "IcmsPrevistoNfeIn": {
+        "properties": {
+          "vICMSPrevisto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicmsprevisto Cents",
+            "description": "0 quando o fornecimento não terá ICMS devido (NB02, observação 1)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vICMSPrevisto_cents"
+        ],
+        "title": "IcmsPrevistoNfeIn",
+        "description": "`ICMS/ICMSPrevistoPagtoAntecip` (NB01, NT 2026.008 v1.02): o ICMS que incidirá no fornecimento futuro."
+      },
       "IcmsRegimeIn": {
         "properties": {
           "origem": {
@@ -73938,12 +75750,22 @@
               }
             ],
             "title": "Infadfisco"
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsBpeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "ImpTMIn",
-        "description": "`det/imp`: exatamente um grupo de ICMS (`TImp`) e `infAdFisco`; sem IBS/CBS (indisponível)."
+        "description": "`det/imp`: exatamente um grupo de ICMS (`TImp`), `infAdFisco` e o `IBSCBS` do trecho."
       },
       "ImpostoDevolIn": {
         "properties": {
@@ -74147,7 +75969,7 @@
           "IBSCBS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IbsCbsDfeIn"
+                "$ref": "#/components/schemas/IbsCbsComSnIn"
               },
               {
                 "type": "null"
@@ -78719,6 +80541,115 @@
         ],
         "title": "ItemCestOut"
       },
+      "ItemCfopOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "grupo": {
+            "type": "boolean",
+            "title": "Grupo",
+            "description": "Código de grupo (ex.: 5100): classifica e não vai em documento"
+          },
+          "sentido": {
+            "type": "string",
+            "title": "Sentido",
+            "description": "`entrada` ou `saida`"
+          },
+          "destino": {
+            "type": "string",
+            "title": "Destino",
+            "description": "`interna`, `interestadual` ou `exterior`"
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio",
+            "description": "Nulo no código de grupo: a fonte não traz a vigência"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          },
+          "vigente": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vigente",
+            "description": "Na data pedida; nulo se a fonte não traz a vigência"
+          },
+          "revogado": {
+            "type": "boolean",
+            "title": "Revogado"
+          },
+          "indicadores": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicadores",
+            "description": "Colunas da tabela do Portal da NF-e (`indNFe`, `indDevol`, `indRetor`...)"
+          },
+          "redacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedacaoCfopOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Redação em vigor na data pedida; nula antes de 01/06/2024, que a fonte não traz"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "descricao",
+          "grupo",
+          "sentido",
+          "destino",
+          "inicio",
+          "fim",
+          "vigente",
+          "revogado",
+          "indicadores",
+          "redacao"
+        ],
+        "title": "ItemCfopOut"
+      },
       "ItemDoLoteV2In": {
         "properties": {
           "calculo": {
@@ -79497,7 +81428,7 @@
               }
             ],
             "title": "Ndpi",
-            "description": "número do DPI na internação (NT 2025.002-RTC v1.61, I07); só NF-e, com grupo II"
+            "description": "número do DPI na internação (NT 2025.002-RTC v1.62, I07); só NF-e, com grupo II"
           },
           "indBemMovelUsado": {
             "anyOf": [
@@ -79511,6 +81442,25 @@
             ],
             "title": "Indbemmovelusado",
             "description": "1 bem móvel usado (art. 171), 2 venda e 3 revenda de bem de capital usado (arts. 406/407)"
+          },
+          "cAtivSN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "01",
+                  "02",
+                  "03",
+                  "04",
+                  "90"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cativsn",
+            "description": "código de atividade do Simples (NT 2026.005 v1.01, I17d): 01 revenda ou venda de industrializado próprio (Anexo I), 02 outros bens sem ICMS (Anexo I), 03 e 04 os mesmos com industrialização incentivada na ZFM (Anexo II), 90 operação não tributável. Só CRT 1 ou 2, ou CRT 3 com tpRegimeIBSCBS 2, 3 ou 4"
           },
           "indEscala": {
             "anyOf": [
@@ -79722,6 +81672,17 @@
                 "type": "null"
               }
             ]
+          },
+          "ICMSPrevistoPagtoAntecip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsPrevistoNfeIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "no lugar do ICMS, só com gCompraGov/tpOperGov 4 (NT 2026.008 v1.02, NB01)"
           },
           "IPI": {
             "anyOf": [
@@ -79938,7 +81899,7 @@
               }
             ],
             "title": "Vitem Cents",
-            "description": "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
+            "description": "valor total do item (NT 2025.002-RTC v1.62, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e IS na nota emitida desde 01/01/2027 (NT 2026.008 v1.02); não conferido na importação (CFOP 3xxx) desde 2027; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
           },
           "vProdLiq_cents": {
             "anyOf": [
@@ -80116,6 +82077,90 @@
         ],
         "title": "ListaCestOut"
       },
+      "ListaCfopOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "tamanho_tabela": {
+            "type": "integer",
+            "title": "Tamanho Tabela"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemCfopOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "procedencia": {
+            "$ref": "#/components/schemas/ProcedenciaCfop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "tamanho_tabela",
+          "itens",
+          "procedencia"
+        ],
+        "title": "ListaCfopOut"
+      },
+      "ListaClassificacaoIsOut": {
+        "properties": {
+          "quando": {
+            "type": "string",
+            "format": "date",
+            "title": "Quando"
+          },
+          "incide": {
+            "type": "boolean",
+            "title": "Incide",
+            "description": "Se o imposto já incide e se destaca na data; a tabela vale antes disso"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso",
+            "description": "Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter mudado as alíquotas"
+          },
+          "procedencia": {
+            "items": {
+              "$ref": "#/components/schemas/FonteIsOut"
+            },
+            "type": "array",
+            "title": "Procedencia"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ClassificacaoIsOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quando",
+          "incide",
+          "aviso",
+          "procedencia",
+          "total",
+          "itens"
+        ],
+        "title": "ListaClassificacaoIsOut"
+      },
       "ListaDocumentosOut": {
         "properties": {
           "itens": {
@@ -80235,6 +82280,60 @@
           "itens"
         ],
         "title": "ListaPendentesOut"
+      },
+      "ListaProdutoIsOut": {
+        "properties": {
+          "quando": {
+            "type": "string",
+            "format": "date",
+            "title": "Quando"
+          },
+          "incide": {
+            "type": "boolean",
+            "title": "Incide",
+            "description": "Se o imposto já incide e se destaca na data; a tabela vale antes disso"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso",
+            "description": "Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter mudado as alíquotas"
+          },
+          "procedencia": {
+            "items": {
+              "$ref": "#/components/schemas/FonteIsOut"
+            },
+            "type": "array",
+            "title": "Procedencia"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ProdutoIsOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quando",
+          "incide",
+          "aviso",
+          "procedencia",
+          "total",
+          "itens"
+        ],
+        "title": "ListaProdutoIsOut"
       },
       "ListaRecebidosOut": {
         "properties": {
@@ -83613,6 +85712,42 @@
         ],
         "title": "ModeloV2"
       },
+      "MotivoDoDescarte": {
+        "type": "string",
+        "enum": [
+          "ja_entregue",
+          "entrega_apagada",
+          "vinculo_revogado",
+          "destino_desativado",
+          "refeito_na_origem",
+          "sem_efeito"
+        ],
+        "title": "MotivoDoDescarte",
+        "description": "Lista fechada: o motivo fica na trilha, que não se apaga, e texto livre poderia levar dado pessoal."
+      },
+      "MotivoIsOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "campo": {
+            "type": "string",
+            "title": "Campo"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "campo",
+          "texto"
+        ],
+        "title": "MotivoIsOut"
+      },
       "MudancaOutroMunicipio": {
         "properties": {
           "ufOrigem": {
@@ -84066,7 +86201,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -84471,7 +86606,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -84714,7 +86849,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -84957,7 +87092,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027"
           },
           "chave": {
             "type": "string",
@@ -89856,13 +91991,14 @@
           },
           "gCompraGov": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/CompraGovIn"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Gcompragov",
-            "description": "não montado: 409"
+            "description": "compra governamental (NT 2025.002-RTC v1.62, BB01): só na NF-e; na NFC-e, 422 (rejeição 1006)"
           },
           "gPagAntecipado": {
             "anyOf": [
@@ -91599,6 +93735,51 @@
         "title": "Procedencia",
         "description": "De onde o dado veio — sem isso, a resposta é alegação."
       },
+      "ProcedenciaCfop": {
+        "properties": {
+          "fonte": {
+            "type": "string",
+            "title": "Fonte"
+          },
+          "sha256_origem": {
+            "type": "string",
+            "title": "Sha256 Origem",
+            "description": "Hash do arquivo oficial de origem"
+          },
+          "extraido_em": {
+            "type": "string",
+            "title": "Extraido Em"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "fonte_nota_explicativa": {
+            "type": "string",
+            "title": "Fonte Nota Explicativa"
+          },
+          "sha256_nota_explicativa": {
+            "type": "string",
+            "title": "Sha256 Nota Explicativa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fonte",
+          "sha256_origem",
+          "extraido_em",
+          "fonte_nota_explicativa",
+          "sha256_nota_explicativa"
+        ],
+        "title": "ProcedenciaCfop"
+      },
       "ProcessoIn": {
         "properties": {
           "tpProc": {
@@ -92259,6 +94440,127 @@
         ],
         "title": "ProducaoIn",
         "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\nVale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,\ncancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,\n`cte`, `cteos`, `mdfe`, `nf3e` e `dce` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e\n(`/v1/emissoes`, integrações, lotes, cancelamento e eventos); `integra-contador` para toda chamada ao\nIntegra Contador real (`ambiente=producao` em `/v1/integra-contador`; ADR 0042). Sem o modelo aqui, a produção dele é recusada\ncom `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar."
+      },
+      "ProdutoIsOut": {
+        "properties": {
+          "ncm": {
+            "type": "string",
+            "title": "Ncm"
+          },
+          "ex_tipi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ex Tipi"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "Percentual; `null`: a tabela não traz o número, só a regra em `regra_aliquota`"
+          },
+          "regra_aliquota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regra Aliquota"
+          },
+          "aliquota_especifica": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Especifica",
+            "description": "R$ por `unidade`"
+          },
+          "unidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidade"
+          },
+          "fator_na_importacao": {
+            "type": "string",
+            "title": "Fator Na Importacao"
+          },
+          "base_de_calculo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base De Calculo"
+          },
+          "exige_teor_alcoolico": {
+            "type": "boolean",
+            "title": "Exige Teor Alcoolico"
+          },
+          "inicio_vigencia": {
+            "type": "string",
+            "format": "date",
+            "title": "Inicio Vigencia"
+          },
+          "fim_vigencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim Vigencia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ncm",
+          "ex_tipi",
+          "descricao",
+          "aliquota",
+          "regra_aliquota",
+          "aliquota_especifica",
+          "unidade",
+          "fator_na_importacao",
+          "base_de_calculo",
+          "exige_teor_alcoolico",
+          "inicio_vigencia",
+          "fim_vigencia"
+        ],
+        "title": "ProdutoIsOut"
       },
       "ProdutoPredominanteIn": {
         "properties": {
@@ -94519,7 +96821,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RedBcIn",
-        "description": "`gRedBC` (UB16a, NT 2025.002-RTC v1.61): redução da base dos arts. 406 e 407 da LC 214/25.\n\nSó com `indBemMovelUsado` 2 ou 3 (regra UB16a-10, conferida em `app.contrato_v2.regras_rtc`)."
+        "description": "`gRedBC` (UB16a, NT 2025.002-RTC v1.62): redução da base dos arts. 406 e 407 da LC 214/25.\n\nSó com `indBemMovelUsado` 2 ou 3 (regra UB16a-10, conferida em `app.contrato_v2.regras_rtc`)."
       },
       "RedIn": {
         "properties": {
@@ -94543,6 +96845,49 @@
           "pAliqEfet_ppm"
         ],
         "title": "RedIn"
+      },
+      "RedacaoCfopOut": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "nota_explicativa": {
+            "type": "string",
+            "title": "Nota Explicativa"
+          },
+          "ato": {
+            "type": "string",
+            "title": "Ato"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date",
+            "title": "Inicio"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo",
+          "nota_explicativa",
+          "ato",
+          "inicio",
+          "fim"
+        ],
+        "title": "RedacaoCfopOut",
+        "description": "Texto do Convênio s/nº de 1970 (CONFAZ), com o ato que o deu."
       },
       "Reducao": {
         "properties": {
@@ -95908,7 +98253,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RotacionarChaveIn",
-        "description": "Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que\nmantém compatibilidade com quem já usa a chave para tudo. ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
+        "description": "Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.\n\nA chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem restrição\npode pedir qualquer escopo; lista vazia é \"nenhum\".\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
       },
       "RoteiroOut": {
         "properties": {
@@ -100804,6 +103149,16 @@
             "minimum": 0.0,
             "title": "Vicms Cents"
           },
+          "IBSCBSTot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsTotDfeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "vTotDFe_cents": {
             "anyOf": [
               {
@@ -101224,7 +103579,7 @@
               }
             ],
             "title": "Vnftot Cents",
-            "description": "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002-RTC v1.61, W60-10); obrigatório com IBSCBSTot a partir de 26/04/2027 (W60-05)"
+            "description": "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002-RTC v1.62, W60-10); obrigatório com IBSCBSTot a partir de 26/04/2027 (W60-05)"
           }
         },
         "additionalProperties": false,
@@ -105939,12 +108294,6 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se decide em POST .../eventos/{idempotencia}/reconsultar",
-            "default": false
           }
         },
         "type": "object",
@@ -106029,7 +108378,7 @@
               }
             ],
             "title": "Aliquota Cbs",
-            "description": "CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% do comunicado conjunto RFB/CGIBS de 23/12/2026, e 2028 fica pendente"
+            "description": "CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% da Tabela de Alíquotas da CBS (Resolução do Senado Federal 61/2026), e 2028 fica pendente"
           },
           "simples_regime_regular": {
             "anyOf": [
@@ -106058,7 +108407,7 @@
             "type": "array",
             "uniqueItems": true,
             "title": "Nao Incidentes",
-            "description": "tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, UB16-10) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`"
+            "description": "tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`"
           }
         },
         "additionalProperties": false,
@@ -106572,7 +108921,7 @@
           "vCBS_cents"
         ],
         "title": "ValoresIbsCbsIn",
-        "description": "`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.\n\n`competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.61) como **obrigatório** no XSD. Fica opcional aqui\npara que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD."
+        "description": "`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.\n\n`competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.62) como **obrigatório** no XSD. Fica opcional aqui\npara que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD."
       },
       "app__contrato_v2__grupos__VeiculoIn": {
         "properties": {
@@ -107431,6 +109780,24 @@
             ],
             "title": "Inscricao Suframa",
             "description": "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito válido (1186); exigida com gALCZFMCBS (1190)"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs",
+            "description": "C21a (NT 2026.005 v1.01, 2.1): 1 = Simples (CRT 1 ou 2) com opção pelo regime regular do IBS e da CBS; 2, 3 e 4 = regime normal (CRT 3) com opção pelo Simples pendente. Fora disso, não informar"
           }
         },
         "additionalProperties": false,

@@ -314,7 +314,7 @@ class TestEmissao:
         autorizador.respostas["recepcao"] = lambda chave: ret_nf3e(chave)
         cedo = await _emitir(cliente, emissor, _corpo(substitui_referencia=anterior["referencia"]))
         assert cedo.status_code == 409 and cedo.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
-        assert "reconsulte" in cedo.json()["detail"]
+        assert "situacao_incerta" in cedo.json()["detail"]
 
         autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "217", com_protocolo=False)
         reconsulta = await cliente.post(
@@ -518,13 +518,57 @@ class TestEmissao:
         )
         assert resposta.status_code == 504
 
-    async def test_fault_soap_vira_erro_envio(self, cliente, emissor, autorizador) -> None:
+    async def test_reconsulta_com_soap_fault_e_502_e_o_estado_fica(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """SOAP Fault na consulta: 502, nada gravado, o documento segue sem desfecho (antes, 500)."""
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        corpo = _corpo()
+        await _emitir(cliente, emissor, corpo)
+        autorizador.respostas["consulta"] = ErroSefazDefinitivo("soap:Receiver")
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/reconsultar"
+        resposta = await cliente.post(rota, headers=emissor["cabecalho"])
+        assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
+        assert (await _registro(corpo["referencia"])).estado == "situacao_incerta"
+
+    async def test_fault_soap_fica_sem_desfecho(self, cliente, emissor, autorizador) -> None:
+        """O SOAP Fault não prova que a NF3e não foi recebida: sem desfecho, como a queda."""
         autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
         corpo = _corpo()
         resposta = await _emitir(cliente, emissor, corpo)
-        assert resposta.status_code == 502 and resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.status_code == 504 and resposta.json()["pode_ter_sido_processada"] is True
         registro = await _registro(corpo["referencia"])
-        assert registro.estado == "erro_envio" and "SOAP Fault" in registro.rejeicao["xMotivo"]
+        assert registro.estado == "situacao_incerta"
+
+    async def test_erro_envio_de_antes_do_fault_sem_desfecho_que_a_consulta_desmente(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """Nota gravada quando o SOAP Fault da emissão era `erro_envio` (documento `FAULT`): a consulta diz que ela existe,
+        sem o protocolo. Deixa de ser "não saiu", e o número não pode ir para outra nota."""
+        from app.db.session import obter_sessionmaker
+
+        autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
+        corpo = _corpo()
+        await _emitir(cliente, emissor, corpo)
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(DocumentoV2).values(estado="erro_envio", rejeicao={"cStat": "FAULT"})
+            )
+            await sessao.execute(update(FiscalDocument).values(codigo_status="FAULT"))
+            await sessao.commit()
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, com_protocolo=False)
+
+        saida = await cliente.post(
+            f"/v2/nf3e/documentos/{corpo['referencia']}/reconsultar", headers=emissor["cabecalho"]
+        )
+
+        assert saida.status_code == 200, saida.text
+        assert (saida.json()["estado"], saida.json()["rejeicao"]) == ("situacao_incerta", None)
+        substituta = await _emitir(
+            cliente, emissor, _corpo(substitui_referencia=corpo["referencia"])
+        )
+        assert substituta.status_code == 409, substituta.text
+        assert substituta.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
 
     async def test_circuito_aberto_nao_grava(self, cliente, emissor, autorizador) -> None:
         from app.core.resiliencia import chave_sefaz
@@ -766,6 +810,184 @@ class TestEventos:
         assert saida["estado"] == "registrado"
         de_novo = (await cliente.post(rota, headers=emissor["cabecalho"])).json()
         assert de_novo["ja_existia"] is True and de_novo["estado"] == "registrado"
+
+    async def test_recusa_da_repeticao_sem_resposta_deixa_o_pedido_incerto(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """O cancelamento ficou sem resposta; o pedido seguinte reenvia e recebe 108, que não diz se o primeiro foi
+        registrado: o pedido segue `situacao_incerta`, com o cStat da recusa, nunca `rejeitado`."""
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        assert (
+            await self._pedir(cliente, emissor, corpo["referencia"], _evento())
+        ).status_code == 504
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "108", protocolo=None)
+        outro = (await self._pedir(cliente, emissor, corpo["referencia"], _evento())).json()
+        assert outro["estado"] == "situacao_incerta" and outro["rejeicao"]["cStat"] == "108", outro
+
+    async def test_reconsulta_do_evento_com_soap_fault_e_502_e_nada_muda(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """SOAP Fault na consulta do evento: ela só lê; 502, o pedido segue sem desfecho (não 500)."""
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        evento = _evento()
+        await self._pedir(cliente, emissor, corpo["referencia"], evento)
+        autorizador.respostas["consulta"] = ErroSefazDefinitivo("soap:Receiver")
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{evento['idempotencia']}/reconsultar"
+        resposta = await cliente.post(rota, headers=emissor["cabecalho"])
+        assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
+        # O Fault não prova nada sobre o evento: pode estar registrado (revisão fault4, R2).
+        assert (resposta.json()["pode_ter_sido_processada"], resposta.json()["retryable"]) == (
+            True,
+            True,
+        )
+        lista = await cliente.get(
+            f"/v2/nf3e/documentos/{corpo['referencia']}/eventos", headers=emissor["cabecalho"]
+        )
+        assert [e["estado"] for e in lista.json()] == ["situacao_incerta"]
+
+    async def test_reconsulta_do_evento_toma_a_trava_do_evento_antes_do_documento(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """Revisão fault4, R1: a reconsulta do evento pelo `/v2` toma a trava de quem envia o evento antes da do
+        documento, como a v1 e os transportes. Com a trava do evento em outra conexão, ela espera sem segurar o
+        documento; antes, seguia direto, travava o documento e podia descartar a linha sob quem a reservava."""
+        import asyncio
+
+        from app.core.idempotencia import travar
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy.exc import DBAPIError
+
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        evento = _evento()
+        await self._pedir(cliente, emissor, corpo["referencia"], evento)
+        async with obter_sessionmaker()() as sessao:
+            gravado = await sessao.scalar(select(NfeEvento))
+            documento = await sessao.get(FiscalDocument, gravado.fiscal_document_id)
+            chave, tenant_id, documento_id = documento.chave, documento.tenant_id, documento.id
+            tipo = gravado.tipo_evento
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "100")
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{evento['idempotencia']}/reconsultar"
+
+        async with obter_sessionmaker()() as dono:
+            await travar(dono, tenant_id, f"evento:nf3e:{chave}:{tipo}")
+            tarefa = asyncio.create_task(cliente.post(rota, headers=emissor["cabecalho"]))
+            await asyncio.sleep(1.5)
+            esperando = not tarefa.done()
+            async with obter_sessionmaker()() as outra:
+                try:
+                    await outra.execute(
+                        select(FiscalDocument.id)
+                        .where(FiscalDocument.id == documento_id)
+                        .with_for_update(nowait=True)
+                    )
+                    documento_livre = True
+                except DBAPIError:
+                    documento_livre = False
+                await outra.rollback()
+            await dono.rollback()
+        resposta = await tarefa
+        assert esperando and documento_livre
+        assert resposta.status_code == 200, resposta.text
+
+    async def _envelhecer(self) -> None:
+        from app.db.session import obter_sessionmaker
+
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
+            )
+            await envelhecer_envios(sessao)
+            await sessao.commit()
+
+    async def test_provado_nao_registrado_e_depois_recusado_e_rejeitado(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """Como nos outros seis modelos: a reconsulta provou a ausência do primeiro cancelamento, e a recusa do pedido
+        seguinte é `rejeitado`, com o documento `autorizado`. Antes, a linha provada ausente ficava, o pedido seguinte a
+        reenviava como dúvida e a recusa voltava a `situacao_incerta`, com o documento em `cancelamento_pendente`."""
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        primeiro = _evento()
+        await self._pedir(cliente, emissor, corpo["referencia"], primeiro)
+        await self._envelhecer()
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{primeiro['idempotencia']}/reconsultar"
+        assert (await cliente.post(rota, headers=emissor["cabecalho"])).json()[
+            "estado"
+        ] == "nao_registrado"
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "220", protocolo=None)
+        segundo = (await self._pedir(cliente, emissor, corpo["referencia"], _evento())).json()
+        assert segundo["estado"] == "rejeitado", segundo
+        documento = await cliente.get(
+            f"/v2/nf3e/documentos/{corpo['referencia']}", headers=emissor["cabecalho"]
+        )
+        assert documento.json()["estado"] == "autorizado"
+
+    async def test_queda_ao_desfazer_o_pedido_que_nao_saiu_fica_reconsultavel(
+        self, cliente, emissor, autorizador, monkeypatch
+    ) -> None:
+        """Circuito aberto: a intenção já saiu do banco e o processo cai antes de o pedido sair. O pedido fica incerto e
+        sem linha ligada, e a reconsulta o decide como nos outros modelos: `nao_registrado`, passada a janela do envio."""
+        from app.api.v2 import nf3e as rota_nf3e
+        from app.core.resiliencia import chave_sefaz
+
+        from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
+
+        corpo = await _autorizada(cliente, emissor)
+        circuito = registro_padrao.obter(
+            chave_sefaz("RS", "nf3e-evento", ambiente="2", modelo="66")
+        )
+        for _ in range(10):
+            circuito.registrar_falha()
+
+        async def cai(*_a, **_k) -> None:
+            raise QuedaDoProcesso()
+
+        evento = _evento()
+        with monkeypatch.context() as queda:
+            queda.setattr(rota_nf3e, "desfazer_pedido", cai)
+            await derrubada(self._pedir(cliente, emissor, corpo["referencia"], evento))
+        assert "evento" not in autorizador.servicos(), "nada saiu"
+
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{evento['idempotencia']}/reconsultar"
+        recente = await cliente.post(rota, headers=emissor["cabecalho"])
+        assert recente.status_code == 200, recente.text
+        assert recente.json()["estado"] == "situacao_incerta"
+        await self._envelhecer()
+        decidido = await cliente.post(rota, headers=emissor["cabecalho"])
+        assert decidido.json()["estado"] == "nao_registrado", decidido.text
+        documento = await cliente.get(
+            f"/v2/nf3e/documentos/{corpo['referencia']}", headers=emissor["cabecalho"]
+        )
+        assert documento.json()["estado"] == "autorizado"
+        registro_padrao.resetar()
+        repetido = await self._pedir(cliente, emissor, corpo["referencia"], evento)
+        assert repetido.json()["estado"] == "registrado", repetido.text
+
+    async def test_dois_pedidos_da_mesma_intencao_sao_decididos_juntos(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """O pedido A ficou sem resposta há uma hora; o B (outra `idempotencia`) reenviou a mesma intenção, sem
+        resposta. A reconsulta de A não o decide pela idade dele; passada a janela de B, os dois saem juntos."""
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        a, b = _evento(), _evento()
+        await self._pedir(cliente, emissor, corpo["referencia"], a)
+        await self._envelhecer()
+        await self._pedir(cliente, emissor, corpo["referencia"], b)
+        base = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos"
+        rota_a = f"{base}/{a['idempotencia']}/reconsultar"
+        assert (await cliente.post(rota_a, headers=emissor["cabecalho"])).json()[
+            "estado"
+        ] == "situacao_incerta"
+        await self._envelhecer()
+        assert (await cliente.post(rota_a, headers=emissor["cabecalho"])).json()[
+            "estado"
+        ] == "nao_registrado"
+        lista = (await cliente.get(base, headers=emissor["cabecalho"])).json()
+        assert [e["estado"] for e in lista] == ["nao_registrado", "nao_registrado"]
 
     async def test_onb_040_duplicidade_fica_incerta_e_nao_consta_vira_nao_registrado(
         self, cliente, emissor, autorizador
@@ -1025,6 +1247,7 @@ class TestRespostaAtrasada:
                     .where(EventoV2.idempotencia == evento["idempotencia"])
                     .values(estado="nao_registrado")
                 )
+                await envelhecer_envios(sessao)
                 await sessao.commit()
             return ret_cons_sit(chave)
 

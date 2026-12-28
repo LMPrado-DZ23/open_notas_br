@@ -289,7 +289,6 @@ class TestRegistroComum:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
-            "desfecho_pendente": False,
         }
         evento = evento_enviado(enviados[0]["corpo"])
         assert evento.findtext(f".//{{{NS}}}tpEvento") == tipo
@@ -387,6 +386,27 @@ class TestRegistroComum:
         assert (repetido.json()["aceito"], repetido.json()["duplicado"]) == (True, True)
         assert repetido.json()["comprovado"] is False
         assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "631")]
+
+    @PRIMARIOS
+    async def test_recusa_da_repeticao_nao_decide_a_tentativa_sem_resposta(
+        self, alvo, capturar, sessao_db
+    ) -> None:
+        """O 108 fala deste envio, não do que caiu: 504 com o cStat, a tentativa segue pendente, e o 631 a fecha."""
+        tipo, chave, enviar_evento = alvo
+        estado, _enviados = capturar
+        estado["resposta"] = TimeoutError("sem resposta")
+        assert (await enviar_evento()).status_code == 504
+
+        estado["resposta"] = ret(tipo, "108", chave=chave, protocolo=None)
+        recusado = await enviar_evento()
+
+        assert recusado.status_code == 504, recusado.text
+        corpo = recusado.json()
+        assert (corpo["cstat"], corpo["desfecho_pendente"]) == ("108", True)
+        assert corpo["pode_ter_sido_processada"] is True
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
+        estado["resposta"] = ret(tipo, "631", chave=chave)
+        assert (await enviar_evento()).json()["duplicado"] is True
 
     @PRIMARIOS
     async def test_falha_de_transporte_tipada_tambem_e_504(self, alvo, capturar) -> None:

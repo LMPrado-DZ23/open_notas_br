@@ -58,6 +58,9 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm": (
         "app/tributario/reforma.py: `sha256_da_lei()` só é chamado por teste e pelo gate"
     ),
+    "sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf": (
+        "app/tributario/reforma.py: `fonte` da CBS de 2027 em `cbs_fixada_por_ato()`, texto de procedência, nunca aberto"
+    ),
     "sources/oficiais/insumos-2026-12-04/lgpd-l13709-compilado.htm": (
         "app/fiscal/retencao.py: campo `fonte` da tabela de prazos, texto de procedência, nunca aberto"
     ),
@@ -124,8 +127,17 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2025.002-v1.53.pdf": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
-    "sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/Tabela-IT-2025.002-v.1.71-cClassTrib.xlsx": (
+    "sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/lei-15588-2026-12-26/lei-15588.htm": (
+        "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/portal-nfe-2026-12-26/cbs-aliquotas-20261224.xlsx": (
+        "app/tributario/aliquotas_publicadas.py: `Publicacao.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/portal-nfe-2026-12-26/cbs-redutor-gov-20261224.xlsx": (
+        "app/tributario/aliquotas_publicadas.py: `Publicacao.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
     "sources/oficiais/confaz-cv142-18-20261201.html": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
@@ -133,7 +145,7 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-03/legislacao/lcp116-2003-lista-servicos-ISS.htm": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
-    "sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf": (
+    "sources/oficiais/leva-dfe-2026-12-23/nfe-nt-2025.002-v1.62-rtc-nf-e-ibs-cbs-is-261223-1900.pdf": (
         "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
     ),
     "sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2026_005_SN_v1.01.pdf": (
@@ -274,6 +286,7 @@ def test_imagem_nao_leva_segredo_nem_lixo(imagem: Imagem, caminho: str) -> None:
         "app/main.py",
         "app/painel/index.html",
         "app/tax/data/ncm.json.gz",
+        "app/tax/data/cfop.json",
         "src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd",
         "alembic/env.py",
         "alembic.ini",

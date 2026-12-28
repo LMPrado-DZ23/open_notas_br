@@ -105,6 +105,12 @@ class SessaoWebhook:
             scalars=lambda: SimpleNamespace(first=lambda: self._tenant),
         )
 
+    async def scalar(self, _consulta, *_a, **_k):
+        return None  # nenhum item da entrega na DLQ
+
+    def add(self, _objeto) -> None:
+        pass
+
     async def flush(self) -> None:
         self.flushes += 1
 

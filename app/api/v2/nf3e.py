@@ -26,7 +26,7 @@ import hashlib
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
 from pydantic import Field
@@ -49,15 +49,20 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_pendentes,
+    descartar_intencao_ausente,
+    desde_o_pedido,
     desfazer_pedido,
     emissao_pode_estar_ativa,
+    envio_recente,
     evento_cabe,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
     pedido_anterior,
     refletir_cancelamento,
+    registro_da_emissao,
     registro_obrigatorio,
+    reproduz_o_hash,
     verificar_cota,
 )
 from app.certificates.cofre import CertificadoA1, ErroCertificado
@@ -66,7 +71,7 @@ from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -79,6 +84,7 @@ from app.core.transmissao import (
     exigir_producao_habilitada,
 )
 from app.danfe import ErroRepresentacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nf3e import gerar_danf3e
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -212,7 +218,7 @@ async def emitir_nf3e(
     dados = pedido.model_dump(mode="json")
     hash_pedido = hash_canonico(dados)
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -286,18 +292,8 @@ async def emitir_nf3e(
             pode_ter_sido_processada=False,
             referencia=pedido.referencia,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
-        registro.estado = "erro_envio"
-        registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-        await avisar(db, tenant, registro)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "situacao_incerta"
         await avisar(db, tenant, registro)
@@ -443,6 +439,16 @@ async def reconsultar_nf3e(
         situacao = await servico.reconsultar(
             db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+            retryable=True,
+        ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -530,7 +536,9 @@ async def pdf_nf3e(
     com_prova = registro.estado in COM_XML and documento.xml_autorizado
     xml = documento.xml_autorizado if com_prova else documento.xml_assinado
     try:
-        pdf = gerar_danf3e((xml or "").encode("utf-8"), simulacao=registro.ambiente == "simulacao")
+        pdf = await gerar_pdf(
+            gerar_danf3e, (xml or "").encode("utf-8"), simulacao=registro.ambiente == "simulacao"
+        )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
@@ -800,6 +808,10 @@ async def pedir_evento_nf3e(
         pass
     elif gravado.proc_evento:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
+    elif resultado.desfecho_pendente:
+        # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+        evento.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     elif gravado.cstat != evento_nf3e.CSTAT_DUPLICADO:
         # 631 (duplicidade) fica incerto: o evento existe no autorizador e a reconsulta traz a prova.
         evento.estado = "rejeitado"
@@ -900,6 +912,9 @@ async def reconsultar_evento_nf3e(
     assert (
         documento is not None and documento.chave
     )  # evento só é gravado para documento autorizado
+    definicao = CONFIG.evento(evento.tipo)
+    assert definicao is not None  # evento só é gravado com tipo do catálogo do modelo
+    chave_do_documento, tenant_id = documento.chave, tenant.id
     url = await _url(
         db,
         ambiente=registro.ambiente,
@@ -913,6 +928,16 @@ async def reconsultar_evento_nf3e(
         situacao = await servico.reconsultar(
             db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise consulta_sem_resposta(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+            retryable=True,
+        ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -920,23 +945,49 @@ async def reconsultar_evento_nf3e(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
+    # A trava de quem envia o evento (a mesma do serviço), antes do documento, como nos transportes: o cancelamento pela
+    # v1, que relê a linha sem travar o documento, não a vê sumir no meio.
+    await travar(db, tenant_id, f"evento:nf3e:{chave_do_documento}:{definicao.codigo}")
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
     if evento.estado != "situacao_incerta":
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=True)
-    # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`).
-    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
-    assert gravado is not None
-    if gravado.proc_evento is not None:
+    # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`). Sem ligação, o serviço a apagou
+    # porque nada saiu, e o processo caiu antes de desfazer o pedido.
+    gravado = (
+        await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
+        if evento.nfe_evento_id
+        else None
+    )
+    if gravado is None and evento.created_at < limite:
+        gravado = await _registro_que_reproduz(
+            db, registro, documento, evento, str(definicao.codigo)
+        )
+    if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif (
         situacao.cstat in CSTAT_COM_AUTORIZACAO
-        # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
-        and not situacao.pode_listar(gravado.tipo_evento, gravado.sequencia)
         and evento.created_at < limite
-        and await _ninguem_enviando(db, gravado.id, limite)
+        # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
+        and not situacao.pode_listar(str(definicao.codigo), gravado.sequencia if gravado else None)
+        and (
+            # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo.
+            not await envio_recente(db, documento.id, str(definicao.codigo), limite)
+            if gravado is None
+            else (
+                await _ninguem_enviando(db, gravado.id, limite)
+                # A intenção do cancelamento não chegou lá: sai, com os pedidos ligados a ela, como nos outros modelos.
+                # Ficando, o pedido seguinte a reenviava como dúvida, e a recusa dele voltava a ficar incerta.
+                and (
+                    gravado.tipo_evento != evento_nf3e.TIPO_CANCELAMENTO
+                    or await descartar_intencao_ausente(
+                        db, gravado.id, limite=limite, duplicidade=evento_nf3e.CSTAT_DUPLICADO
+                    )
+                )
+            )
+        )
     ):
         evento.estado = "nao_registrado"
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
@@ -956,6 +1007,79 @@ async def reconsultar_evento_nf3e(
     )
     await db.commit()
     return await _saida_evento(db, evento, ja_existia=False)
+
+
+async def _registro_que_reproduz(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    evento: EventoV2,
+    tipo_evento: str,
+) -> NfeEvento | None:
+    """Para o pedido sem linha: o evento com prova que tem o conteúdo dele e não é de antes dele. Os que a consulta lista já
+    estão gravados (`servico.reconsultar`). A vinculação cancelada não prova pedido nenhum."""
+    desfeitas = {
+        ler_xml((xml or "").encode("utf-8")).findtext(f".//{{{NS}}}nProtVincPgto")
+        for xml in await db.scalars(
+            select(NfeEvento.xml_evento).where(
+                NfeEvento.fiscal_document_id == documento.id,
+                NfeEvento.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO_VINCULACAO,
+                NfeEvento.proc_evento.is_not(None),
+            )
+        )
+    }
+    for linha in await db.scalars(
+        select(NfeEvento)
+        .where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == tipo_evento,
+            NfeEvento.proc_evento.is_not(None),
+        )
+        .order_by(NfeEvento.sequencia)
+    ):
+        if not desde_o_pedido(evento, linha) or (
+            tipo_evento == evento_nf3e.TIPO_VINCULACAO and linha.protocolo_evento in desfeitas
+        ):
+            continue
+        for dados in await _dados_do_evento(db, registro, evento.tipo, linha.xml_evento or ""):
+            if reproduz_o_hash(evento, dados):
+                return linha
+    return None
+
+
+async def _dados_do_evento(
+    db: AsyncSession, registro: DocumentoV2, tipo: str, xml: str
+) -> list[dict[str, Any]]:
+    """O evento registrado de volta aos `dados` da rota (`_DADOS_EVENTO`), em cada forma em que o pedido pode tê-los."""
+    raiz = ler_xml(xml.encode("utf-8"))
+
+    def campo(tag: str) -> str:
+        return raiz.findtext(f".//{{{NS}}}{tag}") or ""
+
+    if tipo == "cancelamento":
+        return [{"justificativa": campo("xJust")}]
+    if tipo == "cancelamento_vinculacao":
+        # O pedido aponta a vinculação pela `idempotencia`; o evento, pelo protocolo.
+        vinculadas = await db.scalars(
+            select(EventoV2.idempotencia)
+            .join(NfeEvento, NfeEvento.id == EventoV2.nfe_evento_id)
+            .where(
+                EventoV2.documento_id == registro.id,
+                EventoV2.tipo == "vinculacao_pagamento",
+                NfeEvento.protocolo_evento == campo("nProtVincPgto"),
+            )
+        )
+        return [{"idempotencia_vinculacao": idempotencia} for idempotencia in vinculadas]
+    pagamento = raiz.find(f".//{{{NS}}}pgto")
+    # Obrigatório no 110300 (`TPagamentoRTC`), que só é gravado depois do XSD.
+    assert pagamento is not None
+    dados = {
+        "idTransacao": pagamento.get("idTransacao"),
+        **{tag: campo(tag) for tag in ("tpMeioPgto", "CNPJReceb", "CNPJBasePSP")},
+    }
+    com_numero = {**dados, "nPag": pagamento.get("nPag")}
+    # `nPag` é opcional no pedido, e vale 1.
+    return [com_numero, dados] if com_numero["nPag"] == "1" else [com_numero]
 
 
 async def _ninguem_enviando(db: AsyncSession, evento_id: uuid.UUID, limite: datetime) -> bool:

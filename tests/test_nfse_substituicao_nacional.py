@@ -14,7 +14,7 @@ import asyncio
 import re
 import threading
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -621,7 +621,8 @@ class TestClienteReal:
 class TestPrazo:
     async def test_mais_de_dois_anos_e0050(self, cliente, tenant, sefin, monkeypatch) -> None:
         original = await _original(cliente, tenant)
-        monkeypatch.setattr(substituicao, "_agora", lambda: datetime(2028, 11, 27, tzinfo=FUSO_BR))
+        emitida = datetime.now(FUSO_BR)
+        monkeypatch.setattr(substituicao, "_agora", lambda: emitida + timedelta(days=732))
 
         resposta = await _substituir(cliente, tenant, original)
 
@@ -643,21 +644,22 @@ class TestPrazo:
     async def test_dhproc_ilegivel_conta_da_gravacao(
         self, cliente, sessao_db, tenant, sefin, monkeypatch
     ) -> None:
-        """`dhProc` legível dá 732 dias em 27/11/2028 (E0050); ilegível, vale `emitido_em` (1/12/2026): 727 dias."""
+        """`dhProc` legível dá 732 dias (E0050); ilegível, vale `emitido_em`, cinco dias depois: 727 dias."""
         original = await _original(cliente, tenant)
-        monkeypatch.setattr(substituicao, "_agora", lambda: datetime(2028, 11, 27, tzinfo=FUSO_BR))
+        emitida = datetime.now(FUSO_BR)
+        monkeypatch.setattr(substituicao, "_agora", lambda: emitida + timedelta(days=732))
         documento = (await _documentos(sessao_db, original))[0]
-        documento.emitido_em = datetime(2026, 12, 1, tzinfo=UTC)
+        documento.emitido_em = emitida + timedelta(days=5)
         await sessao_db.commit()
         legivel = await _substituir(cliente, tenant, original, chave="subst-legivel-0001")
         assert legivel.status_code == 409, legivel.text
         assert "E0050" in legivel.text
 
         documento = (await _documentos(sessao_db, original))[0]
-        assert "2026-11-25T13:12:43-03:00" in documento.xml_autorizado
-        documento.xml_autorizado = documento.xml_autorizado.replace(
-            "2026-11-25T13:12:43-03:00", "ontem"
+        documento.xml_autorizado, trocas = re.subn(
+            "<dhProc>[^<]+</dhProc>", "<dhProc>ontem</dhProc>", documento.xml_autorizado
         )
+        assert trocas == 1
         await sessao_db.commit()
         documento = (await _documentos(sessao_db, original))[0]
         assert "<dhProc>ontem</dhProc>" in documento.xml_autorizado
@@ -1409,7 +1411,7 @@ class TestNegativaSoComProva:
             pytest.param(lambda _xml, _c: b"", id="vazio"),
             pytest.param(lambda xml, c: xml.replace(c, "9" * 50).encode(), id="outra-chave"),
             pytest.param(
-                lambda xml, _c: xml[: xml.index("<DPS>")].encode() + b"</infNFSe></NFSe>",
+                lambda xml, _c: xml[: xml.index("<DPS ")].encode() + b"</infNFSe></NFSe>",
                 id="sem-a-dps",
             ),
         ],

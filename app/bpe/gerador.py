@@ -24,6 +24,7 @@ from typing import Protocol
 from lxml import etree
 
 from app.bpe import MODELO, NS, VERSAO, ErroBPe, qrcode, xsd
+from app.bpe.ibscbs import no_nucleo
 from app.bpe.pedido import (
     ContingenciaBPeIn,
     DocumentoBPeIn,
@@ -35,6 +36,7 @@ from app.bpe.pedido import (
 )
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.danfse.localidades import municipio
+from app.dfe_servicos.ibscbs import escrever_item
 from notasbr.cadastros import PADRAO_CNPJ
 from notasbr.chave import montar_chave as chave_44
 
@@ -159,29 +161,10 @@ def plano(pai: etree._Element, tag: str, grupo_in) -> None:
             sub(grupo, chave, valor)
 
 
-def ibscbs(imp: etree._Element, ibscbs: IbsCbsBpeIn | None) -> None:
-    """Grupo `IBSCBS` (CST, cClassTrib, indDoacao e `gIBSCBS` simples) sob `imp` (BP-e normal e TA)."""
-    if ibscbs is None:
-        return
-    grupo = sub(imp, "IBSCBS")
-    sub(grupo, "CST", ibscbs.CST)
-    sub(grupo, "cClassTrib", ibscbs.cClassTrib)
-    opcional(grupo, "indDoacao", ibscbs.indDoacao)
-    valores = ibscbs.gIBSCBS
-    if valores is None:
-        return
-    g = sub(grupo, "gIBSCBS")
-    sub(g, "vBC", moeda(valores.vBC_cents))
-    uf = sub(g, "gIBSUF")
-    sub(uf, "pIBSUF", percentual(valores.gIBSUF.pIBSUF_ppm))
-    sub(uf, "vIBSUF", moeda(valores.gIBSUF.vIBSUF_cents))
-    mun = sub(g, "gIBSMun")
-    sub(mun, "pIBSMun", percentual(valores.gIBSMun.pIBSMun_ppm))
-    sub(mun, "vIBSMun", moeda(valores.gIBSMun.vIBSMun_cents))
-    sub(g, "vIBS", moeda(valores.vIBS_cents))
-    cbs = sub(g, "gCBS")
-    sub(cbs, "pCBS", percentual(valores.gCBS.pCBS_ppm))
-    sub(cbs, "vCBS", moeda(valores.gCBS.vCBS_cents))
+def ibscbs(imp: etree._Element, grupo: IbsCbsBpeIn | None) -> None:
+    """Grupo `IBSCBS` (CST, cClassTrib, indDoacao, `gIBSCBS` simples e `gTribSN`) sob `imp`: BP-e normal, TA e TM."""
+    if grupo is not None:
+        escrever_item(imp, no_nucleo(grupo))
 
 
 def _ide(

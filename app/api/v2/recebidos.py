@@ -56,6 +56,7 @@ from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso, CnpjOuCpf, cnpj_do_leiaute_numerico
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.models.distribuicao_dfe import NSU_ZERO, DistribuicaoDfeControle
 from app.db.models.documento_recebido import DocumentoRecebido
@@ -837,13 +838,16 @@ async def sincronizar(
         raise _recusou("distribuição DF-e", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"distribuição DF-e: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"distribuição DF-e: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
     except distribuicao.RetornoForaDoLeiaute as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta fora do leiaute, nada gravado; {distribuicao.ESPERE_ANTES_DE_REPETIR}: {exc}",
             retry_after=distribuicao.ESPERA_DO_LOTE_RECUSADO_S,
+            pode_ter_sido_processada=False,
         ) from exc
     except distribuicao.LoteIncoerente as exc:
         raise ErroDeCliente(
@@ -1229,7 +1233,9 @@ async def pdf_recebido(
         _representacao(linha) if formato == "a4" else (linha.modelo, "danfe_simplificado")
     )
     try:
-        pdf = gerar_representacao(documento, xml.encode("utf-8"), formato=representacao)
+        pdf = await gerar_pdf(
+            gerar_representacao, documento, xml.encode("utf-8"), formato=representacao
+        )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"

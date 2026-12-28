@@ -97,7 +97,7 @@ def consulta_falsa(app_teste):
 
 class TestConsulta:
     @pytest.mark.parametrize("documento", sorted(CONSULTAS))
-    async def test_soap_fault_e_502_nao_retentavel(
+    async def test_soap_fault_na_consulta_e_502_que_se_pode_repetir(
         self, cliente, tenant_pronto, sessao_db, consulta_falsa, documento: str
     ) -> None:
         modelo, servico, chave = CONSULTAS[documento]
@@ -113,7 +113,8 @@ class TestConsulta:
         assert resposta.status_code == 502, resposta.text
         corpo = resposta.json()
         assert corpo["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert corpo["retryable"] is False
+        # A consulta só lê: repetir é seguro, e o Fault dela não prova nada sobre a nota.
+        assert corpo["retryable"] is True and corpo["pode_ter_sido_processada"] is True
         assert "SOAP Fault" in corpo["detail"]
         # Só o código do Fault: o texto dele pode repetir o pedido (docs/DECISOES.md, 19/12).
         assert corpo["motivo"] == "SOAP Fault soap:Sender"
@@ -160,7 +161,7 @@ async def _gravados(sessao_db) -> list[FiscalDocument]:
 
 
 class TestEmissao:
-    async def test_cte_soap_fault_e_502_e_nada_e_gravado(
+    async def test_cte_soap_fault_fica_sem_confirmacao(
         self, cliente, tenant_pronto, sessao_db, transporte_falso
     ) -> None:
         sessao_db.add(_linha("57", ServicoSefaz.CTE_RECEPCAO_SINC))
@@ -171,11 +172,11 @@ class TestEmissao:
             "/v1/transportes/cte/emitir", json=cte(), headers=tenant_pronto["cabecalho"]
         )
 
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert resposta.json()["retryable"] is False
-        assert "CT-e" in resposta.json()["detail"]
-        assert await _gravados(sessao_db) == []
+        # O Fault não prova que o CT-e não foi recebido: gravado sem confirmação, 504, e a consulta decide.
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["retryable"] is True
+        assert len(await _gravados(sessao_db)) == 1
 
     async def test_cte_queda_continua_504_e_grava_sem_conf(
         self, cliente, tenant_pronto, sessao_db, transporte_falso
@@ -198,7 +199,7 @@ class TestEmissao:
         assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
         assert [d.codigo_status for d in await _gravados(sessao_db)] == ["SEM_CONF"]
 
-    async def test_cte_os_soap_fault_e_502_e_nada_e_gravado(
+    async def test_cte_os_soap_fault_fica_sem_confirmacao(
         self, cliente, tenant_pronto, sessao_db, transporte_falso
     ) -> None:
         for linha in cteos_comum.endpoints_cteos():
@@ -212,10 +213,9 @@ class TestEmissao:
             headers=tenant_pronto["cabecalho"],
         )
 
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert "CT-e OS" in resposta.json()["detail"]
-        assert await _gravados(sessao_db) == []
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert len(await _gravados(sessao_db)) == 1
 
     async def test_cte_chave_com_digito_de_outro_alfabeto_e_422(
         self, cliente, tenant_pronto, transporte_falso

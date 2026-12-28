@@ -315,7 +315,8 @@ class TestSemRespostaEReconsulta:
             b"</soap:Envelope>"
         )
         fault = await _emitir(cliente, tenant, pedido(ambiente="homologacao"))
-        assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault não prova que o bilhete não foi recebido: sem desfecho, como a queda.
+        assert fault.status_code == 504 and fault.json()["pode_ter_sido_processada"] is True
 
         _autorizador(
             transporte_falso,
@@ -383,6 +384,42 @@ class TestEventos:
         return await cliente.post(
             f"/v2/bpe/documentos/{referencia}/eventos", json=corpo, headers=tenant["cabecalho"]
         )
+
+    async def test_recusa_da_repeticao_sem_resposta_deixa_o_pedido_incerto(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """O cancelamento ficou sem resposta; a repetição do MESMO pedido recebe 108, que não diz se o primeiro foi
+        registrado: o pedido segue `situacao_incerta`, com o cStat da recusa, nunca `rejeitado`."""
+        _autorizador(transporte_falso, lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        assert (await _emitir(cliente, tenant, corpo)).json()["estado"] == "autorizado"
+        rota = f"/v2/bpe/documentos/{corpo['referencia']}"
+        chave = (await cliente.get(rota, headers=tenant["cabecalho"])).json()["chave"]
+
+        def cai(_corpo: bytes) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        _autorizador(transporte_falso, cai)
+        assert (await self._evento(cliente, tenant, corpo["referencia"])).status_code == 504
+        _autorizador(transporte_falso, lambda _c: c.ret_evento(chave, cstat="108", protocolo=None))
+        repetido = await self._evento(cliente, tenant, corpo["referencia"])
+        assert repetido.json()["estado"] == "situacao_incerta", repetido.text
+        assert repetido.json()["rejeicao"]["cStat"] == "108"
+
+    async def test_recusa_sem_duvida_anterior_rejeita_o_pedido(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        _autorizador(transporte_falso, lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        assert (await _emitir(cliente, tenant, corpo)).json()["estado"] == "autorizado"
+        rota = f"/v2/bpe/documentos/{corpo['referencia']}"
+        chave = (await cliente.get(rota, headers=tenant["cabecalho"])).json()["chave"]
+        _autorizador(transporte_falso, lambda _c: c.ret_evento(chave, cstat="220", protocolo=None))
+        rejeitado = await self._evento(cliente, tenant, corpo["referencia"])
+        assert rejeitado.json()["estado"] == "rejeitado", rejeitado.text
+        assert (await cliente.get(rota, headers=tenant["cabecalho"])).json()[
+            "estado"
+        ] == "autorizado"
 
     async def test_evento_listado_sem_prova_continua_incerto_e_a_repeticao_registra(
         self, cliente, tenant, transporte_falso
@@ -702,11 +739,12 @@ class TestEventos:
         _autorizador(
             transporte_falso, lambda pedido_xml: c.ret_evento(chave, cstat="220", protocolo=None)
         )
+        # A recusa da repetição não diz se a tentativa sem resposta foi registrada: segue incerto, com o cStat dela.
         rejeitado = await self._evento(cliente, tenant, ref)
-        assert rejeitado.json()["estado"] == "rejeitado"
+        assert rejeitado.json()["estado"] == "situacao_incerta"
         assert rejeitado.json()["rejeicao"] == {"cStat": "220", "xMotivo": "Evento 220"}
         documento = await cliente.get(f"/v2/bpe/documentos/{ref}", headers=tenant["cabecalho"])
-        assert documento.json()["estado"] == "autorizado"
+        assert documento.json()["estado"] == "cancelamento_pendente"
 
 
 class TestRotasGenericas:
@@ -915,7 +953,7 @@ async def test_fault_depois_que_outra_transacao_autorizou_nao_vira_erro_envio(
 
     transporte_falso["impl"] = autoriza_e_recusa
     corpo = pedido(ambiente="homologacao")
-    assert (await _emitir(cliente, tenant, corpo)).status_code == 502
+    assert (await _emitir(cliente, tenant, corpo)).status_code == 504
 
     estado = await cliente.get(
         f"/v2/bpe/documentos/{corpo['referencia']}", headers=tenant["cabecalho"]

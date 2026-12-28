@@ -1,4 +1,4 @@
-"""NT 2025.002-RTC v1.61 (com a v1.60) e PL 010i v1.02: o diff contra a v1.53, regra a regra.
+"""NT 2025.002-RTC v1.61 (com a v1.60) e PL 010i: o diff contra a v1.53, regra a regra.
 
 Fonte: `sources/oficiais/nfe-rtc-v161-2026-12-14/` (manifesto `F-NFE-NT-2025-002-RTC-V1-61` e
 `F-XSD-NFE-PL-010I-V1-02`). Regra com data de vigência tem um teste no dia anterior e outro no dia da entrada, em
@@ -31,6 +31,8 @@ from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / "sources/oficiais/nfe-rtc-v161-2026-12-14"
+#: Pacote instalado desde 22/12/2026: a v1.03 (`F-XSD-NFE-PL-010I-V1-03`).
+PACOTE = RAIZ / "sources/oficiais/nfe-2027-2026-12-22/pl-010i-v1.03.zip"
 NS = "{http://www.portalfiscal.inf.br/nfe}"
 R = CodigoErro.REGRA_LEIAUTE
 T = CodigoErro.TOTAL_DIVERGENTE
@@ -47,8 +49,8 @@ def certificado() -> CertificadoA1:
 
 
 def test_pacote_pl_010i_instalado_e_o_do_zip_byte_a_byte():
-    """Os XSD alterados e os novos de evento são os bytes do PL 010i v1.02 versionado (sem normalização)."""
-    with zipfile.ZipFile(PASTA / "pl-010i-v1.02.zip") as pacote:
+    """Os XSD alterados e os novos de evento são os bytes do PL 010i v1.03 versionado (sem normalização)."""
+    with zipfile.ZipFile(PACOTE) as pacote:
         for nome in pacote.namelist():
             if not nome.endswith(".xsd"):
                 continue
@@ -95,8 +97,10 @@ def _ibs(dh: str = c.DH_EMISSAO, ambiente: str = "simulacao") -> dict:
 
 
 def _com_v_item(corpo: dict) -> dict:
-    corpo["itens"][0]["vItem_cents"] = 10000
-    corpo["total"]["vNFTot_cents"] = 10000
+    """`vItem`, `vNFTot` e pagamento: em 2027 somam o IBS (0,10) e a CBS (10,40) ao preço de 100,00 (NT 2026.008)."""
+    total = 11050 if corpo["dhEmi"] >= "2027" else 10000
+    corpo["itens"][0]["vItem_cents"] = corpo["total"]["vNFTot_cents"] = total
+    corpo["pag"]["detPag"][0]["vPag_cents"] = total
     return corpo
 
 
@@ -228,11 +232,11 @@ def _internacao_com_ii(pago: int, **pag: object) -> dict:
 
 
 def test_pagamento_e_conferido_contra_o_vnftot_quando_informado():
-    """YA03-10, YA03-20 e YA09-10 da v1.60, em produção desde 14/12/2026."""
+    """YA03-20 e YA09-10 da v1.60, em produção desde 14/12/2026; a YA03-10 (865) é "implementação futura" no 55."""
+    _converter(_internacao_com_ii(10000))
     _converter(_internacao_com_ii(10500))
     _converter(_internacao_com_ii(11000, vTroco_cents=500))
     for pago, pag, regra in (
-        (10000, {}, "YA03-10"),
         (10600, {}, "YA03-20"),
         (11000, {"vTroco_cents": 1000}, "YA09-10"),
     ):
@@ -667,7 +671,7 @@ def test_achado_9_citacao_padronizada_da_nt():
     corpo["itens"][0]["vItem_cents"] = 10001
     corpo["total"]["vNFTot_cents"] = 10001
     regras = [d.get("regra", "") for d in _recusa(corpo).extras["detalhes"]]
-    assert any(r.startswith("NT 2025.002-RTC v1.61, VB01-10") for r in regras)
+    assert any(r.startswith("NT 2025.002-RTC v1.62, VB01-10") for r in regras)
     import inspect
 
     from app.contrato_v2 import pedido

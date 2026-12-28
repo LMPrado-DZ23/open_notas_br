@@ -7,6 +7,33 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a
+  partir de 01/03/2027** (NT 2027.001, rejeição 365), e não mais desde 01/01/2027. O aviso
+  `TOTAL_COM_CBS_IBS_DE_TESTE` passa a existir só na NF-e, na NFC-e e na NFS-e nacional.
+* De 01/01 a 28/02/2027, nos mesmos modelos e nos dois ambientes, passam as alíquotas de 2026 e as de 2027 (CBS 0,9% ou 10,4%; IBS da UF
+  0,1% ou 0,05%; do município zero ou 0,05%). Compra governamental: a rejeição 347 vale desde 01/03/2027.
+* Simples Nacional na NFCom, no BP-e e no CT-e (NT 2026.005 v1.02): em produção, as rejeições 1101 e 1103 a 1106 só valem desde 01/03/2027; até
+  lá o documento sai com o aviso `SIMPLES_REGRA_ADIADA`. A rejeição 315 passa a alcançar o CRT 2 e o CRT 1 com `tpRegimeIBSCBS` 1.
+* BP-e, BP-e TA e BP-e TM: **alíquota do IBS e da CBS fora do ano passa a receber 422** (rejeições 316, 321 e 326; NT BP-e 2026.004 v1.02).
+* NFGás: `fatorPCS` e `fatorPTZ` não multiplicam mais o valor do item (rejeições 435 e 1050), porque a NT 2026.004 v1.02 os retirou da conta.
+* `cClass` 9000101 (ajuste de valor negativo) aceito em NF3e, NFCom, NFAg e NFGás.
+* CBS de 2027 conferida antes do envio (rejeições 1037 e 326): no cClassTrib de alíquota padrão só passa 10,4%, com as exceções
+  de cada nota técnica (tributação regular, `gALCZFMCBS`, compra da União e Simples em excesso de sublimite).
+* NFAg e NFGás com CBS zero em 2027: decide o regime de `PUT /v1/me/config-fiscal` com `regime_inicio`. Regime normal, Simples
+  (CRT 1) e MEI: 422 (326). Excesso de sublimite, sem cadastro ou sem vigência declarada: aceita com o aviso `CBS_ZERO_SEM_REGRA`.
+* `gTribSN` e `tpRegimeIBSCBS` na NFCom, no BP-e, no BP-e TA e no BP-e TM (NT 2026.005 v1.02), com as rejeições 1090, 1091, 1100 a 1106 e
+  1110 a 1112 antes do envio. **Emitente do Simples que manda `gIBSCBS` sem `gTribSN` passa a receber 422** (1100), em homologação e, em
+  produção, desde 14/12/2026. O BP-e TM aceita `IBSCBS` e `IBSCBSTot`. Item sem o grupo sai com o aviso `SIMPLES_SEM_GTRIBSN`.
+* `X-Aviso` pode trazer mais de um código, separados por vírgula.
+* NFAg e NFGás recusam `gCompraGov` com redutor diferente do publicado (39,7% em 2027) ou de zero no fornecimento que inicia a operação.
+  `GET /v1/tax/aliquotas` ganha `redutor_compra_governamental`.
+* `GET /v1/tabelas/cclasstrib/{codigo}` (IT 2025.002 v1.80) e `GET /v1/tabelas/imposto-seletivo/*`: classificações, NCM e
+  conferência, por data. O motivo `IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA` vira `IS_CALCULO_NAO_IMPLEMENTADO`.
+* CFOP conferido pela tabela na data de emissão, antes de numerar: inexistente, de grupo ou fora de vigência é 422 na NF-e e na
+  NFC-e (770), no CT-e, CT-e OS e CT-e Simplificado (676) e na NFCom, NFGás e NF3e (433). No `/v2/nfe` entram também as
+  regras 722, 327, 328, 508, 693, 694 e 698. Repetição e consulta de documento já emitido não mudam.
+* `GET /v1/tabelas/cfop` e `GET /v1/tabelas/cfop/{codigo}` (com `quando`): Tabela CFOP v2.10 do Portal da NF-e, com a nota
+  explicativa do CONFAZ.
 * `POST /v1/nfe/dfe/consultar`: `nsu` (consNSU) e `chave` não andam mais `ultimo_nsu`. Quem fazia laço com
   `nsu = ultimo_nsu + 1` deve seguir a fila com `ult_nsu = ultimo_nsu` (distNSU) e usar `nsu` só para lacuna.
 * `/v1/nfe/dfe`: o controle passa a ser por CNPJ do A1 ativo e ambiente, não por tenant.
@@ -26,6 +53,59 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   como repetido.
 * `GET /v1/nfe/dfe/recebidos` aceita `chave` (44 posições): devolve todos os documentos do tenant com essa chave (resumo,
   nota e eventos), sem aplicar `limite`.
+
+* `POST /v1/me/rotacionar-chave`: a chave nova nunca pode mais que a atual. Escopo que ela não tem ou prazo maior responde
+  `403 ESCOPO_INSUFICIENTE`; sem corpo, a nova herda escopos e prazo. Chave sem
+  restrição continua podendo pedir qualquer escopo.
+* `POST /v1/me/vinculos` e `POST /v1/consumidor/credenciais` seguem o mesmo limite: escopo que a credencial em uso não tem, ou
+  prazo maior que o dela, responde `403 ESCOPO_INSUFICIENTE`; sem prazo no pedido, vale o dela. O que já foi gravado não muda.
+* Rota nova `POST /v1/admin/tenants/{tenant_id}/chave`: a administração da plataforma emite chave nova para empresa que já existe,
+  com os escopos e o prazo que pedir. É a saída de chave vencida, revogada ou sem o escopo `producao`.
+* `POST /v2/webhooks/entregas/{id}/reprocessar` e o replay da DLQ das filas de webhook recomeçam as tentativas: são outras 72
+  horas. O replay da fila `webhook`, que só marcava o item, passa a reenviar, e responde `409` se o aviso já foi entregue.
+  Reabrir a entrega, por qualquer dos dois caminhos, fecha o item dela na DLQ.
+* Rota nova `POST /v1/admin/dlq/{item_id}/descartar`: a administração encerra, com motivo, o item que não vai ser refeito (aviso já
+  entregue, entrega apagada, vínculo revogado).
+* Resposta que mostra chave ou segredo sai com `Cache-Control: no-store`.
+* Token de identidade (`Authorization: Bearer`) de empresa suspensa responde `403`, como a chave de API.
+* `/metrics` fora de `development` e `test` exige `METRICAS_TOKEN`; sem ele, `404`. **Quem raspa métricas em staging ou
+  produção precisa definir o token antes de atualizar.**
+* Rotas de PDF podem responder `503 GERADOR_DE_PDF_OCUPADO`, repetível, e o erro de representação de sempre quando a geração
+  passa de `PDF_PRAZO_SEGUNDOS` (30 s). O PDF é o mesmo.
+* `ano` em `/v1/tax/classificacoes` vai de 1 a 9999 (`422` fora disso). `X-Request-ID` com mais de 128 caracteres, ou com
+  caracteres fora de `A-Z a-z 0-9 . _ : / + = @ -`, é trocado por um da API.
+
+### Segurança e robustez
+
+* Webhook: prazo total por entrega (`WEBHOOK_TIMEOUT_SECONDS`, que não tinha efeito), corpo da resposta não lido, tentativa
+  gravada antes da rede e no máximo duas entregas simultâneas por empresa e por destino. Consumidor suspenso não recebe
+  aviso. Mais faixas IPv6 internas recusadas como destino. `WEBHOOK_MAX_ATTEMPTS`, sem efeito, saiu.
+* PDF gerado em processo à parte, com prazo e vagas (`PDF_GERACOES_SIMULTANEAS`), e limites por empresa
+  (`PDF_GERACOES_POR_EMPRESA`) e por consumidor, somadas as empresas dele (`PDF_GERACOES_POR_CONSUMIDOR`): a API e os outros são
+  atendidos durante a geração. Os padrões são 3 vagas por processo da API, 2 por consumidor e
+  1 por empresa; limites que não combinam são ajustados, com aviso na partida.
+* Trilha de auditoria com a rotação de chave e com os prefixos na emissão e na revogação.
+* Trilha de auditoria com quem agiu: `ator` passa a ser `usuario:<id>` nas ações de plataforma e nos eventos de NF-e pedidos com
+  token de pessoa. **Quem filtra por `ator` igual a `admin` precisa aceitar os dois valores**; os registros antigos não mudam.
+* `docker-compose.yml` repassa toda variável do `.env.example`; antes, as de OIDC, limite de requisições e administração não
+  chegavam ao contêiner. **Confira o seu `.env`: o que estava preenchido sem efeito passa a valer.** Num arquivo copiado do
+  exemplo antigo, mudam de valor:
+  * **`RATE_LIMIT_FAIL_CLOSED=false`** (o padrão é `true`): com o limite de requisições ligado, a queda do Redis passa a liberar o
+    tráfego sem cota, em vez de responder 503. Para manter a proteção, apague a linha ou ponha `true`;
+  * `OIDC_AUDIENCE=open-notas-br` e `MELHOR_ENVIO_REDIRECT_URI`, que só têm efeito com o login por token ou os fretes configurados.
+
+  Também passam a valer, se você as mudou: `RATE_LIMIT_HABILITADO`, `RATE_LIMIT_POR_MINUTO`, `ADMIN_HABILITADO`,
+  `ADMIN_API_KEY`, `ADMIN_BOOTSTRAP_ABERTO`, `ADMIN_MFA_JANELA_MINUTOS`, `OIDC_*`, `CORS_ORIGINS`, `SIMULACAO_FISCAL_HABILITADA`,
+  `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA`, `NFSE_DANFSE_*`, `NFSE_VERSAO_LEIAUTE_PRODUCAO`, `SEFIN_TIMEOUT_SECONDS`,
+  `SEFIN_HOSTS_OVERRIDE_ALLOWLIST`, `NFE_SCHEMAS_DIR`, `XSD_INTEGRIDADE_STRICT`, `READINESS_EXIGE_WORKER`, `DB_*`, `API_PAGE_SIZE_*`,
+  `WEBHOOK_TIMEOUT_SECONDS`, `EXPORTACAO_*`, `CERTIFICADO_*`, `MELHOR_ENVIO_*`, `SERPRO_CNPJ_BASE_URL`,
+  `CNPJ_CACHE_TTL_SECONDS`, `CNPJ_RATE_LIMIT_PER_SECOND` e `RASTREAMENTO_*`.
+  Em produção, `ADMIN_API_KEY`, `ADMIN_BOOTSTRAP_ABERTO=true`, `SIMULACAO_FISCAL_HABILITADA=true` e
+  `CERTIFICADO_RAIZES_SINTETICAS_PEM` impedem a subida.
+* `WEBHOOK_TIMEOUT_SECONDS` vai de 1 a 60: fora da faixa vale o limite mais próximo, com aviso na partida. Nas variáveis novas
+  (`PDF_*`) o valor fora da faixa impede a subida, com o nome da variável na mensagem;
+  variável numérica ou booleana vazia vale o padrão.
+* Campo compactado da NFS-e nacional aberto com teto de tamanho.
 
 ### Defeito corrigido: documento de DF-e perdido no `/v1` da NF-e
 

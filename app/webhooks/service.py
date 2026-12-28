@@ -9,6 +9,11 @@ Regras que o código garante:
   (`proxima_tentativa`), nunca no worker, e um destino fora do ar custa no máximo um timeout por rodada.
 - **Limite de tentativas.** Depois do limite a entrega fica `FALHOU` com o último
   erro — não desaparece, para o operador poder reprocessar.
+- **Prazo total por entrega** (`WEBHOOK_TIMEOUT_SECONDS`): resolver o nome, conectar, enviar e receber o status cabem
+  nele. O corpo da resposta não é lido.
+- **A tentativa é gravada antes da rede.** Cancelamento ou queda do worker no meio gasta a tentativa: o aviso volta à
+  fila depois da espera dela e, no limite, vai para a DLQ.
+- **Nenhum tenant nem destino toma o worker**: cada um tem no máximo `ENTREGAS_SIMULTANEAS` por processo.
 - **2xx é sucesso**; qualquer outro status é falha, inclusive 3xx (o cliente HTTP
   não segue redirecionamento, para não entregar payload assinado a outro host).
 
@@ -27,7 +32,9 @@ import ipaddress
 import logging
 import re
 import socket
+import time
 import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -35,15 +42,16 @@ from urllib.parse import urlsplit
 
 import httpx
 from httpx._utils import URLPattern, get_environment_proxies
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores.service import vinculo_vigente
+from app.core.config import get_settings
 from app.core.crypto import Cofre, ErroDeCriptografia
 from app.core.erro_seguro import descrever_erro
-from app.db.models.consumidor import Consumidor, VinculoConsumidor
-from app.db.models.dlq import ItemDLQ
+from app.db.models.consumidor import Consumidor, StatusConsumidor, VinculoConsumidor
+from app.db.models.dlq import ItemDLQ, StatusDLQ
 from app.db.models.enums import StatusWebhook
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
@@ -70,10 +78,19 @@ BACKOFF_SEGUNDOS: tuple[int, ...] = (
     94650,
 )
 MAX_TENTATIVAS = len(BACKOFF_SEGUNDOS)
-TIMEOUT_ENTREGA_SEGUNDOS = 10.0
+#: Estados terminados sem entrega: só eles voltam para a fila (`reabrir_entrega`).
+REPROCESSAVEIS = frozenset({StatusWebhook.FALHOU, StatusWebhook.ESGOTADO})
 FALHA_DE_REDE = "falha de rede"
 #: Quanto tempo um aviso em mãos fica fora da fila. Bem maior que uma entrega: só vence se o worker caiu no meio.
 RESERVA_DE_ENTREGA = timedelta(minutes=5)
+#: Entregas ao mesmo tempo, neste processo, do mesmo tenant ou para o mesmo destino.
+ENTREGAS_SIMULTANEAS = 2
+#: Depois disto a rodada não pega outro aviso: ela termina bem antes do `job_timeout` do worker.
+DURACAO_DA_RODADA_S = 120.0
+#: Entregas em curso neste processo, por tenant e por destino.
+_em_voo: Counter[uuid.UUID | str] = Counter()
+#: Relógio da rodada; o teste troca.
+relogio: Callable[[], float] = time.monotonic
 
 
 class ErroWebhook(Exception):
@@ -121,16 +138,38 @@ def _endereco_literal(host: str) -> Endereco | None:
         return _ipv4_legado(host)
 
 
+#: Prefixo NAT64 público (RFC 6052): o IPv4 de destino são os 32 bits finais.
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+#: Faixas que `is_global` aceita e que só existem dentro de uma rede: IPv4 compatível (`::/96`) e site-local, obsoletas;
+#: IPv4 traduzido (RFC 2765), NAT64 de uso local (RFC 8215) e SRv6 (RFC 9602).
+_FAIXAS_IPV6_INTERNAS = tuple(
+    ipaddress.IPv6Network(faixa)
+    for faixa in ("::/96", "::ffff:0:0:0/96", "64:ff9b:1::/48", "fec0::/10", "5f00::/16")
+)
+
+
+def _ipv4_embutido(endereco: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    if endereco in _NAT64:
+        return ipaddress.IPv4Address(int(endereco) & 0xFFFFFFFF)
+    return endereco.ipv4_mapped or endereco.sixtofour
+
+
 def _recusar_se_interno(endereco: Endereco, *, origem: str) -> None:
     """Só endereço **global** é destino de webhook.
 
     `is_global` cobre o que `is_private` não cobre — por exemplo `100.64.0.0/10` (CGNAT), onde
     provedores de nuvem põem serviço de metadata (`100.100.100.200`). IPv6 com IPv4 embutido
-    (`::ffff:127.0.0.1`) é julgado pelo IPv4 de dentro.
+    (`::ffff:127.0.0.1`, NAT64, 6to4) é julgado pelo IPv4 de dentro; faixa de tradução local ou obsoleta é interna.
     """
-    if isinstance(endereco, ipaddress.IPv6Address) and endereco.ipv4_mapped is not None:
-        endereco = endereco.ipv4_mapped
-    if not endereco.is_global or endereco.is_multicast:
+    if isinstance(endereco, ipaddress.IPv6Address):
+        embutido = _ipv4_embutido(endereco)
+        if embutido is not None:
+            endereco = embutido
+    if (
+        not endereco.is_global
+        or endereco.is_multicast
+        or any(endereco in faixa for faixa in _FAIXAS_IPV6_INTERNAS)
+    ):
         raise ErroWebhook(
             f"destino de webhook não pode apontar para endereço interno ({endereco}{origem})"
         )
@@ -266,8 +305,6 @@ def _cofre() -> Cofre:
     A chave vem de `Settings.master_key()`, que falha em produção se a variável
     não existir — nunca cai em chave padrão.
     """
-    from app.core.config import get_settings
-
     return Cofre(get_settings().master_key())
 
 
@@ -532,14 +569,64 @@ async def reenfileirar_aviso_do_vinculado(sessao: AsyncSession, item: ItemDLQ) -
         chave_evento=dados.get("chave_evento"),
     )
     if entrega is None:
-        raise ErroWebhook("o consumidor não tem mais vínculo ativo com o tenant ou não tem webhook")
+        raise ErroWebhook(
+            "o consumidor não tem mais vínculo ativo com o tenant, está suspenso ou não tem webhook"
+        )
+    # Nova, já nasce na fila. O mesmo fato pode ter virado entrega depois de o aviso falhar, e essa pode ter esgotado.
+    return await _reabrir_ou_recusar(sessao, entrega)
+
+
+async def reenfileirar_entrega_esgotada(sessao: AsyncSession, item: ItemDLQ) -> WebhookDelivery:
+    """Replay de um item de `FILA_DLQ`: a mesma entrega volta para a fila do worker de webhook.
+
+    Entrega já feita, apagada, de vínculo revogado ou de consumidor suspenso recusa com `ErroWebhook`, e nada muda.
+    """
+    entrega = await sessao.scalar(
+        select(WebhookDelivery).where(
+            WebhookDelivery.id == uuid.UUID(item.payload["entrega_id"]),
+            WebhookDelivery.tenant_id == item.tenant_id,
+        )
+    )
+    if entrega is None:
+        raise ErroWebhook("a entrega deste item não existe mais")
+    if entrega.consumidor_id is not None:
+        tenant = await sessao.get(Tenant, item.tenant_id)
+        assert tenant is not None, "o item de DLQ pertence a um tenant que existe (FK)"
+        if await _consumidor_vinculado(sessao, tenant, entrega.consumidor_id) is None:
+            if await _tem_vinculo(sessao, tenant, entrega.consumidor_id):
+                raise ErroWebhook("o consumidor está suspenso: reative-o antes de reenviar o aviso")
+            raise ErroWebhook("o consumidor não tem mais vínculo ativo com o tenant")
+    return await _reabrir_ou_recusar(sessao, entrega)
+
+
+async def _reabrir_ou_recusar(sessao: AsyncSession, entrega: WebhookDelivery) -> WebhookDelivery:
+    await sessao.refresh(entrega, with_for_update=True)
+    if entrega.status is StatusWebhook.ENTREGUE:
+        raise ErroWebhook("o aviso já foi entregue ao destino")
+    await reabrir_entrega(sessao, entrega)
     return entrega
+
+
+async def reabrir_entrega(sessao: AsyncSession, entrega: WebhookDelivery) -> bool:
+    """Reentrega pedida por uma pessoa: a mesma entrega (já travada) volta para a fila, com as tentativas do zero.
+
+    São outras 72 h (ONB-060). Sem zerar, a esgotada seria só encerrada de novo, sem sair. O item dela na DLQ fecha junto: se
+    esgotar outra vez, nasce outro. Devolve `False`, sem mudar nada, para a que está na fila ou já foi entregue. Todo
+    caminho de reentrega passa por aqui.
+    """
+    if entrega.status not in REPROCESSAVEIS:
+        return False
+    entrega.status = StatusWebhook.PENDENTE
+    entrega.tentativas = 0
+    entrega.proxima_tentativa = _agora()
+    await _fechar_item_da_entrega(sessao, entrega)
+    return True
 
 
 async def _consumidor_vinculado(
     sessao: AsyncSession, tenant: Tenant, consumidor_id: uuid.UUID | None
 ) -> Consumidor | None:
-    """O consumidor que originou o fato, **se** ele não é o dono e tem vínculo ativo com o tenant."""
+    """O consumidor que originou o fato, **se** ele não é o dono, está ativo e tem vínculo ativo com o tenant."""
     if consumidor_id is None or consumidor_id == tenant.consumidor_id:
         return None
     return await sessao.scalar(
@@ -547,10 +634,25 @@ async def _consumidor_vinculado(
         .join(VinculoConsumidor, VinculoConsumidor.consumidor_id == Consumidor.id)
         .where(
             Consumidor.id == consumidor_id,
+            Consumidor.status == StatusConsumidor.ATIVO.value,
             VinculoConsumidor.tenant_id == tenant.id,
             vinculo_vigente(),
         )
     )
+
+
+async def _tem_vinculo(sessao: AsyncSession, tenant: Tenant, consumidor_id: uuid.UUID) -> bool:
+    """O vínculo segue de pé. Quem mesmo assim não recebe está suspenso, e a suspensão se desfaz; a revogação, não."""
+    vinculo = await sessao.scalar(
+        select(VinculoConsumidor.id)
+        .where(
+            VinculoConsumidor.consumidor_id == consumidor_id,
+            VinculoConsumidor.tenant_id == tenant.id,
+            vinculo_vigente(),
+        )
+        .limit(1)
+    )
+    return vinculo is not None
 
 
 async def _registrar(
@@ -642,7 +744,7 @@ async def entregar(
     *,
     cliente: httpx.AsyncClient | None = None,
 ) -> WebhookDelivery:
-    """Tenta entregar uma vez e atualiza o registro."""
+    """Tenta entregar uma vez e atualiza o registro. A tentativa é confirmada (commit) antes da rede."""
     resultado = await sessao.execute(select(Tenant).where(Tenant.id == entrega.tenant_id))
     tenant = resultado.scalar_one_or_none()
     if tenant is None:  # pragma: no cover - integridade referencial impede
@@ -654,31 +756,35 @@ async def entregar(
     titular: Titular = tenant
     rota_do_segredo = "POST /v1/me/webhook"
     if entrega.consumidor_id is not None:
-        # Entrega para o vinculado só sai com o vínculo **ainda** ativo: revogar o vínculo corta também os avisos
-        # que já estavam na fila — o documento continua do tenant, o consumidor é que deixou de ter acesso.
+        # Entrega para o vinculado só sai com o vínculo **ainda** ativo: revogar o vínculo ou suspender o consumidor corta
+        # também os avisos que já estavam na fila — o documento continua do tenant, o consumidor é que perdeu o acesso.
         vinculado = await _consumidor_vinculado(sessao, tenant, entrega.consumidor_id)
         if vinculado is None:
             entrega.status = StatusWebhook.FALHOU
+            entrega.proxima_tentativa = None
+            if await _tem_vinculo(sessao, tenant, entrega.consumidor_id):
+                entrega.ultimo_erro = (
+                    "consumidor suspenso: o aviso não é entregue a ele enquanto durar a suspensão"
+                )
+                await _voltar_a_dlq(sessao, entrega, tenant)
+                logger.warning("webhook_consumidor_suspenso", extra={"entrega_id": str(entrega.id)})
+                return entrega
             entrega.ultimo_erro = (
                 "vínculo do consumidor revogado: o aviso não é mais entregue a ele"
             )
-            entrega.proxima_tentativa = None
-            await sessao.flush()
+            # Fim pretendido: ninguém mais pode receber o aviso. Não vai nem volta à DLQ, onde seria um alerta sem solução.
+            await _fechar_item_da_entrega(sessao, entrega)
             logger.warning("webhook_vinculo_revogado", extra={"entrega_id": str(entrega.id)})
             return entrega
         titular = vinculado
         rota_do_segredo = "POST /v1/consumidor/webhook"
 
-    # Revalida na entrega: linha antiga (gravada antes desta regra) não pode virar SSRF por replay.
+    # Revalida na entrega: linha antiga (gravada antes desta regra) não pode virar SSRF por replay. Aqui só o que está
+    # escrito na URL; para onde o nome aponta, abaixo, dentro do prazo.
     try:
-        await validar_destino_resolvido(entrega.url_destino)
+        validar_destino(entrega.url_destino)
     except ErroWebhook as exc:
-        entrega.status = StatusWebhook.FALHOU
-        entrega.ultimo_erro = str(exc)[:500]
-        entrega.proxima_tentativa = None
-        await sessao.flush()
-        logger.error("webhook_destino_interno", extra={"entrega_id": str(entrega.id)})
-        return entrega
+        return await _recusar_destino(sessao, entrega, tenant, exc)
 
     try:
         segredos = obter_segredos(titular)
@@ -691,6 +797,7 @@ async def entregar(
             f"segredo de webhook ilegível ({type(exc).__name__}): "
             f"rotacione o segredo em {rota_do_segredo}"
         )
+        await _voltar_a_dlq(sessao, entrega, tenant)
         await sessao.flush()
         logger.error("webhook_segredo_ilegivel", extra={"entrega_id": str(entrega.id)})
         return entrega
@@ -702,6 +809,14 @@ async def entregar(
             if entrega.consumidor_id is None
             else "consumidor sem segredo de webhook configurado"
         )
+        await _voltar_a_dlq(sessao, entrega, tenant)
+        await sessao.flush()
+        return entrega
+
+    if entrega.tentativas >= MAX_TENTATIVAS:
+        # A última tentativa foi gravada e o worker parou antes do desfecho.
+        _marcar_falha_definitiva(entrega, "última tentativa interrompida antes do desfecho")
+        await _guardar_na_dlq(sessao, entrega, tenant)
         await sessao.flush()
         return entrega
 
@@ -722,34 +837,49 @@ async def entregar(
     # Guarda a assinatura do segredo atual (a última): na janela de rotação o cabeçalho tem duas.
     entrega.assinatura = padrao[standard.CABECALHO_ASSINATURA].split(" ")[-1]
 
+    prazo = get_settings().webhook_timeout_seconds
+    entrega.tentativas += 1
+    reserva = _agora() + RESERVA_DE_ENTREGA
+    entrega.proxima_tentativa = max(proxima_tentativa(entrega.tentativas) or reserva, reserva)
+    await sessao.commit()
+
     proprio = cliente is None
     http = cliente or httpx.AsyncClient(
-        timeout=TIMEOUT_ENTREGA_SEGUNDOS,
+        timeout=prazo,
         follow_redirects=False,
         transport=transporte_de_saida(entrega.url_destino),
     )
     try:
-        resposta = await http.post(entrega.url_destino, content=corpo, headers=cabecalho)
-        entrega.codigo_http = resposta.status_code
-        if 200 <= resposta.status_code < 300:
+        async with asyncio.timeout(prazo):
+            await validar_destino_resolvido(entrega.url_destino)
+            async with http.stream(
+                "POST", entrega.url_destino, content=corpo, headers=cabecalho
+            ) as resposta:
+                codigo = resposta.status_code
+        entrega.codigo_http = codigo
+        if 200 <= codigo < 300:
             entrega.status = StatusWebhook.ENTREGUE
             entrega.entregue_em = _agora()
             entrega.ultimo_erro = None
             entrega.proxima_tentativa = None
         else:
-            if _recusa_permanente(resposta.status_code):
+            if _recusa_permanente(codigo):
                 # 4xx (exceto 408/429) recusa o **pedido**, não está fora do ar: repetir por 72 h não muda a
                 # resposta e só atrasa a DLQ (§86).
                 _marcar_falha_definitiva(
-                    entrega, f"HTTP {resposta.status_code} (recusa permanente, não retentada)"
+                    entrega, f"HTTP {codigo} (recusa permanente, não retentada)"
                 )
             else:
-                _registrar_falha(entrega, f"HTTP {resposta.status_code}")
+                _registrar_falha(entrega, f"HTTP {codigo}")
+    except ErroWebhook as exc:
+        return await _recusar_destino(sessao, entrega, tenant, exc)
     except httpx.InvalidURL:
         # Passou na validação e o cliente HTTP não a aceita (porta que não é número, por exemplo): repetir não muda.
         _marcar_falha_definitiva(entrega, "URL de webhook malformada")
     except httpx.HTTPError as exc:
         _registrar_falha(entrega, f"{FALHA_DE_REDE}: {type(exc).__name__}")
+    except TimeoutError:
+        _registrar_falha(entrega, f"{FALHA_DE_REDE}: passou de {prazo} s no total")
     finally:
         if proprio:
             await http.aclose()
@@ -759,6 +889,8 @@ async def entregar(
     # avisado, nenhum caminho de replay.
     if entrega.status is StatusWebhook.FALHOU:
         await _guardar_na_dlq(sessao, entrega, tenant)
+    elif entrega.status is StatusWebhook.ENTREGUE:
+        await _fechar_item_da_entrega(sessao, entrega)
 
     await sessao.flush()
     logger.info(
@@ -770,6 +902,18 @@ async def entregar(
             "codigo_http": entrega.codigo_http,
         },
     )
+    return entrega
+
+
+async def _recusar_destino(
+    sessao: AsyncSession, entrega: WebhookDelivery, tenant: Tenant, motivo: ErroWebhook
+) -> WebhookDelivery:
+    entrega.status = StatusWebhook.FALHOU
+    entrega.ultimo_erro = str(motivo)[:500]
+    entrega.proxima_tentativa = None
+    await _voltar_a_dlq(sessao, entrega, tenant)
+    await sessao.flush()
+    logger.error("webhook_destino_interno", extra={"entrega_id": str(entrega.id)})
     return entrega
 
 
@@ -788,15 +932,13 @@ def _recusa_permanente(codigo: int) -> bool:
 
 
 def _marcar_falha_definitiva(entrega: WebhookDelivery, motivo: str) -> None:
-    """Encerra sem reagendar: contabiliza a tentativa e fecha como falha, indo para a DLQ."""
-    entrega.tentativas += 1
+    """Encerra sem reagendar: fecha como falha, indo para a DLQ."""
     entrega.ultimo_erro = motivo[:500]
     entrega.status = StatusWebhook.FALHOU
     entrega.proxima_tentativa = None
 
 
 def _registrar_falha(entrega: WebhookDelivery, motivo: str) -> None:
-    entrega.tentativas += 1
     entrega.ultimo_erro = motivo[:500]
     seguinte = proxima_tentativa(entrega.tentativas)
     if seguinte is None:
@@ -809,6 +951,42 @@ def _registrar_falha(entrega: WebhookDelivery, motivo: str) -> None:
 
 #: Fila usada na DLQ para entrega de webhook esgotada.
 FILA_DLQ = "webhook"
+
+
+def _itens_da_entrega(entrega: WebhookDelivery) -> tuple[ColumnElement[bool], ...]:
+    return (
+        ItemDLQ.tenant_id == entrega.tenant_id,
+        ItemDLQ.fila == FILA_DLQ,
+        ItemDLQ.payload["entrega_id"].astext == str(entrega.id),
+    )
+
+
+def _item_pendente(entrega: WebhookDelivery) -> tuple[ColumnElement[bool], ...]:
+    return (*_itens_da_entrega(entrega), ItemDLQ.status == StatusDLQ.PENDENTE)
+
+
+async def _fechar_item_da_entrega(sessao: AsyncSession, entrega: WebhookDelivery) -> None:
+    """O aviso voltou para a fila, chegou ou não tem mais a quem ir: o item dele na DLQ deixa de estar pendente."""
+    await sessao.flush()  # trava a entrega antes do item, na ordem de `dlq.travar_pendente`
+    await sessao.execute(
+        update(ItemDLQ)
+        .where(*_item_pendente(entrega))
+        .values(
+            status=StatusDLQ.REPROCESSADO,
+            tentativas=ItemDLQ.tentativas + 1,
+            reprocessado_em=_agora(),
+        )
+        .execution_options(synchronize_session="fetch")
+    )
+
+
+async def _voltar_a_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant: Tenant) -> None:
+    """Aviso recusado antes de sair (destino, segredo ou consumidor suspenso) não vai para a DLQ, mas o que já esteve lá volta.
+
+    O item dele fechou quando uma pessoa o reabriu: sem isto, a plataforma ficaria sem saber que ele não chegou.
+    """
+    if await sessao.scalar(select(ItemDLQ.id).where(*_itens_da_entrega(entrega)).limit(1)):
+        await _guardar_na_dlq(sessao, entrega, tenant)
 
 
 async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant: Tenant) -> None:
@@ -825,18 +1003,10 @@ async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant
     O item é do consumidor **dono do endpoint**: o vinculado, quando a entrega é dele; o dono do tenant, quando é do
     tenant. É o que a rota de replay da plataforma confere ao reprocessar por consumidor.
     """
-    from app.db.models.dlq import ItemDLQ, StatusDLQ
     from app.worker import dlq as dlq_service
 
-    existente = await sessao.scalar(
-        select(ItemDLQ.id).where(
-            ItemDLQ.tenant_id == entrega.tenant_id,
-            ItemDLQ.fila == FILA_DLQ,
-            ItemDLQ.status == StatusDLQ.PENDENTE,
-            ItemDLQ.payload["entrega_id"].astext == str(entrega.id),
-        )
-    )
-    if existente is not None:
+    await sessao.flush()  # trava a entrega antes do item, na ordem de `dlq.travar_pendente`
+    if await sessao.scalar(select(ItemDLQ.id).where(*_item_pendente(entrega))) is not None:
         return
 
     await dlq_service.enfileirar(
@@ -868,10 +1038,12 @@ async def pendentes_para_entrega(
     limite: int = 50,
     agora: datetime | None = None,
     exceto: Collection[str] = (),
+    exceto_tenants: Collection[uuid.UUID] = (),
 ) -> list[WebhookDelivery]:
     """Entregas vencidas, prontas para nova tentativa, travadas (`SKIP LOCKED`) até o commit de quem chamou.
 
-    `exceto`: destinos que já não responderam nesta rodada."""
+    `exceto`: destinos que já não responderam nesta rodada ou estão no limite de entregas simultâneas;
+    `exceto_tenants`: tenants nesse limite."""
     momento = agora or _agora()
     resultado = await sessao.execute(
         select(WebhookDelivery)
@@ -880,6 +1052,7 @@ async def pendentes_para_entrega(
             WebhookDelivery.proxima_tentativa.is_not(None),
             WebhookDelivery.proxima_tentativa <= momento,
             WebhookDelivery.url_destino.not_in(exceto),
+            WebhookDelivery.tenant_id.not_in(exceto_tenants),
         )
         .order_by(WebhookDelivery.proxima_tentativa)
         .limit(limite)
@@ -894,21 +1067,36 @@ async def processar_pendentes(
     """Entrega até `limite` avisos vencidos, com commit por aviso. Devolve contagem por desfecho.
 
     Com mais de um worker, o cron de cada um lia as mesmas linhas enquanto o outro ainda as entregava, e o integrador
-    recebia o mesmo aviso duas vezes. Cada aviso é reservado antes da rede: `proxima_tentativa` vai para depois de
-    `RESERVA_DE_ENTREGA` e o commit solta a trava. Se o worker cair no meio, o aviso volta à fila sozinho.
+    recebia o mesmo aviso duas vezes. Cada aviso é reservado antes da rede (`entregar`): a tentativa é contada,
+    `proxima_tentativa` vai para depois da espera dela (no mínimo `RESERVA_DE_ENTREGA`) e o commit solta a trava. Se o
+    worker cair no meio, o aviso volta à fila sozinho.
 
     Destino que não respondeu (falha de rede) sai desta rodada: os outros avisos dele ficam para a próxima, e a fila de
-    um endpoint fora do ar não segura a dos outros.
+    um endpoint fora do ar não segura a dos outros. Tenant ou destino com `ENTREGAS_SIMULTANEAS` em curso neste processo
+    espera, e a rodada para de pegar avisos depois de `DURACAO_DA_RODADA_S`.
     """
+    fim = relogio() + DURACAO_DA_RODADA_S
     contagem = {"entregues": 0, "pendentes": 0, "falhas": 0}
     sem_resposta: set[str] = set()
     for _ in range(limite):
-        vencidas = await pendentes_para_entrega(sessao, limite=1, exceto=sem_resposta)
+        if relogio() >= fim:
+            break
+        cheios = {chave for chave, n in _em_voo.items() if n >= ENTREGAS_SIMULTANEAS}
+        vencidas = await pendentes_para_entrega(
+            sessao,
+            limite=1,
+            exceto=sem_resposta | {c for c in cheios if isinstance(c, str)},
+            exceto_tenants=[c for c in cheios if isinstance(c, uuid.UUID)],
+        )
         if not vencidas:
             break
         entrega = vencidas[0]
-        entrega.proxima_tentativa = _agora() + RESERVA_DE_ENTREGA
-        await sessao.commit()
+        chaves = (entrega.tenant_id, entrega.url_destino)
+        if any(_em_voo[chave] >= ENTREGAS_SIMULTANEAS for chave in chaves):
+            # Outra rodada ocupou a vaga durante a consulta acima.
+            await sessao.rollback()
+            continue
+        _em_voo.update(chaves)
         try:
             await entregar(sessao, entrega, cliente=cliente)
         except Exception as exc:
@@ -917,6 +1105,11 @@ async def processar_pendentes(
             logger.exception("webhook_entrega_inesperada", extra={"entrega_id": str(entrega.id)})
             entrega.status = StatusWebhook.FALHOU
             entrega.ultimo_erro = f"erro inesperado: {descrever_erro(exc)}"
+        finally:
+            for chave in chaves:
+                _em_voo[chave] -= 1
+                if not _em_voo[chave]:
+                    del _em_voo[chave]
         await sessao.commit()
         if entrega.status == StatusWebhook.ENTREGUE:
             contagem["entregues"] += 1

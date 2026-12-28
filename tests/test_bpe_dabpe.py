@@ -40,7 +40,7 @@ def _xml(
     emit = EmitenteBPeIn.model_validate(c.emitente())
     doc = DocumentoBPeIn.model_validate(documento or c.documento())
     cont = ContingenciaBPeIn.model_validate(contingencia) if contingencia else None
-    totais = conferir(emit, doc, dh_emissao=momento, contingencia=cont)
+    totais = conferir(emit, doc, dh_emissao=momento, ambiente="homologacao", contingencia=cont)
     identificacao = gerador.Identificacao(
         serie=1,
         numero=42,
@@ -246,21 +246,21 @@ def test_tipos_de_servico_da_nt_2021_001(certificado, codigo, descricao) -> None
     assert trecho.tipo == descricao
 
 
-def _documento_com_ibscbs(*, desde_2027: bool) -> tuple[dict, object]:
+def _documento_com_ibscbs(*, ha_incidencia: bool) -> tuple[dict, object]:
     from datetime import datetime, timedelta, timezone
 
     momento = (
-        datetime(2027, 1, 10, 10, 0, tzinfo=timezone(timedelta(hours=-3)))
-        if desde_2027
+        datetime(2027, 3, 1, 0, 0, tzinfo=timezone(timedelta(hours=-3)))
+        if ha_incidencia
         else c.MOMENTO
     )
     embarque = (momento + timedelta(days=2)).isoformat()
     documento = c.documento()
     documento["infPassagem"]["dhEmb"] = embarque
     documento["infViagem"][0]["dhViagem"] = embarque
-    documento["imp"]["IBSCBS"] = c.ibscbs()
-    # NT 2026.004 v1.02 §4: em 2026 vTotDFe = vBP; de 2027 em diante vBP - vDesconto + vIBS + vCBS (8 + 76 centavos).
-    documento["imp"]["vTotDFe_cents"] = 8584 if desde_2027 else 8500
+    documento["imp"]["IBSCBS"] = c.ibscbs_de_2027() if ha_incidencia else c.ibscbs()
+    # NT 2027.001 v1.00 §6: até 28/02/2027 vTotDFe = vBP; de 01/03/2027 em diante vBP - vDesconto + vIBS + vCBS (8 + 884 centavos).
+    documento["imp"]["vTotDFe_cents"] = 9392 if ha_incidencia else 8500
     return documento, momento
 
 
@@ -268,21 +268,23 @@ def test_ibs_cbs_por_fora_imprime_os_dois_e_o_total_do_df_e_com_rotulo_proprio(c
     """O MOC BP-e 1.00b (Anexo II §2.2.4) só tem o valor total dos componentes; nenhuma norma versionada trata do
     papel com IBS e CBS por fora. O "VALOR TOTAL" segue o MOC (`vBP`) e, quando `vTotDFe` difere dele, o DABPE
     imprime também IBS, CBS e o total do DF-e com rótulo próprio (docs/DECISOES.md)."""
-    documento, momento = _documento_com_ibscbs(desde_2027=True)
+    documento, momento = _documento_com_ibscbs(ha_incidencia=True)
     xml = _com_protocolo(_xml(certificado, documento, momento=momento))
 
     dados = extrair_dabpe(xml)
     texto = _texto(gerar_representacao("bpe", xml, formato="dabpe"))
 
     assert dados.valor_total == "85,00"
-    assert (dados.ibs, dados.cbs, dados.total_dfe) == ("0,08", "0,76", "85,84")
+    assert (dados.ibs, dados.cbs, dados.total_dfe) == ("0,08", "8,84", "93,92")
     for trecho in ("VALOR TOTAL R$", "IBS R$", "CBS R$", "TOTAL DO DF-E (COM IBS E CBS) R$"):
         assert trecho in texto, trecho
-    assert "85,84" in texto and "0,76" in texto and "0,08" in texto
+    assert "93,92" in texto and "8,84" in texto and "0,08" in texto
 
 
-def test_em_2026_o_total_do_df_e_e_o_do_moc_e_nada_a_mais_e_impresso(certificado) -> None:
-    documento, momento = _documento_com_ibscbs(desde_2027=False)
+def test_antes_da_incidencia_o_total_do_df_e_e_o_do_moc_e_nada_a_mais_e_impresso(
+    certificado,
+) -> None:
+    documento, momento = _documento_com_ibscbs(ha_incidencia=False)
     xml = _com_protocolo(_xml(certificado, documento, momento=momento))
 
     dados = extrair_dabpe(xml)
@@ -298,7 +300,7 @@ def test_sem_ibscbs_o_dabpe_e_o_do_moc(certificado) -> None:
 
 
 def test_ibscbs_sem_vtotdfe_nao_imprime_o_total_do_df_e(certificado) -> None:
-    documento, momento = _documento_com_ibscbs(desde_2027=True)
+    documento, momento = _documento_com_ibscbs(ha_incidencia=True)
     raiz = etree.fromstring(_xml(certificado, documento, momento=momento))
     imp = raiz.find(f"{{{NS}}}infBPe/{{{NS}}}imp")
     imp.remove(imp.find(f"{{{NS}}}vTotDFe"))

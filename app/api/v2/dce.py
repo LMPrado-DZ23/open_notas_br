@@ -63,6 +63,7 @@ from app.api.v2.documentos import (
     fechar_cancelamento,
     pedido_anterior,
     refletir_cancelamento,
+    registro_da_emissao,
     registro_obrigatorio,
     rotas_de_contingencia,
     verificar_cota,
@@ -77,7 +78,7 @@ from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -92,6 +93,7 @@ from app.core.transmissao import (
 )
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -344,7 +346,7 @@ async def emitir(
     dados = pedido.model_dump(mode="json", exclude_none=True)
     hash_pedido = hash_canonico(contingencia_v2.sem_campos_de_contingencia(dados))
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -425,18 +427,8 @@ async def emitir(
             pode_ter_sido_processada=False,
             referencia=pedido.referencia,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        if not await _fechado(db, registro, documento):
-            registro.estado = "erro_envio"
-            registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-            await avisar(db, tenant, registro)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o envelope da DC-e (SOAP Fault); reconsulte antes de substituir",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         if not await _fechado(db, registro, documento):
             registro.estado = "situacao_incerta"
             await avisar(db, tenant, registro)
@@ -536,11 +528,12 @@ async def reconsultar(
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
+        raise consulta_sem_resposta(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             referencia=referencia,
+            retryable=True,
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -626,8 +619,12 @@ async def pdf_documento(
             detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
         )
     try:
-        pdf = gerar_representacao(
-            "dce", xml.encode("utf-8"), formato=formato or "dace", simulacao=_simulacao(registro)
+        pdf = await gerar_pdf(
+            gerar_representacao,
+            "dce",
+            xml.encode("utf-8"),
+            formato=formato or "dace",
+            simulacao=_simulacao(registro),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

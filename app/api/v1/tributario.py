@@ -447,8 +447,8 @@ class IbsCbsIn(BaseModel):
     )
     aliquota_cbs: Percentual | None = Field(
         default=None,
-        description="CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% do "
-        "comunicado conjunto RFB/CGIBS de 23/12/2026, e 2028 fica pendente",
+        description="CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% da "
+        "Tabela de Alíquotas da CBS (Resolução do Senado Federal 61/2026), e 2028 fica pendente",
     )
     simples_regime_regular: bool | None = Field(
         default=None,
@@ -456,8 +456,8 @@ class IbsCbsIn(BaseModel):
     )
     nao_incidentes: set[Literal["ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"]] = Field(
         default_factory=set,
-        description="tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, "
-        "UB16-10) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível "
+        description="tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V) e "
+        "não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível "
         "nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`",
     )
 

@@ -136,3 +136,36 @@ async def test_homologacao_fora_nao_para_a_producao_nem_a_nfce(
         assert await urls("/v2/nfce/status-servico", "homologacao") == {"https://65-2.invalido/ws"}
     finally:
         registro_padrao.resetar()
+
+
+async def test_status_da_v1_com_soap_fault_e_502_e_repetir_e_seguro(
+    cliente, app_teste, tenant_pronto, sessao_db
+) -> None:
+    """O status da NF-e pela v1 só lê: o Fault é 502, com `retryable` (antes, a exceção saía crua: 500)."""
+    from app.api.v1 import nfe_emissao
+
+    # O endpoint do status da NF-e em homologação já vem do `tenant_pronto`.
+    class ComFault:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            return (
+                b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+                b"<soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+                b"<soap:Reason><soap:Text>falha</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>"
+            )
+
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: ComFault()
+    registro_padrao.resetar()
+    try:
+        resposta = await cliente.get(
+            "/v1/nfe/status",
+            params={"uf": "GO", "ambiente": "2"},
+            headers=tenant_pronto["cabecalho"],
+        )
+    finally:
+        app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+        registro_padrao.resetar()
+    assert resposta.status_code == 502, resposta.text
+    assert (resposta.json()["codigo"], resposta.json()["retryable"]) == (
+        "AUTORIZADOR_RECUSOU",
+        True,
+    )

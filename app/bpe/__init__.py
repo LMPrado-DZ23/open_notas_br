@@ -31,10 +31,10 @@ CAPACIDADES = {
         "emit (com TAR, ISUFEmit e tpRegimeIBSCBS), comp e agencia",
         "infPassagem com infPassageiro, infViagem (trecho normal ou inicial e conexões no ferroviário, infTravessia)",
         "infValorBPe com vBPLiq, desconto e componentes",
-        "imp: ICMS00, ICMS20, ICMS45, ICMS90 ou ICMSSN; vTotTrib; IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS) e "
-        "vTotDFe (NT 2026.004 §4)",
+        "imp: ICMS00, ICMS20, ICMS45, ICMS90 ou ICMSSN; vTotTrib; IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS e "
+        "gTribSN do Simples) e vTotDFe (NT 2027.001 §6)",
         "pag com card, autXML, infAdic",
-        "eventos 110111, 110115, 110116, 110117 (excesso de bagagem, sem o grupo IBSCBS), 110300, 110301 e 112140",
+        "eventos 110111, 110115, 110116, 110117 (excesso de bagagem, com IBSCBS), 110300, 110301 e 112140",
     ],
     "indisponiveis": [
         {"capacidade": "tpBPe=3", "motivo": "BP-e de substituição (infBPeSub) ainda não"},
@@ -45,8 +45,8 @@ CAPACIDADES = {
             "motivo": "partilha do ICMS com a UF de fim da viagem ainda não",
         },
         {
-            "capacidade": "gDif/gDevTrib/gRed/gTribRegular/gTribSN/gEstornoCred",
-            "motivo": "diferimento, devolução, redução, tributação regular, Simples e estorno do IBS/CBS ainda não",
+            "capacidade": "gDif/gDevTrib/gRed/gTribRegular/gEstornoCred",
+            "motivo": "diferimento, devolução, redução, tributação regular e estorno do IBS/CBS ainda não",
         },
         {
             "capacidade": "pgtoVinc",
@@ -69,13 +69,14 @@ CAPACIDADES_TM = {
         "emit (com TAR, ISUFEmit e tpRegimeIBSCBS)",
         "detBPeTM por equipamento contador (idEqpCont) com det por trecho: municípios, contadores, qPass, vBP, "
         "vBPLiq, ICMS00, ICMS20, ICMS45, ICMS90 ou ICMSSN e componentes",
+        "det/imp/IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS e gTribSN do Simples) por trecho e IBSCBSTot conferido",
         "total (qPass, vBP, vBPLiq, ICMSTot e vTotDFe conferido), autXML, infAdic",
         "eventos 110111, 110300 e 110301",
     ],
     "indisponiveis": [
         {
-            "capacidade": "IBSCBS/IBSCBSTot",
-            "motivo": "IBS/CBS do detalhamento e do total do TM ainda não",
+            "capacidade": "gDif/gDevTrib/gRed/gTribRegular/gEstornoCred",
+            "motivo": "diferimento, devolução, redução, tributação regular e estorno do IBS/CBS ainda não",
         },
         {"capacidade": "gCompraGov", "motivo": "compras governamentais ainda não"},
         {
@@ -103,8 +104,8 @@ CAPACIDADES_TA = {
         "e xJust)",
         "emit (IE opcional, ISUFEmit, tpRegimeIBSCBS), comp (endereço opcional) e agencia",
         "infPassagem (dhEmb, dhValidade informada, infPassageiro) e infViagem por voo (IATA, tpServ 12 ou 13)",
-        "infValorBPe com vBPLiq, desconto e componentes; imp com IBSCBS obrigatório, vINSSRet, vTotTrib e vTotDFe "
-        "(NT 2026.004 §4); pag com card; autXML, infAdic",
+        "infValorBPe com vBPLiq, desconto e componentes; imp com IBSCBS obrigatório (com gTribSN do "
+        "Simples), vINSSRet, vTotTrib e vTotDFe (NT 2027.001 §6); pag com card; autXML, infAdic",
         "eventos 110111, 110115, 112140, 110300 e 110301; DABPE do Anexo II",
     ],
     "indisponiveis": [

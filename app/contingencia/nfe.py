@@ -366,6 +366,7 @@ async def registrar_epec_da_nfe(
             ),
             motivo=str(exc) or None,
             proxima_acao=f"repita {repetir}",
+            pode_ter_sido_processada=True,
         ) from exc
     except (ErroDeCliente, ErroCertificado):
         # EPEC da NFC-e sem fonte para transmitir, ou A1 que não abre para o mTLS: nada saiu.

@@ -29,8 +29,14 @@ class SessaoFalsa:
     async def flush(self) -> None:
         self.flushes += 1
 
+    async def commit(self) -> None:
+        return None
+
     async def execute(self, consulta: object):
         return ResultadoFalso(self._tenant)
+
+    async def scalar(self, consulta: object) -> None:
+        """Nenhum item desta entrega na DLQ."""
 
     async def get(self, modelo: object, pk: object):
         return self._tenant
@@ -131,7 +137,7 @@ class TestFalhaDeRede:
         monkeypatch.setattr(service, "obter_segredo", lambda t: b"segredo-de-teste")
 
         class ClienteQueCai:
-            async def post(self, url, **kwargs):
+            def stream(self, metodo, url, **kwargs):
                 raise httpx.ConnectError("sem rota")
 
         await service.entregar(sessao, entrega, cliente=ClienteQueCai())

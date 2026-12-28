@@ -224,8 +224,8 @@ def test_golden_da_importacao_tem_di_e_estrangeiro():
     assert raiz.findtext(f".//{NS}ide/{NS}idDest") == "3"
 
 
-#: CFOP do Convênio s/n de 1970 (texto vigente versionado), com o título que o código tem lá.
-CONVENIO_CFOP = "sources/oficiais/insumos-2026-12-03/legislacao/cfop-convenio-sn-1970-vigente.htm"
+#: CFOP do Convênio s/nº de 1970, na redação do Ajuste SINIEF 03/24, com o título que o código tem lá.
+CONVENIO_CFOP = "sources/oficiais/cfop-2026-12-26/confaz-cfop-cvsn-1-6-24.htm"
 CFOP_DO_GOLDEN = {
     "remessa": ("5915", "5.915 - Remessa de mercadoria ou bem para conserto ou reparo"),
     "retorno_remessa": (
@@ -234,7 +234,7 @@ CFOP_DO_GOLDEN = {
     ),
     "ajuste": (
         "5949",
-        "5.949 - Outra saída de mercadoria ou prestação de serviço não especificado",
+        "5.949 - Outra saída de mercadoria ou prestação de serviço não especificada",
     ),
     "devolucao": ("5202", "5.202 - Devolução de compra para comercialização"),
     "complementar": ("5102", "5.102 - Venda de mercadoria adquirida ou recebida de terceiros"),

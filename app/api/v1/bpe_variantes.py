@@ -47,6 +47,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -143,7 +144,11 @@ def montar_router(
             variante=variante,
         )
         totais = conferir(
-            pedido.emitente, pedido.documento, dh_emissao=momento, contingencia=contingencia
+            pedido.emitente,
+            pedido.documento,
+            dh_emissao=momento,
+            ambiente=ambiente.value,
+            contingencia=contingencia,
         )
         certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)
         return await servico.gerar_documento(
@@ -203,8 +208,9 @@ def montar_router(
                     "(IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
                 )
             },
-            502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-            504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+            504: {
+                "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
+            },
         },
     )
     async def emitir(
@@ -325,8 +331,11 @@ def montar_router(
         ) -> Response:
             documento = await buscar_documento(db, tenant, chave, variante)
             try:
-                pdf = gerar_representacao(
-                    "bpe", servico.xml_da_representacao(documento), formato="dabpe"
+                pdf = await gerar_pdf(
+                    gerar_representacao,
+                    "bpe",
+                    servico.xml_da_representacao(documento),
+                    formato="dabpe",
                 )
             except ErroRepresentacao as exc:
                 raise ErroDeCliente(

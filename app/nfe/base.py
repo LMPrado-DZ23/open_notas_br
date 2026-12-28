@@ -24,6 +24,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from app.core.fiscal import em_brasilia
+from app.tax import cfop as tabela_cfop
 
 if TYPE_CHECKING:  # pragma: no cover - só tipagem
     from app.nfe.csc import CscAberto
@@ -76,6 +77,8 @@ class Emitente:
     cpf: str | None = None
     #: `ISUFEmit` (C22): inscrição do emitente na SUFRAMA.
     inscricao_suframa: str | None = None
+    #: `tpRegimeIBSCBS` (C21a, NT 2026.005 v1.01): opção do Simples pelo regime regular do IBS e da CBS.
+    tp_regime_ibscbs: str | None = None
 
     @property
     def identificador_chave(self) -> str:
@@ -121,7 +124,7 @@ class ConteudoPronto:
     """
 
     #: Campos do `ide` decididos pelo chamador (`tpNF`, `idDest`, `finNFe`, `indFinal`, `indPres`,
-    #: `indIntermed`) e a lista `NFref`.
+    #: `indIntermed`), a lista `NFref` e o grupo `gCompraGov`.
     ide: Mapping[str, object]
     #: `None` só no modelo 65 (consumidor não identificado, MOC 7.0 Anexo I, regra E01-20 só para o 55).
     destinatario: Destinatario | None
@@ -307,6 +310,12 @@ class NotaFiscal:
                     )
             if not re.fullmatch(r"[0-9]{4}", item.cfop):
                 raise ErroDeNFe(f"item {indice}: CFOP deve ter 4 dígitos")
+            motivo = tabela_cfop.recusa(item.cfop, _emissao(self).date(), exige="indNFe")
+            # Com conteúdo pronto quem recusa é `contrato_v2/regras_cfop.py`: aqui o `dhEmi` do pedido ainda não chegou.
+            if motivo is not None and self.conteudo is None:
+                raise ErroDeNFe(
+                    f"item {indice}: CFOP {item.cfop} {motivo} (MOC 7.0, Anexo I, I08-04, rejeição 770)"
+                )
 
     def _exigir_declaracoes(self) -> None:
         """O que é declaração do emissor não tem padrão: falta, a nota não sai."""

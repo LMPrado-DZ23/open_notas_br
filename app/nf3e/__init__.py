@@ -4,7 +4,7 @@ Fontes, e só elas (cópias com sha256 em `sources/manifest.yaml`):
 
 - XSD oficiais em `src/notasbr/schemas/nf3e-1.00/` (pacote da NT 2026.004 v1.02, ver `ORIGEM.md`);
 - MOC NF3e 1.00a, Visão Geral (serviços, assinatura, chave, protocolo, QR Code) e Anexo I (regras do grupo G);
-- NT 2026.004 v1.02 (fim da NF3e normal com ajuste, vTotDFe) e NT 2024.002 v1.01 (fim do serviço assíncrono).
+- NT 2027.001 v1.00 (vTotDFe), NT 2026.004 v1.02 (fim da NF3e normal com ajuste) e NT 2024.002 v1.01 (fim do serviço assíncrono).
 
 **Por que o evento é validado à parte.** No `eventoNF3eTiposBasico_v1.00.xsd` o `detEvento` é `xs:any` com
 `processContents="skip"`: o XSD do envelope aceita qualquer coisa ali. A regra K06 do MOC (§5, rejeição 630,

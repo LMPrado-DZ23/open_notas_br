@@ -70,6 +70,10 @@ OUTROS_MODELOS: dict[tuple[str, str], str] = {
 #: `setattr` com nome de atributo variável: nenhum alcança `FiscalDocument.xml_autorizado`.
 SETATTR_VARIAVEL: dict[tuple[str, str], str] = {
     (
+        "app/core/config.py",
+        "_limites_de_pdf_coerentes",
+    ): "limites de PDF da própria configuração (`Settings`)",
+    (
         "app/core/retorno_de_evento.py",
         "_soltar",
     ): "colunas do desfecho da linha do evento (`NfeEvento`, `EventoRecebido` ou `NfeManifestacao`)",
@@ -88,7 +92,15 @@ SETATTR_VARIAVEL: dict[tuple[str, str], str] = {
     ): "colunas do desfecho da linha do evento (`NfeEvento`)",
     (
         "app/nfe/evento_servico.py",
+        "manter_duvida",
+    ): "colunas do desfecho da linha do evento (`NfeEvento`)",
+    (
+        "app/nfe/evento_servico.py",
         "registrar",
+    ): "colunas do desfecho da linha do evento (`NfeEvento`)",
+    (
+        "app/nfe/evento_servico.py",
+        "soltar",
     ): "colunas do desfecho da linha do evento (`NfeEvento`)",
     ("app/tenants/repository.py", "upsert_config"): "campos da configuração do tenant",
 }

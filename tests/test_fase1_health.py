@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+import re
+import secrets
+
 import pytest
 from app.core.config import get_settings
 from app.core.redis import fechar_redis, ping_redis
@@ -26,6 +29,60 @@ class TestLiveness:
     async def test_request_id_do_cliente_e_preservado(self, cliente) -> None:
         resposta = await cliente.get("/health/live", headers={"X-Request-ID": "abc123"})
         assert resposta.headers["X-Request-ID"] == "abc123"
+
+    @pytest.mark.parametrize(
+        "recebido", ["a" * 129, "tem espaco", "a\tb", '{"json":1}', "<script>", b"\xe9"]
+    )
+    async def test_request_id_longo_ou_com_outros_caracteres_e_trocado(
+        self, cliente, recebido
+    ) -> None:
+        resposta = await cliente.get("/health/live", headers={"X-Request-ID": recebido})
+        assert re.fullmatch("[0-9a-f]{32}", resposta.headers["X-Request-ID"])
+
+    async def test_request_id_no_limite_e_aceito(self, cliente) -> None:
+        for aceito in ("a" * 128, "1-67891233-abc/def=:+@._"):
+            resposta = await cliente.get("/health/live", headers={"X-Request-ID": aceito})
+            assert resposta.headers["X-Request-ID"] == aceito
+
+
+class TestMetricas:
+    """`/metrics` é da operação: aberta só no desenvolvimento, com token em qualquer ambiente que o defina."""
+
+    @pytest.fixture
+    def com(self, app_teste):
+        def ligar(**campos: str) -> None:
+            conf = get_settings().model_copy(update=campos)
+            app_teste.dependency_overrides[get_settings] = lambda: conf
+
+        yield ligar
+        app_teste.dependency_overrides.pop(get_settings, None)
+
+    @pytest.mark.parametrize(
+        ("ambiente", "status"),
+        [("development", 200), ("test", 200), ("staging", 404), ("production", 404)],
+    )
+    async def test_sem_token_so_existe_no_desenvolvimento(
+        self, cliente, com, ambiente: str, status: int
+    ) -> None:
+        com(environment=ambiente)
+        resposta = await cliente.get("/metrics")
+        assert resposta.status_code == status
+        assert ("opennotas_" in resposta.text) is (status == 200)
+        assert (await cliente.get("/health/live")).status_code == 200, "a sonda segue aberta"
+
+    @pytest.mark.parametrize("ambiente", ["development", "production"])
+    async def test_com_token_so_responde_a_ele(self, cliente, com, ambiente: str) -> None:
+        credencial = secrets.token_urlsafe(32)
+        com(environment=ambiente, metricas_token=credencial)
+
+        for errado in (None, credencial, "Bearer ", f"Bearer {credencial}x", b"Bearer \xe9"):
+            cabecalhos = {} if errado is None else {"Authorization": errado}
+            recusada = await cliente.get("/metrics", headers=cabecalhos)
+            assert (recusada.status_code, recusada.headers["www-authenticate"]) == (401, "Bearer")
+            assert "opennotas_" not in recusada.text
+
+        certa = await cliente.get("/metrics", headers={"Authorization": f"Bearer {credencial}"})
+        assert certa.status_code == 200 and "opennotas_worker_batimento" in certa.text
 
 
 class TestReadiness:

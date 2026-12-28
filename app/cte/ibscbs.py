@@ -2,7 +2,8 @@
 
 Fontes: NT CT-e 2025.001 v1.14b (`sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/`), §3 (leiaute), §5
 (regras do IBS/CBS) e §7 (`vTotDFe`); NT CT-e 2026.004 v1.02 (`sources/oficiais/cte-nt-2026-004-2026-12-14/`), §3
-(alíquotas por ano, exceção da homologação) e §4 (`vTotDFe`); alíquotas da LC 214/2025 pelo motor tributário
+(alíquotas por ano, exceção da homologação); NT CT-e 2027.001 v1.00 (`sources/oficiais/leva-dfe-2026-12-23/`), p. 3
+(alíquotas de 01/01 a 28/02/2027) e §6 (`vTotDFe`); alíquotas da LC 214/2025 pelo motor tributário
 (`app.tributario.reforma`).
 
 **Tudo vem do pedido.** CST, `cClassTrib`, base, alíquotas e valores são informados pelo chamador; aqui eles são
@@ -24,20 +25,22 @@ Fontes: NT CT-e 2025.001 v1.14b (`sources/oficiais/insumos-2026-12-03/cte/notas-
 | Regra (cStat) | Conferência |
 |---|---|
 | 002, 003, 004, 004-a (311, 312, 313, 388) | CST e `cClassTrib` existem, são par e cabem no modelo (coluna CT-e ou CT-e OS) |
-| 005 (314); NT 2026.005 §6, 01 (315) | `gIBSCBS` vedado ou exigido pelo CST; a exigência só para o CRT 3 |
+| 005 (314); NT 2026.005 §6, 01 (315) | `gIBSCBS` vedado ou exigido pelo CST; a exigência não alcança o CRT 1 sem regime regular nem o MEI |
 | 009, 017, 024 (366, 369, 383) e 010, 018, 025 (367, 381, 384) | `gRed` exigido e vedado pelo CST |
 | 009-a, 017-a, 024-a (389, 391, 393) | `pRedAliq` do `cClassTrib` |
 | 011, 019, 026 (319, 324, 328) e 012, 020, 027 (368, 382, 385) | `gDif` exigido e vedado pelo CST |
 | 030, 030-a, 031, 032 (330, 322, 331, 332) | tributação regular exigida, vedada e com códigos que existem |
 | 052, 053 (303, 304) | estorno de crédito vedado e exigido |
 | NT 2026.004 §3 (1056, 1057) | `indDoacao` vedado e exigido |
-| NT 2026.004 §3 (316, 321, 326) | alíquota do ano e do ambiente (LC 214/25, arts. 343, 344 e 346); zero na tributação regular |
+| NT 2026.004 §3 (316, 321, 326) | alíquota do ano e do ambiente (LC 214/25, arts. 343, 344 e 346; CBS de 2027, 10,4%; as dos dois anos até 28/02/2027); zero na tributação regular |
 
 Na 326, a CBS zero de 2026 também é aceita nas exceções da norma: CRT 2 sem `tpRegimeIBSCBS` (NT 2026.005 §6, 05; desde
-2027 ela é obrigatória, 06) e área incentivada. As duas NT descrevem a área de formas diferentes (a 2025.001 por estado,
+01/03/2027 ela é obrigatória, 06) e área incentivada. As duas NT descrevem a área de formas diferentes (a 2025.001 por estado,
 a 2026.004 por município) e as duas pedem o emitente dentro dela: a CBS zero só é recusada quando a UF do emitente não
-tem área nenhuma (`UFS_COM_AREA_INCENTIVADA`); o resto fica com o autorizador. Ano sem alíquota fixada em lei (CBS de
-2027 em diante, IBS de 2029 em diante) não é conferido. Também ficam com o autorizador a compatibilidade entre o CST e o
+tem área nenhuma (`UFS_COM_AREA_INCENTIVADA`); o resto fica com o autorizador. Desde 01/03/2027 a exceção pede o `gALCZFMCBS`;
+como este motor não o monta, a tolerância pela UF continua. A CBS de 2027 é a da Tabela de Alíquotas da CBS, conferida só no
+`cClassTrib` de alíquota padrão (`app.rtc.regras`). Ano sem alíquota publicada (CBS de 2028 em diante, IBS de 2029 em diante)
+não é conferido. Também ficam com o autorizador a compatibilidade entre o CST e o
 `cClassTrib` da tributação regular (a 004 fala só do par do `IBSCBS`) e o `cClassTrib` em que as duas tabelas oficiais
 divergem (`app.rtc.tabelas.existe_classificacao`). Compras governamentais (`gCompraGov`, `gTribCompraGov`) e o grupo
 `gALCZFMCBS` não são montados por este motor. O CT-e OS (modelo 67) usa o mesmo grupo (`TTribCTe`) e as mesmas regras,
@@ -50,7 +53,8 @@ diferente do CNPJ-Base/CPF do tomador do serviço" (o texto curto da rejeição 
 **Obrigatoriedade.** A regra 001 (rejeição 310, grupo `IBSCBS` não informado) é "Futura" na NT 2025.001 v1.14b §5, sem
 data e com exceção para os CRT 1, 2 e 4: o grupo é opcional no pedido. Informado, todas as regras valem.
 
-Simples Nacional: NT CT-e 2026.005 SN v1.01 (`sources/oficiais/cte-nts-2026-12-15/`, implantada em 14/12/2026), §4
+Simples Nacional: NT CT-e 2026.005 SN v1.02 (`sources/oficiais/leva-dfe-2026-12-23/`), que adiou em produção para
+01/03/2027 as regras 1101 e 1103 a 1106 (`app.dfe_servicos.simples`; antes disso a resposta avisa), §4
 (regras 1090 a 1092 do `tpRegimeIBSCBS`) e §6 (regras 1100 a 1107: quais grupos, `gIBSCBS` e `gTribSN`, cada combinação
 de CRT e regime leva). Os valores de `gIBSSN`/`gCBSSN` são alíquota efetiva e valor do regime: a NT não dá conta
 para conferir. As regras 1108 e 1109 são da compra governamental, que este motor não monta.
@@ -68,18 +72,20 @@ from lxml import etree
 
 from app.core.catalogo_erros import CodigoErro
 from app.cte.comum import TOLERANCIA, sub
-from app.rtc import regras
+from app.dfe_servicos import simples as regras_sn
+from app.rtc import regras, tabelas
+from app.tributario import incidencia
 
 NT = "NT CT-e 2025.001 v1.14b"
 NT_VL = "NT CT-e 2026.004 v1.02"
-NT_SN = "NT CT-e 2026.005 SN v1.01"
+NT_SN = "NT CT-e 2026.005 SN v1.02"
 
 
 def _cita(nt: str, regra: str, rejeicao: str) -> str:
     return f"{nt}, {regra}, rejeição {rejeicao}"
 
 
-#: Regras de CST, `cClassTrib` e alíquota: NT 2025.001 v1.14b §5, NT 2026.004 v1.02 §3 e NT 2026.005 SN v1.01 §6.
+#: Regras de CST, `cClassTrib` e alíquota: NT 2025.001 v1.14b §5, NT 2026.004 v1.02 §3 e NT 2026.005 SN v1.02 §6.
 ROTULOS = regras.Rotulos(
     regra={
         "cst": _cita(NT, "regra 002", "311"),
@@ -264,7 +270,7 @@ class TotaisIbsCbs:
     """`total/IBSCBSTot` do CT-e Simplificado (`TIBSCBSTot` do `DFeTiposBasicos_v1.00.xsd`).
 
     É a **soma** do que os itens (`det/IBSCBS`) declaram, como mandam a NT CT-e 2026.004 v1.02 §8 (regras 003 a 014:
-    rejeições 350 a 359, 305 e 306; o 009/356 diz que o `vIBS` é `vIBSUF + vIBSMun`) e a NT CT-e 2026.005 SN v1.01 §7
+    rejeições 350 a 359, 305 e 306; o 009/356 diz que o `vIBS` é `vIBSUF + vIBSMun`) e a NT CT-e 2026.005 SN v1.02 §7
     (`gTribSN`, 1110 a 1112). O grupo só existe se algum item tem IBS/CBS (001/002: 348 e 349), e o `gEstornoCred` só
     se algum item o tem (013/014).
     """
@@ -466,8 +472,9 @@ def conferir_tabelas(
             modelo=modelo,
         ),
         ROTULOS,
-        exige_gibscbs=crt == "3",
-        # NT 2026.005 §6, 06, exceção 3: a mesma alíquota zero obrigatória desde 2027 que o `gALCZFMCBS` dá.
+        exige_gibscbs=crt == regras_sn.CRT_REGIME_NORMAL
+        or regras_sn.exige_gibscbs(crt, regime, emissao, homologacao=homologacao),
+        # NT 2026.005 §6, 06, exceção 3: a mesma alíquota zero obrigatória desde a incidência que o `gALCZFMCBS` dá.
         alczfm=sem_regime_regular,
         cbs_zero=sem_regime_regular or uf_emitente in UFS_COM_AREA_INCENTIVADA,
     )
@@ -570,7 +577,7 @@ def conferir_documento(
     modelo: str = "cte",
 ) -> None:
     """IBS/CBS, `vTotDFe` e valor a receber do documento com um só grupo `IBSCBS` (CT-e 57 e CT-e OS 67)."""
-    validar_regime(ibscbs, crt=crt, regime=regime)
+    validar_regime(ibscbs, crt=crt, regime=regime, emissao=emissao, homologacao=homologacao)
     if ibscbs is not None:
         validar(
             ibscbs,
@@ -587,9 +594,9 @@ def conferir_documento(
                 f"{NT}, rejeição 360: vTotDFe (valor_total_dfe) é obrigatório com o grupo IBSCBS"
             )
     if valor_total_dfe is not None:
-        # NT 2026.004 §4: em 2026 o total do DF-e é o vTPrest; a partir de 2027 soma IBS e CBS.
+        # NT 2027.001 v1.00 §6, p. 7: até 28/02/2027 o total do DF-e é o vTPrest; de 01/03/2027 em diante soma IBS e CBS.
         esperado = valor_total
-        if ibscbs is not None and emissao.year >= 2027:
+        if ibscbs is not None and incidencia.ha_incidencia(emissao):
             esperado += ibscbs.valor_ibs + ibscbs.valor_cbs
         if valor_total_dfe != esperado:
             raise ValueError(
@@ -602,8 +609,20 @@ def conferir_documento(
         )
 
 
-def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> None:
-    """`tpRegimeIBSCBS` x CRT (§4) e os grupos que cada caso leva (§6), quando o grupo IBSCBS é informado."""
+def _cst_exige_gibscbs(ibscbs: IbsCbs | None, emissao: date) -> bool:
+    """O CST pede o `gIBSCBS` (coluna `IndExigeTrib`). CST fora da tabela é recusado por `validar`."""
+    achado = None if ibscbs is None else tabelas.cst(ibscbs.cst, emissao)
+    return achado is None or achado.exige_gibscbs
+
+
+def validar_regime(
+    ibscbs: IbsCbs | None, *, crt: str, regime: str | None, emissao: date, homologacao: bool
+) -> None:
+    """`tpRegimeIBSCBS` x CRT (§4) e os grupos que cada caso leva (§6), quando o grupo IBSCBS é informado.
+
+    As regras 1101 e 1103 a 1106 só valem em produção desde 01/03/2027 (v1.02, pp. 6 a 8); antes disso o grupo vai como veio.
+    Na opção pendente pelo CRT 1 o `gIBSCBS` só falta quando o CST o pede (§6, regra 01); nos outros, a 314 o veda.
+    """
     if crt in ("1", "2") and regime not in (None, "1"):
         raise ValueError(
             f"{NT_SN}, rejeição 1090: tpRegimeIBSCBS de optante do Simples só pode ser 1"
@@ -634,19 +653,20 @@ def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> No
         raise ValueError(
             f"{NT_SN}, rejeição 1107: gIBSCBS e gTribSN não devem ser informados para MEI"
         )
-    if crt == "1" and regime is None:
-        if valores is not None:
-            raise ValueError(
-                f"{NT_SN}, rejeição 1100: gIBSCBS não pode ser informado para optante sem regime regular"
-            )
-        if not (tem_ibs_sn and tem_cbs_sn):
-            raise ValueError(
-                f"{NT_SN}, rejeição 1101: gTribSN com gIBSSN e gCBSSN é obrigatório para optante sem regime regular"
-            )
+    if crt == "1" and regime is None and valores is not None:
+        raise ValueError(
+            f"{NT_SN}, rejeição 1100: gIBSCBS não pode ser informado para optante sem regime regular"
+        )
     regular = (crt in ("1", "2") and regime == "1") or (crt == "3" and regime == "4")
     if regular and simples is not None:
         raise ValueError(
             f"{NT_SN}, rejeição 1102: gTribSN não deve ser informado para contribuinte no regime regular"
+        )
+    if not regras_sn.vigente("1101", emissao, homologacao=homologacao):
+        return
+    if crt == "1" and regime is None and not (tem_ibs_sn and tem_cbs_sn):
+        raise ValueError(
+            f"{NT_SN}, rejeição 1101: gTribSN com gIBSSN e gCBSSN é obrigatório para optante sem regime regular"
         )
     if (crt == "2" and regime is None) or (crt == "3" and regime == "3"):
         regra = "1103" if crt == "2" else "1106"
@@ -656,7 +676,8 @@ def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> No
             raise ValueError(
                 f"{NT_SN}, rejeição {'1104' if crt == '2' else '1106'}: gIBSSN não deve ser informado"
             )
-    if crt == "3" and regime == "2" and not (valores is not None and tem_ibs_sn and tem_cbs_sn):
+    falta_valores = valores is None and _cst_exige_gibscbs(ibscbs, emissao)
+    if crt == "3" and regime == "2" and (falta_valores or not (tem_ibs_sn and tem_cbs_sn)):
         raise ValueError(
             f"{NT_SN}, rejeição 1105: opção pendente pelo Simples exige gIBSCBS e gTribSN com gIBSSN e gCBSSN"
         )

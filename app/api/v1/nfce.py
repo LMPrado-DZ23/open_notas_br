@@ -23,6 +23,7 @@ from app.api.v1.nfe_consulta import (
     _validar_resposta,
     ambiente_da_consulta,
     ambiente_gravado,
+    falha_da_consulta,
 )
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
@@ -90,7 +91,7 @@ from app.nfe.pedido import (
     erro_de_leiaute,
     gerar_nfce_assinado,
 )
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -342,6 +343,7 @@ async def _resposta_nfce_existente(db: AsyncSession, documento: FiscalDocument) 
                 f"(status gravado: {documento.codigo_status or 'SEM_CONF'}); reemitir pode duplicar"
             ),
             proxima_acao=f"consulte /v1/nfce/{documento.chave}/situacao antes de repetir",
+            pode_ter_sido_processada=True,
         )
     vigente = reconciliacao.autorizacao_vigente(documento)
     return NfeEmitidaOut(
@@ -582,8 +584,10 @@ async def emitir_nfce(
                 f"circuito aberto para {pedido.emitente.uf.upper()}: falhas transitórias recentes; "
                 f"tente em {exc.retry_after_s:.0f}s"
             ),
+            pode_ter_sido_processada=False,
         ) from exc
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que a NFC-e ficou de fora.
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="ambigua")
         await auditoria.registrar(
             db,
@@ -600,6 +604,7 @@ async def emitir_nfce(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
+            pode_ter_sido_processada=True,
         ) from exc
 
     await auditoria.registrar(
@@ -1061,6 +1066,7 @@ async def cancelar_nfce(
         tipo=TP_CANCELAMENTO,
         texto=linha.justificativa,
         tenant=tenant,
+        ator=tenant.api_key_prefix,
         db=db,
         transporte=transporte,
         modelo=MODELO_NFCE,
@@ -1391,6 +1397,8 @@ async def reconciliar_nfce(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe="a chave não pertence a uma NFC-e deste tenant",
         ) from exc
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        raise falha_da_consulta(exc, consultar=f"POST /v1/nfce/{chave}/reconciliar") from None
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 

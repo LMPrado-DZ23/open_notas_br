@@ -45,7 +45,7 @@ async def envelhecer_envios(sessao: AsyncSession) -> None:
     """O último envio de cada evento foi há mais de dez minutos (quem chama confirma a transação)."""
     for tabela in ("nfe_eventos", "eventos_recebido"):
         await sessao.execute(
-            text(f"UPDATE {tabela} SET ultimo_envio_em = ultimo_envio_em - interval '1 hour'")
+            text(f"UPDATE {tabela} SET ultimo_envio_em = ultimo_envio_em - interval '11 minutes'")
         )
 
 
@@ -186,7 +186,12 @@ def resposta_homologacao(corpo_enviado: bytes) -> bytes:
 
 
 def ret_evento(
-    chave: str, *, tipo: str = "110111", sequencia: int = 1, nprot: str | None = None
+    chave: str,
+    *,
+    tipo: str = "110111",
+    sequencia: int = 1,
+    nprot: str | None = None,
+    registrado_em: str = DH,
 ) -> str:
     """`retEvento` como o autorizador devolve. `nprot=None` = retorno sem protocolo (sem prova)."""
     protocolo = f"<nProt>{nprot}</nProt>" if nprot else ""
@@ -194,7 +199,7 @@ def ret_evento(
         '<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
         "<cOrgao>52</cOrgao><cStat>135</cStat><xMotivo>Evento registrado e vinculado a NF-e</xMotivo>"
         f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{sequencia}</nSeqEvento>"
-        f"<dhRegEvento>{DH}</dhRegEvento>{protocolo}</infEvento></retEvento>"
+        f"<dhRegEvento>{registrado_em}</dhRegEvento>{protocolo}</infEvento></retEvento>"
     )
 
 

@@ -374,23 +374,24 @@ async def test_onb_031_prova_incompleta_no_gravado_e_incerta(
 
 
 @pytest.mark.parametrize("modelo", MODELOS)
-async def test_onb_030_soap_fault_nao_saiu_e_o_numero_volta(
+async def test_onb_030_soap_fault_fica_sem_desfecho_e_o_numero_preso(
     modelo, cliente, tenant_pronto, sefaz
 ) -> None:
-    """ONB-022/030: recusado no envelope é `erro_envio`, 502, e a substituta leva o mesmo número."""
+    """ONB-022/030: o SOAP Fault não prova que o documento não foi recebido. Fica sem desfecho (504), com o número preso:
+    a substituta não sai antes de a reconsulta decidir."""
     sefaz.fault = True
     corpo = pedido(modelo)
     resposta = await emitir(cliente, tenant_pronto, modelo, corpo)
-    assert resposta.status_code == 502 and resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    assert resposta.status_code == 504, resposta.text
     lido = (
         await ler(cliente, tenant_pronto, f"/v2/{modelo}/documentos/{corpo['referencia']}")
     ).json()
-    assert (lido["estado"], lido["numero"], lido["prova"]["nProt"]) == ("erro_envio", 1, None)
-    assert lido["rejeicao"]["cStat"] is None and lido["rejeicao"]["xMotivo"]
+    assert (lido["estado"], lido["numero"], lido["prova"]["nProt"]) == ("situacao_incerta", 1, None)
 
     sefaz.fault = False
     nova = pedido(modelo, substitui_referencia=corpo["referencia"])
-    assert (await emitir(cliente, tenant_pronto, modelo, nova)).json()["numero"] == 1
+    barrada = await emitir(cliente, tenant_pronto, modelo, nova)
+    assert barrada.status_code == 409, barrada.text
 
 
 async def test_onb_022_recusa_local_devolve_o_numero_e_a_referencia(
@@ -668,10 +669,20 @@ async def test_onb_050_051_xml_e_pdf_com_hash(modelo, cliente, tenant_pronto, se
     assert igual.status_code == 304 and igual.content == b""
 
 
-async def test_onb_051_pdf_sem_xml_e_xml_ilegivel(cliente, tenant_pronto, sefaz, sessao_db) -> None:
-    sefaz.fault = True
+async def test_onb_051_pdf_sem_xml_e_xml_ilegivel(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+) -> None:
+    from app.api.v1 import transportes_transmissao
+    from app.core.circuit import CircuitoAberto
+
+    async def aberto(*args, **kwargs):
+        raise CircuitoAberto(30)
+
+    # Circuito aberto: nada saiu, e o documento volta ao que era, sem XML.
+    monkeypatch.setattr(transportes_transmissao, "executar", aberto)
     corpo = pedido("cte")
     await emitir(cliente, tenant_pronto, "cte", corpo)
+    monkeypatch.undo()
     rota = f"/v2/cte/documentos/{corpo['referencia']}/pdf"
     sem = await ler(cliente, tenant_pronto, rota)
     assert sem.status_code == 409 and sem.json()["codigo"] == "DOCUMENTO_SEM_XML_AUTORIZADO"
@@ -1259,6 +1270,70 @@ async def test_onb_031_prova_da_consulta_que_nao_e_deste_evento_nao_vale(
         "post",
     )
     assert resposta.json()["estado"] == "situacao_incerta", resposta.text
+
+
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_queda_ao_desfazer_o_pedido_que_nao_saiu_fica_reconsultavel(
+    modelo, cliente, tenant_pronto, sefaz, monkeypatch
+) -> None:
+    """Circuito aberto: a intenção já saiu do banco e o processo cai antes de o pedido sair. O pedido fica incerto e sem
+    linha ligada, e a reconsulta o decide: `nao_registrado`, passada a janela do envio."""
+    from app.api.v2 import transportes
+
+    from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
+
+    doc = await autorizado(cliente, tenant_pronto, modelo)
+    obter = resiliencia.registro_padrao.obter
+
+    def aberto(chave: str):
+        circuito = obter(chave)
+        for _ in range(circuito.limite_falhas):
+            circuito.registrar_falha()
+        return circuito
+
+    async def cai(*_a, **_k) -> None:
+        raise QuedaDoProcesso()
+
+    with monkeypatch.context() as queda:
+        queda.setattr(resiliencia.registro_padrao, "obter", aberto)
+        queda.setattr(transportes, "desfazer_pedido", cai)
+        await derrubada(
+            pedir(cliente, tenant_pronto, modelo, doc["referencia"], "cancelamento", CANCELAR)
+        )
+    resiliencia.registro_padrao.resetar()
+    assert sefaz.envios["evento"] == 0 and await contar(NfeEvento) == 0
+
+    rota = f"/v2/{modelo}/documentos/{doc['referencia']}/eventos/evento-0001/reconsultar"
+    recente = await ler(cliente, tenant_pronto, rota, "post")
+    assert recente.status_code == 200, recente.text
+    assert recente.json()["estado"] == "situacao_incerta"
+    await envelhecer()
+    decidido = await ler(cliente, tenant_pronto, rota, "post")
+    assert decidido.json()["estado"] == "nao_registrado", decidido.text
+    repetido = await pedir(
+        cliente, tenant_pronto, modelo, doc["referencia"], "cancelamento", CANCELAR
+    )
+    assert repetido.json()["estado"] == "registrado", repetido.text
+
+
+def test_sem_linha_ligada_qualquer_evento_do_tipo_listado_impede_dizer_que_falta() -> None:
+    """Sem a sequência do pedido, o evento do mesmo tipo pode ser o dele, no CT-e e na NF3e."""
+    from types import SimpleNamespace
+
+    from app.api.v2 import transportes
+    from app.nf3e.consulta import EventoConsultado, Situacao
+
+    retorno = etree.fromstring(
+        '<retConsSitCTe xmlns="http://www.portalfiscal.inf.br/cte"><procEventoCTe><eventoCTe><infEvento>'
+        "<tpEvento>110111</tpEvento><nSeqEvento>2</nSeqEvento></infEvento></eventoCTe></procEventoCTe>"
+        "</retConsSitCTe>"
+    )
+    doc = SimpleNamespace(leiaute=transportes._CTE)
+    listado = EventoConsultado("110111", 2, "135", None, None, b"")
+    nf3e = Situacao("100", None, None, None, None, (listado,))
+    for tipo, esperado in (("110111", True), ("110110", False)):
+        assert transportes._pode_listar(doc, retorno, tipo, None) is esperado
+        assert nf3e.pode_listar(tipo, None) is esperado
 
 
 async def test_onb_040_reconsulta_do_evento_sem_resposta_valida(

@@ -185,6 +185,11 @@ class Vez:
 
         É chamada assim que a resposta chega: o lote recusado não a desfaz, e a prova de `completo` dos outros tenants
         do interessado cai com ele. A confirmação solta as travas da sessão, como em `respondida`.
+
+        Só conta o que chegou como `retDistDFeInt`: o `ClienteSefaz` desenvelopa antes, e SOAP Fault, HTML, bytes
+        inválidos, retorno de outro elemento e tempo esgotado levantam erro sem chamar esta função. Então o `completo` de
+        outro tenant continua. No tempo esgotado o AN pode ter respondido sem sabermos: é incerteza declarada
+        (`docs/DECISOES.md`), não prova de que a fila não andou.
         """
         registro = await _travado(self.sessao, self.quem)
         registro.respondida_em = max(instante, registro.respondida_em or instante)

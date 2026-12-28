@@ -28,7 +28,7 @@ import copy
 import hashlib
 import secrets
 import uuid
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
@@ -54,6 +54,7 @@ from app.api.v1.contingencia import xml_do_impresso
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2.documentos import (
     A_RECONSULTAR,
+    DUPLICIDADE_DE_EVENTO,
     HTTP_200,
     HTTP_201,
     MOTORES_PROPRIOS,
@@ -70,12 +71,16 @@ from app.api.v2.documentos import (
     cancelamentos_incertos,
     cancelamentos_pendentes,
     descartar_intencao_ausente,
+    desde_o_pedido,
     desfazer_pedido,
     emissao_pode_estar_ativa,
+    envio_recente,
     evento_cabe,
     exigir_ambiente,
     pedido_anterior,
+    registro_da_emissao,
     registro_obrigatorio,
+    reproduz_o_hash,
     rotas_de_contingencia,
 )
 from app.certificates.cofre import ErroCertificado
@@ -100,7 +105,7 @@ from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
 from app.core.identificadores import Cnpj
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import limite_da_ausencia
+from app.core.retorno_de_evento import detalhe_do_evento, limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
@@ -110,6 +115,7 @@ from app.cte.pedido_comum import UF as UF_DO_EMITENTE
 from app.cteos import evento_servico as servico_cteos
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
@@ -632,7 +638,7 @@ async def _emitir(
     hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
     tenant_id = tenant.id
     await travar(db, tenant_id, f"v2:{doc.modelo}:{pedido.referencia}")
-    existente = await buscar_registro(db, tenant, doc.modelo, pedido.referencia)
+    existente = await registro_da_emissao(db, tenant, doc.modelo, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -899,7 +905,8 @@ async def _pdf(
     tipo, formato = doc.representacao
     try:
         corpo = xml.encode("utf-8")
-        pdf = gerar_representacao(
+        pdf = await gerar_pdf(
+            gerar_representacao,
             tipo,
             corpo if documento.xml_autorizado else xml_do_impresso(doc.codigo, corpo),
             formato=formato,
@@ -1218,7 +1225,7 @@ async def _auditar_evento(
     tenant: Tenant,
     doc: _Doc,
     evento: EventoV2,
-    gravado: NfeEvento,
+    gravado: NfeEvento | None,
     *,
     chave: str,
     acao: str,
@@ -1233,70 +1240,182 @@ async def _auditar_evento(
         resultado=evento.estado,
         detalhe={
             "chave": chave,
-            "tipo_evento": gravado.tipo_evento,
-            "sequencia": gravado.sequencia,
-            "cstat": gravado.cstat,
+            "tipo_evento": gravado.tipo_evento if gravado else None,
+            "sequencia": gravado.sequencia if gravado else None,
+            "cstat": gravado.cstat if gravado else None,
             "idempotency_key": evento.idempotencia,
         },
     )
 
 
-def _detalhe(evento: etree._Element | None, ns: str) -> bytes:
-    """`detEvento` em C14N exclusiva: a mesma coisa pedida, dentro ou fora do envelope do autorizador."""
-    detalhe = None if evento is None else evento.find(f"{{{ns}}}infEvento/{{{ns}}}detEvento")
-    return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
-
-
-def _prova_na_consulta(
-    doc: _Doc, elemento: etree._Element, gravado: NfeEvento, *, chave: str, tp_amb: str
-) -> etree._Element | None:
-    """O `procEvento` da consulta que prova **este** evento: chave, ambiente, tipo, sequência e conteúdo iguais,
-    `cStat` de registro e protocolo. Fora do XSD, ou divergindo em qualquer um, não prova nada."""
+def _provas_listadas(
+    doc: _Doc, elemento: etree._Element, *, chave: str, tp_amb: str, tipo_evento: str
+) -> Iterator[tuple[int, etree._Element]]:
+    """Os `procEvento` da consulta que provam um evento do tipo neste documento, com a sequência de cada um: chave,
+    ambiente e tipo iguais no pedido e no retorno, a mesma sequência nos dois, `cStat` de registro e protocolo. Fora do
+    XSD, ou divergindo em qualquer um, não prova nada."""
     leiaute = doc.leiaute
     ns = leiaute.ns
-    nosso = _detalhe(
-        etree.fromstring((gravado.xml_evento or "").encode("utf-8"), provas.PARSER_SEGURO), ns
+    esperado = {leiaute.tag_chave: chave, "tpAmb": tp_amb, "tpEvento": tipo_evento}
+    prefixo, pedido = (
+        f"{{{ns}}}{parte}/{{{ns}}}infEvento/{{{ns}}}" for parte in (leiaute.retorno, leiaute.evento)
     )
-    esperado = {
-        leiaute.tag_chave: chave,
-        "tpAmb": tp_amb,
-        "tpEvento": gravado.tipo_evento,
-        "nSeqEvento": str(gravado.sequencia),
-    }
     for achado in elemento.iter(f"{{{ns}}}{leiaute.proc}"):
         item = copy.deepcopy(achado)
         etree.cleanup_namespaces(item)
-        prefixo = f"{{{ns}}}{leiaute.retorno}/{{{ns}}}infEvento/{{{ns}}}"
-        recebido = {tag: (item.findtext(prefixo + tag) or "").lstrip("0") for tag in esperado}
         if (
-            recebido != {tag: valor.lstrip("0") for tag, valor in esperado.items()}
+            any(
+                item.findtext(parte + tag) != valor
+                for parte in (prefixo, pedido)
+                for tag, valor in esperado.items()
+            )
             or item.findtext(f"{prefixo}cStat") not in leiaute.registrado
             or not item.findtext(f"{prefixo}nProt")
-            or _detalhe(item.find(f"{{{ns}}}{leiaute.evento}"), ns) != nosso
+            or not item.findtext(f"{prefixo}nSeqEvento")
         ):
             continue
         try:
             leiaute.validar(etree.tostring(item))
         except (ValueError, ErroValidacaoNFe):
             continue
-        return item
+        sequencia = int(item.findtext(f"{prefixo}nSeqEvento") or "")
+        if sequencia == int(item.findtext(f"{pedido}nSeqEvento") or ""):
+            yield sequencia, item
+
+
+def _prova_na_consulta(
+    doc: _Doc, elemento: etree._Element, gravado: NfeEvento, *, chave: str, tp_amb: str
+) -> etree._Element | None:
+    """O `procEvento` da consulta que prova **este** evento: também a sequência e o conteúdo iguais."""
+    nosso = detalhe_do_evento(gravado.xml_evento)
+    listadas = _provas_listadas(
+        doc, elemento, chave=chave, tp_amb=tp_amb, tipo_evento=gravado.tipo_evento
+    )
+    return next(
+        (
+            item
+            for sequencia, item in listadas
+            if sequencia == gravado.sequencia and _detalhe_do_proc(doc, item) == nosso
+        ),
+        None,
+    )
+
+
+def _detalhe_do_proc(doc: _Doc, item: etree._Element) -> bytes:
+    return detalhe_do_evento(item.find(f"{{{doc.leiaute.ns}}}{doc.leiaute.evento}"))
+
+
+def _reproduz_o_pedido(evento: EventoV2, detalhe: bytes) -> bool:
+    """O `detEvento` registrado, de volta aos `dados` da rota, tem o hash deste pedido. Só para os eventos de conteúdo
+    curto (cancelamento, carta de correção, condutor e encerramento); os outros nunca reproduzem."""
+    raiz = etree.fromstring(detalhe, provas.PARSER_SEGURO)
+
+    def campo(tag: str, no: etree._Element = raiz) -> str:
+        return no.findtext(f".//{{*}}{tag}") or ""
+
+    possiveis: list[dict[str, Any]] = []
+    if evento.tipo == "cancelamento":
+        possiveis = [{"justificativa": campo("xJust")}]
+    elif evento.tipo == "inclusao_condutor":
+        possiveis = [{"nome": campo("xNome"), "cpf": campo("CPF")}]
+    elif evento.tipo == "encerramento":
+        # A data é opcional no pedido.
+        municipio = {"municipio_ibge": campo("cMun")}
+        possiveis = [municipio, {**municipio, "data_encerramento": campo("dtEnc")}]
+    elif evento.tipo == "carta_correcao":
+        correcoes = [
+            {
+                "grupo": campo("grupoAlterado", no),
+                "campo": campo("campoAlterado", no),
+                "valor": campo("valorAlterado", no),
+                **({"item": int(item)} if (item := campo("nroItemAlterado", no)) else {}),
+            }
+            for no in raiz.iterfind(".//{*}infCorrecao")
+        ]
+        possiveis = [{"correcoes": correcoes}]
+    return any(reproduz_o_hash(evento, dados) for dados in possiveis)
+
+
+async def _registro_que_reproduz(
+    db: AsyncSession,
+    doc: _Doc,
+    documento: FiscalDocument,
+    evento: EventoV2,
+    elemento: etree._Element,
+    *,
+    tp_amb: str,
+    tipo_evento: str,
+) -> NfeEvento | None:
+    """Para o pedido sem linha: o evento com prova, gravado aqui ou listado na consulta, com o conteúdo dele e que não é
+    de antes dele. O listado ganha a linha dele, nunca a de outro conteúdo."""
+    linhas = {
+        linha.sequencia: linha
+        for linha in await db.scalars(
+            select(NfeEvento)
+            .where(
+                NfeEvento.fiscal_document_id == documento.id, NfeEvento.tipo_evento == tipo_evento
+            )
+            .order_by(NfeEvento.sequencia)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    }
+    for linha in linhas.values():
+        if (
+            linha.proc_evento is not None
+            and _reproduz_o_pedido(evento, detalhe_do_evento(linha.xml_evento))
+            and desde_o_pedido(evento, linha)
+        ):
+            return linha
+    for sequencia, item in _provas_listadas(
+        doc, elemento, chave=documento.chave or "", tp_amb=tp_amb, tipo_evento=tipo_evento
+    ):
+        detalhe = _detalhe_do_proc(doc, item)
+        gravado = linhas.get(sequencia)
+        # Sem XML, a linha é a de um envio daqui recusado em 631: ele não é o do evento que está lá.
+        nosso = gravado if gravado is not None and gravado.xml_evento else None
+        if (
+            not _reproduz_o_pedido(evento, detalhe)
+            or (nosso is not None and detalhe_do_evento(nosso.xml_evento) != detalhe)
+            or not desde_o_pedido(evento, nosso, item.findtext(".//{*}dhRegEvento"))
+        ):
+            continue
+        if gravado is None:
+            gravado = NfeEvento(
+                tenant_id=documento.tenant_id,
+                fiscal_document_id=documento.id,
+                tipo_evento=tipo_evento,
+                sequencia=sequencia,
+            )
+            db.add(gravado)
+        if nosso is None:
+            gravado.ultimo_envio_em = None
+        _gravar_prova(doc, documento, gravado, item)
+        await db.flush()
+        return gravado
     return None
 
 
-def _pode_listar(doc: _Doc, elemento: etree._Element, gravado: NfeEvento) -> bool:
-    """A consulta fala deste evento, com prova ou sem, ou lista um que não se lê: ele não está ausente."""
+def _pode_listar(
+    doc: _Doc, elemento: etree._Element, tipo_evento: str, sequencia_evento: int | None
+) -> bool:
+    """A consulta fala deste evento, no pedido ou no retorno, com prova ou sem, ou lista um que não se lê: ele não está
+    ausente. Sem a `sequencia_evento`, vale qualquer evento do `tipo_evento`."""
     ns, leiaute = doc.leiaute.ns, doc.leiaute
     proc = f"{{{ns}}}{leiaute.proc}"
     for item in elemento.iter(proc):
         if item.find(proc) is not None:
             continue  # invólucro (`xs:any`): o evento processado vem dentro, e é lido na volta dele
-        inf = f"{{{ns}}}{leiaute.evento}/{{{ns}}}infEvento/{{{ns}}}"
-        tipo = (item.findtext(f"{inf}tpEvento") or "").strip()
-        sequencia = (item.findtext(f"{inf}nSeqEvento") or "").strip().lstrip("0")
-        if not tipo or not sequencia:
-            return True
-        if (tipo, sequencia) == (gravado.tipo_evento, str(gravado.sequencia)):
-            return True
+        for parte in (leiaute.evento, leiaute.retorno):
+            inf = f"{{{ns}}}{parte}/{{{ns}}}infEvento/{{{ns}}}"
+            tipo = (item.findtext(f"{inf}tpEvento") or "").strip()
+            sequencia = (item.findtext(f"{inf}nSeqEvento") or "").strip().lstrip("0")
+            if parte == leiaute.evento and not (tipo and sequencia):
+                return True
+            if tipo == tipo_evento and (
+                sequencia_evento is None or sequencia == str(sequencia_evento)
+            ):
+                return True
     return False
 
 
@@ -1323,6 +1442,7 @@ async def _reconsultar_evento(
     chave = documento.chave or ""
     definicao = MODELOS[doc.modelo].evento(evento.tipo)
     assert definicao is not None  # evento só é gravado com tipo do catálogo do modelo
+    tipo_evento = str(definicao.codigo)
     limite = await limite_da_ausencia(db)
     elemento = await _consultar(db, doc, registro, chave, transporte_real)
     try:
@@ -1331,38 +1451,51 @@ async def _reconsultar_evento(
         raise _resposta_invalida(referencia, exc) from exc
 
     # A trava de quem envia o evento, antes do documento, como lá: a linha não some sob uma tentativa que a esteja reservando.
-    await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{definicao.codigo}")
+    await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{tipo_evento}")
     documento = await _reler(db, registro)
     await db.refresh(evento, with_for_update=True)
     if evento.estado != "situacao_incerta":
         # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou), e pode ter apagado a linha.
         await db.commit()
         return await _saida_evento(db, doc, evento, ja_existia=True)
-    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
-    assert documento is not None and gravado is not None  # ligados antes da rede (`ligar`)
-    # Sem XML, a sequência é de um evento de outra origem (631): o deste pedido foi recusado, e não há o que procurar.
-    alheio = gravado.proc_evento is None and not gravado.xml_evento
-    if gravado.proc_evento is None and not alheio:
-        item = _prova_na_consulta(
-            doc,
-            elemento,
-            gravado,
-            chave=chave,
-            tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
+    assert documento is not None  # evento só é gravado para documento autorizado
+    # Toda intenção é ligada antes da rede (`ligar`). Sem ligação, o serviço a apagou porque nada saiu, e o processo caiu
+    # antes de desfazer o pedido.
+    gravado = (
+        await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
+        if evento.nfe_evento_id
+        else None
+    )
+    tp_amb = tp_amb_do_contrato_v2(registro.ambiente)
+    if gravado is None and evento.created_at < limite:
+        gravado = await _registro_que_reproduz(
+            db, doc, documento, evento, elemento, tp_amb=tp_amb, tipo_evento=tipo_evento
         )
+    # Sem XML, a sequência é de um evento de outra origem (631): o deste pedido foi recusado, e não há o que procurar.
+    alheio = gravado is not None and gravado.proc_evento is None and not gravado.xml_evento
+    if gravado is not None and gravado.proc_evento is None and not alheio:
+        item = _prova_na_consulta(doc, elemento, gravado, chave=chave, tp_amb=tp_amb)
         if item is not None:
             _gravar_prova(doc, documento, gravado, item)
             await db.flush()
-    if gravado.proc_evento is not None:
+    if gravado is not None and gravado.proc_evento is not None:
+        evento.nfe_evento_id = gravado.id
         await _marcar_registrado(db, tenant, registro, evento)
         await _gravar_estado(db, tenant, registro, documento)
     elif alheio or (
         # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
-        gravado.cstat is None
+        (gravado is None or gravado.cstat is None)
         and situacao.protocolo_xml is not None
-        and not _pode_listar(doc, elemento, gravado)
+        and not _pode_listar(doc, elemento, tipo_evento, gravado.sequencia if gravado else None)
         and evento.created_at < limite
-        and await descartar_intencao_ausente(db, gravado.id, limite=limite)
+        # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo.
+        and (
+            gravado is not None
+            or not await envio_recente(
+                db, documento.id, tipo_evento, limite, duplicidade=DUPLICIDADE_DE_EVENTO
+            )
+        )
+        and await descartar_intencao_ausente(db, evento.nfe_evento_id, limite=limite)
     ):
         evento.estado = "nao_registrado"
         await db.flush()

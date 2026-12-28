@@ -21,6 +21,25 @@ Reprocessar Dlq
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/admin/dlq/{item_id}/descartar`
+
+Encerra um item da DLQ sem refazer o trabalho, com motivo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `item_id` | path | sim | string |  |
+| `tenant_id` | query | sim | string |  |
+| `consumidor_id` | query | não | string | Como no replay: informado, o item precisa ser dele |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: DescartarDlqIn
+
+- `200`: Successful Response
+- `409`: Item inexistente neste tenant, ou já encerrado
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ### `GET /v1/admin/auditoria/integridade`
 
 Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)
@@ -46,6 +65,23 @@ Revoga a API key de um tenant (operação de plataforma)
 
 - `204`: Successful Response
 - `422`: Validation Error
+
+### `POST /v1/admin/tenants/{tenant_id}/chave`
+
+Emite uma API key nova para um tenant que já existe (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: EmitirChaveIn
+
+- `201`: Successful Response
+- `404`: Tenant inexistente, ou administração desligada
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `PUT /v1/admin/tenants/{tenant_id}/producao`
 
@@ -187,8 +223,7 @@ Corpo: `application/json`: BPeEmitirIn
 
 - `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
 - `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
@@ -302,8 +337,7 @@ Corpo: `application/json`: EmitirBpeTaIn
 
 - `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
 - `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
@@ -415,8 +449,7 @@ Corpo: `application/json`: EmitirBpeTmIn
 
 - `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
 - `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
@@ -955,8 +988,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 - `200`: Successful Response
 - `409`: Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado
-- `502`: SOAP Fault: o autorizador recusou o envelope; nada gravado
-- `504`: Autorizador inacessível; a linha fica em sem_confirmacao
+- `504`: Autorizador inacessível ou SOAP Fault: pode ter sido recebido; a linha fica em sem_confirmacao
 - `422`: Validation Error
 
 ### `POST /v1/contingencia/{chave}/epec`
@@ -3242,9 +3274,8 @@ Corpo: `application/json`: DCeEmitirIn
 - `200`: Successful Response
 - `409`: Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com outro corpo
 - `429`: Cota de emissão excedida; a repetição da mesma chave não gasta cota
-- `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Cota de emissão sem contagem (limitador fora do ar): nada foi emitido
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
@@ -4098,8 +4129,7 @@ Corpo: `application/json`: NF3eEmissaoIn
 - `409`: Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo
 - `422`: Pedido inválido, tributo ou total divergente, fora do leiaute
 - `501`: Sem endpoint da NF3e para a UF e o ambiente
-- `502`: O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido
-- `504`: Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado
+- `504`: Sem resposta válida (queda, SOAP Fault ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nf3e/{chave}`
@@ -4187,9 +4217,8 @@ Corpo: `application/json`: NFAgEmitirIn
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
 - `429`: Cota de emissão excedida
-- `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfag/status-servico`
@@ -4540,9 +4569,8 @@ Corpo: `application/json`: NFComEmitirIn
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
 - `429`: Cota de emissão excedida
-- `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfcom/status-servico`
@@ -4918,9 +4946,8 @@ Corpo: `application/json`: NFGasEmitirIn
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
 - `429`: Cota de emissão excedida
-- `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/nfgas/status-servico`
@@ -5350,6 +5377,99 @@ Consulta um CEST por código (inclui revogado, com a flag)
 | `codigo` | path | sim | string |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/cclasstrib/{codigo}`
+
+Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+
+- `200`: Successful Response
+- `404`: Código fora da tabela ou fora da vigência na data
+- `422`: Validation Error
+
+### `GET /v1/tabelas/imposto-seletivo/classificacoes`
+
+Lista CST-IS e cClassTribIS vigentes na data
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+| `cst` | query | não | string | CST-IS |
+| `modelo` | query | não | nfe\|nfce\|dere\|dir\|duimp | Só as permitidas no documento |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}`
+
+Consulta um cClassTribIS por código e data
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+
+- `200`: Successful Response
+- `404`: Código fora da tabela ou fora da vigência na data
+- `422`: Validation Error
+
+### `GET /v1/tabelas/imposto-seletivo/ncm/{ncm}`
+
+Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ncm` | path | sim | string |  |
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+
+- `200`: Successful Response
+- `404`: NCM fora da tabela ou fora da vigência na data
+- `422`: Validation Error
+
+### `GET /v1/tabelas/imposto-seletivo/conferencia`
+
+Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `cst` | query | sim | string |  |
+| `cclasstribis` | query | sim | string |  |
+| `ncm` | query | não | string |  |
+| `ex_tipi` | query | não | string |  |
+| `modelo` | query | não | nfe\|nfce\|dere\|dir\|duimp |  |
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/cfop`
+
+Busca CFOP por código ou descrição (só vigente)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `q` | query | não | string | Código ou trecho da descrição |
+| `limite` | query | não | integer | Máximo de itens na resposta |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/cfop/{codigo}`
+
+Consulta um CFOP por código (com vigência; inclui revogado, com a flag)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+| `quando` | query | não | string | Data da operação (padrão: hoje) |
+
+- `200`: Successful Response
+- `404`: Código não existe na tabela oficial
 - `422`: Validation Error
 
 ## tenants

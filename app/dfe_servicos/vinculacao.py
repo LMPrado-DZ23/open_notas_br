@@ -34,7 +34,13 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
-from app.core.retorno_de_evento import concluindo, exigir_sem_reserva_vigente, reservar
+from app.core.retorno_de_evento import (
+    Duvida,
+    concluindo,
+    exigir_sem_reserva_vigente,
+    pode_estar_registrado,
+    reservar,
+)
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.xml_seguro import parser_endurecido
 from app.db.models.enums import AmbienteFiscal
@@ -54,6 +60,11 @@ class Registro:
     registro: NfeEvento
     aceito: bool
     duplicado: bool
+    #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente
+    #: (`app.core.retorno_de_evento`). `cstat` e `motivo` são os desta recusa, que a linha não grava.
+    desfecho_pendente: bool = False
+    cstat: str | None = None
+    motivo: str | None = None
 
 
 def exigir_vigencia(perfil: Perfil, tp: str, momento: datetime) -> None:
@@ -186,6 +197,8 @@ async def _transmitir(
     """Envia a intenção reservada sem trava e grava o desfecho com documento e evento relidos com trava. `nova`: a
     intenção nasceu nesta tentativa (sai se nada sair)."""
     chave = documento.chave or ""
+    # O reenvio da tentativa sem resposta pode estar registrado; outra tentativa que tome a reserva na rede também liga.
+    duvida = Duvida(not nova and pode_estar_registrado(registro))
     enviado = await servico.enviar_evento(
         perfil,
         db,
@@ -197,16 +210,23 @@ async def _transmitir(
         url=url,
         dono=dono,
         nova=nova,
+        duvida=duvida,
     )
     if enviado is None:
         return Registro(registro, aceito=True, duplicado=True)
     resultado, proc = enviado
+    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
+    # O reenvio da tentativa sem resposta (`nova` falso) recusado: a recusa fala só dele, e a linha segue pendente,
+    # com o XML que tinha. O 631 fica gravado: a repetição consulta.
+    em_duvida = duvida.existe and proc is None and not duplicado
     retomar = servico.retomada(perfil, db, tenant, documento, trava, registro)
     async with concluindo(db, registro, retomar, dono):
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
-        registro.proc_evento = proc
+        if not em_duvida:
+            registro.reservado_ate = None
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+            registro.proc_evento = proc
         await auditoria.registrar(
             db,
             acao=f"{perfil.slug}.evento",
@@ -224,7 +244,12 @@ async def _transmitir(
         )
         await db.commit()
     return Registro(
-        registro, aceito=proc is not None, duplicado=resultado.cstat == evento.CSTAT_DUPLICADO
+        registro,
+        aceito=proc is not None,
+        duplicado=duplicado,
+        desfecho_pendente=em_duvida,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
     )
 
 
@@ -357,11 +382,20 @@ async def vincular(
             momento=momento,
         )
 
+    # A vinculação já cancelada não responde por este pedido: ele pede uma nova.
+    desfeitas = {
+        protocolo_vinculado_do_xml(perfil, desfeita.xml_evento)
+        for desfeita in await _eventos(db, documento, evento.TIPO_CANCELAMENTO_VINCULACAO)
+        if desfeita.proc_evento is not None
+    }
     anterior = await _do_mesmo_pedido(
         db,
         documento,
         evento.TIPO_VINCULACAO,
-        lambda gravado: pagamentos_do_xml(perfil, gravado.xml_evento) == pagamentos,
+        lambda gravado: (
+            gravado.protocolo_evento not in desfeitas
+            and pagamentos_do_xml(perfil, gravado.xml_evento) == pagamentos
+        ),
     )
     return await _registrar(
         perfil,

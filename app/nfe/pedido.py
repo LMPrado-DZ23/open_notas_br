@@ -44,6 +44,7 @@ from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
 from app.rtc.nfe import conferir_suframa_do_emitente
+from app.rtc.simples_nfe import conferir_regime_do_emitente
 from notasbr.cadastros import PADRAO_CPF
 from notasbr.chave import forma_chave
 
@@ -76,6 +77,13 @@ class EmitenteIn(_Endereco):
         description=(
             "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito "
             "válido (1186); exigida com gALCZFMCBS (1190)"
+        ),
+    )
+    tpRegimeIBSCBS: Literal["1", "2", "3", "4"] | None = Field(
+        default=None,
+        description=(
+            "C21a (NT 2026.005 v1.01, 2.1): 1 = Simples (CRT 1 ou 2) com opção pelo regime regular do IBS e da CBS; "
+            "2, 3 e 4 = regime normal (CRT 3) com opção pelo Simples pendente. Fora disso, não informar"
         ),
     )
 
@@ -379,10 +387,15 @@ def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None
         pedido.emitente.inscricao_suframa,
         pedido.emitente.codigo_municipio,
     )
+    conferir_regime_do_emitente(
+        lambda _codigo, **detalhe: detalhes.append(detalhe),
+        pedido.emitente.crt,
+        pedido.emitente.tpRegimeIBSCBS,
+    )
     if detalhes:
         raise ErroDeCliente(
             CodigoErro.REGRA_LEIAUTE,
-            detalhe="inscrição do emitente na SUFRAMA recusada; veja `detalhes`",
+            detalhe="identificação do emitente recusada; veja `detalhes`",
             detalhes=detalhes,
         )
 
@@ -455,6 +468,7 @@ def montar_nota(
             cep=pedido.emitente.cep,
             telefone=pedido.emitente.telefone,
             inscricao_suframa=pedido.emitente.inscricao_suframa,
+            tp_regime_ibscbs=pedido.emitente.tpRegimeIBSCBS,
         ),
         destinatario=destinatario,
         itens=[_item(item) for item in pedido.itens],

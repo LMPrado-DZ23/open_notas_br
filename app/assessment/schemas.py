@@ -60,12 +60,12 @@ class FonteAliquotaIbsCbsOut(BaseModel):
         description=(
             "`oficial`: tabela de referência da calculadora da Receita para o ano. "
             "`informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}. "
-            "`padrao_do_comunicado`: 2027 sem alíquota gravada (CBS 10,4% e IBS 0,1%, comunicado conjunto "
-            "RFB/CGIBS de 23/12/2026)."
+            "`padrao_do_comunicado`: 2027 sem alíquota gravada (CBS 10,4%, Tabela de Alíquotas da CBS e "
+            "comunicado conjunto RFB/CGIBS de 23/12/2026; IBS 0,1%)."
         ),
     )
     ano: int
-    aliquota_cbs: str = Field(..., description="Fração (0.088 = 8,8%).")
+    aliquota_cbs: str = Field(..., description="Fração (0.104 = 10,4%).")
     aliquota_ibs: str = Field(..., description="Fração (0.001 = 0,1%).")
     fonte: str = Field(..., description="Fonte legível: a da tabela oficial ou o ato informado.")
     fonte_ato: str | None = Field(
@@ -91,8 +91,8 @@ class AliquotaIbsCbsIn(Estrito):
         le=1,
         max_digits=7,
         decimal_places=6,
-        description="Fração de 0 a 1 (0.088 = 8,8%), até 6 casas.",
-        examples=["0.088"],
+        description="Fração de 0 a 1 (0.104 = 10,4%), até 6 casas.",
+        examples=["0.104"],
     )
     aliquota_ibs: Decimal = Field(
         ...,

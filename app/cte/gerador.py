@@ -558,6 +558,7 @@ def _validar_documentos(dados: DadosCTe) -> None:
 def _validar_cfop(dados: DadosCTe) -> None:
     conferir_cfop(
         dados.cfop,
+        emissao=dados.data_emissao,
         uf_inicio=dados.inicio.uf,
         uf_fim=dados.fim.uf,
         uf_emitente=dados.emitente.endereco.uf,

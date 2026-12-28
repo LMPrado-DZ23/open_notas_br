@@ -435,3 +435,31 @@ def limpa_resiliencia():
     registro_padrao.resetar()
     yield
     registro_padrao.resetar()
+
+
+@pytest.mark.parametrize(("modo", "status"), [("fault", 502), ("queda", 504), ("html", 504)])
+async def test_rota_nfce_reconciliar_com_o_autorizador_falhando_nao_e_500(
+    modo, status, cliente, tenant_pronto, app_teste, sessao_db
+) -> None:
+    """O `reconciliar` da NFC-e, saída do passo 6 do guia do PDV, é consulta: Fault 502 retentável, queda e HTML 504
+    com `pode_ter_sido_processada` falso (antes, 500)."""
+    from tests.test_nfe_consulta import _Falha
+
+    await documento_nfce(sessao_db, uuid.UUID(tenant_pronto["tenant"]["id"]))
+    await endpoint_nfce(sessao_db)
+    registro_padrao.resetar()
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: _Falha(modo)
+    try:
+        resposta = await cliente.post(
+            f"/v1/nfce/{CHAVE_NFCE}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+        )
+    finally:
+        app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+        registro_padrao.resetar()
+    assert resposta.status_code == status, resposta.text
+    corpo = resposta.json()
+    if modo == "fault":
+        assert (corpo["codigo"], corpo["retryable"]) == ("AUTORIZADOR_RECUSOU", True)
+    # A consulta só lê: sem resposta, a nota pode estar no autorizador (revisão fault4, R2).
+    assert corpo["pode_ter_sido_processada"] is True
+    assert "não emita de novo" in corpo["proxima_acao"]

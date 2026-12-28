@@ -779,6 +779,37 @@ async def test_onb_142_reconsulta_com_resposta_de_outra_chave_nao_decide(
     assert (await pedir(cliente, tenant_pronto)).json()["estado"] == "situacao_incerta"
 
 
+@pytest.mark.parametrize("modo", ["queda", "fault", "html"])
+async def test_reconsulta_sem_resposta_diz_que_o_evento_pode_ter_sido_registrado(
+    modo, cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    """Revisão fault4 (R2): a reconsulta do evento recebido que fica sem resposta não prova nada; o pedido pode estar
+    registrado. `pode_ter_sido_processada` verdadeiro, retentável, e nada muda no evento gravado."""
+    from tests.test_rotas_sem_500_na_falha_do_autorizador import FAULT, HTML
+
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    sessao_db.expire_all()
+    antes = [
+        (e.cstat, e.protocolo_evento, e.reservado_ate)
+        for e in (await sessao_db.scalars(select(EventoRecebido))).all()
+    ]
+    sefaz.consulta = {"queda": TimeoutError("sem resposta"), "fault": FAULT, "html": HTML}[modo]
+    resposta = await reconsultar(cliente, tenant_pronto)
+    corpo = resposta.json()
+    esperado = (502, "AUTORIZADOR_RECUSOU") if modo == "fault" else (504, "AUTORIZADOR_INACESSIVEL")
+    assert (resposta.status_code, corpo["codigo"]) == esperado, resposta.text
+    assert (corpo["pode_ter_sido_processada"], corpo["retryable"]) == (True, True), corpo
+    sessao_db.expire_all()
+    depois = [
+        (e.cstat, e.protocolo_evento, e.reservado_ate)
+        for e in (await sessao_db.scalars(select(EventoRecebido))).all()
+    ]
+    assert depois == antes
+    assert (await pedir(cliente, tenant_pronto)).json()["estado"] == "situacao_incerta"
+
+
 async def test_onb_142_duas_reconsultas_ao_mesmo_tempo_gravam_um_desfecho_so(
     cliente, tenant_pronto, tenant, sessao_db, sefaz
 ) -> None:

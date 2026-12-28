@@ -1,8 +1,8 @@
-"""IBS e CBS do item e do total, como a NFAg e a NFGás os pedem (`TTribNFAg`/`TTribNFGas` e `TIBSCBSTot`).
+"""IBS e CBS do item e do total nos DF-e de serviço (`TTribNFAg`, `TTribNFGas`, `TTribNFCom`, `TTribBPe` e `TIBSCBSTot`).
 
-Os dois leiautes (`nfagTiposBasico_v1.00.xsd` e `nfgasTiposBasico_v1.00.xsd`, PL NT 2026.004 RTC 1.02) usam o mesmo
-`DFeTiposBasicos_v1.00.xsd`: grupo `IBSCBS` obrigatório por item (CST, cClassTrib, indDoacao, `gIBSCBS` do tipo `TCIBS`
-e `gEstornoCred`; a NFAg tem também `gTribSN`) e o mesmo `IBSCBSTot`. Aqui ficam o pedido (tags + sufixo de unidade), a
+Os leiautes (PL NT 2026.004 RTC 1.02 da NFAg e da NFGás; NT 2026.005 RTC SN 1.01 da NFCom e do BP-e) usam o mesmo
+`DFeTiposBasicos_v1.00.xsd`: grupo `IBSCBS` por item (CST, cClassTrib, indDoacao, `gIBSCBS` do tipo `TCIBS` e
+`gEstornoCred`; todos menos a NFGás têm também `gTribSN`) e o mesmo `IBSCBSTot`. Aqui ficam o pedido (tags + sufixo de unidade), a
 soma com o sinal do item e a escrita no XML; as contas e exigências são as do módulo comum (`app.rtc.regras`), com os
 rótulos das regras de cada documento.
 
@@ -15,7 +15,7 @@ são os de `app.rtc.grupos`.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -37,6 +37,7 @@ from app.rtc.grupos import (
     TribCompraGovIn,
     TribRegularIn,
 )
+from app.tributario import incidencia
 
 
 class AlcZfmCbsDFeIn(Estrito):
@@ -90,7 +91,7 @@ class IbsCbsDfeIn(Estrito):
 
 
 class IbsCbsComSnIn(IbsCbsDfeIn):
-    """`TTribNFAg`: o da NFGás e o `gTribSN`."""
+    """`TTribNFAg`, `TTribNFCom` e `TTribBPe`: o da NFGás e o `gTribSN`."""
 
     gTribSN: TribSnDFeIn | None = None
 
@@ -197,6 +198,43 @@ def aritmetica(
         )
 
 
+#: Regime do cadastro em que a CBS zero de 2027 é recusada na NFAg e na NFGás, e a saída de cada um.
+_SEM_CBS_ZERO = {
+    "1": "Simples Nacional (CRT 1): a nota técnica não dá alíquota zero ao Simples; omita o gIBSCBS, que não é exigido dele "
+    "(rejeição 315), ou informe a alíquota vigente se optou pelo regime regular",
+    "3": "regime normal (CRT 3): informe a alíquota vigente",
+    "4": "MEI (CRT 4): a nota técnica não dá alíquota zero ao MEI; omita o gIBSCBS, que não é exigido dele (rejeição 315)",
+}
+
+
+def cbs_zero_pelo_cadastro(
+    contexto: regras.Contexto, rotulos: regras.Rotulos, ibscbs: IbsCbsDfeIn, crt: str | None
+) -> tuple[bool | None, regras.Rotulos]:
+    """CBS zero de 01/01/2027 em diante no documento cujo leiaute não traz o CRT (NFAg e NFGás): se é aceita e os rótulos da recusa.
+
+    A NT 2026.004 v1.02 §3 (rejeição 326) exige a alíquota vigente e só dá três exceções: tributação regular, `gALCZFMCBS` e
+    compra da União. O Simples só aparece na dispensa do `gIBSCBS` (rejeição 315). `crt` é o do cadastro fiscal
+    (`app.dfe_servicos.regime_cadastro`): com 1, 3 ou 4 o zero é recusado; com 2 ele passa por analogia com a NFCom (NT
+    2026.005 §6, excesso de sublimite); sem regime afirmado, passa porque dúvida não recusa. Os dois que passam saem com o
+    aviso `CBS_ZERO_SEM_REGRA`. Outro número que não o vigente continua recusado, e até 2026 vale a condição da NT 2026.002
+    (`None`).
+
+    O começo não mudou com o adiamento: a regra é "VÁLIDA A PARTIR de 2027", e a NT 2027.001 v1.00, p. 3, só acrescenta a
+    alíquota de 2026 (0,9%) às aceitas até 28/02/2027. Zero não está na lista, a não ser na área incentivada da regra de 2026.
+    """
+    if contexto.emissao < incidencia.INICIO_PREVISTO_NA_LEI:
+        return None, rotulos
+    if crt not in _SEM_CBS_ZERO:
+        return True, rotulos
+    if ibscbs.gIBSCBS is not None and ibscbs.gIBSCBS.gCBS.pCBS_ppm == 0:
+        texto = (
+            f"{rotulos.regra['aliquota.CBS']}; o cadastro fiscal diz {_SEM_CBS_ZERO[crt]}. Se o cadastro está errado, "
+            "corrija-o em PUT /v1/me/config-fiscal"
+        )
+        rotulos = replace(rotulos, regra={**rotulos.regra, "aliquota.CBS": texto})
+    return None, rotulos
+
+
 def conferir_item(
     erros: Coletor,
     item: int,
@@ -205,11 +243,14 @@ def conferir_item(
     contexto: regras.Contexto,
     rotulos: regras.Rotulos,
     cbs_zero_cclass: bool | None = None,
+    cbs_zero: bool | None = None,
+    cbs_so_zero: bool = False,
     exige_gibscbs: bool = False,
 ) -> None:
     """Classificação, indicadores do CST e do cClassTrib, doação e todas as regras do `gIBSCBS` do item
-    (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item. `exige_gibscbs`:
-    o CRT do emitente, no documento que o traz, sujeita ao `gIBSCBS` exigido pelo CST."""
+    (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item. `cbs_zero` e
+    `cbs_so_zero`: a CBS zero que a norma do documento aceita, ou exige desde 01/03/2027, pelo emitente. `exige_gibscbs`: o CRT do
+    emitente, no documento que o traz, sujeita ao `gIBSCBS` exigido pelo CST."""
     g = ibscbs.gIBSCBS
     regras.conferir_classificacao(
         erros.add,
@@ -227,7 +268,16 @@ def conferir_item(
     )
     if g is not None:
         regras.conferir_gibscbs(
-            erros.add, item, g, contexto, rotulos, cst=ibscbs.CST, cbs_zero_cclass=cbs_zero_cclass
+            erros.add,
+            item,
+            g,
+            contexto,
+            rotulos,
+            cst=ibscbs.CST,
+            c_class_trib=ibscbs.cClassTrib,
+            cbs_zero_cclass=cbs_zero_cclass,
+            cbs_zero=cbs_zero,
+            cbs_so_zero=cbs_so_zero,
         )
     elif exige_gibscbs:
         cst = tabelas.cst(ibscbs.CST, contexto.emissao)
@@ -435,7 +485,7 @@ def escrever_item(imposto: etree._Element, ibscbs: IbsCbsDfeIn) -> None:
             _campos(valores, "gTribRegular", g.gTribRegular)
         if g.gTribCompraGov is not None:
             _campos(valores, "gTribCompraGov", g.gTribCompraGov)
-    sn = getattr(ibscbs, "gTribSN", None)
+    sn = ibscbs.gTribSN if isinstance(ibscbs, IbsCbsComSnIn) else None
     if sn is not None:
         simples = _sub(grupo, "gTribSN")
         for tag, par in (("gIBSSN", sn.gIBSSN), ("gCBSSN", sn.gCBSSN)):
@@ -482,6 +532,7 @@ __all__ = [
     "IbsCbsComSnIn",
     "IbsCbsDfeIn",
     "IbsCbsTotDfeIn",
+    "TotSnIn",
     "TotaisIbsCbs",
     "TribSnDFeIn",
     "aritmetica",
