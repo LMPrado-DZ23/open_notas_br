@@ -610,6 +610,40 @@ def test_onb_120_grupo_do_leiaute_vai_so_com_o_que_foi_informado(
     assert [etree.QName(filho).localname for filho in achado] == filhos
 
 
+@pytest.mark.parametrize("versao", list(VersaoLeiaute), ids=lambda v: v.value)
+@pytest.mark.parametrize(
+    "trocas",
+    [
+        {**NA_OBRA, "obra": Obra(c_obra="1", insc_imob_fisc="77")},
+        {**NA_OBRA, "obra": Obra(c_cib="ABC1234X")},
+        {**NA_OBRA, "obra": Obra(endereco=CEP)},
+        {**OBRA_EXPORTADA, "obra": OBRA_FORA},
+        de_quem_importa("2"),
+        de_quem_importa("3"),
+    ],
+    ids=["cObra", "cCIB", "CEP", "endExt", "tpEmit2", "tpEmit3"],
+)
+def test_obra_e_importacao_passam_no_xsd_das_duas_versoes(
+    trocas: dict[str, Any], versao: VersaoLeiaute
+) -> None:
+    xml = dps_para_bytes(entrada(versao_leiaute=versao, **trocas))
+    assert _erros(_schema(versao, "DPS"), xml) == []
+
+
+def test_codigo_da_obra_acima_do_tamanho_e_recusado_na_montagem() -> None:
+    construir_dps(entrada(**{**NA_OBRA, "obra": Obra(c_obra="1" * 30)}))
+    with pytest.raises(ErroDps, match="obra/cObra tem de 1 a 30"):
+        construir_dps(entrada(**{**NA_OBRA, "obra": Obra(c_obra="1" * 31)}))
+
+
+@pytest.mark.parametrize(
+    "endereco", [replace(EVENTO_FORA, cep="01001000"), EnderecoSimples("R", "1", "B")]
+)
+def test_endereco_da_obra_tem_cep_ou_exterior_e_so_um(endereco: EnderecoSimples) -> None:
+    with pytest.raises(ErroDps, match="da obra exige CEP ou endereço no exterior"):
+        construir_dps(entrada(**{**NA_OBRA, "obra": Obra(endereco=endereco)}))
+
+
 def test_e0574_nao_se_confunde_com_a_e0427() -> None:
     """A redução acima de vServ viola as duas; a E0574 é a do campo do benefício."""
     violadas = {
