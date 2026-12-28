@@ -1,11 +1,14 @@
-"""Marca d'água da situação do documento no impresso: "CANCELADA", "SUBSTITUÍDA" ou "SITUAÇÃO A CONFIRMAR".
+"""Marca d'água do impresso: a situação do documento e a faixa "SEM VALOR FISCAL" da simulação.
+
+A situação é "CANCELADA", "SUBSTITUÍDA" ou "SITUAÇÃO A CONFIRMAR". A faixa é o único aviso do documento do ambiente de
+simulação do motor, que nenhum autorizador recebeu. Com as duas, saem em linhas paralelas, sem se cruzar.
 
 NFS-e: NT 008 v1.03.01, itens 2.5.1 e 2.5.2: marca "na diagonal, impressa em formato normal, com tamanho mínimo de
 cinquenta (50) pontos, fonte Arial e em cinza (K35)". Nenhum manual dos demais modelos pede marca de cancelamento; o
 MOC 7.0 (Anexo II, 3.10.1) e o MOC CT-e 4.00 (Anexo II, 2.21.1) só admitem marca d'água que "não prejudique a
 legibilidade dos dados impressos". Neles a mesma marca é regra do produto (`docs/DECISOES.md`).
 
-A marca é desenhada **por baixo** do conteúdo, em toda folha: não cobre campo, chave nem código. Quem desenha código de
+As marcas são desenhadas **por baixo** do conteúdo, em toda folha: não cobrem campo, chave nem código. Quem desenha código de
 barras ou QR Code põe antes um fundo branco com a margem de silêncio (`app.danfe.comum`).
 """
 
@@ -34,6 +37,17 @@ class SituacaoImpressa(StrEnum):
     A_CONFIRMAR = "SITUAÇÃO A CONFIRMAR"
 
 
+#: O que o motor grava em `verAplic` na resposta dos simuladores: o XML já diz que o documento é simulado.
+APLICATIVO_SIMULADOR = "SIMULADOR-ONB"
+TEXTO_DA_FAIXA = "SEM VALOR FISCAL"
+#: A faixa da simulação é cinza mais claro que a situação (K35) e em negrito: aparece em preto e branco e deixa ler o
+#: texto por cima.
+FONTE_DA_FAIXA = "Helvetica-Bold"
+CINZA_DA_FAIXA = 0.17
+CINZA_DA_SITUACAO = 0.35
+#: Menor lado da folha A4: nela a faixa sozinha vai a 45 graus.
+_LARGURA_A4 = 210 * mm
+
 #: Helvetica é a fonte-base do PDF com as medidas da Arial (não precisa de arquivo de fonte).
 FONTE = "Helvetica"
 TAMANHO_MAXIMO = 72.0
@@ -44,6 +58,8 @@ _ALTURA_DO_TEXTO = 0.93
 #: Proporção da folha A4 em pé: acima dela a área é alta e estreita (bobina), e a marca se repete.
 _PROPORCAO_A4 = math.sqrt(2)
 _INCLINACAO_EM_PE = 60.0
+#: Distância entre os eixos da situação e da faixa, em fração do corpo.
+_ENTRELINHA = 1.15
 
 #: x, y, largura e altura.
 Area = tuple[float, float, float, float]
@@ -51,6 +67,31 @@ Area = tuple[float, float, float, float]
 _SITUACAO: ContextVar[SituacaoImpressa] = ContextVar(
     "situacao_impressa", default=SituacaoImpressa.VIGENTE
 )
+
+
+_SIMULACAO: ContextVar[bool] = ContextVar("representacao_de_simulacao", default=False)
+
+
+@contextmanager
+def marca_de_simulacao(ativa: bool) -> Iterator[None]:
+    """`ativa=True` põe a faixa "SEM VALOR FISCAL" em cada folha dos PDFs gerados neste bloco.
+
+    Só soma: `ativa=False` não tira a faixa que um bloco de fora pediu.
+    """
+    marca = _SIMULACAO.set(ativa or _SIMULACAO.get())
+    try:
+        yield
+    finally:
+        _SIMULACAO.reset(marca)
+
+
+def em_simulacao() -> bool:
+    return _SIMULACAO.get()
+
+
+def xml_do_simulador(xml: bytes) -> bool:
+    """O XML traz a resposta de um simulador do motor: leva a faixa mesmo que quem pediu o PDF não saiba disso."""
+    return f">{APLICATIVO_SIMULADOR}<".encode() in xml
 
 
 @contextmanager
@@ -63,15 +104,27 @@ def com_situacao(situacao: SituacaoImpressa) -> Iterator[None]:
         _SITUACAO.reset(marca)
 
 
-def medida(texto: str, largura: float, altura: float) -> tuple[float, float]:
-    """Inclinação (graus) e corpo (pontos) da marca: o maior que cabe na área, até `TAMANHO_MAXIMO`."""
-    em_pe = altura >= largura * (_PROPORCAO_A4 - 0.01)
-    graus = _INCLINACAO_EM_PE if em_pe else math.degrees(math.atan2(altura, largura))
+def _corpo(
+    texto: str, fonte: str, graus: float, largura: float, altura: float, *, linhas: float = 1
+) -> float:
+    """O maior corpo, até `TAMANHO_MAXIMO`, em que `linhas` linhas paralelas cabem na área."""
     cosseno, seno = math.cos(math.radians(graus)), math.sin(math.radians(graus))
-    comprimento = stringWidth(texto, FONTE, 1)
-    na_largura = (largura - 2 * FOLGA) / (comprimento * cosseno + _ALTURA_DO_TEXTO * seno)
-    na_altura = (altura - 2 * FOLGA) / (comprimento * seno + _ALTURA_DO_TEXTO * cosseno)
-    return graus, min(TAMANHO_MAXIMO, na_largura, na_altura)
+    comprimento = stringWidth(texto, fonte, 1)
+    espessura = _ALTURA_DO_TEXTO + (linhas - 1) * _ENTRELINHA
+    na_largura = (largura - 2 * FOLGA) / (comprimento * cosseno + espessura * seno)
+    na_altura = (altura - 2 * FOLGA) / (comprimento * seno + espessura * cosseno)
+    return min(TAMANHO_MAXIMO, na_largura, na_altura)
+
+
+def _inclinacao(largura: float, altura: float) -> float:
+    em_pe = altura >= largura * (_PROPORCAO_A4 - 0.01)
+    return _INCLINACAO_EM_PE if em_pe else math.degrees(math.atan2(altura, largura))
+
+
+def medida(texto: str, largura: float, altura: float) -> tuple[float, float]:
+    """Inclinação (graus) e corpo (pontos) da marca da situação: o maior que cabe na área, até `TAMANHO_MAXIMO`."""
+    graus = _inclinacao(largura, altura)
+    return graus, _corpo(texto, FONTE, graus, largura, altura)
 
 
 def _areas_da_folha(largura: float, altura: float) -> list[Area]:
@@ -82,7 +135,7 @@ def _areas_da_folha(largura: float, altura: float) -> list[Area]:
 
 
 class CanvasComMarca(canvas.Canvas):
-    """`Canvas` que põe a marca da situação em curso no fundo de cada folha.
+    """`Canvas` que põe no fundo de cada folha a marca da situação e a faixa da simulação em curso.
 
     `areas_da_marca`, quando preenchida, troca a folha inteira pelas áreas dadas (uma por etiqueta) e vale só para a
     folha em curso.
@@ -93,26 +146,66 @@ class CanvasComMarca(canvas.Canvas):
         self.areas_da_marca: list[Area] = []
 
     def showPage(self) -> None:
-        situacao = _SITUACAO.get()
-        if situacao is not SituacaoImpressa.VIGENTE:
+        situacao, simulacao = _SITUACAO.get(), _SIMULACAO.get()
+        if simulacao or situacao is not SituacaoImpressa.VIGENTE:
             inicio = len(self._code)
             for area in self.areas_da_marca or _areas_da_folha(*self._pagesize):
-                self._marcar(situacao.value, area)
+                self._marcar_area(situacao, simulacao, area)
             # O que foi escrito por último vai para o começo do conteúdo da folha: fica por baixo de tudo.
             self._code[:] = [*self._code[inicio:], *self._code[:inicio]]
         self.areas_da_marca = []
         super().showPage()
 
-    def _marcar(self, texto: str, area: Area) -> None:
+    def _marcar_area(self, situacao: SituacaoImpressa, simulacao: bool, area: Area) -> None:
+        _, _, largura, altura = area
+        if situacao is SituacaoImpressa.VIGENTE:
+            graus = (
+                45.0 if min(largura, altura) >= _LARGURA_A4 - 1 else _inclinacao(largura, altura)
+            )
+            corpo = _corpo(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, graus, largura, altura)
+            self._marcar(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, CINZA_DA_FAIXA, area, graus, corpo)
+        elif simulacao:
+            graus = _inclinacao(largura, altura)
+            corpo = min(
+                _corpo(situacao.value, FONTE, graus, largura, altura, linhas=2),
+                _corpo(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, graus, largura, altura, linhas=2),
+            )
+            desvio = _ENTRELINHA / 2 * corpo
+            self._marcar(situacao.value, FONTE, CINZA_DA_SITUACAO, area, graus, corpo, desvio)
+            self._marcar(
+                TEXTO_DA_FAIXA, FONTE_DA_FAIXA, CINZA_DA_FAIXA, area, graus, corpo, -desvio
+            )
+        else:
+            graus, corpo = medida(situacao.value, largura, altura)
+            self._marcar(situacao.value, FONTE, CINZA_DA_SITUACAO, area, graus, corpo)
+
+    def _marcar(
+        self,
+        texto: str,
+        fonte: str,
+        cinza: float,
+        area: Area,
+        graus: float,
+        corpo: float,
+        desvio: float = 0,
+    ) -> None:
         x, y, largura, altura = area
-        graus, corpo = medida(texto, largura, altura)
         self.saveState()
         self.translate(x + largura / 2, y + altura / 2)
         self.rotate(graus)
-        self.setFillColorCMYK(0, 0, 0, 0.35)
-        self.setFont(FONTE, corpo)
-        self.drawCentredString(0, -0.36 * corpo, texto)
+        self.setFillColorCMYK(0, 0, 0, cinza)
+        self.setFont(fonte, corpo)
+        self.drawCentredString(0, desvio - 0.36 * corpo, texto)
         self.restoreState()
 
 
-__all__ = ["Area", "CanvasComMarca", "SituacaoImpressa", "com_situacao", "medida"]
+__all__ = [
+    "Area",
+    "CanvasComMarca",
+    "SituacaoImpressa",
+    "com_situacao",
+    "em_simulacao",
+    "marca_de_simulacao",
+    "medida",
+    "xml_do_simulador",
+]

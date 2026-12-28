@@ -298,8 +298,6 @@ def _desenhar_etiqueta(
     pdf: CanvasComMarca, dados: DadosEtiqueta, volume: Volume, topo: float
 ) -> None:
     base = topo - ALTURA_ETIQUETA
-    # As etiquetas são recortadas: cada uma leva a sua marca d'água.
-    pdf.areas_da_marca.append((MARGEM, base, LARGURA_UTIL, ALTURA_ETIQUETA))
     pdf.setStrokeColor(LINHA)
     pdf.rect(MARGEM, base, LARGURA_UTIL, ALTURA_ETIQUETA, fill=0, stroke=1)
     y = topo - 7 * mm
@@ -327,6 +325,13 @@ def _desenhar_etiqueta(
     # Faixa de campos
     pdf.setFillColor(CINZA)
     pdf.rect(MARGEM + 2 * mm, y - 9 * mm, LARGURA_UTIL - 4 * mm, 10 * mm, fill=1, stroke=0)
+    # As etiquetas são recortadas: cada uma leva a sua marca d'água, abaixo da faixa de campos, que a esconderia.
+    # O dobro da altura mantém a marca na diagonal (27 graus).
+    altura_da_marca = y - 9 * mm - base
+    largura_da_marca = 2 * altura_da_marca
+    pdf.areas_da_marca.append(
+        ((LARGURA - largura_da_marca) / 2, base, largura_da_marca, altura_da_marca)
+    )
     pdf.setFillColor(ESCURO)
     campos = [
         ("PESO (kg)", volume.peso_bruto or volume.peso_liquido or "—"),

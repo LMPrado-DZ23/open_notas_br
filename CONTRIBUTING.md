@@ -198,7 +198,8 @@ O tipo é o que define o próximo número de versão: `feat!` → major, `feat` 
   como `[A VALIDAR]` e precisa de um adapter por padrão de prefeitura.
 - **Guias de arrecadação (MAN/DNA, DAS)**: os provedores são determinísticos; falta
   a chamada real.
-- **DANFE/DACTE/DAMDFE**: o leiaute visual está `[A VALIDAR]` contra os MOC oficiais.
+- **DACTE/DAMDFE**: o leiaute visual está `[A VALIDAR]` contra os MOC oficiais. O DANFE A4 foi conferido item a item
+  (`docs/DECISOES.md`, 2026-12-28) e `tests/test_danfe_modelo.py` mede o PDF: é o padrão a seguir.
 - **Exemplos e documentação**: `examples/` e `docs/integrations/` aceitam contribuição
   sem tocar em regra fiscal — é a porta de entrada mais segura.
 

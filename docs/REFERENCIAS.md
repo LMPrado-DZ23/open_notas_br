@@ -1721,7 +1721,7 @@ linha `AN` da tabela de serviços; os demais (112110 a 112150 e 211134, todos na
 `TRANSMISSAO_NAO_DISPONIVEL`. O `cOrgao` continua sendo a UF da chave (P08 da parte genérica, seção 2.32:
 "Informar o código da UF para este evento"). `uf_autor` só com `tpAutor` 2.
 
-**DANFE (NT 2026.010 v1.10).** Não havia implementação da v1.00 no DANFE A4. Entrou o bloco "Total do IBS/CBS/IS"
+**DANFE (NT 2026.010 v1.10).** O DANFE A4 segue o Anexo III.02 do MOC 7.0 (`app/danfe/a4_desenho.py`). Não havia implementação da v1.00 no DANFE A4. Entrou o bloco "Total do IBS/CBS/IS"
 (item 4.1) e o "VALOR TOTAL DA NOTA" pelo `vNFTot` quando informado (4.11, novo na v1.10). Pendentes: campos do
 emitente (4.2), colunas de IBS/CBS/IS por item (4.3) com as regras de monofásico Ad Rem e do IS (4.4 e 4.5, novas na
 v1.10), quadros facultativos (4.6), QR Code no modelo 55 (4.7) e os valores comerciais transitórios (4.8 a 4.10), que

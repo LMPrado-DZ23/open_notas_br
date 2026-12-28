@@ -696,7 +696,7 @@ def _cabecalho(f: Folhas, dados: DadosDacte) -> float:
     pdf.drawString(
         margem + 170 * mm,
         y,
-        protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
+        protocolo_com_data(dados.protocolo, dados.data_autorizacao, ausente="—"),
     )
     y -= 4 * mm
     if dados.chave:

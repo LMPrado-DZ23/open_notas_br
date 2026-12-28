@@ -18,7 +18,8 @@ from pathlib import Path
 
 import pytest
 from app.danfe import base
-from app.danfe.a4 import DadosDanfeA4, gerar_danfe_a4
+from app.danfe.a4 import DadosDanfeA4
+from app.danfe.a4_desenho import gerar_danfe_a4
 from app.danfe.base import disponiveis
 from app.danfe.marca_dagua import SituacaoImpressa, com_situacao, medida
 from app.danfe.nfe import registrar_todas as registrar_representacoes

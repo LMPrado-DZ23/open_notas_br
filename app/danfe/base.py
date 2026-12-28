@@ -15,7 +15,12 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from app.danfe.comum import InfoContingencia
-from app.danfe.marca_dagua import SituacaoImpressa, com_situacao
+from app.danfe.marca_dagua import (
+    SituacaoImpressa,
+    com_situacao,
+    marca_de_simulacao,
+    xml_do_simulador,
+)
 
 
 class ErroRepresentacao(Exception):
@@ -80,7 +85,7 @@ def gerar_com_situacao(
     representacao: RepresentacaoImpressa, xml: bytes, *, situacao: SituacaoImpressa
 ) -> bytes:
     """`representacao.gerar` com a marca d'água da `situacao`. Função de módulo: vai para outra thread ou processo."""
-    with com_situacao(situacao):
+    with com_situacao(situacao), marca_de_simulacao(xml_do_simulador(xml)):
         return representacao.gerar(xml)
 
 
@@ -92,22 +97,27 @@ def gerar(
     simulacao: bool = False,
     contingencia: InfoContingencia | None = None,
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
+    logo: bytes | None = None,
 ) -> bytes:
     """Atalho: gera a representação pedida, com a data do PDF tirada do próprio XML (bytes estáveis).
 
-    `simulacao=True` (documento do ambiente `simulacao` do contrato v2) troca a marca de homologação pela de
-    simulação em todos os geradores. `contingencia` leva o que o impresso em contingência exige e o XML não traz
-    (protocolo do EPEC, 2ª via da NFC-e off-line). `situacao` estampa a marca d'água do documento cancelado,
+    `simulacao=True` (documento do ambiente `simulacao` do contrato v2) põe a faixa "SEM VALOR FISCAL" em cada folha, no
+    lugar da marca de homologação; o XML com a resposta de um simulador do motor a leva mesmo sem o parâmetro.
+    `contingencia` leva o que o impresso em contingência exige e o XML não traz (protocolo do EPEC, 2ª via da NFC-e
+    off-line). `situacao` estampa a marca d'água do documento cancelado,
     substituído ou de situação incerta (`app.danfe.situacao` a decide pelo que está gravado).
+    `logo` é o logotipo do emitente (PNG ou JPEG), que só o DANFE A4 imprime.
     """
-    from app.danfe.comum import dados_de_contingencia, marca_de_simulacao
+    from app.danfe.comum import dados_de_contingencia
     from app.danfe.deterministico import com_momento_do_xml
+    from app.danfe.logo import com_logo
 
     representacao = obter(documento, formato)
     with (
         com_momento_do_xml(xml),
-        marca_de_simulacao(simulacao),
+        marca_de_simulacao(simulacao or xml_do_simulador(xml)),
         dados_de_contingencia(contingencia),
         com_situacao(situacao),
+        com_logo(logo),
     ):
         return representacao.gerar(xml)

@@ -18,6 +18,7 @@ from sqlalchemy import delete, select, update
 from tests import dce_comum as c
 from tests.contingencia_v2_comum import avisos, com_webhook
 from tests.contrato_v2_comum import envelhecer_envios
+from tests.golden_pdf import faixa_em_toda_folha
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -124,7 +125,7 @@ class TestEmissaoComProva:
         texto = "".join(
             pagina.extract_text() for pagina in PdfReader(io.BytesIO(pdf.content)).pages
         )
-        assert "SIMULAÇÃO" in texto and "DACE" in texto
+        assert faixa_em_toda_folha(pdf.content) and "DACE" in texto
         nao_mudou = await cliente.get(
             rota, headers={**tenant["cabecalho"], "If-None-Match": pdf.headers["etag"]}
         )

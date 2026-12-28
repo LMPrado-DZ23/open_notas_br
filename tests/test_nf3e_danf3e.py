@@ -11,13 +11,14 @@ import io
 import pytest
 from app.certificates.cofre import CertificadoA1
 from app.danfe import ErroRepresentacao
-from app.danfe.comum import TEXTO_HOMOLOGACAO, TEXTO_SEM_PROTOCOLO, TEXTO_SIMULACAO
+from app.danfe.comum import TEXTO_HOMOLOGACAO, TEXTO_SEM_PROTOCOLO
 from app.danfe.nf3e import TITULO, gerar_danf3e
 from app.nf3e.autorizacao import interpretar_retorno
 from app.nf3e.gerador import Identidade, gerar_assinado
 from app.nf3e.pedido import NF3eIn
 from pypdf import PdfReader
 
+from tests.golden_pdf import faixa_em_toda_folha
 from tests.nf3e_comum import PROTOCOLO, item, pedido, ret_nf3e
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -131,7 +132,8 @@ def test_producao_autorizada_sem_marca(certificado) -> None:
 def test_sem_protocolo_e_simulacao_levam_marca(certificado) -> None:
     assinado = gerar_assinado(NF3eIn.model_validate(pedido()), IDENTIDADE, certificado).xml
     assert TEXTO_SEM_PROTOCOLO in _texto(gerar_danf3e(assinado))
-    assert TEXTO_SIMULACAO in _texto(gerar_danf3e(assinado, simulacao=True))
+    simulado = gerar_danf3e(assinado, simulacao=True)
+    assert TEXTO_SEM_PROTOCOLO in _texto(simulado) and faixa_em_toda_folha(simulado)
 
 
 def test_variacoes_de_destinatario_e_tributos(certificado) -> None:

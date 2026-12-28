@@ -15,6 +15,7 @@ from app.db.models.tenant import Tenant
 from sqlalchemy import select, update
 
 from tests import nfcom_comum as c
+from tests.golden_pdf import faixa_em_toda_folha
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -126,7 +127,7 @@ class TestEmissaoComProva:
         texto = "".join(
             pagina.extract_text() for pagina in PdfReader(io.BytesIO(pdf.content)).pages
         )
-        assert "SIMULAÇÃO" in texto and "DANFE-COM" in texto
+        assert faixa_em_toda_folha(pdf.content) and "DANFE-COM" in texto
         nao_mudou = await cliente.get(
             rota, headers={**tenant["cabecalho"], "If-None-Match": pdf.headers["etag"]}
         )

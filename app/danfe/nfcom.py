@@ -381,8 +381,9 @@ def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
                 else [
                     (
                         "PROTOCOLO DE AUTORIZAÇÃO:",
-                        protocolo_com_data(dados.protocolo, dados.data_autorizacao)
-                        or "sem protocolo no XML",
+                        protocolo_com_data(
+                            dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
+                        ),
                     )
                 ]
             ),

@@ -424,7 +424,7 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     if epec_registrado("nfce", dados.tipo_emissao, dados.protocolo):
         # NT 2014.003 §03.1a D: protocolo do EPEC, motivo e hora da entrada em contingência.
         epec = contingencia_atual()
-        linha(f"Protocolo do EPEC: {epec.epec_protocolo} {epec.epec_data}")
+        linha(f"Protocolo do EPEC: {protocolo_com_data(epec.epec_protocolo, epec.epec_data)}")
         linha(f"Entrada em contingência: {dados.contingencia_inicio or '—'}")
         linha(f"Motivo: {dados.contingencia_motivo or '—'}")
     if dados.protocolo:

@@ -20,7 +20,8 @@ import copy
 from io import BytesIO
 from xml.etree import ElementTree as ET
 
-from app.danfe.a4 import extrair_danfe_a4, gerar_danfe_a4
+from app.danfe.a4 import extrair_danfe_a4
+from app.danfe.a4_desenho import gerar_danfe_a4
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 from app.danfe.formatos import quebrar
@@ -218,13 +219,14 @@ class TestDanfeA4Ramos:
         dados = extrair_danfe_a4(xml)
         assert dados.valor_outras == ""
         corpo = texto_do_pdf(gerar_danfe_a4(dados))
-        assert "OUTRAS DESPESAS" not in corpo, "campo vazio não pode ocupar linha no bloco"
+        assert "OUTRAS DESPESAS ACESSÓRIAS" in corpo, "o rótulo do modelo fica mesmo sem valor"
+        assert "valor_outras" not in corpo
 
     def test_total_nao_numerico_sai_como_veio(self) -> None:
         xml = com_campo(nfe(), "NFe/infNFe/total/ICMSTot/vBC", "abc")
         dados = extrair_danfe_a4(xml)
         assert dados.base_icms == "abc"
-        assert "BASE ICMS" in texto_do_pdf(gerar_danfe_a4(dados))
+        assert "abc" in texto_do_pdf(gerar_danfe_a4(dados)).split()
 
     def test_cpf_do_emitente_recebe_mascara_de_cpf(self) -> None:
         xml = com_campo(nfe(), "NFe/infNFe/emit/CNPJ", "11144477735")
@@ -240,8 +242,8 @@ class TestDanfeA4Ramos:
         dados = extrair_danfe_a4(_clonar_itens(nfe(), 40))
         assert len(dados.itens) == 40
         corpo = texto_do_pdf(gerar_danfe_a4(dados))
-        assert "FOLHA 01/" in corpo
-        assert "FOLHA 02/" in corpo
+        assert "FOLHA 1/2" in corpo
+        assert "FOLHA 2/2" in corpo
         assert "mais 1 item(ns)" not in corpo
 
     def test_dados_adicionais_entram_no_danfe(self) -> None:

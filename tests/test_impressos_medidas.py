@@ -12,10 +12,12 @@ Fontes (Anexo II de cada manual, em `sources/`):
 from __future__ import annotations
 
 import itertools
+from dataclasses import replace
 
 import pytest
 from app.danfe import base, comum
-from app.danfe.a4 import DadosDanfeA4, gerar_danfe_a4
+from app.danfe.a4 import DadosDanfeA4
+from app.danfe.a4_desenho import gerar_danfe_a4
 from app.danfe.dce import DadosDace, gerar_dace
 from app.danfe.nfe import DadosNfe, gerar_danfe_simplificado
 from app.danfse.model import DanfseData
@@ -199,16 +201,22 @@ TEXTO_LONGO = " ".join(f"palavra{i:02d}" for i in range(40))
 
 
 @pytest.mark.parametrize(
-    "pdf",
+    ("pdf", "corpo"),
     [
-        gerar_danfe_a4(DadosDanfeA4(destinatario_nome=TEXTO_LONGO)),
-        gerar_danfe_simplificado(DadosNfe(destinatario_nome=TEXTO_LONGO)),
+        # No DANFE o que passa de três linhas do campo vai inteiro para as informações complementares.
+        (gerar_danfe_a4(DadosDanfeA4(destinatario_nome=TEXTO_LONGO)), 7.5),
+        (gerar_danfe_simplificado(DadosNfe(destinatario_nome=TEXTO_LONGO)), None),
     ],
     ids=["danfe", "danfe_simplificado"],
 )
-def test_valor_maior_que_a_linha_quebra_e_sai_inteiro(pdf) -> None:
+def test_valor_maior_que_a_linha_quebra_e_sai_inteiro(pdf, corpo) -> None:
     (pagina,) = ler_paginas(pdf)
-    partes = [t for t in pagina.textos if "palavra" in t.texto]
+    rotulo = "DESTINATÁRIO / REMETENTE, NOME / RAZÃO SOCIAL: "
+    partes = [
+        replace(t, texto=t.texto.removeprefix(rotulo))
+        for t in pagina.textos
+        if "palavra" in t.texto and corpo in (None, t.corpo)
+    ]
     assert " ".join(t.texto for t in partes) == TEXTO_LONGO
     assert len(partes) > 1 and len({t.x for t in partes}) == 1
     assert all(t.x + _largura(t) <= pagina.largura for t in partes)
@@ -228,11 +236,11 @@ def test_danfe_completo_de_um_item_cabe_em_uma_folha() -> None:
     (pagina,) = ler_paginas(base.gerar("nfe", xml, formato="danfe"))
     escrito = [t.texto for t in pagina.textos]
     for quadro in (
-        "FATURA / DUPLICATAS",
+        "FATURA / DUPLICATA",
         "TRANSPORTADOR / VOLUMES TRANSPORTADOS",
         "CÁLCULO DO ISSQN",
         "DADOS ADICIONAIS",
-        "FOLHA 01/01",
+        "FOLHA 1/1",
     ):
         assert quadro in escrito
 
@@ -244,7 +252,7 @@ def test_danfe_mantem_os_corpos_minimos_do_item_3_7() -> None:
     corpo = {t.texto: t.corpo for t in pagina.textos}
     assert corpo["Empresa Exemplo LTDA"] >= 12  # 3.7.6: razão social do emitente
     assert corpo["Cliente Exemplo SA"] >= 10  # 3.7.9: demais campos
-    assert corpo["1133334444"] >= 8  # 3.7.6: demais dados do emitente
+    assert corpo["Fone/Fax (11) 3333-4444"] >= 8  # 3.7.6: demais dados do emitente
 
 
 def _folha_de(paginas: list[Pagina], texto: str) -> set[int]:

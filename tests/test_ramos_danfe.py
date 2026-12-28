@@ -16,11 +16,13 @@ Tudo é sintético e local: nenhum documento real, nenhuma chamada de rede.
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from io import BytesIO
 from xml.etree import ElementTree as ET
 
-from app.danfe.a4 import extrair_danfe_a4, gerar_danfe_a4
+from app.danfe.a4 import extrair_danfe_a4
+from app.danfe.a4_desenho import gerar_danfe_a4
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
@@ -91,14 +93,14 @@ class TestDanfeSimplificado:
 # NF-e — DANFE A4
 # ----------------------------------------------------------------------
 class TestDanfeA4:
-    def test_sem_corpo_imprime_traco_no_lugar_da_chave(self) -> None:
+    def test_sem_corpo_a_chave_sai_em_branco_e_e_listada_entre_os_ausentes(self) -> None:
         dados = extrair_danfe_a4(_documento_minimo("NFe", NS_NFE))
 
         assert dados.chave == ""
         assert "chave" in dados.ausentes
         texto = texto_do_pdf(gerar_danfe_a4(dados))
         assert "CHAVE DE ACESSO" in texto
-        assert "—" in texto, "sem chave o campo sai com traço, não em branco"
+        assert re.search(r"Campos não encontrados no XML: .*\bchave\b", texto)
 
     def test_numero_vazio_conta_como_ausente(self) -> None:
         dados = extrair_danfe_a4(_esvaziar(nfe(), "NFe/infNFe/ide/nNF"))
@@ -111,7 +113,7 @@ class TestDanfeA4:
 # CT-e — DACTE
 # ----------------------------------------------------------------------
 class TestDacte:
-    def test_sem_corpo_imprime_traco_no_lugar_da_chave(self) -> None:
+    def test_sem_corpo_a_chave_sai_em_branco_e_e_listada_entre_os_ausentes(self) -> None:
         dados = extrair_dacte(_documento_minimo("CTe", NS_CTE))
 
         assert dados.chave == ""
@@ -142,7 +144,7 @@ class TestDacte:
 # MDF-e — DAMDFE
 # ----------------------------------------------------------------------
 class TestDamdfe:
-    def test_sem_corpo_imprime_traco_no_lugar_da_chave(self) -> None:
+    def test_sem_corpo_a_chave_sai_em_branco_e_e_listada_entre_os_ausentes(self) -> None:
         dados = extrair_damdfe(_documento_minimo("MDFe", NS_MDFE))
 
         assert dados.chave == ""

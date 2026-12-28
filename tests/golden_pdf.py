@@ -70,3 +70,18 @@ def conferir_golden(nome: str, pdf: bytes) -> None:
             f"texto do PDF difere do golden {caminho.name}. Se a mudança é intencional, regenere com "
             f"{VARIAVEL_REGENERAR}=1 e revise o diff.\n{diferenca}"
         )
+
+
+def faixa_em_toda_folha(pdf: bytes) -> bool:
+    """Toda folha tem a faixa "SEM VALOR FISCAL" da simulação: um texto só com ela, em Helvetica negrito.
+
+    Os avisos dos manuais que trazem as mesmas palavras são frases maiores.
+    """
+    faixa = b"SEM VALOR FISCAL"
+    return all(
+        any(
+            operador == b"Tj" and getattr(operandos[0], "original_bytes", operandos[0]) == faixa
+            for operandos, operador in pagina.get_contents().operations
+        )
+        for pagina in PdfReader(BytesIO(pdf)).pages
+    )

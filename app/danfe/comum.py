@@ -43,6 +43,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.ambiente import tp_amb
+from app.danfe.marca_dagua import em_simulacao
 from app.db.models.enums import AmbienteFiscal
 
 #: `tpAmb` lido do XML, comparado com os códigos da fonte única.
@@ -68,28 +69,11 @@ TEXTO_AMBIENTE_DESCONHECIDO = (
     f"SEM VALOR FISCAL {TRAVESSAO} AMBIENTE (tpAmb) NÃO IDENTIFICADO NO XML"
 )
 TEXTO_SEM_PROTOCOLO = "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO"
-#: Documento do ambiente `simulacao` do contrato v2: nunca foi à SEFAZ. Marca própria, distinta da de
-#: homologação (que diz que o documento passou por um autorizador de homologação de verdade).
-TEXTO_SIMULACAO = f"SIMULAÇÃO {TRAVESSAO} NÃO ENVIADO AO AUTORIZADOR {TRAVESSAO} SEM VALOR FISCAL"
-
-_SIMULACAO: ContextVar[bool] = ContextVar("representacao_de_simulacao", default=False)
-
-
-@contextmanager
-def marca_de_simulacao(ativa: bool) -> Iterator[None]:
-    """Durante a geração, `ativa=True` troca a marca de homologação pela de simulação."""
-    marca = _SIMULACAO.set(ativa)
-    try:
-        yield
-    finally:
-        _SIMULACAO.reset(marca)
-
-
 TEXTO_INVALIDO = f"DOCUMENTO INVÁLIDO {TRAVESSAO} SEM VALOR FISCAL"
 
 VERMELHO = colors.HexColor("#b00020")
 
-#: Faixa livre do cabeçalho dos documentos em A4 paisagem (DANFE, DACTE, DAMDFE): começa depois do
+#: Faixa livre do cabeçalho dos documentos em A4 paisagem (DACTE, DAMDFE): começa depois do
 #: subtítulo mais longo (132 mm) e termina antes do bloco numérico da direita (a partir de 236 mm).
 ZONA_AVISO_PAISAGEM = (138 * mm, 232 * mm)
 
@@ -270,12 +254,15 @@ def avisos_sem_valor_fiscal(
     tipo_emissao: str = "",
     status: str = "",
 ) -> list[str]:
-    """Linhas de aviso que o impresso precisa trazer; lista vazia só para produção autorizada.
+    """Linhas de aviso que o impresso precisa trazer; vazia só na produção autorizada e na simulação.
 
     `documento` é `nfe`, `nfce`, `cte` ou `mdfe`; `ambiente` é o `tpAmb` do XML; `protocolo` é o
     `nProt` do protocolo de autorização (vazio quando o XML não o traz); `status` é o `cStat` desse
     protocolo; `tipo_emissao` é o `tpEmis`.
 
+    * Simulação: o aviso é a faixa "SEM VALOR FISCAL" no fundo de cada folha (`app.danfe.marca_dagua`), e não o texto
+      de homologação, porque nenhum autorizador recebeu o documento. Contingência, falta de protocolo e uso não
+      autorizado continuam com o texto deles.
     * NFC-e em contingência off-line, sem protocolo: texto da contingência no lugar da marca
       genérica de "sem protocolo" (a nota ainda vai ser transmitida).
     * Protocolo com `cStat` diferente de autorizado (denegado, por exemplo): "DOCUMENTO INVÁLIDO,
@@ -283,12 +270,10 @@ def avisos_sem_valor_fiscal(
       denegada (mensagens 240 e 241 da consulta pública).
     """
     avisos: list[str] = []
-    if _SIMULACAO.get():
-        avisos.append(TEXTO_SIMULACAO)
-    elif ambiente == HOMOLOGACAO:
-        avisos.append(TEXTO_HOMOLOGACAO[documento])
-    elif ambiente != PRODUCAO:
-        avisos.append(TEXTO_AMBIENTE_DESCONHECIDO)
+    if not em_simulacao() and ambiente != PRODUCAO:
+        avisos.append(
+            TEXTO_HOMOLOGACAO[documento] if ambiente == HOMOLOGACAO else TEXTO_AMBIENTE_DESCONHECIDO
+        )
     if em_contingencia_offline(documento, tipo_emissao, protocolo):
         avisos.extend(TEXTO_CONTINGENCIA)
     elif epec_registrado(documento, tipo_emissao, protocolo):
@@ -381,9 +366,14 @@ def data_hora_completa(valor: str) -> str:
     return f"{dia}/{mes}/{ano} {hora}:{minuto}:{segundo}"
 
 
-def protocolo_com_data(protocolo: str, data_autorizacao: str) -> str:
-    """`nProt` seguido da data e hora de autorização (`dhRecbto`), como os manuais pedem."""
-    return f"{protocolo} {data_autorizacao}".strip()
+def protocolo_com_data(protocolo: str, data_autorizacao: str, *, ausente: str = "") -> str:
+    """`nProt` seguido da data e hora de autorização (`dhRecbto`), como os manuais pedem; sem nenhum dos dois, `ausente`.
+
+    Vazio na simulação: o número que o simulador devolve não é protocolo do Fisco.
+    """
+    if em_simulacao():
+        return ""
+    return f"{protocolo} {data_autorizacao}".strip() or ausente
 
 
 # --- Código de barras da chave (NT Conjunta DF-e 2025.001, §6) ------------------------------------------------
@@ -501,12 +491,15 @@ def desenhar_codigo_de_barras(
     topo: float,
     *,
     largura_maxima: float = LARGURA_MAXIMA,
+    centralizar: bool = False,
 ) -> None:
     """Desenha `codigo` a partir de `x`, com a margem de silêncio e o fundo branco dentro da área."""
     modulos = codigo.width / codigo.barWidth
     codigo.barWidth = min(codigo.barWidth, largura_maxima / (modulos + 2 * SILENCIO))
     codigo.lquiet = codigo.rquiet = SILENCIO * codigo.barWidth
     codigo.quiet = 1
+    if centralizar:
+        x += (largura_maxima - codigo.width) / 2
     base = topo - codigo.barHeight
     fundo_branco(pdf, x, base, codigo.width, codigo.barHeight)
     pdf.saveState()
@@ -523,6 +516,7 @@ def desenhar_codigo_da_chave(
     altura: float,
     *,
     largura_maxima: float = LARGURA_MAXIMA,
+    centralizar: bool = False,
 ) -> None:
     """Código de barras da chave (ou dos "Dados da NF-e" do FS-DA)."""
     desenhar_codigo_de_barras(
@@ -531,6 +525,7 @@ def desenhar_codigo_da_chave(
         x,
         topo,
         largura_maxima=largura_maxima,
+        centralizar=centralizar,
     )
 
 

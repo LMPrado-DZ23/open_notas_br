@@ -31,7 +31,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.textobject import PDFTextObject
 
 from tests import golden_documentos
-from tests.impressos_comum import VARIANTES, XML_POR_REPRESENTACAO, ler_paginas
+from tests.impressos_comum import VARIANTES, XML_POR_REPRESENTACAO, defeitos_de_desenho, ler_paginas
 
 CASOS = [
     *[(*r, "", f) for r, f in sorted(XML_POR_REPRESENTACAO.items())],
@@ -307,12 +307,12 @@ def test_palavra_longa_fica_dentro_da_folha(formato, campo, xml) -> None:
 
 def test_descricao_sem_espaco_nao_invade_a_coluna_vizinha() -> None:
     xml = re.sub(rb"<xProd>[^<]*</xProd>", f"<xProd>{LONGA}</xProd>".encode(), _nfe())
-    textos = [t for p in ler_paginas(base.gerar("nfe", xml, formato="danfe")) for t in p.textos]
-    rotulos = {t.texto: t.x for t in textos}
-    vizinha = rotulos["NCM"]
-    partes = [t for t in textos if t.x == rotulos["DESCRIÇÃO"] and t.texto in LONGA]
+    paginas = ler_paginas(base.gerar("nfe", xml, formato="danfe"))
+    partes = [t for p in paginas for t in p.textos if len(t.texto) > 4 and t.texto in LONGA]
     assert "".join(t.texto for t in partes) == LONGA * xml.count(b"<xProd>")
-    assert all(t.x + stringWidth(t.texto, t.fonte, t.corpo) <= vizinha for t in partes)
+    assert len({t.x for t in partes}) == 1
+    # Sem cruzar a linha que separa as colunas.
+    assert [defeitos_de_desenho(p, margem=2) for p in paginas] == [[] for _ in paginas]
 
 
 # --------------------------------------------------------------------------- etiquetas

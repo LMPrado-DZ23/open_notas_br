@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from app.contrato_v2.numeracao import representacao_canonica
 from app.core.resiliencia import registro_padrao
-from app.danfe.comum import TEXTO_EPEC, TEXTO_FSDA, TEXTO_SIMULACAO, TEXTO_VIA_ESTABELECIMENTO
+from app.danfe.comum import TEXTO_EPEC, TEXTO_FSDA, TEXTO_VIA_ESTABELECIMENTO
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
@@ -41,7 +41,7 @@ from tests.contingencia_v2_comum import (
     rota,
 )
 from tests.contrato_v2_comum import NS, pedido, pedido_nfce, situacao
-from tests.golden_pdf import colapsar, texto_normalizado
+from tests.golden_pdf import colapsar, faixa_em_toda_folha, texto_normalizado
 from tests.nfe_comum import retorno_stat, tenant_com_escopo
 
 #: (modelo, tpEmis, modalidade) do que nasce sem autorização prévia.
@@ -810,8 +810,10 @@ async def test_onb_051_impresso_de_cada_modalidade(
     for trecho in textos:
         assert trecho in texto
     if tp_emis == "4":
-        assert doc["contingencia"]["epec"]["nProt"] in texto
-    assert (TEXTO_SIMULACAO in texto) == (ambiente == "simulacao")
+        # O número que o simulador devolve não sai como se fosse do Fisco.
+        epec = doc["contingencia"]["epec"]["nProt"]
+        assert (epec in texto) == (ambiente == "homologacao")
+    assert faixa_em_toda_folha(pdf.content) == (ambiente == "simulacao")
     segunda_via = {"via": "estabelecimento"}
     segunda = await rota(cliente, tenant_pronto, modelo, ref, "/pdf", params=segunda_via)
     if modelo == "nfce":
@@ -944,7 +946,7 @@ async def test_onb_070_epec_simulado_repetido_pela_v1_vai_ao_simulador(
     assert repetido.status_code == 200 and repetido.json()["epec_protocolo"], repetido.text
     assert sefaz.chamadas == []
     pdf = await cliente.get(f"{v1}/representacao", headers=tenant_pronto["cabecalho"])
-    assert TEXTO_SIMULACAO in colapsar(texto_normalizado(pdf.content))
+    assert faixa_em_toda_folha(pdf.content)
 
 
 async def test_onb_074_regularizar_respeita_tenant_escopo_e_documento(
