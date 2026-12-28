@@ -2602,7 +2602,7 @@ _CELULAS_NFCOM = (
         nota=(
             "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
             "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
-            "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
+            "somados com o sinal do cClass (§7.7) e do indDevolucao e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
             "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; CFOP vigente "
             "na data de emissão (433, tests/test_cfop_emissao.py); tabelas da "
             "SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento "
@@ -3106,7 +3106,7 @@ _CELULAS_NFGAS = (
             "ICMS previsto também com tpOperGov 4); "
             "finNFGas 3 com gSub (G36-G38, G43; DANFGas com a substituída), tpFat 2 e 3 (G46-G50, G166-G170; agregadora com "
             "gAgregadora), "
-            "PIS, COFINS, retTrib (G140-G147, vNF = vProd - retenções pela G150), indDevolucao (G48, G56; sinal pela "
+            "PIS, COFINS, retTrib (G140-G147, vNF = vProd - retenções pela G150, mais o ICMS ST pela NT 2027.001 §6), indDevolucao (G48, G56; sinal pela "
             "p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos "
             "itens), gFat, gAgencia com gHistCons, "
             "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
@@ -3961,11 +3961,11 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         Dependencia.NONE,
         _EVIDENCIA_NF3E_V1,
         "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com "
-        "ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC "
+        "ICMS00/40/90 ou indSemCST, indDevolucao, PIS, COFINS, efetivos e IBSCBS, totais com sinal, gFat, gANEEL e infAdic; conferências do MOC "
         "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; CFOP de 5250 a 5258, vigente na data "
         "de emissão (433, tests/test_cfop_emissao.py); chave com DV ASCII-48 "
         "(CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste "
-        "(descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
+        "(descontinuado), retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
@@ -6083,6 +6083,8 @@ _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
     ),
 }
 VTOTDFE_NA_TRANSICAO = "vTotDFe com IBS e CBS por fora"
+TOTAIS_COM_SINAL = "totais com sinal nas notas-fatura"
+ITEM_DE_AJUSTE = "item de ajuste de valor negativo (cClass 9000101)"
 ALIQUOTAS_NA_TRANSICAO = "alíquotas de 2026 e de 2027 aceitas na transição"
 _CELULAS_ADIAMENTO = (
     _c(
@@ -6098,6 +6100,35 @@ _CELULAS_ADIAMENTO = (
         ),
         fonte="NT 2027.001 v1.00 de cada modelo, p. 3 e rejeição 365",
         escopo=Escopo(vigencia="01/2027 e 02/2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        TOTAIS_COM_SINAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_notas_fatura_totais.py",
+        nota=(
+            "NF3e, NFCom, NFAg e NFGás: cClass de dedução e indDevolucao subtraem em cada campo do total. Desde 11/01/2027 em "
+            "homologação e 18/01/2027 em produção, soma de -0,01 vai como 0,00 e o vNF da NFGás soma o ICMS ST; de 01/01/2027 até a "
+            "véspera, soma negativa de IBS, CBS, Simples, estorno e valor líquido vai como 0,00. Fora: preço final (vItemFinal, "
+            "vProdFinal e os campos de desconto e outras despesas), da mesma nota, com data de 01/03/2027"
+        ),
+        fonte="NT 2027.001 v1.00 de cada modelo: NF3e e NFAg §§4 e 5.4, NFCom §§7 e 8.4, NFGás §§4, 6 e 7.4",
+        escopo=Escopo(vigencia="desde 01/2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        ITEM_DE_AJUSTE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_cclass_ajuste.py",
+        nota=(
+            "NF3e, NFCom, NFAg e NFGás: um por documento, CST 410 e cClassTrib 410999, indSemCST onde o leiaute tem, sem devolução, "
+            "valor líquido nem tributo, quantidade 1, vProd que zera a soma negativa dos demais itens e não passa do IBS mais a CBS do "
+            "vTotDFe; antes de 01/03/2027 esse limite é zero e o item é recusado"
+        ),
+        fonte="NT 2027.001 v1.00 de cada modelo, rejeição 1093 (NF3e e NFAg p. 9, NFCom p. 13, NFGás p. 10)",
+        escopo=Escopo(vigencia="desde 03/2027"),
     ),
     _c(
         _ADIAMENTO,
@@ -6571,6 +6602,8 @@ def validar() -> list[str]:
         CBS_DE_2027_CONFERIDA,
         REDUTOR_DE_2027,
         VTOTDFE_NA_TRANSICAO,
+        TOTAIS_COM_SINAL,
+        ITEM_DE_AJUSTE,
         ALIQUOTAS_NA_TRANSICAO,
     )
 

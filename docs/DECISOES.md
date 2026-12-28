@@ -4314,7 +4314,7 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 4. **Na transição, a compra da União aceita também a soma (10,5%)** da NT 2026.004 §3, que a nova não revoga. O `gALCZFMCBS` e o CRT 2 sem
    regime regular aceitam zero ou as alíquotas da transição; desde 01/03/2027, só zero.
 5. **O item de ajuste sai do total porque a 365 diz.** Ele entra positivo no `vProd` e no `vNF` e é neutralizado no `vTotDFe`. A regra que limita o uso
-   (1093), os outros campos de preço final e o sinal nas somas ficam para o lote seguinte.
+   (1093) e o sinal nas somas estão na decisão seguinte, "Totais das notas-fatura"; os outros campos de preço final ficam para depois.
 6. **O aviso `TOTAL_COM_CBS_IBS_DE_TESTE` saiu destes modelos** (continua na NF-e, na NFC-e e na NFS-e nacional). O `vTotDFe` não leva mais tributo que não se cobra. O cliente passa a somar IBS e CBS no `vTotDFe` que
    informa só a partir de 01/03/2027.
 7. **Alíquotas do BP-e (316, 321 e 326).** Passam a ser conferidas em BP-e, TA e TM (NT BP-e 2026.004 v1.02 §3, pp. 6 a 8). A CBS zero da área
@@ -4338,8 +4338,6 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 
 ### O que fica fora
 
-- O pedido da NF3e não tem `indSemCST`, que a NT 2027.001 pede no item de ajuste: o código 9000101 passa, mas com um grupo de ICMS (CST 41 no
-  teste). Entra no lote do item de ajuste.
 - A NF3e continua sem conferir a alíquota do ano (316, 321 e 326).
 - A NT CT-e 2027.001, p. 6, revoga a 909 (complementar do Simples com chaves de meses diferentes) e cria a 1119: um só CT-e complementado. O motor
   ainda recusa pela 909. Com a 1119 em vigor o mesmo pedido, com dois ou mais complementados, continua recusado, por outro código.
@@ -4921,3 +4919,55 @@ veio; NIF também.
 
 **Folhas.** O DANFE de um item cabe em uma folha; a primeira linha dos quadros não encosta na borda; quadro de até meia
 folha (o do ICMS do DACTE, por exemplo) não se divide, e o maior continua com o título repetido.
+
+## 2026-12-27 — Totais das notas-fatura: sinal, item de ajuste e ICMS ST da NFGás
+
+**O fato.** A NT 2027.001 v1.00 de NF3e, NFCom, NFAg e NFGás reescreve as regras de total. O cronograma (p. 3, igual nas quatro) põe a "Adequação na
+totalização da nota fatura" em homologação "Até 11/01/2027" e em produção "Até 18/01/2027". O núcleo comum é `app/dfe_servicos/totais.py`.
+Sinal é +1, ou -1 no item com `cClass` 5xxxxxx ou com `indDevolucao`; com os dois, volta a +1.
+
+| Total | Fórmula | Fonte | Data |
+|---|---|---|---|
+| `vProd`, base e valor de ICMS, ICMS ST, FCP, PIS, COFINS, taxas, retenções, `vDesc`, `vOutro` | soma do campo com o sinal do item | Anexo I, observação geral do grupo totais: NF3e p. 24, NFCom p. 20, NFAg e NFGás p. 23 | sempre |
+| IBS, CBS, `vDif`, `vDevTrib`, Simples, estorno e `vProdLiq` (350 a 355, 357 a 359, 305, 306, 1111, 1112, 1054) | idem | NT 2027.001: NF3e, NFAg e NFGás §4, pp. 5-6; NFCom §7, pp. 9-10 | sempre (decisão 1) |
+| `vIBS` | total da UF mais total do município (356) | NT NFCom 2025.001 §8, regra 009; NFAg G154; NFGás G160 | sempre |
+| qualquer soma de -0,01 | 0,00 | NF3e e NFAg §5.4, p. 10; NFCom §8.4, p. 13; NFGás §7.4, p. 10 | 11/01/2027 e 18/01/2027 |
+| soma negativa dos totais da segunda linha | 0,00 | NF3e, NFAg e NFGás §4.1, p. 7; NFCom §7.1, p. 10 | de 01/01/2027 até a véspera |
+| `vNF` (460) | `vProd` menos as retenções; na NFGás, mais o ICMS ST | Anexo I: NF3e G157, NFCom G137, NFAg G177, NFGás G150; NFGás, NT 2027.001 §6, p. 7 | ICMS ST: 11/01/2027 e 18/01/2027 |
+| `vTotDFe` (365) | `vNF`; depois, mais `vIBS` e `vCBS` e menos o `vProd` do ajuste | NF3e e NFAg p. 9, NFCom p. 13, NFGás p. 10 | 01/03/2027 |
+| item de ajuste (1093) | A = -S, com S < 0 e A <= T | as mesmas páginas | 01/03/2027 (decisão 4) |
+
+As páginas citadas foram conferidas na imagem ou no traço. O que está riscado: "deve ser subtraído" em 352, 355 e 359 (trocado por "multiplicado
+por -1"), o `indSemCST` entre os itens sem valor líquido (NF3e e NFGás p. 4, NFCom p. 5) e, na NFGás, a frase que punha o ICMS ST dentro do
+`vProd` e a regra G61a inteira (449, §5, p. 7), que o motor nunca conferiu e por isso não muda.
+
+### Decisões de leitura
+
+1. **O sinal vale nas duas datas.** A NT diz que todos os campos "passam a sofrer influência" do sinal, mas a observação geral do Anexo I já o
+   mandava aplicar a cada campo, e o motor já o seguia. Desde 01/01/2027 o autorizador ou aplica a regra nova ou a desativa: a soma com sinal
+   serve nos dois casos.
+2. **"Até" é o último dia, e o motor muda nele.** Antes da data o autorizador pode ainda estar na regra anterior; depois, não.
+3. **`vProd` negativo é sempre recusado.** A lista da disposição transitória traz a 459 (total do `vProd`), mas não a regra que proíbe a soma
+   negativa (NF3e 497, NFCom e NFGás 514). O Anexo I da NFAg não tem essa regra: a G167 dela (p. 22) é a própria 459. Ali a recusa vem da NT
+   2027.001: o §5.3.1 (p. 8) manda "manter a vedação de somatório negativo" e o §5.5 (p. 10) manda limitar a dedução ao valor da fatura.
+4. **O item de ajuste só cabe desde 01/03/2027.** A 1093 pede T > 0, e até 28/02/2027 o `vTotDFe` não leva IBS nem CBS. O 9000101 era aceito
+   sem condição, e o teste o usava com soma positiva: agora é 422.
+5. **"Sem valores incidentes" é conferido.** A 1093 não o lista, mas o §5.2.1 e o §5.3 dizem que o ajuste não produz incidência. A NFAg não
+   tem `indSemCST` no leiaute, e a 1093 dela não o pede.
+6. **Só o ICMS ST entra no `vNF` da NFGás.** A G150 cita "ICMS ST (quando informado)". O FCP ST tem campo próprio (`vFCPST`) e fica fora,
+   porque a regra não o cita.
+7. **Resíduo é -0,01 exato.** A nota limita a "até R$ 0,01"; -0,02 é recusado.
+8. **O impresso repete o XML.** A linha TOTAL dos quatro impressos soma as linhas com sinal, e o resíduo sai 0,00, como no total. O ICMS do item
+   devolvido ou de dedução no DANFGas (Anexo II, p. 9) e os tributos do DANFE-COM saem com o sinal do item; antes saíam positivos.
+9. **Campo novo ausente não entra no hash.** A `/v2` da NF3e guarda o hash do pedido com os nulos. `indDevolucao` e `indSemCST` ausentes ficam
+   fora dele, para a referência gravada antes continuar a mesma; os outros nulos ficam, porque tirá-los mudaria todo hash já gravado. A trava é
+   geral: `tests/test_idempotencia_hash_congelado.py` guarda, por rota e modelo com chave de idempotência, corpos e o hash que `0edb9caf` lhes dava.
+
+### O que fica fora
+
+- Preço final (`vItemFinal`, `vProdFinal`, `vDescLiq`, `vDescFinal`, `vOutroLiq`, `vOutroFinal`; 1113 a 1123), município do terminal e cashback da
+  NFCom: outra linha do mesmo cronograma (homologação em 08/02/2027, produção em 01/03/2027).
+- Rejeição 1050 da NFAg: a NT 2027.001, p. 4, põe o `fatorPoluicao` e a tolerância de R$ 0,05 na conta do valor líquido do item. É regra de
+  item, na mesma seção do preço final, e entra com ele. O motor ainda confere pela NT 2026.004, sem o fator.
+- Valor líquido na NF3e e na NFCom: o pedido delas não tem `vItemLiq` nem `vProdLiq`, e a 1054 não se aplica.
+- NT 2026.007 v1.12: trata só de NF-e e NFC-e (emissão sem IE e cadastro na Receita). Nada muda nestes quatro modelos.

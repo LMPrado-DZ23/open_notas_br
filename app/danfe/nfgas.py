@@ -44,6 +44,7 @@ from app.danfe.comum import (
     fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    sem_residuo,
 )
 from app.danfe.formatos import exigir_decimal, numero_da_chave, para_repetir
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda
@@ -134,7 +135,8 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
     ]
     if icms is not None and _valor(icms, "vICMS"):
         colunas.append(
-            f"ICMS base {moeda(_valor(icms, 'vBC'))} {_aliquota(icms, 'pICMS')} {moeda(_valor(icms, 'vICMS'))}"
+            f"ICMS base {moeda(_valor(icms, 'vBC'), sinal=sinal)} {_aliquota(icms, 'pICMS')} "
+            f"{moeda(_valor(icms, 'vICMS'), sinal=sinal)}"
         )
     if ibscbs is not None:
         for grupo, aliquota, valor in (
@@ -239,7 +241,7 @@ def extrair_danfgas(xml: bytes) -> DadosDanfgas:
         linha, valor = _item(det)
         dados.itens.append(linha)
         soma += valor
-    dados.itens.append(("TOTAL", moeda(soma)))
+    dados.itens.append(("TOTAL", moeda(sem_residuo(soma))))
     dados.tributos_e_taxas = [
         (rotulo, moeda(_valor(total, caminho)))
         for rotulo, caminho in (

@@ -35,7 +35,7 @@ CAPACIDADES = {
         "conferida pelo tpOperGov, rejeições 1004 a 1008 e 1012 do Anexo I)",
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), ligacao, gMed",
         "det com gTarif, prod (gMedicao com gMedida ou tpMotNaoLeitura, vItemLiq/vProdLiq) e sinal de dedução "
-        "(cClass 5xxxxxx)",
+        "(cClass 5xxxxxx); item de ajuste 9000101 (rejeição 1093)",
         "IBSCBS (CST e cClassTrib na tabela, indDoacao, gIBSCBS com gDif, gDevTrib e gRed por ente, gALCZFMCBS, "
         "gTribRegular e gTribCompraGov; gTribSN e gEstornoCred) e IBSCBSTot completo, conferidos pelo módulo comum "
         "app.rtc (Anexo I G76 a G119, NT 2026.002 e NT 2026.004 §3), PIS, COFINS, TFS, TFU",

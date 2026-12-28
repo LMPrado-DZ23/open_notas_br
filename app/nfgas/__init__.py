@@ -37,9 +37,9 @@ CAPACIDADES = {
         "refDFeAnt conferida pelo tpOperGov, rejeições 1004 a 1008 e 1012 do Anexo I)",
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), instalacao, gMed",
         "det/gNormal com gTarif, prod (gMedicao, CFOP da NFGás, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq) e sinal de "
-        "dedução (cClass 5xxxxxx)",
+        "dedução (cClass 5xxxxxx); item de ajuste 9000101 (rejeição 1093)",
         "ICMS00, ICMS10, ICMS20, ICMS40, ICMS51, ICMS60, ICMS70, ICMS90, gICMSPrevistoPagtoAntecip ou indSemCST; IBSCBS (CST e cClassTrib na tabela, indDoacao, gIBSCBS com gDif, gDevTrib e gRed por ente, gALCZFMCBS, gTribRegular e gTribCompraGov; gEstornoCred) e IBSCBSTot completo, conferidos pelo módulo comum app.rtc (Anexo I G69 a G118, NT 2026.002 e NT 2026.004 §3), PIS, COFINS, TxReg",
-        "retTrib, indDevolucao (com chNFGasAnt, G48 e G56), total com ICMSTot, vRetTribTot, IBSCBSTot e vTotDFe (NT 2027.001), gFat com débito automático e gPIX",
+        "retTrib, indDevolucao (com chNFGasAnt, G48 e G56), total com ICMSTot, vRetTribTot, IBSCBSTot, vNF com o ICMS ST e vTotDFe (NT 2027.001), gFat com débito automático e gPIX",
         "gSub (chNFGas ou gNF; G36-G38 e G43), det/gAgregadora no tpFat 3 (G46, G47, G49, G50; vNF = vTotDFe = soma das "
         "agregadas), gFat e gAgencia por tpFat (G167 a G170)",
         "gVolContrat (com nContrat nos itens), gProcRef (informativo, fora dos totais), gAgencia com gHistCons, autXML, infAdic",

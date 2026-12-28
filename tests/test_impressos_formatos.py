@@ -174,6 +174,17 @@ def test_expoente_em_qualquer_campo_nao_vira_milhares_de_digitos(
     assert bool(como_veio) is (formato != "dace_resumida")
 
 
+@pytest.mark.parametrize("tag", [b"prod", b"imposto"])
+def test_nf3e_com_o_grupo_do_item_ausente_recusa_e_repetido_nao_quebra(tag) -> None:
+    original = _sem_prefixo(XML_POR_REPRESENTACAO["nf3e", "danf3e"]())
+    grupo = re.search(rb"<%s>.*?</%s>" % (tag, tag), original, re.DOTALL)
+    assert grupo
+    with pytest.raises(ErroRepresentacao, match="sem detItem/prod ou detItem/imposto"):
+        base.gerar("nf3e", original.replace(grupo[0], b""), formato="danf3e")
+    repetido = original.replace(grupo[0], grupo[0] * 2)
+    assert _texto(base.gerar("nf3e", repetido, formato="danf3e"))
+
+
 # --------------------------------------------------------------------------- quebra de linha
 
 FONTE = ("Helvetica-Bold", 6.8)

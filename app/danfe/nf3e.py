@@ -11,7 +11,8 @@ Campos: MOC NF3e 1.00a, Anexo II (Manual de Especificações Técnicas do DANF3E
   endereço do QR Code, a chave em 11 blocos de 4, "Protocolo de autorização:" com data e hora e o QR Code do
   `qrCodNF3e` (25 mm);
 - IV (2.5) itens com unidade, quantidade, preço unitário, valor, PIS/COFINS, base, alíquota e ICMS (ICMS + FCP),
-  e a linha TOTAL; "(Devolução)" na descrição do item com `indDevolucao`;
+  e a linha TOTAL; "(Devolução)" na descrição do item com `indDevolucao`; o item de dedução e o de devolução saem com o sinal
+  que levam no total (Anexo I, observação geral do grupo totais);
 - V (2.6) tributos com base, alíquota e valor (PIS, COFINS, IBS e CBS);
 - VIII (2.7) `infAdFisco` e, em homologação, o texto "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO", travessão, "SEM VALOR FISCAL";
   em contingência off-line sem protocolo, "EMITIDO EM CONTINGÊNCIA" e "Pendente de autorização", em destaque e na
@@ -43,6 +44,7 @@ from app.danfe.comum import (
     fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    sem_residuo,
 )
 from app.danfe.formatos import LIMITE_REPETIDO, como_veio, exigir_decimal, moeda
 from app.danfe.marca_dagua import SituacaoImpressa
@@ -107,12 +109,23 @@ def _endereco(x: _Leitor, grupo: str) -> str:
     return ", ".join([*(p for p in partes if p), cidade, f"CEP {x.t(f'n:infNF3e/{grupo}/n:CEP')}"])
 
 
-def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, Decimal]:
-    """Linha do item (Divisão IV) e os valores que entram na linha TOTAL."""
+def _sinal(x: _Leitor, prod: etree._Element) -> int:
+    """Anexo I, observação geral do grupo totais: `cClass` de dedução e `indDevolucao` multiplicam por -1."""
+    deducao = -1 if x.t("n:cClass", prod).startswith("5") else 1
+    return -deducao if x.t("n:indDevolucao", prod) else deducao
+
+
+def _prod_e_imposto(det: etree._Element) -> tuple[etree._Element, etree._Element]:
     prod = det.find(f"{{{NS}}}detItem/{{{NS}}}prod")
     imposto = det.find(f"{{{NS}}}detItem/{{{NS}}}imposto")
     if prod is None or imposto is None:
         raise base.ErroRepresentacao("item da NF3e sem detItem/prod ou detItem/imposto")
+    return prod, imposto
+
+
+def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, dict[str, Decimal]]:
+    """Linha do item (Divisão IV) e as parcelas, com o sinal do item, que entram na linha TOTAL."""
+    prod, imposto = _prod_e_imposto(det)
     # Pelo nome: `indSemCST` (sem ICMS) deixa base, alíquota e valor zerados.
     icms = next(
         (
@@ -122,58 +135,65 @@ def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, 
         ),
         etree.Element(f"{{{NS}}}indSemCST"),
     )
+    sinal = _sinal(x, prod)
     descricao = x.t("n:xProd", prod) + (" (Devolução)" if x.t("n:indDevolucao", prod) else "")
     efetivos = [x.t("n:PISEfet/n:vPISEfet", imposto), x.t("n:COFINSEfet/n:vCOFINSEfet", imposto)]
     if not any(efetivos):
         # 2.5: "É facultado à Distribuidora a apresentação dos valores dessas contribuições de forma
         # separada"; sem os efetivos no XML, o quadro mostra PIS e COFINS do item.
         efetivos = [x.t("n:PIS/n:vPIS", imposto), x.t("n:COFINS/n:vCOFINS", imposto)]
-    pis_cofins = sum((exigir_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0))
+    pis, cofins = (sinal * exigir_decimal(v or "0", "PIS/COFINS") for v in efetivos)
     # Opcionais no grupo (ICMS40 não tem base; FCP é opcional): ausente é zero, não erro.
-    valor_icms = sum(
-        (exigir_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP")), Decimal(0)
+    v_icms, v_fcp = (
+        sinal * exigir_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP")
     )
     aliquota = sum(
         (exigir_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("pICMS", "pFCP")), Decimal(0)
     )
-    valor = exigir_decimal(x.t("n:vProd", prod), "vProd")
+    valor = sinal * exigir_decimal(x.t("n:vProd", prod), "vProd")
+    base_icms = sinal * exigir_decimal(x.t("n:vBC", icms) or "0", "vBC")
     linha = " | ".join(
         (
             f"un. {x.t('n:uMed', prod)}",
             f"qtd. {_br(exigir_decimal(x.t('n:qFaturada', prod), 'qFaturada'))}",
             f"preço unit. R$ {_br(exigir_decimal(x.t('n:vItem', prod), 'vItem'))}",
             f"valor R$ {moeda(valor)}",
-            f"PIS/COFINS R$ {moeda(pis_cofins)}",
-            f"BC ICMS R$ {moeda(exigir_decimal(x.t('n:vBC', icms) or '0', 'vBC'))}",
+            f"PIS/COFINS R$ {moeda(pis + cofins)}",
+            f"BC ICMS R$ {moeda(base_icms)}",
             f"alíq. {aliquota}%",
-            f"ICMS R$ {moeda(valor_icms)}",
+            f"ICMS R$ {moeda(v_icms + v_fcp)}",
         )
     )
-    return descricao, linha, valor, pis_cofins, valor_icms
+    parcelas = {"vProd": valor, "PIS": pis, "COFINS": cofins, "vICMS": v_icms, "vFCP": v_fcp}
+    return descricao, linha, parcelas
 
 
 def _tributos(x: _Leitor) -> list[tuple[str, str]]:
-    """Divisão V: base, alíquota e valor de cada tributo, somados dos itens."""
+    """Divisão V: base, alíquota e valor de cada tributo, somados dos itens com o sinal de cada um."""
     linhas: list[tuple[str, str]] = []
+    itens = [
+        (_sinal(x, prod), imposto)
+        for prod, imposto in map(_prod_e_imposto, x.todos("n:infNF3e/n:NFdet/n:det"))
+    ]
     for nome, grupo, aliquota in (
         ("PIS", "PIS", "pPIS"),
         ("COFINS", "COFINS", "pCOFINS"),
     ):
-        grupos = x.todos(f"n:infNF3e/n:NFdet/n:det/n:detItem/n:imposto/n:{grupo}")
+        grupos = [(s, g) for s, imposto in itens for g in x.todos(f"n:{grupo}", imposto)]
         if grupos:
             base_calc = sum(
-                (exigir_decimal(x.t("n:vBC", g), f"{grupo}/vBC") for g in grupos), Decimal(0)
+                (s * exigir_decimal(x.t("n:vBC", g), f"{grupo}/vBC") for s, g in grupos), Decimal(0)
             )
             valor = sum(
-                (exigir_decimal(x.t(f"n:v{grupo}", g), f"{grupo}/v{grupo}") for g in grupos),
+                (s * exigir_decimal(x.t(f"n:v{grupo}", g), f"{grupo}/v{grupo}") for s, g in grupos),
                 Decimal(0),
             )
-            aliquotas = sorted({x.t(f"n:{aliquota}", g) for g in grupos})
+            aliquotas = sorted({x.t(f"n:{aliquota}", g) for _, g in grupos})
             linhas.append(
                 (
                     nome,
                     f"base R$ {moeda(base_calc)} | alíq. {', '.join(aliquotas)}% | "
-                    f"valor R$ {moeda(valor)}",
+                    f"valor R$ {moeda(sem_residuo(valor))}",
                 )
             )
     for nome, caminho in (
@@ -350,17 +370,19 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
             ],
         )
         folhas.imagem("QR CODE", imagem, lado=26 * mm)
-        total_valor = sum((i[2] for i in itens), Decimal(0))
-        total_pc = sum((i[3] for i in itens), Decimal(0))
-        total_icms = sum((i[4] for i in itens), Decimal(0))
+        somas = {
+            tag: sem_residuo(sum((parcelas[tag] for *_, parcelas in itens), Decimal(0)))
+            for tag in ("vProd", "PIS", "COFINS", "vICMS", "vFCP")
+        }
         folhas.bloco(
             "ITENS DA FATURA",
             [
                 *((descricao, linha) for descricao, linha, *_ in itens),
                 (
                     "TOTAL",
-                    f"valor R$ {moeda(total_valor)} | PIS/COFINS R$ {moeda(total_pc)} | "
-                    f"ICMS R$ {moeda(total_icms)}",
+                    f"valor R$ {moeda(somas['vProd'])} | "
+                    f"PIS/COFINS R$ {moeda(somas['PIS'] + somas['COFINS'])} | "
+                    f"ICMS R$ {moeda(somas['vICMS'] + somas['vFCP'])}",
                 ),
             ],
         )

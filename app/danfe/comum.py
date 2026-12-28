@@ -32,6 +32,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from decimal import Decimal
 from io import BytesIO
 from typing import Any
 
@@ -53,6 +54,15 @@ HOMOLOGACAO = tp_amb(AmbienteFiscal.HOMOLOGACAO)
 
 #: Travessão (U+2013) dos textos dos manuais, escrito como escape para não confundir com hífen.
 TRAVESSAO = "\u2013"
+
+#: Soma que o XML leva como 0,00 (NT 2027.001: NF3e e NFAg §5.4, p. 10; NFCom §8.4, p. 13; NFGás §7.4, p. 10).
+_RESIDUO = Decimal("-0.01")
+
+
+def sem_residuo(soma: Decimal) -> Decimal:
+    """A soma impressa de uma coluna igual ao total do XML, que não leva o resíduo de arredondamento."""
+    return Decimal(0) if soma == _RESIDUO else soma
+
 
 TEXTO_HOMOLOGACAO = {
     "nfe": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",

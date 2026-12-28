@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from app.core.catalogo_erros import ErroDeCliente
+from app.dfe_servicos.totais import Regime
 from app.nfcom.pedido import (
     DocumentoNFComIn,
     EmitenteNFComIn,
@@ -356,7 +357,8 @@ class TestTotais:
         documento["total"].update({"vProd_cents": 7000, "vNF_cents": 7000})
         assert (
             calcular_totais(
-                DocumentoNFComIn.model_validate(documento), emissao=date(2027, 2, 28)
+                DocumentoNFComIn.model_validate(documento),
+                regime=Regime(date(2027, 2, 28), homologacao=True),
             ).vProd
             == 7000
         )
@@ -370,7 +372,10 @@ class TestTotais:
         desconto["prod"].update({"vItem_cents": 30000, "vProd_cents": 30000})
         documento["total"].update({"vProd_cents": 0, "vNF_cents": 0})
         regras = [d["regra"] for d in _recusa(documento)[1]]
-        assert regras == ["G135 (rejeição 514): soma negativa"] * 2
+        assert regras == [
+            "G135 (rejeição 514): soma negativa",
+            "XSD do leiaute: o campo não admite valor negativo: soma negativa",
+        ]
 
     def test_capacidade_vem_antes_das_outras_recusas(self) -> None:
         documento = c.documento()
@@ -392,7 +397,7 @@ def test_ponto_9_desconto_e_outras_despesas_levam_o_sinal_do_cclass() -> None:
     documento["det"].append(deducao)
     doc = DocumentoNFComIn.model_validate(documento)
 
-    totais = calcular_totais(doc, emissao=date(2027, 2, 28))
+    totais = calcular_totais(doc, regime=Regime(date(2027, 2, 28), homologacao=True))
 
     assert (totais.vDesc, totais.vOutro, totais.vProd) == (-300, -100, 10000 - 1100)
 

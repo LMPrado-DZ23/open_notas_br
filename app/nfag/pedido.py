@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -34,6 +34,7 @@ from app.core.competencia import AnoMes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs, vinculacao
+from app.dfe_servicos import totais as nucleo
 from app.dfe_servicos.ibscbs import Coletor, IbsCbsComSnIn, IbsCbsTotDfeIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
     AgregadoraIn,
@@ -59,7 +60,6 @@ from app.nfag.perfil import PERFIL
 from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
-from app.tributario import incidencia
 from notasbr.chave import cnpj_da_chave
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
@@ -504,8 +504,7 @@ class Totais:
 def sinal(det: DetNFAgIn) -> int:
     """§7.6 do MOC (`cClass` que começa com 5 deduz) e a observação do grupo totais do Anexo I: `indDevolucao` também
     multiplica por -1, e os dois juntos voltam ao sinal de origem."""
-    deducao = -1 if det.prod.cClass.startswith("5") else 1
-    return -deducao if det.prod.indDevolucao else deducao
+    return nucleo.sinal(det.prod)
 
 
 NT_VL_AGREGADO = "NT 2026.004 v1.02 da NFAg §8"
@@ -834,24 +833,38 @@ def _somar(documento: DocumentoNFAgIn, valor: Callable[[DetNFAgIn], int | None])
     return sum(sinal(det) * (valor(det) or 0) for _, det in documento.normais())
 
 
-def calcular_totais(documento: DocumentoNFAgIn, *, emissao: date) -> Totais:
+#: Regra que recusa a soma negativa de cada total: a do Anexo I (pp. 21 a 23) ou, no `vProd`, que lá não tem uma, a da NT
+#: 2027.001 v1.00 (pp. 8 e 10). O `vNF` é fórmula, e o leiaute não o admite negativo.
+NEGATIVOS = {
+    "IBSCBSTot.vBCIBSCBS_cents": "G146 (rejeição 500)",
+    "vProd_cents": "NT 2027.001 v1.00 da NFAg §§5.3.1 e 5.5",
+    "vPIS_cents": "G168 (rejeição 504)",
+    "vCOFINS_cents": "G169 (rejeição 505)",
+    "vTFU_cents": "G170 (rejeição 506)",
+    "vTFS_cents": "G171 (rejeição 507)",
+    "vRetTribTot.vRetPIS_cents": "G172 (rejeição 508)",
+    "vRetTribTot.vRetCofins_cents": "G173 (rejeição 509)",
+    "vRetTribTot.vRetCSLL_cents": "G174 (rejeição 510)",
+    "vRetTribTot.vIRRF_cents": "G175 (rejeição 511)",
+}
+
+
+def calcular_totais(documento: DocumentoNFAgIn, *, regime: nucleo.Regime) -> Totais:
     """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G155 a G178)."""
     normais = [det for _, det in documento.normais()]
-    tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in normais)
-    v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
+
+    def somar(valor: Callable[[DetNFAgIn], int | None]) -> int:
+        return regime.fechar(_somar(documento, valor))
+
+    tributos = regime.fechar_ibscbs(
+        ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in normais)
+    )
+    v_prod = somar(lambda d: d.prod.vProd_cents)
     com_liquido = [det for det in normais if det.prod.vProdLiq_cents is not None]
-    ret_pis = _somar(
-        documento, lambda d: d.imposto.retTrib.vRetPIS_cents if d.imposto.retTrib else None
-    )
-    ret_cofins = _somar(
-        documento, lambda d: d.imposto.retTrib.vRetCofins_cents if d.imposto.retTrib else None
-    )
-    ret_csll = _somar(
-        documento, lambda d: d.imposto.retTrib.vRetCSLL_cents if d.imposto.retTrib else None
-    )
-    ret_irrf = _somar(
-        documento, lambda d: d.imposto.retTrib.vIRRF_cents if d.imposto.retTrib else None
-    )
+    ret_pis = somar(lambda d: d.imposto.retTrib.vRetPIS_cents if d.imposto.retTrib else None)
+    ret_cofins = somar(lambda d: d.imposto.retTrib.vRetCofins_cents if d.imposto.retTrib else None)
+    ret_csll = somar(lambda d: d.imposto.retTrib.vRetCSLL_cents if d.imposto.retTrib else None)
+    ret_irrf = somar(lambda d: d.imposto.retTrib.vIRRF_cents if d.imposto.retTrib else None)
     # G177 (rejeição 460, Anexo I p. 23): vNF = vProd - vRetPIS - vRetCofins - vRetCSLL - vIRRF.
     # NT 2026.004 v1.02 §8, regra 13 (rejeição 460, p. 11): no agregador, vNF = soma de gAgregadora/vTotDFe.
     # Agregadora (tpFat 5): NT 2026.004 v1.02 da NFAg, Validações dos Totais, regra 13 (rejeição 460, p. 11): "vNF e
@@ -859,34 +872,26 @@ def calcular_totais(documento: DocumentoNFAgIn, *, emissao: date) -> Totais:
     # Sem item normal (regra 03, rejeição 1062), vProd e as retenções somam 0.
     agregadas = sum(det.gAgregadora.vTotDFe_cents for _, det in documento.agregadoras())
     v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf + agregadas
-    # NT 2027.001 v1.00 §5, p. 9 (rejeição 365): até 28/02/2027 vTotDFe = vNF; de 01/03/2027 em diante soma o IBS e a CBS e
-    # tira o vProd do item de ajuste.
-    v_tot = v_nf
-    if incidencia.ha_incidencia(emissao):
-        ajuste = _somar(
-            documento,
-            lambda d: d.prod.vProd_cents if d.prod.cClass == tabelas.CCLASS_AJUSTE else 0,
-        )
-        v_tot += tributos.vIBS + tributos.vCBS - ajuste
     return Totais(
         vProd=v_prod,
         vProdLiq=(
-            sum(sinal(det) * (det.prod.vProdLiq_cents or 0) for det in com_liquido)
+            regime.fechar(
+                sum(sinal(det) * (det.prod.vProdLiq_cents or 0) for det in com_liquido),
+                na_transicao=True,
+            )
             if com_liquido
             else None
         ),
-        vPIS=_somar(documento, lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
-        vCOFINS=_somar(
-            documento, lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None
-        ),
-        vTFS=_somar(documento, lambda d: d.imposto.TFS.vTFS_cents if d.imposto.TFS else None),
-        vTFU=_somar(documento, lambda d: d.imposto.TFU.vTFU_cents if d.imposto.TFU else None),
+        vPIS=somar(lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
+        vCOFINS=somar(lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None),
+        vTFS=somar(lambda d: d.imposto.TFS.vTFS_cents if d.imposto.TFS else None),
+        vTFU=somar(lambda d: d.imposto.TFU.vTFU_cents if d.imposto.TFU else None),
         vRetPIS=ret_pis,
         vRetCofins=ret_cofins,
         vRetCSLL=ret_csll,
         vIRRF=ret_irrf,
         vNF=v_nf,
-        vTotDFe=v_tot,
+        vTotDFe=regime.v_tot_dfe(v_nf, tributos, (det.prod for det in normais)),
         ibscbs=tributos,
     )
 
@@ -919,22 +924,7 @@ def _conferir_totais(erros: Coletor, informado: TotalNFAgIn, totais: Totais) -> 
                 esperado=esperado,
                 recebido=recebido,
             )
-    negativos = (
-        ("vProd", totais.vProd, "G167"),
-        ("vPIS", totais.vPIS, "G168 (rejeição 504)"),
-        ("vCOFINS", totais.vCOFINS, "G169 (rejeição 505)"),
-        ("vTFU", totais.vTFU, "G170 (rejeição 506)"),
-        ("vTFS", totais.vTFS, "G171 (rejeição 507)"),
-        ("vRetTribTot.vRetPIS", totais.vRetPIS, "G172 (rejeição 508)"),
-        ("vRetTribTot.vRetCofins", totais.vRetCofins, "G173 (rejeição 509)"),
-        ("vRetTribTot.vRetCSLL", totais.vRetCSLL, "G174 (rejeição 510)"),
-        ("vRetTribTot.vIRRF", totais.vIRRF, "G175 (rejeição 511)"),
-    )
-    for nome, valor, regra in negativos:
-        if valor < 0:
-            erros.add(
-                CodigoErro.REGRA_LEIAUTE, campo=f"total.{nome}", regra=f"{regra}: soma negativa"
-            )
+    nucleo.conferir_negativos(erros.add, pares, NEGATIVOS)
 
 
 def conferir(
@@ -994,8 +984,16 @@ def conferir(
         )
     for n, det in documento.normais():
         _conferir_item(erros, n, det, contexto, crt_cadastro)
-    totais = calcular_totais(documento, emissao=dh_emissao.date())
+    regime = nucleo.Regime(dh_emissao.date(), homologacao=contexto.homologacao)
+    totais = calcular_totais(documento, regime=regime)
     _conferir_totais(erros, documento.total, totais)
+    nucleo.conferir_ajuste(
+        erros.add,
+        [nucleo.ItemDaFatura(n, det.prod, det.imposto) for n, det in documento.normais()],
+        por_fora=regime.por_fora(totais.ibscbs),
+        regra="NT 2027.001 v1.00 da NFAg §5.3.1, p. 9 (rejeição 1093)",
+        sem_cst=False,
+    )
     erros.levantar()
     return totais
 
