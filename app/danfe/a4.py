@@ -60,6 +60,7 @@ from app.danfe.comum import (
     desenhar_avisos,
     epec_registrado,
     fsda_em_contingencia,
+    observacao_do_monofasico,
     protocolo_com_data,
 )
 from app.danfe.pagina import CINZA, ESCURO, LINHA, ROTULO, Folhas, duas_passadas
@@ -338,11 +339,12 @@ def _contingencia(raiz) -> str:
 
 
 def _informacoes_complementares(raiz) -> str:
-    """`infAdFisco` e `infCpl` (item 3.1.8) e o ICMS desonerado, que o item 3.10.5 manda copiar."""
+    """`infAdFisco` e `infCpl` (item 3.1.8), o ICMS monofásico e o desonerado, que o item 3.10.5 manda copiar."""
     partes = [
         _contingencia(raiz),
         _procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
         _procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
+        observacao_do_monofasico(raiz),
     ]
     desonerado = _procurar(raiz, "NFe/infNFe/total/ICMSTot/vICMSDeson")
     try:

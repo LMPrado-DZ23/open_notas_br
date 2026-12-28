@@ -33,6 +33,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from io import BytesIO
+from typing import Any
 
 import segno
 from reportlab.graphics.barcode import code128
@@ -44,6 +45,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from app.core.ambiente import tp_amb
 from app.db.models.enums import AmbienteFiscal
+from notasbr.xml_util import local
 
 #: `tpAmb` lido do XML, comparado com os códigos da fonte única.
 PRODUCAO = tp_amb(AmbienteFiscal.PRODUCAO)
@@ -360,6 +362,13 @@ def chave_em_blocos(chave: str) -> str:
 
 
 _DATA_HORA = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})")
+
+
+def observacao_do_monofasico(raiz: Any) -> str:
+    """Texto que a NT 2023.001 v1.60 (item 6, p. 44) manda imprimir nas informações complementares com CST 61."""
+    if any(local(elemento.tag) == "ICMS61" for elemento in raiz.iter()):
+        return "ICMS monofásico sobre combustíveis cobrado anteriormente conforme Convênio ICMS 199/2022;"
+    return ""
 
 
 def data_hora_completa(valor: str) -> str:

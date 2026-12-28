@@ -33,6 +33,7 @@ from app.danfe.comum import (
     desenhar_avisos,
     em_contingencia_offline,
     epec_registrado,
+    observacao_do_monofasico,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -264,7 +265,12 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         qr_code=_procurar_qr_code(raiz),
         url_consulta=_procurar(raiz, "NFe/infNFeSupl/urlChave", "infNFeSupl/urlChave"),
         informacoes_fisco=_procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
-        informacoes_adicionais=_procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
+        informacoes_adicionais=" ".join(
+            filter(
+                None,
+                (_procurar(raiz, "NFe/infNFe/infAdic/infCpl"), observacao_do_monofasico(raiz)),
+            )
+        ),
     )
 
     for det in raiz.iter():
