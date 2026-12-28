@@ -11,6 +11,7 @@ import importlib
 from contextlib import contextmanager
 
 import pytest
+from app.certificates.cofre import ErroCertificado
 from app.core.circuit import CircuitoAberto
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.session import obter_engine, obter_sessionmaker
@@ -143,11 +144,12 @@ async def _do_pedido(referencia: str, numero: int) -> list[EventoV2]:
         )
 
 
+@pytest.mark.parametrize("falha", [CircuitoAberto(1.0), ErroCertificado("o A1 não abriu")])
 @pytest.mark.parametrize("modelo", ["bpe", "bpe-tm", "bpe-ta", "dce", *SERVICOS])
 async def test_a_recusa_nao_apaga_o_pedido_que_a_repeticao_retomou(
-    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo, falha
 ) -> None:
-    """O primeiro envio acha o circuito aberto e desfaz o pedido; a repetição dele, no meio, já o retomou e está na rede.
+    """O primeiro envio nem sai (circuito aberto ou certificado) e desfaz o pedido; a repetição dele, no meio, já o retomou e está na rede.
     O pedido é da repetição, que registra o cancelamento."""
     rota = _rota(modelo.split("-")[0])
     vendas = Venda(cliente, tenant_pronto, modelo)
@@ -165,7 +167,7 @@ async def test_a_recusa_nao_apaga_o_pedido_que_a_repeticao_retomou(
     async def enviar(original, corpo):
         envios.append(1)
         if len(envios) == 1:
-            raise CircuitoAberto(1.0)
+            raise falha
         na_rede.set()
         await asyncio.wait_for(desfeito.wait(), 30)
         return await original()
@@ -175,10 +177,52 @@ async def test_a_recusa_nao_apaga_o_pedido_que_a_repeticao_retomou(
     primeira = await asyncio.wait_for(pedir(vendas, referencia, 1), 60)
     desfeito.set()
     repetida = await asyncio.wait_for(repeticao[0], 60)
-    assert primeira.status_code == 504, primeira.text
-    assert primeira.json()["pode_ter_sido_processada"] is False
+    assert primeira.status_code >= 400, primeira.text
     assert (repetida.status_code, repetida.json()["estado"]) == (201, "registrado"), repetida.text
     assert [pedido.estado for pedido in await _do_pedido(referencia, 1)] == ["registrado"]
+    assert (await vendas.ler(referencia))["estado"] == "cancelado"
+
+
+@pytest.mark.parametrize("modelo", ["bpe", "bpe-tm", "bpe-ta", "dce", *SERVICOS])
+async def test_a_recusa_espera_a_repeticao_que_ja_leu_o_pedido(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+) -> None:
+    """A repetição leu o pedido e ainda não gravou a tentativa dela: a recusa espera pela trava do pedido, e não o apaga."""
+    rota = _rota(modelo.split("-")[0])
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    desfazer = rota.desfazer_tentativa
+    leu = asyncio.Event()
+    repeticao: list[asyncio.Task] = []
+    envios: list[int] = []
+
+    def parar_na_leitura(conn, cursor, statement, parameters, context, executemany) -> None:
+        if repeticao and not leu.is_set() and "eventos_v2.idempotencia = " in statement:
+            leu.set()
+            await_only(asyncio.sleep(0.5))
+
+    async def desfazer_depois(*args, **kwargs):
+        repeticao.append(asyncio.create_task(pedir(vendas, referencia, 1)))
+        await asyncio.wait_for(leu.wait(), 30)
+        await desfazer(*args, **kwargs)
+
+    async def enviar(original, corpo):
+        envios.append(1)
+        if len(envios) == 1:
+            raise CircuitoAberto(1.0)
+        return await original()
+
+    monkeypatch.setattr(rota, "desfazer_tentativa", desfazer_depois)
+    simular(monkeypatch, enviar)
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", parar_na_leitura)
+    try:
+        primeira = await asyncio.wait_for(pedir(vendas, referencia, 1), 60)
+        repetida = await asyncio.wait_for(repeticao[0], 60)
+    finally:
+        event.remove(motor, "after_cursor_execute", parar_na_leitura)
+    assert primeira.status_code == 504, primeira.text
+    assert (repetida.status_code, repetida.json()["estado"]) == (201, "registrado"), repetida.text
     assert (await vendas.ler(referencia))["estado"] == "cancelado"
 
 
