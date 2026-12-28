@@ -19,6 +19,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.nfse import regras_conteudo
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.dps import (
+    SUBITENS_DE_CONSTRUCAO,
     AjusteBC,
     AtividadeEvento,
     BeneficioMunicipal,
@@ -37,6 +38,7 @@ from app.nfse.dps import (
     Imovel,
     InfoComplementares,
     LocacaoImovel,
+    Obra,
     PisCofins,
     Prestador,
     Tomador,
@@ -128,7 +130,11 @@ EVENTO_FORA = EnderecoSimples("R", "1", "B", exterior=EnderecoExteriorSimples("1
 SUSPENSA = ExigibilidadeSuspensa("1", "1" * 30)
 BM = BeneficioMunicipal("1" * 14)
 ME_FORA_DO_SN = replace(ME_EPP, reg_ap_trib_sn="2")
+NA_OBRA = {"c_trib_nac": "070201", "obra": Obra(c_obra="1")}
+OBRA_FORA = Obra(endereco=EVENTO_FORA)
+OBRA_EXPORTADA = {**NO_EXTERIOR, **NA_OBRA, "tributacao": Tributacao(trib_issqn="3")}
 NO_99_03 = {"c_trib_nac": "990301", "tributacao": NAO_INCIDE}
+NO_99_01_01 = {"c_trib_nac": "990101", "tributacao": NAO_INCIDE}
 NO_99_05 = {"c_trib_nac": "990501", "tributacao": NAO_INCIDE}
 
 #: regra -> (caso recusado, vizinho aceito).
@@ -508,6 +514,32 @@ CASOS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
         ibs(tp_ente_gov="1", tp_oper="4"),
     ),
     ("E0932", ibs(c_ind_op="020101"), ibs(c_ind_op="020101", imovel=COM_UNIDADE)),
+    ("E0372", {"obra": Obra(c_obra="1")}, NA_OBRA),
+    ("E0372", {"obra": Obra(c_obra="1")}, {**NO_99_01_01, "obra": Obra(c_obra="1")}),
+    (
+        "E0382",
+        {**OBRA_EXPORTADA, "obra": Obra(endereco=CEP)},
+        {**OBRA_EXPORTADA, "obra": OBRA_FORA},
+    ),
+    ("E0384", OBRA_EXPORTADA, {**OBRA_EXPORTADA, "obra": OBRA_FORA}),
+    ("E0386", {**NA_OBRA, "obra": OBRA_FORA}, {**NA_OBRA, "obra": Obra(endereco=CEP)}),
+    *[
+        (
+            "E0931",
+            {
+                **NA_OBRA,
+                "c_trib_nac": codigo,
+                **ibs(c_ind_op="020101", imovel=COM_UNIDADE),
+            },
+            {**NA_OBRA, "c_trib_nac": codigo, **ibs(c_ind_op="020101")},
+        )
+        for codigo in sorted(SUBITENS_DE_CONSTRUCAO)
+    ],
+    (
+        "E0932",
+        {**NA_OBRA, "c_trib_nac": "141403", **ibs(c_ind_op="020101")},
+        {**NA_OBRA, "c_trib_nac": "141404", **ibs(c_ind_op="020101", imovel=COM_UNIDADE)},
+    ),
     (
         "E0938",
         ibs(c_ind_op="020201", imovel=Imovel("3550308")),
@@ -599,6 +631,12 @@ def test_dps_do_tomador_nao_passa_pelas_regras_do_prestador() -> None:
     construir_dps(entrada(tp_emit="2", **trib(p_aliq=D(6), tp_ret_issqn="2")))
 
 
+def test_subitens_que_vedam_o_imovel_sao_os_da_regra() -> None:
+    """E0931, linha 621: os onze do item 7; 14.14.03 e 14.14.04 exigem a obra e aceitam o imóvel."""
+    assert len(SUBITENS_DE_CONSTRUCAO) == 11
+    assert all(codigo.startswith("07") for codigo in SUBITENS_DE_CONSTRUCAO)
+
+
 def test_toda_regra_tem_caso() -> None:
     codigos = {codigo for _, codigo, _, _ in regras_conteudo.regras(entrada(**_COM_TUDO))}
     provadas = {regra for regra, _, _ in CASOS} | {"E0574"}
@@ -610,6 +648,7 @@ _COM_TUDO: dict[str, Any] = {
     **ibs(),
     "c_trib_nac": "121301",
     "atv_evento": EVENTO,
+    "obra": Obra(c_obra="1"),
     "tributacao": Tributacao(v_tot_trib=(D(0), D(0), D(0))),
 }
 

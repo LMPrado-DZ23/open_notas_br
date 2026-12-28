@@ -221,6 +221,17 @@ class AtividadeEvento:
 
 
 @dataclass(slots=True)
+class Obra:
+    """Grupo `serv/obra` (`TCInfoObra`): o código da obra (CNO ou CEI), o CIB **ou** o endereço."""
+
+    c_obra: str | None = None
+    c_cib: str | None = None
+    endereco: EnderecoSimples | None = None
+    #: Inscrição imobiliária fiscal, do cadastro da prefeitura.
+    insc_imob_fisc: str | None = None
+
+
+@dataclass(slots=True)
 class DfeNacional:
     """`docAjusteBC/dFeNacional`: documento do repositório nacional."""
 
@@ -519,6 +530,7 @@ class DpsInput:
     intermediario: Tomador | None = None
     c_pais_prestacao: str | None = None
     comercio_exterior: ComercioExterior | None = None
+    obra: Obra | None = None
     #: Versão do leiaute desta DPS. `None` = `versao_para_emissao(ambiente, dh_emi)`, que lê
     #: `NFSE_VERSAO_LEIAUTE_PRODUCAO` — a mesma chave que o serviço de emissão usa para escolher o endpoint (ADR 0017).
     versao_leiaute: VersaoLeiaute | None = None
@@ -733,7 +745,8 @@ def _validar(entrada: DpsInput) -> None:
 
 #: Subitens que exigem o grupo `obra` (E0370, aba "RN DPS_NFS-e 1.02", linha 401). O texto da regra escreve "07.05,01"
 #: e, na mensagem, "1414.03": são 07.05.01 e 14.14.03, os únicos códigos da lista nacional com esses dígitos.
-SUBITENS_COM_OBRA = frozenset(
+#: Os subitens do item 7 também vedam o grupo `imovel` do IBS/CBS (E0931, linha 621).
+SUBITENS_DE_CONSTRUCAO = frozenset(
     {
         "070201",
         "070202",
@@ -746,10 +759,9 @@ SUBITENS_COM_OBRA = frozenset(
         "070801",
         "071701",
         "071901",
-        "141403",
-        "141404",
     }
 )
+SUBITENS_COM_OBRA = SUBITENS_DE_CONSTRUCAO | {"141403", "141404"}
 #: País que o sistema próprio do município usa quando não sabe o país (E0246, observações 1 e 2): proibido na DPS
 #: enviada à Sefin Nacional, que é o único destino desta biblioteca.
 PAIS_DESCONHECIDO = "ZZ"
@@ -954,12 +966,12 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
             "cPaisResult só é informado na exportação (tribISSQN = 3) com o local da prestação no Brasil",
         )
 
-    # E0370, linha 401: os subitens de obra exigem o grupo `obra`, que esta biblioteca não monta.
-    if c_trib_nac in SUBITENS_COM_OBRA:
+    # E0370, linha 401: os subitens de obra exigem o grupo `obra`.
+    if c_trib_nac in SUBITENS_COM_OBRA and entrada.obra is None:
         raise ErroRegraDps(
             "E0370",
             "c_trib_nac",
-            "o subitem exige o grupo de informações de obra (serv/obra), que esta biblioteca não monta",
+            "o subitem exige o grupo de informações de obra (serv/obra)",
         )
 
     # E0390, linha 418: item 12 ou subitem 17.10 exigem o grupo `atvEvento`.
@@ -1027,6 +1039,8 @@ def _validar_grupos_nt009(entrada: DpsInput, versao: VersaoLeiaute, nt009: bool)
         )
     if entrada.ajuste_bc is not None:
         _validar_ajuste_bc(entrada.ajuste_bc)
+    if entrada.obra is not None:
+        _validar_obra(entrada.obra)
     if entrada.atv_evento is not None:
         _validar_atv_evento(entrada.atv_evento, entrada.c_trib_nac)
     if ibs is None:
@@ -1101,6 +1115,26 @@ def _validar_ajuste_bc(ajuste: AjusteBC) -> None:
             _validar_endereco(doc.fornecedor.endereco, "fornecedor")
 
 
+def _validar_endereco_simples(end: EnderecoSimples, papel: str) -> None:
+    if (end.cep is None) == (end.exterior is None):
+        raise ErroDps(f"endereço {papel} exige CEP ou endereço no exterior, um dos dois")
+    if end.cep is not None and len(apenas_digitos(end.cep)) != 8:
+        raise ErroDps(f"CEP {papel} inválido: {end.cep!r}")
+
+
+def _validar_obra(obra: Obra) -> None:
+    """Forma do grupo `obra`. O dígito do CIB (E0373) e o CEP no município da prestação (E0380) são da SEFIN."""
+    if sum(valor is not None for valor in (obra.c_obra, obra.c_cib, obra.endereco)) != 1:
+        raise ErroDps("obra exige exatamente um entre cObra, cCIB e end (xs:choice)")
+    for tag, valor in (("cObra", obra.c_obra), ("inscImobFisc", obra.insc_imob_fisc)):
+        if valor is not None and not (valor.strip() and len(valor) <= 30):
+            raise ErroDps(f"obra/{tag} tem de 1 a 30 caracteres")
+    if obra.c_cib is not None and len(obra.c_cib.strip()) != 8:
+        raise ErroDps(f"obra/cCIB tem 8 caracteres: {obra.c_cib!r}")
+    if obra.endereco is not None:
+        _validar_endereco_simples(obra.endereco, "da obra")
+
+
 def _validar_atv_evento(evento: AtividadeEvento, c_trib_nac: str) -> None:
     if not (evento.nome or "").strip():
         raise ErroDps("atvEvento/xNome é obrigatório")
@@ -1117,11 +1151,7 @@ def _validar_atv_evento(evento: AtividadeEvento, c_trib_nac: str) -> None:
                 f"cTribNac {c_trib_nac!r}"
             )
     if evento.endereco is not None:
-        end = evento.endereco
-        if (end.cep is None) == (end.exterior is None):
-            raise ErroDps("endereço do evento exige CEP ou endereço no exterior, um dos dois")
-        if end.cep is not None and len(apenas_digitos(end.cep)) != 8:
-            raise ErroDps(f"CEP do evento inválido: {end.cep!r}")
+        _validar_endereco_simples(evento.endereco, "do evento")
 
 
 def _validar_imovel(imovel: Imovel, versao: VersaoLeiaute) -> None:
@@ -1331,19 +1361,9 @@ def _ajuste_bc(pai: ET.Element, ajuste: AjusteBC) -> None:
     )
 
 
-def _atv_evento(pai: ET.Element, evento: AtividadeEvento) -> None:
-    """`serv/atvEvento` (`TCAtvEvento`), com o município do evento do item 2.14."""
-    grupo = _sub(pai, "atvEvento")
-    _sub(grupo, "xNome", evento.nome.strip()[:255])
-    _sub(grupo, "dtIni", evento.dt_ini.isoformat())
-    _sub(grupo, "dtFim", evento.dt_fim.isoformat())
-    _opt(grupo, "cMun", evento.c_mun)
-    if evento.id_atv_evt is not None:
-        _sub(grupo, "idAtvEvt", evento.id_atv_evt)
-        return
-    end = evento.endereco
-    assert end is not None
-    elemento = _sub(grupo, "end")
+def _endereco_simples(pai: ET.Element, end: EnderecoSimples) -> None:
+    """`end` da obra e do evento (`TCEnderObraEvento` e `TCEnderecoSimples`, com os mesmos elementos)."""
+    elemento = _sub(pai, "end")
     if end.cep is not None:
         _sub(elemento, "CEP", apenas_digitos(end.cep))
     else:
@@ -1356,6 +1376,30 @@ def _atv_evento(pai: ET.Element, evento: AtividadeEvento) -> None:
     _sub(elemento, "nro", end.numero.strip()[:60])
     _opt(elemento, "xCpl", end.complemento)
     _sub(elemento, "xBairro", end.bairro.strip()[:60])
+
+
+def _obra(pai: ET.Element, obra: Obra) -> None:
+    """`serv/obra` (`TCInfoObra`)."""
+    grupo = _sub(pai, "obra")
+    _opt(grupo, "inscImobFisc", obra.insc_imob_fisc)
+    _opt(grupo, "cObra", obra.c_obra)
+    _opt(grupo, "cCIB", obra.c_cib)
+    if obra.endereco is not None:
+        _endereco_simples(grupo, obra.endereco)
+
+
+def _atv_evento(pai: ET.Element, evento: AtividadeEvento) -> None:
+    """`serv/atvEvento` (`TCAtvEvento`), com o município do evento do item 2.14."""
+    grupo = _sub(pai, "atvEvento")
+    _sub(grupo, "xNome", evento.nome.strip()[:255])
+    _sub(grupo, "dtIni", evento.dt_ini.isoformat())
+    _sub(grupo, "dtFim", evento.dt_fim.isoformat())
+    _opt(grupo, "cMun", evento.c_mun)
+    if evento.id_atv_evt is not None:
+        _sub(grupo, "idAtvEvt", evento.id_atv_evt)
+        return
+    assert evento.endereco is not None
+    _endereco_simples(grupo, evento.endereco)
 
 
 def _imovel(pai: ET.Element, imovel: Imovel) -> None:
@@ -1682,6 +1726,8 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
 
     if entrada.comercio_exterior is not None:
         _comercio_exterior(servico, entrada.comercio_exterior)
+    if entrada.obra is not None:
+        _obra(servico, entrada.obra)
     if entrada.atv_evento is not None:
         _atv_evento(servico, entrada.atv_evento)
     if entrada.info_compl is not None:

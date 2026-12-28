@@ -520,7 +520,11 @@ async def test_onb_120_locacao_e_condominio_saem_do_pedido(cliente, normal, sefi
         ({"documento__indDest": "1"}, "PEDIDO_INVALIDO", None),
         ({"documento__cLocEmi": "5208707"}, "PEDIDO_INVALIDO", None),
         ({"emitente__CNPJ": "00000000000191"}, "PEDIDO_INVALIDO", None),
-        ({"documento__serv__obra": {"cObra": "1"}}, "CAPACIDADE_INDISPONIVEL", None),
+        (
+            {"documento__serv__obra": {"cObra": "1"}},
+            "REGRA_LEIAUTE",
+            {"regra": "E0372", "tag": "obra"},
+        ),
         (
             {
                 "documento__IBSCBS": {**IBSCBS, "cIndOp": "999999"},

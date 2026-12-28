@@ -339,7 +339,7 @@ class TestLeiauteCompleto:
         assert parse_danfse(NFSE_XML).informacoes_complementares == [
             "Inf. Cont.: Atendimento agendado pelo aplicativo.",
             "Doc. Ref.: REF-2026-7",
-            "Cod. Obra: OBRA-42",
+            "Inf. Obra - Cód. Obra: OBRA-42",
             "Insc. Imob.: IMOB-0001",
             "Núm. Ped.: PED-123",
             "Item Ped.: 1, 2",
@@ -350,6 +350,39 @@ class TestLeiauteCompleto:
             "NFS-e Subst.: 35503082114447770001610000000000000000000000000006",
             "Cod. Evt.: EVT-2026-11",
             "Doc. Tec.: DOC-TEC-55",
+        ]
+
+    @pytest.mark.parametrize(
+        ("alternativa", "item"),
+        [
+            ("<cCIB>ABC1234X</cCIB>", "Inf. Obra - CIB: ABC1234X"),
+            ("<end><CEP>01001000</CEP><xLgr>R</xLgr></end>", "Inf. Obra - CEP: 01001000"),
+            (
+                "<end><endExt><cEndPost>10001</cEndPost></endExt><xLgr>R</xLgr></end>",
+                "Inf. Obra - CEP Ext.: 10001",
+            ),
+        ],
+    )
+    def test_cada_identificacao_da_obra_tem_o_rotulo_da_nota_9(self, alternativa, item) -> None:
+        xml = NFSE_XML.replace("<cObra>OBRA-42</cObra>", alternativa)
+        itens = parse_danfse(xml).informacoes_complementares
+        assert itens[2:4] == [item, "Insc. Imob.: IMOB-0001"]
+
+    def test_imovel_sai_depois_da_obra_com_todas_as_unidades(self) -> None:
+        """Nota 10 da NT 008 v1.03: CIB ou CEP e a inscrição de cada `gUnidImob`."""
+        unidades = (
+            "<imovel><cMun>5208707</cMun>"
+            "<gUnidImob><inscImobFisc>U1</inscImobFisc><cCIB>ABC1234X</cCIB></gUnidImob>"
+            "<gUnidImob><inscImobFisc>U2</inscImobFisc><end><CEP>01001000</CEP></end></gUnidImob>"
+            "<gUnidImob><cCIB>ABC9999X</cCIB></gUnidImob></imovel>"
+        )
+        xml = re.sub(r"(<infDPS\b.*?<IBSCBS>)", rf"\1{unidades}", NFSE_XML, flags=re.S)
+        assert parse_danfse(xml).informacoes_complementares[2:7] == [
+            "Inf. Obra - Cód. Obra: OBRA-42",
+            "Inf. Imóvel - CIB: ABC1234X, ABC9999X",
+            "Inf. Imóvel - CEP: 01001000",
+            "Insc. Imob.: IMOB-0001",
+            "Insc. Imob.: U1, U2",
         ]
 
     def test_item_de_pedido_vazio_nao_entra(self) -> None:

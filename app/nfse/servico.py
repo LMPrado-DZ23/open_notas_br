@@ -74,6 +74,7 @@ from app.nfse.dps import (
     construir_dps,
     dps_para_bytes,
     extrair_id,
+    versao_da_dps,
 )
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.executor import em_thread
@@ -832,10 +833,7 @@ async def emitir(
         )
     grupos = grupos_nt009.do_payload(invoice.payload)
     if emissor is not None and grupos.tem_grupos():
-        raise ErroDeEmissao(
-            "rota municipal ABRASF 2.04: ajuste_bc, atividade_evento, imovel, bens_moveis e condominios são "
-            "grupos da DPS nacional (NT 009) e o RPS do município não os tem"
-        )
+        raise ErroDeEmissao(grupos_nt009.SEM_GRUPOS_NO_RPS)
 
     # 1c) cIndOp contra o catálogo do Anexo VII, ANTES de abrir o certificado, reservar número e montar
     # a DPS. Só a rota nacional leva o grupo IBS/CBS; o RPS ABRASF não tem cIndOp.
@@ -1279,6 +1277,17 @@ def _conferir_previa(previa: DpsInput) -> None:
         raise ErroDeEmissao(str(exc)) from exc
 
 
+def aplicar_grupos(entrada: DpsInput, grupos: GruposNt009In) -> None:
+    """Os grupos do pedido na DPS, conferida inteira: regras da montagem e XSD da versão. A recusa é `ErroDps`."""
+    try:
+        grupos_nt009.aplicar(entrada, grupos)
+    except grupos_nt009.GruposSemIbscbs as exc:
+        raise ConfiguracaoFiscalAusente(str(exc)) from exc
+    fora = pedido_v2.fora_do_xsd(dps_para_bytes(entrada), versao_da_dps(entrada))
+    if fora:
+        raise ErroDps("; ".join(dict.fromkeys(erro["motivo"] for erro in fora)))
+
+
 async def _conferir_grupos(
     sessao: AsyncSession,
     invoice: Invoice,
@@ -1291,7 +1300,7 @@ async def _conferir_grupos(
     d_compet: date,
     regime: regimes.Regime,
 ) -> None:
-    """Monta a DPS com número provisório só para conferir os grupos da NT 009; falha vira `erro_local`."""
+    """Monta a DPS com número provisório só para conferir os grupos do pedido; falha vira `erro_local`."""
     previa = _montar_entrada(
         invoice=invoice,
         config=config,
@@ -1304,10 +1313,7 @@ async def _conferir_grupos(
         regime=regime,
     )
     try:
-        grupos_nt009.aplicar(previa, grupos)
-        construir_dps(previa)
-    except grupos_nt009.GruposSemIbscbs as exc:
-        raise ConfiguracaoFiscalAusente(str(exc)) from exc
+        aplicar_grupos(previa, grupos)
     except ErroDps as exc:
         await _registrar_evento(sessao, invoice, "erro_local", mensagem=str(exc))
         invoice.status = StatusFatura.ERRO

@@ -66,7 +66,10 @@ DA_NFSE_NACIONAL = {
         producao=VIRADA,
         homologacao=VIRADA,
     ),
-    "obra": Capacidade(False, f"{LEIAUTE_NFSE}, serv/obra: o emissor ainda não monta o grupo"),
+    "obra": Capacidade(
+        True,
+        f"{LEIAUTE_NFSE}, linhas 401 a 410 (E0370 a E0386): serv/obra por código da obra, CIB ou endereço",
+    ),
     # A NT 009 v1.02 cita os dois; o Anexo I e o XSD publicados com ela não os têm.
     "gTribSN": Capacidade(False, "NT 009 v1.02; o XSD 1.02 publicado não tem o grupo"),
     "opSimpNac_4": Capacidade(

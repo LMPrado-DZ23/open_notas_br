@@ -40,7 +40,6 @@ ABERTOS = {
     "app.contrato_v2.grupos.IbsCbsIn.gIBSCBSMono": _LEIAUTE,
     "app.contrato_v2.grupos.IbsCbsIn.gCredPresIBSZFM": _LEIAUTE,
     "app.contrato_v2.pedido.TotalV2In.IBSCBSTot": _LEIAUTE,
-    "app.contrato_v2.nfse.ServIn.obra": _NAO_MONTADO,
     "app.contrato_v2.vendas.VendaIn.mercadoria": "validado como PedidoV2NumeradoIn (fechado) antes de gravar",
     "app.contrato_v2.vendas.VendaIn.servico": "validado como EmissaoIn (fechado) antes de gravar",
     **{
@@ -63,7 +62,6 @@ ABERTOS = {
         for campo, marca in destinos(classe).items()
         if isinstance(marca, Indisponivel) and classe.model_fields[campo].annotation != TribCompraGovIn | None
     },
-    "app.contrato_v2.nfse_municipal.ServMunicipalIn.obra": "não montado: a emissão recusa o grupo preenchido",
     "/v1/integracoes/dz23/vendas": "payload do parceiro, guardado inteiro em `origem_payload`",
     "/v1/integracoes/brizu/atendimentos": "payload do parceiro, guardado inteiro em `origem_payload`",
 }  # fmt: skip

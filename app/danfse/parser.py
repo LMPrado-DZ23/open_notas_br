@@ -168,15 +168,21 @@ CAMINHOS: dict[str, tuple[str, ...]] = {
     "valor_total_nf": ("infNFSe/IBSCBS/totCIBS/vTotNF",),
 }
 
-#: Informações complementares na ordem e com os rótulos da NT 008 (bloco "Informações
-#: complementares"). O último elemento de cada caminho pode repetir (`xItemPed`, até 99).
+#: Informações complementares na ordem e com os rótulos da NT 008 v1.03 (bloco "Informações complementares", p. 22,
+#: e notas 8 a 11, p. 23). Qualquer elemento do caminho pode repetir (`xItemPed`, `gUnidImob`).
 #: `xOutInf` fica em `infNFSe` nos dois leiautes, não em `serv/infoCompl`.
 INFORMACOES_COMPLEMENTARES: tuple[tuple[str, str], ...] = (
     ("Inf. Cont.:", f"{_SERV}/infoCompl/xInfComp"),
     ("NFS-e Subst.:", f"{_DPS}/subst/chSubstda"),
     ("Doc. Ref.:", f"{_SERV}/infoCompl/docRef"),
-    ("Cod. Obra:", f"{_SERV}/obra/cObra"),
+    ("Inf. Obra - Cód. Obra:", f"{_SERV}/obra/cObra"),
+    ("Inf. Obra - CIB:", f"{_SERV}/obra/cCIB"),
+    ("Inf. Obra - CEP:", f"{_SERV}/obra/end/CEP"),
+    ("Inf. Obra - CEP Ext.:", f"{_SERV}/obra/end/endExt/cEndPost"),
+    ("Inf. Imóvel - CIB:", f"{_DPS}/IBSCBS/imovel/gUnidImob/cCIB"),
+    ("Inf. Imóvel - CEP:", f"{_DPS}/IBSCBS/imovel/gUnidImob/end/CEP"),
     ("Insc. Imob.:", f"{_SERV}/obra/inscImobFisc"),
+    ("Insc. Imob.:", f"{_DPS}/IBSCBS/imovel/gUnidImob/inscImobFisc"),
     ("Cod. Evt.:", f"{_SERV}/atvEvento/idAtvEvt"),
     ("Doc. Tec.:", f"{_SERV}/infoCompl/idDocTec"),
     ("Núm. Ped.:", f"{_SERV}/infoCompl/xPed"),
@@ -225,12 +231,11 @@ def _procurar(raiz, caminhos: tuple[str, ...]) -> str | None:
 
 
 def _todos(raiz, caminho: str) -> list[str]:
-    """Valores não vazios de todos os irmãos que casam com o último nível do caminho."""
-    pai, _, nome = caminho.rpartition("/")
-    elemento = _no(raiz, pai)
-    if elemento is None:
-        return []
-    return [valor for filho in elemento if local(filho.tag) == nome if (valor := texto(filho))]
+    """Valores não vazios de todos os elementos que casam com o caminho, na ordem do XML."""
+    nos = [raiz]
+    for parte in caminho.split("/"):
+        nos = [filho for no in nos for filho in no if local(filho.tag) == parte]
+    return [valor for no in nos if (valor := texto(no))]
 
 
 def _pessoa(raiz, prefixo: str) -> Pessoa | None:

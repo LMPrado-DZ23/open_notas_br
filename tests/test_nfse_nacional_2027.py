@@ -595,7 +595,7 @@ async def test_capacidades_da_nfse_nacional_por_data(cliente, normal, ambiente, 
     assert conteudo["nfse_total_com_tributos"]["disponivel"] is total
     assert conteudo["nfse_total_com_tributos"]["desde"] == "2027-01-01"
     assert conteudo["conteudo_fiscal_no_pedido"]["disponivel"] is True
-    for nome in ("obra", "gTribSN", "opSimpNac_4"):
+    for nome in ("gTribSN", "opSimpNac_4"):
         assert conteudo[nome]["disponivel"] is False and conteudo[nome]["desde"] is None
         assert re.search(r"1\.02", conteudo[nome]["fonte"])
 
@@ -603,7 +603,6 @@ async def test_capacidades_da_nfse_nacional_por_data(cliente, normal, ambiente, 
 @pytest.mark.parametrize(
     ("trocas", "status"),
     [
-        ({"documento__serv__obra": {"cObra": "1"}}, 409),
         ({"emitente__regTrib__opSimpNac": "4"}, 422),
         ({"documento__valores__trib__gTribSN": {}}, 422),
     ],

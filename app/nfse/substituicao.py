@@ -52,7 +52,7 @@ from app.core.xml_seguro import XmlComDtd, ler_xml_externo
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse import evento_em_voo, pedido_v2
+from app.nfse import evento_em_voo, grupos_nt009, pedido_v2
 from app.nfse.adapter import RespostaEmissao, SefinAdapter
 from app.nfse.competencia import mes
 from app.nfse.constants import FUSO_BR
@@ -86,6 +86,7 @@ from app.nfse.servico import (
     _reler,
     _reservar_numero_dps_no_banco,
     _tentar_recuperar,
+    aplicar_grupos,
     como_ambiguo,
     decidir_rota_da_emissao,
     entrada_da_dps,
@@ -529,7 +530,10 @@ async def substituir(
         c_trib_mun=entrada.c_trib_mun,
         c_loc_prestacao=entrada.c_loc_prestacao,
     )
+    grupos = grupos_nt009.do_payload(nova.payload)
     try:
+        if grupos.tem_grupos():
+            aplicar_grupos(entrada, grupos)
         dps_assinada = assinar_dps(dps_para_bytes(entrada), certificado)
     except (ErroDps, ErroAssinatura) as exc:
         raise ErroDeEmissao(str(exc)) from exc

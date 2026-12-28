@@ -14,6 +14,8 @@ from app.nfse.dps import (
     AGUAS_MARITIMAS,
     INCIDENCIA_NO_LOCAL_DA_PRESTACAO,
     INCIDENCIA_NO_TOMADOR,
+    SUBITENS_COM_OBRA,
+    SUBITENS_DE_CONSTRUCAO,
     AjusteBC,
     DpsInput,
     Endereco,
@@ -245,7 +247,7 @@ def _intermediario(entrada: DpsInput) -> list[Regra]:
 
 
 def _servico(entrada: DpsInput) -> list[Regra]:
-    """Comércio exterior (linhas 387 a 398) e atividade/evento (linhas 419 a 431)."""
+    """Comércio exterior (linhas 387 a 398), obra (402 a 410) e atividade/evento (419 a 431)."""
     achadas: list[Regra] = []
     comex = entrada.comercio_exterior
     if comex is not None:
@@ -292,6 +294,37 @@ def _servico(entrada: DpsInput) -> list[Regra]:
                 "E0356",  # linha 398
                 "nDUE",
                 "movTempBens = 3 exige nDUE",
+            ),
+        ]
+    obra = entrada.obra
+    if obra is not None:
+        end = obra.endereco
+        no_exterior = end is not None and end.exterior is not None
+        achadas += [
+            (
+                entrada.c_trib_nac not in SUBITENS_COM_OBRA and entrada.c_trib_nac != "990101",
+                "E0372",  # linha 402
+                "obra",
+                "o grupo de obra só vale nos subitens de obra da E0370 e no código 99.01.01",
+            ),
+            (
+                bool(entrada.c_pais_prestacao) and end is not None and end.cep is not None,
+                "E0382",  # linha 408
+                "CEP",
+                "obra no exterior (cPaisPrestacao informado) não tem CEP: informe endExt",
+            ),
+            (
+                bool(entrada.c_pais_prestacao) and not no_exterior,
+                "E0384",  # linha 409
+                "endExt",
+                "obra no exterior (cPaisPrestacao informado) é identificada pelo endereço no exterior (endExt), e não "
+                "pelo cObra ou pelo cCIB",
+            ),
+            (
+                not entrada.c_pais_prestacao and no_exterior,
+                "E0386",  # linha 410
+                "endExt",
+                "obra em município brasileiro (cLocPrestacao) não leva endereço no exterior",
             ),
         ]
     evento = entrada.atv_evento
@@ -693,13 +726,21 @@ def _ibscbs(entrada: DpsInput) -> list[Regra]:
             "gRefNFSe só vale com tpOper 2 ou 3",
         ),
         (
+            codigo in SUBITENS_DE_CONSTRUCAO and ibs.imovel is not None,
+            "E0931",  # linha 621
+            "imovel",
+            "os subitens de construção civil informam a obra (serv/obra) e não levam o grupo imovel",
+        ),
+        (
             c_ind_op in CINDOP_UNIDADE and ibs.imovel is not None and not ibs.imovel.unidades,
             "E0938",  # linha 633
             "gUnidImob",
             "cIndOp 020101, 020201 e 020301 exigem a unidade imobiliária (gUnidImob)",
         ),
         (
-            c_ind_op in CINDOP_IMOVEL and ibs.imovel is None,
+            codigo not in SUBITENS_DE_CONSTRUCAO
+            and c_ind_op in CINDOP_IMOVEL
+            and ibs.imovel is None,
             "E0932",  # linha 622
             "imovel",
             "cIndOp de operação com imóvel exige o grupo imovel",

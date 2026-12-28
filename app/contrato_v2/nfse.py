@@ -18,7 +18,7 @@ leiaute do município.
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, Field, model_validator
 
@@ -35,7 +35,6 @@ Digitos6 = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
 Percentual = Annotated[int, Field(ge=0, le=MILHAO, multiple_of=100), SO_INTEIRO]
 #: `TSChaveNFSe` do leiaute 1.02 (o código de 4 posições pode ter letra).
 ChaveNfse = Annotated[str, Field(pattern=r"^[0-9A-Z]{50}$")]
-NAO_MONTADO = "não montado: 409 CAPACIDADE_INDISPONIVEL"
 
 
 def _um(modelo: Estrito, *campos: str) -> None:
@@ -226,6 +225,38 @@ class AtvEventoIn(Estrito):
         return self
 
 
+class ObraNfseIn(Estrito):
+    """`obra` (`TCInfoObra`): o código da obra, o CIB **ou** o endereço, com a inscrição imobiliária se houver."""
+
+    inscImobFisc: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=30,
+        description="inscrição imobiliária fiscal, do cadastro da prefeitura",
+    )
+    cObra: str | None = Field(
+        default=None, min_length=1, max_length=30, description="código da obra: CNO ou CEI"
+    )
+    cCIB: str | None = Field(
+        default=None,
+        min_length=8,
+        max_length=8,
+        description="código do Cadastro Imobiliário Brasileiro; o dígito é conferido pela SEFIN (E0373)",
+    )
+    end: EndEventoIn | None = Field(
+        default=None,
+        description=(
+            "`CEP` com `cLocPrestacao` e `endExt` com `cPaisPrestacao` (E0382 a E0386); o CEP no município da "
+            "prestação é conferido pela SEFIN (E0380)"
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _escolha(self) -> Self:
+        _um(self, "cObra", "cCIB", "end")
+        return self
+
+
 class ItemPedIn(Estrito):
     xItemPed: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(
         min_length=1, max_length=99
@@ -244,7 +275,10 @@ class ServIn(Estrito):
     locPrest: LocPrestIn
     cServ: CServIn
     comExt: ComExtIn | None = None
-    obra: Any | None = Field(default=None, description=NAO_MONTADO)
+    obra: ObraNfseIn | None = Field(
+        default=None,
+        description="obrigatório nos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)",
+    )
     atvEvento: AtvEventoIn | None = None
     infoCompl: InfoComplIn | None = None
 

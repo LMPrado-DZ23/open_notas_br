@@ -24,9 +24,11 @@ from app.contrato_v2.nfse import (
     DestinatarioNfseIn,
     DocAjusteBCIn,
     EnderecoNfseIn,
+    EndEventoIn,
     IbsCbsNfseIn,
     ImovelNfseIn,
     InfDpsIn,
+    ObraNfseIn,
     PessoaNfseIn,
     TribNfseIn,
     VAjusteBCIn,
@@ -67,6 +69,7 @@ from app.nfse.dps import (
     Imovel,
     InfoComplementares,
     LocacaoImovel,
+    Obra,
     PisCofins,
     Prestador,
     Tomador,
@@ -150,12 +153,6 @@ def conferir(
     `opSimpNac` é do pedido (o cliente declara o regime da competência). Se o cadastro sabe o regime daquela data e ele
     é outro, um dos dois está errado: a nota não sai.
     """
-    if conteudo.documento.serv.obra is not None:
-        raise ErroDeCliente(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            detalhe="o grupo de informações de obra (serv/obra) ainda não é montado",
-            capacidade="obra",
-        )
     emissao = emissao_em(conteudo, agora)
     if emissao > agora:
         # Linha 158 do Anexo I v1.02.
@@ -198,9 +195,18 @@ def _conferir_no_xsd(dps: bytes, versao: VersaoLeiaute) -> None:
 
     A recusa diz a tag e a faceta, sem o valor, que pode ser nome de pessoa.
     """
+    if detalhes := fora_do_xsd(dps, versao):
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe="a DPS montada do pedido não valida no XSD da versão; veja `detalhes`",
+            detalhes=detalhes,
+        )
+
+
+def fora_do_xsd(dps: bytes, versao: VersaoLeiaute) -> list[dict[str, str]]:
+    """O que a DPS tem fora do XSD da versão, uma entrada por erro com a tag e a faceta."""
     schema = _schema_da_dps(versao)
-    if schema.validate(etree.fromstring(dps, parser_endurecido())):
-        return
+    schema.validate(etree.fromstring(dps, parser_endurecido()))
     detalhes = []
     for erro in schema.error_log:
         achado = re.search(r"Element '\{[^}]*\}(\w+)'(?:: \[facet '(\w+)'\])?", erro.message)
@@ -209,11 +215,7 @@ def _conferir_no_xsd(dps: bytes, versao: VersaoLeiaute) -> None:
             f" ({faceta})" if faceta else ""
         )
         detalhes.append({"regra": "XSD", "tag": tag, "motivo": motivo})
-    raise ErroDeCliente(
-        CodigoErro.REGRA_LEIAUTE,
-        detalhe="a DPS montada do pedido não valida no XSD da versão; veja `detalhes`",
-        detalhes=detalhes,
-    )
+    return detalhes
 
 
 def _regra(codigo: str, tag: str, motivo: str) -> ErroDeCliente:
@@ -333,6 +335,7 @@ def montar(
         c_loc_prestacao=servico.locPrest.cLocPrestacao,
         c_pais_prestacao=servico.locPrest.cPaisPrestacao,
         comercio_exterior=_comex(servico.comExt),
+        obra=_obra(servico.obra),
         atv_evento=_evento(servico.atvEvento),
         info_compl=None
         if info is None
@@ -415,32 +418,46 @@ def _comex(comex: ComExtIn | None) -> ComercioExterior | None:
     )
 
 
+def _endereco_simples(end: EndEventoIn | None) -> EnderecoSimples | None:
+    if end is None:
+        return None
+    return EnderecoSimples(
+        logradouro=end.xLgr,
+        numero=end.nro,
+        bairro=end.xBairro,
+        complemento=end.xCpl,
+        cep=end.CEP,
+        exterior=None
+        if end.endExt is None
+        else EnderecoExteriorSimples(
+            codigo_postal=end.endExt.cEndPost,
+            cidade=end.endExt.xCidade,
+            estado_provincia=end.endExt.xEstProvReg,
+        ),
+    )
+
+
+def _obra(obra: ObraNfseIn | None) -> Obra | None:
+    if obra is None:
+        return None
+    return Obra(
+        c_obra=obra.cObra,
+        c_cib=obra.cCIB,
+        endereco=_endereco_simples(obra.end),
+        insc_imob_fisc=obra.inscImobFisc,
+    )
+
+
 def _evento(evento: AtvEventoIn | None) -> AtividadeEvento | None:
     if evento is None:
         return None
-    end = evento.end
     return AtividadeEvento(
         nome=evento.xNome,
         dt_ini=evento.dtIni,
         dt_fim=evento.dtFim,
         c_mun=evento.cMun,
         id_atv_evt=evento.idAtvEvt,
-        endereco=None
-        if end is None
-        else EnderecoSimples(
-            logradouro=end.xLgr,
-            numero=end.nro,
-            bairro=end.xBairro,
-            complemento=end.xCpl,
-            cep=end.CEP,
-            exterior=None
-            if end.endExt is None
-            else EnderecoExteriorSimples(
-                codigo_postal=end.endExt.cEndPost,
-                cidade=end.endExt.xCidade,
-                estado_provincia=end.endExt.xEstProvReg,
-            ),
-        ),
+        endereco=_endereco_simples(evento.end),
     )
 
 

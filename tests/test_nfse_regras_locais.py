@@ -37,6 +37,7 @@ from app.nfse.dps import (
     EnderecoExterior,
     ErroRegraDps,
     Ibscbs,
+    Obra,
     Prestador,
     Tomador,
     Tributacao,
@@ -436,6 +437,11 @@ class TestE0370Obra:
     def test_subitem_de_obra_recusa(self, c_trib_nac: str) -> None:
         _recusa(_entrada(c_trib_nac=c_trib_nac), "E0370", "c_trib_nac")
 
+    @pytest.mark.parametrize("c_trib_nac", sorted(SUBITENS_COM_OBRA))
+    def test_subitem_de_obra_com_o_grupo_passa(self, c_trib_nac: str) -> None:
+        dps_xml = dps_para_bytes(_entrada(c_trib_nac=c_trib_nac, obra=Obra(c_obra="1")))
+        assert b"<obra><cObra>1</cObra></obra>" in dps_xml
+
     def test_lista_e_a_da_regra(self) -> None:
         assert len(SUBITENS_COM_OBRA) == 13
         assert {"070501", "141403"} <= SUBITENS_COM_OBRA
@@ -481,11 +487,15 @@ REMOTAS = (
     "E0190",
     "E0207",
     "E0310",
+    "E0373",
+    "E0380",
+    "E0398",
     "E0540",
     "E0541",
     "E0239",
     "E0243",
     "E0919",
+    "E0933",
     "E0425",
     "E0433",
     "E0434",
