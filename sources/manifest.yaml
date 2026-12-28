@@ -6621,6 +6621,37 @@ fontes:
     tipo: "ZIP (bytes como baixados)"
     status_coleta: coletado
     uso: "Pacote de schemas da NT 2027.001."
+  - id: F-PORTAL-NFE-COMBUSTIVEIS-MONOFASICOS-20251205
+    requisito: [REQ-2]
+    orgao: "Portal da NF-e"
+    titulo: "Tabela de Combustíveis Sujeitos à Tributação Monofásica do ICMS (05/12/2025)"
+    arquivo: sources/oficiais/combustiveis-2026-12-28/tabela-monofasica-icms-2025-12-05.xlsx
+    bytes: 25205
+    sha256: be7cdb342e95eb15990070bf17105a25e38aba28af8d3eebdb4ea7fe96773460
+    url: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=/NJarYc9nus="
+    data_acesso: "2026-12-28"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Unidade, exigência de pBio e de origComb e alíquota ad rem por vigência, das regras de combustível da NT 2023.001
+      (scripts/extrair_tabelas_nfe.py). Alíquotas vigentes desde 01/01/2026; substitui a tabela de 12/2024.
+    limitacao: >
+      Não traz alíquota de 2027 nem as alíquotas do IBS e da CBS monofásicos, que dependem de outra tabela.
+  - id: F-PORTAL-NFE-CODIGOS-ANP-20241118
+    requisito: [REQ-2]
+    orgao: "Portal da NF-e"
+    titulo: "Tabela de Códigos de Produtos da ANP (18/11/2024)"
+    arquivo: sources/oficiais/combustiveis-2026-12-28/tabela-codigos-produtos-anp-2024-11-18.xlsx
+    bytes: 24241
+    sha256: 8271a80007548b0151cc00b769d4b84359cc37429c1d26ce68402b48e7d00b1a
+    url: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=/NJarYc9nus="
+    data_acesso: "2026-12-28"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Códigos aceitos em cProdANP, da regra LA02-10 (761), vigentes desde 29/11/2024 (scripts/extrair_tabelas_nfe.py).
+    limitacao: >
+      Só tem os códigos: a descrição do produto não consta.
 
 nao_encontrado:
   - requisito: REQ-1

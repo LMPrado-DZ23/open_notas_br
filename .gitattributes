@@ -116,3 +116,4 @@ app/tax/data/cfop.json -text
 # Tabelas do Portal da NF-e citadas pelas regras 882, 884, 817 e 941: o sha256 em sources/manifest.yaml é dos bytes baixados.
 sources/oficiais/tabelas-nfe-2026-12-28/* -text
 app/tax/data/gs1_prefixos.json -text
+app/tax/data/combustiveis_monofasicos.json -text

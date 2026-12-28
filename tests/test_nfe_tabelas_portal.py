@@ -102,7 +102,7 @@ def test_extrator_confere_e_regrava(tmp_path, monkeypatch, capsys):
     assert extrator.main(["--check"]) == 0
     monkeypatch.setattr(extrator, "SAIDA", tmp_path)
     assert extrator.main(["--check"]) == 1
-    assert "gs1_prefixos.json, ncm_utrib.json.gz" in capsys.readouterr().err
+    assert "gs1_prefixos.json, ncm_utrib.json.gz, combustiveis_monofasicos.json, produtos_anp" in capsys.readouterr().err
     assert extrator.main(["--apply"]) == 0
     assert extrator.main(["--check"]) == 0
     for nome in ("gs1_prefixos.json", "ncm_utrib.json.gz"):

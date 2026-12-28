@@ -1,14 +1,18 @@
-"""Extrai as tabelas do Portal da NF-e que as regras 882/884 e 817 citam para `app/tax/data/`.
+"""Extrai as tabelas do Portal da NF-e que as regras de validação citam para `app/tax/data/`.
 
-Fontes (bytes versionados em `sources/oficiais/tabelas-nfe-2026-12-28/`, sha256 conferido antes de ler):
+Fontes (bytes versionados em `sources/oficiais/tabelas-nfe-2026-12-28/` e `sources/oficiais/combustiveis-2026-12-28/`, sha256
+conferido antes de ler):
 
 - **Tabela Prefixo GS1**: faixas de prefixo válidas, em `gs1_prefixos.json`;
 - **Tabela de NCM com a uTrib do comércio exterior** (IT 2024.001 v2.40): unidade e vigência por NCM, em
-  `ncm_utrib.json.gz`.
+  `ncm_utrib.json.gz`;
+- **Combustíveis sujeitos à tributação monofásica do ICMS**: unidade, exigência de `pBio` e de `origComb` e as alíquotas por
+  vigência, em `combustiveis_monofasicos.json`;
+- **Tabela de códigos de produtos da ANP**, em `produtos_anp.json.gz`.
 
 Uso::
 
-    python -m scripts.extrair_tabelas_nfe --apply    # grava os dois arquivos
+    python -m scripts.extrair_tabelas_nfe --apply    # grava os arquivos
     python -m scripts.extrair_tabelas_nfe --check    # sai 1 se algum divergir das fontes
 """
 
@@ -19,6 +23,7 @@ import gzip
 import json
 import re
 import sys
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +35,11 @@ GS1 = PASTA / "tabela-prefixo-gs1.xlsx"
 UTRIB = PASTA / "it-2024.001-v2.40-ncm-utrib-vig-20261001.xlsx"
 SHA256_GS1 = "6f75b924f7fc97a2b5c4b6483479c035304ec642b48eebc61bd2b1afb5b62606"
 SHA256_UTRIB = "afc8bfc94c4f957572dbcb94be2b1b0ce226124dc6d4d60eea94163305de98af"
+COMBUSTIVEIS = RAIZ / "sources" / "oficiais" / "combustiveis-2026-12-28"
+MONOFASICA = COMBUSTIVEIS / "tabela-monofasica-icms-2025-12-05.xlsx"
+ANP = COMBUSTIVEIS / "tabela-codigos-produtos-anp-2024-11-18.xlsx"
+SHA256_MONOFASICA = "be7cdb342e95eb15990070bf17105a25e38aba28af8d3eebdb4ea7fe96773460"
+SHA256_ANP = "8271a80007548b0151cc00b769d4b84359cc37429c1d26ce68402b48e7d00b1a"
 ABA_UTRIB = "NCM X uTrib_Vig 1-10-2026"
 PAGINA = "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=/NJarYc9nus="
 SAIDA = RAIZ / "app" / "tax" / "data"
@@ -42,6 +52,16 @@ COLUNAS_UTRIB = (
     "uTrib para uso em operações de Exportação (Abreviatura)",
     "Descrição da uTrib utilizada em operações de Exportação",
 )
+COLUNAS_ATUAIS = ("cProdANP", "Descrição", "pBio", "origComb", "uTrib", "adRemICMS")
+COLUNAS_HISTORICO = (
+    "cProdANP",
+    "Descrição",
+    "adRemICMS",
+    "Início da vigência",
+    "Fim da vigência",
+)
+#: A tabela marca com "-" o `origComb` do GLP e dos gases afins, que não o exigem pela coluna.
+MARCAS = {"0": False, "-": False, "1": True}
 
 
 def _tabela(
@@ -75,6 +95,57 @@ def unidades(linhas: list[tuple[str | None, ...]]) -> dict[str, list[str | None]
     return dict(sorted(itens.items()))
 
 
+def _codigo_anp(codigo: str | None, vistos: Collection[str], tabela: str) -> str:
+    if not re.fullmatch(r"[0-9]{9}", codigo or "") or codigo in vistos:
+        raise ErroExtracao(f"{tabela}: código inválido ou repetido: {codigo}")
+    return str(codigo)
+
+
+def _aliquotas(
+    codigo: str, atual: str | None, historico: list[tuple[str | None, ...]]
+) -> list[list[str | None]]:
+    """`[alíquota, início, fim]` em ordem de vigência; só a última, a dos dados atuais, fica sem fim."""
+    vigencias = sorted(
+        (_data_da_planilha(inicio), _data_da_planilha(fim), aliquota or "")
+        for item, _, aliquota, inicio, fim in historico
+        if item == codigo
+    )
+    anterior = ""
+    for inicio, fim, aliquota in vigencias:
+        if not aliquota or not anterior < inicio <= (fim or "9999"):
+            raise ErroExtracao(f"Combustíveis: vigência ruim de {codigo}: {inicio} a {fim}")
+        anterior = fim or "9999"
+    if not vigencias or vigencias[-1][1:] != ("", atual):
+        raise ErroExtracao(f"Combustíveis: {codigo} sem a alíquota atual no histórico")
+    return [[aliquota, inicio, fim or None] for inicio, fim, aliquota in vigencias]
+
+
+def combustiveis(
+    atuais: list[tuple[str | None, ...]], historico: list[tuple[str | None, ...]]
+) -> dict[str, dict[str, Any]]:
+    itens: dict[str, dict[str, Any]] = {}
+    for item, _, p_bio, orig_comb, unidade, aliquota in atuais:
+        codigo = _codigo_anp(item, itens, "Combustíveis")
+        if not unidade or p_bio not in MARCAS or orig_comb not in MARCAS:
+            raise ErroExtracao(f"Combustíveis: linha incompleta de {codigo}")
+        itens[codigo] = {
+            "uTrib": unidade,
+            "pBio": MARCAS[p_bio],
+            "origComb": MARCAS[orig_comb],
+            "aliquotas": _aliquotas(codigo, aliquota, historico),
+        }
+    if sobra := {linha[0] for linha in historico} - itens.keys():
+        raise ErroExtracao(f"Combustíveis: histórico de produto fora dos dados atuais: {sobra}")
+    return dict(sorted(itens.items()))
+
+
+def codigos_anp(linhas: list[tuple[str | None, ...]]) -> list[str]:
+    codigos: set[str] = set()
+    for (codigo,) in linhas:
+        codigos.add(_codigo_anp(codigo, codigos, "ANP"))
+    return sorted(codigos)
+
+
 def gerar() -> dict[str, dict[str, Any]]:
     comum = {
         "url": PAGINA,
@@ -101,6 +172,26 @@ def gerar() -> dict[str, dict[str, Any]]:
                 "rótulo do link no Portal diz 01/02/2026. NCM extinto não consta."
             ),
             "utrib": unidades(_tabela(UTRIB, SHA256_UTRIB, ABA_UTRIB, COLUNAS_UTRIB)),
+        },
+        "combustiveis_monofasicos.json": {
+            "fonte": "Portal da NF-e, Tabela de Combustíveis Sujeitos à Tributação Monofásica do ICMS (05/12/2025)",
+            **comum,
+            "sha256_origem": SHA256_MONOFASICA,
+            "aviso": (
+                'Alíquotas ad rem do ICMS por vigência, das abas "Dados atuais" e "Dados históricos". A última linha de '
+                "cada produto não tem fim: vale até o Portal publicar outra tabela."
+            ),
+            "produtos": combustiveis(
+                _tabela(MONOFASICA, SHA256_MONOFASICA, "Dados atuais", COLUNAS_ATUAIS),
+                _tabela(MONOFASICA, SHA256_MONOFASICA, "Dados históricos", COLUNAS_HISTORICO),
+            ),
+        },
+        "produtos_anp.json.gz": {
+            "fonte": "Portal da NF-e, Tabela de Códigos de Produtos da ANP (18/11/2024)",
+            **comum,
+            "sha256_origem": SHA256_ANP,
+            "aviso": "A planilha só tem os códigos, sem descrição, e vale desde 29/11/2024.",
+            "codigos": codigos_anp(_tabela(ANP, SHA256_ANP, "cProdANP", ("cProdANP",))),
         },
     }
 
