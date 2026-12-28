@@ -93,7 +93,7 @@ def test_onb_120_corpo_do_cliente_e_aceito_com_retencoes_e_ibscbs() -> None:
         ({"emitente__regTrib": None}, "regTrib"),
         ({"emitente__regTrib__regEspTrib": None}, "regEspTrib"),
         ({"documento__dCompet": None}, "dCompet"),
-        ({"documento__tpEmit": "2"}, "tpEmit"),
+        ({"documento__tpEmit": "4"}, "tpEmit"),
         ({"documento__serie": "1"}, "serie"),
     ],
 )
