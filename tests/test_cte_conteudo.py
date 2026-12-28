@@ -27,6 +27,7 @@ from app.cte.gerador import (
     gerar_assinado,
 )
 from app.cte.schemas import MUDANCA_DO_CONTRATO, CTeIn
+from app.danfe.comum import chave_em_blocos
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from lxml import etree
 from pydantic import ValidationError
@@ -1262,14 +1263,15 @@ class TestDacte:
         documento = gerar(CTeIn(**corpo).para_dominio(ambiente="2"))
         texto = _texto_dacte(documento)
         for trecho in (
-            "CFOP 6353",
+            "NAT. DA OPERAÇÃO 6353 - ",
             "INDICADOR DE IE DO TOMADOR 9-Não contribuinte",
-            "INSCRIÇÃO ESTADUAL 0734567890123",
-            "QUANTIDADES PESO BRUTO: 10.0000 KG",
+            "IE 0734567890123",
+            "PESO BRUTO (KG) 10,0000",
             "VALOR PARA AVERBAÇÃO 5.000,00",
-            "OUTRAS CARACTERÍSTICAS FRAGIL",
-            "OUTROS DOCUMENTOS NFC-e CUPOM 10 10,00",
-            f"DOCUMENTOS ANTERIORES ANTERIOR: 07 série 1 nº 55; ANTERIOR: {chave_cte(numero=9)}",
+            "OUTRAS CARACTERÍSTICAS DA CARGA FRAGIL",
+            "NFC-e CUPOM 10 10,00",
+            "ANTERIOR: 07 série 1 nº 55",
+            f"ANTERIOR: {chave_cte(numero=9)}",
             "ICMS DESONERADO 1,00 (cBenef GO123456)",
             "VALOR TOTAL DOS TRIBUTOS 13,00",
             "PARTILHA DO ICMS COM A UF DE TÉRMINO",
@@ -1278,11 +1280,11 @@ class TestDacte:
             "CST IBS/CBS 000",
             "VALOR DA CBS 0,90",
             "VALOR TOTAL DO DOCUMENTO 100,00",
-            "OBSERVAÇÕES ENTREGA AGENDADA",
+            "OBSERVAÇÕES GERAIS ENTREGA AGENDADA",
             "USO DO CONTRIBUINTE PEDIDO: 777",
             "INFORMAÇÕES AO FISCO NOTA AO FISCO",
-            "ORIGEM GOIANIA/GO",
-            "DESTINO BRASILIA/DF",
+            "INÍCIO DA PRESTAÇÃO GOIANIA/GO",
+            "TÉRMINO DA PRESTAÇÃO BRASILIA/DF",
         ):
             assert trecho in texto, trecho
 
@@ -1297,10 +1299,10 @@ class TestDacte:
             )
         )
         texto = _texto_dacte(doc)
-        assert f"CT-e MULTIMODAL VINCULADO {chave_cte(numero=8)}" in texto
+        assert chave_em_blocos(chave_cte(numero=8)) in texto and "MULTIMODAL" in texto
         doc = gerar(_dominio(chaves_documentos=[], chaves_dce=[CHAVE_DCE]))
         texto = _texto_dacte(doc)
-        assert f"CHAVES DAS DC-e {CHAVE_DCE}" in texto
+        assert chave_em_blocos(CHAVE_DCE) in texto and "DC-e" in texto
 
     def test_ibscbs_sem_valores_imprime_so_o_que_existe(self) -> None:
         texto = _texto_dacte(
@@ -1315,7 +1317,7 @@ class TestDacte:
         inf = documento.find(f"{{{NS}}}infCte")
         inf.remove(inf.find(f"{{{NS}}}imp"))
         texto = _texto_dacte(documento)
-        assert "IBS E CBS" not in texto and "OBSERVAÇÕES" not in texto
+        assert "IBS E CBS" not in texto and "USO DO CONTRIBUINTE" not in texto
 
 
 # ---------------------------------------------------------------------------

@@ -286,7 +286,7 @@ def test_dacte_nao_separa_o_quadro_do_icms_em_folhas(nfes) -> None:
     paginas = ler_paginas(base.gerar("cte", xml[:fim] + chaves + xml[fim:], formato="dacte"))
     folhas = _folha_de(paginas, "BASE DE CÁLCULO")
     assert len(folhas) == 1
-    for campo in ("ALÍQUOTA", "VALOR DO ICMS", "CLASSIFICAÇÃO TRIBUTÁRIA (CST)"):
+    for campo in ("ALÍQUOTA", "VALOR DO ICMS", "CLASSIFICAÇÃO TRIBUTÁRIA DO SERVIÇO (CST)"):
         assert _folha_de(paginas, campo) == folhas
 
 

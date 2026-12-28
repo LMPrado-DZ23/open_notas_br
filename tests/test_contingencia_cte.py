@@ -788,7 +788,7 @@ XJUST_MAXIMO += "X" * (256 - len(XJUST_MAXIMO))
             pedido_offline(
                 contingencia={"dh_cont": contingencia()["dh_cont"], "justificativa": XJUST_MAXIMO}
             ),
-            "CARGA E DOCUMENTO ORIGINÁRIO",
+            "PRODUTO PREDOMINANTE",
         ),
         (
             "/v1/transportes/cte-os/emitir",

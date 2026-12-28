@@ -124,11 +124,11 @@ class TestDacte:
         assert len(dados.chaves_nfe) == 1
         assert len(dados.chaves_nfe[0]) == 44
 
-    def test_pdf_paisagem(self, xml_cte: bytes) -> None:
+    def test_pdf_retrato(self, xml_cte: bytes) -> None:
         pdf = gerar_dacte(extrair_dacte(xml_cte))
         assert pdf.startswith(b"%PDF")
         pagina = PdfReader(BytesIO(pdf)).pages[0]
-        assert float(pagina.mediabox.width) > float(pagina.mediabox.height)
+        assert float(pagina.mediabox.width) < float(pagina.mediabox.height)
 
     def test_conteudo_do_dacte(self, xml_cte: bytes) -> None:
         corpo = texto(gerar_dacte(extrair_dacte(xml_cte)))
@@ -138,7 +138,7 @@ class TestDacte:
         assert "Destinatario Exemplo" in corpo
         assert "1.500,00" in corpo
         assert "PRESTAÇÃO DO SERVIÇO" in corpo
-        assert "A VALIDAR" in corpo
+        assert "A VALIDAR" not in corpo
 
     def test_tomador_nao_informado_aparece(self, xml_cte: bytes) -> None:
         corpo = texto(gerar_dacte(extrair_dacte(xml_cte)))

@@ -3738,3 +3738,16 @@ e a de carga saem com o tipo (`tpUnidTransp`, `tpUnidCarga`), e o papel traz o `
   não presente". O que falta no XML volta no cabeçalho `X-Representacao-Avisos` da resposta da rota (nomes de campo do motor,
   nunca texto do XML). Vale para o DAMDFE e para cada impresso que passar ao modelo; os demais ainda têm as frases antigas.
 \n
+## 2026-12-28 — DACTE no modelo do Anexo II (figuras 5.1 e 5.2)
+
+O DACTE era um relatório em A4 paisagem, com rodapé de recados do projeto. Passa a seguir o modelo do MOC CT-e 4.00,
+Anexo II: A4 retrato, canhoto na primeira folha, cabeçalho repetido, quadros na ordem da figura e um quadro de
+informações específicas para cada modal (`app/danfe/dacte_desenho.py`).
+
+- Campo do modelo sem valor sai em branco; o que falta no XML vai no cabeçalho `X-Representacao-Avisos` da rota.
+- A figura rotula os quatro quadros de pessoa como "REMETENTE": saem como remetente, destinatário, expedidor e
+  recebedor.
+- O que o XML traz e a figura não tem sai em quadro próprio ou no quadro vizinho: indicador de IE do tomador, partilha
+  do ICMS, IBS e CBS, ICMS desonerado, outras quantidades e valor para averbação.
+- O QR Code (22 mm e margem de 3 mm) fica no alto à direita, acima do caminho da marca d'água.
+- Limites: sem o logotipo do emitente; o DACTE em FS-DA (`tpEmis` 5) não leva o segundo código de barras.

@@ -120,8 +120,7 @@ class TestDacte:
         assert dados.chave == ""
         assert "chave" in dados.ausentes
         texto = texto_do_pdf(gerar_dacte(dados))
-        assert "CHAVE DE ACESSO" in texto
-        assert "—" in texto
+        assert "Chave de acesso" in texto
 
     def test_numero_vazio_conta_como_ausente(self) -> None:
         dados = extrair_dacte(_esvaziar(cte(), "CTe/infCte/ide/nCT"))

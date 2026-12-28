@@ -562,8 +562,8 @@ class TestDacte:
         dados = extrair_dacte(proc)
 
         assert (
-            dados.modal_titulo.startswith("DADOS DO MODAL")
-            or dados.modal_titulo == "DADOS DO MULTIMODAL"
+            dados.modal_titulo.startswith("INFORMAÇÕES ESPECÍFICAS DO MODAL")
+            or dados.modal_titulo == "INFORMAÇÕES ESPECÍFICAS DO MODAL MULTIMODAL"
         )
         assert dados.modal_detalhes
         assert dados.rntrc == ""

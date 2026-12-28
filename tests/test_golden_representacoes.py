@@ -422,37 +422,37 @@ def _campos() -> list[Any]:
         # DACTE
         ("dacte", chave_formatada(xml_cte), "MOC CT-e 4.00 Anexo II 2.4: chave em 11 blocos"),
         ("dacte", PROTOCOLO["dacte"], "2.19.1 campo 2 / cap. 3: nProt + dhRecbto"),
-        ("dacte", "FOLHA 01/", "2.12: número de ordem e total de folhas"),
+        ("dacte", "FL 1/1", "2.12: número de ordem e total de folhas"),
         ("dacte", "Transportadora Exemplo LTDA", "2.6 emitente: nome"),
         ("dacte", "TELEFONE 1155556666", "2.6 emitente: telefone"),
-        ("dacte", "Modal 01-Rodoviário", "cap. 3: modal"),
-        ("dacte", "CT-e 456 Série 1 Modelo 57", "cap. 3: número, série, modelo"),
-        ("dacte", "TIPO DO CT-e 0-Normal", "cap. 3: tipo do CT-e (tpCTe)"),
-        ("dacte", "TIPO DO SERVIÇO 0-Normal", "cap. 3: tipo do serviço (tpServ)"),
-        ("dacte", "REMETENTE Remetente Exemplo", "cap. 3: remetente"),
-        ("dacte", "EXPEDIDOR Expedidor Exemplo", "cap. 3: expedidor"),
-        ("dacte", "RECEBEDOR Recebedor Exemplo", "cap. 3: recebedor"),
-        ("dacte", "DESTINATÁRIO Destinatario Exemplo", "cap. 3: destinatário"),
+        ("dacte", "MODAL RODOVIÁRIO", "fig. 5.1: modal"),
+        ("dacte", "MODELO 57 SÉRIE 1 NÚMERO 456", "fig. 5.1: modelo, série, número"),
+        ("dacte", "TIPO DO CT-e 0-Normal", "fig. 5.1: tipo do CT-e (tpCTe)"),
+        ("dacte", "TIPO DO SERVIÇO 0-Normal", "fig. 5.1: tipo do serviço (tpServ)"),
+        ("dacte", "REMETENTE Remetente Exemplo", "fig. 5.1: remetente"),
+        ("dacte", "EXPEDIDOR Expedidor Exemplo", "fig. 5.1: expedidor"),
+        ("dacte", "RECEBEDOR Recebedor Exemplo", "fig. 5.1: recebedor"),
+        ("dacte", "DESTINATÁRIO Destinatario Exemplo", "fig. 5.1: destinatário"),
         (
             "dacte",
             "TOMADOR DO SERVIÇO Destinatario Exemplo",
-            "cap. 3: toma3 informado, pegar da pessoa referenciada (toma=3 destinatário)",
+            "cap. 3: toma3, da pessoa referenciada",
         ),
-        ("dacte", "PRODUTO PREDOMINANTE Mercadoria", "cap. 3: produto predominante"),
-        ("dacte", "VALOR DA CARGA 10.000,00", "cap. 3: valor total da carga"),
-        ("dacte", "COMPONENTES DO VALOR Frete peso: 1.500,00", "cap. 3: componentes do valor"),
-        ("dacte", "VALOR DO SERVIÇO 1.500,00", "cap. 3: vTPrest"),
-        ("dacte", "VALOR A RECEBER 1.500,00", "cap. 3: vRec"),
+        ("dacte", "PRODUTO PREDOMINANTE Mercadoria", "fig. 5.1: produto predominante"),
+        ("dacte", "VALOR TOTAL DA CARGA 10.000,00", "fig. 5.1: valor total da carga"),
+        ("dacte", "NOME Frete peso VALOR 1.500,00", "fig. 5.1: componentes do valor"),
+        ("dacte", "VALOR TOTAL DA PRESTAÇÃO DO SERVIÇO 1.500,00", "fig. 5.1: vTPrest"),
+        ("dacte", "VALOR A RECEBER 1.500,00", "fig. 5.1: vRec"),
         (
             "dacte",
-            "CLASSIFICAÇÃO TRIBUTÁRIA (CST) 00",
-            "cap. 3: Classificação Tributária do Serviço",
+            "CLASSIFICAÇÃO TRIBUTÁRIA DO SERVIÇO (CST) 00",
+            "fig. 5.1: classificação tributária",
         ),
-        ("dacte", "BASE DE CÁLCULO 1.500,00", "cap. 3: base de cálculo do ICMS"),
-        ("dacte", "VALOR DO ICMS 180,00", "cap. 3: valor do ICMS"),
+        ("dacte", "BASE DE CÁLCULO 1.500,00", "fig. 5.1: base de cálculo do ICMS"),
+        ("dacte", "VALOR DO ICMS 180,00", "fig. 5.1: valor do ICMS"),
         (
             "dacte",
-            re.findall(rb"<chave>(\d{44})<", xml_cte)[0].decode(),
+            chave_em_blocos(re.findall(rb"<chave>(\d{44})<", xml_cte)[0].decode()),
             "cap. 3: documentos originários",
         ),
         # DAMDFE
@@ -727,7 +727,7 @@ def test_qr_code_e_o_do_campo_do_xml(nome: str, esperado: str | None) -> None:
 
 @pytest.mark.parametrize(
     ("nome", "suplemento"),
-    [("dacte", "CTe/infCTeSupl"), ("dacte_os", "CTeOS/infCTeSupl")],
+    [("dacte_os", "CTeOS/infCTeSupl")],
 )
 def test_sem_qr_no_xml_o_pdf_sai_sem_qr_e_diz_por_que(nome: str, suplemento: str) -> None:
     caso = POR_NOME[nome]
@@ -913,25 +913,35 @@ def test_dacte_sem_tomador_definido_diz_que_nao_foi_informado(toma3: str | None)
     [
         (
             "ICMS20",
-            ["CST) 20", "BASE DE CÁLCULO 1.350,00", "ALÍQUOTA 12.00", "VALOR DO ICMS 162,00"],
+            [
+                "CST) 20",
+                "BASE DE CÁLCULO 1.350,00",
+                "ALÍQUOTA DO ICMS 12,00",
+                "VALOR DO ICMS 162,00",
+            ],
             [],
         ),
-        ("ICMS20", ["% RED. BC. CALC. 10.00"], []),
-        ("ICMS45", ["CST) 40"], ["BASE DE CÁLCULO", "VALOR DO ICMS"]),
+        ("ICMS20", ["% RED. BC. CALC. 10,00"], []),
+        ("ICMS45", ["CST) 40 BASE DE CÁLCULO ALÍQUOTA DO ICMS VALOR DO ICMS % RED"], []),
         (
             "ICMS60",
-            ["CST) 60", "BASE DE CÁLCULO 1.500,00", "ALÍQUOTA 12.00", "VALOR DO ICMS 180,00"],
+            [
+                "CST) 60",
+                "BASE DE CÁLCULO 1.500,00",
+                "ALÍQUOTA DO ICMS 12,00",
+                "VALOR DO ICMS 180,00",
+            ],
             [],
         ),
         (
             "ICMSOutraUF",
-            ["CST) 90", "BASE DE CÁLCULO 1.425,00", "ALÍQUOTA 7.00", "VALOR DO ICMS 99,75"],
+            ["CST) 90", "BASE DE CÁLCULO 1.425,00", "ALÍQUOTA DO ICMS 7,00", "VALOR DO ICMS 99,75"],
             [],
         ),
-        ("ICMSOutraUF", ["% RED. BC. CALC. 5.00"], []),
+        ("ICMSOutraUF", ["% RED. BC. CALC. 5,00"], []),
         # O XSD fixa CST 90 e indSN 1 no ICMSSN; o grupo não tem base.
-        ("ICMSSN", ["CST) 90"], ["BASE DE CÁLCULO"]),
-        (None, [], ["CST)", "BASE DE CÁLCULO"]),
+        ("ICMSSN", ["CST) 90 BASE DE CÁLCULO ALÍQUOTA DO ICMS"], []),
+        (None, ["(CST) BASE DE CÁLCULO ALÍQUOTA DO ICMS VALOR DO ICMS % RED"], []),
     ],
 )
 def test_dacte_icms_de_cada_variante(
@@ -971,8 +981,8 @@ def test_dacte_imprime_todas_as_chaves_de_nfe(quantidade: int) -> None:
     pdf = gerar("cte", xml, formato="dacte")
     corpo = colapsar(texto_normalizado(pdf))
     for chave in chaves:
-        assert corpo.count(chave) == 1
-    assert texto_fora_da_area(pdf) == []
+        assert corpo.count(chave_em_blocos(chave)) == 1
+    assert all(defeitos_de_desenho(folha, margem=4.9) == [] for folha in ler_paginas(pdf))
     if quantidade == 200:
         assert len(PdfReader(BytesIO(pdf)).pages) >= 3
 
@@ -1017,12 +1027,11 @@ def test_documento_longo_repete_cabecalho_e_numera_as_folhas(caso: Caso) -> None
     paginas = paginas_do(caso, xml)
     total = len(paginas)
     assert total >= 3
-    rotulo = "FOLHA {:02d}/{:02d}" if caso.nome == "dacte" else "FL {}/{}"
     for ordem, pagina in enumerate(paginas, start=1):
-        assert rotulo.format(ordem, total) in pagina
+        assert f"FL {ordem}/{total}" in pagina
         assert chave_formatada(xml) in pagina
     for pagina in paginas[1:]:
-        rotulo_do_emitente = "EMITENTE " if caso.nome == "dacte" else ""
+        rotulo_do_emitente = "IDENTIFICAÇÃO DO EMITENTE " if caso.nome == "dacte" else ""
         assert rotulo_do_emitente + "Transportadora Exemplo LTDA" in pagina
 
 

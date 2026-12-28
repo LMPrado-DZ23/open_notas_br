@@ -36,6 +36,8 @@ IMPRESSOS: dict[str, tuple[str, str, Callable[[], bytes]]] = {
     ),
     "damdfe_sem_protocolo": ("mdfe", "damdfe", lambda: g.mdfe_damdfe(com_protocolo=False)),
     **{f"damdfe_{m}": ("mdfe", "damdfe", lambda m=m: mdfe_do_modal(m)) for m in MODAIS},
+    "dacte": ("cte", "dacte", g.cte_dacte),
+    "dacte_sem_protocolo": ("cte", "dacte", lambda: g.cte_dacte(com_protocolo=False)),
 }
 
 

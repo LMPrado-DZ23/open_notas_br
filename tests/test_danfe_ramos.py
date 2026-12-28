@@ -268,12 +268,11 @@ class TestDacteRamos:
         assert "NATUREZA DA OPERAÇÃO" not in corpo
         assert "PRESTAÇÃO DO SERVIÇO" in corpo
 
-    def test_campos_ausentes_ficam_no_rodape(self) -> None:
+    def test_campos_ausentes_ficam_na_lista_e_fora_do_papel(self) -> None:
         dados = extrair_dacte(sem_campo(cte(), "CTe/infCte/emit/xNome"))
-        assert dados.ausentes == ["emitente_nome"]
+        assert "emitente_nome" in dados.ausentes
         corpo = texto_do_pdf(gerar_dacte(dados))
-        assert "Campos não encontrados" in corpo
-        assert "emitente_nome" in corpo
+        assert "Campos não encontrados" not in corpo and "emitente_nome" not in corpo
 
     def test_valor_a_receber_ausente_nao_e_inventado(self) -> None:
         dados = extrair_dacte(sem_campo(cte(), "CTe/infCte/vPrest/vRec"))
