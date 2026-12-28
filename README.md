@@ -201,14 +201,14 @@ o SHA-256. Perdeu a chave, rotaciona.
                        ┌──────────────────────────────────────────┐
    parceiro / ERP ───▶ │  API FastAPI  (app/api)                  │
    X-API-Key           │  ├── /health, /health/live, /version     │
-                       │  └── /v1/tenants, /v1/me/*               │
+                       │  └── /v1/*, /v2/*, /mcp                  │
                        └───────────────┬──────────────────────────┘
                                        │  tenant_id vem SÓ da credencial
                        ┌───────────────▼──────────────────────────┐
                        │  Domínio                                 │
-                       │  tenants · certificates · tax · nfse ·   │
-                       │  danfse · danfe · assessment · batches · │
-                       │  webhooks · integrations/{dz23,brizu}    │
+                       │  um pacote por documento fiscal ·        │
+                       │  contrato_v2 · contingencia · danfe ·    │
+                       │  tenants · certificates · webhooks ...   │
                        └───────────────┬──────────────────────────┘
                                        │
         ┌──────────────────────────────┼──────────────────────────────┐
@@ -227,27 +227,19 @@ Decisões estruturais que sustentam o resto estão em
 
 ```
 open_notas_br/
-├── docker-compose.yml        # api + worker + postgres + redis + migrate
-├── Dockerfile                # python:3.12-slim, usuário não-root
-├── .env.example              # todas as variáveis, nenhum segredo real
-├── alembic/versions/         # migrações (0001 = nove tabelas base)
-├── app/
-│   ├── main.py               # app FastAPI, middleware, lifespan
-│   ├── core/                 # config, crypto (AES-256-GCM), security, logging, redis
-│   ├── db/                   # base, session, models
-│   ├── tenants/              # schemas, repository, service
-│   ├── api/v1/               # health, tenants
-│   ├── worker/               # ARQ (ping + heartbeat) e healthcheck
-│   ├── certificates/         # Fase 2: cofre A1 + XMLDSig
-│   ├── cnpj/  tax/  nfse/    # Fase 3
-│   ├── danfse/ danfe/ assessment/  # Fase 4
-│   ├── batches/ webhooks/    # Fase 5
-│   └── integrations/{dz23,brizu}/  # Fase 6
-├── src/notasbr/              # biblioteca de auditoria de XML (sem dependências)
-├── tests/                    # 2.677 testes
-├── docs/                     # arquitetura, decisões, escopo, referências, roadmap
-└── openapi.json              # contrato gerado do FastAPI
+├── app/            # o serviço: API (/v1, /v2 e /mcp), um pacote por documento fiscal, banco e worker
+├── src/notasbr/    # auditoria de XML, SDK Python e os XSD oficiais
+├── clients/        # SDK TypeScript
+├── alembic/        # migrations
+├── data/           # tabelas e endereços lidos em execução
+├── sources/        # fontes oficiais baixadas, com hash
+├── scripts/        # geradores e gates
+├── tests/          # suíte
+└── docs/           # arquitetura, decisões, operação e o mapa do código
 ```
+
+Onde está cada coisa (módulos, rotas, tabelas, testes e onde mexer por documento fiscal):
+[docs/MAPA.md](docs/MAPA.md), gerado do código e conferido no CI.
 
 `src/notasbr` é a biblioteca de **auditoria** de NF-e/NFC-e/CT-e herdada da
 versão anterior do projeto. Ela continua sem dependências e é usada para conferir

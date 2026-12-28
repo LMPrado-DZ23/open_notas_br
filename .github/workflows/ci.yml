@@ -186,6 +186,11 @@ jobs:
       - name: Mapa ONB -> teste
         run: python -m scripts.gerar_mapa_onb --check
 
+      # `docs/MAPA.md` sai do código e de `scripts/mapa_dados.py`: reprova pacote, módulo, documento ou script sem
+      # descrição, caminho declarado que sumiu, rota sem dono e arquivo de lixo versionado.
+      - name: Mapa do código em dia
+        run: python -m scripts.gerar_mapa --check
+
       # Propriedade e fuzz (ADR 0018), perfil `ci`: semente fixa e poucos exemplos, o mesmo commit gera sempre os
       # mesmos casos. Passo próprio para a falha aparecer com nome; as partes da suíte rodam os mesmos testes com
       # cobertura.

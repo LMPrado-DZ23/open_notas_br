@@ -73,13 +73,13 @@ e schema da DPS. **Se o `check_ci` passa, o CI passa.**
 Quando o ajuste é localizado, filtre em vez de rodar a suíte inteira em loop:
 
 ```bash
-pytest tests/test_emissao.py -k cancelamento  # -k filtra testes pelo nome
+pytest tests/test_fase3_emissao.py -k emissao     # -k filtra testes pelo nome
 pytest -x                                     # para no primeiro erro
 pytest -q --lf                                # só os que falharam na última rodada
 ```
 
-O caminho `tests/test_emissao.py` é um exemplo — troque pelo arquivo do ajuste
-(para cancelamento, existem `tests/test_cancelamento.py` e
+O caminho `tests/test_fase3_emissao.py` é um exemplo — troque pelo arquivo do ajuste
+(para cancelamento, por exemplo, existem `tests/test_cancelamento.py` e
 `tests/test_evento_cancelamento.py`). As receitas são só filtros do pytest: nenhuma
 delas depende de serviço externo. **Antes do PR, o `check_ci` completo continua
 obrigatório.**
@@ -106,16 +106,19 @@ Convenções que o lint não pega:
 
 ### Estrutura de pastas
 
+O mapa completo, gerado do código, é [`docs/MAPA.md`](docs/MAPA.md): pastas, módulos, rotas e onde mexer por
+documento fiscal. O resumo:
+
 ```
 app/                    serviço (FastAPI): rotas, serviços, modelos, adaptadores
   api/v1/               uma rota por arquivo de recurso
   nfse/                 padrão nacional (DPS → SEFIN/ADN) e drivers ABRASF
-  nfe/ cte/ mdfe/       geradores e transporte por documento
+  nfe/ cte/ mdfe/ ...   um pacote por documento fiscal
   tax/                  motor tributário (simulação e apuração)
   certificates/         cofre de certificado (AES-256-GCM) e assinatura
   core/                 configuração, métricas, resiliência, middleware
-src/notasbr/            biblioteca de XML (geração, assinatura, validação)
-tests/                  suíte; fixtures de XSD oficiais em tests/fixtures/schemas/
+src/notasbr/            auditoria de XML, SDK Python e os XSD oficiais
+tests/                  suíte; dados de teste em tests/fixtures/
 docs/                   documentação; runbooks em docs/runbooks/
 sources/oficiais/       fontes oficiais baixadas + manifest.yaml (hashes)
 scripts/                check_ci, geração de painel/postman, bootstrap
@@ -124,10 +127,10 @@ scripts/                check_ci, geração de painel/postman, bootstrap
 ### Onde entra código novo
 
 - **Novo documento fiscal** → `app/<doc>/` com gerador + transporte + esquema, rota em
-  `app/api/v1/`, fixture em `tests/fixtures/schemas/<doc>-<versao>/`, e a fonte oficial
+  `app/api/v1/`, XSD em `src/notasbr/schemas/<doc>-<versao>/`, e a fonte oficial
   registrada em `sources/manifest.yaml` **com hash**. Sem fonte, não entra.
-- **Novo adaptador de município** → `app/nfse/drivers_abrasf.py` como driver; precisa de
-  URL, leiaute e contrato com fonte oficial. Enquanto não houver, fica `[A VALIDAR]` e
+- **Novo município** → o driver genérico ABRASF 2.04 está em `app/nfse/abrasf204/` e o município entra no cadastro
+  (`municipios_nfse`); precisa de URL, leiaute e contrato com fonte oficial. Enquanto não houver, fica `[A VALIDAR]` e
   isolado — nunca no caminho principal.
 - **Novo webhook** → `app/webhooks/`; assinatura HMAC-SHA256 com janela, repetição
   idempotente e registro na fila de retentativa. Há teste de HMAC que serve de modelo.
