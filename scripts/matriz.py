@@ -1653,7 +1653,7 @@ _CELULAS_NFCE = (
             "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da "
             "NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): "
             "fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da "
-            "chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção "
+            "chave antes de reenviar o que ficou sem desfecho, avisos contingencia.prazo_proximo (6 h antes, tests/test_avisos_proativos.py) e contingencia.prazo_vencido, trava de produção "
             "e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item "
             "(tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do "
             "worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md. Também pelo /v2 (tpEmis 9), com estado "

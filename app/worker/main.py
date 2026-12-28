@@ -24,6 +24,9 @@ Jobs:
   entre os tenants, e apaga o conteúdo das linhas vencidas (`app.importacao.processamento`).
 - `avisar_certificados_vencendo` — uma vez por dia, aviso `certificado.vencendo` nos limiares de 30, 15, 7
   e 1 dia (ONB-072); o limiar já avisado não se repete.
+- `avisar_prazos_de_contingencia` — a cada 15 min, aviso `contingencia.prazo_proximo`, um por chave.
+- `avisar_lacunas_de_numeracao` — uma vez por dia, aviso `numeracao.lacuna` e a contagem de faixas abertas que o
+  `/metrics` expõe.
 """
 
 from __future__ import annotations
@@ -39,6 +42,8 @@ from arq.connections import RedisSettings
 from app.core import rastreamento
 from app.core.config import get_settings
 from app.core.logging import configurar_logging
+from app.db.session import dispose_engine
+from app.webhooks import avisos  # o import liga o `servico.degradado` ao circuito
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +129,40 @@ async def avisar_certificados_vencendo(ctx: dict[str, Any]) -> dict[str, int]:
         await sessao.commit()
     logger.info("job_certificados_vencendo", extra={"enfileirados": enfileirados})
     return {"enfileirados": enfileirados}
+
+
+@rastreamento.job
+async def avisar_prazos_de_contingencia(ctx: dict[str, Any]) -> dict[str, int]:
+    """`contingencia.prazo_proximo` para o que ainda não chegou ao autorizador e está perto do prazo."""
+    from app.db.session import obter_sessionmaker_worker
+    from app.webhooks.proativos import avisar_prazos_proximos
+
+    async with obter_sessionmaker_worker()() as sessao:
+        enfileirados = await avisar_prazos_proximos(sessao, agora=ctx.get("agora"))
+    logger.info("job_prazos_de_contingencia", extra={"enfileirados": enfileirados})
+    return {"enfileirados": enfileirados}
+
+
+@rastreamento.job
+async def avisar_lacunas_de_numeracao(ctx: dict[str, Any]) -> dict[str, int]:
+    """`numeracao.lacuna` e a contagem das faixas abertas para o `/metrics`."""
+    from app.core.redis import obter_redis
+    from app.db.session import obter_sessionmaker_worker
+    from app.webhooks.proativos import (
+        CHAVE_LACUNAS,
+        CHAVE_SERIES_COM_ERRO,
+        TTL_LACUNAS_SEGUNDOS,
+        avisar_lacunas,
+    )
+
+    async with obter_sessionmaker_worker()() as sessao:
+        enfileirados, abertas, com_erro = await avisar_lacunas(sessao, agora=ctx.get("agora"))
+    redis = obter_redis()
+    await redis.set(CHAVE_LACUNAS, abertas, ex=TTL_LACUNAS_SEGUNDOS)
+    await redis.set(CHAVE_SERIES_COM_ERRO, com_erro, ex=TTL_LACUNAS_SEGUNDOS)
+    contagem = {"enfileirados": enfileirados, "abertas": abertas, "series_com_erro": com_erro}
+    logger.info("job_lacunas_de_numeracao", extra=contagem)
+    return contagem
 
 
 @rastreamento.job
@@ -244,6 +283,8 @@ async def ao_iniciar(ctx: dict[str, Any]) -> None:
 
 
 async def ao_encerrar(ctx: dict[str, Any]) -> None:
+    await avisos.esperar_avisos(avisos.PRAZO_NO_ENCERRAMENTO_S)
+    await dispose_engine()
     await asyncio.to_thread(rastreamento.desligar)
     logger.info("worker_encerrado")
 
@@ -259,6 +300,8 @@ class WorkerSettings:
         processar_lote,
         reconciliar_emissao_pendentes,
         avisar_certificados_vencendo,
+        avisar_prazos_de_contingencia,
+        avisar_lacunas_de_numeracao,
         processar_exportacoes,
         expirar_exportacoes,
         processar_importacoes,
@@ -278,6 +321,10 @@ class WorkerSettings:
         cron(reconciliar_emissao_pendentes, minute=set(range(0, 60, 5))),
         # Uma vez por dia (08:00 UTC): o limiar é em dias, e a chave do fato impede aviso repetido.
         cron(avisar_certificados_vencendo, hour={8}, minute={0}, run_at_startup=True),
+        # A cada 15 min: a antecedência é de horas, e a chave do fato impede aviso repetido.
+        cron(avisar_prazos_de_contingencia, minute={2, 17, 32, 47}, run_at_startup=True),
+        # Uma vez por dia (08:10 UTC): a lacuna só conta depois de 24 h.
+        cron(avisar_lacunas_de_numeracao, hour={8}, minute={10}, run_at_startup=True),
         # A cada 10 s: pedidos de exportação. O teto do job é maior que o padrão porque a montagem de um ZIP grande
         # não é retomada no meio (ADR 0025); o limite de documentos por pedido limita a duração.
         cron(processar_exportacoes, second={0, 10, 20, 30, 40, 50}, timeout=3600, unique=True),

@@ -3518,6 +3518,69 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 | 15/02/2027 | DeRE, primeira entrega dos eventos D-1121 e D-2102 |
 | 01/03/2027 | NFS-e de locações, bens imateriais, condomínios, subitens 16.01, 1.03, 1.05 e 1.09 e plataformas digitais; BP-e semiurbano, metropolitano e aéreo; NF-e ABI; Simples Nacional sem a opção pelo regime regular |
 
+## 2026-12-25 — Avisos proativos (ML-4)
+
+- **`contingencia.prazo_proximo`.** Sai a até 6 h do prazo de transmissão, um por chave e prazo (a nota refeita, com prazo
+  novo, recebe outro), pelo cron de 15 min, também para o documento do `/v1`; não sai para o simulado, o substituído, o
+  rejeitado nem o já autorizado por outro caminho. As 6 h são escolha do produto, não prazo legal. Vencido o prazo, o
+  `contingencia.prazo_vencido` sai para o documento do `/v2` e para a NFC-e; a NF-e do `/v1` só tem o estado na consulta.
+- **`numeracao.lacuna`: a mesma regra da rota de série.** `app/contrato_v2/serie.py` é a única definição do que ocupa
+  número e do que é buraco, usada pelo `GET /v2/{modelo}/series/{serie}` e pela rodada diária, sobre
+  `numeracao_identidade` (CNPJ, modelo, série e ambiente; ONB-023). O corpo leva `cnpj` (CPF mascarado) e `ambiente`.
+  Homologação e produção são sequências separadas; o que é simulado não gera nem esconde lacuna.
+  A rota passa a listar em `em_aberto`, e não como lacuna, também o número com `cStat` 100 ou 150 sem protocolo ou 104.
+  O 205 ("já está denegada") vai para `denegados`; o 206 ("já está inutilizada") e o 218 ("já está cancelada") têm destino
+  conhecido e não aparecem em nenhuma lista (`data/rejeicoes.json`, fonte `nfe`). A marca do número preso, que a
+  reconsulta 217 não apaga, vale para a rota e para o aviso; documento do `/v1` não tem a marca. O aviso nunca cobra o
+  número de um documento simulado, mesmo rejeitado; a rota, que também serve a simulação, continua a listá-lo.
+  Cobertos 55, 57, 58, 65 e 67; 62, 63, 66, 75, 76 e 99 ficam fora.
+- **O que o aviso recorta da rota.** Conta do número do fato real mais antigo da sequência (documento ou inutilização),
+  porque série migrada não deve o passado; vai até o maior número com fato real de mais de 24 h; e espera 24 h quando o
+  número acabou de ser liberado (documento rejeitado). Faixa já avisada não repete, nem a do fim da série enquanto só
+  cresce. O aviso só fala em inutilizar no 55 e no 65 e em UF que ainda tem o serviço. Nenhum prazo de inutilização é
+  citado (sem fonte versionada). Erro numa sequência não para as outras: vai para o log e para
+  `opennotas_numeracao_series_com_erro`.
+- **Teto por rodada.** 100 avisos de lacuna por sequência; o resto sai nas rodadas seguintes.
+- **Limites da lacuna.** Um salto dentro do mesmo ambiente (migração feita depois de já haver nota) continua sendo buraco.
+  CT-e e MDF-e do `/v1` com número do cliente, sem contador, não são varridos.
+- **Sem coluna nova: a marca é a entrega.** A `chave_evento` única por tenant é ao mesmo tempo "já avisei" e a fila, então
+  queda no meio e duas rodadas juntas não perdem nem duplicam. Tenant sem webhook não é marcado e recebe quando
+  configurar.
+- **`servico.degradado` sai de `app.core.resiliencia.executar`**, por onde todo motor passa. O corpo leva o estado na
+  hora da gravação e `sequencia_aviso` (o aviso gravado antes dela vale 0).
+- **Uma mudança por tenant e circuito a cada 15 min**, para todo tenant, tenha chamado ou não. O primeiro `degradado`
+  depois de janela livre sai na hora. A mudança que cai dentro da janela não é gravada nem perdida: a primeira chamada
+  depois dela (sucesso ou falha) confere o estado atual e só avisa se ele difere do último aviso do tenant. Oscilação
+  dentro da janela dá um aviso ou nenhum, e o mesmo estado não se repete. Sem agendador: a conferência é a tarefa do
+  próprio circuito.
+- **Quem pode desmentir o quê** (cada processo tem o seu circuito; a janela vale sobre o último aviso no banco):
+  1. o processo que **viu** o circuito mudar avisa quem tem o estado contrário: a volta a todos que ouviram `degradado`,
+     a nova queda a quem ouviu `normalizado` há menos de 24 h;
+  2. o processo que **não viu** queda nenhuma, no primeiro sucesso de cada circuito e depois um a cada 15 min, só desfaz o
+     `degradado` com mais de 15 min. O recente fica: outro processo pode estar vendo a queda agora;
+  3. se a queda era verdadeira, a falha seguinte de quem a vê volta a gravar `degradado`, passada a janela.
+- **O aviso não prende a emissão.** É agendado fora da chamada (que pode estar com a prova da nota sem commit), com pool
+  próprio de 2 conexões. Uma tarefa por circuito grava um destinatário por transação, com teto de 2 s cada, até o fim. O
+  que falha, ou sobra no encerramento (espera de 10 s; conta o que está em gravação e o que está na fila), conta por
+  destinatário em `opennotas_avisos_de_servico_perdidos_total` e no log. O que falhou volta na próxima mudança do
+  circuito ou na conferência da regra 2, que é uma por janela: o erro que não passa não repete a varredura a cada
+  sucesso.
+- **Aviso de documento sai antes do de serviço.** A entrega escolhe primeiro os avisos que não são `servico.degradado`,
+  cada grupo por ordem de vencimento; a cada 10 entregas da rodada, uma é do aviso de serviço, para a fila cheia não o
+  deixar sem sair (vale para lote de 10 ou mais; o worker usa 50).
+- **Limites do circuito.** Não há agendador: o que a janela reteve, e a regra 2, dependem de chamada; circuito sem
+  tráfego fica com o último aviso. O que estava retido num processo que reiniciou só volta pela regra 2 (`degradado`) ou
+  pela próxima mudança. Com um processo na queda há mais de 15 min, o sucesso de outro pode dizer `normalizado` até a
+  próxima falha. O circuito do simulador só avisa o tenant da própria chamada (o retido sai na chamada seguinte dele) e
+  não tem a regra 2. A chamada por credencial de consumidor, sem tenant, não recebe aviso próprio. O estado atual se lê
+  em `/v1/health/circuitos`.
+- **Sem índice novo para o último aviso.** Com 1 milhão de entregas (750 MB) a busca levou 0,2 s em segundo plano.
+- **São avisos do tenant:** o consumidor vinculado não os recebe.
+- **Métricas sem tenant.** `opennotas_certificados_vencendo{limiar}` (o 1 inclui os vencidos) e
+  `opennotas_contingencia_pendentes{modelo,situacao}` são consultadas no scrape; `opennotas_numeracao_lacunas` e
+  `opennotas_numeracao_series_com_erro` são da última rodada diária, guardadas no Redis por 48 h, e ficam sem amostra
+  quando não há rodada.
+
 ## 2026-12-25 — Recusa da repetição não encerra a tentativa sem resposta (revisão do trem 1)
 
 - **Regra.** Um evento sem resposta (queda ou SOAP Fault) pode estar registrado. Quando o mesmo evento é enviado de novo e o autorizador

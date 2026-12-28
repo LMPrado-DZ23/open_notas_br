@@ -135,7 +135,17 @@ async def test_tarefa_do_worker_usa_o_relogio_do_contexto(
 # ------------------------------------------------------------------ servico.degradado
 
 
-async def test_circuito_que_abre_e_fecha_avisa_servico_degradado(cliente, tenant_pronto, sessao_db):
+async def test_circuito_que_abre_e_fecha_avisa_servico_degradado(
+    cliente, tenant_pronto, sessao_db, monkeypatch
+):
+    relogio = [datetime.now(UTC)]
+
+    class Relogio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return relogio[0]
+
+    monkeypatch.setattr(avisos, "datetime", Relogio)
     await _com_webhook(cliente, tenant_pronto)
     circuito = registro_padrao.obter("simulador:autorizacao")
     for _ in range(circuito.limite_falhas - 1):
@@ -160,14 +170,20 @@ async def test_circuito_que_abre_e_fecha_avisa_servico_degradado(cliente, tenant
         "/v2/nfe/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
     )
     assert ok.status_code == 201, ok.text
-    estados = [a.payload["estado"] for a in await _avisos(sessao_db, "servico.degradado")]
-    assert estados == ["degradado", "normalizado"]
-    # Emissão com o circuito já fechado não repete aviso.
-    outro = pedido()
-    await cliente.post(
-        "/v2/nfe/documentos", json=outro, headers=cabecalho(tenant_pronto["cabecalho"], outro)
-    )
-    assert len(await _avisos(sessao_db, "servico.degradado")) == 2
+    # Uma mudança por janela: a volta dentro dela não é gravada.
+    assert len(await _avisos(sessao_db, "servico.degradado")) == 1
+
+    async def emitir() -> list[str]:
+        outro = pedido()
+        await cliente.post(
+            "/v2/nfe/documentos", json=outro, headers=cabecalho(tenant_pronto["cabecalho"], outro)
+        )
+        return [a.payload["estado"] for a in await _avisos(sessao_db, "servico.degradado")]
+
+    # Passada a janela, a chamada seguinte entrega a volta; a outra, com o circuito fechado, não repete.
+    relogio[0] += avisos.JANELA_CIRCUITO
+    assert await emitir() == ["degradado", "normalizado"]
+    assert await emitir() == ["degradado", "normalizado"]
 
 
 # ------------------------------------------------------------------ reprocessar entrega

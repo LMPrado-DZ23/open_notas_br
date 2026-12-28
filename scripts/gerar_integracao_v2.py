@@ -33,6 +33,7 @@ FONTES = (
     "app/contrato_v2",
     "app/danfe/fora_do_laco.py",
     "app/webhooks/avisos.py",
+    "app/webhooks/proativos.py",
     "app/contingencia/regularizacao_nfce.py",
     "app/recebidos/uso_do_an.py",
 )
@@ -189,7 +190,13 @@ def _avisos(fontes: str) -> list[str]:
         )
     )
     return [
-        "Tipos de aviso enfileirados pelo código do v2: " + ", ".join(f"`{t}`" for t in tipos) + "."
+        "Tipos de aviso enfileirados pelo código do v2: "
+        + ", ".join(f"`{t}`" for t in tipos)
+        + ".",
+        "",
+        "`servico.degradado` sai no máximo uma mudança por tenant e circuito a cada 15 minutos: o último aviso pode estar",
+        "atrasado por essa janela. Vale o de maior `sequencia_aviso`, porque uma nova tentativa de um aviso antigo pode",
+        "chegar depois do mais novo (ver [`WEBHOOKS.md`](../WEBHOOKS.md)).",
     ]
 
 

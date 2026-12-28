@@ -33,6 +33,12 @@ _trilha_sessionmaker: async_sessionmaker[AsyncSession] | None = None
 #: Tetos da trilha, em ms: cada gravação é um `INSERT`; a espera pela cabeça da cadeia, pelo pool e por conexão nova não passa
 #: disto.
 ESPERA_DA_TRILHA_MS = 5_000
+#: Engine dos avisos de serviço (`app.webhooks.avisos`), com pool próprio: o aviso nasce dentro da chamada ao
+#: autorizador, que pode estar segurando uma conexão do outro pool, e não pode disputar com ela.
+_avisos_engine: AsyncEngine | None = None
+_avisos_sessionmaker: async_sessionmaker[AsyncSession] | None = None
+CONEXOES_DOS_AVISOS = 2
+ESPERA_DOS_AVISOS_MS = 1_000
 
 
 def criar_engine(
@@ -147,6 +153,34 @@ def obter_sessionmaker_trilha() -> async_sessionmaker[AsyncSession]:
     return _trilha_sessionmaker
 
 
+def obter_sessionmaker_avisos() -> async_sessionmaker[AsyncSession]:
+    """Fábrica dos avisos de serviço: pool pequeno e tetos curtos (aviso perdido vira métrica, nunca espera)."""
+    global _avisos_engine, _avisos_sessionmaker
+    if _avisos_sessionmaker is None:
+        conf = get_settings()
+        _avisos_engine = create_async_engine(
+            conf.database_url,
+            echo=conf.db_echo,
+            pool_size=CONEXOES_DOS_AVISOS,
+            max_overflow=0,
+            pool_timeout=ESPERA_DOS_AVISOS_MS / 1000,
+            pool_pre_ping=True,
+            hide_parameters=True,
+            pool_recycle=conf.db_pool_recycle_s,
+            connect_args={
+                "timeout": ESPERA_DOS_AVISOS_MS / 1000,
+                "server_settings": {
+                    "statement_timeout": str(2 * ESPERA_DOS_AVISOS_MS),
+                    "lock_timeout": str(ESPERA_DOS_AVISOS_MS),
+                    "idle_in_transaction_session_timeout": str(conf.db_idle_tx_timeout_ms),
+                },
+            },
+        )
+        rastreamento.instrumentar_banco(_avisos_engine)
+        _avisos_sessionmaker = async_sessionmaker(bind=_avisos_engine, expire_on_commit=False)
+    return _avisos_sessionmaker
+
+
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
     """Dependência do FastAPI: uma sessão por requisição.
 
@@ -167,7 +201,7 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 async def dispose_engine() -> None:
     """Fecha o pool. Chamado no shutdown da aplicação."""
     global _engine, _sessionmaker, _worker_engine, _worker_sessionmaker
-    global _trilha_engine, _trilha_sessionmaker
+    global _trilha_engine, _trilha_sessionmaker, _avisos_engine, _avisos_sessionmaker
     if _engine is not None:
         await _engine.dispose()
         logger.debug("engine_descartado")
@@ -177,24 +211,31 @@ async def dispose_engine() -> None:
     if _trilha_engine is not None:
         await _trilha_engine.dispose()
         logger.debug("engine_trilha_descartado")
+    if _avisos_engine is not None:
+        await _avisos_engine.dispose()
+        logger.debug("engine_avisos_descartado")
     _engine = None
     _sessionmaker = None
     _worker_engine = None
     _worker_sessionmaker = None
     _trilha_engine = None
     _trilha_sessionmaker = None
+    _avisos_engine = None
+    _avisos_sessionmaker = None
 
 
 def reset_engine() -> None:
     """Esquece o engine sem fechar (uso em teste que troca de banco)."""
     global _engine, _sessionmaker, _worker_engine, _worker_sessionmaker
-    global _trilha_engine, _trilha_sessionmaker
+    global _trilha_engine, _trilha_sessionmaker, _avisos_engine, _avisos_sessionmaker
     _engine = None
     _sessionmaker = None
     _worker_engine = None
     _worker_sessionmaker = None
     _trilha_engine = None
     _trilha_sessionmaker = None
+    _avisos_engine = None
+    _avisos_sessionmaker = None
 
 
 async def ping() -> bool:

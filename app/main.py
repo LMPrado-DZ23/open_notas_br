@@ -63,6 +63,7 @@ from app.danfe import fora_do_laco
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
+from app.webhooks import avisos
 
 logger = logging.getLogger(__name__)
 
@@ -277,6 +278,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         yield
     finally:
+        await avisos.esperar_avisos(avisos.PRAZO_NO_ENCERRAMENTO_S)
         await dispose_engine()
         await fechar_redis()
         await asyncio.to_thread(fora_do_laco.encerrar)
@@ -446,6 +448,35 @@ def criar_app() -> FastAPI:
             estado_banco = (agora, dlq, pendentes)
             app.state.metricas_estado = estado_banco
         corpo += renderizar_estado(dlq=estado_banco[1], pendentes=estado_banco[2])
+
+        from app.core.metrics import renderizar_avisos
+        from app.webhooks import proativos
+
+        avisos_estado = getattr(app.state, "metricas_avisos", None)
+        if avisos_estado is None or agora - avisos_estado[0] > 5.0:
+            certificados: dict[int, int] = {}
+            contingencia: dict[tuple[str, str], int] = {}
+            try:
+                async with obter_sessionmaker()() as sessao:
+                    certificados, contingencia = await proativos.contar_estado(sessao)
+            except Exception:
+                logger.warning("metricas_avisos_indisponivel")
+            avisos_estado = (agora, certificados, contingencia)
+            app.state.metricas_avisos = avisos_estado
+        da_rodada: list[int | None] = [None, None]
+        for posicao, chave in enumerate((proativos.CHAVE_LACUNAS, proativos.CHAVE_SERIES_COM_ERRO)):
+            try:
+                contadas = await obter_redis().get(chave)
+                da_rodada[posicao] = None if contadas is None else int(contadas)
+            except Exception:  # Redis fora já aparece em /health
+                logger.warning("metricas_lacunas_indisponivel")
+        corpo += renderizar_avisos(
+            certificados=avisos_estado[1],
+            contingencia=avisos_estado[2],
+            lacunas=da_rodada[0],
+            series_com_erro=da_rodada[1],
+            avisos_perdidos=avisos.perdidos(),
+        )
 
         # Faixas expostas como comentário: o bucket é contrato do histograma, e quem consulta
         # precisa saber os limites sem abrir o código.

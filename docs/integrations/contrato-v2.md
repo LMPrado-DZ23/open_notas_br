@@ -1709,7 +1709,11 @@ Três avisos falam de rejeição pelo autorizador:
 
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_proximo`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `numeracao.lacuna`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
+
+`servico.degradado` sai no máximo uma mudança por tenant e circuito a cada 15 minutos: o último aviso pode estar
+atrasado por essa janela. Vale o de maior `sequencia_aviso`, porque uma nova tentativa de um aviso antigo pode
+chegar depois do mais novo (ver [`WEBHOOKS.md`](../WEBHOOKS.md)).
 
 ## `pode_ter_sido_processada`
 

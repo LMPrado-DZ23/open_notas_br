@@ -37,6 +37,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores import contexto
 from app.contingencia import desfecho
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import perfil_de
@@ -468,13 +469,14 @@ async def processar_pendentes(
             break
         chave, linha_id = linha.chave, linha.id
         try:
-            desfecho_item = await _uma(
-                sessao,
-                linha,
-                transporte=transporte_de(sessao, linha.tenant_id),
-                agora=agora,
-                contagem=contagem,
-            )
+            with contexto.usando(contexto.atual(), linha.tenant_id):
+                desfecho_item = await _uma(
+                    sessao,
+                    linha,
+                    transporte=transporte_de(sessao, linha.tenant_id),
+                    agora=agora,
+                    contagem=contagem,
+                )
         except Exception as exc:
             # Isolamento por item: a fila segue. A linha guarda o motivo (visível em GET /v1/contingencia/{chave}) e
             # espera a maior espera; a que ficou em `sem_confirmacao` é consultada antes de qualquer reenvio.
