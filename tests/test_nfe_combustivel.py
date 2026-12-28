@@ -199,7 +199,7 @@ async def test_botijao_na_nfce(cliente, tenant_pronto, crt):
     assert [n.text for n in nota.find(f"{NS}det/{NS}imposto/{NS}ICMS/{NS}ICMS61")] == [
         "0", "61", "13.0000", "1.4700", "19.11",
     ]  # fmt: skip
-    assert _t(nota, "total/ICMSTot/qBCMonoRet") == "13"
+    assert _t(nota, "total/ICMSTot/qBCMonoRet") == "13.00"
     assert _t(nota, "total/ICMSTot/vICMSMonoRet") == "19.11"
     assert _t(nota, "total/ICMSTot/vNF") == "110.00"
 

@@ -58,6 +58,19 @@ DIESEL_COM_RETENCAO_PARCIAL = frozenset(
         "820101027", "820101032", "820101033", "820101034",
     }
 )  # fmt: skip
+#: N08-10: combustíveis com repasse interestadual do ICMS-ST.
+ANP_COM_REPASSE = frozenset(
+    {
+        "210203001", "320101001", "320101002", "320102002", "320102001", "320102003", "320102005", "320201001",
+        "320103001", "220102001", "320301001", "320103002", "820101032", "820101026", "820101027", "820101004",
+        "820101005", "820101022", "820101031", "820101030", "820101014", "820101006", "820101016", "820101015",
+        "820101025", "820101017", "820101018", "820101019", "820101020", "820101021", "420105001", "420101005",
+        "420101004", "420102005", "420102004", "420104001", "820101033", "820101034", "420106001", "820101011",
+        "820101003", "820101013", "820101012", "420106002", "830101001", "420301004", "420202001", "420301001",
+        "420301002", "410103001", "410101001", "410102001", "430101004", "510101001", "510101002", "510102001",
+        "510102002", "510201001", "510201003", "510301003", "510103001", "510301001",
+    }
+)  # fmt: skip
 UM_TERCO = Decimal("0.3333")
 CEM = Decimal(100)
 TOLERANCIA_DA_ORIGEM = Decimal("0.1")
@@ -188,6 +201,15 @@ def _da_soma_das_origens(item: _Item) -> Iterator[Recusa]:
 def _do_cst(ctx: Contexto, det: Arvore, tabela: CombustivelMonofasico | None) -> Iterator[Recusa]:
     nome, icms = _icms(det)
     cst = _texto(caminho(icms, "CST"))
+    produto = caminho(det, "prod", "comb", "cProdANP")
+    if nome == "ICMS60" and produto in ANP_COM_REPASSE and ctx.modelo == "55":
+        regra = f"{MOC}, N08-10 (858): combustível com repasse interestadual não usa o grupo ICMS60"
+        yield (
+            "ICMS/ICMS60",
+            regra,
+            produto,
+            "ICMSST: CST 60 com vBCSTRet, vICMSSTRet, vBCSTDest e vICMSSTDest",
+        )
     if cst in CST_MONOFASICO and tabela is None:
         regra = f"{NT_MONOFASICO}, N12-100 (959): CST do ICMS monofásico sem produto da ANP da tabela (comb/cProdANP)"
         yield "ICMS/CST", regra, cst, "comb com produto do ICMS monofásico, ou outro CST"

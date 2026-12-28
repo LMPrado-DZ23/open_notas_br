@@ -28,12 +28,13 @@ from app.contrato_v2.regras import (
     _icms,
     _regra,
     _texto,
+    derivado_de_petroleo,
 )
 from app.nfe.totais import caminho
 from app.tax import cfop as tabela
 
 NT_CFOP = "NT 2026.009 v1.00"
-NT_RTC = "NT 2025.002-RTC v1.61"
+NT_RTC = "NT 2025.002-RTC v1.62"
 SUL_E_SUDESTE_SEM_ES = frozenset({"PR", "RS", "SC", "MG", "RJ", "SP"})
 CST_NAO_CONTRIBUINTE = frozenset({"00", "20", "40", "41", "60", "61"})
 #: 508, exceção 8: a UF decide se aceita estes CST na operação interna.
@@ -44,13 +45,6 @@ CFOP_SEM_DIFAL = frozenset({"6552", "6922", "6929"})
 CFOP_VENDA_A_ORDEM = frozenset({"6118", "6119", "6122", "6123"})
 GAS_NATURAL = "27112100"
 ENERGIA_ELETRICA = "27160000"
-#: 508, exceção 5: os produtos da ANP que não são derivados de petróleo (biocombustíveis e gás natural).
-ANP_FORA_DO_PETROLEO = frozenset(
-    {
-        "820101001", "820101010", "810102001", "810102004", "810102002", "810102003", "810101002", "810101001",
-        "810101003", "220101003", "220101004", "220101002", "220101001", "220101005", "220101006", "560101001",
-    }
-)  # fmt: skip
 
 
 #: Regra recusada, valor recebido e valor esperado.
@@ -90,11 +84,6 @@ def _finalidade(ctx: Contexto, det: Arvore) -> Recusa | None:
     return None
 
 
-def _derivado_de_petroleo(det: Arvore) -> bool:
-    produto = caminho(det, "prod", "comb", "cProdANP")
-    return produto is not None and produto not in ANP_FORA_DO_PETROLEO
-
-
 def _cst_dispensado(ctx: Contexto, det: Arvore, cst: str) -> bool:
     """508: exceções 2, 5, 6, 7, 8 e 9 e a observação do Ceará."""
     codigo = _cfop(det)
@@ -109,7 +98,7 @@ def _cst_dispensado(ctx: Contexto, det: Arvore, cst: str) -> bool:
         )
     if cst == "30":
         return ctx.ide["idDest"] == "2" and (
-            caminho(det, "prod", "NCM") == ENERGIA_ELETRICA or _derivado_de_petroleo(det)
+            caminho(det, "prod", "NCM") == ENERGIA_ELETRICA or derivado_de_petroleo(det)
         )
     if cst == "90":
         return ctx.uf_emitente == "CE" and codigo in {"5403", "5405"}
@@ -173,6 +162,7 @@ def falta_icms_uf_dest(ctx: Contexto, det: Arvore) -> bool:
         or caminho(imposto, "ISSQN") is not None
         or _texto(caminho(icms, "CST")) in CST_SEM_DIFAL
         or _cfop(det) in CFOP_SEM_DIFAL
+        or derivado_de_petroleo(det)
         or _tem(_cfop(det), "indRetor", "indRemes")
         or (ctx.ide["finNFe"] == "4" and _referencia_anterior_a_2016(ctx))
     )

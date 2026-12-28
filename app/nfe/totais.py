@@ -10,7 +10,7 @@ Fonte de cada soma (MOC 7.0, Anexo I, seção 4, grupo W, salvo indicação):
 | `vFCP` | `vFCP` do item | 861 |
 | `vBCST`, `vST` | `vBCST`, `vICMSST` do item | 533, 534 |
 | `vFCPST`, `vFCPSTRet` | `vFCPST`, `vFCPSTRet` do item | 862, 859 |
-| `qBCMono`…`vICMSMonoRet` | campos homônimos do ICMS monofásico | NT 2023.001 |
+| `qBCMono`…`vICMSMonoRet` | campos homônimos do ICMS monofásico; a quantidade, com duas casas depois da soma | NT 2023.001 |
 | `vProd` | `vProd` dos itens com `indTot=1` sujeitos ao ICMS ou IBS/CBS/IS | 564; NT 2025.002 W07-10 |
 | `vFrete`, `vSeg`, `vDesc`, `vOutro` | campos do item (`prod`) | 535, 536, 537, 604 |
 | `vII`, `vIPI`, `vIPIDevol` | `II/vII`, `IPITrib/vIPI`, `impostoDevol/IPI/vIPIDevol` | 601, 538, 863 |
@@ -39,9 +39,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 
 ZERO = Decimal("0.00")
+CENTESIMO = Decimal("0.01")
 Arvore = Mapping[str, object]
 
 #: Totais do `ICMSTot` que somam o campo homônimo (ou o indicado) do grupo de ICMS do item.
@@ -172,7 +173,9 @@ def _icms_tot(det: Sequence[Arvore], v_serv: Decimal) -> dict[str, object]:
             total[tag] = _soma(det, _em("imposto", "ICMSUFDest", tag))
     for tag in ICMS_MONOFASICO:
         if _algum(det, _em(tag, base=_icms)):
-            total[tag] = _soma(det, _em(tag, base=_icms))
+            soma = _soma(det, _em(tag, base=_icms))
+            # A quantidade do item tem até quatro casas; a do total, duas (NT 2023.001, W06b.1 e nota *4).
+            total[tag] = soma.quantize(CENTESIMO, rounding=ROUND_HALF_EVEN)
     total["vProd"] = _soma(
         (d for d in det if caminho(d, "prod", "indTot") == "1" and _sujeito_icms_ibs_is(d)),
         lambda d: caminho(d, "prod", "vProd"),

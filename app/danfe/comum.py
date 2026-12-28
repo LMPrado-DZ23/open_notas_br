@@ -364,11 +364,20 @@ def chave_em_blocos(chave: str) -> str:
 _DATA_HORA = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})")
 
 
+TEXTO_DO_CST_61 = (
+    "ICMS monofásico sobre combustíveis cobrado anteriormente conforme Convênio ICMS 199/2022"
+)
+
+
 def observacao_do_monofasico(raiz: Any) -> str:
-    """Texto que a NT 2023.001 v1.60 (item 6, p. 44) manda imprimir nas informações complementares com CST 61."""
-    if any(local(elemento.tag) == "ICMS61" for elemento in raiz.iter()):
-        return "ICMS monofásico sobre combustíveis cobrado anteriormente conforme Convênio ICMS 199/2022;"
-    return ""
+    """Texto que a NT 2023.001 v1.60 (item 6, p. 44) manda imprimir nas informações complementares com CST 61, se o `infCpl` já
+    não o traz."""
+    if not any(local(elemento.tag) == "ICMS61" for elemento in raiz.iter()):
+        return ""
+    escrito = next((e.text or "" for e in raiz.iter() if local(e.tag) == "infCpl"), "")
+    if TEXTO_DO_CST_61.casefold() in " ".join(escrito.split()).casefold():
+        return ""
+    return f"{TEXTO_DO_CST_61};"
 
 
 def data_hora_completa(valor: str) -> str:

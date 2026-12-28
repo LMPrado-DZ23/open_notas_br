@@ -404,7 +404,7 @@ NFE = [
     ("961", _pag({"tPag": "01", "vPag_cents": 13500, "CNPJPag": "11444777000100", "UFPag": "GO"})),
     ("866", _pag({"tPag": "01", "vPag_cents": 13501})),
     ("869", _pag({"tPag": "01", "vPag_cents": 13600}, vTroco_cents=99)),
-    ("590/591", CRT1),
+    ("591", _icms_novo(orig="0", CSOSN="102")),
     ("não existe em nenhum grupo de IPI", _item(IPI={"cEnq": "999", "CST": "77"})),
     ("não existe em nenhum grupo de PIS", _item(PIS={"CST": "88"})),
     ("enumeração de finNFe", _set(finNFe="7")),

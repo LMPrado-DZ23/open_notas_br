@@ -412,7 +412,7 @@ def _nfe_documento(ctx: Contexto, registrar: Registrar) -> None:
         _uf_x_id_dest(ctx, dest, registrar)
         _ie_do_destinatario(ctx, dest, registrar)
         estrangeiro = "idEstrangeiro" in dest
-        if ide["idDest"] == "3" and not estrangeiro:
+        if ide["idDest"] == "3" and not estrangeiro and not _sem_id_estrangeiro(ctx, dest):
             _regra(
                 registrar,
                 f"{MOC}, E03a (720): operação com exterior deve informar idEstrangeiro",
@@ -453,6 +453,41 @@ def _nfe_documento(ctx: Contexto, registrar: Registrar) -> None:
     _finalidade(ctx, registrar)
 
 
+#: Produtos da ANP que não são derivados de petróleo (508, 694 e 695): biocombustíveis e gás natural.
+ANP_FORA_DO_PETROLEO = frozenset(
+    {
+        "820101001", "820101010", "810102001", "810102004", "810102002", "810102003", "810101002", "810101001",
+        "810101003", "220101003", "220101004", "220101002", "220101001", "220101005", "220101006", "560101001",
+    }
+)  # fmt: skip
+
+
+def derivado_de_petroleo(det: Arvore) -> bool:
+    produto = caminho(det, "prod", "comb", "cProdANP")
+    return produto is not None and produto not in ANP_FORA_DO_PETROLEO
+
+
+def _uf_de_consumo(det: Arvore) -> object | None:
+    return caminho(det, "prod", "comb", "UFCons")
+
+
+def _combustivel_ao_exterior(ctx: Contexto) -> bool:
+    """Exceção 1 da E03a-10 e da E16a-20 (NT 2022.002 v1.30a, p. 12): abastecimento equiparado à exportação."""
+    return any(_cfop(det) == "7667" and _uf_de_consumo(det) == "EX" for det in ctx.det)
+
+
+def _exportacao_sem_destino_no_exterior(ctx: Contexto) -> bool:
+    """Exceção 2 da E03a-10 e da E16a-20 (NT 2022.002 v1.30a, p. 12)."""
+    return any(_cfop(det) in {"7501", "7552"} for det in ctx.det)
+
+
+def _sem_id_estrangeiro(ctx: Contexto, dest: Arvore) -> bool:
+    if _exportacao_sem_destino_no_exterior(ctx):
+        return True
+    brasileiro = "CNPJ" in dest and caminho(dest, "enderDest", "cPais") == "1058"
+    return brasileiro and _combustivel_ao_exterior(ctx)
+
+
 def _ie_do_destinatario(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
     """E16a/E17 (728, 790, 791): coerência entre `indIEDest` e `IE` na NF-e."""
     indicador = caminho(dest, "indIEDest")
@@ -473,7 +508,8 @@ def _ie_do_destinatario(ctx: Contexto, dest: Arvore, registrar: Registrar) -> No
             recebido="informado",
             esperado="ausente",
         )
-    if ctx.ide["idDest"] == "3" and indicador != "9":
+    dispensado = _combustivel_ao_exterior(ctx) or _exportacao_sem_destino_no_exterior(ctx)
+    if ctx.ide["idDest"] == "3" and indicador != "9" and not dispensado:
         _regra(
             registrar,
             f"{MOC}, E16a (790): operação com exterior para destinatário contribuinte de ICMS",
@@ -484,20 +520,34 @@ def _ie_do_destinatario(ctx: Contexto, dest: Arvore, registrar: Registrar) -> No
 
 
 def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
-    """E12/E14 (772, 773) para NF-e de saída, sem os grupos de entrega e retirada (não montados)."""
+    """E12/E14 (772, 773) para NF-e de saída, sem os grupos de entrega e retirada (não montados).
+
+    A UF de consumo do combustível (`UFCons`) de um item basta para a exceção da nota (MOC 7.0, Anexo I, p. 84).
+    """
     uf_dest = caminho(dest, "enderDest", "UF")
     if ctx.ide["tpNF"] != "1" or uf_dest is None:
         return
     mesma_uf = uf_dest == ctx.uf_emitente
     documento = caminho(dest, "CNPJ") or caminho(dest, "CPF")
-    if ctx.ide["idDest"] == "2" and mesma_uf and _texto(documento).zfill(14) != ctx.cnpj_emitente:
+    de_consumo = {uf for det in ctx.det if (uf := _uf_de_consumo(det)) is not None}
+    if (
+        ctx.ide["idDest"] == "2"
+        and mesma_uf
+        and _texto(documento).zfill(14) != ctx.cnpj_emitente
+        and de_consumo <= {ctx.uf_emitente}
+    ):
         _regra(
             registrar,
             f"{MOC}, E12 (772): operação interestadual e UF de destino igual à UF do emitente",
             tag="idDest",
             recebido="2",
         )
-    if ctx.ide["idDest"] == "1" and not mesma_uf and ctx.ide["indFinal"] == "0":
+    if (
+        ctx.ide["idDest"] == "1"
+        and not mesma_uf
+        and ctx.ide["indFinal"] == "0"
+        and ctx.uf_emitente not in de_consumo
+    ):
         _regra(
             registrar,
             f"{MOC}, E12 (773): operação interna e UF de destino difere da UF do emitente",
@@ -609,7 +659,9 @@ def _cfop_x_operacao(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -
             "I08-30 (519): CFOP de saída para NF-e de entrada",
         ),
         (
-            cfop[0] in "37" and ide["idDest"] != "3",
+            cfop[0] in "37"
+            and ide["idDest"] != "3"
+            and not (cfop[0] == "7" and _uf_de_consumo(det) == "EX"),
             "I08-30 (731): CFOP de operação com exterior e idDest diferente de 3",
         ),
         (
@@ -673,11 +725,12 @@ def _difal(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
         )
     if uf_dest is None:
         return
-    if not operacao_difal or caminho(det, "imposto", "ISSQN") is not None:
+    indevido = caminho(det, "imposto", "ISSQN") is not None or derivado_de_petroleo(det)
+    if not operacao_difal or indevido:
         _regra(
             registrar,
             f"{MOC}, NA01 (695): grupo ICMSUFDest informado fora de operação interestadual a "
-            "consumidor final não contribuinte",
+            "consumidor final não contribuinte, ou com derivado de petróleo",
             item=n,
             tag="ICMSUFDest",
             recebido="informado",
@@ -1064,7 +1117,7 @@ def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -
 
 #: NT 2024.001 v1.20 ("CRT=4 (MEI) e Denegação"), que alterou o Anexo I nas regras de CRT abaixo.
 NT_MEI = "NT 2024.001 v1.20"
-#: N12-40: CST de tributação monofásica sobre combustíveis, aceito mesmo com CRT 1 ou 4.
+#: N12-20: CST de tributação monofásica sobre combustíveis, aceito mesmo com CRT 1 ou 4.
 CST_MONOFASICO = frozenset({"02", "15", "53", "61"})
 #: N12a-80/N12a-81 (782): CSOSN aceitos para o MEI fora de operação com o exterior.
 CSOSN_MEI = {"55": frozenset({"102", "300", "400", "900"}), "65": frozenset({"102", "300"})}
@@ -1089,13 +1142,12 @@ def _cfop_mei(modelo: str, csosn: str) -> frozenset[str] | None:
 def _crt(ctx: Contexto, registrar: Registrar) -> None:
     """CRT x CST/CSOSN/CFOP (MOC 7.0 Anexo I com a NT 2024.001 v1.20).
 
-    - N12-40 (590): CST com CRT 1 ou 4, exceto o monofásico de combustíveis (02, 15, 53, 61);
     - N12a-10 (591): CSOSN com CRT diferente de 1 e 4 (CRT 2 e 3 informam CST);
     - N12a-80/81 (782) e N12a-90/91 (337): MEI (CRT 4) com `idDest` diferente de 3 só usa os CSOSN e os
-      CFOP da regra.
+      CFOP da regra. O CST conta como CSOSN fora da lista, menos o monofásico de combustíveis (02, 15, 53, 61).
 
-    Fora daqui, porque a fonte não sustenta recusa local: o sublimite do CRT 2 (812, a critério da UF, NT
-    2015.002) e o CRT divergente do cadastro da SEFAZ (7I03-10, 481).
+    Fora daqui, porque a fonte não sustenta recusa local: o CST com CRT 1 (N12-20, 590), facultativa da UF, que vira aviso; o
+    sublimite do CRT 2 (812, a critério da UF, NT 2015.002) e o CRT divergente do cadastro da SEFAZ (7I03-10, 481).
     """
     simples = ctx.crt in {"1", "4"}
     mei_nacional = ctx.crt == "4" and ctx.ide.get("idDest") != "3"
@@ -1106,37 +1158,29 @@ def _crt(ctx: Contexto, registrar: Registrar) -> None:
             continue
         cst = _texto(icms.get("CST")) or None
         csosn = _texto(icms.get("CSOSN")) or None
-        if simples and cst is not None and cst not in CST_MONOFASICO:
-            _regra(
-                registrar,
-                f"{MOC}, N12-40 (590/591; {NT_MEI}): CRT 1 ou 4 informa CSOSN",
-                item=n,
-                tag="ICMS",
-                recebido="CST",
-                esperado="CSOSN",
-            )
         if not simples and csosn is not None:
             _regra(
                 registrar,
-                f"{MOC}, N12a-10 (590/591; {NT_MEI}): CRT {ctx.crt} informa CST",
+                f"{MOC}, N12a-10 (591; {NT_MEI}): CRT {ctx.crt} informa CST",
                 item=n,
                 tag="ICMS",
                 recebido="CSOSN",
                 esperado="CST",
             )
-        if not mei_nacional or csosn is None:
+        codigo = csosn or cst
+        if not mei_nacional or codigo is None or codigo in CST_MONOFASICO:
             continue
-        if csosn not in CSOSN_MEI[perfil]:
+        if codigo not in CSOSN_MEI[perfil]:
             _regra(
                 registrar,
                 f"{MOC}, N12a-80/81 (782; {NT_MEI}): CSOSN inválido para emitente MEI",
                 item=n,
                 tag="CSOSN",
-                recebido=csosn,
+                recebido=codigo,
                 esperado=sorted(CSOSN_MEI[perfil]),
             )
             continue
-        permitidos = _cfop_mei(perfil, csosn)
+        permitidos = _cfop_mei(perfil, codigo)
         if permitidos is not None and _cfop(det) not in permitidos:
             _regra(
                 registrar,

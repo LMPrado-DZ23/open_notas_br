@@ -1061,6 +1061,8 @@ def _conferir_totais(
             # Zero e ausência dizem o mesmo. O XML leva o total calculado: a tag que nenhum item gera não é escrita.
             continue
         quantidade = tag.startswith("q")
+        if quantidade and esperado and recebido and abs(esperado - recebido) <= CENTAVO:
+            continue  # NT 2023.001 v1.60, nota *4 (p. 42): um centésimo para mais ou para menos
         detalhe: dict[str, object] = {
             "tag": caminho,
             "esperado": _unidade(esperado, quantidade=quantidade),

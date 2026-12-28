@@ -18,11 +18,12 @@ from pydantic import Field
 
 from app.contrato_v2.grupos import IbsCbsIn
 from app.contrato_v2.pedido import ItemV2In, PedidoV2In, data_emissao, id_dest_efetivo
-from app.contrato_v2.regras import CENTAVO, MOC, NT_TIPO_2
+from app.contrato_v2.regras import CENTAVO, CST_MONOFASICO, MOC, NT_MEI, NT_TIPO_2
 from app.contrato_v2.regras_combustivel import NT_MONOFASICO
 from app.contrato_v2.regras_complementos import NT_AGRO, recopi_valido
 from app.contrato_v2.regras_rtc import ETAPA_3, NT
 from app.core.fiscal import FUSO_BRASILIA
+from app.nfe.totais import caminho
 from app.nfe.vigencias import VIRADA
 from app.rtc.regras import CompraGov, aliquotas_do_art_473, parcelas
 from app.rtc.simples_nfe import NT_SIMPLES, informa_ativ_sn
@@ -251,7 +252,7 @@ def _do_combustivel(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, 
             )
         ]
     codigo = item.comb.cProdANP
-    achados = []
+    achados: list[tuple[str, str, str, str]] = []
     varejo = pedido.nfce is not None or pedido.tpImp == "6"
     if varejo and item.comb.encerrante is None and codigo in _ANP_NA_BOMBA:
         achados.append(
@@ -297,6 +298,57 @@ def _do_combustivel(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, 
     return achados
 
 
+def _do_ibs_e_da_cbs_monofasicos(item: ItemV2In) -> list[tuple[str, str, str, str]]:
+    """Desde 2027: em 2026 a alíquota é a de teste da lei, e o valor não soma no `vItem`."""
+    grupo = item.IBSCBS.gIBSCBSMono if item.IBSCBS is not None else None
+    if grupo is None:
+        return []
+    mono = "imposto/IBSCBS/gIBSCBSMono"
+    achados = [
+        (
+            "ALIQUOTA_IBS_CBS_SEM_TABELA",
+            mono,
+            f"{NT}, UB84",
+            "a tabela oficial das alíquotas do IBS e da CBS dos combustíveis ainda não foi publicada: o motor confere a conta, mas "
+            "não a alíquota nem o valor cobrado antes. Confira os dois",
+        )
+    ]
+    for tributo, regra in (("IBS", "UB105a-10 (1070)"), ("CBS", "UB105b-10 (1071)")):
+        partes = [
+            caminho(grupo, f"g{tributo}Mono{modalidade}", subgrupo, f"v{tributo}Mono{sufixo}_cents")
+            for modalidade in ("AdRem", "AdValorem")
+            for subgrupo, sufixo in (("gMonoPadrao", ""), ("gMonoReten", "Reten"))
+        ]
+        calculado = sum(parte for parte in partes if isinstance(parte, int))
+        campo = f"vTot{tributo}MonoItem"
+        if abs(grupo[f"{campo}_cents"] - calculado) > 1:
+            achados.append(
+                (
+                    "TOTAL_MONOFASICO_DIVERGENTE",
+                    f"{mono}/{campo}",
+                    f"{NT}, {regra}",
+                    f"{campo} diferente de v{tributo}Mono + v{tributo}MonoReten ({calculado} centavos): confira o valor, que "
+                    "soma no vItem. A SEFAZ ainda não aplica a regra",
+                )
+            )
+    return achados
+
+
+def _do_cst_no_simples(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, str, str]]:
+    cst = item.ICMS.CST if item.ICMS is not None else None
+    if pedido.emitente.crt not in {"1", "4"} or cst is None or cst in CST_MONOFASICO:
+        return []
+    return [
+        (
+            "CST_NO_SIMPLES_NACIONAL",
+            "imposto/ICMS/CST",
+            f"{MOC}, N12-20 (590; {NT_MEI})",
+            f"emitente do Simples Nacional com o CST {cst} no lugar do CSOSN: a SEFAZ da UF pode recusar a nota (regra "
+            "facultativa)",
+        )
+    ]
+
+
 def _dos_itens(pedido: PedidoV2In) -> list[AvisoV2Out]:
     emissao = data_emissao(pedido)
     avisos: list[AvisoV2Out] = []
@@ -323,7 +375,10 @@ def _dos_itens(pedido: PedidoV2In) -> list[AvisoV2Out]:
                 )
             )
         achados += _da_identificacao(item)
+        achados += _do_cst_no_simples(pedido, item)
         achados += _do_combustivel(pedido, item)
+        if emissao >= VIRADA:
+            achados += _do_ibs_e_da_cbs_monofasicos(item)
         avisos += [_aviso(*achado, n) for achado in achados]
     return avisos
 

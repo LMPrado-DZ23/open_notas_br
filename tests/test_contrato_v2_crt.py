@@ -1,8 +1,8 @@
-"""CRT x CST/CSOSN/CFOP (NT 2024.001 v1.20, regras N12-40, N12a-10, N12a-80/81 e N12a-90/91).
+"""CRT x CST/CSOSN/CFOP (NT 2024.001 v1.20, regras N12a-10, N12a-80/81 e N12a-90/91).
 
 As regras vivem em `app/contrato_v2/regras.py` (uma implementação por regra) e são exercitadas pelo
-`converter`, como o `/v2` faz. O que a fonte deixa a critério da UF (sublimite do CRT 2, rejeição 812) não é
-recusado localmente — há caso dizendo isso.
+`converter`, como o `/v2` faz. O que a fonte deixa a critério da UF (sublimite do CRT 2, rejeição 812, e CST com CRT 1,
+rejeição 590) não é recusado localmente — há caso dizendo isso.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from tests.contrato_v2_comum import cabecalho, item, pedido
 CSOSN_102 = {"orig": "0", "CSOSN": "102"}
 CST_00 = {"orig": "0", "CST": "00", "modBC": "3", "vBC_cents": 10000, "pICMS_ppm": 170000,
           "vICMS_cents": 1700}  # fmt: skip
-REGRAS = ("N12-40", "N12a-10", "N12a-80/81", "N12a-90/91")
+REGRAS = ("N12a-10", "N12a-80/81", "N12a-90/91")
 
 
 def _regras(crt: str, icms: dict, *, modelo: str = "55", cfop: str = "5102", **extra) -> list[str]:
@@ -39,8 +39,8 @@ def _regras(crt: str, icms: dict, *, modelo: str = "55", cfop: str = "5102", **e
 @pytest.mark.parametrize(
     ("crt", "icms", "esperado"),
     [
-        ("1", CST_00, ["N12-40"]),
-        ("4", CST_00, ["N12-40"]),
+        ("1", CST_00, []),  # N12-20 (590), facultativa da UF: vira aviso
+        ("4", CST_00, ["N12a-80/81"]),
         ("2", CSOSN_102, ["N12a-10"]),
         ("3", CSOSN_102, ["N12a-10"]),
         ("2", CST_00, []),  # CRT 2 informa CST; o sublimite (rejeição 812) é critério da UF
@@ -53,12 +53,9 @@ def test_crt_e_grupo_de_icms(crt, icms, esperado):
     assert _regras(crt, icms) == esperado
 
 
-def test_cst_monofasico_e_excecao_da_n12_40():
-    """NT 2024.001 v1.20, N12-40: "não se aplica para CST de tributação monofásica (02, 15, 53, 61)".
-
-    A implementação anterior do arquivo de regras recusava qualquer CST com CRT 1; a fonte abre esta exceção.
-    """
-    assert "N12-40" not in _regras("1", {"orig": "0", "CST": "61"})
+def test_cst_monofasico_vale_para_o_mei():
+    """NT 2024.001 v1.20, N12-20: "não se aplica para CST de tributação monofásica (02, 15, 53, 61)"."""
+    assert _regras("4", {"orig": "0", "CST": "61"}) == []
 
 
 @pytest.mark.parametrize(
@@ -91,4 +88,4 @@ async def test_emissao_recusa_cst_de_mei_com_a_regra_citada(cliente, tenant_pron
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
     regras = str(resposta.json()["detalhes"])
-    assert "N12-40" in regras and "NT 2024.001" in regras
+    assert "N12a-80/81 (782" in regras and "NT 2024.001" in regras
