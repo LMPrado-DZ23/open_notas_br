@@ -48,7 +48,6 @@ GASOLINA_C, GASOLINA_A, DIESEL_A, DIESEL_B, ETANOL = (
     "820101034",
     "810101001",
 )
-LUBRIFICANTE = {"cProdANP": "620101004", "descANP": "OLEO LUBRIFICANTE", "UFCons": "GO"}
 
 
 # ------------------------------------------------------------------ cenários
@@ -117,7 +116,7 @@ def lubrificante(cfop: str) -> dict:
         NCM="27101932",
         CEST="0600700",
         ICMS={"orig": "0", "CST": "60"},
-        comb=dict(LUBRIFICANTE),
+        comb=dict(c.LUBRIFICANTE),
     )
 
 
@@ -807,7 +806,7 @@ def test_508_dispensa_o_derivado_de_petroleo_com_cst_30(produto, dispensado):
     corpo = c.interestadual_difal()
     corpo["itens"][0]["ICMS"] = {"orig": "0", "CST": "30"}
     if produto is not None:
-        _comb(corpo, **{**LUBRIFICANTE, "cProdANP": produto})
+        _comb(corpo, **{**c.LUBRIFICANTE, "cProdANP": produto})
     assert ("508" in _regras(corpo)) != dispensado
     corpo["idDest"] = "1"
     assert "508" in _regras(corpo)

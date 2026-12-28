@@ -726,20 +726,21 @@ MONOFASICO = {
     "adRemICMSRet_dec": "1.37",
     "vICMSMonoRet_cents": 1370,
 }
+GLP = {"uCom": "KG", "comb": c.GLP_DO_PETROLEO}
 
 
 @VAREJO
 @pytest.mark.parametrize("cfop", ["5102", "5405", "5656", "5667", "5910"])
 def test_cst_61_no_varejo(base, modelo, cfop):
     """NT 2026.002 v1.11, N12-30: o CST 61 entrou na lista; o CFOP dele é o da I08-150 inteira."""
-    corpo = _varejo(base(), cfop, MONOFASICO)
+    corpo = _item(_varejo(base(), cfop, MONOFASICO), **GLP)
     corpo["total"] |= {"qBCMonoRet_dec": "10", "vICMSMonoRet_cents": 1370}
     assert not _erros(corpo, modelo)
 
 
 @VAREJO
 def test_cst_61_com_cfop_fora_da_lista(base, modelo):
-    corpo = _varejo(base(), "5949", MONOFASICO)
+    corpo = _item(_varejo(base(), "5949", MONOFASICO), **GLP)
     corpo["total"] |= {"qBCMonoRet_dec": "10", "vICMSMonoRet_cents": 1370}
     ((tag, regra),) = _regras(corpo, modelo)
     assert (tag, "I08-150 (725)" in regra) == ("CFOP", True)

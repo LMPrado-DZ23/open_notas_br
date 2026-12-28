@@ -102,7 +102,10 @@ def test_extrator_confere_e_regrava(tmp_path, monkeypatch, capsys):
     assert extrator.main(["--check"]) == 0
     monkeypatch.setattr(extrator, "SAIDA", tmp_path)
     assert extrator.main(["--check"]) == 1
-    assert "gs1_prefixos.json, ncm_utrib.json.gz, combustiveis_monofasicos.json, produtos_anp" in capsys.readouterr().err
+    assert (
+        "gs1_prefixos.json, ncm_utrib.json.gz, combustiveis_monofasicos.json, produtos_anp"
+        in capsys.readouterr().err
+    )
     assert extrator.main(["--apply"]) == 0
     assert extrator.main(["--check"]) == 0
     for nome in ("gs1_prefixos.json", "ncm_utrib.json.gz"):
@@ -483,7 +486,7 @@ def test_835_dispensa_retorno_transferencia_e_entrega_futura():
         if item.grupo:
             continue
         corpo = _com_ncm(DEFENSIVO)
-        corpo["itens"][0]["CFOP"] = item.codigo
+        corpo["itens"][0] |= {"CFOP": item.codigo, "comb": c.LUBRIFICANTE}
         esperado = [] if item.codigo in dispensados else [("DEFENSIVO_SEM_RECEITUARIO", 1)]
         assert _codigos(corpo) == esperado, item.codigo
 
@@ -513,7 +516,7 @@ def test_836_condicoes():
         if item.grupo:
             continue
         corpo = _com_ncm(GADO)
-        corpo["itens"][0]["CFOP"] = item.codigo
+        corpo["itens"][0] |= {"CFOP": item.codigo, "comb": c.LUBRIFICANTE}
         esperado = [] if item.codigo[1:] in SEM_GUIA_ANIMAL else [("ANIMAL_SEM_GUIA", 1)]
         assert _codigos(corpo) == esperado, item.codigo
 

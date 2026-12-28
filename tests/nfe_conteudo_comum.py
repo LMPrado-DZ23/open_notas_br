@@ -621,6 +621,8 @@ GLP_DO_PETROLEO = {
     "pGLP_ppm": 1_000_000,
     "UFCons": "GO",
 }
+#: Fora da tabela do ICMS monofásico e da venda na bomba.
+LUBRIFICANTE = {"cProdANP": "620101004", "descANP": "OLEO LUBRIFICANTE", "UFCons": "GO"}
 
 
 def _botijao(cfop: str, quantos: int, unit: int, icms: dict, **campos) -> dict:
