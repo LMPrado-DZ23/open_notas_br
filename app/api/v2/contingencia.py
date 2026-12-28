@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -32,7 +33,7 @@ from app.contrato_v2 import avisos, reconsulta
 from app.contrato_v2 import contingencia as contrato
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.simulador_contingencia import autorizador_simulado
-from app.core import auditoria
+from app.core import auditoria, retorno_de_evento
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
@@ -49,6 +50,7 @@ from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.dfe_servicos import v2 as nucleo
 from app.nfe import epec
+from app.nfe.reconciliacao import tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.nfe.veredito import Alerta
@@ -223,14 +225,20 @@ async def _chave_ja_enviada(
     return await documentos._herdou_a_chave(db, tenant, registro, documento)
 
 
+#: Quanto falta para o fim do prazo da substituta quando ela deixa de esperar a primeira nota.
+FOLGA_DA_ANTERIOR = timedelta(hours=6)
+
+
 async def resolver_anterior(
     db: AsyncSession, linha: DocumentoContingencia, *, transporte: TransporteSOAP, ator: str
 ) -> bool:
     """A nota da venda que ainda não tem desfecho vem antes da substituta: consulta a tentativa anterior incerta (a
     autorizada com alerta que a versão anterior gravou `rejeitado` e deixou substituir) e grava o que ela for. `False`:
-    não havia nenhuma, ou o documento é só do `/v1`.
+    não havia nenhuma, o documento é só do `/v1` ou já está autorizado.
 
     Sem desfecho, 504 `AUTORIZADOR_INACESSIVEL`, e quem chama não transmite nada: seriam duas notas se a anterior valer.
+    A substituta já foi entregue ao comprador: a `FOLGA_DA_ANTERIOR` do fim do prazo dela, ou depois, sai mesmo sem
+    resposta, e a leitura dela aponta a anterior (`outra_nota_da_venda`).
     Chamada sem trava nenhuma: a reconsulta toma as dela, na ordem única, e solta antes da rede."""
     registro = await db.scalar(
         select(DocumentoV2).where(
@@ -241,15 +249,19 @@ async def resolver_anterior(
     )
     if registro is None:
         return False
+    documento = await documentos._documento(db, registro)
+    if documento is not None and tem_autorizacao(documento):
+        return False
     tenant = await db.get(Tenant, linha.tenant_id)
     assert tenant is not None  # chave estrangeira com CASCADE
+    prazo = linha.prazo_transmissao
     incertas = [
-        anterior
-        async for anterior, _documento in documentos.tentativas_anteriores(db, tenant, registro)
+        (anterior, ModeloV2(anterior.modelo), anterior.referencia, documentos.chave_assinada(dela))
+        async for anterior, dela in documentos.tentativas_anteriores(db, tenant, registro)
         if contrato.estado_vigente(anterior) in documentos.A_RECONSULTAR
     ]
-    for incerta in incertas:
-        modelo, referencia = ModeloV2(incerta.modelo), incerta.referencia
+    for incerta, modelo, referencia, chave in incertas:
+        erro: ErroDeCliente | None = None
         try:
             await documentos._reconsultar(
                 modelo, referencia, tenant=tenant, db=db, transporte_real=transporte, ator=ator
@@ -257,15 +269,24 @@ async def resolver_anterior(
         except (ErroValidacaoNFe, ValueError):
             # Resposta fora do leiaute ou de outra chave: não diz nada sobre a nota.
             await db.rollback()
+        except ErroDeCliente as exc:
+            await db.rollback()
+            erro = exc
+        await db.refresh(tenant)
         await db.refresh(incerta)
-        if contrato.estado_vigente(incerta) in documentos.A_RECONSULTAR:
+        if contrato.estado_vigente(incerta) not in documentos.A_RECONSULTAR:
+            continue
+        if prazo is None or retorno_de_evento.agora() < prazo - FOLGA_DA_ANTERIOR:
+            if erro is not None and erro.codigo is not CodigoErro.AUTORIZADOR_INACESSIVEL:
+                raise erro
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
                 detalhe=(
-                    f"a tentativa {referencia}, anterior a esta na mesma venda, está sem desfecho e a consulta não o "
-                    "trouxe; nada foi transmitido, porque seriam duas notas se ela estiver autorizada"
+                    f"a tentativa {referencia} (chave {chave}), anterior a esta na mesma venda, está sem desfecho e a "
+                    "consulta não o trouxe; nada foi transmitido, porque seriam duas notas se ela estiver autorizada"
                 ),
                 pode_ter_sido_processada=True,
+                referencia=referencia,
                 proxima_acao=f"repita o pedido, ou POST /v2/{modelo}/documentos/{referencia}/reconsultar",
             )
     return bool(incertas)

@@ -1273,9 +1273,10 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   dela. Duas substitutas simultâneas da mesma venda dão uma `201` e uma `409`.
 - Se o autorizador autorizar duas tentativas da mesma venda (a anterior chegou depois que a substituta já
   tinha saído), a leitura de cada uma traz `outra_nota_da_venda`. Cancele a que não acobertou a operação. O
-  campo só aparece quando as duas estão autorizadas: com a substituta ainda `em_contingencia`, os dois lados
-  vêm nulos, e a reconsulta da anterior mostra se ela foi autorizada. Nos outros modelos o campo é sempre
-  nulo.
+  campo não aparece com a substituta ainda `em_contingencia`: os dois lados vêm nulos, e a reconsulta da
+  anterior mostra se ela foi autorizada. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, só a substituta está
+  autorizada, e a anterior segue sem resposta: reconsulte-a, e cancele-a se vier autorizada. Nos outros
+  modelos o campo é sempre nulo.
 - Com a substituta emitida em contingência (`tpEmis` 4, 5 ou 9), foi ela que acobertou: cancele a anterior.
   Na NFC-e, o caminho é o cancelamento por substituição (`tipo: cancelamento_substituicao`, evento 110112),
   referenciando a de contingência, em até 168 horas da autorização, prazo que a UF pode reduzir (MOC 7.0
@@ -1390,7 +1391,10 @@ NF-e ou NFC-e que uma versão anterior gravou como `rejeitado` com `cStat` 120 a
 `GET /v2/pendentes`. Chame `/reconsultar`: ela vira `autorizado` com a prova, sem nova emissão. Até lá a venda não
 aceita outra nota (409 `TENTATIVA_ANTERIOR_NAO_FINAL`). Se a venda já tinha sido reemitida com a mesma chave, reconsulte
 qualquer das duas: a autorizada fica com a chave, e a outra termina `rejeitado` com 204. A substituta em contingência que
-ainda não saiu espera a primeira: sem resposta sobre ela, `/regularizar` devolve 504 e nada é transmitido.
+ainda não saiu espera a primeira: sem resposta sobre ela, `/regularizar` devolve 504 com a referência e a chave da
+primeira, e nada é transmitido. Quando faltam 6 horas ou menos para o prazo de transmissão da substituta, ou ele já
+venceu, ela sai mesmo assim, com a primeira em `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: reconsulte a
+primeira, e cancele-a se vier autorizada.
 Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
 
 Três avisos falam de rejeição pelo autorizador:

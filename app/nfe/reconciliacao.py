@@ -39,7 +39,12 @@ from app.nfe.consulta import (
     validar_pedido,
     validar_retorno,
 )
-from app.nfe.nfeproc_verificacao import NfeProcInvalido, NfeProcVerificado, verificar_nfeproc
+from app.nfe.nfeproc_verificacao import (
+    NfeProcInvalido,
+    NfeProcVerificado,
+    inf_prot_de,
+    verificar_nfeproc,
+)
 from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
@@ -351,10 +356,11 @@ async def reconciliar(
     situacao: SituacaoNFe = interpretar_retorno(resposta.xml_fiscal)
     if situacao.chave != chave:
         raise ValueError("resposta de consulta pertence a outra chave")
-    if situacao.protocolo_xml:
-        protocolo_raiz = _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe")
-        if texto_do_protocolo(protocolo_raiz, "chNFe") != chave:
-            raise ValueError("protocolo de consulta pertence a outra chave")
+    if (
+        situacao.protocolo_xml
+        and texto_do_protocolo(inf_prot_de(situacao.protocolo_xml), "chNFe") != chave
+    ):
+        raise ValueError("protocolo de consulta pertence a outra chave")
 
     atual = await reler_com_trava(
         sessao, tenant_id, FiscalDocument.id == documento.id, FiscalDocument.chave == chave
@@ -371,9 +377,7 @@ async def reconciliar(
         try:
             xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
         except NfeProcInvalido as exc:
-            dig_val = texto_do_protocolo(
-                _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe"), "digVal"
-            )
+            dig_val = texto_do_protocolo(inf_prot_de(situacao.protocolo_xml), "digVal")
             if exc.motivo != "digval_divergente" or not dig_val:
                 raise
             outra = ProtocoloDeOutraAssinatura(

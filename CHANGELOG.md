@@ -16,7 +16,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   reconsulta (`/v2`) ou a reconciliação (`/v1`) grava a prova, sem reemitir. Até lá a venda não aceita outra nota. A emitida em
   contingência é consultada sozinha pelo worker.
 * Venda reemitida com a mesma chave depois de um 120: a consulta devolve a chave e a autorização à primeira nota, agora também em
-  contingência (off-line, EPEC e FS-DA) e pelas rotas da `/v1`. A substituta em contingência que ainda não saiu espera o desfecho da primeira.
+  contingência (off-line, EPEC e FS-DA) e pelas rotas da `/v1`. A substituta em contingência que ainda não saiu espera o desfecho da primeira;
+  nas últimas 6 horas do prazo dela sai mesmo sem ele, com `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`.
 * A resposta do envio da NF-e e da NFC-e só autoriza com o `tpAmb` do ambiente e, quando vem, o `digVal` do XML enviado, na `/v1` e na
   `/v2`. Se um deles diverge, a nota fica sem desfecho e a consulta decide. Antes a `/v1` devolvia `autorizada: true`.
 * `cenario_simulacao` da NF-e e da NFC-e ganha `autorizar_com_alerta`.

@@ -112,13 +112,13 @@ def interpretar_retorno(xml_fiscal: bytes) -> ResultadoRecibo:
         chaves = protocolo.xpath("./nfe:infProt/nfe:chNFe/text()", namespaces=ns)
         cstats = protocolo.xpath("./nfe:infProt/nfe:cStat/text()", namespaces=ns)
         motivos = protocolo.xpath("./nfe:infProt/nfe:xMotivo/text()", namespaces=ns)
-        numeros = protocolo.xpath("./nfe:infProt/nfe:nProt/text()", namespaces=ns)
+        numero = protocolo.xpath("string(./nfe:infProt/nfe:nProt)", namespaces=ns)
         resultados.append(
             ResultadoPorChave(
                 chave=chaves[0].strip() if chaves else "",
                 cstat=cstats[0].strip() if cstats else "",
                 motivo=motivos[0].strip() if motivos else None,
-                protocolo=numeros[0].strip() if numeros else None,
+                protocolo=numero.strip() or None,
                 protocolo_xml=etree.tostring(protocolo, encoding="utf-8"),
             )
         )

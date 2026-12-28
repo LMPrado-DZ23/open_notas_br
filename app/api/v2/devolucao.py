@@ -181,7 +181,8 @@ async def _anotar_divergencia(
     ator: str,
 ) -> None:
     """A chave autorizada para um XML que não se devolve a ninguém: guarda o protocolo para o operador, registra na
-    trilha e avisa no primeiro caso. O protocolo não tem dado pessoal: chave, nProt, digVal e datas."""
+    trilha e avisa no primeiro caso. O protocolo inteiro fica só no registro, que a conta
+    dona lê; a trilha leva a chave. A chave do emitente pessoa física (produtor rural) traz o CPF dele."""
     primeira = not documentos.tem_autorizacao_de_outro_xml(registro)
     registro.rejeicao = {
         **(registro.rejeicao or {}),

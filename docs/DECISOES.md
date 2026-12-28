@@ -4161,7 +4161,9 @@ está riscado.
    XML: a resposta do envio passa pela conferência que já valia na consulta e no recibo (`conferir_protocolo`, em
    `app/nfe/nfeproc_verificacao.py`). O `digVal` é opcional no `infProt` (`leiauteNFe_v4.00.xsd`): quando não vem, a resposta síncrona não é
    recusada por isso. O espaço em volta dos campos do `infProt`, e qualquer espaço no `digVal` (`base64Binary`), não muda o desfecho
-   (`texto_do_protocolo`, em `app/nfe/veredito.py`); o `protNFe` é guardado como veio.
+   (`texto_do_protocolo`, em `app/nfe/veredito.py`); o `protNFe` é guardado como veio. Campo aninhado, repetido ou com elemento
+   dentro não confere: a nota fica incerta. Na consulta e no recibo, o `cStat` de fora não basta: o próprio `infProt` precisa autorizar e
+   trazer o `nProt`, como no envio.
 6. **Documento já gravado como rejeitado com 120.** O estado é derivado na leitura (`estado_vigente`, `status_vigente`), sem corrigir o banco em
    massa: a prova só vem da SEFAZ. A reconsulta grava a prova com o mesmo número e a mesma chave. Até lá a repetição não transmite, a
    substituição recebe 409 e o número não volta à fila. Os workers da contingência recolhem a linha antiga sozinhos (`na_fila`).
@@ -4178,6 +4180,14 @@ está riscado.
    `docs/integrations/pdv-nfce.md`. Até o cancelamento, as duas notas
    valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele.
 
+9. **No fim do prazo dela, a substituta sai sem a resposta da primeira.** B já foi entregue ao comprador, e a consulta de A pode nunca trazer
+   desfecho. Quando faltam 6 horas ou menos para o prazo de transmissão de B, ou ele já venceu, A ainda é consultada antes, e B sai (com o EPEC,
+   se faltava) na chamada e no worker, mesmo sem a resposta (`FOLGA_DA_ANTERIOR`, em `app/api/v2/contingencia.py`). Autorizada, B traz A em
+   `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: A pode estar autorizada e precisar de cancelamento. A segue incerta e em
+   `/v2/pendentes`, e a reconsulta a resolve. Com a mesma chave não há segunda nota: o autorizador recusa a duplicidade (204). As 6 horas são
+   escolha do motor, não da norma: cobrem várias tentativas do worker, que espera no máximo 1 hora entre elas.
+   Repetir a transmissão de B já autorizada devolve a autorização, sem consultar A.
+
 ### Divergências da fonte
 
 - `leiauteConsSitNFe_v4.00.xsd` não tem o grupo dos alertas no `protNFe`, também no pacote PL_010d v1.03; a nota diz que a consulta o devolve
@@ -4193,6 +4203,10 @@ está riscado.
 - A off-line antiga com 120 substituída por uma tentativa com outra chave (por exemplo, em emissão normal) não entra na fila do worker, que não
   mexe em venda substituída. A reconsulta de A a resolve.
 - A devolução da chave depende da cadeia de `substitui_referencia`, que só o `/v2` tem.
+- Envio perdido, com a consulta sempre devolvendo o protocolo sem `digVal` ou com ele vazio: a nota fica sem desfecho, como já era. A consulta
+  exige o `digVal`, porque sem ele nada liga o protocolo ao XML.
+- O `nfeProc` guarda o `protNFe` como a SEFAZ mandou. Se vier espaço em volta de `tpAmb`, `chNFe`, `nProt`, `cStat`, `dhRecbto`, `xMotivo` ou
+  `verAplic`, o arquivo não passa no XSD de quem o recebe. A nota vale, e o motor não reescreve a prova.
 
 Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
 `tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).

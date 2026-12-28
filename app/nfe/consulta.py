@@ -119,14 +119,13 @@ def interpretar_retorno(xml_fiscal: bytes) -> SituacaoNFe:
     if protocolos:
         protocolo = protocolos[0]
         protocolo_xml = etree.tostring(protocolo, encoding="utf-8")
-        numeros = protocolo.xpath(".//nfe:nProt/text()", namespaces=ns)
-        numero_protocolo = numeros[0] if numeros else None
+        numero_protocolo = protocolo.xpath("string(.//nfe:nProt)", namespaces=ns)
 
     return SituacaoNFe(
         chave=chave,
         cstat=texto("cStat") or "",
         motivo=texto("xMotivo"),
-        protocolo=numero_protocolo.strip() if numero_protocolo else None,
+        protocolo=(numero_protocolo or "").strip() or None,
         protocolo_xml=protocolo_xml,
     )
 

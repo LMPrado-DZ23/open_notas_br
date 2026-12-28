@@ -60,6 +60,7 @@ from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2 import status_servico as status_por_modelo
 from app.contrato_v2.avisos import (
     AvisoV2Out,
+    aviso_de_outra_nota,
     avisos_da_sefaz,
     avisos_do_documento,
     avisos_do_pedido,
@@ -238,9 +239,9 @@ class DocumentoV2Out(ComAvisos):
             "substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a "
             "substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da "
             "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
-            "disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em "
-            "contingência, os dois "
-            "lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+            "disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso "
+            "`OUTRA_NOTA_SEM_RESPOSTA`, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e "
+            "cancele-a se vier autorizada. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
         ),
     )
     sequencia_aviso: int
@@ -1159,6 +1160,7 @@ async def _saida(
     ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = provas.extrair_prova(documento.xml_autorizado if documento else None)
+    outra_nota, sem_resposta = await _outra_nota_da_venda(db, registro, documento)
     return DocumentoV2Out(
         modelo=registro.modelo,
         referencia=registro.referencia,
@@ -1177,32 +1179,47 @@ async def _saida(
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
-        outra_nota_da_venda=await _outra_nota_da_venda(db, registro, documento),
+        outra_nota_da_venda=outra_nota,
         sequencia_aviso=registro.sequencia_aviso,
         avisos=[
             *avisos_do_xml(documento.xml_assinado if documento else None),
             *avisos_da_sefaz(documento.xml_autorizado if documento else None, registro.rejeicao),
+            *([aviso_de_outra_nota(outra_nota)] if outra_nota and sem_resposta else []),
         ],
     )
 
 
+def chave_assinada(documento: FiscalDocument | None) -> str | None:
+    """A chave do XML assinado da tentativa, que continua nele depois de ela a ceder."""
+    achada = re.search(r'Id="NFe([0-9A-Z]{44})"', (documento and documento.xml_assinado) or "")
+    return achada and achada[1]
+
+
 async def _outra_nota_da_venda(
     db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None
-) -> str | None:
-    """Outra tentativa autorizada da mesma venda (a anterior que chegou tarde depois de a substituta sair com outra
-    chave, pela SVC, por exemplo): o autorizador tem as duas notas, e o emitente cancela uma no prazo."""
+) -> tuple[str | None, bool]:
+    """A referência de outra nota da mesma venda, e se ela está sem resposta. É a tentativa autorizada (a anterior que
+    chegou tarde depois de a substituta sair com outra chave, pela SVC, por exemplo): o autorizador tem as duas notas, e
+    o emitente cancela uma no prazo. Sem nenhuma, é a incerta com outra chave, que pode estar autorizada: a substituta
+    saiu no fim do prazo dela sem a resposta (`resolver_anterior`)."""
     if documento is None or not tem_autorizacao(documento) or foi_cancelada(documento):
-        return None
+        return None, False
     modelo = ModeloV2(registro.modelo)
     raiz = await _raiz_da_cadeia(db, registro.tenant_id, modelo, registro.referencia)
+    sem_resposta = None
     for outra in await tentativas_da_cadeia(db, registro.tenant_id, modelo, raiz):
+        if outra.id == registro.id:
+            continue
+        situacao = await _situacao_na_venda(db, outra, ambiente=registro.ambiente)
+        if situacao == AUTORIZADA_NA_VENDA:
+            return outra.referencia, False
         if (
-            outra.id != registro.id
-            and await _situacao_na_venda(db, outra, ambiente=registro.ambiente)
-            == AUTORIZADA_NA_VENDA
+            situacao is not None
+            and contingencia_v2.estado_vigente(outra) in A_RECONSULTAR
+            and chave_assinada(await _documento(db, outra)) != documento.chave
         ):
-            return outra.referencia
-    return None
+            sem_resposta = outra.referencia
+    return sem_resposta, sem_resposta is not None
 
 
 def _emitido(pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out) -> EmissaoV2Out:
