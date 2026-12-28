@@ -44,6 +44,7 @@ from app.danfe.comum import (
     fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    sem_residuo,
 )
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nf3e import ErroNF3e, ler_xml
@@ -123,8 +124,8 @@ def _sinal(x: _Leitor, prod: etree._Element) -> int:
     return -deducao if x.t("n:indDevolucao", prod) else deducao
 
 
-def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, Decimal]:
-    """Linha do item (Divisão IV) e os valores que entram na linha TOTAL."""
+def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, dict[str, Decimal]]:
+    """Linha do item (Divisão IV) e as parcelas, com o sinal do item, que entram na linha TOTAL."""
     prod = det.find(f"{{{NS}}}detItem/{{{NS}}}prod")
     imposto = det.find(f"{{{NS}}}detItem/{{{NS}}}imposto")
     if prod is None or imposto is None:
@@ -145,11 +146,9 @@ def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, 
         # 2.5: "É facultado à Distribuidora a apresentação dos valores dessas contribuições de forma
         # separada"; sem os efetivos no XML, o quadro mostra PIS e COFINS do item.
         efetivos = [x.t("n:PIS/n:vPIS", imposto), x.t("n:COFINS/n:vCOFINS", imposto)]
-    pis_cofins = sinal * sum((_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0))
+    pis, cofins = (sinal * _decimal(v or "0", "PIS/COFINS") for v in efetivos)
     # Opcionais no grupo (ICMS40 não tem base; FCP é opcional): ausente é zero, não erro.
-    valor_icms = sinal * sum(
-        (_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP")), Decimal(0)
-    )
+    v_icms, v_fcp = (sinal * _decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP"))
     aliquota = sum((_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("pICMS", "pFCP")), Decimal(0))
     valor = sinal * _decimal(x.t("n:vProd", prod), "vProd")
     base_icms = sinal * _decimal(x.t("n:vBC", icms) or "0", "vBC")
@@ -159,13 +158,14 @@ def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, 
             f"qtd. {_br(_decimal(x.t('n:qFaturada', prod), 'qFaturada'), ',f')}",
             f"preço unit. R$ {_br(_decimal(x.t('n:vItem', prod), 'vItem'), ',f')}",
             f"valor R$ {_moeda(valor)}",
-            f"PIS/COFINS R$ {_moeda(pis_cofins)}",
+            f"PIS/COFINS R$ {_moeda(pis + cofins)}",
             f"BC ICMS R$ {_moeda(base_icms)}",
             f"alíq. {aliquota}%",
-            f"ICMS R$ {_moeda(valor_icms)}",
+            f"ICMS R$ {_moeda(v_icms + v_fcp)}",
         )
     )
-    return descricao, linha, valor, pis_cofins, valor_icms
+    parcelas = {"vProd": valor, "PIS": pis, "COFINS": cofins, "vICMS": v_icms, "vFCP": v_fcp}
+    return descricao, linha, parcelas
 
 
 def _tributos(x: _Leitor) -> list[tuple[str, str]]:
@@ -194,7 +194,7 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
                 (
                     nome,
                     f"base R$ {_moeda(base_calc)} | alíq. {', '.join(aliquotas)}% | "
-                    f"valor R$ {_moeda(valor)}",
+                    f"valor R$ {_moeda(sem_residuo(valor))}",
                 )
             )
     for nome, caminho in (
@@ -367,17 +367,19 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
             ],
         )
         folhas.imagem("QR CODE", imagem, lado=26 * mm)
-        total_valor = sum((i[2] for i in itens), Decimal(0))
-        total_pc = sum((i[3] for i in itens), Decimal(0))
-        total_icms = sum((i[4] for i in itens), Decimal(0))
+        somas = {
+            tag: sem_residuo(sum((parcelas[tag] for *_, parcelas in itens), Decimal(0)))
+            for tag in ("vProd", "PIS", "COFINS", "vICMS", "vFCP")
+        }
         folhas.bloco(
             "ITENS DA FATURA",
             [
                 *((descricao, linha) for descricao, linha, *_ in itens),
                 (
                     "TOTAL",
-                    f"valor R$ {_moeda(total_valor)} | PIS/COFINS R$ {_moeda(total_pc)} | "
-                    f"ICMS R$ {_moeda(total_icms)}",
+                    f"valor R$ {_moeda(somas['vProd'])} | "
+                    f"PIS/COFINS R$ {_moeda(somas['PIS'] + somas['COFINS'])} | "
+                    f"ICMS R$ {_moeda(somas['vICMS'] + somas['vFCP'])}",
                 ),
             ],
         )

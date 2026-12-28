@@ -42,6 +42,7 @@ from app.danfe.comum import (
     fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    sem_residuo,
 )
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda, total_do_dfe
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
@@ -179,7 +180,7 @@ def extrair_danfag(xml: bytes) -> DadosDanfag:
         linha, valor = _item(det)
         dados.itens.append(linha)
         soma += valor
-    dados.itens.append(("TOTAL", moeda(soma)))
+    dados.itens.append(("TOTAL", moeda(sem_residuo(soma))))
     dados.tributos_e_taxas = [
         (rotulo, moeda(_valor(total, tag)))
         for rotulo, tag in (
