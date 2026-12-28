@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import uuid
 from datetime import date
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -20,7 +21,7 @@ from app.dfe_servicos.ibscbs import TotaisIbsCbs
 from app.dfe_servicos.totais import Regime
 from app.nf3e.pedido import NF3eIn
 from app.nfcom.pedido import DocumentoNFComIn
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from lxml import etree
 from sqlalchemy import select
@@ -29,6 +30,7 @@ from tests import nf3e_comum
 from tests import propriedades as _perfil  # noqa: F401  (registra o perfil do hypothesis)
 from tests.golden_pdf import texto_normalizado
 from tests.notas_fatura_comum import (
+    AJUSTE,
     DEDUCAO,
     MODELOS,
     SOMA,
@@ -394,7 +396,21 @@ def test_fechar_so_troca_a_soma_negativa_que_a_nota_manda(
     assert Regime(dia, homologacao).fechar(soma, na_transicao=listado) == (0 if zera else soma)
 
 
+@given(DATAS, st.integers(0, 5000), st.integers(0, 5000))
+def test_o_total_do_documento_so_tira_o_ajuste_desde_a_incidencia(
+    dia: date, v_nf: int, ajuste: int
+) -> None:
+    """Rejeição 365: "Até 01/03/2027 vTotDFe = total/vNF"; depois, menos o `vProd` do item de ajuste."""
+    prods = [
+        SimpleNamespace(cClass=AJUSTE, vProd_cents=ajuste),
+        SimpleNamespace(cClass="0100101", vProd_cents=7),
+    ]
+    esperado = v_nf - ajuste if dia >= date(2027, 3, 1) else v_nf
+    assert Regime(dia, homologacao=True).v_tot_dfe(v_nf, None, prods) == esperado
+
+
 @given(DATAS, st.lists(st.integers(-3, 50), min_size=13, max_size=13))
+@example(date(2027, 1, 5), [-5] * 13)
 def test_o_total_do_ibs_e_o_da_uf_mais_o_do_municipio(dia: date, v: list[int]) -> None:
     """Rejeição 356, também quando um dos dois vai zerado."""
     regime = Regime(dia, homologacao=True)
