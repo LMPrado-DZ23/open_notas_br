@@ -534,10 +534,7 @@ async def travar_linhas(db: AsyncSession, registro: DocumentoV2) -> None:
     # A releitura perde a alteração pendente nos dois; e o serviço do evento pode ter expirado o registro.
     await db.flush()
     await db.refresh(registro)
-    if registro.fiscal_document_id is not None:
-        await reler_com_trava(
-            db, registro.tenant_id, FiscalDocument.id == registro.fiscal_document_id
-        )
+    await reler_com_trava(db, registro.tenant_id, FiscalDocument.id == registro.fiscal_document_id)
     await db.refresh(registro, with_for_update=True)
 
 

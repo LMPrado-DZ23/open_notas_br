@@ -2744,6 +2744,14 @@ Desenho, para esse lote:
 - **A linha do registro é travada antes de gravar o pedido de evento** (BP-e e variantes, DC-e, NF3e, NF-e, NFC-e, NFCom, NFAg
   e NFGás): o `INSERT` já toma uma trava compartilhada nela pela chave estrangeira, e dois cancelamentos diferentes ao mesmo
   tempo se esperavam (erro do banco ou 5 segundos). Agora um sai e o outro recebe 409.
+- **Depois da rede, o documento fiscal antes do registro**, também por quem só grava o registro (`travar_linhas`): a segunda
+  gravação da mesma linha na transação confere a chave estrangeira e pede a trava do documento. No BP-e, quem voltava da rede
+  travava só o registro, e com outro pedido segurando o documento recebia erro do banco com o cancelamento feito. A reconsulta
+  do evento da NF-e e da NFC-e tinha a mesma ordem.
+- **O pedido de evento desfeito** (nada saiu) só some se ainda for da requisição que o criou: a repetição que o retomou no
+  meio fica com ele. A reconsulta que corria enquanto ele sumia responde 404 `EVENTO_NAO_ENCONTRADO`.
+- **`ja_existia: true` no evento que outro pedido enviou**: dois cancelamentos com justificativas diferentes podem passar os
+  dois da conferência do estado, e o segundo recebe o evento do primeiro. O status segue 201; vale a justificativa registrada.
 - **Índices** da migration 0099 (`CONCURRENTLY`; a repetição refaz o que uma criação interrompida deixou inválido):
   `ix_documentos_v2_tenant_modelo_substitui`, porque a leitura da cadeia varria a tabela, e `ix_invoices_tenant_substitui`,
   parcial, para achar a NFS-e que substituiu outra. Com 100 mil faturas de um tenant, essa busca lia 7.143 páginas e passou

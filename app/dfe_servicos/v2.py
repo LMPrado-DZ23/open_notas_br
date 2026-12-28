@@ -1037,6 +1037,8 @@ async def pedir_evento(
     incerto = (duplicado and not aceito) or desfecho.desfecho_pendente
     await _fechado(perfil, db, registro, documento)
     if aceito:
+        # Com a prova gravada por outra requisição no meio da rede, o serviço desfaz a transação e expira o pedido.
+        await db.refresh(item)
         ja_existia = ja_existia or evento_de_outro_pedido(item, gravado)
         item.estado = "registrado"
         item.nfe_evento_id = gravado.id
