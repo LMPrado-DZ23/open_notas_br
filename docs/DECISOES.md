@@ -4151,8 +4151,10 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
   eventos; a coluna da inutilização e a do documento recebido foram alargadas junto.
 - **As 17 posições em toda operação da nota (2026-12-27).** O cancelamento (110111) aceita 15 ou 17, que é o `TProt` do schema dele,
   e recusa o resto com 422 na v1 e no `/v2`; antes a nota de 17 não cancelava. A inutilização homologada com 17 é `homologada`
-  (NT 2025.002 v1.62, DR17). Limite novo de 15 em qualquer lugar falha em `tests/test_protocolo_17_inventario.py`, que diz o
-  que mede cada um dos que ficaram (CT-e, MDF-e, BP-e, NSU, recibo e `idLote`).
+  (NT 2025.002 v1.62, DR17). `tests/test_protocolo_17_inventario.py` conta, em cada função, campo e constante, os limites
+  de 15 escritos como regex, tamanho comparado, fatia, `max_length` ou coluna, também por constante nomeada, e diz o que mede cada
+  um dos que ficaram (CT-e, MDF-e, BP-e, NSU, recibo e `idLote`). Não segue um tamanho guardado em variável nem `range`: esses
+  ficam com os testes das rotas e com a conferência das colunas.
 - **110112 com protocolo de 17: 422, sem envio.** O pacote do cancelamento por substituição (`e110112_v1.00.xsd`; NT 2018.004, P23)
   só comporta 15 no `nProt` da nota. A mensagem diz o caminho: o 110111, que aceita as 17, se a UF ainda o aceitar para a nota, ou
   a SEFAZ da UF. O protocolo **do evento** pode voltar com 17 (NT 2025.002 v1.62, R51): a prova é conferida pelo schema geral dos
@@ -4208,8 +4210,10 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
   (Lei 10.637, art. 1º, § 3º, XIV; Lei 10.833, art. 1º, § 3º, XIII). A v1 não pergunta qual das duas o emitente usa: aceita a
   receita inteira e a receita sem o `valor_icms` do item, e o `vBC` leva a que o valor declarado prova. É a mesma no PIS e na
   COFINS: um em cada base é `TRIBUTO_INCONSISTENTE`, com as duas na mensagem. Quando o centavo de tolerância cabe nas duas (valor
-  pequeno), fica a mais próxima da conta sem arredondar e, empatada, a receita inteira. Item sem desconto nem acréscimo continua
-  sem conferência, mas o `vBC` dele também acompanha o valor, quando ele prova a base sem o ICMS.
+  pequeno), decide a nota: a base sem o ICMS só quando outro item a prova e nenhum prova a receita inteira; na dúvida, a receita
+  inteira, que é o que saía antes. Item sem desconto nem acréscimo continua sem conferência, mas o `vBC` dele também acompanha o
+  valor, quando ele prova a base sem o ICMS. O motor confere a conta, não se o ICMS deveria estar na base: isso é decisão do
+  emitente com o contador, e a descrição do campo diz isso.
 - **NFC-e.** A da v1 sai sempre com `indPres` 1, então `modFrete` diferente de 9 é a X02-10 (753, obrigatória, p. 123): agora é
   recusada antes de gastar número, com ou sem frete. Seguro e outras despesas não têm regra que os vede e seguem como na NF-e.
 - **`cst` do item.** Só `00`: outro valor é 422 na validação do corpo.
