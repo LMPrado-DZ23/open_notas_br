@@ -27,6 +27,21 @@ certificado.
 | [`brizu.md`](brizu.md) | atendimento pago do Brizu vira NFS-e | pronto e idempotente |
 | [`pdv-nfce.md`](pdv-nfce.md) | PDV com NFC-e: emitir, off-line, imprimir, regularizar, cancelar, substituir, repetir | transporte simulado; SEFAZ real `BLOCKED` (D2, D3) |
 
+## Consultar a situação também grava
+
+`GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao` e `GET /v1/transportes/consulta` perguntam ao autorizador. Se o
+documento é seu e a resposta prova que ele foi cancelado, ele passa a **cancelado** aqui, sem volta: o Fisco já o cancelou.
+
+- **Vale com chave só de `leitura`** em homologação, porque a consulta só grava o que o Fisco prova. Em produção a mesma consulta
+  exige `emissao`. Tirar a marca "SITUAÇÃO A CONFIRMAR" é ato do emitente e exige `emissao` sempre: com chave de leitura é 403
+  `ESCOPO_INSUFICIENTE`.
+- **Fica na trilha de auditoria:** ação `documento.cancelado_pela_consulta`, com o prefixo da chave de API (ou o worker), a rota e o
+  protocolo do evento.
+- **NF-e ou NFC-e sem resposta que já foi cancelada no Fisco:** `POST /v1/{nfe,nfce}/{chave}/reconciliar` ou, no `/v2`, `reconsultar`. Ela
+  termina `cancelado` se a resposta traz o protocolo da autorização e o evento de cancelamento. Faltando um dos dois, nada é
+  gravado: o `/v2` segue em `situacao_incerta` (`em_contingencia` se saiu em contingência) e a saída é reconsultar mais tarde. Não reenvie a
+  nota nem dê o número como livre.
+
 ## Padrão de erro que vale para todas
 
 | HTTP | Significado | O que fazer |

@@ -12367,7 +12367,7 @@
                 "reconciliar"
               ]
             },
-            "description": "Também é por aqui que o emitente confirma a NFC-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e\ncujo PDF sai com \"SITUAÇÃO A CONFIRMAR\". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não\nlista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a\nmarca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota\nautorizada sem a marca é 422."
+            "description": "Também é por aqui que o emitente confirma a NFC-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e\ncujo PDF sai com \"SITUAÇÃO A CONFIRMAR\". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não\nlista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a\nmarca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota\nautorizada sem a marca é 422.\n\nNota sem resposta que o Fisco já cancelou (101, 151 ou 155): termina cancelada, se a resposta traz o protocolo da autorização\ne o evento de cancelamento. Faltando um dos dois, nada é gravado; consulte de novo mais tarde, sem reenviar a nota."
           }
         },
         {
@@ -13452,7 +13452,7 @@
                 "reconciliar"
               ]
             },
-            "description": "Também é por aqui que o emitente confirma a NF-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e\ncujo PDF sai com \"SITUAÇÃO A CONFIRMAR\". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não\nlista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a\nmarca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota\nautorizada sem a marca é 422."
+            "description": "Também é por aqui que o emitente confirma a NF-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e\ncujo PDF sai com \"SITUAÇÃO A CONFIRMAR\". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não\nlista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a\nmarca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota\nautorizada sem a marca é 422.\n\nNota sem resposta que o Fisco já cancelou (101, 151 ou 155): termina cancelada, se a resposta traz o protocolo da autorização\ne o evento de cancelamento. Faltando um dos dois, nada é gravado; consulte de novo mais tarde, sem reenviar a nota."
           }
         },
         {
