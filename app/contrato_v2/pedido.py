@@ -1297,7 +1297,6 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             if pedido.dhSaiEnt is None
             else pedido.dhSaiEnt.astimezone(FUSO_BRASILIA).date(),
             ambiente=pedido.ambiente,
-            valor_da_nota=icms_tot["vNF"],
             emit=emit,
             ie_emitente=pedido.emitente.ie,
             codigo_municipio_emitente=pedido.emitente.codigo_municipio,

@@ -12,7 +12,6 @@ from __future__ import annotations
 import calendar
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
 
 from app.contrato_v2.regras import MOC, NT_TIPO_2, Arvore, Contexto, Registrar, _regra
 from app.contrato_v2.regras_rtc import ETAPA_2
@@ -31,8 +30,6 @@ UF_SUFRAMA = frozenset({"AC", "AM", "RO", "RR"})
 SUFRAMA_NO_AP = frozenset({"1600303", "1600600"})
 #: B07: séries da nota avulsa emitida no site do Fisco, com o CNPJ da SEFAZ na chave (exceção da C27-20).
 SERIES_DA_AVULSA = range(890, 900)
-#: W16-30 (780): valor padrão; a UF pode ter outro, que nenhuma fonte versionada lista.
-LIMITE_DO_VAREJO = Decimal(200_000)
 #: I14-10 (817): além da exportação, as operações vinculadas a ela.
 CFOP_VINCULADO_A_EXPORTACAO = frozenset(
     {"1501", "2501", "5501", "5502", "5504", "5505", "6501", "6502", "6504", "6505"}
@@ -47,7 +44,6 @@ class Complementos:
     #: Data da saída em Brasília; sem `dhSaiEnt`, a da emissão.
     saida: date
     ambiente: str
-    valor_da_nota: Decimal
     #: Tags do `emit` que o pedido acrescenta às do cadastro da nota.
     emit: Arvore
     ie_emitente: str
@@ -145,17 +141,6 @@ def _municipio_do_consumo(ctx: Contexto, registrar: Registrar) -> None:
             f"{NT_RTC}, B12a: cMunFGIBS só sem o endereço do destinatário, que a NF-e sempre tem ({MOC}, E05-10, 726)",
             tag="cMunFGIBS",
             recebido=informado,
-        )
-
-
-def _limite_do_varejo(ctx: Contexto, extra: Complementos, registrar: Registrar) -> None:
-    if (ctx.modelo == "65" or ctx.tipo_2) and extra.valor_da_nota > LIMITE_DO_VAREJO:
-        _regra(
-            registrar,
-            f"{NT_TIPO_2}, W16-30 (780): total da NFC-e ou da NF-e com tpImp 6 acima do limite da SEFAZ",
-            tag="total/vNF",
-            recebido=str(extra.valor_da_nota),
-            esperado=f"<= {LIMITE_DO_VAREJO}",
         )
 
 
@@ -501,7 +486,6 @@ def conferir(ctx: Contexto, extra: Complementos, registrar: Registrar) -> None:
     _impressao(ctx, registrar)
     _descricao_em_homologacao(ctx, extra, registrar)
     _municipio_do_consumo(ctx, registrar)
-    _limite_do_varejo(ctx, extra, registrar)
     _datas(ctx, extra, registrar)
     _ie_do_substituto(ctx, extra, registrar)
     if ETAPA_2.vigente(ctx.data_emissao, extra.ambiente):

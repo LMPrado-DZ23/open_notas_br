@@ -4250,7 +4250,7 @@ testes em `tests/test_nfe_campos_comuns.py`.
 - **`retTrib`.** Fica fora da conferência de totais: nenhum grupo do item soma nele. Zero é ausência (`TDec_1302Opc`).
 - **`tpImp`.** O XML leva o tipo; o PDF não muda. O `a4` daqui é paisagem, então o `tpImp` 1 explícito também recebe
   `DANFE_DIFERE_DO_TPIMP`; omitido, continua saindo 1, sem aviso, como antes.
-- **`tpImp` 6 (NT 2026.002 v1.11).** A NF-e segue as condições da NFC-e (705, 708, 715 a 718, 348, 382, 742, 753, 755 a 760, 766, 780) e leva
+- **`tpImp` 6 (NT 2026.002 v1.11).** A NF-e segue as condições da NFC-e (705, 708, 715 a 718, 348, 382, 742, 753, 755 a 760, 766) e recebe o aviso da 780. Leva
   `infNFeSupl` com o QR Code v3 e as URLs da NFC-e da UF. A extensão ao tipo 6 das regras 750, 751 e 752 está **riscada** na página 19 da NT e não
   é aplicada. Fora: a emissão off-line (`tpEmis` 9) e o impresso.
 - **NFC-e, da mesma NT.** `indPres` 5 passa a ser aceito, com `cMunFGIBS` obrigatório (1005, NT 2025.002-RTC v1.62), e o CFOP 5.910
@@ -4259,8 +4259,9 @@ testes em `tests/test_nfe_campos_comuns.py`.
   conferido pela lista inteira da I08-150 (725). As observações dizem que "poderá ser permitido" o 5.949 no RS (CST 90, CSOSN 900) e
   em SP (CST 40, CSOSN 900), e o 5.405 no CE (CST 90, CSOSN 900): o motor aceita e a SEFAZ decide, como no CST 90. Na N12a-40, o
   texto do RS diz "CST 90"; vale a I08-150, que dá CSOSN 900 ou CST 90.
-- **Limite do varejo (W16-30, 780; mesma NT, p. 18, e MOC, p. 122).** NFC-e e `tpImp` 6 com `vNF` acima de R$ 200.000,00 são recusados.
-  É o valor padrão; a UF pode ter outro, que nenhuma fonte versionada lista.
+- **Limite do varejo (W16-30, 780; mesma NT, p. 18, e MOC, p. 122).** NFC-e e `tpImp` 6 com `vNF` acima de R$ 200.000,00 saem com o
+  aviso `LIMITE_DO_VAREJO`, sem 422. O valor é parametrizável por UF, R$ 200.000,00 é o padrão e nenhuma fonte versionada lista o de
+  cada UF: recusar barraria a nota que a UF autoriza. A SEFAZ rejeita com 780 onde couber. Recusar pede tabela oficial por UF.
 - **Atraso do varejo (B09-40, 704; mesma NT, p. 8).** Não é conferido: a conta é entre o `dhEmi` e o relógio da SEFAZ na recepção.
   Está nos limites das capacidades.
 - **`cMunFGIBS` (B12a).** Só vai sem o endereço do destinatário, e a E05-10 (726) exige esse endereço em toda NF-e. O campo fica só na
@@ -4271,7 +4272,8 @@ testes em `tests/test_nfe_campos_comuns.py`.
   não está entre as colunas obrigatórias do 3.1.7 e não é impresso.
 - **`identProd` (NT 2025.002-RTC v1.62, p. 21, LC02 e LC03).** O leiaute pede o tipo 04 (IMEI) no NCM 85171300 e ao menos um
   `cIdentProd` nos tipos que não são 91 nem 99. Não há rejeição, e o XSD aceita: a nota sai com aviso. O mesmo vale para o `tpAto` fora
-  do `indProc` 0 (Z13, NT 2021.004 v1.35, p. 13). A falta do grupo no NCM 85171300 não gera aviso.
+  do `indProc` 0 (Z13, NT 2021.004 v1.35, p. 13). No NCM 85171300, a falta do grupo ou do `tpIdentProd` gera o mesmo aviso do tipo
+  diferente de 04, porque a obrigação da LC02 é de preencher.
 - **Importação de planilha.** O CSV de lote é só de NFS-e: não há coluna de NF-e a acrescentar.
 - **`/v1`.** Não muda: os campos são do `/v2`.
 
@@ -4290,6 +4292,8 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
 - **`tpImp` da nota referenciada.** Não está na chave. Se a nota está na conta e foi autorizada, o motor lê o XML autorizado; se não,
   sai o aviso `REFERENCIA_NAO_CONFERIDA`. A nota de outra conta conta como desconhecida. `refNFeSig` (código zerado) só recebe o aviso: a regra
   fala da tag `refNFe`.
+- **Repetição e `REFERENCIA_NAO_CONFERIDA`.** O aviso depende do que a conta sabe da nota referenciada na hora da resposta: some se
+  ela é autorizada depois e aparece se o XML dela é apagado. O documento e o status não mudam, e nada é guardado para repeti-lo.
 - **Contranota de produtor.** Com `refNFP` vedado, o caminho é `refNFe` com a NF-e do produtor. BA10-20 a BA10-50 são facultativas da
   UF e não são conferidas.
 - **Riscado na nota e não aplicado:** BA05-10, BA06-10, BA12-10 a BA15-10, BA20-10, BA20-20, I08-184, I08-186 e VC02-50. VC02-04 e VC02-40 valem

@@ -2,7 +2,8 @@
 
 Aviso não muda o documento nem o desfecho. O do total sai do XML gravado (`app.tributario.aviso_total_dfe`); os outros são
 função do pedido e da data de emissão, que na nota gravada é a dela. Por isso a repetição da mesma referência devolve os
-mesmos avisos sem que nada precise ser guardado. Os do IBS e da CBS só saem na nota emitida desde 2027; os outros, em
+mesmos avisos sem que nada precise ser guardado; o da nota referenciada é a exceção, porque segue o estado dela
+(`app.contrato_v2.referencias`). Os do IBS e da CBS só saem na nota emitida desde 2027; os outros, em
 qualquer data.
 """
 
@@ -17,7 +18,7 @@ from pydantic import Field
 
 from app.contrato_v2.grupos import IbsCbsIn
 from app.contrato_v2.pedido import ItemV2In, PedidoV2In, data_emissao, id_dest_efetivo
-from app.contrato_v2.regras import CENTAVO, MOC
+from app.contrato_v2.regras import CENTAVO, MOC, NT_TIPO_2
 from app.contrato_v2.regras_complementos import NT_AGRO, recopi_valido
 from app.contrato_v2.regras_rtc import ETAPA_3, NT
 from app.core.fiscal import FUSO_BRASILIA
@@ -135,6 +136,8 @@ _IMPRESSO = {
     "3": "3 (simplificado) e o PDF padrão é o a4: peça formato=simplificado",
     "6": "6 (Simplificado Tipo 2) e esse impresso ainda não existe aqui: o PDF sai no formato a4 ou simplificado",
 }
+#: W16-30 (780): valor padrão, em centavos; a UF pode ter outro, que nenhuma fonte versionada lista.
+_LIMITE_DO_VAREJO = 20_000_000
 #: B10-20 e B10-30 (504 e 505): dias aceitos entre a autorização e a saída, para mais ou para menos.
 _PRAZO_DA_SAIDA = timedelta(days=30)
 
@@ -156,6 +159,22 @@ def _da_saida(pedido: PedidoV2In) -> list[AvisoV2Out]:
             "ide/dhSaiEnt",
             f"{MOC}, {regra}",
             f"{problema}: a SEFAZ da UF do emitente pode recusar a nota (regra facultativa)",
+        )
+    ]
+
+
+def _do_limite_do_varejo(pedido: PedidoV2In) -> list[AvisoV2Out]:
+    """Só a NFC-e e a NF-e com `tpImp` 6 levam `nfce` ou esse tipo; recusar exigiria o limite de cada UF."""
+    varejo = pedido.nfce is not None or pedido.tpImp == "6"
+    if not varejo or pedido.total.vNF_cents <= _LIMITE_DO_VAREJO:
+        return []
+    return [
+        _aviso(
+            "LIMITE_DO_VAREJO",
+            "total/vNF",
+            f"{NT_TIPO_2}, W16-30 (780)",
+            "total acima de R$ 200.000,00, o limite padrão da NFC-e e da NF-e com tpImp 6: a UF pode ter outro, e a "
+            "SEFAZ pode rejeitar a nota (780)",
         )
     ]
 
@@ -187,14 +206,13 @@ _NCM_SMARTPHONE = "85171300"
 def _da_identificacao(item: ItemV2In) -> list[tuple[str, str, str, str]]:
     """O leiaute descreve estas condições sem regra de validação, e o XSD aceita a falta delas."""
     grupo = item.identProd
-    if grupo is None or grupo.tpIdentProd is None:
-        return []
+    tipo = grupo.tpIdentProd if grupo is not None else None
     achados = []
-    if grupo.tpIdentProd not in _SEM_CODIGO_DO_PRODUTO and grupo.cIdentProd is None:
+    if grupo and tipo and tipo not in _SEM_CODIGO_DO_PRODUTO and grupo.cIdentProd is None:
         achados.append(
             ("cIdentProd", "LC03", "tpIdentProd diferente de 91 e 99 pede ao menos um cIdentProd")
         )
-    if item.NCM == _NCM_SMARTPHONE and grupo.tpIdentProd != "04":
+    if item.NCM == _NCM_SMARTPHONE and tipo != "04":
         achados.append(
             ("tpIdentProd", "LC02", f"o NCM {_NCM_SMARTPHONE} é identificado pelo IMEI (tipo 04)")
         )
@@ -416,6 +434,7 @@ def _dos_complementos(pedido: PedidoV2In) -> list[AvisoV2Out]:
         ]
     return [
         *avisos,
+        *_do_limite_do_varejo(pedido),
         *_dos_itens(pedido),
         *_dos_processos(pedido),
         *_do_regime_especial(pedido),

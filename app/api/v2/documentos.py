@@ -1167,7 +1167,12 @@ async def _emitido(
         # A repetição avisa pela emissão da nota, e não pela hora em que o pedido voltou.
         documento = await _documento(db, registro)
         gravada = _RE_DH_EMI.search((documento and documento.xml_assinado) or "")
-        emissao = datetime.fromisoformat(gravada[1]) if gravada else registro.created_at
+        # O `dhEmi` não tem fração de segundo, e o registro tem.
+        emissao = (
+            datetime.fromisoformat(gravada[1])
+            if gravada
+            else registro.created_at.replace(microsecond=0)
+        )
         pedido = pedido.model_copy(update={"dhEmi": emissao})
     avisos = [
         *avisos_do_pedido(pedido),

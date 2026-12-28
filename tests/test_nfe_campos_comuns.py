@@ -787,16 +787,34 @@ def _de_valor(corpo: dict, centavos: int) -> dict:
 
 
 @VAREJO
-def test_780_limita_o_total_no_varejo(base, modelo):
+async def test_780_avisa_o_total_acima_do_padrao_do_varejo(cliente, tenant_pronto, base, modelo):
     """NT 2026.002 v1.11, W16-30, p. 18: R$ 200.000,00 é o valor padrão, que a UF pode mudar."""
     destinatario = V()["destinatario"]
-    limite = _com(_de_valor(base(), 20_000_000), destinatario=destinatario)
-    assert not _erros(limite, modelo)
-    acima = _com(_de_valor(base(), 20_000_001), destinatario=destinatario)
-    ((tag, regra),) = _regras(acima, modelo)
-    assert (tag, "W16-30 (780)" in regra) == ("total/vNF", True)
-    if modelo == "55":
-        assert not _erros(_com(acima, tpImp="1"))
+    slug = "nfce" if modelo == "65" else "nfe"
+    for centavos, esperado in ((20_000_000, False), (20_000_001, True)):
+        corpo = _com(
+            _de_valor(base(), centavos), destinatario=destinatario, referencia=uuid.uuid4().hex
+        )
+        primeira = await _emitir(cliente, tenant_pronto, corpo, slug)
+        assert primeira.status_code == 201, primeira.text
+        avisos = primeira.json()["avisos"]
+        achados = [a for a in avisos if a["codigo"] == "LIMITE_DO_VAREJO"]
+        assert [(a["tag"], a["item"]) for a in achados] == (
+            [("total/vNF", None)] if esperado else []
+        )
+        for aviso in achados:
+            assert "W16-30 (780)" in aviso["regra"]
+            for trecho in ("R$ 200.000,00", "a UF pode ter outro", "rejeitar a nota (780)"):
+                assert trecho in aviso["mensagem"]
+        repetida = await _emitir(cliente, tenant_pronto, corpo, slug)
+        assert (repetida.status_code, repetida.json()["avisos"]) == (200, avisos)
+
+
+def test_780_nao_avisa_na_nfe_comum():
+    corpo = _com(_de_valor(tipo_2(), 20_000_001), destinatario=V()["destinatario"], tpImp="1")
+    assert not _erros(corpo)
+    avisos = avisos_do_pedido(PedidoV2In.model_validate(corpo))
+    assert "LIMITE_DO_VAREJO" not in [a.codigo for a in avisos]
 
 
 # ------------------------------------------------------------------ avisos
@@ -879,6 +897,9 @@ def test_aviso_do_recopi_pela_data_da_emissao():
         ("85171300", {"tpIdentProd": "05", "cIdentProd": ["123"]}, ["tpIdentProd"]),
         ("85171300", {"tpIdentProd": "05"}, ["cIdentProd", "tpIdentProd"]),
         ("85171300", {"tpIdentProd": "04", "cIdentProd": ["490154203237518"]}, []),
+        ("85171300", None, ["tpIdentProd"]),
+        ("85171300", {"cIdentProd": ["123"]}, ["tpIdentProd"]),
+        ("85171300", {"indAutomotor": "0"}, ["tpIdentProd"]),
     ],
 )
 def test_aviso_da_identificacao_do_produto(ncm, grupo, esperado):
@@ -903,6 +924,8 @@ def test_aviso_do_ato_concessorio_fora_da_sefaz():
     [
         ({"nRECOPI": RECOPI[:-1] + "4"}, "RECOPI_INVALIDO"),
         ({"identProd": {"tpIdentProd": "01"}}, "IDENTPROD_FORA_DO_LEIAUTE"),
+        ({"NCM": "85171300"}, "IDENTPROD_FORA_DO_LEIAUTE"),
+        ({"NCM": "85171300", "identProd": {"indAutomotor": "0"}}, "IDENTPROD_FORA_DO_LEIAUTE"),
     ],
 )
 async def test_nota_com_aviso_do_produto_sai_e_repete_o_aviso(
@@ -960,6 +983,29 @@ async def test_sem_dh_emi_a_repeticao_avisa_pela_emissao_gravada(
             .where(DocumentoV2.referencia == corpo["referencia"])
             .values(created_at=antes)
         )
+    await sessao_db.commit()
+    repetida = await _emitir(cliente, tenant_pronto, corpo, "nfe")
+    assert (repetida.status_code, repetida.json()["avisos"]) == (200, [])
+
+
+async def test_saida_no_segundo_da_emissao_sem_o_xml(cliente, tenant_pronto, sessao_db):
+    """O `dhEmi` não tem fração de segundo e o registro tem: sem o XML, a repetição diz o mesmo que a primeira."""
+    emissao = datetime.now(FUSO_BRASILIA).replace(microsecond=0) + timedelta(minutes=1)
+    corpo = _com(V(), dhSaiEnt=emissao.isoformat(), referencia=uuid.uuid4().hex)
+    corpo.pop("dhEmi")
+    primeira = await _emitir(cliente, tenant_pronto, corpo, "nfe")
+    assert (primeira.status_code, primeira.json()["avisos"]) == (201, [])
+    documento = (
+        await sessao_db.execute(
+            select(FiscalDocument).where(FiscalDocument.chave == primeira.json()["chave"])
+        )
+    ).scalar_one()
+    documento.xml_assinado = documento.xml_autorizado = None
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == corpo["referencia"])
+        .values(created_at=emissao + timedelta(microseconds=500_000))
+    )
     await sessao_db.commit()
     repetida = await _emitir(cliente, tenant_pronto, corpo, "nfe")
     assert (repetida.status_code, repetida.json()["avisos"]) == (200, [])

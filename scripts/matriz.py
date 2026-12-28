@@ -1055,7 +1055,7 @@ _CELULAS_NFE = (
             "dele, IE do substituto por UF (211, sem roteiro versionado). Prefixo GS1 (882, 884), uTrib por NCM no comércio exterior "
             "(817) e os avisos do regime especial (941) e do agropecuario (309, 310, 312, 835, 836) pelas tabelas do Portal "
             "(scripts.extrair_tabelas_nfe --check) em tests/test_nfe_tabelas_portal.py; referências vedadas pela NT 2026.002 "
-            "v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py. Limite do tpImp 6 (780); 1291 a 1302 só na "
+            "v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py. Aviso do limite do tpImp 6 (780); 1291 a 1302 só na "
             "etapa 2 (22/02 e 22/03/2027). A 704 depende do relógio da SEFAZ e não é conferida"
         ),
     ),
@@ -1297,7 +1297,7 @@ _CELULAS_NFCE = (
             "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido. CFOP pela tabela "
             "do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py). Pelo /v2, os campos comuns do leiaute que a NFC-e admite "
             "(GTIN, unidade tributável, emit, dest, retTrib, infAdic, agropecuario, tpImp 4 e 5, cMunFGIBS com indPres 5), o "
-            "CST 61 e o limite de R$ 200.000,00 (780) em tests/test_nfe_campos_comuns.py; a 704 não é conferida"
+            "CST 61 e o aviso do limite de R$ 200.000,00 (780) em tests/test_nfe_campos_comuns.py; a 704 não é conferida"
         ),
     ),
     *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
