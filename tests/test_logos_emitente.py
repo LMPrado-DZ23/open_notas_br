@@ -404,6 +404,20 @@ async def test_sem_emitente_legivel_nao_ha_logo(cliente, sessao_db, dono, xml) -
     assert await logo_do_emitente(sessao_db, uuid.uuid4(), achada) is None
 
 
+def test_o_objeto_nao_leva_documento_nem_imagem_para_o_log() -> None:
+    linha = LogoEmitente(documento=CPF, imagem=b"imagem")
+    assert CPF not in repr(linha) and "imagem" not in repr(linha)
+
+
+async def test_cada_emitente_do_tenant_recebe_a_propria_logo(cliente, sessao_db, dono) -> None:
+    for documento, tamanho in ((CNPJ, (40, 30)), (CNPJ_ALFA, (30, 40)), (CPF, (20, 20))):
+        assert (await _enviar(cliente, dono, _imagem("PNG", tamanho), documento)).status_code == 201
+    linhas = {linha.documento: linha for linha in await _linhas(sessao_db)}
+    for documento, linha in linhas.items():
+        xml = f"<a><emit><CNPJ>{documento}</CNPJ></emit></a>"
+        assert await logo_do_emitente(sessao_db, linha.tenant_id, xml) == linha.imagem
+
+
 @pytest.mark.parametrize("representacao", sorted(XML_POR_REPRESENTACAO))
 def test_o_emitente_e_achado_em_todos_os_leiautes(representacao) -> None:
     documento = documento_do_emitente(XML_POR_REPRESENTACAO[representacao]())
