@@ -15,8 +15,10 @@ import pytest
 from app.contrato_v2.contingencia import sem_campos_de_contingencia
 from app.core.resiliencia import registro_padrao
 from app.danfe.comum import TEXTO_SIMULACAO
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument
+from app.db.models.tenant import Tenant
 from app.dce import xsd as dce_xsd
 from app.dfe_servicos import xsd as nucleo_xsd
 from lxml import etree
@@ -254,7 +256,7 @@ async def test_onb_021_043_queda_na_normal_so_da_contingencia_depois_do_217(
 
 
 async def test_onb_043_queda_e_217_na_regularizacao_mantem_a_contingencia(
-    caso, cliente, tenant, autoridade
+    caso, cliente, tenant, autoridade, sessao_db
 ) -> None:
     doc = await _em_contingencia(cliente, tenant, caso)
     ref = doc["referencia"]
@@ -265,6 +267,13 @@ async def test_onb_043_queda_e_217_na_regularizacao_mantem_a_contingencia(
     assert consultada["estado"] == "em_contingencia"
     assert consultada["contingencia"]["situacao"] == "sem_confirmacao"
     assert autoridade.chamadas == ["envio", "consulta"]
+    atores = await sessao_db.scalars(
+        select(AuditoriaEvento.ator).where(
+            AuditoriaEvento.acao == f"v2.{caso.slug}.reconsultar",
+            AuditoriaEvento.recurso_id == doc["chave"],
+        )
+    )
+    assert list(atores) == [await sessao_db.scalar(select(Tenant.api_key_prefix))]
     autoridade.consulta = cai
     assert (await rota(cliente, tenant, caso.slug, ref, "/reconsultar")).status_code == 504
     autoridade.consulta, autoridade.envio = autoridade.nao_consta, autoridade.autoriza

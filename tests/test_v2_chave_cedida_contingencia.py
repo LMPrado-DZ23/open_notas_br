@@ -19,6 +19,7 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
+from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from sqlalchemy import func, select, update
 
@@ -205,18 +206,21 @@ async def test_a_consulta_devolve_a_chave_a_primeira_em_todo_caminho(
     await _conferir_devolvida(cliente, tenant_pronto, sefaz, modelo, ref_a, ref_b, chave)
 
 
+@pytest.mark.parametrize("quem", ["worker", "v1-reconciliar"])
 async def test_a_trilha_da_devolucao_diz_quem_pediu(
-    cliente, tenant_pronto, sefaz, sessao_db
+    cliente, tenant_pronto, sefaz, sessao_db, quem
 ) -> None:
-    await _reemitida(cliente, tenant_pronto, sefaz, sessao_db, "nfce", "9", "9")
-    await _worker(sefaz, "nfce")
+    achados = await _reemitida(cliente, tenant_pronto, sefaz, sessao_db, "nfce", "9", "9")
+    await _acionar(quem, cliente, tenant_pronto, sefaz, "nfce", *achados)
+    prefixo = await sessao_db.scalar(select(Tenant.api_key_prefix))
+    ator = regularizacao_nfce.ATOR if quem == "worker" else prefixo
     trilha = await sessao_db.scalars(
         select(AuditoriaEvento).where(AuditoriaEvento.acao == "v2.nfce.reconsultar")
     )
     eventos = [(e.ator, e.resultado, e.detalhe["cstat"]) for e in trilha if "motivo" in e.detalhe]
     assert sorted(eventos) == [
-        (regularizacao_nfce.ATOR, "autorizado", "120"),
-        (regularizacao_nfce.ATOR, "rejeitado", "204"),
+        (ator, "autorizado", "120"),
+        (ator, "rejeitado", "204"),
     ]
 
 
@@ -349,6 +353,9 @@ async def test_queda_depois_da_devolucao_a_linha_ja_esta_fechada(
     monkeypatch.setattr(regularizacao_nfce, "_reler", some)
     assert (await _worker(sefaz, "nfce"))["falhas"] == 1
     monkeypatch.undo()
+    # No banco, antes de qualquer leitura pela rota, que também acertaria a linha.
+    async with obter_sessionmaker()() as sessao:
+        assert await sessao.scalar(select(DocumentoContingencia.status)) == "autorizada"
     await _conferir_devolvida(cliente, tenant_pronto, sefaz, "nfce", ref_a, ref_b, chave)
 
 
@@ -560,10 +567,11 @@ async def test_documento_so_da_v1_nao_tem_primeira_nota(cliente, tenant_pronto, 
     async with obter_sessionmaker()() as sessao:
         linha = await sessao.scalar(select(DocumentoContingencia))
         await sessao.execute(update(DocumentoV2).values(fiscal_document_id=None))
-        assert (
-            await desfecho.resolver_anterior(sessao, linha=linha, transporte=Autoridade(), ator="x")
-            is False
+        autoridade = Autoridade()
+        assert not await desfecho.resolver_anterior(
+            sessao, linha=linha, transporte=autoridade, ator="x"
         )
+    assert autoridade.chamadas == []
 
 
 @pytest.mark.parametrize("resposta", ["fora-do-leiaute", "de-outra-chave"])
@@ -604,3 +612,34 @@ async def test_devolucao_que_outra_requisicao_fez_antes_da_trava(
     monkeypatch.setattr(devolucao, "travar", some_a_chave)
     resposta = await rota(cliente, tenant_pronto, "nfce", ref_b, "/reconsultar")
     assert (resposta.status_code, resposta.json()["codigo"]) == (504, "AUTORIZADOR_INACESSIVEL")
+
+
+async def test_v1_nao_diz_autorizada_quando_a_chave_mudou_de_nota_sem_a_prova(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+) -> None:
+    """Entre a consulta e a trava, a chave foi para o documento de A, ainda sem a autorização gravada."""
+    ref_a, ref_b, chave = await _reemitida(
+        cliente, tenant_pronto, sefaz, sessao_db, "nfce", "9", "9"
+    )
+    ids = {
+        ref: await sessao_db.scalar(
+            select(DocumentoV2.fiscal_document_id).where(DocumentoV2.referencia == ref)
+        )
+        for ref in (ref_a, ref_b)
+    }
+    await sessao_db.rollback()
+    original = devolucao.travar
+
+    async def muda_de_nota(db, tenant_id, recurso: str) -> None:
+        if recurso.startswith("contingencia:"):
+            await _gravar(
+                update(FiscalDocument).where(FiscalDocument.id == ids[ref_b]).values(chave=None),
+                update(FiscalDocument).where(FiscalDocument.id == ids[ref_a]).values(chave=chave),
+            )
+        await original(db, tenant_id, recurso)
+
+    monkeypatch.setattr(devolucao, "travar", muda_de_nota)
+    resposta = await cliente.post(
+        f"/v1/nfce/{chave}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+    )
+    assert (resposta.status_code, resposta.json()["codigo"]) == (404, "DOCUMENTO_NAO_ENCONTRADO")

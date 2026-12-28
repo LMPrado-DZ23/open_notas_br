@@ -214,6 +214,12 @@ def test_verificador_recusa_schema_invalido(monkeypatch):
             ),
             "digval_divergente",
         ),
+        (
+            lambda raiz: raiz.find(f".//{{{NS_NFE}}}infProt").remove(
+                raiz.find(f".//{{{NS_NFE}}}infProt/{{{NS_NFE}}}digVal")
+            ),
+            "digval_divergente",
+        ),
     ],
 )
 def test_verificador_recusa_estruturas_invalidas(monkeypatch, mutador, motivo):
