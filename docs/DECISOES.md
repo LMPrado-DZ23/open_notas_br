@@ -2751,7 +2751,7 @@ Desenho, para esse lote:
 - **O pedido de evento desfeito** (nada saiu) é relido com trava, em todo modelo e na NFS-e, e só some se ainda está sem
   desfecho e é da requisição que o gravou. O que a reconsulta deu por `nao_registrado` fica assim. Se outra requisição o
   decidiu ou retomou, a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`: repetir mostra o desfecho. A reconsulta que corria enquanto
-  ele sumia responde 404 `EVENTO_NAO_ENCONTRADO`.
+  ele sumia responde 404 `EVENTO_NAO_ENCONTRADO`; a do documento, que existe, responde 200 com o estado dele.
 - **Na NFS-e, a fatura e o registro são travados antes de conferir o estado e o pedido pendente**: dois cancelamentos ao mesmo
   tempo podiam ficar os dois sem desfecho.
 - **`ja_existia: true` no evento que outro pedido enviou**: dois cancelamentos com justificativas diferentes podem passar os

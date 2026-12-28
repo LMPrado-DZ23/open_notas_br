@@ -266,10 +266,12 @@ async def test_a_recusa_nao_mexe_no_pedido_que_outra_decidiu_ou_retomou(
     assert (depois.estado, depois.created_at) == (antes.estado, antes.created_at)
 
 
+@pytest.mark.parametrize("do_documento", [False, True], ids=["evento", "documento"])
 @pytest.mark.parametrize("modelo", COM_RECONSULTA)
 async def test_a_reconsulta_do_pedido_apagado_no_meio_responde_que_ele_nao_existe(
-    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo, do_documento
 ) -> None:
+    """Quem perguntou pelo evento recebe 404; quem perguntou pela nota, que existe, recebe o estado dela."""
     vendas = Venda(cliente, tenant_pronto, modelo)
     referencia = await vendas.autorizada()
     na_rede, desfeito = asyncio.Event(), asyncio.Event()
@@ -277,7 +279,8 @@ async def test_a_reconsulta_do_pedido_apagado_no_meio_responde_que_ele_nao_exist
 
     async def enviar(original, corpo):
         if e_evento(corpo):
-            url = f"/v2/{modelo}/documentos/{referencia}/eventos/cancelar-0001/reconsultar"
+            evento = "" if do_documento else "/eventos/cancelar-0001"
+            url = f"/v2/{modelo}/documentos/{referencia}{evento}/reconsultar"
             reconsulta.append(asyncio.create_task(cliente.post(url, headers=vendas.cab)))
             await asyncio.wait_for(na_rede.wait(), 30)
             raise CircuitoAberto(1.0)
@@ -291,7 +294,10 @@ async def test_a_reconsulta_do_pedido_apagado_no_meio_responde_que_ele_nao_exist
     resposta = await asyncio.wait_for(reconsulta[0], 60)
     assert recusada.json()["pode_ter_sido_processada"] is False, recusada.text
     assert await _do_pedido(referencia, 1) == []
-    assert (resposta.status_code, resposta.json()["codigo"]) == (404, "EVENTO_NAO_ENCONTRADO")
+    if do_documento:
+        assert (resposta.status_code, resposta.json()["estado"]) == (200, "autorizado")
+    else:
+        assert (resposta.status_code, resposta.json()["codigo"]) == (404, "EVENTO_NAO_ENCONTRADO")
     assert (await vendas.ler(referencia))["estado"] == "autorizado"
 
 

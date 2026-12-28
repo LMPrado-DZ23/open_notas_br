@@ -52,11 +52,11 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_incertos,
-    cancelamentos_pendentes,
     desfazer_se_for_desta,
     evento_cabe,
     exigir_ambiente,
     pedido_anterior,
+    reconsultar_cancelamentos,
     registro_obrigatorio,
     reler_pedido,
     verificar_cota,
@@ -1089,10 +1089,11 @@ async def reconsultar(
     fatura, documento = await _gravar_estado(db, tenant, registro)
     if registro.estado == "cancelamento_pendente":
         # O documento está autorizado e o cancelamento pedido ficou sem desfecho: a reconsulta é a do evento.
-        pendentes = await cancelamentos_pendentes(db, registro)
-        await db.commit()
-        for pendente in pendentes:
-            await reconsultar_evento(
+        await reconsultar_cancelamentos(
+            db,
+            tenant,
+            registro,
+            lambda pendente: reconsultar_evento(
                 via,
                 referencia,
                 pendente,
@@ -1100,7 +1101,8 @@ async def reconsultar(
                 db=db,
                 settings=settings,
                 transporte_municipal=transporte_municipal,
-            )
+            ),
+        )
         return await _saida(db, registro)
     if fatura is None or not (
         (registro.estado in A_RECONSULTAR and fatura.status is StatusFatura.PROCESSANDO)

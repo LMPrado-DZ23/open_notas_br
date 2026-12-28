@@ -621,6 +621,36 @@ async def test_a_recusa_nao_apaga_o_cancelamento_que_a_reconsulta_registrou(
     assert sefin.chamadas["evento"] == 1
 
 
+async def test_a_reconsulta_da_nota_nao_responde_pelo_evento_desfeito(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """O pedido some, desfeito, entre a leitura dos pendentes e a consulta do evento: a nota existe, e segue autorizada."""
+    from app.api.v1 import emissoes
+    from app.api.v2 import nfse
+
+    ref = (await autorizada(cliente, pronto))["referencia"]
+    reconsultar, reconsulta = nfse.reconsultar_evento, []
+    leu, desfeito = asyncio.Event(), asyncio.Event()
+
+    async def depois_de_desfeito(*args: Any, **kwargs: Any) -> Any:
+        leu.set()
+        await asyncio.wait_for(desfeito.wait(), 30)
+        return await reconsultar(*args, **kwargs)
+
+    async def recusar(*args: Any, **kwargs: Any) -> Any:
+        reconsulta.append(asyncio.create_task(ler(cliente, pronto, f"{ref}/reconsultar", "post")))
+        await asyncio.wait_for(leu.wait(), 30)
+        raise CircuitoAberto(30)
+
+    monkeypatch.setattr(nfse, "reconsultar_evento", depois_de_desfeito)
+    monkeypatch.setattr(emissoes, "executar_com_circuito", recusar)
+    assert (await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)).status_code == 504
+    desfeito.set()
+    nota = await asyncio.wait_for(reconsulta[0], 30)
+    assert (nota.status_code, nota.json().get("estado")) == (200, "autorizado"), nota.text
+    assert await contar(EventoV2) == 0
+
+
 @pytest.mark.parametrize("repetir", [True, False])
 async def test_a_recusa_nao_apaga_o_pedido_que_a_reconsulta_negou_e_a_repeticao_retomou(
     cliente, pronto, sefin, monkeypatch, repetir

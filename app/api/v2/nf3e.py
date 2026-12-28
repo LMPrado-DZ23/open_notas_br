@@ -48,7 +48,6 @@ from app.api.v2.documentos import (
     _documento,
     avisar,
     buscar_registro,
-    cancelamentos_pendentes,
     descartar_intencao_ausente,
     desfazer_tentativa,
     emissao_pode_estar_ativa,
@@ -60,6 +59,7 @@ from app.api.v2.documentos import (
     nao_consta_a_confirmar,
     pedido_anterior,
     reconferir_no_envio,
+    reconsultar_cancelamentos,
     refletir_cancelamento,
     registro_obrigatorio,
     reler_pedido,
@@ -421,12 +421,15 @@ async def reconsultar_nf3e(
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     if registro.estado == "cancelamento_pendente":
-        pendentes = await cancelamentos_pendentes(db, registro)
-        await db.commit()
-        for pendente in pendentes:
-            await reconsultar_evento_nf3e(referencia, pendente, tenant, db, transporte_real)
-        await db.refresh(registro)
-        return await _saida(db, registro, documento)
+        await reconsultar_cancelamentos(
+            db,
+            tenant,
+            registro,
+            lambda pendente: reconsultar_evento_nf3e(
+                referencia, pendente, tenant, db, transporte_real
+            ),
+        )
+        return await _saida(db, registro, await _documento(db, registro))
     # SOAP Fault não prova que a NF3e ficou de fora: a reconsulta decide (e libera o número com 217).
     if documento is None or not (
         registro.estado in A_RECONSULTAR

@@ -68,7 +68,6 @@ from app.api.v2.documentos import (
     avisar_mudanca,
     buscar_registro,
     cancelamentos_incertos,
-    cancelamentos_pendentes,
     descartar_intencao_ausente,
     desfazer_tentativa,
     emissao_pode_estar_ativa,
@@ -76,6 +75,7 @@ from app.api.v2.documentos import (
     evento_de_outro_pedido,
     exigir_ambiente,
     pedido_anterior,
+    reconsultar_cancelamentos,
     registro_obrigatorio,
     reler_pedido,
     rotas_de_contingencia,
@@ -828,12 +828,14 @@ async def _reconsultar(
     # O que a v1 fez no documento (regularização, cancelamento) passa ao registro antes de perguntar.
     await _gravar_estado(db, tenant, registro, documento)
     if registro.estado == "cancelamento_pendente":
-        pendentes = await cancelamentos_pendentes(db, registro)
-        await db.commit()
-        for pendente in pendentes:
-            await _reconsultar_evento(
+        await reconsultar_cancelamentos(
+            db,
+            tenant,
+            registro,
+            lambda pendente: _reconsultar_evento(
                 doc, referencia, pendente, tenant=tenant, db=db, transporte_real=transporte_real
-            )
+            ),
+        )
         return await _saida(db, registro, await _documento(db, registro))
     # Em `erro_envio` de documento que foi transmitido, pergunta de novo: o "não consta" (217) pode ser desmentido pelo envio
     # que chega depois. O que nunca saiu (sem `codigo_status`) não tem o que perguntar.

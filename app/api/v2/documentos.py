@@ -1961,12 +1961,15 @@ async def _reconsultar(
     documento = await _documento(db, registro)
     if registro.estado == "cancelamento_pendente":
         # Quem decide é a prova do evento, que a consulta de situação lista.
-        pendentes = await cancelamentos_pendentes(db, registro)
-        await db.commit()
-        for pendente in pendentes:
-            await reconsultar_evento(modelo, referencia, pendente, tenant, db, transporte_real)
-        await db.refresh(registro)
-        return await _saida(db, registro, documento)
+        await reconsultar_cancelamentos(
+            db,
+            tenant,
+            registro,
+            lambda pendente: reconsultar_evento(
+                modelo, referencia, pendente, tenant, db, transporte_real
+            ),
+        )
+        return await _saida(db, registro, await _documento(db, registro))
     if documento is not None and not documento.chave and documento.numero:
         herdeira = await _herdeira_da_chave(db, tenant, modelo, registro, documento)
         if herdeira is not None and (
@@ -2417,6 +2420,27 @@ async def cancelamentos_pendentes(db: AsyncSession, registro: DocumentoV2) -> li
             .order_by(EventoV2.created_at)
         )
     )
+
+
+async def reconsultar_cancelamentos(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    reconsultar: Callable[[str], Awaitable[object]],
+) -> None:
+    """A reconsulta do documento com cancelamento pendente: a de cada evento sem desfecho. O pedido desfeito no meio não foi
+    ao autorizador: não há evento a consultar, e quem perguntou pela nota recebe o estado dela, não um 404 do evento."""
+    pendentes = await cancelamentos_pendentes(db, registro)
+    await db.commit()
+    for pendente in pendentes:
+        try:
+            await reconsultar(pendente)
+        except ErroDeCliente as exc:
+            if exc.codigo is not CodigoErro.EVENTO_NAO_ENCONTRADO:
+                raise
+            await db.rollback()
+            await db.refresh(tenant)
+    await db.refresh(registro)
 
 
 async def _url_consulta(
