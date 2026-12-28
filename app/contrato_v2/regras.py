@@ -427,7 +427,7 @@ def _nfe_documento(ctx: Contexto, registrar: Registrar) -> None:
             f"{MOC}, B25b (864): operação presencial fora do estabelecimento sem NF referenciada",
             tag="NFref",
             recebido=None,
-            esperado="refNFe ou refNF",
+            esperado="refNFe",
         )
     if ide["idDest"] == "2" and ("veicTransp" in ctx.transp or "reboque" in ctx.transp):
         _regra(

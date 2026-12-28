@@ -84,6 +84,7 @@ from app.contrato_v2.pedido import (
     converter,
     hash_canonico,
 )
+from app.contrato_v2.referencias import avisos_das_referencias, recusar_tipo_2
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.vigencias import capacidades_na_data
@@ -1152,8 +1153,14 @@ async def _outra_nota_da_venda(
     return None
 
 
-def _emitido(pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out) -> EmissaoV2Out:
-    avisos = [*avisos_do_pedido(pedido), *avisos_do_total(saida.avisos)]
+async def _emitido(
+    db: AsyncSession, tenant: Tenant, pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out
+) -> EmissaoV2Out:
+    avisos = [
+        *avisos_do_pedido(pedido),
+        *await avisos_das_referencias(db, tenant.id, pedido),
+        *avisos_do_total(saida.avisos),
+    ]
     return EmissaoV2Out(**saida.model_dump(exclude={"avisos"}), avisos=avisos)
 
 
@@ -1435,12 +1442,13 @@ async def emitir_documento(
             )
         response.status_code = HTTP_200
         saida = await _saida(db, existente, await _documento(db, existente), ja_existia=True)
-        return _emitido(pedido, saida)
+        return await _emitido(db, tenant, pedido, saida)
     exigir_inteiros(pedido)
 
     numeracao_v2.conferir_numero_explicito(pedido)
     _conferir_tp_emis(pedido, str(cfg.codigo))
     convertido = _com_contingencia(converter(pedido, modelo_codigo=str(cfg.codigo)), pedido)
+    await recusar_tipo_2(db, tenant.id, pedido)
     regra = regras.MODALIDADES.get((str(cfg.codigo), pedido.tpEmis))
     posterior = regra is not None and regra.transmissao_posterior
     if pedido.nfce is not None or pedido.tpImp == "6":
@@ -1693,7 +1701,7 @@ async def emitir_documento(
                 else None
             ),
         )
-        return _emitido(pedido, saida)
+        return await _emitido(db, tenant, pedido, saida)
 
     async def emitir_numerado() -> emissao.ResultadoEmissao:
         # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
@@ -1764,7 +1772,9 @@ async def emitir_documento(
         ):
             raise
         await db.commit()
-        return _emitido(pedido, await _saida(db, registro, await _documento(db, registro)))
+        return await _emitido(
+            db, tenant, pedido, await _saida(db, registro, await _documento(db, registro))
+        )
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # SOAP Fault como a queda: o Fault não prova que a nota não foi recebida (`soap:Receiver` acusa o servidor), e o
         # número fica preso até a reconsulta decidir. Fechado por outra requisição (a devolução da chave, por exemplo),
@@ -1843,7 +1853,9 @@ async def emitir_documento(
         await avisar(db, tenant, registro)
     await avisar_circuito()
     await db.commit()
-    return _emitido(pedido, await _saida(db, registro, await _documento(db, registro)))
+    return await _emitido(
+        db, tenant, pedido, await _saida(db, registro, await _documento(db, registro))
+    )
 
 
 #: `tpEmis` de cada modelo do router genérico (MOC 7.0 Anexo III §2.1.5 e Anexo IV §3).

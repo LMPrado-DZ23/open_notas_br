@@ -36,7 +36,13 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.contrato_v2 import regras, regras_cfop, regras_complementos, regras_rtc
+from app.contrato_v2 import (
+    regras,
+    regras_cfop,
+    regras_complementos,
+    regras_referencias,
+    regras_rtc,
+)
 from app.contrato_v2.complementos import (
     ComplementosDoDestinatario,
     ComplementosDoDocumento,
@@ -203,7 +209,8 @@ CAPACIDADES: dict[str, list[Any]] = {
         "pag (detPag com card, vTroco)",
         "cobr (fat e dup; só NF-e)",
         "gPgtoVinc (vinculação com a transação de pagamento, NT 2026.006 v1.02)",
-        "NFref",
+        "NFref (refNFe, refNFeSig e refCTe; refNF, refNFP e refECF só em nota emitida antes de 05/10/2026, NT 2026.002 "
+        "v1.11)",
         COMPRA_GOV_NFE,
         "finNFe 1 a 4, tpNF, idDest, indFinal, indPres, indIntermed, infIntermed",
         "NFC-e sem destinatário (consumidor não identificado)",
@@ -1287,6 +1294,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         ),
         erros.add,
     )
+    regras_referencias.conferir(contexto, pedido.ambiente, erros.add)
     if pedido.gCompraGov is not None:
         if eh_nfce:
             compra_governamental.recusar_na_nfce(erros.add)

@@ -415,15 +415,27 @@ class RefEcfIn(Estrito):
     nCOO: str = Field(pattern=r"^[0-9]{1,6}$")
 
 
+_VEDADO = "recusado na nota emitida desde 05/10/2026 em produção e 01/09/2026 em homologação e simulação (NT 2026.002 v1.11)"
+
+
 class NfRefIn(Estrito):
     """Uma ocorrência de `NFref` (grupo BA): exatamente uma das referências (escolha do XSD)."""
 
-    refNFe: ChaveDeAcesso | None = None
+    refNFe: ChaveDeAcesso | None = Field(
+        default=None,
+        description=(
+            "na NF-e de saída emitida desde 14/12/2026 (01/09/2026 em homologação), salvo a complementar e a de devolução, "
+            "não pode ser NFC-e, CF-e nem NF-e com DANFE Simplificado Tipo 2 (679, NT 2026.002 v1.11)"
+        ),
+    )
     refNFeSig: ChaveDeAcesso | None = None
-    refNF: RefNfIn | None = None
-    refNFP: RefNfpIn | None = None
+    refNF: RefNfIn | None = Field(default=None, description=f"modelo 1 ou 2 (681): {_VEDADO}")
+    refNFP: RefNfpIn | None = Field(
+        default=None,
+        description=f"nota de produtor (682): {_VEDADO}. A contranota referencia a NF-e do produtor em `refNFe`",
+    )
     refCTe: ChaveDeAcesso | None = None
-    refECF: RefEcfIn | None = None
+    refECF: RefEcfIn | None = Field(default=None, description=f"cupom fiscal (924): {_VEDADO}")
 
 
 class TransportaIn(Estrito):

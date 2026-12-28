@@ -781,10 +781,12 @@ _TOTAL_PRODUTOR = {
 
 def produtor_rural() -> dict:
     """NF-e de produtor rural pessoa física (NT 2018.001 v1.10): emit/CPF, série 920, venda de produção (5.101) a
-    empresa, referenciando uma nota de produtor modelo 04 do mesmo CPF (grupo `refNFP`, BA10)."""
+    empresa, referenciando uma nota de produtor modelo 04 do mesmo CPF (grupo `refNFP`, BA10). Emitida na véspera da
+    vedação do `refNFP` em homologação e simulação (NT 2026.002 v1.11, BA10-10)."""
     return _base(
         [_item_produtor("K1")],
         copy.deepcopy(_TOTAL_PRODUTOR),
+        dhEmi="2026-08-31T10:00:00-03:00",
         natOp="VENDA DE PRODUCAO DO ESTABELECIMENTO",
         emitente=_produtor(),
         destinatario=_reparador(),

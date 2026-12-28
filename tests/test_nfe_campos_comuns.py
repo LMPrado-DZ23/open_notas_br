@@ -418,8 +418,10 @@ def test_operacao_fora_do_estabelecimento_pede_nota_de_remessa():
         "serie": "0",
         "nNF": "1",
     }
-    for refs in ([{"refNFe": c.chave_da_remessa()}], [{"refNF": nota}]):
-        assert not _erros(_com(V(), indPres="5", NFref=refs))
+    assert not _erros(_com(V(), indPres="5", NFref=[{"refNFe": c.chave_da_remessa()}]))
+    # `refNF` só na nota emitida antes da vedação (NT 2026.002 v1.11, BA03-10).
+    antes = _com(V(), indPres="5", NFref=[{"refNF": nota}], dhEmi="2026-08-31T10:00:00-03:00")
+    assert not _erros(antes)
     assert ["864" in regra for _, regra in _regras(_com(V(), indPres="5"))] == [True]
 
 
@@ -1000,7 +1002,7 @@ HASH_ANTERIOR = {
     "remessa": "5abb416cb93196e307a286af55d792fbaf715f7c76e8d53a339bac7f6d9f40f2",
     "retorno_remessa": "1d5bf34847d334a7648bdf110d8636684d3675cbc939989747b1504ecf490c2c",
     "ajuste": "0c587840b12703242afbe6d1b3382d03dbeec9aa763ac55aa2507451156c306a",
-    "produtor_rural": "3efa9fcdb48ab3a5411fd06ff1e94f8c68dea7e46cbf1f41363c44f59e61cd4d",
+    "produtor_rural": "9b1ea41a400fab542abc6da61d091310767f370bd8ed8d3d9cfc143bb542f79f",
     "nfce_produtor_rural": "296a24c43c1b93e91499c0d4168367af285d7958da21c1c8389c2d613c4a5619",
 }
 
