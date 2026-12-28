@@ -148,8 +148,6 @@ NFCE = [
     ),
     ("789", _set(destinatario={"documento": "11144477735", "indIEDest": "1", "IE": "1098765432"})),
     ("753", _transp(modFrete="0")),
-    ("754", _transp(transporta={"xNome": "Transp"})),
-    ("786", _set(indPres="4", indIntermed="0", destinatario={**c.DESTINATARIO})),
     ("756", _transp(veicTransp=VEICULO)),
     ("757", _transp(reboque=[VEICULO])),
     ("758", _transp(vagao="V1")),
@@ -247,14 +245,22 @@ def test_nfce_cst_60_com_cfop_de_st_e_csosn_900_sao_aceitos():
     _aceita(simples, "65")
 
 
-def test_nfce_entrega_a_domicilio_completa_e_aceita():
+@pytest.mark.parametrize("transporta", [None, {"xNome": "Entregador"}], ids=["sem", "com"])
+@pytest.mark.parametrize("ind_pres", ["1", "4", "5"])
+def test_nfce_com_e_sem_transportador_e_aceita(ind_pres, transporta):
+    """X03-10 (754) e X03-20 (786) foram desabilitadas pela NT 2023.004 v1.20, itens 2.3.2 e 4.3."""
     corpo = c.nfce_pagamentos()
     corpo.update(
-        indPres="4",
-        indIntermed="0",
+        indPres=ind_pres,
         destinatario={**c.DESTINATARIO, "indIEDest": "9"},
-        transp={"modFrete": "0", "transporta": {"xNome": "Entregador"}},
+        transp={"modFrete": "0" if ind_pres == "4" else "9"},
     )
+    if ind_pres == "4":
+        corpo["indIntermed"] = "0"
+    if ind_pres == "5":
+        corpo["cMunFGIBS"] = "5201108"
+    if transporta is not None:
+        corpo["transp"]["transporta"] = transporta
     _aceita(corpo, "65")
 
 

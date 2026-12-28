@@ -339,21 +339,6 @@ def _nfce(ctx: Contexto, registrar: Registrar) -> None:
             recebido=caminho(ctx.destinatario, "indIEDest"),
             esperado="9",
         )
-    if "transporta" in ctx.transp and not entrega:
-        _regra(
-            registrar,
-            f"{MOC}, X03-10 (754): NFC-e com dados do transportador e não é entrega a domicílio",
-            tag="transp/transporta",
-            recebido="informado",
-        )
-    if entrega and "transporta" not in ctx.transp:
-        _regra(
-            registrar,
-            f"{MOC}, X03-20 (786): NFC-e de entrega a domicílio sem dados do transportador",
-            tag="transp/transporta",
-            recebido=None,
-            esperado="informado",
-        )
     for indice, det_pag in enumerate(_det_pag(ctx), start=1):
         t_pag = _texto(det_pag.get("tPag"))
         proibido = {
