@@ -15,6 +15,7 @@ from app.certificates.cofre import ErroCertificado
 from app.core.circuit import CircuitoAberto
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.session import obter_engine, obter_sessionmaker
+from app.nfe import evento_servico
 from sqlalchemy import event, select, update
 from sqlalchemy.util import await_only
 
@@ -252,6 +253,47 @@ async def test_a_reconsulta_do_pedido_apagado_no_meio_responde_que_ele_nao_exist
     assert recusada.json()["pode_ter_sido_processada"] is False, recusada.text
     assert await _do_pedido(referencia, 1) == []
     assert (resposta.status_code, resposta.json()["codigo"]) == (404, "EVENTO_NAO_ENCONTRADO")
+    assert (await vendas.ler(referencia))["estado"] == "autorizado"
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_a_recusa_grava_o_pedido_depois_do_documento_e_do_registro(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+) -> None:
+    """A reconsulta do evento trava documento, registro e pedido. A recusa do autorizador chega na mesma hora: gravado o
+    pedido antes de travar as linhas, os dois se esperariam."""
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    na_rede, gravou = asyncio.Event(), asyncio.Event()
+    reconsulta: list[asyncio.Task] = []
+
+    async def recusar(*args, **kwargs):
+        url = f"/v2/{modelo}/documentos/{referencia}/eventos/cancelar-0001/reconsultar"
+        reconsulta.append(asyncio.create_task(cliente.post(url, headers=vendas.cab)))
+        await asyncio.wait_for(na_rede.wait(), 30)
+        raise evento_servico.EventoRecusado("580", "Rejeicao: recusado")
+
+    async def enviar(original, corpo):
+        na_rede.set()
+        await asyncio.wait_for(gravou.wait(), 30)
+        return await original()
+
+    def parar_na_gravacao(conn, cursor, statement, parameters, context, executemany) -> None:
+        if na_rede.is_set() and not gravou.is_set() and statement.startswith("UPDATE eventos_v2"):
+            gravou.set()
+            await_only(asyncio.sleep(0.5))
+
+    monkeypatch.setattr(evento_servico, "registrar", recusar)
+    simular(monkeypatch, enviar)
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", parar_na_gravacao)
+    try:
+        recusada = await asyncio.wait_for(pedir(vendas, referencia, 1), 60)
+        resposta = await asyncio.wait_for(reconsulta[0], 60)
+    finally:
+        event.remove(motor, "after_cursor_execute", parar_na_gravacao)
+    assert recusada.json()["estado"] == "rejeitado", recusada.text
+    assert (resposta.status_code, resposta.json()["estado"]) == (200, "rejeitado"), resposta.text
     assert (await vendas.ler(referencia))["estado"] == "autorizado"
 
 
