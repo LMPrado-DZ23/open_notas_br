@@ -7,6 +7,7 @@ simulação.
 
 from __future__ import annotations
 
+import itertools
 import re
 
 import pytest
@@ -326,6 +327,38 @@ def _escrito_dos_itens(paginas: list[Pagina]) -> list[str]:
     return [t.texto for p in paginas for t in p.textos if t.x < 8 * MM and t.corpo == 7]
 
 
+@pytest.mark.parametrize("caso", casos.CASOS)
+def test_toda_fila_de_campos_fecha_na_margem_direita(caso, monkeypatch) -> None:
+    larguras = []
+    original = Folha.fila
+
+    def medir(self, y, fila):
+        larguras.append(sum(campo.largura for campo in fila[0]))
+        return original(self, y, fila)
+
+    monkeypatch.setattr(Folha, "fila", medir)
+    casos.pdf_do_caso(caso)
+    # O canhoto termina no quadro "NF-e", de 40 mm.
+    assert larguras.count(160) == 1 and set(larguras) == {160, 200}
+
+
+def test_a_primeira_folha_guarda_espaco_para_os_produtos_no_pior_caso() -> None:
+    for caso in casos.CASOS:
+        primeira = ler_paginas(casos.pdf_do_caso(caso))[0]
+        produtos = _achado(primeira, "DADOS DOS PRODUTOS").y
+        assert produtos - _achado(primeira, "DADOS ADICIONAIS").y >= 22 * MM, caso
+
+
+def test_linha_tracejada_entre_os_itens_de_margem_a_margem() -> None:
+    """Item 3.1.7: destaque divisório entre os itens."""
+    (pagina,) = ler_paginas(casos.pdf_do_caso("tres-itens"))
+    itens = [_achado(pagina, codigo).y for codigo in ("0001", "0002", "0003")]
+    for acima, abaixo in itertools.pairwise(itens):
+        (divisoria,) = (r for r in pagina.linhas if abaixo < r.y < acima)
+        assert divisoria.x == pytest.approx(5 * MM, abs=0.1)
+        assert divisoria.direita == pytest.approx(205 * MM, abs=0.1)
+
+
 def test_a_tabela_de_produtos_vai_ate_o_rodape_da_folha() -> None:
     for pagina in ler_paginas(casos.pdf_do_caso("60-itens"))[1:]:
         tabela = max(
@@ -578,6 +611,10 @@ def test_logotipo_no_quadro_do_emitente_sem_cobrir_nada() -> None:
         ),
     )
     assert quadro.largura == pytest.approx(73 * MM, abs=0.1)
+    # No meio da altura, descontado o rótulo do quadro.
+    assert imagem.y + imagem.altura / 2 == pytest.approx(
+        quadro.y + quadro.altura / 2 - 1 * MM, abs=0.2
+    )
     # Sem o logotipo a área é do emitente: o nome fica mais à esquerda e ocupa menos linhas.
     assert caixa_do_texto(_achado(sem, "CASA RAMOS"))[0] < imagem.direita
     assert _sem_espaco(casos.NOME) in _sem_espaco(_tudo([com]))

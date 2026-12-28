@@ -151,6 +151,31 @@ def test_logotipo_no_tamanho_maximo_nao_esconde_a_faixa() -> None:
     assert _coberta(pagina, _faixas(pagina)[0]) < 0.5
 
 
+@pytest.mark.parametrize(
+    "representacao", sorted(set(XML_POR_REPRESENTACAO) - {("nfce", "cupom"), ("nfe", "etiquetas")})
+)
+def test_a_faixa_ocupa_o_meio_da_folha_a4_a_45_graus_sem_sair_dela(representacao) -> None:
+    documento, formato = representacao
+    pdf = base.gerar(documento, _xmls(representacao)[0], formato=formato, simulacao=True)
+    for pagina in ler_paginas(pdf):
+        (faixa,) = _faixas(pagina)
+        assert faixa.seno == pytest.approx(faixa.cosseno, abs=1e-3)
+        comprimento = stringWidth(faixa.texto, faixa.fonte, faixa.corpo)
+        cantos = [
+            (
+                faixa.x + ao_longo * faixa.cosseno - acima * faixa.seno,
+                faixa.y + ao_longo * faixa.seno + acima * faixa.cosseno,
+            )
+            for ao_longo in (0, comprimento)
+            for acima in (0, 0.72 * faixa.corpo)
+        ]
+        assert all(0 < x < pagina.largura and 0 < y < pagina.altura for x, y in cantos)
+        assert sum(x for x, _ in cantos) / 4 == pytest.approx(pagina.largura / 2, abs=1)
+        assert sum(y for _, y in cantos) / 4 == pytest.approx(pagina.altura / 2, abs=1)
+        # Lida de longe: ocupa mais de três quartos do menor lado.
+        assert comprimento * faixa.cosseno > 0.75 * min(pagina.largura, pagina.altura)
+
+
 @pytest.mark.parametrize("representacao", sorted(XML_POR_REPRESENTACAO))
 def test_documento_simulado_e_cancelado_leva_as_duas_marcas_sem_se_cruzarem(representacao) -> None:
     documento, formato = representacao

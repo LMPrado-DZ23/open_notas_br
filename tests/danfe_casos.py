@@ -109,10 +109,15 @@ def _local(inf: ET.Element, grupo: str, antes: str, nome: str) -> None:
         _filho(novo, campo, valor)
 
 
-def _todos_os_quadros(raiz: ET.Element) -> None:
+def _retirada_e_entrega(raiz: ET.Element) -> None:
     inf = _achar(raiz, "NFe", "infNFe")
     _local(inf, "retirada", "det", "DEPOSITO DE RETIRADA EXEMPLO")
     _local(inf, "entrega", "det", "OBRA DE ENTREGA EXEMPLO")
+
+
+def _todos_os_quadros(raiz: ET.Element) -> None:
+    _retirada_e_entrega(raiz)
+    inf = _achar(raiz, "NFe", "infNFe")
     total = _achar(inf, "total")
     icms = _achar(total, "ICMSTot")
     for campo, valor in (
@@ -269,6 +274,7 @@ CASOS: dict[str, tuple[Callable[[], bytes], dict[str, Any]]] = {
     "um-item": (lambda: simples(1), {}),
     "tres-itens": (simples, {}),
     "60-itens": (lambda: nota(60), {}),
+    "retirada-e-entrega": (lambda: nota(2, _retirada_e_entrega), {}),
     "maximos-do-xsd": (lambda: nota(4, _maximos), {}),
     "todos-os-quadros": (lambda: nota(3, _todos_os_quadros), {}),
     "todos-os-quadros-e-maximos": (lambda: nota(4, _todos_os_quadros, _maximos), {}),
