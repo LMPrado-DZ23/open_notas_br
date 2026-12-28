@@ -2748,8 +2748,12 @@ Desenho, para esse lote:
   gravação da mesma linha na transação confere a chave estrangeira e pede a trava do documento. No BP-e, quem voltava da rede
   travava só o registro, e com outro pedido segurando o documento recebia erro do banco com o cancelamento feito. A reconsulta
   do evento da NF-e e da NFC-e tinha a mesma ordem.
-- **O pedido de evento desfeito** (nada saiu) só some se ainda for da requisição que o criou: a repetição que o retomou no
-  meio fica com ele. A reconsulta que corria enquanto ele sumia responde 404 `EVENTO_NAO_ENCONTRADO`.
+- **O pedido de evento desfeito** (nada saiu) é relido com trava, em todo modelo e na NFS-e, e só some se ainda está sem
+  desfecho e é da requisição que o gravou. O que a reconsulta deu por `nao_registrado` fica assim. Se outra requisição o
+  decidiu ou retomou, a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`: repetir mostra o desfecho. A reconsulta que corria enquanto
+  ele sumia responde 404 `EVENTO_NAO_ENCONTRADO`.
+- **Na NFS-e, a fatura e o registro são travados antes de conferir o estado e o pedido pendente**: dois cancelamentos ao mesmo
+  tempo podiam ficar os dois sem desfecho.
 - **`ja_existia: true` no evento que outro pedido enviou**: dois cancelamentos com justificativas diferentes podem passar os
   dois da conferência do estado, e o segundo recebe o evento do primeiro. O status segue 201; vale a justificativa registrada.
 - **Índices** da migration 0099 (`CONCURRENTLY`; a repetição refaz o que uma criação interrompida deixou inválido):

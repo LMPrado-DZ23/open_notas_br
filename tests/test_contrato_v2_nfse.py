@@ -600,7 +600,7 @@ async def test_a_recusa_nao_apaga_o_cancelamento_que_a_reconsulta_registrou(
     async def depois_da_v1(*args: Any, **kwargs: Any) -> Any:
         monkeypatch.setattr(emissoes, "executar_com_circuito", executar)
         v1 = await cliente.post(
-            f"/v1/emissoes/{fatura.id}/cancelar", json=CANCELAR, headers=cabecalho(pronto)
+            f"/v1/emissoes/{fatura.id}/cancelamento", json=CANCELAR, headers=cabecalho(pronto)
         )
         assert v1.status_code == 200, v1.text
         recusou.append(asyncio.current_task())
