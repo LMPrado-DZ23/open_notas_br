@@ -32,6 +32,7 @@ from app.danfse.apresentacao import percentual
 from app.danfse.model import (
     DanfseData,
     Pessoa,
+    SimplesNacional,
     Totais,
     TributacaoFederal,
     TributacaoIbsCbs,
@@ -87,6 +88,7 @@ CAMINHOS: dict[str, tuple[str, ...]] = {
     "prestador_email": ("infNFSe/emit/email", f"{_DPS}/prest/email"),
     "prestador_opcao_simples": (f"{_DPS}/prest/regTrib/opSimpNac",),
     "prestador_regime_simples": (f"{_DPS}/prest/regTrib/regApTribSN",),
+    "prestador_regime_simples_ibscbs": (f"{_DPS}/prest/regTrib/regApIBSCBSSN",),
     "tomador_doc": _documento(f"{_DPS}/toma"),
     "tomador_nome": (f"{_DPS}/toma/xNome",),
     "tomador_im": (f"{_DPS}/toma/IM",),
@@ -170,6 +172,14 @@ CAMINHOS: dict[str, tuple[str, ...]] = {
     "ibs_uf": ("infNFSe/IBSCBS/totCIBS/gIBS/gIBSUFTot/vIBSUF",),
     "ibs_mun": ("infNFSe/IBSCBS/totCIBS/gIBS/gIBSMunTot/vIBSMun",),
     "cbs_valor": ("infNFSe/IBSCBS/totCIBS/gCBS/vCBS",),
+    "atividade_sn": (f"{_SERV}/cServ/cAtvSN",),
+    "ajuste_calculado_ibscbs": ("infNFSe/IBSCBS/valores/vCalcAjusteBCIBSCBS",),
+    "ajuste_comext": (f"{_DPS}/valores/vAjusteBC/vAjusteBCIBSCBSComExt",),
+    "sn_receita_bruta": ("infNFSe/IBSCBS/valores/vReceitaBrutaSN",),
+    "sn_p_ibs": ("infNFSe/IBSCBS/totCIBS/gTribSN/pIBSSN",),
+    "sn_v_ibs": ("infNFSe/IBSCBS/totCIBS/gTribSN/vIBSSN",),
+    "sn_p_cbs": ("infNFSe/IBSCBS/totCIBS/gTribSN/pCBSSN",),
+    "sn_v_cbs": ("infNFSe/IBSCBS/totCIBS/gTribSN/vCBSSN",),
     # Valor total da NFS-e com IBS/CBS (líquido + tributos), informado pela SEFIN.
     "valor_total_nf": ("infNFSe/IBSCBS/totCIBS/vTotNF",),
 }
@@ -340,6 +350,21 @@ def _total_de_ajustes(valor: Callable[[str], str]) -> str | Decimal:
     return valor("issqn_deducoes") if ajustes == "" else ajustes
 
 
+def _ajustes_da_base(valor: Callable[[str], str]) -> str:
+    """NT 008 v1.03.01 (2.4.5, p. 21): a soma do que reduz a base do IBS/CBS, impressa sem sinal."""
+    soma = _soma(
+        {
+            "vDescIncond": valor("desconto_incond"),
+            "vCalcAjusteBCIBSCBS": valor("ajuste_calculado_ibscbs"),
+            "vISSQN": valor("issqn_valor"),
+            "vPis": valor("pis"),
+            "vCofins": valor("cofins"),
+            "vAjusteBCIBSCBSComExt": valor("ajuste_comext"),
+        }
+    )
+    return moeda(abs(soma)) if isinstance(soma, Decimal) else ""
+
+
 def _tributacao_federal(valor: Callable[[str], str]) -> TributacaoFederal:
     """NT 008 v1.03.01 (2.4.5, página 20): "Quando tpRetPisCofins = 1 (PIS/COFINS Retido)", as contribuições sociais
     retidas são "o somatório dos valores informados nos campos vRetCSLL, vPis e vCofins" e o débito de apuração própria
@@ -441,6 +466,7 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
     dados.prestador.opcao_simples = valor("prestador_opcao_simples")
     dados.prestador.regime_simples = valor("prestador_regime_simples")
     dados.tomador = _pessoa(raiz, "tomador")
+    dados.prestador.regime_simples_ibscbs = valor("prestador_regime_simples_ibscbs")
     dados.intermediario = _pessoa(raiz, "intermediario")
     dados.destinatario = _pessoa(raiz, "destinatario")
     # NT 008, nota 3: destinatário que é o próprio tomador sai só como mensagem. Vale para o
@@ -457,6 +483,7 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         dados.destinatario_e_tomador = True
 
     dados.codigo_tributacao_municipal = valor("servico_codigo_municipal")
+    dados.codigo_atividade_sn = valor("atividade_sn")
     dados.descricao_tributacao = valor("servico_descricao_tributacao")
     dados.local_prestacao_nome = valor("local_prestacao_nome")
     dados.local_prestacao_uf = _uf_do_municipio(dados.local_prestacao)
@@ -513,6 +540,16 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         aliquota_cbs=valor("p_cbs"),
         aliquota_efetiva_cbs=valor("p_efet_cbs"),
         valor_cbs=moeda(valor("cbs_valor")),
+        total_ibs_cbs=moeda(_soma({"vIBSTot": valor("ibs_total"), "vCBS": valor("cbs_valor")})),
+    )
+    if dados.tem_ibscbs():
+        dados.ibscbs.ajustes_base = _ajustes_da_base(valor)
+    dados.simples = SimplesNacional(
+        receita_bruta=moeda(valor("sn_receita_bruta")),
+        aliquota_ibs=valor("sn_p_ibs"),
+        valor_ibs=moeda(valor("sn_v_ibs")),
+        aliquota_cbs=valor("sn_p_cbs"),
+        valor_cbs=moeda(valor("sn_v_cbs")),
     )
 
     dados.informacoes_complementares = [

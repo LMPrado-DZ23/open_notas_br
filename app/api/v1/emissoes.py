@@ -12,6 +12,7 @@ tenant (`obter_transporte_municipal`). DANFSe e eventos do leiaute nacional não
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 from fastapi import (
     APIRouter,
@@ -44,7 +45,8 @@ from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.danfe.situacao import situacao_do_documento
-from app.danfse.service import ErroDanfse, obter_danfse
+from app.danfse.service import ErroDanfse, gerar_do_xml, obter_danfse
+from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -113,6 +115,22 @@ def _recusar_representacao_municipal(documento: FiscalDocument) -> None:
                 "a representação é a do município (código de verificação no XML autorizado)"
             ),
         )
+
+
+async def _emissao_de_simulacao(db: AsyncSession, invoice: Invoice) -> bool:
+    """A emissão nasceu no ambiente `simulacao` do contrato v2? Vem do registro gravado, nunca do XML."""
+    chave = invoice.idempotency_key or ""
+    if not chave.startswith("v2:"):
+        return False
+    _, modelo, referencia = chave.split(":", 2)
+    ambiente = await db.scalar(
+        select(DocumentoV2.ambiente).where(
+            DocumentoV2.tenant_id == invoice.tenant_id,
+            DocumentoV2.modelo == modelo,
+            DocumentoV2.referencia == referencia,
+        )
+    )
+    return ambiente == "simulacao"
 
 
 def _documento_out(documento: FiscalDocument | None) -> DocumentoOut | None:
@@ -666,12 +684,22 @@ async def baixar_danfse(
 
     _recusar_representacao_municipal(documento)
     situacao = await situacao_do_documento(db, documento)
-    fonte = await danfse_adn.fonte_do_adn(
-        db, tenant, invoice, documento, settings, situacao=situacao
+    simulacao = await _emissao_de_simulacao(db, invoice)
+    # O ADN nunca recebeu a nota de simulação: nada a consultar.
+    fonte = (
+        danfse_adn.FonteDoAdn(None, "simulacao")
+        if simulacao
+        else await danfse_adn.fonte_do_adn(
+            db, tenant, invoice, documento, settings, situacao=situacao
+        )
     )
     try:
         obtido = await obter_danfse(
-            documento, fonte.cliente, sem_fonte=fonte.motivo, situacao=situacao
+            documento,
+            fonte.cliente,
+            sem_fonte=fonte.motivo,
+            situacao=situacao,
+            simulacao=simulacao,
         )
     except (ErroDanfse, ErroRepresentacao) as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
@@ -706,7 +734,8 @@ async def baixar_representacao(
         default="danfe_simplificado",
         description="danfe_simplificado (NF-e), cupom (NFC-e) ou danfse (NFS-e)",
     ),
-    largura: LarguraDaBobina | None = Query(default=None, description=DESCRICAO_DA_LARGURA),
+    # `Annotated`: quem chama a função direto recebe `None`, e não o objeto `Query`.
+    largura: Annotated[LarguraDaBobina | None, Query(description=DESCRICAO_DA_LARGURA)] = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
@@ -731,16 +760,24 @@ async def baixar_representacao(
         )
     _recusar_representacao_municipal(documento)
 
+    situacao = await situacao_do_documento(db, documento)
+    simulacao = await _emissao_de_simulacao(db, invoice)
     try:
-        pdf = await gerar_pdf(
-            gerar_representacao,
-            documento.tipo_documento.value,
-            documento.xml_autorizado.encode("utf-8"),
-            formato=formato,
-            situacao=await situacao_do_documento(db, documento),
-            largura_mm=int(largura or 80),
-        )
-    except ErroRepresentacao as exc:
+        if formato == "danfse" and documento.tipo_documento is TipoDocumento.NFSE:
+            pdf = await gerar_pdf(
+                gerar_do_xml, documento.xml_autorizado, situacao=situacao, simulacao=simulacao
+            )
+        else:
+            pdf = await gerar_pdf(
+                gerar_representacao,
+                documento.tipo_documento.value,
+                documento.xml_autorizado.encode("utf-8"),
+                formato=formato,
+                simulacao=simulacao,
+                situacao=situacao,
+                largura_mm=int(largura or 80),
+            )
+    except (ErroDanfse, ErroRepresentacao) as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
     nome = f"{formato}-{documento.chave or invoice.id}.pdf"

@@ -3675,3 +3675,19 @@ Fonte: Manual de Padrões do DANFE NFC-e e QR Code, versão 6.0, itens 3.1.1 a 3
 - Saíram o título "DANFE NFC-e", o rodapé do produto e a frase sobre tributos sem valor: não estão no modelo. O total aproximado
   dos tributos sai quando o XML traz `vTotTrib`.
 - Limite: o logotipo (3.1.1, opcional) não é impresso no cupom; nenhuma rota recebe logotipo ainda.
+
+## 2026-12-28 — DANFSe no modelo do Anexo I da NT 008
+
+Fonte: NT 008 SE/CGNFS-e v1.03.01, itens 2.2 a 2.5 e Anexo I.
+
+- Uma página A4, grade de quatro colunas; texto livre que não cabe termina em reticências (2.4.5) e a linha dos tributos
+  aproximados nunca é cortada. Saíram as folhas de continuação, o código de barras, o rodapé e o endereço da consulta impresso: não
+  estão no modelo. O endereço continua dentro do QR code.
+- Na simulação sai só a faixa "SEM VALOR FISCAL". "NFS-e SEM VALIDADE JURÍDICA" é da nota de teste em produção restrita
+  (homologação). O sinal é o ambiente gravado no registro, nunca o XML: no envio de XML avulso decide o `tpAmb`.
+- A emissão `/v1` de um documento do contrato v2 é reconhecida pela `idempotency_key` (`v2:{modelo}:{referencia}`); em simulação o
+  ADN nem é consultado.
+- Limites: a logomarca oficial da NFS-e não está em `sources/` (o nome sai por extenso); sai Helvetica no lugar de Arial e Microsoft
+  Sans Serif; os campos do Simples Nacional (`regApIBSCBSSN`, `cAtvSN`, `gTribSN`, `vReceitaBrutaSN`) não estão nos XSD versionados e
+  são lidos pelos caminhos da NT, saindo com traço quando ausentes; a atividade do Simples sai só com o código; o canhoto, opcional
+  (nota 13), não sai.

@@ -1024,7 +1024,7 @@ async def test_danfse_que_nao_sai_e_409(cliente, pronto, sefin, monkeypatch) -> 
 
     doc = await autorizada(cliente, pronto)
 
-    def falha(_xml: Any, *, situacao: Any) -> bytes:
+    def falha(_xml: Any, **_: Any) -> bytes:
         raise nfse.ErroDanfse("XML sem o que o DANFSe exige")
 
     monkeypatch.setattr(nfse, "gerar_do_xml", falha)

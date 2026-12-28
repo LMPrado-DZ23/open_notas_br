@@ -482,32 +482,30 @@ class TestPDF:
         assert "83,72" in texto
 
     def test_valores_apurados_aparecem(self, texto: str) -> None:
-        assert "ISSQN apurado" in texto
+        assert "ISSQN Apurado" in texto
         assert "3,50" in texto
         assert "84,53" in texto, "vTotNF (líquido + IBS/CBS) deve aparecer no PDF"
         assert "Rua da Barbearia, 100, Centro" in texto
 
     def test_chave_no_documento(self, texto: str) -> None:
-        # A chave sai agrupada em blocos de 4; comparar sem espaços.
-        assert CHAVE[:16] in texto.replace(" ", "")
+        assert CHAVE in texto
 
-    def test_rodape_declara_prevalencia_do_xml(self, texto: str) -> None:
-        assert "XML autorizado prevalece" in texto.replace("\n", " ")
+    def test_sem_texto_fora_do_modelo(self, texto: str) -> None:
+        """O Anexo I da NT 008 não tem rodapé nem o endereço da consulta impresso: o endereço vai no QR code."""
+        for fora in (
+            "XML autorizado prevalece",
+            "ConsultaPublica",
+            "Campos não encontrados",
+            "Página",
+        ):
+            assert fora not in texto, fora
 
-    def test_nota_sem_ibscbs_imprime_secao_com_ressalva(self) -> None:
+    def test_nota_sem_ibscbs_sai_com_o_bloco_em_traco(self) -> None:
+        """NT 008, nota 14: campo sem informação no XML é preenchido com traço."""
         sem = NFSE_XML.replace("<IBSCBS>", "<IGNORADO>").replace("</IBSCBS>", "</IGNORADO>")
-        pdf = gerar_danfse(parse_danfse(sem))
-        texto = "\n".join(pagina.extract_text() or "" for pagina in PdfReader(BytesIO(pdf)).pages)
-        assert "NÃO INFORMADO" in texto
-
-    def test_campos_ausentes_viram_aviso_no_rodape(self) -> None:
-        minimo = (
-            '<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">'
-            '<infNFSe Id="NFS123"><nNFSe>1</nNFSe></infNFSe></NFSe>'
-        )
-        pdf = gerar_danfse(parse_danfse(minimo))
-        texto = "\n".join(pagina.extract_text() or "" for pagina in PdfReader(BytesIO(pdf)).pages)
-        assert "Campos não encontrados" in texto
+        texto, _ = _texto_de(sem)
+        assert "TRIBUTAÇÃO IBS / CBS CST / cClassTrib -" in texto
+        assert "Valor Total Apurado - CBS - " in texto
 
 
 def _texto_de(xml: str) -> tuple[str, int]:
@@ -529,7 +527,6 @@ class TestLeiauteImpresso:
         colapsado = " ".join(texto.split())
         assert "Município: São Paulo / SP" in colapsado
         assert "NFS-e SEM VALIDADE JURÍDICA" in colapsado
-        assert f"https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={CHAVE}" in colapsado
         assert "A autenticidade desta NFS-e pode ser verificada" in colapsado
 
     def test_producao_nao_leva_aviso_de_homologacao(self) -> None:
@@ -549,7 +546,7 @@ class TestLeiauteImpresso:
 
     def test_campo_vazio_sai_com_traco(self, texto: str) -> None:
         """NT 008, nota 12: campo sem informação no XML é preenchido com traço."""
-        assert "Código de tributação municipal -" in " ".join(texto.split())
+        assert "Código de Tributação Nacional / Municipal 06.01.01 / -" in " ".join(texto.split())
 
     def test_informacoes_complementares_e_linha_da_lei_12741(self, texto: str) -> None:
         colapsado = " ".join(texto.split())
@@ -583,62 +580,33 @@ class TestLeiauteImpresso:
         )
         assert "TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN" in texto
 
-    def test_nome_e_endereco_longos_quebram_linha_sem_cortar(self) -> None:
-        """Dado cadastral não some: valor maior que a célula continua na linha de baixo."""
+    def test_nome_e_endereco_longos_terminam_em_reticencias(self) -> None:
+        """NT 008, 2.4.5: o nome e o endereço têm a célula contada; o que passa dela termina em reticências."""
         nome = "CLIENTE COM NOME EMPRESARIAL MUITO LONGO " * 3 + "LTDA"
         endereco = "Travessa " + "Muito Comprida Exemplo " * 10
-        email = "cliente.com.um.endereco.de.email.bem.longo@exemplo-de-dominio-extenso.test"
-        xml = (
-            NFSE_XML.replace("CLIENTE EXEMPLO DA SILVA", nome)
-            .replace("<xLgr>Travessa 19 de Agosto</xLgr>", f"<xLgr>{endereco.strip()}</xLgr>")
-            .replace("cliente@exemplo.test", email)
+        xml = NFSE_XML.replace("CLIENTE EXEMPLO DA SILVA", nome).replace(
+            "<xLgr>Travessa 19 de Agosto</xLgr>", f"<xLgr>{endereco.strip()}</xLgr>"
         )
         texto, paginas = _texto_de(xml)
         assert paginas == 1
-        assert nome in texto
-        assert f"{endereco.strip()}, 123, Jardim Maria Estela" in texto
-        assert "..." not in texto
-        # Palavra maior que a célula (e-mail) quebra por caractere: nenhum pedaço some.
-        assert email in texto.replace(" ", "")
+        for longo in (nome, endereco):
+            assert longo[:70] in texto and longo.strip() not in texto
+        assert "CLIENTE COM NOME EMPRESARIAL MUITO LONGO CLIENTE" in texto
+        assert "..." in texto
 
-    def test_descricao_longa_continua_na_pagina_seguinte(self) -> None:
-        """Nada some no pé da página: o conteúdo continua e o rodapé vai para a última."""
-        descricao = " ".join(f"item{i:04d}" for i in range(220))
-        texto, paginas = _texto_de(NFSE_XML.replace("Corte de cabelo masculino", descricao))
-        assert paginas == 2
-        assert descricao in texto
-        assert texto.endswith("Página 2 de 2")
-
-    def test_paginas_de_continuacao_identificam_o_documento(self) -> None:
-        """Toda folha depois da primeira leva chave e aviso de homologação; todas são numeradas."""
-        longo = " ".join(f"informacao{i:04d}" for i in range(180))
-        xml = NFSE_XML.replace("Atendimento agendado pelo aplicativo.", longo)
-        paginas = PdfReader(BytesIO(gerar_danfse(parse_danfse(xml)))).pages
-        textos = [" ".join((pagina.extract_text() or "").split()) for pagina in paginas]
-        assert len(textos) == 2
-        assert "Página 1 de 2" in textos[0]
-        assert "continuação" not in textos[0]
-        segunda = textos[1]
-        assert segunda.startswith("DANFSe — continuação")
-        assert "3550 3081 2345 6789 0123 4567 8901 2345 6789 0123 4567 8901 23" in segunda
-        assert "NFS-e SEM VALIDADE JURÍDICA" in segunda
-        assert "Página 2 de 2" in segunda
-        # O texto atravessa a quebra (o rodapé da página 1 fica no meio): nenhuma palavra some.
-        juntos = " ".join(textos)
-        assert all(palavra in juntos for palavra in longo.split())
-
-    def test_continuacao_em_producao_sem_aviso_de_homologacao(self) -> None:
-        longo = " ".join(f"informacao{i:04d}" for i in range(180))
-        xml = NFSE_XML.replace("Atendimento agendado pelo aplicativo.", longo).replace(
-            "<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>"
+    def test_descricao_e_complementares_longas_cabem_numa_pagina(self) -> None:
+        """NT 008, 2.2 e 2.4.5: uma página só; o que não cabe termina em reticências e a linha dos tributos fica."""
+        descricao = " ".join(f"item{i:04d}" for i in range(400))
+        longo = " ".join(f"informacao{i:04d}" for i in range(400))
+        xml = NFSE_XML.replace("Corte de cabelo masculino", descricao).replace(
+            "Atendimento agendado pelo aplicativo.", longo
         )
-        paginas = PdfReader(BytesIO(gerar_danfse(parse_danfse(xml)))).pages
-        segunda = " ".join((paginas[1].extract_text() or "").split())
-        assert segunda.startswith("DANFSe — continuação")
-        assert "SEM VALIDADE" not in segunda
-
-    def test_documento_de_uma_pagina_nao_e_numerado(self, texto: str) -> None:
-        assert "Página" not in texto
+        texto, paginas = _texto_de(xml)
+        assert paginas == 1
+        assert "item0000" in texto and "item0399" not in texto
+        assert "informacao0000" in texto and "informacao0399" not in texto
+        assert texto.count("...") >= 2
+        assert texto.endswith("Federais: R$ 5,10; Estaduais: R$ 0,00; Municipais: R$ 3,50;")
 
     def test_sem_chave_nao_ha_codigo_de_barras_nem_qr_code(self) -> None:
         sem_chave = NFSE_XML.replace(f' Id="NFS{CHAVE}"', "")
@@ -658,8 +626,7 @@ def test_linhas_quebra_por_largura_sem_perder_nada() -> None:
     assert quebrar("a" * 12 + " b", *FONTE_TESTE, largura) == ["aaaaa", "aaaaa", "aa b"]
 
 
-def test_rotulo_maior_que_a_celula_termina_em_reticencias() -> None:
-    """Reticências só para rótulo (o valor quebra linha)."""
+def test_texto_maior_que_a_celula_termina_em_reticencias() -> None:
     rotulo = "Rótulo comprido demais para a célula"
     cortado = _caber(rotulo, FONTE_TESTE, stringWidth("Rótulo comp...", *FONTE_TESTE))
     assert cortado.endswith("...")

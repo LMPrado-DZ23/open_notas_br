@@ -46,7 +46,6 @@ CODIGOS = {
     ("mdfe", "damdfe"): (15, 25, 0),
     ("dce", "dace"): (8, 25, 0),
     ("dce", "dace_resumida"): (8, 25, 0),
-    ("nfse", "danfse"): (8, 25, 0),
 }
 #: Chave com letras: a de maior número de módulos que o CNPJ alfanumérico (NT 2025.001) admite nas posições 7 a 18.
 CHAVE_ALFANUMERICA = "3525011A2B3C4D5E6F78550010000001231123456784"
@@ -69,8 +68,7 @@ def test_codigo_de_barras_na_medida_do_manual_e_legivel(representacao) -> None:
         xmls.append(VARIANTES[representacao]())
     for xml in xmls:
         paginas = ler_paginas(base.gerar(documento, xml, formato=formato))
-        # O DANFSe só leva o código na primeira página; os demais repetem o cabeçalho em toda folha.
-        for pagina in paginas[: 1 if documento == "nfse" else None]:
+        for pagina in paginas:
             (codigo,) = ler_codigos_de_barras(pagina)
             assert codigo.texto == chave_do_xml(xml)
             _conferir(codigo, *CODIGOS[representacao])

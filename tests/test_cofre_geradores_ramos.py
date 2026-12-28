@@ -44,7 +44,7 @@ from app.cte.gerador import gerar, gerar_assinado
 from app.danfe.formatos import quebrar
 from app.danfse.model import DanfseData, TributacaoIssqn
 from app.danfse.parser import extrair_chave, parse_danfse
-from app.danfse.render import _formatar_chave, gerar_danfse
+from app.danfse.render import gerar_danfse
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.enums import AmbienteFiscal
 from app.mdfe import ErroMDFe
@@ -744,9 +744,6 @@ class TestRenderizadorDoDANFSe:
         fonte = ("Helvetica", 10.0)
         largura = stringWidth("A" * 100, *fonte)
         assert quebrar("A" * 100 + " " + "B" * 30, *fonte, largura) == ["A" * 100, "B" * 30]
-
-    def test_chave_e_agrupada_de_quatro_em_quatro(self) -> None:
-        assert _formatar_chave("12345678") == "1234 5678"
 
     def test_issqn_nao_sujeito_imprime_a_ressalva(self) -> None:
         dados = DanfseData(numero="9", chave_acesso="")

@@ -8,6 +8,7 @@ o ReportLab usa para desenhar.
 from __future__ import annotations
 
 import itertools
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
@@ -536,3 +537,13 @@ def defeitos_de_desenho(pagina: Pagina, *, margem: float) -> list[str]:
         if _cruzam(a, b, 0.15):
             defeitos.append(f"texto sobre texto: {um.texto!r} e {outro.texto!r}")
     return defeitos
+
+
+def descricao_impressa(texto: str, descricao: str) -> bool:
+    """A descrição inteira, ou o começo dela em reticências, quando não cabe na célula (NT 008 do DANFSe, 2.4.5)."""
+    cortadas = [linha for linha in re.findall(r"([^\n]*?)\.\.\.", texto) if linha]
+    return descricao in texto or any(
+        descricao[:tamanho].rstrip() in linha
+        for linha in cortadas
+        for tamanho in range(len(descricao), 29, -1)
+    )

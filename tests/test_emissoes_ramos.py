@@ -1022,15 +1022,16 @@ class TestDanfseHandler:
 
 class TestRepresentacaoHandler:
     async def test_pdf_gerado(self, monkeypatch) -> None:
+        """O DANFSe vai direto ao gerador dele, com o ambiente do registro; emissão do `/v1` não é simulação."""
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice)
-        chamadas: list[tuple[Any, ...]] = []
+        chamadas: list[tuple[str, bool]] = []
 
-        def gerar(tipo: str, xml: bytes, *, formato: str, situacao: Any) -> bytes:
-            chamadas.append((tipo, xml, formato))
+        def gerar(xml: str, *, simulacao: bool, **_: Any) -> bytes:
+            chamadas.append((xml, simulacao))
             return b"%PDF-1.4 repr"
 
-        monkeypatch.setattr(emissoes, "gerar_representacao", gerar)
+        monkeypatch.setattr(emissoes, "gerar_do_xml", gerar)
 
         resposta = await emissoes.baixar_representacao(
             invoice.id,
@@ -1040,7 +1041,7 @@ class TestRepresentacaoHandler:
         )
 
         assert resposta.body == b"%PDF-1.4 repr"
-        assert chamadas == [(TipoDocumento.NFSE.value, NFSE_XML.encode("utf-8"), "danfse")]
+        assert chamadas == [(NFSE_XML, False)]
         assert resposta.headers["content-disposition"].startswith('inline; filename="danfse-')
 
     async def test_emissao_inexistente_da_404(self) -> None:
