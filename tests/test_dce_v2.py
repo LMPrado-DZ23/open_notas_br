@@ -166,11 +166,15 @@ class TestIdempotencia:
         assert autorizada["estado"] == "autorizado" and autorizada["numero"] == saida["numero"]
         assert autorizada["substitui_referencia"] == rejeitada["referencia"]
 
-        # A mesma rejeitada não cede o número duas vezes: a segunda tentativa recebe número novo.
+        # Uma venda, uma nota (lote onb-venda-modelos): a segunda substituta da mesma rejeitada daria a segunda nota. O
+        # número que não volta duas vezes está em `test_venda_modelos.py` (irmã sem nota).
         terceira = (
             await _emitir(cliente, tenant, pedido(substitui_referencia=rejeitada["referencia"]))
         ).json()
-        assert terceira["numero"] == 2
+        assert (terceira["codigo"], terceira["referencia"]) == (
+            "TENTATIVA_ANTERIOR_NAO_FINAL",
+            nova["referencia"],
+        )
 
     async def test_onb_021_substituicao_invalida(self, cliente, tenant) -> None:
         autorizada = pedido()

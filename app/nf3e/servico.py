@@ -48,7 +48,7 @@ from __future__ import annotations
 import logging
 import secrets
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -284,6 +284,7 @@ async def emitir(
     url: str,
     chave_circuito: str,
     ao_persistir: Callable[[FiscalDocument], None],
+    antes_de_enviar: Callable[[FiscalDocument], Awaitable[None]] | None = None,
     reaproveitar: FiscalDocument | None = None,
     invoice_id: uuid.UUID | None = None,
 ) -> FiscalDocument:
@@ -292,7 +293,8 @@ async def emitir(
     Antes de gravar (nada sai, a transação é desfeita): `ErroDeCliente`, `ErroNF3e`, `CircuitoAberto`. Depois do
     commit (o documento fica gravado): `ErroTransporte` (sem resposta, ou `RespostaForaDoLeiaute`) e
     `ErroSefazDefinitivo` (SOAP Fault, documento marcado `FAULT`). `ao_persistir` roda antes do commit, na mesma
-    transação do documento. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
+    transação do documento; `antes_de_enviar`, depois dele, na transação do envio: o que ele levantar impede a
+    transmissão. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
     por `numero_reaproveitavel`, em vez de reservar outro. `invoice_id` é a fatura da `Idempotency-Key` do v1.
     """
     numero = None
@@ -331,6 +333,8 @@ async def emitir(
     async def chamada() -> RespostaSefaz:
         # O número só é consumido quando o envio vai acontecer: circuito aberto não chega aqui.
         await db.commit()
+        if antes_de_enviar is not None:
+            await antes_de_enviar(documento)
         return await transmissao.enviar(transporte, url=url, nf3e_assinada=gerada.xml)
 
     try:
@@ -750,6 +754,11 @@ def _agora() -> datetime:
     return datetime.now(UTC).astimezone(FUSO_BRASILIA)
 
 
+def trava_do_evento(chave: str | None, tipo: str | None) -> str:
+    """A trava do evento, tomada antes das linhas do documento e do registro (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`)."""
+    return f"evento:nf3e:{chave}:{tipo}"
+
+
 async def cancelar(
     db: AsyncSession,
     documento: FiscalDocument,
@@ -763,7 +772,7 @@ async def cancelar(
 ) -> Cancelamento:
     """Registra o 110111. Recusas locais antes de gravar; intenção gravada e reservada (commit) antes da rede, que
     corre sem trava (ver o topo do módulo)."""
-    trava = f"evento:nf3e:{documento.chave}:{evento_nf3e.TIPO_CANCELAMENTO}"
+    trava = trava_do_evento(documento.chave, evento_nf3e.TIPO_CANCELAMENTO)
     await travar(db, documento.tenant_id, trava)
     existente = await db.scalar(
         select(NfeEvento).where(
@@ -856,7 +865,7 @@ async def registrar_de_pagamento(
     `reaproveitar`: a intenção sem prova de uma tentativa do mesmo pedido que a reconsulta provou não registrada;
     a sequência dela é usada de novo (o autorizador não a guardou).
     """
-    trava = f"evento:nf3e:{documento.chave}:{tipo}"
+    trava = trava_do_evento(documento.chave, tipo)
     await travar(db, documento.tenant_id, trava)
     protocolo = _exigir_autorizada(documento, f"evento {tipo}")
     evento = await _intencao_de_sequencia(db, documento, tipo, reaproveitar)
@@ -900,6 +909,7 @@ __all__ = [
     "registrar_de_pagamento",
     "relido",
     "sem_desfecho",
+    "trava_do_evento",
     "uf_da_chave",
     "url_do_servico",
 ]

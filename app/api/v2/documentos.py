@@ -85,6 +85,14 @@ from app.contrato_v2.pedido import (
 )
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
+from app.contrato_v2.venda import (
+    SUBSTITUIVEIS,
+    conferir_e_soltar,
+    conferir_raiz,
+    conferir_venda,
+    outra_nota_da_venda,
+    travar_cadeia,
+)
 from app.contrato_v2.vigencias import capacidades_na_data
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
@@ -171,8 +179,6 @@ ESTADOS_DOCUMENTO = (
     "situacao_incerta",
     "erro_envio",
 )
-#: Estados terminados **sem nota**: só eles podem ser substituídos por uma tentativa nova (ONB-021).
-SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
 #: Estados que têm XML com prova da autoridade (ONB-050).
 COM_XML = frozenset({"autorizado", "cancelado", "cancelamento_pendente"})
 #: Eventos que, registrados, deixam o documento `cancelado` (110111 e, na NFC-e, 110112 da NT 2018.004).
@@ -182,6 +188,15 @@ EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"
 EVENTOS_UNICOS = EVENTOS_DE_CANCELAMENTO | {"encerramento"}
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
 A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
+
+
+def nao_consta_a_confirmar(registro: DocumentoV2) -> bool:
+    """`erro_envio` porque a consulta disse "não consta" (217): o documento foi transmitido, e o envio que chega depois
+    desmente a resposta. A reconsulta pergunta de novo. No `erro_envio` de documento que nunca saiu (circuito aberto,
+    barrado pela venda) não há 217 nem o que perguntar."""
+    return registro.estado == "erro_envio" and (registro.rejeicao or {}).get("cStat") == "217"
+
+
 #: Por quanto tempo um documento em `processando` ainda pode ter a emissão original em andamento. A
 #: emissão grava `processando` e faz commit antes de ir à rede; enquanto ela não termina, um 217 ("não
 #: consta") da consulta não prova que nada vai chegar à autoridade. O teto cobre com folga o envio (30 s
@@ -234,7 +249,8 @@ class DocumentoV2Out(ComAvisos):
             "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
             "disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em "
             "contingência, os dois "
-            "lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+            "lados vêm nulos. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` "
+            "e a traz sempre nula"
         ),
     )
     sequencia_aviso: int
@@ -530,136 +546,6 @@ async def _chave_devolvida(db: AsyncSession, registro: DocumentoV2) -> bool:
     return documento is not None and not documento.chave and bool(documento.numero)
 
 
-async def _raiz_da_cadeia(
-    db: AsyncSession, tenant_id: uuid.UUID, modelo: ModeloV2, referencia: str
-) -> str:
-    vistas = {referencia}
-    while True:
-        registro = await db.scalar(
-            select(DocumentoV2).where(
-                DocumentoV2.tenant_id == tenant_id,
-                DocumentoV2.modelo == str(modelo),
-                DocumentoV2.referencia == referencia,
-            )
-        )
-        if (
-            registro is None
-            or not registro.substitui_referencia
-            or registro.substitui_referencia in vistas
-        ):
-            return referencia
-        referencia = registro.substitui_referencia
-        vistas.add(referencia)
-
-
-async def travar_cadeia(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, referencia: str) -> str:
-    """Trava da venda: a cadeia de `substitui_referencia` a que a referência pertence, pela raiz dela. Devolve a raiz.
-
-    Ordem única das travas no `/v2` da NF-e e da NFC-e, numa transação:
-
-    1. consultivas: a venda (`v2cadeia`), as referências (`v2:<modelo>:<ref>`: a nova, a anterior, a dona da
-       assinatura), a contingência e o número;
-    2. de linha: a linha da contingência, o contador da numeração, os documentos fiscais (os da cadeia na ordem de
-       `tentativas_da_cadeia`), os registros do `/v2`, a fatura e, por último, a cabeça da trilha de auditoria
-       (`app.core.auditoria.registrar`).
-
-    Quem grava a prova (`app.nfe.reconciliacao.registrar_autorizacao`) chega com o documento travado por
-    `reler_com_trava`, que trava a linha da contingência antes dele, e leva o registro e a linha junto. A devolução da
-    chave trava dois documentos fora dessa ordem (a substituta e a dona), sob a trava da venda, que a
-    substituição também toma: não cruzam."""
-    raiz = await _raiz_da_cadeia(db, tenant.id, modelo, referencia)
-    await travar(db, tenant.id, f"v2cadeia:{modelo}:{raiz}")
-    return raiz
-
-
-async def tentativas_da_cadeia(
-    db: AsyncSession, tenant_id: uuid.UUID, modelo: ModeloV2, raiz: str
-) -> list[DocumentoV2]:
-    """Toda tentativa da venda: a raiz e quem a substitui, direta ou indiretamente (as irmãs incluídas). A cadeia não tem
-    ciclo: cada tentativa só substitui uma que já existia."""
-
-    def da_venda(condicao: Any) -> Any:
-        return (
-            select(DocumentoV2)
-            .where(DocumentoV2.tenant_id == tenant_id, DocumentoV2.modelo == str(modelo), condicao)
-            .execution_options(populate_existing=True)
-        )
-
-    tentativas = list(await db.scalars(da_venda(DocumentoV2.referencia == raiz)))
-    # Ordem estável: quem trava os documentos da cadeia (`conferir_venda`) os trava sempre na mesma ordem.
-    nivel = [raiz]
-    while nivel:
-        lidas = list(
-            await db.scalars(
-                da_venda(DocumentoV2.substitui_referencia.in_(nivel)).order_by(
-                    DocumentoV2.created_at, DocumentoV2.id
-                )
-            )
-        )
-        tentativas += lidas
-        nivel = [tentativa.referencia for tentativa in lidas]
-    return tentativas
-
-
-AUTORIZADA_NA_VENDA = "está autorizada"
-
-
-async def conferir_venda(
-    db: AsyncSession,
-    tenant: Tenant,
-    modelo: ModeloV2,
-    raiz: str,
-    *,
-    ambiente: str,
-    exceto: uuid.UUID | None = None,
-    travar: bool = False,
-) -> None:
-    """Uma venda, uma nota: 409 `TENTATIVA_ANTERIOR_NAO_FINAL`, com a referência, se alguma tentativa da cadeia (salvo
-    `exceto`, a que está nascendo) barra outra nota. `travar`: os documentos lidos com trava."""
-    for outra in await tentativas_da_cadeia(db, tenant.id, modelo, raiz):
-        situacao = (
-            None
-            if outra.id == exceto
-            else await _situacao_na_venda(db, outra, ambiente=ambiente, travar=travar)
-        )
-        if situacao is not None:
-            raise ErroDeCliente(
-                CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-                detalhe=(
-                    f"a tentativa {outra.referencia} da mesma venda (cadeia de substitui_referencia) {situacao}: "
-                    "outra nota daria duas à mesma venda"
-                ),
-                referencia=outra.referencia,
-            )
-
-
-async def _situacao_na_venda(
-    db: AsyncSession, tentativa: DocumentoV2, *, ambiente: str, travar: bool = False
-) -> str | None:
-    """Por que a tentativa barra outra nota da mesma venda, ou `None`. Uma venda, uma nota, decidido pela fonte da
-    verdade: a prova gravada no documento fiscal (de qualquer rota, a v1 inclusive), lida agora, sob a trava da venda.
-    Sem prova, barra o desfecho desconhecido e a chave autorizada para outro XML. Não barram a nota cancelada nem a
-    tentativa de outro ambiente (a de simulação não barra a de homologação, nem o contrário: são sequências à parte)."""
-    if tentativa.ambiente != ambiente:
-        return None
-    consulta = (
-        select(FiscalDocument)
-        .where(FiscalDocument.id == tentativa.fiscal_document_id)
-        .execution_options(populate_existing=True)
-    )
-    documento = await db.scalar(consulta.with_for_update() if travar else consulta)
-    if documento is not None and tem_autorizacao(documento):
-        return None if foi_cancelada(documento) else AUTORIZADA_NA_VENDA
-    divergente = (tentativa.rejeicao or {}).get(
-        "codigo"
-    ) == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
-    return (
-        "tem a chave autorizada para outro XML"
-        if divergente
-        else (None if tentativa.estado in SUBSTITUIVEIS else f"está em {tentativa.estado}")
-    )
-
-
 async def cancelamentos_incertos(
     db: AsyncSession, documentos: Collection[uuid.UUID]
 ) -> frozenset[uuid.UUID]:
@@ -689,12 +575,23 @@ async def refletir_cancelamento(db: AsyncSession, registro: DocumentoV2) -> None
         )
 
 
+async def travar_linhas(db: AsyncSession, registro: DocumentoV2) -> None:
+    """O documento fiscal e depois o registro, relidos com trava (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`).
+
+    Quem só grava o registro também trava o documento antes: a segunda gravação da linha na mesma transação confere a chave
+    estrangeira, e pediria a trava dele na ordem inversa."""
+    # A releitura perde a alteração pendente nos dois; e o serviço do evento pode ter expirado o registro.
+    await db.flush()
+    await db.refresh(registro)
+    await reler_com_trava(db, registro.tenant_id, FiscalDocument.id == registro.fiscal_document_id)
+    await db.refresh(registro, with_for_update=True)
+
+
 async def fechar_cancelamento(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2, *, antes: str
 ) -> None:
     """`refletir_cancelamento` no fim da requisição, com aviso se o cliente vê um estado diferente do de antes dela."""
-    await db.flush()
-    await db.refresh(registro, with_for_update=True)
+    await travar_linhas(db, registro)
     await refletir_cancelamento(db, registro)
     if registro.estado != antes:
         # O serviço do evento pode ter desfeito a transação no meio do envio, e o rollback expira a sessão inteira.
@@ -992,6 +889,75 @@ async def desfazer_pedido(
     evento.created_at = anterior.created_at
 
 
+async def desfazer_se_for_desta(
+    db: AsyncSession, evento: EventoV2, anterior: PedidoAnterior | None, *, tentativa: datetime
+) -> None:
+    """`desfazer_pedido`, com o pedido relido com trava (quem chama já tem as anteriores), só se ele ainda está sem desfecho
+    e é o desta requisição. `tentativa`: o `created_at` que ela gravou; quem retoma o pedido grava outro.
+
+    O que a reconsulta já deu por `nao_registrado` fica assim. Se outra requisição o decidiu ou retomou, o erro desta não
+    diz o que houve com ele: 409, e a repetição mostra o desfecho."""
+    await db.refresh(evento, with_for_update=True)
+    if evento.estado == "nao_registrado":
+        return
+    if evento.estado != "situacao_incerta" or evento.created_at != tentativa:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe=(
+                "esta requisição não enviou o evento, mas outra decidiu ou retomou o mesmo pedido enquanto ela terminava; "
+                "repita o pedido para ver o desfecho"
+            ),
+        )
+    await desfazer_pedido(db, evento, anterior)
+
+
+async def desfazer_tentativa(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    evento: EventoV2,
+    anterior: PedidoAnterior | None,
+    *,
+    tentativa: datetime,
+) -> None:
+    """`desfazer_se_for_desta` sob a trava do pedido, a do documento e a do registro.
+
+    Nada desta requisição está por gravar. A transação é desfeita antes, para não esperar pela trava do pedido segurando o
+    documento; o que quem chama ainda usa, além do tenant, do registro e do evento, ele relê."""
+    await db.rollback()
+    for objeto in (tenant, registro, evento):
+        await db.refresh(objeto)
+    await travar(db, tenant.id, f"v2ev:{registro.id}:{evento.idempotencia}")
+    await travar_linhas(db, registro)
+    await desfazer_se_for_desta(db, evento, anterior, tentativa=tentativa)
+
+
+async def reler_pedido(db: AsyncSession, evento: EventoV2) -> None:
+    """O pedido de evento relido com trava depois da rede. A recusa de quem o criou pode tê-lo apagado enquanto a consulta
+    corria: 404, como se a pergunta chegasse agora."""
+    idempotencia = evento.idempotencia
+    achado = await db.scalar(
+        select(EventoV2)
+        .where(EventoV2.id == evento.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if achado is None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_ENCONTRADO,
+            detalhe=(
+                f"o pedido de evento {idempotencia} não foi ao autorizador e foi desfeito enquanto esta consulta corria: "
+                "a mesma idempotência pode ser pedida de novo"
+            ),
+        )
+
+
+def evento_de_outro_pedido(pedido: EventoV2, gravado: NfeEvento) -> bool:
+    """Chamar antes de ligar os dois: o evento já tem a prova, e não é o que este pedido enviou. A resposta sai com
+    `ja_existia: true`, e o conteúdo que vale é o registrado."""
+    return gravado.proc_evento is not None and gravado.id != pedido.nfe_evento_id
+
+
 def evento_cabe(estado: str, tipo: str) -> bool:
     """Evento pede documento autorizado. Com o cancelamento pendente, só outro pedido de cancelamento."""
     return estado == "autorizado" or (
@@ -1043,6 +1009,25 @@ async def avisar_mudanca(
         await avisar(db, tenant, registro, tipo_evento="contingencia.entrou")
     elif anterior == contingencia_v2.EM_CONTINGENCIA:
         await avisar(db, tenant, registro, tipo_evento="contingencia.saiu")
+
+
+async def reconferir_no_envio(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, documento: FiscalDocument
+) -> None:
+    """Depois do commit que gravou a tentativa e antes de qualquer byte sair: a venda conferida de novo
+    (`conferir_e_soltar`). Barrada, nada foi enviado: a tentativa termina `erro_envio`, sem nota, e o documento
+    deixa de estar em voo."""
+    try:
+        await conferir_e_soltar(db, tenant, registro)
+    except ErroDeCliente:
+        await db.refresh(documento, with_for_update=True)
+        if not tem_autorizacao(documento):
+            # Com a prova já gravada nela, a tentativa tem nota: o registro fica como está, para a reconsulta.
+            documento.codigo_status = documento.mensagem_status = None
+            registro.estado = "erro_envio"
+            await avisar(db, tenant, registro)
+        await db.commit()
+        raise
 
 
 async def emitido_offline(
@@ -1153,29 +1138,10 @@ async def _saida(
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
-        outra_nota_da_venda=await _outra_nota_da_venda(db, registro, documento),
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
         avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
-
-
-async def _outra_nota_da_venda(
-    db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None
-) -> str | None:
-    """Outra tentativa autorizada da mesma venda (a anterior que chegou tarde depois de a substituta sair com outra
-    chave, pela SVC, por exemplo): o autorizador tem as duas notas, e o emitente cancela uma no prazo."""
-    if documento is None or not tem_autorizacao(documento) or foi_cancelada(documento):
-        return None
-    modelo = ModeloV2(registro.modelo)
-    raiz = await _raiz_da_cadeia(db, registro.tenant_id, modelo, registro.referencia)
-    for outra in await tentativas_da_cadeia(db, registro.tenant_id, modelo, raiz):
-        if (
-            outra.id != registro.id
-            and await _situacao_na_venda(db, outra, ambiente=registro.ambiente)
-            == AUTORIZADA_NA_VENDA
-        ):
-            return outra.referencia
-    return None
 
 
 def _emitido(pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out) -> EmissaoV2Out:
@@ -1503,6 +1469,8 @@ async def emitir_documento(
         # cadeia é conferida de novo, com os documentos travados, logo antes do envio (`reconferir_venda`).
         raiz = await travar_cadeia(db, tenant, modelo, pedido.substitui_referencia)
         await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
+        # A anterior podia estar em criação quando a raiz foi calculada (revisão def7): conferida de novo, já travada.
+        await conferir_raiz(db, tenant, modelo, pedido.substitui_referencia, raiz)
         anterior = await buscar_registro(db, tenant, modelo, pedido.substitui_referencia)
         if anterior is None:
             raise ErroDeCliente(
@@ -2006,6 +1974,9 @@ async def _emitir_sem_autorizacao(
         # Sem desfecho do EPEC: nada mudou o estado, e o cliente ainda não foi avisado do documento.
         await avisar(db, tenant, registro)
     await db.commit()
+    if falha is not None and falha.codigo is CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL:
+        # Barrado antes de sair: a resposta diz qual tentativa da venda barra.
+        raise falha
     if falha is not None:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -2086,12 +2057,15 @@ async def _reconsultar(
     documento = await _documento(db, registro)
     if registro.estado == "cancelamento_pendente":
         # Quem decide é a prova do evento, que a consulta de situação lista.
-        pendentes = await cancelamentos_pendentes(db, registro)
-        await db.commit()
-        for pendente in pendentes:
-            await reconsultar_evento(modelo, referencia, pendente, tenant, db, transporte_real)
-        await db.refresh(registro)
-        return await _saida(db, registro, documento)
+        await reconsultar_cancelamentos(
+            db,
+            tenant,
+            registro,
+            lambda pendente: reconsultar_evento(
+                modelo, referencia, pendente, tenant, db, transporte_real
+            ),
+        )
+        return await _saida(db, registro, await _documento(db, registro))
     if documento is not None and not documento.chave and documento.numero:
         herdeira = await _herdeira_da_chave(db, tenant, modelo, registro, documento)
         if herdeira is not None and (
@@ -2544,6 +2518,27 @@ async def cancelamentos_pendentes(db: AsyncSession, registro: DocumentoV2) -> li
     )
 
 
+async def reconsultar_cancelamentos(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    reconsultar: Callable[[str], Awaitable[object]],
+) -> None:
+    """A reconsulta do documento com cancelamento pendente: a de cada evento sem desfecho. O pedido desfeito no meio não foi
+    ao autorizador: não há evento a consultar, e quem perguntou pela nota recebe o estado dela, não um 404 do evento."""
+    pendentes = await cancelamentos_pendentes(db, registro)
+    await db.commit()
+    for pendente in pendentes:
+        try:
+            await reconsultar(pendente)
+        except ErroDeCliente as exc:
+            if exc.codigo is not CodigoErro.EVENTO_NAO_ENCONTRADO:
+                raise
+            await db.rollback()
+            await db.refresh(tenant)
+    await db.refresh(registro)
+
+
 async def _url_consulta(
     db: AsyncSession, cfg: Modelo, registro: DocumentoV2, documento: FiscalDocument
 ) -> str:
@@ -2895,6 +2890,9 @@ async def pedir_evento(
         url_consulta: str | None = await _url_consulta(db, cfg, registro, documento)
     except ErroDeCliente:
         url_consulta = None
+    # O documento e o registro antes do pedido: gravá-lo já trava o registro (chave estrangeira), e dois pedidos se
+    # esperariam.
+    await travar_linhas(db, registro)
     if existente is None:
         evento = EventoV2(
             tenant_id=tenant.id,
@@ -2910,12 +2908,11 @@ async def pedir_evento(
         evento.estado = "situacao_incerta"
         # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
         evento.created_at = datetime.now(UTC)
-    await db.flush()
     # Na mesma transação da intenção: a queda do processo no envio já deixa o documento `cancelamento_pendente`.
-    await db.refresh(registro, with_for_update=True)
     await refletir_cancelamento(db, registro)
     # `registrar` faz commit próprio; o evento v2 já fica gravado como incerto antes do envio.
     await db.commit()
+    tentativa = evento.created_at
 
     def ligar(linha: NfeEvento) -> None:
         """Na transação da intenção do serviço: a queda depois do desfecho deixa o evento ligado ao pedido certo."""
@@ -2950,7 +2947,7 @@ async def pedir_evento(
         )
     except evento_servico.DocumentoJaCancelado as exc:
         # Outro pedido (com outra `idempotencia`) cancelou a nota enquanto este esperava a trava: nada saiu.
-        await desfazer_pedido(db, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -2959,11 +2956,12 @@ async def pedir_evento(
         ) from exc
     except evento_servico.EventoEmAndamento:
         # O mesmo evento está na rede por outro pedido: nada saiu deste, e a `idempotencia` continua livre.
-        await desfazer_pedido(db, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
     except evento_servico.EventoRecusado as exc:
+        await travar_linhas(db, registro)
         evento.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
         # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
         if not exc.desfecho_pendente:
@@ -2976,7 +2974,7 @@ async def pedir_evento(
     except ErroValidacaoNFe as exc:
         # O evento montado não passou na validação local: nada saiu. O registro some, como no circuito
         # aberto, para a mesma `idempotencia` não ficar presa num estado incerto que nunca se resolve.
-        await desfazer_pedido(db, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -2986,13 +2984,13 @@ async def pedir_evento(
         ) from exc
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
-        await desfazer_pedido(db, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
     except CircuitoAberto as exc:
         # Nada saiu: a mesma `idempotencia` pode ser repetida depois.
-        await desfazer_pedido(db, evento, anterior)
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -3019,6 +3017,8 @@ async def pedir_evento(
             NfeEvento.sequencia == resultado.sequencia,
         )
     )
+    # A resposta chegou depois da rede: documento fiscal e registro relidos com trava, nessa ordem, antes do pedido.
+    await travar_linhas(db, registro)
     if gravado is None or resultado.cancelamento_a_confirmar:
         # Sem o `NfeEvento` gravado, ou só com o 573 do cancelamento sem a prova da consulta, não há prova local do
         # registro: nunca anunciar evento registrado nem documento cancelado sem prova (ONB-031). Fica incerto, como
@@ -3026,9 +3026,6 @@ async def pedir_evento(
         evento.estado = "situacao_incerta"
         await fechar_cancelamento(db, tenant, registro, antes=antes)
     else:
-        # A resposta chegou depois da rede: documento fiscal e registro relidos com trava, nessa ordem.
-        await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
-        await db.refresh(registro, with_for_update=True)
         evento.nfe_evento_id = gravado.id
         evento.estado = "registrado"
         await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
@@ -3242,6 +3239,8 @@ async def reconsultar_evento(
     orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
     cstat_consulta: str | None = None
     if orfao is not None and _com_prova_local(orfao):
+        # Com o documento já `CANCELADA`, só o registro é gravado: as duas linhas travadas antes, na ordem de todos.
+        await travar_linhas(db, registro)
         await marcar_registrado(orfao)
     else:
         limite = await limite_da_ausencia(db)
@@ -3251,15 +3250,16 @@ async def reconsultar_evento(
         cstat_consulta = situacao.cstat
         # A trava volta e o evento é relido: outro pedido pode tê-lo resolvido enquanto a autoridade respondia.
         await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
-        await db.refresh(evento)
-        if evento.estado != "situacao_incerta":
-            await db.commit()
-            return await _saida_evento(db, evento, ja_existia=True)
         # A trava de quem envia o evento, por qualquer rota: a linha não some sob uma tentativa que a esteja reservando.
         # Os dois cancelamentos (110111 e 110112) dividem a mesma, como em `evento_servico.registrar`.
         cancela = definicao.codigo in evento_servico.TIPOS_CANCELAMENTO
         trava = "cancelamento" if cancela else definicao.codigo
         await travar(db, tenant.id, f"evento:{documento.chave}:{trava}")
+        await travar_linhas(db, registro)
+        await reler_pedido(db, evento)
+        if evento.estado != "situacao_incerta":
+            await db.commit()
+            return await _saida_evento(db, evento, ja_existia=True)
         orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (

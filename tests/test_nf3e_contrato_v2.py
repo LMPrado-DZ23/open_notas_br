@@ -285,7 +285,7 @@ class TestEmissao:
             cliente, emissor, _corpo(substitui_referencia=rejeitada["referencia"])
         )
         assert terceira.status_code == 409
-        assert "já foi substituída" in terceira.json()["detail"]
+        assert terceira.json()["referencia"] == nova["referencia"]
         assert (await _emitir(cliente, emissor, _corpo())).json()["numero"] == 2
 
     async def test_onb_021_substituicao_de_autorizada_ou_inexistente(
@@ -947,7 +947,7 @@ class TestEventos:
 
         evento = _evento()
         with monkeypatch.context() as queda:
-            queda.setattr(rota_nf3e, "desfazer_pedido", cai)
+            queda.setattr(rota_nf3e, "desfazer_tentativa", cai)
             await derrubada(self._pedir(cliente, emissor, corpo["referencia"], evento))
         assert "evento" not in autorizador.servicos(), "nada saiu"
 

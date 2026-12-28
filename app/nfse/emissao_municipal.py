@@ -109,7 +109,9 @@ from app.nfse.servico import (
     _notificar_autorizacao,
     _registrar_evento,
     _registrar_falha,
+    conferir_venda_da_fatura,
     depois_da_rede,
+    encerrar_sem_envio,
     registrar_sem_desfecho,
 )
 from notasbr.cadastros import forma_cnpj, forma_cnpj_ou_cpf, normalizar_cnpj
@@ -663,6 +665,7 @@ async def emitir(
         xml=preparado.xml.decode("utf-8"),
         mensagem="intenção gravada antes do envio do RPS ao município",
     )
+    await conferir_venda_da_fatura(sessao, tenant, invoice, evento_id, requisicao)
     return await _transmitir(
         sessao,
         tenant,
@@ -705,36 +708,6 @@ async def reenviar(
     )
 
 
-async def _encerrar_sem_envio(
-    sessao: AsyncSession,
-    tenant: Tenant,
-    invoice_id: uuid.UUID,
-    evento_id: uuid.UUID,
-    mensagem: str,
-    *,
-    requisicao: dict[str, Any],
-) -> None:
-    """Nada saiu: a fatura vai a `ERRO` com o motivo, e a tentativa deixa de reservar a repetição.
-
-    O número do RPS não volta ao contador, e o evento diz qual ficou sem uso (`RPS_SEM_USO`).
-
-    Confirma aqui: a tentativa já está no banco, e o `rollback` posterior de quem trata recusa local (venda, lote, integração) a
-    deixaria em voo. Fatura que outra requisição concluiu ou retomou não é tocada.
-    """
-    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
-    if dona and gravado is None:
-        await _registrar_evento(
-            sessao,
-            invoice,
-            "erro_local",
-            mensagem=f"{mensagem}; {RPS_SEM_USO}",
-            requisicao=requisicao,
-        )
-        invoice.status = StatusFatura.ERRO
-        invoice.erro = mensagem
-    await sessao.commit()
-
-
 async def _transmitir(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -758,7 +731,7 @@ async def _transmitir(
     except FALHAS_DO_A1 as exc:
         # O A1 não abriu para o mTLS: nenhuma conexão foi feita, e o desfecho é conhecido. É a única falha local que
         # sobra aqui: o RPS já saiu de `preparar_geracao` assinado e validado no XSD, e `transmitir` não monta nada.
-        await _encerrar_sem_envio(
+        await encerrar_sem_envio(
             sessao, tenant, invoice_id, evento_id, str(exc), requisicao=requisicao
         )
         raise

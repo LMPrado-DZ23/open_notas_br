@@ -121,6 +121,13 @@ class Invoice(Base, MixinId, MixinTimestamps):
         Index("ix_invoices_tenant_status", "tenant_id", "status"),
         Index("ix_invoices_tenant_referencia", "tenant_id", "referencia_externa"),
         Index("ix_invoices_tenant_competencia", "tenant_id", "competencia"),
+        # A fatura que substitui outra, achada pela substituída (`app.contrato_v2.venda`, `app.nfse.substituicao`).
+        Index(
+            "ix_invoices_tenant_substitui",
+            "tenant_id",
+            text("(payload ->> 'substitui_invoice_id')"),
+            postgresql_where=text("payload ->> 'substitui_invoice_id' IS NOT NULL"),
+        ),
     )
 
 

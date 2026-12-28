@@ -645,8 +645,8 @@ export interface DocumentoV2 {
   leiaute: Record<string, string> | null;
   calculo: Record<string, unknown>;
   substitui_referencia: string | null;
-  /** Outra tentativa da mesma venda que também tem nota autorizada (NF-e e NFC-e): o emitente cancela uma no prazo.
-   * `null` quando não há, e nos outros modelos. */
+  /** Outra tentativa da mesma venda que também tem nota autorizada: o emitente cancela uma no prazo. `null` quando não há,
+   * e sempre na NFS-e municipal. */
   outra_nota_da_venda: string | null;
   sequencia_aviso: number;
   /** Não impedem a emissão. Na emissão e na consulta: `TOTAL_COM_CBS_IBS_DE_TESTE` (01 e 02/2027), `SIMPLES_SEM_GTRIBSN`,

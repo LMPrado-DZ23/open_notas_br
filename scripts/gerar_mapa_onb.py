@@ -64,9 +64,9 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "015": (ATENDIDO, "NF-e e NFC-e"),
     "020": (ATENDIDO, "NF-e e NFC-e"),
     "021": (
-        PARCIAL,
-        "NF-e e NFC-e, com a regra da venda inteira (uma venda, uma nota); nos outros modelos só a anterior direta: "
-        "lote `onb-venda-modelos` (desenho em `docs/DECISOES.md`, 2026-12-24)",
+        ATENDIDO,
+        "todo modelo que aceita `substitui_referencia`, com a regra da venda inteira (uma venda, uma nota); o lote da "
+        "NFS-e municipal não aceita o campo (`docs/DECISOES.md`, 2026-12-24)",
     ),
     "022": (ATENDIDO, "NF-e e NFC-e"),
     "023": (

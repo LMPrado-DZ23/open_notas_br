@@ -40,6 +40,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -64,6 +65,7 @@ from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contingencia.transmissao import prova_da_chave
 from app.contrato_v2.simulador_transporte import URL_SIMULADOR
+from app.contrato_v2.venda import conferir_documento_e_soltar
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -362,9 +364,12 @@ async def _fluxo(
     conferir: Callable[[], None] | None = None,
     idem: Idempotencia | None = None,
     simulado: bool = False,
+    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> DocumentoEmitidoOut:
     """O fluxo comum. `simulado` (ambiente `simulacao` do v2) troca só o destino: o endereço do simulador em vez da
     tabela oficial, e um circuito próprio, para a simulação não abrir nem fechar o do autorizador real.
+    `antes_de_enviar` (a venda do v2) roda logo antes do envio, numa transação que termina antes da rede, ou
+    na que grava a contingência off-line: a recusa dele impede a transmissão e desfaz a reserva.
     """
     exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
@@ -472,6 +477,7 @@ async def _fluxo(
             assinado=assinado,
             gerado=gerado,
             idem=idem,
+            antes_de_confirmar=antes_de_enviar,
         )
 
     if simulado:
@@ -554,6 +560,16 @@ async def _fluxo(
         except ErroDeCliente as exc:
             raise await desfazer(exc) from exc
         # A consulta do status abriu uma transação de leitura: termina aqui, antes da recepção.
+        await db.commit()
+    if antes_de_enviar is None and gerado is not None:
+        # O documento já existia (reenvio depois do 217): se é do v2, tem uma venda, conferida com a reserva gravada.
+        antes_de_enviar = partial(conferir_documento_e_soltar, db, tenant_id, documento_id)
+    if antes_de_enviar is not None:
+        try:
+            await antes_de_enviar()
+        except ErroDeCliente as exc:
+            raise await desfazer(exc) from exc
+        # As travas da conferência terminam aqui: nada fica travado no banco durante a rede.
         await db.commit()
     try:
         resposta = await executar(
@@ -743,6 +759,7 @@ async def _gravar_em_contingencia(
     assinado: bytes,
     gerado: FiscalDocument | None,
     idem: Idempotencia | None = None,
+    antes_de_confirmar: Callable[[], Awaitable[None]] | None = None,
 ) -> DocumentoEmitidoOut:
     """Documento emitido sem autorização prévia: grava o assinado e o prazo, e não transmite.
 
@@ -767,6 +784,8 @@ async def _gravar_em_contingencia(
         # Antes do commit: a chave fica presa ao documento, e outro corpo com ela é conflito.
         idem.vincular(documento)
     await db.flush()
+    if antes_de_confirmar is not None:
+        await antes_de_confirmar()
     linha = contingencia.registrar(
         db,
         documento=documento,
@@ -841,6 +860,7 @@ async def transmitir_cte(
     cota: EmissaoCota,
     idem: Idempotencia | None = None,
     simulado: bool = False,
+    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> DocumentoEmitidoOut:
     """Transmite o CT-e com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     # Um só valor para o `tpAmb` do XML e do QR Code, o endpoint e o ambiente gravado.
@@ -874,6 +894,7 @@ async def transmitir_cte(
         cota=cota,
         idem=idem,
         simulado=simulado,
+        antes_de_enviar=antes_de_enviar,
     )
 
 
@@ -912,6 +933,7 @@ async def transmitir_mdfe(
     cota: EmissaoCota,
     idem: Idempotencia | None = None,
     simulado: bool = False,
+    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> DocumentoEmitidoOut:
     """Transmite o MDF-e com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
@@ -939,6 +961,7 @@ async def transmitir_mdfe(
         cota=cota,
         idem=idem,
         simulado=simulado,
+        antes_de_enviar=antes_de_enviar,
     )
 
 

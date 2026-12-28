@@ -502,7 +502,7 @@ async def consultar_nf3e(
             .distinct()
         )
         for tipo in sorted(pendentes.all()):
-            await travar(db, tenant_id, f"evento:nf3e:{chave}:{tipo}")
+            await travar(db, tenant_id, servico.trava_do_evento(chave, tipo))
         # A NF3e autorizada, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
         await descartar_ausentes_da_consulta(
             db,

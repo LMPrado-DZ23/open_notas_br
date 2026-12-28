@@ -69,17 +69,19 @@ from app.api.v2.documentos import (
     avisar_mudanca,
     buscar_registro,
     cancelamentos_incertos,
-    cancelamentos_pendentes,
     descartar_intencao_ausente,
     desde_o_pedido,
-    desfazer_pedido,
+    desfazer_tentativa,
     emissao_pode_estar_ativa,
     envio_recente,
     evento_cabe,
+    evento_de_outro_pedido,
     exigir_ambiente,
     pedido_anterior,
+    reconsultar_cancelamentos,
     registro_da_emissao,
     registro_obrigatorio,
+    reler_pedido,
     reproduz_o_hash,
     rotas_de_contingencia,
 )
@@ -96,6 +98,12 @@ from app.contrato_v2.tags_cte import CTeTagsV2In
 from app.contrato_v2.tags_cteos import CTeOSTagsV2In
 from app.contrato_v2.tags_ctesimp import CTeSimplificadoTagsV2In
 from app.contrato_v2.tags_mdfe import MDFeTagsV2In
+from app.contrato_v2.venda import (
+    conferir_venda,
+    outra_nota_da_venda,
+    reconferir_antes_do_envio,
+    travar_anterior,
+)
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -532,6 +540,7 @@ async def _saida(
         leiaute=MOTORES_PROPRIOS[cfg.slug].leiaute,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
         avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
@@ -572,10 +581,10 @@ async def _gravar_estado(
 async def _tentativa_anterior(
     db: AsyncSession, tenant: Tenant, doc: _Doc, pedido: Any
 ) -> int | None:
-    """ONB-021/022: só tentativa terminada sem documento e ainda não substituída; devolve o número dela, se livre e da
-    mesma sequência (emitente, série e ambiente)."""
+    """ONB-021/022: só tentativa terminada sem documento, numa venda sem outro documento; devolve o número dela, se livre
+    e da mesma sequência (emitente, série e ambiente)."""
     substitui: str = pedido.substitui_referencia
-    await travar(db, tenant.id, f"v2:{doc.modelo}:{substitui}")
+    raiz = await travar_anterior(db, tenant, doc.modelo, substitui)
     anterior = await buscar_registro(db, tenant, doc.modelo, substitui)
     if anterior is None:
         raise ErroDeCliente(
@@ -590,6 +599,13 @@ async def _tentativa_anterior(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=f"a referência anterior está em {estado}",
         )
+    if anterior.estado != estado:
+        # A v1 decidiu o documento sem passar pelo registro: ele acompanha antes de a venda ser conferida.
+        documento = await _reler(db, anterior)
+        await _gravar_estado(db, tenant, anterior, documento)
+        await db.flush()
+    # Uma venda, uma nota: a cadeia inteira, não só a anterior direta.
+    await conferir_venda(db, tenant, doc.modelo, raiz, ambiente=pedido.ambiente)
     ja_substituida = await db.scalar(
         select(DocumentoV2.referencia).where(
             DocumentoV2.tenant_id == tenant.id,
@@ -597,13 +613,10 @@ async def _tentativa_anterior(
             DocumentoV2.substitui_referencia == substitui,
         )
     )
-    if ja_substituida is not None:
-        raise ErroDeCliente(
-            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-            detalhe=f"a referência {substitui} já foi substituída por {ja_substituida}",
-        )
+    # O número já foi para a outra substituta (que terminou sem documento): esta recebe um novo.
     if (
-        documento is None
+        ja_substituida is not None
+        or documento is None
         or documento.serie != str(pedido.serie)
         or cnpj_da_chave(documento.chave or "") != pedido.emitente.cnpj
         or tp_amb_do_contrato_v2(anterior.ambiente) != tp_amb_do_contrato_v2(pedido.ambiente)
@@ -688,20 +701,19 @@ async def _emitir(
     )
     db.add(gerado)
     await db.flush()
-    db.add(
-        DocumentoV2(
-            tenant_id=tenant_id,
-            modelo=str(doc.modelo),
-            referencia=pedido.referencia,
-            hash_pedido=hash_pedido,
-            substitui_referencia=pedido.substitui_referencia,
-            ambiente=pedido.ambiente,
-            estado="processando",
-            fiscal_document_id=gerado.id,
-            calculo=pedido.calculo.model_dump(mode="json"),
-            sequencia_aviso=0,
-        )
+    nascente = DocumentoV2(
+        tenant_id=tenant_id,
+        modelo=str(doc.modelo),
+        referencia=pedido.referencia,
+        hash_pedido=hash_pedido,
+        substitui_referencia=pedido.substitui_referencia,
+        ambiente=pedido.ambiente,
+        estado="processando",
+        fiscal_document_id=gerado.id,
+        calculo=pedido.calculo.model_dump(mode="json"),
+        sequencia_aviso=0,
     )
+    db.add(nascente)
     await db.flush()
     pedido_v1 = doc.pedido_v1.model_validate(
         {
@@ -722,6 +734,7 @@ async def _emitir(
             transporte=_transporte(pedido.ambiente, transporte_real, pedido.cenario_simulacao),
             cota=cota,
             simulado=simulado,
+            antes_de_enviar=lambda: reconferir_antes_do_envio(db, tenant, nascente),
         )
     except ErroDeCliente as exc:
         # O `rollback` desfaz a recusa local inteira (número e registro voltam) e expira os objetos; o que o fluxo
@@ -821,14 +834,21 @@ async def _reconsultar(
     # O que a v1 fez no documento (regularização, cancelamento) passa ao registro antes de perguntar.
     await _gravar_estado(db, tenant, registro, documento)
     if registro.estado == "cancelamento_pendente":
-        pendentes = await cancelamentos_pendentes(db, registro)
-        await db.commit()
-        for pendente in pendentes:
-            await _reconsultar_evento(
+        await reconsultar_cancelamentos(
+            db,
+            tenant,
+            registro,
+            lambda pendente: _reconsultar_evento(
                 doc, referencia, pendente, tenant=tenant, db=db, transporte_real=transporte_real
-            )
+            ),
+        )
         return await _saida(db, registro, await _documento(db, registro))
-    if registro.estado not in A_RECONSULTAR or documento is None:
+    # Em `erro_envio` de documento que foi transmitido, pergunta de novo: o "não consta" (217) pode ser desmentido pelo envio
+    # que chega depois. O que nunca saiu (sem `codigo_status`) não tem o que perguntar.
+    if documento is None or not (
+        registro.estado in A_RECONSULTAR
+        or (registro.estado == "erro_envio" and documento.codigo_status is not None)
+    ):
         await db.commit()
         return await _saida(db, registro, documento)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
@@ -1082,16 +1102,17 @@ async def _pedir_evento(
         hash_pedido=hash_pedido,
     )
     enviado = False
+    tentativa = datetime.now(UTC)
 
     def ligar(linha: NfeEvento) -> None:
         """Na transação que grava a intenção, antes da rede: a queda do processo deixa o evento incerto, com a linha."""
-        nonlocal enviado
-        enviado = True
+        nonlocal enviado, tentativa
+        enviado, tentativa = True, datetime.now(UTC)
         evento.nfe_evento_id = linha.id
         evento.estado = "situacao_incerta"
         evento.rejeicao = None
         # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
-        evento.created_at = datetime.now(UTC)
+        evento.created_at = tentativa
         db.add(evento)
 
     try:
@@ -1109,8 +1130,8 @@ async def _pedir_evento(
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
         await db.rollback()
-        # Sem a intenção gravada (`enviado` falso) não há pedido incerto a desfazer: `_pedido_nao_saiu` não acha.
-        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
+        # Sem a intenção gravada (`enviado` falso) não há pedido sem desfecho a desfazer.
+        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior, tentativa=tentativa)
         raise
     except ErroDeCliente as exc:
         await db.rollback()
@@ -1122,6 +1143,7 @@ async def _pedir_evento(
                 registro_id=registro_id,
                 pedido=pedido,
                 anterior=anterior,
+                tentativa=tentativa,
                 referencia=referencia,
             ) from exc
         raise  # recusa local: nada foi gravado nem enviado
@@ -1135,10 +1157,12 @@ async def _pedir_evento(
         )
     )
     assert gravado is not None  # o serviço só responde sobre linha gravada
+    ja_existia = False
     if enviado:
         await db.refresh(evento, with_for_update=True)
     else:
         # O mesmo evento já estava registrado (pela v1 ou por outra `idempotencia`): nada foi enviado agora.
+        ja_existia = evento_de_outro_pedido(evento, gravado)
         ligar(gravado)
         await db.flush()
     if evento.estado == "situacao_incerta":
@@ -1155,7 +1179,7 @@ async def _pedir_evento(
         await _gravar_estado(db, tenant, registro, documento)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento")
     await db.commit()
-    return await _saida_evento(db, doc, evento, ja_existia=False)
+    return await _saida_evento(db, doc, evento, ja_existia=ja_existia)
 
 
 async def _falha_do_evento(
@@ -1166,6 +1190,7 @@ async def _falha_do_evento(
     registro_id: uuid.UUID,
     pedido: EventoTransporteV2In,
     anterior: PedidoAnterior | None,
+    tentativa: datetime,
     referencia: str,
 ) -> ErroDeCliente:
     """A tentativa saiu (a intenção foi confirmada antes da rede) e terminou em erro: o que fica do pedido."""
@@ -1175,7 +1200,7 @@ async def _falha_do_evento(
     ):
         # Circuito aberto (nada saiu) ou sequência ocupada por evento de outra origem: este pedido não foi registrado, e
         # a mesma `idempotencia` pode ir de novo. O SOAP Fault não entra: fica sem desfecho, como a queda.
-        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
+        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior, tentativa=tentativa)
         return falha
     await _acompanhar(db, tenant, registro_id)
     if falha.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -1194,11 +1219,15 @@ async def _pedido_nao_saiu(
     registro_id: uuid.UUID,
     pedido: EventoTransporteV2In,
     anterior: PedidoAnterior | None,
+    *,
+    tentativa: datetime,
 ) -> None:
     """O pedido não chegou ao autorizador: volta ao que era antes desta requisição (ou some, se ela o criou)."""
     evento = await evento_gravado(db, registro_id, pedido.idempotencia)
-    if evento is not None and evento.estado == "situacao_incerta":
-        await desfazer_pedido(db, evento, anterior)
+    if evento is not None:
+        registro = await db.get(DocumentoV2, registro_id)
+        assert registro is not None  # o pedido aponta para ele
+        await desfazer_tentativa(db, tenant, registro, evento, anterior, tentativa=tentativa)
         await _acompanhar(db, tenant, registro_id)
 
 
@@ -1453,7 +1482,7 @@ async def _reconsultar_evento(
     # A trava de quem envia o evento, antes do documento, como lá: a linha não some sob uma tentativa que a esteja reservando.
     await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{tipo_evento}")
     documento = await _reler(db, registro)
-    await db.refresh(evento, with_for_update=True)
+    await reler_pedido(db, evento)
     if evento.estado != "situacao_incerta":
         # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou), e pode ter apagado a linha.
         await db.commit()

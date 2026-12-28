@@ -63,6 +63,13 @@ class DocumentoV2(Base, MixinId, MixinTimestamps):
             "tenant_id", "modelo", "referencia", name="uq_documentos_v2_tenant_modelo_referencia"
         ),
         Index("ix_documentos_v2_fiscal_document", "fiscal_document_id"),
+        # A cadeia da venda (`app.contrato_v2.venda`).
+        Index(
+            "ix_documentos_v2_tenant_modelo_substitui",
+            "tenant_id",
+            "modelo",
+            "substitui_referencia",
+        ),
     )
 
 

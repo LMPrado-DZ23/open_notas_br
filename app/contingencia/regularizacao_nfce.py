@@ -41,6 +41,7 @@ from app.contingencia import desfecho
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import perfil_de
 from app.contrato_v2 import contingencia as contingencia_v2
+from app.contrato_v2.venda import conferir_documento_e_soltar
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -274,8 +275,28 @@ async def _uma(
         await sessao.commit()
         return "adiadas"
     reservado = contingencia.reservar_envio(linha, ate=agora + RESERVA)
+    transmitido_antes, documento_id = linha.transmitido_em, documento.id
     linha.transmitido_em = agora
     await sessao.commit()
+
+    async def sem_envio(exc: Exception) -> str:
+        """Nada saiu: a linha volta ao que era, para a próxima tentativa."""
+        linha, _documento = await _reler(sessao, tenant_id, chave)
+        if contingencia.e_dono(linha, reservado.dono):
+            contingencia.desfazer_envio(linha, reservado)
+            linha.transmitido_em = transmitido_antes
+            linha.proxima_tentativa = agora + espera(linha.tentativas + 1)
+        await sessao.commit()
+        logger.info(
+            "regularizacao_nfce_sem_envio", extra={"chave": chave, "erro": type(exc).__name__}
+        )
+        return "adiadas"
+
+    try:
+        # Uma venda, uma nota: a prova de outra tentativa pode ter chegado depois que a nota foi emitida.
+        await conferir_documento_e_soltar(sessao, tenant_id, documento_id)
+    except ErroDeCliente as exc:
+        return await sem_envio(exc)
 
     try:
         resposta = await executar(
@@ -285,17 +306,8 @@ async def _uma(
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:
-        # Nada saiu: o circuito aberto não envia. A linha volta ao que era. O SOAP Fault não prova que a nota ficou de
-        # fora e segue como a queda, abaixo.
-        linha, _documento = await _reler(sessao, tenant_id, chave)
-        if contingencia.e_dono(linha, reservado.dono):
-            contingencia.desfazer_envio(linha, reservado)
-            linha.proxima_tentativa = agora + espera(linha.tentativas + 1)
-        await sessao.commit()
-        logger.info(
-            "regularizacao_nfce_sem_envio", extra={"chave": chave, "erro": type(exc).__name__}
-        )
-        return "adiadas"
+        # O circuito aberto não envia. O SOAP Fault não prova que a nota ficou de fora e segue como a queda, abaixo.
+        return await sem_envio(exc)
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         linha, documento = await _reler(sessao, tenant_id, chave)
         if await desfecho.sincronizar(

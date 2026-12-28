@@ -11,6 +11,7 @@ import threading
 import uuid
 from collections import Counter
 from collections.abc import Callable
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -23,11 +24,12 @@ from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
-from app.db.session import obter_sessionmaker
+from app.db.session import obter_engine, obter_sessionmaker
 from app.nfse.adapter import RespostaEvento, SefinMockAdapter
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.resiliencia import registro_padrao
-from sqlalchemy import select, text, update
+from sqlalchemy import event, select, text, update
+from sqlalchemy.util import await_only
 
 from tests.apoio_evento_nfse import MOTIVOS_SEM_PROVA, evento_do_pedido, evento_xml, sem_prova
 from tests.contrato_v2_transportes_comum import contar, gravar, linha, referencia
@@ -39,6 +41,8 @@ __all__ = ["pronto"]
 BASE = "/v2/nfse-nacional/documentos"
 CANCELAR = {"c_motivo": "1", "x_motivo": "Servico nao foi prestado ao tomador"}
 EMITIR = SefinMockAdapter.emitir
+#: Travas que outras conexões esperam desta.
+ESPERANDO_POR_ESTA = "SELECT count(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
 
 
 @pytest.fixture(autouse=True)
@@ -564,6 +568,193 @@ async def test_onb_040_evento_rejeitado(cliente, pronto, sefin) -> None:
         cliente, pronto, doc["referencia"], "cancelamento", CANCELAR, idem="evento-02"
     )
     assert fora.json()["rejeicao"]["cStat"] is None and fora.json()["rejeicao"]["xMotivo"]
+
+
+@contextmanager
+def _parado_ao_ler_o_pedido(parar: Callable[[], bool], solto: asyncio.Event):
+    """A recusa local parada logo depois de ler o pedido de evento, antes de esperar as travas: devolve o sinal da leitura."""
+    leu = asyncio.Event()
+
+    def na_leitura(conn, cursor, statement, parameters, context, executemany) -> None:
+        if parar() and not leu.is_set() and "FROM eventos_v2" in statement:
+            leu.set()
+            await_only(asyncio.wait_for(solto.wait(), 30))
+
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", na_leitura)
+    try:
+        yield leu
+    finally:
+        event.remove(motor, "after_cursor_execute", na_leitura)
+
+
+async def test_a_recusa_nao_apaga_o_cancelamento_que_a_reconsulta_registrou(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """A v1 cancela a nota antes de este pedido sair, e a reconsulta do evento o fecha com essa prova enquanto a recusa
+    local espera as travas."""
+    from app.api.v1 import emissoes
+
+    ref = (await autorizada(cliente, pronto))["referencia"]
+    fatura = await linha(Invoice)
+    executar, recusou, solto = emissoes.executar_com_circuito, [], asyncio.Event()
+
+    async def depois_da_v1(*args: Any, **kwargs: Any) -> Any:
+        monkeypatch.setattr(emissoes, "executar_com_circuito", executar)
+        v1 = await cliente.post(
+            f"/v1/emissoes/{fatura.id}/cancelamento", json=CANCELAR, headers=cabecalho(pronto)
+        )
+        assert v1.status_code == 200, v1.text
+        recusou.append(asyncio.current_task())
+        raise CircuitoAberto(30)
+
+    monkeypatch.setattr(emissoes, "executar_com_circuito", depois_da_v1)
+    with _parado_ao_ler_o_pedido(lambda: asyncio.current_task() in recusou, solto) as leu:
+        pedindo = asyncio.create_task(pedir(cliente, pronto, ref, "cancelamento", CANCELAR))
+        await asyncio.wait_for(leu.wait(), 30)
+        feito = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
+        solto.set()
+        recusado = await asyncio.wait_for(pedindo, 30)
+    assert feito.json()["estado"] == "registrado", feito.text
+    assert recusado.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", recusado.text
+    repetido = await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    assert (repetido.status_code, repetido.json()["estado"]) == (200, "registrado"), repetido.text
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == "cancelado"
+    assert sefin.chamadas["evento"] == 1
+
+
+async def test_a_reconsulta_da_nota_nao_responde_pelo_evento_desfeito(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """O pedido some, desfeito, entre a leitura dos pendentes e a consulta do evento: a nota existe, e segue autorizada."""
+    from app.api.v1 import emissoes
+    from app.api.v2 import nfse
+
+    ref = (await autorizada(cliente, pronto))["referencia"]
+    reconsultar, reconsulta = nfse.reconsultar_evento, []
+    leu, desfeito = asyncio.Event(), asyncio.Event()
+
+    async def depois_de_desfeito(*args: Any, **kwargs: Any) -> Any:
+        leu.set()
+        await asyncio.wait_for(desfeito.wait(), 30)
+        return await reconsultar(*args, **kwargs)
+
+    async def recusar(*args: Any, **kwargs: Any) -> Any:
+        reconsulta.append(asyncio.create_task(ler(cliente, pronto, f"{ref}/reconsultar", "post")))
+        await asyncio.wait_for(leu.wait(), 30)
+        raise CircuitoAberto(30)
+
+    monkeypatch.setattr(nfse, "reconsultar_evento", depois_de_desfeito)
+    monkeypatch.setattr(emissoes, "executar_com_circuito", recusar)
+    assert (await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)).status_code == 504
+    desfeito.set()
+    nota = await asyncio.wait_for(reconsulta[0], 30)
+    assert (nota.status_code, nota.json().get("estado")) == (200, "autorizado"), nota.text
+    assert await contar(EventoV2) == 0
+
+
+@pytest.mark.parametrize("repetir", [True, False])
+async def test_a_recusa_nao_apaga_o_pedido_que_a_reconsulta_negou_e_a_repeticao_retomou(
+    cliente, pronto, sefin, monkeypatch, repetir
+) -> None:
+    from app.api.v1 import emissoes
+
+    ref = (await autorizada(cliente, pronto))["referencia"]
+    executar, recusou, solto = emissoes.executar_com_circuito, [], asyncio.Event()
+    na_rede, terminou = asyncio.Event(), asyncio.Event()
+
+    async def executando(*args: Any, **kwargs: Any) -> Any:
+        if not recusou:
+            recusou.append(asyncio.current_task())
+            raise CircuitoAberto(30)
+        na_rede.set()
+        await asyncio.wait_for(terminou.wait(), 30)
+        return await executar(*args, **kwargs)
+
+    monkeypatch.setattr(emissoes, "executar_com_circuito", executando)
+    with _parado_ao_ler_o_pedido(lambda: asyncio.current_task() in recusou, solto) as leu:
+        pedindo = asyncio.create_task(pedir(cliente, pronto, ref, "cancelamento", CANCELAR))
+        await asyncio.wait_for(leu.wait(), 30)
+        await _envelhecer()
+        negado = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
+        assert negado.json()["estado"] == "nao_registrado", negado.text
+        if repetir:
+            repetindo = asyncio.create_task(pedir(cliente, pronto, ref, "cancelamento", CANCELAR))
+            await asyncio.wait_for(na_rede.wait(), 30)
+        solto.set()
+        recusado = await asyncio.wait_for(pedindo, 30)
+    if not repetir:
+        assert recusado.status_code == 504 and "nada foi enviado" in recusado.text, recusado.text
+        assert (await linha(EventoV2)).estado == "nao_registrado"
+        return
+    assert recusado.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", recusado.text
+    assert (await linha(EventoV2)).estado == "situacao_incerta"
+    terminou.set()
+    repetido = await asyncio.wait_for(repetindo, 30)
+    assert (repetido.status_code, repetido.json()["estado"]) == (201, "registrado"), repetido.text
+    assert (await linha(EventoV2)).estado == "registrado" and sefin.chamadas["evento"] == 1
+
+
+async def test_a_recusa_trava_a_fatura_antes_do_registro(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """A reconsulta tem a fatura e vai ao registro enquanto a recusa local desfaz o pedido: ela espera a fatura sem segurar
+    o registro. Na ordem inversa, as duas se esperariam."""
+    from app.api.v1 import emissoes
+
+    ref = (await autorizada(cliente, pronto))["referencia"]
+    recusar, na_recusa = asyncio.Event(), asyncio.Event()
+
+    async def circuito_aberto(*args: Any, **kwargs: Any) -> Any:
+        na_recusa.set()
+        await asyncio.wait_for(recusar.wait(), 30)
+        raise CircuitoAberto(30)
+
+    monkeypatch.setattr(emissoes, "executar_com_circuito", circuito_aberto)
+    async with obter_sessionmaker()() as outra:
+        pedindo = asyncio.create_task(pedir(cliente, pronto, ref, "cancelamento", CANCELAR))
+        await asyncio.wait_for(na_recusa.wait(), 30)
+        await outra.execute(select(Invoice.id).with_for_update())
+        recusar.set()
+        while not await outra.scalar(text(ESPERANDO_POR_ESTA)):
+            assert not pedindo.done(), pedindo.result().text
+            await asyncio.sleep(0.02)
+        livre = select(DocumentoV2.referencia).with_for_update(nowait=True)
+        assert (await outra.scalars(livre)).all() == [ref]
+        await outra.commit()
+    recusado = await asyncio.wait_for(pedindo, 30)
+    assert recusado.status_code == 504 and "nada foi enviado" in recusado.text, recusado.text
+    assert await contar(EventoV2) == 0 and sefin.chamadas["evento"] == 0
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == "autorizado"
+
+
+async def test_o_pedido_pendente_gravado_durante_a_espera_barra_o_segundo(
+    cliente, pronto, sefin
+) -> None:
+    """Outro pedido de cancelamento está gravando o dele com a linha do registro travada: este espera e só então confere."""
+    ref = (await autorizada(cliente, pronto))["referencia"]
+    async with obter_sessionmaker()() as outra:
+        registro = await outra.scalar(
+            select(DocumentoV2).where(DocumentoV2.referencia == ref).with_for_update()
+        )
+        pedindo = asyncio.create_task(pedir(cliente, pronto, ref, "cancelamento", CANCELAR))
+        while not await outra.scalar(text(ESPERANDO_POR_ESTA)):
+            assert not pedindo.done(), pedindo.result().text
+            await asyncio.sleep(0.02)
+        outra.add(
+            EventoV2(
+                tenant_id=registro.tenant_id,
+                documento_id=registro.id,
+                tipo="cancelamento",
+                idempotencia="evento-0002",
+                hash_pedido="0" * 64,
+                estado="situacao_incerta",
+            )
+        )
+        await outra.commit()
+    barrado = await asyncio.wait_for(pedindo, 30)
+    assert (barrado.status_code, barrado.json()["codigo"]) == (409, "IDEMPOTENCIA_EM_ANDAMENTO")
+    assert await contar(EventoV2) == 1 and sefin.chamadas["evento"] == 0
 
 
 @pytest.mark.parametrize("tipo", ["cancelamento", "confirmacao_prestador"])

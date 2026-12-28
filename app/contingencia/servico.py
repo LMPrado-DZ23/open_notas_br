@@ -18,6 +18,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -352,6 +353,24 @@ def reservar_epec(linha: DocumentoContingencia, *, ate: datetime) -> EnvioReserv
     return reservado
 
 
+def reabrir_epec(linha: DocumentoContingencia) -> None:
+    """O EPEC recusado foi enviado de novo e a resposta não veio: a linha volta a esperar o registro."""
+    linha.status = STATUS_PENDENTE
+    linha.epec_cstat = None
+    linha.epec_motivo = None
+
+
+def soltar_abandonado(linha: DocumentoContingencia, rejeicao: dict[str, Any]) -> None:
+    """O processo caiu com o reenvio de uma recusada na rede, a reserva venceu e a consulta não conhece a chave: a linha
+    volta à recusa de antes, cujo motivo a marca do envio tinha coberto (`rejeicao`, a que o registro do `/v2` guarda)."""
+    if linha.epec_motivo == EPEC_EM_VOO:
+        linha.epec_motivo = rejeicao["xMotivo"]
+    else:
+        linha.status = STATUS_REJEITADA
+        linha.ultimo_motivo = rejeicao["xMotivo"]
+    linha.proxima_tentativa = None
+
+
 def devolver_a_fila(linha: DocumentoContingencia) -> None:
     """Fim do envio da rota: solta a reserva. A NFC-e off-line sem desfecho volta já à fila do worker."""
     na_fila = linha.modelo == "65" and linha.tp_emis == "9"
@@ -448,9 +467,11 @@ __all__ = [
     "listar",
     "obter",
     "para_saida",
+    "reabrir_epec",
     "registrar",
     "reservar_envio",
     "reservar_epec",
     "reservar_para_o_worker",
+    "soltar_abandonado",
     "url_do_servico",
 ]

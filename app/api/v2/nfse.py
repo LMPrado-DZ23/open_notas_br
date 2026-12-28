@@ -52,13 +52,14 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_incertos,
-    cancelamentos_pendentes,
-    desfazer_pedido,
+    desfazer_se_for_desta,
     evento_cabe,
     exigir_ambiente,
     pedido_anterior,
+    reconsultar_cancelamentos,
     registro_da_emissao,
     registro_obrigatorio,
+    reler_pedido,
     verificar_cota,
 )
 from app.api.v2.transportes import (
@@ -80,6 +81,11 @@ from app.contrato_v2 import vigencia
 from app.contrato_v2.modelos import MODELOS, EventoModelo, ModeloV2
 from app.contrato_v2.nfse import ConteudoNfseV2In, PedidoNfseV2In
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.venda import (
+    conferir_venda,
+    outra_nota_da_venda,
+    travar_anterior,
+)
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -509,6 +515,7 @@ async def _saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         avisos=avisos_do_xml(xml),
         **extras,
     )
@@ -736,10 +743,10 @@ async def _exigir_certificado(db: AsyncSession, tenant: Tenant) -> None:
 
 
 async def _conferir_anterior(
-    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, substitui: str
+    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, substitui: str, *, ambiente: str
 ) -> None:
-    """ONB-021/121: só tentativa terminada sem nota e ainda não substituída."""
-    await travar(db, tenant.id, f"v2:{modelo}:{substitui}")
+    """ONB-021/121: só tentativa terminada sem nota, numa venda (a cadeia inteira) sem outra nota."""
+    raiz = await travar_anterior(db, tenant, modelo, substitui)
     anterior = await buscar_registro(db, tenant, modelo, substitui)
     if anterior is None:
         raise ErroDeCliente(
@@ -756,22 +763,12 @@ async def _conferir_anterior(
             ),
         )
     estado = await _estado(db, anterior, fatura, documento)
-    ja_substituida = await db.scalar(
-        select(DocumentoV2.referencia).where(
-            DocumentoV2.tenant_id == tenant.id,
-            DocumentoV2.modelo == str(modelo),
-            DocumentoV2.substitui_referencia == substitui,
-        )
-    )
-    if estado not in SUBSTITUIVEIS or ja_substituida is not None:
+    if estado not in SUBSTITUIVEIS:
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-            detalhe=(
-                f"a referência anterior está em {estado}"
-                if ja_substituida is None
-                else f"a referência {substitui} já foi substituída por {ja_substituida}"
-            ),
+            detalhe=f"a referência anterior está em {estado}",
         )
+    await conferir_venda(db, tenant, modelo, raiz, ambiente=ambiente)
 
 
 async def aceitar(
@@ -796,7 +793,9 @@ async def aceitar(
         response.status_code = HTTP_200
         return existente
     if pedido.substitui_referencia is not None:
-        await _conferir_anterior(db, tenant, via.modelo, pedido.substitui_referencia)
+        await _conferir_anterior(
+            db, tenant, via.modelo, pedido.substitui_referencia, ambiente=pedido.ambiente
+        )
     return None
 
 
@@ -804,22 +803,22 @@ def hash_do_pedido(pedido: BaseModel) -> str:
     return hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
 
 
-async def registrar(via: Via, db: AsyncSession, tenant: Tenant, pedido: Any) -> None:
+async def registrar(via: Via, db: AsyncSession, tenant: Tenant, pedido: Any) -> DocumentoV2:
     """Nasce `processando` e vai ao banco no commit que precede a rede, junto da fatura e do documento assinado."""
-    db.add(
-        DocumentoV2(
-            tenant_id=tenant.id,
-            modelo=str(via.modelo),
-            referencia=pedido.referencia,
-            hash_pedido=hash_do_pedido(pedido),
-            substitui_referencia=pedido.substitui_referencia,
-            ambiente=pedido.ambiente,
-            estado="processando",
-            calculo=pedido.calculo.model_dump(mode="json"),
-            sequencia_aviso=0,
-        )
+    registro = DocumentoV2(
+        tenant_id=tenant.id,
+        modelo=str(via.modelo),
+        referencia=pedido.referencia,
+        hash_pedido=hash_do_pedido(pedido),
+        substitui_referencia=pedido.substitui_referencia,
+        ambiente=pedido.ambiente,
+        estado="processando",
+        calculo=pedido.calculo.model_dump(mode="json"),
+        sequencia_aviso=0,
     )
+    db.add(registro)
     await db.flush()
+    return registro
 
 
 async def enviar(
@@ -903,6 +902,9 @@ async def concluir(
         ) from falha
     if isinstance(falha, ErroCertificado):
         # O A1 não abriu para a conexão: nada saiu, e a resposta diz o que há com ele.
+        raise falha
+    if isinstance(falha, ErroDeCliente) and falha.codigo is CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL:
+        # Barrada na conferência do envio: nada saiu, e a resposta diz qual tentativa da venda barra.
         raise falha
     if falha is not None and registro.estado == "erro_envio":
         raise ErroDeCliente(
@@ -1130,10 +1132,11 @@ async def reconsultar(
     fatura, documento = await _gravar_estado(db, tenant, registro)
     if registro.estado == "cancelamento_pendente":
         # O documento está autorizado e o cancelamento pedido ficou sem desfecho: a reconsulta é a do evento.
-        pendentes = await cancelamentos_pendentes(db, registro)
-        await db.commit()
-        for pendente in pendentes:
-            await reconsultar_evento(
+        await reconsultar_cancelamentos(
+            db,
+            tenant,
+            registro,
+            lambda pendente: reconsultar_evento(
                 via,
                 referencia,
                 pendente,
@@ -1141,7 +1144,8 @@ async def reconsultar(
                 db=db,
                 settings=settings,
                 transporte_municipal=transporte_municipal,
-            )
+            ),
+        )
         return await _saida(db, registro)
     if fatura is None or not (
         (registro.estado in A_RECONSULTAR and fatura.status is StatusFatura.PROCESSANDO)
@@ -1398,7 +1402,9 @@ async def pedir_evento(
             response.status_code = HTTP_200
             return await _saida_evento(db, existente, ja_existia=True)
         # A autoridade confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
-    fatura, documento = await _fatura(db, registro)
+    # As linhas antes de conferir o estado e o pedido pendente, que outra requisição pode estar gravando.
+    fatura, documento = await _fatura(db, registro, travada=True)
+    await db.refresh(registro, with_for_update=True)
     estado = await _estado(db, registro, fatura, documento)
     if not evento_cabe(estado, pedido.tipo) or fatura is None or documento is None:
         raise ErroDeCliente(
@@ -1440,6 +1446,9 @@ async def pedir_evento(
     # Relógio do banco, o mesmo do pedido que o serviço grava logo depois (`_iniciado`).
     evento.created_at = func.clock_timestamp()
     db.add(evento)
+    await db.flush()
+    await db.refresh(evento)
+    tentativa = evento.created_at
     # Intenção confirmada antes da rede: a queda do processo deixa o evento incerto, reconsultável.
     await db.commit()
 
@@ -1480,12 +1489,14 @@ async def pedir_evento(
     if nao_saiu is not None:
         # Recusa local: nada saiu, e a mesma `idempotencia` pode ser corrigida e repetida.
         await db.rollback()
-        gravado = await evento_gravado(db, registro_id, pedido.idempotencia)
-        assert gravado is not None  # confirmado acima; só esta requisição o apaga
-        await desfazer_pedido(db, gravado, anterior)
-        await db.flush()
-        await db.refresh(tenant)
+        for objeto in (tenant, registro, evento):
+            await db.refresh(objeto)
+        # A ordem da reconsulta do evento: a trava do pedido, a fatura, o registro e o pedido.
+        await travar(db, tenant.id, f"v2ev:{registro_id}:{pedido.idempotencia}")
+        await _fatura(db, registro, travada=True)
         await db.refresh(registro, with_for_update=True)
+        await desfazer_se_for_desta(db, evento, anterior, tentativa=tentativa)
+        await db.flush()
         await _gravar_estado(db, tenant, registro)
         await db.commit()
         raise nao_saiu
@@ -1661,7 +1672,7 @@ async def reconsultar_evento(
 
     fatura, documento = await _fatura(db, registro, travada=True)
     await db.refresh(registro, with_for_update=True)
-    await db.refresh(evento, with_for_update=True)
+    await reler_pedido(db, evento)
     assert fatura is not None and documento is not None
     if evento.estado != "situacao_incerta":
         # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou).

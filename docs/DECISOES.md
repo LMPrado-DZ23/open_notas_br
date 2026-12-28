@@ -2663,6 +2663,104 @@ Desenho, para esse lote:
 8. **Testes por modelo**: duas substitutas em sequência e simultâneas, cadeia A, B, C com a prova tardia de A, prova
    durante o certificado, cancelada e outro ambiente que não barram.
 
+**Construção (2026-12-27, branch `claude/onb-venda-modelos`).**
+
+- **Módulo comum** `app/contrato_v2/venda.py`, primeiro commit só movendo o código de `app.api.v2.documentos`; os testes
+  da NF-e e da NFC-e passaram sem mudança. Os modelos entram por família, um commit cada.
+- **Substituição fiscal não é tentativa.** A regra só olha a cadeia de `substitui_referencia`, que o contrato define como
+  "tentativa anterior que terminou sem nota" e "não é substituição fiscal de documento". A substituição oficial da NFS-e
+  nacional (`/substituicao`) grava o registro sem `substitui_referencia`; o CT-e de substituição e o complementar, a nota
+  complementar, o ajuste e o estorno são documentos novos (finalidade no XML), sem `substitui_referencia`: não entram
+  na cadeia e não são barrados. Teste por família: documento novo com a anterior autorizada sai.
+- **Ordem das travas** (cabeçalho de `venda.py`, `ORDEM_DAS_TRAVAS`): referência nova, venda, referências existentes
+  (anterior, dona da assinatura), evento, documento. Diferente da ordem pedida (anterior antes da venda) de propósito:
+  a devolução da chave da NF-e já segura a venda quando descobre e trava a dona da assinatura, que pode ser a anterior de
+  outra substituta; a anterior antes da venda inverteria a ordem com esse caminho (o impasse que a revisão def7 já
+  apontou). A anterior ainda em criação (def7) é coberta por `conferir_raiz`: travada a anterior, a raiz é recalculada,
+  e se mudou a substituta recebe 409 retentável. O teste `tests/test_venda_ordem_das_travas.py` anota cada trava e cada
+  `FOR UPDATE` dos documentos por conexão e transação e acusa a inversão; os simultâneos usam duas conexões e tempo
+  limite.
+- **Reconferência**: na entrada, a venda inteira (sem travar documentos, antes da contingência e da numeração); no envio
+  (`reconferir_antes_do_envio`, na transação que transmite, com os documentos da cadeia travados, antes de qualquer
+  byte sair) e, off-line, antes do commit que grava. A tentativa barrada no envio termina `erro_envio`: nada saiu.
+- **Prova por modelo**: o documento fiscal, não o registro. Transporte: só o XML (`tem_autorizacao`). O 101 da consulta
+  sem o `procEvento*` (núcleo de serviços, BP-e, DC-e) barra como "cancelamento informado pela consulta, sem a prova
+  gravada", mas não é a outra nota. Cancelada com prova e outro ambiente não barram.
+- **MDF-e e BP-e TM**: a regra cabe. A cadeia não agrupa por origem (viagem, veículo, equipamento contador ou período da
+  tabela do TM): só liga a tentativa que terminou sem nota à seguinte, e a substituta só nasce de uma anterior
+  `rejeitado` ou `erro_envio` (`SUBSTITUIVEIS`). Viagens e tabelas diferentes da mesma origem são referências sem
+  `substitui_referencia` e não se barram. Duas autorizadas na mesma cadeia são o mesmo manifesto ou a mesma declaração do
+  TM duas vezes (passageiros contados em dobro), o que a regra evita. O MDF-e encerrado continua autorizado e barra.
+- **NFS-e municipal**: a emissão aceita `substitui_referencia` e segue a mesma regra. Só o lote municipal não tem o campo:
+  cada item é uma venda. (Aqui se dizia que a municipal não aceitava o campo; era a substituição do ABRASF.)
+- **Feito por família**: NFCom, NFAg e NFGás (`app/dfe_servicos/v2.py`); BP-e, BP-e TM e BP-e TA, DC-e e NF3e;
+  CT-e, CT-e OS, CT-e Simplificado e MDF-e (`app/api/v2/transportes.py`); NFS-e nacional (`app/api/v2/nfse.py`).
+- **Barrada no envio** (`app.api.v2.documentos.reconferir_no_envio`): a conferência corre depois do commit que grava a
+  substituta, com os documentos da cadeia travados, e a transação dela termina antes da rede (`conferir_e_soltar`): vale a
+  regra do projeto de não segurar trava enquanto o autorizador responde. Segurá-la não evitaria a segunda nota, porque a
+  prova que chega durante o envio é de nota que o autorizador já tem; `outra_nota_da_venda` a mostra. Barrada, a tentativa
+  termina `erro_envio`, sem `cStat`, e o 409 volta ao cliente. Na off-line, a conferência é antes do commit e nada é gravado.
+- **Transportes**: o registro do `/v2` não acompanha a v1, então a anterior direta é atualizada pelo documento antes de a
+  venda ser conferida, e o documento do 217 que a v1 transmitiu de novo e está sem desfecho (`SEM_CONF`) barra mesmo com o
+  registro em `erro_envio`. O cancelamento sem o `procEvento*` (recusa 631) barra, mas não é a outra nota.
+- **217 do CT-e e do MDF-e não é definitivo**: `/reconsultar` pergunta de novo em `erro_envio` quando o documento foi
+  transmitido. O mesmo 217 não muda nada nem avisa; a autorização tardia grava a prova e leva o registro a `autorizado`.
+- **NFS-e**: a rejeitada não tem documento fiscal, então a prova é procurada pela fatura da referência, e é a fatura
+  que a conferência do envio trava. Barrada ali, a fatura termina `ERRO` com o evento `erro_local`.
+- **Transmissão posterior** (rota, worker do `/v2`, fila da NFC-e e EPEC): a venda é conferida de novo depois da reserva
+  da linha e antes da rede (`conferir_documento_e_soltar`). Barrada, nada sai, e o registro **continua `em_contingencia`** e
+  na fila, em vez de ir a `erro_envio`: o documento já circula com o cliente, e `erro_envio` o deixaria substituível.
+  Cancelada a outra nota, com prova, ele sai na próxima rodada. O documento da v1 não tem venda e não é conferido.
+- **Finalidades fiscais**: `tests/test_venda_finalidades.py` emite, com a original autorizada, complemento, ajuste e estorno
+  da NF-e, substituição e ajuste da NFCom, substituição da NFAg, da NFGás e da NF3e, e complemento e substituição do CT-e e
+  do CT-e OS e substituição do CT-e Simplificado. O motor não monta BP-e de substituição nem NF3e de ajuste, e a anulação
+  (`tpCTe` 2) não existe no leiaute 4.00.
+- **BP-e**: a retomada travava a referência (consultiva) com o documento já travado, na ordem inversa; passou a travar a
+  linha do registro.
+- **NF3e**: a irmã que terminou sem nota deixou de barrar (antes: "já foi substituída"); a nova substituta recebe número
+  novo, como nos outros modelos.
+
+**Depois da auditoria vend1 (2026-12-27).**
+
+- **"Pode estar na rede" tem uma fonte só: a linha da contingência.** Transmissão posterior (rota e worker), EPEC,
+  regularização e reenvio do transporte pela v1 gravam a marca do envio em transação própria e só depois conferem a venda.
+  Se o processo cai depois de o autorizador receber, a marca continua barrando até a reconsulta provar o contrário. Vale nos
+  dois sentidos: a rejeitada que já foi substituída também não volta.
+- **Retransmitir uma rejeitada** continua permitido (corrige-se cadastro, e o mesmo XML passa). A denegada não: o
+  autorizador já decidiu sobre aquela chave.
+- **A substituição fiscal pertence à venda** (`_ligadas` em `venda.py`): na NFS-e (nacional e municipal) e na NFC-e (110112)
+  a nota substituída é cancelada, e quem barra é a que entrou no lugar dela, em qualquer altura da sequência de trocas.
+  `outra_nota_da_venda` a mostra dos dois lados. Nos outros modelos a substituída continua autorizada e é ela que barra. A
+  substituição em si nunca é barrada. Quando a nota no lugar é só da v1, sem referência, a recusa aponta a que ela trocou.
+- **NFS-e conferida dentro do serviço que transmite** (`conferir_fatura_e_soltar`), depois de a tentativa ser gravada:
+  cobre a emissão do `/v2`, a repetição da chave pela v1, a retomada do mesmo XML e o lote que emite de novo.
+- **Rotas `/v1`**: não têm identificador de venda. O documento que nasce só nelas não pertence a nenhuma; o que nasceu no
+  `/v2` e é reenviado por elas é conferido.
+- **217 em BP-e, DC-e, NF3e, NFCom, NFAg e NFGás** também não é definitivo: `/reconsultar` pergunta de novo em `erro_envio`
+  com o 217 gravado. O `erro_envio` de quem não chegou a sair (circuito aberto, barrada pela venda) não tem `cStat` e não
+  pergunta. A resposta que passa a constar sem trazer a prova volta a `situacao_incerta`, que barra.
+- **Eventos na ordem das travas**: o evento antes das linhas também em BP-e, DC-e e NF3e. No BP-e a repetição do pedido no
+  meio do envio fazia o primeiro responder 409 com o cancelamento registrado.
+- **A linha do registro é travada antes de gravar o pedido de evento** (BP-e e variantes, DC-e, NF3e, NF-e, NFC-e, NFCom, NFAg
+  e NFGás): o `INSERT` já toma uma trava compartilhada nela pela chave estrangeira, e dois cancelamentos diferentes ao mesmo
+  tempo se esperavam (erro do banco ou 5 segundos). Agora um sai e o outro recebe 409.
+- **Depois da rede, o documento fiscal antes do registro**, também por quem só grava o registro (`travar_linhas`): a segunda
+  gravação da mesma linha na transação confere a chave estrangeira e pede a trava do documento. No BP-e, quem voltava da rede
+  travava só o registro, e com outro pedido segurando o documento recebia erro do banco com o cancelamento feito. A reconsulta
+  do evento da NF-e e da NFC-e tinha a mesma ordem.
+- **O pedido de evento desfeito** (nada saiu) é relido com trava, em todo modelo e na NFS-e, e só some se ainda está sem
+  desfecho e é da requisição que o gravou. O que a reconsulta deu por `nao_registrado` fica assim. Se outra requisição o
+  decidiu ou retomou, a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`: repetir mostra o desfecho. A reconsulta que corria enquanto
+  ele sumia responde 404 `EVENTO_NAO_ENCONTRADO`; a do documento, que existe, responde 200 com o estado dele.
+- **Na NFS-e, a fatura e o registro são travados antes de conferir o estado e o pedido pendente**: dois cancelamentos ao mesmo
+  tempo podiam ficar os dois sem desfecho.
+- **`ja_existia: true` no evento que outro pedido enviou**: dois cancelamentos com justificativas diferentes podem passar os
+  dois da conferência do estado, e o segundo recebe o evento do primeiro. O status segue 201; vale a justificativa registrada.
+- **Índices** da migration 0099 (`CONCURRENTLY`; a repetição refaz o que uma criação interrompida deixou inválido):
+  `ix_documentos_v2_tenant_modelo_substitui`, porque a leitura da cadeia varria a tabela, e `ix_invoices_tenant_substitui`,
+  parcial, para achar a NFS-e que substituiu outra. Com 100 mil faturas de um tenant, essa busca lia 7.143 páginas e passou
+  a ler 2.
+
 Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lote:
 
 - **Raiz da venda calculada sem a anterior ainda em criação.** Se B substitui A antes de a transação que cria A terminar,

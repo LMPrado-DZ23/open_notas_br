@@ -1,0 +1,433 @@
+"""Pedidos de evento que se cruzam no fim do envio, no simulador de cada modelo.
+
+O primeiro já voltou da rede quando o segundo chega: é aí que um grava o registro enquanto o outro ainda segura o documento
+fiscal. Quem cancelou recebe o desfecho dele, e ninguém recebe erro do banco. E o pedido que uma recusa apaga não derruba
+quem ainda o usa."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+from contextlib import contextmanager
+from datetime import timedelta
+
+import pytest
+from app.certificates.cofre import ErroCertificado
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.session import obter_engine, obter_sessionmaker
+from app.nfe import evento_servico
+from sqlalchemy import event, select, update
+from sqlalchemy.util import await_only
+
+from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
+from tests.dfe_servicos_comum import DOCUMENTOS
+from tests.test_cancelamento_pendente import (  # noqa: F401
+    JUSTIFICATIVA,
+    SIMULADORES,
+    _circuitos_limpos,
+)
+from tests.venda_comum import PEDIDOS, Venda
+
+SERVICOS = [doc.slug for doc in DOCUMENTOS]
+MODELOS = ["nfe", "nfce", *PEDIDOS, *SERVICOS]
+#: Os que têm `POST .../eventos/{idempotencia}/reconsultar`.
+COM_RECONSULTA = ["nfe", "nfce", "dce", "nf3e", *TRANSPORTES]
+ATRASOS = [0, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.04]
+
+
+def e_evento(corpo: bytes) -> bool:
+    return b"envEvento" in corpo or b"eventoBPe" in corpo or b"<evento" in corpo
+
+
+def corpo_do_pedido(numero: int, justificativa: int | None = None) -> dict[str, object]:
+    texto = f"{JUSTIFICATIVA['justificativa']} {justificativa or numero}"
+    return {
+        "tipo": "cancelamento",
+        "idempotencia": f"cancelar-000{numero}",
+        "dados": {"justificativa": texto},
+    }
+
+
+def pedir(vendas: Venda, referencia: str, numero: int, justificativa: int | None = None):
+    return vendas.cliente.post(
+        f"/v2/{vendas.modelo}/documentos/{referencia}/eventos",
+        json=corpo_do_pedido(numero, justificativa),
+        headers=vendas.cab,
+    )
+
+
+def simular(monkeypatch, enviar) -> None:
+    """`enviar(original, simulador, pedido)` no lugar do envio de todo simulador."""
+    for simulador in SIMULADORES:
+
+        async def trocado(self, *, _original=simulador.enviar, **pedido):
+            return await enviar(lambda: _original(self, **pedido), pedido["corpo"])
+
+        monkeypatch.setattr(simulador, "enviar", trocado)
+
+
+@contextmanager
+def devagar_com_o_registro():
+    """Quem trava a linha do registro demora a seguir: o outro pedido chega à mesma linha."""
+
+    def segurar(conn, cursor, statement, parameters, context, executemany) -> None:
+        texto = statement.lower()
+        if "from documentos_v2" in texto and "for update" in texto:
+            await_only(asyncio.sleep(0.05))
+
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", segurar)
+    try:
+        yield
+    finally:
+        event.remove(motor, "after_cursor_execute", segurar)
+
+
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_o_segundo_cancelamento_no_fim_do_envio_do_primeiro(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+) -> None:
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    voltou, envios = asyncio.Event(), []
+
+    async def enviar(original, corpo):
+        resposta = await original()
+        if e_evento(corpo):
+            envios.append(1)
+            voltou.set()
+        return resposta
+
+    simular(monkeypatch, enviar)
+
+    async def segundo(referencia: str, atraso: float):
+        await asyncio.wait_for(voltou.wait(), 30)
+        await asyncio.sleep(atraso)
+        return await pedir(vendas, referencia, 2)
+
+    async def reconsultar(referencia: str):
+        await asyncio.wait_for(voltou.wait(), 30)
+        return await cliente.post(
+            f"/v2/{modelo}/documentos/{referencia}/reconsultar", headers=vendas.cab
+        )
+
+    for atraso in ATRASOS:
+        referencia = await vendas.autorizada()
+        voltou.clear()
+        envios.clear()
+        with devagar_com_o_registro():
+            primeira, outra, consulta = await asyncio.wait_for(
+                asyncio.gather(
+                    pedir(vendas, referencia, 1),
+                    segundo(referencia, atraso),
+                    reconsultar(referencia),
+                ),
+                60,
+            )
+        assert primeira.status_code == 201, primeira.text
+        assert primeira.json()["estado"] == "registrado", primeira.text
+        assert outra.status_code in (201, 409), outra.text
+        assert consulta.status_code == 200, consulta.text
+        assert len(envios) == 1
+        assert (await vendas.ler(referencia))["estado"] == "cancelado"
+
+
+async def _do_pedido(referencia: str, numero: int) -> list[EventoV2]:
+    async with obter_sessionmaker()() as sessao:
+        return list(
+            await sessao.scalars(
+                select(EventoV2)
+                .join(DocumentoV2, DocumentoV2.id == EventoV2.documento_id)
+                .where(
+                    DocumentoV2.referencia == referencia,
+                    EventoV2.idempotencia == f"cancelar-000{numero}",
+                )
+            )
+        )
+
+
+@pytest.mark.parametrize("falha", [CircuitoAberto(1.0), ErroCertificado("o A1 não abriu")])
+@pytest.mark.parametrize("modelo", ["bpe", "bpe-tm", "bpe-ta", "dce", *SERVICOS])
+async def test_a_recusa_nao_apaga_o_pedido_que_a_repeticao_retomou(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo, falha
+) -> None:
+    """O primeiro envio nem sai (circuito aberto ou certificado) e desfaz o pedido; a repetição dele, no meio, já o retomou e está na rede.
+    O pedido é da repetição, que registra o cancelamento."""
+    rota = _rota(modelo)
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    desfazer = rota.desfazer_tentativa
+    na_rede, desfeito = asyncio.Event(), asyncio.Event()
+    repeticao: list[asyncio.Task] = []
+    envios: list[int] = []
+
+    async def desfazer_depois(*args, **kwargs):
+        repeticao.append(asyncio.create_task(pedir(vendas, referencia, 1)))
+        await asyncio.wait_for(na_rede.wait(), 30)
+        await desfazer(*args, **kwargs)
+
+    async def enviar(original, corpo):
+        envios.append(1)
+        if len(envios) == 1:
+            raise falha
+        na_rede.set()
+        await asyncio.wait_for(desfeito.wait(), 30)
+        return await original()
+
+    monkeypatch.setattr(rota, "desfazer_tentativa", desfazer_depois)
+    simular(monkeypatch, enviar)
+    primeira = await asyncio.wait_for(pedir(vendas, referencia, 1), 60)
+    desfeito.set()
+    repetida = await asyncio.wait_for(repeticao[0], 60)
+    assert primeira.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", primeira.text
+    assert (repetida.status_code, repetida.json()["estado"]) == (201, "registrado"), repetida.text
+    assert [pedido.estado for pedido in await _do_pedido(referencia, 1)] == ["registrado"]
+    assert (await vendas.ler(referencia))["estado"] == "cancelado"
+
+
+@pytest.mark.parametrize("modelo", ["bpe", "bpe-tm", "bpe-ta", "dce", *SERVICOS])
+async def test_a_recusa_espera_a_repeticao_que_ja_leu_o_pedido(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+) -> None:
+    """A repetição leu o pedido e ainda não gravou a tentativa dela: a recusa espera pela trava do pedido, e não o apaga."""
+    rota = _rota(modelo)
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    desfazer = rota.desfazer_tentativa
+    leu = asyncio.Event()
+    repeticao: list[asyncio.Task] = []
+    envios: list[int] = []
+
+    def parar_na_leitura(conn, cursor, statement, parameters, context, executemany) -> None:
+        if repeticao and not leu.is_set() and "eventos_v2.idempotencia = " in statement:
+            leu.set()
+            await_only(asyncio.sleep(0.5))
+
+    async def desfazer_depois(*args, **kwargs):
+        repeticao.append(asyncio.create_task(pedir(vendas, referencia, 1)))
+        await asyncio.wait_for(leu.wait(), 30)
+        await desfazer(*args, **kwargs)
+
+    async def enviar(original, corpo):
+        envios.append(1)
+        if len(envios) == 1:
+            raise CircuitoAberto(1.0)
+        return await original()
+
+    monkeypatch.setattr(rota, "desfazer_tentativa", desfazer_depois)
+    simular(monkeypatch, enviar)
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", parar_na_leitura)
+    try:
+        primeira = await asyncio.wait_for(pedir(vendas, referencia, 1), 60)
+        repetida = await asyncio.wait_for(repeticao[0], 60)
+    finally:
+        event.remove(motor, "after_cursor_execute", parar_na_leitura)
+    assert primeira.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", primeira.text
+    assert (repetida.status_code, repetida.json()["estado"]) == (201, "registrado"), repetida.text
+    assert (await vendas.ler(referencia))["estado"] == "cancelado"
+
+
+@pytest.mark.parametrize("no_meio", ["registrado", "nao_registrado", "retomado"])
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_a_recusa_nao_mexe_no_pedido_que_outra_decidiu_ou_retomou(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo, no_meio
+) -> None:
+    """Nada saiu desta requisição, mas o pedido já não é dela: fica como a outra deixou. A resposta só diz que nada foi
+    enviado quando isso vale para o pedido."""
+    rota = _rota(modelo)
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    desfazer = rota.desfazer_tentativa
+    deixado: list[EventoV2] = []
+
+    async def desfazer_depois(*args, **kwargs):
+        (pedido,) = await _do_pedido(referencia, 1)
+        novo = (
+            {"created_at": pedido.created_at + timedelta(seconds=1)}
+            if no_meio == "retomado"
+            else {"estado": no_meio}
+        )
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(update(EventoV2).where(EventoV2.id == pedido.id).values(**novo))
+            await outra.commit()
+        deixado.extend(await _do_pedido(referencia, 1))
+        await desfazer(*args, **kwargs)
+
+    async def enviar(original, corpo):
+        raise CircuitoAberto(1.0)
+
+    monkeypatch.setattr(rota, "desfazer_tentativa", desfazer_depois)
+    simular(monkeypatch, enviar)
+    recusada = await pedir(vendas, referencia, 1)
+    esperado = (504 if no_meio == "nao_registrado" else 409, no_meio == "nao_registrado")
+    assert (recusada.status_code, "nada foi enviado" in recusada.text) == esperado, recusada.text
+    (antes,), (depois,) = deixado, await _do_pedido(referencia, 1)
+    assert (depois.estado, depois.created_at) == (antes.estado, antes.created_at)
+
+
+@pytest.mark.parametrize("do_documento", [False, True], ids=["evento", "documento"])
+@pytest.mark.parametrize("modelo", COM_RECONSULTA)
+async def test_a_reconsulta_do_pedido_apagado_no_meio_responde_que_ele_nao_existe(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo, do_documento
+) -> None:
+    """Quem perguntou pelo evento recebe 404; quem perguntou pela nota, que existe, recebe o estado dela."""
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    na_rede, desfeito = asyncio.Event(), asyncio.Event()
+    reconsulta: list[asyncio.Task] = []
+
+    async def enviar(original, corpo):
+        if e_evento(corpo):
+            evento = "" if do_documento else "/eventos/cancelar-0001"
+            url = f"/v2/{modelo}/documentos/{referencia}{evento}/reconsultar"
+            reconsulta.append(asyncio.create_task(cliente.post(url, headers=vendas.cab)))
+            await asyncio.wait_for(na_rede.wait(), 30)
+            raise CircuitoAberto(1.0)
+        na_rede.set()
+        await asyncio.wait_for(desfeito.wait(), 30)
+        return await original()
+
+    simular(monkeypatch, enviar)
+    recusada = await asyncio.wait_for(pedir(vendas, referencia, 1), 60)
+    desfeito.set()
+    resposta = await asyncio.wait_for(reconsulta[0], 60)
+    assert recusada.json()["pode_ter_sido_processada"] is False, recusada.text
+    assert await _do_pedido(referencia, 1) == []
+    if do_documento:
+        assert (resposta.status_code, resposta.json()["estado"]) == (200, "autorizado")
+    else:
+        assert (resposta.status_code, resposta.json()["codigo"]) == (404, "EVENTO_NAO_ENCONTRADO")
+    assert (await vendas.ler(referencia))["estado"] == "autorizado"
+
+
+async def test_o_pedido_desfeito_nao_encerra_a_reconsulta_dos_outros(
+    cliente, tenant_pronto, transporte_falso, monkeypatch
+) -> None:
+    """Dois cancelamentos sem desfecho: o primeiro sumiu, o segundo ainda é consultado, e o erro dele chega a quem pediu."""
+    rota = _rota("dce")
+    vendas = Venda(cliente, tenant_pronto, "dce")
+    referencia = await vendas.autorizada()
+    async with obter_sessionmaker()() as db:
+        registro = await db.scalar(select(DocumentoV2).where(DocumentoV2.referencia == referencia))
+        registro.estado = "cancelamento_pendente"
+        for numero in (1, 2):
+            db.add(
+                EventoV2(
+                    tenant_id=registro.tenant_id,
+                    documento_id=registro.id,
+                    tipo="cancelamento",
+                    idempotencia=f"cancelar-000{numero}",
+                    hash_pedido="0" * 64,
+                    estado="situacao_incerta",
+                    created_at=registro.created_at + timedelta(seconds=numero),
+                )
+            )
+        await db.commit()
+    consultados = []
+
+    async def reconsultar(referencia, idempotencia, tenant, db, transporte_real):
+        consultados.append((idempotencia, tenant.id))
+        await db.scalar(select(EventoV2.id).limit(1))  # a real lê o pedido antes de recusar
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_ENCONTRADO
+            if len(consultados) == 1
+            else CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO
+        )
+
+    monkeypatch.setattr(rota, "reconsultar_evento", reconsultar)
+    resposta = await cliente.post(
+        f"/v2/dce/documentos/{referencia}/reconsultar", headers=vendas.cab
+    )
+    assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", resposta.text
+    assert [idempotencia for idempotencia, _ in consultados] == ["cancelar-0001", "cancelar-0002"]
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_a_recusa_grava_o_pedido_depois_do_documento_e_do_registro(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+) -> None:
+    """A reconsulta do evento trava documento, registro e pedido. A recusa do autorizador chega na mesma hora: gravado o
+    pedido antes de travar as linhas, os dois se esperariam."""
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    na_rede, gravou = asyncio.Event(), asyncio.Event()
+    reconsulta: list[asyncio.Task] = []
+
+    async def recusar(*args, **kwargs):
+        url = f"/v2/{modelo}/documentos/{referencia}/eventos/cancelar-0001/reconsultar"
+        reconsulta.append(asyncio.create_task(cliente.post(url, headers=vendas.cab)))
+        await asyncio.wait_for(na_rede.wait(), 30)
+        raise evento_servico.EventoRecusado("580", "Rejeicao: recusado")
+
+    async def enviar(original, corpo):
+        na_rede.set()
+        await asyncio.wait_for(gravou.wait(), 30)
+        return await original()
+
+    def parar_na_gravacao(conn, cursor, statement, parameters, context, executemany) -> None:
+        if na_rede.is_set() and not gravou.is_set() and statement.startswith("UPDATE eventos_v2"):
+            gravou.set()
+            await_only(asyncio.sleep(0.5))
+
+    monkeypatch.setattr(evento_servico, "registrar", recusar)
+    simular(monkeypatch, enviar)
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", parar_na_gravacao)
+    try:
+        recusada = await asyncio.wait_for(pedir(vendas, referencia, 1), 60)
+        resposta = await asyncio.wait_for(reconsulta[0], 60)
+    finally:
+        event.remove(motor, "after_cursor_execute", parar_na_gravacao)
+    assert recusada.json()["estado"] == "rejeitado", recusada.text
+    assert (resposta.status_code, resposta.json()["estado"]) == (200, "rejeitado"), resposta.text
+    assert (await vendas.ler(referencia))["estado"] == "autorizado"
+
+
+def _rota(modelo: str):
+    modelo = modelo.split("-")[0] if modelo.startswith("bpe") else modelo
+    if modelo in ("nfe", "nfce"):
+        return importlib.import_module("app.api.v2.documentos")
+    if modelo in TRANSPORTES:
+        return importlib.import_module("app.api.v2.transportes")
+    if modelo in SERVICOS:
+        return importlib.import_module("app.dfe_servicos.v2")
+    return importlib.import_module(f"app.api.v2.{modelo}")
+
+
+@pytest.mark.parametrize("modelo", ["bpe", "dce", "nf3e", *TRANSPORTES, *SERVICOS])
+async def test_o_evento_de_outro_pedido_vem_com_ja_existia(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo
+) -> None:
+    """O segundo passou da conferência do estado com o primeiro ainda na rede e chega ao serviço depois dele: recebe o
+    evento que o primeiro enviou, com a justificativa do primeiro, e a resposta diz isso."""
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    primeira = await pedir(vendas, referencia, 1)
+    monkeypatch.setattr(_rota(modelo), "evento_cabe", lambda *_: True)
+    # Estes recusam a outra justificativa; os demais devolvem o evento registrado.
+    compara = modelo == "bpe" or modelo in SERVICOS
+    segunda = await pedir(vendas, referencia, 2, 1 if compara else None)
+    assert (primeira.status_code, segunda.status_code) == (201, 201), segunda.text
+    assert (primeira.json()["ja_existia"], segunda.json()["ja_existia"]) == (False, True)
+    assert primeira.json()["prova_evento"] == segunda.json()["prova_evento"]
+
+
+@pytest.mark.parametrize("modelo", ["bpe", "dce", *SERVICOS])
+async def test_o_evento_do_proprio_pedido_nao_vem_com_ja_existia(
+    cliente, tenant_pronto, transporte_falso, modelo
+) -> None:
+    """O processo caiu depois de o serviço gravar a prova e antes de o pedido fechar: a repetição fecha o mesmo pedido."""
+    vendas = Venda(cliente, tenant_pronto, modelo)
+    referencia = await vendas.autorizada()
+    assert (await pedir(vendas, referencia, 1)).status_code == 201
+    async with obter_sessionmaker()() as sessao:
+        (pedido,) = await _do_pedido(referencia, 1)
+        await sessao.execute(
+            update(EventoV2).where(EventoV2.id == pedido.id).values(estado="situacao_incerta")
+        )
+        await sessao.commit()
+    repetida = await pedir(vendas, referencia, 1)
+    assert (repetida.status_code, repetida.json()["estado"]) == (201, "registrado"), repetida.text
+    assert repetida.json()["ja_existia"] is False

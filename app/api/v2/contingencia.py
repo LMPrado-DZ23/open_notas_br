@@ -116,7 +116,7 @@ async def _reler(
 
 async def sincronizar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:
     """Documento em contingência autorizado por outro caminho (a consulta do `/v1`, por exemplo): o registro acompanha."""
-    if registro.estado not in (contrato.EM_CONTINGENCIA, contrato.SITUACAO_INCERTA):
+    if registro.estado not in (contrato.EM_CONTINGENCIA, contrato.SITUACAO_INCERTA, "rejeitado"):
         return
     linha = await contrato.linha_de(db, registro)
     if linha is None or linha.status == STATUS_AUTORIZADA:
@@ -175,6 +175,8 @@ async def reconsultar(
         ) from exc
     await db.refresh(registro)
     await sincronizar(db, tenant, registro)
+    if cstat == consulta.CSTAT_NAO_CONSTA:
+        await _soltar_reenvio_abandonado(db, registro, chave)
     await auditoria.registrar(
         db,
         acao=f"v2.{registro.modelo}.reconsultar",
@@ -187,6 +189,25 @@ async def reconsultar(
     )
     await db.commit()
     return True
+
+
+async def _soltar_reenvio_abandonado(db: AsyncSession, registro: DocumentoV2, chave: str) -> None:
+    """A rejeitada voltou ao autorizador e o processo caiu: com a reserva vencida e a chave desconhecida lá, o reenvio não
+    chegou, e a recusa de antes volta a ser o desfecho. Com a reserva vigente ele ainda pode estar na rede: nada muda."""
+    if registro.estado != "rejeitado":
+        return
+    linha, documento = await _reler(db, registro.tenant_id, chave)
+    em_aberto = contrato.estado_da_linha(linha) in (
+        contrato.EM_CONTINGENCIA,
+        contrato.SITUACAO_INCERTA,
+    )
+    if not em_aberto or contingencia.envio_vigente(linha):
+        return
+    recusa = registro.rejeicao or {}
+    if linha.status == STATUS_SEM_CONFIRMACAO:
+        # A consulta deixou o 217 no documento; o desfecho dele é a recusa que a regularização gravou.
+        documento.codigo_status, documento.mensagem_status = recusa["cStat"], recusa["xMotivo"]
+    contingencia.soltar_abandonado(linha, recusa)
 
 
 async def _procurar_epec(
