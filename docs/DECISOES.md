@@ -4232,3 +4232,137 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 - A NF3e continua sem conferir a alíquota do ano (316, 321 e 326).
 - A NT CT-e 2027.001, p. 6, revoga a 909 (complementar do Simples com chaves de meses diferentes) e cria a 1119: um só CT-e complementado. O motor
   ainda recusa pela 909. Com a 1119 em vigor o mesmo pedido, com dois ou mais complementados, continua recusado, por outro código.
+
+## 2026-12-27 — Conciliação financeira (ECONF) da NF-e e da NFC-e: 110750 e 110751
+
+**Fontes.** NT 2024.002 v1.00 e o pacote `Evento_Econf_v1.00.zip`, em `sources/oficiais/nfe-eventos-2026-12-27/`. A NT 2023.004 v1.00, também ali, é
+o leiaute anterior (um pagamento por evento e `cOrgao` da UF do emitente), e a NT 2024.002 o substitui: não foi construído. O evento usa o
+registro de `app/nfe/evento_servico.py`, o mesmo do cancelamento e da carta de correção.
+
+1. **Destino.** A NF-e vai sempre à SVRS, com `cOrgao` 92. A NFC-e vai à recepção de eventos da UF do emitente, com 92 quando a SVRS atende a UF e o código da UF
+   nos demais. Quem atende a UF sai da coluna `autorizador` do catálogo de endereços, sem lista no código. A nota autorizada em SVC também segue
+   esse caminho: a SVC não recebe o ECONF.
+2. **NT e XSD divergem no `detPag`.** A tabela da NT mostra `CNPJIF`, `tBand` e `cAut` como campos independentes; no `e110750_v1.00.xsd` eles só cabem depois de
+   `CNPJPag` e `UFPag`. O XSD é o que o autorizador valida: o motor recusa a combinação com explicação e não preenche o estabelecimento sozinho.
+3. **Cancelamento na sequência da conciliação.** O 110751 leva o `nSeqEvento` do 110750 que cancela (regras 4P15-10 e 4P23-10). O motor o acha pelo
+   protocolo; o cliente só o informa quando a conciliação é de outro sistema.
+4. **Repetir reenvia.** Nos outros eventos, repetir o pedido incerto só devolve o estado. Aqui a consulta da nota é da UF e o registro da NF-e é da SVRS, e a fonte
+   não diz que a UF lista o evento: a ausência não prova nada quando os endereços são de autoridades diferentes. Repetir a `idempotencia` reenvia o mesmo XML na
+   mesma sequência, e a regra 3P15-10 (573) impede o registro duplo na mesma sequência. Limite: na NF-e, se a repetição volta 573 e a consulta da UF não lista o evento, ele
+   continua `situacao_incerta`, sem protocolo.
+5. **573 no primeiro envio** é a sequência ocupada por outro sistema. A conciliação fica `nao_registrado`, e o mesmo pedido sai na sequência seguinte; o
+   cancelamento, que não tem outra sequência, é `rejeitado`.
+6. **Meios de pagamento.** A NT não tem regra que recuse `tPag` fora da tabela, e o motor guarda a tabela só como fonte (IT 2024.002 v1.11), sem cópia em
+   código. O motor confere a forma, exige `xPag` com `99` e deixa o resto com o autorizador.
+7. **CNPJ com letras** não cabe no XSD (`TCnpj` de 14 dígitos): recusa antes do envio.
+8. **136 é registro.** NT 2024.002 §3.8: "Evento Autorizado, sem vinculação à respectiva NF-e". O estado é `registrado`, como no 135; tratá-lo como falha levaria ao
+   envio em dobro. A resposta de eventos não tem campo de aviso, e nenhum foi criado só para isto: o contrato (`prova_evento.cStat`) e o guia explicam. Vale também
+   para os eventos das NTs 2020.007, 2021.001 e 2023.005, que têm a mesma frase no fim do processamento do lote.
+9. **Goiás.** As IN 1.608/2025, 1.619, 1.623, 1.640 e 1.644/2026-GSE (`sources/oficiais/goias-econf-2026-12-27/`) entram só no guia. O motor não conhece receita nem
+   CNAE, e não recusa nem exige nada por elas.
+
+## 2026-12-27 — Insucesso na entrega da NF-e: 110192 e 110193
+
+**Fontes.** NT 2023.005 v1.02 (teste 29/04/2024, produção 24/06/2024) e `Evento_InsucessoNFe_PL_v1.02.zip`, em
+`sources/oficiais/nfe-eventos-2026-12-27/`. O que os eventos com leiaute próprio dividem (quem recebe, datas, cancelamento pelo protocolo) saiu do ECONF para
+`app/nfe/evento_proprio.py`.
+
+1. **Destino.** A SVRS, com `cOrgao` 92, para NF-e de qualquer UF (NT §2.1). Só modelo 55, e o autor é o emitente.
+2. **Repetir reenvia o mesmo XML**, pela razão do ECONF: quem registra é a SVRS, a consulta da nota é da UF, e a ausência nela não prova nada. A regra
+   3P15-10 (573) impede o registro duplo na mesma sequência.
+3. **825 e 826 são do autorizador.** Um insucesso valendo impede outro (825) e impede cancelar a NF-e (826). O motor não recusa antes: o insucesso pode ter sido
+   cancelado por outro sistema, e uma recusa local errada faria a empresa perder o prazo de cancelamento da nota. A simulação, onde não existe outro sistema,
+   responde as duas a partir dos eventos gravados.
+4. **O retorno do 110193 é conferido no `procEventoNFe` geral.** O XSD do pacote exige `cOrgaoAutor` no `retEvento`; a NT o dá como opcional. Exigi-lo deixaria sem
+   prova um cancelamento registrado. O evento enviado continua conferido no XSD próprio, que fecha o `detEvento`.
+5. **Sem imagem e sem coordenada fora do XML.** O leiaute leva só o hash (SHA-1, em Base64, da chave seguida da imagem em Base64). A API não recebe a imagem, e por isso não
+   confere o hash, só a forma dele. Coordenada e justificativa não vão para log, trilha, webhook nem mensagem de erro.
+6. **`descEvento` do 110193** é o literal do XSD, "Cancelamento Insucesso na Entrega da NF-e".
+
+## 2026-12-27 — Ator Interessado na NF-e, Transportador: 110150
+
+**Fontes.** NT 2020.007 v1.10 (teste 01/11/2021, produção 30/11/2021) e o pacote `Evento_AtorInteressado_PL_v1.01`, em `sources/oficiais/nfe-eventos-2026-12-27/`.
+
+1. **Destino.** O Ambiente Nacional, com `cOrgao` 91: a NT §2.1 diz que o evento existe "unicamente" lá. A tabela do leiaute (P08) também admite a UF do emitente; vale o §2.1.
+2. **Autor.** Na nota emitida é o emitente (`tpAutor` 1). O destinatário (2) e o transportador contratado (3) geram o evento sobre nota que receberam: seção própria, abaixo.
+3. **A declaração vai pelo `tpAutorizacao`.** Com `1` o leiaute exige `xCondUso`, texto fixo em que o emitente declara a permissão. O motor o põe, como faz com a condição de
+   uso da carta de correção, e o contrato e o guia dizem que `1` leva a declaração.
+4. **423 é conferida antes do envio.** O evento não tem cancelamento: quem foi autorizado por este motor continua autorizado, e a recusa local não erra. As regras 371 e 448
+   (emitente de CT-e) dependem do cadastro do Fisco e ficam com o autorizador.
+5. **Repetir reenvia o mesmo XML**, pela razão do ECONF: quem registra é o Ambiente Nacional, a consulta da nota é da UF, e a regra 3P15-10 (573) impede o registro duplo na mesma sequência.
+6. **CNPJ com letras** não cabe no XSD (`TCnpj` de 14 dígitos): recusa antes do envio.
+
+## 2026-12-27 — Comprovante de Entrega da NF-e: 110130 e 110131
+
+**Fontes.** NT 2021.001 v1.01 (teste até 01/06/2021, produção até 22/06/2021) e `Evento_ComprovanteEntrega`, em `sources/oficiais/nfe-eventos-2026-12-27/`.
+
+1. **Destino.** O Ambiente Nacional, com `cOrgao` 91 (NT §2.1 e P08), diferente do insucesso, que é da SVRS. Só modelo 55, autor emitente (`tpAutor` 1).
+2. **O hash** (P35) é SHA-1, em Base64, da chave de acesso seguida da imagem em Base64: 28 caracteres, 20 bytes no XSD. A segunda anotação do XSD, que fala de CSRT, é sobra
+   de outro leiaute. A API não recebe a imagem, e por isso só confere a forma.
+3. **O retorno é conferido no `procEventoNFe` geral.** O XSD do pacote não tem `cOrgaoAutor` no `retEvento`, e a NT (R22 e nota do §3.2) diz que ele volta no sucesso. Conferir
+   por ele deixaria sem prova um evento registrado. O evento enviado continua conferido no XSD próprio.
+4. **825 e 826** seguem a decisão do insucesso: quem recusa é o autorizador, e a simulação repete. A 826 vale para os dois eventos de entrega, e a 825 é por tipo.
+5. **Repetir reenvia o mesmo XML**, pela razão do ECONF: quem registra é o Ambiente Nacional, a consulta da nota é da UF, e a regra 3P15-10 (573) impede o registro duplo na mesma sequência.
+6. **Dado de quem recebeu** (`nDoc`, `xNome`, coordenada) fica só no XML do evento, que é a prova fiscal: fora de log, trilha, webhook e mensagem de erro.
+
+## 2026-12-27 — Prorrogação da suspensão do ICMS na remessa para industrialização: 111500 a 111503
+
+**Fontes.** NT 2015.001 v1.30 (páginas das regras vistas renderizadas: sem texto riscado) e `Evento_Prorrog_Indust_1.0`, em `sources/oficiais/nfe-eventos-2026-12-27/`. Vigência:
+v1.20 em produção desde 30/11/2015; v1.30 em produção desde 06/01/2025, só para Minas Gerais.
+
+1. **NT v1.30 e XSD 1.0 dizem o mesmo leiaute.** A v1.30 numera os domínios de `justStatus` (1 a 10) e muda regras da UF, e não campo. Divergem só os nomes de arquivo que a NT cita
+   (`envPProrrogNFe_v1.0.xsd`), o "vide item 5.6" do XSD (hoje §6.7) e o `cOrgao` 90 do Ambiente Nacional no §6.1, que não se usa aqui.
+2. **UF.** O §1 diz que só São Paulo e Minas Gerais adotam a NT. Nota de outra UF é recusada antes do envio. Quem recebe é a recepção de eventos da UF, com o `cOrgao` dela.
+3. **Pedido parcial.** São Paulo aceita itens e quantidades escolhidos; Minas Gerais só o pedido completo (§3.1), e nela o parcial é recusado aqui: o Fisco o registraria e indeferiria todos os itens.
+   Item que não está na nota ou quantidade acima da comercializada também são recusados (P21 e P22). A quantidade do 2º prazo contra a do 1º fica com o Fisco: o 1º pode ter saído de outro sistema.
+4. **`detEvento` próprio.** Este leiaute não tem `cOrgaoAutor`, `tpAutor` nem `verAplic`. O envelope do pacote deixa o `detEvento` em `xs:any`, e por isso ele é conferido também no
+   `e11150x_v1.00.xsd`. O `nProt` do pedido é o da NF-e, lido da autorização (222).
+5. **O cancelamento tem sequência própria**, a última do tipo mais um (P1314, 594), e aponta o pedido pelo `Id`. É diferente dos outros cancelamentos deste módulo, que repetem a sequência do evento
+   cancelado. **Cada pedido tem um cancelamento só** (§7: "O registro de um Cancelamento de Pedido de Prorrogação é único para cada Pedido de Prorrogação"), mesmo que o Fisco o indefira. O segundo é
+   409, conferido com a trava na mão pelo `idPedidoCancelado`, em qualquer sequência. Cancelamento recusado ou que não chegou ao autorizador não conta. O que ficou sem resposta pode estar
+   registrado: outro pedido para cancelar a mesma prorrogação reenvia aquele XML, na mesma sequência, e não abre outra.
+6. **Registro não é deferimento** (§3.3 e §5). A resposta do Fisco (411500 a 411503) é um evento dele, chega pela distribuição de DF-e e é guardada como todo evento distribuído. O motor não a emite.
+   `respostas_fisco`, no evento da nota emitida, a mostra: o que a distribuição deste tenant trouxe, no ambiente da nota, com o `idPedido` do evento respondido. A ordem é a do Fisco
+   (`nSeqEvento`), e a última vale, porque ele pode reverter a resposta (§3.6). Sem a distribuição sincronizada a lista fica vazia, e isso não quer dizer que o Fisco não respondeu.
+7. **Repetir reenvia o mesmo XML.** O 573 impede o registro duplo na mesma sequência. A repetição pode voltar 594 se a primeira chegou; ela não decide, e a reconsulta decide, porque quem recebe o evento é a mesma UF que
+   responde a consulta da nota.
+8. **Exemplos oficiais.** `EPP1.xml` é o `detEvento` que o motor monta. `ERP1.xml` (resposta do Fisco) repete o item 1 e por isso não passa no `e411500_v1.00.xsd` do próprio pacote; a leitura da
+   distribuição, que confere o `procEventoNFe` geral, o aceita.
+9. **638, 639, 203, 240 e 811** dependem da base da UF e ficam com o autorizador.
+10. **99 por nota, em conjunto** (§5): pedidos de 1º e de 2º prazo e os cancelamentos deles somam. A conta é das linhas gravadas aqui, com as que estão sem resposta; os quatro tipos dividem a mesma
+    trava. O que outro sistema registrou só entra quando a consulta da nota o trouxe; o resto é do autorizador.
+
+## 2026-12-27 — Eventos com leiaute próprio: um pedido, uma sequência viva
+
+Vale para os eventos que a repetição reenvia (ECONF, insucesso, comprovante, ator interessado, prorrogação e os cancelamentos deles).
+
+1. **A invariante.** Um pedido (`idempotencia`) tem no máximo uma sequência sem desfecho ou registrada. O 573 não garante isso sozinho: ele vale por chave, tipo e sequência, e o
+   mesmo pedido em duas sequências são dois eventos. Por isso a leitura do pedido, a escolha da sequência, a linha reservada e a ligação entre os dois ficam numa transação só, com a
+   trava do pedido do começo ao fim. O pedido novo só é gravado junto com a linha: antes da reserva não existe pedido incerto sem linha.
+2. **O que a repetição faz.** Linha com prova: devolve `registrado`, com o protocolo, sem rede. Linha na rede por outra requisição: 409 `IDEMPOTENCIA_EM_ANDAMENTO`. Linha sem
+   resposta: reenvia o mesmo XML na mesma sequência. A prova local vem antes das regras do evento, que recusariam o que já foi registrado (o ator já autorizado, o evento já cancelado).
+3. **Depois da rede**, quem enviou retoma a trava do pedido e o relê. Se uma repetição já o decidiu ou o reenviou, vale o que ela gravou: um aviso e uma linha de trilha por evento.
+4. **Cancelamento disputado.** Dois pedidos para cancelar o mesmo evento usam a mesma sequência (na prorrogação, a da primeira tentativa). "Já cancelado" é conferido de novo com a trava do evento na mão: o segundo recebe 409,
+   nada sai, e o protocolo do primeiro fica. Nenhum desfecho sem prova toca linha com prova.
+   Se o primeiro ficou sem resposta e o segundo informa **outro protocolo** (evento de outro sistema: o motor não sabe qual é o certo), o segundo sai na mesma sequência, e por isso só um
+   dos dois pode ser registrado. Recusá-lo prenderia o cancelamento certo: na ECONF e nos eventos de entrega a consulta da nota não prova a ausência do primeiro. A prova é só de quem pediu aquele
+   protocolo, conferido pelo hash do pedido: o outro fica `nao_registrado`, sem protocolo, e pedi-lo de novo é 409.
+5. **Ordem das travas:** pedido, evento (chave e tipo; uma só para os quatro da prorrogação), contingência, documento fiscal, documento v2 e, por fim, as linhas do evento. A reconsulta segue a mesma.
+6. **Eventos antigos.** No cancelamento da nota e na carta de correção, a repetição do pedido incerto continua só devolvendo o estado. Mudou a ordem das travas: a linha do
+   documento v2 é travada antes de gravar o pedido, porque a chave estrangeira já a trava, e dois pedidos diferentes se esperavam até o banco derrubar um.
+
+## 2026-12-27 — Ator Interessado sobre NF-e recebida: 110150 pelo destinatário e pelo transportador
+
+**Fonte.** NT 2020.007 v1.10, P20 a P27 e regras de negócio (p. 9 a 11).
+
+1. **Rota de quem recebe**, `POST /v2/recebidos/{chave}/eventos`, nas tabelas do desacordo do CT-e: sem migration. O registro usa as peças de
+   `app/core/retorno_de_evento.py`, as mesmas dos outros eventos de quem recebe.
+2. **O autor não vem do pedido.** É o CNPJ ou CPF que recebeu a nota, com o certificado dele. Igual ao destinatário da nota, `tpAutor` 2. Outro estabelecimento do emitente ou do
+   destinatário é recusado (574 e 575): assinaria como transportador sem ser. Os demais são `tpAutor` 3, porque o Ambiente Nacional só entrega a nota inteira a terceiro
+   autorizado. O motor não sabe distinguir o transportador do contador autorizado no `autXML`: o guia avisa, e a regra 448 (emitente de CT-e) é do autorizador.
+3. **`cOrgaoAutor` é a UF do autor** (P20). A do destinatário vem da nota; a do transportador vem do `transporta`, quando é ele, ou do campo `ufAutor`. A regra que prende o campo à UF da
+   chave (455) só vale para o emitente.
+4. **`tpAutorizacao`** é obrigatório para o destinatário (827) e proibido ao transportador (828). O `tpAutorizacao` 0 de quem autorizou o transportador (831) fica com o autorizador: o
+   evento pode não ter chegado aqui.
+5. **Repetir reenvia o mesmo XML**, ao contrário do desacordo: quem registra é o Ambiente Nacional, e a consulta da nota é da UF. A reconsulta grava a prova se a UF listar o evento, e
+   nunca o dá por não registrado. Depois de um 573 na repetição nada mais sai.

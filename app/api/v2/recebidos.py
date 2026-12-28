@@ -45,6 +45,7 @@ from app.api.v1.nfe_dfe import _url_distribuicao
 from app.api.v1.transportes_mdfe_nao_encerrados import MODELO_MDFE
 from app.api.v2.documentos import ProvaEventoOut, _exigir_producao
 from app.certificates import service as certificados
+from app.certificates.cofre import CertificadoA1
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.prova import PARSER_SEGURO
 from app.contrato_v2.tipos import Estrito
@@ -692,6 +693,37 @@ async def _url_evento_an(sessao: AsyncSession, *, ambiente: str) -> str:
     return url
 
 
+async def certificado_do_interessado(
+    sessao: AsyncSession, tenant: Tenant, linha: DocumentoRecebido, *, evento: str
+) -> CertificadoA1:
+    """O A1 de quem recebeu a nota, o único que assina o evento dela: mesma raiz de CNPJ, ou o e-CPF."""
+    registro = await certificados.ativo(sessao, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe=f"{evento} é assinado por quem recebeu a nota: ative um certificado A1",
+        )
+    do_certificado = normalizar_cnpj(registro.cnpj)
+    if linha.tipo_interessado == "CNPJ" and not mesma_raiz(do_certificado, linha.cnpj):
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+            detalhe=(
+                f"a nota foi recebida por {linha.cnpj} e o certificado ativo é de {do_certificado}: "
+                f"{evento} tem de ser assinado pela mesma base"
+            ),
+        )
+    certificado = await certificados.abrir_para_uso(sessao, registro, operacao="assinatura")
+    if linha.tipo_interessado == "CPF":
+        # NT 2020.001 v1.60, P11 e 1.1: o evento da pessoa física é assinado pelo e-CPF dela.
+        if getattr(certificado, "cpf", None) != linha.cnpj:
+            raise ErroDeCliente(
+                CodigoErro.CERTIFICADO_CPF_DIVERGENTE,
+                detalhe="a nota foi recebida por um CPF e o certificado ativo não é o e-CPF dele",
+            )
+        await exigir_cpf_cadastrado(sessao, tenant.id, linha.cnpj)
+    return certificado
+
+
 async def _linha(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -1275,31 +1307,10 @@ async def manifestar(
         )
     if ambiente_fiscal(linha.ambiente) is AmbienteFiscal.PRODUCAO:
         _exigir_producao(tenant, ModeloV2.NFE)
-    registro = await certificados.ativo(sessao, tenant.id)
-    if registro is None:
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_AUSENTE,
-            detalhe="a manifestação é assinada pelo destinatário: ative um certificado A1",
-        )
-    do_certificado = normalizar_cnpj(registro.cnpj)
-    if linha.tipo_interessado == "CNPJ" and not mesma_raiz(do_certificado, linha.cnpj):
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
-            detalhe=(
-                f"a nota foi recebida por {linha.cnpj} e o certificado ativo é de {do_certificado}: "
-                "a manifestação tem de ser assinada pela mesma base"
-            ),
-        )
+    certificado = await certificado_do_interessado(
+        sessao, tenant, linha, evento="o evento de manifestação"
+    )
     url = await _url_evento_an(sessao, ambiente=linha.ambiente)
-    certificado = await certificados.abrir_para_uso(sessao, registro, operacao="assinatura")
-    if linha.tipo_interessado == "CPF":
-        # NT 2020.001 v1.60, P11 e 1.1: a manifestação do destinatário pessoa física é assinada pelo e-CPF dele.
-        if getattr(certificado, "cpf", None) != linha.cnpj:
-            raise ErroDeCliente(
-                CodigoErro.CERTIFICADO_CPF_DIVERGENTE,
-                detalhe="a nota foi recebida por um CPF e o certificado ativo não é o e-CPF dele",
-            )
-        await exigir_cpf_cadastrado(sessao, tenant.id, linha.cnpj)
     try:
         manifestada, ja_estava = await manifestar_recebido(
             sessao,

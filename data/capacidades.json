@@ -217,6 +217,127 @@
           "nota": "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, §2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
         },
         {
+          "capacidade": "conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110750 (conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110750 da NT 2024.002 v1.00 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=conciliacao_financeira); sempre na SVRS, com cOrgao 92; 1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110751 (cancelamento da conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110751 da NT 2024.002 v1.00 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_conciliacao); sempre na SVRS, com cOrgao 92; na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "insucesso na entrega",
+          "escopo": {
+            "operacao": "evento 110192 (insucesso na entrega)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_insucesso_entrega.py",
+          "fonte": "",
+          "nota": "evento 110192 da NT 2023.005 v1.02 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=insucesso_entrega); sempre na SVRS, com cOrgao 92; 821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a simulação as repete; só o hash da imagem, sem coordenada em log ou trilha. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento do insucesso na entrega",
+          "escopo": {
+            "operacao": "evento 110193 (cancelamento do insucesso na entrega)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_insucesso_entrega.py",
+          "fonte": "",
+          "nota": "evento 110193 da NT 2023.005 v1.02 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_insucesso); sempre na SVRS, com cOrgao 92; na sequência do insucesso cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "ator interessado (transportador)",
+          "escopo": {
+            "operacao": "evento 110150 (ator interessado (transportador))"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_ator_interessado.py",
+          "fonte": "",
+          "nota": "evento 110150 da NT 2020.007 v1.10 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=ator_interessado); sempre no Ambiente Nacional, com cOrgao 91; autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "comprovante de entrega da NF-e",
+          "escopo": {
+            "operacao": "evento 110130 (comprovante de entrega da NF-e)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_comprovante_entrega.py",
+          "fonte": "",
+          "nota": "evento 110130 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=comprovante_entrega); sempre no Ambiente Nacional, com cOrgao 91; 821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a simulação as repete; só o hash da imagem, sem dado de quem recebeu em log ou trilha. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento do comprovante de entrega da NF-e",
+          "escopo": {
+            "operacao": "evento 110131 (cancelamento do comprovante de entrega da NF-e)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_comprovante_entrega.py",
+          "fonte": "",
+          "nota": "evento 110131 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_comprovante); sempre no Ambiente Nacional, com cOrgao 91; na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "prorrogação do ICMS na remessa para industrialização",
+          "escopo": {
+            "operacao": "evento 111500 (1º prazo) ou 111501 (2º prazo) (prorrogação do ICMS na remessa para industrialização)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_prorrogacao.py",
+          "fonte": "",
+          "nota": "evento 111500 (1º prazo) ou 111501 (2º prazo) da NT 2015.001 v1.30 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=prorrogacao_1_prazo ou prorrogacao_2_prazo); na recepção de eventos da UF, só em MG e SP, as que adotaram a NT; item e quantidade da nota, pedido completo em MG, 222, 577 e 579 conferidos antes do envio; o deferimento é do Fisco (411500 e 411501), chega pela distribuição de DF-e e aparece em respostas_fisco; até 99 eventos por nota, com os cancelamentos. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da prorrogação do ICMS na remessa para industrialização",
+          "escopo": {
+            "operacao": "evento 111502 (1º prazo) ou 111503 (2º prazo) (cancelamento da prorrogação do ICMS na remessa para industrialização)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_prorrogacao.py",
+          "fonte": "",
+          "nota": "evento 111502 (1º prazo) ou 111503 (2º prazo) da NT 2015.001 v1.30 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_prorrogacao_1 ou cancelamento_prorrogacao_2); na recepção de eventos da UF, só em MG e SP, as que adotaram a NT; pelo Id e protocolo do pedido, em sequência própria; 640, 636, 222, 577 e 579 conferidas antes do envio; o deferimento é do Fisco (411502 e 411503) e aparece em respostas_fisco; um cancelamento por pedido (§7). Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "ator interessado (transportador)",
+          "escopo": {
+            "identidade": "autor destinatário ou transportador",
+            "operacao": "evento 110150 (ator interessado (transportador))"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_ator_recebido.py",
+          "fonte": "NT 2020.007 v1.10, P21 e regras 2P21-10, 2P21-14, P26-10 e P26-20",
+          "nota": "evento 110150 em POST /v2/recebidos/{chave}/eventos, pelo destinatário (tpAutor 2) ou pelo transportador (tpAutor 3), sobre a nota que receberam; o autor sai da nota e do CNPJ que a recebeu; 323, 325, 421 a 423, 449, 574, 575, 577, 579, 580, 594, 827 e 828 conferidas antes do envio; 371, 448 e 831 são do autorizador; HOMOLOGATED depende de credenciamento (D2)"
+        },
+        {
           "capacidade": "inutilização",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
@@ -291,6 +412,30 @@
     "65": {
       "nome": "NFC-e (65)",
       "operacoes": [
+        {
+          "capacidade": "conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110750 (conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110750 da NT 2024.002 v1.00 por POST /v2/nfce/documentos/{referencia}/eventos (tipo=conciliacao_financeira); na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF; 1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110751 (cancelamento da conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110751 da NT 2024.002 v1.00 por POST /v2/nfce/documentos/{referencia}/eventos (tipo=cancelamento_conciliacao); na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF; na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
         {
           "capacidade": "geração",
           "escopo": {},

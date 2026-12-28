@@ -856,7 +856,13 @@ async def test_onb_142_capacidades_declaram_os_eventos_de_quem_recebe(
     }
     tomador = {"desacordo": ("610110", True), "cancelamento_desacordo": ("610111", True)}
     assert por_modelo["cte"] == por_modelo["cteos"] == por_modelo["cte-simplificado"] == tomador
-    assert set(por_modelo["nfe"]) == {"ciencia", "confirmacao", "desconhecimento", "nao_realizada"}
+    assert set(por_modelo["nfe"]) == {
+        "ciencia",
+        "confirmacao",
+        "desconhecimento",
+        "nao_realizada",
+        "ator_interessado",
+    }
     assert por_modelo["mdfe"] == {"confirmacao_servico": ("110117", False)}
     assert por_modelo["nfce"] == {}
 

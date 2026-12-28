@@ -664,6 +664,9 @@ export interface EventoV2 {
   sequencia: number | null;
   prova_evento: Record<string, string | null>;
   rejeicao: Record<string, unknown> | null;
+  /** NF-e e NFC-e. Na prorrogação da suspensão do ICMS e no cancelamento dela, o que o Fisco respondeu a este evento (a última
+   * vale), lido da distribuição de DF-e; `[]` é resposta que ainda não chegou. Nos outros eventos, `null`. */
+  respostas_fisco?: Record<string, unknown>[] | null;
 }
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
@@ -3730,7 +3733,10 @@ export class ClienteNotas {
 
   /**
    * `POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento... (os tipos
-   * de cada modelo estão em `GET /v2/capacidades`). Repetir a mesma `idempotencia` não reenvia.
+   * de cada modelo estão em `GET /v2/capacidades`). Repetir a mesma `idempotencia` não reenvia; a exceção são
+   * os eventos de `dados` tipado da NF-e e da NFC-e (conciliação financeira, entrega, ator interessado e os cancelamentos) em
+   * `situacao_incerta`: repetir devolve a resposta já gravada ou, sem ela, reenvia o mesmo evento na mesma sequência. Com o
+   * mesmo pedido ainda em andamento, a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
    */
   pedirEventoV2(
     modelo: ModeloV2,
@@ -3931,15 +3937,16 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v2/recebidos/{chave}/eventos` — evento do tomador sobre o CT-e recebido: `desacordo` (610110, `dados.observacao`)
-   * ou `cancelamento_desacordo` (610111, `dados.protocolo_desacordo`). Idempotente pela `idempotencia`.
+   * `POST /v2/recebidos/{chave}/eventos` — evento de quem recebeu o documento. CT-e, do tomador: `desacordo` (610110,
+   * `dados.observacao`) ou `cancelamento_desacordo` (610111, `dados.protocolo_desacordo`). NF-e, do destinatário ou do
+   * transportador: `ator_interessado` (110150, `dados.autXML`, `tpAutorizacao`, `ufAutor`). Idempotente pela `idempotencia`.
    */
   pedirEventoRecebido(
     chave: string,
     pedido: {
-      tipo: "desacordo" | "cancelamento_desacordo";
+      tipo: "desacordo" | "cancelamento_desacordo" | "ator_interessado";
       idempotencia: string;
-      dados: Record<string, string>;
+      dados: Record<string, unknown>;
     },
     escopo: EscopoRecebido = {},
   ): Promise<EventoV2> {
@@ -3951,7 +3958,7 @@ export class ClienteNotas {
     });
   }
 
-  /** `GET /v2/recebidos/{chave}/eventos` — o que o tenant registrou sobre o recebido (manifestação, desacordo), com prova. */
+  /** `GET /v2/recebidos/{chave}/eventos` — o que o tenant registrou sobre o recebido (manifestação, ator interessado, desacordo), com prova. */
   eventosRecebido(
     chave: string,
     escopo: EscopoRecebido = {},
@@ -6432,17 +6439,17 @@ export class Rotas {
     return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}`, opcoes);
   }
 
-  /** `GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova */
+  /** `GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova */
   getV2RecebidosPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/eventos`, opcoes);
   }
 
-  /** `POST /v2/recebidos/{chave}/eventos` — Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111) */
+  /** `POST /v2/recebidos/{chave}/eventos` — Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e */
   postV2RecebidosPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/recebidos/${encodeURIComponent(chave)}/eventos`, opcoes);
   }
 
-  /** `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia) */
+  /** `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia) */
   postV2RecebidosPorChaveEventosPorIdempotenciaReconsultar(chave: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
   }
@@ -6522,7 +6529,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
   }
 
-  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova */
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova */
   postV2PorModeloDocumentosPorReferenciaEventos(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
   }

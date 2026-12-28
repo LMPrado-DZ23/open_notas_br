@@ -530,13 +530,21 @@ async def enviar_evento(
     url: str,
     assinado: bytes,
 ) -> RespostaSefaz:
-    """Envia o evento assinado pelo circuito do autorizador; cada falha vira o erro de cliente certo."""
-
     async def chamada() -> RespostaSefaz:
         return await construtor.enviar_evento(
             ClienteSefaz(transporte), url=url, evento_assinado=assinado
         )
 
+    return await pelo_circuito(executar, circuito, autorizador, chamada)
+
+
+async def pelo_circuito(
+    executar: Executar,
+    circuito: str,
+    autorizador: str,
+    chamada: Callable[[], Awaitable[RespostaSefaz]],
+) -> RespostaSefaz:
+    """Envia o evento assinado pelo circuito do autorizador; cada falha vira o erro de cliente certo."""
     try:
         return await executar(
             registro_padrao, circuito, chamada, erros_transitorios=(ErroTransporte,)

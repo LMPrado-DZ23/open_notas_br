@@ -123,6 +123,15 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "vinculação de pagamento",
     "substituição e ajuste",
     "evento de tributação do Simples Nacional",
+    "conciliação financeira",
+    "cancelamento da conciliação financeira",
+    "insucesso na entrega",
+    "cancelamento do insucesso na entrega",
+    "ator interessado (transportador)",
+    "comprovante de entrega da NF-e",
+    "cancelamento do comprovante de entrega da NF-e",
+    "prorrogação do ICMS na remessa para industrialização",
+    "cancelamento da prorrogação do ICMS na remessa para industrialização",
 )
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
@@ -1128,6 +1137,152 @@ _CELULAS_NFE = (
             "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço "
             "oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, "
             "§2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
+        ),
+    ),
+    *(
+        _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            evidencia="tests/test_contrato_v2_econf.py",
+            nota=(
+                f"evento {codigo} da NT 2024.002 v1.00 por POST /v2/{modelo}/documentos/{{referencia}}/eventos ({tipo}); "
+                f"{destino}; {regras}; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, "
+                "SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem "
+                "homologação"
+            ),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento, modelo, destino in (
+            ("NF-e (55)", "nfe", "sempre na SVRS, com cOrgao 92"),
+            (
+                "NFC-e (65)",
+                "nfce",
+                "na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF",
+            ),
+        )
+        for capacidade, codigo, tipo, nome, regras in (
+            (
+                "conciliação financeira",
+                "110750",
+                "tipo=conciliacao_financeira",
+                "conciliação financeira",
+                "1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes "
+                "do envio",
+            ),
+            (
+                "cancelamento da conciliação financeira",
+                "110751",
+                "tipo=cancelamento_conciliacao",
+                "cancelamento da conciliação financeira",
+                "na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio",
+            ),
+        )
+    ),
+    *(
+        _c(
+            "NF-e (55)",
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            evidencia=evidencia,
+            nota=(
+                f"evento {codigo} da {norma} por POST /v2/nfe/documentos/{{referencia}}/eventos (tipo={tipo}); {destino}; "
+                f"{regras}. Transporte falso; sem homologação"
+            ),
+            escopo=Escopo(operacao=f"evento {codigo} ({capacidade})"),
+        )
+        for capacidade, codigo, tipo, norma, destino, regras, evidencia in (
+            (
+                "insucesso na entrega",
+                "110192",
+                "insucesso_entrega",
+                "NT 2023.005 v1.02",
+                "sempre na SVRS, com cOrgao 92",
+                "821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a "
+                "simulação as repete; só o hash da imagem, sem coordenada em log ou trilha",
+                "tests/test_contrato_v2_insucesso_entrega.py",
+            ),
+            (
+                "cancelamento do insucesso na entrega",
+                "110193",
+                "cancelamento_insucesso",
+                "NT 2023.005 v1.02",
+                "sempre na SVRS, com cOrgao 92",
+                "na sequência do insucesso cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
+                "tests/test_contrato_v2_insucesso_entrega.py",
+            ),
+            (
+                "ator interessado (transportador)",
+                "110150",
+                "ator_interessado",
+                "NT 2020.007 v1.10",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio",
+                "tests/test_contrato_v2_ator_interessado.py",
+            ),
+            (
+                "comprovante de entrega da NF-e",
+                "110130",
+                "comprovante_entrega",
+                "NT 2021.001 v1.01",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a "
+                "simulação as repete; só o hash da imagem, sem dado de quem recebeu em log ou trilha",
+                "tests/test_contrato_v2_comprovante_entrega.py",
+            ),
+            (
+                "cancelamento do comprovante de entrega da NF-e",
+                "110131",
+                "cancelamento_comprovante",
+                "NT 2021.001 v1.01",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
+                "tests/test_contrato_v2_comprovante_entrega.py",
+            ),
+            (
+                "prorrogação do ICMS na remessa para industrialização",
+                "111500 (1º prazo) ou 111501 (2º prazo)",
+                "prorrogacao_1_prazo ou prorrogacao_2_prazo",
+                "NT 2015.001 v1.30",
+                "na recepção de eventos da UF, só em MG e SP, as que adotaram a NT",
+                "item e quantidade da nota, pedido completo em MG, 222, 577 e 579 conferidos antes do envio; o deferimento é do "
+                "Fisco (411500 e 411501), chega pela distribuição de DF-e e aparece em respostas_fisco; até 99 eventos por nota, com os "
+                "cancelamentos",
+                "tests/test_contrato_v2_prorrogacao.py",
+            ),
+            (
+                "cancelamento da prorrogação do ICMS na remessa para industrialização",
+                "111502 (1º prazo) ou 111503 (2º prazo)",
+                "cancelamento_prorrogacao_1 ou cancelamento_prorrogacao_2",
+                "NT 2015.001 v1.30",
+                "na recepção de eventos da UF, só em MG e SP, as que adotaram a NT",
+                "pelo Id e protocolo do pedido, em sequência própria; 640, 636, 222, 577 e 579 conferidas antes do envio; o "
+                "deferimento é do Fisco (411502 e 411503) e aparece em respostas_fisco; um cancelamento por pedido (§7)",
+                "tests/test_contrato_v2_prorrogacao.py",
+            ),
+        )
+    ),
+    _c(
+        "NF-e (55)",
+        "ator interessado (transportador)",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        fonte="NT 2020.007 v1.10, P21 e regras 2P21-10, 2P21-14, P26-10 e P26-20",
+        evidencia="tests/test_contrato_v2_ator_recebido.py",
+        nota=(
+            "evento 110150 em POST /v2/recebidos/{chave}/eventos, pelo destinatário (tpAutor 2) ou pelo transportador (tpAutor 3), "
+            "sobre a nota que receberam; o autor sai da nota e do CNPJ que a recebeu; 323, 325, 421 a 423, 449, 574, 575, 577, "
+            "579, 580, 594, 827 e 828 conferidas antes do envio; 371, 448 e 831 são do autorizador; HOMOLOGATED depende de "
+            "credenciamento (D2)"
+        ),
+        escopo=Escopo(
+            identidade="autor destinatário ou transportador",
+            operacao="evento 110150 (ator interessado (transportador))",
         ),
     ),
     _c(

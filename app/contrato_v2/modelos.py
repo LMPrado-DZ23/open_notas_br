@@ -81,6 +81,29 @@ _CANCELAMENTO_NFE = EventoModelo(
 )
 
 
+#: Conciliação financeira (ECONF) e o cancelamento dela, na NF-e e na NFC-e: NT 2024.002 v1.00, sem prazo na fonte.
+_ECONF = (
+    EventoModelo("conciliacao_financeira", "110750", True),
+    EventoModelo("cancelamento_conciliacao", "110751", True),
+)
+#: Eventos de entrega, só da NF-e: NT 2023.005 v1.02 e NT 2021.001 v1.01, sem prazo na fonte.
+_ENTREGA_NFE = (
+    EventoModelo("insucesso_entrega", "110192", True),
+    EventoModelo("cancelamento_insucesso", "110193", True),
+    EventoModelo("comprovante_entrega", "110130", True),
+    EventoModelo("cancelamento_comprovante", "110131", True),
+)
+#: Transportador que pode baixar o XML, só da NF-e: NT 2020.007 v1.10, sem prazo na fonte.
+_ATOR_NFE = EventoModelo("ator_interessado", "110150", True)
+#: Prorrogação da suspensão do ICMS na remessa para industrialização, só da NF-e, em MG e SP: NT 2015.001 v1.30.
+_PRORROGACAO_NFE = (
+    EventoModelo("prorrogacao_1_prazo", "111500", True),
+    EventoModelo("prorrogacao_2_prazo", "111501", True),
+    EventoModelo("cancelamento_prorrogacao_1", "111502", True),
+    EventoModelo("cancelamento_prorrogacao_2", "111503", True),
+)
+
+
 class ConteudoFiscal(BaseModel):
     """Como o conteúdo fiscal entra no pedido de um modelo com motor próprio."""
 
@@ -152,6 +175,10 @@ MODELOS: dict[ModeloV2, Modelo] = {
             _CANCELAMENTO_NFE,
             EventoModelo("carta_correcao", "110110", True),
             EventoModelo("epec", "110140", False),
+            *_ECONF,
+            *_ENTREGA_NFE,
+            _ATOR_NFE,
+            *_PRORROGACAO_NFE,
         ),
     ),
     ModeloV2.NFCE: Modelo(
@@ -164,6 +191,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo(
                 "cancelamento_substituicao", "110112", True, prazo=PRAZO, fonte_prazo=FONTE_PRAZO
             ),
+            *_ECONF,
         ),
     ),
     ModeloV2.NFSE_NACIONAL: Modelo(
@@ -359,6 +387,8 @@ EVENTOS_DO_RECEBIDO: dict[ModeloV2, tuple[EventoModelo, ...]] = {
         EventoModelo("confirmacao", "210200", True),
         EventoModelo("desconhecimento", "210220", True),
         EventoModelo("nao_realizada", "210240", True),
+        # NT 2020.007: do destinatário e do transportador, em POST /v2/recebidos/{chave}/eventos.
+        EventoModelo("ator_interessado", "110150", True),
     ),
     ModeloV2.CTE: _EVENTOS_DO_TOMADOR,
     ModeloV2.CTE_SIMPLIFICADO: _EVENTOS_DO_TOMADOR,

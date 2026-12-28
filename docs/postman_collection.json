@@ -7939,7 +7939,7 @@
           }
         },
         {
-          "name": "Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)",
+          "name": "Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e",
           "request": {
             "method": "POST",
             "header": [
@@ -7978,7 +7978,7 @@
           }
         },
         {
-          "name": "Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova",
+          "name": "Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova",
           "request": {
             "method": "GET",
             "header": [
@@ -8008,7 +8008,7 @@
           }
         },
         {
-          "name": "Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)",
+          "name": "Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia)",
           "request": {
             "method": "POST",
             "header": [
@@ -8420,7 +8420,7 @@
           }
         },
         {
-          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
+          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova",
           "request": {
             "method": "POST",
             "header": [
@@ -8450,7 +8450,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "raw": "{\n  \"dados\": {\n    \"detPag\": [\n      {\n        \"dPag\": \"2027-01-10\",\n        \"indPag\": \"1\",\n        \"tPag\": \"17\",\n        \"vPag_cents\": 15000\n      }\n    ]\n  },\n  \"idempotencia\": \"crediario-1001-parcela-1\",\n  \"tipo\": \"conciliacao_financeira\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

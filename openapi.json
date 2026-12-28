@@ -32411,7 +32411,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -32455,7 +32455,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EventoV2In"
+                "$ref": "#/components/schemas/EventoNfeV2In"
               }
             }
           }
@@ -34780,7 +34780,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)",
+        "summary": "Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e",
         "operationId": "pedir_evento_v2_recebidos__chave__eventos_post",
         "parameters": [
           {
@@ -34887,7 +34887,7 @@
             "description": "Evento inexistente no modelo ou `dados` inválido"
           },
           "504": {
-            "description": "Autorizador sem resposta: reconsulte o evento antes de repetir"
+            "description": "Autorizador sem resposta: no CT-e, reconsulte o evento antes de repetir; na NF-e, repita o mesmo pedido"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -34898,7 +34898,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova",
+        "summary": "Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova",
         "operationId": "listar_eventos_v2_recebidos__chave__eventos_get",
         "parameters": [
           {
@@ -35007,7 +35007,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)",
+        "summary": "Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia)",
         "operationId": "reconsultar_evento_v2_recebidos__chave__eventos__idempotencia__reconsultar_post",
         "parameters": [
           {
@@ -38485,6 +38485,39 @@
           "escopos"
         ],
         "title": "AutorizacaoOut"
+      },
+      "AutorizadoIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutorizadoIn",
+        "description": "Quem passa a poder baixar o XML: um CNPJ ou um CPF."
       },
       "AvisoOut": {
         "properties": {
@@ -52264,6 +52297,285 @@
         ],
         "title": "DCeOut"
       },
+      "DadosAtorInteressadoIn": {
+        "properties": {
+          "autXML": {
+            "$ref": "#/components/schemas/AutorizadoIn",
+            "description": "transportador autorizado a baixar o XML da NF-e"
+          },
+          "tpAutorizacao": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Tpautorizacao",
+            "description": "1 permite que o transportador autorize subcontratado ou redespachado, e o evento sai com a declaração do leiaute (`xCondUso`); 0 não permite"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "autXML",
+          "tpAutorizacao"
+        ],
+        "title": "DadosAtorInteressadoIn",
+        "description": "`dados` de `tipo: ator_interessado`."
+      },
+      "DadosCancelamentoComprovanteIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoComprovanteIn",
+        "description": "`dados` de `tipo: cancelamento_comprovante`."
+      },
+      "DadosCancelamentoConciliacaoIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoConciliacaoIn",
+        "description": "`dados` de `tipo: cancelamento_conciliacao`."
+      },
+      "DadosCancelamentoInsucessoIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoInsucessoIn",
+        "description": "`dados` de `tipo: cancelamento_insucesso`."
+      },
+      "DadosCancelamentoProrrogacaoIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoProrrogacaoIn",
+        "description": "`dados` de `tipo: cancelamento_prorrogacao_1`."
+      },
+      "DadosCancelamentoSegundaProrrogacaoIn": {
+        "properties": {
+          "nProtEvento": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Nprotevento",
+            "description": "protocolo do evento a cancelar"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento",
+            "description": "sequência do evento a cancelar; só é preciso se ele foi registrado por outro sistema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProtEvento"
+        ],
+        "title": "DadosCancelamentoSegundaProrrogacaoIn",
+        "description": "`dados` de `tipo: cancelamento_prorrogacao_2`."
+      },
+      "DadosComprovanteEntregaIn": {
+        "properties": {
+          "dhEntrega": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhentrega",
+            "description": "fim da entrega, ISO 8601 com fuso"
+          },
+          "nDoc": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Ndoc",
+            "description": "documento de identificação de quem assinou o comprovante"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome",
+            "description": "nome de quem assinou o comprovante"
+          },
+          "latGPS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-8][0-9]|90)\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latgps",
+            "description": "latitude, texto como \"-16.686891\""
+          },
+          "longGPS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-9][0-9]|1[0-7][0-9]|180)\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longgps",
+            "description": "longitude, texto como \"-49.264794\""
+          },
+          "hashComprovante": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{26}[AEIMQUYcgkosw048]=$",
+            "title": "Hashcomprovante",
+            "description": "SHA-1, em Base64, do texto formado pela chave de acesso da nota seguida da imagem em Base64; a imagem não é enviada"
+          },
+          "dhHashComprovante": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhhashcomprovante",
+            "description": "quando o hash foi gerado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dhEntrega",
+          "nDoc",
+          "xNome",
+          "hashComprovante"
+        ],
+        "title": "DadosComprovanteEntregaIn",
+        "description": "`dados` de `tipo: comprovante_entrega`."
+      },
+      "DadosConciliacaoIn": {
+        "properties": {
+          "detPag": {
+            "items": {
+              "$ref": "#/components/schemas/DetPagEconfIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Detpag"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detPag"
+        ],
+        "title": "DadosConciliacaoIn",
+        "description": "`dados` de `tipo: conciliacao_financeira`."
+      },
       "DadosIniciaisMit": {
         "properties": {
           "SemMovimento": {
@@ -52327,6 +52639,151 @@
           "ResponsavelApuracao"
         ],
         "title": "DadosIniciaisMit"
+      },
+      "DadosInsucessoEntregaIn": {
+        "properties": {
+          "dhTentativaEntrega": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhtentativaentrega",
+            "description": "fim da tentativa de entrega, ISO 8601 com fuso"
+          },
+          "nTentativa": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ntentativa",
+            "description": "número da tentativa"
+          },
+          "tpMotivo": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tpmotivo",
+            "description": "1 recebedor não encontrado, 2 recusa do recebedor, 3 endereço inexistente, 4 outros"
+          },
+          "xJustMotivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250,
+                "minLength": 25
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xjustmotivo",
+            "description": "justificativa, só com tpMotivo 4 e obrigatória nele"
+          },
+          "latGPS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-8][0-9]|90)\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latgps",
+            "description": "latitude, texto como \"-16.686891\""
+          },
+          "longGPS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-9][0-9]|1[0-7][0-9]|180)\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longgps",
+            "description": "longitude, texto como \"-49.264794\""
+          },
+          "hashTentativaEntrega": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{26}[AEIMQUYcgkosw048]=$",
+            "title": "Hashtentativaentrega",
+            "description": "SHA-1, em Base64, do texto formado pela chave de acesso da nota seguida da imagem em Base64; a imagem não é enviada"
+          },
+          "dhHashTentativaEntrega": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhhashtentativaentrega",
+            "description": "quando o hash foi gerado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dhTentativaEntrega",
+          "tpMotivo",
+          "hashTentativaEntrega"
+        ],
+        "title": "DadosInsucessoEntregaIn",
+        "description": "`dados` de `tipo: insucesso_entrega`."
+      },
+      "DadosProrrogacaoIn": {
+        "properties": {
+          "itemPedido": {
+            "items": {
+              "$ref": "#/components/schemas/ItemPedidoIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itempedido",
+            "description": "itens a prorrogar; em Minas Gerais, todos os da NF-e, com a quantidade toda"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemPedido"
+        ],
+        "title": "DadosProrrogacaoIn",
+        "description": "`dados` de `tipo: prorrogacao_1_prazo`."
+      },
+      "DadosSegundaProrrogacaoIn": {
+        "properties": {
+          "itemPedido": {
+            "items": {
+              "$ref": "#/components/schemas/ItemPedidoIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itempedido",
+            "description": "itens a prorrogar; em Minas Gerais, todos os da NF-e, com a quantidade toda"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemPedido"
+        ],
+        "title": "DadosSegundaProrrogacaoIn",
+        "description": "`dados` de `tipo: prorrogacao_2_prazo`."
       },
       "DasIn": {
         "properties": {
@@ -54840,6 +55297,157 @@
         ],
         "title": "DetNFGasIn",
         "description": "Item do faturamento normal (`det/gNormal`)."
+      },
+      "DetPagEconfIn": {
+        "properties": {
+          "indPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[01]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indpag",
+            "description": "0 à vista, 1 a prazo"
+          },
+          "tPag": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Tpag",
+            "description": "código da tabela de meios de pagamento do Portal da NF-e"
+          },
+          "xPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpag",
+            "description": "descrição do meio; obrigatória com tPag 99"
+          },
+          "vPag_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpag Cents"
+          },
+          "dPag": {
+            "type": "string",
+            "format": "date",
+            "title": "Dpag",
+            "description": "data em que o pagamento se efetivou, AAAA-MM-DD"
+          },
+          "CNPJPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjpag",
+            "description": "estabelecimento que recebeu, se não é o emitente da nota; com UFPag"
+          },
+          "UFPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ufpag"
+          },
+          "CNPJIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjif",
+            "description": "instituição de pagamento, adquirente ou subadquirente; só com CNPJPag"
+          },
+          "tBand": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tband",
+            "description": "bandeira do cartão; só com CNPJPag"
+          },
+          "cAut": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caut",
+            "description": "autorização da transação; só com CNPJPag"
+          },
+          "CNPJReceb": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjreceb",
+            "description": "beneficiário; com UFReceb"
+          },
+          "UFReceb": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ufreceb"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tPag",
+          "vPag_cents",
+          "dPag"
+        ],
+        "title": "DetPagEconfIn",
+        "description": "Um pagamento recebido depois da emissão."
       },
       "DetPagIn": {
         "properties": {
@@ -64885,6 +65493,137 @@
         ],
         "title": "EventoNFGasOut"
       },
+      "EventoNfeV2In": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Tipo"
+          },
+          "idempotencia": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Idempotencia"
+          },
+          "dados": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DadosConciliacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoConciliacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosInsucessoEntregaIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoInsucessoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosAtorInteressadoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosComprovanteEntregaIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoComprovanteIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosProrrogacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosSegundaProrrogacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoProrrogacaoIn"
+              },
+              {
+                "$ref": "#/components/schemas/DadosCancelamentoSegundaProrrogacaoIn"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            ],
+            "title": "Dados",
+            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso`, `ator_interessado`, `comprovante_entrega`, `cancelamento_comprovante`, `prorrogacao_1_prazo`, `prorrogacao_2_prazo`, `cancelamento_prorrogacao_1`, `cancelamento_prorrogacao_2` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia"
+        ],
+        "title": "EventoNfeV2In",
+        "description": "Pedido de evento da NF-e e da NFC-e: o evento com leiaute próprio tem `dados` com tipo próprio.",
+        "examples": [
+          {
+            "dados": {
+              "detPag": [
+                {
+                  "dPag": "2027-01-10",
+                  "indPag": "1",
+                  "tPag": "17",
+                  "vPag_cents": 15000
+                }
+              ]
+            },
+            "idempotencia": "crediario-1001-parcela-1",
+            "tipo": "conciliacao_financeira"
+          },
+          {
+            "dados": {
+              "dhTentativaEntrega": "2027-01-10T15:20:00-03:00",
+              "hashTentativaEntrega": "qUqP5cyxm6YcTAhz05Hph5gvu9M=",
+              "nTentativa": 2,
+              "tpMotivo": "1"
+            },
+            "idempotencia": "pedido-1001-tentativa-2",
+            "tipo": "insucesso_entrega"
+          },
+          {
+            "dados": {
+              "autXML": {
+                "CNPJ": "11444777000161"
+              },
+              "tpAutorizacao": "0"
+            },
+            "idempotencia": "pedido-1001-transportadora",
+            "tipo": "ator_interessado"
+          },
+          {
+            "dados": {
+              "dhEntrega": "2027-01-11T10:05:00-03:00",
+              "hashComprovante": "qUqP5cyxm6YcTAhz05Hph5gvu9M=",
+              "nDoc": "1234567",
+              "xNome": "Recebedor de Exemplo"
+            },
+            "idempotencia": "pedido-1001-entrega",
+            "tipo": "comprovante_entrega"
+          },
+          {
+            "dados": {
+              "itemPedido": [
+                {
+                  "numItem": 1,
+                  "qtdeItem_dec": "10"
+                },
+                {
+                  "numItem": 2,
+                  "qtdeItem_dec": "3.5"
+                }
+              ]
+            },
+            "idempotencia": "remessa-2001-prazo-1",
+            "tipo": "prorrogacao_1_prazo"
+          }
+        ]
+      },
       "EventoParceiroOut": {
         "properties": {
           "parceiro": {
@@ -65347,7 +66086,7 @@
             "maxLength": 30,
             "minLength": 1,
             "title": "Tipo",
-            "description": "`desacordo` ou `cancelamento_desacordo`"
+            "description": "CT-e: `desacordo` ou `cancelamento_desacordo`; NF-e: `ator_interessado`"
           },
           "idempotencia": {
             "type": "string",
@@ -65361,7 +66100,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Dados",
-            "description": "desacordo: `observacao` (15 a 255 caracteres); cancelamento_desacordo: `protocolo_desacordo`, o protocolo do desacordo registrado"
+            "description": "desacordo: `observacao` (15 a 255 caracteres); cancelamento_desacordo: `protocolo_desacordo`, o protocolo do desacordo registrado; ator_interessado: `autXML` (`CNPJ` ou `CPF`), `tpAutorizacao` (só o destinatário informa) e `ufAutor` (só se a nota não traz a UF do transportador)"
           }
         },
         "additionalProperties": false,
@@ -65548,6 +66287,21 @@
               }
             ],
             "title": "Rejeicao"
+          },
+          "respostas_fisco": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RespostaDoFiscoOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respostas Fisco",
+            "description": "só na prorrogação da suspensão do ICMS e no cancelamento dela: o que o Fisco respondeu a este evento, na ordem dele, e a última é a que vale. Vem da distribuição de DF-e (`POST /v2/recebidos/sincronizar`); lista vazia é resposta que ainda não chegou"
           }
         },
         "type": "object",
@@ -65639,6 +66393,21 @@
               }
             ],
             "title": "Rejeicao"
+          },
+          "respostas_fisco": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RespostaDoFiscoOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respostas Fisco",
+            "description": "só na prorrogação da suspensão do ICMS e no cancelamento dela: o que o Fisco respondeu a este evento, na ordem dele, e a última é a que vale. Vem da distribuição de DF-e (`POST /v2/recebidos/sincronizar`); lista vazia é resposta que ainda não chegou"
           }
         },
         "type": "object",
@@ -81163,6 +81932,31 @@
         ],
         "title": "ItemPedIn"
       },
+      "ItemPedidoIn": {
+        "properties": {
+          "numItem": {
+            "type": "integer",
+            "maximum": 990.0,
+            "minimum": 1.0,
+            "title": "Numitem",
+            "description": "número do item na NF-e (`nItem`)"
+          },
+          "qtdeItem_dec": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,4})?$",
+            "title": "Qtdeitem Dec",
+            "description": "quantidade a prorrogar, em texto decimal, na unidade de comercialização e até a quantidade da NF-e"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numItem",
+          "qtdeItem_dec"
+        ],
+        "title": "ItemPedidoIn",
+        "description": "Um item da NF-e e quanto dele se quer prorrogar."
+      },
       "ItemRpsIn": {
         "properties": {
           "valor": {
@@ -94921,7 +95715,8 @@
                 "type": "null"
               }
             ],
-            "title": "Cstat"
+            "title": "Cstat",
+            "description": "resposta do autorizador. Na NF-e e na NFC-e, 135 é evento registrado e vinculado à nota; 136 também é registrado, e o autorizador do evento ainda não tinha a nota na base dele: não envie o evento de novo"
           },
           "xMotivo": {
             "anyOf": [
@@ -94993,7 +95788,8 @@
                 "type": "null"
               }
             ],
-            "title": "Cstat"
+            "title": "Cstat",
+            "description": "resposta do autorizador. Na NF-e e na NFC-e, 135 é evento registrado e vinculado à nota; 136 também é registrado, e o autorizador do evento ainda não tinha a nota na base dele: não envie o evento de novo"
           },
           "xMotivo": {
             "anyOf": [
@@ -95088,7 +95884,8 @@
                 "type": "null"
               }
             ],
-            "title": "Cstat"
+            "title": "Cstat",
+            "description": "resposta do autorizador. Na NF-e e na NFC-e, 135 é evento registrado e vinculado à nota; 136 também é registrado, e o autorizador do evento ainda não tinha a nota na base dele: não envie o evento de novo"
           },
           "xMotivo": {
             "anyOf": [
@@ -97875,6 +98672,166 @@
           "csrt"
         ],
         "title": "ResponsavelTecnicoOut"
+      },
+      "RespostaDoFiscoOut": {
+        "properties": {
+          "tpEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpevento"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento"
+          },
+          "dhEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhevento"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "statPrazo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statprazo",
+            "description": "na prorrogação: 0 pedido fora do prazo; 1 dentro do prazo"
+          },
+          "itemPedido": {
+            "items": {
+              "$ref": "#/components/schemas/RespostaDoItemOut"
+            },
+            "type": "array",
+            "title": "Itempedido",
+            "description": "na prorrogação: a resposta a cada item"
+          },
+          "statCancPedido": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statcancpedido",
+            "description": "no cancelamento: 1 deferido; 2 indeferido"
+          },
+          "justStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juststatus",
+            "description": "no cancelamento: justificativa do Fisco, pelo código da NT 2015.001 (P29)"
+          },
+          "justStaOutra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juststaoutra",
+            "description": "no cancelamento: justificativa em texto, fora dos códigos"
+          }
+        },
+        "type": "object",
+        "title": "RespostaDoFiscoOut",
+        "description": "O evento com que o Fisco respondeu a prorrogação ou o cancelamento dela (411500 a 411503)."
+      },
+      "RespostaDoItemOut": {
+        "properties": {
+          "numItem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numitem"
+          },
+          "statPedido": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statpedido",
+            "description": "1 deferido; 2 indeferido"
+          },
+          "justStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juststatus",
+            "description": "justificativa do Fisco, pelo código da NT 2015.001 (P25)"
+          },
+          "justStaOutra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juststaoutra",
+            "description": "justificativa em texto, fora dos códigos"
+          }
+        },
+        "type": "object",
+        "title": "RespostaDoItemOut"
       },
       "ResultadoReciboOut": {
         "properties": {
