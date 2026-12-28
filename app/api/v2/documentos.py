@@ -89,11 +89,13 @@ from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import (
     CAPACIDADES,
     CAPACIDADES_NFCE,
+    NfceV2In,
     PedidoConvertido,
     converter,
     hash_canonico,
 )
 from app.contrato_v2.prorrogacao import RespostaDoFiscoOut
+from app.contrato_v2.referencias import avisos_das_referencias, recusar_tipo_2
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.venda import (
@@ -136,7 +138,15 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 from app.nfe import cancelamento_substituicao as substituicao
-from app.nfe import entrega, evento_proprio, evento_servico, prorrogacao, qrcode_uf, svrs
+from app.nfe import (
+    entrega,
+    evento_proprio,
+    evento_servico,
+    prorrogacao,
+    qrcode_uf,
+    svrs,
+    vinculacao_pagamento,
+)
 from app.nfe import evento as eventos_nfe
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
@@ -320,7 +330,10 @@ class EventoNfeV2In(EventoV2In):
             "campos do evento, pelo `tipo`: "
             + ", ".join(f"`{tipo}`" for tipo in DADOS_POR_TIPO)
             + " têm o corpo "
-            "descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+            "descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`). "
+            "`vinculacao_pagamento` (110300): `idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`; "
+            "`cancelamento_vinculacao` (110001): `idempotencia_vinculacao`, a da vinculação registrada. Outra `idempotencia` "
+            "para um pagamento já registrado é outro pedido e gera novo registro: para não registrar em dobro, repita a mesma"
         ),
     )
 
@@ -1217,8 +1230,32 @@ async def _saida(
     )
 
 
-def _emitido(pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out) -> EmissaoV2Out:
-    avisos = [*avisos_do_pedido(pedido), *avisos_do_total(saida.avisos)]
+_RE_DH_EMI = re.compile(r"<dhEmi>([^<]+)<")
+
+
+async def _emitido(
+    db: AsyncSession,
+    tenant: Tenant,
+    pedido: PedidoV2NumeradoIn,
+    registro: DocumentoV2,
+    saida: DocumentoV2Out,
+) -> EmissaoV2Out:
+    if pedido.dhEmi is None:
+        # A repetição avisa pela emissão da nota, e não pela hora em que o pedido voltou.
+        documento = await _documento(db, registro)
+        gravada = _RE_DH_EMI.search((documento and documento.xml_assinado) or "")
+        # O `dhEmi` não tem fração de segundo, e o registro tem.
+        emissao = (
+            datetime.fromisoformat(gravada[1])
+            if gravada
+            else registro.created_at.replace(microsecond=0)
+        )
+        pedido = pedido.model_copy(update={"dhEmi": emissao})
+    avisos = [
+        *avisos_do_pedido(pedido),
+        *await avisos_das_referencias(db, tenant.id, pedido),
+        *avisos_do_total(saida.avisos),
+    ]
     return EmissaoV2Out(**saida.model_dump(exclude={"avisos"}), avisos=avisos)
 
 
@@ -1500,24 +1537,26 @@ async def emitir_documento(
             )
         response.status_code = HTTP_200
         saida = await _saida(db, existente, await _documento(db, existente), ja_existia=True)
-        return _emitido(pedido, saida)
+        return await _emitido(db, tenant, pedido, existente, saida)
     exigir_inteiros(pedido)
 
     numeracao_v2.conferir_numero_explicito(pedido)
     _conferir_tp_emis(pedido, str(cfg.codigo))
     convertido = _com_contingencia(converter(pedido, modelo_codigo=str(cfg.codigo)), pedido)
+    await recusar_tipo_2(db, tenant.id, pedido)
     regra = regras.MODALIDADES.get((str(cfg.codigo), pedido.tpEmis))
     posterior = regra is not None and regra.transmissao_posterior
-    if pedido.nfce is not None:
+    if pedido.nfce is not None or pedido.tpImp == "6":
         # QR Code v3 (o /v2 não monta o v2) e URLs da UF conferidos no registry antes de numerar; sem URL no pedido,
-        # as da fonte entram na nota.
+        # as da fonte entram na nota. A NF-e com tpImp 6 usa as da NFC-e (NT 2026.002 v1.11, ZX02-20).
+        informado = pedido.nfce or NfceV2In()
         try:
             urls = qrcode_uf.resolver(
                 uf=pedido.emitente.uf,
                 tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
                 versao="3",
-                url_qrcode=pedido.nfce.url_qrcode,
-                url_consulta=pedido.nfce.url_consulta,
+                url_qrcode=informado.url_qrcode,
+                url_consulta=informado.url_consulta,
                 tp_emis=pedido.tpEmis,
                 pessoa_fisica=pedido.emitente.cpf is not None,
                 hoje=datetime.now(FUSO_BRASILIA).date(),
@@ -1759,7 +1798,7 @@ async def emitir_documento(
                 else None
             ),
         )
-        return _emitido(pedido, saida)
+        return await _emitido(db, tenant, pedido, registro, saida)
 
     async def emitir_numerado() -> emissao.ResultadoEmissao:
         # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
@@ -1830,7 +1869,9 @@ async def emitir_documento(
         ):
             raise
         await db.commit()
-        return _emitido(pedido, await _saida(db, registro, await _documento(db, registro)))
+        return await _emitido(
+            db, tenant, pedido, registro, await _saida(db, registro, await _documento(db, registro))
+        )
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # SOAP Fault como a queda: o Fault não prova que a nota não foi recebida (`soap:Receiver` acusa o servidor), e o
         # número fica preso até a reconsulta decidir. Fechado por outra requisição (a devolução da chave, por exemplo),
@@ -1909,7 +1950,9 @@ async def emitir_documento(
         await avisar(db, tenant, registro)
     await avisar_circuito()
     await db.commit()
-    return _emitido(pedido, await _saida(db, registro, await _documento(db, registro)))
+    return await _emitido(
+        db, tenant, pedido, registro, await _saida(db, registro, await _documento(db, registro))
+    )
 
 
 #: `tpEmis` de cada modelo do router genérico (MOC 7.0 Anexo III §2.1.5 e Anexo IV §3).
@@ -2892,7 +2935,8 @@ def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     status_code=HTTP_201,
     summary=(
         "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na "
-        "entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova"
+        "entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o "
+        "cancelamento dela) com prova"
     ),
 )
 async def pedir_evento(
@@ -2916,6 +2960,20 @@ async def pedir_evento(
         raise ErroDeCliente(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
             detalhe=f"o evento {pedido.tipo} ({definicao.codigo}) ainda não é transmitido pelo v2",
+        )
+    if definicao.codigo in vinculacao_pagamento.TIPOS:
+        # Importado na chamada: `vinculacao_nfe` usa este módulo.
+        from app.api.v2 import vinculacao_nfe
+
+        return await vinculacao_nfe.pedir(
+            cfg,
+            definicao,
+            referencia,
+            pedido,
+            response,
+            tenant=tenant,
+            db=db,
+            transporte_real=transporte_real,
         )
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
@@ -3585,10 +3643,23 @@ async def _mesma_autoridade(
     return urlsplit(evento).hostname == urlsplit(consulta).hostname
 
 
+def _prova_este_pedido(
+    evento: EventoV2, gravado: NfeEvento | None, item: reconsulta.EventoConsultado
+) -> bool:
+    """O evento listado pode ser o registro deste pedido? O cancelamento é um só por nota; a carta de correção vale com o
+    mesmo texto. A vinculação de pagamento e o cancelamento dela, só na sequência em que saíram e com o mesmo `detEvento`:
+    a nota pode ter a de outro pagamento."""
+    if evento.tipo in EVENTOS_DE_CANCELAMENTO:
+        return True
+    if evento.tipo != "carta_correcao" and (gravado is None or gravado.sequencia != item.sequencia):
+        return False
+    return _mesmo_pedido(evento, gravado, item.xml_evento)
+
+
 def _com_prova_local(gravado: NfeEvento) -> bool:
-    """Registrado (135/136/155; no cancelamento, 135/155) com protocolo de 15 dígitos; o 573 (duplicidade) não traz prova própria."""
+    """Registrado (135/136/155; no cancelamento, 135/155) com protocolo do `TProt`; o 573 (duplicidade) não traz prova própria."""
     return gravado.cstat in reconsulta.cstat_registrado(gravado.tipo_evento) and bool(
-        re.fullmatch(r"[0-9]{15}", gravado.protocolo_evento or "")
+        re.fullmatch(eventos_nfe.PADRAO_PROTOCOLO, gravado.protocolo_evento or "")
     )
 
 
@@ -3613,7 +3684,9 @@ async def reconsultar_evento(
     - o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →
       `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;
     - qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica
-      `situacao_incerta`. Nunca `registrado` sem prova.
+      `situacao_incerta`. Nunca `registrado` sem prova;
+    - vinculação de pagamento e o cancelamento dela: quem registra é a SVRS, e a consulta é a da UF da nota. A ausência
+      na UF não prova nada, e o evento segue `situacao_incerta`: a saída é repetir o mesmo pedido, que reenvia o mesmo XML.
     """
     cfg = _modelo_com_motor(modelo)
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
@@ -3696,10 +3769,8 @@ async def reconsultar_evento(
             # O registro local deste pedido (o 573 sem prova) não é "outro evento já gravado": a prova da consulta
             # na mesma sequência é a dele.
             conhecidas.discard(orfao.sequencia)
-        #: A carta de correção é registro deste pedido só com o mesmo texto: a sequência pode ter a de outro sistema. O
-        #: evento com leiaute próprio, só com o mesmo conteúdo na sequência em que este pedido saiu.
+        #: Evento que a repetição reenvia: a ausência só prova algo se quem responde a consulta é quem o recebe.
         proprio = evento.tipo in EVENTOS_REENVIADOS
-        carta = evento.tipo == "carta_correcao" or proprio
 
         def prova_este(item: reconsulta.EventoConsultado) -> bool:
             """Fora da sequência deste pedido, a carta de mesmo texto registrada antes dele é outra."""
@@ -3714,18 +3785,18 @@ async def reconsultar_evento(
                 for item in situacao.eventos
                 if item.tp_evento == definicao.codigo
                 and item.sequencia not in conhecidas
-                and (not carta or _mesmo_pedido(evento, orfao, item.xml_evento))
-                and (not proprio or (orfao is not None and item.sequencia == orfao.sequencia))
+                and _prova_este_pedido(evento, orfao, item)
             ),
             # O que prova vem antes: um evento listado que não confere não esconde o que confere.
             key=lambda item: (not prova_este(item), item.sequencia),
             default=None,
         )
-        outra_carta = next(
+        #: Cancelamento fora: ele é um só por nota, e qualquer um provado resolve o pedido.
+        outro_evento = next(
             (
                 item
                 for item in situacao.eventos
-                if carta
+                if evento.tipo not in EVENTOS_DE_CANCELAMENTO
                 and orfao is not None
                 and item.com_prova
                 and item.tp_evento == definicao.codigo
@@ -3734,18 +3805,22 @@ async def reconsultar_evento(
             ),
             None,
         )
-        if (candidato is None or not prova_este(candidato)) and outra_carta is not None:
-            # A sequência deste pedido é de outra carta, com prova: este texto não foi registrado nela (o 573 falava da
-            # outra). A carta de lá fica gravada na sequência, e o pedido sai livre para a seguinte.
-            da_outra = await evento_servico.gravar_prova(
-                db, tenant_id=tenant.id, documento=documento, prova=outra_carta
+        if (candidato is None or not prova_este(candidato)) and outro_evento is not None:
+            # A sequência deste pedido é de outro evento do tipo, com prova: este conteúdo não foi registrado nela (o 573
+            # falava do outro). O de lá fica gravado na sequência, e o pedido sai livre para a seguinte.
+            do_outro = await evento_servico.gravar_prova(
+                db, tenant_id=tenant.id, documento=documento, prova=outro_evento
             )
-            da_outra.ultimo_envio_em = None  # o envio daqui era deste conteúdo, não do evento de lá
+            do_outro.ultimo_envio_em = None  # o envio daqui era deste conteúdo, não do evento de lá
             _liberar(evento)
             if not proprio:
                 evento.rejeicao = {
                     "cStat": "573",
-                    "xMotivo": "a sequência já tem carta de correção de outro texto",
+                    "xMotivo": (
+                        "a sequência já tem carta de correção de outro texto"
+                        if evento.tipo == "carta_correcao"
+                        else "a sequência já tem outro evento deste tipo, de conteúdo diferente"
+                    ),
                 }
         elif candidato is not None and prova_este(candidato):
             gravado = await evento_servico.gravar_prova(
@@ -3755,6 +3830,8 @@ async def reconsultar_evento(
             await marcar_registrado(gravado)
         elif (
             candidato is None
+            # A UF não responde pelos eventos da SVRS.
+            and definicao.codigo not in vinculacao_pagamento.TIPOS
             and situacao.documento_conhecido
             and evento.created_at < limite
             and (

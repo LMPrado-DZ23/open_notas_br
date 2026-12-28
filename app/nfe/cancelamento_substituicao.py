@@ -14,6 +14,7 @@ campo `cstat`: quem recusou foi o motor, não a autoridade):
 | Regra NT 2018.004 §2.7 | Conferência |
 |---|---|
 | 580 / 2P12-22 | a nota a cancelar tem prova de autorização (100 ou 150) e não está cancelada |
+| P23 (`nProt`) | protocolo da cancelada com 15 posições: o leiaute do 110112 não aceita as 17 |
 | 920 / P15-10 | `tpEmis` da chave cancelada = 1 (normal) e da substituta = 9 (contingência off-line) |
 | 501 / 2P12-18 | autorização da cancelada há no máximo 168 horas (a UF pode reduzir: o autorizador decide) |
 | 912 / 5P31-10 | a substituta existe — para este tenant — e tem prova de autorização |
@@ -45,6 +46,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.base import digito_verificador
+from app.nfe.evento import SEM_110112_COM_17
 from app.nfe.reconciliacao import cstat_da_prova, foi_cancelada
 from app.nfe.validacao import _parse_xml
 
@@ -141,6 +143,8 @@ def conferir(par: Par, *, agora: datetime) -> None:
         raise _recusar(
             "2P12-22 (580)", "a NFC-e a cancelar não está autorizada ou já foi cancelada"
         )
+    if len(cancelada.protocolo or "") == 17:
+        raise _recusar("P23 (nProt)", SEM_110112_COM_17)
     if _tp_emis(chave) != TPEMIS_NORMAL:
         raise _recusar(
             "P15-10 (920)",

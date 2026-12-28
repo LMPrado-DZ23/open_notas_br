@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import pytest
 from app.certificates.cofre import CertificadoA1
+from app.contrato_v2 import regras_combustivel
 from app.contrato_v2.pedido import PedidoV2In, converter
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe import leiaute
@@ -159,8 +160,9 @@ def test_valor_monetario_do_grupo_livre_entra_no_total(caminho, monkeypatch):
     """Propriedade: toda folha do gIBSCBSMono com total homônimo no XSD é somada no IBSCBSTot.gMono.
 
     Uma folha por vez não faz um grupo monofásico coerente com o cClassTrib (`app.rtc.nfe`, coberto em
-    `tests/test_rtc_documentos.py`): aqui só a soma."""
+    `tests/test_rtc_documentos.py`) nem com as contas dele (`tests/test_nfe_combustivel.py`): aqui só a soma."""
     monkeypatch.setattr(rtc_nfe, "conferir_item", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(regras_combustivel, "conferir", lambda *_args: None)
     mono = _preencher(leiaute.elemento("det/imposto/IBSCBS/gIBSCBSMono"), caminho)
     corpo = _com_grupo_livre("gIBSCBSMono", mono)
     tag = caminho.rpartition("/")[2]

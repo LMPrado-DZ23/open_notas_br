@@ -6,7 +6,7 @@ fonte que prova, depois de um timeout, se um cancelamento ou uma carta de corre�
 é a mesma consulta que pode trazer de volta os campos de um protocolo que veio incompleto na autorização.
 
 Este módulo só **lê**: monta o pedido, valida pedido e retorno nos XSD oficiais, separa os eventos e diz se
-cada um tem prova (ONB-031: `cStat` 135/136/155, `nProt` de 15 dígitos e `dhRegEvento` com fuso, com chave, tipo,
+cada um tem prova (ONB-031: `cStat` 135/136/155, `nProt` de 15 ou 17 dígitos e `dhRegEvento` com fuso, com chave, tipo,
 sequência e ambiente iguais no evento e no retorno). Quem decide o que gravar é a rota, sob a trava da referência.
 """
 
@@ -26,7 +26,12 @@ from app.nfe.consulta import (
     validar_pedido,
     validar_retorno,
 )
-from app.nfe.evento import TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO, fala_do_evento
+from app.nfe.evento import (
+    PADRAO_PROTOCOLO,
+    TP_CANCELAMENTO,
+    TP_CANCELAMENTO_SUBSTITUICAO,
+    fala_do_evento,
+)
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from app.nfe.reconciliacao import montar_procnfe
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
@@ -71,7 +76,7 @@ class EventoConsultado:
         return (
             self.confere
             and self.cstat in cstat_registrado(self.tp_evento)
-            and bool(re.fullmatch(r"[0-9]{15}", self.protocolo or ""))
+            and bool(re.fullmatch(PADRAO_PROTOCOLO, self.protocolo or ""))
             and instante(self.dh_registro) is not None
         )
 

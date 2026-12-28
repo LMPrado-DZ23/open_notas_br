@@ -17,7 +17,18 @@ from typing import Any
 import pytest
 from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido
 from app.contrato_v2.grupos import IbsCbsIn
-from app.contrato_v2.pedido import CAPACIDADES, CAPACIDADES_NFCE, PedidoV2In, converter
+from app.contrato_v2.pedido import (
+    CAPACIDADES,
+    CAPACIDADES_NFCE,
+    COMPLEMENTOS_NFE,
+    COMPRA_GOV_NFE,
+    LIMITES_DA_NFE,
+    MUNICIPIO_NFCE,
+    TP_IMP_NFCE,
+    VEDADOS_NFCE,
+    PedidoV2In,
+    converter,
+)
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe import compra_gov
 from app.nfe.assinatura import assinar_nfe
@@ -997,9 +1008,15 @@ def test_capacidades_dizem_quem_aceita_o_grupo() -> None:
     for nome, rejeicao in (("gCompraGov", "1006"), ("ICMSPrevistoPagtoAntecip", "1280")):
         assert aceito(CAPACIDADES, nome) and nome not in motivos(CAPACIDADES)
         assert not aceito(CAPACIDADES_NFCE, nome) and rejeicao in motivos(CAPACIDADES_NFCE)[nome]
-    # Fora a compra governamental, os dois modelos dizem o mesmo.
-    assert set(motivos(CAPACIDADES)) < set(motivos(CAPACIDADES_NFCE))
-    assert len(CAPACIDADES["grupos"]) == len(CAPACIDADES_NFCE["grupos"]) + 1
+    # Fora a compra governamental, os campos vedados na NFC-e e o DANFE (tpImp), os dois modelos dizem o mesmo.
+    so_na_nfe = set(CAPACIDADES["grupos"]) - set(CAPACIDADES_NFCE["grupos"])
+    assert so_na_nfe == {COMPRA_GOV_NFE, *COMPLEMENTOS_NFE}
+    assert set(CAPACIDADES_NFCE["grupos"]) - set(CAPACIDADES["grupos"]) == {
+        TP_IMP_NFCE,
+        MUNICIPIO_NFCE,
+    }
+    assert set(motivos(CAPACIDADES)) - set(motivos(CAPACIDADES_NFCE)) == set(LIMITES_DA_NFE)
+    assert set(motivos(CAPACIDADES_NFCE)) - set(motivos(CAPACIDADES)) == set(VEDADOS_NFCE)
 
 
 async def test_pela_rota_a_nota_e_autorizada_e_a_nfce_recusada(cliente, tenant_pronto) -> None:

@@ -1260,8 +1260,8 @@ Os eventos (cancelamento e carta de correção) exigiam dois tipos de fonte, e a
 | Campos de cada evento | **MOC 7.0 — Visão Geral** (251 páginas) | PDF de 5.115.102 B, sha256 `cf4d23d4…`; §4.9 e §4.10 |
 | *(não obtido)* schema do detalhe | `envEventoCancNFe` / `envCCe` aparecem como `v9.99` no MOC | placeholders — não existe arquivo publicado |
 
-**Cancelamento (110111)** — MOC §4.9.1: `detEvento@versao`, `descEvento` = "Cancelamento", `nProt` (15, protocolo
-da NF-e cancelada), `xJust` (15 a 255 caracteres).
+**Cancelamento (110111)** — MOC §4.9.1: `detEvento@versao`, `descEvento` = "Cancelamento", `nProt` (15 ou 17, protocolo
+da NF-e cancelada: `TProt` do schema e NT 2025.002-RTC v1.62, §5.1), `xJust` (15 a 255 caracteres).
 
 **Carta de Correção (110110)** — MOC §4.10.1: `detEvento@versao`, `descEvento` = "Carta de Correção" (ou sem
 acento), `xCorrecao` (15 a 1000), `xCondUso` com o texto literal do § 1º-A do art. 7º do Convênio S/N de
@@ -1689,12 +1689,11 @@ são byte-idênticos aos do 010h) e os 16 schemas de evento RTC, e traz quatro e
 
 **Pendências nomeadas (sem fonte versionada ou sem grupo montado).** As regras das tabelas de CST, de `cClassTrib` e de
 crédito presumido deixaram de ser pendência em 2026-12-17 (`app/rtc/nfe.py`, item 37). Continuam: UB62-10, UB116-40,
-UB118a-10; Tabela de Combustíveis Monofásicos
-(N12-110, UB89b-10, UB99b-10, estas duas também "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
+UB118a-10; as alíquotas do `gIBSCBSMono`, que dependem da Tabela de Combustíveis do IBS e da CBS, ainda não publicada
+(UB89b-10 e UB99b-10 também são "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
 `409 CAPACIDADE_INDISPONIVEL`, então `tpNFDebito` 09 e a B25.1-30/1289 dos tipos 03 e 08 não têm onde ser aplicadas);
 grupos ainda não montados: `emit`/`dest` `gIdentificacaoAdicional`, `gContranotaPR`, `cCIBObra` (C24 a C27, E22, E23),
-`DFeReferenciado` com `indRefPerda` (VC01 a VC04) e `det/gPagAntecipado` (VD01 a VD03); `comb/identProd` (o grupo
-`comb` não é montado). A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
+`DFeReferenciado` com `indRefPerda` (VC01 a VC04) e `det/gPagAntecipado` (VD01 a VD03); `comb/identProd`. A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
 
 **Compra governamental na NF-e (desde 2026-12-26).** `ide/gCompraGov`, `gTribCompraGov` e `ICMSPrevistoPagtoAntecip` são
 montados na NF-e 55 pelo `/v2` (`app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `tests/test_nfe_compra_gov.py`): BB01-10,

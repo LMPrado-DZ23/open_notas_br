@@ -1009,6 +1009,28 @@ def _celulas_emitente_cpf(documento: str, nt: str) -> tuple[Celula, ...]:
     return tuple(celulas)
 
 
+def _celula_vinculacao_nfe(documento: str) -> Celula:
+    """110300 e o cancelamento dele pelo evento genérico 110001: os mesmos na NF-e e na NFC-e."""
+    slug = "nfe" if documento.startswith("NF-e") else "nfce"
+    return _c(
+        documento,
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_onb_102_vinculacao_evento.py",
+        nota=(
+            f"POST /v2/{slug}/documentos/{{referencia}}/eventos: 110300 (NT 2026.006 v1.02 §4) e cancelamento pelo evento "
+            "genérico 110001 (§5 da mesma NT e NT 2026.011 v1.00 §2.32), com o detEvento nos XSD do PL_010h_v1.03, "
+            "transmitidos à SVRS; P26-10 (1273) e P27-10 (1274) antes da rede; 135/136 só com prova, 573 fica "
+            "situacao_incerta; rejeição, queda, reenvio, SOAP Fault, circuito aberto e repetição durante a rede. O grupo "
+            "gPgtoVinc da emissão (grupo YC) em tests/test_onb_102_103_nfe_conteudo.py. Autorizador falso, sem "
+            "homologação; o PL 010i não lista o 110300 no 110001 (docs/DECISOES.md)"
+        ),
+        escopo=Escopo(operacao="110300 e 110001", vigencia="produção 2026-12-14"),
+    )
+
+
 _CELULAS_NFE = (
     _c(
         "NF-e (55)",
@@ -1031,10 +1053,25 @@ _CELULAS_NFE = (
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
             "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. CFOP pela tabela do "
             "Portal v2.10 (app/tax/data/cfop.json, scripts.extrair_cfop --check): 770 no /v1 e no /v2; 722, 327, 328, "
-            "508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py)"
+            "508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py). Pelo /v2, em "
+            "tests/test_onb_102_103_nfe_conteudo.py: cobrança e duplicatas (grupo Y), gPgtoVinc, finNFe 1 a 4 com NFref, "
+            "transporte e volumes, infCpl, vUnComLiq/vProdLiq/vProdLiqTot (NT 2026.008 v1.02), tpRegimeIBSCBS, cAtivSN e "
+            "gTribSN pela tabela da NT 2026.005 v1.01 §2.3. Também pelo /v2, em tests/test_nfe_campos_comuns.py: GTIN e cBarra "
+            "(NT 2021.003 v1.50), unidade tributável, NVE, nFCI, nRECOPI, infProdEmb, identProd, obsItem, tpCredPresIBSZFM, "
+            "xFant, xCpl, fone, IEST, IM, CNAE, ISUF, cCIBObra, gIdentificacaoAdicional, gContranotaPR, dhSaiEnt, dPrevEntrega, "
+            "retTrib, infAdFisco, obsCont, obsFisco, procRef, agropecuario e tpImp 0, 1, 2, 3 e 6 (NT 2026.002 v1.11, com o "
+            "QR Code da NFC-e). Falta: cana, cIndOp (depende do grupo retirada), infProdNFF, gCred, tpImp 6 off-line e o impresso "
+            "dele, IE do substituto por UF (211, sem roteiro versionado). Prefixo GS1 (882, 884), uTrib por NCM no comércio exterior "
+            "(817) e os avisos do regime especial (941) e do agropecuario (309, 310, 312, 835, 836) pelas tabelas do Portal "
+            "(scripts.extrair_tabelas_nfe --check) em tests/test_nfe_tabelas_portal.py; referências vedadas pela NT 2026.002 "
+            "v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py. Combustíveis (comb, ICMS monofásico pelas "
+            "tabelas do Portal e contas do gIBSCBSMono; NT 2023.001 v1.60) em tests/test_nfe_combustivel.py e "
+            "tests/test_nfe_combustivel_tabelas.py; faltam as alíquotas monofásicas do IBS e da CBS, sem tabela publicada. Aviso do limite do tpImp 6 (780); 1291 a 1302 só na "
+            "etapa 2 (22/02 e 22/03/2027). A 704 depende do relógio da SEFAZ e não é conferida"
         ),
     ),
     *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
+    _celula_vinculacao_nfe("NF-e (55)"),
     _c(
         "NF-e (55)",
         "validação XSD",
@@ -1415,10 +1452,13 @@ _CELULAS_NFCE = (
             "RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); "
             "preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da "
             "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido. CFOP pela tabela "
-            "do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py)"
+            "do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py). Pelo /v2, os campos comuns do leiaute que a NFC-e admite "
+            "(GTIN, unidade tributável, emit, dest, retTrib, infAdic, agropecuario, tpImp 4 e 5, cMunFGIBS com indPres 5), o "
+            "CST 61 e o aviso do limite de R$ 200.000,00 (780) em tests/test_nfe_campos_comuns.py; a 704 não é conferida"
         ),
     ),
     *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
+    _celula_vinculacao_nfe("NFC-e (65)"),
     _c(
         "NFC-e (65)",
         "validação XSD",

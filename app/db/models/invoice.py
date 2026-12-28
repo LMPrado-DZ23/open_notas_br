@@ -267,8 +267,9 @@ class NfeEvento(Base, MixinId):
     sequencia: Mapped[int] = mapped_column(Integer, nullable=False)
     cstat: Mapped[str | None] = mapped_column(String(4))
     motivo: Mapped[str | None] = mapped_column(Text)
-    #: 15 posições na NF-e, CT-e e MDF-e; 16 na NF3e, NFCom, NFAg, NFGás e DC-e (`TProt` `[0-9]{16}`, migration 0050).
-    protocolo_evento: Mapped[str | None] = mapped_column(String(16))
+    #: 15 posições no CT-e e no MDF-e; 15 ou 17 na NF-e e na NFC-e (`TProt`, migration 0089); 16 na NF3e, NFCom, NFAg, NFGás
+    #: e DC-e (`TProt` `[0-9]{16}`, migration 0050).
+    protocolo_evento: Mapped[str | None] = mapped_column(String(17))
     xml_evento: Mapped[str | None] = mapped_column(Text)
     proc_evento: Mapped[str | None] = mapped_column(Text)
     #: Tentativa em voo: pendente (`cstat` nulo) com reserva vigente não é reenviada (`app.core.retorno_de_evento`).
@@ -316,7 +317,8 @@ class NfeInutilizacao(Base, MixinId):
     justificativa: Mapped[str] = mapped_column(String(255), nullable=False)
     cstat: Mapped[str | None] = mapped_column(String(4))
     motivo: Mapped[str | None] = mapped_column(Text)
-    protocolo: Mapped[str | None] = mapped_column(String(15))
+    #: `TProt` da NF-e e da NFC-e: 15 posições ou 17 (migration 0089).
+    protocolo: Mapped[str | None] = mapped_column(String(17))
     xml_pedido: Mapped[str | None] = mapped_column(Text)
     proc_inutilizacao: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(

@@ -38,6 +38,12 @@ from pydantic import Field
 from sqlalchemy import Integer, cast, func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contrato_v2.complementos import (
+    ComplementosDoDestinatario,
+    ComplementosDoDocumento,
+    ComplementosDoItem,
+    EmitenteV2In,
+)
 from app.contrato_v2.contingencia import sem_campos_de_contingencia
 from app.contrato_v2.pedido import PedidoV2In
 from app.core.ambiente import tp_amb_do_contrato_v2
@@ -48,6 +54,7 @@ from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.nfe import numeracao
+from app.nfe.pedido import EmitenteIn
 from notasbr.chave import cnpj_da_chave
 
 #: Rejeições que dizem que o número **não** está livre no autorizador (Anexo I do MOC 7.0): 205 denegada, 206
@@ -76,11 +83,31 @@ class PedidoV2NumeradoIn(PedidoV2In):
     )
 
 
-#: Campos que esta versão acrescentou ao pedido (ONB-023). Ausentes, não entram no hash de idempotência.
-CAMPOS_OPCIONAIS = ("numero", "finalidade_numero")
-#: Idem, dentro do emitente e de cada item (NT 2026.005 v1.01 e NT 2026.008 v1.02).
-CAMPOS_OPCIONAIS_DO_EMITENTE = ("tpRegimeIBSCBS",)
-CAMPOS_OPCIONAIS_DO_ITEM = ("cAtivSN", "ICMSPrevistoPagtoAntecip")
+#: Campos acrescentados ao pedido depois de haver referências gravadas (ONB-023, ONB-102 e ONB-103). Ausentes, não
+#: entram no hash de idempotência.
+CAMPOS_OPCIONAIS = (
+    "numero",
+    "finalidade_numero",
+    "gPgtoVinc",
+    "cana",
+    "cIndOp",
+    *ComplementosDoDocumento.model_fields,
+)
+#: Idem, dentro do emitente, do destinatário, de cada item e do total (NT 2026.005 v1.01, NT 2026.008 v1.02 e
+#: `app.contrato_v2.complementos`).
+CAMPOS_OPCIONAIS_DO_EMITENTE = (
+    "tpRegimeIBSCBS",
+    *(campo for campo in EmitenteV2In.model_fields if campo not in EmitenteIn.model_fields),
+)
+CAMPOS_OPCIONAIS_DO_DESTINATARIO = tuple(ComplementosDoDestinatario.model_fields)
+CAMPOS_OPCIONAIS_DO_ITEM = (
+    "vUnComLiq_dec",
+    "cAtivSN",
+    "ICMSPrevistoPagtoAntecip",
+    "infProdNFF",
+    *ComplementosDoItem.model_fields,
+)
+CAMPOS_OPCIONAIS_DO_TOTAL = ("vProdLiqTot_cents", "retTrib")
 
 
 def _sem_ausentes(dados: dict[str, Any], opcionais: tuple[str, ...]) -> dict[str, Any]:
@@ -95,6 +122,11 @@ def representacao_canonica(dados: dict[str, Any]) -> dict[str, Any]:
     """
     canonica = _sem_ausentes(sem_campos_de_contingencia(dados), CAMPOS_OPCIONAIS)
     canonica["emitente"] = _sem_ausentes(dados["emitente"], CAMPOS_OPCIONAIS_DO_EMITENTE)
+    if dados.get("destinatario") is not None:
+        canonica["destinatario"] = _sem_ausentes(
+            dados["destinatario"], CAMPOS_OPCIONAIS_DO_DESTINATARIO
+        )
+    canonica["total"] = _sem_ausentes(dados["total"], CAMPOS_OPCIONAIS_DO_TOTAL)
     canonica["itens"] = [_sem_ausentes(i, CAMPOS_OPCIONAIS_DO_ITEM) for i in dados["itens"]]
     return canonica
 

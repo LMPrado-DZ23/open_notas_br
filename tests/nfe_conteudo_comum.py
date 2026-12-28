@@ -518,6 +518,12 @@ def monofasico() -> dict:
     """`com_ibs_cbs` com a tributação monofásica de 2026 (CST 620, cClassTrib 620001: só o padrão), ad valorem nos dois
     tributos: base 100,00, IBS da UF 0,1 % = 0,10 e CBS 0,9 % = 0,90."""
     corpo = com_ibs_cbs()
+    # Gás natural: monofásico no IBS e na CBS, com ICMS comum (fora da tabela do ICMS monofásico).
+    corpo["itens"][0]["comb"] = {
+        "cProdANP": "220101005",
+        "descANP": "GAS NATURAL VEICULAR",
+        "UFCons": "GO",
+    }
     corpo["itens"][0]["IBSCBS"] = {
         "CST": "620",
         "cClassTrib": "620001",
@@ -607,6 +613,107 @@ def nfce_pagamentos() -> dict:
     )
     corpo.pop("destinatario")
     return corpo
+
+
+GLP_DO_PETROLEO = {
+    "cProdANP": "210203001",
+    "descANP": "GLP",
+    "pGLP_ppm": 1_000_000,
+    "UFCons": "GO",
+}
+#: Fora da tabela do ICMS monofásico e da venda na bomba.
+LUBRIFICANTE = {"cProdANP": "620101004", "descANP": "OLEO LUBRIFICANTE", "UFCons": "GO"}
+
+
+def _botijao(cfop: str, quantos: int, unit: int, icms: dict, **campos) -> dict:
+    """Botijão P13: vendido por unidade e tributado por quilograma, como manda a tabela do ICMS monofásico."""
+    valor, quilos = quantos * unit, quantos * 13
+    return _item(
+        "P13",
+        cfop,
+        f"{quantos}.0000",
+        unit,
+        valor,
+        NCM="27111910",
+        CEST="0601100",
+        uTrib="KG",
+        qTrib_dec=f"{quilos}.0000",
+        vUnTrib_dec=f"{valor / 100 / quilos:.10f}",
+        ICMS=icms,
+        PIS={"CST": "04"},
+        COFINS={"CST": "04"},
+        **campos,
+    )
+
+
+def _total_do_botijao(quantos: int, unit: int, retido: int) -> dict:
+    return {
+        "vBC_cents": 0,
+        "vICMS_cents": 0,
+        "qBCMonoRet_dec": f"{quantos * 13}.00",
+        "vICMSMonoRet_cents": retido,
+        "vProd_cents": quantos * unit,
+        "vDesc_cents": 0,
+        "vPIS_cents": 0,
+        "vCOFINS_cents": 0,
+        "vNF_cents": quantos * unit,
+    }
+
+
+def botijao(crt: str = "1") -> dict:
+    """NFC-e de um botijão P13 a R$ 110,00, ICMS monofásico cobrado antes: 13 kg x 1,47 = 19,11."""
+    icms = {
+        "orig": "0",
+        "CST": "61",
+        "qBCMonoRet_dec": "13.0000",
+        "adRemICMSRet_dec": "1.4700",
+        "vICMSMonoRet_cents": 1911,
+    }
+    corpo = _base(
+        [_botijao("5656", 1, 11000, icms, comb=copy.deepcopy(GLP_DO_PETROLEO))],
+        _total_do_botijao(1, 11000, 1911),
+        nfce={"url_qrcode": URL_QRCODE, "url_consulta": URL_CONSULTA},
+    )
+    corpo["emitente"]["crt"] = crt
+    corpo.pop("destinatario")
+    return corpo
+
+
+def botijao_ao_revendedor() -> dict:
+    """NF-e de 10 botijões P13 a R$ 90,00 para revenda, com GLP de gás natural e a origem: 130 kg x 1,47 = 191,10."""
+    icms = {
+        "orig": "0",
+        "CST": "61",
+        "qBCMonoRet_dec": "130.0000",
+        "adRemICMSRet_dec": "1.4700",
+        "vICMSMonoRet_cents": 19110,
+    }
+    comb = {
+        **GLP_DO_PETROLEO,
+        "pGLP_ppm": 700_000,
+        "pGNn_ppm": 200_000,
+        "pGNi_ppm": 100_000,
+        "vPart_cents": 215,
+        "origComb": [
+            {"indImport": "0", "cUFOrig": "33", "pOrig_ppm": 600_000},
+            {"indImport": "0", "cUFOrig": "35", "pOrig_ppm": 400_000},
+            {"indImport": "1", "cUFOrig": "35", "pOrig_ppm": 1_000_000},
+        ],
+    }
+    destino = {
+        **copy.deepcopy(DESTINATARIO),
+        "documento": CNPJ_FORNECEDOR,
+        "nome": "Revenda de Gas Teste",
+        "indIEDest": "1",
+        "IE": "1098765432",
+    }
+    return _base(
+        [_botijao("5655", 10, 9000, icms, comb=comb)],
+        _total_do_botijao(10, 9000, 19110),
+        indFinal="0",
+        destinatario=destino,
+        pag={"detPag": [{"tPag": "15", "vPag_cents": 90000}]},
+    )
 
 
 def _reparador() -> dict:
@@ -781,10 +888,12 @@ _TOTAL_PRODUTOR = {
 
 def produtor_rural() -> dict:
     """NF-e de produtor rural pessoa física (NT 2018.001 v1.10): emit/CPF, série 920, venda de produção (5.101) a
-    empresa, referenciando uma nota de produtor modelo 04 do mesmo CPF (grupo `refNFP`, BA10)."""
+    empresa, referenciando uma nota de produtor modelo 04 do mesmo CPF (grupo `refNFP`, BA10). Emitida na véspera da
+    vedação do `refNFP` em homologação e simulação (NT 2026.002 v1.11, BA10-10)."""
     return _base(
         [_item_produtor("K1")],
         copy.deepcopy(_TOTAL_PRODUTOR),
+        dhEmi="2026-08-31T10:00:00-03:00",
         natOp="VENDA DE PRODUCAO DO ESTABELECIMENTO",
         emitente=_produtor(),
         destinatario=_reparador(),

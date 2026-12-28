@@ -19,7 +19,7 @@ from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from sqlalchemy import select, update
 
-from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce, sem_campos_comuns
 from tests.venda_comum import referencias_gravadas
 
 
@@ -454,17 +454,18 @@ async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
     corpo = pedido(serie=44)
     primeira = await _emitir(cliente, tenant_pronto, corpo)
     assert primeira.status_code == 201
-    antigo = PedidoV2In.model_validate(corpo).model_dump(mode="json")
+    antigo = sem_campos_comuns(PedidoV2In.model_validate(corpo).model_dump(mode="json"))
     for posterior in (
         "tpEmis",
         "dhCont",
         "xJust",
-    ):  # a contingência pelo /v2 é mais nova que o número
+        "gPgtoVinc",
+    ):  # a contingência pelo /v2 e a vinculação de pagamento são mais novas que o número
         del antigo[posterior]
     # Os campos de 2027 também são mais novos.
-    del antigo["emitente"]["tpRegimeIBSCBS"]
+    del antigo["emitente"]["tpRegimeIBSCBS"], antigo["total"]["vProdLiqTot_cents"]
     for item in antigo["itens"]:
-        del item["cAtivSN"], item["ICMSPrevistoPagtoAntecip"]
+        del item["vUnComLiq_dec"], item["cAtivSN"], item["ICMSPrevistoPagtoAntecip"]
     hash_antigo = hash_canonico(antigo)
     await sessao_db.execute(
         update(DocumentoV2)

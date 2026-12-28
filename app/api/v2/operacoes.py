@@ -22,6 +22,7 @@ Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
@@ -72,6 +73,7 @@ from app.db.session import get_session
 from app.dce import servicos as servicos_dce
 from app.nfe import contingencia, numeracao
 from app.nfe.base import SERIES_EMITENTE_CPF
+from app.nfe.evento import PADRAO_PROTOCOLO
 from app.nfe.identidade import mascarar, recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import (
     MAX_JUSTIFICATIVA,
@@ -188,14 +190,10 @@ async def _saida_inutilizacao(
 
 
 def _estado_da_linha(linha: NfeInutilizacao) -> str:
-    """Homologada só com prova: cStat 102/256 e protocolo de 15 dígitos."""
+    """Homologada só com prova: cStat 102/256 e protocolo de 15 ou 17 dígitos (NT 2025.002-RTC v1.62, §5.4, DR17)."""
     prova = _prova_inutilizacao(linha)
-    protocolo = prova.nProt or ""
-    completa = (
-        prova.cStat in CSTAT_INUTILIZADA
-        and len(protocolo) == 15
-        and (protocolo.isascii() and protocolo.isdigit())
-    )
+    com_protocolo = re.fullmatch(PADRAO_PROTOCOLO, prova.nProt or "")
+    completa = prova.cStat in CSTAT_INUTILIZADA and com_protocolo
     return "homologada" if completa else "situacao_incerta"
 
 

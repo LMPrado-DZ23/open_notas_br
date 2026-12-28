@@ -108,6 +108,7 @@ TRATADORES: dict[str, int] = {
     "app/api/v2/operacoes.py": 2,
     "app/api/v2/recebidos.py": 2,
     "app/api/v2/recebidos_eventos.py": 1,
+    "app/api/v2/vinculacao_nfe.py": 1,
     "app/bpe/servico.py": 1,
     "app/contingencia/cte.py": 1,
     "app/contingencia/nfe.py": 1,
