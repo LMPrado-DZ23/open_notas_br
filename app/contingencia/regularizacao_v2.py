@@ -87,7 +87,7 @@ async def _reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingen
     linha: DocumentoContingencia | None = await sessao.scalar(
         select(DocumentoContingencia)
         .where(
-            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            contingencia.na_fila(),
             DocumentoContingencia.autorizador == regras.AUTORIZADOR_NORMAL,
             DocumentoContingencia.modelo != MODELO,
             or_(
@@ -166,6 +166,7 @@ async def processar_pendentes(
                 contagem["autorizadas"] += 1
                 continue
             contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
+            await desfecho.normalizar(sessao, linha, documento)
             await sessao.commit()
             # A rota passa pelo escopo na dependência; aqui a chave do tenant pode ter sido trocada por uma de leitura.
             exigir_escopo_de_emissao(tenant)

@@ -134,7 +134,7 @@ def _retorno(conteudo: str) -> bytes:
 def _autorizada(chave: str) -> bytes:
     return _retorno(
         "<cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo>"
-        f'<protNFe versao="4.00"><infProt><chNFe>{chave}</chNFe>'
+        f'<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>{chave}</chNFe>'
         "<nProt>135260000000001</nProt><cStat>100</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )

@@ -172,7 +172,8 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         evento_previo=True,
         prazo=mais_24_horas,
         prazo_regra=(
-            "24 h da emissão: depois a autorização sai fora de prazo, cStat 150 (MOC 7.0 Anexo I, regra B09-50); "
+            "24 h da emissão: depois a autorização sai fora de prazo, cStat 150 (MOC 7.0 Anexo I, regra B09-50), ou "
+            "120 se houver alerta (NT 2026.002 v1.11, §2.1); "
             "EPEC pendente além do prazo bloqueia novos EPEC do emitente (NT 2014.003 §04.2)"
         ),
     ),

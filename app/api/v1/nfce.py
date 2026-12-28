@@ -30,6 +30,7 @@ from app.api.v1.nfe_emissao import (
     _ambiente_do_pedido,
     _emitir_com_epec,
     desfecho_da_emissao,
+    desfecho_na_metrica,
     obter_cota,
     obter_transporte,
     status_da_fatura,
@@ -630,7 +631,7 @@ async def emitir_nfce(
     if not resultado.cancelada:
         metricas.registrar_emissao(
             autorizador=pedido.emitente.uf.upper(),
-            resultado="autorizada" if resultado.autorizada else "rejeitada",
+            resultado=desfecho_na_metrica(resultado),
         )
     await db.execute(
         update(FiscalDocument)
@@ -854,7 +855,7 @@ async def _regularizacao_da_linha(
     autorizada = linha.status == STATUS_AUTORIZADA and reconciliacao.tem_autorizacao(documento)
     return RegularizacaoOut(
         chave=linha.chave,
-        status=_STATUS_DA_LINHA[linha.status],
+        status=_STATUS_DA_LINHA[contingencia.status_vigente(linha)],
         cstat=linha.ultimo_cstat or "",
         motivo=linha.ultimo_motivo,
         tentativas=linha.tentativas,
@@ -907,7 +908,7 @@ async def regularizar_nfce(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"a NFC-e {chave} é da UF {linha.uf}, não de {uf.upper()}",
         )
-    if linha.status not in (STATUS_AUTORIZADA, "rejeitada"):
+    if contingencia.status_vigente(linha) not in (STATUS_AUTORIZADA, "rejeitada"):
         # Repetição de quem já tem desfecho não transmite; o resto passa pela trava antes da rede.
         exigir_producao_habilitada(
             tenant, modelo=SLUG_NFCE, ambiente=ambiente_fiscal(linha.ambiente)

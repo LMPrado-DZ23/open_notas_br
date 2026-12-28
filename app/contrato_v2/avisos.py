@@ -5,6 +5,9 @@ função do pedido e da data de emissão, que na nota gravada é a dela. Por iss
 mesmos avisos sem que nada precise ser guardado; o da nota referenciada é a exceção, porque segue o estado dela
 (`app.contrato_v2.referencias`). Os do IBS e da CBS só saem na nota emitida desde 2027; os outros, em
 qualquer data.
+
+Os alertas da SEFAZ (NT 2026.002 v1.11, §2) entram na mesma lista: os da autorização saem do `nfeProc` gravado, e os da
+rejeição, do registro dela.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import re
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
+from typing import Any, Final
 
 from pydantic import Field
 
@@ -24,6 +28,7 @@ from app.contrato_v2.regras_complementos import NT_AGRO, recopi_valido
 from app.contrato_v2.regras_rtc import ETAPA_3, NT
 from app.core.fiscal import FUSO_BRASILIA
 from app.nfe.totais import caminho
+from app.nfe.veredito import Alerta, alertas_do_xml
 from app.nfe.vigencias import VIRADA
 from app.rtc.regras import CompraGov, aliquotas_do_art_473, parcelas
 from app.rtc.simples_nfe import NT_SIMPLES, informa_ativ_sn
@@ -619,11 +624,57 @@ def avisos_do_pedido(pedido: PedidoV2In) -> list[AvisoV2Out]:
     return avisos
 
 
-def avisos_do_total(avisos: Sequence[AvisoOut]) -> list[AvisoV2Out]:
-    """Os do XML gravado (`avisos_do_xml`), que a consulta também devolve, no formato da emissão."""
+#: Prefixo do `codigo` do aviso que traz um alerta da SEFAZ; o `cMsg`, quando veio, completa: `ALERTA_SEFAZ_172`.
+CODIGO_ALERTA: Final = "ALERTA_SEFAZ"
+FONTE_ALERTA: Final = "NT 2026.002 v1.11, §2.2 (p. 5) e §2.3, PR13 a PR15 (p. 6)"
+
+
+def com_alertas(rejeicao: dict[str, Any], alertas: Sequence[Alerta]) -> dict[str, Any]:
+    """A rejeição com os alertas que vieram com ela, para guardar no registro; sem alerta, a mesma de sempre."""
+    if not alertas:
+        return rejeicao
+    return {**rejeicao, "alertas": [{"cMsg": a.codigo, "xMsg": a.mensagem} for a in alertas]}
+
+
+def sem_alertas(rejeicao: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A rejeição como a resposta a mostra: os alertas guardados com ela saem em `avisos`."""
+    return rejeicao and {campo: valor for campo, valor in rejeicao.items() if campo != "alertas"}
+
+
+def avisos_da_sefaz(
+    xml_autorizado: str | None, rejeicao: dict[str, Any] | None = None
+) -> list[AvisoOut]:
+    """Os alertas da SEFAZ, da autorização ou da rejeição, na ordem em que vieram. O texto é literal."""
+    da_rejeicao = tuple(Alerta(a["cMsg"], a["xMsg"]) for a in (rejeicao or {}).get("alertas", ()))
     return [
-        AvisoV2Out(**aviso.model_dump(), tag="total/vNFTot", regra=aviso.fonte) for aviso in avisos
+        AvisoOut(
+            codigo=f"{CODIGO_ALERTA}_{alerta.codigo}" if alerta.codigo else CODIGO_ALERTA,
+            mensagem=alerta.mensagem,
+            fonte=FONTE_ALERTA,
+        )
+        for alerta in alertas_do_xml(xml_autorizado) or da_rejeicao
     ]
 
 
-__all__ = ["AvisoV2Out", "avisos_do_pedido", "avisos_do_total"]
+def avisos_do_documento(avisos: Sequence[AvisoOut]) -> list[AvisoV2Out]:
+    """Os que a consulta também devolve (o do total e os alertas da SEFAZ), no formato da emissão."""
+    return [
+        AvisoV2Out(
+            **aviso.model_dump(),
+            tag=(
+                "protNFe/infProt/xMsg" if aviso.codigo.startswith(CODIGO_ALERTA) else "total/vNFTot"
+            ),
+            regra=aviso.fonte,
+        )
+        for aviso in avisos
+    ]
+
+
+__all__ = [
+    "AvisoV2Out",
+    "avisos_da_sefaz",
+    "avisos_do_documento",
+    "avisos_do_pedido",
+    "com_alertas",
+    "sem_alertas",
+]

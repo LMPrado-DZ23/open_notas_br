@@ -40,7 +40,8 @@ from app.api.deps import tenant_atual
 from app.api.v2 import contingencia, nfse, transportes
 from app.api.v2.documentos import ESTADOS_DOCUMENTO, cancelamentos_incertos
 from app.contingencia import desfecho
-from app.contrato_v2.contingencia import EM_CONTINGENCIA
+from app.contingencia import servico as servico_contingencia
+from app.contrato_v2.contingencia import EM_CONTINGENCIA, estado_vigente
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.core.ambiente import ambiente_fiscal
 from app.db.models.contingencia import (
@@ -56,6 +57,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.reconciliacao import tem_autorizacao
+from app.nfe.veredito import CSTAT_SEM_PROVA
 from app.nfse import tentativa
 
 router = APIRouter(tags=["contrato-v2"])
@@ -137,7 +139,10 @@ async def listar_pendentes(
     ]
     consulta = select(DocumentoContingencia).where(
         DocumentoContingencia.tenant_id == tenant.id,
-        DocumentoContingencia.status.in_(STATUS_PENDENTES),
+        or_(
+            DocumentoContingencia.status.in_(STATUS_PENDENTES),
+            servico_contingencia.rejeitada_sem_veredito(),
+        ),
     )
     if modelo is not None:
         # Modelo sem código na chave (NFS-e) não tem linha de contingência: `codigo` nulo não casa com nada.
@@ -178,7 +183,8 @@ async def _candidatos(
     `encerrado` e `cancelado` só com prova completa, que nunca é sobrescrita; `rejeitado` e `denegado` só com o
     veredito, que a v1 não troca (a consulta só grava denegação ou 217); `erro_envio` só sem nota. Na NFS-e,
     `PROCESSANDO` só é gravado por `tentativa.iniciar`, na emissão (com o registro em `processando`) ou na retomada de
-    uma fatura que já estava em `PROCESSANDO`. Por isso o rejeitado, com qualquer código, não entra no recorte.
+    uma fatura que já estava em `PROCESSANDO`. Por isso o rejeitado não entra no recorte, salvo a NF-e e a NFC-e
+    rejeitadas com `cStat` de autorização (`estado_vigente`).
     """
     cancelamento_provado = exists().where(
         NfeEvento.fiscal_document_id == FiscalDocument.id,
@@ -196,6 +202,11 @@ async def _candidatos(
             DocumentoV2.tenant_id == tenant.id,
             or_(
                 DocumentoV2.estado.in_(ESTADOS_PENDENTES),
+                and_(
+                    DocumentoV2.estado == "rejeitado",
+                    DocumentoV2.modelo.in_((ModeloV2.NFE.value, ModeloV2.NFCE.value)),
+                    DocumentoV2.rejeicao["cStat"].astext.in_(CSTAT_SEM_PROVA),
+                ),
                 and_(
                     DocumentoV2.modelo.in_(TRANSPORTE),
                     FiscalDocument.xml_autorizado.is_not(None),
@@ -269,7 +280,7 @@ async def _estados_efetivos(
             # Contingência autorizada por outro caminho: a leitura a sincroniza (`contingencia.sincronizar`).
             estado = "autorizado"
         else:
-            estado = registro.estado
+            estado = estado_vigente(registro)
         estados.append(estado)
     return estados
 

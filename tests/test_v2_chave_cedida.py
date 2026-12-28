@@ -10,7 +10,8 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app.api.v2 import documentos
+from app.api.v2 import devolucao, documentos
+from app.contrato_v2 import venda
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
@@ -415,7 +416,7 @@ async def test_devolucao_que_outra_requisicao_fez_antes_da_trava(
         )
         for r in (ref_a, ref_b)
     ]
-    original = documentos.travar_cadeia
+    original = devolucao.travar_cadeia
 
     async def outra_chega_antes(db, tenant, modelo, referencia):
         await _executar(
@@ -424,7 +425,7 @@ async def test_devolucao_que_outra_requisicao_fez_antes_da_trava(
         )
         return await original(db, tenant, modelo, referencia)
 
-    monkeypatch.setattr(documentos, "travar_cadeia", outra_chega_antes)
+    monkeypatch.setattr(devolucao, "travar_cadeia", outra_chega_antes)
     resposta = await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
     assert (resposta.status_code, resposta.json()["estado"]) == (200, "situacao_incerta")
     assert await _autorizados(sessao_db) == 0
@@ -504,7 +505,8 @@ async def test_quem_assinou_existe_mas_nao_confere(
                 )
             await original(db, tenant_id, recurso)
 
-        monkeypatch.setattr(documentos, "travar", chave_tomada)
+        for modulo in (documentos, devolucao):
+            monkeypatch.setattr(modulo, "travar", chave_tomada)
     resposta = await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
     assert resposta.status_code == 409, resposta.text
     assert f"a tentativa {ref_a} assinou esse XML" in resposta.json()["detail"]
@@ -772,7 +774,8 @@ async def test_devolucao_e_envio_da_substituta_com_a_ordem_de_travas_forcada(
     monkeypatch.setattr(
         documentos, "fechado_por_outra_requisicao", emissao_para_com_o_documento_travado
     )
-    monkeypatch.setattr(documentos, "travar", b_volta_no_meio_da_devolucao)
+    for modulo in (documentos, devolucao):
+        monkeypatch.setattr(modulo, "travar", b_volta_no_meio_da_devolucao)
     a = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
     resposta_b = await envio
     assert len(travas_de_b) == 2 and voltou.is_set()
@@ -1143,7 +1146,8 @@ async def test_devolucao_trava_o_documento_da_dona_antes_do_registro(
             tarefas.append(asyncio.create_task(quem_grava_a_prova_de_a()))
             await asyncio.wait_for(documento_preso.wait(), 20)
 
-    monkeypatch.setattr(documentos, "travar", na_trava_da_dona)
+    for modulo in (documentos, devolucao):
+        monkeypatch.setattr(modulo, "travar", na_trava_da_dona)
     b = await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
     await asyncio.gather(*tarefas)
     assert terminou == [True]
@@ -1229,7 +1233,7 @@ async def test_a_venda_le_a_prova_no_banco_e_nao_na_sessao(
         cliente, tenant_pronto, "nfe", a["referencia"], "/eventos", json=CANCELAMENTO
     )
     assert cancelado.json()["estado"] == "registrado", cancelado.text
-    await documentos.conferir_venda(
+    await venda.conferir_venda(
         sessao_db, tenant, ModeloV2.NFE, a["referencia"], ambiente=a["ambiente"]
     )
 
@@ -1661,7 +1665,7 @@ async def test_contingencia_trava_os_documentos_antes_da_trilha(
     )
     reconsulta = await rota(cliente, tenant_pronto, "nfe", a["referencia"], "/reconsultar")
     assert reconsulta.json()["estado"] == "erro_envio", reconsulta.text
-    conferir = documentos.conferir_venda
+    conferir = venda.conferir_venda
 
     async def a_volta_na_reconferencia(*args, **kwargs):
         if kwargs.get("travar"):
@@ -1669,7 +1673,7 @@ async def test_contingencia_trava_os_documentos_antes_da_trilha(
             await asyncio.sleep(1.0)
         return await conferir(*args, **kwargs)
 
-    monkeypatch.setattr(documentos, "conferir_venda", a_volta_na_reconferencia)
+    monkeypatch.setattr(venda, "conferir_venda", a_volta_na_reconferencia)
     b = _corpo_cedente("nfe", tp_emis, substitui_referencia=a["referencia"], natOp="B")
     resposta_b = await emitir(cliente, tenant_pronto, "nfe", b)
     solta.set()

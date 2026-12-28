@@ -28,7 +28,7 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.vendas import Venda
 from app.nfe import numeracao
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from tests.consumidor_comum import (
     CORPO_NFSE,
@@ -257,6 +257,21 @@ class TestDecisao:
         assert documento["modelo"] == "nfce" and documento["estado"] == "autorizado"
         assert documento["referencia"] == corpo["referencia"] and documento["chave"][20:22] == "65"
         assert documento["numero"] == 1 and documento["serie"] == 1
+
+    async def test_nota_lida_como_rejeitada_com_120_aparece_incerta_na_venda(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        """A venda mostra o mesmo estado que a leitura da nota (`estado_vigente`)."""
+        cab = tenant_pronto["cabecalho"]
+        await _regras(cliente, cab, REGRA_BALCAO)
+        corpo = venda()
+        assert (await _registrar(cliente, cab, corpo)).status_code == 201
+        await sessao_db.execute(
+            update(DocumentoV2).values(estado="rejeitado", rejeicao={"cStat": "120"})
+        )
+        await sessao_db.commit()
+        lida = await cliente.get(f"/v2/vendas/{corpo['referencia']}", headers=cab)
+        assert lida.json()["documento"]["estado"] == "situacao_incerta", lida.text
 
     async def test_mesma_regra_com_venda_nao_presencial_espera_o_pagamento_e_vira_nfe(
         self, cliente, tenant_pronto, sessao_db

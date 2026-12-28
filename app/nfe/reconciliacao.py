@@ -4,7 +4,7 @@ Fluxo que este módulo fecha (o item mais caro da F1):
 
 1. o envio da NF-e estourou o tempo e o documento ficou em `SEM_CONF`;
 2. reenviar às cegas pode duplicar (a SEFAZ talvez tenha autorizado);
-3. então **consulta-se a chave**: `100/150` → recupera protocolo e monta o `procNFe` a partir do XML assinado
+3. então **consulta-se a chave**: `100`, `120` ou `150` → recupera protocolo e monta o `procNFe` a partir do XML assinado
    que já está guardado; `217` → a chave não existe, o documento nunca foi autorizado e o número pode ser
    reutilizado/reemitido; qualquer outro `cStat` → registra o motivo e mantém o estado.
 
@@ -29,8 +29,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import rejeicoes, servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.xml_seguro import parser_endurecido
-from app.db.documento_travado import reler_com_trava
-from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.documento_travado import fechar_fatura, reler_com_trava
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
     CSTAT_AUTORIZADA,
@@ -73,7 +73,8 @@ class ProtocoloDeOutraAssinatura(NfeProcInvalido):
     documento que tem a chave aqui.
 
     Acontece quando a tentativa que cedeu a chave à substituta (mesmo número, mesmo `cNF`) chega ao autorizador
-    depois de ser dada como não enviada. Nada é gravado; quem chama procura o dono da assinatura.
+    depois de ser dada como não enviada, ou já estava lá: `app.api.v2.devolucao` procura a dona da assinatura e lhe
+    devolve a chave. A exceção só sai de `reconciliar` quando ninguém da venda assinou aquele XML.
     """
 
     def __init__(
@@ -168,6 +169,28 @@ class ResultadoReconciliacao:
         if self.confirmacao:
             return "marca_retirada" if self.autorizada else "marca_mantida"
         return "autorizada" if self.autorizada else "sem_autorizacao"
+
+
+def _resultado_gravado(
+    documento: FiscalDocument, marca: tuple[str, str | None] | None = None
+) -> ResultadoReconciliacao:
+    """O desfecho que está no banco, de um documento com a prova da autorização. `marca`: o sinal de encerramento que o
+    pedido veio confirmar (`marca_da_consulta`)."""
+    cancelada = foi_cancelada(documento)
+    mantida = marca_da_consulta(documento) if marca is not None and not cancelada else None
+    return ResultadoReconciliacao(
+        chave=documento.chave or "",
+        cstat=mantida[0] if mantida else cstat_gravado(documento),
+        motivo=MOTIVO_A_CONFIRMAR if mantida else motivo_gravado(documento),
+        autorizada=not cancelada and mantida is None,
+        cancelada=cancelada,
+        confirmacao=marca is not None,
+        protocolo=documento.protocolo,
+        xml_autorizado=(
+            documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
+        ),
+        documento_id=documento.id,
+    )
 
 
 def montar_procnfe(nfe_assinada: bytes, protocolo_xml: bytes) -> bytes:
@@ -344,7 +367,7 @@ def cstat_da_prova(documento: FiscalDocument) -> str:
 
 
 def cstat_gravado(documento: FiscalDocument) -> str:
-    """`cStat` que as respostas montadas do gravado devolvem: vazio na cancelada, onde o 100/150 do protocolo faria
+    """`cStat` que as respostas montadas do gravado devolvem: vazio na cancelada, onde o `cStat` do protocolo faria
     o cliente que só olha o código tratá-la como válida."""
     return "" if foi_cancelada(documento) else cstat_da_prova(documento)
 
@@ -424,7 +447,11 @@ async def reconciliar(
     `protNFe` de autorização, conferido com o XML assinado daqui, e o evento. Sem uma delas nada é gravado: o documento segue
     sem confirmação, e a saída é consultar de novo.
 
-    `origem` é quem perguntou e por qual rota, para a trilha do cancelamento que a consulta achar.
+    `origem` é quem perguntou e por qual rota, para a trilha do cancelamento que a consulta achar e da devolução da chave.
+
+    Se a chave está autorizada para o XML de outra tentativa da mesma venda, que a cedeu a este documento, ela volta à
+    dona com a autorização (`app.api.v2.devolucao`), e o resultado é o do documento da dona (`documento_id`). Se
+    ninguém da venda assinou aquele XML, é `ProtocoloDeOutraAssinatura`, e nada é autorizado.
 
     Se o documento foi removido, ou a chave passou a outro documento, é `DocumentoNaoEncontrado`.
 
@@ -494,21 +521,7 @@ async def reconciliar(
             encerramento_listado=encerramento_listado,
         )
         await sessao.commit()
-        cancelada = foi_cancelada(documento)
-        mantida = marca_da_consulta(documento) if marca is not None and not cancelada else None
-        return ResultadoReconciliacao(
-            chave=chave,
-            cstat=mantida[0] if mantida else cstat_gravado(documento),
-            motivo=MOTIVO_A_CONFIRMAR if mantida else motivo_gravado(documento),
-            autorizada=not cancelada and mantida is None,
-            cancelada=cancelada,
-            confirmacao=marca is not None,
-            protocolo=documento.protocolo,
-            xml_autorizado=(
-                documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
-            ),
-            documento_id=documento.id,
-        )
+        return _resultado_gravado(documento, marca)
 
     xml_autorizado: bytes | None = None
     ja_cancelada = evento_servico.cancelamento_provado(eventos, situacao.protocolo) is not None
@@ -523,13 +536,19 @@ async def reconciliar(
             )
             if exc.motivo != "digval_divergente" or not dig_val:
                 raise
-            raise ProtocoloDeOutraAssinatura(
+            outra = ProtocoloDeOutraAssinatura(
                 chave=chave,
                 dig_val=dig_val,
                 protocolo_xml=situacao.protocolo_xml,
                 protocolo=situacao.protocolo or "",
                 motivo=situacao.motivo,
-            ) from exc
+            )
+            # Importado na chamada: o `/v2` depende deste módulo.
+            from app.api.v2.devolucao import devolver_chave
+
+            return _resultado_gravado(
+                await devolver_chave(sessao, documento, outra, ator=origem.ator)
+            )
 
     if xml_autorizado or consulta_registra(documento.tipo_documento, situacao.cstat):
         documento.codigo_status = (
@@ -554,6 +573,8 @@ async def reconciliar(
             eventos=eventos,
             origem=origem,
         )
+        # A fatura da v1 pode ter ficado em processamento, ou rejeitada pela versão que não reconhecia o 120.
+        await fechar_fatura(sessao, documento, StatusFatura.AUTORIZADA)
     await sessao.commit()
     cancelada = xml_autorizado is not None and foi_cancelada(documento)
 

@@ -12,7 +12,8 @@ Ordem única das travas, em todo modelo (`ORDEM_DAS_TRAVAS`; `tests/test_venda_o
 2. a venda (`v2cadeia:<modelo>:<raiz>`);
 3. as referências que já existem na cadeia (`v2:<modelo>:<ref>`: a anterior, a dona da assinatura);
 4. o pedido de evento (`v2ev:<registro>:<idempotencia>`) e depois o evento (`evento:...`), que é o mesmo por qualquer rota;
-5. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os
+5. a chave em contingência (`contingencia:<chave>`);
+6. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os
    registros, os pedidos de evento, a fatura e a trilha.
 
 O pedido de evento só é gravado com o documento e o registro travados: a chave estrangeira dele pede a trava do registro, e
@@ -85,7 +86,7 @@ async def travar_cadeia(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, refe
     Ordem única das travas no `/v2` da NF-e e da NFC-e, numa transação:
 
     1. consultivas: a venda (`v2cadeia`), as referências (`v2:<modelo>:<ref>`: a nova, a anterior, a dona da
-       assinatura), a contingência e o número;
+       assinatura), a contingência (`contingencia:<chave>`) e o número;
     2. de linha: a linha da contingência, o contador da numeração, os documentos fiscais (os da cadeia na ordem de
        `tentativas_da_cadeia`), os registros do `/v2`, a fatura e, por último, a cabeça da trilha de auditoria
        (`app.core.auditoria.registrar`).
@@ -135,6 +136,7 @@ ORDEM_DAS_TRAVAS = (
     "referencia_existente",
     "pedido_de_evento",
     "evento",
+    "chave_em_contingencia",
     "contingencia",
     "documento",
     "registro",
@@ -166,6 +168,7 @@ _ESTADO_DA_FATURA = {
 }
 _CANCELAMENTO_POR_SUBSTITUICAO = "110112"
 _NS_NFE = "{http://www.portalfiscal.inf.br/nfe}"
+_TPEMIS_NORMAL = "1"
 _TPEMIS_OFFLINE = "9"
 
 
@@ -178,12 +181,19 @@ async def conferir_venda(
     ambiente: str,
     exceto: uuid.UUID | None = None,
     travar: bool = False,
+    entregue: FiscalDocument | None = None,
 ) -> None:
     """Uma venda, uma nota: 409 `TENTATIVA_ANTERIOR_NAO_FINAL`, com a referência, se alguma tentativa da cadeia (salvo
-    `exceto`, a que está nascendo) barra outra nota. `travar`: os documentos lidos com trava."""
+    `exceto`, a que está nascendo) barra outra nota. `travar`: os documentos lidos com trava. `entregue`: o documento em
+    contingência que já circula e agora vai ao autorizador; ele não é barrado pela nota que só sai com ele autorizado
+    (`_sai_por_substituicao`)."""
     async for referencia, situacao in _que_barram(
         db, tenant.id, modelo, raiz, ambiente=ambiente, exceto={exceto}, travar=travar
     ):
+        if situacao == AUTORIZADA_NA_VENDA and await _sai_por_substituicao(
+            db, tenant.id, referencia, entregue
+        ):
+            continue
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=(
@@ -192,6 +202,27 @@ async def conferir_venda(
             ),
             referencia=referencia,
         )
+
+
+async def _sai_por_substituicao(
+    db: AsyncSession, tenant_id: uuid.UUID, referencia: str, entregue: FiscalDocument | None
+) -> bool:
+    """A NFC-e normal que se cancela pela off-line da mesma venda (110112). O evento exige a off-line autorizada (NT
+    2018.004 §2.7, regras P15-10 e 5P31-10): barrar a transmissão dela deixaria a venda com a nota errada para sempre."""
+    if entregue is None or entregue.tipo_documento != TipoDocumento.NFCE:
+        return False
+    chave = await db.scalar(
+        select(FiscalDocument.chave)
+        .join(DocumentoV2, DocumentoV2.fiscal_document_id == FiscalDocument.id)
+        .where(
+            DocumentoV2.tenant_id == tenant_id,
+            DocumentoV2.modelo == str(ModeloV2.NFCE),
+            DocumentoV2.referencia == referencia,
+        )
+    )
+    return (chave or "")[34:35] == _TPEMIS_NORMAL and (entregue.chave or "")[
+        34:35
+    ] == _TPEMIS_OFFLINE
 
 
 async def _que_barram(
@@ -356,19 +387,27 @@ async def _fatura_de(
     return fatura
 
 
+def tem_autorizacao_de_outro_xml(registro: DocumentoV2) -> bool:
+    """A divergência conhecida: a chave do documento está autorizada para um XML que não é o dele nem o de tentativa da
+    venda (`app.api.v2.devolucao`)."""
+    codigo = (registro.rejeicao or {}).get("codigo")
+    return bool(codigo == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value)
+
+
 async def situacao_na_venda(
     db: AsyncSession, tentativa: DocumentoV2, *, ambiente: str, travar: bool = False
 ) -> str | None:
     """Por que a tentativa barra outra nota da mesma venda, ou `None`. Uma venda, uma nota, decidido pela fonte da
     verdade: a prova gravada no documento fiscal (de qualquer rota, a v1 inclusive), lida agora, sob a trava da venda.
-    Sem prova, barra o desfecho desconhecido, a chave autorizada para outro XML e o documento que pode estar na rede
+    Sem prova, barra o desfecho desconhecido (`estado_vigente`: o 120 lido como rejeição incluído), a chave autorizada para outro XML e o documento que pode estar na rede
     (`_pode_estar_na_rede`). Não barram a nota cancelada nem a tentativa de outro ambiente (a de simulação não barra a de
     homologação, nem o contrário: são sequências à parte)."""
     if tentativa.ambiente != ambiente:
         return None
     # Antes do documento, com a trava: a ordem única.
     linha = await contingencia.linha_de(db, tentativa, travar=travar, reler=True)
-    condicao, estado = FiscalDocument.id == tentativa.fiscal_document_id, tentativa.estado
+    condicao = FiscalDocument.id == tentativa.fiscal_document_id
+    estado = contingencia.estado_vigente(tentativa)
     if tentativa.modelo in NFSE:
         # O documento da NFS-e só nasce com a nota: quem está gravando a prova agora segura a fatura. O desfecho também é
         # dela: o registro pode ter ficado para trás, se o processo caiu entre os dois.
@@ -391,10 +430,7 @@ async def situacao_na_venda(
         if documento.codigo_status == _CSTAT_CANCELADA and documento.cancelado_em is None:
             return CANCELAMENTO_SEM_PROVA
         return AUTORIZADA_NA_VENDA
-    divergente = (tentativa.rejeicao or {}).get(
-        "codigo"
-    ) == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
-    if divergente:
+    if tem_autorizacao_de_outro_xml(tentativa):
         return "tem a chave autorizada para outro XML"
     if estado not in SUBSTITUIVEIS:
         return f"está em {estado}"
@@ -513,7 +549,8 @@ async def conferir_documento_e_soltar(
     tenant = await db.get_one(Tenant, tenant_id, populate_existing=True)
     try:
         if registro is not None:
-            await _conferir_com_trava(db, tenant, registro)
+            entregue = await db.get(FiscalDocument, fiscal_document_id)
+            await _conferir_com_trava(db, tenant, registro, entregue=entregue)
     finally:
         await db.commit()
 
@@ -544,13 +581,26 @@ async def reconferir_antes_do_envio(
         await _conferir_com_trava(db, tenant, registro)
 
 
-async def _conferir_com_trava(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:
+async def _conferir_com_trava(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    *,
+    entregue: FiscalDocument | None = None,
+) -> None:
     # A leitura da cadeia relê os registros do banco (`populate_existing`): o que está só na sessão vai antes.
     await db.flush()
     modelo = ModeloV2(registro.modelo)
     raiz = await travar_cadeia(db, tenant, modelo, registro.referencia)
     await conferir_venda(
-        db, tenant, modelo, raiz, ambiente=registro.ambiente, exceto=registro.id, travar=True
+        db,
+        tenant,
+        modelo,
+        raiz,
+        ambiente=registro.ambiente,
+        exceto=registro.id,
+        travar=True,
+        entregue=entregue,
     )
 
 
@@ -569,6 +619,7 @@ __all__ = [
     "raiz_da_cadeia",
     "reconferir_antes_do_envio",
     "situacao_na_venda",
+    "tem_autorizacao_de_outro_xml",
     "tentativas_da_cadeia",
     "travar_anterior",
     "travar_cadeia",

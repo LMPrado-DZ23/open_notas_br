@@ -119,6 +119,14 @@ def desfecho_da_emissao(resultado: emissao.ResultadoEmissao) -> str:
     """Rótulo do desfecho na auditoria."""
     if resultado.cancelada:
         return "cancelada"
+    if resultado.sem_prova:
+        return "sem_confirmacao"
+    return "autorizada" if resultado.autorizada else "rejeitada"
+
+
+def desfecho_na_metrica(resultado: emissao.ResultadoEmissao) -> str:
+    if resultado.sem_prova:
+        return "ambigua"
     return "autorizada" if resultado.autorizada else "rejeitada"
 
 
@@ -127,6 +135,8 @@ def status_da_fatura(
 ) -> StatusFatura:
     if resultado.cancelada:
         return StatusFatura.CANCELADA
+    if resultado.sem_prova:
+        return StatusFatura.PROCESSANDO
     return StatusFatura.AUTORIZADA if resultado.autorizada else sem_autorizacao
 
 
@@ -501,7 +511,7 @@ async def emitir_nfe(
     if not resultado.cancelada:
         metricas.registrar_emissao(
             autorizador=pedido.emitente.uf.upper(),
-            resultado="autorizada" if resultado.autorizada else "rejeitada",
+            resultado=desfecho_na_metrica(resultado),
         )
 
     # `emitir()` devolve o id do documento que ele mesmo criou nesta sessão: vínculo direto, sem `get`
@@ -824,13 +834,16 @@ async def _emitir_na_svc(
         ) from exc
 
     linha = linhas[0]
-    contingencia.anotar_tentativa(
-        linha,
-        cstat=resultado.cstat,
-        motivo=resultado.motivo,
-        # A contingência acaba na autorização; o cancelamento posterior não a transforma em rejeição.
-        autorizada=resultado.autorizada or resultado.cancelada,
-    )
+    if resultado.sem_prova:
+        contingencia.anotar_duplicidade(linha, cstat=resultado.cstat, motivo=resultado.motivo)
+    else:
+        contingencia.anotar_tentativa(
+            linha,
+            cstat=resultado.cstat,
+            motivo=resultado.motivo,
+            # A contingência acaba na autorização; o cancelamento posterior não a transforma em rejeição.
+            autorizada=resultado.autorizada or resultado.cancelada,
+        )
     await db.execute(
         update(FiscalDocument)
         .where(FiscalDocument.id == resultado.documento_id)

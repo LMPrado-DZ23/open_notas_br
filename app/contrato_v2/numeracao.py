@@ -44,7 +44,7 @@ from app.contrato_v2.complementos import (
     ComplementosDoItem,
     EmitenteV2In,
 )
-from app.contrato_v2.contingencia import sem_campos_de_contingencia
+from app.contrato_v2.contingencia import estado_vigente, sem_campos_de_contingencia
 from app.contrato_v2.pedido import PedidoV2In
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -233,7 +233,7 @@ async def documentos_descartados_da_cadeia(
         )
         preso = (atual.rejeicao or {}).get("cStat") in CSTAT_NUMERO_PRESO
         if (
-            atual.estado in DESCARTADAS
+            estado_vigente(atual) in DESCARTADAS
             and documento is not None
             and not documento.protocolo
             and not preso

@@ -1238,7 +1238,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `infIntermed` | InfIntermedIn ou null | não |
 | `infCpl` | string ou null | não |
 | `nfce` | NfceV2In ou null | não |
-| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `denegar` \| `sem_resposta` ou null | não |
+| `cenario_simulacao` | `autorizar` \| `autorizar_com_alerta` \| `rejeitar` \| `denegar` \| `sem_resposta` ou null | não |
 | `cobr` | objeto ou null | não |
 | `retirada` | objeto ou null | não |
 | `entrega` | objeto ou null | não |
@@ -1705,6 +1705,24 @@ Em BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás, o `vTotDF
 01/03/2027 (data de Brasília), e por isso não há aviso do total.
 Nas rotas da v1 que devolvem só o XML gerado (BP-e e variantes, NFCom, NFAg, NFGás, CT-e, CT-e OS e CT-e
 Simplificado), os mesmos códigos vêm no cabeçalho `X-Aviso`, separados por vírgula.
+
+### Alertas da SEFAZ (`cStat` 120)
+
+Desde 05/10/2026 a SEFAZ pode responder 120, "Autorizado o uso da NF-e, com alerta" (NT 2026.002 v1.11, §2). A nota
+está autorizada: o estado é `autorizado`, com `prova.cStat` 120. Não a corrija nem emita de novo. Cada alerta (até 5)
+vem em `avisos`, com `codigo` `ALERTA_SEFAZ_<cMsg>` (`ALERTA_SEFAZ` quando a SEFAZ não manda o código) e o texto da
+SEFAZ em `mensagem`, até 255 caracteres; compare pelo prefixo, porque a lista de códigos é da SEFAZ. Vem na emissão,
+na repetição, na consulta e na reconsulta. A rejeição também pode trazer alertas, e continua rejeição. O aviso de
+webhook tem o corpo mínimo de sempre: leia o documento para ver os alertas. Na `/v1` não há campo novo: `cstat` traz
+120 e os alertas estão no `protNFe` do `xml_autorizado`.
+Autorização que chega sem o protocolo desta nota, de outro ambiente ou de outro XML fica em `situacao_incerta`, nunca
+`rejeitado`: reconsulte.
+NF-e ou NFC-e que uma versão anterior gravou como `rejeitado` com `cStat` 120 aparece agora em `situacao_incerta` e em
+`GET /v2/pendentes`. Chame `/reconsultar`: ela vira `autorizado` com a prova, sem nova emissão. Até lá a venda não
+aceita outra nota (409 `TENTATIVA_ANTERIOR_NAO_FINAL`). Se a venda já tinha sido reemitida com a mesma chave, reconsulte
+qualquer das duas: a autorizada fica com a chave, e a outra termina `rejeitado` com 204. A substituta em contingência que
+ainda não saiu espera a primeira: sem resposta sobre ela, `/regularizar` devolve 504 e nada é transmitido.
+Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
 
 Três avisos falam de rejeição pelo autorizador:
 

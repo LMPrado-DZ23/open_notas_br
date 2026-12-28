@@ -31,11 +31,11 @@ import hashlib
 import os
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from types import ModuleType
-from typing import Annotated, Any, Literal, NoReturn
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Header, Query, Response
@@ -67,7 +67,14 @@ from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2 import status_servico as status_por_modelo
-from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido, avisos_do_total
+from app.contrato_v2.avisos import (
+    AvisoV2Out,
+    avisos_da_sefaz,
+    avisos_do_documento,
+    avisos_do_pedido,
+    com_alertas,
+    sem_alertas,
+)
 from app.contrato_v2.contingencia import ContingenciaV2Out
 from app.contrato_v2.eventos_proprios import DADOS_POR_TIPO, EXEMPLOS, Dados, DadosProprios
 from app.contrato_v2.modelos import (
@@ -105,6 +112,7 @@ from app.contrato_v2.venda import (
     conferir_raiz,
     conferir_venda,
     outra_nota_da_venda,
+    tem_autorizacao_de_outro_xml,
     travar_cadeia,
 )
 from app.contrato_v2.vigencias import capacidades_na_data
@@ -171,9 +179,8 @@ from app.nfe.pedido import EPEC_NFCE_FORA, ContingenciaIn, PedidoNfeIn
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import (
     ProtocoloDeOutraAssinatura,
-    digest_assinado,
+    cstat_gravado,
     foi_cancelada,
-    gravar_autorizacao,
     reconciliar,
     registrar_autorizacao,
     tem_autorizacao,
@@ -308,7 +315,8 @@ class EmissaoV2Out(DocumentoV2Out):
             "alíquota da compra governamental contraria o art. 473 da LC 214/2025 e nenhuma regra de validação a recusa "
             "(os dois só na resposta da emissão), e "
             "`TOTAL_COM_CBS_IBS_DE_TESTE`, quando o vNFTot de 01/01 a 28/02/2027 soma IBS ou CBS, ainda não cobrados "
-            "(também na consulta)"
+            "(também na consulta), e `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código), um por alerta que a SEFAZ mandou "
+            "com a autorização (cStat 120) ou com a rejeição, até 5, com o `xMsg` literal em `mensagem` (também na consulta)"
         ),
     )
 
@@ -597,14 +605,14 @@ async def fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) 
     await db.refresh(registro, with_for_update=True)
     if registro.estado in COM_XML:
         return True
-    # A tentativa cedeu a chave de volta à anterior que o autorizador autorizou (`_chave_de_outra_tentativa`): o
+    # A tentativa cedeu a chave de volta à anterior que o autorizador autorizou (`app.api.v2.devolucao`): o
     # desfecho está gravado, e a resposta atrasada desta não o desfaz.
     return registro.estado == "rejeitado" and await _chave_devolvida(db, registro)
 
 
 def _anotar_transmissao_sobre_a_prova(linhas: list[DocumentoContingencia], *, motivo: str) -> None:
     """O envio terminou sem resposta legível, e outra requisição já fechou o registro: a prova (da v1 no meio do envio)
-    ou a devolução da chave, que fecha a linha autorizada com a dona (`_fechar_svc`). A tentativa conta, sem mexer no
+    ou a devolução da chave, que fecha a linha autorizada com a dona (`app.api.v2.devolucao`). A tentativa conta, sem mexer no
     desfecho da linha."""
     for linha in linhas:
         contingencia.anotar_transmissao(linha, cstat="", motivo=motivo)
@@ -616,9 +624,18 @@ async def _travar_linhas(db: AsyncSession, linhas: list[DocumentoContingencia]) 
         await db.refresh(linha, with_for_update=True)
 
 
+def autorizacao_de_outro_xml(registro: DocumentoV2) -> ErroDeCliente:
+    """O 409 da divergência que a consulta acabou de gravar no registro."""
+    return ErroDeCliente(
+        CodigoErro.AUTORIZACAO_DE_OUTRO_XML,
+        detalhe=str((registro.rejeicao or {}).get("xMotivo")),
+        referencia=registro.referencia,
+    )
+
+
 def sem_apagar_divergencia(registro: DocumentoV2, nova: dict[str, Any]) -> dict[str, Any]:
     """A rejeição nova, sem apagar a divergência conhecida (a chave autorizada para outro XML), que barra a venda."""
-    if (registro.rejeicao or {}).get("codigo") != CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value:
+    if not tem_autorizacao_de_outro_xml(registro):
         return nova
     return {**nova, **(registro.rejeicao or {})}
 
@@ -1204,7 +1221,8 @@ def xml_servido(registro: DocumentoV2, documento: FiscalDocument | None) -> byte
         xml = documento.xml_assinado
     if not xml:
         raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO, detalhe=f"estado atual: {registro.estado}"
+            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
+            detalhe=f"estado atual: {contingencia_v2.estado_vigente(registro)}",
         )
     return xml.encode("utf-8")
 
@@ -1220,7 +1238,7 @@ async def _saida(
     return DocumentoV2Out(
         modelo=registro.modelo,
         referencia=registro.referencia,
-        estado=registro.estado,
+        estado=contingencia_v2.estado_vigente(registro),
         ja_existia=ja_existia,
         ambiente=registro.ambiente,
         autoridade="simulador" if registro.ambiente == "simulacao" else "sefaz",
@@ -1228,14 +1246,19 @@ async def _saida(
         serie=int(documento.serie) if documento and documento.serie else None,
         chave=documento.chave if documento else None,
         prova=ProvaOut(**prova),
-        rejeicao=com_orientacao(MODELOS[ModeloV2(registro.modelo)].codigo, registro.rejeicao),
+        rejeicao=com_orientacao(
+            MODELOS[ModeloV2(registro.modelo)].codigo, sem_alertas(registro.rejeicao)
+        ),
         contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
-        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
+        avisos=[
+            *avisos_do_xml(documento.xml_assinado if documento else None),
+            *avisos_da_sefaz(documento.xml_autorizado if documento else None, registro.rejeicao),
+        ],
     )
 
 
@@ -1263,7 +1286,7 @@ async def _emitido(
     avisos = [
         *avisos_do_pedido(pedido),
         *await avisos_das_referencias(db, tenant.id, pedido),
-        *avisos_do_total(saida.avisos),
+        *avisos_do_documento(saida.avisos),
     ]
     return EmissaoV2Out(**saida.model_dump(exclude={"avisos"}), avisos=avisos)
 
@@ -1599,10 +1622,10 @@ async def emitir_documento(
                 detalhe=f"substitui_referencia {pedido.substitui_referencia} não existe",
             )
         await db.refresh(anterior)
-        if anterior.estado not in SUBSTITUIVEIS:
+        if (estado_anterior := contingencia_v2.estado_vigente(anterior)) not in SUBSTITUIVEIS:
             raise ErroDeCliente(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-                detalhe=f"a referência anterior está em {anterior.estado}",
+                detalhe=f"a referência anterior está em {estado_anterior}",
             )
         await conferir_venda(db, tenant, modelo, raiz, ambiente=pedido.ambiente)
         documento_anterior = await _documento(db, anterior)
@@ -1908,7 +1931,10 @@ async def emitir_documento(
         )
         if not resultado.autorizada and registro.estado != "processando":
             registro.rejeicao = sem_apagar_divergencia(
-                registro, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+                registro,
+                com_alertas(
+                    {"cStat": resultado.cstat, "xMotivo": resultado.motivo}, resultado.alertas
+                ),
             )
     # As linhas foram lidas antes da rede: relidas (já travadas pelo serviço, antes do documento), mostram se a prova
     # (da v1 no meio do envio, ou a do próprio retorno) já as fechou.
@@ -1917,7 +1943,7 @@ async def emitir_documento(
         if linha.status == STATUS_AUTORIZADA:
             # A prova fechou a linha antes desta resposta (no próprio envio ou pela v1 no meio dele).
             contingencia.anotar_transmissao(linha, cstat=resultado.cstat, motivo=resultado.motivo)
-        elif resultado.cstat in provas.CSTAT_INCERTA:
+        elif resultado.cstat in provas.CSTAT_INCERTA or resultado.sem_prova:
             contingencia.anotar_duplicidade(linha, cstat=resultado.cstat, motivo=resultado.motivo)
         else:
             contingencia.anotar_tentativa(
@@ -2155,17 +2181,25 @@ async def _reconsultar(
     db: AsyncSession,
     transporte_real: TransporteSOAP,
     pela_anterior: bool = False,
+    ator: str | None = None,
 ) -> DocumentoV2Out:
     """A reconsulta do documento. `pela_anterior`: chamada pela reconsulta da tentativa que cedeu a chave a esta, que
     pergunta pela chave também com esta terminada sem nota (`rejeitado`, `erro_envio`): o lote da anterior pode ter
-    chegado depois."""
+    chegado depois. `ator`: quem a trilha registra quando não é o cliente (os workers da contingência)."""
     cfg = _modelo_com_motor(modelo)
+    ator = ator or tenant.api_key_prefix
     # Mesma trava da emissão e da substituição: a troca para `erro_envio` e a checagem de
     # `substitui_referencia` não se cruzam.
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
-    if await rotas_de_contingencia().reconsultar(db, tenant, registro, transporte=transporte_real):
+    if await rotas_de_contingencia().reconsultar(
+        db, tenant, registro, transporte=transporte_real, ator=ator
+    ):
         return await _saida(db, registro, await _documento(db, registro))
+    # Rejeitada por engano (o 120 que o motor não reconhecia): daqui em diante é a situação incerta que sempre foi.
+    if (vigente := contingencia_v2.estado_vigente(registro)) != registro.estado:
+        registro.estado = vigente
+        await avisar(db, tenant, registro)
     documento = await _documento(db, registro)
     if registro.estado == "cancelamento_pendente":
         # Quem decide é a prova do evento, que a consulta de situação lista.
@@ -2181,12 +2215,15 @@ async def _reconsultar(
     if documento is not None and not documento.chave and documento.numero:
         herdeira = await _herdeira_da_chave(db, tenant, modelo, registro, documento)
         if herdeira is not None and (
-            herdeira.estado in A_RECONSULTAR
-            or (registro.estado == "erro_envio" and herdeira.estado in SUBSTITUIVEIS)
+            contingencia_v2.estado_vigente(herdeira) in A_RECONSULTAR
+            or (
+                registro.estado in CEDEU_E_PODE_CHEGAR
+                and herdeira.estado in SUBSTITUIVEIS | {contingencia_v2.EM_CONTINGENCIA}
+            )
         ):
-            # A chave passou à substituta: quem pergunta é ela, com o desfecho dela desconhecido ou também sem nota
-            # (o "não consta" que encerrou esta não é definitivo enquanto a chave não tem nota de outro XML). A
-            # resposta pode devolver a autorização a esta tentativa (`_chave_de_outra_tentativa`). Sem segurar a
+            # A chave passou à substituta: quem pergunta é ela, com o desfecho dela desconhecido, em contingência ou
+            # também sem nota (o "não consta" que encerrou esta não é definitivo enquanto a chave não tem nota de outro
+            # XML). A resposta pode devolver a autorização a esta tentativa (`app.api.v2.devolucao`). Sem segurar a
             # trava desta: a da substituta vem antes, como na reconsulta dela.
             await db.commit()
             await _reconsultar(
@@ -2196,9 +2233,14 @@ async def _reconsultar(
                 db=db,
                 transporte_real=transporte_real,
                 pela_anterior=True,
+                ator=ator,
             )
+            await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
             await db.refresh(registro)
+            await _encerrar_incerta_que_cedeu(db, tenant, registro, herdeira)
             return await _saida(db, registro, await _documento(db, registro))
+        if herdeira is not None:
+            await _encerrar_incerta_que_cedeu(db, tenant, registro, herdeira)
     if (
         documento is None
         or not documento.chave
@@ -2226,12 +2268,10 @@ async def _reconsultar(
             url=url,
             ambiente=tp_amb_do_contrato_v2(registro.ambiente),
             modelo_esperado=str(cfg.codigo),
-            origem=Origem(tenant.api_key_prefix, f"v2.{modelo}.reconsultar"),
+            origem=Origem(ator or tenant.api_key_prefix, f"v2.{modelo}.reconsultar"),
         )
-    except ProtocoloDeOutraAssinatura as exc:
-        return await _chave_de_outra_tentativa(
-            db, tenant, modelo, registro, documento, exc, referencia=referencia
-        )
+    except ProtocoloDeOutraAssinatura:
+        raise autorizacao_de_outro_xml(registro) from None
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
         # modelos).
@@ -2270,6 +2310,11 @@ async def _reconsultar(
             referencia=referencia,
         ) from exc
 
+    if resultado.documento_id != documento.id:
+        # A chave voltou à tentativa que assinou o XML autorizado (`app.api.v2.devolucao`), tudo já gravado.
+        await db.refresh(registro)
+        await db.refresh(documento)
+        return await _saida(db, registro, documento)
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     await contingencia_v2.linha_de(db, registro, travar=True)  # a linha antes do registro
     fechado = await fechado_por_outra_requisicao(db, registro)
@@ -2296,7 +2341,7 @@ async def _reconsultar(
         db,
         acao=f"v2.{modelo}.reconsultar",
         recurso_tipo="documento_v2",
-        ator=tenant.api_key_prefix,
+        ator=ator,
         tenant_id=tenant.id,
         recurso_id=documento.chave,
         resultado=registro.estado,
@@ -2319,10 +2364,7 @@ async def _perguntar(
     de valer a pergunta com o número inutilizado ou com nota de outro XML na chave (a protocolada não pergunta)."""
     if registro.estado in A_RECONSULTAR:
         return True
-    divergente = (registro.rejeicao or {}).get(
-        "codigo"
-    ) == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
-    if divergente or not (
+    if tem_autorizacao_de_outro_xml(registro) or not (
         registro.estado == "erro_envio"
         or (
             registro.estado in SUBSTITUIVEIS
@@ -2343,25 +2385,57 @@ async def _perguntar(
     )
 
 
-async def _herdou_a_chave(
-    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, documento: FiscalDocument
-) -> bool:
-    """Uma tentativa anterior da cadeia em `erro_envio` (lote que pode chegar depois do 217) cedeu a chave a esta
-    (`_cnf_da_mesma_chave`): a nota dela pode chegar com esta chave, e a reconsulta desta, terminada sem nota, pergunta.
-    A rejeitada que cedeu a chave não tem nota a chegar."""
+#: Estados da tentativa que cedeu a chave e cuja nota ainda pode aparecer no autorizador: o lote que chega depois do 217 e
+#: a autorizada com alerta que foi lida como rejeição (`estado_vigente`), a única incerta que chegou a ceder a chave.
+CEDEU_E_PODE_CHEGAR = frozenset({"erro_envio", "situacao_incerta"})
+
+
+async def _encerrar_incerta_que_cedeu(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, herdeira: DocumentoV2
+) -> None:
+    """A incerta que cedeu a chave termina sem nota quando a chave está autorizada para o XML da substituta, ou não consta
+    no autorizador (217): em nenhum dos dois casos existe nota desta. Sem isso ela barraria a venda para sempre."""
+    if registro.estado != "situacao_incerta" or herdeira.estado in A_RECONSULTAR:
+        return
+    dela = await _documento(db, herdeira)
+    if dela is None or not (tem_autorizacao(dela) or cstat_gravado(dela) == "217"):
+        return
+    registro.estado = "erro_envio"
+    registro.rejeicao = {
+        "cStat": "217",
+        "xMotivo": f"a chave ficou com a tentativa {herdeira.referencia}; esta terminou sem nota",
+    }
+    await avisar(db, tenant, registro)
+    await db.commit()
+
+
+async def tentativas_anteriores(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2
+) -> AsyncIterator[tuple[DocumentoV2, FiscalDocument | None]]:
+    """As que esta substitui, da mais nova à primeira da venda, com o documento de cada uma. Sem ciclo: cada tentativa só
+    substitui uma que já existia. Elo que não existe mais encerra a busca."""
     referencia = registro.substitui_referencia
     while referencia and (
         anterior := await buscar_registro(db, tenant, ModeloV2(registro.modelo), referencia)
     ):
-        dela = await _documento(db, anterior)
+        yield anterior, await _documento(db, anterior)
+        referencia = anterior.substitui_referencia
+
+
+async def _herdou_a_chave(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, documento: FiscalDocument
+) -> bool:
+    """Uma tentativa anterior da cadeia em `CEDEU_E_PODE_CHEGAR` cedeu a chave a esta
+    (`_cnf_da_mesma_chave`): a nota dela pode chegar com esta chave, e a reconsulta desta, terminada sem nota, pergunta.
+    A rejeitada que cedeu a chave não tem nota a chegar."""
+    async for anterior, dela in tentativas_anteriores(db, tenant, registro):
         if (
-            anterior.estado == "erro_envio"
+            contingencia_v2.estado_vigente(anterior) in CEDEU_E_PODE_CHEGAR
             and dela is not None
             and not dela.chave
             and dela.numero == documento.numero
         ):
             return True
-        referencia = anterior.substitui_referencia
     return False
 
 
@@ -2456,173 +2530,6 @@ async def _herdeira_da_chave(
                 # Também cedeu a chave, adiante na cadeia.
                 fila.append(substituta.referencia)
     return None
-
-
-async def _dono_da_assinatura(
-    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, registro: DocumentoV2, dig_val: str
-) -> tuple[DocumentoV2, FiscalDocument] | None:
-    """Na cadeia de `substitui_referencia` que termina em `registro`, a tentativa que cedeu a chave e cujo XML
-    assinado tem o `DigestValue` do protocolo."""
-    referencia = registro.substitui_referencia
-    # Sem ciclo: cada tentativa só substitui uma que já existia. Elo que não existe mais encerra a busca.
-    while referencia and (anterior := await buscar_registro(db, tenant, modelo, referencia)):
-        dela = await _documento(db, anterior)
-        if dela is not None and not dela.chave and digest_assinado(dela.xml_assinado) == dig_val:
-            return anterior, dela
-        referencia = anterior.substitui_referencia
-    return None
-
-
-async def _chave_de_outra_tentativa(
-    db: AsyncSession,
-    tenant: Tenant,
-    modelo: ModeloV2,
-    registro: DocumentoV2,
-    documento: FiscalDocument,
-    exc: ProtocoloDeOutraAssinatura,
-    *,
-    referencia: str,
-) -> DocumentoV2Out:
-    """A consulta trouxe a chave deste documento autorizada para outro XML (`digVal` de outra assinatura).
-
-    É a tentativa anterior da cadeia, que cedeu a chave a esta (`_cnf_da_mesma_chave`) e chegou ao autorizador depois de
-    dada como não enviada: o 204 desta é a duplicidade com ela. A chave e a autorização voltam à anterior, com o
-    `nfeProc` verificado contra o XML dela, e esta termina sem nota (`rejeitado`; a que já era `rejeitado` ou
-    `erro_envio` fica como estava). Se ninguém da cadeia assinou aquele XML, ou o `nfeProc` de quem assinou não confere,
-    nada é autorizado: o documento fica como está, o protocolo recebido e a causa vão para `rejeicao`, a trilha registra,
-    o primeiro caso avisa (`documento.autorizacao_divergente`) e a resposta é `409 AUTORIZACAO_DE_OUTRO_XML`.
-    """
-    # A consulta deixou o documento travado (`reconciliar`): solta, e as travas vêm na ordem única (`travar_cadeia`):
-    # venda, referência desta e da dona (consultivas), depois a linha da contingência, os documentos e os registros.
-    await db.commit()
-    await travar_cadeia(db, tenant, modelo, referencia)
-    await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
-    achado = await _dono_da_assinatura(db, tenant, modelo, registro, exc.dig_val)
-    if achado is not None:
-        await travar(db, tenant.id, f"v2:{modelo}:{achado[0].referencia}")
-    linha = await contingencia_v2.linha_de(db, registro, travar=True)
-    await db.refresh(documento, with_for_update=True)
-    if achado is not None:
-        await db.refresh(achado[1], with_for_update=True)
-    await db.refresh(registro, with_for_update=True)
-    if (
-        registro.estado not in A_RECONSULTAR | SUBSTITUIVEIS
-        or documento.chave != exc.chave
-        or tem_autorizacao(documento)
-    ):
-        # Outra requisição resolveu o caso enquanto a consulta estava na rede.
-        await db.commit()
-        return await _saida(db, registro, documento)
-    falha: str | None = None
-    if achado is not None:
-        dono, documento_dono = achado
-        await db.refresh(dono, with_for_update=True)
-        try:
-            if documento_dono.chave:
-                raise NfeProcInvalido("chave_divergente", "ela já tem outra chave")
-            # Verifica o `nfeProc` com o XML dela antes de gravar; o registro dela acompanha (`registrar_autorizacao`).
-            await gravar_autorizacao(
-                db,
-                documento_dono,
-                chave=exc.chave,
-                protocolo_xml=exc.protocolo_xml,
-                protocolo=exc.protocolo,
-                motivo=exc.motivo_autorizador,
-            )
-        except NfeProcInvalido as erro:
-            falha = f"a tentativa {dono.referencia} assinou esse XML, mas o nfeProc dela não confere ({erro.motivo})"
-    if achado is None or falha is not None:
-        return await _divergencia(
-            db, tenant, modelo, registro, exc, falha=falha, referencia=referencia
-        )
-    documento.chave = None
-    await db.flush()
-    documento_dono.chave = exc.chave
-    # A linha de contingência que a substituta herdou (`linha_refeita`) volta com a chave (travada no começo).
-    if linha is not None:
-        linha.fiscal_document_id = documento_dono.id
-    await db.flush()
-    await _fechar_svc(db, dono, documento_dono, cstat="100")
-    estado = registro.estado
-    if estado in A_RECONSULTAR:
-        registro.estado = "rejeitado"
-        registro.rejeicao = {
-            "cStat": "204",
-            "xMotivo": (
-                f"Duplicidade de NF-e: a chave {exc.chave} está autorizada para a tentativa {dono.referencia}, "
-                "que chegou ao autorizador depois de dada como não enviada"
-            ),
-        }
-    if registro.estado != estado:
-        await avisar(db, tenant, registro)
-    for quem, resultado, motivo in (
-        (dono, dono.estado, f"autorização trazida pela consulta da tentativa {referencia}"),
-        (registro, registro.estado, f"chave devolvida à tentativa {dono.referencia}"),
-    ):
-        await auditoria.registrar(
-            db,
-            acao=f"v2.{modelo}.reconsultar",
-            recurso_tipo="documento_v2",
-            ator=tenant.api_key_prefix,
-            tenant_id=tenant.id,
-            recurso_id=exc.chave,
-            resultado=resultado,
-            detalhe={
-                "chave": exc.chave,
-                "cstat": "100" if quem is dono else "204",
-                "idempotency_key": quem.referencia,
-                "motivo": motivo,
-            },
-        )
-    await db.commit()
-    return await _saida(db, registro, documento)
-
-
-async def _divergencia(
-    db: AsyncSession,
-    tenant: Tenant,
-    modelo: ModeloV2,
-    registro: DocumentoV2,
-    exc: ProtocoloDeOutraAssinatura,
-    *,
-    falha: str | None,
-    referencia: str,
-) -> NoReturn:
-    """A chave autorizada para um XML que não se devolve a ninguém: guarda o protocolo para o operador, registra na
-    trilha, avisa no primeiro caso e responde 409. O protocolo não tem dado pessoal: chave, nProt, digVal e datas."""
-    causa = falha or f"nenhuma tentativa da cadeia assinou o XML do digVal {exc.dig_val}"
-    primeira = (registro.rejeicao or {}).get("codigo") != CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
-    registro.rejeicao = {
-        **(registro.rejeicao or {}),
-        "codigo": CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value,
-        "xMotivo": f"a chave {exc.chave} está autorizada (nProt {exc.protocolo}) para outro XML: {causa}",
-        "nProt": exc.protocolo,
-        "digVal": exc.dig_val,
-        "protNFe": exc.protocolo_xml.decode("utf-8", "replace"),
-    }
-    if primeira:
-        await avisar(db, tenant, registro, tipo_evento="documento.autorizacao_divergente")
-    await auditoria.registrar(
-        db,
-        acao=f"v2.{modelo}.reconsultar",
-        recurso_tipo="documento_v2",
-        ator=tenant.api_key_prefix,
-        tenant_id=tenant.id,
-        recurso_id=exc.chave,
-        resultado="autorizacao_de_outro_xml",
-        detalhe={
-            "chave": exc.chave,
-            "cstat": "100",
-            "idempotency_key": referencia,
-            "motivo": causa,
-        },
-    )
-    await db.commit()
-    raise ErroDeCliente(
-        CodigoErro.AUTORIZACAO_DE_OUTRO_XML,
-        detalhe=str(registro.rejeicao["xMotivo"]),
-        referencia=referencia,
-    )
 
 
 async def _fechar_svc(
@@ -3062,7 +2969,7 @@ async def pedir_evento(
     if not evento_cabe(antes, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {registro.estado}",
+            detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {contingencia_v2.estado_vigente(registro)}",
         )
     documento = await _documento(db, registro)
     assert documento is not None and documento.chave  # `autorizado` só existe com documento e prova

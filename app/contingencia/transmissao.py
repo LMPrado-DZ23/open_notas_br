@@ -49,6 +49,9 @@ from app.nfcom.perfil import PERFIL as PERFIL_NFCOM
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, RespostaSefaz, TransporteSOAP
+from app.nfe.veredito import CSTAT_AUTORIZADA as CSTAT_AUTORIZADA_NFE
+from app.nfe.veredito import CSTAT_SEM_PROVA as CSTAT_SEM_PROVA_NFE
+from app.nfe.veredito import Alerta
 from app.nfgas.perfil import PERFIL as PERFIL_NFGAS
 
 #: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
@@ -56,7 +59,8 @@ from app.nfgas.perfil import PERFIL as PERFIL_NFGAS
 #: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158). O documento pode estar autorizado:
 #: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
 CSTAT_DUPLICIDADE = frozenset({"204"})
-#: Veredito de autorização (uso autorizado e autorizado fora de prazo) nos cinco modelos com contingência.
+#: Veredito de autorização (uso autorizado e autorizado fora de prazo) nos modelos com contingência; a NF-e e a NFC-e têm
+#: a tabela delas (`app.nfe.veredito`), que a leitura do retorno informa em `autorizam`.
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 
 
@@ -70,10 +74,13 @@ class RetornoTransmissao:
     motivo: str | None
     protocolo: str | None
     proc: bytes | None
+    autorizam: frozenset[str] = CSTAT_AUTORIZADA
+    #: Alertas da NF-e ou da NFC-e (NT 2026.002 v1.11, §2.2, p. 5), também na rejeição.
+    alertas: tuple[Alerta, ...] = ()
 
     @property
     def autorizada(self) -> bool:
-        return self.cstat in CSTAT_AUTORIZADA and self.proc is not None and bool(self.protocolo)
+        return self.cstat in self.autorizam and self.proc is not None and bool(self.protocolo)
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +121,8 @@ def _interpretar_nfe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
         motivo=retorno.motivo,
         protocolo=retorno.protocolo,
         proc=retorno.procnfe,
+        autorizam=CSTAT_AUTORIZADA_NFE,
+        alertas=retorno.alertas,
     )
 
 
@@ -356,6 +365,7 @@ PERFIS: dict[str, PerfilTransmissao] = {
         "autorizacao",
         _enviar_nfe,
         _interpretar_nfe,
+        autorizacao_sem_prova=CSTAT_SEM_PROVA_NFE,
     ),
     "65": PerfilTransmissao(
         "65",
@@ -365,6 +375,7 @@ PERFIS: dict[str, PerfilTransmissao] = {
         "autorizacao",
         _enviar_nfe,
         _interpretar_nfe,
+        autorizacao_sem_prova=CSTAT_SEM_PROVA_NFE,
     ),
     "57": PerfilTransmissao(
         "57",

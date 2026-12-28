@@ -18,7 +18,7 @@ from app.contrato_v2.numeracao import CSTAT_INUTILIZADA, CSTAT_NUMERO_PRESO
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
-from app.nfe import numeracao
+from app.nfe import numeracao, veredito
 from app.nfe.base import SERIES_EMITENTE_CPF
 from app.nfe.identidade import mascarar
 
@@ -33,7 +33,7 @@ CSTAT_DENEGADA = frozenset(provas.CSTAT_DENEGADA) | {CSTAT_DENEGADA_NA_BASE}
 #: Sem veredito: o número pode existir lá. Envio sem confirmação, lote em processamento ou processado, duplicidade e
 #: autorização registrada sem o protocolo.
 STATUS_EM_ABERTO = frozenset(
-    {"SEM_CONF", "104", *provas.CSTAT_AUTORIZADA, *provas.CSTAT_PROCESSANDO} | provas.CSTAT_INCERTA
+    {"SEM_CONF", *veredito.CSTAT_SEM_PROVA, *provas.CSTAT_PROCESSANDO} | provas.CSTAT_INCERTA
 )
 
 #: O número do documento como inteiro (a coluna é texto).

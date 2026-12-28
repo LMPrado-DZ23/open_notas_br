@@ -275,6 +275,9 @@ async def transmitir_linha(
     exigir_escopo_de_transmissao(tenant)
     # Fotografia do tenant: o `rollback` depois da rede expira o objeto da sessão.
     tenant_id = tenant.id
+    await desfecho.resolver_anterior(
+        db, linha=await _linha(db, tenant, chave), transporte=transporte, ator=ator
+    )
     trava = f"contingencia:{chave}"
     # Serializa a leitura e a marca do envio; o commit a solta **antes** da rede.
     await travar(db, tenant_id, trava)
@@ -319,10 +322,11 @@ async def transmitir_linha(
             rotulo=f"autorização de {perfil.rotulo}",
         )
 
-    # Envio anterior sem desfecho (queda, 204 ou processo que caiu no meio): o documento pode estar autorizado.
+    # Envio anterior sem desfecho (queda, 204, autorização sem prova ou processo que caiu no meio): o documento pode estar
+    # autorizado.
     alvo = (
         await consulta.alvo_da_linha(db, linha, simulada=simulada)
-        if linha.status == STATUS_SEM_CONFIRMACAO
+        if contingencia.status_vigente(linha) == STATUS_SEM_CONFIRMACAO
         else None
     )
     uf, modelo, tp_emis, documento_id = linha.uf, linha.modelo, linha.tp_emis, documento.id
@@ -504,6 +508,9 @@ async def enviar_epec_da_linha(
 ) -> contingencia.ContingenciaOut:
     """O registro do EPEC, comum a esta rota, à do `/v2` e ao worker."""
     exigir_escopo_de_transmissao(tenant)
+    await desfecho.resolver_anterior(
+        db, linha=await _linha(db, tenant, chave), transporte=transporte, ator=ator
+    )
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
     # O EPEC regrava o estado da linha: com a transmissão da NF-e em voo, apagaria a marca do envio.

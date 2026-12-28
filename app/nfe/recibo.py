@@ -17,6 +17,7 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from app.nfe.veredito import CSTAT_AUTORIZADA
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO: Final = "4.00"
@@ -27,8 +28,6 @@ CSTAT_LOTE_PROCESSADO: Final = "104"
 CSTAT_LOTE_EM_PROCESSAMENTO: Final = "105"
 #: Recibo não localizado (lote inexistente ou expirado).
 CSTAT_RECIBO_INEXISTENTE: Final = "106"
-#: Desfechos que autorizam a NF-e.
-CSTAT_AUTORIZADA: Final = frozenset({"100", "150"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +132,6 @@ def interpretar_retorno(xml_fiscal: bytes) -> ResultadoRecibo:
 
 
 __all__ = [
-    "CSTAT_AUTORIZADA",
     "CSTAT_LOTE_EM_PROCESSAMENTO",
     "CSTAT_LOTE_PROCESSADO",
     "CSTAT_RECIBO_INEXISTENTE",

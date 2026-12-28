@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import regras
@@ -38,6 +38,7 @@ from app.db.models.contingencia import (
 )
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.nfe import veredito
 
 #: `ultimo_motivo` da linha marcada antes da rede; todo desfecho o troca.
 EM_VOO = "transmissão em andamento: aguardando o autorizador"
@@ -101,6 +102,35 @@ async def url_do_servico(
     return url
 
 
+def status_vigente(linha: DocumentoContingencia) -> str:
+    """O gravado, salvo a NF-e ou NFC-e `rejeitada` com `cStat` de autorização: a autorizada com alerta (120) que o motor
+    não reconhecia. Ela pode valer na SEFAZ, e o desfecho é por consulta, como em toda linha sem confirmação."""
+    if (
+        linha.status == STATUS_REJEITADA
+        and linha.modelo in veredito.MODELOS
+        and linha.ultimo_cstat in veredito.CSTAT_SEM_PROVA
+    ):
+        return STATUS_SEM_CONFIRMACAO
+    return linha.status
+
+
+def rejeitada_sem_veredito() -> Any:
+    """Condição SQL das linhas que `status_vigente` devolve à consulta."""
+    return and_(
+        DocumentoContingencia.status == STATUS_REJEITADA,
+        DocumentoContingencia.modelo.in_(veredito.MODELOS),
+        DocumentoContingencia.ultimo_cstat.in_(veredito.CSTAT_SEM_PROVA),
+    )
+
+
+def na_fila() -> Any:
+    """Condição SQL das linhas que um worker ainda tem de resolver: as sem desfecho e as rejeitadas por engano."""
+    return or_(
+        DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+        rejeitada_sem_veredito(),
+    )
+
+
 def para_saida(linha: DocumentoContingencia, *, agora: datetime | None = None) -> ContingenciaOut:
     """Contrato estável da linha; `fora_do_prazo` é calculado na hora, nunca gravado."""
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
@@ -116,7 +146,7 @@ def para_saida(linha: DocumentoContingencia, *, agora: datetime | None = None) -
         tp_emis=linha.tp_emis,
         modalidade=regra.nome,
         autorizador=linha.autorizador,
-        status=linha.status,
+        status=status_vigente(linha),
         dh_cont=linha.dh_cont,
         justificativa=linha.justificativa,
         emitido_em=linha.emitido_em,
@@ -246,7 +276,7 @@ def anotar_transmissao(linha: DocumentoContingencia, *, cstat: str, motivo: str 
 
 
 def anotar_duplicidade(linha: DocumentoContingencia, *, cstat: str, motivo: str | None) -> None:
-    """O autorizador já tem a chave (204): desfecho por consulta, nunca `rejeitada`."""
+    """O autorizador já tem a chave (204), ou diz que autorizou sem a prova: desfecho por consulta, nunca `rejeitada`."""
     linha.tentativas += 1
     linha.transmitido_em = datetime.now(UTC)
     linha.status = STATUS_SEM_CONFIRMACAO

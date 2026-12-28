@@ -111,7 +111,7 @@ async def reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingenc
         .where(
             DocumentoContingencia.modelo == MODELO,
             DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
-            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            contingencia.na_fila(),
             *_fora_da_fila(),
             or_(
                 DocumentoContingencia.proxima_tentativa.is_(None),
@@ -236,10 +236,27 @@ async def _uma(
         linha.proxima_tentativa = agora + ESPERAS[-1]
         await sessao.commit()
         return "bloqueadas"
+    await desfecho.normalizar(sessao, linha, documento)
     sem_desfecho = linha.status == STATUS_SEM_CONFIRMACAO
     uf, ambiente, assinado = linha.uf, linha.ambiente, documento.xml_assinado.encode("utf-8")
     # Reserva gravada: daqui em diante nada fica travado até a resposta.
     await sessao.commit()
+
+    try:
+        resolvida = await desfecho.resolver_anterior(
+            sessao, linha=linha, transporte=transporte, ator=ATOR
+        )
+    except ErroDeCliente as exc:
+        await sessao.rollback()
+        return await _adiar(sessao, tenant_id, chave, agora, f"tentativa anterior: {exc.codigo}")
+    if resolvida:
+        # A chave pode ter voltado à anterior, autorizada, com esta linha.
+        linha, documento = await _reler(sessao, tenant_id, chave)
+        if await desfecho.sincronizar(
+            sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+        ):
+            return "autorizadas"
+        await sessao.commit()
 
     if sem_desfecho:
         # Pode já estar no autorizador: consulta a chave antes de qualquer reenvio.
@@ -403,7 +420,7 @@ async def regularizar_agora(
             DocumentoContingencia.chave == chave,
             DocumentoContingencia.modelo == MODELO,
             DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
-            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            contingencia.na_fila(),
             *_fora_da_fila(),
             or_(
                 DocumentoContingencia.proxima_tentativa.is_(None),

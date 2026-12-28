@@ -24,7 +24,7 @@ from tests.contingencia_v2_comum import (
     rodar_worker,
     rota,
 )
-from tests.contrato_v2_comum import pedido, pedido_nfce
+from tests.contrato_v2_comum import pedido
 from tests.test_contrato_v2_transportes import _offline
 from tests.test_v2_contingencia_servicos import _circuitos_limpos, autoridade, caso, tenant
 from tests.venda_comum import PROVA, barrada, gravar_no_documento, registro_de
@@ -126,9 +126,17 @@ async def test_nos_transportes(modelo, cliente, tenant_pronto, sessao_db, transp
 async def _nfe_em_contingencia(
     cliente, tenant_pronto, sefaz: Autoridade, modelo: str, tp_emis: str
 ) -> tuple[str, str]:
-    normal = {"nfe": pedido, "nfce": pedido_nfce}[modelo](ambiente="homologacao")
-    sefaz.envio = recusa("203")
-    rejeitada = await emitir(cliente, tenant_pronto, modelo, normal)
+    """A rejeitada, substituída em contingência. A NFC-e off-line substitui outra off-line: a normal não a barra
+    (`test_v2_chave_cedida_contingencia.test_offline_com_outra_chave_sai_depois_de_a_primeira_ser_autorizada`)."""
+    if modelo == "nfce":
+        normal = corpo_em_contingencia(modelo, tp_emis)
+        await emitir(cliente, tenant_pronto, modelo, normal)
+        sefaz.envio = recusa("203")
+        rejeitada = await rota(cliente, tenant_pronto, modelo, normal["referencia"], "/regularizar")
+    else:
+        normal = pedido(ambiente="homologacao")
+        sefaz.envio = recusa("203")
+        rejeitada = await emitir(cliente, tenant_pronto, modelo, normal)
     assert rejeitada.json()["estado"] == "rejeitado", rejeitada.text
     sefaz.envio = Autoridade().envio
     a: str = normal["referencia"]
@@ -201,6 +209,8 @@ async def test_o_epec_da_emissao_barrado_diz_o_motivo(
 async def test_na_fila_da_nfce(cliente, tenant_pronto, sefaz) -> None:
     a, b = await _nfe_em_contingencia(cliente, tenant_pronto, sefaz, "nfce", "9")
     antes = sefaz.quantas("envio")
+    # A linha é a da primeira, com a data da transmissão dela.
+    transmitida = (await _linha()).transmitido_em
 
     class Transporte:
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
@@ -217,7 +227,7 @@ async def test_na_fila_da_nfce(cliente, tenant_pronto, sefaz) -> None:
     assert (await rodar(0))["adiadas"] == 1
     linha = await _linha()
     assert linha.status == "pendente" and linha.proxima_tentativa is not None
-    assert linha.transmitido_em is None
+    assert linha.transmitido_em == transmitida
     assert sefaz.quantas("envio") == antes
     assert (await rota(cliente, tenant_pronto, "nfce", b)).json()["estado"] == "em_contingencia"
     await _cancelar_com_prova(a)

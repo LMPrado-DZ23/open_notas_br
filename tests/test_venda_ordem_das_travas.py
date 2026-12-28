@@ -75,6 +75,8 @@ class Gravador:
             return "pedido_de_evento"
         if chave.startswith("evento:"):
             return "evento"
+        if chave.startswith("contingencia:"):
+            return "chave_em_contingencia"
         if chave.startswith("v2:"):
             return (
                 "referencia_nova"

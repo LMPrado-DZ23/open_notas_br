@@ -550,7 +550,9 @@ class PedidoV2In(EntradaEmContingencia, ComplementosDoDocumento):
     infCpl: str | None = Field(default=None, max_length=5000)
     nfce: NfceV2In | None = None
     #: Só em `simulacao`: escolhe o desfecho da SEFAZ simulada (para o cliente testar cada caminho).
-    cenario_simulacao: Literal["autorizar", "rejeitar", "denegar", "sem_resposta"] | None = None
+    cenario_simulacao: (
+        Literal["autorizar", "autorizar_com_alerta", "rejeitar", "denegar", "sem_resposta"] | None
+    ) = None
     cobr: CobrIn | None = None
     gPgtoVinc: PagamentosVinculadosIn | None = None
     retirada: Any | None = Field(default=None, description="não montado: 409")

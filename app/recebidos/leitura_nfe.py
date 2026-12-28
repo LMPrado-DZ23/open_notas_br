@@ -25,9 +25,10 @@ from functools import partial
 
 from lxml import etree
 
-from app.contrato_v2.prova import CSTAT_AUTORIZADA, CSTAT_DENEGADA
+from app.contrato_v2.prova import CSTAT_DENEGADA
 from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
 from app.core.erro_seguro import falha_do_xsd
+from app.nfe.veredito import CSTAT_AUTORIZADA, tirar_alertas
 from app.recebidos.conteudo import (
     PARSER,
     TIPO_CANCELAMENTO,
@@ -58,7 +59,7 @@ SITUACAO_DO_RESUMO = {"1": "autorizada", "2": "denegada", "3": "cancelada"}
 
 def validar(xml: bytes) -> etree._Element:
     """Raiz do documento, já conferida contra o XSD oficial da raiz."""
-    elemento = raiz(xml)
+    elemento = tirar_alertas(raiz(xml))
     qname = etree.QName(elemento)
     if qname.namespace != NS or qname.localname not in SCHEMAS:
         raise DocumentoRecebidoInvalido(

@@ -2713,6 +2713,9 @@ Desenho, para esse lote:
   da linha e antes da rede (`conferir_documento_e_soltar`). Barrada, nada sai, e o registro **continua `em_contingencia`** e
   na fila, em vez de ir a `erro_envio`: o documento já circula com o cliente, e `erro_envio` o deixaria substituível.
   Cancelada a outra nota, com prova, ele sai na próxima rodada. O documento da v1 não tem venda e não é conferido.
+  Exceção (junção com o lote do 120, 2026-12-28): a NFC-e off-line (`tpEmis` 9) sai mesmo com a normal (`tpEmis` 1) da venda
+  autorizada. Ela já foi entregue, e a normal só se cancela por substituição (110112) com a off-line autorizada (NT 2018.004
+  §2.7, regras P15-10 e 5P31-10); barrada, a venda ficaria com a nota errada. Até o cancelamento, as duas valem.
 - **Finalidades fiscais**: `tests/test_venda_finalidades.py` emite, com a original autorizada, complemento, ajuste e estorno
   da NF-e, substituição e ajuste da NFCom, substituição da NFAg, da NFGás e da NF3e, e complemento e substituição do CT-e e
   do CT-e OS e substituição do CT-e Simplificado. O motor não monta BP-e de substituição nem NF3e de ajuste, e a anulação
@@ -5095,3 +5098,77 @@ DPS_NFS-e 1.02"; as linhas citadas são as dela, nenhuma com data de vigência n
 
 `chNFSeRej` (E0034, linha 175) e `vReceb` (E0424, linha 448) são vedadas na Sefin Nacional. `finNFSe` só tem o valor 0. `prest/CPF` e
 `prest/CAEPF` pedem emitente pessoa física, que o cadastro não tem. `gTribSN` e `opSimpNac` 4 não estão no XSD publicado.
+
+## 2026-12-28 — `cStat` 120: NF-e e NFC-e autorizadas com alerta
+
+**O fato.** A NT 2026.002 v1.11 (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.002-v.1.11.pdf`) criou o resultado 120,
+"Autorizado o uso da NF-e, com alerta", em produção desde 05/10/2026 (p. 3; a v1.11 só adiou I08-180, BA02-35 e VC02-40). O motor só
+reconhecia 100 e 150 e gravava a nota como rejeitada, embora ela valha na SEFAZ. As páginas 3 a 6 e 24 foram conferidas na imagem: nada do §2
+está riscado.
+
+| O que a nota diz | Onde | No motor |
+|---|---|---|
+| 100, 120 e 150 autorizam | §2.1, p. 4 | `app/nfe/veredito.py`, fonte única da NF-e e da NFC-e |
+| A nota "será autorizada normalmente", sem ser "corrigida e novamente transmitida" | p. 5 | estado `autorizado`, com a prova |
+| Fora de prazo e com alerta: 120, não 150 | p. 5 | os três valem; o 150 que trouxer alertas também os mostra |
+| Até 5 alertas; a rejeição traz os achados até ela | §2.2, p. 5 | `avisos` na autorização e na rejeição |
+| Grupo PR13 (0-5): `cMsg` 0-1, de 1 a 4 dígitos; `xMsg` 1-1, até 255 | p. 6 | `ler_alertas` |
+| Vale na autorização, no recibo e na consulta | §2.3, p. 5 | os três caminhos |
+| 5E17-65, modelo 65, mensagem 172, efeito alerta | p. 24 | texto do simulador; a regra é do autorizador |
+
+### Decisões
+
+1. **O 120 vale nos dois modelos.** A nota diz "inicialmente somente para a NFC-e" (p. 4), mas a tabela é "da validação da NF-e". Se a SEFAZ
+   responder 120 numa NF-e com protocolo da própria chave, recusá-lo repetiria o defeito. A nota também não separa os modelos no efeito (tabela
+   da p. 4: "Autorização"), no armazenamento (p. 5) nem no grupo PR13 do `protNFe`, que é dos dois desde a NT 2018.005 (pp. 5 e 6). O que é só do
+   65 é a única regra com efeito de alerta, a 5E17-65 (p. 24): hoje não se espera 120 numa NF-e.
+2. **Não vale nos outros.** Os manuais e notas em `sources/` foram varridos por "com alerta". Só o BP-e o usa, e para evento: o 134, "Evento
+   registrado com alerta para situação" (`MOC-BPe-VisaoGeral-v1.00b.pdf`, p. 50). CT-e, MDF-e, NFCom, NF3e, NFAg, NFGás, BP-e e DC-e ficam
+   com o conjunto deles.
+3. **Os alertas saem em `avisos`**, que o contrato já tem, na emissão, na repetição e na leitura. Um campo próprio mudaria a resposta de toda nota;
+   a lista sem alerta continua como era. O código é `ALERTA_SEFAZ_<cMsg>`, com prefixo próprio para não colidir com os do motor.
+4. **Sem migration.** Os da autorização já ficam no `protNFe` do `xml_autorizado`; os da rejeição, em `rejeicao.alertas` do registro, só quando
+   há. O texto é da SEFAZ: vai cortado em 255, até 5, e não entra em log, auditoria nem webhook.
+5. **Sem a prova, incerta.** 100, 120 ou 150 sem protocolo ou de outra chave, e 104 sem o `protNFe` da nota: a nota pode valer. O estado é
+   `situacao_incerta`, e a consulta decide. O mesmo vale para o protocolo com `tpAmb` de outro ambiente (ou sem ele) ou com `digVal` de outro
+   XML: a resposta do envio passa pela conferência que já valia na consulta e no recibo (`conferir_protocolo`, em
+   `app/nfe/nfeproc_verificacao.py`). O `digVal` é opcional no `infProt` (`leiauteNFe_v4.00.xsd`): quando não vem, a resposta síncrona não é
+   recusada por isso.
+6. **Documento já gravado como rejeitado com 120.** O estado é derivado na leitura (`estado_vigente`, `status_vigente`), sem corrigir o banco em
+   massa: a prova só vem da SEFAZ. A reconsulta grava a prova com o mesmo número e a mesma chave. Até lá a repetição não transmite, a
+   substituição recebe 409 e o número não volta à fila. Os workers da contingência recolhem a linha antiga sozinhos (`na_fila`).
+7. **Venda já reemitida com a mesma chave.** A substituta (B) herdou a chave da primeira (A) e recebeu 204. Quando a consulta traz a chave
+   autorizada para o XML de A, a chave, a autorização e a linha da contingência voltam a A, e B termina `rejeitado` com 204. A regra mora só em
+   `app/api/v2/devolucao.py` e é chamada por `reconciliar`, por onde passam a reconsulta, a consulta antes de reenviar, os dois workers e as
+   rotas `reconciliar`, `transmitir` e `regularizacao` da `/v1`. Provado com `tpEmis` 1 (`tests/test_nfe_autorizada_com_alerta.py`), 9, 4 e 5 e
+   com três tentativas (`tests/test_v2_chave_cedida_contingencia.py`). Se a chave ficou com B, ou não consta, A termina sem nota. Se ninguém da
+   venda assinou o XML autorizado, nada é autorizado: 409 `AUTORIZACAO_DE_OUTRO_XML` e aviso ao operador, agora também em contingência.
+8. **A substituta em contingência espera a primeira nota.** Enquanto A estiver incerta, B não é transmitida nem tem o EPEC enviado: A é
+   consultada antes (`resolver_anterior`), e sem resposta nada sai (504 `AUTORIZADOR_INACESSIVEL`; no worker, a linha é adiada). Se A não consta,
+   B sai. Se A está autorizada com a chave de B, a chave volta a ela e B não sai. Se A está autorizada com outra chave (A normal, B off-line), B
+   sai: já foi entregue ao consumidor, e o cancelamento por substituição de A exige B autorizada (NT 2018.004). É o passo 6 de
+   `docs/integrations/pdv-nfce.md`. Até o cancelamento, as duas notas
+   valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele.
+
+9. **No impresso.** A nota com 120 imprime como autorizada. Na NFC-e o `xMsg` sai na área de mensagem fiscal (Manual do DANFE NFC-e v6.0,
+   item 3.1.8). No DANFE da NF-e o quadro "Reservado ao Fisco" só se preenche por orientação da UF (Anexo II, item 3.1.9), e nenhuma está em
+   `sources/`: fica em branco. A incerta sai sem valor fiscal e sem alerta.
+
+### Divergências da fonte
+
+- `leiauteConsSitNFe_v4.00.xsd` não tem o grupo dos alertas no `protNFe`, também no pacote PL_010d v1.03; a nota diz que a consulta o devolve
+  (§2.3). Pelo XSD, a resposta certa da SEFAZ seria recusada.
+- `leiauteNFe_v4.00.xsd` aceita de 0 a 5 pares, mas exige o `cMsg` que a nota deixa opcional (PR14).
+- Nos dois casos o XSD confere a resposta sem os alertas, e o `protNFe` é guardado como veio.
+
+### O que fica fora
+
+- Nenhuma transmissão real: o 120 foi exercitado só com autorizador dublê.
+- O catálogo de rejeições não ganhou 120 nem 172: ele vem do Anexo I do MOC, que não os traz, e nenhum dos dois é rejeição.
+- O recibo da `/v1` grava a prova e não fecha a fatura, como já era com o 100.
+- A off-line antiga com 120 substituída por uma tentativa com outra chave (por exemplo, em emissão normal) não entra na fila do worker, que não
+  mexe em venda substituída. A reconsulta de A a resolve.
+- A devolução da chave depende da cadeia de `substitui_referencia`, que só o `/v2` tem.
+
+Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
+`tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).

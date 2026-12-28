@@ -39,6 +39,7 @@ from app.danfe.comum import (
 )
 from app.danfe.deterministico import novo_canvas
 from app.danfe.formatos import decimal_do_xml, moeda, quebrar
+from app.nfe.veredito import NS, ler_alertas
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
@@ -93,6 +94,8 @@ class DadosCupom:
     qr_code: str = ""
     url_consulta: str = ""
     informacoes_fisco: str = ""
+    #: O `xMsg` da autorização com alerta (120), que a divisão VIII também recebe.
+    alertas: list[str] = field(default_factory=list)
     informacoes_adicionais: str = ""
     ausentes: list[str] = field(default_factory=list)
 
@@ -257,6 +260,9 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         qr_code=_procurar_qr_code(raiz),
         url_consulta=_procurar(raiz, "NFe/infNFeSupl/urlChave", "infNFeSupl/urlChave"),
         informacoes_fisco=_procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
+        alertas=[
+            alerta.mensagem for alerta in ler_alertas(raiz.find(f"{{{NS}}}protNFe/{{{NS}}}infProt"))
+        ],
         informacoes_adicionais=" ".join(
             filter(
                 None,
@@ -440,10 +446,12 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
         )
     y -= 1 * mm
 
-    # Divisão VIII: área de mensagem fiscal (`infAdFisco`).
-    if dados.informacoes_fisco:
+    # Divisão VIII: área de mensagem fiscal (`infAdFisco` e o `xMsg` do retorno; manual do DANFE NFC-e v6.0, item 3.1.8).
+    mensagens = [*filter(None, [dados.informacoes_fisco]), *dados.alertas]
+    if mensagens:
         separador()
-        linha(dados.informacoes_fisco, 5.6)
+    for mensagem in mensagens:
+        linha(mensagem, 5.6)
 
     if dados.informacoes_adicionais:
         separador()

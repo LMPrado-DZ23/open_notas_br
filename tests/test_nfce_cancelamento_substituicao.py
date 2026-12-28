@@ -29,7 +29,7 @@ from app.nfe.validacao import validar_xml
 from lxml import etree
 from sqlalchemy import delete, select, update
 
-from tests.nfe_comum import NS, retorno_evento, retorno_nfe, tenant_com_escopo
+from tests.nfe_comum import NS, digest_enviado, retorno_evento, retorno_nfe, tenant_com_escopo
 from tests.test_contingencia_nfce import CONTINGENCIA, _offline, _pedido
 from tests.test_produtor_rural_rotas import (
     CPF,
@@ -82,7 +82,7 @@ def _autorizacao(corpo: bytes) -> bytes:
         f"<cUF>52</cUF><dhRecbto>{agora}</dhRecbto>"
         f'<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic><chNFe>{chave}</chNFe>'
         f"<dhRecbto>{agora}</dhRecbto><nProt>152260000000{chave[25:28]}</nProt>"
-        "<digVal>YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnc=</digVal><cStat>100</cStat>"
+        f"<digVal>{digest_enviado(corpo)}</digVal><cStat>100</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )
 

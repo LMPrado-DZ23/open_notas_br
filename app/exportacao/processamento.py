@@ -64,6 +64,7 @@ from app.mdfe.evento_retorno import CSTAT_REGISTRADO as CSTAT_REGISTRADO_MDFE
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO
 from app.nfe.reconciliacao import MODELO_DO_TIPO, cstat_da_prova, foi_cancelada
 from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.veredito import CSTAT_SEM_PROVA, MODELOS
 
 logger = logging.getLogger(__name__)
 
@@ -439,7 +440,11 @@ def _cstat(documento: FiscalDocument) -> str:
 def _arquivo_emitido(documento: FiscalDocument, cancelado_por_evento: bool) -> Arquivo | None:
     """Situação e XML do documento emitido. Rejeição nunca é autorização: sem `xml_autorizado` não há `autorizado`."""
     cstat = _cstat(documento) or None
-    foi_denegada = denegada(MODELO_DO_TIPO.get(documento.tipo_documento, ""), cstat)
+    modelo = MODELO_DO_TIPO.get(documento.tipo_documento, "")
+    foi_denegada = denegada(modelo, cstat)
+    sem_desfecho = CSTAT_INCERTA | CSTAT_PROCESSANDO
+    if modelo in MODELOS:
+        sem_desfecho |= CSTAT_SEM_PROVA
     if documento.xml_autorizado and not foi_denegada:
         cancelado = foi_cancelada(documento) or documento.cancelado_em is not None
         situacao = "cancelado" if cancelado or cancelado_por_evento else "autorizado"
@@ -453,7 +458,7 @@ def _arquivo_emitido(documento: FiscalDocument, cancelado_por_evento: bool) -> A
         return None
     if foi_denegada:
         situacao = "denegado"
-    elif cstat and cstat not in CSTAT_INCERTA | CSTAT_PROCESSANDO:
+    elif cstat and cstat not in sem_desfecho:
         situacao = "rejeitado"
     else:
         situacao = "pendente"

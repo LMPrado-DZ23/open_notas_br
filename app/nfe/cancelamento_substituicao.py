@@ -13,7 +13,7 @@ campo `cstat`: quem recusou foi o motor, não a autoridade):
 
 | Regra NT 2018.004 §2.7 | Conferência |
 |---|---|
-| 580 / 2P12-22 | a nota a cancelar tem prova de autorização (100 ou 150) e não está cancelada |
+| 580 / 2P12-22 | a nota a cancelar tem prova de autorização (100, 120 ou 150) e não está cancelada |
 | P23 (`nProt`) | protocolo da cancelada com 15 posições: o leiaute do 110112 não aceita as 17 |
 | 920 / P15-10 | `tpEmis` da chave cancelada = 1 (normal) e da substituta = 9 (contingência off-line) |
 | 501 / 2P12-18 | autorização da cancelada há no máximo 168 horas (a UF pode reduzir: o autorizador decide) |
@@ -49,6 +49,7 @@ from app.nfe.base import digito_verificador
 from app.nfe.evento import SEM_110112_COM_17
 from app.nfe.reconciliacao import cstat_da_prova, foi_cancelada
 from app.nfe.validacao import _parse_xml
+from app.nfe.veredito import CSTAT_AUTORIZADA
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 #: NT 2018.004 §2 (Ajuste SINIEF 07/18) e regra 2P12-18 (rejeição 501).
@@ -69,8 +70,6 @@ CAMPOS_ITEM: Final = (
     "vProd",
     "indTot",
 )
-#: Prova de autorização de uso: 100, ou 150 (autorizada fora de prazo, que continua sendo autorização).
-CSTAT_AUTORIZADA: Final = frozenset({"100", "150"})
 TPEMIS_NORMAL: Final = "1"
 TPEMIS_OFFLINE: Final = "9"
 MODELO_NFCE: Final = "65"
