@@ -77,8 +77,7 @@ def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
         ("dhRecbto", "dhRecbto"),
         ("digVal", "digVal"),
     ):
-        texto = (inf.findtext(f"{{{NS}}}{tag}") or "").strip()
-        prova[campo] = texto or None
+        prova[campo] = veredito.texto_do_protocolo(inf, tag)
     return prova
 
 

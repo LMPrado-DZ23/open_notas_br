@@ -78,6 +78,27 @@ def tirar_alertas(raiz: etree._Element) -> etree._Element:
     return raiz
 
 
+def sem_espaco(valor: str | None) -> str | None:
+    """`xs:base64Binary` sem o espaço em branco do XML, que nele não tem significado; vazio é ausente."""
+    return re.sub(r"[ \t\r\n]+", "", valor or "") or None
+
+
+def texto_do_protocolo(no: etree._Element, tag: str) -> str | None:
+    """O campo do `infProt` sem o espaço em volta; o `digVal` (`DigestValueType`, `xmldsig-core-schema_v1.01.xsd`), sem
+    espaço nenhum. Vazio é ausente."""
+    texto = no.findtext(f".//{{{NS}}}{tag}")
+    return sem_espaco(texto) if tag == "digVal" else (texto or "").strip(" \t\r\n") or None
+
+
+def aparar_protocolo(raiz: etree._Element) -> etree._Element:
+    """A árvore com os campos do `infProt` sem o espaço em volta, para conferir no XSD, que nos `xs:string` o preserva e
+    recusa (`tiposBasico_v4.00.xsd`). Muda a árvore recebida."""
+    for inf_prot in raiz.iter(f"{{{NS}}}infProt"):
+        for filho in inf_prot:
+            filho.text = (filho.text or "").strip(" \t\r\n")
+    return raiz
+
+
 __all__ = [
     "CSTAT_AUTORIZADA",
     "CSTAT_SEM_PROVA",
@@ -86,6 +107,9 @@ __all__ = [
     "MODELOS",
     "Alerta",
     "alertas_do_xml",
+    "aparar_protocolo",
     "ler_alertas",
+    "sem_espaco",
+    "texto_do_protocolo",
     "tirar_alertas",
 ]

@@ -24,7 +24,7 @@ from app.core.config import get_settings
 from app.core.erro_seguro import falha_do_xsd
 from app.core.fiscal import hoje_em_brasilia
 from app.core.schemas import raiz_schemas
-from app.nfe.veredito import tirar_alertas
+from app.nfe.veredito import aparar_protocolo, tirar_alertas
 
 # Limite defensivo para XML fiscal recebido de transporte/armazenamento. O limite é deliberadamente
 # separado do limite de HTTP: esta camada também é chamada por jobs e por reconciliação local.
@@ -79,7 +79,7 @@ def validar_xml(
 
     Genérico porque a NF-e não é o único leiaute que passa por aqui: consulta de situação e retorno usam os
     próprios XSD, e cada um tem de ser validado no seu (validar consulta no schema da NF-e não provaria nada).
-    Os alertas do `protNFe` ficam fora da conferência (`app.nfe.veredito`).
+    Os alertas do `protNFe` e o espaço em volta dos campos dele ficam fora da conferência (`app.nfe.veredito`).
     """
     caminho = _base(schemas_dir) / f"nfe-{versao}" / arquivo
     if not caminho.exists():
@@ -91,7 +91,7 @@ def validar_xml(
         schema = etree.XMLSchema(etree.parse(str(caminho), parser=_parser_seguro()))
     except (etree.XMLSyntaxError, etree.XMLSchemaParseError) as exc:
         raise ErroValidacaoNFe(f"schema {arquivo} inválido: {exc}") from exc
-    raiz = tirar_alertas(_parse_xml(xml, contexto=arquivo))
+    raiz = aparar_protocolo(tirar_alertas(_parse_xml(xml, contexto=arquivo)))
 
     if not schema.validate(raiz):
         primeiro = schema.error_log[0] if schema.error_log else None
