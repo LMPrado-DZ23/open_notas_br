@@ -92981,7 +92981,7 @@
               }
             ],
             "title": "Valor",
-            "description": "sobre a receita do item inteira ou sem o `valor_icms` (Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º), a mesma no PIS e na COFINS: o `vBC` sai com a base que o valor prova"
+            "description": "sobre a receita do item inteira ou sem o `valor_icms` (Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º), a mesma no PIS e na COFINS: o `vBC` sai com a base que o valor prova. O motor confere a conta, não se o ICMS deveria estar na base: isso é decisão do emitente com o contador"
           }
         },
         "additionalProperties": false,

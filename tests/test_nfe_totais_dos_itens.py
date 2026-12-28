@@ -15,6 +15,7 @@ from app.certificates.cofre import CertificadoA1
 from app.contrato_v2.pedido import PedidoV2In, converter
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.assinatura import gerar_e_assinar_nfe
+from app.nfe.base import PisCofins, centavos
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, montar_nota
 from app.nfe.validacao import validar_xsd
 from hypothesis import example, given
@@ -746,25 +747,64 @@ def test_v1_pis_e_cofins_tem_a_mesma_base() -> None:
     assert [d["tag"] for d in erro.extras["detalhes"]] == ["ICMS/ICMS00/vICMS"]
 
 
-def test_v1_valor_pequeno_fica_com_a_base_mais_proxima() -> None:
-    """Num item de 1,00 com ICMS de 0,18 o centavo de tolerância cabe nas duas bases: decide a conta sem arredondar."""
+def _linha(valor: str, aliquota: str, icms: str, pis: str, cofins: str) -> dict[str, Any]:
+    icms_do_item = {"valor_unitario": valor, "aliquota_icms": aliquota, "valor_icms": icms}
+    return {**PEDIDO["itens"][0], **icms_do_item, **_contribuicoes(pis, cofins)}
 
-    def base(pis: str, cofins: str, extra: dict[str, Any] | None = None) -> str | None:
-        linha = {
-            "desconto": "1",
-            "valor_unitario": "2",
-            "aliquota_icms": "18",
-            "valor_icms": "0.18",
-        }
-        corpo = _pedido(1, {**linha, **(extra or _contribuicoes(pis, cofins))})
-        inf = conferir_totais(_assinar_v1({"modelo": "55", **corpo}))
-        return inf.findtext(_caminho("det/imposto/PIS/PISAliq/vBC"))
 
-    assert (base("0.02", "0.08"), base("0.01", "0.06")) == ("1.00", "0.82")
-    # Estes dois cabem nas duas bases.
-    assert (base("0.02", "0.07"), base("0.01", "0.07")) == ("1.00", "0.82")
-    zerada = {"cst": "01", "aliquota": "0", "valor": "0"}
-    assert base("0", "0", {"pis": zerada, "cofins": zerada}) == "1.00"  # empate: a receita inteira
+#: Cabe nas duas bases, 3,88 e 3,72.
+PEQUENO = _linha("3.88", "4", "0.16", "0.06", "0.29")
+SEM_ICMS = _linha("100", "18", "18.00", "1.35", "6.23")
+INTEIRA = _linha("100", "18", "18.00", "1.65", "7.60")
+SEM_PROVA = _linha("100", "18", "18.00", "9.99", "9.99")
+SEM_ALIQUOTA = {
+    **SEM_ICMS,
+    **{s: {"cst": "01", "aliquota": "0", "valor": "0"} for s in ("pis", "cofins")},
+}
+
+
+@pytest.mark.parametrize(
+    ("itens", "bases"),
+    [
+        ([PEQUENO], ["3.88"]),
+        ([SEM_ALIQUOTA], ["100.00"]),
+        # Quem decide o item pequeno é o resto da nota, em qualquer ordem.
+        ([PEQUENO, SEM_ICMS], ["3.72", "82.00"]),
+        ([SEM_ICMS, PEQUENO], ["82.00", "3.72"]),
+        ([PEQUENO, INTEIRA], ["3.88", "100.00"]),
+        # A nota se contradiz ou não prova nada: a receita inteira.
+        ([PEQUENO, SEM_ICMS, INTEIRA], ["3.88", "82.00", "100.00"]),
+        ([PEQUENO, PEQUENO], ["3.88", "3.88"]),
+        ([PEQUENO, SEM_PROVA], ["3.88", "100.00"]),
+        ([SEM_PROVA, SEM_ICMS], ["100.00", "82.00"]),
+        # Item sem ICMS tem uma base só, e não diz nada sobre a exclusão.
+        ([PEQUENO, _linha("50", "0", "0", "0.83", "3.80"), SEM_ICMS], ["3.72", "50.00", "82.00"]),
+    ],
+)
+def test_v1_item_que_cabe_nas_duas_bases_segue_a_nota(itens, bases) -> None:
+    xml = _assinar_v1({"modelo": "55", **copy.deepcopy(PEDIDO), "itens": copy.deepcopy(itens)})
+    inf = etree.fromstring(xml).find(f"{NS}infNFe")
+    for sigla in ("PIS", "COFINS"):
+        vbc = inf.findall(_caminho(f"det/imposto/{sigla}/{sigla}Aliq/vBC"))
+        assert [e.text for e in vbc] == bases
+
+
+@pytest.mark.parametrize("aliquotas", [("1.65", "7.6"), ("0.65", "3")])
+def test_v1_tributo_certo_sobre_a_receita_inteira_mantem_o_vbc(aliquotas) -> None:
+    """A varredura do revisor: 0,01 a 30,00, ICMS de 4% a 20%. O `vBC` é o de antes da base sem o ICMS existir."""
+    nota = montar_nota(PedidoNfeIn.model_validate({"modelo": "55", **_pedido()}))
+    item = nota.itens[0]
+    pis, cofins = (Decimal(a) for a in aliquotas)
+    mudou = []
+    for centavos_do_item in range(1, 3001):
+        receita = item.valor_total = Decimal(centavos_do_item) / 100
+        item.pis = PisCofins("01", pis, centavos(receita * pis / 100))
+        item.cofins = PisCofins("01", cofins, centavos(receita * cofins / 100))
+        for aliquota in (4, 7, 12, 18, 20):
+            item.valor_icms = centavos(receita * aliquota / 100)
+            if nota.bases_das_contribuicoes() != [receita]:
+                mudou.append((receita, aliquota))
+    assert mudou == []
 
 
 def test_v1_cst_sem_valor_nao_prova_base() -> None:

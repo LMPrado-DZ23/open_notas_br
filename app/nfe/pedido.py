@@ -151,7 +151,8 @@ class PisCofinsDoItemIn(Estrito):
         default=None,
         description=(
             "sobre a receita do item inteira ou sem o `valor_icms` (Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º), a "
-            "mesma no PIS e na COFINS: o `vBC` sai com a base que o valor prova"
+            "mesma no PIS e na COFINS: o `vBC` sai com a base que o valor prova. O motor confere a conta, não se o ICMS "
+            "deveria estar na base: isso é decisão do emitente com o contador"
         ),
     )
 
@@ -576,7 +577,7 @@ def _conferir_tributos(nota: NotaFiscal) -> None:
             if c is not None
         ]
         #: Cada um confere com uma base, e a base não é a mesma: nenhum dos dois está certo sozinho.
-        divergem = item.base_provada is None and all(
+        divergem = not item.bases_provadas and all(
             aliquota is None
             or valor is None
             or any(tributo_confere(base, aliquota, valor) for base in legais)

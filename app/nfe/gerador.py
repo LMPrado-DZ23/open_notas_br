@@ -18,7 +18,6 @@ from app.nfe.base import (
     ConteudoPronto,
     Destinatario,
     ErroDeNFe,
-    Item,
     NotaFiscal,
     PisCofins,
     _chave_de_acesso,
@@ -153,6 +152,7 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     total_desconto = Decimal("0")
     total_bc_icms = Decimal("0")
     total_contribuicao = {"PIS": Decimal("0"), "COFINS": Decimal("0")}
+    bases_contribuicao = nota.bases_das_contribuicoes()
     for numero, item in enumerate(nota.itens, start=1):
         det = _sub(inf, "det", None)
         det.set("nItem", str(numero))
@@ -205,7 +205,9 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
             _sub(situacao, "CSOSN", item.cst)
         for sigla, contribuicao in (("PIS", item.pis), ("COFINS", item.cofins)):
             assert contribuicao is not None  # `NotaFiscal.validar`
-            total_contribuicao[sigla] += _contribuicao(imposto, sigla, contribuicao, item)
+            total_contribuicao[sigla] += _contribuicao(
+                imposto, sigla, contribuicao, bases_contribuicao[numero - 1]
+            )
         if item.reforma is not None:
             # Ordem do XSD: `IBSCBS` vem depois de `IS` dentro de `imposto`.
             reforma.montar_grupo(imposto, item.reforma, ns=NS)
@@ -271,7 +273,9 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
-def _contribuicao(imposto: etree._Element, sigla: str, declarada: PisCofins, item: Item) -> Decimal:
+def _contribuicao(
+    imposto: etree._Element, sigla: str, declarada: PisCofins, base: Decimal
+) -> Decimal:
     """Grupo `PIS` ou `COFINS` do item, pelo CST declarado; devolve o valor, que entra no total."""
     tributada = declarada.aliquota is not None and declarada.valor is not None
     nome = "NT" if not tributada else "Aliq" if declarada.cst in ("01", "02") else "Outr"
@@ -279,9 +283,7 @@ def _contribuicao(imposto: etree._Element, sigla: str, declarada: PisCofins, ite
     _sub(grupo, "CST", declarada.cst)
     if declarada.aliquota is None or declarada.valor is None:
         return Decimal("0")
-    # Sem base que prove o valor (só no item sem desconto nem acréscimo, que não é conferido), a receita inteira.
-    base = item.base_provada
-    _sub(grupo, "vBC", _t(item.bases_contribuicao[0] if base is None else base))
+    _sub(grupo, "vBC", _t(base))
     _sub(grupo, f"p{sigla}", _t(declarada.aliquota, 4))
     _sub(grupo, f"v{sigla}", _t(declarada.valor))
     return declarada.valor

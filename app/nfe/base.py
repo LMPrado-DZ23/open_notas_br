@@ -215,23 +215,18 @@ class Item:
         return (receita, receita - icms) if 0 < icms < receita else (receita,)
 
     @property
-    def base_provada(self) -> Decimal | None:
-        """A base legal que explica o PIS e a COFINS declarados, a mesma para os dois, com um centavo de tolerância em cada
-        um. Valor pequeno cabe nas duas: fica a mais próxima da conta sem arredondar e, empatada, a receita inteira."""
+    def bases_provadas(self) -> tuple[Decimal, ...]:
+        """As bases legais que explicam o PIS e a COFINS declarados, a mesma para os dois, com um centavo de tolerância em
+        cada um. Valor pequeno cabe nas duas: quem escolhe é a nota (`NotaFiscal.bases_das_contribuicoes`)."""
         declaradas = [
             (c.aliquota, c.valor)
             for c in (self.pis, self.cofins)
             if c is not None and c.aliquota is not None and c.valor is not None
         ]
-        servem = [
+        return tuple(
             base
             for base in self.bases_contribuicao
             if all(tributo_confere(base, aliquota, valor) for aliquota, valor in declaradas)
-        ]
-        return min(
-            servem,
-            key=lambda base: sum(abs(base * aliq / 100 - valor) for aliq, valor in declaradas),
-            default=None,
         )
 
 
@@ -291,6 +286,20 @@ class NotaFiscal:
     conteudo: ConteudoPronto | None = None
     #: Grupo `infRespTec` configurado pelo tenant (NT 2018.005). `None` = tenant sem os dados: o grupo não sai.
     responsavel_tecnico: ResponsavelTecnico | None = None
+
+    def bases_das_contribuicoes(self) -> list[Decimal]:
+        """O `vBC` do PIS e da COFINS de cada item. Item que cabe nas duas bases segue a nota: sai sem o ICMS só quando
+        outro item prova essa base e nenhum prova a receita inteira. Na dúvida, ou sem prova, a receita inteira."""
+        provas = {
+            item.bases_contribuicao.index(item.bases_provadas[0])
+            for item in self.itens
+            if len(item.bases_contribuicao) == 2 and len(item.bases_provadas) == 1
+        }
+        sem_icms = provas == {1}
+        return [
+            (item.bases_provadas or item.bases_contribuicao[:1])[-1 if sem_icms else 0]
+            for item in self.itens
+        ]
 
     def validar(self) -> None:
         if self.modelo not in {"55", "65"}:
