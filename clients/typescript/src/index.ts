@@ -4310,7 +4310,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 482 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 488 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -6677,7 +6677,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
   }
 
-  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova */
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o cancelamento dela) com prova */
   postV2PorModeloDocumentosPorReferenciaEventos(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
   }

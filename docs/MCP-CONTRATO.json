@@ -1577,6 +1577,7 @@
               "cancelamento_prorrogacao_1",
               "cancelamento_prorrogacao_2",
               "cancelamento_substituicao",
+              "cancelamento_vinculacao",
               "comprovante_entrega",
               "conciliacao_financeira",
               "confirmacao_prestador",
@@ -1588,9 +1589,10 @@
               "prorrogacao_1_prazo",
               "prorrogacao_2_prazo",
               "registro_multimodal",
-              "rejeicao_prestador"
+              "rejeicao_prestador",
+              "vinculacao_pagamento"
             ],
-            "description": "nfe: conciliacao_financeira, cancelamento_conciliacao, insucesso_entrega, cancelamento_insucesso, comprovante_entrega, cancelamento_comprovante, ator_interessado, prorrogacao_1_prazo, prorrogacao_2_prazo, cancelamento_prorrogacao_1, cancelamento_prorrogacao_2; nfce: cancelamento_substituicao, conciliacao_financeira, cancelamento_conciliacao; nfse-nacional: confirmacao_prestador, rejeicao_prestador; cte: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; cte-simplificado: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; mdfe: encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento"
+            "description": "nfe: conciliacao_financeira, cancelamento_conciliacao, insucesso_entrega, cancelamento_insucesso, comprovante_entrega, cancelamento_comprovante, ator_interessado, prorrogacao_1_prazo, prorrogacao_2_prazo, cancelamento_prorrogacao_1, cancelamento_prorrogacao_2, vinculacao_pagamento, cancelamento_vinculacao; nfce: cancelamento_substituicao, conciliacao_financeira, cancelamento_conciliacao, vinculacao_pagamento, cancelamento_vinculacao; nfse-nacional: confirmacao_prestador, rejeicao_prestador; cte: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; cte-simplificado: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; mdfe: encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento"
           },
           "idempotencia": {
             "type": "string",
@@ -1637,7 +1639,9 @@
                     "prorrogacao_1_prazo",
                     "prorrogacao_2_prazo",
                     "cancelamento_prorrogacao_1",
-                    "cancelamento_prorrogacao_2"
+                    "cancelamento_prorrogacao_2",
+                    "vinculacao_pagamento",
+                    "cancelamento_vinculacao"
                   ]
                 }
               }
@@ -1657,7 +1661,9 @@
                   "enum": [
                     "cancelamento_substituicao",
                     "conciliacao_financeira",
-                    "cancelamento_conciliacao"
+                    "cancelamento_conciliacao",
+                    "vinculacao_pagamento",
+                    "cancelamento_vinculacao"
                   ]
                 }
               }

@@ -169,7 +169,7 @@
 | `POST` | `/v2/{modelo}/documentos` | Emite o documento: valida, monta, assina, valida no XSD e transmite | `modelo` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}` | Estado do documento com prova, sem ir à autoridade | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
-| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o cancelamento dela) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query), `via` (query), `If-None-Match` (header) |
@@ -1212,6 +1212,15 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `dhSaiEnt` | string ou null | não |
+| `dPrevEntrega` | string ou null | não |
+| `cMunFGIBS` | string ou null | não |
+| `tpImp` | string ou null | não |
+| `infAdFisco` | string ou null | não |
+| `obsCont` | lista de ObservacaoNfeIn ou null | não |
+| `obsFisco` | lista de ObservacaoNfeIn ou null | não |
+| `procRef` | lista de ProcRefNfeIn ou null | não |
+| `agropecuario` | AgropecuarioIn ou null | não |
 | `tpEmis` | `1` \| `4` \| `5` \| `6` \| `7` \| `9` | não |
 | `dhCont` | string ou null | não |
 | `xJust` | string ou null | não |
@@ -1229,7 +1238,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `indPres` | string | sim |
 | `indIntermed` | string ou null | não |
 | `NFref` | lista de NfRefIn ou null | não |
-| `emitente` | app__nfe__pedido__EmitenteIn | sim |
+| `emitente` | EmitenteV2In | sim |
 | `destinatario` | DestinatarioV2In ou null | não |
 | `itens` | lista de ItemV2In | sim |
 | `total` | TotalV2In | sim |
@@ -1239,12 +1248,15 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `infCpl` | string ou null | não |
 | `nfce` | NfceV2In ou null | não |
 | `cenario_simulacao` | `autorizar` \| `autorizar_com_alerta` \| `rejeitar` \| `denegar` \| `sem_resposta` ou null | não |
-| `cobr` | objeto ou null | não |
+| `cobr` | CobrIn ou null | não |
+| `gPgtoVinc` | PagamentosVinculadosIn ou null | não |
 | `retirada` | objeto ou null | não |
 | `entrega` | objeto ou null | não |
 | `autXML` | objeto ou null | não |
 | `exporta` | objeto ou null | não |
 | `compra` | objeto ou null | não |
+| `cana` | objeto ou null | não |
+| `cIndOp` | objeto ou null | não |
 | `infRespTec` | objeto ou null | não |
 | `gCompraGov` | CompraGovIn ou null | não |
 | `gPagAntecipado` | objeto ou null | não |
@@ -1732,6 +1744,118 @@ Três avisos falam de rejeição pelo autorizador:
   `gTribSN` (rejeições 1101 e 1103).
 - `SIMPLES_REGRA_ADIADA`: NFCom, BP-e ou CT-e em produção até 28/02/2027 com `gTribSN` que não corresponde ao
   regime do emitente (rejeições 1101 e 1103 a 1106). O documento sai agora e é recusado a partir de 01/03/2027.
+
+Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
+
+- `LIMITE_DO_VAREJO`: `vNF` acima de R$ 200.000,00 na NFC-e e na NF-e com `tpImp` 6 (rejeição 780). É o valor padrão;
+  a UF pode ter outro, e a SEFAZ pode rejeitar a nota.
+- `DANFE_DIFERE_DO_TPIMP`: o XML leva o `tpImp` pedido, mas o PDF daqui não segue o campo. O `a4` sai sempre em
+  paisagem, e o DANFE Simplificado Tipo 2 (`tpImp` 6) ainda não tem impresso.
+- `DHSAIENT_FORA_DO_ACEITO`: `dhSaiEnt` a mais de 30 dias da emissão, ou saída antes dela (rejeições 504 a 506).
+- `IEST_EM_OPERACAO_INTERNA`: `emitente.IEST` com `idDest` 1 (rejeição 347, com exceção em algumas UFs).
+- `SUFRAMA_SEM_INSCRICAO`: `motDesICMS` 7 sem `destinatario.ISUF` (rejeição 625).
+- `REGIME_ESPECIAL_FORA_DO_PADRAO`: `procRef` com `tpAto` 08 ou 10 e `nProc` fora do padrão da UF do emitente, também
+  na NFC-e (rejeição 941; hoje só o PR publicou o padrão, `NNNNN/AAAA`).
+- `DEFENSIVO_SEM_RECEITUARIO` e `RECEITUARIO_SEM_DEFENSIVO`: item de defensivo agrícola sem o receituário, ou o
+  contrário (rejeições 835 e 309).
+- `ANIMAL_SEM_GUIA`: gado bovino sem guia de trânsito, com emitente na BA, em GO, no MA ou em MT (rejeição 836).
+- `GUIA_ANIMAL_SEM_ANIMAL` e `GUIA_VEGETAL_SEM_VEGETAL`: guia sem o produto dela (rejeições 310 e 312).
+- `GTIN_14_COM_ZERO_A_FRENTE`: `cEAN` ou `cEANTrib` de 14 dígitos que começa com zero, também na NFC-e. A nota sai.
+- `UNIDADE_TRIBUTAVEL_DIVERGENTE`: `vUnTrib` x `qTrib` diferente do `vProd`, também na NFC-e (rejeição 630).
+- `RECOPI_INVALIDO`: `nRECOPI` fora da estrutura ou com dígito errado (rejeição 350).
+- `IDENTPROD_FORA_DO_LEIAUTE`: `identProd` sem `cIdentProd`, ou NCM 85171300 sem o tipo 04 (inclusive sem
+  `identProd` ou sem `tpIdentProd`), também na NFC-e.
+  O leiaute pede, mas nenhuma regra recusa.
+- `TPATO_FORA_DA_SEFAZ`: `procRef` com `tpAto` e `indProc` diferente de 0, também na NFC-e. O leiaute pede, mas nenhuma
+  regra recusa.
+- `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota sem XML autorizado na conta, ou uma `refNFeSig`. Se for
+  NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).
+- `CFOP_DE_COMBUSTIVEL_SEM_COMB`: CFOP de combustível ou lubrificante sem o grupo `comb`, também na NFC-e (rejeição 660).
+- `COMBUSTIVEL_SEM_ENCERRANTE`: produto vendido na bomba, na NFC-e ou na NF-e com `tpImp` 6, sem `comb.encerrante`
+  (rejeição 378).
+- `ALIQUOTA_MONOFASICA_DIFERENTE`: alíquota do ICMS monofásico diferente da tabela do Portal na data da emissão, também na
+  NFC-e. Nenhuma regra recusa; confira se o imposto foi retido em outra vigência.
+- `ICMS_RETIDO_DIVERGENTE`: no CST 61, `vICMSMonoRet` diferente de `qBCMonoRet` x `adRemICMSRet`, também na NFC-e. Nenhuma
+  regra recusa.
+- `CST_NO_SIMPLES_NACIONAL`: emitente com CRT 1 e CST no lugar do CSOSN, também na NFC-e (rejeição 590). Os CST do ICMS
+  monofásico (02, 15, 53 e 61) não avisam. No CRT 4 (MEI) o CST comum é recusado (782), menos com `idDest` 3,
+  em que também só avisa.
+- `ALIQUOTA_IBS_CBS_SEM_TABELA`: desde 2027, item com `gIBSCBSMono`, também na NFC-e. A tabela oficial das alíquotas não foi
+  publicada: confira a alíquota e o valor cobrado antes.
+- `TOTAL_MONOFASICO_DIVERGENTE`: desde 2027, `vTotIBSMonoItem` ou `vTotCBSMonoItem` diferente do valor próprio mais o da
+  retenção, também na NFC-e (rejeições 1070 e 1071, ainda sem data).
+
+## Combustíveis e botijão de gás
+
+`itens[].comb` leva o grupo de combustíveis e lubrificantes na NF-e e na NFC-e. Item de um botijão de 13 kg na NFC-e, com o
+ICMS monofásico cobrado antes (CST 61, que vale também no Simples):
+
+```json
+{
+  "cProd": "P13",
+  "xProd": "BOTIJAO DE GAS 13 KG",
+  "NCM": "27111910",
+  "CEST": "0601100",
+  "CFOP": "5656",
+  "uCom": "UN",
+  "qCom_dec": "1.0000",
+  "vUnCom_dec": "110.00",
+  "vProd_cents": 11000,
+  "uTrib": "KG",
+  "qTrib_dec": "13.0000",
+  "vUnTrib_dec": "8.4615384615",
+  "indTot": "1",
+  "comb": {
+    "cProdANP": "210203001",
+    "descANP": "GLP",
+    "pGLP_ppm": 1000000,
+    "UFCons": "GO"
+  },
+  "ICMS": {
+    "orig": "0",
+    "CST": "61",
+    "qBCMonoRet_dec": "13.0000",
+    "adRemICMSRet_dec": "1.4700",
+    "vICMSMonoRet_cents": 1911
+  },
+  "PIS": {
+    "CST": "04"
+  },
+  "COFINS": {
+    "CST": "04"
+  }
+}
+```
+
+- O botijão é vendido por unidade e tributado em quilogramas: `uTrib` é a da tabela do ICMS monofásico (rejeição 854).
+- No total vão `qBCMonoRet_dec` e `vICMSMonoRet_cents`, a soma dos itens. O valor não entra no `vNF`.
+- A quantidade do item tem até quatro casas. A do total é a soma arredondada para duas, com um centésimo de tolerância; o XML
+  leva a soma do motor.
+- `pGLP_ppm`, `pGNn_ppm` e `pGNi_ppm` somam 1000000 (855). Com gás natural, a NF-e para revenda leva também `origComb` (909).
+- CST 02, 15, 53 ou 61 sem `comb` é recusado (959), e produto da tabela com outro CST também (960). Lubrificante não está nela:
+  use o CST ou o CSOSN dele, com `comb`.
+- As alíquotas monofásicas do IBS e da CBS são as que você informar: a tabela oficial delas ainda não foi publicada.
+
+## O que a NF-e passou a recusar
+
+Recusas com `422 REGRA_LEIAUTE` de pedidos que o motor aceitava e a SEFAZ rejeita. Quem decide a data é o `dhEmi`, em
+Brasília; `simulacao` segue a data de homologação. A repetição de uma referência já gravada devolve a mesma nota.
+
+| Rejeição | O que recusa | Homologação | Produção |
+|---|---|---|---|
+| 681 | `NFref.refNF` (modelos 1 e 2) | 01/09/2026 | 05/10/2026 |
+| 682 | `NFref.refNFP`; a contranota referencia a NF-e do produtor em `refNFe` | 01/09/2026 | 05/10/2026 |
+| 924 | `NFref.refECF` | 01/09/2026 | 05/10/2026 |
+| 679 | NF-e de saída, com `finNFe` 1 ou 3, que referencia NFC-e, CF-e ou NF-e da conta com `tpImp` 6 | 01/09/2026 | 14/12/2026 |
+| 375 | CFOP 5.929 ou 6.929 com `refNFe` de NFC-e | 01/09/2026 | 14/12/2026 |
+| 817 | `uTrib` (ou `uCom`, sem ela) diferente da unidade do NCM na exportação e nos CFOP vinculados a ela | sempre | sempre |
+| 255 | `finNFe` 4 com mais de um `NFref` | sempre | sempre |
+
+Na NFC-e, e na NF-e com `tpImp` 6, também é recusado o `indTot` 0 (774). A 704,
+`dhEmi` mais de 5 minutos antes da recepção, quem confere é a SEFAZ.
+
+Os campos `gIdentificacaoAdicional` e `gContranotaPR` só são conferidos (1291 a 1302) na nota emitida desde 22/02/2027 em
+homologação e 22/03/2027 em produção.
 
 ## Avisos de webhook
 

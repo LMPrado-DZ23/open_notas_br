@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `deac775` (deac775aa1733b3e4622e9102a2c28fb6a928ceb) |
+| Commit | `018cac5` (018cac553698d0743c6e081de830ea53ba2bfa77) |
 | Data da medição | 2026-12-28 |
-| Testes coletados | 28300 |
-| Rotas na API | 445 |
-| Tabelas ORM | 70 |
-| Migrations | 75 (head `0091`) |
-| Escopo fiscal universal V7 | 87.21%; 532 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 382/438, 94 N/A oficiais |
+| Testes coletados | 32905 |
+| Rotas na API | 451 |
+| Tabelas ORM | 72 |
+| Migrations | 80 (head `0100`) |
+| Escopo fiscal universal V7 | 87.72%; 550 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 400/456, 94 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -43,10 +43,10 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 
 | Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
-| **NFS-e nacional** | 27 | 18 | 2 | 1 | 6 |
-| **NFS-e municipal (ABRASF)** | 25 | 19 | 0 | 2 | 0 |
-| **NF-e (55)** | 26 | 23 | 1 | 0 | 0 |
-| **NFC-e (65)** | 22 | 18 | 0 | 1 | 0 |
+| **NFS-e nacional** | 28 | 19 | 2 | 1 | 6 |
+| **NFS-e municipal (ABRASF)** | 26 | 20 | 0 | 2 | 0 |
+| **NF-e (55)** | 37 | 34 | 1 | 0 | 0 |
+| **NFC-e (65)** | 25 | 21 | 0 | 1 | 0 |
 | **CT-e (57)** | 39 | 33 | 0 | 0 | 0 |
 | **CT-e OS (67)** | 25 | 17 | 1 | 0 | 0 |
 | **MDF-e (58)** | 22 | 17 | 0 | 0 | 0 |
@@ -66,7 +66,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **Integra Contador** | 59 | 48 | 0 | 11 | 0 |
 | **Operação e escala (V7 E15)** | 9 | 9 | 0 | 0 | 0 |
 | **Simples completo (Emenda 03, A0)** | 38 | 32 | 3 | 0 | 0 |
-| **Adiamento da CBS, do IBS e do IS (01 e 02/2027)** | 10 | 10 | 0 | 0 | 0 |
+| **Adiamento da CBS, do IBS e do IS (01 e 02/2027)** | 12 | 12 | 0 | 0 | 0 |
 
 ## Tabelas fiscais oficiais
 

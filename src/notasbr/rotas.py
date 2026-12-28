@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """482 rotas públicas do contrato, uma por método."""
+    """488 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -6637,7 +6637,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova"""
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o cancelamento dela) com prova"""
         return self._chamar(
             "POST",
             f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/eventos",

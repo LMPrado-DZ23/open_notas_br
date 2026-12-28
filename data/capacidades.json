@@ -3479,6 +3479,18 @@
           "evidencia": "tests/test_contrato_v2_nfse.py",
           "fonte": "",
           "nota": "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do serviço, tributação do ISS, retenções e IBS/CBS no pedido, com as tags do infDPS, conferidos pelas regras do Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade, com o total de 2027 (vTotNF) e a simulação que calcula pela competência e passa no XSD (tests/test_contrato_v2_nfse_conteudo.py e tests/test_nfse_nacional_2027.py). Arredondamento do IBS e da CBS pela SEFIN sem fonte, a conferir na produção restrita. Obra (serv/obra) por código, CIB ou endereço no Brasil e no exterior, com E0370 a E0386, impresso, substituição, cancelamento, reconsulta e exportação (tests/test_nfse_obra.py); DPS do tomador e do intermediário na importação de serviço (tests/test_nfse_importacao_de_servico.py). Pendentes: DV do CIB (E0373) e CEP no município da prestação (E0380), sem fonte em sources/: a SEFIN decide"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "importação em lote com prévia"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_importacao_emissao.py",
+          "fonte": "",
+          "nota": "POST /v2/nfse-nacional/importacoes, PostgreSQL real e SEFIN falsa: CSV ou TXT com cabeçalho, prévia por linha com as funções da emissão unitária (nada emitido, numerado nem enviado), confirmação única pelo hash da prévia, emissão no worker pela referência da linha, sem duplicar em reenvio, dois workers ou queda no meio; linha incerta espera a reconsulta; cancelamento e prazo de espera só do que não foi enviado; CSV das recusadas para corrigir e reenviar; rodízio entre empresas. Sem NF-e, NFC-e e outros modelos, obra, exportação, evento, intermediário e dedução (docs/DECISOES.md, 2026-12-26)"
         }
       ]
     },
@@ -3654,6 +3666,18 @@
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
           "nota": "número do RPS pelo contador da configuração fiscal (UPDATE ... RETURNING), o mesmo da DPS, com concorrência provada em tests/test_concorrencia_numeracao.py"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "importação em lote com prévia"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_importacao_municipal.py",
+          "fonte": "",
+          "nota": "POST /v2/nfse-municipal/importacoes, PostgreSQL real e município falso: CSV ou TXT com cabeçalho, prévia por linha com as funções da emissão unitária (nada emitido, numerado nem enviado), confirmação única pelo hash da prévia, emissão no worker pela referência da linha, sem duplicar em reenvio, dois workers ou queda no meio; linha incerta espera a reconsulta; cancelamento e prazo de espera só do que não foi enviado; CSV das recusadas para corrigir e reenviar; rodízio entre empresas. Sem NF-e, NFC-e e outros modelos, obra, exportação, evento, intermediário e dedução (docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "emissão municipal por padrão",

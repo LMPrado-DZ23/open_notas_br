@@ -12982,7 +12982,8 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)",
+        "summary": "Consulta a situação da NFC-e modelo 65 na SEFAZ",
+        "description": "Se a chave é de uma NFC-e sua, já autorizada aqui, a consulta que lista o cancelamento registrado grava a prova dele: a\nnota passa a cancelada, como no cancelamento pedido aqui. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF\npassa a sair com \"SITUAÇÃO A CONFIRMAR\", e o 100 de outra consulta não tira a marca. Para a nota válida marcada por\nengano, `POST /v1/nfce/{chave}/reconciliar`. Resposta com o protocolo de outra autorização não grava nada.",
         "operationId": "situacao_nfce_v1_nfce__chave__situacao_get",
         "parameters": [
           {
@@ -13074,6 +13075,7 @@
           "nfce"
         ],
         "summary": "Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito",
+        "description": "Também é por aqui que o emitente confirma a NFC-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e\ncujo PDF sai com \"SITUAÇÃO A CONFIRMAR\". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não\nlista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a\nmarca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota\nautorizada sem a marca é 422.\n\nNota sem resposta que o Fisco já cancelou (101, 151 ou 155): termina cancelada, se a resposta traz o protocolo da autorização\ne o evento de cancelamento. Faltando um dos dois, nada é gravado; consulte de novo mais tarde, sem reenviar a nota.",
         "operationId": "reconciliar_nfce_v1_nfce__chave__reconciliar_post",
         "parameters": [
           {
@@ -13606,7 +13608,8 @@
         "tags": [
           "nfe"
         ],
-        "summary": "Consulta a situação da NF-e na SEFAZ (não altera nada)",
+        "summary": "Consulta a situação da NF-e na SEFAZ",
+        "description": "Se a chave é de uma NF-e sua, já autorizada aqui, a consulta que lista o cancelamento registrado grava a prova dele: a\nnota passa a cancelada, como no cancelamento pedido aqui. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF\npassa a sair com \"SITUAÇÃO A CONFIRMAR\", e o 100 de outra consulta não tira a marca. Para a nota válida marcada por\nengano, `POST /v1/nfe/{chave}/reconciliar`. Resposta com o protocolo de outra autorização não grava nada.",
         "operationId": "situacao_nfe_v1_nfe__chave__situacao_get",
         "parameters": [
           {
@@ -13698,6 +13701,7 @@
           "nfe"
         ],
         "summary": "Reconcilia documento sem confirmação: consulta a chave e grava o veredito",
+        "description": "Também é por aqui que o emitente confirma a NF-e autorizada que uma consulta disse encerrada (101, 102, 151 ou 155) e\ncujo PDF sai com \"SITUAÇÃO A CONFIRMAR\". A marca só sai se a consulta nova responde 100 ou 150 com o protocolo gravado e não\nlista nenhum cancelamento; se ela lista o cancelamento registrado, a nota passa a cancelada; em qualquer outro caso a\nmarca fica, e a resposta traz o código dela com `autorizada` falso. O pedido fica na trilha de auditoria. Nota\nautorizada sem a marca é 422.\n\nNota sem resposta que o Fisco já cancelou (101, 151 ou 155): termina cancelada, se a resposta traz o protocolo da autorização\ne o evento de cancelamento. Faltando um dos dois, nada é gravado; consulte de novo mais tarde, sem reenviar a nota.",
         "operationId": "reconciliar_nfe_v1_nfe__chave__reconciliar_post",
         "parameters": [
           {
@@ -16673,17 +16677,51 @@
               "anyOf": [
                 {
                   "type": "integer",
-                  "maximum": 200,
+                  "maximum": 999999999999999,
                   "minimum": 1
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Quantidade de etiquetas. Sem isso, usa o transp/vol do XML.",
+              "description": "Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem.",
               "title": "Volumes"
             },
-            "description": "Quantidade de etiquetas. Sem isso, usa o transp/vol do XML."
+            "description": "Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem."
+          },
+          {
+            "name": "volume_inicial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999999999999999,
+              "minimum": 1,
+              "description": "Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total.",
+              "default": 1,
+              "title": "Volume Inicial"
+            },
+            "description": "Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total."
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2000,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume.",
+              "title": "Quantidade"
+            },
+            "description": "Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume."
           },
           {
             "name": "X-API-Key",
@@ -19210,6 +19248,7 @@
           "transporte"
         ],
         "summary": "Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento",
+        "description": "A consulta que lista o cancelamento registrado (110111) ou, no CT-e e no CT-e OS, a marcação de substituição (240140)\ngrava a prova: o documento passa a cancelado ou substituído. O 101, 102, 151 ou 155 sem o evento não muda o estado: o PDF\npassa a sair com \"SITUAÇÃO A CONFIRMAR\", e o 100 de outra consulta não tira a marca. Para o documento válido marcado\npor engano, `confirmar=true`.",
         "operationId": "consultar_por_chave_v1_transportes_consulta_get",
         "parameters": [
           {
@@ -19264,6 +19303,18 @@
               "title": "Ambiente"
             },
             "description": "1 produção, 2 homologação"
+          },
+          {
+            "name": "confirmar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Pede para tirar a marca \"SITUAÇÃO A CONFIRMAR\" que uma consulta anterior deixou no documento autorizado. Ela só sai se esta consulta responde 100 ou 150 com o protocolo gravado e não lista cancelamento nem substituição; senão a resposta traz o código da marca com `autorizada` falso. Exige o escopo `emissao`, fica na trilha de auditoria e, sem marca, é 422.",
+              "default": false,
+              "title": "Confirmar"
+            },
+            "description": "Pede para tirar a marca \"SITUAÇÃO A CONFIRMAR\" que uma consulta anterior deixou no documento autorizado. Ela só sai se esta consulta responde 100 ou 150 com o protocolo gravado e não lista cancelamento nem substituição; senão a resposta traz o código da marca com `autorizada` falso. Exige o escopo `emissao`, fica na trilha de auditoria e, sem marca, é 422."
           },
           {
             "name": "X-API-Key",
@@ -22863,6 +22914,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_bpe_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -23431,6 +23483,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_bpe_tm_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -23902,6 +23955,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_bpe_ta_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -24529,6 +24583,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_nf3e_v2_nf3e_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -25137,6 +25192,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_cte_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -25759,6 +25815,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_cteos_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -26381,6 +26438,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_cte_simplificado_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -27003,6 +27061,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_mdfe_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -29927,6 +29986,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_nfcom_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -30637,6 +30697,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_nfag_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -31347,6 +31408,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_nfgas_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -31980,6 +32042,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_v2_dce_documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -32782,6 +32845,7 @@
           "contrato-v2"
         ],
         "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "description": "Resolve o documento sem desfecho. O que já está `autorizado`, com a prova gravada, volta como está, sem pergunta ao autorizador: **esta rota não descobre o cancelamento nem a substituição feitos em outro sistema**, e o PDF segue sem marca. Para perguntar a situação de um documento autorizado: `GET /v1/nfe/{chave}/situacao`, `GET /v1/nfce/{chave}/situacao`, `GET /v1/transportes/consulta` (CT-e, CT-e OS e MDF-e) ou `POST /v1/{modelo}/{chave}/consultar` (BP-e, NF3e, NFCom, NFAg, NFGás e DC-e). Se a consulta do `/v1` lista o cancelamento registrado de NF-e, NFC-e, CT-e, CT-e OS ou MDF-e, o documento passa a `cancelado` também aqui.",
         "operationId": "reconsultar_documento_v2__modelo__documentos__referencia__reconsultar_post",
         "parameters": [
           {
@@ -32919,7 +32983,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o cancelamento dela) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -33071,7 +33135,7 @@
           "contrato-v2"
         ],
         "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
-        "description": "ONB-040: evento em `situacao_incerta` é resolvido pela consulta de situação da NF-e.\n\n- o autorizador lista o evento com prova → `registrado` (e o documento `cancelado`, se for cancelamento),\n  com o `procEventoNFe` gravado como veio;\n- o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →\n  `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;\n- qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica\n  `situacao_incerta`. Nunca `registrado` sem prova.",
+        "description": "ONB-040: evento em `situacao_incerta` é resolvido pela consulta de situação da NF-e.\n\n- o autorizador lista o evento com prova → `registrado` (e o documento `cancelado`, se for cancelamento),\n  com o `procEventoNFe` gravado como veio;\n- o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →\n  `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;\n- qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica\n  `situacao_incerta`. Nunca `registrado` sem prova;\n- vinculação de pagamento e o cancelamento dela: quem registra é a SVRS, e a consulta é a da UF da nota. A ausência\n  na UF não prova nada, e o evento segue `situacao_incerta`: a saída é repetir o mesmo pedido, que reenvia o mesmo XML.",
         "operationId": "reconsultar_evento_v2__modelo__documentos__referencia__eventos__idempotencia__reconsultar_post",
         "parameters": [
           {
@@ -36794,6 +36858,39 @@
         "title": "AgregadoraIn",
         "description": "`det/gAgregadora` (faturamento agregador): o cClass e o `vTotDFe` da nota agregada (NT 2026.004 v1.02 §8)."
       },
+      "AgropecuarioIn": {
+        "properties": {
+          "defensivo": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DefensivoIn"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defensivo"
+          },
+          "guiaTransito": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GuiaTransitoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AgropecuarioIn",
+        "description": "`agropecuario` (NT 2024.003 v1.10): receituários de defensivo **ou** uma guia de trânsito."
+      },
       "AjusteBCIn": {
         "properties": {
           "p_ajuste_issqn": {
@@ -37479,7 +37576,8 @@
           },
           "total_servicos": {
             "type": "string",
-            "title": "Total Servicos"
+            "title": "Total Servicos",
+            "description": "Soma do valor dos serviços prestados. A NFS-e de importação de serviço (`tpEmit` 2 e 3) fica de fora: quem a emite comprou o serviço."
           },
           "total_iss": {
             "anyOf": [
@@ -37515,7 +37613,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota padrão de 2027 e o motivo de cada fatura pendente."
+            "description": "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota padrão de 2027, NFS-e de importação de serviço fora de `total_servicos` e o motivo de cada fatura pendente."
           },
           "pendencias": {
             "items": {
@@ -37667,7 +37765,8 @@
           },
           "total_servicos": {
             "type": "string",
-            "title": "Total Servicos"
+            "title": "Total Servicos",
+            "description": "Soma do valor dos serviços prestados. A NFS-e de importação de serviço (`tpEmit` 2 e 3) fica de fora: quem a emite comprou o serviço."
           },
           "total_iss": {
             "anyOf": [
@@ -37703,7 +37802,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota padrão de 2027 e o motivo de cada fatura pendente."
+            "description": "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota padrão de 2027, NFS-e de importação de serviço fora de `total_servicos` e o motivo de cada fatura pendente."
           },
           "pendencias": {
             "items": {
@@ -47187,6 +47286,34 @@
         "title": "CertificadoOut",
         "description": "Metadados do certificado. Sem PFX, sem senha, sem chave privada."
       },
+      "CideIn": {
+        "properties": {
+          "qBCProd_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$",
+            "title": "Qbcprod Dec"
+          },
+          "vAliqProd_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Valiqprod Dec"
+          },
+          "vCIDE_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcide Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "qBCProd_dec",
+          "vAliqProd_dec",
+          "vCIDE_cents"
+        ],
+        "title": "CideIn"
+      },
       "CiotIn": {
         "properties": {
           "codigo": {
@@ -47504,6 +47631,39 @@
           "dependem_de_driver_municipal"
         ],
         "title": "CoberturaOut"
+      },
+      "CobrIn": {
+        "properties": {
+          "fat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FatIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dup": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DupIn"
+                },
+                "type": "array",
+                "maxItems": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CobrIn",
+        "description": "Cobrança (grupo Y): fatura e duplicatas. Só na NF-e: a NFC-e a recusa (Y01-10, 760)."
       },
       "CobrTag": {
         "properties": {
@@ -48160,6 +48320,170 @@
         ],
         "title": "ComExtIn",
         "description": "`comExt` (`TCComExterior`)."
+      },
+      "CombIn": {
+        "properties": {
+          "cProdANP": {
+            "type": "string",
+            "pattern": "^[0-9]{9}$",
+            "title": "Cprodanp",
+            "description": "código da Tabela de Produtos da ANP (761); GLP é 210203001"
+          },
+          "descANP": {
+            "type": "string",
+            "maxLength": 95,
+            "minLength": 2,
+            "title": "Descanp"
+          },
+          "pGLP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pglp Ppm",
+            "description": "GLP derivado do petróleo. No produto 210203001, e só nele (461), pGLP, pGNn e pGNi somam 100% (855)"
+          },
+          "pGNn_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pgnn Ppm",
+            "description": "gás natural nacional (GLGNn)"
+          },
+          "pGNi_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pgni Ppm",
+            "description": "gás natural importado (GLGNi)"
+          },
+          "vPart_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vpart Cents",
+            "description": "valor de partida por quilograma de GLP, sem ICMS: facultativo"
+          },
+          "CODIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,21}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codif",
+            "description": "registro no CODIF, onde a UF o exige"
+          },
+          "qTemp_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qtemp Dec",
+            "description": "quantidade faturada à temperatura ambiente, quando a ajustada é outra"
+          },
+          "UFCons": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Ufcons",
+            "description": "UF de consumo; EX no exterior"
+          },
+          "CIDE": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CideIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "encerrante": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EncerranteIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "venda na bomba: na NF-e, só com CFOP 5656 ou 5667 (379); a falta na NFC-e sai com aviso (378)"
+          },
+          "pBio_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pbio Ppm",
+            "description": "índice de mistura do biocombustível, só no produto em que a tabela o prevê (907 e 908)"
+          },
+          "origComb": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OrigCombIn"
+                },
+                "type": "array",
+                "maxItems": 30
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origcomb",
+            "description": "origem por UF: soma 100%, com tolerância de 0,1 (958). Nos gases 210203001, 210203003, 210203004 e 210203005, a soma é por indImport"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cProdANP",
+          "descANP",
+          "UFCons"
+        ],
+        "title": "CombIn",
+        "description": "`comb` (grupo LA): combustíveis e lubrificantes. Unidade, `pBio`, `origComb` e o CST seguem a Tabela de Combustíveis\nSujeitos à Tributação Monofásica do Portal da NF-e na data da emissão."
       },
       "ComercialExportadora": {
         "properties": {
@@ -51444,6 +51768,22 @@
         "title": "ContingenciaV2Out",
         "description": "O bloco `contingencia` da consulta. A prova da autorização continua em `prova`."
       },
+      "ContranotaPrIn": {
+        "properties": {
+          "cIndOpCN": {
+            "type": "string",
+            "pattern": "^[1-5]$",
+            "title": "Cindopcn",
+            "description": "1 contranota de fixação, 2 simples, 3 complementação (as três exigem NFref/refNFe do produtor), 4 entrada sem nota do produtor, 5 entrada com nota posterior do produtor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cIndOpCN"
+        ],
+        "title": "ContranotaPrIn"
+      },
       "ContratanteIn": {
         "properties": {
           "nome": {
@@ -54143,6 +54483,29 @@
         ],
         "title": "DeclaracaoIn"
       },
+      "DefensivoIn": {
+        "properties": {
+          "nReceituario": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Nreceituario"
+          },
+          "CPFRespTec": {
+            "type": "string",
+            "pattern": "^[0-9]{11}$",
+            "title": "Cpfresptec",
+            "description": "responsável técnico que emitiu o receituário"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nReceituario",
+          "CPFRespTec"
+        ],
+        "title": "DefensivoIn"
+      },
       "DelegacaoIn": {
         "properties": {
           "documentos": {
@@ -55076,6 +55439,82 @@
       },
       "DestinatarioV2In": {
         "properties": {
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,14}$",
+                "description": "só dígitos, com DDD"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "ISUF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isuf",
+            "description": "inscrição na SUFRAMA: só NF-e (730), com dígito válido (235), para AC, AM, RO, RR, Macapá e Santana (251)"
+          },
+          "IM": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Im"
+          },
+          "cCIBObra": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12,
+                "minLength": 12
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ccibobra",
+            "description": "cadastro imobiliário da obra"
+          },
+          "gIdentificacaoAdicional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentificacaoAdicionalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "documento": {
             "anyOf": [
               {
@@ -59512,6 +59951,48 @@
         ],
         "title": "DocumentosAjusteIn"
       },
+      "DupIn": {
+        "properties": {
+          "nDup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ndup"
+          },
+          "dVenc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dvenc"
+          },
+          "vDup_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdup Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vDup_cents"
+        ],
+        "title": "DupIn",
+        "description": "Parcela (Y07): `nDup` com três algarismos, em sequência desde 001 (Y08-10), e `dVenc` (Y09-20)."
+      },
       "DupTag": {
         "properties": {
           "nDup": {
@@ -59874,6 +60355,36 @@
         "title": "EfetuarOpcaoRegime",
         "description": "`EFETUAROPCAOREGIME101`: adesão anual ao regime de competência ou de caixa (ato com efeito fiscal)."
       },
+      "EmbalagemIn": {
+        "properties": {
+          "xEmb": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 1,
+            "title": "Xemb"
+          },
+          "qVolEmb_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,8}(\\.[0-9]{1,3})?$",
+            "title": "Qvolemb Dec"
+          },
+          "uEmb": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 1,
+            "title": "Uemb"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xEmb",
+          "qVolEmb_dec",
+          "uEmb"
+        ],
+        "title": "EmbalagemIn",
+        "description": "`infProdEmb`: a embalagem do produto, quando a unidade tributável é outra."
+      },
       "EmiDocAntTag": {
         "properties": {
           "CNPJ": {
@@ -60047,6 +60558,17 @@
               }
             ],
             "description": "`serv/atvEvento` (item 2.14)"
+          },
+          "obra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObraIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/obra`: obrigatório quando o serviço da configuração é de um dos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
           },
           "imovel": {
             "anyOf": [
@@ -60444,7 +60966,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -61174,7 +61696,7 @@
               }
             ],
             "title": "Xnome",
-            "description": "aceito e fora da DPS: o leiaute veda o nome do prestador que é o emitente (E0121)"
+            "description": "aceito e fora da DPS: o leiaute veda o nome de quem emite (E0121, E0225 e E0295)"
           },
           "end": {
             "anyOf": [
@@ -61185,7 +61707,7 @@
                 "type": "null"
               }
             ],
-            "description": "aceito e fora da DPS: o leiaute veda o endereço do prestador que é o emitente (E0128)"
+            "description": "aceito e fora da DPS: o leiaute veda o endereço de quem emite (E0128, E0236 e E0291)"
           },
           "fone": {
             "anyOf": [
@@ -61223,7 +61745,7 @@
           "regTrib"
         ],
         "title": "EmitenteNfseIn",
-        "description": "`prest`: o prestador, que é o emitente da DPS (`tpEmit` 1)."
+        "description": "Quem emite a DPS: o prestador (`tpEmit` 1) ou, na importação de serviço, o tomador (2) ou o intermediário (3)."
       },
       "EmitenteOSIn": {
         "properties": {
@@ -61624,6 +62146,254 @@
         ],
         "title": "EmitenteTag",
         "description": "`emit` do CT-e e do CT-e Simplificado."
+      },
+      "EmitenteV2In": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Bairro"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Municipio"
+          },
+          "codigo_municipio": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Codigo Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf"
+          },
+          "cep": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 8,
+            "title": "Cep"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "ie": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 1,
+            "title": "Ie"
+          },
+          "crt": {
+            "type": "string",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Crt"
+          },
+          "telefone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefone"
+          },
+          "inscricao_suframa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inscricao Suframa",
+            "description": "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito válido (1186); exigida com gALCZFMCBS (1190)"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs",
+            "description": "C21a (NT 2026.005 v1.01, 2.1): 1 = Simples (CRT 1 ou 2) com opção pelo regime regular do IBS e da CBS; 2, 3 e 4 = regime normal (CRT 3) com opção pelo Simples pendente. Fora disso, não informar"
+          },
+          "xFant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xfant"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,14}$",
+                "description": "só dígitos, com DDD"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "IEST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iest",
+            "description": "inscrição de substituto tributário na UF do destinatário (C18): só NF-e, e outra que não a IE do emitente nem a do destinatário"
+          },
+          "IM": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Im",
+            "description": "inscrição municipal, na nota conjugada com serviço (C19)"
+          },
+          "CNAE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnae",
+            "description": "só com IM (C20)"
+          },
+          "gIdentificacaoAdicional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentificacaoAdicionalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gContranotaPR": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContranotaPrIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "contranota de produtor rural (C26): só NF-e de entrada normal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio",
+          "codigo_municipio",
+          "uf",
+          "cep",
+          "nome",
+          "ie",
+          "crt"
+        ],
+        "title": "EmitenteV2In",
+        "description": "Emitente do `/v2`: o do `/v1` mais os campos do grupo C que variam por nota. `telefone` é aceito e não vai para o\nXML; o do leiaute é `fone`."
       },
       "EmitirBpeTaIn": {
         "properties": {
@@ -62078,6 +62848,53 @@
           "municipio_ibge"
         ],
         "title": "EncerramentoMDFeIn"
+      },
+      "EncerranteIn": {
+        "properties": {
+          "nBico": {
+            "type": "string",
+            "pattern": "^[0-9]{1,3}$",
+            "title": "Nbico"
+          },
+          "nBomba": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nbomba"
+          },
+          "nTanque": {
+            "type": "string",
+            "pattern": "^[0-9]{1,3}$",
+            "title": "Ntanque"
+          },
+          "vEncIni_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,12}(\\.[0-9]{1,3})?$",
+            "title": "Vencini Dec"
+          },
+          "vEncFin_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,12}(\\.[0-9]{1,3})?$",
+            "title": "Vencfin Dec",
+            "description": "maior que vEncIni_dec (380)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nBico",
+          "nTanque",
+          "vEncIni_dec",
+          "vEncFin_dec"
+        ],
+        "title": "EncerranteIn",
+        "description": "Leitura do bico da bomba, antes e depois do abastecimento."
       },
       "EncerrarApuracaoMit": {
         "properties": {
@@ -63286,7 +64103,7 @@
           "bairro"
         ],
         "title": "EnderecoEventoIn",
-        "description": "`atvEvento/end`: CEP **ou** endereço no exterior."
+        "description": "`atvEvento/end` e `obra/end`: CEP **ou** endereço no exterior."
       },
       "EnderecoExteriorSimplesIn": {
         "properties": {
@@ -65468,7 +66285,7 @@
           "comprovado": {
             "type": "boolean",
             "title": "Comprovado",
-            "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+            "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados. Cancelamento aceito sem prova (631) não cancela o documento aqui: chame GET /v1/transportes/consulta, que grava o evento com o protocolo desta autorização",
             "default": false
           }
         },
@@ -65870,7 +66687,7 @@
           "comprovado": {
             "type": "boolean",
             "title": "Comprovado",
-            "description": "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) diz que o evento existe no autorizador, mas vem sem protocolo e sem prova",
+            "description": "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) diz que o evento existe no autorizador, mas vem sem protocolo e sem prova. O cancelamento assim não cancela o MDF-e aqui: chame GET /v1/transportes/consulta, que grava o evento com o protocolo desta autorização",
             "default": false
           }
         },
@@ -66223,7 +67040,7 @@
               }
             ],
             "title": "Dados",
-            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso`, `ator_interessado`, `comprovante_entrega`, `cancelamento_comprovante`, `prorrogacao_1_prazo`, `prorrogacao_2_prazo`, `cancelamento_prorrogacao_1`, `cancelamento_prorrogacao_2` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`)"
+            "description": "campos do evento, pelo `tipo`: `conciliacao_financeira`, `cancelamento_conciliacao`, `insucesso_entrega`, `cancelamento_insucesso`, `ator_interessado`, `comprovante_entrega`, `cancelamento_comprovante`, `prorrogacao_1_prazo`, `prorrogacao_2_prazo`, `cancelamento_prorrogacao_1`, `cancelamento_prorrogacao_2` têm o corpo descrito aqui; os outros levam só texto (`justificativa`, `correcao`, `chave_substituta`). `vinculacao_pagamento` (110300): `idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`; `cancelamento_vinculacao` (110001): `idempotencia_vinculacao`, a da vinculação registrada. Outra `idempotencia` para um pagamento já registrado é outro pedido e gera novo registro: para não registrar em dobro, repita a mesma"
           }
         },
         "additionalProperties": false,
@@ -67570,6 +68387,66 @@
         ],
         "title": "FatConjuntoIn",
         "description": "`gFatConjunto`: a NFAg faturada por terceiro que esta fatura em conjunto (tpFat 3)."
+      },
+      "FatIn": {
+        "properties": {
+          "nFat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfat"
+          },
+          "vOrig_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vorig Cents"
+          },
+          "vDesc_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdesc Cents"
+          },
+          "vLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vliq Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FatIn",
+        "description": "Fatura (Y02). `nFat`, `vOrig` e `vLiq` são opcionais no XSD, mas a Y01-20 (905) os exige."
       },
       "FatTag": {
         "properties": {
@@ -70104,6 +70981,47 @@
         ],
         "title": "GuiaOut",
         "description": "Guia gerada pelo provedor."
+      },
+      "GuiaTransitoIn": {
+        "properties": {
+          "tpGuia": {
+            "type": "string",
+            "pattern": "^[0-9]$",
+            "title": "Tpguia",
+            "description": "1 GTA, 2 TTA, 3 DTA (animal); 4 ATV, 5 PTV, 6 GTV (vegetal); 7 guia florestal"
+          },
+          "UFGuia": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Ufguia"
+          },
+          "serieGuia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 9,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serieguia"
+          },
+          "nGuia": {
+            "type": "string",
+            "pattern": "^[0-9]{1,9}$",
+            "title": "Nguia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpGuia",
+          "UFGuia",
+          "nGuia"
+        ],
+        "title": "GuiaTransitoIn"
       },
       "HTTPValidationError": {
         "properties": {
@@ -76574,6 +77492,55 @@
         "title": "IdeTMIn",
         "description": "O que o cliente informa do `ide`; série, número, cBP, cDV, tpAmb, tpEmis, dhEmi e `tpBPe` (4) são do emissor."
       },
+      "IdentProdIn": {
+        "properties": {
+          "tpIdentProd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpidentprod"
+          },
+          "cIdentProd": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 50,
+                  "minLength": 2
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cidentprod"
+          },
+          "indAutomotor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[01]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indautomotor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IdentProdIn",
+        "description": "`identProd` (NT 2025.002-RTC v1.62, LC01): número de série, IMEI, Renavam e outros."
+      },
       "IdentidadeOut": {
         "properties": {
           "sujeito": {
@@ -76646,6 +77613,39 @@
         ],
         "title": "IdentidadeOut",
         "description": "Quem o motor reconhece. `origem` diz se veio de token ou de credencial de serviço."
+      },
+      "IdentificacaoAdicionalIn": {
+        "properties": {
+          "CPFAdicional": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpfadicional"
+          },
+          "CNPJAdicional": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjadicional"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IdentificacaoAdicionalIn",
+        "description": "Segundo documento da mesma pessoa (NT 2025.002-RTC v1.62): CPF de quem usa CNPJ, ou CNPJ de quem usa CPF."
       },
       "IiIn": {
         "properties": {
@@ -78640,10 +79640,43 @@
           },
           "tpEmit": {
             "type": "string",
-            "const": "1",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
             "title": "Tpemit",
-            "description": "só o prestador emite por aqui; DPS do tomador ou do intermediário não é montada",
+            "description": "quem emite: 1 prestador, 2 tomador, 3 intermediário. O tomador e o intermediário só emitem na importação de serviço, com `prest` e `cMotivoEmisTI`; quem emite é sempre o `emitente` do pedido",
             "default": "1"
+          },
+          "cMotivoEmisTI": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmotivoemisti",
+            "description": "obrigatório com `tpEmit` 2 e 3, e a regra só aceita 1, importação de serviço (E0031)"
+          },
+          "prest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrestadorExteriorIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "o prestador do exterior; só com `tpEmit` 2 e 3 (E0112 e E0129)"
           },
           "toma": {
             "anyOf": [
@@ -79244,10 +80277,43 @@
           },
           "tpEmit": {
             "type": "string",
-            "const": "1",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
             "title": "Tpemit",
-            "description": "só o prestador emite por aqui; DPS do tomador ou do intermediário não é montada",
+            "description": "quem emite: 1 prestador, 2 tomador, 3 intermediário. O tomador e o intermediário só emitem na importação de serviço, com `prest` e `cMotivoEmisTI`; quem emite é sempre o `emitente` do pedido",
             "default": "1"
+          },
+          "cMotivoEmisTI": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmotivoemisti",
+            "description": "obrigatório com `tpEmit` 2 e 3, e a regra só aceita 1, importação de serviço (E0031)"
+          },
+          "prest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrestadorExteriorIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "o prestador do exterior; só com `tpEmit` 2 e 3 (E0112 e E0129)"
           },
           "toma": {
             "anyOf": [
@@ -82383,6 +83449,54 @@
             "title": "Desconto",
             "default": "0"
           },
+          "frete": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frete",
+            "description": "`vFrete` do item"
+          },
+          "seguro": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seguro",
+            "description": "`vSeg` do item"
+          },
+          "outras_despesas": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outras Despesas",
+            "description": "`vOutro` do item"
+          },
           "origem": {
             "type": "string",
             "pattern": "^[0-8]$",
@@ -83067,6 +84181,184 @@
       },
       "ItemV2In": {
         "properties": {
+          "cEAN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:SEM GTIN|[0-9]{8}|[0-9]{12,14})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cean",
+            "description": "GTIN da unidade comercial (I03): dígito conferido (611). Omitido, sai SEM GTIN. Vai junto com cEANTrib (885 e 886); o prefixo GS1 é conferido na tabela do Portal (882 e 884); o cadastro no CCG fica com a SEFAZ"
+          },
+          "cEANTrib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:SEM GTIN|[0-9]{8}|[0-9]{12,14})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceantrib",
+            "description": "GTIN da unidade tributável (I12): dígito conferido (612). Omitido, sai SEM GTIN"
+          },
+          "cBarra": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbarra",
+            "description": "código de barras da unidade comercial fora do padrão GTIN (NT 2020.005 v1.21)"
+          },
+          "cBarraTrib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbarratrib",
+            "description": "idem, da unidade tributável"
+          },
+          "uTrib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 6,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utrib",
+            "description": "unidade tributável: vai com qTrib_dec e vUnTrib_dec. Sem os três, é a comercial"
+          },
+          "qTrib_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qtrib Dec"
+          },
+          "vUnTrib_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuntrib Dec",
+            "description": "na NF-e normal, vUnTrib x qTrib = vProd; diferença maior que um centavo sai com aviso (630)"
+          },
+          "NVE": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}[0-9]{4}$"
+                },
+                "type": "array",
+                "maxItems": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nve"
+          },
+          "nFCI": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-F0-9]{8}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfci",
+            "description": "controle da Ficha de Conteúdo de Importação, em maiúsculas"
+          },
+          "nRECOPI": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nrecopi",
+            "description": "papel imune: só NF-e (348); fora da estrutura do RECOPI sai com aviso (350)"
+          },
+          "infProdEmb": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmbalagemIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "identProd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentProdIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tpCredPresIBSZFM": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-4]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpcredpresibszfm",
+            "description": "classificação para subapuração do IBS na ZFM: só NF-e (1165) e emitente da área (1166)"
+          },
+          "obsItem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObsItemIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cProd": {
             "type": "string",
             "maxLength": 60,
@@ -83488,13 +84780,13 @@
           },
           "comb": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/CombIn"
+              },
               {
                 "type": "null"
               }
-            ],
-            "title": "Comb",
-            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+            ]
           },
           "veicProd": {
             "anyOf": [
@@ -83504,7 +84796,7 @@
               }
             ],
             "title": "Veicprod",
-            "description": "não montado: 409"
+            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
           },
           "med": {
             "anyOf": [
@@ -83556,6 +84848,16 @@
             "title": "Gcred",
             "description": "não montado: 409"
           },
+          "infProdNFF": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infprodnff",
+            "description": "não montado: 409"
+          },
           "DFeReferenciado": {
             "anyOf": [
               {},
@@ -83580,15 +84882,32 @@
             "title": "Vitem Cents",
             "description": "valor total do item (NT 2025.002-RTC v1.62, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e IS na nota emitida desde 01/01/2027 (NT 2026.008 v1.02); não conferido na importação (CFOP 3xxx) desde 2027; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
           },
+          "vUnComLiq_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuncomliq Dec",
+            "description": "valor unitário sem tributos (NT 2026.008 v1.02, I11b); vai junto com vProdLiq_cents"
+          },
           "vProdLiq_cents": {
             "anyOf": [
-              {},
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
               {
                 "type": "null"
               }
             ],
             "title": "Vprodliq Cents",
-            "description": "não montado: 409"
+            "description": "valor líquido do item, sem tributos (NT 2026.008 v1.02, I11c): vUnComLiq x qCom, com tolerância de um centavo na NF-e normal (1279); com ele, total.vProdLiqTot_cents é a soma dos itens (1282 e 1283)"
           }
         },
         "additionalProperties": false,
@@ -89338,7 +90657,8 @@
                 "type": "null"
               }
             ],
-            "title": "Refnfe"
+            "title": "Refnfe",
+            "description": "na NF-e de saída emitida desde 14/12/2026 (01/09/2026 em homologação), salvo a complementar e a de devolução, não pode ser NFC-e, CF-e nem NF-e com DANFE Simplificado Tipo 2 (679, NT 2026.002 v1.11)"
           },
           "refNFeSig": {
             "anyOf": [
@@ -89361,7 +90681,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "modelo 1 ou 2 (681): recusado na nota emitida desde 05/10/2026 em produção e 01/09/2026 em homologação e simulação (NT 2026.002 v1.11)"
           },
           "refNFP": {
             "anyOf": [
@@ -89371,7 +90692,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "nota de produtor (682): recusado na nota emitida desde 05/10/2026 em produção e 01/09/2026 em homologação e simulação (NT 2026.002 v1.11). A contranota referencia a NF-e do produtor em `refNFe`"
           },
           "refCTe": {
             "anyOf": [
@@ -89394,7 +90716,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "cupom fiscal (924): recusado na nota emitida desde 05/10/2026 em produção e 01/09/2026 em homologação e simulação (NT 2026.002 v1.11)"
           }
         },
         "additionalProperties": false,
@@ -89436,7 +90759,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "NfceV2In",
-        "description": "Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave."
+        "description": "Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave. Na NF-e, só com `tpImp` 6."
       },
       "NfeEmitidaOut": {
         "properties": {
@@ -89659,6 +90982,17 @@
               }
             ],
             "description": "`serv/atvEvento` (item 2.14)"
+          },
+          "obra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObraIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/obra`: obrigatório quando o serviço da configuração é de um dos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
           },
           "imovel": {
             "anyOf": [
@@ -90023,6 +91357,124 @@
         "title": "NsuNegadoOut",
         "description": "O AN negou o NSU inicial declarado. Declare outro em `/v2/recebidos/configurar` enquanto nada chegou da fila."
       },
+      "ObraIn": {
+        "properties": {
+          "c_obra": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Obra"
+          },
+          "c_cib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Cib"
+          },
+          "endereco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "insc_imob_fisc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Insc Imob Fisc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ObraIn",
+        "description": "`serv/obra`: `c_obra` (CNO ou CEI), `c_cib` **ou** `endereco`, com a inscrição imobiliária se houver."
+      },
+      "ObraNfseIn": {
+        "properties": {
+          "inscImobFisc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inscimobfisc",
+            "description": "inscrição imobiliária fiscal, do cadastro da prefeitura"
+          },
+          "cObra": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cobra",
+            "description": "código da obra: CNO ou CEI"
+          },
+          "cCIB": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ccib",
+            "description": "código do Cadastro Imobiliário Brasileiro; o dígito é conferido pela SEFIN (E0373)"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`CEP` com `cLocPrestacao` e `endExt` com `cPaisPrestacao` (E0382 a E0386); o CEP no município da prestação é conferido pela SEFIN (E0380)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ObraNfseIn",
+        "description": "`obra` (`TCInfoObra`): o código da obra, o CIB **ou** o endereço, com a inscrição imobiliária se houver."
+      },
       "ObsDCeIn": {
         "properties": {
           "xCampo": {
@@ -90045,6 +91497,33 @@
           "xTexto"
         ],
         "title": "ObsDCeIn"
+      },
+      "ObsItemIn": {
+        "properties": {
+          "obsCont": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObservacaoNfeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "obsFisco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObservacaoNfeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ObsItemIn"
       },
       "ObsTag": {
         "properties": {
@@ -90091,6 +91570,31 @@
           "texto"
         ],
         "title": "ObservacaoIn"
+      },
+      "ObservacaoNfeIn": {
+        "properties": {
+          "xCampo": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "pattern": "^(?:[!-ÿ]|[!-ÿ][ -ÿ]*[!-ÿ])$",
+            "title": "Xcampo"
+          },
+          "xTexto": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xtexto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xCampo",
+          "xTexto"
+        ],
+        "title": "ObservacaoNfeIn",
+        "description": "`xCampo` nomeia o campo e `xTexto` traz o conteúdo."
       },
       "ObterParcmei": {
         "properties": {
@@ -90455,6 +91959,40 @@
           "nota"
         ],
         "title": "OperacaoOut"
+      },
+      "OrigCombIn": {
+        "properties": {
+          "indImport": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Indimport",
+            "description": "0 nacional, 1 importado"
+          },
+          "cUFOrig": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Cuforig",
+            "description": "código do IBGE da UF de origem"
+          },
+          "pOrig_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Porig Ppm",
+            "description": "percentual originário da UF"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "indImport",
+          "cUFOrig",
+          "pOrig_ppm"
+        ],
+        "title": "OrigCombIn"
       },
       "OrigemFatura": {
         "type": "string",
@@ -91340,6 +92878,72 @@
           "pagamentos"
         ],
         "title": "PagamentoOperacaoMDFeIn"
+      },
+      "PagamentoVinculadoIn": {
+        "properties": {
+          "idTransacao": {
+            "type": "string",
+            "maxLength": 35,
+            "minLength": 2,
+            "pattern": "^[!-ÿ][ -ÿ]*[!-ÿ]$",
+            "title": "Idtransacao"
+          },
+          "tpMeioPgto": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Tpmeiopgto",
+            "description": "meio de pagamento da IT 2026.001 v1.01: 15, 17, 18, 20, 23 ou 24 (outro código: 1273)"
+          },
+          "CNPJReceb": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpjreceb",
+            "description": "quem recebe do adquirente (pode não ser o emitente)"
+          },
+          "CNPJBasePSP": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{8}$",
+            "title": "Cnpjbasepsp",
+            "description": "CNPJ base da instituição usada pelo recebedor"
+          },
+          "nPag": {
+            "type": "integer",
+            "maximum": 990.0,
+            "minimum": 1.0,
+            "title": "Npag",
+            "description": "numerador único do pagamento na nota"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idTransacao",
+          "tpMeioPgto",
+          "CNPJReceb",
+          "CNPJBasePSP",
+          "nPag"
+        ],
+        "title": "PagamentoVinculadoIn"
+      },
+      "PagamentosVinculadosIn": {
+        "properties": {
+          "gPgto": {
+            "items": {
+              "$ref": "#/components/schemas/PagamentoVinculadoIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Gpgto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gPgto"
+        ],
+        "title": "PagamentosVinculadosIn",
+        "description": "`gPgtoVinc` (grupo YC): pagamentos iniciados antes da emissão. Não substitui o grupo `pag`."
       },
       "PaginaTenants": {
         "properties": {
@@ -93020,6 +94624,7 @@
               }
             ],
             "title": "Frete",
+            "description": "total do frete: com um item, vai para ele; com vários, informe `frete` em cada item (só no total é 422) e, se vier também aqui, tem de ser a soma",
             "default": "0"
           },
           "seguro": {
@@ -93033,6 +94638,7 @@
               }
             ],
             "title": "Seguro",
+            "description": "total do seguro, com a mesma regra do `frete`",
             "default": "0"
           },
           "outras_despesas": {
@@ -93046,6 +94652,7 @@
               }
             ],
             "title": "Outras Despesas",
+            "description": "total de outras despesas acessórias, com a mesma regra do `frete`",
             "default": "0"
           },
           "incluir_ibscbs": {
@@ -93255,6 +94862,7 @@
               }
             ],
             "title": "Frete",
+            "description": "total do frete: com um item, vai para ele; com vários, informe `frete` em cada item (só no total é 422) e, se vier também aqui, tem de ser a soma",
             "default": "0"
           },
           "seguro": {
@@ -93268,6 +94876,7 @@
               }
             ],
             "title": "Seguro",
+            "description": "total do seguro, com a mesma regra do `frete`",
             "default": "0"
           },
           "outras_despesas": {
@@ -93281,6 +94890,7 @@
               }
             ],
             "title": "Outras Despesas",
+            "description": "total de outras despesas acessórias, com a mesma regra do `frete`",
             "default": "0"
           },
           "incluir_ibscbs": {
@@ -93465,6 +95075,126 @@
       },
       "PedidoV2NumeradoIn": {
         "properties": {
+          "dhSaiEnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhsaient",
+            "description": "saída ou entrada da mercadoria, com fuso: só NF-e (705)"
+          },
+          "dPrevEntrega": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dpreventrega",
+            "description": "previsão de entrega (NT 2025.002-RTC v1.62, B10a): só NF-e normal ou de devolução, até 3 meses da saída e com modFrete 0, 2 ou 3"
+          },
+          "cMunFGIBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmunfgibs",
+            "description": "município de consumo: só NFC-e, obrigatório com indPres 5 (1005)"
+          },
+          "tpImp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpimp",
+            "description": "formato do DANFE. NF-e: 0 sem DANFE, 1 retrato (o valor quando omitido), 2 paisagem, 3 simplificado, 6 Simplificado Tipo 2 (NT 2026.002 v1.11: as condições da NFC-e e o QR Code dela). NFC-e: 4 (omitido) ou 5 mensagem eletrônica. O PDF daqui não muda com ele: quando difere, a resposta traz o aviso DANFE_DIFERE_DO_TPIMP"
+          },
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "obsCont": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ObservacaoNfeIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obscont"
+          },
+          "obsFisco": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ObservacaoNfeIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obsfisco"
+          },
+          "procRef": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProcRefNfeIn"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procref"
+          },
+          "agropecuario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgropecuarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tpEmis": {
             "type": "string",
             "enum": [
@@ -93624,7 +95354,7 @@
             "title": "Nfref"
           },
           "emitente": {
-            "$ref": "#/components/schemas/app__nfe__pedido__EmitenteIn"
+            "$ref": "#/components/schemas/EmitenteV2In"
           },
           "destinatario": {
             "anyOf": [
@@ -93706,13 +95436,23 @@
           },
           "cobr": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/CobrIn"
+              },
               {
                 "type": "null"
               }
-            ],
-            "title": "Cobr",
-            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+            ]
+          },
+          "gPgtoVinc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PagamentosVinculadosIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "retirada": {
             "anyOf": [
@@ -93762,6 +95502,26 @@
               }
             ],
             "title": "Compra",
+            "description": "não montado: 409"
+          },
+          "cana": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cana",
+            "description": "não montado: 409"
+          },
+          "cIndOp": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cindop",
             "description": "não montado: 409"
           },
           "infRespTec": {
@@ -94482,7 +96242,8 @@
                 "type": "null"
               }
             ],
-            "title": "Valor"
+            "title": "Valor",
+            "description": "sobre a receita do item inteira ou sem o `valor_icms` (Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º), a mesma no PIS e na COFINS: o `vBC` sai com a base que o valor prova. O motor confere a conta, não se o ICMS deveria estar na base: isso é decisão do emitente com o contador"
           }
         },
         "additionalProperties": false,
@@ -95131,6 +96892,81 @@
         ],
         "title": "PreflightOut"
       },
+      "PrestadorExteriorIn": {
+        "properties": {
+          "NIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nif"
+          },
+          "cNaoNIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-2]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnaonif",
+            "description": "motivo de não ter NIF; 0 não é aceito (E0115)"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Xnome"
+          },
+          "end": {
+            "$ref": "#/components/schemas/EnderecoNfseIn",
+            "description": "com `endExt` (E0142) e país diferente do Brasil (E0146)"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "end"
+        ],
+        "title": "PrestadorExteriorIn",
+        "description": "`prest` da importação de serviço (`tpEmit` 2 ou 3): o prestador do exterior, com um entre `NIF` e `cNaoNIF`."
+      },
       "PreviaOut": {
         "properties": {
           "id": {
@@ -95673,6 +97509,42 @@
         ],
         "title": "ProcRefIn",
         "description": "`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (mesmo grupo na NFAg e na\nNFGás). Só informativo: não entra nos totais, e os Anexos I não têm regra G de cálculo para ele."
+      },
+      "ProcRefNfeIn": {
+        "properties": {
+          "nProc": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nproc"
+          },
+          "indProc": {
+            "type": "string",
+            "pattern": "^[0-9]$",
+            "title": "Indproc",
+            "description": "0 SEFAZ, 1 JF, 2 JE, 3 Secex/RFB, 9 outros"
+          },
+          "tpAto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpato",
+            "description": "tipo do ato concessório, só com indProc 0 (NT 2021.004 v1.35, Z13)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProc",
+          "indProc"
+        ],
+        "title": "ProcRefNfeIn"
       },
       "Procedencia": {
         "properties": {
@@ -100169,6 +102041,105 @@
         "title": "RetTribIn",
         "description": "`retTrib`: retenções de tributos federais do item, todas as quatro (XSD 1-1 em cada)."
       },
+      "RetTribNfeIn": {
+        "properties": {
+          "vRetPIS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretpis Cents"
+          },
+          "vRetCOFINS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretcofins Cents"
+          },
+          "vRetCSLL_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretcsll Cents"
+          },
+          "vBCIRRF_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcirrf Cents"
+          },
+          "vIRRF_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Virrf Cents"
+          },
+          "vBCRetPrev_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcretprev Cents"
+          },
+          "vRetPrev_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretprev Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RetTribNfeIn",
+        "description": "`retTrib`: retenções de tributos federais da nota inteira. Vão como vieram: não são soma dos itens."
+      },
       "RetTribTotIn": {
         "properties": {
           "vRetPIS_cents": {
@@ -101147,13 +103118,14 @@
           },
           "obra": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/ObraNfseIn"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Obra",
-            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+            "description": "obrigatório nos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
           },
           "atvEvento": {
             "anyOf": [
@@ -101204,13 +103176,14 @@
           },
           "obra": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/ObraNfseIn"
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Obra",
-            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+            "description": "obrigatório nos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
           },
           "atvEvento": {
             "anyOf": [
@@ -105359,6 +107332,20 @@
       },
       "TotalV2In": {
         "properties": {
+          "vProdLiqTot_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vprodliqtot Cents",
+            "description": "soma dos vProdLiq dos itens (NT 2026.008 v1.02, W01a); obrigatório quando algum item o informa"
+          },
           "vBC_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -105698,6 +107685,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/IsTotIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetTribNfeIn"
               },
               {
                 "type": "null"
@@ -110442,7 +112439,7 @@
           "comprovado": {
             "type": "boolean",
             "title": "Comprovado",
-            "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+            "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados. Cancelamento aceito sem prova (631) não cancela o documento aqui: chame GET /v1/transportes/consulta, que grava o evento com o protocolo desta autorização",
             "default": false
           }
         },
@@ -112021,6 +114018,77 @@
       },
       "app__nfse__schemas__SubstituicaoIn": {
         "properties": {
+          "ajuste_bc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AjusteBCIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`valores/vAjusteBC` (itens 2.3 e 2.13)"
+          },
+          "atividade_evento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AtividadeEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/atvEvento` (item 2.14)"
+          },
+          "obra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObraIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/obra`: obrigatório quando o serviço da configuração é de um dos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
+          },
+          "imovel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImovelIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/imovel` (item 2.6)"
+          },
+          "bens_moveis": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BemMovelIn"
+                },
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bens Moveis",
+            "description": "`IBSCBS/bensMoveis` (item 2.7)"
+          },
+          "condominios": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CondominiosIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/condominios` (itens 2.15 e 2.19)"
+          },
           "valor": {
             "anyOf": [
               {
@@ -112145,7 +114213,7 @@
           "codigo_cancelamento"
         ],
         "title": "SubstituicaoIn",
-        "description": "Substituição de NFS-e: o serviço da nota nova (a substituta) e o motivo da troca.\n\nContrato único de `POST /v1/emissoes/{id}/substituicao`, para a NFS-e nacional e a municipal ABRASF 2.04: os\ncampos de negócio são os de `EmissaoIn`; o ambiente, o município e o prestador são os da nota substituída.\nO domínio de `codigo_cancelamento` depende do leiaute da nota substituída e é conferido por ele."
+        "description": "Substituição de NFS-e: o serviço da nota nova (a substituta) e o motivo da troca.\n\nContrato único de `POST /v1/emissoes/{id}/substituicao`, para a NFS-e nacional e a municipal ABRASF 2.04: os\ncampos de negócio e os grupos da DPS nacional são os de `EmissaoIn`; o ambiente, o município e o prestador são os\nda nota substituída. A substituta não herda grupo nenhum: a nota de obra repete `obra`.\nO domínio de `codigo_cancelamento` depende do leiaute da nota substituída e é conferido por ele."
       },
       "app__tax__schemas__CatalogoOut": {
         "properties": {
