@@ -13,6 +13,7 @@ from datetime import timedelta
 
 import pytest
 from app.certificates.cofre import ErroCertificado
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.session import obter_engine, obter_sessionmaker
@@ -299,6 +300,48 @@ async def test_a_reconsulta_do_pedido_apagado_no_meio_responde_que_ele_nao_exist
     else:
         assert (resposta.status_code, resposta.json()["codigo"]) == (404, "EVENTO_NAO_ENCONTRADO")
     assert (await vendas.ler(referencia))["estado"] == "autorizado"
+
+
+async def test_o_pedido_desfeito_nao_encerra_a_reconsulta_dos_outros(
+    cliente, tenant_pronto, transporte_falso, monkeypatch
+) -> None:
+    """Dois cancelamentos sem desfecho: o primeiro sumiu, o segundo ainda é consultado, e o erro dele chega a quem pediu."""
+    rota = _rota("dce")
+    vendas = Venda(cliente, tenant_pronto, "dce")
+    referencia = await vendas.autorizada()
+    async with obter_sessionmaker()() as db:
+        registro = await db.scalar(select(DocumentoV2).where(DocumentoV2.referencia == referencia))
+        registro.estado = "cancelamento_pendente"
+        for numero in (1, 2):
+            db.add(
+                EventoV2(
+                    tenant_id=registro.tenant_id,
+                    documento_id=registro.id,
+                    tipo="cancelamento",
+                    idempotencia=f"cancelar-000{numero}",
+                    hash_pedido="0" * 64,
+                    estado="situacao_incerta",
+                    created_at=registro.created_at + timedelta(seconds=numero),
+                )
+            )
+        await db.commit()
+    consultados = []
+
+    async def reconsultar(referencia, idempotencia, tenant, db, transporte_real):
+        consultados.append((idempotencia, tenant.id))
+        await db.scalar(select(EventoV2.id).limit(1))  # a real lê o pedido antes de recusar
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_ENCONTRADO
+            if len(consultados) == 1
+            else CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO
+        )
+
+    monkeypatch.setattr(rota, "reconsultar_evento", reconsultar)
+    resposta = await cliente.post(
+        f"/v2/dce/documentos/{referencia}/reconsultar", headers=vendas.cab
+    )
+    assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", resposta.text
+    assert [idempotencia for idempotencia, _ in consultados] == ["cancelar-0001", "cancelar-0002"]
 
 
 @pytest.mark.parametrize("modelo", ["nfe", "nfce"])
