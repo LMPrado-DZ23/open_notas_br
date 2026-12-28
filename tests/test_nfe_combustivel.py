@@ -411,6 +411,10 @@ def test_esquema_recusa(campos):
 # ------------------------------------------------------------------ produto e unidade
 
 
+def test_codigo_da_anp_tem_de_existir():
+    assert _regras(_comb(lubrificante("5405"), cProdANP="999999999"), "65") == ["761"]
+
+
 def test_unidade_tributavel_e_a_da_tabela():
     """I13-20 (854): maiúscula e minúscula não contam; a exportação e as operações vinculadas ficam fora."""
     for modelo, corpo in (("65", c.botijao()), ("55", c.botijao_ao_revendedor())):
@@ -516,6 +520,7 @@ def test_dispensa_da_mistura_e_da_origem(dispensa):
         ("210203001", [("0", 1_000_000)], True),
         ("210203001", [("1", 998_999)], False),
         ("210203001", [("0", 600_000), ("1", 400_000)], False),
+        ("210203005", [("0", 1_000_000), ("1", 1_000_000)], True),
         ("210203005", [("0", 1_000_000), ("1", 500_000)], False),
     ],
 )
@@ -541,6 +546,13 @@ def test_cst_monofasico_pede_produto_da_tabela(cst):
     assert "959" in _regras(corpo)
     corpo["itens"][0].pop("comb")
     assert "959" in _regras(corpo)
+
+
+def test_a_tabela_e_a_da_data_da_emissao():
+    """O GLP entrou no ICMS monofásico em 01/05/2023."""
+    corpo = c.botijao()
+    assert _regras(_com(corpo, dhEmi="2023-04-30T23:59:59-03:00"), "65") == ["959"]
+    assert _regras(_com(corpo, dhEmi="2023-05-01T00:00:00-03:00"), "65") == []
 
 
 @pytest.mark.parametrize("cst", ["40", "41", "50", "90"])
@@ -631,8 +643,9 @@ def test_icms_retido_por_quem_vende(produto, aliquota, proprio, certo):
 
 
 def test_contas_do_icms_so_na_nota_normal_e_no_cst_02_e_15():
-    errado = _com(do_distribuidor(valor=1), finNFe="4")
-    assert _inconsistentes(errado) == []
+    nota = [{"refNFe": c.chave(c.EMITENTE["cnpj"], 6)}]
+    complementar = _com(do_distribuidor(valor=1), finNFe="2", NFref=nota)
+    assert _erros(complementar) == []
     assert _inconsistentes(_icms(do_distribuidor(valor=1), CST="53")) == []
 
 
@@ -806,6 +819,8 @@ def test_devolucao_com_mais_de_uma_nota_referenciada():
     assert len(corpo["NFref"]) == 1
     assert _erros(corpo) == []
     corpo["NFref"].append({"refNFe": c.chave(c.CNPJ_FORNECEDOR, 999)})
+    venda = _com(c.venda_interna(), NFref=copy.deepcopy(corpo["NFref"]))
+    assert "255" not in _regras(venda)
     [detalhe] = _erros(corpo)
     assert (detalhe["tag"], detalhe["recebido"], detalhe["esperado"]) == ("NFref", 2, 1)
     assert "B25-40 (255)" in detalhe["regra"]

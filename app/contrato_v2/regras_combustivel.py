@@ -135,11 +135,10 @@ def _do_encerrante(item: _Item) -> Iterator[Recusa]:
 
 
 def _dispensa_mistura_e_origem(item: _Item) -> bool:
-    """LA17-20, LA18-10 e LA18-20: a NFC-e e as exceções comuns às três."""
+    """Exceções comuns à LA17-20, à LA18-10 e à LA18-20. A NFC-e, fora das três, tem sempre `indFinal` 1."""
     ide = item.ctx.ide
     return (
-        item.ctx.modelo == "65"
-        or item.ctx.tipo_2
+        item.ctx.tipo_2
         or ide["finNFe"] in {"2", "4"}
         or ide["indFinal"] == "1"
         or _cfop(item.det) in CFOP_ENTREGA_FUTURA
