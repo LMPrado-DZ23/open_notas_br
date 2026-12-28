@@ -83,9 +83,11 @@ def _carimbo(momento: datetime) -> TimeStamp:
     return carimbo
 
 
-def novo_canvas(destino: Any, **opcoes: Any) -> CanvasComMarca:
+def novo_canvas(
+    destino: Any, *, classe: type[CanvasComMarca] = CanvasComMarca, **opcoes: Any
+) -> CanvasComMarca:
     """`canvas.Canvas` invariante, com a data do documento em curso (se houver) e a marca da situação dele."""
-    pdf = CanvasComMarca(destino, invariant=1, **opcoes)
+    pdf = classe(destino, invariant=1, **opcoes)
     momento = _MOMENTO.get()
     if momento is not None:
         pdf._doc._timeStamp = _carimbo(momento)

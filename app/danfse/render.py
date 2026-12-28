@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from io import BytesIO
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from reportlab.graphics import renderPDF
 from reportlab.graphics.barcode.qr import QrCodeWidget
@@ -34,6 +34,7 @@ from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import fundo_branco
 from app.danfe.deterministico import novo_canvas
 from app.danfe.formatos import LIMITE_REPETIDO, quebrar
+from app.danfe.marca_dagua import CanvasComMarca, SituacaoImpressa
 from app.danfse import apresentacao as nt
 from app.danfse.model import DanfseData, Pessoa
 
@@ -125,6 +126,26 @@ def _reais(valor: str) -> str:
     return f"R$ {valor}" if valor else ""
 
 
+class _CanvasDoDanfse(CanvasComMarca):
+    """Com marca d'água, o sombreado dos títulos vai para baixo dela: por cima, ele a cortaria."""
+
+    def __init__(self, *args: Any, **opcoes: Any) -> None:
+        super().__init__(*args, **opcoes)
+        self.sombreados: list[slice] = []
+
+    def _marcar_area(
+        self, situacao: SituacaoImpressa, simulacao: bool, area: tuple[float, float, float, float]
+    ) -> None:
+        # O que se escreve aqui vai para o começo da folha: primeiro o sombreado, depois a marca.
+        copias: list[str] = []
+        for trecho in self.sombreados:
+            copias += self._code[trecho]
+            self._code[trecho] = [""] * len(self._code[trecho])
+        self.sombreados = []
+        self._code += ["q", *copias, "Q"]
+        super()._marcar_area(situacao, simulacao, area)
+
+
 class _Folha:
     """A página: coordenadas em centímetros a partir do topo e o cursor das linhas que correm."""
 
@@ -155,10 +176,13 @@ class _Folha:
         escrever(x * cm, ALTURA - y * cm, texto)
 
     def fundo(self, x: float, y: float, largura: float, altura: float) -> None:
+        inicio = len(self.pdf._code)
         self.pdf.setFillColor(CINZA)
         self.pdf.rect(
             x * cm, ALTURA - (y + altura) * cm, largura * cm, altura * cm, fill=1, stroke=0
         )
+        if isinstance(self.pdf, _CanvasDoDanfse):
+            self.pdf.sombreados.append(slice(inicio, len(self.pdf._code)))
         self.pdf.setFillColor(colors.black)
 
     def divisoria(self, y: float) -> None:
@@ -644,7 +668,7 @@ def gerar_danfse(dados: DanfseData, *, simulacao: bool = False) -> bytes:
     FISCAL" (`app.danfe.marca_dagua`) é a marca dele.
     """
     buffer = BytesIO()
-    pdf = novo_canvas(buffer, pagesize=A4)
+    pdf = novo_canvas(buffer, classe=_CanvasDoDanfse, pagesize=A4)
     pdf.setTitle(f"DANFSe {dados.chave_acesso or dados.numero}")
     pdf.setAuthor(dados.prestador.nome or "open_notas_br")
     pdf.setSubject(VERSAO_DANFSE)

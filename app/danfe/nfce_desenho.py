@@ -19,7 +19,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from io import BytesIO
-from typing import Literal
+from typing import Literal, cast
 
 from reportlab.lib import colors
 from reportlab.lib.units import mm
@@ -27,6 +27,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
+    MARGEM_QR,
     TEXTO_VIA_ESTABELECIMENTO,
     VERMELHO,
     avisos_sem_valor_fiscal,
@@ -40,7 +41,7 @@ from app.danfe.comum import (
 )
 from app.danfe.deterministico import novo_canvas
 from app.danfe.formatos import quebrar
-from app.danfe.marca_dagua import em_simulacao
+from app.danfe.marca_dagua import CanvasComMarca, em_simulacao
 from app.danfe.nfce import DadosCupom, ItemCupom
 
 NORMAL = "Helvetica"
@@ -54,6 +55,8 @@ CORPOS = {80: 7.6, 58: 6.4}
 CORPO_MINIMO = 5.0
 #: Lado do QR Code, com a margem de um módulo: o conteúdo passa dos 25 mm do item 3.4.
 LADO_QR = 28 * mm
+#: Altura que a marca d'água pede acima do QR Code para sair legível.
+ALTURA_DA_MARCA = 60 * mm
 #: Maior página que o PDF admite (14.400 unidades), com folga.
 ALTURA_MAXIMA = 5000 * mm
 ALTURA_MINIMA = 120 * mm
@@ -179,7 +182,22 @@ class _Bobina:
         self.reservar(LADO_QR + 8 * mm)
         self.y -= 4 * mm
         desenhar_qr(self.pdf, imagem, (self.largura - LADO_QR) / 2, self.y - LADO_QR, LADO_QR)
+        self.marcar_fora_do_qr(self.y - LADO_QR - MARGEM_QR, self.y + MARGEM_QR)
         self.y -= LADO_QR + 4 * mm
+
+    def marcar_fora_do_qr(self, base: float, topo: float) -> None:
+        """A marca d'água desta folha fica acima da zona livre do QR (`base` a `topo`); sem altura para ela, abaixo.
+
+        O fundo branco do código é pintado depois da marca: por cima dele ela sairia cortada.
+        """
+        acima = self.altura - topo
+        inicio, altura = (topo, acima) if acima >= min(ALTURA_DA_MARCA, base) else (0.0, base)
+        # Como na folha inteira: área alta e estreita leva a marca repetida.
+        partes = max(1, int(altura / (self.largura * 2**0.5)))
+        cast(CanvasComMarca, self.pdf).areas_da_marca = [
+            (0, inicio + indice * altura / partes, self.largura, altura / partes)
+            for indice in range(partes)
+        ]
 
 
 def _cabecalho(bobina: _Bobina, dados: DadosCupom) -> None:

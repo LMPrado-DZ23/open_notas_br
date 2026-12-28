@@ -86,7 +86,9 @@ def test_toda_folha_de_todo_impresso_tem_a_faixa_por_baixo_do_conteudo(represent
         for pagina in paginas:
             faixas = _faixas(pagina)
             assert marcas(pagina) == faixas
-            conteudo = [t for t in pagina.textos if t not in faixas] + pagina.retangulos
+            # Sombreado pode vir antes da faixa (assim não a corta); texto e traço vêm sempre depois.
+            conteudo = [t for t in pagina.textos if t not in faixas]
+            conteudo += [r for r in pagina.retangulos if r.cor is None]
             assert min(c.ordem for c in conteudo) > max(f.ordem for f in faixas)
             for faixa in faixas:
                 assert faixa.cor == CINZA and faixa.fonte == "Helvetica-Bold"
