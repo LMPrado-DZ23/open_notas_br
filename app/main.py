@@ -308,7 +308,9 @@ def criar_app() -> FastAPI:
         dependencies=[Depends(exigir_texto_limpo)],
     )
     gerar_openapi = app.openapi
-    app.openapi = lambda: declarar_413(gerar_openapi())  # type: ignore[method-assign]
+    app.openapi = lambda: avisos_do_impresso.declarar_no_openapi(  # type: ignore[method-assign]
+        declarar_413(gerar_openapi())
+    )
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
     # `RATE_LIMIT_HABILITADO=false` (o padrão). Antes desta linha o middleware existia e nunca era

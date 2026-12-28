@@ -8,6 +8,7 @@ from collections.abc import Callable
 import pytest
 from app.danfe import gerar
 from app.danfe.avisos_do_impresso import CABECALHO, coletar
+from app.main import criar_app
 
 from tests import golden_documentos as g
 from tests.construir import sem_campo
@@ -81,3 +82,15 @@ async def test_a_rota_devolve_o_aviso_no_cabecalho_da_resposta(cliente, tenant) 
             assert resposta.headers[CABECALHO] == f"campos ausentes no XML: {esperado}"
         else:
             assert CABECALHO not in resposta.headers
+
+
+def test_o_openapi_declara_o_cabecalho_de_avisos_nas_rotas_de_impresso() -> None:
+    sem = []
+    for caminho, metodos in criar_app().openapi()["paths"].items():
+        for metodo, operacao in metodos.items():
+            ok = operacao["responses"].get("200", {})
+            if "application/pdf" in ok.get("content", {}) and CABECALHO not in ok.get(
+                "headers", {}
+            ):
+                sem.append(f"{metodo} {caminho}")
+    assert sem == []

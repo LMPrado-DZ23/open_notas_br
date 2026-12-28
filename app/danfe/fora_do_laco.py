@@ -34,6 +34,7 @@ from lxml import etree
 from app.consumidores import contexto as contexto_consumidor
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
+from app.danfe import avisos_do_impresso
 from app.danfe.base import ErroRepresentacao
 from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
 
@@ -80,8 +81,11 @@ def _atender(cano: Connection) -> None:
             funcao, args, kwargs = cano.recv()
         except EOFError:
             return
+        resposta: tuple[bool, Any]
         try:
-            resposta = (True, funcao(*args, **kwargs))
+            # O que o gerador anota como ausente nasce neste processo: volta junto com o PDF.
+            with avisos_do_impresso.coletar() as ausentes:
+                resposta = (True, (funcao(*args, **kwargs), ausentes))
         except Exception as exc:
             resposta = (False, _enviavel(exc))
         cano.send(resposta)
@@ -253,7 +257,8 @@ class Gerador:
             pedido.cancel()
         if not deu_certo:
             raise valor
-        pdf: bytes = valor
+        pdf, ausentes = valor
+        avisos_do_impresso.registrar_ausentes(ausentes)
         return pdf
 
     def encerrar(self) -> None:

@@ -22,7 +22,7 @@ from app.api.v1 import representacoes
 from app.consumidores import contexto
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
-from app.danfe import ErroRepresentacao, fora_do_laco, gerar
+from app.danfe import ErroRepresentacao, avisos_do_impresso, fora_do_laco, gerar
 from app.danfe.comum import InfoContingencia
 from app.danfe.etiquetas import LIMITE_ETIQUETAS
 from app.danfe.fora_do_laco import Gerador, gerar_pdf
@@ -32,7 +32,7 @@ from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.main import app as aplicacao
 
 from notasbr.erros import XmlInvalido
-from tests import pdf_de_mentira
+from tests import golden_documentos, pdf_de_mentira
 from tests.construir import nfe
 from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
 from tests.danfe_casos import logo_de_exemplo
@@ -626,7 +626,7 @@ class TestCorpoDoFilho:
             signal.signal(signal.SIGINT, antes)
 
         assert respostas[0] is None, "avisa que está pronto antes do primeiro pedido"
-        assert respostas[1] == (True, pdf_de_mentira.pid())
+        assert respostas[1] == (True, (pdf_de_mentira.pid(), [])), "o PDF e os avisos anotados"
         assert respostas[2][0] is False and isinstance(respostas[2][1], RuntimeError)
 
 
@@ -815,3 +815,11 @@ def test_inventario_toda_chamada_trata_o_prazo_vencido() -> None:
         ]
 
     assert soltas == []
+
+
+async def test_o_campo_ausente_anotado_no_processo_volta_para_a_resposta(no_processo) -> None:
+    """O X-Representacao-Avisos nasce em quem desenha, e quem desenha é outro processo."""
+    xml = golden_documentos.cte_dacte(com_protocolo=False)
+    with avisos_do_impresso.coletar() as ausentes:
+        pdf = await gerar_pdf(gerar, "cte", xml, formato="dacte")
+    assert pdf.startswith(b"%PDF") and "protocolo" in ausentes

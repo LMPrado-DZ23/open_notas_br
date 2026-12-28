@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import Any
 
 CABECALHO = "X-Representacao-Avisos"
 
@@ -31,3 +32,16 @@ def registrar_ausentes(campos: Iterable[str]) -> None:
     ausentes = _AUSENTES.get()
     if ausentes is not None:
         ausentes.extend(c for c in campos if c not in ausentes)
+
+
+def declarar_no_openapi(esquema: dict[str, Any]) -> dict[str, Any]:
+    """Toda resposta 200 em PDF declara o cabeçalho: quem o manda é o middleware, fora da assinatura das rotas."""
+    for caminho in esquema["paths"].values():
+        for operacao in caminho.values():
+            ok = operacao["responses"].get("200", {})
+            if "application/pdf" in ok.get("content", {}):
+                ok.setdefault("headers", {})[CABECALHO] = {
+                    "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                    "schema": {"type": "string"},
+                }
+    return esquema

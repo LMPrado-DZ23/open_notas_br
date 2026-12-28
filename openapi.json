@@ -527,6 +527,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -1574,6 +1582,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -1979,6 +1995,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -7264,6 +7288,14 @@
             "description": "PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o endereço a origem pode ser `adn`.",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "404": {
@@ -7352,6 +7384,14 @@
             "description": "PDF da representação",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "404": {
@@ -12979,6 +13019,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "409": {
@@ -13200,6 +13248,14 @@
             "description": "PDF do DANFE",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "404": {
@@ -16173,6 +16229,14 @@
             "description": "PDF da representação",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "413": {
@@ -19582,6 +19646,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -20283,6 +20355,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -20984,6 +21064,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -21712,6 +21800,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -22547,6 +22643,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -23647,6 +23751,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -24181,6 +24293,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "409": {
@@ -24803,6 +24923,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -25426,6 +25554,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -26049,6 +26185,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -26672,6 +26816,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -27509,6 +27661,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -29175,6 +29335,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -29886,6 +30054,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -30597,6 +30773,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -31170,6 +31354,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -33015,6 +33207,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -34161,6 +34361,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
