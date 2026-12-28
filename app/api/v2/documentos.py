@@ -2136,7 +2136,8 @@ async def registro_acompanha_prova(db: AsyncSession, documento: FiscalDocument) 
 
 async def registro_acompanha_cancelamento(db: AsyncSession, documento: FiscalDocument) -> None:
     """O registro do `/v2` da nota que uma consulta provou cancelada passa a `cancelado`, com aviso. Na transação de quem
-    chama, que já travou o documento."""
+    chama, que já travou o documento. Vale de qualquer estado: a nota que estava em contingência também avisa a saída
+    dela, e a que estava sem desfecho passa direto a `cancelado`, com um aviso só."""
     await db.flush()
     registro = await db.scalar(
         select(DocumentoV2)
@@ -2150,10 +2151,11 @@ async def registro_acompanha_cancelamento(db: AsyncSession, documento: FiscalDoc
     )
     if registro is None:
         return
-    registro.estado = "cancelado"
+    anterior, registro.estado = registro.estado, "cancelado"
+    registro.rejeicao = None
     tenant = await db.get(Tenant, registro.tenant_id)
     assert tenant is not None
-    await avisar(db, tenant, registro)
+    await avisar_mudanca(db, tenant, registro, anterior=anterior)
 
 
 async def _herdeira_da_chave(

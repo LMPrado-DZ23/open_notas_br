@@ -333,7 +333,8 @@ class TestCancelamento:
         assert resposta.status_code == 200, resposta.text
         corpo = resposta.json()
         assert (corpo["aceito"], corpo["duplicado"], corpo["comprovado"]) == (True, True, False)
-        assert (await _documento(sessao_db)).cancelado_em is not None
+        # O 631 não diz qual autorização foi cancelada: quem prova é o evento que a consulta lista.
+        assert (await _documento(sessao_db)).cancelado_em is None
 
     async def test_queda_e_504_retentavel_e_a_repeticao_resolve(
         self, cliente, emitido, capturar, sessao_db

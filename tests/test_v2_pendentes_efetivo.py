@@ -10,6 +10,7 @@ os dublês dos testes do v2.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -21,13 +22,13 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura
-from app.db.models.invoice import Invoice
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import obter_engine
 from app.nfse import servico as servico_nfse
 from app.nfse.factory import montar_adapter
 from app.nfse.resiliencia import registro_padrao as registro_nfse
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, select, update
 
 from tests.contrato_v2_comum import pedido as pedido_nfe
 from tests.contrato_v2_transportes_comum import emitir as emitir_transporte
@@ -285,6 +286,22 @@ async def test_contingencia_resolvida_por_outro_caminho_sai_sem_a_lista_gravar(
     lida = await cliente.get(f"/v1/contingencia/{doc['chave']}", headers=cab)
     assert lida.json()["status"] == "autorizada", "a leitura da linha sincroniza pela mesma regra"
     assert (await _linha_de_contingencia(sessao_db, doc["chave"])).status == "autorizada"
+
+
+async def test_data_de_cancelamento_sem_evento_nenhum_aparece_como_na_leitura(
+    cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    """Data gravada sem prova não é cancelamento: a lista e a leitura dizem o mesmo."""
+    await preparar(sessao_db, transporte_falso)
+    cab = tenant_pronto["cabecalho"]
+    doc = await _cte(cliente, tenant_pronto)
+    await sessao_db.execute(update(FiscalDocument).values(cancelado_em=datetime.now(UTC)))
+    await sessao_db.commit()
+    lido = await cliente.get(f"/v2/cte/documentos/{doc['referencia']}", headers=cab)
+    assert lido.json()["estado"] == "cancelamento_pendente"
+    assert _referencias(await _pendentes(cliente, cab)) == [
+        (doc["referencia"], "cancelamento_pendente")
+    ]
 
 
 async def test_consultas_da_lista_nao_crescem_com_os_candidatos(

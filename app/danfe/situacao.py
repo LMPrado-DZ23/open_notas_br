@@ -3,8 +3,8 @@
 O PDF não é guardado em lugar nenhum: sai do XML a cada pedido. Por isso o cancelamento registrado depois da primeira
 impressão muda a impressão seguinte (e o `ETag` dela).
 
-- **CANCELADA** e **SUBSTITUÍDA**: só com a prova do evento (`foi_cancelada`; o `procEvento` no transporte, onde o 631
-  também grava a data; o evento registrado da NFS-e). Valem o cancelamento no prazo, fora dele, por substituição da
+- **CANCELADA** e **SUBSTITUÍDA**: só com a prova do evento (`foi_cancelada`; o `procEvento` no transporte, onde a data
+  gravada até 2026-12-28 podia vir de um 631; o evento registrado da NFS-e). Valem o cancelamento no prazo, fora dele, por substituição da
   NFC-e e de ofício.
 - **SUBSTITUÍDA** também quando a substituta está autorizada aqui, na mesma empresa e no mesmo ambiente, e aponta para a
   chave: o Fisco marca a original no momento em que autoriza a substituta (`SUBSTITUIVEIS`).

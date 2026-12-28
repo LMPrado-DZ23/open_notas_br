@@ -41,6 +41,11 @@ documento é seu e a resposta prova que ele foi cancelado, ele passa a **cancela
   termina `cancelado` se a resposta traz o protocolo da autorização e o evento de cancelamento. Faltando um dos dois, nada é
   gravado: o `/v2` segue em `situacao_incerta` (`em_contingencia` se saiu em contingência) e a saída é reconsultar mais tarde. Não reenvie a
   nota nem dê o número como livre.
+- **Documento em contingência que a consulta encontra cancelado:** a contingência termina junto. Ele sai de
+  `GET /v1/contingencia?status=...` e de `/v2/pendentes`, e o prazo de transmissão deixa de ser avisado.
+- **Cancelamento de CT-e, CT-e OS ou MDF-e que volta 631 (duplicidade):** `aceito: true` com `comprovado: false`. O autorizador diz que
+  há um cancelamento, sem dizer de qual autorização: o documento só passa a cancelado quando `GET /v1/transportes/consulta`, ou a
+  reconsulta do `/v2`, traz o evento com o protocolo desta. Até lá o `/v2` responde `cancelamento_pendente`.
 
 ## Padrão de erro que vale para todas
 

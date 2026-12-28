@@ -180,7 +180,9 @@ class EventoMDFeOut(BaseModel):
         default=False,
         description=(
             "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) "
-            "diz que o evento existe no autorizador, mas vem sem protocolo e sem prova"
+            "diz que o evento existe no autorizador, mas vem sem protocolo e sem prova. "
+            "O cancelamento assim não cancela o MDF-e aqui: chame GET /v1/transportes/consulta, que grava o evento com o "
+            "protocolo desta autorização"
         ),
     )
     desfecho_pendente: bool = Field(
@@ -188,7 +190,8 @@ class EventoMDFeOut(BaseModel):
         description=(
             "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
             "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já "
-            "registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se "
+            "registrado antes (631), o desfecho fecha. O cancelamento registrado também chega por "
+            "GET /v1/transportes/consulta; o evento pedido por /v2 também se "
             "decide em POST .../eventos/{idempotencia}/reconsultar"
         ),
     )

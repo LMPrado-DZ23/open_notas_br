@@ -1,4 +1,5 @@
-"""A linha de auditoria do cancelamento que uma consulta de situação achou: quem perguntou, por qual rota e com qual prova."""
+"""O fim comum do cancelamento que uma consulta de situação achou: a linha da contingência fecha, e a trilha diz quem
+perguntou, por qual rota e com qual prova."""
 
 from __future__ import annotations
 
@@ -27,7 +28,13 @@ ORIGEM_INTERNA = Origem(ator="servico", rota="interna")
 async def cancelado_pela_consulta(
     sessao: AsyncSession, documento: FiscalDocument, evento: NfeEvento, origem: Origem
 ) -> None:
-    """Na transação que grava a prova, depois das outras travas (`auditoria.registrar` trava a cadeia do tenant)."""
+    """Na transação que grava a prova, depois das outras travas (`auditoria.registrar` trava a cadeia do tenant).
+
+    Toda consulta que grava um cancelamento passa por aqui, na nota e no transporte: por isso a contingência fecha aqui."""
+    # Importado na chamada: a contingência depende da reconciliação, que depende deste módulo.
+    from app.contingencia.desfecho import fechar_linha_do_cancelado
+
+    await fechar_linha_do_cancelado(sessao, documento, ator=origem.ator)
     await auditoria.registrar(
         sessao,
         acao=ACAO,

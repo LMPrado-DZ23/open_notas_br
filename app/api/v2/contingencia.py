@@ -116,7 +116,8 @@ async def _reler(
 
 
 async def sincronizar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:
-    """Documento em contingência autorizado por outro caminho (a consulta do `/v1`, por exemplo): o registro acompanha."""
+    """Documento em contingência autorizado por outro caminho (a consulta do `/v1`, por exemplo): o registro acompanha.
+    O cancelado por uma consulta já teve a linha fechada com ele (`desfecho.fechar_linha_do_cancelado`)."""
     if registro.estado not in (contrato.EM_CONTINGENCIA, contrato.SITUACAO_INCERTA):
         return
     linha = await contrato.linha_de(db, registro)

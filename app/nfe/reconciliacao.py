@@ -97,17 +97,25 @@ def digest_assinado(xml_assinado: str | None) -> str | None:
 
 
 async def registrar_autorizacao(
-    sessao: AsyncSession, documento: FiscalDocument, *, protocolo: str | None, xml_autorizado: str
+    sessao: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    protocolo: str | None,
+    xml_autorizado: str,
+    ja_cancelada: bool = False,
 ) -> None:
     """O único ponto que grava a prova de autorização no documento fiscal: o processado (`nfeProc` e afins) e o
     protocolo. Sem commit, na transação de quem chama, que já travou o documento.
 
     O registro do `/v2` da NF-e ou NFC-e que terminara sem nota acompanha na mesma transação
     (`app.api.v2.documentos.registro_acompanha_prova`): recibo da v1, reconciliação, consulta, retorno do envio, SVC e
-    regularização da contingência passam por aqui. `tests/test_prova_gravada_inventario.py` recusa outro ponto.
+    regularização da contingência passam por aqui. Com `ja_cancelada`, quem chama cancela a nota em seguida, na mesma
+    transação, e o registro vai de uma vez ao estado final, com um aviso só. `tests/test_prova_gravada_inventario.py` recusa outro ponto.
     """
     documento.protocolo = protocolo
     documento.xml_autorizado = xml_autorizado
+    if ja_cancelada:
+        return
     # Importado na chamada: o `/v2` depende deste módulo.
     from app.api.v2.documentos import registro_acompanha_prova
 
@@ -503,11 +511,8 @@ async def reconciliar(
         )
 
     xml_autorizado: bytes | None = None
-    if (
-        situacao.cstat in CSTAT_ENCERRADO
-        and situacao.protocolo_xml
-        and evento_servico.cancelamento_provado(eventos, situacao.protocolo)
-    ):
+    ja_cancelada = evento_servico.cancelamento_provado(eventos, situacao.protocolo) is not None
+    if situacao.cstat in CSTAT_ENCERRADO and situacao.protocolo_xml and ja_cancelada:
         xml_autorizado = _autorizacao_da_cancelada(documento, situacao.protocolo_xml)
     elif situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
         try:
@@ -539,6 +544,7 @@ async def reconciliar(
             documento,
             protocolo=situacao.protocolo,
             xml_autorizado=xml_autorizado.decode("utf-8"),
+            ja_cancelada=ja_cancelada,
         )
         await evento_servico.aplicar_consulta(
             sessao,

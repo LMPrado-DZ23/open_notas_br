@@ -273,9 +273,10 @@ async def test_nota_sem_resposta_e_ja_cancelada_termina_cancelada_com_as_duas_pr
     base = f"/v2/nfe/documentos/{referencia}"
     assert (await _pdf(cliente, tenant_pronto, f"{base}/pdf"))[0] == "CANCELADA"
     await _conferir_trilha(chave, "nfe.reconciliar" if pela == "v1" else "v2.nfe.reconsultar")
-    # Um aviso de cada mudança, o último com o estado que vale.
+    # A nota passa de uma vez a cancelada: um aviso só.
     estados = [estado for _, estado in await avisos(sessao_db, referencia)]
-    assert estados[-2:] == ["autorizado", "cancelado"] and estados.count("cancelado") == 1
+    assert estados[-1] == "cancelado" and estados.count("cancelado") == 1
+    assert "autorizado" not in estados
 
 
 def _sem_prova(caso: str, chave: str, digest: str) -> bytes:

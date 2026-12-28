@@ -791,7 +791,9 @@ async def registrar(
             elif not aceito:
                 # O evento desta sequência é de outra origem: o conteúdo dele não é o que este pedido enviou.
                 registro.xml_evento = None
-        if aceito and tipo == construtor.TIPO_CANCELAMENTO:
+        # O 631 não diz qual autorização o cancelamento de lá cita: só o evento registrado agora, ou o que a consulta lista
+        # com o `nProt` desta (`app.transportes.eventos_da_consulta`), cancela o documento.
+        if registrado and tipo == construtor.TIPO_CANCELAMENTO:
             documento.cancelado_em = datetime.now(UTC)
 
         await auditoria.registrar(

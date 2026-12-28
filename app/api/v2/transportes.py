@@ -36,7 +36,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -101,7 +101,7 @@ from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
 from app.core.identificadores import Cnpj
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import limite_da_ausencia
+from app.core.retorno_de_evento import CSTAT_DUPLICIDADE, limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
@@ -390,8 +390,8 @@ DOCUMENTOS = (
 async def eventos_com_prova(
     db: AsyncSession, documentos: Collection[uuid.UUID]
 ) -> dict[uuid.UUID, frozenset[str]]:
-    """Tipos de evento com `procEvento` gravado, por documento, numa consulta só. (O 631 marca a data do
-    cancelamento sem trazer o protocolo: data sem `procEvento` não é prova.)"""
+    """Tipos de evento com `procEvento` gravado, por documento, numa consulta só. (Até 2026-12-28 o 631
+    marcava a data do cancelamento sem trazer o protocolo: data sem `procEvento` não é prova.)"""
     if not documentos:
         return {}
     linhas = await db.execute(
@@ -407,6 +407,31 @@ async def eventos_com_prova(
     for documento_id, tipo in linhas:
         provados.setdefault(documento_id, set()).add(tipo)
     return {documento_id: frozenset(tipos) for documento_id, tipos in provados.items()}
+
+
+def cancelamento_em_duplicidade() -> ColumnElement[bool]:
+    """Do `FiscalDocument` da consulta: o autorizador disse que já há um cancelamento (631). Pedido pela v1, ele não tem
+    `EventoV2` que diga que falta o desfecho. Quando o evento chega, a prova dele vale antes disto (`estado_de`)."""
+    return exists().where(
+        NfeEvento.fiscal_document_id == FiscalDocument.id,
+        NfeEvento.tipo_evento == TIPO_CANCELAMENTO,
+        NfeEvento.cstat == CSTAT_DUPLICIDADE,
+    )
+
+
+async def com_cancelamento_em_duplicidade(
+    db: AsyncSession, documentos: Collection[uuid.UUID]
+) -> frozenset[uuid.UUID]:
+    """Dos documentos dados, os de `cancelamento_em_duplicidade`, numa consulta só."""
+    if not documentos:
+        return frozenset()
+    return frozenset(
+        await db.scalars(
+            select(FiscalDocument.id).where(
+                FiscalDocument.id.in_(documentos), cancelamento_em_duplicidade()
+            )
+        )
+    )
 
 
 async def chaves_em_contingencia(
@@ -441,7 +466,8 @@ def estado_de(
 
     A regra, sem banco: `eventos_provados` são os tipos com `procEvento` gravado (`eventos_com_prova`) e
     `em_contingencia` diz se a chave tem linha de contingência sem desfecho (`chaves_em_contingencia`), e
-    `cancelamento_incerto`, se há cancelamento pedido e sem desfecho (`cancelamentos_incertos`). A leitura de um
+    `cancelamento_incerto`, se há cancelamento pedido e sem desfecho (`cancelamentos_incertos`, e na v1
+    `com_cancelamento_em_duplicidade`). A leitura de um
     documento e a lista de pendentes buscam esses fatos e chamam esta mesma função.
     """
     if documento is None:
@@ -478,7 +504,10 @@ async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocu
     contingencia_pendente = False
     incerto = False
     if documento is not None and documento.xml_autorizado:
-        incerto = registro.id in await cancelamentos_incertos(db, [registro.id])
+        incerto = bool(
+            await cancelamentos_incertos(db, [registro.id])
+            or await com_cancelamento_em_duplicidade(db, [documento.id])
+        )
         if documento.cancelado_em is not None or documento.encerrado_em is not None:
             eventos = (await eventos_com_prova(db, [documento.id])).get(documento.id, frozenset())
     elif documento is not None:

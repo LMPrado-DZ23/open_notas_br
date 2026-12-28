@@ -3318,7 +3318,7 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   seguinte não sai na sequência 2. O 631 de outra origem fica gravado sem XML, e o pedido seguinte sai na próxima sequência. A inclusão
   de condutor e de DF-e segue como era: repetir é incluir de novo.
 - **O que não mudou.** O cancelamento do CT-e e os eventos únicos do MDF-e aceitam 631 sempre. Cancelar e encerrar só têm efeito com o
-  evento aceito. Recusa sem tentativa anterior pendente continua final.
+  evento aceito (desde 2026-12-28 o cancelamento aceito por 631 espera a prova; ver a decisão dos impressos). Recusa sem tentativa anterior pendente continua final.
 - **Resposta.** `200` com o `cstat` e o `motivo` da recusa e `desfecho_pendente: true` (campo novo, na v1). No `/v2`, o pedido fica
   `situacao_incerta`, com a recusa em `rejeicao`, sem o aviso `evento.rejeitado`; o documento segue `cancelamento_pendente` até a
   reconsulta.
@@ -3496,7 +3496,7 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   maior que cabe (o mínimo de 50 pontos é da NFS-e, que é A4).
 - **Só marca com prova** (`app/danfe/situacao.py`): cancelamento registrado, no prazo, fora dele, por substituição da
   NFC-e (110112), de ofício na NFS-e, ou entregue pela distribuição de DF-e; no transporte, o `procEvento`, porque o 631
-  também grava a data. "SUBSTITUÍDA" vem do evento da NFS-e, do 240140 do Fisco (lido também na consulta do CT-e e do
+  não traz o evento. "SUBSTITUÍDA" vem do evento da NFS-e, do 240140 do Fisco (lido também na consulta do CT-e e do
   CT-e OS), da situação 102 no BP-e ou da substituta autorizada aqui (abaixo). O 110112 do MDF-e é encerramento e não marca.
 - **A substituta autorizada aqui já marca a original.** Mesma empresa, mesmo ambiente, mesmo modelo, com prova de
   autorização e `infCteSub/chCte` ou `gSub/ch*` igual à chave. A regra oficial de cada modelo diz que a autorização da
@@ -3544,7 +3544,17 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Chave só de leitura pode levar o documento a cancelado, em homologação.** A consulta só grava o que o Fisco prova, e em produção
   ela já exige escopo de emissão. Tirar a marca exige esse escopo sempre (403).
 - **O cancelamento de transporte achado por uma consulta chega ao `/v2`.** O registro passa a `cancelado`, com um aviso só, também quando o
-  documento já estava autorizado, como na NF-e. A ordem das travas é documento, registro do `/v2`, trilha.
+  documento já estava autorizado, como na NF-e. A ordem das travas é linha da contingência, documento, registro do `/v2`, fatura, trilha.
+- **A contingência termina com o cancelamento achado.** A linha da contingência fecha na transação que grava a prova
+  (`app/contingencia/desfecho.py`, `fechar_linha_do_cancelado`), em todo modelo e por todo caminho. Antes ela esperava o `sincronizar`, que
+  só olha registro ainda sem desfecho: com o registro já `cancelado`, a linha ficava pendente para sempre e o worker avisava prazo
+  vencido de documento cancelado. O worker também fecha, antes de olhar o prazo e o escopo da chave, a linha cujo documento já tem a prova.
+- **Um aviso só para a nota achada cancelada.** A autorização e o cancelamento gravados juntos não geram o aviso de `autorizado`: o
+  cliente receberia, por um instante, uma nota válida que não existe. Quem estava em contingência recebe também `contingencia.saiu`.
+- **Duplicidade (631) não cancela.** No CT-e, no CT-e OS e no MDF-e o 631 diz que há um cancelamento na sequência, sem protocolo e sem dizer
+  qual autorização ele cita. Vale a regra do item "tem de ser o desta autorização": o pedido segue aceito sem prova, a data só é gravada
+  com o evento, e o `/v2` responde `cancelamento_pendente` enquanto ele não vem. Data gravada por 631 antes de 2026-12-28 fica como está. O
+  encerramento do MDF-e continua a valer com o 631.
 - **Protocolo de outra autorização.** Se a consulta traz `nProt` diferente do gravado, a resposta não fala desta autorização: na
   NF-e e na NFC-e nada dela é gravado, nem o sinal nem o evento, e o log leva só o identificador interno do documento. O CT-e, o
   CT-e OS e o MDF-e já recusavam a resposta. Sem `nProt`, o 101 marca.
