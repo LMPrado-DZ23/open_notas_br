@@ -3546,9 +3546,11 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **O cancelamento de transporte achado por uma consulta chega ao `/v2`.** O registro passa a `cancelado`, com um aviso só, também quando o
   documento já estava autorizado, como na NF-e. A ordem das travas é linha da contingência, documento, registro do `/v2`, fatura, trilha.
 - **A contingência termina com o cancelamento achado.** A linha da contingência fecha na transação que grava a prova
-  (`app/contingencia/desfecho.py`, `fechar_linha_do_cancelado`), em todo modelo e por todo caminho. Antes ela esperava o `sincronizar`, que
-  só olha registro ainda sem desfecho: com o registro já `cancelado`, a linha ficava pendente para sempre e o worker avisava prazo
-  vencido de documento cancelado. O worker também fecha, antes de olhar o prazo e o escopo da chave, a linha cujo documento já tem a prova.
+  (`app/contingencia/desfecho.py`, `fechar_linha_do_cancelado`), na NF-e, na NFC-e, no CT-e, no CT-e OS, no CT-e Simplificado e no MDF-e.
+  Antes ela esperava o `sincronizar`, que só olha registro ainda sem desfecho: com o registro já `cancelado`, a linha ficava pendente para
+  sempre e o worker avisava prazo vencido de documento cancelado. Na NFCom, na NFAg, na NFGás e na DC-e, a consulta do `/v1` que acha o
+  cancelamento não fecha a linha: ela segue aberta, e o registro `em_contingencia`, até o worker ou o GET do `/v2`. O worker também fecha,
+  antes de olhar o prazo e o escopo da chave, a linha cujo documento já tem a prova.
 - **Um aviso só para a nota achada cancelada.** A autorização e o cancelamento gravados juntos não geram o aviso de `autorizado`: o
   cliente receberia, por um instante, uma nota válida que não existe. Quem estava em contingência recebe também `contingencia.saiu`.
 - **Duplicidade (631) não cancela.** No CT-e, no CT-e OS e no MDF-e o 631 diz que há um cancelamento na sequência, sem protocolo e sem dizer

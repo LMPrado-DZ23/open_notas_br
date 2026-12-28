@@ -149,23 +149,23 @@ async def processar_pendentes(
         if linha is None:
             break
         linha_id, chave, tenant_id = linha.id, linha.chave, linha.tenant_id
-        tenant = await sessao.get(Tenant, tenant_id)
-        assert tenant is not None  # chave estrangeira com CASCADE
-        documento = await reler_com_trava(
-            sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
-        )
-        assert documento is not None  # a chave estrangeira da linha é composta com a do documento
-        # Uma consulta já trouxe a prova: a contingência terminou, não há prazo a avisar nem o que transmitir.
-        if await desfecho.sincronizar(
-            sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
-        ):
-            contagem["autorizadas"] += 1
-            continue
-        contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
-        await sessao.commit()
         ate: timedelta | None = None
         falha: str | None = None
         try:
+            tenant = await sessao.get(Tenant, tenant_id)
+            assert tenant is not None  # chave estrangeira com CASCADE
+            documento = await reler_com_trava(
+                sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
+            )
+            assert documento is not None  # a FK da linha é composta com a do documento
+            # Uma consulta já trouxe a prova: a contingência terminou, não há prazo a avisar nem o que transmitir.
+            if await desfecho.sincronizar(
+                sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+            ):
+                contagem["autorizadas"] += 1
+                continue
+            contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
+            await sessao.commit()
             # A rota passa pelo escopo na dependência; aqui a chave do tenant pode ter sido trocada por uma de leitura.
             exigir_escopo_de_emissao(tenant)
             await contingencia_v2.dar_um_passo(

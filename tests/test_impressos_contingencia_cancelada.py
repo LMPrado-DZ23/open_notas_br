@@ -17,7 +17,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.ops import WebhookDelivery
 from app.db.session import obter_sessionmaker
 from app.nfe import trilha_da_consulta
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests import test_contrato_v2_reconsulta as r
@@ -392,3 +392,66 @@ async def test_duplicidade_do_cancelamento_nao_cancela_sem_o_evento_desta_autori
     assert (await _pdf(cliente, tenant_pronto, f"{base}/pdf"))[0] == "CANCELADA"
     estados = [estado for _, estado in await avisos(sessao_db, doc["referencia"])]
     assert estados.count("cancelado") == 1
+
+
+# --------------------------------------------------------------------------- o item que falha não para a fila
+
+
+@pytest.mark.parametrize("defeito", ["xml", "banco"])
+@pytest.mark.parametrize("modelo", ["cte", "nfe-fsda"])
+async def test_item_que_falha_antes_da_transmissao_e_adiado_e_a_fila_segue(
+    cliente, tenant_pronto, sefaz, transporte_falso, sessao_db, monkeypatch, modelo, defeito
+) -> None:
+    """O primeiro da fila falha no `sincronizar`: documento que não abre ou erro de banco, que quebra a transação."""
+    if modelo == "cte":
+        autorizador: Any = sefaz
+        docs = [
+            (
+                await emitir_transporte(
+                    cliente, tenant_pronto, "cte", _offline("cte", referencia=ref)
+                )
+            )
+            for ref in ("a" * 32, "b" * 32)
+        ]
+    else:
+        await cadastrar_endpoints(sessao_db)
+        autorizador = transporte_falso["impl"] = Autoridade()
+        docs = [
+            await emitir(
+                cliente, tenant_pronto, "nfe", corpo_em_contingencia("nfe", "5", referencia=ref)
+            )
+            for ref in ("a" * 32, "b" * 32)
+        ]
+    assert [d.status_code for d in docs] == [201, 201], [d.text for d in docs]
+    ruim, sadio = (d.json()["chave"] for d in docs)
+    await gravar(
+        "UPDATE documentos_contingencia SET emitido_em = emitido_em - interval '1 minute' "
+        f"WHERE chave = '{ruim}'"
+    )
+    if defeito == "xml":
+        await gravar(
+            f"UPDATE fiscal_documents SET xml_autorizado = '<nao abre' WHERE chave = '{ruim}'"
+        )
+    else:
+        original = desfecho.sincronizar
+
+        async def com_erro_de_banco(db: AsyncSession, **pedido: Any) -> bool:
+            if pedido["linha"].chave == ruim:
+                await db.execute(text("SELECT 1 / 0"))
+            return await original(db, **pedido)
+
+        monkeypatch.setattr(desfecho, "sincronizar", com_erro_de_banco)
+
+    antes = datetime.now(UTC)
+    feito = await rodar_worker(autorizador)
+    # `avisos` fica de fora: o prazo do pedido do CT-e já venceu, e o do sadio é avisado.
+    assert {k: v for k, v in feito.items() if v and k != "avisos"} == {
+        "autorizadas": 1,
+        "falhas": 1,
+    }
+    async with obter_sessionmaker()() as db:
+        linhas = {item.chave: item for item in await db.scalars(select(DocumentoContingencia))}
+    assert linhas[sadio].status == "autorizada"
+    assert linhas[ruim].status == "pendente"
+    assert linhas[ruim].proxima_tentativa >= antes + timedelta(minutes=59)
+    assert not any((await rodar_worker(autorizador)).values())
