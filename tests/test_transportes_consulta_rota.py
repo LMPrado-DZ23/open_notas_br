@@ -14,7 +14,7 @@ from app.transportes.reconciliacao import ResultadoReconciliacaoLocal
 from lxml import etree
 
 CHAVE = "5" * 44
-TENANT = SimpleNamespace(id=uuid.uuid4())
+TENANT = SimpleNamespace(id=uuid.uuid4(), api_key_prefix="onb_teste")
 TRANSPORTE = SimpleNamespace()
 
 

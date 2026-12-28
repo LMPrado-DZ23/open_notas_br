@@ -338,7 +338,9 @@ class TestConsultaNaSvc:
         )
         await sessao_db.commit()
         sefaz.enviados.clear()
-        sefaz.situacao = situacao(documento.chave, cstat="217")
+        retorno = situacao(documento.chave, cstat="217")
+        assert retorno.count(b"<tpAmb>2</tpAmb>") == 1
+        sefaz.situacao = retorno.replace(b"<tpAmb>2</tpAmb>", b"<tpAmb>1</tpAmb>")
 
         resposta = await cliente.get(
             f"/v1/nfe/{documento.chave}/situacao?uf=MG", headers=tenant_pronto["cabecalho"]

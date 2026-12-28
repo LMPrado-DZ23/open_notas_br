@@ -653,6 +653,7 @@ async def test_consulta_de_transporte_nao_grava_codigo_que_nao_decide(
         tenant_id=tenant_id,
         tipo_documento="cte",
         chave="5" * 44,
+        ambiente="2",
         retorno=SimpleNamespace(chave="5" * 44, cstat=cstat, motivo="Motivo", autorizada=False),
         montar_proc=lambda *_: pytest.fail("sem autorização não monta prova"),
         validar_proc=lambda _: pytest.fail("sem autorização não valida prova"),
