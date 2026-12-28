@@ -102,7 +102,7 @@ CASOS: dict[str, dict[str, Any]] = {
         "dacte_tipo": "0-Normal",
         "dacte_modal": ("02-Aéreo", "INFORMAÇÕES ESPECÍFICAS DO MODAL AÉREO"),
         "valores": {"123456789", "12345678901", "2026-12-01", "100X100X100", "G", "123", "12.50"},
-        "detalhes": {"MINUTA": "123456789", "DATA PREVISTA DA ENTREGA": "01/12/2026"},
+        "detalhes": {"NÚMERO DA MINUTA": "123456789", "DATA PREVISTA DA ENTREGA": "01/12/2026"},
     },
     "modal-03": {
         "corpo": lambda: do_modal("03", **IDENTIDADE),

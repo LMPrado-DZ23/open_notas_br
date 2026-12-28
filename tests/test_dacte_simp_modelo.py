@@ -87,6 +87,9 @@ def _completo(raiz: ET.Element) -> None:
     carga = achar("infCarga")
     filho(carga, "xOutCat", "FRAGIL")
     filho(achar("imp"), "infAdFisco", "NOTA AO FISCO")
+    icms = next(g for e in achar("imp") if local(e.tag) == "ICMS" for g in e)
+    filho(icms, "vICMSDeson", "3.50")
+    filho(icms, "cBenef", "GO800001")
     medida = filho(carga, "infQ")
     for nome, valor in (("cUnid", "02"), ("tpMed", "03"), ("qCarga", "1.5000")):
         filho(medida, nome, valor)
@@ -123,7 +126,12 @@ def test_campos_saem_com_o_valor_do_xml_no_quadro_certo(xml) -> None:
     }
     assert {r: _abaixo(pdf, r) for r in esperado} == {r: [v] for r, v in esperado.items()}
     corpo = _corpo(pdf)
-    for trecho in ("ENTREGAR PELA MANHA", "INFORMAÇÕES AO FISCO NOTA AO FISCO", "FRETE PESO"):
+    for trecho in (
+        "ENTREGAR PELA MANHA",
+        "INFORMAÇÕES AO FISCO NOTA AO FISCO",
+        "FRETE PESO",
+        "3,50 (cBenef GO800001)",
+    ):
         assert trecho in corpo, trecho
 
 

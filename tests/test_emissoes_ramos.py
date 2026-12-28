@@ -184,6 +184,9 @@ class SessaoFalsa:
         """Nenhum evento registrado antes: o dublê da SEFIN começa sem memória."""
         return []
 
+    async def scalar(self, _consulta: object) -> None:
+        """O impresso consulta o registro do documento (situação e simulação): o dublê não tem nenhum."""
+
     async def get(self, _modelo: object, _id: object) -> None:
         """A situação do impresso relê a fatura: o dublê não a tem, e a nota sai sem marca."""
 

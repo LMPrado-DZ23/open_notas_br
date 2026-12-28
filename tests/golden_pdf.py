@@ -73,15 +73,10 @@ def conferir_golden(nome: str, pdf: bytes) -> None:
 
 
 def faixa_em_toda_folha(pdf: bytes) -> bool:
-    """Toda folha tem a faixa "SEM VALOR FISCAL" da simulação: um texto só com ela, em Helvetica negrito.
+    """Toda folha tem a faixa "SEM VALOR FISCAL" da simulação: o texto inclinado, que só a marca d'água é.
 
-    Os avisos dos manuais que trazem as mesmas palavras são frases maiores.
+    Os avisos dos manuais trazem as mesmas palavras, deitados.
     """
-    faixa = b"SEM VALOR FISCAL"
-    return all(
-        any(
-            operador == b"Tj" and getattr(operandos[0], "original_bytes", operandos[0]) == faixa
-            for operandos, operador in pagina.get_contents().operations
-        )
-        for pagina in PdfReader(BytesIO(pdf)).pages
-    )
+    from tests.impressos_comum import ler_paginas, marcas  # ele importa este módulo
+
+    return all(any(m.texto == "SEM VALOR FISCAL" for m in marcas(p)) for p in ler_paginas(pdf))

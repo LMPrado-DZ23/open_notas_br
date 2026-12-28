@@ -317,10 +317,11 @@ def extrair_dacte_simplificado(xml: bytes | str) -> DadosDacteSimp:
         justificativa_contingencia=campo(f"{ide}/xJust"),
         qr_code=campo("infCTeSupl/qrCodCTe"),
     )
-    imp = next(inf.iterfind("{*}imp"), None)
-    if imp is not None:
-        dados.partilha_icms = campos_partilha_icms(imp)
-        dados.valor_total_tributos = moeda(_procurar(imp, "vTotTrib"))
+    imp = next(
+        inf.iterfind("{*}imp"), ()
+    )  # sem o grupo (XML fora do XSD), os campos saem em branco
+    dados.partilha_icms = campos_partilha_icms(imp)
+    dados.valor_total_tributos = moeda(_procurar(imp, "vTotTrib"))
     deson = _campo_icms(icms, "vICMSDeson")
     if deson:
         dados.desoneracao_icms = f"{moeda(deson)} (cBenef {_campo_icms(icms, 'cBenef')})"

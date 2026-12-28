@@ -140,9 +140,11 @@ class TestDacte:
         assert "PRESTAÇÃO DO SERVIÇO" in corpo
         assert "A VALIDAR" not in corpo
 
-    def test_tomador_nao_informado_aparece(self, xml_cte: bytes) -> None:
+    def test_tomador_nao_informado_fica_em_branco(self, xml_cte: bytes) -> None:
+        """O documento não leva frase nossa no lugar do campo que o XML não trouxe."""
         corpo = texto(gerar_dacte(extrair_dacte(xml_cte)))
-        assert "não informado" in corpo
+        assert "TOMADOR DO SERVIÇO" in corpo
+        assert "não informado" not in corpo
 
 
 class TestRegistro:
