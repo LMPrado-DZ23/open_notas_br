@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from app.api.v1 import nfe_emissao
+from app.api.v2 import bpe as bpe_v2
 from app.api.v2 import dce as dce_v2
 from app.api.v2 import documentos as documentos_v2
 from app.api.v2 import nf3e as nf3e_v2
@@ -26,6 +27,8 @@ from app.api.v2.documentos import desde_o_pedido
 from app.bpe import servico as bpe_servico
 from app.bpe.simulador import SefazSimuladaBPe
 from app.certificates.cofre import ErroCertificado
+from app.contingencia.consulta import AlvoDaConsulta
+from app.contingencia.consulta import consultar as consultar_na_contingencia
 from app.contrato_v2.simulador import SefazSimulada
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
 from app.core.resiliencia import CircuitoAberto
@@ -34,10 +37,12 @@ from app.core.ufs import sigla_de
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
 from app.dce import servico as dce_servico
 from app.dfe_servicos import servico as dfe_servico
+from app.dfe_servicos import v2 as dfe_v2
 from app.dfe_servicos import vinculacao as dfe_vinculacao
 from app.dfe_servicos.simulador import SefazSimulada as SefazSimuladaDfe
 from app.nf3e import servico as nf3e_servico
@@ -45,6 +50,7 @@ from app.nf3e.simulador import AutorizadorSimulado
 from app.nfag.perfil import PERFIL as PERFIL_NFAG
 from app.nfcom.perfil import PERFIL as PERFIL_NFCOM
 from app.nfe import evento_servico as nfe_servico
+from app.nfe.trilha_da_consulta import Origem
 from app.nfgas.perfil import PERFIL as PERFIL_NFGAS
 from lxml import etree
 from sqlalchemy import select
@@ -709,14 +715,14 @@ async def _dois_pedidos_sem_resposta(
 
 @pytest.fixture
 def avisos(monkeypatch) -> list[str]:
-    """Os `tipo_evento` dos webhooks de evento que as rotas mandaram gravar."""
+    """Os `tipo_evento` dos webhooks que as rotas mandaram gravar; do `documento.estado_alterado`, o estado avisado."""
     vistos: list[str] = []
-    for modulo in (dce_v2, documentos_v2, nf3e_v2, transportes_v2):
+    for modulo in (bpe_v2, dce_v2, dfe_v2, documentos_v2, nf3e_v2, transportes_v2):
         original = modulo.avisar
 
-        async def avisar(*args: Any, _original=original, **campos: Any) -> None:
-            vistos.append(campos.get("tipo_evento", ""))
-            await _original(*args, **campos)
+        async def avisar(db, tenant, registro, _original=original, **campos: Any) -> None:
+            vistos.append(campos.get("tipo_evento") or registro.estado)
+            await _original(db, tenant, registro, **campos)
 
         monkeypatch.setattr(modulo, "avisar", avisar)
     return vistos
@@ -852,6 +858,48 @@ async def test_nf3e_pedido_solto_tem_trilha_mesmo_se_o_processo_cai_depois(
             )
         )
         assert trilha.all() == ["nao_registrado"]
+
+
+@pytest.mark.parametrize("porta", ["evento", "documento", "v1", "contingencia"])
+async def test_nf3e_a_trilha_do_pedido_solto_diz_quem_consultou(
+    cliente, tenant_pronto, rede, fisco, app_teste, sessao_db, porta
+) -> None:
+    tipo, dados, _ = REPETIVEIS["nf3e"]
+    documento = await _com_evento_alheio(cliente, tenant_pronto, "nf3e")
+    chave = await _pela_v1(documento, app_teste, sessao_db)
+    rede.cai = True
+    await documento.pedir(tipo, dados, "deste-0001")
+    rede.cai = False
+    await envelhecer()
+    tenant = await linha(Tenant)
+    quem = tenant.api_key_prefix
+    if porta == "evento":
+        await cliente.post(
+            f"{documento.rota}/eventos/deste-0001/reconsultar", headers=documento.cab
+        )
+    elif porta == "documento":
+        await documento.reconsultar()
+    elif porta == "v1":
+        await _consultar_v1(documento, chave)
+    else:
+        quem = "quem-transmitiu"
+        alvo = AlvoDaConsulta(
+            tenant_id=tenant.id,
+            modelo="66",
+            chave=chave,
+            uf=sigla_de(chave[:2]),
+            ambiente="2",
+            url="https://sefaz.invalido",
+        )
+        async with obter_sessionmaker()() as sessao:
+            await consultar_na_contingencia(
+                sessao, alvo, AutorizadorSimulado(), origem=Origem(quem, "contingencia.transmitir")
+            )
+    async with obter_sessionmaker()() as sessao:
+        atores = await sessao.scalars(
+            select(AuditoriaEvento.ator).where(AuditoriaEvento.acao == "v2.nf3e.evento.reconsultar")
+        )
+        assert atores.all() == [quem]
 
 
 async def test_nf3e_pedido_solto_por_outra_consulta_ja_estava_decidido(

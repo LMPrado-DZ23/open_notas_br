@@ -233,7 +233,7 @@ def recusa_em_duvida(
 
     Uma regra só para a v1, em todo modelo: a dúvida nunca sai com status de sucesso, que quem olha só o status tomaria
     por aceite. `consultar` é a rota que consulta o documento e solta a tentativa ausente; sem ela (a consulta do modelo
-    não lê eventos), a saída é repetir o mesmo pedido."""
+    não a solta), a saída é repetir o mesmo pedido."""
     if consultar is not None:
         acao = (
             f"repita o MESMO pedido ou consulte o documento ({consultar}): a consulta que mostra o documento autorizado "
