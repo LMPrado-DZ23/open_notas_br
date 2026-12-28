@@ -14,15 +14,17 @@ import pytest
 from app.api.v2.documentos import EventoNfeV2In
 from app.contrato_v2.prorrogacao import DadosProrrogacaoIn
 from app.db.models.contrato_v2 import EventoV2
+from app.db.models.distribuicao_dfe import DistribuicaoDfeDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import evento
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 from app.recebidos import leitura_nfe
 from lxml import etree
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from tests.contrato_v2_comum import DESTINATARIO, EMITENTE, NS, cabecalho, item, pedido, referencia
+from tests.nfe_comum import tenant_com_escopo
 from tests.recebidos_comum import proc_evento
 from tests.test_contrato_v2_econf import (
     _circuitos_limpos,
@@ -38,8 +40,9 @@ from tests.test_contrato_v2_econf import (
     enderecos,
     sefaz,
 )
+from tests.test_nfe_recebidos_integracao import AGORA, _AmbienteNacional, _ligar, endpoints_an
 
-__all__ = ["_circuitos_limpos", "_rede_sem_trava_estrita", "enderecos", "sefaz"]
+__all__ = ["_circuitos_limpos", "_rede_sem_trava_estrita", "enderecos", "endpoints_an", "sefaz"]
 
 PACOTE = Path("sources/oficiais/nfe-eventos-2026-12-27/Evento_Prorrog_Indust_1.0.zip")
 PRAZOS = {"1": "111500", "2": "111501"}
@@ -304,17 +307,102 @@ async def test_cancelamento_aponta_o_pedido_e_tem_sequencia_propria(
     validar_xml(xml.content, arquivo="procRemIndus_v1.00.xsd", versao="prorrogacao-1.00")
 
 
-async def test_o_fisco_pode_indeferir_e_o_cancelamento_sai_de_novo(
-    cliente, tenant_pronto, sefaz
+async def _registrado(cliente, tenant, ref: str, prazo: str = "1") -> str:
+    """Um pedido de prorrogação registrado: o protocolo dele."""
+    resposta = await _pedir(cliente, tenant, ref, _prorrogar(prazo))
+    assert resposta.json()["estado"] == "registrado", resposta.text
+    return resposta.json()["prova_evento"]["nProt"]
+
+
+@pytest.mark.parametrize("prazo", ["1", "2"])
+async def test_o_pedido_de_prorrogacao_so_tem_um_cancelamento(
+    cliente, tenant_pronto, sefaz, prazo
+) -> None:
+    """NT §7: "O registro de um Cancelamento de Pedido de Prorrogação é único para cada Pedido de Prorrogação"."""
+    ref, _ = await _remessa(cliente, tenant_pronto)
+    protocolos = [await _registrado(cliente, tenant_pronto, ref, prazo) for _ in range(2)]
+    corpo = _cancelar(prazo, protocolos[0])
+    primeiro = await _pedir(cliente, tenant_pronto, ref, corpo)
+    assert primeiro.json()["estado"] == "registrado", primeiro.text
+    enviados = len(sefaz.eventos)
+    segundo = await _pedir(cliente, tenant_pronto, ref, _cancelar(prazo, protocolos[0]))
+    assert (segundo.status_code, segundo.json()["codigo"]) == (
+        409,
+        "EVENTO_NAO_PERMITIDO_NO_ESTADO",
+    ), segundo.text
+    assert segundo.json()["detalhes"][0]["regra"] == "§7"
+    assert f"{CANCELAMENTOS[prazo]} de sequência 1" in segundo.json()["detail"]
+    repetido = await _pedir(cliente, tenant_pronto, ref, corpo)
+    assert (repetido.status_code, repetido.json()["prova_evento"]) == (
+        200,
+        primeiro.json()["prova_evento"],
+    )
+    assert len(sefaz.eventos) == enviados
+    outro = await _pedir(cliente, tenant_pronto, ref, _cancelar(prazo, protocolos[1]))
+    assert (outro.json()["estado"], outro.json()["sequencia"]) == ("registrado", 2), outro.text
+
+
+async def test_cancelamento_recusado_ou_nunca_registrado_nao_conta(
+    cliente, tenant_pronto, sefaz, sessao_db
 ) -> None:
     ref, _ = await _remessa(cliente, tenant_pronto)
-    protocolo = (await _pedir(cliente, tenant_pronto, ref, _prorrogar())).json()["prova_evento"][
-        "nProt"
-    ]
-    saidas = [
-        await _pedir(cliente, tenant_pronto, ref, _cancelar("1", protocolo)) for _ in range(2)
-    ]
-    assert [s.json()["sequencia"] for s in saidas] == [1, 2], [s.text for s in saidas]
+    protocolo = await _registrado(cliente, tenant_pronto, ref)
+    sefaz.respostas = ["222"]
+    recusado = await _pedir(cliente, tenant_pronto, ref, _cancelar("1", protocolo))
+    assert recusado.json()["estado"] == "rejeitado", recusado.text
+    perdido = _cancelar("1", protocolo)
+    sefaz.respostas = [TimeoutError("sem resposta")]
+    assert (await _pedir(cliente, tenant_pronto, ref, perdido)).status_code == 504
+    await _envelhecer(sessao_db)
+    consulta = await _reconsultar(cliente, tenant_pronto, ref, perdido)
+    assert consulta.json()["estado"] == "nao_registrado", consulta.text
+    novo = await _pedir(cliente, tenant_pronto, ref, _cancelar("1", protocolo))
+    assert (novo.json()["estado"], novo.json()["sequencia"]) == ("registrado", 1), novo.text
+
+
+async def test_cancelamento_sem_resposta_e_retomado_por_outro_pedido_com_o_mesmo_xml(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """O primeiro pode estar registrado: outra sequência seria o segundo cancelamento do mesmo pedido."""
+    ref, _ = await _remessa(cliente, tenant_pronto)
+    protocolos = [await _registrado(cliente, tenant_pronto, ref) for _ in range(2)]
+    um, outro = _cancelar("1", protocolos[0]), _cancelar("1", protocolos[0])
+    sefaz.respostas = [TimeoutError("sem resposta")]
+    assert (await _pedir(cliente, tenant_pronto, ref, um)).status_code == 504
+    # O cancelamento de outro pedido de prorrogação não é esse, e tem a sua sequência.
+    alheio = await _pedir(cliente, tenant_pronto, ref, _cancelar("1", protocolos[1]))
+    assert (alheio.json()["estado"], alheio.json()["sequencia"]) == ("registrado", 2), alheio.text
+    retomado = await _pedir(cliente, tenant_pronto, ref, outro)
+    assert (retomado.json()["estado"], retomado.json()["sequencia"]) == ("registrado", 1)
+    assert sefaz.eventos[-1] == sefaz.eventos[-3]
+    enviados = len(sefaz.eventos)
+    fechado = await _pedir(cliente, tenant_pronto, ref, um)
+    assert fechado.json()["prova_evento"] == retomado.json()["prova_evento"], fechado.text
+    assert len(sefaz.eventos) == enviados
+
+
+async def test_cancelamento_registrado_por_outro_sistema_tambem_conta(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    """A prova que veio da consulta da nota vale como a daqui."""
+    ref, _ = await _remessa(cliente, tenant_pronto)
+    protocolos = [await _registrado(cliente, tenant_pronto, ref) for _ in range(2)]
+    corpo = _cancelar("1", protocolos[0])
+    sefaz.respostas = [TimeoutError("sem resposta")]
+    await _pedir(cliente, tenant_pronto, ref, corpo)
+    # Na sequência 1 o autorizador tem o cancelamento do outro pedido.
+    de_fora = sefaz.eventos[-1][1].replace(
+        f"01</idPedidoCancelado><nProt>{protocolos[0]}",
+        f"02</idPedidoCancelado><nProt>{protocolos[1]}",
+    )
+    assert de_fora != sefaz.eventos[-1][1]
+    sefaz.listados = (_proc(de_fora),)
+    consulta = await _reconsultar(cliente, tenant_pronto, ref, corpo)
+    assert consulta.json()["estado"] == "nao_registrado", consulta.text
+    barrado = await _pedir(cliente, tenant_pronto, ref, _cancelar("1", protocolos[1]))
+    assert barrado.status_code == 409, barrado.text
+    novo = await _pedir(cliente, tenant_pronto, ref, corpo)
+    assert (novo.json()["estado"], novo.json()["sequencia"]) == ("registrado", 2), novo.text
 
 
 async def test_protocolo_do_pedido_a_cancelar(cliente, tenant_pronto, sefaz) -> None:
@@ -381,14 +469,50 @@ async def test_recusa_do_autorizador_nao_gasta_a_sequencia(cliente, tenant_pront
     assert (novo.json()["estado"], novo.json()["sequencia"]) == ("registrado", 1), novo.text
 
 
-async def test_a_sequencia_para_em_99(cliente, tenant_pronto, sefaz, sessao_db) -> None:
-    ref, _ = await _remessa(cliente, tenant_pronto)
-    await _pedir(cliente, tenant_pronto, ref, _prorrogar())
-    await sessao_db.execute(update(NfeEvento).values(sequencia=99))
+async def test_a_nota_tem_99_eventos_de_prorrogacao_em_conjunto(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    """NT §5: "até 99 eventos de prorrogação de 1º prazo, 2º. prazo, e cancelamento, em conjunto"."""
+    ref, chave = await _remessa(cliente, tenant_pronto)
+    protocolo = await _registrado(cliente, tenant_pronto, ref)
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    for tipo, quantos, primeira in (("111500", 40, 2), ("111501", 50, 1), ("111503", 7, 1)):
+        for sequencia in range(primeira, primeira + quantos):
+            sessao_db.add(
+                NfeEvento(
+                    tenant_id=documento.tenant_id,
+                    fiscal_document_id=documento.id,
+                    tipo_evento=tipo,
+                    sequencia=sequencia,
+                    cstat="135",
+                    protocolo_evento=f"{tipo}{sequencia:09d}",
+                )
+            )
+    # Evento de outra natureza não entra na conta.
+    sessao_db.add(
+        NfeEvento(
+            tenant_id=documento.tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento="110110",
+            sequencia=1,
+        )
+    )
     await sessao_db.commit()
-    resposta = await _pedir(cliente, tenant_pronto, ref, _prorrogar())
-    assert (resposta.status_code, resposta.json()["codigo"]) == (422, "REGRA_LEIAUTE")
-    assert "1..99" in resposta.json()["detail"]
+    # O 99º fica sem resposta, e a repetição dele não é o 100º.
+    ultimo = _cancelar("1", protocolo)
+    sefaz.respostas = [TimeoutError("sem resposta")]
+    assert (await _pedir(cliente, tenant_pronto, ref, ultimo)).status_code == 504
+    enviados = len(sefaz.eventos)
+    for corpo in (_prorrogar("1"), _prorrogar("2"), _cancelar("2", "111501000000003")):
+        resposta = await _pedir(cliente, tenant_pronto, ref, corpo)
+        assert (resposta.status_code, resposta.json()["codigo"]) == (422, "REGRA_LEIAUTE")
+        assert resposta.json()["detalhes"][0]["regra"] == "§5", resposta.text
+        assert "99" in resposta.json()["detail"]
+    assert len(sefaz.eventos) == enviados
+    repetido = await _pedir(cliente, tenant_pronto, ref, ultimo)
+    assert repetido.json()["estado"] == "registrado", repetido.text
+    outra, _ = await _remessa(cliente, tenant_pronto)
+    await _registrado(cliente, tenant_pronto, outra)
 
 
 @pytest.mark.parametrize(("uf", "estado"), [("SP", 201), ("GO", 422)])
@@ -426,3 +550,175 @@ def test_a_resposta_do_fisco_chega_pela_distribuicao_e_e_lida() -> None:
     lido = leitura_nfe.ler(etree.tostring(raiz, encoding="utf-8"))
     assert (lido.chave, lido.tipo_evento, lido.registrado) == (chave, "411500", True)
     assert lido.descricao == "Fisco - Prorrogacao ICMS remessa para industrializacao"
+
+
+#: Evento pedido → o que o Fisco responde.
+RESPOSTAS = {"111500": "411500", "111501": "411501", "111502": "411502", "111503": "411503"}
+
+
+def _resposta_do_fisco(
+    pedido_: str, conteudo: str, *, sequencia: int = 1, tipo: str | None = None, cstat: str = "135"
+) -> bytes:
+    """`procEventoNFe` com a resposta ao evento de `Id` `pedido_`, com o `detEvento` conferido no XSD dela."""
+    tipo = tipo or RESPOSTAS[pedido_[2:8]]
+    detalhe = (
+        f'<detEvento xmlns="{NS}" versao="1.00">'
+        "<descEvento>Fisco - Prorrogação ICMS remessa para industrialização</descEvento>"
+        f"<idPedido>{pedido_}</idPedido>{conteudo}</detEvento>"
+    )
+    validar_xml(detalhe.encode(), arquivo=f"e{tipo}_v1.00.xsd", versao="prorrogacao-1.00")
+    xml = re.sub(
+        "<detEvento.*</detEvento>",
+        lambda _: detalhe,
+        proc_evento(pedido_[8:52], tipo=tipo, cstat=cstat).decode(),
+    )
+    xml = xml.replace("<nSeqEvento>1<", f"<nSeqEvento>{sequencia}<")
+    return xml.encode()
+
+
+def _itens_respondidos(*itens: tuple[int, int, int, str]) -> str:
+    return (
+        "<respPedido><statPrazo>1</statPrazo>"
+        + "".join(
+            f'<itemPedido numItem="{n}"><statPedido>{s}</statPedido><justStatus>{j}</justStatus>{outra}</itemPedido>'
+            for n, s, j, outra in itens
+        )
+        + "</respPedido>"
+    )
+
+
+async def _eventos(cliente, tenant, ref: str) -> dict[str, dict]:
+    lista = await cliente.get(f"/v2/nfe/documentos/{ref}/eventos", headers=tenant["cabecalho"])
+    assert lista.status_code == 200, lista.text
+    return {f"{e['tipo']}/{e['sequencia']}": e for e in lista.json()}
+
+
+async def test_a_resposta_do_fisco_aparece_no_evento_respondido(
+    cliente, app_teste, tenant_pronto, endpoints_an, sefaz, rede_sem_trava
+) -> None:
+    ref, chave = await _remessa(cliente, tenant_pronto)
+    protocolos = [await _registrado(cliente, tenant_pronto, ref) for _ in range(2)]
+    corpo = _cancelar("1", protocolos[1])
+    cancelado = await _pedir(cliente, tenant_pronto, ref, corpo)
+    # Registrado, e o Fisco ainda não respondeu.
+    assert cancelado.json()["respostas_fisco"] == []
+    deferido = _itens_respondidos(
+        (1, 1, 1, ""), (2, 2, 10, "<justStaOutra>Sem saldo</justStaOutra>")
+    )
+    revertido = _itens_respondidos((1, 2, 9, ""))
+    do_cancelamento = (
+        "<respCancPedido><statCancPedido>2</statCancPedido><justStatus>5</justStatus>"
+        "<justStaOutra>Fora do regime</justStaOutra></respCancPedido>"
+    )
+    autorizador = _AmbienteNacional(
+        {
+            # A reversão chega antes: a ordem é a do Fisco, e não a de chegada.
+            1: _resposta_do_fisco(f"ID111500{chave}01", revertido, sequencia=2),
+            2: _resposta_do_fisco(f"ID111500{chave}01", deferido),
+            3: _resposta_do_fisco(f"ID111502{chave}01", do_cancelamento),
+        },
+        por_lote=3,
+    )
+    _ligar(app_teste, autorizador, {"agora": AGORA})
+    lote = await cliente.post(
+        "/v2/recebidos/sincronizar", json={}, headers=tenant_pronto["cabecalho"]
+    )
+    assert lote.status_code == 200, lote.text
+    # A distribuição espera a rede com a vez do interessado travada, de propósito (`app.recebidos.distribuicao`).
+    assert all(aviso.startswith("SOAP nfe.distribuicao_dfe ") for aviso in rede_sem_trava.avisos)
+    rede_sem_trava.avisos.clear()
+
+    eventos = await _eventos(cliente, tenant_pronto, ref)
+    primeira, segunda = eventos["prorrogacao_1_prazo/1"]["respostas_fisco"]
+    comum = {
+        "tpEvento": "411500",
+        "dhEvento": "2026-12-02T11:00:00-03:00",
+        "nProt": "152260000000003",
+        "statPrazo": "1",
+        "statCancPedido": None,
+        "justStatus": None,
+        "justStaOutra": None,
+    }
+    um = {"numItem": "1", "statPedido": "1", "justStatus": "1", "justStaOutra": None}
+    dois = {"numItem": "2", "statPedido": "2", "justStatus": "10", "justStaOutra": "Sem saldo"}
+    assert primeira == {**comum, "nSeqEvento": "1", "itemPedido": [um, dois]}
+    assert segunda == {
+        **comum,
+        "nSeqEvento": "2",
+        "itemPedido": [{**um, "statPedido": "2", "justStatus": "9"}],
+    }
+    assert eventos["prorrogacao_1_prazo/2"]["respostas_fisco"] == []
+    assert eventos["cancelamento_prorrogacao_1/1"]["respostas_fisco"] == [
+        {
+            **comum,
+            "tpEvento": "411502",
+            "nSeqEvento": "1",
+            "statPrazo": None,
+            "itemPedido": [],
+            "statCancPedido": "2",
+            "justStatus": "5",
+            "justStaOutra": "Fora do regime",
+        }
+    ]
+    # O pedido repetido também a traz.
+    repetido = await _pedir(cliente, tenant_pronto, ref, corpo)
+    assert len(repetido.json()["respostas_fisco"]) == 1, repetido.text
+
+
+async def test_so_aparece_a_resposta_deste_evento_deste_tenant_e_deste_ambiente(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    ref, chave = await _remessa(cliente, tenant_pronto)
+    await _registrado(cliente, tenant_pronto, ref)
+    carta = {
+        "tipo": "carta_correcao",
+        "idempotencia": referencia(),
+        "dados": {"correcao": "Texto de teste com tamanho suficiente"},
+    }
+    assert (await _pedir(cliente, tenant_pronto, ref, carta)).json()["respostas_fisco"] is None
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    outro = await tenant_com_escopo(cliente)
+    respondido = _itens_respondidos((1, 1, 1, ""))
+    deste = f"ID111500{chave}01"
+    certa = _resposta_do_fisco(deste, respondido)
+
+    def distribuido(nsu: int, xml: bytes, **campos) -> DistribuicaoDfeDocumento:
+        return DistribuicaoDfeDocumento(
+            **{
+                "tenant_id": documento.tenant_id,
+                "documento": "nfe",
+                "cnpj": EMITENTE["cnpj"],
+                "ambiente": "2",
+                "nsu": f"{nsu:015d}",
+                "schema": "procEventoNFe_v1.00.xsd",
+                "chave": chave,
+                "xml": xml.decode(),
+                **campos,
+            }
+        )
+
+    async def respostas() -> list[dict]:
+        await sessao_db.commit()
+        eventos = await _eventos(cliente, tenant_pronto, ref)
+        return eventos["prorrogacao_1_prazo/1"]["respostas_fisco"]
+
+    sessao_db.add_all(
+        [
+            distribuido(1, certa, tenant_id=outro["tenant"]["id"]),
+            distribuido(2, certa, ambiente="1"),
+            distribuido(3, certa, documento="cte"),
+            distribuido(4, certa, chave=chave[::-1]),
+            distribuido(5, _resposta_do_fisco(deste, respondido, tipo="411501")),
+            distribuido(6, _resposta_do_fisco(deste, respondido, cstat="573")),
+            distribuido(7, _resposta_do_fisco(f"ID111500{chave}02", respondido)),
+            # O pedido do próprio emitente volta na distribuição com o `Id` dele, e não é resposta.
+            distribuido(8, certa.replace(f"<idPedido>{deste}<".encode(), b"<idPedido><")),
+            distribuido(9, proc_evento(chave, tipo="111500")),
+        ]
+    )
+    assert await respostas() == []
+    # A mesma resposta veio a dois interessados deste tenant.
+    sessao_db.add_all(
+        [distribuido(10, certa), distribuido(10, certa, cnpj=DESTINATARIO["documento"])]
+    )
+    assert [r["nSeqEvento"] for r in await respostas()] == ["1"]

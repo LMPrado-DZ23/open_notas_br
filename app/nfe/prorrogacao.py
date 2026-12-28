@@ -12,9 +12,16 @@ from decimal import Decimal
 from typing import Final
 
 from lxml import etree
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contrato_v2.prova import extrair_prova
+from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
+from app.core.ambiente import tp_amb
 from app.core.ufs import codigo_de
+from app.core.xml_seguro import ler_xml_externo
+from app.db.models.distribuicao_dfe import DistribuicaoDfeDocumento
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.nfe.evento import (
     TP_CANCELAMENTO_PRORROGACAO_1,
     TP_CANCELAMENTO_PRORROGACAO_2,
@@ -46,11 +53,19 @@ def _tipo(
         cancela=cancela,
         regra_ausente="P19 (640)",
         regra_protocolo="P1920 (222)",
+        regra_unico="§7",
     )
 
 
 PRORROGACAO_1: Final = _tipo(TP_PRORROGACAO_1, "a prorrogação de 1º prazo")
 PRORROGACAO_2: Final = _tipo(TP_PRORROGACAO_2, "a prorrogação de 2º prazo")
+#: Evento que o emitente registra → o evento com que o Fisco o responde (§8.1, P13).
+RESPOSTA: Final = {
+    TP_PRORROGACAO_1: "411500",
+    TP_PRORROGACAO_2: "411501",
+    TP_CANCELAMENTO_PRORROGACAO_1: "411502",
+    TP_CANCELAMENTO_PRORROGACAO_2: "411503",
+}
 _CANCELAMENTO: Final = "Cancelamento de Pedido de Prorrogação"
 CANCELAMENTO_1: Final = _tipo(
     TP_CANCELAMENTO_PRORROGACAO_1,
@@ -100,8 +115,8 @@ def pedido(tipo: TipoProprio, contexto: Contexto, itens: Sequence[tuple[int, str
 async def cancelamento(
     tipo: TipoProprio, contexto: Contexto, *, protocolo: str, informada: int | None
 ) -> Detalhe:
-    """O pedido a cancelar vai pelo `Id` dele. O evento segue a sequência do próprio tipo (P1314, 594), e o mesmo pedido
-    pode ser cancelado de novo: o Fisco pode ter indeferido o cancelamento anterior."""
+    """O pedido a cancelar vai pelo `Id` dele. O evento segue a sequência do próprio tipo (P1314, 594), e cada pedido tem um
+    cancelamento só (§7), conferido em `evento_servico.registrar` com a trava na mão."""
     sequencia, _ = await sequencia_do_protocolo(
         tipo, contexto.sessao, contexto.documento, protocolo=protocolo, informada=informada
     )
@@ -111,11 +126,41 @@ async def cancelamento(
     }
 
 
+async def respostas_do_fisco(
+    sessao: AsyncSession, documento: FiscalDocument, linha: NfeEvento
+) -> list[etree._Element]:
+    """Os `procEventoNFe` com que o Fisco respondeu este evento, na ordem dele, do que a distribuição de DF-e já trouxe a
+    este tenant. A última é a que vale (§3.6). A mesma resposta pode ter vindo a mais de um interessado."""
+    tipo = RESPOSTA[linha.tipo_evento]
+    pedido_ = f"ID{linha.tipo_evento}{documento.chave}{linha.sequencia:02d}"
+    gravados = await sessao.scalars(
+        select(DistribuicaoDfeDocumento.xml).where(
+            DistribuicaoDfeDocumento.tenant_id == documento.tenant_id,
+            DistribuicaoDfeDocumento.documento == "nfe",
+            DistribuicaoDfeDocumento.ambiente == tp_amb(documento.ambiente),
+            DistribuicaoDfeDocumento.chave == documento.chave,
+        )
+    )
+    respostas: dict[int, etree._Element] = {}
+    for xml in gravados:
+        raiz = ler_xml_externo(xml.encode("utf-8"))
+        if (
+            raiz.findtext(f"{{{NS}}}evento/{{{NS}}}infEvento/{{{NS}}}tpEvento") == tipo
+            and raiz.findtext(f".//{{{NS}}}detEvento/{{{NS}}}idPedido") == pedido_
+            and raiz.findtext(f"{{{NS}}}retEvento/{{{NS}}}infEvento/{{{NS}}}cStat")
+            in CSTAT_EVENTO_REGISTRADO
+        ):
+            respostas[int(raiz.findtext(f".//{{{NS}}}nSeqEvento") or 0)] = raiz
+    return [respostas[sequencia] for sequencia in sorted(respostas)]
+
+
 __all__ = [
     "CANCELAMENTO_1",
     "CANCELAMENTO_2",
     "PRORROGACAO_1",
     "PRORROGACAO_2",
+    "RESPOSTA",
     "cancelamento",
     "pedido",
+    "respostas_do_fisco",
 ]

@@ -664,6 +664,9 @@ export interface EventoV2 {
   sequencia: number | null;
   prova_evento: Record<string, string | null>;
   rejeicao: Record<string, unknown> | null;
+  /** NF-e e NFC-e. Na prorrogação da suspensão do ICMS e no cancelamento dela, o que o Fisco respondeu a este evento (a última
+   * vale), lido da distribuição de DF-e; `[]` é resposta que ainda não chegou. Nos outros eventos, `null`. */
+  respostas_fisco?: Record<string, unknown>[] | null;
 }
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */

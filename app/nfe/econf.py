@@ -38,6 +38,7 @@ CANCELAMENTO: Final = TipoProprio(
     max_sequencia=99,
     cancela=TP_ECONF,
     regra_ausente="4P15-10 (459)",
+    regra_unico="3P15-10 (573)",
     regra_protocolo="4P23-10 (460)",
 )
 #: Tabela de meios de pagamento: "Outros", que pede a descrição (P24).

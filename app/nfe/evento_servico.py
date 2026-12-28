@@ -50,8 +50,12 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.nfe.evento import (
     TP_CANCELAMENTO,
+    TP_CANCELAMENTO_PRORROGACAO_1,
+    TP_CANCELAMENTO_PRORROGACAO_2,
     TP_CANCELAMENTO_SUBSTITUICAO,
     TP_CARTA_CORRECAO,
+    TP_PRORROGACAO_1,
+    TP_PRORROGACAO_2,
     Evento,
     assinar_evento,
     cancelamento,
@@ -86,6 +90,16 @@ CSTAT_SUCESSO_PROPRIO = frozenset({"135", "136"})
 CSTAT_JA_REGISTRADO = frozenset({"573"})
 #: Eventos que cancelam a nota. O 573 deles só cancela com a prova da consulta de situação.
 TIPOS_CANCELAMENTO = frozenset({TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO})
+#: Prorrogação da suspensão do ICMS e os cancelamentos dela: até 99 por nota, em conjunto (NT 2015.001 v1.30, §5).
+TIPOS_PRORROGACAO = frozenset(
+    {
+        TP_PRORROGACAO_1,
+        TP_PRORROGACAO_2,
+        TP_CANCELAMENTO_PRORROGACAO_1,
+        TP_CANCELAMENTO_PRORROGACAO_2,
+    }
+)
+MAX_PRORROGACAO = 99
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -155,6 +169,8 @@ class EventoProprio:
     linha: uuid.UUID | None = None
     #: Sequência que o leiaute impõe; `None` = a próxima livre.
     sequencia: int | None = None
+    #: `idPedidoCancelado`: cada pedido de prorrogação tem um cancelamento só, em qualquer sequência.
+    pedido_cancelado: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,8 +404,21 @@ class _Tentativa:
         await self.sessao.commit()
 
 
-def _trava(tipo: str) -> str:
-    return "cancelamento" if tipo in TIPOS_CANCELAMENTO else tipo
+def trava_do_evento(chave: str, tipo: str) -> str:
+    """A trava de quem escolhe a sequência e reserva a linha, a mesma para os tipos que são conferidos em conjunto."""
+    if tipo in TIPOS_CANCELAMENTO:
+        tipo = "cancelamento"
+    elif tipo in TIPOS_PRORROGACAO:
+        tipo = "prorrogacao"
+    return f"evento:{chave}:{tipo}"
+
+
+def _pedido_cancelado(item: NfeEvento) -> str | None:
+    """`idPedidoCancelado` do cancelamento de prorrogação, do evento enviado ou do que a consulta trouxe."""
+    if not item.xml_evento:
+        return None
+    evento = xml_seguro.ler_xml_externo(item.xml_evento.encode("utf-8"))
+    return evento.findtext(f".//{{{NS}}}idPedidoCancelado")
 
 
 def _evento(
@@ -492,7 +521,7 @@ async def registrar(
     # evita duplicata, mas o segundo chamador leva 500. Serializa por (chave, tipo) a leitura e a reserva, e o commit
     # da reserva solta a trava antes da rede. Os dois
     # cancelamentos (110111 e 110112) dividem a mesma trava: só um deles pode tirar a nota de circulação.
-    trava = f"evento:{chave}:{_trava(tipo)}"
+    trava = trava_do_evento(chave, tipo)
     await travar(sessao, tenant_id, trava)
     if tipo in TIPOS_CANCELAMENTO or proprio is not None:
         # A nota é relida com a trava na mão. Cancelada por outro pedido (por qualquer dos dois eventos), nada sai: outro envio seria 573, 594 ou rejeição por nota cancelada.
@@ -501,13 +530,16 @@ async def registrar(
             raise DocumentoJaCancelado(chave)
 
     cancela = tipo in TIPOS_CANCELAMENTO
+    em_conjunto = next(
+        (tipos for tipos in (TIPOS_CANCELAMENTO, TIPOS_PRORROGACAO) if tipo in tipos), {tipo}
+    )
     nome = "a carta de correção" if proprio is None else proprio.nome
     anteriores = list(
         await sessao.scalars(
             select(NfeEvento)
             .where(
                 NfeEvento.fiscal_document_id == documento.id,
-                NfeEvento.tipo_evento.in_(TIPOS_CANCELAMENTO if cancela else {tipo}),
+                NfeEvento.tipo_evento.in_(em_conjunto),
             )
             .order_by(NfeEvento.sequencia)
             # O que está gravado agora: a sessão pode guardar a linha de antes da trava.
@@ -555,6 +587,8 @@ async def registrar(
 
     def e_a_tentativa(item: NfeEvento) -> bool:
         if proprio is not None:
+            if proprio.pedido_cancelado and _pedido_cancelado(item) == proprio.pedido_cancelado:
+                return True
             return item.id == proprio.linha or item.sequencia == proprio.sequencia
         return cancela or ler(item.xml_evento) == conteudo
 
@@ -577,6 +611,16 @@ async def registrar(
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
     if registro is not None and reserva_vigente(registro):
         raise EventoEmAndamento()
+    if registro is None and tipo in TIPOS_PRORROGACAO and len(anteriores) >= MAX_PRORROGACAO:
+        detalhe = (
+            f"a NF-e já tem {MAX_PRORROGACAO} eventos de prorrogação, somados os pedidos de 1º e de 2º prazo e os "
+            "cancelamentos deles, e esse é o limite"
+        )
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe=f"{detalhe} (NT 2015.001 v1.30, regra §5)",
+            detalhes=[{"regra": "§5", "recebido": detalhe}],
+        )
 
     if pendente is not None and pendente.xml_evento and ler(pendente.xml_evento) == conteudo:
         # A repetição de uma tentativa sem desfecho manda o mesmo XML: se ela chegou, o autorizador responde 573.
@@ -849,6 +893,7 @@ __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
     "TIPOS_CANCELAMENTO",
+    "TIPOS_PRORROGACAO",
     "DocumentoJaCancelado",
     "DocumentoNaoAutorizado",
     "DocumentoNaoEncontrado",

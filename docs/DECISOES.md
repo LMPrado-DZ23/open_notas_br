@@ -4184,14 +4184,19 @@ v1.20 em produção desde 30/11/2015; v1.30 em produção desde 06/01/2025, só 
 4. **`detEvento` próprio.** Este leiaute não tem `cOrgaoAutor`, `tpAutor` nem `verAplic`. O envelope do pacote deixa o `detEvento` em `xs:any`, e por isso ele é conferido também no
    `e11150x_v1.00.xsd`. O `nProt` do pedido é o da NF-e, lido da autorização (222).
 5. **O cancelamento tem sequência própria**, a última do tipo mais um (P1314, 594), e aponta o pedido pelo `Id`. É diferente dos outros cancelamentos deste módulo, que repetem a sequência do evento
-   cancelado. O mesmo pedido pode ser cancelado de novo, porque o Fisco pode indeferir o cancelamento.
+   cancelado. **Cada pedido tem um cancelamento só** (§7: "O registro de um Cancelamento de Pedido de Prorrogação é único para cada Pedido de Prorrogação"), mesmo que o Fisco o indefira. O segundo é
+   409, conferido com a trava na mão pelo `idPedidoCancelado`, em qualquer sequência. Cancelamento recusado ou que não chegou ao autorizador não conta. O que ficou sem resposta pode estar
+   registrado: outro pedido para cancelar a mesma prorrogação reenvia aquele XML, na mesma sequência, e não abre outra.
 6. **Registro não é deferimento** (§3.3 e §5). A resposta do Fisco (411500 a 411503) é um evento dele, chega pela distribuição de DF-e e é guardada como todo evento distribuído. O motor não a emite.
-   Mostrá-la junto da nota emitida fica por fazer: hoje `/v2/recebidos` só lista eventos de nota recebida.
+   `respostas_fisco`, no evento da nota emitida, a mostra: o que a distribuição deste tenant trouxe, no ambiente da nota, com o `idPedido` do evento respondido. A ordem é a do Fisco
+   (`nSeqEvento`), e a última vale, porque ele pode reverter a resposta (§3.6). Sem a distribuição sincronizada a lista fica vazia, e isso não quer dizer que o Fisco não respondeu.
 7. **Repetir reenvia o mesmo XML.** O 573 impede o registro duplo na mesma sequência. A repetição pode voltar 594 se a primeira chegou; ela não decide, e a reconsulta decide, porque quem recebe o evento é a mesma UF que
    responde a consulta da nota.
 8. **Exemplos oficiais.** `EPP1.xml` é o `detEvento` que o motor monta. `ERP1.xml` (resposta do Fisco) repete o item 1 e por isso não passa no `e411500_v1.00.xsd` do próprio pacote; a leitura da
    distribuição, que confere o `procEventoNFe` geral, o aceita.
 9. **638, 639, 203, 240 e 811** dependem da base da UF e ficam com o autorizador.
+10. **99 por nota, em conjunto** (§5): pedidos de 1º e de 2º prazo e os cancelamentos deles somam. A conta é das linhas gravadas aqui, com as que estão sem resposta; os quatro tipos dividem a mesma
+    trava. O que outro sistema registrou só entra quando a consulta da nota o trouxe; o resto é do autorizador.
 
 ## 2026-12-27 — Eventos com leiaute próprio: um pedido, uma sequência viva
 
@@ -4203,9 +4208,9 @@ Vale para os eventos que a repetição reenvia (ECONF, insucesso, comprovante, a
 2. **O que a repetição faz.** Linha com prova: devolve `registrado`, com o protocolo, sem rede. Linha na rede por outra requisição: 409 `IDEMPOTENCIA_EM_ANDAMENTO`. Linha sem
    resposta: reenvia o mesmo XML na mesma sequência. A prova local vem antes das regras do evento, que recusariam o que já foi registrado (o ator já autorizado, o evento já cancelado).
 3. **Depois da rede**, quem enviou retoma a trava do pedido e o relê. Se uma repetição já o decidiu ou o reenviou, vale o que ela gravou: um aviso e uma linha de trilha por evento.
-4. **Cancelamento disputado.** Dois pedidos para cancelar o mesmo evento usam a mesma sequência. "Já cancelado" é conferido de novo com a trava do evento na mão: o segundo recebe 409,
+4. **Cancelamento disputado.** Dois pedidos para cancelar o mesmo evento usam a mesma sequência (na prorrogação, a da primeira tentativa). "Já cancelado" é conferido de novo com a trava do evento na mão: o segundo recebe 409,
    nada sai, e o protocolo do primeiro fica. Nenhum desfecho sem prova toca linha com prova.
-5. **Ordem das travas:** pedido, evento (chave e tipo), contingência, documento fiscal, documento v2 e, por fim, as linhas do evento. A reconsulta segue a mesma.
+5. **Ordem das travas:** pedido, evento (chave e tipo; uma só para os quatro da prorrogação), contingência, documento fiscal, documento v2 e, por fim, as linhas do evento. A reconsulta segue a mesma.
 6. **Eventos antigos.** No cancelamento da nota e na carta de correção, a repetição do pedido incerto continua só devolvendo o estado. Mudou a ordem das travas: a linha do
    documento v2 é travada antes de gravar o pedido, porque a chave estrangeira já a trava, e dois pedidos diferentes se esperavam até o banco derrubar um.
 

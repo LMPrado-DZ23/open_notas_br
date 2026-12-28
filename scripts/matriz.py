@@ -1250,7 +1250,8 @@ _CELULAS_NFE = (
                 "NT 2015.001 v1.30",
                 "na recepção de eventos da UF, só em MG e SP, as que adotaram a NT",
                 "item e quantidade da nota, pedido completo em MG, 222, 577 e 579 conferidos antes do envio; o deferimento é do "
-                "Fisco (411500 e 411501), chega pela distribuição de DF-e e ainda não aparece junto da nota emitida",
+                "Fisco (411500 e 411501), chega pela distribuição de DF-e e aparece em respostas_fisco; até 99 eventos por nota, com os "
+                "cancelamentos",
                 "tests/test_contrato_v2_prorrogacao.py",
             ),
             (
@@ -1260,7 +1261,7 @@ _CELULAS_NFE = (
                 "NT 2015.001 v1.30",
                 "na recepção de eventos da UF, só em MG e SP, as que adotaram a NT",
                 "pelo Id e protocolo do pedido, em sequência própria; 640, 636, 222, 577 e 579 conferidas antes do envio; o "
-                "deferimento é do Fisco (411502 e 411503)",
+                "deferimento é do Fisco (411502 e 411503) e aparece em respostas_fisco; um cancelamento por pedido (§7)",
                 "tests/test_contrato_v2_prorrogacao.py",
             ),
         )

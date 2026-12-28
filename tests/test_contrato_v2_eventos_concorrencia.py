@@ -11,15 +11,18 @@ import asyncio
 import contextlib
 import time
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.api.v2 import documentos
+from app.core import idempotencia
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.invoice import NfeEvento
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.session import obter_engine
 from app.nfe import evento_servico
 from sqlalchemy import event, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.util import await_only
 
 from tests import test_contrato_v2_ator_interessado as ator
@@ -75,8 +78,6 @@ CANCELAMENTOS = {
     ),
 }
 TIPOS = [*PEDIDOS, *CANCELAMENTOS]
-#: Os que têm uma sequência só, a do evento cancelado.
-DE_SEQUENCIA_FIXA = [tipo for tipo in CANCELAMENTOS if "prorrogacao" not in tipo]
 ATRASOS = (0, 0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3)
 
 
@@ -169,6 +170,13 @@ def _conferir_fechado(resposta, sequencia: int) -> str:
     )
     assert saida["prova_evento"]["nProt"]
     return saida["prova_evento"]["nProt"]
+
+
+def _manda_repetir(resposta) -> None:
+    saida = resposta.json()
+    assert (resposta.status_code, saida["codigo"]) == (409, "IDEMPOTENCIA_EM_ANDAMENTO")
+    assert saida["retryable"] is True
+    assert "repita a mesma requisição" in saida["proxima_acao"]
 
 
 # ------------------------------------------------------------------ o mesmo pedido, ao mesmo tempo
@@ -266,7 +274,23 @@ async def test_a_repeticao_com_a_primeira_na_rede_nao_abre_outra_sequencia(
     solta.set()
     assert (await primeira).json()["estado"] == "registrado"
     assert (repetida.status_code, repetida.json()["codigo"]) == (409, "IDEMPOTENCIA_EM_ANDAMENTO")
+    _manda_repetir(repetida)
     assert sum(autorizador.registrados.values()) - antes == 1
+
+
+async def test_a_espera_esgotada_pela_trava_manda_repetir(
+    cliente, tenant_pronto, nacional, autorizador, sessao_db, monkeypatch
+) -> None:
+    ref, _ = await _nota(cliente, tenant_pronto)
+    corpo = econf._econf()
+    registro = await sessao_db.scalar(select(DocumentoV2).where(DocumentoV2.referencia == ref))
+    await idempotencia.travar(
+        sessao_db, registro.tenant_id, f"v2ev:{registro.id}:{corpo['idempotencia']}"
+    )
+    monkeypatch.setattr(idempotencia, "ESPERA_MAXIMA_S", 0.0)
+    _manda_repetir(await _pedir(cliente, tenant_pronto, ref, corpo))
+    await sessao_db.rollback()
+    assert (await _pedir(cliente, tenant_pronto, ref, corpo)).json()["estado"] == "registrado"
 
 
 # ------------------------------------------------------------------ queda e repetição entre os dois commits
@@ -304,6 +328,57 @@ async def test_a_queda_depois_da_prova_fecha_na_repeticao_sem_rede(
     assert len(autorizador.eventos) == enviados
     assert await _linhas(sessao_db, tipo_evento) == linhas
     assert _a_mais(avisos, await _avisos(sessao_db)) == (1, 1)
+
+
+@pytest.mark.parametrize("tipo", TIPOS)
+async def test_a_queda_antes_de_cada_commit_nao_perde_nem_duplica(
+    cliente, tenant_pronto, nacional, autorizador, sessao_db, monkeypatch, tipo
+) -> None:
+    """O processo morre antes do 1º commit, do 2º e assim por diante: a repetição sempre chega a um evento só, na sequência 1."""
+    original = AsyncSession.commit
+    quedas: list[int] = []
+    while True:
+        ref, chave = await _nota(cliente, tenant_pronto)
+        corpo = await _preparar(cliente, tenant_pronto, tipo, (ref, chave))
+        antes, avisos = sum(autorizador.registrados.values()), await _avisos(sessao_db)
+        feitos, morto, antes_do = 0, False, len(quedas)
+
+        async def commit(sessao, *, antes_do=antes_do):
+            nonlocal feitos, morto
+            if morto or feitos == antes_do:
+                # Morto, o processo não grava mais nada, nem o que o tratamento do erro tentaria.
+                morto = True
+                raise RuntimeError("o processo morreu")
+            feitos += 1
+            await original(sessao)
+
+        with monkeypatch.context() as troca:
+            troca.setattr(AsyncSession, "commit", commit)
+            with contextlib.suppress(Exception):
+                resposta = await _pedir(cliente, tenant_pronto, ref, corpo)
+        if not morto:
+            assert resposta.json()["estado"] == "registrado", resposta.text
+            break
+        # A reserva da tentativa morta vence, e a consulta da nota lista o que foi registrado.
+        await sessao_db.execute(
+            update(NfeEvento)
+            .where(NfeEvento.reservado_ate.is_not(None))
+            .values(reservado_ate=datetime.now(UTC) - timedelta(seconds=1))
+        )
+        await sessao_db.commit()
+        registrou = sum(autorizador.registrados.values()) - antes
+        quedas.append(registrou)
+        autorizador.listados = (_proc(autorizador.eventos[-1][1]),) if registrou else ()
+        repetida = await _pedir(cliente, tenant_pronto, ref, corpo)
+        assert (repetida.json().get("estado"), repetida.json().get("sequencia")) == (
+            "registrado",
+            1,
+        ), (quedas, repetida.text)
+        _conferir_fechado(await _pedir(cliente, tenant_pronto, ref, corpo), 1)
+        assert sum(autorizador.registrados.values()) - antes == 1
+        assert _a_mais(avisos, await _avisos(sessao_db)) == (1, 1)
+    # Duas antes da rede (a segunda é a da reserva) e duas depois (a da prova e a do pedido fechado).
+    assert quedas == [0, 0, 1, 1]
 
 
 async def test_a_queda_depois_da_prova_fecha_na_reconsulta_sem_rede(
@@ -455,7 +530,7 @@ async def test_resposta_ilegivel_fica_sem_desfecho_e_a_repeticao_reenvia_o_mesmo
 # ------------------------------------------------------------------ dois pedidos para o mesmo cancelamento
 
 
-@pytest.mark.parametrize("tipo", DE_SEQUENCIA_FIXA)
+@pytest.mark.parametrize("tipo", CANCELAMENTOS)
 async def test_dois_cancelamentos_do_mesmo_evento_guardam_a_prova_do_que_foi_registrado(
     cliente, tenant_pronto, nacional, autorizador, sessao_db, monkeypatch, tipo
 ) -> None:
@@ -493,7 +568,7 @@ async def test_dois_cancelamentos_do_mesmo_evento_guardam_a_prova_do_que_foi_reg
     assert um["idempotencia"] not in {item["idempotencia"] for item in lista.json()}
 
 
-@pytest.mark.parametrize("tipo", DE_SEQUENCIA_FIXA)
+@pytest.mark.parametrize("tipo", CANCELAMENTOS)
 async def test_oito_disputas_pelo_mesmo_cancelamento_registram_um(
     cliente, tenant_pronto, nacional, autorizador, sessao_db, tipo
 ) -> None:
@@ -663,3 +738,55 @@ async def test_dois_pedidos_diferentes_ao_mesmo_tempo_nao_se_esperam(
     assert respostas[0].status_code in {201, 409}, respostas[0].text
     assert respostas[1].status_code in {201, 409}, respostas[1].text
     assert "registrado" in {resposta.json().get("estado") for resposta in respostas}
+
+
+async def test_o_limite_da_prorrogacao_vale_para_pedidos_simultaneos_de_tipos_diferentes(
+    cliente, tenant_pronto, nacional, autorizador, sessao_db
+) -> None:
+    """Com 98 eventos na nota só cabe mais um, e os quatro tipos dividem a trava que conta."""
+    ref, chave = await _nota(cliente, tenant_pronto)
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    sessao_db.add_all(
+        NfeEvento(
+            tenant_id=documento.tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento="111500",
+            sequencia=sequencia,
+            cstat="135",
+            protocolo_evento=f"{sequencia:015d}",
+        )
+        for sequencia in range(1, 99)
+    )
+    await sessao_db.commit()
+
+    def segurar(conn, cursor, statement, parameters, context, executemany) -> None:
+        if statement.lower().startswith("insert into nfe_eventos"):
+            await_only(asyncio.sleep(0.5))
+
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", segurar)
+    try:
+        respostas = await asyncio.gather(
+            *(_pedir(cliente, tenant_pronto, ref, prorrogacao._prorrogar(prazo)) for prazo in "12")
+        )
+    finally:
+        event.remove(motor, "after_cursor_execute", segurar)
+    assert sorted(r.status_code for r in respostas) == [201, 422], [r.text for r in respostas]
+    assert sum(autorizador.registrados.values()) == 1
+
+
+async def test_a_reconsulta_da_prorrogacao_espera_a_trava_de_quem_envia(
+    cliente, tenant_pronto, nacional, autorizador, sessao_db, monkeypatch
+) -> None:
+    ref, chave = await _nota(cliente, tenant_pronto)
+    corpo = prorrogacao._prorrogar("1")
+    autorizador.respostas = [TimeoutError("sem resposta")]
+    assert (await _pedir(cliente, tenant_pronto, ref, corpo)).status_code == 504
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    # A de outro tipo da prorrogação é a mesma.
+    trava = evento_servico.trava_do_evento(chave, "111503")
+    await idempotencia.travar(sessao_db, documento.tenant_id, trava)
+    monkeypatch.setattr(idempotencia, "ESPERA_MAXIMA_S", 0.0)
+    _manda_repetir(await _reconsultar(cliente, tenant_pronto, ref, corpo))
+    await sessao_db.rollback()
+    assert (await _reconsultar(cliente, tenant_pronto, ref, corpo)).status_code == 200

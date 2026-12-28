@@ -66287,6 +66287,21 @@
               }
             ],
             "title": "Rejeicao"
+          },
+          "respostas_fisco": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RespostaDoFiscoOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respostas Fisco",
+            "description": "só na prorrogação da suspensão do ICMS e no cancelamento dela: o que o Fisco respondeu a este evento, na ordem dele, e a última é a que vale. Vem da distribuição de DF-e (`POST /v2/recebidos/sincronizar`); lista vazia é resposta que ainda não chegou"
           }
         },
         "type": "object",
@@ -66378,6 +66393,21 @@
               }
             ],
             "title": "Rejeicao"
+          },
+          "respostas_fisco": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RespostaDoFiscoOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respostas Fisco",
+            "description": "só na prorrogação da suspensão do ICMS e no cancelamento dela: o que o Fisco respondeu a este evento, na ordem dele, e a última é a que vale. Vem da distribuição de DF-e (`POST /v2/recebidos/sincronizar`); lista vazia é resposta que ainda não chegou"
           }
         },
         "type": "object",
@@ -98642,6 +98672,166 @@
           "csrt"
         ],
         "title": "ResponsavelTecnicoOut"
+      },
+      "RespostaDoFiscoOut": {
+        "properties": {
+          "tpEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpevento"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento"
+          },
+          "dhEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhevento"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "statPrazo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statprazo",
+            "description": "na prorrogação: 0 pedido fora do prazo; 1 dentro do prazo"
+          },
+          "itemPedido": {
+            "items": {
+              "$ref": "#/components/schemas/RespostaDoItemOut"
+            },
+            "type": "array",
+            "title": "Itempedido",
+            "description": "na prorrogação: a resposta a cada item"
+          },
+          "statCancPedido": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statcancpedido",
+            "description": "no cancelamento: 1 deferido; 2 indeferido"
+          },
+          "justStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juststatus",
+            "description": "no cancelamento: justificativa do Fisco, pelo código da NT 2015.001 (P29)"
+          },
+          "justStaOutra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juststaoutra",
+            "description": "no cancelamento: justificativa em texto, fora dos códigos"
+          }
+        },
+        "type": "object",
+        "title": "RespostaDoFiscoOut",
+        "description": "O evento com que o Fisco respondeu a prorrogação ou o cancelamento dela (411500 a 411503)."
+      },
+      "RespostaDoItemOut": {
+        "properties": {
+          "numItem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numitem"
+          },
+          "statPedido": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statpedido",
+            "description": "1 deferido; 2 indeferido"
+          },
+          "justStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juststatus",
+            "description": "justificativa do Fisco, pelo código da NT 2015.001 (P25)"
+          },
+          "justStaOutra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juststaoutra",
+            "description": "justificativa em texto, fora dos códigos"
+          }
+        },
+        "type": "object",
+        "title": "RespostaDoItemOut"
       },
       "ResultadoReciboOut": {
         "properties": {

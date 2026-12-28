@@ -1534,15 +1534,22 @@ Minas Gerais atendem**: nota de outra UF é recusada antes do envio.
 
 - `numItem` é o número do item na NF-e, e `qtdeItem_dec`, a quantidade dele a prorrogar, até a da nota.
 - Em **Minas Gerais** o pedido leva todos os itens com a quantidade toda; o parcial é recusado antes do envio.
-- O protocolo da NF-e vai sozinho, lido da autorização. Os pedidos se somam: cada um é um evento, até 99 por nota.
+- O protocolo da NF-e vai sozinho, lido da autorização. Os pedidos se somam: cada um é um evento. O limite é
+  de 99 por nota, contados juntos os pedidos de 1º e de 2º prazo e os cancelamentos.
 
 **Evento registrado não é pedido deferido.** O Fisco responde depois, com um evento que ele assina (411500 a 411503), e a
-última resposta é a que vale. Ela chega pela distribuição de DF-e do Ambiente Nacional. A API ainda não mostra essa resposta
-junto da nota emitida: confira no portal da SEFAZ. Pedido deferido impede o cancelamento da NF-e (811).
+última resposta é a que vale. Ela chega pela distribuição de DF-e: sincronize com `POST /v2/recebidos/sincronizar`, e
+`GET /v2/nfe/documentos/{referencia}/eventos` a mostra em `respostas_fisco`, dentro do evento respondido:
+
+- no pedido, `statPrazo` (0 fora do prazo; 1 dentro) e, por item, `statPedido` (1 deferido; 2 indeferido) e `justStatus`;
+- no cancelamento, `statCancPedido` (1 deferido; 2 indeferido) e `justStatus`.
+
+Lista vazia é resposta que ainda não chegou aqui, e não indeferimento. Pedido deferido impede o cancelamento da NF-e (811).
 
 Para desistir, `cancelamento_prorrogacao_1` (111502) ou `cancelamento_prorrogacao_2` (111503), com `{"nProtEvento": "..."}`,
-o protocolo do pedido. Pedido feito por outro sistema leva também `nSeqEvento`. O cancelamento também espera a resposta do
-Fisco, e o do 1º prazo só é deferido depois do cancelamento do 2º.
+o protocolo do pedido. Pedido feito por outro sistema leva também `nSeqEvento`. **Cada pedido tem um cancelamento só**: depois
+de registrado, outro para o mesmo pedido é 409, mesmo que o Fisco indefira o primeiro. O do 1º prazo só é deferido depois do
+cancelamento do 2º.
 
 Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
 mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.

@@ -49,6 +49,7 @@ CANCELAMENTO_INSUCESSO: Final = TipoProprio(
     com_orgao_autor=True,
     cancela=TP_INSUCESSO,
     regra_ausente="4P15-10 (459)",
+    regra_unico="3P15-10 (573)",
     regra_protocolo="4P22-10 (460)",
 )
 
@@ -77,6 +78,7 @@ CANCELAMENTO_COMPROVANTE: Final = TipoProprio(
     com_tipo_autor=True,
     cancela=TP_COMPROVANTE,
     regra_ausente="4P15-10 (459)",
+    regra_unico="3P15-10 (573)",
     regra_protocolo="4P23-10 (460)",
 )
 

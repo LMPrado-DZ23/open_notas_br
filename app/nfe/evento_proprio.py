@@ -50,6 +50,8 @@ class TipoProprio:
     cancela: str | None = None
     regra_ausente: str = ""
     regra_protocolo: str = ""
+    #: Regra do segundo cancelamento do mesmo evento.
+    regra_unico: str = ""
 
     def recusa(
         self, regra: str, mensagem: str, *, codigo: CodigoErro = CodigoErro.REGRA_LEIAUTE
@@ -62,9 +64,10 @@ class TipoProprio:
         )
 
     def ja_cancelado(self, sequencia: int) -> ErroDeCliente:
+        """`sequencia` é a do cancelamento registrado."""
         return self.recusa(
-            "3P15-10 (573)",
-            f"o evento {self.cancela} de sequência {sequencia} já foi cancelado",
+            self.regra_unico,
+            f"o evento {self.cancela} já foi cancelado, pelo evento {self.codigo} de sequência {sequencia}",
             codigo=CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
         )
 
@@ -125,6 +128,8 @@ class Conteudo:
     detalhe: Detalhe
     #: Sequência que o leiaute impõe (a do evento cancelado); `None` = a próxima livre.
     sequencia: int | None = None
+    #: O que o cancelamento de prorrogação cancela: só há um por pedido.
+    pedido_cancelado: str | None = None
 
 
 def ler_nota(xml_assinado: str) -> etree._Element:

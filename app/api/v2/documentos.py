@@ -93,6 +93,7 @@ from app.contrato_v2.pedido import (
     converter,
     hash_canonico,
 )
+from app.contrato_v2.prorrogacao import RespostaDoFiscoOut
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.vigencias import capacidades_na_data
@@ -127,7 +128,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 from app.nfe import cancelamento_substituicao as substituicao
-from app.nfe import entrega, evento_proprio, evento_servico, qrcode_uf, svrs
+from app.nfe import entrega, evento_proprio, evento_servico, prorrogacao, qrcode_uf, svrs
 from app.nfe import evento as eventos_nfe
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
@@ -330,6 +331,14 @@ class EventoV2Out(BaseModel):
     sequencia: int | None = None
     prova_evento: ProvaEventoOut
     rejeicao: dict[str, Any] | None = None
+    respostas_fisco: list[RespostaDoFiscoOut] | None = Field(
+        default=None,
+        description=(
+            "só na prorrogação da suspensão do ICMS e no cancelamento dela: o que o Fisco respondeu a este evento, na ordem "
+            "dele, e a última é a que vale. Vem da distribuição de DF-e (`POST /v2/recebidos/sincronizar`); lista vazia é "
+            "resposta que ainda não chegou"
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------- modelos com motor próprio
@@ -2763,6 +2772,14 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
     registrado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
     documento = await db.get(DocumentoV2, evento.documento_id)
     assert documento is not None
+    respostas = None
+    if registrado is not None and registrado.tipo_evento in prorrogacao.RESPOSTA:
+        nota = await _documento(db, documento)
+        assert nota is not None
+        respostas = [
+            RespostaDoFiscoOut.do_xml(raiz)
+            for raiz in await prorrogacao.respostas_do_fisco(db, nota, registrado)
+        ]
     return EventoV2Out(
         tipo=evento.tipo,
         idempotencia=evento.idempotencia,
@@ -2771,6 +2788,7 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
         sequencia=registrado.sequencia if registrado else None,
         prova_evento=_prova_evento(registrado.proc_evento if registrado else None),
         rejeicao=com_orientacao(MODELOS[ModeloV2(documento.modelo)].codigo, evento.rejeicao),
+        respostas_fisco=respostas,
     )
 
 
@@ -3339,6 +3357,7 @@ async def _evento_proprio(
         nome=tipo.nome,
         linha=existente.nfe_evento_id if existente is not None else None,
         sequencia=conteudo.sequencia,
+        pedido_cancelado=conteudo.pedido_cancelado,
     )
 
 
@@ -3538,10 +3557,11 @@ async def reconsultar_evento(
             await db.commit()
             return await _saida_evento(db, evento, ja_existia=True)
         # A trava de quem envia o evento, por qualquer rota: a linha não some sob uma tentativa que a esteja reservando.
-        # Os dois cancelamentos (110111 e 110112) dividem a mesma, como em `evento_servico.registrar`.
-        cancela = definicao.codigo in evento_servico.TIPOS_CANCELAMENTO
-        trava = "cancelamento" if cancela else definicao.codigo
-        await travar(db, tenant.id, f"evento:{documento.chave}:{trava}")
+        await travar(
+            db,
+            tenant.id,
+            evento_servico.trava_do_evento(documento.chave, str(definicao.codigo)),
+        )
         if evento.tipo in EVENTOS_REENVIADOS:
             await _travar_documento(db, tenant, registro)
         orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
