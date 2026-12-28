@@ -26,7 +26,7 @@ import hashlib
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
 from pydantic import Field
@@ -105,6 +105,8 @@ router = APIRouter(prefix="/nf3e", tags=["contrato-v2"])
 MODELO = ModeloV2.NF3E
 CONFIG = MODELOS[MODELO]
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
+#: Campos que o item ganhou com a NT 2027.001. Ausentes, não entram no hash de idempotência.
+CAMPOS_OPCIONAIS_DO_ITEM = ("indDevolucao", "indSemCST")
 
 
 class NF3eV2In(NF3eIn):
@@ -185,6 +187,15 @@ def _estado_da_emissao(documento: FiscalDocument, ambiente: str) -> str:
 # ---------------------------------------------------------------------------- emissão
 
 
+def _representacao_canonica(dados: dict[str, Any]) -> dict[str, Any]:
+    """O pedido como entra no hash: a referência gravada antes dos campos novos do item continua a mesma."""
+    itens = [
+        {c: v for c, v in item.items() if not (c in CAMPOS_OPCIONAIS_DO_ITEM and v is None)}
+        for item in dados["itens"]
+    ]
+    return {**dados, "itens": itens}
+
+
 @router.post(
     "/documentos",
     dependencies=[Depends(tolerar_texto)],
@@ -213,7 +224,7 @@ async def emitir_nf3e(
     exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
     exigir_escopo_de_transmissao(tenant)
     dados = pedido.model_dump(mode="json")
-    hash_pedido = hash_canonico(dados)
+    hash_pedido = hash_canonico(_representacao_canonica(dados))
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
     existente = await registro_da_emissao(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
