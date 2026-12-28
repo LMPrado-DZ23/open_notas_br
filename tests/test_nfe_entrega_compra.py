@@ -360,3 +360,10 @@ async def test_exemplo_publicado_dos_grupos_e_aceito(cliente, tenant_pronto):
     raiz = await _xml(cliente, tenant_pronto, corpo, "nfe")
     assert _t(raiz, "entrega/xNome") == "DEPOSITO DA OBRA"
     assert _t(raiz, "compra/xNEmp") == "2026NE000123"
+
+
+def test_cnpj_vazio_na_entrega_nacional_avisa_514():
+    """G02-10, facultativa: vazio só cabe no exterior."""
+    aviso = ("ENTREGA_CNPJ_INVALIDO", "entrega/CNPJ")
+    assert aviso in _avisos(_entrega(c.venda_interna(), CNPJ=""))
+    assert aviso not in _avisos(_entrega(c.venda_interna(), NO_EXTERIOR))

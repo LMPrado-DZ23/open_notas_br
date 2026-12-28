@@ -4424,3 +4424,6 @@ MEI só com o CFOP 5102) continua recusada com CSOSN; no CST monofásico, que a 
 **Conta do IBS e da CBS cobrados antes.** As regras 1223, 1240, 1255 e 1268 (UB88a-10, UB93a-10, UB98a-10 e UB103a-10; NT 2025.002-RTC
 v1.62, p. 67, 70, 73 e 77) definem a conta (`qTrib` x alíquota e, na gasolina C, com a mistura). São de implementação futura e dependem de
 tabela ainda não publicada: entram quando ela sair.
+
+**Chave do CF-e SAT no item (VC02-03, observação 1).** Todos os modelos de DF-e são aceitos. Na chave do 59 as posições do número e do
+`tpEmis` da NF-e caem dentro da série e do número do cupom: a 1329 confere só UF, ano, mês, documento e dígito verificador.

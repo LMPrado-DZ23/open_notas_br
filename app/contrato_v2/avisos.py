@@ -638,7 +638,9 @@ def _da_entrega_e_da_compra(pedido: PedidoV2In) -> list[AvisoV2Out]:
             ("CNPJ", entrega.CNPJ, cnpj_valido, "ENTREGA_CNPJ_INVALIDO", "G02-10 (514)"),
             ("CPF", entrega.CPF, cpf_valido, "ENTREGA_CPF_INVALIDO", "G02a-10 (541)"),
         ):
-            if documento and not valido(documento):
+            # O CNPJ vazio só cabe no local de entrega do exterior.
+            vazio_no_exterior = documento == "" and entrega.UF == "EX"
+            if documento is not None and not vazio_no_exterior and not valido(documento):
                 avisos.append(
                     _aviso(
                         codigo,

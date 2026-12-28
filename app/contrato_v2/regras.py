@@ -21,12 +21,11 @@ from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from app.core.catalogo_erros import CodigoErro
-from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
 from app.nfe.vigencias import PIS_COFINS_DISPENSADOS
 from app.rtc.pagamento import MEIOS_DE_PAGAMENTO
 from notasbr.cadastros import cnpj_valido, cpf_valido
-from notasbr.chave import cnpj_da_chave
+from notasbr.chave import chave_valida, cnpj_da_chave
 
 Arvore = Mapping[str, object]
 MOC = "MOC 7.0, Anexo I"
@@ -155,10 +154,6 @@ def _icms(det: Arvore) -> tuple[str | None, Arvore | None]:
 
 def _cfop(det: Arvore) -> str:
     return _texto(caminho(det, "prod", "CFOP"))
-
-
-def _chave_valida(chave: str) -> bool:
-    return digito_verificador(chave[:43]) == chave[43]
 
 
 def _documento_valido(documento: str) -> bool:
@@ -855,7 +850,7 @@ def _comuns(ctx: Contexto, registrar: Registrar) -> None:
     for indice, ref in enumerate(ctx.nfref, start=1):
         for tag in ("refNFe", "refNFeSig", "refCTe"):
             chave = _texto(ref.get(tag))
-            if chave and not _chave_valida(chave):
+            if chave and not chave_valida(chave):
                 _regra(
                     registrar,
                     f"{MOC}, BA02-10 (547): chave de acesso referenciada com DV inválido",

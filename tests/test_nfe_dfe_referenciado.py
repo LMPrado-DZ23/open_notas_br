@@ -354,3 +354,45 @@ async def test_679_no_item_pelo_tp_imp_da_nota_que_esta_no_motor(cliente, tenant
 )
 def test_emitente_sem_o_que_comparar_nao_recusa(chave, destinatario):
     assert not emitente_de_fora(chave, c.CNPJ_FORNECEDOR, destinatario)
+
+
+def _com_dv(base: str) -> str:
+    return base + digito_verificador(base)
+
+
+def _cupom_sat(n_cfe: str, uf: str = "35", aamm: str = "2611", cnpj: str = OUTRO_CNPJ) -> str:
+    """CF-e SAT: cUF, AAMM, CNPJ, 59, série do equipamento (9), número do cupom (6), código (6) e DV. A posição do
+    `tpEmis` da NF-e cai dentro do número do cupom."""
+    return _com_dv(f"{uf}{aamm}{cnpj}59000123456{n_cfe}123456")
+
+
+@pytest.mark.parametrize("cnpj", [OUTRO_CNPJ, "12ABC34501DE35"], ids=["numérico", "alfanumérico"])
+@pytest.mark.parametrize(
+    "modelo", ["55", "57", "58", "62", "63", "64", "65", "66", "67", "75", "76", "99"]
+)
+def test_1329_aceita_a_chave_de_cada_modelo_de_dfe(modelo, cnpj):
+    chave = _chave(cnpj, modelo=modelo)
+    assert "1329" not in _em(_devolucao({"chaveAcesso": chave, "nItem": "1"}, dhEmi=ABRIL))
+
+
+@pytest.mark.parametrize("cnpj", [OUTRO_CNPJ, "12ABC34501DE35"], ids=["numérico", "alfanumérico"])
+@pytest.mark.parametrize("n_cfe", ["001012", "000012", "123012", "123456", "000000"])
+def test_1329_aceita_o_cupom_sat_com_qualquer_numero(n_cfe, cnpj):
+    """NT 2025.002-RTC v1.62, p. 85, VC02-03, observação 1: todos os modelos de DF-e."""
+    chave = _cupom_sat(n_cfe, cnpj=cnpj)
+    assert "1329" not in _em(_devolucao({"chaveAcesso": chave, "nItem": "1"}, dhEmi=ABRIL))
+
+
+@pytest.mark.parametrize(
+    "chave",
+    [
+        _cupom_sat("001012", uf="99"),
+        _cupom_sat("001012", aamm="2613"),
+        _cupom_sat("001012", aamm="9901"),
+        _cupom_sat("001012", cnpj="0" * 14),
+        _cupom_sat("001012")[:43] + str((int(_cupom_sat("001012")[43]) + 1) % 10),
+    ],
+    ids=["UF", "mês", "ano futuro", "documento zerado", "DV"],
+)
+def test_1329_ainda_recusa_o_cupom_sat_impossivel(chave):
+    assert "1329" in _em(_devolucao({"chaveAcesso": chave, "nItem": "1"}, dhEmi=ABRIL))
