@@ -7,6 +7,7 @@ tributável e retido por quem emite (529, 560 e 561).
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from typing import Any
 
@@ -14,12 +15,14 @@ import pytest
 from app.core.fiscal import hoje_em_brasilia
 from app.danfse.parser import parse_danfse
 from app.db.models.contrato_v2 import DocumentoV2
-from app.db.models.invoice import Invoice
+from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.tenant import TenantFiscalConfig
 from app.nfse.adapter import RespostaEmissao, SefinMockAdapter
 from app.nfse.constants import VersaoLeiaute
 from app.nfse.errors import ErroSefin, TipoErroFiscal
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
 from tests.contrato_v2_nfse_comum import CNPJ, MUNICIPIO, corpo
 from tests.contrato_v2_transportes_comum import contar
 from tests.exportacao_comum import baixar, manifesto, pedir, processar
@@ -38,7 +41,9 @@ from tests.test_contrato_v2_nfse_conteudo import (
 )
 from tests.test_danfe import texto_do_pdf
 from tests.test_integracoes import cabecalho
+from tests.test_nfse_filiais import FILIAL, _config
 from tests.test_nfse_leiaute_102 import _erros, _schema
+from tests.test_nfse_rede_livre import _vencer
 
 __all__ = ["normal", "pronto", "sefin", "tenant"]
 
@@ -370,6 +375,255 @@ async def test_queda_na_importacao_reconsulta_sem_reenviar(
     achada = await ler(cliente, normal, f"{pedido['referencia']}/reconsultar", "post")
     assert achada.json()["estado"] == "autorizado", achada.text
     assert len(dps_enviadas(sefin)) == 1
+
+
+@pytest.mark.parametrize(
+    ("da_original", "da_substituta"), [("2", "1"), ("3", "1"), ("1", "2"), ("2", "3")]
+)
+async def test_a_substituta_nao_muda_quem_emite(
+    da_original, da_substituta, cliente, normal, sefin, sessao_db
+) -> None:
+    def campos(tp_emit: str) -> dict[str, Any]:
+        return {} if tp_emit == "1" else _campos(tp_emit)
+
+    antiga = corpo(**campos(da_original))
+    assert (await emitir(cliente, normal, antiga)).status_code == 201
+    numero = await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps))
+    nova = substituta(**campos(da_substituta))
+    recusada = await substituir(cliente, normal, antiga["referencia"], nova)
+    assert recusada.status_code == 422, recusada.text
+    assert (
+        f"tpEmit {da_original} na substituída" in recusada.text
+        and f"{da_substituta} na substituta" in recusada.text
+    )
+    sessao_db.expire_all()
+    assert await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps)) == numero
+    assert (await contar(Invoice), await contar(DocumentoV2)) == (1, 1)
+    assert len(dps_enviadas(sefin)) == 1
+    velha = await ler(cliente, normal, antiga["referencia"])
+    assert velha.json()["estado"] == "autorizado"
+
+    certa = substituta(**campos(da_original))
+    assert (await substituir(cliente, normal, antiga["referencia"], certa)).status_code == 201
+
+
+@pytest.mark.parametrize("tp_emit", ["2", "3"])
+async def test_a_v1_nao_substitui_a_importacao(tp_emit, cliente, normal, sefin, sessao_db) -> None:
+    """A `/v1` não tem `tpEmit`: a substituta sairia como serviço prestado por quem o comprou."""
+    antiga = importacao(tp_emit)
+    # A configuração casa com a nota: só quem emite muda, e nenhuma outra regra recusa no lugar da que se testa.
+    await sessao_db.execute(
+        update(TenantFiscalConfig).values(
+            codigo_tributacao_nacional=antiga["documento"]["serv"]["cServ"]["cTribNac"],
+            extra={"c_nbs": "115011000", "c_ind_op": "100301", "c_class_trib": "000001"},
+        )
+    )
+    await sessao_db.commit()
+    assert (await emitir(cliente, normal, antiga)).status_code == 201
+    fatura = await sessao_db.scalar(select(Invoice.id))
+    numero = await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps))
+    recusada = await cliente.post(
+        f"/v1/emissoes/{fatura}/substituicao",
+        json={
+            "codigo_cancelamento": "99",
+            "motivo": "Valor do servico informado errado",
+            "valor": "150.50",
+            "descricao": "Consultoria",
+        },
+        headers={**cabecalho(normal), "Idempotency-Key": "v1-da-importacao"},
+    )
+    assert recusada.status_code == 422, recusada.text
+    assert "/v2/nfse-nacional/documentos/{referencia}/substituicao" in recusada.text
+    sessao_db.expire_all()
+    assert await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps)) == numero
+    assert await contar(Invoice) == 1 and len(dps_enviadas(sefin)) == 1
+    velha = await ler(cliente, normal, antiga["referencia"])
+    assert velha.json()["estado"] == "autorizado"
+
+
+ME_EPP = {"opSimpNac": "3", "regApTribSN": "1", "regEspTrib": "0"}
+MEI = {"opSimpNac": "2", "regEspTrib": "0"}
+
+
+async def _regime_de_quem_emite(sessao_db, reg_trib: dict[str, str]) -> None:
+    await sessao_db.execute(
+        update(TenantFiscalConfig).values(simples_nacional=True, optante_mei=reg_trib is MEI)
+    )
+    await sessao_db.commit()
+
+
+@pytest.mark.parametrize("tp_emit", ["2", "3"])
+@pytest.mark.parametrize(
+    ("reg_trib", "total", "na_dps"),
+    [
+        (ME_EPP, {"pTotTribSN_ppm": 60000}, {"pTotTribSN": "6.00"}),
+        (MEI, {"indTotTrib": "0"}, {"indTotTrib": "0"}),
+    ],
+)
+async def test_total_dos_tributos_segue_o_regime_de_quem_emite(
+    reg_trib, total, na_dps, tp_emit, cliente, normal, sefin, sessao_db
+) -> None:
+    """E0710, E0712 e E0713 (linhas 602 a 605) falam do emitente da DPS, e não do prestador do exterior."""
+    await _regime_de_quem_emite(sessao_db, reg_trib)
+    pedido = importacao(
+        tp_emit, emitente__regTrib=reg_trib, documento__valores__trib__totTrib=total
+    )
+    resposta = await emitir(cliente, normal, pedido)
+    assert resposta.status_code == 201, resposta.text
+    (dps,) = dps_enviadas(sefin)
+    folhas = tags(dps)
+    assert _dentro(folhas, "valores/trib/totTrib") == na_dps
+    assert folhas["prest/regTrib/opSimpNac"] == "1"
+    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+
+
+@pytest.mark.parametrize("tp_emit", ["2", "3"])
+@pytest.mark.parametrize(
+    ("reg_trib", "trocas", "regra"),
+    [
+        (MEI, {"documento__valores__trib__tribFed": {"vRetIRRF_cents": 100}}, "E0676"),
+        (MEI, {"documento__valores__trib__totTrib": {"pTotTribSN_ppm": 60000}}, "E0710"),
+        (MEI, {"documento__serv__cServ__cTribMun": "777"}, "E0313"),
+        (ME_EPP, {"documento__valores__trib__totTrib": {"indTotTrib": "0"}}, "E0712"),
+    ],
+)
+async def test_regra_do_simples_vale_para_quem_emite(
+    reg_trib, trocas, regra, tp_emit, cliente, normal, sefin, sessao_db
+) -> None:
+    await _regime_de_quem_emite(sessao_db, reg_trib)
+    total = {"documento__valores__trib__totTrib": {"indTotTrib": "0"}} if reg_trib is MEI else {}
+    pedido = importacao(tp_emit, emitente__regTrib=reg_trib, **{**total, **trocas})
+    resposta = await emitir(cliente, normal, pedido)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["detalhes"][0]["regra"] == regra, resposta.text
+    assert not dps_enviadas(sefin) and await contar(Invoice) == 0
+
+
+async def test_cada_filial_importa_com_a_sua_configuracao(cliente, normal, sefin) -> None:
+    await _config(cliente, normal, cnpj_prestador=CNPJ, simples_nacional=False)
+    await _config(
+        cliente, normal, cnpj_prestador=FILIAL, simples_nacional=False, proximo_numero_dps=50
+    )
+    pedidos = [importacao(emitente__CNPJ=cnpj) for cnpj in (CNPJ, FILIAL, CNPJ, FILIAL)]
+    for pedido in pedidos:
+        resposta = await emitir(cliente, normal, pedido)
+        assert resposta.status_code == 201, resposta.text
+        assert pedido["emitente"]["CNPJ"] in resposta.json()["chave"]
+    enviadas = [tags(dps) for dps in dps_enviadas(sefin)]
+    assert [(f["toma/CNPJ"], f["nDPS"]) for f in enviadas] == [
+        (CNPJ, "1"),
+        (FILIAL, "50"),
+        (CNPJ, "2"),
+        (FILIAL, "51"),
+    ]
+    # Cada município tem uma configuração por emitente: a substituta da nota da filial não sai pela matriz.
+    da_matriz = substituta(**_campos(emitente__CNPJ=CNPJ))
+    recusada = await substituir(cliente, normal, pedidos[1]["referencia"], da_matriz)
+    assert recusada.status_code == 422 and "emitente.CNPJ" in recusada.text, recusada.text
+    da_filial = substituta(**_campos(emitente__CNPJ=FILIAL))
+    trocada = await substituir(cliente, normal, pedidos[1]["referencia"], da_filial)
+    assert trocada.status_code == 201, trocada.text
+
+
+@pytest.mark.parametrize("onde", ["antes de gravar", "antes da sefin", "depois da sefin"])
+async def test_queda_do_processo_na_importacao_nao_duplica_a_nota(
+    onde, cliente, normal, sefin, monkeypatch, sessao_db
+) -> None:
+    """O número reservado e não gravado volta; o gravado fica com a DPS dele, e a reconsulta diz se a nota existe."""
+    aceitar = SefinMockAdapter.emitir
+
+    def cair(*dps: Any, **_k: Any) -> Any:
+        if onde == "depois da sefin":
+            aceitar(sefin, *dps)
+        raise QuedaDoProcesso
+
+    pedido = importacao()
+    with monkeypatch.context() as queda:
+        if onde == "antes de gravar":
+            queda.setattr("app.nfse.servico.tentativa.iniciar", cair)
+        else:
+            queda.setattr(sefin, "emitir", cair)
+        await derrubada(emitir(cliente, normal, pedido))
+    sessao_db.expire_all()
+    proximo = await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps))
+    lida = await ler(cliente, normal, pedido["referencia"])
+    if onde == "antes de gravar":
+        assert proximo == 1 and lida.status_code == 404
+        assert await contar(Invoice) == 0
+        de_novo = await emitir(cliente, normal, pedido)
+        assert (de_novo.status_code, de_novo.json()["numero"]) == (201, 1), de_novo.text
+        assert len(dps_enviadas(sefin)) == 1
+        return
+    assert proximo == 2 and lida.json()["estado"] == "processando"
+    enviadas = len(dps_enviadas(sefin))
+    repetida = await emitir(cliente, normal, pedido)
+    assert (repetida.status_code, repetida.json()["ja_existia"]) == (200, True), repetida.text
+    await _vencer()
+    achada = await ler(cliente, normal, f"{pedido['referencia']}/reconsultar", "post")
+    esperado = "autorizado" if onde == "depois da sefin" else "erro_envio"
+    assert achada.json()["estado"] == esperado, achada.text
+    assert len(dps_enviadas(sefin)) == enviadas and await contar(Invoice) == 1
+
+
+def _totais(apuracao: dict[str, Any]) -> tuple[Any, ...]:
+    campos = ("total_servicos", "total_iss", "total_tributos", "quantidade_documentos")
+    return tuple(apuracao[campo] for campo in campos)
+
+
+async def test_a_apuracao_nao_soma_o_servico_comprado(cliente, normal, sefin, sessao_db) -> None:
+    """Importação não é faturamento. Quem emite deve o ISS que reteve (E0650 e E0652), e o adquirente é o contribuinte do
+    IBS e da CBS (LC 214/2025, art. 64, § 5º, V): o tomador, e não o intermediário."""
+
+    async def apurar() -> dict[str, Any]:
+        resposta = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": hoje_em_brasilia().isoformat()[:7]},
+            headers=cabecalho(normal),
+        )
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()
+
+    prestado = {"tribISSQN": "1", "tpRetISSQN": "1", "pAliq_ppm": 20000}
+    pedido = corpo(documento__valores__trib__tribMun=prestado)
+    assert (await emitir(cliente, normal, pedido)).status_code == 201
+    so_o_prestado = await apurar()
+    assert so_o_prestado["avisos"] == []
+    esperado = [("150.50", "3.01", "1.48", 1)]
+    achado = [_totais(so_o_prestado)]
+    for tp_emit, totais in (
+        ("2", ("150.50", "6.02", "2.96", 2)),
+        ("3", ("150.50", "9.03", "2.96", 3)),
+    ):
+        assert (await emitir(cliente, normal, importacao(tp_emit))).status_code == 201
+        apurada = await apurar()
+        achado.append(_totais(apurada))
+        esperado.append(totais)
+        (aviso,) = apurada["avisos"]
+        assert aviso.startswith(f"{int(tp_emit) - 1} NFS-e de importação de serviço")
+        assert apurada["status"] == "closed"
+    assert achado == esperado
+
+
+async def test_nota_com_outra_dps_dentro_nao_prova_a_autorizacao(
+    cliente, normal, sefin, sessao_db
+) -> None:
+    """ONB-031: mesmo emitente e mesma chave válida, mas a nota devolvida é a de outra DPS."""
+    pedido = corpo()
+    assert (await emitir(cliente, normal, pedido)).json()["estado"] == "autorizado"
+    documento = await sessao_db.scalar(select(FiscalDocument))
+    certa = documento.xml_autorizado
+    for errada in (
+        re.sub(r'(<infDPS[^>]* Id="DPS[0-9]{27})[0-9]{15}"', r'\g<1>000000000000777"', certa),
+        re.sub(r'(<infDPS[^>]*) Id="DPS[0-9]{42}"', r"\1", certa),
+    ):
+        assert errada != certa
+        documento.xml_autorizado = errada
+        await sessao_db.commit()
+        lida = await ler(cliente, normal, pedido["referencia"])
+        assert lida.json()["estado"] == "situacao_incerta", lida.text
+    documento.xml_autorizado = certa
+    await sessao_db.commit()
+    assert (await ler(cliente, normal, pedido["referencia"])).json()["estado"] == "autorizado"
 
 
 async def test_capacidade_de_importacao_disponivel(cliente, normal) -> None:

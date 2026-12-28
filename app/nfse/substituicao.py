@@ -12,7 +12,8 @@ mesmo: o cancelamento é efeito automático da substituição. Por isso o motor 
 para saber aqui é recusado antes de reservar número, com o código da regra:
 
 - só NFS-e nacional autorizada e não cancelada (E0046), sem confirmação de serviço registrada (E0070/E0072);
-- mesmo município emissor e mesmo prestador da nota antiga (E0042) e mesmo ambiente (E0065: o da nota);
+- mesmo município emissor e mesmo emitente da nota antiga (E0042) e mesmo ambiente (E0065: o da nota);
+- quem emite não muda de papel (`tpEmit`): a nota do serviço comprado do exterior não vira nota de serviço prestado;
 - `cMotivo` do `TSCodJustSubst` e `xMotivo` obrigatório com 99 (E0078);
 - prazo (E0050): o município parametriza até **2 anos** (aba "LEIAUTE DPS_NFS-e 1.02", linha 121); 01 e 02 não
   têm prazo. Aqui só se recusa o que passa do teto de 2 anos: o prazo menor de cada município é dele (E0050);
@@ -45,6 +46,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.contrato_v2.nfse import ConteudoNfseV2In
 from app.core.ambiente import tp_amb
 from app.core.config import Settings
 from app.core.transmissao import MODELO_NFSE_NACIONAL, exigir_producao_habilitada
@@ -132,6 +134,8 @@ class NotaOriginal:
     """O que a substituição precisa da nota antiga, lido da DPS dentro da NFS-e autorizada."""
 
     c_loc_emi: str | None
+    #: 1 prestador, 2 tomador, 3 intermediário.
+    tp_emit: str
     #: CNPJ ou CPF de quem emitiu a DPS: o prestador ou, na importação de serviço, o tomador ou o intermediário.
     emitente: str | None
     op_simp_nac: str | None
@@ -169,9 +173,11 @@ def ler_original(documento: FiscalDocument) -> NotaOriginal:
             "dá para conferir as regras da substituição"
         )
     valor = texto_em(inf, "valores/vServPrest/vServ")
-    quem = GRUPO_DO_EMITENTE.get(texto_em(inf, "tpEmit") or "1", "prest")
+    tp_emit = texto_em(inf, "tpEmit") or "1"
+    quem = GRUPO_DO_EMITENTE.get(tp_emit, "prest")
     return NotaOriginal(
         c_loc_emi=texto_em(inf, "cLocEmi"),
+        tp_emit=tp_emit,
         emitente=texto_em(inf, f"{quem}/CNPJ") or texto_em(inf, f"{quem}/CPF"),
         op_simp_nac=texto_em(inf, "prest/regTrib/opSimpNac"),
         tomador=texto_em(inf, "toma/CNPJ")
@@ -252,6 +258,23 @@ def conferir_campos_fixos(
             f"regime (opSimpNac {original.op_simp_nac} na substituída, {op_simp_nac} na substituta), conforme o "
             "Anexo I v1.02"
         )
+
+
+def _conferir_quem_emite(nota: NotaOriginal, conteudo: ConteudoNfseV2In | None) -> None:
+    """A substituta tem o `tpEmit` da nota antiga. O corpo da `/v1` não tem o campo: é sempre o prestador."""
+    tp_emit = "1" if conteudo is None else conteudo.documento.tpEmit
+    if nota.tp_emit == tp_emit:
+        return
+    orientacao = (
+        ": o corpo da /v1 só emite como prestador; substitua a importação de serviço em POST "
+        "/v2/nfse-nacional/documentos/{referencia}/substituicao"
+        if conteudo is None
+        else ": cancele a nota e emita outra"
+    )
+    raise SubstituicaoRecusada(
+        f"a substituição não muda quem emite a NFS-e (tpEmit {nota.tp_emit} na substituída, {tp_emit} na substituta)"
+        f"{orientacao}"
+    )
 
 
 def validar_motivo(dados: SubstituicaoIn) -> None:
@@ -430,6 +453,7 @@ async def substituir(
     agora = _agora()
     conteudo = dados.dps if isinstance(dados, pedido_v2.SubstituicaoDoPedidoIn) else None
     await _conferir_estado(sessao, tenant, original, agora, nota, dados.codigo_cancelamento)
+    _conferir_quem_emite(nota, conteudo)
     competencia = _competencia(nota, dados)
 
     config = await _config_do_tenant(

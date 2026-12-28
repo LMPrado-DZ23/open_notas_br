@@ -1489,3 +1489,18 @@ async def test_onb_011_centavos_e_ppm_em_texto_nao_viram_outro_valor(
     (erro,) = resposta.json()["detail"]
     assert (erro["type"], erro["loc"]) == ("int_type", ["body", "dps", *caminho.split("__")])
     assert dps_enviadas(sefin) == [] and await contar(DocumentoV2) == 0
+
+
+async def test_trecho_de_rodovia_e_local_da_prestacao_no_22_01(cliente, normal, sefin) -> None:
+    """O leiaute (Anexo I v1.02, linha 220) admite o trecho de concessão do cadastro do Sistema Nacional, fora do IBGE."""
+    trecho = {"cLocPrestacao": "9900001"}
+    pedido = corpo(documento__serv__cServ__cTribNac="220101", documento__serv__locPrest=trecho)
+    resposta = await emitir(cliente, normal, pedido)
+    assert resposta.status_code == 201, resposta.text
+    (dps,) = dps_enviadas(sefin)
+    assert tags(dps)["serv/locPrest/cLocPrestacao"] == "9900001"
+    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert (await ler(cliente, normal, f"{pedido['referencia']}/pdf")).status_code == 200
+    outro_servico = corpo(documento__serv__locPrest=trecho)
+    recusado = await emitir(cliente, normal, outro_servico)
+    assert recusado.json()["detalhes"][0]["regra"] == "E0302", recusado.text

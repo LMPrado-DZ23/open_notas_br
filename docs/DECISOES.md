@@ -4146,7 +4146,10 @@ DPS_NFS-e 1.02"; as linhas citadas são as dela, nenhuma com data de vigência n
 - **Uma identificação só** (`xs:choice`): `cObra`, `cCIB` ou `end` (com `CEP` ou `endExt`); `inscImobFisc` acompanha
   qualquer delas, e sozinho não basta.
 - **Município da prestação.** `cLocPrestacao` tem de estar em `data/ibge_municipios.json` ou ser `0000000`, águas marítimas
-  (E0302, linha 369).
+  (E0302, linha 369), menos no subitem 22.01. Ali a planilha se contradiz: a linha 369 só cita a tabela do IBGE e o
+  `0000000`, mas a observação da linha 370 e a linha 220 do leiaute admitem o código de um trecho de concessão de rodovia "do
+  cadastro próprio do Sistema Nacional NFS-e". Esse cadastro não está em `sources/`: no 22.01 o motor não recusa o código que
+  não conhece, e a conferência fica com a SEFIN.
 - **Quem exige e quem proíbe.** Os 13 subitens da E0370 (linha 401) exigem; o 99.01.01 aceita; os outros recusam (E0372,
   linha 402). O texto da regra traz "07.05,01" e "1414.03": são 07.05.01 e 14.14.03.
 - **Prestação no exterior.** A E0384 (linha 409) manda informar o endereço no exterior. Lida ao pé da letra: com
@@ -4172,6 +4175,20 @@ DPS_NFS-e 1.02"; as linhas citadas são as dela, nenhuma com data de vigência n
   173). `toma` (ou `interm`) sai do `emitente`, só com a inscrição (E0225, E0236, E0295 e E0291).
 - **Regime do prestador do exterior**: `opSimpNac` 1, porque ele não está no cadastro do Simples (E0160, linha 247), e
   `regEspTrib` 0 (E0179, linha 258). `emitente.regTrib` é o de quem emite: é conferido com o cadastro e não vai na DPS.
+- **Regras do Simples e do MEI**: valem para quem a planilha nomeia. As que dizem "emitente da DPS" (E0313, E0676, E0710,
+  E0712 e E0713, linhas 376, 579 e 602 a 605) usam `emitente.regTrib`, e o `totTrib` também; as que dizem "prestador" usam o
+  prestador do exterior. A E0536 (linha 543), também do emitente, depende do convênio do município e fica com a SEFIN.
+- **Substituição**: a substituta mantém o `tpEmit` da nota antiga, na `/v1` e na `/v2`; diferente, 422 antes de reservar número.
+  A planilha não traz essa regra (a E0042 só compara município e inscrição): é decisão do projeto, porque a troca transformaria
+  o serviço comprado em serviço prestado, com outro devedor do ISSQN. O corpo da `/v1` não tem `tpEmit`, então a importação só
+  se substitui pela `/v2`. Trocar a pessoa que não emite (E0058, linha 188) depende da parametrização do município e fica com a
+  SEFIN.
+- **Apuração** (`/v1/apuracoes`): a importação não entra em `total_servicos`, porque não é faturamento de quem emite. O ISSQN
+  entra em `total_iss`, porque quem emite o retém (E0650 e E0652). O IBS e a CBS entram em `total_tributos` só com `tpEmit` 2: o
+  contribuinte é o adquirente (LC 214/2025, art. 64, § 5º, V), com a mesma alíquota da operação no País (inciso III). Com
+  `tpEmit` 3 o adquirente é outra pessoa. Um aviso da apuração diz quantas notas ficaram de fora.
+- **Prova da autorização** (ONB-031), em toda NFS-e nacional da `/v2`: a nota devolvida tem de trazer dentro a DPS enviada (o
+  mesmo `Id`). Antes bastava ser do mesmo emitente.
 - **Exigências**: NBS (E0320, linha 381), comércio exterior (E0331, linha 386), `docRef` (E0420, linha 441), operação
   tributável (E0531, linha 529) e ISSQN retido por quem emite (E0650 e E0652, linhas 560 e 561).
 - **Regras só do prestador** não se aplicam: E0241 (linha 284) e E0530 (linha 526) citam `tpEmit` 1. A E0500 (linha 521) aceita o

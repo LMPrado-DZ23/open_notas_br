@@ -208,6 +208,20 @@ def prestador_da_dps(dps: str | None) -> str:
     return (emitente.findtext("{*}CNPJ") or emitente.findtext("{*}CPF") or "").strip()
 
 
+def nota_da_dps(nota: str | None, dps: str | None) -> bool:
+    """A NFS-e traz dentro a DPS enviada? Compara o `Id`: município, inscrição de quem emite, série e número.
+
+    Só depois de `prova_nfse_completa`, que já leu os dois XML.
+    """
+    if not nota or not dps:
+        return False
+    ids = []
+    for xml in (nota, dps):
+        inf = next(etree.fromstring(xml.encode("utf-8"), PARSER_SEGURO).iter("{*}infDPS"), None)
+        ids.append(None if inf is None else inf.get("Id"))
+    return ids[0] is not None and ids[0] == ids[1]
+
+
 def prova_nfse_completa(
     prova: dict[str, str | None],
     *,
@@ -312,6 +326,7 @@ __all__ = [
     "extrair_prova_nfse",
     "extrair_prova_nfse_municipal",
     "instante",
+    "nota_da_dps",
     "prestador_da_dps",
     "prova_completa",
     "prova_nfse_completa",

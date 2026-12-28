@@ -37,6 +37,8 @@ AJUSTES_SO_DO_IBSCBS = frozenset({"101", "102", "103", "104", "105", "199"})
 #: `tpRetPisCofins` em que o domínio (`TSTipoRetPISCofins`) diz que a CSLL foi retida.
 #: `tpRetPisCofins` sem contribuição retida: com os outros, `vRetCSLL` é obrigatório (E0724, linha 591).
 NADA_RETIDO = frozenset({"0", "2"})
+#: Subitem 22.01, exploração de rodovia.
+EXPLORACAO_DE_RODOVIA = "2201"
 #: `cIndOp` das operações em águas marítimas (linha 614) e das operações com imóvel (linha 622).
 CINDOP_AGUAS_MARITIMAS = frozenset(
     {"100101", "100102", "100201", "100301", "100302", "100401", "100501", "100502", "100601"}
@@ -235,7 +237,7 @@ def _regime(entrada: DpsInput) -> list[Regra]:
             "ME/EPP que apura pelo Simples (regApTribSN = 1) exige regEspTrib = 0",
         ),
         (
-            bool(entrada.c_trib_mun) and p.op_simp_nac == "2",
+            bool(entrada.c_trib_mun) and entrada.op_simp_nac_do_emitente == "2",
             "E0313",  # linha 376
             "cTribMun",
             "o MEI não informa código de tributação municipal",
@@ -371,7 +373,11 @@ def _servico(entrada: DpsInput) -> list[Regra]:
     local = entrada.c_loc_prestacao or ""
     achadas: list[Regra] = [
         (
-            local not in ("", AGUAS_MARITIMAS) and municipio(local) is None,
+            # No 22.01 o local pode ser um trecho de rodovia do cadastro do Sistema Nacional (linha 220 do leiaute),
+            # que não é publicado: quem confere é a SEFIN.
+            local not in ("", AGUAS_MARITIMAS)
+            and not entrada.c_trib_nac.startswith(EXPLORACAO_DE_RODOVIA)
+            and municipio(local) is None,
             "E0302",  # linha 369
             "cLocPrestacao",
             "o município da prestação não está na tabela do IBGE",
@@ -739,7 +745,7 @@ def _federais(entrada: DpsInput) -> list[Regra]:
     """
     trib = entrada.tributacao
     valor = Decimal(entrada.valor)
-    regime = entrada.prestador.op_simp_nac
+    regime = entrada.op_simp_nac_do_emitente
     fed = trib.federais or TributosFederais()
     tp_ret = fed.piscofins.tp_ret if fed.piscofins is not None else None
     base = (fed.piscofins.v_bc if fed.piscofins is not None else None) or ZERO

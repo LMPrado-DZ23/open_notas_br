@@ -139,6 +139,12 @@ def emissao_em(conteudo: ConteudoNfseV2In, agora: datetime) -> datetime:
     return (conteudo.dhEmi or agora).astimezone(FUSO_BR)
 
 
+def quem_emite(payload: dict[str, Any] | None) -> str:
+    """O `tpEmit` da NFS-e pelo que a fatura guarda. Só o pedido v2 nacional o traz: as demais são do prestador."""
+    documento = ((payload or {}).get(CHAVE) or {}).get("documento") or {}
+    return str(documento.get("tpEmit") or "1")
+
+
 def regime(conteudo: ConteudoNfseV2In) -> regimes.Regime:
     return regimes.Regime.de_op_simp_nac(conteudo.emitente.regTrib.opSimpNac)
 
@@ -322,6 +328,7 @@ def montar(
         enviada_em=enviada_em,
         d_compet=documento.dCompet,
         tp_emit=documento.tpEmit,
+        op_simp_nac_de_quem_emite=emitente.regTrib.opSimpNac,
         c_motivo_emis_ti=documento.cMotivoEmisTI,
         prestador=_prestador(emitente, documento),
         tomador=_tomador_ou_intermediario(emitente, documento, "2", documento.toma),

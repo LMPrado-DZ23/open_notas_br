@@ -517,6 +517,12 @@ CASOS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
     ("E0932", ibs(c_ind_op="020101"), ibs(c_ind_op="020101", imovel=COM_UNIDADE)),
     ("E0302", {"c_loc_prestacao": "3550309"}, {"c_loc_prestacao": "3550308"}),
     ("E0302", {"c_loc_prestacao": "9999999"}, {"c_loc_prestacao": "0000000"}),
+    # Linha 220 do leiaute: no 22.01, o local pode ser um trecho de rodovia do cadastro do Sistema Nacional.
+    (
+        "E0302",
+        {"c_loc_prestacao": "9900001", "c_trib_nac": "220201"},
+        {"c_loc_prestacao": "9900001", "c_trib_nac": "220101"},
+    ),
     ("E0372", {"obra": Obra(c_obra="1")}, NA_OBRA),
     ("E0372", {"obra": Obra(c_obra="1")}, {**NO_99_01_01, "obra": Obra(c_obra="1")}),
     (

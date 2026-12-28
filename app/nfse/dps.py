@@ -533,6 +533,8 @@ class DpsInput:
     v_desc_cond: Decimal | None = None
     ibscbs: Ibscbs | None = None
     tp_emit: str = "1"
+    #: `opSimpNac` de quem emite; `None` = o do prestador. Com `tpEmit` 2 e 3 a DPS não o leva, mas as regras o usam.
+    op_simp_nac_de_quem_emite: str | None = None
     #: `cMotivoEmisTI`: por que o tomador ou o intermediário emite. A regra só aceita 1, importação de serviço.
     c_motivo_emis_ti: str | None = None
     ver_aplic: str = VER_APLIC_PADRAO
@@ -559,6 +561,11 @@ class DpsInput:
         """CNPJ ou CPF de quem emite a DPS, que é o do `Id` dela e o da chave da nota."""
         emitente = {"2": self.tomador, "3": self.intermediario}.get(self.tp_emit, self.prestador)
         return (emitente.documento or "") if emitente is not None else ""
+
+    @property
+    def op_simp_nac_do_emitente(self) -> str:
+        """O regime nas regras que falam do emitente da DPS: E0313, E0676, E0710, E0712 e E0713."""
+        return self.op_simp_nac_de_quem_emite or self.prestador.op_simp_nac
 
 
 def versao_da_dps(entrada: DpsInput) -> VersaoLeiaute:
@@ -1544,7 +1551,7 @@ def _tributos(pai: ET.Element, entrada: DpsInput) -> None:
         _tributos_federais(grupo, trib.federais)
 
     total = _sub(grupo, "totTrib")
-    op_simp_nac = entrada.prestador.op_simp_nac
+    op_simp_nac = entrada.op_simp_nac_do_emitente
     if trib.v_tot_trib is not None:
         monetario = _sub(total, "vTotTrib")
         for tag, valor in zip(
