@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**534 células cadastradas** — 15 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 384/440 células concluídas** (87.27%); 94 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 534/534 células: esse recorte é prova de homologação e não multiplica o denominador.
+**538 células cadastradas** — 15 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 388/444 células concluídas** (87.39%); 94 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 538/538 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,19 +16,19 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 8 |
-| implementacao | `IMPLEMENTED` | 401 |
+| implementacao | `IMPLEMENTED` | 405 |
 | implementacao | `IN_PROGRESS` | 6 |
 | implementacao | `NOT_APPLICABLE` | 94 |
 | implementacao | `NOT_STARTED` | 25 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 127 |
-| validacao | `TESTED_INTEGRATION` | 382 |
+| validacao | `TESTED_INTEGRATION` | 386 |
 | validacao | `TESTED_LOCAL` | 19 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 8 |
 | dependencia | `CERTIFICADO_A1` | 9 |
 | dependencia | `CONTRATO_MUNICIPAL` | 19 |
 | dependencia | `CONTRATO_SERPRO` | 48 |
-| dependencia | `CREDENCIAMENTO` | 96 |
+| dependencia | `CREDENCIAMENTO` | 100 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 37 |
 | dependencia | `NONE` | 315 |
@@ -102,6 +102,10 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
+| grupo entrega | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_entrega_compra.py`](../tests/test_nfe_entrega_compra.py) | Local de entrega (grupo G) nos modelos 55 e 65: 278, 279 e 515; UF da entrega nas exceções da 693, 694, 695, 698, 772 e 773; 514, 541 e 670 como aviso. Sem o país (970) e a IE (971) de quem recebe. Autorizador falso, sem homologação |
+| grupo autXML | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_entrega_compra.py`](../tests/test_nfe_entrega_compra.py) | Até 10 autorizados (grupo GA) nos modelos 55 e 65: 323 a 326. Sem o contador exigido pela UF (486 e 487). Autorizador falso, sem homologação |
+| grupo compra | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_entrega_compra.py`](../tests/test_nfe_entrega_compra.py) | Nota de empenho, pedido e contrato (grupo ZB), só no modelo 55: 762; 359 como aviso. Sem 360 e 361. Autorizador falso, sem homologação |
+| grupo DFeReferenciado | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_dfe_referenciado.py`](../tests/test_nfe_dfe_referenciado.py) | det/DFeReferenciado (grupo VC), só no modelo 55: 321, 679, 708, 1010, 1038, 1130, 1193, 1194, 1326, 1329 a 1331, pelas datas da NT 2025.002-RTC v1.62; 1048 e 1072 como aviso. Sem 1343 e 1344, que dependem da SEFAZ. Autorizador falso, sem homologação |
 | geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; CST, cClassTrib, indicadores e alíquota do ano da NF-e e da NFC-e pelas tabelas da SVRS na data de emissão (app/rtc/nfe.py, NT 2025.002-RTC v1.62 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, tests/test_rtc_documentos_cte_rotas.py; compra governamental (gCompraGov, gTribCompraGov, ICMSPrevistoPagtoAntecip) pelo /v2 em tests/test_nfe_compra_gov.py, com o aviso COMPRA_GOV_FORA_DO_ART_473 na alíquota contrária ao art. 473 da LC 214/2025 que nenhuma regra da NT recusa; NT 2025.002-RTC v1.62 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. CFOP pela tabela do Portal v2.10 (app/tax/data/cfop.json, scripts.extrair_cfop --check): 770 no /v1 e no /v2; 722, 327, 328, 508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py). Pelo /v2, em tests/test_onb_102_103_nfe_conteudo.py: cobrança e duplicatas (grupo Y), gPgtoVinc, finNFe 1 a 4 com NFref, transporte e volumes, infCpl, vUnComLiq/vProdLiq/vProdLiqTot (NT 2026.008 v1.02), tpRegimeIBSCBS, cAtivSN e gTribSN pela tabela da NT 2026.005 v1.01 §2.3. Também pelo /v2, em tests/test_nfe_campos_comuns.py: GTIN e cBarra (NT 2021.003 v1.50), unidade tributável, NVE, nFCI, nRECOPI, infProdEmb, identProd, obsItem, tpCredPresIBSZFM, xFant, xCpl, fone, IEST, IM, CNAE, ISUF, cCIBObra, gIdentificacaoAdicional, gContranotaPR, dhSaiEnt, dPrevEntrega, retTrib, infAdFisco, obsCont, obsFisco, procRef, agropecuario e tpImp 0, 1, 2, 3 e 6 (NT 2026.002 v1.11, com o QR Code da NFC-e). Falta: cana, cIndOp (depende do grupo retirada), infProdNFF, gCred, tpImp 6 off-line e o impresso dele, IE do substituto por UF (211, sem roteiro versionado). Prefixo GS1 (882, 884), uTrib por NCM no comércio exterior (817) e os avisos do regime especial (941) e do agropecuario (309, 310, 312, 835, 836) pelas tabelas do Portal (scripts.extrair_tabelas_nfe --check) em tests/test_nfe_tabelas_portal.py; referências vedadas pela NT 2026.002 v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py. Combustíveis (comb, ICMS monofásico pelas tabelas do Portal e contas do gIBSCBSMono; NT 2023.001 v1.60) em tests/test_nfe_combustivel.py e tests/test_nfe_combustivel_tabelas.py; faltam as alíquotas monofásicas do IBS e da CBS, sem tabela publicada. Aviso do limite do tpImp 6 (780); 1291 a 1302 só na etapa 2 (22/02 e 22/03/2027). A 704 depende do relógio da SEFAZ e não é conferida |
 | geração | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | /v1/nfe/gerar e /v1/nfe/emitir e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{serie} (migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, 227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de mesmas 14 posições testados (NT 2018.001 v1.10). Motor e golden em tests/test_nfe_emitente_cpf.py |
 | cancelamento | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente (NT 2018.001 v1.10, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE |

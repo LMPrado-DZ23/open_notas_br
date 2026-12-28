@@ -38459,6 +38459,38 @@
         "title": "AutXmlIn",
         "description": "`autXML`: CNPJ ou CPF autorizado ao download do XML."
       },
+      "AutXmlNfeIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutXmlNfeIn",
+        "description": "`autXML` (grupo GA): quem também pode baixar o XML. Exatamente um de `CNPJ` e `CPF` (XSD)."
+      },
       "AutXmlTag": {
         "properties": {
           "CNPJ": {
@@ -48542,6 +48574,56 @@
         "title": "CompraGovIn",
         "description": "`ide/gCompraGov` (`TCompraGovReduzido` do `DFeTiposBasicos`): ente, redutor, operação e DF-e anteriores."
       },
+      "CompraIn": {
+        "properties": {
+          "xNEmp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 22,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xnemp",
+            "description": "nota de empenho"
+          },
+          "xPed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xped",
+            "description": "pedido de compra"
+          },
+          "xCont": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcont",
+            "description": "contrato"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CompraIn",
+        "description": "`compra` (grupo ZB): nota de empenho, pedido e contrato. Só NF-e (762)."
+      },
       "CompradorIn": {
         "properties": {
           "xNome": {
@@ -52537,6 +52619,48 @@
           "autorizado"
         ],
         "title": "DCeOut"
+      },
+      "DFeReferenciadoIn": {
+        "properties": {
+          "chaveAcesso": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chaveacesso"
+          },
+          "nItem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nitem",
+            "description": "item do documento referenciado (1 a 990)"
+          },
+          "indRefPerda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-3]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indrefperda",
+            "description": "só na nota de débito de perda em estoque, ainda não montada (1331)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chaveAcesso"
+        ],
+        "title": "DFeReferenciadoIn",
+        "description": "`det/DFeReferenciado` (grupo VC): o documento, e o item dele, a que este item se refere. Só NF-e (708), e nunca\njunto de `NFref` (1010)."
       },
       "DadosIniciaisMit": {
         "properties": {
@@ -82360,6 +82484,21 @@
       },
       "ItemV2In": {
         "properties": {
+          "DFeReferenciado": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DFeReferenciadoIn"
+                },
+                "type": "array",
+                "maxItems": 99
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dfereferenciado"
+          },
           "cEAN": {
             "anyOf": [
               {
@@ -83035,16 +83174,6 @@
               }
             ],
             "title": "Infprodnff",
-            "description": "não montado: 409"
-          },
-          "DFeReferenciado": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dfereferenciado",
             "description": "não montado: 409"
           },
           "vItem_cents": {
@@ -83883,6 +84012,185 @@
           "vTotOper_cents"
         ],
         "title": "LocacaoIn"
+      },
+      "LocalEntregaIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[0-9A-Z]{12}[0-9]{2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj",
+            "description": "CNPJ de quem recebe; vazio no exterior"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "xNome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xnome"
+          },
+          "xLgr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun",
+            "description": "IBGE (278 e 279); 9999999 no exterior"
+          },
+          "xMun": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xmun",
+            "description": "EXTERIOR no exterior"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf",
+            "description": "EX no exterior"
+          },
+          "CEP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          },
+          "cPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpais"
+          },
+          "xPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpais"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,14}$",
+                "description": "só dígitos, com DDD"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "IE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[0-9]{2,14}|ISENTO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "xMun",
+          "UF"
+        ],
+        "title": "LocalEntregaIn",
+        "description": "`entrega` (grupo G): local de entrega diferente do endereço do destinatário. Exatamente um de `CNPJ` e `CPF` (XSD); o\ndígito inválido sai com aviso (514 e 541, facultativas)."
       },
       "LocalIn": {
         "properties": {
@@ -93020,6 +93328,41 @@
       },
       "PedidoV2NumeradoIn": {
         "properties": {
+          "entrega": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalEntregaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autXML": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutXmlNfeIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autxml"
+          },
+          "compra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompraIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dhSaiEnt": {
             "anyOf": [
               {
@@ -93408,26 +93751,6 @@
             "title": "Retirada",
             "description": "não montado: 409"
           },
-          "entrega": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entrega",
-            "description": "não montado: 409"
-          },
-          "autXML": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Autxml",
-            "description": "não montado: 409"
-          },
           "exporta": {
             "anyOf": [
               {},
@@ -93436,16 +93759,6 @@
               }
             ],
             "title": "Exporta",
-            "description": "não montado: 409"
-          },
-          "compra": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Compra",
             "description": "não montado: 409"
           },
           "cana": {

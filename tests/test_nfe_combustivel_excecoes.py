@@ -485,3 +485,43 @@ def test_pis_e_cofins_por_litro():
     assert _erros(corpo) == []
     corpo["itens"][0]["PIS"]["vPIS_cents"] = 793
     assert "PIS/vPIS" in [d["tag"] for d in _erros(corpo)]
+
+
+# ------------------------------------------------------------------ pendências da revisão do combustível
+
+
+def test_tolerancia_da_quantidade_vale_quando_a_soma_arredonda_para_zero():
+    """NT 2023.001 v1.60, nota *4: 0,0040 litro soma 0,00, e o total 0,01 está a um centésimo."""
+    corpo = do_distribuidor()
+    corpo["itens"][0]["ICMS"] |= {"qBCMono_dec": "0.0040", "vICMSMono_cents": 1}
+    corpo["total"] |= {"qBCMono_dec": "0.01", "vICMSMono_cents": 1}
+    assert not [d for d in _erros(corpo) if d.get("tag", "").endswith("qBCMono")]
+
+
+def _mei(corpo: dict, cst: str) -> dict:
+    corpo["emitente"]["crt"] = "4"
+    return _icms(corpo, CSOSN=None, CST=cst)
+
+
+def test_mei_recusado_pela_782_nao_recebe_o_aviso_590():
+    corpo = _mei(c.venda_interna(), "00")
+    assert any("782" in regra for regra in _regras(corpo))
+    assert "CST_NO_SIMPLES_NACIONAL" not in {codigo for codigo, _ in _avisos(corpo)}
+
+
+@pytest.mark.parametrize(("cfop", "avisa"), [("5656", True), ("5102", False)])
+def test_337_do_mei_no_cst_monofasico_so_avisa(cfop, avisa):
+    """N12a-91 só aceita o 5102 na NFC-e do MEI; o CST 61 não recusa a venda do GLP."""
+    corpo = _item(c.botijao("4"), CFOP=cfop)
+    assert _erros(corpo, "65") == []
+    assert (("MEI_CFOP_NA_NFCE", "prod/CFOP") in _avisos(corpo)) == avisa
+
+
+def test_csosn_fora_do_simples_so_avisa():
+    """N12a-10 (591), facultativa."""
+    corpo = _icms(c.venda_interna(), CST=None, CSOSN="102")
+    corpo["itens"] = corpo["itens"][:1]
+    assert "591" not in _regras(corpo)
+    assert ("CSOSN_FORA_DO_SIMPLES", "imposto/ICMS/CSOSN") in _avisos(corpo)
+    corpo["emitente"]["crt"] = "1"
+    assert "CSOSN_FORA_DO_SIMPLES" not in {codigo for codigo, _ in _avisos(corpo)}

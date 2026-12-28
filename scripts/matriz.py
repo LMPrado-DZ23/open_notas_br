@@ -125,6 +125,14 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "evento de tributação do Simples Nacional",
 )
 
+#: Grupos do leiaute com recusa própria: uma linha por grupo.
+CAPACIDADES_GRUPOS: tuple[str, ...] = (
+    "grupo entrega",
+    "grupo autXML",
+    "grupo compra",
+    "grupo DFeReferenciado",
+)
+
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
     "emissão municipal por padrão",
     "consulta municipal por padrão",
@@ -1022,7 +1030,48 @@ def _celula_vinculacao_nfe(documento: str) -> Celula:
     )
 
 
+def _celulas_dos_grupos_da_nota() -> tuple[Celula, ...]:
+    """Uma célula por grupo de `entrega`, `autXML`, `compra` e `det/DFeReferenciado` no /v2."""
+    grupos = (
+        (
+            "grupo entrega",
+            "tests/test_nfe_entrega_compra.py",
+            "Local de entrega (grupo G) nos modelos 55 e 65: 278, 279 e 515; UF da entrega nas exceções da 693, 694, 695, "
+            "698, 772 e 773; 514, 541 e 670 como aviso. Sem o país (970) e a IE (971) de quem recebe",
+        ),
+        (
+            "grupo autXML",
+            "tests/test_nfe_entrega_compra.py",
+            "Até 10 autorizados (grupo GA) nos modelos 55 e 65: 323 a 326. Sem o contador exigido pela UF (486 e 487)",
+        ),
+        (
+            "grupo compra",
+            "tests/test_nfe_entrega_compra.py",
+            "Nota de empenho, pedido e contrato (grupo ZB), só no modelo 55: 762; 359 como aviso. Sem 360 e 361",
+        ),
+        (
+            "grupo DFeReferenciado",
+            "tests/test_nfe_dfe_referenciado.py",
+            "det/DFeReferenciado (grupo VC), só no modelo 55: 321, 679, 708, 1010, 1038, 1130, 1193, 1194, 1326, 1329 a "
+            "1331, pelas datas da NT 2025.002-RTC v1.62; 1048 e 1072 como aviso. Sem 1343 e 1344, que dependem da SEFAZ",
+        ),
+    )
+    return tuple(
+        _c(
+            "NF-e (55)",
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia=evidencia,
+            nota=f"{nota}. Autorizador falso, sem homologação",
+        )
+        for capacidade, evidencia, nota in grupos
+    )
+
+
 _CELULAS_NFE = (
+    *_celulas_dos_grupos_da_nota(),
     _c(
         "NF-e (55)",
         "geração",
@@ -6356,6 +6405,7 @@ def validar() -> list[str]:
         *CAPACIDADES_UNIVERSAIS,
         *CAPACIDADES_INTEGRA_CONTADOR,
         *CAPACIDADES_EVENTOS,
+        *CAPACIDADES_GRUPOS,
         *CAPACIDADES_OPERACAO,
         *(f"regra do Simples: {regra}" for regra in _REGRAS_DO_SIMPLES),
         f"regra do Simples: {_DIVERGENCIA_ANEXO_I}",

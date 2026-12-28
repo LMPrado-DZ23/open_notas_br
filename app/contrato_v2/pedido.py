@@ -41,6 +41,8 @@ from app.contrato_v2 import (
     regras_cfop,
     regras_combustivel,
     regras_complementos,
+    regras_dfe_item,
+    regras_grupos,
     regras_referencias,
     regras_rtc,
 )
@@ -114,10 +116,7 @@ CENTAVO = Decimal("0.01")
 #: com o nome da capacidade (nunca é emitido pela metade). Chave = campo do pedido; valor = motivo.
 INDISPONIVEIS_DOCUMENTO = {
     "retirada": "local de retirada (grupo F) ainda não montado",
-    "entrega": "local de entrega (grupo G) ainda não montado",
-    "autXML": "autorização para obter XML (grupo GA) ainda não montada",
     "exporta": "exportação (grupo ZA) ainda não montada",
-    "compra": "informações de compra (grupo ZB) ainda não montadas",
     "cana": "aquisição de cana (grupo ZC) ainda não montada",
     "cIndOp": (
         "indicador do local da operação (B25d, NT 2025.002-RTC v1.62): na NF-e, a tabela v1.03.00 só permite 010104 e "
@@ -140,7 +139,6 @@ INDISPONIVEIS_ITEM = {
     "detExport": "exportação do item (grupo I03) ainda não montada",
     "gCred": "crédito presumido do ICMS (gCred) ainda não montado",
     "infProdNFF": "produto da Nota Fiscal Fácil (NT 2021.002): só o aplicativo da NFF emite (tpEmis 3)",
-    "DFeReferenciado": "documento referenciado no item (NT 2025.002-RTC v1.62, VC01 a VC04) ainda não montado",
 }
 #: Finalidades do XSD que o motor ainda não monta: nota de débito e de crédito exigem `tpNFDebito` e
 #: `tpNFCredito` (NT 2025.002), que o pedido não tem.
@@ -204,6 +202,8 @@ COMPRA_GOV_NFE = (
 COMPLEMENTOS_NFE = [
     "dhSaiEnt e dPrevEntrega; tpImp 0, 1, 2, 3 e 6 (DANFE Simplificado Tipo 2, com o QR Code da NFC-e: NT 2026.002 v1.11)",
     "IEST e gContranotaPR no emitente, ISUF no destinatário",
+    "compra (nota de empenho, pedido e contrato)",
+    "DFeReferenciado no item (NT 2025.002-RTC v1.62, VC01 a VC04)",
     "nRECOPI e tpCredPresIBSZFM no produto",
 ]
 #: O que só a NFC-e tem.
@@ -244,6 +244,7 @@ CAPACIDADES: dict[str, list[Any]] = {
         "tabelas do Portal (NT 2023.001 v1.60)",
         "xFant, xCpl, fone, IM, CNAE e gIdentificacaoAdicional no emitente; xCpl, fone, IM, cCIBObra e "
         "gIdentificacaoAdicional no destinatário",
+        "entrega (local de entrega diferente do endereço do destinatário) e autXML (até 10 autorizados)",
         "retTrib; infAdFisco, obsCont, obsFisco e procRef com tpAto (NT 2021.004 v1.35), com aviso do regime especial fora "
         "do padrão da UF (941)",
         "agropecuario: receituário de defensivo ou guia de trânsito (NT 2024.003 v1.10)",
@@ -268,6 +269,8 @@ CAPACIDADES: dict[str, list[Any]] = {
 }
 #: O que a NFC-e não aceita do que a NF-e aceita, com a regra que o veda.
 VEDADOS_NFCE = {
+    "compra": "vedado na NFC-e: MOC 7.0, Anexo I, ZB01-10 (rejeição 762)",
+    "DFeReferenciado": "vedado na NFC-e: NT 2025.002-RTC v1.62, VC01-10 (rejeição 708)",
     "gCompraGov": "vedado na NFC-e: NT 2025.002-RTC v1.62, BB01-10 (rejeição 1006)",
     "ICMSPrevistoPagtoAntecip": "vedado na NFC-e: NT 2026.008 v1.02, NB01-10 (rejeição 1280)",
     "dhSaiEnt": "vedado na NFC-e: MOC 7.0, Anexo I, B10-10 (rejeição 705)",
@@ -391,7 +394,6 @@ class ItemV2In(ComplementosDoItem):
     detExport: Any | None = Field(default=None, description="não montado: 409")
     gCred: Any | None = Field(default=None, description="não montado: 409")
     infProdNFF: Any | None = Field(default=None, description="não montado: 409")
-    DFeReferenciado: Any | None = Field(default=None, description="não montado: 409")
     vItem_cents: Centavos | None = Field(
         default=None,
         description=(
@@ -554,10 +556,7 @@ class PedidoV2In(EntradaEmContingencia, ComplementosDoDocumento):
     cobr: CobrIn | None = None
     gPgtoVinc: PagamentosVinculadosIn | None = None
     retirada: Any | None = Field(default=None, description="não montado: 409")
-    entrega: Any | None = Field(default=None, description="não montado: 409")
-    autXML: Any | None = Field(default=None, description="não montado: 409")
     exporta: Any | None = Field(default=None, description="não montado: 409")
-    compra: Any | None = Field(default=None, description="não montado: 409")
     cana: Any | None = Field(default=None, description="não montado: 409")
     cIndOp: Any | None = Field(default=None, description="não montado: 409")
     infRespTec: Any | None = Field(
@@ -911,6 +910,11 @@ def _det(item: ItemV2In, n: int, unitario: Decimal, erros: _Coletor) -> dict[str
         det["obsItem"] = observacoes
     if item.vItem_cents is not None:
         det["vItem"] = Decimal(item.vItem_cents).scaleb(-2)
+    if item.DFeReferenciado:
+        det["DFeReferenciado"] = [
+            _arvore(r.model_dump(exclude_none=True), f"itens[{n}].DFeReferenciado", erros)
+            for r in item.DFeReferenciado
+        ]
     _divergencias(
         leiaute.conferir(leiaute.elemento("det"), {"@nItem": str(n), **det}), erros, item=n
     )
@@ -1061,7 +1065,12 @@ def _conferir_totais(
             # Zero e ausência dizem o mesmo. O XML leva o total calculado: a tag que nenhum item gera não é escrita.
             continue
         quantidade = tag.startswith("q")
-        if quantidade and esperado and recebido and abs(esperado - recebido) <= CENTAVO:
+        if (
+            quantidade
+            and esperado is not None
+            and recebido is not None
+            and abs(esperado - recebido) <= CENTAVO
+        ):
             continue  # NT 2023.001 v1.60, nota *4 (p. 42): um centésimo para mais ou para menos
         detalhe: dict[str, object] = {
             "tag": caminho,
@@ -1227,10 +1236,23 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     vinculados = _pagamentos_vinculados(pedido.gPgtoVinc)
     inf_adic = _inf_adic(pedido, erros)
     agropecuario = _grupo(pedido.agropecuario, "agropecuario", erros)
+    entrega = _modelo(pedido.entrega, "entrega", erros)
+    compra = _grupo(pedido.compra, "compra", erros)
+    aut_xml = [
+        _arvore(a.model_dump(exclude_none=True), f"autXML[{i}]", erros)
+        for i, a in enumerate(pedido.autXML or [], 1)
+    ]
+    for indice, autorizado in enumerate(aut_xml, start=1):
+        _divergencias(
+            leiaute.conferir(leiaute.elemento("autXML"), autorizado, onde=f"autXML[{indice}]"),
+            erros,
+        )
     for tag, grupo in (
         ("cobr", cobr),
         ("gPgtoVinc", vinculados),
         ("agropecuario", agropecuario),
+        ("entrega", entrega),
+        ("compra", compra),
     ):
         if grupo is not None:
             _divergencias(leiaute.conferir(leiaute.elemento(tag), grupo, onde=tag), erros)
@@ -1303,6 +1325,9 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         tp_oper_gov=pedido.gCompraGov.tpOperGov if pedido.gCompraGov is not None else None,
         cobr=cobr,
         gpgtovinc=vinculados,
+        entrega=entrega,
+        aut_xml=aut_xml,
+        compra=compra,
     )
     regras.conferir(contexto, erros.add)
     regras_cfop.conferir(contexto, emissao, erros.add)
@@ -1323,6 +1348,8 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     )
     regras_referencias.conferir(contexto, pedido.ambiente, erros.add)
     regras_combustivel.conferir(contexto, erros.add)
+    regras_grupos.conferir(contexto, erros.add)
+    regras_dfe_item.conferir(contexto, pedido.ambiente, erros.add)
     if pedido.gCompraGov is not None:
         if eh_nfce:
             compra_governamental.recusar_na_nfce(erros.add)
@@ -1364,6 +1391,12 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         isuf_emit=pedido.emitente.inscricao_suframa,
         chaves_referenciadas=tuple(
             chave for r in pedido.NFref or [] if (chave := r.refNFe or r.refNFeSig)
+        )
+        # UB95a-20 e UB100-10, exceção 2: só na devolução a referência do item conta.
+        + tuple(
+            r.chaveAcesso
+            for item in pedido.itens
+            for r in (item.DFeReferenciado or [] if pedido.finNFe == "4" else [])
         ),
         tp_regime=pedido.emitente.tpRegimeIBSCBS,
         compra_gov=(
@@ -1421,6 +1454,9 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         emit=emit,
         infAdic=inf_adic,
         agropecuario=agropecuario,
+        entrega=entrega,
+        autXML=aut_xml,
+        compra=compra,
     )
     comum: dict[str, Any] = {
         "emitente": pedido.emitente,

@@ -83,6 +83,8 @@ class PedidoV2NumeradoIn(PedidoV2In):
     )
 
 
+#: Já existiam no contrato (respondiam 409) e sempre entraram no hash como `null`: continuam entrando.
+CAMPOS_SEMPRE_NO_HASH = frozenset({"entrega", "autXML", "compra", "DFeReferenciado"})
 #: Campos acrescentados ao pedido depois de haver referências gravadas (ONB-023, ONB-102 e ONB-103). Ausentes, não
 #: entram no hash de idempotência.
 CAMPOS_OPCIONAIS = (
@@ -91,7 +93,7 @@ CAMPOS_OPCIONAIS = (
     "gPgtoVinc",
     "cana",
     "cIndOp",
-    *ComplementosDoDocumento.model_fields,
+    *(c for c in ComplementosDoDocumento.model_fields if c not in CAMPOS_SEMPRE_NO_HASH),
 )
 #: Idem, dentro do emitente, do destinatário, de cada item e do total (NT 2026.005 v1.01, NT 2026.008 v1.02 e
 #: `app.contrato_v2.complementos`).
@@ -105,7 +107,7 @@ CAMPOS_OPCIONAIS_DO_ITEM = (
     "cAtivSN",
     "ICMSPrevistoPagtoAntecip",
     "infProdNFF",
-    *ComplementosDoItem.model_fields,
+    *(c for c in ComplementosDoItem.model_fields if c not in CAMPOS_SEMPRE_NO_HASH),
 )
 CAMPOS_OPCIONAIS_DO_TOTAL = ("vProdLiqTot_cents", "retTrib")
 

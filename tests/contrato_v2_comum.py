@@ -12,6 +12,7 @@ from app.contrato_v2.complementos import (
     ComplementosDoItem,
     EmitenteV2In,
 )
+from app.contrato_v2.numeracao import CAMPOS_SEMPRE_NO_HASH
 from app.nfe.pedido import EmitenteIn
 from lxml import etree
 from sqlalchemy import text
@@ -60,11 +61,14 @@ def sem_campos_comuns(dados: dict) -> dict:
     """O `model_dump` do pedido como era antes de `app.contrato_v2.complementos`: tira os campos, que estão ausentes."""
     novos_do_emitente = set(EmitenteV2In.model_fields) - set(EmitenteIn.model_fields)
     for parte, campos in (
-        (dados, {*ComplementosDoDocumento.model_fields, "cana", "cIndOp"}),
+        (dados, {*ComplementosDoDocumento.model_fields, "cana", "cIndOp"} - CAMPOS_SEMPRE_NO_HASH),
         (dados["emitente"], novos_do_emitente),
         (dados["destinatario"], ComplementosDoDestinatario.model_fields),
         (dados["total"], {"retTrib"}),
-        *((i, {*ComplementosDoItem.model_fields, "infProdNFF"}) for i in dados["itens"]),
+        *(
+            (i, {*ComplementosDoItem.model_fields, "infProdNFF"} - CAMPOS_SEMPRE_NO_HASH)
+            for i in dados["itens"]
+        ),
     ):
         for campo in campos:
             assert parte.pop(campo) is None

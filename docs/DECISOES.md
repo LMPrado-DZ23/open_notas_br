@@ -4296,8 +4296,8 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
   ela é autorizada depois e aparece se o XML dela é apagado. O documento e o status não mudam, e nada é guardado para repeti-lo.
 - **Contranota de produtor.** Com `refNFP` vedado, o caminho é `refNFe` com a NF-e do produtor. BA10-20 a BA10-50 são facultativas da
   UF e não são conferidas.
-- **Riscado na nota e não aplicado:** BA05-10, BA06-10, BA12-10 a BA15-10, BA20-10, BA20-20, I08-184, I08-186 e VC02-50. VC02-04 e VC02-40 valem
-  para o `DFeReferenciado` do item, que o `/v2` ainda não monta (409).
+- **Riscado na nota e não aplicado:** BA05-10, BA06-10, BA12-10 a BA15-10, BA20-10, BA20-20, I08-184, I08-186 e VC02-50. VC02-40 vale
+  para o `DFeReferenciado` do item (ver a entrada de 2026-12-28 sobre os grupos `entrega` e `compra`).
 - **Unidade do comércio exterior (I14-10, 817; MOC 7.0, Anexo I, p. 94).** Exportação (`tpNF` 1 e `idDest` 3) e CFOP 1501, 2501,
   5501, 5502, 5504, 5505, 6501, 6502, 6504 e 6505, só no modelo 55, sem diferenciar maiúsculas. Sem `uTrib` no pedido, a unidade
   tributável é a comercial, e a exportação com outra unidade passa a ser recusada. A vigência é a da linha do NCM na data da
@@ -4377,7 +4377,8 @@ calculado. A nota da p. 42 fala em R$ 0,01; aplicá-la à quantidade segue a mar
 
 **CST no Simples (590).** Facultativa da UF (N12-20): vira o aviso `CST_NO_SIMPLES_NACIONAL`. Antes, o combustível do ICMS monofásico com CST
 40, 41 ou 90 não tinha saída no Simples: a 960 recusa o CSOSN e a 590 recusava o CST. No MEI, o CST comum continua recusado, agora pela 782,
-que é obrigatória. A 591 (CSOSN fora do Simples) também é facultativa e continua recusada: não há operação legítima que dependa dela.
+que é obrigatória. A 591 (CSOSN fora do Simples) também é facultativa: desde o lote dos grupos `entrega` e `compra` ela vira o aviso
+`CSOSN_FORA_DO_SIMPLES` (ver a entrada seguinte).
 
 **Avisos do IBS e da CBS.** `ALIQUOTA_IBS_CBS_SEM_TABELA` sai em todo item com `gIBSCBSMono` desde 2027. `TOTAL_MONOFASICO_DIVERGENTE` confere
 `vTotIBSMonoItem` e `vTotCBSMonoItem` (1070 e 1071, de implementação futura), que somam no `vItem`.
@@ -4388,3 +4389,38 @@ base, e o motor não a refaz: quem emite decide se o ICMS monofásico entra nela
 **Impresso.** Com CST 61, o DANFE A4 e o da NFC-e trazem o texto da NT 2023.001 (item 6, p. 44) nas informações complementares, além do
 `infCpl`. Se o `infCpl` já traz o texto, ele não se repete. O XML não muda. Os textos dos CST 02, 15 e 53 ficam para o lote que refaz o
 desenho do DANFE.
+## 2026-12-28: local de entrega, `autXML`, compra e documento referenciado no item (NF-e e NFC-e)
+
+Fontes: MOC 7.0, Anexo I (p. 84 a 127); NT 2025.002-RTC v1.62 (p. 6, 7 e 84 a 86); NT 2026.002 v1.11 (p. 11 e 19); NT 2022.005 e
+NT 2026.007 (exceções do grupo da UF de destino); NT 2024.001 v1.20 (p. 12 e 13).
+
+**O pedido.** `entrega` (grupo G) e `autXML` (até 10) valem nos modelos 55 e 65; `compra` (ZB) e `itens[].DFeReferenciado` (VC), só no
+55. Pedido sem esses grupos tem o mesmo hash de antes.
+
+**Recusa o que é obrigatório.** Município da entrega (278 e 279) e exterior com `cMun` diferente de 9999999 (515); `autXML` inválido ou
+igual ao destinatário (323 a 326); compra na NFC-e (762); no item, documento na NFC-e (708), junto do `NFref` (1010), mais de um documento
+fora da devolução (1130), modelo 59 ou 65 na saída desde 14/12/2026 e NF-e com `tpImp` 6 (679). Desde 22/03/2027: um documento por item
+(1326), `indRefPerda` (1331) e mesmo emitente na devolução (1193). Desde 26/04/2027: chave inválida (1329), nota devolvida de terceiro
+(1194 e 1330) e documento exigido no bem móvel usado e no estorno de crédito (1038).
+
+**Só avisa.** 670 e 1072 e 1048 (implementação futura); 514, 541 e 359 (facultativas).
+
+**1194 e 1330 sem o `tpNF` da nota devolvida.** A chave não diz se a nota foi de saída ou de entrada. O motor só recusa quando o emitente
+dela não é nem o destinatário nem o próprio emitente, e desde 26/04/2027, quando as duas regras valem. De 22/03 a 25/04 só a de saída vale:
+aviso.
+
+**UF da entrega nas regras de UF.** Com `entrega/UF` diferente da do emitente, a 772 não recusa (e, igual a ela, a 773), e o grupo da UF de
+destino segue as exceções da NA01-20, NA01-30, NA09-30 e N16-20.
+
+**321.** A devolução sem `NFref` é aceita quando os itens levam `DFeReferenciado`; o item sem ele e sem CFOP dispensado é recusado.
+
+**Não conferido, por falta de fonte versionada ou de base da SEFAZ.** País da entrega na tabela do BACEN (970), IE de quem recebe (971),
+contador exigido pela UF (486 e 487), motivo de desoneração vedado pela UF (360 e 361), documento referenciado inexistente ou de outra
+finalidade (1343 e 1344).
+
+**591 e 337.** A 591 (CSOSN fora do Simples) é facultativa: deixou de recusar e virou o aviso `CSOSN_FORA_DO_SIMPLES`. A 337 (NFC-e do
+MEI só com o CFOP 5102) continua recusada com CSOSN; no CST monofásico, que a nota técnica não cita, vira o aviso `MEI_CFOP_NA_NFCE`.
+
+**Conta do IBS e da CBS cobrados antes.** As regras 1223, 1240, 1255 e 1268 (UB88a-10, UB93a-10, UB98a-10 e UB103a-10; NT 2025.002-RTC
+v1.62, p. 67, 70, 73 e 77) definem a conta (`qTrib` x alíquota e, na gasolina C, com a mistura). São de implementação futura e dependem de
+tabela ainda não publicada: entram quando ela sair.

@@ -6,6 +6,46 @@
       "nome": "NF-e (55)",
       "operacoes": [
         {
+          "capacidade": "grupo entrega",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nfe_entrega_compra.py",
+          "fonte": "",
+          "nota": "Local de entrega (grupo G) nos modelos 55 e 65: 278, 279 e 515; UF da entrega nas exceções da 693, 694, 695, 698, 772 e 773; 514, 541 e 670 como aviso. Sem o país (970) e a IE (971) de quem recebe. Autorizador falso, sem homologação"
+        },
+        {
+          "capacidade": "grupo autXML",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nfe_entrega_compra.py",
+          "fonte": "",
+          "nota": "Até 10 autorizados (grupo GA) nos modelos 55 e 65: 323 a 326. Sem o contador exigido pela UF (486 e 487). Autorizador falso, sem homologação"
+        },
+        {
+          "capacidade": "grupo compra",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nfe_entrega_compra.py",
+          "fonte": "",
+          "nota": "Nota de empenho, pedido e contrato (grupo ZB), só no modelo 55: 762; 359 como aviso. Sem 360 e 361. Autorizador falso, sem homologação"
+        },
+        {
+          "capacidade": "grupo DFeReferenciado",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nfe_dfe_referenciado.py",
+          "fonte": "",
+          "nota": "det/DFeReferenciado (grupo VC), só no modelo 55: 321, 679, 708, 1010, 1038, 1130, 1193, 1194, 1326, 1329 a 1331, pelas datas da NT 2025.002-RTC v1.62; 1048 e 1072 como aviso. Sem 1343 e 1344, que dependem da SEFAZ. Autorizador falso, sem homologação"
+        },
+        {
           "capacidade": "geração",
           "escopo": {},
           "implementacao": "IMPLEMENTED",

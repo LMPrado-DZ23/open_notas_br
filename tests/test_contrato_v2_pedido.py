@@ -115,10 +115,11 @@ def test_icms_exige_exatamente_cst_ou_csosn():
     assert erro.codigo == CodigoErro.PEDIDO_INVALIDO
 
 
-def test_crt_3_nao_informa_csosn():
-    erro = _recusa(_com_item(ICMS={"orig": "0", "CSOSN": "102"}))
-    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
-    assert erro.extras["detalhes"][0]["esperado"] == "CST"
+def test_crt_3_com_csosn_nao_e_recusado():
+    """N12a-10 (591) é facultativa da UF: vira o aviso `CSOSN_FORA_DO_SIMPLES`."""
+    corpo = _com_item(ICMS={"orig": "0", "CSOSN": "102"})
+    convertido = converter(PedidoV2In.model_validate(corpo), modelo_codigo="55")
+    assert "ICMSSN102" in convertido.conteudo.det[0]["imposto"]["ICMS"]
 
 
 def test_crt_1_com_cst_nao_e_recusado():
