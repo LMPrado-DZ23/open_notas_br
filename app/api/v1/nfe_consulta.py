@@ -169,7 +169,7 @@ def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e
     return chave
 
 
-def _validar_resposta(chave: str, bruto: bytes, *, ambiente: AmbienteFiscal) -> SituacaoNFe:
+def _validar_consulta(chave: str, bruto: bytes, *, ambiente: AmbienteFiscal) -> SituacaoNFe:
     # Raiz errada, DOCTYPE ou XML mal formado não chegam aqui: o `desenvelopar` do `ClienteSefaz` só entrega o
     # `retConsSitNFe` do serviço (registro de serviços) e recusa o resto como resposta inesperada (504 mapeado).
     situacao = interpretar_retorno(bruto)
@@ -287,7 +287,7 @@ async def situacao_nfe(
             servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
         ),
     )
-    situacao = _validar_resposta(chave, bruto, ambiente=efetivo)
+    situacao = _validar_consulta(chave, bruto, ambiente=efetivo)
     await evento_servico.registrar_consulta(
         db,
         tenant_id=tenant.id,
@@ -396,7 +396,7 @@ __all__ = [
     "_protegido",
     "_url_consulta",
     "_validar_chave",
-    "_validar_resposta",
+    "_validar_consulta",
     "ambiente_da_consulta",
     "ambiente_gravado",
     "router",

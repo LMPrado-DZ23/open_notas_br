@@ -20,7 +20,7 @@ from app.api.v1.nfe_consulta import (
     _protegido,
     _url_consulta,
     _validar_chave,
-    _validar_resposta,
+    _validar_consulta,
     ambiente_da_consulta,
     ambiente_gravado,
     falha_da_consulta,
@@ -1358,7 +1358,7 @@ async def situacao_nfce(
             servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
         ),
     )
-    situacao = _validar_resposta(chave, bruto, ambiente=efetivo)
+    situacao = _validar_consulta(chave, bruto, ambiente=efetivo)
     await evento_servico.registrar_consulta(
         db,
         tenant_id=tenant.id,
