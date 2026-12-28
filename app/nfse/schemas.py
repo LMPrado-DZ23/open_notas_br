@@ -125,7 +125,7 @@ class EnderecoExteriorSimplesIn(_Grupo):
 
 
 class EnderecoEventoIn(_Grupo):
-    """`atvEvento/end`: CEP **ou** endereço no exterior."""
+    """`atvEvento/end` e `obra/end`: CEP **ou** endereço no exterior."""
 
     logradouro: Texto255
     numero: str = Field(..., min_length=1, max_length=60)
@@ -144,6 +144,15 @@ class AtividadeEventoIn(_Grupo):
     c_mun: Municipio | None = None
     id_atv_evt: str | None = Field(default=None, min_length=1, max_length=30)
     endereco: EnderecoEventoIn | None = None
+
+
+class ObraIn(_Grupo):
+    """`serv/obra`: `c_obra` (CNO ou CEI), `c_cib` **ou** `endereco`, com a inscrição imobiliária se houver."""
+
+    c_obra: str | None = Field(default=None, min_length=1, max_length=30)
+    c_cib: str | None = Field(default=None, min_length=8, max_length=8)
+    endereco: EnderecoEventoIn | None = None
+    insc_imob_fisc: str | None = Field(default=None, min_length=1, max_length=30)
 
 
 class LocacaoImovelIn(_Grupo):
@@ -227,7 +236,7 @@ class CondominiosIn(_Grupo):
 
 
 class GruposNt009In(BaseModel):
-    """Grupos da NT 009 que a DPS nacional leva além do serviço básico.
+    """Grupos que a DPS nacional leva além do serviço básico: os da NT 009 e o de obra.
 
     `imovel`, `bens_moveis` e `condominios` ficam dentro do grupo IBS/CBS: exigem a classificação (`c_nbs`,
     `c_ind_op`, `c_class_trib`) na configuração fiscal. A NFS-e municipal ABRASF 2.04 não tem nenhum deles.
@@ -238,6 +247,13 @@ class GruposNt009In(BaseModel):
     )
     atividade_evento: AtividadeEventoIn | None = Field(
         default=None, description="`serv/atvEvento` (item 2.14)"
+    )
+    obra: ObraIn | None = Field(
+        default=None,
+        description=(
+            "`serv/obra`: obrigatório quando o serviço da configuração é de um dos subitens de obra (E0370), opcional "
+            "no 99.01.01 e vedado nos outros (E0372)"
+        ),
     )
     imovel: ImovelIn | None = Field(default=None, description="`IBSCBS/imovel` (item 2.6)")
     bens_moveis: list[BemMovelIn] | None = Field(
@@ -360,11 +376,12 @@ class EmissaoOut(BaseModel):
     )
 
 
-class SubstituicaoIn(BaseModel):
+class SubstituicaoIn(GruposNt009In):
     """Substituição de NFS-e: o serviço da nota nova (a substituta) e o motivo da troca.
 
     Contrato único de `POST /v1/emissoes/{id}/substituicao`, para a NFS-e nacional e a municipal ABRASF 2.04: os
-    campos de negócio são os de `EmissaoIn`; o ambiente, o município e o prestador são os da nota substituída.
+    campos de negócio e os grupos da DPS nacional são os de `EmissaoIn`; o ambiente, o município e o prestador são os
+    da nota substituída. A substituta não herda grupo nenhum: a nota de obra repete `obra`.
     O domínio de `codigo_cancelamento` depende do leiaute da nota substituída e é conferido por ele.
     """
 

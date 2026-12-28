@@ -149,6 +149,8 @@ class DanfseData:
     municipio: str = ""
     #: `xLocEmi`: município emissor, que a NT 008 põe no cabeçalho (com a UF do emitente).
     local_emissao: str = ""
+    #: UF do município emissor: a do emitente da nota, que na importação de serviço não é o prestador.
+    uf_emissao: str = ""
     ambiente: str = ""
     #: `tpAmb` da DPS (2 = homologação: o cabeçalho avisa "NFS-e SEM VALIDADE JURÍDICA").
     tipo_ambiente: str = ""

@@ -345,13 +345,14 @@ def _provada(registro: DocumentoV2, documento: FiscalDocument | None) -> bool:
     xml = documento.xml_autorizado if documento else None
     if registro.modelo == MUNICIPAL.modelo:
         return provas.prova_nfse_municipal_completa(provas.extrair_prova_nfse_municipal(xml))
+    enviada = documento.xml_assinado if documento else None
     return provas.prova_nfse_completa(
         provas.extrair_prova_nfse(xml),
         xml=xml,
         tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
-        prestador=provas.prestador_da_dps(documento.xml_assinado if documento else None),
+        prestador=provas.prestador_da_dps(enviada),
         simulacao=registro.ambiente == "simulacao",
-    )
+    ) and provas.nota_da_dps(xml, enviada)
 
 
 async def _fatura(

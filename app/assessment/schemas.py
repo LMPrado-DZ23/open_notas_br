@@ -140,7 +140,13 @@ class ApuracaoOut(BaseModel):
     competencia: str
     provedor: ProvedorGuia
     status: StatusApuracao
-    total_servicos: str
+    total_servicos: str = Field(
+        ...,
+        description=(
+            "Soma do valor dos serviços prestados. A NFS-e de importação de serviço (`tpEmit` 2 e 3) fica de fora: quem a "
+            "emite comprou o serviço."
+        ),
+    )
     total_iss: str | None = Field(
         ...,
         description=(
@@ -163,7 +169,8 @@ class ApuracaoOut(BaseModel):
         default_factory=list,
         description=(
             "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota "
-            "padrão de 2027 e o motivo de cada fatura pendente."
+            "padrão de 2027, NFS-e de importação de serviço fora de `total_servicos` e o motivo de cada fatura "
+            "pendente."
         ),
     )
     pendencias: list[PendenciaApuracaoOut] = Field(

@@ -1,8 +1,8 @@
 """Regras do Anexo I v1.02 que se decidem com o conteúdo fiscal da DPS (regime, pessoas, ISSQN, retenções, IBS/CBS).
 
 Cada regra é `(violada, código, tag a corrigir, o que a regra pede)` e cita a linha da aba "RN DPS_NFS-e 1.02" de
-`sources/oficiais/nfse-nacional-v102-2026-12-14/`. Valem para a DPS do prestador (`tpEmit` 1), a única que o serviço
-emite. Ficam com a SEFIN as que dependem de cadastro (CNPJ, CPF, CNC, Simples), do convênio ou da parametrização do
+`sources/oficiais/nfse-nacional-v102-2026-12-14/`. As de quem emite a DPS (`de_quem_emite`) vêm antes das
+outras. Ficam com a SEFIN as que dependem de cadastro (CNPJ, CPF, CNC, Simples), do convênio ou da parametrização do
 município e da calculadora do IBS/CBS: a recusa volta com o código dela.
 """
 
@@ -10,10 +10,15 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from app.danfse.localidades import municipio
 from app.nfse.dps import (
     AGUAS_MARITIMAS,
     INCIDENCIA_NO_LOCAL_DA_PRESTACAO,
     INCIDENCIA_NO_TOMADOR,
+    PAIS_BRASIL_ISO3166_1,
+    PAIS_DESCONHECIDO,
+    SUBITENS_COM_OBRA,
+    SUBITENS_DE_CONSTRUCAO,
     AjusteBC,
     DpsInput,
     Endereco,
@@ -32,6 +37,8 @@ AJUSTES_SO_DO_IBSCBS = frozenset({"101", "102", "103", "104", "105", "199"})
 #: `tpRetPisCofins` em que o domínio (`TSTipoRetPISCofins`) diz que a CSLL foi retida.
 #: `tpRetPisCofins` sem contribuição retida: com os outros, `vRetCSLL` é obrigatório (E0724, linha 591).
 NADA_RETIDO = frozenset({"0", "2"})
+#: Subitem 22.01, exploração de rodovia.
+EXPLORACAO_DE_RODOVIA = "2201"
 #: `cIndOp` das operações em águas marítimas (linha 614) e das operações com imóvel (linha 622).
 CINDOP_AGUAS_MARITIMAS = frozenset(
     {"100101", "100102", "100201", "100301", "100302", "100401", "100501", "100502", "100601"}
@@ -68,6 +75,122 @@ def _com_nif(pessoa: Tomador | None) -> bool:
 
 def _email_invalido(pessoa: Tomador | None) -> bool:
     return pessoa is not None and bool(pessoa.email) and not email_valido(str(pessoa.email))
+
+
+def de_quem_emite(entrada: DpsInput) -> list[Regra]:
+    """Quem emite a DPS: o prestador (`tpEmit` 1) ou, na importação de serviço, o tomador (2) ou o intermediário (3)."""
+    p = entrada.prestador
+    if entrada.tp_emit not in ("2", "3"):
+        return [
+            (
+                any(v is not None for v in (p.nif, p.c_nao_nif, p.nome, p.endereco)),
+                "E0112",  # linha 215 (E0114, E0121 e E0128: linhas 218, 225 e 229)
+                "prest",
+                "o prestador que emite vai só com CNPJ ou CPF: sem NIF, nome nem endereço",
+            ),
+            (
+                entrada.c_motivo_emis_ti is not None,
+                "E0029",  # linha 172
+                "cMotivoEmisTI",
+                "cMotivoEmisTI só é informado quando o tomador ou o intermediário emite (tpEmit 2 ou 3)",
+            ),
+        ]
+    tomador = entrada.tp_emit == "2"
+    emitente = entrada.tomador if tomador else entrada.intermediario
+    end = p.endereco
+    trib = entrada.tributacao
+    nbs = entrada.ibscbs.c_nbs if entrada.ibscbs is not None else entrada.c_nbs
+    return [
+        (
+            entrada.c_motivo_emis_ti != "1",
+            "E0031",  # linha 173
+            "cMotivoEmisTI",
+            "a DPS do tomador ou do intermediário exige cMotivoEmisTI = 1, importação de serviço",
+        ),
+        (
+            bool(p.documento),
+            "E0086",  # linha 210 (E0109, linha 214, para o CPF)
+            "prest",
+            "na DPS do tomador ou do intermediário o prestador não tem CNPJ nem CPF",
+        ),
+        (
+            end is None,
+            "E0129",  # linha 228
+            "prest",
+            "a DPS do tomador ou do intermediário exige o prestador do exterior (prest), com o endereço",
+        ),
+        (
+            p.c_nao_nif == "0",
+            "E0115",  # linha 219
+            "prest.cNaoNIF",
+            "cNaoNIF 0 do prestador não é aceito",
+        ),
+        (
+            isinstance(end, Endereco),
+            "E0142",  # linha 235 (E0124, linha 230)
+            "prest.end",
+            "o endereço do prestador é no exterior (endExt)",
+        ),
+        (
+            isinstance(end, EnderecoExterior)
+            and end.codigo_pais in (PAIS_BRASIL_ISO3166_1, PAIS_DESCONHECIDO),
+            "E0146",  # linha 236
+            "prest.end.cPais",
+            "o país do prestador tem de existir na tabela ISO e ser diferente do Brasil",
+        ),
+        (
+            not (p.nome or "").strip(),
+            "E0122",  # linha 226 (E0123, linha 227)
+            "prest.xNome",
+            "o prestador do exterior exige nome ou razão social",
+        ),
+        (
+            bool(p.email) and not email_valido(str(p.email)),
+            "E0148",  # linha 245
+            "prest.email",
+            "e-mail do prestador fora da estrutura exigida",
+        ),
+        (
+            emitente is not None
+            and bool(
+                emitente.nif or emitente.c_nao_nif or emitente.nome.strip() or emitente.endereco
+            ),
+            # Linhas 269, 272, 279 e 281 (tomador); 339, 342, 349 e 351 (intermediário).
+            "E0225" if tomador else "E0295",
+            "toma" if tomador else "interm",
+            "quem emite a DPS vai só com CNPJ ou CPF: sem NIF, nome nem endereço",
+        ),
+        (
+            nbs is None,
+            "E0320",  # linha 381
+            "cNBS",
+            "a importação de serviço exige um item da NBS",
+        ),
+        (
+            entrada.comercio_exterior is None,
+            "E0331",  # linha 386
+            "comExt",
+            "a importação de serviço exige o grupo de comércio exterior",
+        ),
+        (
+            entrada.info_compl is None or not entrada.info_compl.doc_ref,
+            "E0420",  # linha 441
+            "docRef",
+            "a DPS do tomador ou do intermediário exige o documento de referência (infoCompl/docRef)",
+        ),
+        (
+            trib.trib_issqn != "1",
+            "E0531",  # linha 529
+            "tribISSQN",
+            "na DPS do tomador ou do intermediário a operação é tributável (tribISSQN = 1)",
+        ),
+        (
+            trib.tp_ret_issqn != entrada.tp_emit,
+            "E0650" if tomador else "E0652",  # linhas 560 e 561
+            "tpRetISSQN",
+            f"quem emite a DPS retém o ISSQN (tpRetISSQN = {entrada.tp_emit})",
+        ),
+    ]
 
 
 def regras(entrada: DpsInput) -> list[Regra]:
@@ -114,7 +237,7 @@ def _regime(entrada: DpsInput) -> list[Regra]:
             "ME/EPP que apura pelo Simples (regApTribSN = 1) exige regEspTrib = 0",
         ),
         (
-            bool(entrada.c_trib_mun) and p.op_simp_nac == "2",
+            bool(entrada.c_trib_mun) and entrada.op_simp_nac_do_emitente == "2",
             "E0313",  # linha 376
             "cTribMun",
             "o MEI não informa código de tributação municipal",
@@ -146,7 +269,8 @@ def _tomador(entrada: DpsInput) -> list[Regra]:
         (
             # Linha 284, item 1 (o item 2 é a retenção). Só na operação tributável: com exportação, a aba
             # "EXPORTACAO_EMISSÃO_NFS-e" aceita o tomador no exterior neste serviço (cenários 58, 62 e 72).
-            entrada.tributacao.trib_issqn == "1"
+            entrada.tp_emit == "1"
+            and entrada.tributacao.trib_issqn == "1"
             and entrada.c_trib_nac in INCIDENCIA_NO_TOMADOR
             and not (_documento(toma) and _no_brasil(toma)),
             "E0241",
@@ -224,7 +348,7 @@ def _intermediario(entrada: DpsInput) -> list[Regra]:
             "cNaoNIF 0 do intermediário não é aceito na Sefin Nacional",
         ),
         (
-            retido and not _no_brasil(interm),
+            retido and entrada.tp_emit != "3" and not _no_brasil(interm),
             "E0293",  # linha 353
             "interm.end",
             "retenção pelo intermediário (tpRetISSQN = 3) exige o endereço nacional dele",
@@ -245,8 +369,20 @@ def _intermediario(entrada: DpsInput) -> list[Regra]:
 
 
 def _servico(entrada: DpsInput) -> list[Regra]:
-    """Comércio exterior (linhas 387 a 398) e atividade/evento (linhas 419 a 431)."""
-    achadas: list[Regra] = []
+    """Local (linha 369), comércio exterior (387 a 398), obra (402 a 410) e atividade/evento (419 a 431)."""
+    local = entrada.c_loc_prestacao or ""
+    achadas: list[Regra] = [
+        (
+            # No 22.01 o local pode ser um trecho de rodovia do cadastro do Sistema Nacional (linha 220 do leiaute),
+            # que não é publicado: quem confere é a SEFIN.
+            local not in ("", AGUAS_MARITIMAS)
+            and not entrada.c_trib_nac.startswith(EXPLORACAO_DE_RODOVIA)
+            and municipio(local) is None,
+            "E0302",  # linha 369
+            "cLocPrestacao",
+            "o município da prestação não está na tabela do IBGE",
+        )
+    ]
     comex = entrada.comercio_exterior
     if comex is not None:
         bens = comex.mov_temp_bens
@@ -292,6 +428,37 @@ def _servico(entrada: DpsInput) -> list[Regra]:
                 "E0356",  # linha 398
                 "nDUE",
                 "movTempBens = 3 exige nDUE",
+            ),
+        ]
+    obra = entrada.obra
+    if obra is not None:
+        end = obra.endereco
+        no_exterior = end is not None and end.exterior is not None
+        achadas += [
+            (
+                entrada.c_trib_nac not in SUBITENS_COM_OBRA and entrada.c_trib_nac != "990101",
+                "E0372",  # linha 402
+                "obra",
+                "o grupo de obra só vale nos subitens de obra da E0370 e no código 99.01.01",
+            ),
+            (
+                bool(entrada.c_pais_prestacao) and end is not None and end.cep is not None,
+                "E0382",  # linha 408
+                "CEP",
+                "obra no exterior (cPaisPrestacao informado) não tem CEP: informe endExt",
+            ),
+            (
+                bool(entrada.c_pais_prestacao) and not no_exterior,
+                "E0384",  # linha 409
+                "endExt",
+                "obra no exterior (cPaisPrestacao informado) é identificada pelo endereço no exterior (endExt), e não "
+                "pelo cObra ou pelo cCIB",
+            ),
+            (
+                not entrada.c_pais_prestacao and no_exterior,
+                "E0386",  # linha 410
+                "endExt",
+                "obra em município brasileiro (cLocPrestacao) não leva endereço no exterior",
             ),
         ]
     evento = entrada.atv_evento
@@ -420,10 +587,11 @@ def _valores(entrada: DpsInput) -> list[Regra]:
             "prestador com regime especial não informa ajuste da base do ISSQN",
         ),
         (
-            comex is not None and entrada.tributacao.trib_issqn != "3",
+            comex is not None
+            and entrada.tributacao.trib_issqn != ("3" if entrada.tp_emit == "1" else "1"),
             "E0500",  # linha 521
             "vAjusteBCIBSCBSComExt",
-            "o ajuste do comércio exterior só vale na exportação (tribISSQN = 3)",
+            "o ajuste do comércio exterior só vale na exportação (tribISSQN = 3) ou na importação de serviço (tpEmit 2 ou 3)",
         ),
         (
             comex is not None and -comex > valor,
@@ -451,6 +619,7 @@ def _issqn(entrada: DpsInput) -> list[Regra]:
     return [
         (
             tributavel
+            and entrada.tp_emit == "1"
             and bool(entrada.c_pais_prestacao)
             and (
                 codigo in INCIDENCIA_NO_LOCAL_DA_PRESTACAO
@@ -576,7 +745,7 @@ def _federais(entrada: DpsInput) -> list[Regra]:
     """
     trib = entrada.tributacao
     valor = Decimal(entrada.valor)
-    regime = entrada.prestador.op_simp_nac
+    regime = entrada.op_simp_nac_do_emitente
     fed = trib.federais or TributosFederais()
     tp_ret = fed.piscofins.tp_ret if fed.piscofins is not None else None
     base = (fed.piscofins.v_bc if fed.piscofins is not None else None) or ZERO
@@ -693,13 +862,21 @@ def _ibscbs(entrada: DpsInput) -> list[Regra]:
             "gRefNFSe só vale com tpOper 2 ou 3",
         ),
         (
+            codigo in SUBITENS_DE_CONSTRUCAO and ibs.imovel is not None,
+            "E0931",  # linha 621
+            "imovel",
+            "os subitens de construção civil informam a obra (serv/obra) e não levam o grupo imovel",
+        ),
+        (
             c_ind_op in CINDOP_UNIDADE and ibs.imovel is not None and not ibs.imovel.unidades,
             "E0938",  # linha 633
             "gUnidImob",
             "cIndOp 020101, 020201 e 020301 exigem a unidade imobiliária (gUnidImob)",
         ),
         (
-            c_ind_op in CINDOP_IMOVEL and ibs.imovel is None,
+            codigo not in SUBITENS_DE_CONSTRUCAO
+            and c_ind_op in CINDOP_IMOVEL
+            and ibs.imovel is None,
             "E0932",  # linha 622
             "imovel",
             "cIndOp de operação com imóvel exige o grupo imovel",

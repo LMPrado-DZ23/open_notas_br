@@ -389,8 +389,9 @@ _CELULAS_NFSE_NACIONAL = (
             "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute "
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
-            "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
-            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Rota, "
+            "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) e obra recebidos em /v1/emissoes e na "
+            "substituição, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py "
+            "e tests/test_nfse_obra.py). Rota, "
             "opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime "
             "conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
         ),
@@ -6275,8 +6276,11 @@ _CELULAS_CONTRATO_V2 = (
             "Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade, com o total de "
             "2027 (vTotNF) e a simulação que calcula pela competência e passa no XSD "
             "(tests/test_contrato_v2_nfse_conteudo.py e tests/test_nfse_nacional_2027.py). Arredondamento do IBS e da "
-            "CBS pela SEFIN sem fonte, a conferir na produção restrita. Sem motor: grupo obra, DPS do tomador ou do intermediário e rota "
-            "municipal ABRASF"
+            "CBS pela SEFIN sem fonte, a conferir na produção restrita. Obra (serv/obra) por código, CIB ou endereço no Brasil e "
+            "no exterior, com E0370 a E0386, impresso, substituição, cancelamento, reconsulta e exportação "
+            "(tests/test_nfse_obra.py); DPS do tomador e do intermediário na importação de serviço "
+            "(tests/test_nfse_importacao_de_servico.py). Pendentes: DV do CIB (E0373) e CEP no município da prestação (E0380), sem "
+            "fonte em sources/: a SEFIN decide"
         ),
         escopo=Escopo(operacao="contrato v2: NFS-e nacional"),
     ),

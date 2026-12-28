@@ -241,7 +241,7 @@ CAMPOS: tuple[Campo, ...] = (
     Campo("Acesso.SerieDPS", lambda d: d.serie_dps, _texto),
     Campo("Acesso.DataHoraEmissaoDPS", lambda d: d.data_emissao_dps, _data),
     Campo("Cabecalho.Municipio", lambda d: d.local_emissao, _texto),
-    Campo("Cabecalho.UF", lambda d: d.prestador.uf, _texto),
+    Campo("Cabecalho.UF", lambda d: d.uf_emissao, _texto),
     *_campos_de_pessoa("Emitente", lambda d: d.prestador),
     *_campos_de_pessoa("Tomador", _tomador),
     *_campos_de_pessoa("Intermediario", _intermediario),

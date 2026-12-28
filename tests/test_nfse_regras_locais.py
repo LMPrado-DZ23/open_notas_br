@@ -37,6 +37,7 @@ from app.nfse.dps import (
     EnderecoExterior,
     ErroRegraDps,
     Ibscbs,
+    Obra,
     Prestador,
     Tomador,
     Tributacao,
@@ -46,6 +47,7 @@ from app.nfse.errors import TipoErroFiscal, mensagem_oficial, orientacao
 from app.nfse.transport import ResultadoHTTP, erro_http
 from scripts import extrair_nbs
 
+from tests.nfse_importacao_de_servico_comum import de_quem_importa
 from tests.test_emissoes_ramos import config_servico, fatura, settings_mock
 
 PRESTADOR = "64339333000122"
@@ -259,9 +261,10 @@ class TestNbs:
     def test_e0318_exportacao_sem_nbs_recusa(self, exportacao: dict[str, Any]) -> None:
         _recusa(_entrada(comercio_exterior=_comex(), **exportacao), "E0318", "ibscbs.c_nbs")
 
-    def test_e0318_nao_vale_quando_o_tomador_emite(self) -> None:
-        bruto = dps_para_bytes(_entrada(tp_emit="2", c_pais_prestacao="US"))
-        assert b"<cPaisPrestacao>US</cPaisPrestacao>" in bruto
+    def test_quem_importa_responde_pela_e0320_e_nao_pela_e0318(self) -> None:
+        importa = de_quem_importa(c_pais_prestacao="US", c_loc_prestacao=None)
+        _recusa(_entrada(**{**importa, "c_nbs": None}), "E0320", "cNBS")
+        assert b"<cPaisPrestacao>US</cPaisPrestacao>" in dps_para_bytes(_entrada(**importa))
 
 
 @pytest.mark.usefixtures("leiaute")
@@ -336,9 +339,9 @@ class TestIncidenciaDaPlanilha:
 
 @pytest.mark.usefixtures("leiaute")
 class TestE0304PaisDaPrestacao:
-    @pytest.mark.parametrize("tp_emit", ["1", "2"])
-    def test_brasil_recusa_antes_das_regras_de_exportacao(self, tp_emit: str) -> None:
-        _recusa(_entrada(c_pais_prestacao="BR", tp_emit=tp_emit), "E0304", "c_pais_prestacao")
+    @pytest.mark.parametrize("quem", [{}, de_quem_importa()], ids=["1", "2"])
+    def test_brasil_recusa_antes_das_regras_de_exportacao(self, quem: dict[str, Any]) -> None:
+        _recusa(_entrada(**quem, c_pais_prestacao="BR"), "E0304", "c_pais_prestacao")
 
 
 _NACIONAL = Endereco(
@@ -426,8 +429,8 @@ class TestE0529E0590Exportacao:
         assert b"<tribISSQN>3</tribISSQN>" in bruto
 
     def test_tomador_emitente_nao_e_cenario_da_e0529(self) -> None:
-        bruto = dps_para_bytes(_entrada(tp_emit="2", tributacao=Tributacao(trib_issqn="3")))
-        assert b"<tribISSQN>3</tribISSQN>" in bruto
+        exportacao = de_quem_importa(tributacao=Tributacao(trib_issqn="3"))
+        _recusa(_entrada(**exportacao), "E0531", "tribISSQN")
 
 
 @pytest.mark.usefixtures("leiaute")
@@ -435,6 +438,11 @@ class TestE0370Obra:
     @pytest.mark.parametrize("c_trib_nac", sorted(SUBITENS_COM_OBRA))
     def test_subitem_de_obra_recusa(self, c_trib_nac: str) -> None:
         _recusa(_entrada(c_trib_nac=c_trib_nac), "E0370", "c_trib_nac")
+
+    @pytest.mark.parametrize("c_trib_nac", sorted(SUBITENS_COM_OBRA))
+    def test_subitem_de_obra_com_o_grupo_passa(self, c_trib_nac: str) -> None:
+        dps_xml = dps_para_bytes(_entrada(c_trib_nac=c_trib_nac, obra=Obra(c_obra="1")))
+        assert b"<obra><cObra>1</cObra></obra>" in dps_xml
 
     def test_lista_e_a_da_regra(self) -> None:
         assert len(SUBITENS_COM_OBRA) == 13
@@ -481,11 +489,15 @@ REMOTAS = (
     "E0190",
     "E0207",
     "E0310",
+    "E0373",
+    "E0380",
+    "E0398",
     "E0540",
     "E0541",
     "E0239",
     "E0243",
     "E0919",
+    "E0933",
     "E0425",
     "E0433",
     "E0434",
@@ -494,6 +506,7 @@ REMOTAS = (
     "E0619",
     "E0635",
     "E0640",
+    "E0641",
     "E0655",
     "E0859",
     "E0860",

@@ -139,7 +139,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "114": (FALTA, "data da NT na Capability API"),
     "120": (
         ATENDIDO,
-        "sem o grupo `obra` e sem DPS emitida pelo tomador ou pelo intermediário (409 e 422)",
+        "com obra (E0370 a E0386) e importação de serviço emitida pelo tomador ou pelo intermediário (`tpEmit` 2 e 3)",
     ),
     "121": (FALTA, "sem motor no `/v2`"),
     "122": (ATENDIDO, ""),

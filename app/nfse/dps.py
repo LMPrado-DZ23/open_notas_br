@@ -142,15 +142,22 @@ class EnderecoExterior:
 
 @dataclass(slots=True)
 class Prestador:
-    """Prestador do serviço e seu regime tributário."""
+    """Prestador do serviço e seu regime tributário.
 
-    documento: str  # CNPJ (ou CPF)
+    O do exterior não tem CNPJ nem CPF: vai com `nif` ou `c_nao_nif`, nome e endereço, na DPS de quem importa o serviço.
+    """
+
+    documento: str  # CNPJ (ou CPF); vazio no prestador do exterior
     op_simp_nac: str = "1"
     reg_esp_trib: str = "0"
     reg_ap_trib_sn: str | None = None
     inscricao_municipal: str | None = None
     telefone: str | None = None
     email: str | None = None
+    nif: str | None = None
+    c_nao_nif: str | None = None
+    nome: str | None = None
+    endereco: Endereco | EnderecoExterior | None = None
 
 
 @dataclass(slots=True)
@@ -218,6 +225,17 @@ class AtividadeEvento:
     c_mun: str | None = None
     id_atv_evt: str | None = None
     endereco: EnderecoSimples | None = None
+
+
+@dataclass(slots=True)
+class Obra:
+    """Grupo `serv/obra` (`TCInfoObra`): o código da obra (CNO ou CEI), o CIB **ou** o endereço."""
+
+    c_obra: str | None = None
+    c_cib: str | None = None
+    endereco: EnderecoSimples | None = None
+    #: Inscrição imobiliária fiscal, do cadastro da prefeitura.
+    insc_imob_fisc: str | None = None
 
 
 @dataclass(slots=True)
@@ -515,10 +533,15 @@ class DpsInput:
     v_desc_cond: Decimal | None = None
     ibscbs: Ibscbs | None = None
     tp_emit: str = "1"
+    #: `opSimpNac` de quem emite; `None` = o do prestador. Com `tpEmit` 2 e 3 a DPS não o leva, mas as regras o usam.
+    op_simp_nac_de_quem_emite: str | None = None
+    #: `cMotivoEmisTI`: por que o tomador ou o intermediário emite. A regra só aceita 1, importação de serviço.
+    c_motivo_emis_ti: str | None = None
     ver_aplic: str = VER_APLIC_PADRAO
     intermediario: Tomador | None = None
     c_pais_prestacao: str | None = None
     comercio_exterior: ComercioExterior | None = None
+    obra: Obra | None = None
     #: Versão do leiaute desta DPS. `None` = `versao_para_emissao(ambiente, dh_emi)`, que lê
     #: `NFSE_VERSAO_LEIAUTE_PRODUCAO` — a mesma chave que o serviço de emissão usa para escolher o endpoint (ADR 0017).
     versao_leiaute: VersaoLeiaute | None = None
@@ -532,6 +555,17 @@ class DpsInput:
     #: Instante real do envio, quando `dh_emi` é o do cliente (`/v2`): é ele, e não `dh_emi`, que diz qual estrutura o
     #: leiaute do ambiente aceita hoje. `None` = `dh_emi`.
     enviada_em: datetime | None = None
+
+    @property
+    def documento_do_emitente(self) -> str:
+        """CNPJ ou CPF de quem emite a DPS, que é o do `Id` dela e o da chave da nota."""
+        emitente = {"2": self.tomador, "3": self.intermediario}.get(self.tp_emit, self.prestador)
+        return (emitente.documento or "") if emitente is not None else ""
+
+    @property
+    def op_simp_nac_do_emitente(self) -> str:
+        """O regime nas regras que falam do emitente da DPS: E0313, E0676, E0710, E0712 e E0713."""
+        return self.op_simp_nac_de_quem_emite or self.prestador.op_simp_nac
 
 
 def versao_da_dps(entrada: DpsInput) -> VersaoLeiaute:
@@ -553,7 +587,9 @@ def id_dps(c_mun: str, documento: str, serie: str | int, n_dps: int) -> str:
     # CNPJ (alfanumérico aceito: `TSIdDPS` é `DPS[0-9]{7}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{20}`) ou CPF.
     doc = normalizar_documento(documento)
     if not doc:
-        raise ErroDps("documento do prestador ausente: é ele que define o Id da DPS")
+        raise ErroDps(
+            "documento do prestador ausente, ou do tomador ou intermediário que emite: é ele que define o Id da DPS"
+        )
     tp_insc = "1" if len(doc) == 11 else "2"
     return f"DPS{c_mun}{tp_insc}{doc.zfill(14)}{int(serie):05d}{int(n_dps):015d}"
 
@@ -697,11 +733,14 @@ def _validar(entrada: DpsInput) -> None:
                 "comExt exige mdPrestacao, vincPrest, tpMoeda, mecAFComexP, mecAFComexT, movTempBens e mdic"
             )
 
+    _validar_endereco(prest.endereco, "prestador")
     for papel, pessoa in (("tomador", entrada.tomador), ("intermediário", entrada.intermediario)):
         if pessoa is not None:
             # E0233 (linha 280): o tomador identificado tem nome; E0292 (linha 350): o intermediário, só com NIF.
+            # Quem emite vai sem nome (E0225 e E0295).
+            emite = entrada.tp_emit == ("2" if papel == "tomador" else "3")
             exige_nome = not pessoa.c_nao_nif if papel == "tomador" else bool(pessoa.nif)
-            if exige_nome and not (pessoa.nome or "").strip():
+            if exige_nome and not emite and not (pessoa.nome or "").strip():
                 raise ErroDps(f"nome do {papel} é obrigatório quando informado")
             if pessoa.documento:
                 doc = normalizar_cnpj(pessoa.documento)
@@ -733,7 +772,8 @@ def _validar(entrada: DpsInput) -> None:
 
 #: Subitens que exigem o grupo `obra` (E0370, aba "RN DPS_NFS-e 1.02", linha 401). O texto da regra escreve "07.05,01"
 #: e, na mensagem, "1414.03": são 07.05.01 e 14.14.03, os únicos códigos da lista nacional com esses dígitos.
-SUBITENS_COM_OBRA = frozenset(
+#: Os subitens do item 7 também vedam o grupo `imovel` do IBS/CBS (E0931, linha 621).
+SUBITENS_DE_CONSTRUCAO = frozenset(
     {
         "070201",
         "070202",
@@ -746,10 +786,9 @@ SUBITENS_COM_OBRA = frozenset(
         "070801",
         "071701",
         "071901",
-        "141403",
-        "141404",
     }
 )
+SUBITENS_COM_OBRA = SUBITENS_DE_CONSTRUCAO | {"141403", "141404"}
 #: País que o sistema próprio do município usa quando não sabe o país (E0246, observações 1 e 2): proibido na DPS
 #: enviada à Sefin Nacional, que é o único destino desta biblioteca.
 PAIS_DESCONHECIDO = "ZZ"
@@ -954,12 +993,12 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
             "cPaisResult só é informado na exportação (tribISSQN = 3) com o local da prestação no Brasil",
         )
 
-    # E0370, linha 401: os subitens de obra exigem o grupo `obra`, que esta biblioteca não monta.
-    if c_trib_nac in SUBITENS_COM_OBRA:
+    # E0370, linha 401: os subitens de obra exigem o grupo `obra`.
+    if c_trib_nac in SUBITENS_COM_OBRA and entrada.obra is None:
         raise ErroRegraDps(
             "E0370",
             "c_trib_nac",
-            "o subitem exige o grupo de informações de obra (serv/obra), que esta biblioteca não monta",
+            "o subitem exige o grupo de informações de obra (serv/obra)",
         )
 
     # E0390, linha 418: item 12 ou subitem 17.10 exigem o grupo `atvEvento`.
@@ -974,12 +1013,14 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
 
 
 def _validar_conteudo(entrada: DpsInput) -> None:
-    """As regras do conteúdo fiscal (`app/nfse/regras_conteudo.py`), com o prestador emitindo."""
+    """As regras do conteúdo fiscal (`app/nfse/regras_conteudo.py`)."""
     from app.nfse.regras_conteudo import regras
 
-    if entrada.tp_emit != "1":
-        return
-    for violada, regra, campo, motivo in regras(entrada):
+    _recusar(regras(entrada))
+
+
+def _recusar(regras: list[tuple[bool, str, str, str]]) -> None:
+    for violada, regra, campo, motivo in regras:
         if violada:
             raise ErroRegraDps(regra, campo, motivo)
 
@@ -1027,6 +1068,8 @@ def _validar_grupos_nt009(entrada: DpsInput, versao: VersaoLeiaute, nt009: bool)
         )
     if entrada.ajuste_bc is not None:
         _validar_ajuste_bc(entrada.ajuste_bc)
+    if entrada.obra is not None:
+        _validar_obra(entrada.obra)
     if entrada.atv_evento is not None:
         _validar_atv_evento(entrada.atv_evento, entrada.c_trib_nac)
     if ibs is None:
@@ -1101,6 +1144,26 @@ def _validar_ajuste_bc(ajuste: AjusteBC) -> None:
             _validar_endereco(doc.fornecedor.endereco, "fornecedor")
 
 
+def _validar_endereco_simples(end: EnderecoSimples, papel: str) -> None:
+    if (end.cep is None) == (end.exterior is None):
+        raise ErroDps(f"endereço {papel} exige CEP ou endereço no exterior, um dos dois")
+    if end.cep is not None and len(apenas_digitos(end.cep)) != 8:
+        raise ErroDps(f"CEP {papel} inválido: {end.cep!r}")
+
+
+def _validar_obra(obra: Obra) -> None:
+    """Forma do grupo `obra`. O dígito do CIB (E0373) e o CEP no município da prestação (E0380) são da SEFIN."""
+    if sum(valor is not None for valor in (obra.c_obra, obra.c_cib, obra.endereco)) != 1:
+        raise ErroDps("obra exige exatamente um entre cObra, cCIB e end (xs:choice)")
+    for tag, valor in (("cObra", obra.c_obra), ("inscImobFisc", obra.insc_imob_fisc)):
+        if valor is not None and not (valor.strip() and len(valor) <= 30):
+            raise ErroDps(f"obra/{tag} tem de 1 a 30 caracteres")
+    if obra.c_cib is not None and len(obra.c_cib.strip()) != 8:
+        raise ErroDps(f"obra/cCIB tem 8 caracteres: {obra.c_cib!r}")
+    if obra.endereco is not None:
+        _validar_endereco_simples(obra.endereco, "da obra")
+
+
 def _validar_atv_evento(evento: AtividadeEvento, c_trib_nac: str) -> None:
     if not (evento.nome or "").strip():
         raise ErroDps("atvEvento/xNome é obrigatório")
@@ -1117,11 +1180,7 @@ def _validar_atv_evento(evento: AtividadeEvento, c_trib_nac: str) -> None:
                 f"cTribNac {c_trib_nac!r}"
             )
     if evento.endereco is not None:
-        end = evento.endereco
-        if (end.cep is None) == (end.exterior is None):
-            raise ErroDps("endereço do evento exige CEP ou endereço no exterior, um dos dois")
-        if end.cep is not None and len(apenas_digitos(end.cep)) != 8:
-            raise ErroDps(f"CEP do evento inválido: {end.cep!r}")
+        _validar_endereco_simples(evento.endereco, "do evento")
 
 
 def _validar_imovel(imovel: Imovel, versao: VersaoLeiaute) -> None:
@@ -1331,19 +1390,9 @@ def _ajuste_bc(pai: ET.Element, ajuste: AjusteBC) -> None:
     )
 
 
-def _atv_evento(pai: ET.Element, evento: AtividadeEvento) -> None:
-    """`serv/atvEvento` (`TCAtvEvento`), com o município do evento do item 2.14."""
-    grupo = _sub(pai, "atvEvento")
-    _sub(grupo, "xNome", evento.nome.strip()[:255])
-    _sub(grupo, "dtIni", evento.dt_ini.isoformat())
-    _sub(grupo, "dtFim", evento.dt_fim.isoformat())
-    _opt(grupo, "cMun", evento.c_mun)
-    if evento.id_atv_evt is not None:
-        _sub(grupo, "idAtvEvt", evento.id_atv_evt)
-        return
-    end = evento.endereco
-    assert end is not None
-    elemento = _sub(grupo, "end")
+def _endereco_simples(pai: ET.Element, end: EnderecoSimples) -> None:
+    """`end` da obra e do evento (`TCEnderObraEvento` e `TCEnderecoSimples`, com os mesmos elementos)."""
+    elemento = _sub(pai, "end")
     if end.cep is not None:
         _sub(elemento, "CEP", apenas_digitos(end.cep))
     else:
@@ -1356,6 +1405,30 @@ def _atv_evento(pai: ET.Element, evento: AtividadeEvento) -> None:
     _sub(elemento, "nro", end.numero.strip()[:60])
     _opt(elemento, "xCpl", end.complemento)
     _sub(elemento, "xBairro", end.bairro.strip()[:60])
+
+
+def _obra(pai: ET.Element, obra: Obra) -> None:
+    """`serv/obra` (`TCInfoObra`)."""
+    grupo = _sub(pai, "obra")
+    _opt(grupo, "inscImobFisc", obra.insc_imob_fisc)
+    _opt(grupo, "cObra", obra.c_obra)
+    _opt(grupo, "cCIB", obra.c_cib)
+    if obra.endereco is not None:
+        _endereco_simples(grupo, obra.endereco)
+
+
+def _atv_evento(pai: ET.Element, evento: AtividadeEvento) -> None:
+    """`serv/atvEvento` (`TCAtvEvento`), com o município do evento do item 2.14."""
+    grupo = _sub(pai, "atvEvento")
+    _sub(grupo, "xNome", evento.nome.strip()[:255])
+    _sub(grupo, "dtIni", evento.dt_ini.isoformat())
+    _sub(grupo, "dtFim", evento.dt_fim.isoformat())
+    _opt(grupo, "cMun", evento.c_mun)
+    if evento.id_atv_evt is not None:
+        _sub(grupo, "idAtvEvt", evento.id_atv_evt)
+        return
+    assert evento.endereco is not None
+    _endereco_simples(grupo, evento.endereco)
 
 
 def _imovel(pai: ET.Element, imovel: Imovel) -> None:
@@ -1431,6 +1504,10 @@ def _prestador(pai: ET.Element, prestador: Prestador) -> None:
         _sub(elemento, "CNPJ", doc)
     elif len(doc) == 11:
         _sub(elemento, "CPF", doc)
+    elif prestador.nif is not None:
+        _sub(elemento, "NIF", prestador.nif)
+    elif prestador.c_nao_nif is not None:
+        _sub(elemento, "cNaoNIF", prestador.c_nao_nif)
     else:
         raise ErroDps(
             "documento do prestador inválido: precisa ser CPF (11 dígitos) ou CNPJ (14), "
@@ -1438,6 +1515,8 @@ def _prestador(pai: ET.Element, prestador: Prestador) -> None:
         )
 
     _opt(elemento, "IM", prestador.inscricao_municipal)
+    _opt(elemento, "xNome", prestador.nome)
+    _endereco(elemento, prestador.endereco)
     _opt(elemento, "fone", apenas_digitos(prestador.telefone) or None)
     _opt(elemento, "email", prestador.email)
 
@@ -1472,7 +1551,7 @@ def _tributos(pai: ET.Element, entrada: DpsInput) -> None:
         _tributos_federais(grupo, trib.federais)
 
     total = _sub(grupo, "totTrib")
-    op_simp_nac = entrada.prestador.op_simp_nac
+    op_simp_nac = entrada.op_simp_nac_do_emitente
     if trib.v_tot_trib is not None:
         monetario = _sub(total, "vTotTrib")
         for tag, valor in zip(
@@ -1604,6 +1683,9 @@ def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool, versao: VersaoLeiau
 # ---------------------------------------------------------------------------
 def construir_dps(entrada: DpsInput) -> ET.Element:
     """Monta o elemento `DPS` completo, não assinado, na versão de leiaute da entrada (ADR 0017)."""
+    from app.nfse.regras_conteudo import de_quem_emite
+
+    _recusar(de_quem_emite(entrada))
     _validar(entrada)
     versao = versao_da_dps(entrada)
     # O 1.02 nasceu do XSD 1.01 da NT 009: a estrutura é a da NT 009 em qualquer data.
@@ -1622,7 +1704,7 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     inf = _sub(raiz, "infDPS")
     inf.set(
         "Id",
-        id_dps(entrada.c_mun_emissor, entrada.prestador.documento, entrada.serie, entrada.n_dps),
+        id_dps(entrada.c_mun_emissor, entrada.documento_do_emitente, entrada.serie, entrada.n_dps),
     )
 
     _sub(inf, "tpAmb", tp_amb(entrada.ambiente))
@@ -1632,6 +1714,7 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     _sub(inf, "nDPS", str(int(entrada.n_dps)))
     _sub(inf, "dCompet", (entrada.d_compet or entrada.dh_emi.date()).isoformat())
     _sub(inf, "tpEmit", entrada.tp_emit)
+    _opt(inf, "cMotivoEmisTI", entrada.c_motivo_emis_ti)
     if nt009:
         _sub(inf, "finNFSe", "0")
     _sub(inf, "cLocEmi", entrada.c_mun_emissor)
@@ -1682,6 +1765,8 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
 
     if entrada.comercio_exterior is not None:
         _comercio_exterior(servico, entrada.comercio_exterior)
+    if entrada.obra is not None:
+        _obra(servico, entrada.obra)
     if entrada.atv_evento is not None:
         _atv_evento(servico, entrada.atv_evento)
     if entrada.info_compl is not None:

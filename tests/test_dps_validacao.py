@@ -28,6 +28,8 @@ from app.nfse.dps import (
     id_dps,
 )
 
+from tests.nfse_importacao_de_servico_comum import de_quem_importa
+
 ENDERECO = Endereco(
     logradouro="Rua A",
     numero="1",
@@ -180,13 +182,7 @@ class TestValidacaoDaEntrada:
         assert "<toma>" in bruto and "<cMun>5200258</cMun>" in bruto
 
     def test_emissao_pelo_tomador_exime_endereco_com_iss_retido(self) -> None:
-        bruto = dps_para_bytes(
-            _entrada(
-                tp_emit="2",
-                tributacao=Tributacao(tp_ret_issqn="2"),
-                tomador=Tomador(nome="Tomador de teste"),
-            )
-        ).decode()
+        bruto = dps_para_bytes(_entrada(**de_quem_importa())).decode()
 
         assert "<tpEmit>2</tpEmit>" in bruto and "<toma>" in bruto
 
@@ -335,17 +331,10 @@ class TestE0330ComercioExterior:
     def test_cada_condicao_de_exportacao_exige_comext(self, overrides: dict) -> None:
         _recusa(_entrada(**overrides), "E0330")
 
-    def test_e0330_nao_exige_comext_quando_tomador_emite(self) -> None:
-        entrada = _entrada(
-            tp_emit="2",
-            c_pais_prestacao="US",
-            tributacao=Tributacao(trib_issqn="3"),
-        )
-
-        bruto = dps_para_bytes(entrada).decode()
-
-        assert "<cPaisPrestacao>US</cPaisPrestacao>" in bruto
-        assert "<comExt>" not in bruto
+    @pytest.mark.parametrize("tp_emit", ["2", "3"])
+    def test_quem_importa_responde_pela_e0331_e_nao_pela_e0330(self, tp_emit: str) -> None:
+        _recusa(_entrada(**de_quem_importa(tp_emit, comercio_exterior=None)), "E0331")
+        assert b"<comExt>" in dps_para_bytes(_entrada(**de_quem_importa(tp_emit)))
 
     def test_c_pais_prestacao_e_c_loc_prestacao_sao_excludentes(self) -> None:
         _recusa(_entrada(c_pais_prestacao="US", c_loc_prestacao="5200258"), "não ambos")

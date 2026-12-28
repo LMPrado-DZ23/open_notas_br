@@ -314,3 +314,7 @@ class TipoEvento(StrEnum):
     CONFIRMACAO = "CONFIRMACAO"
     REJEICAO = "REJEICAO"
     ANULACAO_REJEICAO = "ANULACAO_REJEICAO"
+
+
+#: Grupo da DPS em que está quem a emite, por `tpEmit`: 1 prestador, 2 tomador, 3 intermediário.
+GRUPO_DO_EMITENTE = {"1": "prest", "2": "toma", "3": "interm"}

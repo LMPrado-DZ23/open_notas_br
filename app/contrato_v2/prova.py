@@ -15,6 +15,7 @@ from typing import Any
 
 from lxml import etree
 
+from app.nfse.constants import GRUPO_DO_EMITENTE
 from app.nfse.leiaute import perfil, versao_do_xml
 from notasbr import chave as notasbr_chave
 from notasbr.chave import forma_chave, modelo_da_chave
@@ -187,7 +188,11 @@ def _com_unidades(grupo: etree._Element) -> dict[str, Any]:
 
 
 def prestador_da_dps(dps: str | None) -> str:
-    """CNPJ ou CPF do prestador na DPS que o motor assinou e enviou; vazio, que não confere com chave nenhuma, sem ela."""
+    """CNPJ ou CPF de quem emitiu a DPS que o motor assinou e enviou; vazio, que não confere com chave nenhuma, sem ela.
+
+    É o prestador ou, na importação de serviço (`tpEmit` 2 e 3), o tomador ou o intermediário: a chave leva a inscrição do
+    emitente (Anexo I v1.02, linha 7).
+    """
     if not dps:
         return ""
     try:
@@ -195,10 +200,26 @@ def prestador_da_dps(dps: str | None) -> str:
     except etree.XMLSyntaxError:
         # DPS gravada ilegível: sem prestador lido, não há prova (como o XML ilegível da nota).
         return ""
-    prestador = next(raiz.iter("{*}prest"), None)
-    if prestador is None:
+    tp_emit = next(raiz.iter("{*}tpEmit"), None)
+    grupo = GRUPO_DO_EMITENTE.get("" if tp_emit is None else tp_emit.text or "", "prest")
+    emitente = next(raiz.iter(f"{{*}}{grupo}"), None)
+    if emitente is None:
         return ""
-    return (prestador.findtext("{*}CNPJ") or prestador.findtext("{*}CPF") or "").strip()
+    return (emitente.findtext("{*}CNPJ") or emitente.findtext("{*}CPF") or "").strip()
+
+
+def nota_da_dps(nota: str | None, dps: str | None) -> bool:
+    """A NFS-e traz dentro a DPS enviada? Compara o `Id`: município, inscrição de quem emite, série e número.
+
+    Só depois de `prova_nfse_completa`, que já leu os dois XML.
+    """
+    if not nota or not dps:
+        return False
+    ids = []
+    for xml in (nota, dps):
+        inf = next(etree.fromstring(xml.encode("utf-8"), PARSER_SEGURO).iter("{*}infDPS"), None)
+        ids.append(None if inf is None else inf.get("Id"))
+    return ids[0] is not None and ids[0] == ids[1]
 
 
 def prova_nfse_completa(
@@ -313,6 +334,7 @@ __all__ = [
     "extrair_prova_nfse",
     "extrair_prova_nfse_municipal",
     "instante",
+    "nota_da_dps",
     "prestador_da_dps",
     "prova_completa",
     "prova_nfse_completa",
