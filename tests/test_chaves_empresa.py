@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from app.api.deps import ROTAS_SO_DO_DONO
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.config import get_settings
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.enums import StatusTenant
 from app.db.models.tenant import ChaveDeTenant, Tenant
@@ -54,6 +55,15 @@ async def cenario(cliente, app_teste):
     app_teste.dependency_overrides.clear()
 
 
+@pytest.fixture
+def teto(monkeypatch):
+    def fixar(valor: int) -> None:
+        conf = get_settings().model_copy(update={"chaves_ativas_por_empresa": valor})
+        monkeypatch.setattr(servico, "get_settings", lambda: conf)
+
+    return fixar
+
+
 def _cab(chave: str) -> dict[str, str]:
     return {"X-API-Key": chave}
 
@@ -76,6 +86,26 @@ async def _trocar(cliente, cenario: dict, **corpo: Any) -> Any:
     return await cliente.post(
         f"{_base(cenario['tenant'])}/rotacionar-chave", json=corpo, headers=cenario["dono"]["cab"]
     )
+
+
+async def _da_plataforma(cliente, cenario: dict, escopos: list[str], dias: int | None) -> Any:
+    resposta = await cliente.post(
+        f"/v1/admin/tenants/{cenario['tenant']['id']}/chave",
+        json={"escopos": escopos, "dias_validade": dias},
+        headers=CAB_ADMIN,
+    )
+    assert resposta.status_code == 201, resposta.text
+    return resposta.json()
+
+
+async def _revogar_acesso(cliente, cenario: dict, **parametros: Any) -> dict[str, Any]:
+    resposta = await cliente.post(
+        f"/v1/admin/tenants/{cenario['tenant']['id']}/revogar-chave",
+        params=parametros,
+        headers=CAB_ADMIN,
+    )
+    assert resposta.status_code == 200, resposta.text
+    return resposta.json()
 
 
 async def _le(cliente, chave: str) -> int:
@@ -337,6 +367,34 @@ class TestAlcance:
         assert (await cliente.put(rota, json=producao, headers=principal)).status_code == 200
         assert (await cliente.put(rota, json=producao, headers=chave)).status_code == 200
 
+        # Produção em um município não abre em outro, nem para outro prestador; homologação abre.
+        outro = {**producao, "municipio_ibge": "3550308", "uf": "SP"}
+        assert (await cliente.put(rota, json=outro, headers=chave)).status_code == 403
+        homologacao = {**outro, "ambiente": "homologacao"}
+        assert (await cliente.put(rota, json=homologacao, headers=chave)).status_code == 200
+        assert (await cliente.put(rota, json=outro, headers=chave)).status_code == 403
+        matriz, filial = (
+            {**producao, "cnpj_prestador": cnpj} for cnpj in ("11222333000181", "11222333000262")
+        )
+        assert (await cliente.put(rota, json=matriz, headers=chave)).status_code == 200
+        assert (await cliente.put(rota, json=filial, headers=chave)).status_code == 403
+        gravados = {
+            (c["municipio_ibge"], c["ambiente"], c["cnpj_prestador"])
+            for c in (await cliente.get(rota, headers=principal)).json()
+        }
+        assert gravados == {
+            ("5200258", "homologacao", None),
+            ("5200258", "producao", "11222333000181"),
+            ("3550308", "homologacao", None),
+        }
+
+    async def test_cadastro_fiscal_nao_tira_a_empresa_de_producao(self, cliente, cenario) -> None:
+        chave = _cab((await _criar(cliente, cenario, escopos=["cadastro_fiscal"]))["api_key"])
+        rota, producao = "/v1/me/config-fiscal", {**CONFIG, "ambiente": "producao"}
+        principal = cenario["tenant"]["cab"]
+        assert (await cliente.put(rota, json=producao, headers=principal)).status_code == 200
+        assert (await cliente.put(rota, json=CONFIG, headers=chave)).status_code == 403
+
     async def test_so_o_dono_com_o_escopo_chaves(self, cliente, sessao_db, cenario) -> None:
         tenant = cenario["tenant"]
         vinculado = await criar_consumidor(cliente, "vinculado", COM_CHAVES)
@@ -495,7 +553,7 @@ class TestTrocaPeloDono:
             assert r.status_code == 200
             assert [await _le(cliente, c) for c in (primeira, segunda, terceira)] == [401, 200, 200]
             return
-        assert r.status_code in (200, 201, 204), r.text
+        assert r.status_code in (200, 201), r.text
         assert [await _le(cliente, c) for c in (primeira, segunda, terceira)] == [401] * 3
 
     async def test_vencida_ou_revogada_volta_pela_troca_e_a_morta_nao_ressuscita(
@@ -554,22 +612,156 @@ class TestTrocaPeloDono:
         explicita = await _trocar(cliente, cenario, escopos=["producao"])
         assert explicita.json()["api_key_escopos"] == ["producao"]
 
-    async def test_chave_antiga_sem_restricao_continua_assim(
+    async def test_da_chave_antiga_sem_restricao_nao_sai_producao_em_nenhum_passo(
         self, cliente, sessao_db, cenario
     ) -> None:
         antiga = cenario["tenant"]["cab"]["X-API-Key"]
         await sessao_db.execute(update(Tenant).values(api_key_escopos=None))
         await sessao_db.commit()
         nova = (await _trocar(cliente, cenario, sobreposicao_segundos=60)).json()
-        assert nova["api_key_escopos"] is None
+        assert nova["api_key_escopos"] == ["leitura", "emissao", "eventos", "recebidos"]
+        assert nova["producao_retirada"] is True
+        propria = await cliente.post(
+            "/v1/me/rotacionar-chave",
+            json={"escopos": ["leitura", "emissao", "producao"]},
+            headers=_cab(nova["api_key"]),
+        )
+        assert propria.status_code == 403 and propria.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+        # A anterior, sem restrição, ainda vale na sobreposição, mas também não troca a chave da empresa.
         assert await _le(cliente, antiga) == 200
+        pela_antiga = await cliente.post(
+            "/v1/me/rotacionar-chave", json={"escopos": ["producao"]}, headers=_cab(antiga)
+        )
+        assert pela_antiga.status_code == 403
+        assert await _le(cliente, nova["api_key"]) == 200, "nada foi trocado"
         assert (await cliente.get("/v1/me/webhook", headers=_cab(antiga))).status_code == 403
         recusada = await _trocar(cliente, cenario, escopos=["producao"])
         assert recusada.status_code == 403, "sem restrição não é ter `producao`"
 
+    async def test_chave_sem_nenhum_escopo_continua_sem_nenhum(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        await sessao_db.execute(update(Tenant).values(api_key_escopos=[]))
+        await sessao_db.commit()
+        nova = (await _trocar(cliente, cenario)).json()
+        assert nova["api_key_escopos"] == [] and nova["producao_retirada"] is False
+
+    @pytest.mark.parametrize("escopos", [None, ["leitura", "producao"]])
+    @pytest.mark.parametrize("situacao", ["vencida", "revogada"])
+    async def test_producao_vencida_ou_revogada_nao_volta(
+        self, cliente, sessao_db, cenario, situacao, escopos
+    ) -> None:
+        await _da_plataforma(cliente, cenario, ["leitura", "producao"], 1)
+        if situacao == "vencida":
+            await sessao_db.execute(
+                update(Tenant).values(api_key_expira_em=datetime.now(UTC) - timedelta(days=3))
+            )
+            await sessao_db.commit()
+        else:
+            await _revogar_acesso(cliente, cenario)
+        corpo = {"escopos": escopos} if escopos else {}
+        nova = (await _trocar(cliente, cenario, dias_validade=None, **corpo)).json()
+        assert nova["api_key_escopos"] == ["leitura"] and nova["producao_retirada"] is True
+        # Nem no passo seguinte: já não há de onde tirar.
+        de_novo = await _trocar(cliente, cenario, escopos=["leitura", "producao"])
+        assert de_novo.status_code == 403
+        propria = await cliente.post(
+            "/v1/me/rotacionar-chave",
+            json={"escopos": ["leitura", "producao"]},
+            headers=_cab(nova["api_key"]),
+        )
+        assert propria.status_code == 403
+
+    async def test_producao_em_vigor_passa_adiante_com_o_mesmo_vencimento(
+        self, cliente, cenario
+    ) -> None:
+        dada = await _da_plataforma(cliente, cenario, ["leitura", "producao"], 10)
+        for corpo in ({}, {"dias_validade": None}, {"escopos": ["leitura", "producao"]}):
+            nova = (await _trocar(cliente, cenario, **corpo)).json()
+            assert nova["api_key_escopos"] == ["leitura", "producao"], corpo
+            assert nova["api_key_expira_em"] == dada["api_key_expira_em"], corpo
+            assert nova["producao_retirada"] is False
+        maior = await _trocar(cliente, cenario, dias_validade=11)
+        assert maior.status_code == 403
+        assert await _le(cliente, nova["api_key"]) == 200, "a recusa não troca nada"
+        menor = (await _trocar(cliente, cenario, dias_validade=2)).json()
+        assert menor["api_key_expira_em"] < dada["api_key_expira_em"]
+        assert "producao" in menor["api_key_escopos"]
+        # Sem `producao`, o prazo volta a ser do dono.
+        livre = (await _trocar(cliente, cenario, escopos=["leitura"], dias_validade=None)).json()
+        assert livre["api_key_expira_em"] is None and livre["producao_retirada"] is True
+
     @pytest.mark.parametrize("segundos", [-1, 901])
     async def test_teto_da_sobreposicao(self, cliente, cenario, segundos) -> None:
         assert (await _trocar(cliente, cenario, sobreposicao_segundos=segundos)).status_code == 422
+
+
+class TestRevogacaoDoAcesso:
+    """`POST /v1/admin/tenants/{id}/revogar-chave`: nenhuma chave da empresa sobra, e o vínculo que sobra é dito."""
+
+    async def test_caem_todas_as_chaves_e_o_vinculo_ativo_e_listado(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        parceiro = await criar_consumidor(cliente, "parceiro")
+        vinculo = await vincular(cliente, cenario["tenant"], parceiro, ["leitura"])
+        encerrado = await criar_consumidor(cliente, "encerrado")
+        antigo = await vincular(cliente, cenario["tenant"], encerrado, ["leitura"])
+        await cliente.delete(f"/v1/me/vinculos/{antigo['id']}", headers=cenario["tenant"]["cab"])
+        adicionais = [await _criar(cliente, cenario, escopos=TODOS) for _ in range(2)]
+        anterior = cenario["tenant"]["cab"]["X-API-Key"]
+        atual = (await _trocar(cliente, cenario, sobreposicao_segundos=900)).json()["api_key"]
+        todas = [anterior, atual, *(c["api_key"] for c in adicionais)]
+        do_vinculo = vinculo["cab"]["X-API-Key"]
+        vizinha = await criar_tenant(cliente, cenario["dono"])
+        da_vizinha = await _criar(cliente, {**cenario, "tenant": vizinha})
+
+        feito = await _revogar_acesso(cliente, cenario)
+
+        assert [await _le(cliente, c) for c in todas] == [401] * 4
+        assert feito["chaves_encerradas"] == 3 and feito["vinculos_encerrados"] == []
+        [ativo] = feito["vinculos_ativos"]
+        assert (ativo["id"], ativo["consumidor"]) == (vinculo["id"], "parceiro")
+        assert await _le(cliente, do_vinculo) == 200
+        assert await _le(cliente, da_vizinha["api_key"]) == 200, "só a empresa pedida"
+        assert len(await _trilha(sessao_db, "tenant.chave.revogar")) == 3
+        assert not [c for c in todas if c in str(feito)]
+
+        feito = await _revogar_acesso(cliente, cenario, encerrar_vinculos=True)
+
+        assert feito["chaves_encerradas"] == 0 and feito["vinculos_ativos"] == []
+        assert [v["id"] for v in feito["vinculos_encerrados"]] == [vinculo["id"]]
+        assert feito["vinculos_encerrados"][0]["revogado_em"]
+        assert await _le(cliente, do_vinculo) == 401
+        assert (await _trilha(sessao_db, "vinculo.revogar"))[-1].ator == "admin"
+        emitir = f"/v1/consumidor/vinculos/{vinculo['id']}/credencial"
+        assert (await cliente.post(emitir, headers=parceiro["cab"])).status_code == 404
+
+
+class TestTeto:
+    async def test_adicionais_em_vigor(self, cliente, cenario, teto) -> None:
+        teto(2)
+        rota = f"{_base(cenario['tenant'])}/chaves"
+        uma, _outra = await _criar(cliente, cenario), await _criar(cliente, cenario)
+        for caminho, cab in (
+            (rota, cenario["dono"]["cab"]),
+            (f"/v1/admin/tenants/{cenario['tenant']['id']}/chaves", CAB_ADMIN),
+        ):
+            cheia = await cliente.post(caminho, json=SO_LEITURA, headers=cab)
+            assert cheia.status_code == 409 and cheia.json()["codigo"] == "CHAVES_LIMITE"
+            assert "2" in cheia.json()["detail"]
+        # A troca com sobreposição não ocupa a vaga de adicional; revogar abre vaga.
+        assert (await _trocar(cliente, cenario, sobreposicao_segundos=60)).status_code == 200
+        await cliente.delete(f"{rota}/{uma['id']}", headers=cenario["dono"]["cab"])
+        await _criar(cliente, cenario)
+
+    async def test_anteriores_em_sobreposicao(self, cliente, cenario, teto) -> None:
+        teto(1)
+        primeira = await _trocar(cliente, cenario, sobreposicao_segundos=60)
+        cheia = await _trocar(cliente, cenario, sobreposicao_segundos=60)
+        assert cheia.status_code == 409 and cheia.json()["codigo"] == "CHAVES_LIMITE"
+        assert "sobreposição" in cheia.json()["detail"]
+        assert await _le(cliente, primeira.json()["api_key"]) == 200, "a recusa não troca nada"
+        assert (await _trocar(cliente, cenario)).status_code == 200
 
 
 class TestCorrida:
@@ -591,21 +783,61 @@ class TestCorrida:
         id_ = uuid.UUID(cenario["tenant"]["id"])
         fabrica = obter_sessionmaker()
         async with fabrica() as da_troca, fabrica() as da_revogacao:
-            _, chave, _ate = await service.trocar_pelo_dono(
+            feita = await service.trocar_pelo_dono(
                 da_troca,
                 id_,
                 service.TrocaPeloDono(None, None, True, 900),
                 ator="teste",
                 expira_da_credencial=None,
             )
-            revogar = asyncio.create_task(service.revogar_chave(da_revogacao, id_))
+            revogar = asyncio.create_task(service.revogar_chaves(da_revogacao, id_, ator="teste"))
             await asyncio.sleep(0.3)
             assert not revogar.done(), "a revogação espera a troca"
             await da_troca.commit()
             await revogar
             await da_revogacao.commit()
-        assert await _le(cliente, chave) == 401
+        assert await _le(cliente, feita.chave) == 401
         assert await _le(cliente, cenario["tenant"]["cab"]["X-API-Key"]) == 401
+
+    @pytest.mark.parametrize("o_que", ["chave", "vinculo"])
+    async def test_credencial_pedida_durante_a_revogacao_nao_sobra(
+        self, cliente, cenario, o_que
+    ) -> None:
+        """A revogação chega primeiro e ainda não gravou. O vínculo pedido com a principal é recusado; a chave pedida pelo
+        dono espera e é uma emissão nova, posterior à revogação."""
+        from app.consumidores import service
+
+        await criar_consumidor(cliente, "parceiro")
+        id_ = uuid.UUID(cenario["tenant"]["id"])
+        async with obter_sessionmaker()() as da_revogacao:
+            await service.revogar_acesso(da_revogacao, id_, ator="teste", encerrar_vinculos=True)
+            if o_que == "chave":
+                pedido = asyncio.create_task(_criar(cliente, cenario))
+            else:
+                pedido = asyncio.create_task(
+                    cliente.post(
+                        "/v1/me/vinculos",
+                        json={"consumidor": "parceiro", "escopos": ["leitura"]},
+                        headers=cenario["tenant"]["cab"],
+                    )
+                )
+            await asyncio.sleep(0.5)
+            assert not pedido.done(), "espera a revogação"
+            await da_revogacao.commit()
+        if o_que == "chave":
+            assert (await pedido)["revogada_em"] is None
+        else:
+            assert (await pedido).status_code == 401
+            nova = (await _trocar(cliente, cenario)).json()["api_key"]
+            assert (await cliente.get("/v1/me/vinculos", headers=_cab(nova))).json() == []
+
+    async def test_o_teto_vale_para_criacoes_simultaneas(self, cliente, cenario, teto) -> None:
+        teto(2)
+        rota = f"{_base(cenario['tenant'])}/chaves"
+        respostas = await asyncio.gather(
+            *(cliente.post(rota, json=SO_LEITURA, headers=cenario["dono"]["cab"]) for _ in range(6))
+        )
+        assert sorted(r.status_code for r in respostas) == [201] * 2 + [409] * 4
 
     async def test_revogar_a_anterior_durante_a_troca_nao_trava(self, cliente, cenario) -> None:
         await _trocar(cliente, cenario, sobreposicao_segundos=900)

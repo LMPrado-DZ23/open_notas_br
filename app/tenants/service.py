@@ -19,6 +19,7 @@ from typing import Self
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores.escopos import ESCOPOS_DA_EMPRESA
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.security import (
@@ -297,14 +298,13 @@ async def emitir_chave(
 
 
 async def repor_chave_da_criacao(
-    sessao: AsyncSession, tenant: Tenant, *, ator: str, expira_da_credencial: datetime | None
+    sessao: AsyncSession, tenant: Tenant, *, ator: str
 ) -> tuple[str, str | None]:
-    """Chave nova no lugar da que a criação entregou e nunca foi usada, com os mesmos escopos; o segredo do webhook, que
+    """Chave nova no lugar da que a criação entregou e nunca foi usada, com os mesmos escopos e prazo; o segredo do webhook, que
     só saiu naquela resposta, também é refeito. Se é o caso de repor, quem decide é `consumidores.criacao`."""
     antes = ChaveAntes.de(tenant)
-    prazos = [p for p in (antes.expira_em, expira_da_credencial) if p is not None]
     _, chave = await _gravar_chave_nova(
-        sessao, tenant, expira_em=min(prazos, default=None), escopos=antes.escopos
+        sessao, tenant, expira_em=antes.expira_em, escopos=antes.escopos
     )
     segredo_webhook = novo_segredo_de_webhook(tenant)
     await registrar_troca_de_chave(
@@ -332,6 +332,16 @@ class TrocaPeloDono:
     sobreposicao_segundos: int
 
 
+@dataclass(frozen=True, slots=True)
+class TrocaFeita:
+    """`anterior_ate` nulo: a anterior já não vale. `producao_retirada`: a anterior tinha `producao` e a nova não."""
+
+    tenant: Tenant
+    chave: str
+    anterior_ate: datetime | None
+    producao_retirada: bool
+
+
 async def trocar_pelo_dono(
     sessao: AsyncSession,
     tenant_id: uuid.UUID,
@@ -339,11 +349,13 @@ async def trocar_pelo_dono(
     *,
     ator: str,
     expira_da_credencial: datetime | None,
-) -> tuple[Tenant, str, datetime | None]:
+) -> TrocaFeita:
     """Chave principal nova pedida pelo consumidor dono, sem a atual. A rota já conferiu que ele é o dono.
 
-    Mesma conta: só a credencial muda. Pode ampliar o que a atual tem, menos `producao`, que só a plataforma dá: aqui ela
-    é mantida se já estiver lá. O prazo nunca passa do da credencial que pede. Devolve até quando a anterior vale.
+    Mesma conta: só a credencial muda. Pode ampliar o que a atual tem, menos `producao`, que só a plataforma dá. A troca
+    nunca a cria, devolve nem prolonga: passa adiante só a que está em vigor, até o vencimento dela. Vencida ou revogada a
+    chave, a nova sai sem ela. Chave sem escopos declarados vira lista explícita: sem restrição, a nova poderia pedir
+    `producao` para si em `rotacionar_pela_chave`. O prazo também nunca passa do da credencial que pede.
     """
     # A mesma trava da rotação pela própria chave e da revogação: a que chegar depois relê a linha.
     tenant = await sessao.get_one(Tenant, tenant_id, with_for_update=True, populate_existing=True)
@@ -354,11 +366,18 @@ async def trocar_pelo_dono(
             detalhe="o escopo `producao` só é dado pela administração da plataforma; a troca mantém o que já existe",
             escopos_a_mais=["producao"],
         )
-    expira_em = _prazo_da_troca(pedido, antes.expira_em, expira_da_credencial)
+    escopos = antes.escopos if pedido.escopos is None else pedido.escopos
+    if escopos is None:
+        escopos = list(ESCOPOS_DA_EMPRESA)
+    if "producao" in escopos and not chaves.principal_em_vigor(tenant):
+        escopos = [escopo for escopo in escopos if escopo != "producao"]
+    expira_em = _prazo_da_troca(
+        pedido, antes.expira_em, expira_da_credencial, prolonga="producao" not in escopos
+    )
     ate: datetime | None = None
     if pedido.sobreposicao_segundos:
         # As anteriores ainda na janela ficam: se a resposta da troca se perdeu, repetir não derruba quem ainda usa a antiga.
-        ate = chaves.manter_anterior(
+        ate = await chaves.manter_anterior(
             sessao, tenant, ate=datetime.now(UTC) + timedelta(seconds=pedido.sobreposicao_segundos)
         )
     else:
@@ -367,7 +386,7 @@ async def trocar_pelo_dono(
         sessao,
         tenant,
         expira_em=expira_em,
-        escopos=antes.escopos if pedido.escopos is None else pedido.escopos,
+        escopos=escopos,
     )
     await registrar_troca_de_chave(
         sessao,
@@ -378,12 +397,18 @@ async def trocar_pelo_dono(
         antes=antes,
         sobreposicao_ate=ate,
     )
-    return tenant, chave, ate
+    podia = antes.escopos is None or "producao" in antes.escopos
+    return TrocaFeita(tenant, chave, ate, producao_retirada=podia and "producao" not in escopos)
 
 
 def _prazo_da_troca(
-    pedido: TrocaPeloDono, atual: datetime | None, da_credencial: datetime | None
+    pedido: TrocaPeloDono,
+    atual: datetime | None,
+    da_credencial: datetime | None,
+    *,
+    prolonga: bool,
 ) -> datetime | None:
+    """O vencimento da chave nova. Sem `prolonga`, o pedido também não passa do da atual."""
     agora = datetime.now(UTC)
     if pedido.herdar_prazo and atual is not None:
         if atual <= agora:
@@ -392,9 +417,10 @@ def _prazo_da_troca(
                 detalhe="a chave atual já venceu: informe `dias_validade` (`null` para sem prazo)",
             )
         return min(atual, da_credencial) if da_credencial else atual
+    limites = [p for p in (da_credencial, None if prolonga else atual) if p is not None]
     return limitar_a_credencial(
         None,
-        da_credencial,
+        min(limites, default=None),
         escopos=(),
         expira_em=agora + timedelta(days=pedido.dias_validade) if pedido.dias_validade else None,
     )
@@ -452,14 +478,16 @@ async def registrar_troca_de_chave(
     )
 
 
-async def revogar_chave(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
-    """Mata a chave principal sem emitir outra, e com ela a anterior que ainda estivesse na sobreposição.
+async def revogar_chaves(
+    sessao: AsyncSession, tenant_id: uuid.UUID, *, ator: str
+) -> tuple[Tenant, int]:
+    """Mata toda chave da empresa sem emitir outra: a principal, as anteriores em sobreposição e as adicionais.
 
-    O hash vira valor aleatório: a chave antiga deixa de casar em **qualquer** busca, inclusive na
-    do próprio dono. Quem usava essa chave fica sem acesso até que a plataforma ou o consumidor dono emita outra. As
-    chaves adicionais e os vínculos têm revogação própria.
+    O hash vira valor aleatório: a chave antiga deixa de casar em **qualquer** busca. A empresa fica sem chave até que a
+    plataforma ou o consumidor dono emita outra. Devolve quantas caíram além da principal. O vínculo é credencial de outro
+    consumidor: quem o encerra é `consumidores.service.revogar_acesso`.
     """
-    # Com trava: uma troca em curso termina antes, e a anterior que ela deixou na sobreposição é encerrada aqui.
+    # Com trava: a troca ou a criação em curso termina antes, e a chave que ela deixou é encerrada aqui.
     tenant = await sessao.get(Tenant, tenant_id, with_for_update=True, populate_existing=True)
     if tenant is None:
         raise ErroDeTenant(f"tenant {tenant_id} não encontrado")
@@ -467,8 +495,7 @@ async def revogar_chave(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
     tenant.api_key_hash = secrets.token_hex(32)
     tenant.api_key_revogada_em = datetime.now(UTC)
     tenant.api_key_expira_em = None
-    await chaves.encerrar_anteriores(sessao, tenant_id)
-    return tenant
+    return tenant, await chaves.encerrar_todas(sessao, tenant_id, ator=ator)
 
 
 async def definir_config_fiscal(

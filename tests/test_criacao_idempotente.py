@@ -105,6 +105,50 @@ class TestEmpresa:
         assert repetida.json()["api_key_prefix"] == primeira["api_key_prefix"]
         assert await _vale(cliente, primeira["api_key"])
 
+    async def test_chave_recusada_por_escopo_tambem_esta_em_uso(self, cliente, dono) -> None:
+        corpo = {"escopos": ["emissao"]}
+        primeira = (await _empresa(cliente, dono["cab"], **corpo)).json()
+        vizinha = (await _empresa(cliente, dono["cab"], "criar-vizinha", slug="vizinha")).json()
+        cab = {"X-API-Key": primeira["api_key"]}
+        assert (await cliente.get("/v1/emissoes", headers=cab)).status_code == 403
+        assert (await _empresa(cliente, dono["cab"], **corpo)).json()["api_key"] is None
+        assert (await cliente.get("/v1/emissoes", headers=cab)).status_code == 403, "ainda vale"
+        outra = await _empresa(cliente, dono["cab"], "criar-vizinha", slug="vizinha")
+        assert outra.json()["api_key"] and outra.json()["id"] == vizinha["id"], "só a que chegou"
+
+    async def test_chave_recusada_pela_cota_tambem_esta_em_uso(
+        self, cliente, dono, monkeypatch
+    ) -> None:
+        from app.consumidores import cota
+        from app.core.ratelimit import ResultadoLimite
+
+        primeira = (await _empresa(cliente, dono["cab"])).json()
+        cab = {"X-API-Key": primeira["api_key"]}
+
+        async def esgotada(*_args: Any) -> None:
+            raise cota.LimiteDoConsumidor(
+                ResultadoLimite(False, total=2, limite=1, restante=0, retry_after_s=1)
+            )
+
+        with monkeypatch.context() as trecho:
+            trecho.setattr(cota, "verificar", esgotada)
+            assert (await cliente.get("/v1/emissoes", headers=cab)).status_code == 429
+        assert (await _empresa(cliente, dono["cab"])).json()["api_key"] is None
+        assert await _vale(cliente, primeira["api_key"])
+
+    async def test_so_a_credencial_que_criou_recebe_a_reposicao(self, cliente, dono) -> None:
+        outra = await cliente.post(
+            f"/v1/admin/consumidores/{dono['id']}/credenciais",
+            json={"nome": "outra", "escopos": ["tenants"]},
+            headers=CAB_ADMIN,
+        )
+        primeira = (await _empresa(cliente, dono["cab"])).json()
+        pela_outra = await _empresa(cliente, {"X-API-Key": outra.json()["chave"]})
+        assert pela_outra.status_code == 200 and pela_outra.json()["id"] == primeira["id"]
+        assert pela_outra.json()["api_key"] is None and pela_outra.json()["webhook_secret"] is None
+        reposta = (await _empresa(cliente, dono["cab"])).json()
+        assert reposta["api_key"] and not await _vale(cliente, primeira["api_key"])
+
     async def test_criacao_antiga_nao_repoe(self, cliente, sessao_db, dono) -> None:
         primeira = (await _empresa(cliente, dono["cab"])).json()
         await _envelhecer(sessao_db)
@@ -120,7 +164,7 @@ class TestEmpresa:
         ato = await cliente.post(
             f"/v1/admin/tenants/{primeira['id']}/{acao}", json=corpo, headers=CAB_ADMIN
         )
-        assert ato.status_code in (201, 204)
+        assert ato.status_code in (200, 201)
         assert (await _empresa(cliente, dono["cab"])).json()["api_key"] is None
         if acao == "chave":
             assert await _vale(cliente, ato.json()["api_key"])
@@ -165,6 +209,7 @@ class TestEmpresa:
             "criar-padaria",
             "/v1/consumidor/tenants",
             TenantDoConsumidorIn(**EMPRESA),
+            pedida_por="outra",
         )
         async with obter_sessionmaker()() as outra:
             assert await pedido.anterior(outra) is None
@@ -191,12 +236,9 @@ class TestEmpresa:
         assert await sessao_db.scalar(select(func.count()).select_from(Tenant)) == 1
         menor = await _empresa(cliente, cab, None, slug="menor", dias_validade=2)
         assert menor.json()["api_key_expira_em"] < prazo
-        # A sem prazo, repetida com a credencial curta, também não passa dela; e a de prazo menor fica com o dela.
-        await _empresa(cliente, dono["cab"], "sem-prazo-1", slug="livre")
-        livre = await _empresa(cliente, cab, "sem-prazo-1", slug="livre")
-        assert livre.json()["api_key"] and livre.json()["api_key_expira_em"] == prazo
-        de_volta = await _empresa(cliente, dono["cab"], "sem-prazo-1", slug="livre")
-        assert de_volta.json()["api_key_expira_em"] == prazo
+        reposta = await _empresa(cliente, cab, slug="herdada", escopos=["leitura"])
+        assert reposta.json()["api_key"] and reposta.json()["api_key_escopos"] == ["leitura"]
+        assert reposta.json()["api_key_expira_em"] == prazo
         for escopos in (["producao"], [], ["webhook"]):
             recusada = await _empresa(cliente, cab, None, slug="recusada", escopos=escopos)
             assert recusada.status_code == 422, escopos
@@ -234,6 +276,15 @@ class TestConsumidor:
             "prefixo_anterior": antes["credencial"]["prefixo"],
             "prefixo_novo": depois["credencial"]["prefixo"],
         }
+
+    async def test_so_o_operador_que_criou_recebe_a_reposicao(
+        self, cliente, sessao_db, dono
+    ) -> None:
+        primeira = (await _conta(cliente)).json()
+        await sessao_db.execute(update(CriacaoIdempotente).values(pedida_por="usuario:outro"))
+        await sessao_db.commit()
+        assert (await _conta(cliente)).json()["credencial"] is None
+        assert await _vale(cliente, primeira["credencial"]["chave"], "/v1/consumidor")
 
     async def test_antiga_ou_revogada_nao_repoe_e_outro_corpo_e_conflito(
         self, cliente, sessao_db, dono

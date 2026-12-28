@@ -217,7 +217,7 @@ class TestRotacaoNaoAmplia:
         original = tenant_service.rotacionar_pela_chave
 
         async def com_revogacao_no_meio(sessao, registro, **pedido):
-            await tenant_service.revogar_chave(sessao_db, registro.id)
+            await tenant_service.revogar_chaves(sessao_db, registro.id, ator="admin")
             await sessao_db.commit()
             return await original(sessao, registro, **pedido)
 

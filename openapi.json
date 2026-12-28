@@ -3309,8 +3309,8 @@
         "tags": [
           "admin"
         ],
-        "summary": "Revoga a API key de um tenant (operação de plataforma)",
-        "description": "Mata a credencial sem emitir outra (adendo §5).\n\nQuem usa: operador diante de vazamento ou desligamento. O tenant fica **sem acesso** até que\noutra chave seja emitida — comportamento correto para credencial comprometida, e diferente de\nrotação, que já devolve a nova ao dono.\n\n`404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não\ndescobre pelo código de erro).",
+        "summary": "Revoga todas as chaves de um tenant e, se pedido, os vínculos dele (operação de plataforma)",
+        "description": "Mata as chaves da empresa sem emitir outra (adendo §5), diante de vazamento ou desligamento.\n\nCaem na mesma transação a principal, as anteriores em sobreposição e **todas** as adicionais. Nenhuma chave da empresa\nvale até que a plataforma ou o consumidor dono emita outra; para impedir também o dono, suspenda o consumidor.\n\n**O vínculo não cai sozinho:** é a credencial de outro consumidor, que continua acessando a empresa. A resposta lista\nos que seguem ativos, e `encerrar_vinculos=true` os encerra junto. Repetir com o parâmetro encerra os que ficaram.\n\n`404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não\ndescobre pelo código de erro).",
         "operationId": "revogar_chave_do_tenant_v1_admin_tenants__tenant_id__revogar_chave_post",
         "parameters": [
           {
@@ -3322,6 +3322,18 @@
               "format": "uuid",
               "title": "Tenant Id"
             }
+          },
+          {
+            "name": "encerrar_vinculos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo",
+              "default": false,
+              "title": "Encerrar Vinculos"
+            },
+            "description": "Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo"
           },
           {
             "name": "Authorization",
@@ -3357,8 +3369,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcessoRevogadoOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -4914,7 +4933,7 @@
           "consumidores"
         ],
         "summary": "Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)",
-        "description": "A chave nasce com os escopos de `escopos` (sem o campo: leitura, emissao, eventos e recebidos), nunca com `producao`, e com prazo que não passa do da credencial que cria a empresa. Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição traz uma nova e anula a perdida; fora disso, vem nula.",
+        "description": "A chave nasce com os escopos de `escopos` (sem o campo: leitura, emissao, eventos e recebidos), nunca com `producao`, e com prazo que não passa do da credencial que cria a empresa. Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e anula a perdida; fora disso, vem nula.",
         "operationId": "criar_tenant_v1_consumidor_tenants_post",
         "parameters": [
           {
@@ -5375,7 +5394,7 @@
           "consumidores"
         ],
         "summary": "Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)",
-        "description": "A conta, a numeração, os documentos e a idempotência são os mesmos: só a credencial muda. A anterior deixa de valer na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave.",
+        "description": "A conta, a numeração, os documentos e a idempotência são os mesmos: só a credencial muda. A anterior deixa de valer na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave. A troca nunca cria, devolve nem prolonga `producao`: veja `escopos`, `dias_validade` e `producao_retirada`.",
         "operationId": "trocar_chave_da_empresa_v1_consumidor_tenants__tenant_id__rotacionar_chave_post",
         "parameters": [
           {
@@ -6169,7 +6188,7 @@
           "consumidores"
         ],
         "summary": "Cria um consumidor e a primeira credencial (operação de plataforma)",
-        "description": "Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição traz uma nova e anula a perdida; fora disso, vem nula.",
+        "description": "Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e anula a perdida; fora disso, vem nula.",
         "operationId": "criar_consumidor_v1_admin_consumidores_post",
         "parameters": [
           {
@@ -36500,6 +36519,43 @@
         ],
         "title": "AcessanteNF3eIn"
       },
+      "AcessoRevogadoOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "chaves_encerradas": {
+            "type": "integer",
+            "title": "Chaves Encerradas",
+            "description": "Chaves que caíram além da principal: adicionais e anteriores ainda em sobreposição"
+          },
+          "vinculos_encerrados": {
+            "items": {
+              "$ref": "#/components/schemas/VinculoOut"
+            },
+            "type": "array",
+            "title": "Vinculos Encerrados"
+          },
+          "vinculos_ativos": {
+            "items": {
+              "$ref": "#/components/schemas/VinculoOut"
+            },
+            "type": "array",
+            "title": "Vinculos Ativos",
+            "description": "Autorizações a outros consumidores que **continuam valendo**; `encerrar_vinculos=true` as encerra"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "chaves_encerradas",
+          "vinculos_encerrados",
+          "vinculos_ativos"
+        ],
+        "title": "AcessoRevogadoOut"
+      },
       "AcompanhamentoSimplesOut": {
         "properties": {
           "teto": {
@@ -47699,6 +47755,12 @@
               }
             ],
             "title": "Chave Anterior Valida Ate"
+          },
+          "producao_retirada": {
+            "type": "boolean",
+            "title": "Producao Retirada",
+            "description": "A anterior tinha `producao` (ou não tinha escopos declarados) e a nova não tem. Quem a concede de novo é a plataforma",
+            "default": false
           }
         },
         "type": "object",
@@ -106718,7 +106780,7 @@
               }
             ],
             "title": "Escopos",
-            "description": "Sem o campo, os da atual. `producao` só é aceito se a atual já tem: quem o dá é a plataforma"
+            "description": "Sem o campo, os da atual; se ela não tem escopos declarados, `leitura`, `emissao`, `eventos` e `recebidos`. `producao` só é aceito se a atual já tem, e só passa adiante com ela em vigor; vencida ou revogada, a nova sai sem `producao` e `producao_retirada` diz isso"
           },
           "dias_validade": {
             "anyOf": [
@@ -106732,7 +106794,7 @@
               }
             ],
             "title": "Dias Validade",
-            "description": "Sem o campo, o prazo da atual (vencida: `422`). `null` = sem prazo próprio"
+            "description": "Sem o campo, o prazo da atual (vencida: `422`). `null` = sem prazo próprio. Com `producao`, o vencimento nunca passa do da atual: `null` fica com o dela, e mais que isso é `403`"
           },
           "sobreposicao_segundos": {
             "type": "integer",

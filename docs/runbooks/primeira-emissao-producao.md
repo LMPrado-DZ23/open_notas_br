@@ -87,7 +87,8 @@ de 9 ("sem ocorrência de transporte").
 - **Parar tudo:** `docker compose stop api worker` (o banco e o Redis podem ficar de pé).
 - **Parar só a emissão:** `NFSE_ADAPTER=mock` (não emite) ou revogar a chave do tenant
   (`POST /v1/admin/tenants/{tenant_id}/revogar-chave`, quando `ADMIN_API_TOKEN` estiver configurado).
-- **Parar um tenant específico:** revogar a chave dele. As chaves dos outros seguem válidas.
+- **Parar um tenant específico:** a mesma rota, com `encerrar_vinculos=true`, encerra todas as chaves dele e as autorizações a
+  outros consumidores. As chaves dos outros tenants seguem válidas.
 - **Rollback de release:** voltar a imagem anterior no `docker compose` e rodar
   `python -m alembic downgrade -1` **só** se a migration nova for a causa (toda migration deste repositório
   tem teste upgrade → downgrade → upgrade).

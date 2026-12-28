@@ -180,7 +180,7 @@ async def definir_config_fiscal(
     db: AsyncSession = Depends(get_session),
 ) -> TenantFiscalConfigOut:
     if chave_adicional_da_requisicao(request) is not None:
-        await _recusar_troca_de_ambiente(db, tenant, dados.ambiente)
+        await _recusar_troca_de_ambiente(db, tenant, dados)
     payload = dados.model_dump()
     if dados.regimes_anteriores is not None:
         payload["regimes_anteriores"] = [
@@ -217,15 +217,25 @@ async def listar_config_fiscal(
 
 
 async def _recusar_troca_de_ambiente(
-    db: AsyncSession, tenant: Tenant, ambiente: AmbienteFiscal
+    db: AsyncSession, tenant: Tenant, dados: TenantFiscalConfigIn
 ) -> None:
-    """O escopo `cadastro_fiscal` cuida do cadastro no ambiente em que a empresa já está; empresa sem cadastro começa em
-    homologação. Entrar em outro ambiente é da chave principal."""
-    usados = {config.ambiente for config in await repo.listar_configs(db, tenant.id)}
-    if ambiente not in (usados or {AmbienteFiscal.HOMOLOGACAO}):
+    """O escopo `cadastro_fiscal` cuida do cadastro no ambiente em que a empresa já está. Em produção, só atualiza o que já
+    existe naquele município, para aquele prestador; em homologação, também cria, se a empresa não está só em produção.
+    O resto é da chave principal."""
+    if dados.ambiente is AmbienteFiscal.PRODUCAO:
+        existente = await repo.config_a_atualizar(
+            db, tenant.id, dados.municipio_ibge, dados.ambiente, dados.cnpj_prestador
+        )
+        pode = existente is not None
+    else:
+        usados = {config.ambiente for config in await repo.listar_configs(db, tenant.id)}
+        pode = not usados or dados.ambiente in usados
+    if not pode:
         raise ErroDeCliente(
             CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe=f"a chave adicional não leva a empresa para o ambiente {ambiente}: use a chave principal",
+            detalhe=(
+                f"a chave adicional não leva o cadastro deste município para o ambiente {dados.ambiente}: use a chave principal"
+            ),
         )
 
 

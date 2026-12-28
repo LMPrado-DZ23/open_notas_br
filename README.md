@@ -476,6 +476,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO` | 422 | Integra Contador (`/v1/integra-contador`): o pedido é em nome de um procurador que não tem termo de autorização válido neste tenant; o Serpro recusaria com 403 cobrado, então nada foi enviado |
 | `INTEGRA_CONTADOR_TERMO_INVALIDO` | 422 | Integra Contador (`/v1/integra-contador`): o termo precisa ser o XML assinado em base64, com raiz termoDeAutorizacao (Autentica Procurador, mensagens 019 e 020); nada foi enviado |
 | `EXPORTACAO_NAO_ENCONTRADA` | 404 | exportação em lote (`/v1/exportacoes`): não há exportação com este identificador para esta credencial |
+| `CHAVES_LIMITE` | 409 | chaves da empresa: já há o máximo de chaves em vigor (`CHAVES_ATIVAS_POR_EMPRESA`); nada foi criado nem trocado |
 | `EXPORTACAO_LIMITE` | 429 | exportação em lote: o tenant já tem o máximo de exportações em andamento; nada foi criado |
 | `EXPORTACAO_NAO_CONCLUIDA` | 409 | exportação em lote: o ZIP não está pronto (pendente, em processamento, falhou ou foi cancelada) |
 | `EXPORTACAO_EXPIRADA` | 410 | exportação em lote: o ZIP passou do prazo e foi apagado; o XML fiscal continua guardado |

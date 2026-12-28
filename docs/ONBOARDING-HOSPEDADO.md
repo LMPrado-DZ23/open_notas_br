@@ -111,7 +111,7 @@ Não existe rota única de "checklist de prontidão" — é composição dos cin
 | Worker parado | `worker.ok: false` em `/health` e `opennotas_worker_batimento 0` |
 | Segredo de webhook ilegível (chave trocada) | entrega marcada como falha com instrução: rotacionar o segredo em `POST /v1/me/webhook` |
 | Falha persistente de job | item em DLQ; replay por `POST /v1/admin/dlq/{id}/replay` com `X-Admin-Key` |
-| Vazamento de chave de API | rotacionar (`/me/rotacionar-chave`) ou revogar sem substituir (`/v1/admin/tenants/{id}/revogar-chave`); depois, o operador emite outra (`/v1/admin/tenants/{id}/chave`) |
+| Vazamento de chave de API | rotacionar (`/me/rotacionar-chave`) ou revogar todas as chaves sem substituir (`/v1/admin/tenants/{id}/revogar-chave`; com `encerrar_vinculos=true`, também as autorizações a outros consumidores); depois, o operador emite outra (`/v1/admin/tenants/{id}/chave`) |
 
 Detalhe de fail-open × fail-closed e rolagem de chave-mestra: `docs/OPERACAO.md`.
 

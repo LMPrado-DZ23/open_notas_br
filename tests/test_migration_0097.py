@@ -98,8 +98,8 @@ def test_ida_e_volta_com_chave_e_vinculo_existentes(na_0091) -> None:
             "consumidor_ou_slug",
         ),
         (
-            "insert into criacoes_idempotentes (id, chave_hash, impressao, prefixo, tenant_id, consumidor_criado_id) "
-            f"values (gen_random_uuid(), 'c', 'i', 'p', $1, '{PADRAO}')",
+            "insert into criacoes_idempotentes (id, chave_hash, impressao, prefixo, pedida_por, tenant_id, consumidor_criado_id) "
+            f"values (gen_random_uuid(), 'c', 'i', 'p', 'q', $1, '{PADRAO}')",
             "um_recurso",
         ),
     )
@@ -109,8 +109,8 @@ def test_ida_e_volta_com_chave_e_vinculo_existentes(na_0091) -> None:
 
     # O registro de criação repetido da plataforma (sem consumidor) também é único.
     criacao = (
-        "insert into criacoes_idempotentes (id, chave_hash, impressao, prefixo, tenant_id) "
-        "values (gen_random_uuid(), 'c', 'i', 'p', $1)"
+        "insert into criacoes_idempotentes (id, chave_hash, impressao, prefixo, pedida_por, tenant_id) "
+        "values (gen_random_uuid(), 'c', 'i', 'p', 'q', $1)"
     )
     _sql(criacao, TENANT)
     with pytest.raises(asyncpg.UniqueViolationError):

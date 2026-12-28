@@ -195,7 +195,8 @@ tests/test_consumidores_suspensao.py tests/test_migration_0045.py -q` — Postgr
 - As rotas ficam em `/v1/consumidor/tenants/{tenant_id}/chaves` e `/rotacionar-chave` (escopo `chaves`) e em
   `/v1/admin/tenants/{tenant_id}/chaves`. O alcance é `service.empresa_do_dono`, mais estreito que `tenant_acessivel`: para o vinculado, 404.
 - `ROTAS_SO_DO_DONO` vale também para a adicional, com as exceções de `ESCOPOS_DE_ADMINISTRACAO`.
-- `criacoes_idempotentes` liga a `Idempotency-Key` de quem pede ao que foi criado. Guarda resumos, nunca a chave nem o corpo.
+- `criacoes_idempotentes` liga a `Idempotency-Key` de quem pede ao que foi criado. Guarda resumos, nunca a chave nem o corpo, e
+  qual credencial ou operador pediu (`pedida_por`).
 - `vinculos_consumidor.consumidor_id` passa a aceitar nulo, com `consumidor_slug`, para a autorização que não achou consumidor.
 
 As decisões e os limites estão em `docs/DECISOES.md` (2026-12-28).

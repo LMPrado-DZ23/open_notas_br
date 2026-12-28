@@ -248,7 +248,8 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
 class CriacaoIdempotente(Base, MixinId, MixinTimestamps):
     """Criação de empresa ou de consumidor pedida com `Idempotency-Key`: a repetição acha o que já foi criado.
 
-    `consumidor_id` é quem pediu (nulo = a plataforma). A chave de idempotência é texto do chamador e só entra como
+    `consumidor_id` é quem pediu (nulo = a plataforma) e `pedida_por`, a credencial dele (id) ou o operador: só ela recebe a
+    credencial reposta. `em_uso_desde` marca a entregue que já chegou em requisição recusada, fora do contador de uso. A chave de idempotência é texto do chamador e só entra como
     resumo; do corpo, só a impressão. `prefixo` é o da última credencial entregue por esta criação.
     """
 
@@ -260,8 +261,10 @@ class CriacaoIdempotente(Base, MixinId, MixinTimestamps):
     chave_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     impressao: Mapped[str] = mapped_column(String(64), nullable=False)
     prefixo: Mapped[str] = mapped_column(String(16), nullable=False)
+    pedida_por: Mapped[str] = mapped_column(String(80), nullable=False)
+    em_uso_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tenant_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE")
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), index=True
     )
     consumidor_criado_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE")

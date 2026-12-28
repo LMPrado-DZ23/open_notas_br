@@ -64,7 +64,7 @@ async def test_revogar_chave_gera_evento(cliente, com_admin, sessao_db) -> None:
         f"/v1/admin/tenants/{tenant.id}/revogar-chave",
         headers={"X-Admin-Key": CHAVE_ADMIN},
     )
-    assert resposta.status_code == 204, resposta.text
+    assert resposta.status_code == 200, resposta.text
 
     eventos = await _eventos(sessao_db, "tenant.revogar_chave")
     assert eventos, "revogação de chave não gerou evento de auditoria"

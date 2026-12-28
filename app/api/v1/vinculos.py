@@ -22,6 +22,7 @@ from app.core import auditoria
 from app.db.models.consumidor import VinculoConsumidor
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.tenants.service import CredencialInvalida
 
 HTTP_404 = 404
 HTTP_409 = 409
@@ -79,6 +80,12 @@ async def autorizar_vinculo(
         )
     except service.Conflito as exc:
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
+    except CredencialInvalida as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "ApiKey"},
+        ) from exc
     await auditoria.registrar(
         db,
         acao="vinculo.autorizar",

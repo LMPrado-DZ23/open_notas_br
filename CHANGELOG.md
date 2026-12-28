@@ -15,6 +15,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * Várias chaves por empresa, com nome, escopos, validade e revogação próprias: `/v1/consumidor/tenants/{tenant_id}/chaves` e
   `/v1/admin/tenants/{tenant_id}/chaves`. Troca da principal pelo dono, com sobreposição opcional de até 15 minutos:
   `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`. Pedem o escopo de consumidor `chaves`, que só entra quando pedido.
+* `POST /v1/admin/tenants/{tenant_id}/revogar-chave` responde `200` com corpo (antes, `204`): encerra todas as chaves da empresa, lista os vínculos
+  que continuam ativos e, com `encerrar_vinculos=true`, os encerra junto.
 * `Idempotency-Key` opcional na criação de empresa e de consumidor; `GET /v1/admin/consumidores`, em página e por `slug`;
   `slug`, `limite` e `deslocamento` em `GET /v1/consumidor/tenants`.
 * `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a

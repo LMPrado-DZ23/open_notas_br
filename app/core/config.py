@@ -187,6 +187,9 @@ class Settings(BaseSettings):
     #: Os três que não combinam são ajustados, com aviso (`_limites_de_pdf_coerentes`).
     pdf_geracoes_por_consumidor: int = Field(default=2, ge=1)
 
+    #: Chaves adicionais em vigor por empresa. O mesmo teto vale, à parte, para as principais anteriores em sobreposição.
+    chaves_ativas_por_empresa: int = Field(default=20, ge=1)
+
     #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
     #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
     exportacao_max_ativas_por_tenant: int = 2

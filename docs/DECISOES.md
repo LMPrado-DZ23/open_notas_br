@@ -4140,18 +4140,28 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
   cria chave. Vinculado, alheio e inexistente recebem o mesmo 404.
 - **A chave adicional administra só o que o escopo diz.** `webhook` e `cadastro_fiscal` abrem as rotas deles, inclusive a leitura; o resto
   da administração fica fora de toda chave adicional. `producao` não entra em chave adicional nem pela plataforma: produção é da principal.
-- **`cadastro_fiscal` não troca o ambiente.** Grava no ambiente em que a empresa já tem cadastro; sem cadastro, só homologação.
+- **`cadastro_fiscal` não abre produção.** Em produção, só atualiza o cadastro que já existe no município, para o mesmo prestador. Em
+  homologação também cria, salvo se a empresa está só em produção.
+- **Teto de chaves em vigor por empresa:** `CHAVES_ATIVAS_POR_EMPRESA` (20). No teto, `409 CHAVES_LIMITE`. As principais anteriores em
+  sobreposição contam à parte, com o mesmo teto, e a troca sem sobreposição nunca é barrada.
 - **A empresa nova nasce com `leitura`, `emissao`, `eventos` e `recebidos`** e com o prazo da credencial que a cria. Antes a chave saía sem
   restrição e sem prazo. O que ela podia de fato continua igual, menos trocar-se por uma com `producao`, que passa pela plataforma.
   `POST /v1/tenants` (plataforma) não mudou.
-- **A troca pelo dono amplia, menos `producao`**, que só é mantida se já existia. O prazo nunca passa do da credencial que pede.
+- **A troca pelo dono amplia, menos `producao`: nunca a cria, devolve nem prolonga.** Só passa adiante a que está em vigor, até o mesmo
+  vencimento. Vencida ou revogada a chave, a nova sai sem `producao` e a resposta diz (`producao_retirada`): conceder de novo é ato da
+  plataforma. Chave sem escopos declarados vira lista explícita, a mesma da empresa nova. O prazo nunca passa do da credencial que pede.
+- **A plataforma revoga o acesso inteiro da empresa:** `POST /v1/admin/tenants/{tenant_id}/revogar-chave` encerra a principal, as anteriores e
+  as adicionais na mesma transação. O vínculo é credencial de outro consumidor: a resposta (`200`, antes `204`) lista os ativos, e
+  `encerrar_vinculos=true` os encerra junto. O consumidor dono ainda pode emitir outra chave; para impedir também isso, suspende-se o consumidor.
 - **Sobreposição: zero por padrão, até 900 s.** A principal anterior vira chave adicional com prazo: opera documentos e não administra, nem
-  se renova. Repetir a troca com sobreposição não derruba quem ainda usa a antiga; trocar sem sobreposição ou revogar a principal encerra
-  todas as anteriores. Revogar a principal não mexe nas adicionais nem nos vínculos, que têm revogação própria.
-- **A `Idempotency-Key` da criação não vence.** O que vence é a reposição da credencial perdida: 15 minutos, e só se ela nunca foi usada
-  (nenhuma requisição da empresa ou do consumidor no contador de uso). Fora disso a repetição devolve o recurso sem credencial.
+  se renova. Repetir a troca com sobreposição não derruba quem ainda usa a antiga; trocar sem sobreposição encerra
+  todas as anteriores, e não mexe nas adicionais nem nos vínculos.
+- **A `Idempotency-Key` da criação não vence.** O que vence é a reposição da credencial perdida: 15 minutos, só para a mesma
+  credencial (ou operador) que criou, e só se a entregue nunca foi usada. Requisição da empresa recusada por escopo ou cota também conta como uso
+  (`em_uso_desde`), embora fique fora do contador. Fora disso a repetição devolve o recurso sem credencial.
 - **Autorização para identificador que ninguém tem fica gravada e nunca passa a valer**, nem se o identificador for criado depois: quem
   autorizou não sabia de quem se tratava. O `consumidor_id` só aparece para a empresa depois que o autorizado emite a credencial.
-- **O worker de contingência olha a empresa, não só a principal:** transmite se alguma chave em vigor tem `emissao`. Com a principal só de
+- **O worker de contingência olha a empresa, não só a principal:** transmite se a principal tem `emissao` ou se alguma
+  adicional em vigor tem. Da principal só se olham os escopos, como antes. Com a principal só de
   leitura, a nota emitida em contingência por outra chave perderia o prazo legal.
 - **Escopo de consumidor `modulos` não foi criado:** nenhuma rota o usa ainda. A lista padrão é fechada e tem teste, então ele nascerá fora.

@@ -238,6 +238,8 @@ class CodigoErro(StrEnum):
     EXPORTACAO_EXPIRADA = "EXPORTACAO_EXPIRADA"
     #: O pedido do acesso delegado sai dos documentos, direções ou período que o tenant concedeu.
     EXPORTACAO_FORA_DA_DELEGACAO = "EXPORTACAO_FORA_DA_DELEGACAO"
+    #: A empresa já tem o máximo de chaves adicionais em vigor (ou de principais anteriores em sobreposição).
+    CHAVES_LIMITE = "CHAVES_LIMITE"
 
 
 @dataclass(frozen=True, slots=True)
@@ -878,6 +880,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o tenant já tem o máximo de exportações pendentes ou em processamento; nada foi criado",
         proxima_acao="aguarde uma exportação terminar (GET /v1/exportacoes) ou cancele uma em DELETE /v1/exportacoes/{id}",
         retryable=True,
+    ),
+    CodigoErro.CHAVES_LIMITE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Limite de chaves da empresa",
+        mensagem="a empresa já tem o máximo de chaves em vigor; nada foi criado nem trocado",
+        proxima_acao="revogue uma chave em DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id} e repita o pedido",
     ),
     CodigoErro.EXPORTACAO_NAO_CONCLUIDA: Definicao(
         origem=OrigemErro.VALIDACAO,

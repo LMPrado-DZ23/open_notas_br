@@ -434,7 +434,7 @@
           }
         },
         {
-          "name": "Revoga a API key de um tenant (operação de plataforma)",
+          "name": "Revoga todas as chaves de um tenant e, se pedido, os vínculos dele (operação de plataforma)",
           "request": {
             "method": "POST",
             "header": [
@@ -471,7 +471,7 @@
                 "revogar-chave"
               ]
             },
-            "description": "Mata a credencial sem emitir outra (adendo §5).\n\nQuem usa: operador diante de vazamento ou desligamento. O tenant fica **sem acesso** até que\noutra chave seja emitida — comportamento correto para credencial comprometida, e diferente de\nrotação, que já devolve a nova ao dono.\n\n`404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não\ndescobre pelo código de erro)."
+            "description": "Mata as chaves da empresa sem emitir outra (adendo §5), diante de vazamento ou desligamento.\n\nCaem na mesma transação a principal, as anteriores em sobreposição e **todas** as adicionais. Nenhuma chave da empresa\nvale até que a plataforma ou o consumidor dono emita outra; para impedir também o dono, suspenda o consumidor.\n\n**O vínculo não cai sozinho:** é a credencial de outro consumidor, que continua acessando a empresa. A resposta lista\nos que seguem ativos, e `encerrar_vinculos=true` os encerra junto. Repetir com o parâmetro encerra os que ficaram.\n\n`404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não\ndescobre pelo código de erro)."
           }
         }
       ]
@@ -1999,7 +1999,7 @@
                 "consumidores"
               ]
             },
-            "description": "Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição traz uma nova e anula a perdida; fora disso, vem nula.",
+            "description": "Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e anula a perdida; fora disso, vem nula.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"slug\": \"brizu\",\n  \"nome\": \"Brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
@@ -2334,7 +2334,7 @@
                 "tenants"
               ]
             },
-            "description": "A chave nasce com os escopos de `escopos` (sem o campo: leitura, emissao, eventos e recebidos), nunca com `producao`, e com prazo que não passa do da credencial que cria a empresa. Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição traz uma nova e anula a perdida; fora disso, vem nula.",
+            "description": "A chave nasce com os escopos de `escopos` (sem o campo: leitura, emissao, eventos e recebidos), nunca com `producao`, e com prazo que não passa do da credencial que cria a empresa. Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e anula a perdida; fora disso, vem nula.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"slug\": \"barbearia-centro\",\n  \"nome\": \"Barbearia Centro LTDA\",\n  \"email_contato\": \"\",\n  \"webhook_url\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
@@ -2748,7 +2748,7 @@
                 "rotacionar-chave"
               ]
             },
-            "description": "A conta, a numeração, os documentos e a idempotência são os mesmos: só a credencial muda. A anterior deixa de valer na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave.",
+            "description": "A conta, a numeração, os documentos e a idempotência são os mesmos: só a credencial muda. A anterior deixa de valer na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave. A troca nunca cria, devolve nem prolonga `producao`: veja `escopos`, `dias_validade` e `producao_retirada`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0,\n  \"sobreposicao_segundos\": 0\n}",

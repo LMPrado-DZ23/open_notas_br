@@ -80,6 +80,8 @@ def upgrade() -> None:
         sa.Column("chave_hash", sa.String(64), nullable=False),
         sa.Column("impressao", sa.String(64), nullable=False),
         sa.Column("prefixo", sa.String(16), nullable=False),
+        sa.Column("pedida_por", sa.String(80), nullable=False),
+        sa.Column("em_uso_desde", sa.DateTime(timezone=True)),
         sa.Column("tenant_id", sa.Uuid()),
         sa.Column("consumidor_criado_id", sa.Uuid()),
         *_datas(),
@@ -98,6 +100,7 @@ def upgrade() -> None:
             name=op.f(f"ck_{CRIACOES}_um_recurso"),
         ),
     )
+    op.create_index(op.f(f"ix_{CRIACOES}_tenant_id"), CRIACOES, ["tenant_id"])
 
     op.add_column(VINCULOS, sa.Column("consumidor_slug", sa.String(64)))
     op.alter_column(VINCULOS, "consumidor_id", existing_type=sa.Uuid(), nullable=True)

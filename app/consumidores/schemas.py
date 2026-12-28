@@ -237,13 +237,20 @@ class TrocarChaveIn(Estrito):
     escopos: list[EscopoDeChave] | None = Field(
         default=None,
         min_length=1,
-        description="Sem o campo, os da atual. `producao` só é aceito se a atual já tem: quem o dá é a plataforma",
+        description=(
+            "Sem o campo, os da atual; se ela não tem escopos declarados, `leitura`, `emissao`, `eventos` e `recebidos`. "
+            "`producao` só é aceito se a atual já tem, e só passa adiante com ela em vigor; vencida ou revogada, a nova sai "
+            "sem `producao` e `producao_retirada` diz isso"
+        ),
     )
     dias_validade: int | None = Field(
         default=None,
         ge=1,
         le=3650,
-        description="Sem o campo, o prazo da atual (vencida: `422`). `null` = sem prazo próprio",
+        description=(
+            "Sem o campo, o prazo da atual (vencida: `422`). `null` = sem prazo próprio. Com `producao`, o vencimento nunca "
+            "passa do da atual: `null` fica com o dela, e mais que isso é `403`"
+        ),
     )
     sobreposicao_segundos: int = Field(
         default=0,
@@ -258,6 +265,13 @@ class TrocarChaveIn(Estrito):
 
 class ChaveTrocadaOut(TenantKeyRotacionadaOut):
     chave_anterior_valida_ate: datetime | None = None
+    producao_retirada: bool = Field(
+        default=False,
+        description=(
+            "A anterior tinha `producao` (ou não tinha escopos declarados) e a nova não tem. Quem a concede de novo é a "
+            "plataforma"
+        ),
+    )
 
 
 class EmpresaIn(Estrito):
@@ -410,6 +424,17 @@ class VinculoOut(BaseModel):
     chave_emitida_em: datetime | None = None
     expira_em: datetime | None = None
     delegacao: dict[str, object] | None = None
+
+
+class AcessoRevogadoOut(BaseModel):
+    tenant_id: uuid.UUID
+    chaves_encerradas: int = Field(
+        description="Chaves que caíram além da principal: adicionais e anteriores ainda em sobreposição"
+    )
+    vinculos_encerrados: list[VinculoOut]
+    vinculos_ativos: list[VinculoOut] = Field(
+        description="Autorizações a outros consumidores que **continuam valendo**; `encerrar_vinculos=true` as encerra"
+    )
 
 
 class VinculoCredencialOut(VinculoOut):

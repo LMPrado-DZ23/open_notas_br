@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import auditoria as trilha
 from app.core.security import PREFIXO_CHAVE_CONSUMIDOR, gerar_api_key, hash_api_key
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import (
@@ -455,6 +456,11 @@ async def autorizar_vinculo(
     (`VinculoConsumidor.consumidor_slug`) e se comporta como as outras: o tenant não consulta por aqui o cadastro de
     consumidores da plataforma.
     """
+    # A linha travada e relida, como na rotação: a revogação do acesso que chegou antes não deixa passar vínculo novo.
+    autenticada = tenant.api_key_hash
+    await sessao.refresh(tenant, with_for_update=True)
+    if tenant.api_key_hash != autenticada:
+        raise tenant_service.CredencialInvalida("a chave foi trocada ou revogada durante o pedido")
     expira_em = tenant_service.limitar_a_credencial(
         tenant.api_key_escopos,
         tenant.api_key_expira_em,
@@ -544,6 +550,62 @@ async def revogar_vinculo(
         vinculo.chave_hash = None
         await sessao.flush()
     return vinculo, slug
+
+
+@dataclass(frozen=True, slots=True)
+class AcessoRevogado:
+    """O que a revogação da plataforma fez. `vinculos`: os que valiam até ela, encerrados ou não conforme o pedido."""
+
+    chaves_encerradas: int
+    vinculos: list[tuple[VinculoConsumidor, str]]
+
+
+async def revogar_acesso(
+    sessao: AsyncSession, tenant_id: uuid.UUID, *, ator: str, encerrar_vinculos: bool
+) -> AcessoRevogado:
+    """Revoga toda chave da empresa e, se pedido, os vínculos vigentes, na mesma transação e cada um na trilha.
+
+    Tenant inexistente: `ErroDeTenant`. O vínculo é credencial de outro consumidor: sem o pedido explícito, continua
+    valendo e volta na resposta.
+    """
+    tenant, encerradas = await tenant_service.revogar_chaves(sessao, tenant_id, ator=ator)
+    await trilha.registrar(
+        sessao,
+        acao="tenant.revogar_chave",
+        recurso_tipo="tenant",
+        recurso_id=str(tenant_id),
+        tenant_id=tenant_id,
+        ator=ator,
+        resultado="revogada",
+        detalhe={"prefixo_anterior": tenant.api_key_prefix},
+    )
+    vigentes = set(
+        await sessao.scalars(
+            select(VinculoConsumidor.id)
+            .where(VinculoConsumidor.tenant_id == tenant_id, vinculo_vigente())
+            # A emissão simultânea da credencial de um deles espera e já o encontra encerrado.
+            .with_for_update()
+        )
+    )
+    vinculos = [
+        par for par in await listar_vinculos_do_tenant(sessao, tenant_id) if par[0].id in vigentes
+    ]
+    if encerrar_vinculos:
+        for vinculo, _slug in vinculos:
+            vinculo.revogado_em = datetime.now(UTC)
+            vinculo.chave_hash = None
+            await trilha.registrar(
+                sessao,
+                acao="vinculo.revogar",
+                recurso_tipo="vinculo_consumidor",
+                recurso_id=str(vinculo.id),
+                tenant_id=tenant_id,
+                ator=ator,
+                resultado="revogado",
+                detalhe={"escopos": ",".join(sorted(vinculo.escopos))},
+            )
+        await sessao.flush()
+    return AcessoRevogado(encerradas, vinculos)
 
 
 async def listar_vinculos_do_consumidor(

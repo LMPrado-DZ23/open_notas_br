@@ -1,7 +1,7 @@
 """Chaves adicionais da empresa: criar, listar, revogar e a sobreposição da principal trocada.
 
-Toda função recebe o `tenant_id` e filtra por ele. Quem pode pedir é da rota: o consumidor dono (`service.tenant_do_dono`) ou
-a plataforma. Nenhuma chave de empresa chega aqui.
+Toda função recebe o `tenant_id` e filtra por ele. Quem pode pedir é da rota: o consumidor dono
+(`consumidores.service.empresa_do_dono`) ou a plataforma. Nenhuma chave de empresa chega aqui.
 """
 
 from __future__ import annotations
@@ -10,10 +10,12 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import auditoria
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.config import get_settings
 from app.core.security import gerar_api_key, hash_api_key
 from app.core.transmissao import exigir_escopo_de_emissao
 from app.db.models.tenant import ChaveDeTenant, Tenant
@@ -34,7 +36,10 @@ async def criar(
     expira_em: datetime | None,
     ator: str,
 ) -> tuple[ChaveDeTenant, str]:
-    """Chave nova, sem tocar em nenhuma outra. Em claro, só no retorno."""
+    """Chave nova, sem tocar em nenhuma outra. Em claro, só no retorno. Com a empresa no teto, `CHAVES_LIMITE`."""
+    # A empresa travada põe em fila a criação simultânea (o teto não é furado) e a revogação do acesso.
+    await sessao.execute(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update())
+    await _exigir_vaga(sessao, tenant_id, anteriores=False)
     valor, prefixo, chave_hash = gerar_api_key()
     chave = ChaveDeTenant(
         tenant_id=tenant_id,
@@ -48,6 +53,25 @@ async def criar(
     await sessao.flush()
     await _na_trilha(sessao, chave, acao="tenant.chave.criar", antes="inexistente", ator=ator)
     return chave, valor
+
+
+async def _exigir_vaga(sessao: AsyncSession, tenant_id: uuid.UUID, *, anteriores: bool) -> None:
+    """Teto de chaves em vigor. As anteriores contam à parte: a sobreposição não ocupa a vaga de uma adicional."""
+    teto = get_settings().chaves_ativas_por_empresa
+    em_vigor = await sessao.scalar(
+        select(func.count())
+        .select_from(ChaveDeTenant)
+        .where(_em_vigor(tenant_id), ChaveDeTenant.principal_anterior.is_(anteriores))
+    )
+    if (em_vigor or 0) >= teto:
+        raise ErroDeCliente(
+            CodigoErro.CHAVES_LIMITE,
+            detalhe=(
+                f"já há {teto} principais anteriores em sobreposição: revogue uma ou troque sem sobreposição"
+                if anteriores
+                else f"a empresa já tem {teto} chaves adicionais em vigor"
+            ),
+        )
 
 
 async def listar(sessao: AsyncSession, tenant_id: uuid.UUID) -> Sequence[ChaveDeTenant]:
@@ -124,6 +148,11 @@ def _em_vigor(tenant_id: uuid.UUID) -> ColumnElement[bool]:
     )
 
 
+def principal_em_vigor(tenant: Tenant) -> bool:
+    prazo = tenant.api_key_expira_em
+    return tenant.api_key_revogada_em is None and (prazo is None or prazo > datetime.now(UTC))
+
+
 async def encerrar_anteriores(sessao: AsyncSession, tenant_id: uuid.UUID) -> None:
     """Fim da sobreposição de toda principal anterior: troca sem sobreposição e revogação valem para ela também."""
     anteriores = await sessao.scalars(
@@ -134,15 +163,29 @@ async def encerrar_anteriores(sessao: AsyncSession, tenant_id: uuid.UUID) -> Non
     await sessao.flush()
 
 
-def manter_anterior(sessao: AsyncSession, tenant: Tenant, *, ate: datetime) -> datetime | None:
+async def encerrar_todas(sessao: AsyncSession, tenant_id: uuid.UUID, *, ator: str) -> int:
+    """Revoga toda chave em vigor da empresa além da principal, adicionais e anteriores, cada uma na trilha."""
+    vivas = (await sessao.scalars(select(ChaveDeTenant).where(_em_vigor(tenant_id)))).all()
+    for chave in vivas:
+        _revogar(chave)
+    await sessao.flush()
+    for chave in vivas:
+        await _na_trilha(sessao, chave, acao="tenant.chave.revogar", antes="ativa", ator=ator)
+    return len(vivas)
+
+
+async def manter_anterior(
+    sessao: AsyncSession, tenant: Tenant, *, ate: datetime
+) -> datetime | None:
     """A principal de agora, antes de ser trocada, continua valendo até `ate` ou até o prazo dela, o que vier antes.
 
     Chave que já não vale (vencida ou revogada) não volta: devolve `None`.
     """
+    if not principal_em_vigor(tenant):
+        return None
     if tenant.api_key_expira_em is not None:
         ate = min(ate, tenant.api_key_expira_em)
-    if tenant.api_key_revogada_em is not None or ate <= datetime.now(UTC):
-        return None
+    await _exigir_vaga(sessao, tenant.id, anteriores=True)
     sessao.add(
         ChaveDeTenant(
             tenant_id=tenant.id,
@@ -158,10 +201,11 @@ def manter_anterior(sessao: AsyncSession, tenant: Tenant, *, ate: datetime) -> d
 
 
 async def exigir_emissao_da_empresa(sessao: AsyncSession, tenant: Tenant) -> None:
-    """A trava de escopo do worker, que transmite sem chave na mão: alguma chave em vigor da empresa precisa de `emissao`.
+    """A trava de escopo do worker, que transmite sem chave na mão: a principal da empresa tem `emissao` ou, senão, alguma
+    adicional em vigor tem.
 
-    Basta a principal. Sem ela, vale uma adicional: a nota emitida em contingência por essa chave tem prazo legal para
-    chegar ao autorizador, e a principal pode ser só de leitura.
+    Da principal só se olham os escopos, como sempre foi. A adicional vale porque a nota emitida em contingência por ela tem
+    prazo legal para chegar ao autorizador, e a principal pode ser só de leitura.
     """
     if "emissao" in (tenant.api_key_escopos or []):
         return
@@ -178,9 +222,11 @@ __all__ = [
     "ChaveNaoEncontrada",
     "criar",
     "encerrar_anteriores",
+    "encerrar_todas",
     "exigir_emissao_da_empresa",
     "listar",
     "manter_anterior",
     "por_hash",
+    "principal_em_vigor",
     "revogar",
 ]

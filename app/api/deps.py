@@ -19,6 +19,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.consumidores import contexto as contexto_consumidor
 from app.consumidores import cota as cota_consumidor
+from app.consumidores import criacao
 from app.consumidores import service as consumidor_service
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
@@ -344,6 +345,11 @@ def tenant_autenticado(request: Request) -> Tenant:
     return tenant
 
 
+_QUEM_EMITE_OUTRA = (
+    "peça outra a quem administra a empresa: o consumidor dono ou a administração da plataforma"
+)
+
+
 async def tenant_atual(
     request: Request,
     x_api_key: str | None = Header(
@@ -376,6 +382,11 @@ async def tenant_atual(
         registrar_tenant_autenticado(request, tenant)
         await marcar_consumidor(request, db, consumidor, tenant, settings)
         return tenant
+    except (ErroDeCliente, cota_consumidor.LimiteDoConsumidor):
+        # Recusada por escopo ou cota, a chave não entra no contador, mas alguém a tem: a repetição da criação não a anula.
+        await criacao.marcar_em_uso(db, tenant.id, tenant.api_key_prefix)
+        await db.commit()
+        raise
     except CredencialInvalida as exc:
         cota_consumidor.recusar_se_ip_esgotado(request)
         raise HTTPException(
@@ -391,13 +402,13 @@ async def tenant_atual(
         # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial revogada; peça outra à administração da plataforma",
+            detail=f"credencial revogada; {_QUEM_EMITE_OUTRA}",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
     except CredencialExpirada as exc:
         cota_consumidor.recusar_se_ip_esgotado(request)
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial expirada; peça outra à administração da plataforma",
+            detail=f"credencial expirada; {_QUEM_EMITE_OUTRA}",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc

@@ -55,15 +55,16 @@ Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 00
 
 ### `POST /v1/admin/tenants/{tenant_id}/revogar-chave`
 
-Revoga a API key de um tenant (operação de plataforma)
+Revoga todas as chaves de um tenant e, se pedido, os vínculos dele (operação de plataforma)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `encerrar_vinculos` | query | não | boolean | Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo |
 | `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
-- `204`: Successful Response
+- `200`: Successful Response
 - `422`: Validation Error
 
 ### `POST /v1/admin/tenants/{tenant_id}/chave`

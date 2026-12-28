@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Final, Self
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores import service
@@ -40,17 +40,26 @@ PLATAFORMA: Final = "plataforma"
 
 @dataclass(frozen=True, slots=True)
 class Pedido:
-    """A criação pedida: quem, com que chave de idempotência (só o resumo dela) e a impressão do corpo."""
+    """A criação pedida: quem, por qual credencial (id) ou operador, com que chave de idempotência (só o resumo dela) e a
+    impressão do corpo."""
 
     solicitante: uuid.UUID | None
+    pedida_por: str
     chave_hash: str
     impressao: str
 
     @classmethod
-    def de(cls, solicitante: uuid.UUID | None, chave: str, rota: str, corpo: BaseModel) -> Self:
-        return cls(
-            solicitante, hashlib.sha256(chave.encode()).hexdigest(), str(impressao(rota, corpo))
-        )
+    def de(
+        cls,
+        solicitante: uuid.UUID | None,
+        chave: str,
+        rota: str,
+        corpo: BaseModel,
+        *,
+        pedida_por: str,
+    ) -> Self:
+        resumo = hashlib.sha256(chave.encode()).hexdigest()
+        return cls(solicitante, pedida_por, resumo, str(impressao(rota, corpo)))
 
     async def anterior(self, sessao: AsyncSession) -> CriacaoIdempotente | None:
         """O que esta chave já criou, com a trava dela até o fim da transação: a repetição simultânea espera."""
@@ -75,6 +84,7 @@ class Pedido:
                 chave_hash=self.chave_hash,
                 impressao=self.impressao,
                 prefixo=prefixo,
+                pedida_por=self.pedida_por,
                 tenant_id=criado.id if isinstance(criado, Tenant) else None,
                 consumidor_criado_id=criado.id if isinstance(criado, Consumidor) else None,
             )
@@ -82,21 +92,36 @@ class Pedido:
         await sessao.flush()
 
 
+async def marcar_em_uso(sessao: AsyncSession, tenant_id: uuid.UUID, prefixo: str) -> None:
+    """A chave entregue na criação chegou numa requisição recusada depois de autenticada: não se repõe mais."""
+    await sessao.execute(
+        update(CriacaoIdempotente)
+        .where(
+            CriacaoIdempotente.tenant_id == tenant_id,
+            CriacaoIdempotente.prefixo == prefixo,
+            CriacaoIdempotente.em_uso_desde.is_(None),
+        )
+        .values(em_uso_desde=func.now())
+    )
+
+
 async def _pode_repor(
-    sessao: AsyncSession, feita: CriacaoIdempotente, usada_por: ColumnElement[bool]
+    sessao: AsyncSession,
+    feita: CriacaoIdempotente,
+    pedida_por: str,
+    usada_por: ColumnElement[bool],
 ) -> bool:
-    """Recente e sem nenhuma requisição autenticada: ninguém tem, em uso, a credencial que a criação entregou."""
+    """Para a mesma credencial que criou, recente e sem nenhuma requisição autenticada: ninguém tem, em uso, a que a criação
+    entregou."""
+    if feita.pedida_por != pedida_por or feita.em_uso_desde is not None:
+        return False
     if datetime.now(UTC) - feita.created_at > JANELA_DA_REPOSICAO:
         return False
     return await sessao.scalar(select(UsoConsumidor.id).where(usada_por).limit(1)) is None
 
 
 async def repetir_empresa(
-    sessao: AsyncSession,
-    feita: CriacaoIdempotente,
-    *,
-    ator: str,
-    expira_da_credencial: datetime | None,
+    sessao: AsyncSession, feita: CriacaoIdempotente, *, pedida_por: str, ator: str
 ) -> tuple[Tenant, str | None, str | None]:
     """A empresa já criada, com chave e segredo de webhook novos quando dá para repor; senão, os dois nulos."""
     tenant = await sessao.get_one(
@@ -105,12 +130,10 @@ async def repetir_empresa(
     if (
         tenant.api_key_prefix != feita.prefixo
         or tenant.api_key_revogada_em is not None
-        or not await _pode_repor(sessao, feita, UsoConsumidor.tenant_id == tenant.id)
+        or not await _pode_repor(sessao, feita, pedida_por, UsoConsumidor.tenant_id == tenant.id)
     ):
         return tenant, None, None
-    chave, segredo = await tenant_service.repor_chave_da_criacao(
-        sessao, tenant, ator=ator, expira_da_credencial=expira_da_credencial
-    )
+    chave, segredo = await tenant_service.repor_chave_da_criacao(sessao, tenant, ator=ator)
     feita.prefixo = tenant.api_key_prefix
     return tenant, chave, segredo
 
@@ -130,7 +153,7 @@ async def repetir_consumidor(
         .with_for_update()
     )
     if perdida is None or not await _pode_repor(
-        sessao, feita, UsoConsumidor.consumidor_id == consumidor.id
+        sessao, feita, ator, UsoConsumidor.consumidor_id == consumidor.id
     ):
         return consumidor, None
     await service.revogar_credencial(sessao, consumidor.id, perdida.id)
@@ -151,4 +174,10 @@ async def repetir_consumidor(
     return consumidor, (credencial, chave)
 
 
-__all__ = ["JANELA_DA_REPOSICAO", "Pedido", "repetir_consumidor", "repetir_empresa"]
+__all__ = [
+    "JANELA_DA_REPOSICAO",
+    "Pedido",
+    "marcar_em_uso",
+    "repetir_consumidor",
+    "repetir_empresa",
+]

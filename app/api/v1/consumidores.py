@@ -83,7 +83,8 @@ LIMITE_PAGINA = 200
 _IDEMPOTENCIA = (
     "Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; "
     "outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e "
-    "ainda não passaram 15 minutos, a repetição traz uma nova e anula a perdida; fora disso, vem nula."
+    "ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e "
+    "anula a perdida; fora disso, vem nula."
 )
 #: Página da lista de entregas do consumidor: a mesma da lista do tenant.
 LIMITE_ENTREGAS = 200
@@ -153,7 +154,7 @@ async def criar_consumidor(
     db: AsyncSession = Depends(get_session),
 ) -> ConsumidorCriadoOut:
     pedido = (
-        criacao.Pedido.de(None, idempotency_key, "/v1/admin/consumidores", dados)
+        criacao.Pedido.de(None, idempotency_key, "/v1/admin/consumidores", dados, pedida_por=ator)
         if idempotency_key
         else None
     )
@@ -544,7 +545,13 @@ async def criar_tenant(
     db: AsyncSession = Depends(get_session),
 ) -> TenantDoConsumidorCriadoOut:
     pedido = (
-        criacao.Pedido.de(acesso.consumidor.id, idempotency_key, "/v1/consumidor/tenants", dados)
+        criacao.Pedido.de(
+            acesso.consumidor.id,
+            idempotency_key,
+            "/v1/consumidor/tenants",
+            dados,
+            pedida_por=str(acesso.credencial.id),
+        )
         if idempotency_key
         else None
     )
@@ -552,8 +559,8 @@ async def criar_tenant(
         tenant, reposta, segredo = await criacao.repetir_empresa(
             db,
             feita,
+            pedida_por=pedido.pedida_por,
             ator=acesso.credencial.prefixo,
-            expira_da_credencial=acesso.credencial.expira_em,
         )
         await db.commit()
         resposta.status_code = status.HTTP_200_OK
@@ -699,7 +706,8 @@ async def revogar_chave_da_empresa(
     summary="Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)",
     description=(
         "A conta, a numeração, os documentos e a idempotência são os mesmos: só a credencial muda. A anterior deixa de valer "
-        "na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave."
+        "na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave. "
+        "A troca nunca cria, devolve nem prolonga `producao`: veja `escopos`, `dias_validade` e `producao_retirada`."
     ),
     dependencies=[Depends(resposta_com_segredo)],
 )
@@ -710,7 +718,7 @@ async def trocar_chave_da_empresa(
     db: AsyncSession = Depends(get_session),
 ) -> ChaveTrocadaOut:
     empresa = await _empresa_do_dono(db, acesso, tenant_id)
-    tenant, chave, ate = await tenant_service.trocar_pelo_dono(
+    feita = await tenant_service.trocar_pelo_dono(
         db,
         empresa.id,
         tenant_service.TrocaPeloDono(
@@ -724,12 +732,13 @@ async def trocar_chave_da_empresa(
     )
     await db.commit()
     return ChaveTrocadaOut(
-        tenant_id=tenant.id,
-        api_key=chave,
-        api_key_prefix=tenant.api_key_prefix,
-        api_key_expira_em=tenant.api_key_expira_em,
-        api_key_escopos=tenant.api_key_escopos,
-        chave_anterior_valida_ate=ate,
+        tenant_id=feita.tenant.id,
+        api_key=feita.chave,
+        api_key_prefix=feita.tenant.api_key_prefix,
+        api_key_expira_em=feita.tenant.api_key_expira_em,
+        api_key_escopos=feita.tenant.api_key_escopos,
+        chave_anterior_valida_ate=feita.anterior_ate,
+        producao_retirada=feita.producao_retirada,
     )
 
 

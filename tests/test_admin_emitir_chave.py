@@ -101,7 +101,7 @@ async def test_devolve_o_acesso_de_chave_vencida_e_de_revogada(cliente, sessao_d
     revogada = await cliente.post(
         f"/v1/admin/tenants/{tenant['id']}/revogar-chave", headers=CAB_ADMIN
     )
-    assert revogada.status_code == 204
+    assert revogada.status_code == 200
     outra = (await _emitir(cliente, tenant["id"], **AMPLA)).json()
     assert (await cliente.get("/v1/me", headers=_cab(outra["api_key"]))).status_code == 200
     assert (await cliente.get("/v1/me", headers=_cab(nova["api_key"]))).status_code == 401
