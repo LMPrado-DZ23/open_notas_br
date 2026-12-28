@@ -32,8 +32,9 @@ from app.danfe.comum import (
     qr_para_imagem,
 )
 from app.danfe.deterministico import novo_canvas
-from app.danfe.formatos import decimal_do_xml, para_repetir, quebrar
+from app.danfe.formatos import para_repetir, quebrar
 from app.danfe.marca_dagua import CanvasComMarca
+from app.danfe.mdfe_modais import NOMES, numero_do_xml
 from app.danfe.quadros import Estilo, Folha
 
 if TYPE_CHECKING:
@@ -58,14 +59,6 @@ LADO_QR = 26.0
 #: Metade direita do bloco do código de barras e da chave.
 COLUNA_DIREITA = ESTILO.margem + 98.0
 OBSERVACOES = "Observações"
-
-
-def _numero(valor: str) -> str:
-    """O número do XML com separadores brasileiros e as mesmas casas."""
-    numero = decimal_do_xml(valor)
-    if numero is None:
-        return valor
-    return f"{numero:,f}".translate(str.maketrans(",.", ".,"))
 
 
 @dataclass(frozen=True)
@@ -166,6 +159,7 @@ class _Damdfe:
                 ("UF Descarreg.", d.uf_fim, 32),
             ),
         )
+        y = self._destaque(y)
         avisos = avisos_sem_valor_fiscal(
             "mdfe", d.ambiente, d.protocolo, tipo_emissao=d.tipo_emissao, status=d.status
         )
@@ -192,19 +186,46 @@ class _Damdfe:
             x += largura
         return y + 8.5
 
+    def _destaque(self, y: float) -> float:
+        """O destaque do modal sob a identificação: a embarcação ou a composição do trem."""
+        modal = self.repetidos.dados_modal
+        if modal is None or not modal.destaque:
+            return y
+        if modal.destaque_titulo:
+            self.folha.texto(
+                ESTILO.margem, y + 4.5, modal.destaque_titulo, corpo=9, fonte=ESTILO.negrito
+            )
+            y += 5.5
+        x = ESTILO.margem
+        for rotulo, valor, largura in modal.destaque:
+            self.folha.caixa(x, y + 0.8, largura, 8.5)
+            self.folha.texto(x + 1, y + 3.4, rotulo, corpo=6)
+            linha = self._linhas(valor, largura - 2, 8.5, ESTILO.negrito)[:1]
+            self.folha.texto(x + 1, y + 7.8, "".join(linha), corpo=8.5, fonte=ESTILO.negrito)
+            x += largura
+        return y + 9.3
+
     def _controle(self, y: float) -> float:
         """Totais e protocolo à esquerda; código de barras, chave e consulta à direita."""
         f, d, margem = self.folha, self.repetidos, ESTILO.margem
         largura_direita = margem + UTIL - COLUNA_DIREITA
-        f.texto(margem, y + 3.5, "Modelo Rodoviário de Carga", corpo=9, fonte=ESTILO.negrito)
+        nome = NOMES.get(d.codigo_modal, "")
+        titulo = " ".join(filter(None, ("Modelo", nome, "de Carga")))
+        f.texto(margem, y + 3.5, titulo, corpo=9, fonte=ESTILO.negrito)
         f.texto(COLUNA_DIREITA, y + 2, "CONTROLE DO FISCO", corpo=6)
         unidade = {"KG": "Kg", "TON": "Ton"}.get(d.unidade_carga, d.unidade_carga)
         x = margem
-        for rotulo, valor, largura in (
+        totais = [
             ("Qtd. CT-e", d.quantidade_cte or "0", 22),
             ("Qtd. NF-e", d.quantidade_nfe or "0", 22),
-            (f"Peso total ({unidade})", _numero(d.quantidade_carga), 48),
-        ):
+            (f"Peso total ({unidade})", numero_do_xml(d.quantidade_carga), 48),
+        ]
+        if d.quantidade_mdfe:
+            totais[2:] = [
+                ("Qtd. MDF-e Ref.", d.quantidade_mdfe, 22),
+                (totais[2][0], totais[2][1], 25),
+            ]
+        for rotulo, valor, largura in totais:
             f.caixa(x, y + 6, largura, 9)
             f.texto(x + 1, y + 8.6, rotulo, corpo=6)
             f.texto(x + 1, y + 13.5, valor, corpo=9, fonte=ESTILO.negrito)
@@ -321,23 +342,33 @@ class _Damdfe:
                 self._regua(x, sum(c.largura for c in colunas), self.y, tracejada=True)
         self.y += 2.5
 
+    def lado_a_lado(
+        self,
+        esquerdo: tuple[str, list[_Coluna], list[list[str]]],
+        direito: tuple[str, list[_Coluna], list[list[str]]],
+    ) -> None:
+        metade = UTIL / 2 - 2
+        topo, pagina = self.y, self.paginas
+        self.tabela(*esquerdo)
+        fim, pagina_da_esquerda = self.y, self.paginas
+        if pagina_da_esquerda == pagina:
+            self.y = topo
+        direita = ESTILO.margem + metade + 4 if pagina_da_esquerda == pagina else ESTILO.margem
+        self.tabela(*direito, x=direita)
+        if self.paginas == pagina:
+            self.y = max(self.y, fim)
+
     def veiculo_e_condutor(self) -> None:
         d = self.dados
         veiculos = [[d.placa, d.rntrc_tracao], *[list(r) for r in d.reboques]]
         condutores = [[cpf, nome] for nome, cpf in d.condutores]
         metade = UTIL / 2 - 2
-        topo, pagina = self.y, self.paginas
-        self.tabela("Veículo", [_Coluna("Placa", 40), _Coluna("RNTRC", metade - 40)], veiculos)
-        fim, pagina_do_veiculo = self.y, self.paginas
-        if pagina_do_veiculo == pagina:
-            self.y = topo
-        colunas = [_Coluna("CPF", 30), _Coluna("Nome", metade - 30)]
-        direita = ESTILO.margem + metade + 4 if pagina_do_veiculo == pagina else ESTILO.margem
-        self.tabela("Condutor", colunas, condutores, x=direita)
-        if self.paginas == pagina:
-            self.y = max(self.y, fim)
+        self.lado_a_lado(
+            ("Veículo", [_Coluna("Placa", 40), _Coluna("RNTRC", metade - 40)], veiculos),
+            ("Condutor", [_Coluna("CPF", 30), _Coluna("Nome", metade - 30)], condutores),
+        )
 
-    def corpo(self) -> None:
+    def rodoviario(self) -> None:
         d = self.dados
         self.veiculo_e_condutor()
         if d.vale_pedagio:
@@ -350,9 +381,22 @@ class _Damdfe:
                 ],
                 [[valor or "-" for valor in dispositivo] for dispositivo in d.vale_pedagio],
             )
+
+    def corpo(self) -> None:
+        d = self.dados
+        if d.dados_modal is None:
+            self.rodoviario()
+        else:
+            for faixa in d.dados_modal.faixas:
+                quadros = [(q.titulo, [_Coluna(*c) for c in q.colunas], q.linhas) for q in faixa]
+                if len(quadros) == 2:
+                    self.lado_a_lado(*quadros)
+                else:
+                    self.tabela(*quadros[0])
         documentos = [
             *[("CT-e", chave) for chave in d.chaves_cte],
             *[("NF-e", chave) for chave in d.chaves_nfe],
+            *[("MDF-e", chave) for chave in d.chaves_mdfe],
         ]
         if documentos:
             self.tabela(
@@ -374,7 +418,7 @@ class _Damdfe:
         self.tabela(
             OBSERVACOES,
             [_Coluna("", UTIL)],
-            [[d.informacoes_adicionais]] if d.informacoes_adicionais else [],
+            [[texto] for texto in (d.informacoes_adicionais, d.informacoes_fisco) if texto],
         )
         self.tabela(
             "PERCURSO",
@@ -387,6 +431,13 @@ class _Damdfe:
                 ]
             ],
         )
+        if d.dados_modal is not None:
+            self.tabela(
+                f"MODAL {NOMES.get(d.codigo_modal, '').upper()}",
+                [_Coluna("Modal", 40), _Coluna("Valor da carga (R$)", UTIL - 40)],
+                [[d.modal, d.valor_carga]],
+            )
+            return
         self.tabela(
             "MODAL RODOVIÁRIO",
             [

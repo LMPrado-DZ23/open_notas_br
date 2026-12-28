@@ -11,6 +11,7 @@ from app.danfe.avisos_do_impresso import CABECALHO, coletar
 
 from tests import golden_documentos as g
 from tests.construir import sem_campo
+from tests.damdfe_modais import MODAIS, mdfe_do_modal
 from tests.impressos_comum import ler_paginas
 from tests.test_contrato_v2_nfse import tenant
 from tests.test_integracoes import cabecalho
@@ -34,6 +35,7 @@ IMPRESSOS: dict[str, tuple[str, str, Callable[[], bytes]]] = {
         lambda: sem_campo(g.mdfe_damdfe(), "MDFe/infMDFeSupl/qrCodMDFe"),
     ),
     "damdfe_sem_protocolo": ("mdfe", "damdfe", lambda: g.mdfe_damdfe(com_protocolo=False)),
+    **{f"damdfe_{m}": ("mdfe", "damdfe", lambda m=m: mdfe_do_modal(m)) for m in MODAIS},
 }
 
 

@@ -1003,7 +1003,7 @@ def test_damdfe_ignora_chave_de_nfe_e_condutor_vazios() -> None:
     xml = com_campo(xml, "MDFe/infMDFe/infModal/rodo/veicTracao/condutor/xNome", "")
     corpo = colapsar(texto_normalizado(gerar("mdfe", xml, formato="damdfe")))
     assert "NF-e - " not in corpo
-    assert "CONDUTOR" not in corpo
+    assert "111.444.777-35" not in corpo
 
 
 @pytest.mark.parametrize("caso", [POR_NOME["dacte"], POR_NOME["damdfe"]], ids=["dacte", "damdfe"])

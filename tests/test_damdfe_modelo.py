@@ -126,9 +126,9 @@ def test_unidades_de_transporte_e_de_carga_do_documento_vinculado() -> None:
     )
     dados = extrair_damdfe(xml[:fim] + unidades + xml[fim:])
     (chave,) = dados.chaves_cte
-    assert dados.unidades_transporte == {chave: ["ABC1D23"]}
-    assert dados.unidades_carga == {chave: ["CONT0000001"]}
-    assert "CONT0000001" in _textos(gerar_damdfe(dados))
+    assert dados.unidades_transporte == {chave: ["Rodoviário Tração ABC1D23"]}
+    assert dados.unidades_carga == {chave: ["Container CONT0000001"]}
+    assert "Container CONT0000001" in _textos(gerar_damdfe(dados))
 
 
 def test_sem_qr_code_o_lugar_fica_vazio_e_o_aviso_vai_fora_do_papel() -> None:

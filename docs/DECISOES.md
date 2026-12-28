@@ -3702,7 +3702,19 @@ Fonte: MOC MDF-e 3.00b, Anexo II, itens 2.1, 2.3, 2.4, 2.5, 2.6.1 e figuras 2.7.
 - Modal, tipo do transportador, percurso, tara, capacidades e valor da carga não estão na figura: saem abaixo dela (item 2.1).
 - Nenhum fundo é preenchido. A marca d'água fica centrada e menor, para não passar sob o código de barras e o QR Code, cujos
   fundos brancos a cortariam.
-- Limites: o logotipo do emitente não é impresso; só o modelo rodoviário segue figura própria.
+- Limites: o logotipo do emitente não é impresso.
+
+Modais (revisão impm2). O aéreo, o aquaviário e o ferroviário saíam com o título e os quadros do rodoviário. Cada um segue
+agora o seu modelo do Anexo II (2.7.3 a 2.7.8), em `app/danfe/mdfe_modais.py`:
+
+- aéreo: "Aeronave", "Voo" e "Aeródromo";
+- aquaviário: a embarcação no cabeçalho, "Dados do Terminal", e quadros para o que o XSD do modal traz além da figura
+  (IRIN, tipo, viagem, portos, navegação, MMSI, comboio e unidades vazias), além de "Qtd. MDF-e Ref." quando há `qMDFe`;
+- ferroviário: "Informações da composição do trem" e "Informações dos vagões" (série, número, sequência, tonelada útil,
+  peso de base de cálculo, peso real e tipo).
+
+O XML de outro emissor nesses modais continua imprimível (a emissão deste motor é só rodoviária). A unidade de transporte
+e a de carga saem com o tipo (`tpUnidTransp`, `tpUnidCarga`), e o papel traz o `xCpl` do emitente e o `infAdFisco`.
 
 ## 2026-12-28 — Cupom e DANFSe: achados da revisão impm1
 

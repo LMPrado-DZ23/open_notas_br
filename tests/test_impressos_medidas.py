@@ -148,8 +148,7 @@ def _faixas(pagina: Pagina) -> list[tuple[float, float]]:
 
 
 COM_QUADROS = sorted(
-    set(XML_POR_REPRESENTACAO)
-    - {("nfe", "etiquetas"), ("nfce", "cupom"), ("nfse", "danfse"), ("mdfe", "damdfe")}
+    set(XML_POR_REPRESENTACAO) - {("nfe", "etiquetas"), ("nfce", "cupom"), ("nfse", "danfse")}
 )
 
 
@@ -159,14 +158,30 @@ def test_nenhuma_linha_de_quadro_encosta_na_borda_nem_na_barra_de_titulo(represe
     xml = XML_POR_REPRESENTACAO[representacao]()
     conferidos = 0
     for pagina in ler_paginas(base.gerar(documento, xml, formato=formato)):
-        horizontais = [borda for _, y, _, topo in _quadros(pagina) for borda in (y, topo)] + [
-            borda for faixa in _faixas(pagina) for borda in faixa
-        ]
+        # (borda, onde começa, onde termina). O DAMDFE não tem quadro da largura da folha nem barra de título:
+        # valem as caixas e as linhas das tabelas, cada uma só no trecho que ocupa.
+        if documento == "mdfe":
+            horizontais = [
+                (borda, r.x, r.direita)
+                for r in pagina.retangulos + pagina.linhas
+                if r.cor is None and r.largura > 0
+                for borda in (r.y, r.topo)
+            ]
+        else:
+            horizontais = [
+                (borda, 0, pagina.largura)
+                for _, y, _, topo in _quadros(pagina)
+                for borda in (y, topo)
+            ] + [(borda, 0, pagina.largura) for faixa in _faixas(pagina) for borda in faixa]
         assert horizontais
         for texto in pagina.textos:
             # Maiúscula acima da linha de base e descendente abaixo dela (Helvetica e Times).
             alto, baixo = texto.y + 0.72 * texto.corpo, texto.y - 0.2 * texto.corpo
-            cortam = [borda for borda in horizontais if baixo < borda < alto]
+            cortam = [
+                borda
+                for borda, de, ate in horizontais
+                if baixo < borda < alto and de < texto.x + _largura(texto) and texto.x < ate
+            ]
             assert cortam == [], (texto.texto, texto.y, cortam)
             conferidos += 1
     assert conferidos > 10
