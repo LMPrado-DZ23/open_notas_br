@@ -436,8 +436,8 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `caracteristica_transporte` | string ou null | não |
 | `caracteristica_servico` | string ou null | não |
 | `observacoes` | string ou null | não |
-| `observacoes_contribuinte` | lista de ObservacaoIn | não |
-| `observacoes_fisco` | lista de ObservacaoIn | não |
+| `observacoes_contribuinte` | lista de app__cte__schemas__ObservacaoIn | não |
+| `observacoes_fisco` | lista de app__cte__schemas__ObservacaoIn | não |
 | `autorizados_xml` | lista de string | não |
 | `versao_processo` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -663,8 +663,8 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `origem_calculo` | string ou null | não |
 | `destino_calculo` | string ou null | não |
 | `observacoes` | string ou null | não |
-| `observacoes_contribuinte` | lista de ObservacaoIn | não |
-| `observacoes_fisco` | lista de ObservacaoIn | não |
+| `observacoes_contribuinte` | lista de app__cte__schemas__ObservacaoIn | não |
+| `observacoes_fisco` | lista de app__cte__schemas__ObservacaoIn | não |
 | `autorizados_xml` | lista de string | não |
 | `versao_processo` | string ou null | não |
 | `chaves_complementadas` | lista de string | não |
@@ -1205,6 +1205,15 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `dhSaiEnt` | string ou null | não |
+| `dPrevEntrega` | string ou null | não |
+| `cMunFGIBS` | string ou null | não |
+| `tpImp` | string ou null | não |
+| `infAdFisco` | string ou null | não |
+| `obsCont` | lista de app__contrato_v2__complementos__ObservacaoIn ou null | não |
+| `obsFisco` | lista de app__contrato_v2__complementos__ObservacaoIn ou null | não |
+| `procRef` | lista de app__contrato_v2__complementos__ProcRefIn ou null | não |
+| `agropecuario` | AgropecuarioIn ou null | não |
 | `tpEmis` | `1` \| `4` \| `5` \| `6` \| `7` \| `9` | não |
 | `dhCont` | string ou null | não |
 | `xJust` | string ou null | não |
@@ -1222,7 +1231,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `indPres` | string | sim |
 | `indIntermed` | string ou null | não |
 | `NFref` | lista de NfRefIn ou null | não |
-| `emitente` | app__nfe__pedido__EmitenteIn | sim |
+| `emitente` | EmitenteV2In | sim |
 | `destinatario` | DestinatarioV2In ou null | não |
 | `itens` | lista de ItemV2In | sim |
 | `total` | TotalV2In | sim |
@@ -1239,6 +1248,8 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `autXML` | objeto ou null | não |
 | `exporta` | objeto ou null | não |
 | `compra` | objeto ou null | não |
+| `cana` | objeto ou null | não |
+| `cIndOp` | objeto ou null | não |
 | `infRespTec` | objeto ou null | não |
 | `gCompraGov` | CompraGovIn ou null | não |
 | `gPagAntecipado` | objeto ou null | não |
@@ -1384,6 +1395,14 @@ Três avisos falam de rejeição pelo autorizador:
   `gTribSN` (rejeições 1101 e 1103).
 - `SIMPLES_REGRA_ADIADA`: NFCom, BP-e ou CT-e em produção até 28/02/2027 com `gTribSN` que não corresponde ao
   regime do emitente (rejeições 1101 e 1103 a 1106). O documento sai agora e é recusado a partir de 01/03/2027.
+
+Na NF-e, em qualquer data, quatro avisos falam do próprio pedido:
+
+- `DANFE_DIFERE_DO_TPIMP`: o XML leva o `tpImp` pedido, mas o PDF daqui não segue o campo. O `a4` sai sempre em
+  paisagem, e o DANFE Simplificado Tipo 2 (`tpImp` 6) ainda não tem impresso.
+- `DHSAIENT_FORA_DO_ACEITO`: `dhSaiEnt` a mais de 30 dias da emissão, ou saída antes dela (rejeições 504 a 506).
+- `IEST_EM_OPERACAO_INTERNA`: `emitente.IEST` com `idDest` 1 (rejeição 347, com exceção em algumas UFs).
+- `SUFRAMA_SEM_INSCRICAO`: `motDesICMS` 7 sem `destinatario.ISUF` (rejeição 625).
 
 ## Avisos de webhook
 

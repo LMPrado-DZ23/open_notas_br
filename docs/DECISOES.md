@@ -4226,3 +4226,39 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
   chave: a repetição de um pedido antigo, que hoje seria recusado, devolve o documento gravado.
 - **Teste da classe toda:** `tests/test_nfe_totais_dos_itens.py` soma os itens do XML assinado e compara com cada campo do
   `ICMSTot`, na v1 e no `/v2`, nos dois modelos, com pedidos aleatórios. No `/v2` nada divergiu.
+
+## 2026-12-27 — Campos comuns do leiaute da NF-e e da NFC-e no `/v2`
+
+**Contexto.** O `/v2` montava o que a venda comum exige e recusava como desconhecidos os demais campos do leiaute 4.00: GTIN, unidade
+tributável, inscrições do emitente e do destinatário, retenções, informações do fisco, processos, `tpImp` e `agropecuario`. O
+produto saía sempre com `SEM GTIN`. Campos em `app/contrato_v2/complementos.py`, regras em `app/contrato_v2/regras_complementos.py`,
+testes em `tests/test_nfe_campos_comuns.py`.
+
+- **Tudo opcional.** Pedido sem os campos gera o mesmo XML e o mesmo hash de idempotência de antes. Os hashes que a versão
+  anterior gravava estão no teste, um por cenário.
+- **Emitente no pedido, sem cadastro novo.** A identidade do emitente da NF-e sempre veio inteira no pedido; não há cadastro dela
+  no motor. `xFant`, `xCpl`, `fone`, `IM` e `CNAE` seguem o mesmo caminho. `IEST` é por nota: vale a da UF do destinatário.
+  `telefone`, que o contrato já aceitava e não escrevia, continua fora do XML para não mudar nota de quem já o manda; o campo é `fone`.
+- **O que recusa e o que avisa.** Regra obrigatória ou de conta exata recusa antes de numerar, inclusive 630 (`vProd` =
+  `vUnTrib` x `qTrib`) e 350 (RECOPI), facultativas no MOC mas só alcançáveis por campo novo. O que fica a critério da UF vira aviso: 504 a
+  506 (`dhSaiEnt`), 347 em operação interna (`IEST`) e 625 (SUFRAMA).
+- **GTIN (NT 2021.003 v1.50).** Conferidos dígito (611, 612), par `cEAN`/`cEANTrib` (885, 886) e item com ISSQN (887). O prefixo
+  (882, 884) precisa da Tabela Prefixo GS1, que não está versionada, e o cadastro no CCG só a SEFAZ tem.
+- **Unidade no comércio exterior (I14-10, 817).** Falta a "Tabela de NCM e respectiva Utrib" que a NT 2016.003 v3.70 anexa.
+- **`retTrib`.** Fica fora da conferência de totais: nenhum grupo do item soma nele. Zero é ausência (`TDec_1302Opc`).
+- **`tpImp`.** O XML leva o tipo; o PDF não muda. O `a4` daqui é paisagem, então o `tpImp` 1 explícito também recebe
+  `DANFE_DIFERE_DO_TPIMP`; omitido, continua saindo 1, sem aviso, como antes.
+- **`tpImp` 6 (NT 2026.002 v1.11).** A NF-e segue as condições da NFC-e (705, 708, 715 a 718, 348, 382, 742, 753, 755 a 760, 766) e leva
+  `infNFeSupl` com o QR Code v3 e as URLs da NFC-e da UF. A extensão ao tipo 6 das regras 750, 751 e 752 está **riscada** na página 19 da NT e não
+  é aplicada. Fora: a emissão off-line (`tpEmis` 9) e o impresso.
+- **NFC-e, da mesma NT.** `indPres` 5 passa a ser aceito, com `cMunFGIBS` obrigatório (1005, NT 2025.002-RTC v1.62), e o CFOP 5.910
+  entra nas listas da N12-40 e da N12-44. `indTot` 0 passa a ser recusado (774).
+- **Não montados, com 409.** `cana` (grupo ZC), `infProdNFF` (só o aplicativo da NFF) e `cIndOp` (B25d): a NF-e só admite 010104 e
+  010105, e a 1110 exige com eles o grupo `retirada`.
+- **DANFE.** O A4 já imprimia `IEST`, `infAdFisco` e `infCpl`, o que o MOC 7.0, Anexo II, 3.1.8, manda. `obsCont` é facultativo e não sai. O GTIN
+  não está entre as colunas obrigatórias do 3.1.7 e não é impresso.
+- **`identProd` (NT 2025.002-RTC v1.62, LC02 e LC03).** O grupo informado é conferido: NCM 85171300 só com o tipo 04 (IMEI), e os tipos
+  que não são 91 nem 99 pedem ao menos um `cIdentProd`. A NT chama o grupo de obrigatório para esse NCM, mas não traz rejeição para a
+  falta: a venda sem ele não é recusada.
+- **Importação de planilha.** O CSV de lote é só de NFS-e: não há coluna de NF-e a acrescentar.
+- **`/v1`.** Não muda: os campos são do `/v2`.
