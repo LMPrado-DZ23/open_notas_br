@@ -57,6 +57,8 @@ router = APIRouter(tags=["contrato-v2"])
 
 #: Modelos cuja leitura deriva o estado do documento fiscal.
 TRANSPORTE = frozenset(str(doc.modelo) for doc in transportes.DOCUMENTOS)
+#: Modelos em que a substituta pode sair com a chave da anterior e em que existe o 120.
+DA_NFE = (ModeloV2.NFE.value, ModeloV2.NFCE.value)
 _NUCLEO = {motor.modelo: motor for motor in (nfcom.MOTOR, nfag.MOTOR, nfgas.MOTOR)}
 
 
@@ -139,12 +141,19 @@ async def sincronizar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -
 
 
 async def reconsultar(
-    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, *, transporte: TransporteSOAP
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    *,
+    transporte: TransporteSOAP,
+    ator: str | None = None,
 ) -> bool:
     """A reconsulta do documento emitido sem autorização prévia. `False`: não é o caso, e vale a reconsulta do modelo.
 
-    Documento que nunca foi ao autorizador não tem o que perguntar: a resposta é o estado gravado.
+    Documento que nunca foi ao autorizador não tem o que perguntar, e a resposta é o estado gravado, a menos que tenha a
+    chave de uma tentativa anterior que pode estar lá.
     """
+    ator = ator or tenant.api_key_prefix
     linha = await contrato.linha_de(db, registro)
     if linha is None or contrato.estado_da_linha(linha) not in (
         contrato.EM_CONTINGENCIA,
@@ -152,11 +161,11 @@ async def reconsultar(
     ):
         return False
     if linha.status != contingencia.status_vigente(linha):
-        # Rejeitada por engano (o 120 que o motor não reconhecia): volta a ser linha sem confirmação, e o registro acompanha.
         linha, documento = await _reler(db, tenant.id, linha.chave)
-        linha.status = contingencia.status_vigente(linha)
-        await acompanhar(db, linha, documento)
-    enviada = linha.status == STATUS_SEM_CONFIRMACAO
+        await desfecho.normalizar(db, linha, documento)
+    enviada = linha.status == STATUS_SEM_CONFIRMACAO or await _chave_ja_enviada(
+        db, tenant, registro, linha
+    )
     if not enviada and not contrato.epec_sem_registro(linha):
         return True
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_fiscal(linha.ambiente))
@@ -164,14 +173,16 @@ async def reconsultar(
     if simulada:
         transporte = autorizador_simulado(linha.modelo)
     alvo = await consulta.alvo_da_linha(db, linha, simulada=simulada)
-    chave, referencia, ator = linha.chave, registro.referencia, tenant.api_key_prefix
+    chave, referencia = linha.chave, registro.referencia
     # A consulta só lê: nada fica travado durante a rede.
     await db.commit()
     try:
         if enviada:
-            cstat = await consulta.consultar(db, alvo, transporte)
+            cstat = await consulta.consultar(db, alvo, transporte, ator=ator)
         else:
             cstat = await _procurar_epec(db, alvo, transporte)
+    except consulta.ChaveDeOutroXml:
+        raise documentos.autorizacao_de_outro_xml(registro) from None
     except (
         consulta.ConsultaSemDesfecho,
         ErroTransporte,
@@ -199,6 +210,65 @@ async def reconsultar(
     )
     await db.commit()
     return True
+
+
+async def _chave_ja_enviada(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, linha: DocumentoContingencia
+) -> bool:
+    """A substituta ainda não saiu, mas a chave dela é a de uma tentativa anterior cuja nota pode estar no autorizador."""
+    if registro.modelo not in DA_NFE:
+        return False
+    documento = await db.get(FiscalDocument, linha.fiscal_document_id)
+    assert documento is not None  # a chave estrangeira da linha é composta com a do documento
+    return await documentos._herdou_a_chave(db, tenant, registro, documento)
+
+
+async def resolver_anterior(
+    db: AsyncSession, linha: DocumentoContingencia, *, transporte: TransporteSOAP, ator: str
+) -> bool:
+    """A nota da venda que ainda não tem desfecho vem antes da substituta: consulta a tentativa anterior incerta (a
+    autorizada com alerta que a versão anterior gravou `rejeitado` e deixou substituir) e grava o que ela for. `False`:
+    não havia nenhuma, ou o documento é só do `/v1`.
+
+    Sem desfecho, 504 `AUTORIZADOR_INACESSIVEL`, e quem chama não transmite nada: seriam duas notas se a anterior valer.
+    Chamada sem trava nenhuma: a reconsulta toma as dela, na ordem única, e solta antes da rede."""
+    registro = await db.scalar(
+        select(DocumentoV2).where(
+            DocumentoV2.tenant_id == linha.tenant_id,
+            DocumentoV2.fiscal_document_id == linha.fiscal_document_id,
+            DocumentoV2.modelo.in_(DA_NFE),
+        )
+    )
+    if registro is None:
+        return False
+    tenant = await db.get(Tenant, linha.tenant_id)
+    assert tenant is not None  # chave estrangeira com CASCADE
+    incertas = [
+        anterior
+        async for anterior, _documento in documentos.tentativas_anteriores(db, tenant, registro)
+        if contrato.estado_vigente(anterior) in documentos.A_RECONSULTAR
+    ]
+    for incerta in incertas:
+        modelo, referencia = ModeloV2(incerta.modelo), incerta.referencia
+        try:
+            await documentos._reconsultar(
+                modelo, referencia, tenant=tenant, db=db, transporte_real=transporte, ator=ator
+            )
+        except (ErroValidacaoNFe, ValueError):
+            # Resposta fora do leiaute ou de outra chave: não diz nada sobre a nota.
+            await db.rollback()
+        await db.refresh(incerta)
+        if contrato.estado_vigente(incerta) in documentos.A_RECONSULTAR:
+            raise ErroDeCliente(
+                CodigoErro.AUTORIZADOR_INACESSIVEL,
+                detalhe=(
+                    f"a tentativa {referencia}, anterior a esta na mesma venda, está sem desfecho e a consulta não o "
+                    "trouxe; nada foi transmitido, porque seriam duas notas se ela estiver autorizada"
+                ),
+                pode_ter_sido_processada=True,
+                proxima_acao=f"repita o pedido, ou POST /v2/{modelo}/documentos/{referencia}/reconsultar",
+            )
+    return bool(incertas)
 
 
 async def _procurar_epec(
@@ -316,4 +386,11 @@ async def regularizar(
     return await _consulta(modelo, referencia, tenant=tenant, db=db)
 
 
-__all__ = ["acompanhar", "dar_um_passo", "reconsultar", "router", "sincronizar"]
+__all__ = [
+    "acompanhar",
+    "dar_um_passo",
+    "reconsultar",
+    "resolver_anterior",
+    "router",
+    "sincronizar",
+]

@@ -31,6 +31,7 @@ from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument
 from app.nfe.reconciliacao import foi_cancelada, registrar_autorizacao, tem_autorizacao
+from app.nfe.transporte import TransporteSOAP
 from app.nfe.veredito import Alerta
 
 #: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
@@ -83,6 +84,28 @@ async def acompanhar_v2(
     from app.api.v2 import contingencia as contingencia_v2
 
     await contingencia_v2.acompanhar(db, linha, documento, alertas=alertas)
+
+
+async def normalizar(
+    db: AsyncSession, linha: DocumentoContingencia, documento: FiscalDocument
+) -> None:
+    """A linha rejeitada por engano (o 120 que o motor não reconhecia) volta a ser linha sem confirmação, e o registro do
+    `/v2` acompanha (sem commit). As outras ficam como estão."""
+    vigente = contingencia.status_vigente(linha)
+    if linha.status != vigente:
+        linha.status = vigente
+        await acompanhar_v2(db, linha, documento)
+
+
+async def resolver_anterior(
+    db: AsyncSession, *, linha: DocumentoContingencia, transporte: TransporteSOAP, ator: str
+) -> bool:
+    """Antes de transmitir: a tentativa anterior da mesma venda sem desfecho é consultada (`app.api.v2.contingencia`).
+
+    Importado aqui dentro, como em `acompanhar_v2`."""
+    from app.api.v2 import contingencia as contingencia_v2
+
+    return await contingencia_v2.resolver_anterior(db, linha, transporte=transporte, ator=ator)
 
 
 async def sincronizar(
@@ -185,4 +208,12 @@ async def gravar_retorno(
     return proxima_acao
 
 
-__all__ = ["acompanhar_v2", "como_consultar", "gravar_retorno", "sincronizar", "status_efetivo"]
+__all__ = [
+    "acompanhar_v2",
+    "como_consultar",
+    "gravar_retorno",
+    "normalizar",
+    "resolver_anterior",
+    "sincronizar",
+    "status_efetivo",
+]

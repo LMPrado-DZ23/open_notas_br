@@ -10,7 +10,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app.api.v2 import documentos
+from app.api.v2 import devolucao, documentos
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
@@ -504,7 +504,8 @@ async def test_quem_assinou_existe_mas_nao_confere(
                 )
             await original(db, tenant_id, recurso)
 
-        monkeypatch.setattr(documentos, "travar", chave_tomada)
+        for modulo in (documentos, devolucao):
+            monkeypatch.setattr(modulo, "travar", chave_tomada)
     resposta = await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
     assert resposta.status_code == 409, resposta.text
     assert f"a tentativa {ref_a} assinou esse XML" in resposta.json()["detail"]
@@ -772,7 +773,8 @@ async def test_devolucao_e_envio_da_substituta_com_a_ordem_de_travas_forcada(
     monkeypatch.setattr(
         documentos, "fechado_por_outra_requisicao", emissao_para_com_o_documento_travado
     )
-    monkeypatch.setattr(documentos, "travar", b_volta_no_meio_da_devolucao)
+    for modulo in (documentos, devolucao):
+        monkeypatch.setattr(modulo, "travar", b_volta_no_meio_da_devolucao)
     a = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
     resposta_b = await envio
     assert len(travas_de_b) == 2 and voltou.is_set()
@@ -1143,7 +1145,8 @@ async def test_devolucao_trava_o_documento_da_dona_antes_do_registro(
             tarefas.append(asyncio.create_task(quem_grava_a_prova_de_a()))
             await asyncio.wait_for(documento_preso.wait(), 20)
 
-    monkeypatch.setattr(documentos, "travar", na_trava_da_dona)
+    for modulo in (documentos, devolucao):
+        monkeypatch.setattr(modulo, "travar", na_trava_da_dona)
     b = await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
     await asyncio.gather(*tarefas)
     assert terminou == [True]

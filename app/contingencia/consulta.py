@@ -64,7 +64,7 @@ _SERVICO: dict[str, ServicoSefaz] = {
 #: Modelos com a consulta e a prova no serviço do próprio documento.
 _DE_SERVICOS = {*NUCLEO, str(MODELO_NF3E), "63", "99"}
 #: Queda, recusa do envelope, circuito aberto, resposta fora do leiaute, de outra chave ou com prova que não confere:
-#: a consulta não disse nada sobre o documento.
+#: a consulta não disse nada sobre o documento. Nem a que terminou com a chave em outro documento.
 _SEM_DESFECHO = (
     ErroTransporte,
     ErroSefazDefinitivo,
@@ -74,6 +74,7 @@ _SEM_DESFECHO = (
     ErroBPe,
     ErroDCe,
     NfeProcInvalido,
+    reconciliacao_nfe.DocumentoNaoEncontrado,
     reconciliacao_transporte.RetornoInconsistente,
     ValueError,
 )
@@ -81,6 +82,10 @@ _SEM_DESFECHO = (
 
 class ConsultaSemDesfecho(Exception):
     """A consulta não respondeu sobre a chave: nada pode ser reenviado."""
+
+
+class ChaveDeOutroXml(ConsultaSemDesfecho):
+    """A chave está autorizada para um XML que nenhuma tentativa da venda assinou (`app.api.v2.devolucao`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,8 +158,11 @@ async def _consultar_de_servicos(
     return (await nf3e.reconsultar(sessao, documento, transporte=transporte, url=alvo.url)).cstat
 
 
-async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: TransporteSOAP) -> str:
-    """`cStat` da situação da chave; a autorização, se houver, já sai gravada no documento."""
+async def consultar(
+    sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: TransporteSOAP, *, ator: str
+) -> str:
+    """`cStat` da situação da chave; a autorização, se houver, já sai gravada no documento (na NF-e e na NFC-e, no da
+    tentativa que assinou o XML autorizado, com a chave: `app.api.v2.devolucao`)."""
 
     async def chamada() -> str:
         if alvo.modelo in _DE_SERVICOS:
@@ -168,6 +176,7 @@ async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: Tran
                 url=alvo.url,
                 ambiente=alvo.ambiente,
                 modelo_esperado=alvo.modelo,
+                ator=ator,
             )
             return resultado.cstat
         tipo, _, modulo, autorizacao = _TRANSPORTE[alvo.modelo]
@@ -195,6 +204,8 @@ async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: Tran
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
+    except reconciliacao_nfe.ProtocoloDeOutraAssinatura as exc:
+        raise ChaveDeOutroXml(type(exc).__name__) from exc
     except _SEM_DESFECHO as exc:
         raise ConsultaSemDesfecho(type(exc).__name__) from exc
 
@@ -202,6 +213,7 @@ async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: Tran
 __all__ = [
     "CSTAT_NAO_CONSTA",
     "AlvoDaConsulta",
+    "ChaveDeOutroXml",
     "ConsultaSemDesfecho",
     "alvo_da_linha",
     "consultar",

@@ -58,7 +58,7 @@ from app.core.transmissao import (
 )
 from app.db.documento_travado import reler_com_trava
 from app.db.models import contingencia as contingencia_modelo
-from app.db.models.contingencia import STATUS_AUTORIZADA, STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO
+from app.db.models.contingencia import STATUS_AUTORIZADA, STATUS_PENDENTE
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
@@ -907,20 +907,7 @@ async def regularizar_nfce(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"a NFC-e {chave} é da UF {linha.uf}, não de {uf.upper()}",
         )
-    if contingencia.status_vigente(linha) != linha.status:
-        # Rejeitada por engano (o 120 que o motor não reconhecia): volta à fila, que consulta antes de reenviar. Pela
-        # condição, não pelo objeto lido: outra requisição pode ter gravado o desfecho.
-        await db.execute(
-            update(contingencia_modelo.DocumentoContingencia)
-            .where(
-                contingencia_modelo.DocumentoContingencia.id == linha.id,
-                contingencia.rejeitada_sem_veredito(),
-            )
-            .values(status=STATUS_SEM_CONFIRMACAO)
-        )
-        await db.commit()
-        await db.refresh(linha)
-    if linha.status not in (STATUS_AUTORIZADA, "rejeitada"):
+    if contingencia.status_vigente(linha) not in (STATUS_AUTORIZADA, "rejeitada"):
         # Repetição de quem já tem desfecho não transmite; o resto passa pela trava antes da rede.
         exigir_producao_habilitada(
             tenant, modelo=SLUG_NFCE, ambiente=ambiente_fiscal(linha.ambiente)

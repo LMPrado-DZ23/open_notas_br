@@ -67,7 +67,8 @@ class ProtocoloDeOutraAssinatura(NfeProcInvalido):
     documento que tem a chave aqui.
 
     Acontece quando a tentativa que cedeu a chave à substituta (mesmo número, mesmo `cNF`) chega ao autorizador
-    depois de ser dada como não enviada. Nada é gravado; quem chama procura o dono da assinatura.
+    depois de ser dada como não enviada, ou já estava lá: `app.api.v2.devolucao` procura a dona da assinatura e lhe
+    devolve a chave. A exceção só sai de `reconciliar` quando ninguém da venda assinou aquele XML.
     """
 
     def __init__(
@@ -143,6 +144,23 @@ class ResultadoReconciliacao:
     documento_id: uuid.UUID
     #: Cancelada por outra requisição durante a consulta: tem prova, mas não é autorizada.
     cancelada: bool = False
+
+
+def _resultado_gravado(documento: FiscalDocument) -> ResultadoReconciliacao:
+    """O desfecho que está no banco, de um documento com a prova da autorização."""
+    cancelada = foi_cancelada(documento)
+    return ResultadoReconciliacao(
+        chave=documento.chave or "",
+        cstat=cstat_gravado(documento),
+        motivo=motivo_gravado(documento),
+        autorizada=not cancelada,
+        cancelada=cancelada,
+        protocolo=documento.protocolo,
+        xml_autorizado=(
+            documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
+        ),
+        documento_id=documento.id,
+    )
 
 
 def montar_procnfe(nfe_assinada: bytes, protocolo_xml: bytes) -> bytes:
@@ -285,6 +303,7 @@ async def reconciliar(
     url: str,
     ambiente: str,
     modelo_esperado: str = "55",
+    ator: str | None = None,
 ) -> ResultadoReconciliacao:
     """Consulta a situação da chave e atualiza o documento.
 
@@ -295,10 +314,16 @@ async def reconciliar(
     Se essa transação também já o cancelou, é `cancelada=True` e `autorizada=False`, com a mesma prova e `cStat`
     vazio: o banco não guarda o código de situação da nota cancelada.
 
+    Se a chave está autorizada para o XML de outra tentativa da mesma venda, que a cedeu a este documento, ela volta à
+    dona com a autorização (`app.api.v2.devolucao`), e o resultado é o do documento da dona (`documento_id`). Se
+    ninguém da venda assinou aquele XML, é `ProtocoloDeOutraAssinatura`, e nada é autorizado.
+
     Se o documento foi removido, ou a chave passou a outro documento, é `DocumentoNaoEncontrado`.
 
     `ambiente` é o `tpAmb` da consulta, sem padrão: tem de ser o do documento gravado (`ambiente_do_documento`),
     e a divergência é recusada antes de qualquer envio.
+
+    `ator`: quem a trilha registra na devolução da chave; sem ele, a chave de API do tenant.
 
     O certificado não é parâmetro porque a consulta de situação **não é assinada** pelo leiaute: quem assina é
     a autorização. Manter o parâmetro aqui só criaria a impressão de que a assinatura é usada.
@@ -339,19 +364,7 @@ async def reconciliar(
     documento = atual
     if tem_autorizacao(documento):
         await sessao.commit()
-        cancelada = foi_cancelada(documento)
-        return ResultadoReconciliacao(
-            chave=chave,
-            cstat=cstat_gravado(documento),
-            motivo=motivo_gravado(documento),
-            autorizada=not cancelada,
-            cancelada=cancelada,
-            protocolo=documento.protocolo,
-            xml_autorizado=(
-                documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
-            ),
-            documento_id=documento.id,
-        )
+        return _resultado_gravado(documento)
 
     xml_autorizado: bytes | None = None
     if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
@@ -363,13 +376,17 @@ async def reconciliar(
             )
             if exc.motivo != "digval_divergente" or not dig_val:
                 raise
-            raise ProtocoloDeOutraAssinatura(
+            outra = ProtocoloDeOutraAssinatura(
                 chave=chave,
                 dig_val=dig_val,
                 protocolo_xml=situacao.protocolo_xml,
                 protocolo=situacao.protocolo or "",
                 motivo=situacao.motivo,
-            ) from exc
+            )
+            # Importado na chamada: o `/v2` depende deste módulo.
+            from app.api.v2.devolucao import devolver_chave
+
+            return _resultado_gravado(await devolver_chave(sessao, documento, outra, ator=ator))
 
     if xml_autorizado or consulta_registra(documento.tipo_documento, situacao.cstat):
         documento.codigo_status = (

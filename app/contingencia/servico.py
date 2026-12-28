@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import regras
@@ -120,6 +120,14 @@ def rejeitada_sem_veredito() -> Any:
         DocumentoContingencia.status == STATUS_REJEITADA,
         DocumentoContingencia.modelo.in_(veredito.MODELOS),
         DocumentoContingencia.ultimo_cstat.in_(veredito.CSTAT_SEM_PROVA),
+    )
+
+
+def na_fila() -> Any:
+    """Condição SQL das linhas que um worker ainda tem de resolver: as sem desfecho e as rejeitadas por engano."""
+    return or_(
+        DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+        rejeitada_sem_veredito(),
     )
 
 
