@@ -20,7 +20,7 @@ from lxml import etree
 
 from tests import danfe_casos as casos
 from tests.construir import com_campo
-from tests.golden_documentos import _achar, _definir
+from tests.golden_documentos import _achar, _definir, nfe_danfe
 from tests.impressos_comum import (
     MM,
     Pagina,
@@ -629,3 +629,39 @@ def test_os_casos_maximos_tem_o_tamanho_do_leiaute() -> None:
     raiz = etree.fromstring(casos.CASOS["maximos-do-xsd"][0]())
     maior = {len(no.text or "") for no in raiz.iter() if etree.QName(no).localname == "xNome"}
     assert maior == {60}
+
+
+# --------------------------------------------------------------------------- o que não pode sumir
+
+
+@pytest.mark.parametrize("com_logo", [False, True])
+def test_endereco_longo_do_emitente_nao_tira_a_uf_nem_o_cep_do_quadro(com_logo) -> None:
+    xml = casos.CASOS["endereco-longo"][0]()
+    logo = casos.logo_de_exemplo() if com_logo else None
+    pagina = ler_paginas(base.gerar("nfe", xml, formato="danfe", logo=logo))[0]
+    quadro = _achado(pagina, "IDENTIFICAÇÃO DO EMITENTE")
+    seguinte = _achado(pagina, "INSCRIÇÃO ESTADUAL")
+    no_quadro = " ".join(
+        t.texto
+        for t in pagina.textos
+        if t.x < pagina.largura * 0.38 and seguinte.y < t.y < quadro.y
+    )
+    assert "SP CEP 01001-000" in no_quadro, no_quadro
+    # O município inteiro continua na folha.
+    assert _sem_espaco(casos.PALAVRAS_LARGAS) in _sem_espaco(_tudo([pagina]))
+
+
+def test_placa_do_reboque_e_pais_do_exterior_saem_nas_informacoes_complementares() -> None:
+    escrito = _tudo(ler_paginas(casos.pdf_do_caso("reboque-e-exterior")))
+    assert "Reboque: REB1A23/MG, REB4B56." in escrito
+    assert "País do destinatário: Estados Unidos." in escrito
+    domestico = _tudo(ler_paginas(base.gerar("nfe", nfe_danfe(), formato="danfe")))
+    assert "Reboque" not in domestico and "País do destinatário" not in domestico
+
+
+def test_exterior_sem_o_nome_do_pais_sai_o_codigo() -> None:
+    xml = com_campo(nfe_danfe(), "NFe/infNFe/dest/enderDest/cPais", "2496")
+    xml = xml.replace(b"xPais>", b"xOutro>")
+    assert "País do destinatário: 2496." in _tudo(
+        ler_paginas(base.gerar("nfe", xml, formato="danfe"))
+    )

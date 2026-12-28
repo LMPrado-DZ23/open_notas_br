@@ -26,6 +26,7 @@ from app.bpe.servico import foi_substituido
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.retorno_de_evento import CSTAT_DUPLICIDADE, pode_estar_registrado
 from app.danfe.marca_dagua import SituacaoImpressa
+from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import (
@@ -79,7 +80,7 @@ CSTAT_JA_REGISTRADO = frozenset({"573", CSTAT_DUPLICIDADE})
 RECEBIDO_CANCELADO = "cancelada"
 
 #: `Id` do grupo autorizado: o prefixo de cada leiaute e a chave, que só serve para procurar no banco.
-_ID = re.compile(r"(?:NFe|CTe|MDFe|BPe|NFCom|NFAg|NFGas|NF3e|DCe|NFS)([0-9]\S+)")
+_ID = re.compile(r"(?:NFe|CTe|MDFe|BPe|NFCom|NFAG|NFAg|NFGas|NF3e|DCe|NFS)([0-9]\S+)")
 
 
 async def situacao_do_documento(db: AsyncSession, documento: FiscalDocument) -> SituacaoImpressa:
@@ -190,12 +191,42 @@ async def _cancelado_na_distribuicao(
     return achado is not None
 
 
+async def e_de_simulacao(db: AsyncSession, documento: FiscalDocument) -> bool:
+    """O registro do documento diz que ele é do ambiente `simulacao`: é o que liga a faixa do impresso."""
+    achado = await db.scalar(
+        select(DocumentoV2.id)
+        .where(
+            DocumentoV2.tenant_id == documento.tenant_id,
+            DocumentoV2.fiscal_document_id == documento.id,
+            DocumentoV2.ambiente == "simulacao",
+        )
+        .limit(1)
+    )
+    return achado is not None
+
+
 async def situacao_do_recebido(db: AsyncSession, linha: DocumentoRecebido) -> SituacaoImpressa:
     """A do documento recebido; se a própria empresa o emitiu por aqui, vale também o que a emissão sabe."""
     if linha.situacao == RECEBIDO_CANCELADO:
         return SituacaoImpressa.CANCELADA
     emitido = await _emitido_aqui(db, linha.tenant_id, linha.chave, ambiente_fiscal(linha.ambiente))
     return await situacao_do_documento(db, emitido) if emitido else SituacaoImpressa.VIGENTE
+
+
+async def simulacao_do_recebido(db: AsyncSession, linha: DocumentoRecebido) -> bool | None:
+    """A do registro, se a própria empresa emitiu o documento por aqui; `None` se não há registro."""
+    emitido = await _emitido_aqui(db, linha.tenant_id, linha.chave, ambiente_fiscal(linha.ambiente))
+    return await e_de_simulacao(db, emitido) if emitido else None
+
+
+async def simulacao_do_xml(db: AsyncSession, tenant_id: uuid.UUID, xml: bytes) -> bool | None:
+    """A do registro, quando a chave e o `tpAmb` do XML são de um documento do tenant; `None` se não há registro."""
+    identidade = _identidade_do_xml(xml)
+    if identidade is None:
+        return None
+    chave, ambiente = identidade
+    documento = await _emitido_aqui(db, tenant_id, chave, ambiente_fiscal(ambiente))
+    return await e_de_simulacao(db, documento) if documento else None
 
 
 async def _emitido_aqui(
@@ -243,4 +274,11 @@ def _identidade_do_xml(xml: bytes) -> tuple[str, str] | None:
     return None
 
 
-__all__ = ["situacao_do_documento", "situacao_do_recebido", "situacao_do_xml"]
+__all__ = [
+    "e_de_simulacao",
+    "simulacao_do_recebido",
+    "simulacao_do_xml",
+    "situacao_do_documento",
+    "situacao_do_recebido",
+    "situacao_do_xml",
+]

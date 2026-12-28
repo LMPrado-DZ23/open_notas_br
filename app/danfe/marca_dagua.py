@@ -25,6 +25,8 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
+from notasbr.xml_util import XmlInvalido, local, namespace, parse_seguro
+
 
 class SituacaoImpressa(StrEnum):
     """O que se pode provar da situação do documento na hora de imprimir. O valor é o texto da marca."""
@@ -37,8 +39,9 @@ class SituacaoImpressa(StrEnum):
     A_CONFIRMAR = "SITUAÇÃO A CONFIRMAR"
 
 
-#: O que o motor grava em `verAplic` na resposta dos simuladores: o XML já diz que o documento é simulado.
+#: O que o motor grava em `verAplic` na resposta dos simuladores.
 APLICATIVO_SIMULADOR = "SIMULADOR-ONB"
+_PORTAL_FISCAL = "http://www.portalfiscal.inf.br/"
 TEXTO_DA_FAIXA = "SEM VALOR FISCAL"
 #: A faixa da simulação é cinza mais claro que a situação (K35) e em negrito: aparece em preto e branco e deixa ler o
 #: texto por cima.
@@ -90,8 +93,32 @@ def em_simulacao() -> bool:
 
 
 def xml_do_simulador(xml: bytes) -> bool:
-    """O XML traz a resposta de um simulador do motor: leva a faixa mesmo que quem pediu o PDF não saiba disso."""
-    return f">{APLICATIVO_SIMULADOR}<".encode() in xml
+    """Só para o XML sem registro aqui: o `verAplic` do **protocolo** é o de um simulador do motor.
+
+    Lido pela árvore e com o namespace (`<raiz ou filho prot*>/infProt/verAplic`): o mesmo texto em campo que o cliente
+    escreve não conta. Documento com `tpAmb` 1 nunca leva a faixa.
+    """
+    try:
+        raiz = parse_seguro(xml)
+    except XmlInvalido:
+        return False  # o gerador recusa o mesmo XML com o motivo
+    if any(
+        (namespace(e.tag) or "").startswith(_PORTAL_FISCAL)
+        and local(e.tag) == "tpAmb"
+        and (e.text or "").strip() == "1"
+        for e in raiz.iter()
+    ):
+        return False
+    for elemento in (raiz, *raiz):
+        ns = namespace(elemento.tag) or ""
+        if (
+            ns.startswith(_PORTAL_FISCAL)
+            and local(elemento.tag).startswith("prot")
+            and (elemento.findtext(f"{{{ns}}}infProt/{{{ns}}}verAplic") or "").strip()
+            == APLICATIVO_SIMULADOR
+        ):
+            return True
+    return False
 
 
 @contextmanager

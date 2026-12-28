@@ -81,11 +81,22 @@ def obter(documento: str, formato: str) -> RepresentacaoImpressa:
     return achada
 
 
+def _faixa(xml: bytes, simulacao: bool | None) -> bool:
+    return xml_do_simulador(xml) if simulacao is None else simulacao
+
+
 def gerar_com_situacao(
-    representacao: RepresentacaoImpressa, xml: bytes, *, situacao: SituacaoImpressa
+    representacao: RepresentacaoImpressa,
+    xml: bytes,
+    *,
+    situacao: SituacaoImpressa,
+    simulacao: bool | None = None,
 ) -> bytes:
-    """`representacao.gerar` com a marca d'água da `situacao`. Função de módulo: vai para outra thread ou processo."""
-    with com_situacao(situacao), marca_de_simulacao(xml_do_simulador(xml)):
+    """`representacao.gerar` com a marca d'água da `situacao`. Função de módulo: vai para outra thread ou processo.
+
+    `simulacao` é o mesmo de `gerar`.
+    """
+    with com_situacao(situacao), marca_de_simulacao(_faixa(xml, simulacao)):
         return representacao.gerar(xml)
 
 
@@ -94,15 +105,16 @@ def gerar(
     xml: bytes,
     *,
     formato: str,
-    simulacao: bool = False,
+    simulacao: bool | None = None,
     contingencia: InfoContingencia | None = None,
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
     logo: bytes | None = None,
 ) -> bytes:
     """Atalho: gera a representação pedida, com a data do PDF tirada do próprio XML (bytes estáveis).
 
-    `simulacao=True` (documento do ambiente `simulacao` do contrato v2) põe a faixa "SEM VALOR FISCAL" em cada folha, no
-    lugar da marca de homologação; o XML com a resposta de um simulador do motor a leva mesmo sem o parâmetro.
+    `simulacao` é o que o **registro** do documento diz (ambiente `simulacao` do contrato v2): `True` põe a faixa "SEM
+    VALOR FISCAL" em cada folha, no lugar da marca de homologação. Toda rota que tem o registro o passa. `None` é só para
+    o XML sem registro, em que decide o protocolo dele (`app.danfe.marca_dagua.xml_do_simulador`).
     `contingencia` leva o que o impresso em contingência exige e o XML não traz (protocolo do EPEC, 2ª via da NFC-e
     off-line). `situacao` estampa a marca d'água do documento cancelado,
     substituído ou de situação incerta (`app.danfe.situacao` a decide pelo que está gravado).
@@ -115,7 +127,7 @@ def gerar(
     representacao = obter(documento, formato)
     with (
         com_momento_do_xml(xml),
-        marca_de_simulacao(simulacao or xml_do_simulador(xml)),
+        marca_de_simulacao(_faixa(xml, simulacao)),
         dados_de_contingencia(contingencia),
         com_situacao(situacao),
         com_logo(logo),

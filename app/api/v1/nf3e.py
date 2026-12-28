@@ -53,7 +53,7 @@ from app.core.transmissao import (
 from app.danfe import ErroRepresentacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nf3e import gerar_danf3e
-from app.danfe.situacao import situacao_do_documento
+from app.danfe.situacao import e_de_simulacao, situacao_do_documento
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
@@ -434,6 +434,7 @@ async def pdf_nf3e(
         pdf = await gerar_pdf(
             gerar_danf3e,
             xml.encode("utf-8"),
+            simulacao=await e_de_simulacao(db, documento),
             situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
