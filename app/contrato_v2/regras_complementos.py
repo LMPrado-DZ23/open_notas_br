@@ -1,22 +1,21 @@
 """Regras dos campos de `app.contrato_v2.complementos`, sobre a árvore pronta, como `app.contrato_v2.regras`.
 
-Fontes: MOC 7.0, Anexo I e Visão Geral (seção 8.5, RECOPI); NT 2021.003 v1.50 (GTIN); NT 2021.004 v1.35 (`tpAto`); NT
-2024.003 v1.10 (`agropecuario`); NT 2025.002-RTC v1.62; NT 2026.002 v1.11 (`tpImp` 6).
+Fontes: MOC 7.0, Anexo I; NT 2021.003 v1.50 (GTIN); NT 2024.003 v1.10 (`agropecuario`); NT 2025.002-RTC v1.62; NT 2026.002
+v1.11 (`tpImp` 6). As do documento adicional e as da contranota só valem na etapa 2 da NT 2025.002-RTC; as outras já valem.
 
 Fora daqui: o GTIN no cadastro (9I03 e 9I12), que só a SEFAZ consulta, e o dígito da IE por UF (211), sem roteiro versionado. As
-facultativas, a critério da UF, viram aviso (`app.contrato_v2.avisos`): prazo do `dhSaiEnt` (504 a 506), regime especial (941) e as
-do `agropecuario` que cruzam NCM e guia (309, 310, 312, 835 e 836).
+facultativas, a critério da UF, e o que o leiaute só descreve viram aviso (`app.contrato_v2.avisos`).
 """
 
 from __future__ import annotations
 
 import calendar
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import Decimal
 
-from app.contrato_v2.regras import CENTAVO, MOC, NT_TIPO_2, Arvore, Contexto, Registrar, _regra
+from app.contrato_v2.regras import MOC, NT_TIPO_2, Arvore, Contexto, Registrar, _regra
+from app.contrato_v2.regras_rtc import ETAPA_2
 from app.nfe.totais import caminho
 from app.rtc.nfe import suframa_valida
 from app.tax.tabelas_nfe import prefixo_gs1_valido, unidade_do_comercio_exterior
@@ -24,7 +23,6 @@ from notasbr.cadastros import cnpj_valido, cpf_valido, mesma_raiz
 from notasbr.chave import cnpj_da_chave
 
 NT_GTIN = "NT 2021.003 v1.50"
-NT_PROCESSO = "NT 2021.004 v1.35"
 NT_AGRO = "NT 2024.003 v1.10"
 NT_RTC = "NT 2025.002-RTC v1.62"
 SEM_GTIN = "SEM GTIN"
@@ -33,10 +31,8 @@ UF_SUFRAMA = frozenset({"AC", "AM", "RO", "RR"})
 SUFRAMA_NO_AP = frozenset({"1600303", "1600600"})
 #: B07: séries da nota avulsa emitida no site do Fisco, com o CNPJ da SEFAZ na chave (exceção da C27-20).
 SERIES_DA_AVULSA = range(890, 900)
-#: LC03: tipos de identificação que dispensam o código.
-SEM_CODIGO_DO_PRODUTO = frozenset({"91", "99"})
-#: LC02: telefone celular inteligente, sempre identificado pelo IMEI.
-NCM_SMARTPHONE = "85171300"
+#: W16-30 (780): valor padrão; a UF pode ter outro, que nenhuma fonte versionada lista.
+LIMITE_DO_VAREJO = Decimal(200_000)
 #: I14-10 (817): além da exportação, as operações vinculadas a ela.
 CFOP_VINCULADO_A_EXPORTACAO = frozenset(
     {"1501", "2501", "5501", "5502", "5504", "5505", "6501", "6502", "6504", "6505"}
@@ -50,13 +46,13 @@ class Complementos:
 
     #: Data da saída em Brasília; sem `dhSaiEnt`, a da emissão.
     saida: date
-    homologacao: bool
+    ambiente: str
+    valor_da_nota: Decimal
     #: Tags do `emit` que o pedido acrescenta às do cadastro da nota.
     emit: Arvore
     ie_emitente: str
     codigo_municipio_emitente: str
     emitente_pessoa_fisica: bool
-    inf_adic: Arvore | None = None
     agropecuario: Arvore | None = None
 
 
@@ -112,7 +108,7 @@ def _impressao(ctx: Contexto, registrar: Registrar) -> None:
 
 def _descricao_em_homologacao(ctx: Contexto, extra: Complementos, registrar: Registrar) -> None:
     descricao = caminho(ctx.det[0], "prod", "xProd")
-    if ctx.tipo_2 and extra.homologacao and descricao != XPROD_HOMOLOGACAO:
+    if ctx.tipo_2 and extra.ambiente == "homologacao" and descricao != XPROD_HOMOLOGACAO:
         _regra(
             registrar,
             f"{NT_TIPO_2}, I04-10 (373): descrição do primeiro item da NF-e com tpImp 6 em homologação",
@@ -143,12 +139,23 @@ def _municipio_do_consumo(ctx: Contexto, registrar: Registrar) -> None:
                 recebido=None,
                 esperado="informado",
             )
-    elif informado is not None and (not fora or caminho(ctx.destinatario, "enderDest") is not None):
+    elif informado is not None:
         _regra(
             registrar,
-            f"{NT_RTC}, B12a: cMunFGIBS só com indPres 5 e sem o endereço do destinatário",
+            f"{NT_RTC}, B12a: cMunFGIBS só sem o endereço do destinatário, que a NF-e sempre tem ({MOC}, E05-10, 726)",
             tag="cMunFGIBS",
             recebido=informado,
+        )
+
+
+def _limite_do_varejo(ctx: Contexto, extra: Complementos, registrar: Registrar) -> None:
+    if (ctx.modelo == "65" or ctx.tipo_2) and extra.valor_da_nota > LIMITE_DO_VAREJO:
+        _regra(
+            registrar,
+            f"{NT_TIPO_2}, W16-30 (780): total da NFC-e ou da NF-e com tpImp 6 acima do limite da SEFAZ",
+            tag="total/vNF",
+            recebido=str(extra.valor_da_nota),
+            esperado=f"<= {LIMITE_DO_VAREJO}",
         )
 
 
@@ -388,7 +395,7 @@ def _gtin(n: int, det: Arvore, registrar: Registrar) -> None:
                 item=n,
                 tag=tag,
                 recebido=codigo,
-                esperado="prefixo da Tabela Prefixo GS1 do Portal da NF-e; o GTIN de 14 dígitos não começa com zero",
+                esperado="prefixo da Tabela Prefixo GS1 do Portal da NF-e",
             )
     if (comercial == SEM_GTIN) != (tributavel == SEM_GTIN):
         falta, regra = (
@@ -416,31 +423,6 @@ def _gtin(n: int, det: Arvore, registrar: Registrar) -> None:
         )
 
 
-def _unidade_tributavel(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
-    """I11-20 (630), só na NF-e normal; o produto é arredondado e a tolerância é de 0,01 (nota *4 do Anexo I)."""
-    total, quantidade, unitario, na_comercial = (
-        caminho(det, "prod", tag) for tag in ("vProd", "qTrib", "vUnTrib", "qCom")
-    )
-    if ctx.ide["finNFe"] != "1" or (quantidade, unitario) == (
-        na_comercial,
-        caminho(det, "prod", "vUnCom"),
-    ):
-        return
-    assert isinstance(total, Decimal)
-    assert isinstance(quantidade, Decimal)
-    assert isinstance(unitario, Decimal)
-    calculado = (quantidade * unitario).quantize(CENTAVO, rounding=ROUND_HALF_EVEN)
-    if abs(total - calculado) > CENTAVO:
-        _regra(
-            registrar,
-            f"{MOC}, I11-20 (630): vProd = vUnTrib x qTrib, com tolerância de 0,01",
-            item=n,
-            tag="vUnTrib",
-            recebido=str(calculado),
-            esperado=str(total),
-        )
-
-
 def _unidade_do_comercio_exterior(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
     """NCM fora da tabela, ou ainda sem vigência na emissão, não tem unidade a comparar."""
     exportacao = ctx.ide["tpNF"] == "1" and ctx.ide["idDest"] == "3"
@@ -461,50 +443,13 @@ def _unidade_do_comercio_exterior(ctx: Contexto, n: int, det: Arvore, registrar:
 
 
 def _recopi(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
-    numero = caminho(det, "prod", "nRECOPI")
-    if not isinstance(numero, str):
-        return
-    if ctx.modelo == "65" or ctx.tipo_2:
+    if (ctx.modelo == "65" or ctx.tipo_2) and caminho(det, "prod", "nRECOPI") is not None:
         _regra(
             registrar,
             f"{MOC}, LB01-10 (348; {NT_TIPO_2}): NFC-e ou NF-e com tpImp 6 com grupo RECOPI",
             item=n,
             tag="nRECOPI",
             recebido="informado",
-        )
-    elif not recopi_valido(numero, ctx.hoje):
-        _regra(
-            registrar,
-            f"{MOC}, LB01-30 (350): número do RECOPI inválido (Visão Geral, 8.5)",
-            item=n,
-            tag="nRECOPI",
-            recebido=numero,
-            esperado="aaaammddHHMMSSffff e dois dígitos verificadores, de 2013 até o mês atual",
-        )
-
-
-def _identificacao_do_produto(n: int, det: Arvore, registrar: Registrar) -> None:
-    grupo = caminho(det, "prod", "identProd")
-    tipo = caminho(grupo, "tpIdentProd")
-    if tipo is None:
-        return
-    if tipo not in SEM_CODIGO_DO_PRODUTO and caminho(grupo, "cIdentProd") is None:
-        _regra(
-            registrar,
-            f"{NT_RTC}, LC03: tpIdentProd diferente de 91 e 99 pede ao menos um cIdentProd",
-            item=n,
-            tag="identProd/cIdentProd",
-            recebido=None,
-            esperado="informado",
-        )
-    if caminho(det, "prod", "NCM") == NCM_SMARTPHONE and tipo != "04":
-        _regra(
-            registrar,
-            f"{NT_RTC}, LC02: NCM {NCM_SMARTPHONE} é identificado pelo IMEI",
-            item=n,
-            tag="identProd/tpIdentProd",
-            recebido=tipo,
-            esperado="04",
         )
 
 
@@ -536,23 +481,11 @@ def _subapuracao_na_zfm(
 # ----------------------------------------------------------------------------------- informações adicionais
 
 
-def _lista(valor: object) -> Sequence[Arvore]:
-    return valor if isinstance(valor, list) else ()
-
-
-def _processos(inf_adic: Arvore | None, registrar: Registrar) -> None:
-    for indice, processo in enumerate(_lista(caminho(inf_adic, "procRef")), start=1):
-        if "tpAto" in processo and processo.get("indProc") != "0":
-            _regra(
-                registrar,
-                f"{NT_PROCESSO}, Z13: tpAto é do ato concessório da SEFAZ (indProc 0)",
-                tag=f"infAdic/procRef[{indice}]/tpAto",
-                recebido=processo["tpAto"],
-            )
-
-
 def _receituarios(agropecuario: Arvore | None, registrar: Registrar) -> None:
-    for indice, defensivo in enumerate(_lista(caminho(agropecuario, "defensivo")), start=1):
+    defensivos = caminho(agropecuario, "defensivo")
+    if not isinstance(defensivos, list):
+        return
+    for indice, defensivo in enumerate(defensivos, start=1):
         if not cpf_valido(str(defensivo["CPFRespTec"])):
             _regra(
                 registrar,
@@ -568,32 +501,32 @@ def conferir(ctx: Contexto, extra: Complementos, registrar: Registrar) -> None:
     _impressao(ctx, registrar)
     _descricao_em_homologacao(ctx, extra, registrar)
     _municipio_do_consumo(ctx, registrar)
+    _limite_do_varejo(ctx, extra, registrar)
     _datas(ctx, extra, registrar)
     _ie_do_substituto(ctx, extra, registrar)
-    _identificacao_adicional(
-        "emit",
-        extra.emit.get("gIdentificacaoAdicional"),
-        "CPF" if extra.emitente_pessoa_fisica else "CNPJ",
-        registrar,
-    )
-    dest = ctx.destinatario or {}
-    _identificacao_adicional(
-        "dest",
-        dest.get("gIdentificacaoAdicional"),
-        next((tag for tag in ("CPF", "CNPJ") if tag in dest), None),
-        registrar,
-    )
-    _contranota(ctx, extra, registrar)
+    if ETAPA_2.vigente(ctx.data_emissao, extra.ambiente):
+        _identificacao_adicional(
+            "emit",
+            extra.emit.get("gIdentificacaoAdicional"),
+            "CPF" if extra.emitente_pessoa_fisica else "CNPJ",
+            registrar,
+        )
+        dest = ctx.destinatario or {}
+        _identificacao_adicional(
+            "dest",
+            dest.get("gIdentificacaoAdicional"),
+            next((tag for tag in ("CPF", "CNPJ") if tag in dest), None),
+            registrar,
+        )
+        _contranota(ctx, extra, registrar)
     _suframa_do_destinatario(ctx, registrar)
     for n, det in enumerate(ctx.det, start=1):
         _gtin(n, det, registrar)
-        _unidade_tributavel(ctx, n, det, registrar)
         _unidade_do_comercio_exterior(ctx, n, det, registrar)
         _recopi(ctx, n, det, registrar)
-        _identificacao_do_produto(n, det, registrar)
         _subapuracao_na_zfm(ctx, extra, n, det, registrar)
-    _processos(extra.inf_adic, registrar)
-    _receituarios(extra.agropecuario, registrar)
+    if ctx.modelo == "55":
+        _receituarios(extra.agropecuario, registrar)
 
 
 __all__ = ["Complementos", "conferir", "gtin_valido", "recopi_valido"]

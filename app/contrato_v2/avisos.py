@@ -1,8 +1,9 @@
 """Avisos da emissão da NF-e e da NFC-e: o documento foi aceito, mas a norma pede algo que nenhuma validação cobra na data.
 
 Aviso não muda o documento nem o desfecho. O do total sai do XML gravado (`app.tributario.aviso_total_dfe`); os outros são
-função do pedido. Por isso a repetição da mesma referência devolve os mesmos avisos sem que nada precise ser guardado. Os
-do IBS e da CBS só saem na nota emitida desde 2027; os do DANFE, da saída, da IEST e da SUFRAMA, em qualquer data.
+função do pedido e da data de emissão, que na nota gravada é a dela. Por isso a repetição da mesma referência devolve os
+mesmos avisos sem que nada precise ser guardado. Os do IBS e da CBS só saem na nota emitida desde 2027; os outros, em
+qualquer data.
 """
 
 from __future__ import annotations
@@ -10,14 +11,14 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 
 from pydantic import Field
 
 from app.contrato_v2.grupos import IbsCbsIn
-from app.contrato_v2.pedido import PedidoV2In, data_emissao, id_dest_efetivo
-from app.contrato_v2.regras import MOC
-from app.contrato_v2.regras_complementos import NT_AGRO, NT_PROCESSO
+from app.contrato_v2.pedido import ItemV2In, PedidoV2In, data_emissao, id_dest_efetivo
+from app.contrato_v2.regras import CENTAVO, MOC
+from app.contrato_v2.regras_complementos import NT_AGRO, recopi_valido
 from app.contrato_v2.regras_rtc import ETAPA_3, NT
 from app.core.fiscal import FUSO_BRASILIA
 from app.nfe.vigencias import VIRADA
@@ -25,6 +26,8 @@ from app.rtc.regras import CompraGov, aliquotas_do_art_473, parcelas
 from app.rtc.simples_nfe import NT_SIMPLES, informa_ativ_sn
 from app.tax import cfop
 from app.tributario.aviso_total_dfe import AvisoOut, ressalva_do_vnftot
+
+NT_PROCESSO = "NT 2021.004 v1.35"
 
 
 class AvisoV2Out(AvisoOut):
@@ -154,6 +157,93 @@ def _da_saida(pedido: PedidoV2In) -> list[AvisoV2Out]:
             f"{MOC}, {regra}",
             f"{problema}: a SEFAZ da UF do emitente pode recusar a nota (regra facultativa)",
         )
+    ]
+
+
+def _da_unidade_tributavel(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, str, str]]:
+    """I11-20 (630), facultativa e só na NF-e normal; o produto é arredondado e a folga é de 0,01 (nota *4 do Anexo I)."""
+    if pedido.finNFe != "1" or item.qTrib_dec is None or item.vUnTrib_dec is None:
+        return []
+    produto = Decimal(item.qTrib_dec) * Decimal(item.vUnTrib_dec)
+    calculado = produto.quantize(CENTAVO, rounding=ROUND_HALF_EVEN)
+    if abs(Decimal(item.vProd_cents).scaleb(-2) - calculado) <= CENTAVO:
+        return []
+    return [
+        (
+            "UNIDADE_TRIBUTAVEL_DIVERGENTE",
+            "prod/vUnTrib",
+            f"{MOC}, I11-20 (630)",
+            f"vUnTrib x qTrib dá {calculado}, diferente do vProd: a SEFAZ da UF pode recusar a nota (regra facultativa)",
+        )
+    ]
+
+
+#: LC03: tipos de identificação que dispensam o código.
+_SEM_CODIGO_DO_PRODUTO = frozenset({"91", "99"})
+#: LC02: telefone celular inteligente, sempre identificado pelo IMEI.
+_NCM_SMARTPHONE = "85171300"
+
+
+def _da_identificacao(item: ItemV2In) -> list[tuple[str, str, str, str]]:
+    """O leiaute descreve estas condições sem regra de validação, e o XSD aceita a falta delas."""
+    grupo = item.identProd
+    if grupo is None or grupo.tpIdentProd is None:
+        return []
+    achados = []
+    if grupo.tpIdentProd not in _SEM_CODIGO_DO_PRODUTO and grupo.cIdentProd is None:
+        achados.append(
+            ("cIdentProd", "LC03", "tpIdentProd diferente de 91 e 99 pede ao menos um cIdentProd")
+        )
+    if item.NCM == _NCM_SMARTPHONE and grupo.tpIdentProd != "04":
+        achados.append(
+            ("tpIdentProd", "LC02", f"o NCM {_NCM_SMARTPHONE} é identificado pelo IMEI (tipo 04)")
+        )
+    return [
+        ("IDENTPROD_FORA_DO_LEIAUTE", f"prod/identProd/{tag}", f"{NT}, {regra}", mensagem)
+        for tag, regra, mensagem in achados
+    ]
+
+
+def _dos_itens(pedido: PedidoV2In) -> list[AvisoV2Out]:
+    emissao = data_emissao(pedido)
+    avisos: list[AvisoV2Out] = []
+    for n, item in enumerate(pedido.itens, start=1):
+        achados = [
+            (
+                "GTIN_14_COM_ZERO_A_FRENTE",
+                f"prod/{tag}",
+                "Tabela Prefixo GS1 do Portal da NF-e, validação do GTIN",
+                "o GTIN de 14 dígitos não começa com zero: confira se o produto tem GTIN de 8, 12 ou 13 dígitos",
+            )
+            for tag, codigo in (("cEAN", item.cEAN), ("cEANTrib", item.cEANTrib))
+            if codigo is not None and len(codigo) == 14 and codigo.startswith("0")
+        ]
+        achados += _da_unidade_tributavel(pedido, item)
+        if item.nRECOPI is not None and not recopi_valido(item.nRECOPI, emissao):
+            achados.append(
+                (
+                    "RECOPI_INVALIDO",
+                    "prod/nRECOPI",
+                    f"{MOC}, LB01-30 (350)",
+                    "nRECOPI fora da estrutura aaaammddHHMMSSffff com dois dígitos verificadores, de 2013 até o mês da "
+                    "emissão: a SEFAZ da UF pode recusar a nota (regra facultativa)",
+                )
+            )
+        achados += _da_identificacao(item)
+        avisos += [_aviso(*achado, n) for achado in achados]
+    return avisos
+
+
+def _dos_processos(pedido: PedidoV2In) -> list[AvisoV2Out]:
+    return [
+        _aviso(
+            "TPATO_FORA_DA_SEFAZ",
+            f"infAdic/procRef[{n}]/tpAto",
+            f"{NT_PROCESSO}, Z13",
+            "o leiaute reserva o tpAto ao processo da SEFAZ (indProc 0); nenhuma regra de validação recusa a nota",
+        )
+        for n, processo in enumerate(pedido.procRef or [], start=1)
+        if processo.tpAto is not None and processo.indProc != "0"
     ]
 
 
@@ -324,7 +414,13 @@ def _dos_complementos(pedido: PedidoV2In) -> list[AvisoV2Out]:
             for n, item in enumerate(pedido.itens, start=1)
             if item.ICMS is not None and item.ICMS.motDesICMS == "7" and item.CFOP[0] not in "12"
         ]
-    return [*avisos, *_do_regime_especial(pedido), *_do_agropecuario(pedido)]
+    return [
+        *avisos,
+        *_dos_itens(pedido),
+        *_dos_processos(pedido),
+        *_do_regime_especial(pedido),
+        *_do_agropecuario(pedido),
+    ]
 
 
 def avisos_do_pedido(pedido: PedidoV2In) -> list[AvisoV2Out]:

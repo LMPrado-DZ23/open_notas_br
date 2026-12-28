@@ -30,10 +30,8 @@ def _unidades() -> dict[str, tuple[str, date, date | None]]:
 
 
 def prefixo_gs1_valido(gtin: str) -> bool:
-    """Aba "Valida GTIN": em 14 posições, o prefixo é a 7ª a 9ª no GTIN-8 (seis zeros à frente) e a 2ª a 4ª nos outros; o
-    GTIN-14 não começa com zero. Faixa especial (circulação restrita, ISBN, cupom) é válida."""
-    if len(gtin) == 14 and gtin[0] == "0":
-        return False
+    """Aba "Valida GTIN": em 14 posições, o prefixo é a 7ª a 9ª no GTIN-8 (seis zeros à frente) e a 2ª a 4ª nos outros.
+    Faixa especial (circulação restrita, ISBN, cupom) é válida."""
     normalizado = gtin.zfill(14)
     prefixo = int(normalizado[6:9] if normalizado.startswith("000000") else normalizado[1:4])
     return any(inicio <= prefixo <= fim for inicio, fim in _faixas())

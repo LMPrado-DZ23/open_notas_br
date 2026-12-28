@@ -77,7 +77,7 @@ class EmitenteV2In(EmitenteIn):
     )
 
 
-class ObservacaoIn(Estrito):
+class ObservacaoNfeIn(Estrito):
     """`xCampo` nomeia o campo e `xTexto` traz o conteúdo."""
 
     xCampo: NomeDoCampo
@@ -85,8 +85,8 @@ class ObservacaoIn(Estrito):
 
 
 class ObsItemIn(Estrito):
-    obsCont: ObservacaoIn | None = None
-    obsFisco: ObservacaoIn | None = None
+    obsCont: ObservacaoNfeIn | None = None
+    obsFisco: ObservacaoNfeIn | None = None
 
 
 class EmbalagemIn(Estrito):
@@ -107,7 +107,7 @@ class IdentProdIn(Estrito):
     indAutomotor: str | None = Field(default=None, pattern=r"^[01]$")
 
 
-class RetTribIn(Estrito):
+class RetTribNfeIn(Estrito):
     """`retTrib`: retenções de tributos federais da nota inteira. Vão como vieram: não são soma dos itens."""
 
     vRetPIS_cents: Centavos | None = None
@@ -119,7 +119,7 @@ class RetTribIn(Estrito):
     vRetPrev_cents: Centavos | None = None
 
 
-class ProcRefIn(Estrito):
+class ProcRefNfeIn(Estrito):
     nProc: str = Field(min_length=1, max_length=60)
     indProc: str = Field(
         pattern=r"^[0-9]$", description="0 SEFAZ, 1 JF, 2 JE, 3 Secex/RFB, 9 outros"
@@ -186,7 +186,7 @@ class ComplementosDoItem(Estrito):
     vUnTrib_dec: str | None = Field(
         default=None,
         pattern=r"^[0-9]{1,11}(\.[0-9]{1,10})?$",
-        description="na NF-e normal, vUnTrib x qTrib = vProd, com tolerância de um centavo (630)",
+        description="na NF-e normal, vUnTrib x qTrib = vProd; diferença maior que um centavo sai com aviso (630)",
     )
     NVE: list[Annotated[str, Field(pattern=r"^[A-Z]{2}[0-9]{4}$")]] | None = Field(
         default=None, max_length=8
@@ -197,7 +197,9 @@ class ComplementosDoItem(Estrito):
         description="controle da Ficha de Conteúdo de Importação, em maiúsculas",
     )
     nRECOPI: str | None = Field(
-        default=None, pattern=r"^[0-9]{20}$", description="papel imune: só NF-e (348 e 350)"
+        default=None,
+        pattern=r"^[0-9]{20}$",
+        description="papel imune: só NF-e (348); fora da estrutura do RECOPI sai com aviso (350)",
     )
     infProdEmb: EmbalagemIn | None = None
     identProd: IdentProdIn | None = None
@@ -238,7 +240,7 @@ class ComplementosDoDocumento(Estrito):
     cMunFGIBS: str | None = Field(
         default=None,
         pattern=r"^[0-9]{7}$",
-        description="município de consumo, só com indPres 5: obrigatório na NFC-e (1005)",
+        description="município de consumo: só NFC-e, obrigatório com indPres 5 (1005)",
     )
     tpImp: str | None = Field(
         default=None,
@@ -251,9 +253,9 @@ class ComplementosDoDocumento(Estrito):
         ),
     )
     infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
-    obsCont: list[ObservacaoIn] | None = Field(default=None, max_length=10)
-    obsFisco: list[ObservacaoIn] | None = Field(default=None, max_length=10)
-    procRef: list[ProcRefIn] | None = Field(default=None, max_length=100)
+    obsCont: list[ObservacaoNfeIn] | None = Field(default=None, max_length=10)
+    obsFisco: list[ObservacaoNfeIn] | None = Field(default=None, max_length=10)
+    procRef: list[ProcRefNfeIn] | None = Field(default=None, max_length=100)
     agropecuario: AgropecuarioIn | None = None
 
 
@@ -262,6 +264,6 @@ __all__ = [
     "ComplementosDoDocumento",
     "ComplementosDoItem",
     "EmitenteV2In",
-    "ObservacaoIn",
-    "RetTribIn",
+    "ObservacaoNfeIn",
+    "RetTribNfeIn",
 ]

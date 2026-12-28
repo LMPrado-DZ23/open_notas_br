@@ -7,6 +7,7 @@ exemplo do MOC 7.0, Visão Geral, 8.5. CNPJ e CPF são os didáticos dos outros 
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -23,7 +24,9 @@ from app.contrato_v2.regras_complementos import (
     recopi_valido,
 )
 from app.core.catalogo_erros import ErroDeCliente
+from app.core.fiscal import FUSO_BRASILIA
 from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.invoice import FiscalDocument
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import digito_verificador
 from app.nfe.pedido import montar_nota
@@ -31,7 +34,7 @@ from app.nfe.validacao import validar_xsd
 from lxml import etree
 from pydantic import ValidationError
 from pypdf import PdfReader
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from tests import nfe_conteudo_comum as c
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -278,12 +281,6 @@ RECUSAS = {
     "885": lambda: _item(V(), cEAN=GTIN),
     "886": lambda: _item(V(), cEANTrib=GTIN, cEAN=SEM_GTIN),
     "887": lambda: _servico(cEAN=GTIN, cEANTrib=GTIN),
-    "630": lambda: _item(V(), uTrib="KG", qTrib_dec="3", vUnTrib_dec="33.34"),
-    "350": lambda: _item(V(), nRECOPI=RECOPI[:-1] + "4"),
-    "LC03": lambda: _item(V(), identProd={"tpIdentProd": "01"}),
-    "LC02": lambda: _item(
-        V(), NCM="85171300", identProd={"tpIdentProd": "05", "cIdentProd": ["123"]}
-    ),
     "1166": lambda: _item(V(), tpCredPresIBSZFM="1"),
     "710": lambda: _com(V(), tpImp="4"),
     "B12a": lambda: _com(V(), cMunFGIBS="5208707"),
@@ -293,6 +290,15 @@ RECUSAS = {
     "1157": lambda: _com(V(), dPrevEntrega="2026-12-10", transp={"modFrete": "1"}),
     "347": lambda: _emitente(c.importacao(), IEST="9876543210"),
     "363": lambda: _emitente(c.interestadual_difal(), IEST="001234567890"),
+    "251": lambda: _dest(c.interestadual_difal(), ISUF=ISUF),
+    "308": lambda: _com(
+        V(),
+        agropecuario={"defensivo": [{"nReceituario": "1", "CPFRespTec": "11144477734"}]},
+    ),
+}
+
+#: NT 2025.002-RTC v1.62, p. 7: a etapa 2 implanta estas regras em 22/02/2027 (homologação) e 22/03/2027 (produção).
+RECUSAS_DA_ETAPA_2 = {
     "1292": lambda: _emitente(V(), gIdentificacaoAdicional={"CPFAdicional": "11144477734"}),
     "1293": lambda: _emitente(V(), gIdentificacaoAdicional={"CNPJAdicional": c.CNPJ_FORNECEDOR}),
     "1294": lambda: _emitente(
@@ -310,13 +316,41 @@ RECUSAS = {
     ),
     "1302": lambda: _dest(V(), gIdentificacaoAdicional={"CNPJAdicional": "11444777000162"}),
     "1296": lambda: _emitente(V(), **CONTRANOTA),
-    "251": lambda: _dest(c.interestadual_difal(), ISUF=ISUF),
-    "Z13": lambda: _com(V(), procRef=[{"nProc": "1", "indProc": "1", "tpAto": "08"}]),
-    "308": lambda: _com(
-        V(),
-        agropecuario={"defensivo": [{"nReceituario": "1", "CPFRespTec": "11144477734"}]},
+    "1295": lambda: _emitente(N(), **CONTRANOTA),
+    "1297": lambda: _emitente(_entrada(), gContranotaPR={"cIndOpCN": "1"}),
+    "1298": lambda: _com(
+        _emitente(_entrada(), gContranotaPR={"cIndOpCN": "1"}),
+        NFref=[{"refNFe": _chave_avulsa("889")}],
     ),
 }
+
+
+def _da_etapa_2(corpo: dict, dh_emi: str, ambiente: str = "producao") -> list[tuple[str, str]]:
+    """Recusas da identificação adicional e da contranota na data; a nota de 2027 pede outros campos, que não contam."""
+    modelo = "55" if "nfce" not in corpo else "65"
+    regras = _regras(_com(corpo, dhEmi=dh_emi, ambiente=ambiente), modelo)
+    return [(tag, r) for tag, r in regras if re.search(r"(129[1-9]|130[0-2])", r)]
+
+
+@pytest.mark.parametrize(
+    ("ambiente", "vespera", "inicio"),
+    [
+        ("producao", "2027-03-21T23:59:59-03:00", "2027-03-22T00:00:00-03:00"),
+        ("homologacao", "2027-02-21T23:59:59-03:00", "2027-02-22T00:00:00-03:00"),
+        ("simulacao", "2027-02-22T02:59:59+00:00", "2027-02-22T03:00:00+00:00"),
+    ],
+)
+@pytest.mark.parametrize("codigo", RECUSAS_DA_ETAPA_2)
+def test_documento_adicional_e_contranota_so_na_etapa_2(codigo, ambiente, vespera, inicio):
+    assert _da_etapa_2(RECUSAS_DA_ETAPA_2[codigo](), vespera, ambiente) == []
+    regras = _da_etapa_2(RECUSAS_DA_ETAPA_2[codigo](), inicio, ambiente)
+    assert [codigo in regra for _, regra in regras] == [True], regras
+
+
+async def test_contranota_sem_referencia_sai_antes_da_etapa_2(cliente, tenant_pronto):
+    corpo = _emitente(_entrada(), gContranotaPR={"cIndOpCN": "1"})
+    nota = await _xml(cliente, tenant_pronto, corpo, "nfe")
+    assert _t(nota, "emit/gContranotaPR/cIndOpCN") == "1"
 
 
 @pytest.mark.parametrize("codigo", RECUSAS)
@@ -332,12 +366,17 @@ RECUSAS_NFCE = {
     "1005": lambda: _com(N(), indPres="5"),
     "1153": lambda: _com(N(), dPrevEntrega="2026-12-10"),
     "718": lambda: _emitente(N(), IEST="9876543210"),
-    "1295": lambda: _emitente(N(), **CONTRANOTA),
     "730": lambda: _com(N(), destinatario=V()["destinatario"] | {"ISUF": ISUF}),
     "348": lambda: _item(N(), nRECOPI=RECOPI),
     "1165": lambda: _item(N(), tpCredPresIBSZFM="1"),
     "774": lambda: _item(N(), indTot="0"),
 }
+
+
+def test_308_e_so_do_modelo_55():
+    """NT 2024.003 v1.10, ZF03a-10: a coluna do modelo traz só o 55."""
+    receita = {"defensivo": [{"nReceituario": "1", "CPFRespTec": "11144477734"}]}
+    assert not _erros(_com(N(), agropecuario=receita), "65")
 
 
 @pytest.mark.parametrize("codigo", RECUSAS_NFCE)
@@ -365,8 +404,6 @@ def test_recusa_aponta_o_item_e_o_que_se_esperava():
     (erro, *_) = _erros(corpo, "65")
     assert (erro["item"], erro["tag"]) == (len(corpo["itens"]), "indTot")
 
-    atos = [{"nProc": "1", "indProc": "0"}, {"nProc": "1", "indProc": "1", "tpAto": "08"}]
-    assert [tag for tag, _ in _regras(_com(V(), procRef=atos))] == ["infAdic/procRef[2]/tpAto"]
     receitas = [{"nReceituario": "1", "CPFRespTec": cpf} for cpf in (CPF, "11144477734")]
     regras = _regras(_com(V(), agropecuario={"defensivo": receitas}))
     assert [tag for tag, _ in regras] == ["agropecuario/defensivo[2]/CPFRespTec"]
@@ -386,16 +423,6 @@ def test_quantidade_tributavel_menor_que_um():
 def test_quantidade_tributavel_zero():
     corpo = _item(V(), uTrib="KG", qTrib_dec="0.0000", vUnTrib_dec="50")
     assert _regras(corpo) == [("qTrib_dec", "")]
-
-
-def test_unidade_tributavel_arredonda_com_um_centavo_de_folga():
-    # 3 x 33,33 = 99,99 (folga de 0,01); 3 x 33,336 = 100,008 -> 100,01.
-    for unitario in ("33.33", "33.336"):
-        assert not _erros(_item(V(), uTrib="KG", qTrib_dec="3", vUnTrib_dec=unitario))
-    assert _erros(_item(V(), uTrib="KG", qTrib_dec="3", vUnTrib_dec="33.32"))
-    # Fora da NF-e normal a 630 não se aplica.
-    complementar = _item(c.complementar(), uTrib="KG", qTrib_dec="7", vUnTrib_dec="1")
-    assert not _erros(complementar)
 
 
 def test_previsao_de_entrega_no_limite():
@@ -425,13 +452,13 @@ def test_operacao_fora_do_estabelecimento_pede_nota_de_remessa():
     assert ["864" in regra for _, regra in _regras(_com(V(), indPres="5"))] == [True]
 
 
-def test_municipio_do_consumo_na_nfe_so_sem_endereco():
-    corpo = _com(V(), indPres="5", cMunFGIBS="5208707", NFref=[{"refNFe": c.chave_da_remessa()}])
-    assert ["B12a" in regra for _, regra in _regras(corpo)] == [True]
-    for campo in ("logradouro", "numero", "bairro", "municipio", "codigo_municipio", "uf", "cep"):
-        corpo["destinatario"].pop(campo)
-    # Sem o endereço sobra a 726, que a NF-e nunca dispensa.
-    assert ["726" in regra for _, regra in _regras(corpo)] == [True]
+def test_municipio_do_consumo_nao_vai_na_nfe():
+    """B12a: só sem o endereço do destinatário, que a E05-10 (726) exige de toda NF-e, inclusive na de `tpImp` 6."""
+    for corpo in (_com(V(), NFref=[{"refNFe": c.chave_da_remessa()}]), tipo_2()):
+        _com(corpo, indPres="5", cMunFGIBS="5208707")
+        assert [(tag, "B12a" in r and "726" in r) for tag, r in _regras(corpo)] == [
+            ("cMunFGIBS", True)
+        ]
 
 
 def _entrada(**campos) -> dict:
@@ -461,14 +488,15 @@ def test_contranota_de_produtor(indicador, refs, documento, codigo):
     corpo = _emitente(_entrada(), gContranotaPR={"cIndOpCN": indicador})
     corpo["NFref"] = [{"refNFe": chave} for chave in refs]
     _dest(corpo, documento=documento)
-    regras = [regra for _, regra in _regras(corpo)]
+    regras = [regra for _, regra in _da_etapa_2(corpo, "2027-03-22T10:00:00-03:00")]
     assert [codigo in regra for regra in regras] == ([] if codigo is None else [True])
 
 
 def test_contranota_fora_da_nota_normal():
     corpo = _emitente(_entrada(finNFe="3", pag={"detPag": [{"tPag": "90", "vPag_cents": 0}]}))
     _emitente(corpo, **CONTRANOTA)
-    assert any("1296" in regra for _, regra in _regras(corpo))
+    regras = _da_etapa_2(corpo, "2027-03-22T10:00:00-03:00")
+    assert any("1296" in regra for _, regra in regras)
 
 
 @pytest.mark.parametrize(
@@ -519,15 +547,7 @@ def test_destinatario_estrangeiro_pode_ter_documento_adicional():
     corpo = V()
     corpo["destinatario"].pop("documento")
     _dest(corpo, idEstrangeiro="AB1234", gIdentificacaoAdicional={"CPFAdicional": CPF})
-    assert not _erros(corpo)
-
-
-def test_produto_sem_controle_de_identificacao():
-    for tipo in ("91", "99"):
-        assert not _erros(_item(V(), identProd={"tpIdentProd": tipo}))
-    assert not _erros(_item(V(), identProd={"cIdentProd": ["SN-1"]}))
-    celular = {"tpIdentProd": "04", "cIdentProd": ["490154203237518"]}
-    assert not _erros(_item(V(), NCM="85171300", identProd=celular))
+    assert not _da_etapa_2(corpo, "2027-03-22T10:00:00-03:00")
 
 
 @pytest.mark.parametrize(
@@ -690,6 +710,95 @@ def test_bonificacao_na_nfce(cst, cfop):
     assert not _erros(corpo, "65")
 
 
+# ------------------------------------------------------------------ CST, CFOP e limite do varejo
+
+
+def _varejo(corpo: dict, cfop: str, icms: dict) -> dict:
+    _item(corpo, CFOP=cfop, ICMS={"orig": "0", **icms})
+    corpo["total"] |= {"vBC_cents": 0, "vICMS_cents": 0}
+    return corpo
+
+
+VAREJO = pytest.mark.parametrize(("base", "modelo"), [(N, "65"), (tipo_2, "55")])
+MONOFASICO = {
+    "CST": "61",
+    "qBCMonoRet_dec": "10",
+    "adRemICMSRet_dec": "1.37",
+    "vICMSMonoRet_cents": 1370,
+}
+
+
+@VAREJO
+@pytest.mark.parametrize("cfop", ["5102", "5405", "5656", "5667", "5910"])
+def test_cst_61_no_varejo(base, modelo, cfop):
+    """NT 2026.002 v1.11, N12-30: o CST 61 entrou na lista; o CFOP dele é o da I08-150 inteira."""
+    corpo = _varejo(base(), cfop, MONOFASICO)
+    corpo["total"] |= {"qBCMonoRet_dec": "10", "vICMSMonoRet_cents": 1370}
+    assert not _erros(corpo, modelo)
+
+
+@VAREJO
+def test_cst_61_com_cfop_fora_da_lista(base, modelo):
+    corpo = _varejo(base(), "5949", MONOFASICO)
+    corpo["total"] |= {"qBCMonoRet_dec": "10", "vICMSMonoRet_cents": 1370}
+    ((tag, regra),) = _regras(corpo, modelo)
+    assert (tag, "I08-150 (725)" in regra) == ("CFOP", True)
+
+
+CST_90 = {"CST": "90"}
+CSOSN_900 = {"CSOSN": "900"}
+CST_40 = {"CST": "40"}
+
+
+@VAREJO
+@pytest.mark.parametrize(
+    ("uf", "icms", "cfop", "aceito"),
+    [
+        ("RS", CST_90, "5949", True),
+        ("RS", CSOSN_900, "5949", True),
+        ("RS", CST_40, "5949", False),
+        ("CE", CST_90, "5405", True),
+        ("CE", CSOSN_900, "5405", True),
+        ("CE", CST_90, "5949", False),
+        ("SP", CST_40, "5949", True),
+        ("SP", CSOSN_900, "5949", True),
+        ("SP", CST_90, "5949", False),
+        ("GO", CST_90, "5949", False),
+    ],
+)
+def test_cfop_que_a_uf_pode_aceitar_no_varejo(base, modelo, uf, icms, cfop, aceito):
+    """NT 2026.002 v1.11, observações da I08-150, da N12-40 e da N12a-40."""
+    corpo = _emitente(_varejo(base(), cfop, icms), uf=uf, crt="1" if "CSOSN" in icms else "3")
+    achou = [regra for _, regra in _regras(corpo, modelo) if "382" in regra]
+    assert (not achou) is aceito
+
+
+def _de_valor(corpo: dict, centavos: int) -> dict:
+    _item(corpo, qCom_dec="1.0000", vUnCom_cents=centavos, vProd_cents=centavos)
+    corpo["itens"][0]["ICMS"] |= {"vBC_cents": centavos, "pICMS_ppm": 0, "vICMS_cents": 0}
+    corpo["total"] |= {
+        "vBC_cents": centavos,
+        "vICMS_cents": 0,
+        "vProd_cents": centavos,
+        "vNF_cents": centavos,
+    }
+    corpo["pag"] = {"detPag": [{"tPag": "01", "vPag_cents": centavos}]}
+    return corpo
+
+
+@VAREJO
+def test_780_limita_o_total_no_varejo(base, modelo):
+    """NT 2026.002 v1.11, W16-30, p. 18: R$ 200.000,00 é o valor padrão, que a UF pode mudar."""
+    destinatario = V()["destinatario"]
+    limite = _com(_de_valor(base(), 20_000_000), destinatario=destinatario)
+    assert not _erros(limite, modelo)
+    acima = _com(_de_valor(base(), 20_000_001), destinatario=destinatario)
+    ((tag, regra),) = _regras(acima, modelo)
+    assert (tag, "W16-30 (780)" in regra) == ("total/vNF", True)
+    if modelo == "55":
+        assert not _erros(_com(acima, tpImp="1"))
+
+
 # ------------------------------------------------------------------ avisos
 
 
@@ -728,6 +837,132 @@ def test_aviso_da_saida(dias, tp_nf, regra):
     assert not _erros(corpo)
     avisos = avisos_do_pedido(PedidoV2In.model_validate(corpo))
     assert [regra in a.regra for a in avisos] == ([] if regra is None else [True])
+
+
+def _unicos(corpo: dict) -> list[tuple[str, str, int | None]]:
+    assert not _erros(corpo)
+    avisos = avisos_do_pedido(PedidoV2In.model_validate(corpo))
+    return [(a.codigo, a.tag, a.item) for a in avisos]
+
+
+def test_aviso_da_unidade_tributavel():
+    """I11-20 (630) é facultativa (MOC 7.0, Anexo I, p. 93): avisa, com a tolerância de um centavo."""
+
+    def nota(unitario: str, corpo: dict | None = None) -> dict:
+        return _item(corpo or V(), uTrib="KG", qTrib_dec="3", vUnTrib_dec=unitario)
+
+    for unitario in ("33.33", "33.336"):
+        assert _unicos(nota(unitario)) == []
+    for unitario in ("33.32", "33.34"):
+        assert _unicos(nota(unitario)) == [("UNIDADE_TRIBUTAVEL_DIVERGENTE", "prod/vUnTrib", 1)]
+    # Fora da NF-e normal a 630 não se aplica.
+    assert _unicos(nota("1", c.complementar())) == []
+
+
+def test_aviso_do_recopi_pela_data_da_emissao():
+    """LB01-30 (350) é facultativa (MOC 7.0, Anexo I, p. 99)."""
+    assert _unicos(_item(V(), nRECOPI=RECOPI)) == []
+    errado = [("RECOPI_INVALIDO", "prod/nRECOPI", 1)]
+    assert _unicos(_item(V(), nRECOPI=RECOPI[:-1] + "4")) == errado
+    antes = _com(_item(V(), nRECOPI=RECOPI), dhEmi="2013-10-31T10:00:00-02:00")
+    avisos = avisos_do_pedido(PedidoV2In.model_validate(antes))
+    assert [(a.codigo, a.tag, a.item) for a in avisos] == errado
+
+
+@pytest.mark.parametrize(
+    ("ncm", "grupo", "esperado"),
+    [
+        ("84713012", {"tpIdentProd": "01"}, ["cIdentProd"]),
+        ("84713012", {"tpIdentProd": "91"}, []),
+        ("84713012", {"tpIdentProd": "99"}, []),
+        ("84713012", {"cIdentProd": ["SN-1"]}, []),
+        ("85171300", {"tpIdentProd": "05", "cIdentProd": ["123"]}, ["tpIdentProd"]),
+        ("85171300", {"tpIdentProd": "05"}, ["cIdentProd", "tpIdentProd"]),
+        ("85171300", {"tpIdentProd": "04", "cIdentProd": ["490154203237518"]}, []),
+    ],
+)
+def test_aviso_da_identificacao_do_produto(ncm, grupo, esperado):
+    """LC02 e LC03 são texto do leiaute, sem regra de validação."""
+    assert _unicos(_item(V(), NCM=ncm, identProd=grupo)) == [
+        ("IDENTPROD_FORA_DO_LEIAUTE", f"prod/identProd/{tag}", 1) for tag in esperado
+    ]
+
+
+def test_aviso_do_ato_concessorio_fora_da_sefaz():
+    """Z13 é texto do leiaute, sem regra de validação."""
+    atos = [{"nProc": "1", "indProc": "0", "tpAto": "08"}, {"nProc": "1", "indProc": "1"}]
+    assert _unicos(_com(V(), procRef=atos)) == []
+    atos[1]["tpAto"] = "08"
+    assert _unicos(_com(V(), procRef=atos)) == [
+        ("TPATO_FORA_DA_SEFAZ", "infAdic/procRef[2]/tpAto", None)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("campo", "codigo"),
+    [
+        ({"nRECOPI": RECOPI[:-1] + "4"}, "RECOPI_INVALIDO"),
+        ({"identProd": {"tpIdentProd": "01"}}, "IDENTPROD_FORA_DO_LEIAUTE"),
+    ],
+)
+async def test_nota_com_aviso_do_produto_sai_e_repete_o_aviso(
+    cliente, tenant_pronto, campo, codigo
+):
+    corpo = _com(
+        _item(
+            V(),
+            uTrib="KG",
+            qTrib_dec="3",
+            vUnTrib_dec="33.34",
+            **campo,
+        ),
+        procRef=[{"nProc": "1", "indProc": "1", "tpAto": "08"}],
+        referencia=uuid.uuid4().hex,
+    )
+    primeira = await _emitir(cliente, tenant_pronto, corpo, "nfe")
+    assert primeira.status_code == 201, primeira.text
+    assert [a["codigo"] for a in primeira.json()["avisos"]] == [
+        "UNIDADE_TRIBUTAVEL_DIVERGENTE",
+        codigo,
+        "TPATO_FORA_DA_SEFAZ",
+    ]
+    repetida = await _emitir(cliente, tenant_pronto, corpo, "nfe")
+    assert (repetida.status_code, repetida.json()["avisos"]) == (200, primeira.json()["avisos"])
+
+
+@pytest.mark.parametrize("com_xml", [True, False])
+async def test_sem_dh_emi_a_repeticao_avisa_pela_emissao_gravada(
+    cliente, tenant_pronto, sessao_db, com_xml
+):
+    """A saída fica no passado quando o pedido é repetido depois dela, mas a nota é a mesma. Sem o XML, vale o registro."""
+    agora = datetime.now(FUSO_BRASILIA)
+    corpo = _com(V(), dhSaiEnt=(agora - timedelta(days=5)).isoformat(), referencia=uuid.uuid4().hex)
+    corpo.pop("dhEmi")
+    primeira = await _emitir(cliente, tenant_pronto, corpo, "nfe")
+    assert primeira.status_code == 201, primeira.text
+    assert [a["codigo"] for a in primeira.json()["avisos"]] == ["DHSAIENT_FORA_DO_ACEITO"]
+    # A mesma nota como se tivesse saído dez dias antes: a saída passa a ser posterior à emissão.
+    antes = agora - timedelta(days=10)
+    chave = primeira.json()["chave"]
+    documento = (
+        await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    ).scalar_one()
+    if com_xml:
+        for campo in ("xml_assinado", "xml_autorizado"):
+            trocado = re.sub(
+                "<dhEmi>[^<]+<", f"<dhEmi>{antes:%Y-%m-%dT%H:%M:%S%:z}<", getattr(documento, campo)
+            )
+            setattr(documento, campo, trocado)
+    else:
+        documento.xml_assinado = documento.xml_autorizado = None
+        await sessao_db.execute(
+            update(DocumentoV2)
+            .where(DocumentoV2.referencia == corpo["referencia"])
+            .values(created_at=antes)
+        )
+    await sessao_db.commit()
+    repetida = await _emitir(cliente, tenant_pronto, corpo, "nfe")
+    assert (repetida.status_code, repetida.json()["avisos"]) == (200, [])
 
 
 def test_aviso_da_saida_sem_dh_emi_conta_de_agora():
@@ -974,6 +1209,7 @@ async def test_capacidades_dizem_o_que_cada_modelo_tem(cliente, tenant_pronto):
     for grupos, fora in por_modelo.values():
         assert all(t in grupos for t in ("cEAN", "uTrib", "obsItem", "retTrib", "agropecuario"))
         assert {"cana", "cIndOp", "infProdNFF", "GTIN no CCG", "dígito da IEST"} <= fora
+        assert "atraso do dhEmi no varejo" in fora
         assert not {"prefixo do GTIN", "uTrib por NCM", "tpAto por UF"} & fora
     grupos_nfe, fora_nfe = por_modelo["nfe"]
     grupos_nfce, fora_nfce = por_modelo["nfce"]
@@ -981,7 +1217,16 @@ async def test_capacidades_dizem_o_que_cada_modelo_tem(cliente, tenant_pronto):
     assert all(t in grupos_nfe and t not in grupos_nfce for t in so_nfe)
     assert so_nfe <= fora_nfce
     assert so_nfe.isdisjoint(fora_nfe)
-    assert "tpImp=6 com tpEmis=9" in fora_nfe - fora_nfce
+    assert {"tpImp=6 com tpEmis=9", "cMunFGIBS"} <= fora_nfe - fora_nfce
+    assert "cMunFGIBS" in grupos_nfce
+    assert "cMunFGIBS" not in grupos_nfe
+
+
+async def test_componentes_publicados_no_openapi_nao_mudam_de_nome(cliente):
+    """Classe nova com o nome de uma publicada faz o FastAPI renomear as duas, e o SDK de quem já gerou deixa de compilar."""
+    esquemas = (await cliente.get("/openapi.json")).json()["components"]["schemas"]
+    assert {"ObservacaoIn", "ProcRefIn", "RetTribIn"} <= set(esquemas)
+    assert not [nome for nome in esquemas if nome.startswith("app__contrato_v2__complementos__")]
 
 
 # ------------------------------------------------------------------ pedido já gravado

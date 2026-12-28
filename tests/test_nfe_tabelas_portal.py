@@ -197,9 +197,24 @@ def test_exemplo_publicado_de_cada_tamanho_tem_prefixo_valido(codigo):
     assert not _erros(_item(V(), cEAN=codigo, cEANTrib=codigo))
 
 
-def test_gtin_14_nao_comeca_com_zero():
-    """O mesmo produto vai como GTIN-13; o prefixo é o mesmo e o aceito é o de 13 posições."""
-    assert not tabelas_nfe.prefixo_gs1_valido("06291041500213")
+@pytest.mark.parametrize("codigo", ["07891000315507", "00036000291452", "06291041500213"])
+def test_gtin_14_com_zero_a_frente_so_avisa(codigo):
+    """A validação da planilha completa o código com zeros até 14 posições e só consulta a faixa: o zero à frente não é
+    motivo de rejeição. Que o GTIN-14 não comece com zero é observação sobre a composição dele."""
+    assert tabelas_nfe.prefixo_gs1_valido(codigo)
+    corpo = _item(V(), cEAN=codigo, cEANTrib="6291041500213")
+    assert not _erros(corpo)
+    avisos = avisos_do_pedido(PedidoV2In.model_validate(corpo))
+    assert [(a.codigo, a.tag, a.item) for a in avisos] == [
+        ("GTIN_14_COM_ZERO_A_FRENTE", "prod/cEAN", 1)
+    ]
+    ambos = avisos_do_pedido(PedidoV2In.model_validate(_item(corpo, cEANTrib=codigo)))
+    assert [a.tag for a in ambos] == ["prod/cEAN", "prod/cEANTrib"]
+
+
+def test_gtin_14_com_zero_a_frente_tem_o_prefixo_conferido():
+    ((tag, regra),) = _regras(_item(V(), cEAN="0" + SEM_FAIXA, cEANTrib="6291041500213"))
+    assert (tag, "I03-20 (882)" in regra) == ("cEAN", True)
 
 
 def test_faixa_especial_e_valida():

@@ -39810,7 +39810,7 @@
           },
           "observacoes_contribuinte": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -39818,7 +39818,7 @@
           },
           "observacoes_fisco": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -42232,7 +42232,7 @@
           },
           "observacoes_contribuinte": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -42240,7 +42240,7 @@
           },
           "observacoes_fisco": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -42944,7 +42944,7 @@
           },
           "observacoes_contribuinte": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -42952,7 +42952,7 @@
           },
           "observacoes_fisco": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -43466,7 +43466,7 @@
           },
           "observacoes_contribuinte": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -43474,7 +43474,7 @@
           },
           "observacoes_fisco": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -44327,7 +44327,7 @@
           },
           "observacoes_contribuinte": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -44335,7 +44335,7 @@
           },
           "observacoes_fisco": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -44955,7 +44955,7 @@
           },
           "observacoes_contribuinte": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -44963,7 +44963,7 @@
           },
           "observacoes_fisco": {
             "items": {
-              "$ref": "#/components/schemas/app__cte__schemas__ObservacaoIn"
+              "$ref": "#/components/schemas/ObservacaoIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -54857,7 +54857,7 @@
           "gProcRef": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__dfe_servicos__leiaute__ProcRefIn"
+                "$ref": "#/components/schemas/ProcRefIn"
               },
               {
                 "type": "null"
@@ -54992,7 +54992,7 @@
           "gProcRef": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__dfe_servicos__leiaute__ProcRefIn"
+                "$ref": "#/components/schemas/ProcRefIn"
               },
               {
                 "type": "null"
@@ -76501,7 +76501,7 @@
           "retTrib": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__nfag__pedido__RetTribIn"
+                "$ref": "#/components/schemas/RetTribIn"
               },
               {
                 "type": "null"
@@ -76819,7 +76819,7 @@
           "retTrib": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__nfgas__pedido__RetTribIn"
+                "$ref": "#/components/schemas/RetTribIn"
               },
               {
                 "type": "null"
@@ -82212,7 +82212,7 @@
               }
             ],
             "title": "Vuntrib Dec",
-            "description": "na NF-e normal, vUnTrib x qTrib = vProd, com tolerância de um centavo (630)"
+            "description": "na NF-e normal, vUnTrib x qTrib = vProd; diferença maior que um centavo sai com aviso (630)"
           },
           "NVE": {
             "anyOf": [
@@ -82254,7 +82254,7 @@
               }
             ],
             "title": "Nrecopi",
-            "description": "papel imune: só NF-e (348 e 350)"
+            "description": "papel imune: só NF-e (348); fora da estrutura do RECOPI sai com aviso (350)"
           },
           "infProdEmb": {
             "anyOf": [
@@ -89209,7 +89209,7 @@
           "obsCont": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contrato_v2__complementos__ObservacaoIn"
+                "$ref": "#/components/schemas/ObservacaoNfeIn"
               },
               {
                 "type": "null"
@@ -89219,7 +89219,7 @@
           "obsFisco": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contrato_v2__complementos__ObservacaoIn"
+                "$ref": "#/components/schemas/ObservacaoNfeIn"
               },
               {
                 "type": "null"
@@ -89253,6 +89253,54 @@
           "xTexto"
         ],
         "title": "ObsTag"
+      },
+      "ObservacaoIn": {
+        "properties": {
+          "campo": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Campo"
+          },
+          "texto": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Texto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "campo",
+          "texto"
+        ],
+        "title": "ObservacaoIn"
+      },
+      "ObservacaoNfeIn": {
+        "properties": {
+          "xCampo": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "pattern": "^(?:[!-ÿ]|[!-ÿ][ -ÿ]*[!-ÿ])$",
+            "title": "Xcampo"
+          },
+          "xTexto": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xtexto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xCampo",
+          "xTexto"
+        ],
+        "title": "ObservacaoNfeIn",
+        "description": "`xCampo` nomeia o campo e `xTexto` traz o conteúdo."
       },
       "ObterParcmei": {
         "properties": {
@@ -92736,7 +92784,7 @@
               }
             ],
             "title": "Cmunfgibs",
-            "description": "município de consumo, só com indPres 5: obrigatório na NFC-e (1005)"
+            "description": "município de consumo: só NFC-e, obrigatório com indPres 5 (1005)"
           },
           "tpImp": {
             "anyOf": [
@@ -92768,7 +92816,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__contrato_v2__complementos__ObservacaoIn"
+                  "$ref": "#/components/schemas/ObservacaoNfeIn"
                 },
                 "type": "array",
                 "maxItems": 10
@@ -92783,7 +92831,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__contrato_v2__complementos__ObservacaoIn"
+                  "$ref": "#/components/schemas/ObservacaoNfeIn"
                 },
                 "type": "array",
                 "maxItems": 10
@@ -92798,7 +92846,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__contrato_v2__complementos__ProcRefIn"
+                  "$ref": "#/components/schemas/ProcRefNfeIn"
                 },
                 "type": "array",
                 "maxItems": 100
@@ -94806,6 +94854,103 @@
         ],
         "title": "ProcRefIbsCbsIn",
         "description": "`gProcRef/gIBSCBS`: IBS e CBS a considerar sem a decisão do processo (NT 2026.004 v1.02 §6)."
+      },
+      "ProcRefIn": {
+        "properties": {
+          "vItem_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,10})?$",
+            "title": "Vitem Dec"
+          },
+          "qFaturada_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Qfaturada Dec"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "indDevolucao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddevolucao"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProcRefIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gProc": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Gproc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vItem_dec",
+          "qFaturada_dec",
+          "vProd_cents",
+          "gProc"
+        ],
+        "title": "ProcRefIn",
+        "description": "`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (mesmo grupo na NFAg e na\nNFGás). Só informativo: não entra nos totais, e os Anexos I não têm regra G de cálculo para ele."
+      },
+      "ProcRefNfeIn": {
+        "properties": {
+          "nProc": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nproc"
+          },
+          "indProc": {
+            "type": "string",
+            "pattern": "^[0-9]$",
+            "title": "Indproc",
+            "description": "0 SEFAZ, 1 JF, 2 JE, 3 Secex/RFB, 9 outros"
+          },
+          "tpAto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpato",
+            "description": "tipo do ato concessório, só com indProc 0 (NT 2021.004 v1.35, Z13)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nProc",
+          "indProc"
+        ],
+        "title": "ProcRefNfeIn"
       },
       "Procedencia": {
         "properties": {
@@ -99088,6 +99233,143 @@
           "cMunFG"
         ],
         "title": "RetTranspIn"
+      },
+      "RetTribIn": {
+        "properties": {
+          "vRetPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretpis Cents"
+          },
+          "vRetCofins_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretcofins Cents"
+          },
+          "vRetCSLL_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretcsll Cents"
+          },
+          "vIRRF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Virrf Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vRetPIS_cents",
+          "vRetCofins_cents",
+          "vRetCSLL_cents",
+          "vIRRF_cents"
+        ],
+        "title": "RetTribIn",
+        "description": "`retTrib`: retenções de tributos federais do item, todas as quatro (XSD 1-1 em cada)."
+      },
+      "RetTribNfeIn": {
+        "properties": {
+          "vRetPIS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretpis Cents"
+          },
+          "vRetCOFINS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretcofins Cents"
+          },
+          "vRetCSLL_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretcsll Cents"
+          },
+          "vBCIRRF_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcirrf Cents"
+          },
+          "vIRRF_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Virrf Cents"
+          },
+          "vBCRetPrev_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcretprev Cents"
+          },
+          "vRetPrev_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretprev Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RetTribNfeIn",
+        "description": "`retTrib`: retenções de tributos federais da nota inteira. Vão como vieram: não são soma dos itens."
       },
       "RetTribTotIn": {
         "properties": {
@@ -104641,7 +104923,7 @@
           "retTrib": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contrato_v2__complementos__RetTribIn"
+                "$ref": "#/components/schemas/RetTribNfeIn"
               },
               {
                 "type": "null"
@@ -109861,166 +110143,6 @@
         "title": "ContingenciaOut",
         "description": "Estado da contingência de um documento. `status=autorizada` só existe com protocolo no documento."
       },
-      "app__contrato_v2__complementos__ObservacaoIn": {
-        "properties": {
-          "xCampo": {
-            "type": "string",
-            "maxLength": 20,
-            "minLength": 1,
-            "pattern": "^(?:[!-ÿ]|[!-ÿ][ -ÿ]*[!-ÿ])$",
-            "title": "Xcampo"
-          },
-          "xTexto": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Xtexto"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "xCampo",
-          "xTexto"
-        ],
-        "title": "ObservacaoIn",
-        "description": "`xCampo` nomeia o campo e `xTexto` traz o conteúdo."
-      },
-      "app__contrato_v2__complementos__ProcRefIn": {
-        "properties": {
-          "nProc": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Nproc"
-          },
-          "indProc": {
-            "type": "string",
-            "pattern": "^[0-9]$",
-            "title": "Indproc",
-            "description": "0 SEFAZ, 1 JF, 2 JE, 3 Secex/RFB, 9 outros"
-          },
-          "tpAto": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tpato",
-            "description": "tipo do ato concessório, só com indProc 0 (NT 2021.004 v1.35, Z13)"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "nProc",
-          "indProc"
-        ],
-        "title": "ProcRefIn"
-      },
-      "app__contrato_v2__complementos__RetTribIn": {
-        "properties": {
-          "vRetPIS_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vretpis Cents"
-          },
-          "vRetCOFINS_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vretcofins Cents"
-          },
-          "vRetCSLL_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vretcsll Cents"
-          },
-          "vBCIRRF_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcirrf Cents"
-          },
-          "vIRRF_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Virrf Cents"
-          },
-          "vBCRetPrev_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcretprev Cents"
-          },
-          "vRetPrev_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vretprev Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "RetTribIn",
-        "description": "`retTrib`: retenções de tributos federais da nota inteira. Vão como vieram: não são soma dos itens."
-      },
       "app__contrato_v2__grupos__IbsCbsIn": {
         "properties": {
           "CST": {
@@ -110447,29 +110569,6 @@
         "title": "IbsCbsIn",
         "description": "`imp/IBSCBS` (NT CT-e 2025.001): CST e `cClassTrib` são decisão fiscal do chamador (tabela da RT 2025.002)."
       },
-      "app__cte__schemas__ObservacaoIn": {
-        "properties": {
-          "campo": {
-            "type": "string",
-            "maxLength": 20,
-            "minLength": 1,
-            "title": "Campo"
-          },
-          "texto": {
-            "type": "string",
-            "maxLength": 160,
-            "minLength": 1,
-            "title": "Texto"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "campo",
-          "texto"
-        ],
-        "title": "ObservacaoIn"
-      },
       "app__cte__schemas__ParcelaIn": {
         "properties": {
           "aliquota": {
@@ -110747,67 +110846,6 @@
         ],
         "title": "VeiculoIn"
       },
-      "app__dfe_servicos__leiaute__ProcRefIn": {
-        "properties": {
-          "vItem_dec": {
-            "type": "string",
-            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,10})?$",
-            "title": "Vitem Dec"
-          },
-          "qFaturada_dec": {
-            "type": "string",
-            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
-            "title": "Qfaturada Dec"
-          },
-          "vProd_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vprod Cents"
-          },
-          "indDevolucao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "1"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inddevolucao"
-          },
-          "gIBSCBS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProcRefIbsCbsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gProc": {
-            "items": {
-              "$ref": "#/components/schemas/ProcessoIn"
-            },
-            "type": "array",
-            "maxItems": 10,
-            "minItems": 1,
-            "title": "Gproc"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "vItem_dec",
-          "qFaturada_dec",
-          "vProd_cents",
-          "gProc"
-        ],
-        "title": "ProcRefIn",
-        "description": "`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (mesmo grupo na NFAg e na\nNFGás). Só informativo: não entra nos totais, e os Anexos I não têm regra G de cálculo para ele."
-      },
       "app__mdfe__schemas__EmitenteIn": {
         "properties": {
           "cnpj": {
@@ -111007,44 +111045,6 @@
         ],
         "title": "ParcelaIn"
       },
-      "app__nfag__pedido__RetTribIn": {
-        "properties": {
-          "vRetPIS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vretpis Cents"
-          },
-          "vRetCofins_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vretcofins Cents"
-          },
-          "vRetCSLL_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vretcsll Cents"
-          },
-          "vIRRF_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Virrf Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "vRetPIS_cents",
-          "vRetCofins_cents",
-          "vRetCSLL_cents",
-          "vIRRF_cents"
-        ],
-        "title": "RetTribIn",
-        "description": "`retTrib`: retenções de tributos federais do item, todas as quatro (XSD 1-1 em cada)."
-      },
       "app__nfe__pedido__EmitenteIn": {
         "properties": {
           "logradouro": {
@@ -111191,44 +111191,6 @@
           "crt"
         ],
         "title": "EmitenteIn"
-      },
-      "app__nfgas__pedido__RetTribIn": {
-        "properties": {
-          "vRetPIS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vretpis Cents"
-          },
-          "vRetCofins_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vretcofins Cents"
-          },
-          "vRetCSLL_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vretcsll Cents"
-          },
-          "vIRRF_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Virrf Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "vRetPIS_cents",
-          "vRetCofins_cents",
-          "vRetCSLL_cents",
-          "vIRRF_cents"
-        ],
-        "title": "RetTribIn",
-        "description": "`retTrib`: retenções de tributos federais do item, todas as quatro (XSD 1-1 em cada)."
       },
       "app__nfse__schemas__DocumentoOut": {
         "properties": {

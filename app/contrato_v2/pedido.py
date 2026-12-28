@@ -48,8 +48,8 @@ from app.contrato_v2.complementos import (
     ComplementosDoDocumento,
     ComplementosDoItem,
     EmitenteV2In,
-    ObservacaoIn,
-    RetTribIn,
+    ObservacaoNfeIn,
+    RetTribNfeIn,
 )
 from app.contrato_v2.contingencia import EntradaEmContingencia
 from app.contrato_v2.grupos import (
@@ -162,11 +162,20 @@ SO_EM_DEBITO_OU_CREDITO = {
 #: Limites que não são um campo do pedido: entram em `indisponiveis` das capacidades.
 LIMITES = {
     "GTIN no CCG": "o Cadastro Centralizado de GTIN (9I03 e 9I12, NT 2021.003 v1.50) só a SEFAZ consulta",
+    "atraso do dhEmi no varejo": (
+        "a NFC-e e a NF-e com tpImp 6 em tpEmis 1, 6 ou 7 que chegam à SEFAZ mais de 5 minutos depois do dhEmi são "
+        "rejeitadas (704, NT 2026.002 v1.11, B09-40): quem mede é o relógio dela, e o motor não confere"
+    ),
     "dígito da IEST": (
         "a IE do substituto (211) não é conferida pela regra de cada UF: o roteiro de cálculo por UF não está versionado"
     ),
 }
-LIMITE_TIPO_2 = {
+#: Limites e vedações que só a NF-e tem.
+LIMITES_DA_NFE = {
+    "cMunFGIBS": (
+        "só NFC-e: o município do consumo vai sem o endereço do destinatário (NT 2025.002-RTC v1.62, B12a), que a NF-e "
+        "sempre tem (MOC 7.0, Anexo I, E05-10, rejeição 726)"
+    ),
     "tpImp=6 com tpEmis=9": (
         "NF-e com DANFE Simplificado Tipo 2 em contingência off-line (NT 2026.002 v1.11) ainda não montada: use tpEmis 1, "
         "4, 5, 6 ou 7"
@@ -187,6 +196,9 @@ COMPLEMENTOS_NFE = [
     "IEST e gContranotaPR no emitente, ISUF no destinatário",
     "nRECOPI e tpCredPresIBSZFM no produto",
 ]
+#: O que só a NFC-e tem.
+TP_IMP_NFCE = "tpImp 4 e 5"
+MUNICIPIO_NFCE = "cMunFGIBS com indPres 5 (NT 2025.002-RTC v1.62)"
 CAPACIDADES: dict[str, list[Any]] = {
     "grupos": [
         "ICMS (todos os grupos por CST e CSOSN do leiaute 4.00, ICMSPart, ICMSST)",
@@ -220,7 +232,6 @@ CAPACIDADES: dict[str, list[Any]] = {
         "NVE, nFCI, infProdEmb, identProd e obsItem no item",
         "xFant, xCpl, fone, IM, CNAE e gIdentificacaoAdicional no emitente; xCpl, fone, IM, cCIBObra e "
         "gIdentificacaoAdicional no destinatário",
-        "cMunFGIBS com indPres 5 (NT 2025.002-RTC v1.62)",
         "retTrib; infAdFisco, obsCont, obsFisco e procRef com tpAto (NT 2021.004 v1.35), com aviso do regime especial fora "
         "do padrão da UF (941)",
         "agropecuario: receituário de defensivo ou guia de trânsito (NT 2024.003 v1.10)",
@@ -234,7 +245,7 @@ CAPACIDADES: dict[str, list[Any]] = {
                 **INDISPONIVEIS_ITEM,
                 **SO_EM_DEBITO_OU_CREDITO,
                 **LIMITES,
-                **LIMITE_TIPO_2,
+                **LIMITES_DA_NFE,
             }.items()
         ),
         *(
@@ -258,10 +269,11 @@ VEDADOS_NFCE = {
 CAPACIDADES_NFCE = {
     "grupos": [
         *(g for g in CAPACIDADES["grupos"] if g not in {COMPRA_GOV_NFE, *COMPLEMENTOS_NFE}),
-        "tpImp 4 e 5",
+        TP_IMP_NFCE,
+        MUNICIPIO_NFCE,
     ],
     "indisponiveis": [
-        *(i for i in CAPACIDADES["indisponiveis"] if i["capacidade"] not in LIMITE_TIPO_2),
+        *(i for i in CAPACIDADES["indisponiveis"] if i["capacidade"] not in LIMITES_DA_NFE),
         *({"capacidade": nome, "motivo": motivo} for nome, motivo in VEDADOS_NFCE.items()),
     ],
 }
@@ -447,7 +459,7 @@ class TotalV2In(Estrito):
     vTotTrib_cents: Centavos | None = None
     ISSQNtot: IssqnTotIn | None = None
     ISTot: IsTotIn | None = None
-    retTrib: RetTribIn | None = None
+    retTrib: RetTribNfeIn | None = None
     IBSCBSTot: dict[str, Any] | None = Field(
         default=None, description="árvore do IBSCBSTot com as tags do leiaute + sufixo de unidade"
     )
@@ -651,7 +663,7 @@ def _grupo(modelo: BaseModel | None, onde: str, erros: _Coletor) -> dict[str, ob
     return arvore
 
 
-def _observacao(observacao: ObservacaoIn) -> dict[str, object]:
+def _observacao(observacao: ObservacaoNfeIn) -> dict[str, object]:
     return {"@xCampo": observacao.xCampo, "xTexto": observacao.xTexto}
 
 
@@ -1284,12 +1296,12 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             saida=emissao
             if pedido.dhSaiEnt is None
             else pedido.dhSaiEnt.astimezone(FUSO_BRASILIA).date(),
-            homologacao=pedido.ambiente == "homologacao",
+            ambiente=pedido.ambiente,
+            valor_da_nota=icms_tot["vNF"],
             emit=emit,
             ie_emitente=pedido.emitente.ie,
             codigo_municipio_emitente=pedido.emitente.codigo_municipio,
             emitente_pessoa_fisica=pedido.emitente.cpf is not None,
-            inf_adic=inf_adic,
             agropecuario=agropecuario,
         ),
         erros.add,

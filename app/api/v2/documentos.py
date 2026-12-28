@@ -1153,9 +1153,22 @@ async def _outra_nota_da_venda(
     return None
 
 
+_RE_DH_EMI = re.compile(r"<dhEmi>([^<]+)<")
+
+
 async def _emitido(
-    db: AsyncSession, tenant: Tenant, pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out
+    db: AsyncSession,
+    tenant: Tenant,
+    pedido: PedidoV2NumeradoIn,
+    registro: DocumentoV2,
+    saida: DocumentoV2Out,
 ) -> EmissaoV2Out:
+    if pedido.dhEmi is None:
+        # A repetição avisa pela emissão da nota, e não pela hora em que o pedido voltou.
+        documento = await _documento(db, registro)
+        gravada = _RE_DH_EMI.search((documento and documento.xml_assinado) or "")
+        emissao = datetime.fromisoformat(gravada[1]) if gravada else registro.created_at
+        pedido = pedido.model_copy(update={"dhEmi": emissao})
     avisos = [
         *avisos_do_pedido(pedido),
         *await avisos_das_referencias(db, tenant.id, pedido),
@@ -1442,7 +1455,7 @@ async def emitir_documento(
             )
         response.status_code = HTTP_200
         saida = await _saida(db, existente, await _documento(db, existente), ja_existia=True)
-        return await _emitido(db, tenant, pedido, saida)
+        return await _emitido(db, tenant, pedido, existente, saida)
     exigir_inteiros(pedido)
 
     numeracao_v2.conferir_numero_explicito(pedido)
@@ -1701,7 +1714,7 @@ async def emitir_documento(
                 else None
             ),
         )
-        return await _emitido(db, tenant, pedido, saida)
+        return await _emitido(db, tenant, pedido, registro, saida)
 
     async def emitir_numerado() -> emissao.ResultadoEmissao:
         # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
@@ -1773,7 +1786,7 @@ async def emitir_documento(
             raise
         await db.commit()
         return await _emitido(
-            db, tenant, pedido, await _saida(db, registro, await _documento(db, registro))
+            db, tenant, pedido, registro, await _saida(db, registro, await _documento(db, registro))
         )
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # SOAP Fault como a queda: o Fault não prova que a nota não foi recebida (`soap:Receiver` acusa o servidor), e o
@@ -1854,7 +1867,7 @@ async def emitir_documento(
     await avisar_circuito()
     await db.commit()
     return await _emitido(
-        db, tenant, pedido, await _saida(db, registro, await _documento(db, registro))
+        db, tenant, pedido, registro, await _saida(db, registro, await _documento(db, registro))
     )
 
 

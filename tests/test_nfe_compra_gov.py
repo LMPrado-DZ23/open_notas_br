@@ -22,7 +22,9 @@ from app.contrato_v2.pedido import (
     CAPACIDADES_NFCE,
     COMPLEMENTOS_NFE,
     COMPRA_GOV_NFE,
-    LIMITE_TIPO_2,
+    LIMITES_DA_NFE,
+    MUNICIPIO_NFCE,
+    TP_IMP_NFCE,
     VEDADOS_NFCE,
     PedidoV2In,
     converter,
@@ -1009,8 +1011,11 @@ def test_capacidades_dizem_quem_aceita_o_grupo() -> None:
     # Fora a compra governamental, os campos vedados na NFC-e e o DANFE (tpImp), os dois modelos dizem o mesmo.
     so_na_nfe = set(CAPACIDADES["grupos"]) - set(CAPACIDADES_NFCE["grupos"])
     assert so_na_nfe == {COMPRA_GOV_NFE, *COMPLEMENTOS_NFE}
-    assert set(CAPACIDADES_NFCE["grupos"]) - set(CAPACIDADES["grupos"]) == {"tpImp 4 e 5"}
-    assert set(motivos(CAPACIDADES)) - set(motivos(CAPACIDADES_NFCE)) == set(LIMITE_TIPO_2)
+    assert set(CAPACIDADES_NFCE["grupos"]) - set(CAPACIDADES["grupos"]) == {
+        TP_IMP_NFCE,
+        MUNICIPIO_NFCE,
+    }
+    assert set(motivos(CAPACIDADES)) - set(motivos(CAPACIDADES_NFCE)) == set(LIMITES_DA_NFE)
     assert set(motivos(CAPACIDADES_NFCE)) - set(motivos(CAPACIDADES)) == set(VEDADOS_NFCE)
 
 

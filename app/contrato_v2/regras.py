@@ -35,6 +35,17 @@ NT_TIPO_2 = "NT 2026.002 v1.11"
 #: N12-40, N12-44, N12a-40 e N12a-44 (NT 2026.002 v1.11, que acrescentou o 5910): CFOP por situação tributária.
 CFOP_NFCE_TRIBUTADA = frozenset({"5101", "5102", "5103", "5104", "5115", "5910"})
 CFOP_NFCE_ST = frozenset({"5405", "5656", "5667", "5910"})
+#: I08-150 (725): a lista inteira da NFC-e. Vale sozinha para o CST 61, que a N12-40 e a N12-44 não citam.
+CFOP_NFCE = CFOP_NFCE_TRIBUTADA | CFOP_NFCE_ST | {"5933"}
+#: Observações da I08-150, da N12-40 e da N12a-40: CFOP que "poderá ser permitido" na UF, por CST ou CSOSN.
+CFOP_NFCE_DA_UF = {
+    ("RS", "90"): "5949",
+    ("RS", "900"): "5949",
+    ("CE", "90"): "5405",
+    ("CE", "900"): "5405",
+    ("SP", "40"): "5949",
+    ("SP", "900"): "5949",
+}
 #: B25b-40 (321): CFOP dispensados de documento referenciado na devolução.
 CFOP_DEVOLUCAO_SEM_REFERENCIA = frozenset({"1201", "1202", "1410", "1411", "5921", "6921"})
 #: I08-110 a I08-140: CFOP de importação dispensados de DI (525) e de IPI/II (597, 599).
@@ -212,14 +223,14 @@ def _nfce_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None
     tem_st = caminho(icms, "modBCST") is not None
     cfop = _cfop(det)
     if cst:
-        if cst not in {"00", "20", "40", "41", "60", "90"}:
+        if cst not in {"00", "20", "40", "41", "60", "61", "90"}:
             _regra(
                 registrar,
-                f"{MOC}, N12-30 (766): NFC-e com CST diferente de 00, 20, 40, 41, 60 (90 a critério da UF)",
+                f"{MOC}, N12-30 (766): NFC-e com CST diferente de 00, 20, 40, 41, 60, 61 (90 a critério da UF)",
                 item=n,
                 tag="ICMS/CST",
                 recebido=cst,
-                esperado=["00", "20", "40", "41", "60", "90"],
+                esperado=["00", "20", "40", "41", "60", "61", "90"],
             )
             return
         if cst == "90" and tem_st:
@@ -230,7 +241,7 @@ def _nfce_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None
                 tag="ICMS/modBCST",
                 recebido="informado",
             )
-        permitido = CFOP_NFCE_ST if cst == "60" else CFOP_NFCE_TRIBUTADA
+        permitido = {"60": CFOP_NFCE_ST, "61": CFOP_NFCE}.get(cst, CFOP_NFCE_TRIBUTADA)
     else:
         if csosn not in {"102", "103", "300", "400", "500", "900"}:
             _regra(
@@ -251,10 +262,13 @@ def _nfce_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None
                 recebido="informado",
             )
         permitido = CFOP_NFCE_ST if csosn == "500" else CFOP_NFCE_TRIBUTADA
-    if cfop not in permitido:
+    da_uf = CFOP_NFCE_DA_UF.get((ctx.uf_emitente, cst or csosn))
+    if cfop not in permitido and cfop != da_uf:
         _regra(
             registrar,
-            f"{MOC}, N12-40/N12-50 (382): CFOP não permitido para o CST/CSOSN na NFC-e",
+            f"{MOC}, I08-150 (725): CFOP inválido na NFC-e"
+            if cst == "61"
+            else f"{MOC}, N12-40/N12-50 (382): CFOP não permitido para o CST/CSOSN na NFC-e",
             item=n,
             tag="CFOP",
             recebido=cfop,
