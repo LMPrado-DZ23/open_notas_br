@@ -673,7 +673,13 @@ async def test_o_pedido_pendente_gravado_durante_a_espera_barra_o_segundo(
             select(DocumentoV2).where(DocumentoV2.referencia == ref).with_for_update()
         )
         pedindo = asyncio.create_task(pedir(cliente, pronto, ref, "cancelamento", CANCELAR))
-        await asyncio.sleep(0.7)
+        esperando = (
+            "SELECT count(*) FROM pg_locks"
+            " WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+        )
+        while not await outra.scalar(text(esperando)):
+            assert not pedindo.done(), pedindo.result().text
+            await asyncio.sleep(0.02)
         outra.add(
             EventoV2(
                 tenant_id=registro.tenant_id,
