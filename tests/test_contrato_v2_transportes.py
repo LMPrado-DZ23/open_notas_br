@@ -1316,6 +1316,26 @@ async def test_queda_ao_desfazer_o_pedido_que_nao_saiu_fica_reconsultavel(
     assert repetido.json()["estado"] == "registrado", repetido.text
 
 
+def test_sem_linha_ligada_qualquer_evento_do_tipo_listado_impede_dizer_que_falta() -> None:
+    """Sem a sequência do pedido, o evento do mesmo tipo pode ser o dele, no CT-e e na NF3e."""
+    from types import SimpleNamespace
+
+    from app.api.v2 import transportes
+    from app.nf3e.consulta import EventoConsultado, Situacao
+
+    retorno = etree.fromstring(
+        '<retConsSitCTe xmlns="http://www.portalfiscal.inf.br/cte"><procEventoCTe><eventoCTe><infEvento>'
+        "<tpEvento>110111</tpEvento><nSeqEvento>2</nSeqEvento></infEvento></eventoCTe></procEventoCTe>"
+        "</retConsSitCTe>"
+    )
+    doc = SimpleNamespace(leiaute=transportes._CTE)
+    listado = EventoConsultado("110111", 2, "135", None, None, b"")
+    nf3e = Situacao("100", None, None, None, None, (listado,))
+    for tipo, esperado in (("110111", True), ("110110", False)):
+        assert transportes._pode_listar(doc, retorno, tipo, None) is esperado
+        assert nf3e.pode_listar(tipo, None) is esperado
+
+
 async def test_onb_040_reconsulta_do_evento_sem_resposta_valida(
     cliente, tenant_pronto, sefaz
 ) -> None:
