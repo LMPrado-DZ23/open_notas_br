@@ -30,7 +30,7 @@ from app.danfe.comum import (
     titulo_contingencia_cte,
 )
 from app.danfe.deterministico import novo_canvas
-from app.danfe.formatos import para_repetir, quebrar
+from app.danfe.formatos import decimal_do_xml, para_repetir, quebrar
 from app.danfe.mdfe_modais import numero_do_xml
 from app.danfe.quadros import Ajuste, Campo, Estilo, Fila, Folha
 
@@ -74,13 +74,15 @@ PARTES = (
     ("rem", "REMETENTE", "dest", "DESTINATÁRIO"),
     ("exped", "EXPEDIDOR", "receb", "RECEBEDOR"),
 )
-#: Colunas do quadro "QTD CARGA" da figura: (rótulo, unidade da coluna, como o `infQ` é reconhecido).
+#: `cUnid` de peso e o fator para quilograma (Anexo II, cap. 3: 1 para KG, 1000 para TON).
+PESO = {"01": 1, "02": 1000}
+#: Colunas do quadro "QTD CARGA" da figura: (rótulo, `cUnid` que ela aceita, como o `tpMed` é reconhecido).
 COLUNAS_DA_CARGA = (
-    ("PESO BRUTO (KG)", "01", lambda tipo, unidade: "BRUTO" in tipo and unidade != "00"),
-    ("PESO BASE CÁLCULO (KG)", "01", lambda tipo, unidade: "BASE" in tipo and unidade != "00"),
-    ("PESO AFERIDO (KG)", "01", lambda tipo, unidade: "AFERID" in tipo and unidade != "00"),
-    ("CUBAGEM (M³)", "00", lambda tipo, unidade: unidade == "00"),
-    ("QUANTIDADE DE VOLUMES (UNID)", "03", lambda tipo, unidade: unidade == "03"),
+    ("PESO BRUTO (KG)", PESO, lambda tipo: "BRUTO" in tipo and "AFERID" not in tipo),
+    ("PESO BASE CÁLCULO (KG)", PESO, lambda tipo: "BASE" in tipo),
+    ("PESO AFERIDO (KG)", PESO, lambda tipo: "AFERID" in tipo),
+    ("CUBAGEM (M³)", ("00",), lambda tipo: True),
+    ("QUANTIDADE DE VOLUMES (UNID)", ("03",), lambda tipo: True),
 )
 UNIDADES = {"00": "M3", "01": "KG", "02": "TON", "03": "UNIDADE", "04": "LITROS", "05": "MMBTU"}
 
@@ -99,6 +101,11 @@ class Cabecalho:
     suframa: str = ""
     #: "SIM" ou "NÃO" marcado; vazio no modelo que não tem o indicador.
     globalizado: str = ""
+
+
+def _na_coluna(quantidade: str, fator: int) -> str:
+    numero = decimal_do_xml(quantidade)
+    return quantidade if numero is None else numero_do_xml(f"{numero * fator:f}")
 
 
 class Montagem:
@@ -164,14 +171,13 @@ class Montagem:
                 filas.append(self.fila(f"{nome_e} E {nome_d}", *linha))
             self.blocos.append(("", filas))
         t = d.partes.get("toma", {})
-        nome = t.get("nome") or "não informado no CT-e"
         self.blocos.append(
             (
                 "",
                 [
                     self.fila(
                         "TOMADOR",
-                        ("TOMADOR DO SERVIÇO", nome, 115),
+                        ("TOMADOR DO SERVIÇO", t.get("nome", ""), 115),
                         ("MUNICÍPIO", t.get("municipio", ""), 60),
                         ("CEP", t.get("cep", ""), 25),
                     ),
@@ -197,10 +203,9 @@ class Montagem:
         colunas = [""] * len(COLUNAS_DA_CARGA)
         sobra = []
         for tipo, quantidade, unidade in d.medidas:
-            for indice, (_, da_coluna, serve) in enumerate(COLUNAS_DA_CARGA):
-                if not colunas[indice] and serve(tipo.upper(), unidade):
-                    outra = "" if unidade == da_coluna else UNIDADES.get(unidade, unidade)
-                    colunas[indice] = " ".join(filter(None, (numero_do_xml(quantidade), outra)))
+            for indice, (_, unidades, serve) in enumerate(COLUNAS_DA_CARGA):
+                if not colunas[indice] and unidade in unidades and serve(tipo.upper()):
+                    colunas[indice] = _na_coluna(quantidade, PESO.get(unidade, 1))
                     break
             else:
                 medida = f"{numero_do_xml(quantidade)} {UNIDADES.get(unidade, unidade)}"
@@ -317,10 +322,13 @@ class Montagem:
                 ],
             )
         )
+        uso = self.fila(
+            "USO",
+            ("USO EXCLUSIVO DO EMISSOR DO CT-E", "; ".join(d.observacoes_contribuinte), 140),
+            ("RESERVADO AO FISCO", "; ".join(d.observacoes_fisco), 60),
+        )
         observacoes = [
             d.observacoes,
-            *(f"USO DO CONTRIBUINTE {t}" for t in d.observacoes_contribuinte),
-            *(f"USO DO FISCO {t}" for t in d.observacoes_fisco),
             f"INFORMAÇÕES AO FISCO {d.informacoes_fisco}" if d.informacoes_fisco else "",
         ]
         if d.inf_globalizado:
@@ -334,11 +342,7 @@ class Montagem:
         observacoes += self.ajuste.sobras
         self.texto_corrido("OBSERVAÇÕES GERAIS", list(filter(None, observacoes)))
         self.blocos.append(modal)
-        vazios = [
-            Campo("USO EXCLUSIVO DO EMISSOR DO CT-E", "", 140),
-            Campo("RESERVADO AO FISCO", "", 60),
-        ]
-        self.blocos.append(("", [(vazios, 16.0)]))
+        self.blocos.append(("", [(uso[0], max(uso[1], 16.0))]))
 
 
 class _Dacte:
@@ -393,9 +397,8 @@ class _Dacte:
         f.caixa(x, topo, 70, 30)
         f.texto(x + 1, topo + 2.4, "IDENTIFICAÇÃO DO EMITENTE", corpo=5.5)
         linhas = quebrar(d.emitente_nome, ESTILO.negrito, 8.5, 68 * mm)[:3]
-        detalhes = [
-            f"CNPJ/CPF {d.emitente_documento}  IE {d.emitente_ie}",
-            self.modelo.endereco,
+        antes = [f"CNPJ/CPF {d.emitente_documento}  IE {d.emitente_ie}"]
+        depois = [
             f"{d.emitente_municipio_uf}  CEP {d.emitente_cep}".strip(),
             f"TELEFONE {d.emitente_telefone}" if d.emitente_telefone else "",
         ]
@@ -404,25 +407,24 @@ class _Dacte:
             f.texto(x + 1, y, linha, fonte=ESTILO.negrito, corpo=8.5)
             y += 3.6
         # O endereço no tamanho máximo do XSD só cabe em corpo menor: nenhuma linha fica de fora.
-        opcoes = [
-            (
-                corpo,
-                passo,
+        for corpo, passo in ((6.8, 2.8), (6.0, 2.4), (5.0, 2.0), (4.4, 1.7)):
+            inicio, endereco, fim = (
                 [
                     linha
-                    for detalhe in filter(None, detalhes)
-                    for linha in quebrar(detalhe, ESTILO.normal, corpo, 68 * mm)
-                ],
+                    for texto in filter(None, grupo)
+                    for linha in quebrar(texto, ESTILO.normal, corpo, 68 * mm)
+                ]
+                for grupo in (antes, [self.modelo.endereco], depois)
             )
-            for corpo, passo in ((6.8, 2.8), (6.0, 2.4), (5.0, 2.0))
-        ]
-        corpo, passo, resto = next(
-            (o for o in opcoes if y + (len(o[2]) - 1) * o[1] <= topo + 29), opcoes[-1]
-        )
-        for linha in resto:
-            if y <= topo + 29:
-                f.texto(x + 1, y, linha, corpo=corpo)
-                y += passo
+            cabem = int((topo + 29 - y) / passo) + 1
+            if len(inicio) + len(endereco) + len(fim) <= cabem:
+                break
+        # Maior que o XSD permite: quem encurta é o endereço, nunca o CNPJ, o município, o CEP ou o telefone.
+        fim = fim[: max(cabem - len(inicio), 0)]
+        endereco = endereco[: max(cabem - len(inicio) - len(fim), 0)]
+        for linha in (*inicio, *endereco, *fim)[:cabem]:
+            f.texto(x + 1, y, linha, corpo=corpo)
+            y += passo
         # Título, modal, folha e identificação.
         f.caixa(x + 70, topo, 55, 10)
         f.texto(

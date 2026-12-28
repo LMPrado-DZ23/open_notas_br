@@ -1281,7 +1281,8 @@ class TestDacte:
             "VALOR DA CBS 0,90",
             "VALOR TOTAL DO DOCUMENTO 100,00",
             "OBSERVAÇÕES GERAIS ENTREGA AGENDADA",
-            "USO DO CONTRIBUINTE PEDIDO: 777",
+            "USO EXCLUSIVO DO EMISSOR DO CT-E",
+            "777",
             "INFORMAÇÕES AO FISCO NOTA AO FISCO",
             "INÍCIO DA PRESTAÇÃO GOIANIA/GO",
             "TÉRMINO DA PRESTAÇÃO BRASILIA/DF",
@@ -1317,7 +1318,7 @@ class TestDacte:
         inf = documento.find(f"{{{NS}}}infCte")
         inf.remove(inf.find(f"{{{NS}}}imp"))
         texto = _texto_dacte(documento)
-        assert "IBS E CBS" not in texto and "USO DO CONTRIBUINTE" not in texto
+        assert "IBS E CBS" not in texto
 
 
 # ---------------------------------------------------------------------------

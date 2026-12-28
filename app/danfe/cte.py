@@ -18,7 +18,7 @@ vazio e é listado no rodapé.
 Tomador do serviço: `toma4` traz os dados do próprio grupo; `toma3` aponta uma das pessoas do CT-e
 (`toma` 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário) e o manual manda pegar os campos da
 pessoa referenciada. Os dois grupos ficam dentro de `ide`. Quando nenhum dos dois define o tomador,
-imprimimos "não informado" em vez de deduzir pelo destinatário — deduzir erra em CT-e de
+o quadro fica vazio em vez de deduzir pelo destinatário — deduzir erra em CT-e de
 redespacho.
 """
 
@@ -33,6 +33,7 @@ from app.danfe.comum import (
 )
 from app.danfe.dacte_desenho import gerar_dacte as desenhar_dacte
 from app.danfe.formatos import moeda
+from app.danfe.mdfe_modais import numero_do_xml
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
@@ -257,7 +258,11 @@ def _rotulados(grupo, campos: tuple[tuple[str, str, bool], ...]) -> list[tuple[s
     for rotulo, caminho, em_reais in campos:
         valor = _procurar(grupo, caminho)
         if valor:
-            linhas.append((rotulo, moeda(valor) if em_reais else valor))
+            if em_reais:
+                valor = moeda(valor)
+            elif rotulo.startswith(("%", "ALÍQUOTA")):
+                valor = numero_do_xml(valor)
+            linhas.append((rotulo, valor))
     return linhas
 
 
@@ -342,7 +347,11 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
             dados.modal_detalhes.append((rotulo, valor))
 
     if nome == "aereo":
-        campo("MINUTA", _procurar(grupo, "nMinu"))
+        campo("NÚMERO DA MINUTA", _procurar(grupo, "nMinu"))
+        retira = _procurar(raiz, "CTe/infCte/ide/retira")
+        campo("RETIRA", {"0": "SIM [X] NÃO [ ]", "1": "SIM [ ] NÃO [X]"}.get(retira, retira))
+        campo("DADOS RELATIVOS À RETIRADA DA CARGA", _procurar(raiz, "CTe/infCte/ide/xDetRetira"))
+        campo("CARACTERÍSTICA ADICIONAL DO SERVIÇO", _procurar(raiz, "CTe/infCte/compl/xCaracSer"))
         campo("Nº OPERACIONAL DO CONHECIMENTO AÉREO", _procurar(grupo, "nOCA"))
         campo("DATA PREVISTA DA ENTREGA", _data_curta(_procurar(grupo, "dPrevAereo")))
         campo("DIMENSÃO", _procurar(grupo, "natCarga/xDime"))
@@ -398,12 +407,21 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
         campo(
             "FERROVIAS ENVOLVIDAS",
             "; ".join(
-                f"{_procurar(e, 'xNome')} CNPJ {_procurar(e, 'CNPJ')}"
+                " ".join(
+                    f"{rotulo}{valor}"
+                    for rotulo, caminho in (
+                        ("", "xNome"),
+                        ("CNPJ ", "CNPJ"),
+                        ("IE ", "IE"),
+                        ("CÓD. INTERNO ", "cInt"),
+                    )
+                    if (valor := _procurar(e, caminho))
+                )
                 for e in _filhos(grupo, "trafMut/ferroEnv")
             ),
         )
     elif nome == "duto":
-        campo("VALOR DA TARIFA", moeda(_procurar(grupo, "vTar")))
+        campo("VALOR DA TARIFA", numero_do_xml(_procurar(grupo, "vTar")))
         campo("INÍCIO DA PRESTAÇÃO", _data_curta(_procurar(grupo, "dIni")))
         campo("FIM DA PRESTAÇÃO", _data_curta(_procurar(grupo, "dFim")))
         campo("REFERÊNCIA DO PAGAMENTO", _data_curta(_procurar(grupo, "dRefPgto")))
@@ -458,8 +476,7 @@ def _extrair_quadros_do_modelo(raiz, dados: DadosDacte, tomador: str) -> None:
         for n in _filhos(raiz, "CTe/infCte/infCTeNorm/infDoc/infNF")
     ]
     dados.observacoes_fisco = [
-        f"{o.get('xCampo') or ''}: {_procurar(o, 'xTexto')}"
-        for o in _filhos(raiz, "CTe/infCte/compl/ObsFisco")
+        _procurar(o, "xTexto") for o in _filhos(raiz, "CTe/infCte/compl/ObsFisco")
     ]
     dados.fluxo_origem = _procurar(raiz, "CTe/infCte/compl/fluxo/xOrig")
     dados.fluxo_destino = _procurar(raiz, "CTe/infCte/compl/fluxo/xDest")
@@ -609,9 +626,7 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
             dados_dacte.componentes.append((nome, valor))
 
     for observacao in _filhos(raiz, "CTe/infCte/compl/ObsCont"):
-        dados_dacte.observacoes_contribuinte.append(
-            f"{observacao.get('xCampo') or ''}: {_procurar(observacao, 'xTexto')}"
-        )
+        dados_dacte.observacoes_contribuinte.append(_procurar(observacao, "xTexto"))
 
     # Chaves das NF-e transportadas
     for elemento in raiz.iter():

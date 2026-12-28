@@ -153,7 +153,7 @@ def test_campos_do_modelo_saem_com_o_valor_do_xml() -> None:
         "SIM [X] NÃO [ ]",
         "CT-e GLOBALIZADO: Globalizado por decreto",
         "123456789",
-        "7,5000 TON",
+        "7.500,0000",
         "7.400,0000",
         "3,2500",
         "COMBUSTIVEL: 90,0000 LITROS",
@@ -161,7 +161,7 @@ def test_campos_do_modelo_saem_com_o_valor_do_xml() -> None:
         "GRU",
         "VCP",
         "SDU",
-        "USO DO FISCO REGIME: especial",
+        "especial",
     ):
         assert trecho in corpo, trecho
 
@@ -201,7 +201,11 @@ def test_emitente_com_os_maiores_campos_do_xsd_sai_inteiro_no_cabecalho() -> Non
         xml = _com_no_emitente(xml, campo, " ".join(nomes))
     nomes = [f"MW{i:02d}M" for i in range(10)]
     xml = com_campo(xml, "CTe/infCte/emit/xNome", " ".join(nomes))
+    municipio = [f"UW{i:02d}M" for i in range(10)]
+    xml = _com_no_emitente(xml, "xMun", " ".join(municipio))
+    xml = _com_no_emitente(xml, "CEP", "74000999")
     xml = _com_no_emitente(xml, "fone", "62999998888")
+    palavras += [*municipio, "74000999"]
     (pagina,) = ler_paginas(_pdf(xml))
     corpo = " ".join(t.texto for t in pagina.textos)
     assert [p for p in [*palavras, *nomes, "62999998888"] if p not in corpo] == []
@@ -226,3 +230,178 @@ def test_endereco_do_emitente_maior_que_o_xsd_nao_sobrepoe_nada() -> None:
         xml = _com_no_emitente(xml, campo, enorme)
     (pagina,) = ler_paginas(_pdf(xml))
     assert defeitos_de_desenho(pagina, margem=4.9) == []
+
+
+def _abaixo(pdf: bytes, rotulo: str) -> list[str]:
+    """Os valores do campo de rótulo `rotulo`: os textos logo abaixo dele, na mesma margem."""
+    for pagina in ler_paginas(pdf):
+        for marco in (t for t in pagina.textos if t.texto == rotulo):
+            return [
+                t.texto
+                for t in pagina.textos
+                if abs(t.x - marco.x) < 0.5 and 0 < marco.y - t.y < 5 * MM
+            ]
+    raise AssertionError(f"rótulo ausente: {rotulo}")
+
+
+def _com_medidas(medidas: list[tuple[str, str, str]]) -> bytes:
+    def trocar(raiz: ET.Element) -> None:
+        carga = next(e for e in raiz.iter() if local(e.tag) == "infCarga")
+        for antiga in [e for e in carga if local(e.tag) == "infQ"]:
+            carga.remove(antiga)
+        ns = carga.tag.rsplit("}", 1)[0] + "}"
+        for unidade, tipo, quantidade in medidas:
+            medida = ET.SubElement(carga, ns + "infQ")
+            for nome, valor in (("cUnid", unidade), ("tpMed", tipo), ("qCarga", quantidade)):
+                ET.SubElement(medida, ns + nome).text = valor
+
+    return transformar(g.cte_dacte(), trocar)
+
+
+def test_peso_em_tonelada_vai_para_o_quadro_em_kg_convertido() -> None:
+    pdf = _pdf(
+        _com_medidas(
+            [
+                ("02", "PESO BRUTO", "15.0000"),
+                ("01", "PESO BASE DE CALCULO", "100.0000"),
+                ("02", "PESO BRUTO AFERIDO", "0.5000"),
+                ("00", "CUBAGEM", "3.2500"),
+                ("03", "VOLUMES", "12.0000"),
+            ]
+        )
+    )
+    assert _abaixo(pdf, "PESO BRUTO (KG)") == ["15.000,0000"]
+    assert _abaixo(pdf, "PESO BASE CÁLCULO (KG)") == ["100,0000"]
+    assert _abaixo(pdf, "PESO AFERIDO (KG)") == ["500,0000"]
+    assert _abaixo(pdf, "CUBAGEM (M³)") == ["3,2500"]
+    assert _abaixo(pdf, "QUANTIDADE DE VOLUMES (UNID)") == ["12,0000"]
+    assert "TON" not in _corpo(pdf)
+
+
+def test_unidade_que_nao_e_peso_nao_entra_no_quadro_em_kg_e_nada_some() -> None:
+    corpo = _corpo(
+        _pdf(
+            _com_medidas(
+                [
+                    ("04", "PESO BRUTO", "90.0000"),
+                    ("05", "PESO AFERIDO", "7.0000"),
+                    ("02", "PESO DECLARADO", "2.0000"),
+                    ("01", "PESO BRUTO", "10.0000"),
+                    ("02", "PESO BRUTO", "3.0000"),
+                ]
+            )
+        )
+    )
+    for trecho in ("PESO BRUTO: 90,0000 LITROS", "PESO AFERIDO: 7,0000 MMBTU"):
+        assert trecho in corpo, trecho
+    assert "PESO DECLARADO: 2,0000 TON" in corpo and "PESO BRUTO: 3,0000 TON" in corpo
+
+
+def test_textos_do_contribuinte_e_do_fisco_vao_nos_quadros_deles() -> None:
+    def observacoes(raiz: ET.Element) -> None:
+        complemento = next(e for e in raiz.iter() if local(e.tag) == "compl")
+        ns = complemento.tag.rsplit("}", 1)[0] + "}"
+        for grupo, texto in (("ObsCont", "PEDIDO 777"), ("ObsFisco", "REGIME ESPECIAL 12")):
+            observacao = ET.SubElement(complemento, ns + grupo, xCampo="CAMPO")
+            ET.SubElement(observacao, ns + "xTexto").text = texto
+
+    pdf = _pdf(transformar(g.cte_dacte(), observacoes))
+    assert _abaixo(pdf, "USO EXCLUSIVO DO EMISSOR DO CT-E") == ["PEDIDO 777"]
+    assert _abaixo(pdf, "RESERVADO AO FISCO") == ["REGIME ESPECIAL 12"]
+    corpo = _corpo(pdf)
+    assert corpo.count("PEDIDO 777") == 1 and corpo.count("REGIME ESPECIAL 12") == 1
+
+
+#: Modal → campos da figura dele (5.3 a 5.11): (rótulo no papel, valor do XML). É a matriz do PR.
+CAMPOS_DOS_MODAIS = {
+    "aereo": [
+        ("Nº OPERACIONAL DO CONHECIMENTO AÉREO", "12345678901"),
+        ("CLASSE DA TARIFA", "G-Tarifa Geral"),
+        ("CÓDIGO DA TARIFA", "123"),
+        ("VALOR DA TARIFA", "12,50"),
+        ("NÚMERO DA MINUTA", "123456789"),
+        ("RETIRA", "SIM [X] NÃO [ ]"),
+        ("DADOS RELATIVOS À RETIRADA DA CARGA", "GUICHE 4"),
+        ("CARACTERÍSTICA ADICIONAL DO SERVIÇO", "URGENTE"),
+        ("DATA PREVISTA DA ENTREGA", "01/12/2026"),
+        ("DIMENSÃO", "100X100X100"),
+        ("INFORMAÇÕES DE MANUSEIO", "01, 99"),
+    ],
+    "aquaviario": [
+        ("NAVIO", "NAVIO TESTE"),
+        ("BALSAS", "BALSA 1, BALSA 2"),
+        ("AFRMM", "10,00"),
+    ],
+    "ferroviario": [
+        ("TIPO DE TRÁFEGO", "1-Mútuo"),
+        ("FLUXO FERROVIÁRIO", "FLX1"),
+        ("RESPONSÁVEL PELO FATURAMENTO", "1-Ferrovia de origem"),
+        ("FERROVIA EMITENTE", "1-Ferrovia de origem"),
+        ("VALOR DO FRETE (TRÁFEGO MÚTUO)", "50,00"),
+    ],
+    "dutoviario": [("VALOR DA TARIFA", "1,500000")],
+    "multimodal": [
+        ("CERTIFICADO DO OPERADOR DE TRANSPORTE MULTIMODAL (COTM)", "COTM123"),
+        ("NEGOCIÁVEL", "1-Negociável"),
+        ("CNPJ DA SEGURADORA", "11222333000181"),
+        ("SEGURADORA", "SEGURADORA TESTE"),
+        ("APÓLICE", "AP1"),
+        ("AVERBAÇÃO", "AV1"),
+    ],
+}
+
+
+@pytest.mark.parametrize("modal", CAMPOS_DOS_MODAIS)
+def test_cada_campo_da_figura_do_modal_sai_com_o_valor_do_xml(modal) -> None:
+    codigo, campo, corpo, _ = MODAIS[modal]
+    extra = {"modal": codigo, "rntrc": None, campo: corpo}
+    if modal == "aereo":
+        extra |= {"retira": "0", "detalhe_retira": "GUICHE 4", "caracteristica_servico": "URGENTE"}
+    pdf = _pdf(g.cte_dacte(pedido_extra=extra))
+    obtido = {rotulo: _abaixo(pdf, rotulo) for rotulo, _ in CAMPOS_DOS_MODAIS[modal]}
+    assert obtido == {rotulo: [valor] for rotulo, valor in CAMPOS_DOS_MODAIS[modal]}
+
+
+def test_ferrovia_envolvida_sai_com_cnpj_ie_codigo_interno_e_razao_social() -> None:
+    corpo = _corpo(_pdf(_do_modal("ferroviario")))
+    assert "FERROVIA B CNPJ 11444777000161 IE 123456789 CÓD. INTERNO FB" in corpo
+
+
+def test_container_e_lacre_do_aquaviario() -> None:
+    def container(raiz: ET.Element) -> None:
+        aquav = next(e for e in raiz.iter() if local(e.tag) == "aquav")
+        ns = aquav.tag.rsplit("}", 1)[0] + "}"
+        detalhe = ET.SubElement(aquav, ns + "detCont")
+        ET.SubElement(detalhe, ns + "nCont").text = "CONT1234567"
+        for numero in ("L1", "L2"):
+            ET.SubElement(ET.SubElement(detalhe, ns + "lacre"), ns + "nLacre").text = numero
+
+    pdf = _pdf(transformar(_do_modal("aquaviario"), container))
+    assert _abaixo(pdf, "CONTAINERS") == ["CONT1234567 lacres L1, L2"]
+
+
+def test_aliquotas_da_partilha_e_do_ibs_cbs_saem_com_virgula() -> None:
+    def impostos(raiz: ET.Element) -> None:
+        imp = next(e for e in raiz.iter() if local(e.tag) == "imp")
+        ns = imp.tag.rsplit("}", 1)[0] + "}"
+
+        def filho(pai: ET.Element, nome: str, texto: str = "") -> ET.Element:
+            novo = ET.SubElement(pai, ns + nome)
+            novo.text = texto or None
+            return novo
+
+        for antigo in [e for e in imp if local(e.tag) in ("ICMSUFFim", "IBSCBS")]:
+            imp.remove(antigo)
+        partilha = filho(imp, "ICMSUFFim")
+        filho(partilha, "pICMSUFFim", "18.00")
+        grupo = filho(imp, "IBSCBS")
+        filho(filho(filho(grupo, "gIBSCBS"), "gCBS"), "pCBS", "0.90")
+
+    corpo = _corpo(_pdf(transformar(g.cte_dacte(), impostos)))
+    assert "18,00" in corpo and "0,90" in corpo
+    assert "18.00" not in corpo and "0.90" not in corpo
+
+
+def test_sem_tomador_o_quadro_fica_vazio_sem_frase_nossa() -> None:
+    pdf = _pdf(g.cte_dacte(toma3=None))
+    assert _abaixo(pdf, "TOMADOR DO SERVIÇO") == []

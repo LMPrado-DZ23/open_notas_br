@@ -425,9 +425,9 @@ class _Damdfe:
             [_Coluna("Carregamento", 62), _Coluna("Descarga", 92), _Coluna("UFs", UTIL - 154)],
             [
                 [
-                    ", ".join(d.municipios_carregamento) or "não informado",
-                    ", ".join(d.municipios_descarga) or "não informado",
-                    ", ".join(d.ufs_percurso) or "não informado",
+                    ", ".join(d.municipios_carregamento),
+                    ", ".join(d.municipios_descarga),
+                    ", ".join(d.ufs_percurso),
                 ]
             ],
         )

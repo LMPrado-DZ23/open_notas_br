@@ -885,9 +885,9 @@ def test_dacte_tomador_toma4_usa_os_dados_do_proprio_grupo() -> None:
 
 
 @pytest.mark.parametrize("toma3", [None, "9"])
-def test_dacte_sem_tomador_definido_diz_que_nao_foi_informado(toma3: str | None) -> None:
+def test_dacte_sem_tomador_definido_nao_imprime_frase_nossa(toma3: str | None) -> None:
     corpo = colapsar(texto_normalizado(gerar("cte", cte_dacte(toma3=toma3), formato="dacte")))
-    assert "TOMADOR DO SERVIÇO não informado no CT-e" in corpo
+    assert "TOMADOR DO SERVIÇO" in corpo and "não informado" not in corpo
 
 
 @pytest.mark.parametrize(

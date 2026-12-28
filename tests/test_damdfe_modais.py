@@ -171,3 +171,14 @@ def test_xml_sem_os_grupos_opcionais_sai_sem_os_quadros_deles() -> None:
 def test_data_do_modal_que_nao_e_data_sai_como_veio() -> None:
     xml = com_campo(mdfe_do_modal("ferrov"), "MDFe/infMDFe/infModal/ferrov/trem/dhTrem", "amanhã")
     assert "amanhã" in _linhas(gerar("mdfe", xml, formato="damdfe"))
+
+
+def test_sem_percurso_o_quadro_fica_vazio_sem_frase_nossa() -> None:
+    def tirar(raiz: ET.Element) -> None:
+        for pai in raiz.iter():
+            for filho in list(pai):
+                if local(filho.tag) == "infPercurso":
+                    pai.remove(filho)
+
+    corpo = _linhas(gerar("mdfe", transformar(g.mdfe_damdfe(), tirar), formato="damdfe"))
+    assert "UFs" in corpo and "não informado" not in corpo

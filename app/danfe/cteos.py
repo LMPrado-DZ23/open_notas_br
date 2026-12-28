@@ -284,9 +284,6 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
     return dados
 
 
-__all__ = ["DadosDacteOS", "extrair_dacte_os", "gerar_dacte_os"]
-
-
 def gerar_dacte_os(dados: DadosDacteOS) -> bytes:
     """Gera o DACTE OS em PDF no modelo do Anexo II (A4 retrato)."""
     registrar_ausentes(dados.ausentes)
