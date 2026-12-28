@@ -1,7 +1,7 @@
 """BA02-35 (679, NT 2026.002 v1.11) pelo `tpImp` da NF-e referenciada, que a chave não traz.
 
-A nota que está na conta é lida e, se for do DANFE Simplificado Tipo 2, recusa o pedido. A que não está (ou cujo XML já foi
-apagado) e a referência com código zerado (`refNFeSig`) saem com aviso.
+A nota autorizada que está na conta é lida e, se for do DANFE Simplificado Tipo 2, recusa o pedido. A que não está, a que está
+sem o XML autorizado e a referência com código zerado (`refNFeSig`) saem com aviso.
 """
 
 from __future__ import annotations
@@ -32,9 +32,9 @@ async def _tp_imp(
             chaves[f"NFref[{indice}]/refNFe"] = ref.refNFe
     if not chaves:
         return {}
-    xml = func.coalesce(FiscalDocument.xml_autorizado, FiscalDocument.xml_assinado)
+    tp_imp_da_nota = func.substring(FiscalDocument.xml_autorizado, "<tpImp>([0-9])</tpImp>")
     linhas = await db.execute(
-        select(FiscalDocument.chave, func.substring(xml, "<tpImp>([0-9])</tpImp>")).where(
+        select(FiscalDocument.chave, tp_imp_da_nota).where(
             FiscalDocument.tenant_id == tenant_id, FiscalDocument.chave.in_(chaves.values())
         )
     )

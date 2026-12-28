@@ -205,6 +205,18 @@ async def test_nota_do_motor_sem_o_xml_sai_com_aviso(cliente, tenant_pronto, ses
     assert (resposta.status_code, _avisadas(resposta)) == (201, ["NFref[1]/refNFe"])
 
 
+async def test_679_so_le_a_nota_autorizada(cliente, tenant_pronto, sessao_db):
+    """Sem a autorização, a chave da conta não diz qual nota a SEFAZ tem com ela: aviso, não recusa."""
+    chave = await _tipo_2_emitida(cliente, tenant_pronto)
+    await sessao_db.execute(
+        update(FiscalDocument).where(FiscalDocument.chave == chave).values(xml_autorizado=None)
+    )
+    await sessao_db.commit()
+    corpo = _com(V(), NFref=[{"refNFe": chave}], referencia=uuid.uuid4().hex)
+    resposta = await _emitir(cliente, tenant_pronto, corpo, "nfe")
+    assert (resposta.status_code, _avisadas(resposta)) == (201, ["NFref[1]/refNFe"])
+
+
 async def test_nota_de_outro_tenant_nao_e_revelada(cliente, tenant_pronto):
     """A chave de outra conta é como a desconhecida: aviso, sem dizer o `tpImp` dela."""
     chave = await _tipo_2_emitida(cliente, tenant_pronto)
