@@ -7,6 +7,16 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* `POST /v1/consumidor/tenants`: a chave da empresa nova passa a nascer com `leitura`, `emissao`, `eventos` e `recebidos` (antes, sem
+  restrição) e com o prazo da credencial que a cria. `escopos` e `dias_validade` são opcionais no pedido. Para `producao`, a plataforma emite a
+  chave (`POST /v1/admin/tenants/{tenant_id}/chave`).
+* `POST /v1/me/vinculos` responde `201` também quando o identificador não é de nenhum consumidor (antes, `404`). `consumidor_id` fica nulo
+  para a empresa até o autorizado emitir a credencial; use o campo novo `consumidor`.
+* Várias chaves por empresa, com nome, escopos, validade e revogação próprias: `/v1/consumidor/tenants/{tenant_id}/chaves` e
+  `/v1/admin/tenants/{tenant_id}/chaves`. Troca da principal pelo dono, com sobreposição opcional de até 15 minutos:
+  `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`. Pedem o escopo de consumidor `chaves`, que só entra quando pedido.
+* `Idempotency-Key` opcional na criação de empresa e de consumidor; `GET /v1/admin/consumidores`, em página e por `slug`;
+  `slug`, `limite` e `deslocamento` em `GET /v1/consumidor/tenants`.
 * `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a
   partir de 01/03/2027** (NT 2027.001, rejeição 365), e não mais desde 01/01/2027. O aviso
   `TOTAL_COM_CBS_IBS_DE_TESTE` passa a existir só na NF-e, na NFC-e e na NFS-e nacional.

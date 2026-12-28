@@ -188,9 +188,12 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
 
     __tablename__ = "vinculos_consumidor"
 
-    consumidor_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE"), nullable=False
+    consumidor_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE")
     )
+    #: O identificador pedido quando nenhum consumidor o tem. A autorização fica gravada e não dá acesso a ninguém,
+    #: nem a quem vier a usar o identificador depois: a resposta não diz ao tenant se o consumidor existe.
+    consumidor_slug: Mapped[str | None] = mapped_column(String(64))
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
     )
@@ -228,7 +231,50 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
             unique=True,
             postgresql_where=text("revogado_em IS NULL"),
         ),
+        CheckConstraint(
+            "(consumidor_id IS NULL) <> (consumidor_slug IS NULL)", name="consumidor_ou_slug"
+        ),
+        Index(
+            "uq_vinculos_consumidor_sem_consumidor",
+            "tenant_id",
+            "consumidor_slug",
+            unique=True,
+            postgresql_where=text("revogado_em IS NULL AND consumidor_id IS NULL"),
+        ),
         Index("ix_vinculos_consumidor_tenant", "tenant_id"),
+    )
+
+
+class CriacaoIdempotente(Base, MixinId, MixinTimestamps):
+    """Criação de empresa ou de consumidor pedida com `Idempotency-Key`: a repetição acha o que já foi criado.
+
+    `consumidor_id` é quem pediu (nulo = a plataforma). A chave de idempotência é texto do chamador e só entra como
+    resumo; do corpo, só a impressão. `prefixo` é o da última credencial entregue por esta criação.
+    """
+
+    __tablename__ = "criacoes_idempotentes"
+
+    consumidor_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE")
+    )
+    chave_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    impressao: Mapped[str] = mapped_column(String(64), nullable=False)
+    prefixo: Mapped[str] = mapped_column(String(16), nullable=False)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE")
+    )
+    consumidor_criado_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE")
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "consumidor_id",
+            "chave_hash",
+            name="uq_criacoes_idempotentes_chave",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint("(tenant_id IS NULL) <> (consumidor_criado_id IS NULL)", name="um_recurso"),
     )
 
 
@@ -273,6 +319,7 @@ __all__ = [
     "CONSUMIDOR_PADRAO_SLUG",
     "Consumidor",
     "CredencialConsumidor",
+    "CriacaoIdempotente",
     "Empresa",
     "Estabelecimento",
     "StatusConsumidor",

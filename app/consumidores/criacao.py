@@ -1,0 +1,154 @@
+"""Criação idempotente de empresa e de consumidor (`Idempotency-Key`).
+
+A mesma chave com o mesmo corpo devolve o que já foi criado, sem criar outra vez; com outro corpo, `409
+IDEMPOTENCIA_CONFLITO`. A chave de idempotência vale por quem pede: a de um consumidor não alcança a criação de outro.
+
+A credencial só aparece na resposta da criação. Se essa resposta se perdeu, a repetição entrega uma nova e anula a
+perdida, desde que ela nunca tenha sido usada e a criação seja recente (`JANELA_DA_REPOSICAO`). Fora disso, a
+repetição devolve o recurso sem credencial: trocar uma chave em uso é ato próprio, nunca efeito de repetir a criação.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Final, Self
+
+from pydantic import BaseModel
+from sqlalchemy import ColumnElement, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.consumidores import service
+from app.core import auditoria
+from app.core.idempotencia import travar
+from app.core.idempotencia_corpo import conflito, impressao
+from app.db.models.consumidor import (
+    Consumidor,
+    CredencialConsumidor,
+    CriacaoIdempotente,
+    UsoConsumidor,
+)
+from app.db.models.tenant import Tenant
+from app.tenants import service as tenant_service
+
+JANELA_DA_REPOSICAO: Final = timedelta(minutes=15)
+#: Quem pede quando não há consumidor: a administração da plataforma.
+PLATAFORMA: Final = "plataforma"
+
+
+@dataclass(frozen=True, slots=True)
+class Pedido:
+    """A criação pedida: quem, com que chave de idempotência (só o resumo dela) e a impressão do corpo."""
+
+    solicitante: uuid.UUID | None
+    chave_hash: str
+    impressao: str
+
+    @classmethod
+    def de(cls, solicitante: uuid.UUID | None, chave: str, rota: str, corpo: BaseModel) -> Self:
+        return cls(
+            solicitante, hashlib.sha256(chave.encode()).hexdigest(), str(impressao(rota, corpo))
+        )
+
+    async def anterior(self, sessao: AsyncSession) -> CriacaoIdempotente | None:
+        """O que esta chave já criou, com a trava dela até o fim da transação: a repetição simultânea espera."""
+        await travar(sessao, f"criacao:{self.solicitante or PLATAFORMA}", self.chave_hash)
+        feita = await sessao.scalar(
+            select(CriacaoIdempotente).where(
+                CriacaoIdempotente.consumidor_id.is_not_distinct_from(self.solicitante),
+                CriacaoIdempotente.chave_hash == self.chave_hash,
+            )
+        )
+        if feita is not None and feita.impressao != self.impressao:
+            raise conflito()
+        return feita
+
+    async def registrar(
+        self, sessao: AsyncSession, criado: Tenant | Consumidor, *, prefixo: str
+    ) -> None:
+        """Na mesma transação da criação: ou ficam os dois, ou nenhum."""
+        sessao.add(
+            CriacaoIdempotente(
+                consumidor_id=self.solicitante,
+                chave_hash=self.chave_hash,
+                impressao=self.impressao,
+                prefixo=prefixo,
+                tenant_id=criado.id if isinstance(criado, Tenant) else None,
+                consumidor_criado_id=criado.id if isinstance(criado, Consumidor) else None,
+            )
+        )
+        await sessao.flush()
+
+
+async def _pode_repor(
+    sessao: AsyncSession, feita: CriacaoIdempotente, usada_por: ColumnElement[bool]
+) -> bool:
+    """Recente e sem nenhuma requisição autenticada: ninguém tem, em uso, a credencial que a criação entregou."""
+    if datetime.now(UTC) - feita.created_at > JANELA_DA_REPOSICAO:
+        return False
+    return await sessao.scalar(select(UsoConsumidor.id).where(usada_por).limit(1)) is None
+
+
+async def repetir_empresa(
+    sessao: AsyncSession,
+    feita: CriacaoIdempotente,
+    *,
+    ator: str,
+    expira_da_credencial: datetime | None,
+) -> tuple[Tenant, str | None, str | None]:
+    """A empresa já criada, com chave e segredo de webhook novos quando dá para repor; senão, os dois nulos."""
+    tenant = await sessao.get_one(
+        Tenant, feita.tenant_id, with_for_update=True, populate_existing=True
+    )
+    if (
+        tenant.api_key_prefix != feita.prefixo
+        or tenant.api_key_revogada_em is not None
+        or not await _pode_repor(sessao, feita, UsoConsumidor.tenant_id == tenant.id)
+    ):
+        return tenant, None, None
+    chave, segredo = await tenant_service.repor_chave_da_criacao(
+        sessao, tenant, ator=ator, expira_da_credencial=expira_da_credencial
+    )
+    feita.prefixo = tenant.api_key_prefix
+    return tenant, chave, segredo
+
+
+async def repetir_consumidor(
+    sessao: AsyncSession, feita: CriacaoIdempotente, *, ator: str
+) -> tuple[Consumidor, tuple[CredencialConsumidor, str] | None]:
+    """O consumidor já criado, com a credencial inicial reposta quando dá."""
+    consumidor = await sessao.get_one(Consumidor, feita.consumidor_criado_id)
+    perdida = await sessao.scalar(
+        select(CredencialConsumidor)
+        .where(
+            CredencialConsumidor.consumidor_id == consumidor.id,
+            CredencialConsumidor.prefixo == feita.prefixo,
+            CredencialConsumidor.revogada_em.is_(None),
+        )
+        .with_for_update()
+    )
+    if perdida is None or not await _pode_repor(
+        sessao, feita, UsoConsumidor.consumidor_id == consumidor.id
+    ):
+        return consumidor, None
+    await service.revogar_credencial(sessao, consumidor.id, perdida.id)
+    credencial, chave = await service.emitir_credencial(
+        sessao, consumidor.id, nome=perdida.nome, escopos=perdida.escopos, dias_validade=None
+    )
+    feita.prefixo = credencial.prefixo
+    await auditoria.registrar(
+        sessao,
+        acao="consumidor.credencial.repor",
+        recurso_tipo="credencial_consumidor",
+        recurso_id=str(credencial.id),
+        ator=ator,
+        resultado="reposta",
+        consumidor_id=consumidor.id,
+        detalhe={"prefixo_anterior": perdida.prefixo, "prefixo_novo": credencial.prefixo},
+    )
+    return consumidor, (credencial, chave)
+
+
+__all__ = ["JANELA_DA_REPOSICAO", "Pedido", "repetir_consumidor", "repetir_empresa"]

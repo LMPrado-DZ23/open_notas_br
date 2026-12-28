@@ -74,6 +74,10 @@ CHAVES_PERMITIDAS = frozenset(
         # Rotação e revogação de chave: os prefixos (como em `ator`), nunca a chave nem o hash.
         "prefixo_anterior",
         "prefixo_novo",
+        # O antes de uma troca de chave e até quando a anterior ainda vale.
+        "escopos_anteriores",
+        "expira_em_anterior",
+        "sobreposicao_ate",
         "documentos",
         "direcoes",
         "periodo_inicio",

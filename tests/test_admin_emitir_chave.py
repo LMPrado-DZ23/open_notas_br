@@ -169,13 +169,17 @@ async def test_trilha_com_autor_prefixos_escopos_e_prazo_sem_a_chave(
     assert primeiro.detalhe == {
         "prefixo_anterior": tenant["api_key_prefix"],
         "prefixo_novo": limitada["api_key_prefix"],
+        "escopos_anteriores": "leitura",
         "escopos": "emissao",
+        "expira_em_anterior": "sem prazo",
         "expira_em": datetime.fromisoformat(limitada["api_key_expira_em"]).isoformat(),
     }
     assert segundo.detalhe == {
         "prefixo_anterior": limitada["api_key_prefix"],
         "prefixo_novo": ampla["api_key_prefix"],
+        "escopos_anteriores": "emissao",
         "escopos": "sem restrição",
+        "expira_em_anterior": datetime.fromisoformat(limitada["api_key_expira_em"]).isoformat(),
         "expira_em": "sem prazo",
     }
     gravado = f"{primeiro.detalhe} {segundo.detalhe}"

@@ -29,6 +29,16 @@ HTTP_409 = 409
 router = APIRouter(prefix="/me/vinculos", tags=["consumidores"])
 
 
+def _para_o_tenant(vinculo: VinculoConsumidor, slug: str) -> VinculoOut:
+    """O id do consumidor só aparece depois que ele emitiu a credencial do vínculo: até lá, a autorização de um
+    identificador que existe e a de um que não existe são iguais."""
+    saida = VinculoOut.model_validate(vinculo)
+    saida.consumidor = slug
+    if vinculo.chave_emitida_em is None:
+        saida.consumidor_id = None
+    return saida
+
+
 def _detalhe_da_concessao(vinculo: VinculoConsumidor) -> dict[str, object]:
     """O que foi concedido, para a trilha: escopos, prazo e, no acesso delegado, documentos, direções e janela."""
     delegacao = vinculo.delegacao or {}
@@ -47,6 +57,10 @@ def _detalhe_da_concessao(vinculo: VinculoConsumidor) -> dict[str, object]:
     response_model=VinculoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)",
+    description=(
+        "A resposta é a mesma quando o identificador informado não é de nenhum consumidor: a autorização fica gravada e "
+        "não dá acesso a ninguém. O acesso está de pé quando `chave_emitida_em` deixa de ser nulo em `GET /v1/me/vinculos`."
+    ),
 )
 async def autorizar_vinculo(
     dados: VinculoIn,
@@ -63,8 +77,6 @@ async def autorizar_vinculo(
             expira_em=dados.expira_em,
             delegacao=dados.delegacao.para_banco() if dados.delegacao else None,
         )
-    except service.RecursoNaoEncontrado as exc:
-        raise HTTPException(status_code=HTTP_404, detail=str(exc)) from exc
     except service.Conflito as exc:
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
     await auditoria.registrar(
@@ -78,7 +90,7 @@ async def autorizar_vinculo(
         detalhe=_detalhe_da_concessao(vinculo),
     )
     await db.commit()
-    return VinculoOut.model_validate(vinculo)
+    return _para_o_tenant(vinculo, dados.consumidor)
 
 
 @router.get("", response_model=list[VinculoOut], summary="Vínculos deste tenant")
@@ -86,8 +98,8 @@ async def listar_vinculos(
     tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> list[VinculoOut]:
     return [
-        VinculoOut.model_validate(v)
-        for v, _slug in await service.listar_vinculos_do_tenant(db, tenant.id)
+        _para_o_tenant(vinculo, slug)
+        for vinculo, slug in await service.listar_vinculos_do_tenant(db, tenant.id)
     ]
 
 
@@ -102,7 +114,7 @@ async def revogar_vinculo(
     db: AsyncSession = Depends(get_session),
 ) -> VinculoOut:
     try:
-        vinculo = await service.revogar_vinculo(db, tenant.id, vinculo_id)
+        vinculo, slug = await service.revogar_vinculo(db, tenant.id, vinculo_id)
     except service.RecursoNaoEncontrado as exc:
         raise HTTPException(status_code=HTTP_404, detail=str(exc)) from exc
     await auditoria.registrar(
@@ -116,4 +128,4 @@ async def revogar_vinculo(
         detalhe=_detalhe_da_concessao(vinculo),
     )
     await db.commit()
-    return VinculoOut.model_validate(vinculo)
+    return _para_o_tenant(vinculo, slug)

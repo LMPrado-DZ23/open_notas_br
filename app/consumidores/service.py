@@ -112,6 +112,22 @@ async def criar_consumidor(
     return consumidor, credencial, chave
 
 
+async def listar_consumidores(
+    sessao: AsyncSession, *, slug: str | None, limite: int, deslocamento: int
+) -> tuple[Sequence[Consumidor], int]:
+    """Página de consumidores (só a plataforma lê), do mais antigo para o mais novo, e o total."""
+    filtro = [Consumidor.slug == slug] if slug else []
+    total = await sessao.scalar(select(func.count()).select_from(Consumidor).where(*filtro))
+    pagina = await sessao.scalars(
+        select(Consumidor)
+        .where(*filtro)
+        .order_by(Consumidor.created_at, Consumidor.id)
+        .limit(limite)
+        .offset(deslocamento)
+    )
+    return pagina.all(), total or 0
+
+
 async def obter_consumidor(sessao: AsyncSession, consumidor_id: uuid.UUID) -> Consumidor:
     consumidor = await sessao.get(Consumidor, consumidor_id)
     if consumidor is None:
@@ -235,18 +251,38 @@ def _alcancaveis(consumidor_id: uuid.UUID) -> Select[Tenant, bool]:
 
 
 async def criar_tenant(
-    sessao: AsyncSession, consumidor_id: uuid.UUID, dados: TenantCreate
+    sessao: AsyncSession,
+    credencial: CredencialConsumidor,
+    dados: TenantCreate,
+    *,
+    escopos: Sequence[str],
+    dias_validade: int | None,
 ) -> tuple[Tenant, str, str | None]:
-    """Tenant novo **deste** consumidor (dono). Mesma regra do `POST /v1/tenants`, com o dono explícito."""
-    return await tenant_service.criar_tenant(sessao, dados, consumidor_id=consumidor_id)
+    """Tenant novo do consumidor da credencial (dono). A chave nasce com os escopos do pedido e nunca vive mais que ela."""
+    expira_em = tenant_service.limitar_a_credencial(
+        None, credencial.expira_em, escopos=(), expira_em=_expiracao(dias_validade)
+    )
+    return await tenant_service.criar_tenant(
+        sessao,
+        dados,
+        consumidor_id=credencial.consumidor_id,
+        escopos=list(dict.fromkeys(escopos)),
+        expira_em=expira_em,
+    )
 
 
 async def listar_tenants(
-    sessao: AsyncSession, consumidor_id: uuid.UUID
+    sessao: AsyncSession,
+    consumidor_id: uuid.UUID,
+    *,
+    slug: str | None = None,
+    limite: int | None = None,
+    deslocamento: int = 0,
 ) -> list[tuple[Tenant, Relacao]]:
-    linhas = (
-        await sessao.execute(_alcancaveis(consumidor_id).order_by(Tenant.created_at, Tenant.id))
-    ).all()
+    consulta = _alcancaveis(consumidor_id).order_by(Tenant.created_at, Tenant.id)
+    if slug is not None:
+        consulta = consulta.where(Tenant.slug == slug)
+    linhas = (await sessao.execute(consulta.limit(limite).offset(deslocamento))).all()
     return [(tenant, Relacao.DONO if dono else Relacao.VINCULADO) for tenant, dono in linhas]
 
 
@@ -261,6 +297,19 @@ async def tenant_acessivel(
         raise RecursoNaoEncontrado("tenant não encontrado")
     tenant, dono = linha
     return tenant, Relacao.DONO if dono else Relacao.VINCULADO
+
+
+async def empresa_do_dono(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID
+) -> Tenant:
+    """O tenant, só para o dono. Vinculado, alheio e inexistente têm a mesma resposta: as chaves da empresa não são
+    assunto de quem não é o dono, nem para saber que existem."""
+    tenant = await sessao.scalar(
+        select(Tenant).where(Tenant.id == tenant_id, Tenant.consumidor_id == consumidor_id)
+    )
+    if tenant is None:
+        raise RecursoNaoEncontrado("tenant não encontrado")
+    return tenant
 
 
 async def _tenant_do_dono(
@@ -401,6 +450,10 @@ async def autorizar_vinculo(
 
     `delegacao` faz do vínculo um acesso delegado de leitura e exportação (ADR 0025); `expira_em` é o prazo. Vale o
     limite da chave que autoriza (`limitar_a_credencial`): ela não concede escopo nem tempo que não tem.
+
+    Identificador que nenhum consumidor tem é gravado como autorização que não dá acesso a ninguém
+    (`VinculoConsumidor.consumidor_slug`) e se comporta como as outras: o tenant não consulta por aqui o cadastro de
+    consumidores da plataforma.
     """
     expira_em = tenant_service.limitar_a_credencial(
         tenant.api_key_escopos,
@@ -410,26 +463,35 @@ async def autorizar_vinculo(
         expira_em=expira_em,
     )
     consumidor = await sessao.scalar(select(Consumidor).where(Consumidor.slug == consumidor_slug))
-    if consumidor is None:
-        # Neutra de propósito: a rota é do tenant, que não consulta o cadastro de consumidores da plataforma.
-        raise RecursoNaoEncontrado(
-            "não foi possível autorizar o consumidor informado; confira com ele o identificador"
-        )
-    if consumidor.id == tenant.consumidor_id:
+    if consumidor is not None and consumidor.id == tenant.consumidor_id:
         raise Conflito("o consumidor dono já opera este tenant; vínculo é para outro consumidor")
+    do_mesmo = VinculoConsumidor.consumidor_slug == consumidor_slug
+    if consumidor is not None:
+        do_mesmo = or_(do_mesmo, VinculoConsumidor.consumidor_id == consumidor.id)
     # O vencido já não autentica, mas sem `revogado_em` ainda ocupa a vaga única do par: a nova autorização o encerra.
     await sessao.execute(
         update(VinculoConsumidor)
         .where(
-            VinculoConsumidor.consumidor_id == consumidor.id,
+            do_mesmo,
             VinculoConsumidor.tenant_id == tenant.id,
             VinculoConsumidor.revogado_em.is_(None),
             VinculoConsumidor.expira_em <= func.now(),
         )
         .values(revogado_em=func.now(), chave_hash=None)
     )
+    repetido = Conflito(
+        "já existe vínculo ativo com este consumidor; revogue antes de autorizar outro"
+    )
+    # O índice único guarda cada caso; aqui, a autorização gravada antes de o consumidor existir ainda ocupa a vaga dele.
+    if await sessao.scalar(
+        select(VinculoConsumidor.id).where(
+            do_mesmo, VinculoConsumidor.tenant_id == tenant.id, vinculo_vigente()
+        )
+    ):
+        raise repetido
     vinculo = VinculoConsumidor(
-        consumidor_id=consumidor.id,
+        consumidor_id=consumidor.id if consumidor else None,
+        consumidor_slug=None if consumidor else consumidor_slug,
         tenant_id=tenant.id,
         escopos=list(escopos),
         autorizado_por=autorizado_por,
@@ -441,9 +503,7 @@ async def autorizar_vinculo(
             sessao.add(vinculo)
             await sessao.flush()
     except IntegrityError as exc:
-        raise Conflito(
-            "já existe vínculo ativo com este consumidor; revogue antes de autorizar outro"
-        ) from exc
+        raise repetido from exc
     return vinculo
 
 
@@ -452,8 +512,11 @@ async def listar_vinculos_do_tenant(
 ) -> list[tuple[VinculoConsumidor, str]]:
     linhas = (
         await sessao.execute(
-            select(VinculoConsumidor, Consumidor.slug)
-            .join(Consumidor, Consumidor.id == VinculoConsumidor.consumidor_id)
+            select(
+                VinculoConsumidor,
+                func.coalesce(VinculoConsumidor.consumidor_slug, Consumidor.slug),
+            )
+            .outerjoin(Consumidor, Consumidor.id == VinculoConsumidor.consumidor_id)
             .where(VinculoConsumidor.tenant_id == tenant_id)
             .order_by(VinculoConsumidor.created_at, VinculoConsumidor.id)
         )
@@ -463,20 +526,24 @@ async def listar_vinculos_do_tenant(
 
 async def revogar_vinculo(
     sessao: AsyncSession, tenant_id: uuid.UUID, vinculo_id: uuid.UUID
-) -> VinculoConsumidor:
+) -> tuple[VinculoConsumidor, str]:
     """Revoga vínculo **deste** tenant. A credencial do vínculo deixa de casar na hora."""
-    vinculo = await sessao.scalar(
-        select(VinculoConsumidor).where(
-            VinculoConsumidor.id == vinculo_id, VinculoConsumidor.tenant_id == tenant_id
-        )
+    achado = next(
+        (
+            par
+            for par in await listar_vinculos_do_tenant(sessao, tenant_id)
+            if par[0].id == vinculo_id
+        ),
+        None,
     )
-    if vinculo is None:
+    if achado is None:
         raise RecursoNaoEncontrado("vínculo não encontrado")
+    vinculo, slug = achado
     if vinculo.revogado_em is None:
         vinculo.revogado_em = datetime.now(UTC)
         vinculo.chave_hash = None
         await sessao.flush()
-    return vinculo
+    return vinculo, slug
 
 
 async def listar_vinculos_do_consumidor(

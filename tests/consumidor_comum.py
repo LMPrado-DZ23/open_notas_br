@@ -168,6 +168,12 @@ ROTAS_MULTICONSUMIDOR: dict[str, Ataque] = {
         json={"cnpj": "11222333000262"}
     ),
     "GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}": Ataque(),
+    "GET /v1/consumidor/tenants/{tenant_id}/chaves": Ataque(),
+    "POST /v1/consumidor/tenants/{tenant_id}/chaves": Ataque(
+        json={"nome": "invasora", "escopos": ["leitura"], "dias_validade": None}
+    ),
+    "DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}": Ataque(),
+    "POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave": Ataque(json={}),
     "DELETE /v1/consumidor/credenciais/{credencial_id}": Ataque(),
     "POST /v1/consumidor/vinculos/{vinculo_id}/credencial": Ataque(),
     "DELETE /v1/me/vinculos/{vinculo_id}": Ataque(autenticacao="tenant", vinculo="tenant"),

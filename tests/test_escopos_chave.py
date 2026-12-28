@@ -295,7 +295,9 @@ class TestRotacaoNaTrilha:
         assert limitada.detalhe == {
             "prefixo_anterior": tenant["api_key_prefix"],
             "prefixo_novo": primeira["api_key_prefix"],
+            "escopos_anteriores": "sem restrição",
             "escopos": "leitura, emissao",
+            "expira_em_anterior": "sem prazo",
             "expira_em": datetime.fromisoformat(primeira["api_key_expira_em"]).isoformat(),
         }
         assert str(sem_limite.tenant_id) == ampla["id"]

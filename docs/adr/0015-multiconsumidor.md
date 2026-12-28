@@ -2,7 +2,7 @@
 
 - **Estado:** aceito (primeira e segunda fatias do E10)
 - **Escopo:** `app/consumidores/`, `app/api/v1/consumidores.py`, `app/api/v1/vinculos.py`, autenticação em
-  `app/api/deps.py`, migrations `0043` e `0045`; na segunda fatia também `app/core/middleware_ratelimit.py`,
+  `app/api/deps.py`, migrations `0043`, `0045` e `0097`; na segunda fatia também `app/core/middleware_ratelimit.py`,
   `app/core/cota_emissao.py`, `app/core/logging.py`, `app/webhooks/service.py`, `app/worker/` e `app/main.py`
 - **Data:** 2026-12-13
 
@@ -186,3 +186,16 @@ tests/test_migration_multiconsumidor.py -q` — PostgreSQL real, sem rede, A1 si
 Segunda fatia: `pytest tests/test_consumidores_cota.py tests/test_consumidores_webhook.py
 tests/test_consumidores_filas.py tests/test_consumidores_storage.py tests/test_consumidores_logs.py
 tests/test_consumidores_suspensao.py tests/test_migration_0045.py -q` — PostgreSQL e Redis reais, sem rede.
+
+## Várias chaves por empresa e criação idempotente (2026-12-28, migration 0097)
+
+- `chaves_tenant` guarda as chaves adicionais da empresa e, durante a sobreposição de uma troca, a principal anterior. A principal
+  continua em `tenants.api_key_*`. A autenticação procura a principal, depois a adicional e por fim o vínculo; o uso e a trilha da adicional
+  são do consumidor dono, com o prefixo dela.
+- As rotas ficam em `/v1/consumidor/tenants/{tenant_id}/chaves` e `/rotacionar-chave` (escopo `chaves`) e em
+  `/v1/admin/tenants/{tenant_id}/chaves`. O alcance é `service.empresa_do_dono`, mais estreito que `tenant_acessivel`: para o vinculado, 404.
+- `ROTAS_SO_DO_DONO` vale também para a adicional, com as exceções de `ESCOPOS_DE_ADMINISTRACAO`.
+- `criacoes_idempotentes` liga a `Idempotency-Key` de quem pede ao que foi criado. Guarda resumos, nunca a chave nem o corpo.
+- `vinculos_consumidor.consumidor_id` passa a aceitar nulo, com `consumidor_slug`, para a autorização que não achou consumidor.
+
+As decisões e os limites estão em `docs/DECISOES.md` (2026-12-28).

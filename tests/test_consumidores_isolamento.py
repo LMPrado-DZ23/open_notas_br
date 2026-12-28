@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 from app.consumidores import service
+from app.consumidores.escopos import ESCOPOS_CONSUMIDOR_PADRAO
 from app.db.models.consumidor import UsoConsumidor
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import TenantFiscalConfig
@@ -50,6 +51,7 @@ _RECURSO_DO_PARAMETRO = {
     "empresa_id": "empresa",
     "estabelecimento_id": "estabelecimento",
     "credencial_id": "credencial",
+    "chave_id": "chave_da_empresa",
 }
 
 
@@ -62,14 +64,27 @@ _TABELAS_PROTEGIDAS = (
     "empresas",
     "estabelecimentos",
     "vinculos_consumidor",
+    "chaves_tenant",
 )
 
 
 async def _montar_lado(cliente, slug: str) -> dict:
-    consumidor = await criar_consumidor(cliente, slug)
+    # `chaves` não vem por padrão; sem ele, a rota recusaria o ataque pelo escopo, e não pelo dono.
+    consumidor = await criar_consumidor(cliente, slug, [*ESCOPOS_CONSUMIDOR_PADRAO, "chaves"])
     tenant = await criar_tenant(cliente, consumidor)
     hierarquia = await criar_hierarquia(cliente, consumidor, tenant)
-    return {"consumidor": consumidor, "tenant": tenant, **hierarquia}
+    chave = await cliente.post(
+        f"/v1/consumidor/tenants/{tenant['id']}/chaves",
+        json={"nome": "leitura", "escopos": ["leitura"], "dias_validade": None},
+        headers=consumidor["cab"],
+    )
+    assert chave.status_code == 201, chave.text
+    return {
+        "consumidor": consumidor,
+        "tenant": tenant,
+        "chave_da_empresa": chave.json()["id"],
+        **hierarquia,
+    }
 
 
 @pytest.fixture
@@ -88,6 +103,7 @@ async def cenario(cliente, app_teste):
             "empresa": lado["empresa_id"],
             "estabelecimento": lado["estabelecimento_id"],
             "credencial": lado["consumidor"]["credencial_id"],
+            "chave_da_empresa": lado["chave_da_empresa"],
             "vinculo_consumidor": vinculo_consumidor,
             "vinculo_tenant": vinculo_tenant,
         }
@@ -156,6 +172,7 @@ def _inexistentes() -> dict[str, str]:
             "empresa",
             "estabelecimento",
             "credencial",
+            "chave_da_empresa",
             "vinculo_consumidor",
             "vinculo_tenant",
         )
@@ -260,6 +277,7 @@ class TestAtaque:
             base,
             f"{base}/estabelecimentos",
             f"{base}/estabelecimentos/{ids['estabelecimento']}",
+            f"/v1/consumidor/tenants/{ids['tenant']}/chaves",
         ):
             assert (await cliente.get(caminho, headers=cab)).status_code == 200, caminho
         credencial = await cliente.post(
@@ -287,6 +305,7 @@ class TestListagens:
             "/v1/consumidor/uso",
             "/v1/consumidor/auditoria",
             f"/v1/consumidor/tenants/{b['tenant']['id']}/empresas",
+            f"/v1/consumidor/tenants/{b['tenant']['id']}/chaves",
         ):
             resposta = await cliente.get(caminho, headers=cab)
             assert resposta.status_code == 200, caminho

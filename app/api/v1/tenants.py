@@ -11,7 +11,7 @@ Duas famílias:
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -19,8 +19,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_bootstrap_ou_operador
-from app.api.deps import resposta_com_segredo, tenant_atual
+from app.api.deps import chave_adicional_da_requisicao, resposta_com_segredo, tenant_atual
 from app.core import auditoria
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.session import get_session
 from app.tenants import repository as repo
@@ -127,7 +129,7 @@ async def rotacionar_chave(
     O que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior
     responde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.
     """
-    anterior = tenant.api_key_prefix
+    antes = service.ChaveAntes.de(tenant)
     try:
         atualizado, nova_chave = await service.rotacionar_pela_chave(
             db,
@@ -153,8 +155,8 @@ async def rotacionar_chave(
         atualizado,
         acao="tenant.rotacionar_chave",
         resultado="rotacionada",
-        ator=anterior,
-        anterior=anterior,
+        ator=antes.prefixo,
+        antes=antes,
     )
     await db.commit()
     return TenantKeyRotacionadaOut(
@@ -172,10 +174,13 @@ async def rotacionar_chave(
     summary="Cria ou atualiza a configuração fiscal de um prestador num município",
 )
 async def definir_config_fiscal(
+    request: Request,
     dados: TenantFiscalConfigIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> TenantFiscalConfigOut:
+    if chave_adicional_da_requisicao(request) is not None:
+        await _recusar_troca_de_ambiente(db, tenant, dados.ambiente)
     payload = dados.model_dump()
     if dados.regimes_anteriores is not None:
         payload["regimes_anteriores"] = [
@@ -209,6 +214,19 @@ async def listar_config_fiscal(
 ) -> list[TenantFiscalConfigOut]:
     configs = await repo.listar_configs(db, tenant.id)
     return [TenantFiscalConfigOut.model_validate(c) for c in configs]
+
+
+async def _recusar_troca_de_ambiente(
+    db: AsyncSession, tenant: Tenant, ambiente: AmbienteFiscal
+) -> None:
+    """O escopo `cadastro_fiscal` cuida do cadastro no ambiente em que a empresa já está; empresa sem cadastro começa em
+    homologação. Entrar em outro ambiente é da chave principal."""
+    usados = {config.ambiente for config in await repo.listar_configs(db, tenant.id)}
+    if ambiente not in (usados or {AmbienteFiscal.HOMOLOGACAO}):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=f"a chave adicional não leva a empresa para o ambiente {ambiente}: use a chave principal",
+        )
 
 
 def _config_exportada(config: TenantFiscalConfig) -> dict[str, str | None]:

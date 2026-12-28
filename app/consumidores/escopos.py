@@ -6,8 +6,13 @@ Credencial de **consumidor** (`nbc_`), exigida rota a rota (não por método HTT
 - `tenants` — criar tenant próprio e a hierarquia dele (empresa, estabelecimento);
 - `vinculos` — emitir a credencial de um vínculo que um tenant autorizou;
 - `credenciais` — emitir e revogar credenciais do próprio consumidor;
+- `chaves` — criar, listar e revogar chaves das empresas de que o consumidor é dono, e trocar a principal. Só entra quando
+  pedido: a credencial que já existia não ganha esse poder, nem a que só cria empresas;
 - `webhooks` — configurar o webhook do próprio consumidor e rotacionar o segredo dele (2ª fatia). Ler a
   configuração e as entregas é `leitura`.
+
+Chave **adicional da empresa** (`nb_`): os escopos operacionais e, só quando pedidos, `webhook` e `cadastro_fiscal`, que
+abrem as rotas de `app.api.deps.ESCOPOS_DE_ADMINISTRACAO`. `producao` também fica de fora.
 
 Credencial de **vínculo** (`nb_`, chave de tenant): só os escopos operacionais da chave de tenant. `producao` fica
 de fora de propósito — produção é habilitação do dono do tenant, não algo que ele delega a outro produto.
@@ -21,14 +26,22 @@ from __future__ import annotations
 
 from typing import Literal
 
-EscopoConsumidor = Literal["leitura", "tenants", "vinculos", "credenciais", "webhooks"]
-ESCOPOS_CONSUMIDOR: tuple[EscopoConsumidor, ...] = (
+EscopoConsumidor = Literal["leitura", "tenants", "vinculos", "credenciais", "webhooks", "chaves"]
+#: O que recebe quem não pede escopos ao criar o consumidor. Lista fechada: escopo novo só entra quando pedido.
+ESCOPOS_CONSUMIDOR_PADRAO: tuple[EscopoConsumidor, ...] = (
     "leitura",
     "tenants",
     "vinculos",
     "credenciais",
     "webhooks",
 )
+
+EscopoDaEmpresa = Literal["leitura", "emissao", "eventos", "recebidos"]
+#: O que a chave da empresa criada pelo consumidor recebe sem pedido: opera documentos, sem `producao`.
+ESCOPOS_DA_EMPRESA: tuple[EscopoDaEmpresa, ...] = ("leitura", "emissao", "eventos", "recebidos")
+EscopoDeChaveAdicional = Literal[
+    "leitura", "emissao", "eventos", "recebidos", "webhook", "cadastro_fiscal"
+]
 
 EscopoVinculo = Literal["leitura", "emissao", "eventos", "recebidos", "exportacao"]
 ESCOPOS_VINCULO: tuple[EscopoVinculo, ...] = (
@@ -42,9 +55,12 @@ ESCOPOS_VINCULO: tuple[EscopoVinculo, ...] = (
 ESCOPOS_DELEGADOS: frozenset[str] = frozenset({"leitura", "exportacao"})
 
 __all__ = [
-    "ESCOPOS_CONSUMIDOR",
+    "ESCOPOS_CONSUMIDOR_PADRAO",
+    "ESCOPOS_DA_EMPRESA",
     "ESCOPOS_DELEGADOS",
     "ESCOPOS_VINCULO",
     "EscopoConsumidor",
+    "EscopoDaEmpresa",
+    "EscopoDeChaveAdicional",
     "EscopoVinculo",
 ]

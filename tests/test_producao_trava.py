@@ -397,12 +397,14 @@ def test_o_lote_chega_ao_servico_com_a_trava() -> None:
 def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
     """`regularizar_nfce_offline` (worker) → `processar_pendentes` → `_uma`, que confere a trava antes da rede."""
     from app.contingencia import regularizacao_nfce
+    from app.tenants import chaves
     from app.worker import main
 
     assert _chama(main.regularizar_nfce_offline, "processar_pendentes")
     assert _chama(regularizacao_nfce.processar_pendentes, "_uma")
     assert _chama(regularizacao_nfce._uma, "exigir_producao_habilitada")
-    assert _chama(regularizacao_nfce._uma, "exigir_escopo_de_emissao")
+    assert _chama(regularizacao_nfce._uma, "exigir_emissao_da_empresa")
+    assert _chama(chaves.exigir_emissao_da_empresa, "exigir_escopo_de_emissao")
 
 
 def test_a_regularizacao_do_v2_chega_a_trava() -> None:
@@ -412,7 +414,7 @@ def test_a_regularizacao_do_v2_chega_a_trava() -> None:
     from app.worker import main
 
     assert _chama(main.regularizar_contingencia_v2, "processar_pendentes")
-    assert _chama(regularizacao_v2.processar_pendentes, "exigir_escopo_de_emissao")
+    assert _chama(regularizacao_v2.processar_pendentes, "exigir_emissao_da_empresa")
     assert _chama(regularizacao_v2.processar_pendentes, "dar_um_passo")
     assert _chama(contingencia.regularizar, "dar_um_passo")
     for passo in ("transmitir_linha", "enviar_epec_da_linha"):

@@ -201,6 +201,139 @@
           }
         },
         {
+          "name": "Chaves de um tenant, sem segredo (operação de plataforma)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants/{tenant_id}/chaves",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants",
+                "{tenant_id}",
+                "chaves"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cria uma chave adicional para um tenant (operação de plataforma)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants/{tenant_id}/chaves",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants",
+                "{tenant_id}",
+                "chaves"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"IA do cliente\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoga uma chave adicional de um tenant (operação de plataforma)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants/{tenant_id}/chaves/{chave_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants",
+                "{tenant_id}",
+                "chaves",
+                "{chave_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão",
           "request": {
             "method": "PUT",
@@ -1840,6 +1973,11 @@
                 "value": "application/json"
               },
               {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
+              },
+              {
                 "key": "Authorization",
                 "value": "",
                 "disabled": true
@@ -1861,7 +1999,7 @@
                 "consumidores"
               ]
             },
-            "description": "",
+            "description": "Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição traz uma nova e anula a perdida; fora disso, vem nula.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"slug\": \"brizu\",\n  \"nome\": \"Brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
@@ -1871,6 +2009,45 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "Consumidores, em página; `slug` acha um (operação de plataforma)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/consumidores",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "consumidores"
+              ]
+            },
+            "description": ""
           }
         },
         {
@@ -2139,6 +2316,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
               }
             ],
             "url": {
@@ -2152,10 +2334,10 @@
                 "tenants"
               ]
             },
-            "description": "",
+            "description": "A chave nasce com os escopos de `escopos` (sem o campo: leitura, emissao, eventos e recebidos), nunca com `producao`, e com prazo que não passa do da credencial que cria a empresa. Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição traz uma nova e anula a perdida; fora disso, vem nula.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"slug\": \"barbearia-centro\",\n  \"nome\": \"Barbearia Centro LTDA\",\n  \"email_contato\": \"\",\n  \"webhook_url\": \"\"\n}",
+              "raw": "{\n  \"slug\": \"barbearia-centro\",\n  \"nome\": \"Barbearia Centro LTDA\",\n  \"email_contato\": \"\",\n  \"webhook_url\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2218,6 +2400,109 @@
                 "consumidor",
                 "tenants",
                 "{tenant_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Chaves da empresa: a principal e as adicionais, sem segredo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/chaves",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "chaves"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cria uma chave adicional da empresa, sem tocar nas que já existem",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/chaves",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "chaves"
+              ]
+            },
+            "description": "Nome, escopos e validade próprios, e revogação própria. A chave não troca nem cria chave, não alcança certificado, CSC, credencial nem vínculo e não tem `producao`. Prazo maior que o da credencial que a cria é `403 ESCOPO_INSUFICIENTE`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"IA do cliente\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoga uma chave adicional da empresa; as outras continuam valendo",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "chaves",
+                "{chave_id}"
               ]
             },
             "description": ""
@@ -2433,6 +2718,46 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/rotacionar-chave",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "rotacionar-chave"
+              ]
+            },
+            "description": "A conta, a numeração, os documentos e a idempotência são os mesmos: só a credencial muda. A anterior deixa de valer na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0,\n  \"sobreposicao_segundos\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
@@ -2677,7 +3002,7 @@
                 "vinculos"
               ]
             },
-            "description": "",
+            "description": "A resposta é a mesma quando o identificador informado não é de nenhum consumidor: a autorização fica gravada e não dá acesso a ninguém. O acesso está de pé quando `chave_emitida_em` deixa de ser nulo em `GET /v1/me/vinculos`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"consumidor\": \"brizu\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"expira_em\": \"\",\n  \"delegacao\": {}\n}",

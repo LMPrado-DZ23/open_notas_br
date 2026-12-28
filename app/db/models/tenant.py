@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -103,6 +104,37 @@ class Tenant(Base, MixinId, MixinTimestamps):
 
     def __repr__(self) -> str:  # pragma: no cover - depuração
         return f"<Tenant {self.slug}>"
+
+
+class ChaveDeTenant(Base, MixinId, MixinTimestamps):
+    """Chave adicional da empresa: nome, escopos, prazo e revogação próprios, sem tocar na principal (`Tenant.api_key_*`).
+
+    Quem cria e revoga é o consumidor dono ou a plataforma. Guarda só o SHA-256, como a principal. Com
+    `principal_anterior`, é a principal que foi trocada e ainda vale pela sobreposição pedida na troca.
+    """
+
+    __tablename__ = "chaves_tenant"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    nome: Mapped[str] = mapped_column(String(120), nullable=False)
+    prefixo: Mapped[str] = mapped_column(String(16), nullable=False)
+    chave_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    #: Nulo só na principal anterior de antes de existir escopo: vale o que valia, sem restrição e sem transmitir.
+    escopos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revogada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    principal_anterior: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+    __table_args__ = (
+        CheckConstraint("principal_anterior OR escopos IS NOT NULL", name="escopos_declarados"),
+        CheckConstraint(
+            "NOT principal_anterior OR expira_em IS NOT NULL", name="anterior_com_prazo"
+        ),
+    )
 
 
 class TenantFiscalConfig(Base, MixinId, MixinTimestamps):

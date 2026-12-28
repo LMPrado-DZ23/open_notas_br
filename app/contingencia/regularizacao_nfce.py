@@ -15,7 +15,7 @@ Regras, cada uma com a razão:
   consta" (217), transmite; qualquer outra resposta, espera e consulta de novo. Nunca reenvia às cegas;
 - **espera crescente** entre tentativas (`ESPERAS`), como no webhook;
 - **trava de produção e escopo**: o worker não transmite em nome de tenant que a rota recusaria
-  (`exigir_escopo_de_emissao`, `exigir_producao_habilitada`); o item espera a maior espera;
+  (`exigir_emissao_da_empresa`, `exigir_producao_habilitada`); o item espera a maior espera;
 - **rejeitada não volta à fila**: rejeição é veredito; a correção é outro documento (a rota manual continua valendo).
 
 O envio em voo é marcado na linha como o da rota (`contingencia.EM_VOO`), e a reserva é a identidade do dono: a rota
@@ -47,7 +47,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
-from app.core.transmissao import exigir_escopo_de_emissao, exigir_producao_habilitada
+from app.core.transmissao import exigir_producao_habilitada
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS_AUTORIZADA,
@@ -62,6 +62,7 @@ from app.nfe import reconciliacao
 from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
+from app.tenants.chaves import exigir_emissao_da_empresa
 from app.webhooks import service as webhooks
 
 logger = logging.getLogger(__name__)
@@ -189,7 +190,7 @@ async def _uma(
     contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
     try:
         # A mesma trava da rota: o worker não transmite o que o tenant não poderia transmitir.
-        exigir_escopo_de_emissao(tenant)
+        await exigir_emissao_da_empresa(sessao, tenant)
         exigir_producao_habilitada(
             tenant, modelo=SLUG_NFCE, ambiente=ambiente_fiscal(linha.ambiente)
         )

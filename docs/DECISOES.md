@@ -3717,8 +3717,7 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
 - **Rotação de chave não amplia.** Pela própria chave, a nova tem escopos contidos nos atuais e prazo não maior; o que não é
   pedido é herdado. Vale para a credencial que uma credencial cria para a mesma conta (`limitar_a_credencial`): a chave trocada, o
   vínculo que o tenant autoriza e a credencial que o consumidor emite, que antes limitava os escopos e não o prazo.
-  **Exceção declarada:** a empresa que o consumidor cria (`POST /v1/consumidor/tenants`) nasce com chave própria, sem prazo nem
-  restrição de escopo. É conta nova, e é assim que o cadastro de clientes funciona.
+  A empresa que o consumidor cria era exceção; deixou de ser em 2026-12-28 (várias chaves por empresa).
 - **`exportacao` no vínculo** é conferido como `emissao`: a chave de tenant não tem o escopo `exportacao`, e é com `emissao` que
   ela já exporta. Vínculo gravado não é revisto quando a chave muda: revogar é ato à parte.
 - **Ampliar é da plataforma:** `POST /v1/admin/tenants/{tenant_id}/chave`. `escopos` e `dias_validade` são obrigatórios, para
@@ -3775,8 +3774,7 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
   valor. Variável que já existia e ganhou faixa (`WEBHOOK_TIMEOUT_SECONDS`) não impede. Em texto, vazio continua sendo valor.
 - **`/metrics` fechado por padrão** fora de `development` e `test` (404 sem `METRICAS_TOKEN`). `/health` segue aberto, porque é contrato
   e sonda; a restrição dele é do proxy.
-- **Vínculo com consumidor inexistente** responde 404 com texto neutro. O status ainda separa quem existe (201) de quem não existe:
-  unificar exigiria mudar o contrato da rota.
+- **Vínculo com consumidor inexistente** respondia 404 com texto neutro. Desde 2026-12-28 a resposta é a mesma nos dois casos.
 
 - **`ISS_NAO_APURADO` que reconsultar não resolve** (revisão trem2n): no optante do Simples sem retenção, nos regimes
   especiais (microempresa municipal, estimativa, sociedade de profissionais) e na tributação fora do município, o manual
@@ -4134,3 +4132,26 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 - A NF3e continua sem conferir a alíquota do ano (316, 321 e 326).
 - A NT CT-e 2027.001, p. 6, revoga a 909 (complementar do Simples com chaves de meses diferentes) e cria a 1119: um só CT-e complementado. O motor
   ainda recusa pela 909. Com a 1119 em vigor o mesmo pedido, com dois ou mais complementados, continua recusado, por outro código.
+
+## 2026-12-28 — Várias chaves por empresa, criação idempotente e troca pelo dono
+
+- **Quem manda nas chaves da empresa é o consumidor dono ou a plataforma.** O escopo de consumidor `chaves` é novo e fica fora do padrão:
+  a credencial que já existia (`tenants`, `credenciais`) não ganha o poder de obter chave de empresa que já opera. Chave de empresa nunca
+  cria chave. Vinculado, alheio e inexistente recebem o mesmo 404.
+- **A chave adicional administra só o que o escopo diz.** `webhook` e `cadastro_fiscal` abrem as rotas deles, inclusive a leitura; o resto
+  da administração fica fora de toda chave adicional. `producao` não entra em chave adicional nem pela plataforma: produção é da principal.
+- **`cadastro_fiscal` não troca o ambiente.** Grava no ambiente em que a empresa já tem cadastro; sem cadastro, só homologação.
+- **A empresa nova nasce com `leitura`, `emissao`, `eventos` e `recebidos`** e com o prazo da credencial que a cria. Antes a chave saía sem
+  restrição e sem prazo. O que ela podia de fato continua igual, menos trocar-se por uma com `producao`, que passa pela plataforma.
+  `POST /v1/tenants` (plataforma) não mudou.
+- **A troca pelo dono amplia, menos `producao`**, que só é mantida se já existia. O prazo nunca passa do da credencial que pede.
+- **Sobreposição: zero por padrão, até 900 s.** A principal anterior vira chave adicional com prazo: opera documentos e não administra, nem
+  se renova. Repetir a troca com sobreposição não derruba quem ainda usa a antiga; trocar sem sobreposição ou revogar a principal encerra
+  todas as anteriores. Revogar a principal não mexe nas adicionais nem nos vínculos, que têm revogação própria.
+- **A `Idempotency-Key` da criação não vence.** O que vence é a reposição da credencial perdida: 15 minutos, e só se ela nunca foi usada
+  (nenhuma requisição da empresa ou do consumidor no contador de uso). Fora disso a repetição devolve o recurso sem credencial.
+- **Autorização para identificador que ninguém tem fica gravada e nunca passa a valer**, nem se o identificador for criado depois: quem
+  autorizou não sabia de quem se tratava. O `consumidor_id` só aparece para a empresa depois que o autorizado emite a credencial.
+- **O worker de contingência olha a empresa, não só a principal:** transmite se alguma chave em vigor tem `emissao`. Com a principal só de
+  leitura, a nota emitida em contingência por outra chave perderia o prazo legal.
+- **Escopo de consumidor `modulos` não foi criado:** nenhuma rota o usa ainda. A lista padrão é fechada e tem teste, então ele nascerá fora.

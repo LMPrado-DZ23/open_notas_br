@@ -24,6 +24,10 @@ class SessaoFalsa:
     async def flush(self) -> None:
         self.flushes += 1
 
+    async def scalars(self, _consulta: object) -> list:
+        """Nenhuma chave anterior na sobreposição."""
+        return []
+
 
 def _tenant() -> SimpleNamespace:
     return SimpleNamespace(

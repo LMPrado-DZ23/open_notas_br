@@ -4155,7 +4155,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 482 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 486 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -4407,6 +4407,21 @@ export class Rotas {
     return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}`, opcoes);
   }
 
+  /** `GET /v1/consumidor/tenants/{tenant_id}/chaves` — Chaves da empresa: a principal e as adicionais, sem segredo */
+  getV1ConsumidorTenantsPorTenantIdChaves(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/chaves`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/tenants/{tenant_id}/chaves` — Cria uma chave adicional da empresa, sem tocar nas que já existem */
+  postV1ConsumidorTenantsPorTenantIdChaves(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/chaves`, opcoes);
+  }
+
+  /** `DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}` — Revoga uma chave adicional da empresa; as outras continuam valendo */
+  deleteV1ConsumidorTenantsPorTenantIdChavesPorChaveId(tenant_id: string | number, chave_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/chaves/${encodeURIComponent(chave_id)}`, opcoes);
+  }
+
   /** `GET /v1/consumidor/tenants/{tenant_id}/empresas` — Empresas do tenant */
   getV1ConsumidorTenantsPorTenantIdEmpresas(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas`, opcoes);
@@ -4435,6 +4450,11 @@ export class Rotas {
   /** `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}` — Um estabelecimento */
   getV1ConsumidorTenantsPorTenantIdEmpresasPorEmpresaIdEstabelecimentosPorEstabelecimentoId(tenant_id: string | number, empresa_id: string | number, estabelecimento_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas/${encodeURIComponent(empresa_id)}/estabelecimentos/${encodeURIComponent(estabelecimento_id)}`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave` — Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada) */
+  postV1ConsumidorTenantsPorTenantIdRotacionarChave(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/rotacionar-chave`, opcoes);
   }
 
   /** `GET /v1/consumidor/uso` — Requisições autenticadas por dia, tenant e operação (leitura/escrita) */

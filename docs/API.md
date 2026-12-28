@@ -115,6 +115,49 @@ Corpo: `application/json`: PapeisDCeIn
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
+### `GET /v1/admin/tenants/{tenant_id}/chaves`
+
+Chaves de um tenant, sem segredo (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/tenants/{tenant_id}/chaves`
+
+Cria uma chave adicional para um tenant (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ChaveAdicionalIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `DELETE /v1/admin/tenants/{tenant_id}/chaves/{chave_id}`
+
+Revoga uma chave adicional de um tenant (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave_id` | path | sim | string |  |
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## apuracao
 
 ### `POST /v1/apuracoes`
@@ -736,15 +779,26 @@ Entregas de webhook destinadas a este consumidor
 
 Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)
 
-Corpo: `application/json`: TenantCreate
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string |  |
+
+Corpo: `application/json`: TenantDoConsumidorIn
 
 - `201`: Successful Response
+- `200`: Já criado por esta chave
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/consumidor/tenants`
 
 Tenants que o consumidor alcança (dono ou vinculado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `slug` | query | não | string |  |
+| `limite` | query | não | integer | Sem o campo, todos |
+| `deslocamento` | query | não | integer |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -759,6 +813,57 @@ Um tenant alcançável
 
 - `200`: Successful Response
 - `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}/chaves`
+
+Chaves da empresa: a principal e as adicionais, sem segredo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/tenants/{tenant_id}/chaves`
+
+Cria uma chave adicional da empresa, sem tocar nas que já existem
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+Corpo: `application/json`: ChaveAdicionalIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}`
+
+Revoga uma chave adicional da empresa; as outras continuam valendo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `chave_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`
+
+Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+Corpo: `application/json`: TrocarChaveIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/consumidor/tenants/{tenant_id}/empresas`
 
@@ -884,14 +989,31 @@ Cria um consumidor e a primeira credencial (operação de plataforma)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Idempotency-Key` | header | não | string |  |
 | `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorCreate
 
 - `201`: Successful Response
+- `200`: Já criado por esta chave
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v1/admin/consumidores`
+
+Consumidores, em página; `slug` acha um (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `slug` | query | não | string |  |
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ### `POST /v1/admin/consumidores/{consumidor_id}/credenciais`
 
