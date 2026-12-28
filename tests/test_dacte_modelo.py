@@ -190,3 +190,37 @@ def test_sem_documentos_e_sem_qr() -> None:
     assert "nenhum documento informado no XML" not in _corpo(pdf)
     (pagina,) = ler_paginas(pdf)
     assert pagina.imagens == []
+
+
+def test_emitente_com_os_maiores_campos_do_xsd_sai_inteiro_no_cabecalho() -> None:
+    xml = g.cte_dacte()
+    palavras = []
+    for campo, letra in (("xLgr", "L"), ("nro", "N"), ("xCpl", "C"), ("xBairro", "B")):
+        nomes = [f"{letra}W{i:02d}M" for i in range(10)]  # 59 caracteres, letras largas
+        palavras += nomes
+        xml = _com_no_emitente(xml, campo, " ".join(nomes))
+    nomes = [f"MW{i:02d}M" for i in range(10)]
+    xml = com_campo(xml, "CTe/infCte/emit/xNome", " ".join(nomes))
+    xml = _com_no_emitente(xml, "fone", "62999998888")
+    (pagina,) = ler_paginas(_pdf(xml))
+    corpo = " ".join(t.texto for t in pagina.textos)
+    assert [p for p in [*palavras, *nomes, "62999998888"] if p not in corpo] == []
+    assert defeitos_de_desenho(pagina, margem=4.9) == []
+
+
+def _com_no_emitente(xml: bytes, campo: str, valor: str) -> bytes:
+    def definir(raiz: ET.Element) -> None:
+        endereco = next(e for e in raiz.iter() if local(e.tag) == "enderEmit")
+        alvo = next((e for e in endereco if local(e.tag) == campo), None)
+        if alvo is None:
+            alvo = ET.SubElement(endereco, endereco.tag.rsplit("}", 1)[0] + "}" + campo)
+        alvo.text = valor
+
+    return transformar(xml, definir)
+
+
+def test_endereco_do_emitente_maior_que_o_xsd_nao_sobrepoe_nada() -> None:
+    enorme = " ".join(f"trecho{i:03d}" for i in range(200))
+    xml = _com_no_emitente(g.cte_dacte(), "xLgr", enorme)
+    (pagina,) = ler_paginas(_pdf(xml))
+    assert defeitos_de_desenho(pagina, margem=4.9) == []

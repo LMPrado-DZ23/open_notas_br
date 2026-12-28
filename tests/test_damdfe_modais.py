@@ -138,3 +138,36 @@ def test_aquaviario_com_mdfe_referido_traz_a_quantidade_e_a_chave() -> None:
     assert _sem_espaco("Qtd. MDF-e Ref.") in corpo
     assert "MDF-e-" + chave in corpo
     assert all(defeitos_de_desenho(pagina, margem=5) == [] for pagina in paginas)
+
+
+def test_xml_sem_os_grupos_opcionais_sai_sem_os_quadros_deles() -> None:
+    def esvaziar(raiz: ET.Element) -> None:
+        for pai in list(raiz.iter()):
+            for filho in list(pai):
+                if local(filho.tag) in (
+                    "infTermCarreg",
+                    "infTermDescarreg",
+                    "infEmbComb",
+                    "infUnidCargaVazia",
+                    "infUnidTranspVazia",
+                    "infNFe",
+                    "infCTe",
+                ):
+                    pai.remove(filho)
+            if local(pai.tag) == "infMDFe":
+                del pai.attrib["Id"]
+            if local(pai.tag) == "infMunDescarga":
+                ET.SubElement(pai, pai.tag.rsplit("}", 1)[0] + "}infMDFeTransp")
+
+    (pagina,) = ler_paginas(
+        gerar("mdfe", transformar(mdfe_do_modal("aquav"), esvaziar), formato="damdfe")
+    )
+    corpo = " ".join(t.texto for t in pagina.textos)
+    for quadro in ("Terminal", "comboio", "vazias", "Composição da Carga"):
+        assert quadro not in corpo, quadro
+    assert defeitos_de_desenho(pagina, margem=5) == []
+
+
+def test_data_do_modal_que_nao_e_data_sai_como_veio() -> None:
+    xml = com_campo(mdfe_do_modal("ferrov"), "MDFe/infMDFe/infModal/ferrov/trem/dhTrem", "amanhã")
+    assert "amanhã" in _linhas(gerar("mdfe", xml, formato="damdfe"))

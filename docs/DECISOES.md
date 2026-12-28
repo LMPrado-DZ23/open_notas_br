@@ -3751,3 +3751,13 @@ informações específicas para cada modal (`app/danfe/dacte_desenho.py`).
   do ICMS, IBS e CBS, ICMS desonerado, outras quantidades e valor para averbação.
 - O QR Code (22 mm e margem de 3 mm) fica no alto à direita, acima do caminho da marca d'água.
 - Limites: sem o logotipo do emitente; o DACTE em FS-DA (`tpEmis` 5) não leva o segundo código de barras.
+
+## 2026-12-28 — DACTE OS no modelo do Anexo II (figuras 6.1 e 6.2)
+
+O DACTE OS era um relatório em A4 paisagem. Passa a A4 retrato, na ordem da figura 6.1, com o canhoto, o cabeçalho e os
+quadros de componentes e de imposto do DACTE (`app/danfe/dacte_os_desenho.py` sobre `dacte_desenho.py`).
+
+- O que o XML traz e a figura não tem sai quando vem informado: desoneração, total dos tributos, partilha, IBS e CBS,
+  TAF e registro estadual do proprietário (este último par também sai quando só um deles vem).
+- O campo ausente vai no aviso da resposta da rota, nunca no papel; sem `qrCodCTe` o espaço fica vazio.
+- O QR Code sai sem moldura, como nas figuras; o fundo branco dele apagava a borda de cima.

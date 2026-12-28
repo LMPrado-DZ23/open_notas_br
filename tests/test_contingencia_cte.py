@@ -798,7 +798,7 @@ XJUST_MAXIMO += "X" * (256 - len(XJUST_MAXIMO))
                     "justificativa": XJUST_MAXIMO,
                 }
             ),
-            "TOMADOR/USUÁRIO DO SERVIÇO",
+            "TOMADOR DO SERVIÇO",
         ),
     ],
     ids=["dacte", "dacte-os"],

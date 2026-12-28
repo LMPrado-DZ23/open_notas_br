@@ -7,8 +7,9 @@ modal tem o seu quadro de informações específicas. Nenhum fundo é preenchido
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from io import BytesIO
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -34,7 +35,13 @@ from app.danfe.mdfe_modais import numero_do_xml
 from app.danfe.quadros import Ajuste, Campo, Estilo, Fila, Folha
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from app.danfe.cte import DadosDacte
+    from app.danfe.cteos import DadosDacteOS
+
+    #: O DACTE e o DACTE OS dividem o canhoto, o cabeçalho e os quadros de valores e de imposto.
+    type Dados = DadosDacte | DadosDacteOS
 
 LARGURA_DA_FOLHA = A4[0] / mm
 ESTILO = Estilo(
@@ -81,10 +88,23 @@ UNIDADES = {"00": "M3", "01": "KG", "02": "TON", "03": "UNIDADE", "04": "LITROS"
 Bloco = tuple[str, list[Fila]]
 
 
-class _Montagem:
+@dataclass(frozen=True)
+class Cabecalho:
+    """O que muda no cabeçalho de um modelo para o outro."""
+
+    titulo: str
+    subtitulo: tuple[str, str]
+    endereco: str
+    natureza: str
+    suframa: str = ""
+    #: "SIM" ou "NÃO" marcado; vazio no modelo que não tem o indicador.
+    globalizado: str = ""
+
+
+class Montagem:
     """Os quadros do corpo, já com os valores quebrados na largura de cada campo."""
 
-    def __init__(self, dados: DadosDacte) -> None:
+    def __init__(self, dados: Dados) -> None:
         self.dados = dados
         self.ajuste = Ajuste(ESTILO, 3)
         self.blocos: list[Bloco] = []
@@ -119,7 +139,7 @@ class _Montagem:
     # ------------------------------------------------------------------ quadros
 
     def pessoas(self) -> None:
-        d = self.dados
+        d = cast("DadosDacte", self.dados)
         meia = UTIL / 2
         lugares = [
             ("INÍCIO DA PRESTAÇÃO", d.origem, meia),
@@ -173,7 +193,7 @@ class _Montagem:
         )
 
     def carga(self) -> None:
-        d = self.dados
+        d = cast("DadosDacte", self.dados)
         colunas = [""] * len(COLUNAS_DA_CARGA)
         sobra = []
         for tipo, quantidade, unidade in d.medidas:
@@ -256,7 +276,7 @@ class _Montagem:
             self.grade("IBS E CBS", [*d.ibs_cbs, total], 4)
 
     def documentos(self) -> None:
-        d = self.dados
+        d = cast("DadosDacte", self.dados)
         remetente = d.partes.get("rem", {}).get("documento", "")
         itens: list[tuple[str, str]] = [("NF-e", chave_em_blocos(c)) for c in d.chaves_nfe]
         itens += [
@@ -283,7 +303,7 @@ class _Montagem:
         self.blocos.append(("DOCUMENTOS ORIGINÁRIOS", filas))
 
     def fim(self) -> None:
-        d = self.dados
+        d = cast("DadosDacte", self.dados)
         self.blocos.append(
             (
                 "PREVISÃO DO FLUXO DA CARGA - SIGLA OU CÓDIGO INT. DA FILIAL/PORTO/ESTAÇÃO/AEROPORTO",
@@ -322,9 +342,12 @@ class _Montagem:
 
 
 class _Dacte:
-    def __init__(self, pdf: canvas.Canvas, dados: DadosDacte, total: int, qr_code: str) -> None:
+    def __init__(
+        self, pdf: canvas.Canvas, dados: Dados, cabecalho: Cabecalho, total: int, qr_code: str
+    ) -> None:
         self.pdf = pdf
         self.dados = dados
+        self.modelo = cabecalho
         #: O conteúdo inteiro do XML: cortado para repetir, ele seria outro QR Code.
         self.qr_code = qr_code
         self.total = total
@@ -372,7 +395,7 @@ class _Dacte:
         linhas = quebrar(d.emitente_nome, ESTILO.negrito, 8.5, 68 * mm)[:3]
         detalhes = [
             f"CNPJ/CPF {d.emitente_documento}  IE {d.emitente_ie}",
-            d.emitente_endereco,
+            self.modelo.endereco,
             f"{d.emitente_municipio_uf}  CEP {d.emitente_cep}".strip(),
             f"TELEFONE {d.emitente_telefone}" if d.emitente_telefone else "",
         ]
@@ -380,17 +403,32 @@ class _Dacte:
         for linha in linhas:
             f.texto(x + 1, y, linha, fonte=ESTILO.negrito, corpo=8.5)
             y += 3.6
-        for detalhe in filter(None, detalhes):
-            for linha in quebrar(detalhe, ESTILO.normal, 6.8, 68 * mm):
-                if y <= topo + 29:
-                    f.texto(x + 1, y, linha, corpo=6.8)
-                    y += 2.8
+        # O endereço no tamanho máximo do XSD só cabe em corpo menor: nenhuma linha fica de fora.
+        opcoes = [
+            (
+                corpo,
+                passo,
+                [
+                    linha
+                    for detalhe in filter(None, detalhes)
+                    for linha in quebrar(detalhe, ESTILO.normal, corpo, 68 * mm)
+                ],
+            )
+            for corpo, passo in ((6.8, 2.8), (6.0, 2.4), (5.0, 2.0))
+        ]
+        corpo, passo, resto = next(
+            (o for o in opcoes if y + (len(o[2]) - 1) * o[1] <= topo + 29), opcoes[-1]
+        )
+        for linha in resto:
+            if y <= topo + 29:
+                f.texto(x + 1, y, linha, corpo=corpo)
+                y += passo
         # Título, modal, folha e identificação.
         f.caixa(x + 70, topo, 55, 10)
-        f.texto(x + 97.5, topo + 3.5, "DACTE", fonte=ESTILO.negrito, corpo=10, alinhar="c")
-        for indice, linha in enumerate(
-            ("Documento Auxiliar do Conhecimento", "de Transporte Eletrônico")
-        ):
+        f.texto(
+            x + 97.5, topo + 3.5, self.modelo.titulo, fonte=ESTILO.negrito, corpo=10, alinhar="c"
+        )
+        for indice, linha in enumerate(self.modelo.subtitulo):
             f.texto(x + 97.5, topo + 6.4 + indice * 2.7, linha, corpo=6.5, alinhar="c")
         self._rotulado(x + 125, topo, 27, 10, "MODAL", d.modal.split("-", 1)[-1].upper(), corpo=9)
         self._rotulado(x + 152, topo, 14, 10, "FL", f"{self.paginas}/{self.total}", corpo=9)
@@ -399,14 +437,13 @@ class _Dacte:
             ("SÉRIE", d.serie, 8),
             ("NÚMERO", d.numero, 18),
             ("DATA E HORA DE EMISSÃO", d.emissao, 28),
-            ("INSC. SUFRAMA DESTINATÁRIO", d.suframa, 32),
+            ("INSC. SUFRAMA DESTINATÁRIO", self.modelo.suframa, 32),
         )
         dx = x + 70
         for rotulo, valor, largura in identificacao:
             self._rotulado(dx, topo + 10, largura, 8, rotulo, valor)
             dx += largura
-        # QR Code à direita, acima do caminho da marca d'água; o fundo branco dele a cortaria.
-        f.caixa(x + 166, topo, 34, 44)
+        # QR Code à direita, sem moldura (figuras 5.1 e 6.1) e acima da marca d'água: o fundo branco cortaria ambas.
         imagem = qr_para_imagem(self.qr_code)
         if imagem is not None:
             desenhar_qr(self.pdf, imagem, (x + 172) * mm, f.y(topo + 24), LADO_QR * mm)
@@ -430,17 +467,11 @@ class _Dacte:
         # Tipos, globalizado e CFOP.
         self._rotulado(x, topo + 30, 35, 9, "TIPO DO CT-e", d.tipo_cte, corpo=6.5)
         self._rotulado(x + 35, topo + 30, 35, 9, "TIPO DO SERVIÇO", d.tipo_servico, corpo=6.5)
-        sim = "SIM [X] NÃO [ ]" if d.globalizado else "SIM [ ] NÃO [X]"
-        self._rotulado(x, topo + 39, 70, 8, "INDICADOR DO CT-E GLOBALIZADO", sim)
-        natureza = " - ".join(filter(None, (d.cfop, d.natureza)))
-        self._rotulado(
-            x,
-            topo + 47,
-            70,
-            9,
-            "CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO",
-            natureza,
-        )
+        if self.modelo.globalizado:
+            marca = self.modelo.globalizado
+            self._rotulado(x, topo + 39, 70, 8, "INDICADOR DO CT-E GLOBALIZADO", marca)
+        rotulo = "CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO"
+        self._rotulado(x, topo + 47, 70, 9, rotulo, self.modelo.natureza)
         y = topo + 57.0
         avisos = avisos_sem_valor_fiscal(
             "cte", d.ambiente, d.protocolo, tipo_emissao=d.tipo_emissao, status=d.status
@@ -483,18 +514,20 @@ class _Dacte:
         folga = ESTILO.altura_titulo if titulo else 0.0
         if self.y + folga + filas[0][1] > FIM:
             self._nova_pagina()
-        if titulo:
-            self.y = self.folha.titulo(self.y, titulo)
+        self._titulo(titulo)
         for fila in filas:
             if self.y + fila[1] > FIM:
                 self._nova_pagina()
-                if titulo:
-                    self.y = self.folha.titulo(self.y, titulo)
+                self._titulo(titulo)
             self.y = self.folha.fila(self.y, fila)
+
+    def _titulo(self, titulo: str) -> None:
+        if titulo:
+            self.y = self.folha.titulo(self.y, titulo)
 
 
 def _blocos(dados: DadosDacte) -> list[Bloco]:
-    montagem = _Montagem(dados)
+    montagem = Montagem(dados)
     montagem.pessoas()
     montagem.carga()
     montagem.componentes()
@@ -504,24 +537,46 @@ def _blocos(dados: DadosDacte) -> list[Bloco]:
     return montagem.blocos
 
 
-def gerar_dacte(dados: DadosDacte) -> bytes:
-    """Gera o DACTE em PDF (A4 retrato), com quantas folhas forem necessárias."""
+def desenhar(
+    titulo: str,
+    dados: Dados,
+    cabecalho_de: Callable[[Dados], Cabecalho],
+    blocos: Callable[[], list[Bloco]],
+) -> bytes:
+    """O PDF em A4 retrato, com quantas folhas forem necessárias: conta as folhas e desenha de novo com o total."""
     repetidos = para_repetir(dados)
 
-    def desenhar(pdf: canvas.Canvas, total: int) -> int:
-        pdf.setTitle(f"DACTE {dados.chave}")
+    def passada(pdf: canvas.Canvas, total: int) -> int:
+        pdf.setTitle(titulo)
         pdf.setLineWidth(0.5)
-        impresso = _Dacte(pdf, repetidos, total, dados.qr_code)
-        for bloco in _blocos(dados):
+        impresso = _Dacte(pdf, repetidos, cabecalho_de(repetidos), total, dados.qr_code)
+        for bloco in blocos():
             impresso.bloco(bloco)
         pdf.showPage()
         pdf.save()
         return impresso.paginas
 
-    total = desenhar(novo_canvas(BytesIO(), pagesize=A4), 1)
+    total = passada(novo_canvas(BytesIO(), pagesize=A4), 1)
     buffer = BytesIO()
-    desenhar(novo_canvas(buffer, pagesize=A4), total)
+    passada(novo_canvas(buffer, pagesize=A4), total)
     return buffer.getvalue()
 
 
-__all__ = ["gerar_dacte"]
+def gerar_dacte(dados: DadosDacte) -> bytes:
+    """Gera o DACTE em PDF."""
+
+    def cabecalho(d: Dados) -> Cabecalho:
+        d = cast("DadosDacte", d)
+        return Cabecalho(
+            titulo="DACTE",
+            subtitulo=("Documento Auxiliar do Conhecimento", "de Transporte Eletrônico"),
+            endereco=d.emitente_endereco,
+            natureza=" - ".join(filter(None, (d.cfop, d.natureza))),
+            suframa=d.suframa,
+            globalizado="SIM [X] NÃO [ ]" if d.globalizado else "SIM [ ] NÃO [X]",
+        )
+
+    return desenhar(f"DACTE {dados.chave}", dados, cabecalho, lambda: _blocos(dados))
+
+
+__all__ = ["Bloco", "Cabecalho", "Montagem", "desenhar", "gerar_dacte"]

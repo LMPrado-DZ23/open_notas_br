@@ -38,6 +38,12 @@ IMPRESSOS: dict[str, tuple[str, str, Callable[[], bytes]]] = {
     **{f"damdfe_{m}": ("mdfe", "damdfe", lambda m=m: mdfe_do_modal(m)) for m in MODAIS},
     "dacte": ("cte", "dacte", g.cte_dacte),
     "dacte_sem_protocolo": ("cte", "dacte", lambda: g.cte_dacte(com_protocolo=False)),
+    "dacte_os": ("cteos", "dacte_os", g.cteos_dacte_os),
+    "dacte_os_sem_qr": (
+        "cteos",
+        "dacte_os",
+        lambda: sem_campo(g.cteos_dacte_os(), "CTeOS/infCTeSupl"),
+    ),
 }
 
 
@@ -50,7 +56,11 @@ def test_nenhuma_frase_tecnica_no_pdf(caso) -> None:
 
 @pytest.mark.parametrize(
     ("caso", "campo"),
-    [("damdfe_sem_campo", "uf_inicio"), ("damdfe_sem_qr", "qr_code")],
+    [
+        ("damdfe_sem_campo", "uf_inicio"),
+        ("damdfe_sem_qr", "qr_code"),
+        ("dacte_os_sem_qr", "qr_code"),
+    ],
 )
 def test_o_que_falta_no_xml_e_coletado_como_aviso(caso, campo) -> None:
     documento, formato, xml = IMPRESSOS[caso]
