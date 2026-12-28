@@ -15309,7 +15309,7 @@
                 "rotacionar-chave"
               ]
             },
-            "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.",
+            "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem escopos\ndeclarados pode pedir qualquer um, menos `producao`, que só a administração da plataforma concede.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"dias_validade\": 0,\n  \"escopos\": [\n    \"\"\n  ]\n}",

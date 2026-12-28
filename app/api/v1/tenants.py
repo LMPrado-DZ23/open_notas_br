@@ -127,7 +127,8 @@ async def rotacionar_chave(
     """Gera nova chave e define prazo/escopos, se pedido (§73, §75).
 
     O que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior
-    responde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.
+    responde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem escopos
+    declarados pode pedir qualquer um, menos `producao`, que só a administração da plataforma concede.
     """
     antes = service.ChaveAntes.de(tenant)
     try:
@@ -220,13 +221,15 @@ async def _recusar_troca_de_ambiente(
     db: AsyncSession, tenant: Tenant, dados: TenantFiscalConfigIn
 ) -> None:
     """O escopo `cadastro_fiscal` cuida do cadastro no ambiente em que a empresa já está. Em produção, só atualiza o que já
-    existe naquele município, para aquele prestador; em homologação, também cria, se a empresa não está só em produção.
+    existe naquele município e já diz aquele prestador; em homologação, também cria, se a empresa não está só em produção.
     O resto é da chave principal."""
     if dados.ambiente is AmbienteFiscal.PRODUCAO:
         existente = await repo.config_a_atualizar(
             db, tenant.id, dados.municipio_ibge, dados.ambiente, dados.cnpj_prestador
         )
-        pode = existente is not None
+        pode = dados.cnpj_prestador is not None and (
+            existente is not None and existente.cnpj_prestador == dados.cnpj_prestador
+        )
     else:
         usados = {config.ambiente for config in await repo.listar_configs(db, tenant.id)}
         pode = not usados or dados.ambiente in usados

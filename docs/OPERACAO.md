@@ -163,6 +163,7 @@ buscar.
 - `POST /v1/me/rotacionar-chave` emite chave nova e invalida a anterior; o valor aparece **uma
   vez** e o banco guarda apenas o hash.
 - A chave nova nunca pode mais que a atual: escopos contidos nos dela e prazo não maior; sem corpo, herda os dois.
+  A chave sem escopos declarados pode pedir qualquer um, menos `producao`, que só a administração da plataforma concede.
   Pedido maior responde `403 ESCOPO_INSUFICIENTE`. **Chave com prazo não se renova sozinha.**
 - Chave vencida, revogada, ou que precisa de mais escopo ou prazo: `POST /v1/admin/tenants/{tenant_id}/chave`, da administração
   da plataforma, com `escopos` e `dias_validade` (os dois obrigatórios; `null` é sem restrição e sem prazo). A anterior deixa de

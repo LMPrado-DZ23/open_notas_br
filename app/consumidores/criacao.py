@@ -14,7 +14,7 @@ import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Final, Self
+from typing import Final, Self, cast
 
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, func, select, update
@@ -24,6 +24,7 @@ from app.consumidores import service
 from app.core import auditoria
 from app.core.idempotencia import travar
 from app.core.idempotencia_corpo import conflito, impressao
+from app.db.empresa_travada import travar_empresa
 from app.db.models.consumidor import (
     Consumidor,
     CredencialConsumidor,
@@ -124,9 +125,7 @@ async def repetir_empresa(
     sessao: AsyncSession, feita: CriacaoIdempotente, *, pedida_por: str, ator: str
 ) -> tuple[Tenant, str | None, str | None]:
     """A empresa já criada, com chave e segredo de webhook novos quando dá para repor; senão, os dois nulos."""
-    tenant = await sessao.get_one(
-        Tenant, feita.tenant_id, with_for_update=True, populate_existing=True
-    )
+    tenant = await travar_empresa(sessao, cast(uuid.UUID, feita.tenant_id))
     if (
         tenant.api_key_prefix != feita.prefixo
         or tenant.api_key_revogada_em is not None

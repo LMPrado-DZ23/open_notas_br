@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Self
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores.escopos import ESCOPOS_DA_EMPRESA
@@ -28,6 +28,7 @@ from app.core.security import (
     hash_api_key,
 )
 from app.core.vault import selar
+from app.db.empresa_travada import travar_empresa
 from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
 from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant, TenantFiscalConfig
@@ -203,13 +204,13 @@ async def rotacionar_pela_chave(
     """Rotação pedida com a própria chave (`tenant` como a autenticação o leu): a nova nunca pode mais que a atual.
 
     O que não for pedido é herdado, prazo e escopos. Escopo que a atual não tem, ou prazo além do dela, é recusado com
-    `ESCOPO_INSUFICIENTE`. Chave sem restrição pode tudo.
+    `ESCOPO_INSUFICIENTE`. Chave sem escopos declarados pode pedir qualquer um, menos `producao`.
 
     A linha é travada e relida: se a chave que autenticou foi trocada ou revogada enquanto isso, `CredencialInvalida`,
     para a rotação não desfazer a revogação.
     """
     autenticada = tenant.api_key_hash
-    await sessao.refresh(tenant, with_for_update=True)
+    await travar_empresa(sessao, tenant.id)
     if tenant.api_key_hash != autenticada:
         raise CredencialInvalida("a chave foi trocada ou revogada durante a rotação")
 
@@ -240,9 +241,15 @@ def limitar_a_credencial(
     """O que uma credencial cria com ela mesma (chave, vínculo, outra credencial) nunca pode mais que ela.
 
     Escopo a mais ou prazo maior é `ESCOPO_INSUFICIENTE`. Devolve o prazo a gravar: o pedido ou, sem pedido, o da
-    credencial. `escopos_atuais` nulo é a chave sem restrição.
+    credencial. `escopos_atuais` nulo é a chave sem escopos declarados: só lhe falta `producao`, que ela também não usa e só
+    a plataforma concede.
     """
-    if escopos_atuais is not None and (a_mais := sorted(set(escopos) - set(escopos_atuais))):
+    a_mais = sorted(
+        {"producao"} & set(escopos)
+        if escopos_atuais is None
+        else set(escopos) - set(escopos_atuais)
+    )
+    if a_mais:
         raise ErroDeCliente(
             CodigoErro.ESCOPO_INSUFICIENTE,
             detalhe=(
@@ -250,7 +257,7 @@ def limitar_a_credencial(
                 "Escopos a mais: " + ", ".join(a_mais)
             ),
             escopos_a_mais=a_mais,
-            escopos=sorted(escopos_atuais),
+            escopos=None if escopos_atuais is None else sorted(escopos_atuais),
         )
     if expira_em is None or expira_atual is None:
         return expira_em or expira_atual
@@ -279,9 +286,10 @@ async def emitir_chave(
     revogada. A trilha leva `ator`, os dois prefixos, os escopos e o prazo. Tenant inexistente: `ErroDeTenant`.
     """
     # A trava põe em fila a rotação do próprio tenant, que relê a linha e recusa: a chave que vale é a daqui.
-    atual = await sessao.get(Tenant, tenant_id, with_for_update=True, populate_existing=True)
-    if atual is None:
-        raise ErroDeTenant(f"tenant {tenant_id} não encontrado")
+    try:
+        atual = await travar_empresa(sessao, tenant_id)
+    except NoResultFound as exc:
+        raise ErroDeTenant(f"tenant {tenant_id} não encontrado") from exc
     antes = ChaveAntes.de(atual)
     tenant, chave = await rotacionar_chave(
         sessao, tenant_id, dias_validade=dias_validade, escopos=escopos
@@ -354,11 +362,11 @@ async def trocar_pelo_dono(
 
     Mesma conta: só a credencial muda. Pode ampliar o que a atual tem, menos `producao`, que só a plataforma dá. A troca
     nunca a cria, devolve nem prolonga: passa adiante só a que está em vigor, até o vencimento dela. Vencida ou revogada a
-    chave, a nova sai sem ela. Chave sem escopos declarados vira lista explícita: sem restrição, a nova poderia pedir
-    `producao` para si em `rotacionar_pela_chave`. O prazo também nunca passa do da credencial que pede.
+    chave, a nova sai sem ela. Chave sem escopos declarados vira lista explícita. O prazo também nunca passa do da
+    credencial que pede.
     """
     # A mesma trava da rotação pela própria chave e da revogação: a que chegar depois relê a linha.
-    tenant = await sessao.get_one(Tenant, tenant_id, with_for_update=True, populate_existing=True)
+    tenant = await travar_empresa(sessao, tenant_id)
     antes = ChaveAntes.de(tenant)
     if "producao" in (pedido.escopos or ()) and "producao" not in (antes.escopos or ()):
         raise ErroDeCliente(
@@ -488,9 +496,10 @@ async def revogar_chaves(
     consumidor: quem o encerra é `consumidores.service.revogar_acesso`.
     """
     # Com trava: a troca ou a criação em curso termina antes, e a chave que ela deixou é encerrada aqui.
-    tenant = await sessao.get(Tenant, tenant_id, with_for_update=True, populate_existing=True)
-    if tenant is None:
-        raise ErroDeTenant(f"tenant {tenant_id} não encontrado")
+    try:
+        tenant = await travar_empresa(sessao, tenant_id)
+    except NoResultFound as exc:
+        raise ErroDeTenant(f"tenant {tenant_id} não encontrado") from exc
 
     tenant.api_key_hash = secrets.token_hex(32)
     tenant.api_key_revogada_em = datetime.now(UTC)

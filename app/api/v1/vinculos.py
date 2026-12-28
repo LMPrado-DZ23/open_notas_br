@@ -120,6 +120,7 @@ async def revogar_vinculo(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> VinculoOut:
+    ator = tenant.api_key_prefix
     try:
         vinculo, slug = await service.revogar_vinculo(db, tenant.id, vinculo_id)
     except service.RecursoNaoEncontrado as exc:
@@ -130,7 +131,7 @@ async def revogar_vinculo(
         recurso_tipo="vinculo_consumidor",
         recurso_id=str(vinculo.id),
         tenant_id=tenant.id,
-        ator=tenant.api_key_prefix,
+        ator=ator,
         resultado="revogado",
         detalhe=_detalhe_da_concessao(vinculo),
     )

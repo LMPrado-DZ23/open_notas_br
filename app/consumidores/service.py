@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import auditoria as trilha
 from app.core.security import PREFIXO_CHAVE_CONSUMIDOR, gerar_api_key, hash_api_key
+from app.db.empresa_travada import travar_empresa
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import (
     Consumidor,
@@ -458,7 +459,7 @@ async def autorizar_vinculo(
     """
     # A linha travada e relida, como na rotação: a revogação do acesso que chegou antes não deixa passar vínculo novo.
     autenticada = tenant.api_key_hash
-    await sessao.refresh(tenant, with_for_update=True)
+    await travar_empresa(sessao, tenant.id)
     if tenant.api_key_hash != autenticada:
         raise tenant_service.CredencialInvalida("a chave foi trocada ou revogada durante o pedido")
     expira_em = tenant_service.limitar_a_credencial(
@@ -534,6 +535,7 @@ async def revogar_vinculo(
     sessao: AsyncSession, tenant_id: uuid.UUID, vinculo_id: uuid.UUID
 ) -> tuple[VinculoConsumidor, str]:
     """Revoga vínculo **deste** tenant. A credencial do vínculo deixa de casar na hora."""
+    await travar_empresa(sessao, tenant_id)
     achado = next(
         (
             par
@@ -579,12 +581,12 @@ async def revogar_acesso(
         resultado="revogada",
         detalhe={"prefixo_anterior": tenant.api_key_prefix},
     )
+    # Com a empresa travada, ninguém autoriza, revoga nem emite credencial de vínculo até o fim desta transação.
     vigentes = set(
         await sessao.scalars(
-            select(VinculoConsumidor.id)
-            .where(VinculoConsumidor.tenant_id == tenant_id, vinculo_vigente())
-            # A emissão simultânea da credencial de um deles espera e já o encontra encerrado.
-            .with_for_update()
+            select(VinculoConsumidor.id).where(
+                VinculoConsumidor.tenant_id == tenant_id, vinculo_vigente()
+            )
         )
     )
     vinculos = [
@@ -629,19 +631,16 @@ async def emitir_credencial_de_vinculo(
 ) -> tuple[VinculoConsumidor, str]:
     """Credencial (chave de tenant `nb_`) do consumidor vinculado. Emitir de novo invalida a anterior.
 
-    Leitura com `SELECT .. FOR UPDATE`: emissões concorrentes do mesmo vínculo são serializadas no banco.
+    A empresa fica travada até o commit da rota: emissões simultâneas viram fila, e a chave que vale é a da última a gravar.
+    A outra resposta traz uma já substituída, como o contrato diz.
     """
-    vinculo = await sessao.scalar(
-        select(VinculoConsumidor)
-        .where(
-            VinculoConsumidor.id == vinculo_id,
-            VinculoConsumidor.consumidor_id == consumidor_id,
-            vinculo_vigente(),
-        )
-        # Trava a linha até o commit da rota: duas emissões simultâneas viram uma fila, e a chave que fica
-        # valendo é a da última a gravar — a outra resposta traz uma chave já substituída, como o contrato diz.
-        .with_for_update()
-    )
+    deste = (VinculoConsumidor.id == vinculo_id, VinculoConsumidor.consumidor_id == consumidor_id)
+    tenant_id = await sessao.scalar(select(VinculoConsumidor.tenant_id).where(*deste))
+    if tenant_id is None:
+        raise RecursoNaoEncontrado("vínculo não encontrado")
+    await travar_empresa(sessao, tenant_id)
+    # Só agora se lê a vigência: a revogação que chegou antes já gravou.
+    vinculo = await sessao.scalar(select(VinculoConsumidor).where(*deste, vinculo_vigente()))
     if vinculo is None:
         raise RecursoNaoEncontrado("vínculo não encontrado")
     chave, prefixo, chave_hash = gerar_api_key()

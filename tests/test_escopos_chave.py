@@ -202,12 +202,28 @@ class TestRotacaoNaoAmplia:
 
         assert (await _rotacionar(cliente, chave, escopos=[]))["api_key_escopos"] == []
 
-    async def test_chave_sem_restricao_pode_pedir_producao(self, cliente) -> None:
+    async def test_chave_sem_escopos_declarados_nao_se_da_producao(
+        self, cliente, sessao_db
+    ) -> None:
+        """Conceder `producao` é ato da plataforma. Os demais escopos, e a herança sem pedido, seguem como sempre."""
         tenant = await _preparar(cliente, "sem-restricao")
 
-        nova = await _rotacionar(cliente, tenant["api_key"], escopos=["emissao", "producao"])
+        recusada = await cliente.post(
+            "/v1/me/rotacionar-chave",
+            json={"escopos": ["emissao", "producao"]},
+            headers=cabecalho(tenant["api_key"]),
+        )
 
-        assert nova["api_key_escopos"] == ["emissao", "producao"]
+        assert recusada.status_code == 403, recusada.text
+        corpo = recusada.json()
+        assert corpo["codigo"] == "ESCOPO_INSUFICIENTE"
+        assert corpo["escopos_a_mais"] == ["producao"]
+        assert await _rotacoes(sessao_db) == [], "a recusa não registra rotação"
+        herdada = await _rotacionar(cliente, tenant["api_key"])
+        assert herdada["api_key_escopos"] is None
+        demais = ["leitura", "emissao", "eventos", "recebidos"]
+        nova = await _rotacionar(cliente, herdada["api_key"], escopos=demais)
+        assert nova["api_key_escopos"] == demais
 
     async def test_chave_revogada_durante_a_rotacao_continua_revogada(
         self, cliente, sessao_db, monkeypatch

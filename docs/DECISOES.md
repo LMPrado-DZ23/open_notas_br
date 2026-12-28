@@ -4140,8 +4140,17 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
   cria chave. Vinculado, alheio e inexistente recebem o mesmo 404.
 - **A chave adicional administra só o que o escopo diz.** `webhook` e `cadastro_fiscal` abrem as rotas deles, inclusive a leitura; o resto
   da administração fica fora de toda chave adicional. `producao` não entra em chave adicional nem pela plataforma: produção é da principal.
-- **`cadastro_fiscal` não abre produção.** Em produção, só atualiza o cadastro que já existe no município, para o mesmo prestador. Em
-  homologação também cria, salvo se a empresa está só em produção.
+- **`cadastro_fiscal` não abre produção.** Em produção, só atualiza o cadastro que já existe no município e já diz o mesmo
+  prestador: completar o prestador de um cadastro que não o diz é da chave principal. Em homologação também cria, salvo se a empresa está só em produção.
+- **`producao` só a plataforma concede, também à chave sem escopos declarados.** Em `POST /v1/me/rotacionar-chave`, essa chave podia pedir
+  qualquer escopo; agora `producao` responde `403 ESCOPO_INSUFICIENTE` e o caminho é `POST /v1/admin/tenants/{tenant_id}/chave`. Os demais
+  escopos e a herança sem pedido não mudam. A chave que já tem `producao` continua podendo mantê-la na rotação, sem prazo maior. Vínculo,
+  chave adicional, criação de empresa e credencial de consumidor nunca aceitaram `producao`.
+- **Ordem única das travas: empresa, depois chaves e vínculos, depois a trilha** (`app/db/empresa_travada.py`). Com ordem inversa, a revogação do
+  acesso podia ser desfeita pelo banco ao cruzar com outra operação. Travam a empresa primeiro: criar e revogar chave adicional, rotação pela
+  própria chave, troca pelo dono, emissão e revogação pela plataforma, reposição da criação, autorizar e revogar vínculo e emitir a
+  credencial dele. O registro na trilha segura a empresa antes da cabeça da cadeia, com a mesma trava da chave estrangeira, e isso vale para
+  toda operação que audita. A criação de empresa grava uma linha nova, que ninguém mais disputa.
 - **Teto de chaves em vigor por empresa:** `CHAVES_ATIVAS_POR_EMPRESA` (20). No teto, `409 CHAVES_LIMITE`. As principais anteriores em
   sobreposição contam à parte, com o mesmo teto, e a troca sem sobreposição nunca é barrada.
 - **A empresa nova nasce com `leitura`, `emissao`, `eventos` e `recebidos`** e com o prazo da credencial que a cria. Antes a chave saía sem

@@ -47,7 +47,7 @@ from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
 from tests import cteos_comum, ctesimp_comum, dce_comum, nf3e_comum
-from tests.nfe_comum import retorno_nfe
+from tests.nfe_comum import chave_emitida_pelo_operador, retorno_nfe
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
 from tests.test_transporte_inventario import CONHECIDAS, _dependencias, _rotas_do_app
@@ -984,13 +984,7 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
         "/v1/tenants", json={"slug": f"prod-trava-{uuid.uuid4().hex[:8]}", "nome": "Emitente"}
     )
     assert criado.status_code == 201, criado.text
-    rotacao = await cliente.post(
-        "/v1/me/rotacionar-chave",
-        json={"escopos": ESCOPOS_COMPLETOS},
-        headers={"X-API-Key": criado.json()["api_key"]},
-    )
-    assert rotacao.status_code == 200, rotacao.text
-    cabecalho = {"X-API-Key": rotacao.json()["api_key"]}
+    cabecalho = await chave_emitida_pelo_operador(criado.json()["id"], ESCOPOS_COMPLETOS)
     enviado = await cliente.post(
         "/v1/me/certificados",
         files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},

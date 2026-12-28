@@ -4203,7 +4203,7 @@
           "tenants"
         ],
         "summary": "Gera nova API key e invalida a anterior",
-        "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.",
+        "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem escopos\ndeclarados pode pedir qualquer um, menos `producao`, que só a administração da plataforma concede.",
         "operationId": "rotacionar_chave_v1_me_rotacionar_chave_post",
         "parameters": [
           {
@@ -99445,7 +99445,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RotacionarChaveIn",
-        "description": "Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.\n\nA chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem restrição\npode pedir qualquer escopo; lista vazia é \"nenhum\".\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
+        "description": "Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.\n\nA chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem escopos\ndeclarados pode pedir qualquer um, menos `producao`, que só a plataforma concede; lista vazia é \"nenhum\".\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
       },
       "RoteiroOut": {
         "properties": {

@@ -18,6 +18,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.core.security import gerar_api_key, hash_api_key
 from app.core.transmissao import exigir_escopo_de_emissao
+from app.db.empresa_travada import travar_empresa
 from app.db.models.tenant import ChaveDeTenant, Tenant
 
 NOME_DA_ANTERIOR = "principal anterior"
@@ -38,7 +39,7 @@ async def criar(
 ) -> tuple[ChaveDeTenant, str]:
     """Chave nova, sem tocar em nenhuma outra. Em claro, só no retorno. Com a empresa no teto, `CHAVES_LIMITE`."""
     # A empresa travada põe em fila a criação simultânea (o teto não é furado) e a revogação do acesso.
-    await sessao.execute(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update())
+    await travar_empresa(sessao, tenant_id)
     await _exigir_vaga(sessao, tenant_id, anteriores=False)
     valor, prefixo, chave_hash = gerar_api_key()
     chave = ChaveDeTenant(
@@ -93,8 +94,7 @@ async def revogar(
     sessao: AsyncSession, tenant_id: uuid.UUID, chave_id: uuid.UUID, *, ator: str
 ) -> ChaveDeTenant:
     """Revoga só esta. O hash vira aleatório: ela deixa de casar em qualquer busca. Repetir não muda nada."""
-    # A empresa primeiro, como na troca da principal: as duas mexem na anterior, e a ordem única evita o impasse.
-    await sessao.execute(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update())
+    await travar_empresa(sessao, tenant_id)
     chave = await sessao.scalar(
         select(ChaveDeTenant)
         .where(ChaveDeTenant.id == chave_id, ChaveDeTenant.tenant_id == tenant_id)

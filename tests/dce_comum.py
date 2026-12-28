@@ -11,6 +11,7 @@ import copy
 import re
 from typing import Any
 
+from tests.nfe_comum import chave_emitida_pelo_operador
 from tests.test_fase2_certificado import CNPJ
 
 NS = "http://www.portalfiscal.inf.br/dce"
@@ -229,12 +230,7 @@ async def tenant_dce(
         "/v1/tenants", json={"slug": f"dce-{uuid.uuid4().hex[:8]}", "nome": "DCe"}
     )
     assert criado.status_code == 201, criado.text
-    rotacao = await cliente.post(
-        "/v1/me/rotacionar-chave",
-        json={"escopos": list(escopos)},
-        headers={"X-API-Key": criado.json()["api_key"]},
-    )
-    assert rotacao.status_code == 200, rotacao.text
+    cabecalho = await chave_emitida_pelo_operador(criado.json()["id"], list(escopos))
     pfx = gerar_pfx()
     await certificados.registrar(
         sessao_db, uuid.UUID(criado.json()["id"]), apelido="a1", pfx=pfx, senha=SENHA.decode()
@@ -242,7 +238,7 @@ async def tenant_dce(
     await sessao_db.commit()
     return {
         "id": criado.json()["id"],
-        "cabecalho": {"X-API-Key": rotacao.json()["api_key"]},
+        "cabecalho": cabecalho,
         "cert_der": certificado_der(pfx, SENHA.decode()),
     }
 

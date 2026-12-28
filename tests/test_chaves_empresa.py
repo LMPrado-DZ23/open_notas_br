@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from app.api.deps import ROTAS_SO_DO_DONO
+from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.db.models.auditoria import AuditoriaEvento
@@ -365,7 +366,15 @@ class TestAlcance:
         assert recusada.json()["codigo"] == "ESCOPO_INSUFICIENTE"
         # A principal continua podendo, e aí o ambiente já é da empresa.
         assert (await cliente.put(rota, json=producao, headers=principal)).status_code == 200
-        assert (await cliente.put(rota, json=producao, headers=chave)).status_code == 200
+        matriz, filial = (
+            {**producao, "cnpj_prestador": cnpj} for cnpj in ("11222333000181", "11222333000262")
+        )
+        # O cadastro que não diz o prestador não serve: completá-lo escolheria quem emite em produção.
+        for pedido in (producao, matriz):
+            assert (await cliente.put(rota, json=pedido, headers=chave)).status_code == 403
+        assert (await cliente.put(rota, json=matriz, headers=principal)).status_code == 200
+        assert (await cliente.put(rota, json=matriz, headers=chave)).status_code == 200
+        assert (await cliente.put(rota, json=producao, headers=chave)).status_code == 403
 
         # Produção em um município não abre em outro, nem para outro prestador; homologação abre.
         outro = {**producao, "municipio_ibge": "3550308", "uf": "SP"}
@@ -373,10 +382,8 @@ class TestAlcance:
         homologacao = {**outro, "ambiente": "homologacao"}
         assert (await cliente.put(rota, json=homologacao, headers=chave)).status_code == 200
         assert (await cliente.put(rota, json=outro, headers=chave)).status_code == 403
-        matriz, filial = (
-            {**producao, "cnpj_prestador": cnpj} for cnpj in ("11222333000181", "11222333000262")
-        )
-        assert (await cliente.put(rota, json=matriz, headers=chave)).status_code == 200
+        com_prestador = {**outro, "cnpj_prestador": "11222333000181"}
+        assert (await cliente.put(rota, json=com_prestador, headers=chave)).status_code == 403
         assert (await cliente.put(rota, json=filial, headers=chave)).status_code == 403
         gravados = {
             (c["municipio_ibge"], c["ambiente"], c["cnpj_prestador"])
@@ -762,6 +769,140 @@ class TestTeto:
         assert "sobreposição" in cheia.json()["detail"]
         assert await _le(cliente, primeira.json()["api_key"]) == 200, "a recusa não troca nada"
         assert (await _trocar(cliente, cenario)).status_code == 200
+
+
+class TestOrdemDasTravas:
+    """Empresa, depois chaves e vínculos, depois a trilha: a revogação do acesso nunca é a desfeita por um impasse."""
+
+    @pytest.fixture
+    async def com_vinculos(self, cliente, cenario) -> dict[str, Any]:
+        vinculos = []
+        for nome in ("parceiro", "outro-parceiro"):
+            consumidor = await criar_consumidor(cliente, nome)
+            vinculo = await vincular(cliente, cenario["tenant"], consumidor, ["leitura"])
+            vinculos.append({**vinculo, "consumidor": consumidor})
+        return {**cenario, "vinculos": vinculos}
+
+    async def _pelo_vinculo(self, sessao, cenario: dict, o_que: str) -> None:
+        from app.consumidores import service
+
+        vinculo = cenario["vinculos"][0]
+        if o_que == "emitir":
+            await service.emitir_credencial_de_vinculo(
+                sessao, uuid.UUID(vinculo["consumidor"]["id"]), uuid.UUID(vinculo["id"])
+            )
+        else:
+            await service.revogar_vinculo(
+                sessao, uuid.UUID(cenario["tenant"]["id"]), uuid.UUID(vinculo["id"])
+            )
+
+    async def _registrar(self, sessao, cenario: dict) -> None:
+        await auditoria.registrar(
+            sessao,
+            acao="vinculo.teste",
+            recurso_tipo="vinculo_consumidor",
+            tenant_id=uuid.UUID(cenario["tenant"]["id"]),
+            ator="teste",
+        )
+
+    @pytest.mark.parametrize("encerrar", [True, False])
+    @pytest.mark.parametrize("o_que", ["emitir", "revogar"])
+    async def test_o_vinculo_chega_primeiro(self, com_vinculos, o_que, encerrar) -> None:
+        from app.consumidores import service
+
+        id_ = uuid.UUID(com_vinculos["tenant"]["id"])
+        fabrica = obter_sessionmaker()
+        async with fabrica() as do_vinculo, fabrica() as da_revogacao:
+            await self._pelo_vinculo(do_vinculo, com_vinculos, o_que)
+            revogar = asyncio.create_task(
+                service.revogar_acesso(da_revogacao, id_, ator="teste", encerrar_vinculos=encerrar)
+            )
+            await asyncio.sleep(0.4)
+            assert not revogar.done(), "a revogação espera"
+            await self._registrar(do_vinculo, com_vinculos)
+            await do_vinculo.commit()
+            feito = await revogar
+            await da_revogacao.commit()
+        assert len(feito.vinculos) == (2 if o_que == "emitir" else 1)
+
+    @pytest.mark.parametrize("o_que", ["emitir", "revogar"])
+    async def test_a_revogacao_chega_primeiro(self, cliente, com_vinculos, o_que) -> None:
+        from app.consumidores import service
+
+        id_ = uuid.UUID(com_vinculos["tenant"]["id"])
+        fabrica = obter_sessionmaker()
+        async with fabrica() as do_vinculo, fabrica() as da_revogacao:
+            await service.revogar_acesso(da_revogacao, id_, ator="teste", encerrar_vinculos=True)
+            outra = asyncio.create_task(self._pelo_vinculo(do_vinculo, com_vinculos, o_que))
+            await asyncio.sleep(0.4)
+            assert not outra.done(), "espera a revogação"
+            await da_revogacao.commit()
+            if o_que == "emitir":
+                with pytest.raises(service.RecursoNaoEncontrado):
+                    await outra
+            else:
+                await outra
+            await do_vinculo.commit()
+        assert [await _le(cliente, v["cab"]["X-API-Key"]) for v in com_vinculos["vinculos"]] == [
+            401,
+            401,
+        ]
+
+    async def test_quem_ja_segura_a_trilha_nao_derruba_a_revogacao(self, com_vinculos) -> None:
+        """Qualquer operação da empresa registra na trilha: a cabeça travada e o evento ainda por gravar."""
+        from app.consumidores import service
+        from app.core import auditoria_cadeia
+
+        id_ = uuid.UUID(com_vinculos["tenant"]["id"])
+        fabrica = obter_sessionmaker()
+        async with fabrica() as da_operacao, fabrica() as da_revogacao:
+            evento = AuditoriaEvento(
+                tenant_id=id_, acao="vinculo.teste", recurso_tipo="tenant", ator="teste"
+            )
+            await auditoria_cadeia.encadear(da_operacao, evento)
+            revogar = asyncio.create_task(
+                service.revogar_acesso(da_revogacao, id_, ator="teste", encerrar_vinculos=True)
+            )
+            await asyncio.sleep(0.4)
+            da_operacao.add(evento)
+            await da_operacao.commit()
+            await revogar
+            await da_revogacao.commit()
+
+    @pytest.mark.parametrize(("encerrar", "rodadas"), [(True, 25), (False, 20)])
+    async def test_volume_sem_nenhuma_falha(self, cliente, com_vinculos, encerrar, rodadas) -> None:
+        """Pela aplicação: emissões de credencial (e, encerrando, a revogação de um vínculo) ao mesmo tempo que a revogação."""
+        principal = com_vinculos["tenant"]["cab"]["X-API-Key"]
+        for rodada in range(rodadas):
+            adicional = (await _criar(cliente, com_vinculos))["api_key"]
+            um, outro = com_vinculos["vinculos"]
+            pedidos = [
+                cliente.post(
+                    f"/v1/consumidor/vinculos/{um['id']}/credencial",
+                    headers=um["consumidor"]["cab"],
+                )
+                for _ in range(3 if encerrar else 2)
+            ]
+            if encerrar:
+                pedidos.append(
+                    cliente.delete(f"/v1/me/vinculos/{outro['id']}", headers=_cab(principal))
+                )
+            feito, *demais = await asyncio.gather(
+                _revogar_acesso(cliente, com_vinculos, encerrar_vinculos=encerrar), *pedidos
+            )
+            assert {r.status_code for r in demais} <= {200, 401, 404}, rodada
+            assert [await _le(cliente, c) for c in (principal, adicional)] == [401, 401], rodada
+            assert len(feito["vinculos_ativos"]) == (0 if encerrar else 2)
+            principal = (await _trocar(cliente, com_vinculos)).json()["api_key"]
+            if encerrar:
+                da_vez = {**com_vinculos["tenant"], "cab": _cab(principal)}
+                com_vinculos["vinculos"] = [
+                    {
+                        **await vincular(cliente, da_vez, v["consumidor"], ["leitura"]),
+                        "consumidor": v["consumidor"],
+                    }
+                    for v in (um, outro)
+                ]
 
 
 class TestCorrida:
