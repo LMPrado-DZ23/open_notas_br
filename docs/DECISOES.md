@@ -4332,14 +4332,14 @@ repetição da mesma referência devolve os mesmos avisos. Se o XML já foi apag
 ## 2026-12-28: combustíveis na NF-e e na NFC-e (`comb` e ICMS monofásico)
 
 **Fontes.** NT 2023.001 v1.60 (p. 28 a 44), NT 2026.002 v1.11 (p. 13 a 15), NT 2025.002-RTC v1.62 (p. 37, 45, 46 e 66 a 76), MOC 7.0,
-Anexo I (p. 97 e 98), a Tabela de Combustíveis Sujeitos à Tributação Monofásica do ICMS (05/12/2025) e a Tabela de Códigos de
+Anexo I (p. 84, 91, 97 a 99 e 116), NT 2022.002 v1.30a (p. 12), NT 2024.001 v1.20 (p. 12), a Tabela de Combustíveis Sujeitos à Tributação Monofásica do ICMS (05/12/2025) e a Tabela de Códigos de
 Produtos da ANP (18/11/2024). As duas planilhas estão em `sources/oficiais/combustiveis-2026-12-28/` e viram dado por
 `scripts/extrair_tabelas_nfe.py`. As regras estão em `app/contrato_v2/regras_combustivel.py`.
 
 **O pedido.** `itens[].comb` tem todos os campos do grupo LA, nos modelos 55 e 65. Percentuais em ppm, valores em centavos e, onde o
 leiaute tem mais casas, `_dec`. Pedido sem `comb` tem o mesmo hash de antes.
 
-**Recusa (422)** o que é obrigatório na fonte: 761, 461, 855, 854, 379 (só na 55), 380, 907, 908, 909, 747, 958, 959, 960, 767, 768, 769 e
+**Recusa (422)** o que é obrigatório na fonte: 761, 461, 855, 854, 379 e 858 (só na 55), 380, 907, 908, 909, 747, 958, 959, 960, 767, 768, 769 e
 1106; e as contas 962, 964, 1221, 1222, 1232, 1233, 1234, 1237, 1249, 1252, 1262 e 1265, com um centavo de tolerância. Todas valem nos
 dois ambientes, sem data futura.
 
@@ -4367,5 +4367,24 @@ informa a alíquota e responde por ela. A mistura de etanol fora do obrigatório
 
 **508.** A exceção 5 (CST 30 interestadual com derivado de petróleo) passou a valer, porque agora há `cProdANP` para conferir.
 
+**Quantidade no total.** O item tem até quatro casas, e o total (`qBCMono`, `qBCMonoReten` e `qBCMonoRet`), duas. O motor soma e só depois
+arredonda. O total informado pode diferir em um centésimo (NT 2023.001, W06b.1-10, W06c.1-10 e W06d.1-10, nota da p. 42), e o XML leva o
+calculado. A nota da p. 42 fala em R$ 0,01; aplicá-la à quantidade segue a marca (*4) das três regras.
+
+**Exceções de combustível nas regras gerais.** O derivado de petróleo não leva o grupo da UF de destino: a 694 o dispensa e a 695 o recusa. A
+`UFCons` dispensa a 772, a 773 e a 731. O CFOP 7667 com `UFCons` EX aceita destinatário brasileiro (720 e 790, NT 2022.002), e os CFOP 7501 e
+7552 também saem das duas. A 858 recusa o `ICMS60` nos combustíveis com repasse; o CST 60 deles vai no `ICMSST`.
+
+**CST no Simples (590).** Facultativa da UF (N12-20): vira o aviso `CST_NO_SIMPLES_NACIONAL`. Antes, o combustível do ICMS monofásico com CST
+40, 41 ou 90 não tinha saída no Simples: a 960 recusa o CSOSN e a 590 recusava o CST. No MEI, o CST comum continua recusado, agora pela 782,
+que é obrigatória. A 591 (CSOSN fora do Simples) também é facultativa e continua recusada: não há operação legítima que dependa dela.
+
+**Avisos do IBS e da CBS.** `ALIQUOTA_IBS_CBS_SEM_TABELA` sai em todo item com `gIBSCBSMono` desde 2027. `TOTAL_MONOFASICO_DIVERGENTE` confere
+`vTotIBSMonoItem` e `vTotCBSMonoItem` (1070 e 1071, de implementação futura), que somam no `vItem`.
+
+**PIS e COFINS.** O motor confere valor = base x alíquota ou quantidade x valor por unidade. Nenhuma regra de validação confere a composição da
+base, e o motor não a refaz: quem emite decide se o ICMS monofásico entra nela.
+
 **Impresso.** Com CST 61, o DANFE A4 e o da NFC-e trazem o texto da NT 2023.001 (item 6, p. 44) nas informações complementares, além do
-`infCpl`. O XML não muda. Os textos dos CST 02, 15 e 53 ficam para o lote que refaz o desenho do DANFE.
+`infCpl`. Se o `infCpl` já traz o texto, ele não se repete. O XML não muda. Os textos dos CST 02, 15 e 53 ficam para o lote que refaz o
+desenho do DANFE.

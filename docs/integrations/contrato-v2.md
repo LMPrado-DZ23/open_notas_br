@@ -1428,6 +1428,12 @@ Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
   NFC-e. Nenhuma regra recusa; confira se o imposto foi retido em outra vigência.
 - `ICMS_RETIDO_DIVERGENTE`: no CST 61, `vICMSMonoRet` diferente de `qBCMonoRet` x `adRemICMSRet`, também na NFC-e. Nenhuma
   regra recusa.
+- `CST_NO_SIMPLES_NACIONAL`: emitente com CRT 1 e CST no lugar do CSOSN, também na NFC-e (rejeição 590). Os CST do ICMS
+  monofásico (02, 15, 53 e 61) não avisam. No CRT 4 (MEI) o CST comum é recusado (782).
+- `ALIQUOTA_IBS_CBS_SEM_TABELA`: desde 2027, item com `gIBSCBSMono`, também na NFC-e. A tabela oficial das alíquotas não foi
+  publicada: confira a alíquota e o valor cobrado antes.
+- `TOTAL_MONOFASICO_DIVERGENTE`: desde 2027, `vTotIBSMonoItem` ou `vTotCBSMonoItem` diferente do valor próprio mais o da
+  retenção, também na NFC-e (rejeições 1070 e 1071, ainda sem data).
 
 ## Combustíveis e botijão de gás
 
@@ -1473,6 +1479,8 @@ ICMS monofásico cobrado antes (CST 61, que vale também no Simples):
 
 - O botijão é vendido por unidade e tributado em quilogramas: `uTrib` é a da tabela do ICMS monofásico (rejeição 854).
 - No total vão `qBCMonoRet_dec` e `vICMSMonoRet_cents`, a soma dos itens. O valor não entra no `vNF`.
+- A quantidade do item tem até quatro casas. A do total é a soma arredondada para duas, com um centésimo de tolerância; o XML
+  leva a soma do motor.
 - `pGLP_ppm`, `pGNn_ppm` e `pGNi_ppm` somam 1000000 (855). Com gás natural, a NF-e para revenda leva também `origComb` (909).
 - CST 02, 15, 53 ou 61 sem `comb` é recusado (959), e produto da tabela com outro CST também (960). Lubrificante não está nela:
   use o CST ou o CSOSN dele, com `comb`.
