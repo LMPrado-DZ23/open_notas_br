@@ -6,10 +6,9 @@ como veio; enumerações e formatos finos são conferidos pelo XSD oficial depoi
 códigos duplicada aqui envelheceria sozinha).
 
 O que este pedido **não** cobre (o leiaute tem, o motor recusa ou não monta; ver `CAPACIDADES`): NF3e de
-ajuste (`finNF3e=3`, descontinuada pela NT 2026.004 §7), contingência off-line, itens de dedução (`cClass`
-iniciado por 5) e de devolução, retenções (`retTrib`), ICMS-ST (10, 60), grupos de tarifa, bandeira, medição
-por item, SCEE, contratação, processo judicial, valor líquido (NT 2026.004 §2), compra governamental e
-pagamento antecipado.
+ajuste (`finNF3e=3`, descontinuada pela NT 2026.004 §7), contingência off-line, retenções (`retTrib`), ICMS-ST
+(10, 60), grupos de tarifa, bandeira, medição por item, SCEE, contratação, processo judicial, valor líquido (NT
+2026.004 §2), compra governamental e pagamento antecipado.
 """
 
 from __future__ import annotations
@@ -189,12 +188,21 @@ class ItemNF3eIn(Estrito):
     qFaturada_dec: str = Field(pattern=r"^[0-9]{1,11}(\.[0-9]{1,4})?$")
     vItem_dec: str = Field(pattern=r"^[0-9]{1,13}(\.[0-9]{1,10})?$")
     vProd_cents: Centavos
-    ICMS: IcmsNF3eIn
+    indDevolucao: Literal["1"] | None = None
+    #: Escolha do `TImp`: um grupo de ICMS, ou `indSemCST` no item sem relação com o ICMS.
+    ICMS: IcmsNF3eIn | None = None
+    indSemCST: Literal["1"] | None = None
     PIS: PisNF3eIn | None = None
     PISEfet: PisEfetNF3eIn | None = None
     COFINS: CofinsNF3eIn | None = None
     COFINSEfet: CofinsEfetNF3eIn | None = None
     IBSCBS: IbsCbsNF3eIn | None = None
+
+    @model_validator(mode="after")
+    def _icms_ou_sem_cst(self) -> ItemNF3eIn:
+        if (self.ICMS is None) == (self.indSemCST is None):
+            raise ValueError("item: informe exatamente um de ICMS e indSemCST")
+        return self
 
 
 class HistoricoMesNF3eIn(Estrito):
@@ -278,19 +286,16 @@ class Capacidades(BaseModel):
 CAPACIDADES = Capacidades(
     grupos=(
         "ide (finNF3e 1 normal e 2 substituição com gSub/chNF3e), emit, dest, acessante, gMed",
-        "detItem/prod com ICMS00, ICMS40 (CST 40 e 41) e ICMS90, PIS, PISEfet, COFINS, COFINSEfet",
+        "detItem/prod com ICMS00, ICMS40 (CST 40 e 41), ICMS90 ou indSemCST, PIS, PISEfet, COFINS, COFINSEfet; "
+        "cClass de dedução (5xxxxxx), indDevolucao e item de ajuste (9000101, rejeição 1093)",
         "IBSCBS (CST, cClassTrib, gIBSCBS) e IBSCBSTot",
-        "total (vProd, ICMSTot, vRetTribTot, PIS/COFINS, vNF, vTotDFe pela NT 2027.001 §5)",
+        "total com o sinal de cada item (vProd, ICMSTot, vRetTribTot, PIS/COFINS, vNF, vTotDFe), pela NT 2027.001 §§4 e 5",
         "gFat (débito automático ou banco/agência), gANEEL/gHistFat, infAdic",
     ),
     indisponiveis=(
         Indisponivel(
             capacidade="finNF3e=3",
             motivo="NF3e normal com ajuste descontinuada (NT 2026.004 §7, 370)",
-        ),
-        Indisponivel(
-            capacidade="cClass 5xxxxxx",
-            motivo="item de dedução ainda não montado",
         ),
         Indisponivel(
             capacidade="retTrib",

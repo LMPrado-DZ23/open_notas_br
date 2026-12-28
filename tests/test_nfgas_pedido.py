@@ -10,6 +10,7 @@ from datetime import date, datetime
 
 import pytest
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.dfe_servicos.totais import Regime
 from app.nfgas.pedido import DocumentoNFGasIn, EmitenteNFGasIn, calcular_totais, conferir, sinal
 from pydantic import ValidationError
 
@@ -41,10 +42,12 @@ def test_totais_do_pedido_de_teste_batem_com_a_conta_feita_a_mao() -> None:
 
 def test_vtotdfe_soma_ibs_e_cbs_desde_a_incidencia() -> None:
     antes = calcular_totais(
-        DocumentoNFGasIn.model_validate(c.documento()), emissao=date(2027, 2, 28)
+        DocumentoNFGasIn.model_validate(c.documento()),
+        regime=Regime(date(2027, 2, 28), homologacao=True),
     )
     depois = calcular_totais(
-        DocumentoNFGasIn.model_validate(c.documento()), emissao=date(2027, 3, 1)
+        DocumentoNFGasIn.model_validate(c.documento()),
+        regime=Regime(date(2027, 3, 1), homologacao=True),
     )
 
     assert antes.vTotDFe == 25000

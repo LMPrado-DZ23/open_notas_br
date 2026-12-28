@@ -30,6 +30,7 @@ from app.core.competencia import AnoMes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs, vinculacao
+from app.dfe_servicos import totais as nucleo
 from app.dfe_servicos.ibscbs import Coletor, IbsCbsDfeIn, IbsCbsTotDfeIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
     AgregadoraIn,
@@ -56,7 +57,6 @@ from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
 from app.tax import cfop as tabela_cfop
-from app.tributario import incidencia
 from notasbr.chave import cnpj_da_chave
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
@@ -770,8 +770,7 @@ class Totais:
 def sinal(det: DetNFGasIn) -> int:
     """§7.6 do MOC (`cClass` que começa com 5 deduz) e Anexo I, observação do grupo totais (p. 23): `indDevolucao`
     também multiplica por -1, e os dois juntos voltam ao sinal de origem."""
-    deducao = -1 if det.prod.cClass.startswith("5") else 1
-    return -deducao if det.prod.indDevolucao else deducao
+    return nucleo.sinal(det.prod)
 
 
 def _conferir_substituicao(
@@ -1007,7 +1006,8 @@ def _conferir_item(
                 campo="prod.vItemLiq_dec",
                 regra="NT 2026.004 v1.02 §2: valor líquido não vai em item de dedução",
             )
-        if imposto.indSemCST:
+        # A NT 2027.001 v1.00 §3, p. 4, riscou o indSemCST desta proibição, e o exemplo do §7.1.1 (p. 8) leva a CIP líquida.
+        if imposto.indSemCST and not nucleo.Regime(contexto.emissao, contexto.homologacao).adequado:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
@@ -1120,67 +1120,79 @@ def _icms(det: DetNFGasIn, campo: str) -> int | None:
     return getattr(icms[1], campo, None) if icms else None
 
 
-def calcular_totais(documento: DocumentoNFGasIn, *, emissao: date) -> Totais:
+#: Regra do Anexo I 1.00g (pp. 21 e 22) que recusa a soma negativa de cada total, com o código lido por coordenadas no PDF. O
+#: `vNF` é fórmula, e o leiaute não o admite negativo.
+NEGATIVOS = {
+    "vProd_cents": "G148 (rejeição 514)",
+    "ICMSTot.vBC_cents": "G125 (rejeição 500)",
+    "ICMSTot.vBCST_cents": "G126a (rejeição 491)",
+    "ICMSTot.vICMS_cents": "G127 (rejeição 501)",
+    "ICMSTot.vST_cents": "G129a (rejeição 492)",
+    "ICMSTot.vICMSDeson_cents": "G130 (rejeição 502)",
+    "ICMSTot.vFCP_cents": "G132 (rejeição 503)",
+    "vPIS_cents": "G134 (rejeição 504)",
+    "vCOFINS_cents": "G136 (rejeição 505)",
+    "vTxReg_cents": "G138 (rejeição 506)",
+    "vRetTribTot.vRetCSLL_cents": "G140 (rejeição 510)",
+    "vRetTribTot.vIRRF_cents": "G142 (rejeição 511)",
+    "vRetTribTot.vRetPIS_cents": "G144 (rejeição 508)",
+    "vRetTribTot.vRetCofins_cents": "G146 (rejeição 509)",
+}
+
+
+def calcular_totais(documento: DocumentoNFGasIn, *, regime: nucleo.Regime) -> Totais:
     """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (§7.6 e G125 a G150)."""
     normais = [det for _, det in documento.normais()]
-    tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in normais)
-    v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
+
+    def somar(valor: Callable[[DetNFGasIn], int | None]) -> int:
+        return regime.fechar(_somar(documento, valor))
+
+    tributos = regime.fechar_ibscbs(
+        ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in normais)
+    )
+    v_prod = somar(lambda d: d.prod.vProd_cents)
     com_liquido = [det for det in normais if det.prod.vProdLiq_cents is not None]
-    ret_pis = _somar(
-        documento, lambda d: d.imposto.retTrib.vRetPIS_cents if d.imposto.retTrib else None
-    )
-    ret_cofins = _somar(
-        documento, lambda d: d.imposto.retTrib.vRetCofins_cents if d.imposto.retTrib else None
-    )
-    ret_csll = _somar(
-        documento, lambda d: d.imposto.retTrib.vRetCSLL_cents if d.imposto.retTrib else None
-    )
-    ret_irrf = _somar(
-        documento, lambda d: d.imposto.retTrib.vIRRF_cents if d.imposto.retTrib else None
-    )
+    ret_pis = somar(lambda d: d.imposto.retTrib.vRetPIS_cents if d.imposto.retTrib else None)
+    ret_cofins = somar(lambda d: d.imposto.retTrib.vRetCofins_cents if d.imposto.retTrib else None)
+    ret_csll = somar(lambda d: d.imposto.retTrib.vRetCSLL_cents if d.imposto.retTrib else None)
+    ret_irrf = somar(lambda d: d.imposto.retTrib.vIRRF_cents if d.imposto.retTrib else None)
     # G150 (Anexo I p. 22): vNF = vProd - vRetPIS - vRetCofins - vRetCSLL - vIRRF. No agregador (sem itens normais,
     # totais zerados), vNF = vTotDFe = soma de gAgregadora/vTotDFe (G166, p. 22; NT 2026.004 v1.02 §5, p. 9).
     # Agregadora (tpFat 3): Anexo I, Validações dos Totais e G150 (rejeição 460, pp. 20-21: "vNF e vTotDFe devem ser IGUAIS" à soma de
     # gAgregadora/vTotDFe) e leiaute #344 ("todos os totalizadores devem ser zero, exceto vNF"); NT 2026.004 v1.02 §5,
     # regra 01 (365, p. 9). Sem item normal (G47, rejeição 531), vProd e as retenções somam 0.
     agregadas = sum(det.gAgregadora.vTotDFe_cents for _, det in documento.agregadoras())
+    v_st = somar(lambda d: _icms(d, "vICMSST_cents"))
     v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf + agregadas
-    # NT 2027.001 v1.00 §7, p. 10 (rejeição 365): até 28/02/2027 vTotDFe = vNF; de 01/03/2027 em diante soma o IBS e a CBS e
-    # tira o vProd do item de ajuste.
-    v_tot = v_nf
-    if incidencia.ha_incidencia(emissao):
-        ajuste = _somar(
-            documento,
-            lambda d: d.prod.vProd_cents if d.prod.cClass == tabelas.CCLASS_AJUSTE else 0,
-        )
-        v_tot += tributos.vIBS + tributos.vCBS - ajuste
+    if regime.adequado:
+        # NT 2027.001 v1.00 §6, p. 7 (G150): soma também o ICMS ST, e a frase que o punha dentro do vProd está riscada.
+        v_nf += v_st
     return Totais(
         vProd=v_prod,
         vProdLiq=(
-            sum(sinal(det) * (det.prod.vProdLiq_cents or 0) for det in com_liquido)
+            regime.fechar(
+                sum(sinal(det) * (det.prod.vProdLiq_cents or 0) for det in com_liquido),
+                na_transicao=True,
+            )
             if com_liquido
             else None
         ),
-        vBC=_somar(documento, lambda d: _icms(d, "vBC_cents")),
-        vICMS=_somar(documento, lambda d: _icms(d, "vICMS_cents")),
-        vICMSDeson=_somar(documento, lambda d: _icms(d, "vICMSDeson_cents")),
-        vFCP=_somar(documento, lambda d: _icms(d, "vFCP_cents")),
-        vBCST=_somar(documento, lambda d: _icms(d, "vBCST_cents")),
-        vST=_somar(documento, lambda d: _icms(d, "vICMSST_cents")),
-        vFCPST=_somar(documento, lambda d: _icms(d, "vFCPST_cents")),
-        vPIS=_somar(documento, lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
-        vCOFINS=_somar(
-            documento, lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None
-        ),
-        vTxReg=_somar(
-            documento, lambda d: d.imposto.TxReg.vTaxa_cents if d.imposto.TxReg else None
-        ),
+        vBC=somar(lambda d: _icms(d, "vBC_cents")),
+        vICMS=somar(lambda d: _icms(d, "vICMS_cents")),
+        vICMSDeson=somar(lambda d: _icms(d, "vICMSDeson_cents")),
+        vFCP=somar(lambda d: _icms(d, "vFCP_cents")),
+        vBCST=somar(lambda d: _icms(d, "vBCST_cents")),
+        vST=v_st,
+        vFCPST=somar(lambda d: _icms(d, "vFCPST_cents")),
+        vPIS=somar(lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
+        vCOFINS=somar(lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None),
+        vTxReg=somar(lambda d: d.imposto.TxReg.vTaxa_cents if d.imposto.TxReg else None),
         vRetPIS=ret_pis,
         vRetCofins=ret_cofins,
         vRetCSLL=ret_csll,
         vIRRF=ret_irrf,
         vNF=v_nf,
-        vTotDFe=v_tot,
+        vTotDFe=regime.v_tot_dfe(v_nf, tributos, (det.prod for det in normais)),
         ibscbs=tributos,
     )
 
@@ -1218,25 +1230,7 @@ def _conferir_totais(erros: Coletor, informado: TotalNFGasIn, totais: Totais) ->
                 esperado=esperado,
                 recebido=recebido,
             )
-    # Códigos lidos por coordenadas no PDF do Anexo I 1.00g, na linha de cada regra (p. 21).
-    for nome, valor, regra in (
-        ("vProd", totais.vProd, "G148 (rejeição 514)"),
-        ("ICMSTot.vBC", totais.vBC, "G125 (rejeição 500)"),
-        ("ICMSTot.vICMS", totais.vICMS, "G127 (rejeição 501)"),
-        ("ICMSTot.vICMSDeson", totais.vICMSDeson, "G130 (rejeição 502)"),
-        ("ICMSTot.vFCP", totais.vFCP, "G132 (rejeição 503)"),
-        ("vPIS", totais.vPIS, "G134 (rejeição 504)"),
-        ("vCOFINS", totais.vCOFINS, "G136 (rejeição 505)"),
-        ("vTxReg", totais.vTxReg, "G138 (rejeição 506)"),
-        ("vRetTribTot.vRetCSLL", totais.vRetCSLL, "G140 (rejeição 510)"),
-        ("vRetTribTot.vIRRF", totais.vIRRF, "G142 (rejeição 511)"),
-        ("vRetTribTot.vRetPIS", totais.vRetPIS, "G144 (rejeição 508)"),
-        ("vRetTribTot.vRetCofins", totais.vRetCofins, "G146 (rejeição 509)"),
-    ):
-        if valor < 0:
-            erros.add(
-                CodigoErro.REGRA_LEIAUTE, campo=f"total.{nome}", regra=f"{regra}: soma negativa"
-            )
+    nucleo.conferir_negativos(erros.add, pares, NEGATIVOS)
 
 
 def conferir(
@@ -1301,8 +1295,15 @@ def conferir(
     )
     for n, det in documento.normais():
         _conferir_item(erros, n, det, contexto, antecipado, crt_cadastro)
-    totais = calcular_totais(documento, emissao=dh_emissao.date())
+    regime = nucleo.Regime(dh_emissao.date(), homologacao=contexto.homologacao)
+    totais = calcular_totais(documento, regime=regime)
     _conferir_totais(erros, documento.total, totais)
+    nucleo.conferir_ajuste(
+        erros.add,
+        [nucleo.ItemDaFatura(n, det.prod, det.imposto) for n, det in documento.normais()],
+        por_fora=regime.por_fora(totais.ibscbs),
+        regra="NT 2027.001 v1.00 da NFGás §7.3.1, p. 10 (rejeição 1093)",
+    )
     erros.levantar()
     return totais
 

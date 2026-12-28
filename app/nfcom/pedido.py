@@ -44,11 +44,11 @@ from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio
 from app.dfe_servicos import ibscbs, simples
+from app.dfe_servicos import totais as nucleo
 from app.dfe_servicos.leiaute import conferir_cnpj_do_destinatario
 from app.rtc import tabelas
 from app.rtc.regras import Contexto, Rotulos
 from app.tax import cfop as tabela_cfop
-from app.tributario import incidencia
 from notasbr.cadastros import (
     CnpjAlfanumericoNaoAceito,
     cnpj_valido,
@@ -245,6 +245,7 @@ class ProdNFComIn(Estrito):
     vDesc_cents: Centavos | None = None
     vOutro_cents: Centavos | None = None
     vProd_cents: Centavos
+    indDevolucao: Literal["1"] | None = None
 
     @model_validator(mode="after")
     def _um_valor_unitario(self) -> ProdNFComIn:
@@ -530,8 +531,8 @@ class Totais:
 
 
 def sinal(det: DetNFComIn) -> int:
-    """MOC NFCom 1.00a, Visão Geral, §7.7: `cClass` que começa com 5 deduz do total."""
-    return -1 if det.prod.cClass.startswith("5") else 1
+    """MOC NFCom 1.00a, Visão Geral, §7.7 (`cClass` que começa com 5 deduz), e Anexo I, p. 20 (`indDevolucao`)."""
+    return nucleo.sinal(det.prod)
 
 
 def _calculado(base_cents: int, ppm: int) -> int:
@@ -933,14 +934,34 @@ def _somar(documento: DocumentoNFComIn, valor: Callable[[DetNFComIn], int | None
     return sum(sinal(det) * (valor(det) or 0) for det in documento.det)
 
 
+#: Regra do Anexo I (pp. 18 a 20) que recusa a soma negativa de cada total; o `vNF` é fórmula, e o leiaute não o admite negativo.
+NEGATIVOS = {
+    "ICMSTot.vBC_cents": "G106 (rejeição 500)",
+    "ICMSTot.vICMS_cents": "G108 (rejeição 501)",
+    "ICMSTot.vICMSDeson_cents": "G111 (rejeição 502)",
+    "ICMSTot.vFCP_cents": "G113 (rejeição 503)",
+    "vPIS_cents": "G115 (rejeição 504)",
+    "vCOFINS_cents": "G117 (rejeição 505)",
+    "vFUST_cents": "G119 (rejeição 506)",
+    "vFUNTTEL_cents": "G121 (rejeição 507)",
+    "vDesc_cents": "G131 (rejeição 512)",
+    "vOutro_cents": "G133 (rejeição 513)",
+    "vProd_cents": "G135 (rejeição 514)",
+}
+
+
 def _icms(det: DetNFComIn, campo: str) -> int | None:
     icms = det.imposto.icms
     return getattr(icms[1], campo, None) if icms else None
 
 
-def calcular_totais(documento: DocumentoNFComIn, *, emissao: date) -> Totais:
-    """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G106 a G137)."""
-    #: (sinal do cClass, IBSCBS) dos itens com valor de IBS/CBS, Simples ou estorno. O que só classifica não pede o total, mas o
+def calcular_totais(documento: DocumentoNFComIn, *, regime: nucleo.Regime) -> Totais:
+    """Totais do grupo `total` pela soma dos itens com sinal (G106 a G137), pelas regras da data (`nucleo.Regime`)."""
+
+    def somar(valor: Callable[[DetNFComIn], int | None]) -> int:
+        return regime.fechar(_somar(documento, valor))
+
+    #: (sinal do item, IBSCBS) dos itens com valor de IBS/CBS, Simples ou estorno. O que só classifica não pede o total, mas o
     #: total informado com ele vai ao XML (NT 2025.001 §8, regra 001: basta uma ocorrência nos itens).
     informado = documento.total.IBSCBSTot is not None
     com_valor = [
@@ -952,36 +973,24 @@ def calcular_totais(documento: DocumentoNFComIn, *, emissao: date) -> Totais:
             or any(g is not None for g in (grupo.gIBSCBS, grupo.gTribSN, grupo.gEstornoCred))
         )
     ]
-    tributos = ibscbs.somar(com_valor) if com_valor else None
-    v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
+    tributos = regime.fechar_ibscbs(ibscbs.somar(com_valor)) if com_valor else None
+    v_prod = somar(lambda d: d.prod.vProd_cents)
     # G137 (rejeição 460): vNF = vProd - retenções; retenção (retTrib) não é montada, então vNF = vProd.
     v_nf = v_prod
-    # NT 2027.001 v1.00 §8, p. 13 (rejeição 365): até 28/02/2027 vTotDFe = vNF; de 01/03/2027 em diante soma o IBS e a CBS e
-    # tira o vProd do item de ajuste.
-    v_tot_dfe = v_nf
-    if incidencia.ha_incidencia(emissao):
-        v_tot_dfe -= sum(
-            d.prod.vProd_cents for d in documento.det if d.prod.cClass == tabelas.CCLASS_AJUSTE
-        )
-        v_tot_dfe += tributos.vIBS + tributos.vCBS if tributos else 0
     return Totais(
         vProd=v_prod,
-        vBC=_somar(documento, lambda d: _icms(d, "vBC_cents")),
-        vICMS=_somar(documento, lambda d: _icms(d, "vICMS_cents")),
-        vICMSDeson=_somar(documento, lambda d: _icms(d, "vICMSDeson_cents")),
-        vFCP=_somar(documento, lambda d: _icms(d, "vFCP_cents")),
-        vPIS=_somar(documento, lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
-        vCOFINS=_somar(
-            documento, lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None
-        ),
-        vFUST=_somar(documento, lambda d: d.imposto.FUST.vFUST_cents if d.imposto.FUST else None),
-        vFUNTTEL=_somar(
-            documento, lambda d: d.imposto.FUNTTEL.vFUNTTEL_cents if d.imposto.FUNTTEL else None
-        ),
-        vDesc=_somar(documento, lambda d: d.prod.vDesc_cents),
-        vOutro=_somar(documento, lambda d: d.prod.vOutro_cents),
+        vBC=somar(lambda d: _icms(d, "vBC_cents")),
+        vICMS=somar(lambda d: _icms(d, "vICMS_cents")),
+        vICMSDeson=somar(lambda d: _icms(d, "vICMSDeson_cents")),
+        vFCP=somar(lambda d: _icms(d, "vFCP_cents")),
+        vPIS=somar(lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
+        vCOFINS=somar(lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None),
+        vFUST=somar(lambda d: d.imposto.FUST.vFUST_cents if d.imposto.FUST else None),
+        vFUNTTEL=somar(lambda d: d.imposto.FUNTTEL.vFUNTTEL_cents if d.imposto.FUNTTEL else None),
+        vDesc=somar(lambda d: d.prod.vDesc_cents),
+        vOutro=somar(lambda d: d.prod.vOutro_cents),
         vNF=v_nf,
-        vTotDFe=v_tot_dfe,
+        vTotDFe=regime.v_tot_dfe(v_nf, tributos, (d.prod for d in documento.det)),
         ibscbs=tributos,
     )
 
@@ -1063,15 +1072,7 @@ def _conferir_totais(erros: ibscbs.Coletor, informado: TotalNFComIn, totais: Tot
                 esperado=esperado,
                 recebido=recebido,
             )
-    negativos = [
-        nome for nome, valor in (("vProd", totais.vProd), ("vNF", totais.vNF)) if valor < 0
-    ]
-    for nome in negativos:
-        erros.add(
-            CodigoErro.REGRA_LEIAUTE,
-            campo=f"total.{nome}",
-            regra="G135 (rejeição 514): soma negativa",
-        )
+    nucleo.conferir_negativos(erros.add, pares, NEGATIVOS)
 
 
 def _conferir_vigencia_do_cnpj(
@@ -1128,8 +1129,15 @@ def conferir(
         _conferir_item(erros, n, det, dh_emissao.date())
         _conferir_cclass(erros, n, det, documento.ide)
         _conferir_ibscbs(erros, n, det, contexto, emitente)
-    totais = calcular_totais(documento, emissao=dh_emissao.date())
+    regime = nucleo.Regime(dh_emissao.date(), homologacao=contexto.homologacao)
+    totais = calcular_totais(documento, regime=regime)
     _conferir_totais(erros, documento.total, totais)
+    nucleo.conferir_ajuste(
+        erros.add,
+        [nucleo.ItemDaFatura(n, d.prod, d.imposto) for n, d in enumerate(documento.det, start=1)],
+        por_fora=regime.por_fora(totais.ibscbs),
+        regra="NT NFCom 2027.001 v1.00 §8.3.1, p. 13 (rejeição 1093)",
+    )
     erros.levantar()
     return totais
 

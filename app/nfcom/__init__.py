@@ -41,7 +41,8 @@ CAPACIDADES = {
         "indCessaoMeiosRede)",
         "gSub (chNFCom ou gNF, motSub 01 a 06) e det/chNFComAnt + nItemAnt (NFCom de substituição e de ajuste)",
         "emit (com tpRegimeIBSCBS), dest (CNPJ, CPF ou idOutros), assinante com contrato e terminal principal",
-        "det/prod com cClass e sinal de dedução (cClass 5xxxxxx)",
+        "det/prod com cClass, indDevolucao e o sinal dos dois no total (cClass 5xxxxxx deduz); item de ajuste 9000101 "
+        "(rejeição 1093)",
         "ICMS00, ICMS20, ICMS40, ICMS51, ICMS90, ICMSSN ou indSemCST",
         "PIS, COFINS, FUST, FUNTTEL",
         "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gRed e gDevTrib por ente, gTribSN do Simples, "

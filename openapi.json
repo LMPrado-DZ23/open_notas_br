@@ -80930,8 +80930,39 @@
             "minimum": 0.0,
             "title": "Vprod Cents"
           },
+          "indDevolucao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddevolucao"
+          },
           "ICMS": {
-            "$ref": "#/components/schemas/IcmsNF3eIn"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indSemCST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indsemcst"
           },
           "PIS": {
             "anyOf": [
@@ -80994,8 +81025,7 @@
           "uMed",
           "qFaturada_dec",
           "vItem_dec",
-          "vProd_cents",
-          "ICMS"
+          "vProd_cents"
         ],
         "title": "ItemNF3eIn"
       },
@@ -94148,6 +94178,18 @@
             "maximum": 1000000000000000.0,
             "minimum": 0.0,
             "title": "Vprod Cents"
+          },
+          "indDevolucao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddevolucao"
           }
         },
         "additionalProperties": false,
