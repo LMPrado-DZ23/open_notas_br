@@ -404,7 +404,7 @@ class CupomNfce:
 
 
 class Dacte:
-    """Representação `cte/dacte` — DACTE em A4 paisagem, do CT-e e do CT-e Simplificado (mesmo modelo 57).
+    """Representação `cte/dacte` — DACTE em A4 retrato, do CT-e e do CT-e Simplificado (mesmo modelo 57).
 
     O simplificado (`cteSimpProc`/`CTeSimp`, NT CT-e 2024.002) tem outra estrutura (entregas em `det`, um tomador
     só): a raiz do XML escolhe o extrator, e quem pede `dacte` recebe o do documento que mandou.
@@ -428,7 +428,7 @@ class Dacte:
 
 
 class DacteOS:
-    """Representação `cteos/dacte_os` — DACTE OS (CT-e OS, modelo 67) em A4 paisagem."""
+    """Representação `cteos/dacte_os` — DACTE OS (CT-e OS, modelo 67) em A4 retrato."""
 
     tipo = TipoRepresentacao(documento="cteos", formato="dacte_os")
 
@@ -505,7 +505,7 @@ class DaceResumida:
 
 
 class Damdfe:
-    """Representação `mdfe/damdfe` — DAMDFE em A4 paisagem."""
+    """Representação `mdfe/damdfe` — DAMDFE em A4 retrato."""
 
     tipo = TipoRepresentacao(documento="mdfe", formato="damdfe")
 
