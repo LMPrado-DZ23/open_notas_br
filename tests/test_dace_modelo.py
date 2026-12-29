@@ -96,11 +96,15 @@ def _campo(pagina: Pagina, rotulo: str) -> str:
 
 
 def _linhas(pagina: Pagina) -> list[tuple[str, ...]]:
-    """As células de mesma altura, lado a lado, como uma linha de tabela."""
-    linhas: dict[float, list[str]] = {}
+    """As células de mesma altura, encostadas lado a lado, como uma linha de tabela."""
+    linhas: list[list[str]] = []
+    topo, direita = None, 0.0
     for caixa, textos in _celulas(pagina):
-        linhas.setdefault(round(caixa.topo, 1), []).append(" ".join(textos))
-    return [tuple(linha) for linha in linhas.values()]
+        if round(caixa.topo, 1) != topo or caixa.x > direita + 1:
+            linhas.append([])
+        linhas[-1].append(" ".join(textos))
+        topo, direita = round(caixa.topo, 1), caixa.x + caixa.largura
+    return [tuple(linha) for linha in linhas]
 
 
 def _conferir_folhas(pdf: bytes) -> list[Pagina]:

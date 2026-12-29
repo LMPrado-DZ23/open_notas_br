@@ -137,7 +137,6 @@ TEXTOS_CONTINGENCIA_FATURA: dict[str, tuple[str, ...]] = {
     "nfag": ("EMITIDA EM CONTINGÊNCIA",),
     "nfgas": ("EMITIDA EM CONTINGÊNCIA",),
 }
-TEXTO_CONTINGENCIA_FATURA = TEXTOS_CONTINGENCIA_FATURA["nfcom"]
 
 
 def fatura_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
