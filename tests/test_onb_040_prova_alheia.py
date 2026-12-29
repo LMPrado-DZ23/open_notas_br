@@ -877,7 +877,8 @@ async def test_nf3e_a_trilha_do_pedido_solto_diz_quem_consultou(
         await cliente.post(
             f"{documento.rota}/eventos/deste-0001/reconsultar", headers=documento.cab
         )
-    elif porta == "documento":
+    elif porta == "documento":  # a rota do documento só consulta o que está sem desfecho
+        await gravar("UPDATE documentos_v2 SET estado = 'situacao_incerta'")
         await documento.reconsultar()
     elif porta == "v1":
         await _consultar_v1(documento, chave)

@@ -213,15 +213,36 @@ def fim_do_prazo(linha: DocumentoContingencia) -> bool:
     return prazo is not None and retorno_de_evento.agora() >= prazo - FOLGA_DA_ANTERIOR
 
 
+async def _substitui(
+    db: AsyncSession, entregue: DocumentoContingencia, tentativa: DocumentoV2
+) -> bool:
+    """A nota entregue entrou no lugar desta tentativa, direta ou indiretamente."""
+    acima = await db.scalar(
+        select(DocumentoV2.substitui_referencia).where(
+            DocumentoV2.fiscal_document_id == entregue.fiscal_document_id
+        )
+    )
+    while acima and acima != tentativa.referencia:
+        acima = await db.scalar(
+            select(DocumentoV2.substitui_referencia).where(
+                DocumentoV2.tenant_id == tentativa.tenant_id,
+                DocumentoV2.modelo == tentativa.modelo,
+                DocumentoV2.referencia == acima,
+            )
+        )
+    return acima is not None
+
+
 async def _deixa_sair(
     db: AsyncSession, tentativa: DocumentoV2, situacao: str, entregue: DocumentoContingencia
 ) -> bool:
-    """A NF-e ou NFC-e em contingência já foi entregue ao comprador, e vai ao autorizador apesar de outra tentativa:
+    """A NF-e ou NFC-e em contingência já foi entregue ao comprador, e vai ao autorizador apesar da tentativa que ela
+    substituiu (a irmã emitida depois de ela ser rejeitada continua a barrá-la):
 
     - incerta, quando o prazo dela está no fim (`fim_do_prazo`): a resposta pode nunca vir;
     - NFC-e normal autorizada, quando esta é a off-line: a normal se cancela por substituição (110112), e o evento exige
       a off-line autorizada (NT 2018.004 §2.7, regras P15-10 e 5P31-10)."""
-    if entregue.modelo not in ("55", "65"):
+    if entregue.modelo not in ("55", "65") or not await _substitui(db, entregue, tentativa):
         return False
     if situacao != AUTORIZADA_NA_VENDA:
         return contingencia.estado_vigente(tentativa) in A_RECONSULTAR and fim_do_prazo(entregue)
