@@ -156,10 +156,11 @@ def _resumo_do_detalhe(xml: str | None) -> str:
     return hashlib.sha256(detalhe_do_evento(xml)).hexdigest()
 
 
-def ligar_pedido(pedido: EventoV2, linha: NfeEvento) -> None:
-    """Na transação que grava a intenção, antes da rede: a linha e o conteúdo dela passam a ser os deste pedido."""
+def ligar_pedido(pedido: EventoV2, linha: NfeEvento, enviado: str | None = None) -> None:
+    """Na transação que grava a intenção, antes da rede: a linha e o conteúdo dela passam a ser os deste pedido. `enviado` é o
+    XML que vai à rede quando a linha guarda o de outro pedido (dois cancelamentos do mesmo evento dividem a linha)."""
     pedido.nfe_evento_id = linha.id
-    pedido.detalhe_sha256 = _resumo_do_detalhe(linha.xml_evento)
+    pedido.detalhe_sha256 = _resumo_do_detalhe(enviado or linha.xml_evento)
 
 
 def conteudo_do_pedido(pedido: EventoV2, linha: NfeEvento) -> bool:

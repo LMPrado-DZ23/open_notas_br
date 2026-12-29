@@ -3060,14 +3060,14 @@ async def pedir_evento(
         tentativa = evento.created_at
     saiu = False
 
-    def ligar(linha: NfeEvento) -> None:
+    def ligar(linha: NfeEvento, enviado: str) -> None:
         """Na transação da intenção do serviço: a queda depois do desfecho deixa o evento ligado ao pedido certo. O evento que
         a repetição reenvia só é gravado aqui: a trava do pedido vai da leitura dele até a linha reservada, e quem repete
         em paralelo vê os dois ou nenhum."""
         nonlocal saiu
         if proprio is not None:
             abrir()
-        ligar_pedido(evento, linha)
+        ligar_pedido(evento, linha, enviado)
         saiu = True
 
     async def retomar() -> bool:
@@ -3332,9 +3332,6 @@ async def _fechar_registrado(
     """O evento com leiaute próprio que a linha prova: pedido fechado, aviso e trilha, uma vez só. Quem chama tem a trava do
     pedido e o documento travado. Comita."""
     await db.refresh(evento, with_for_update=True)
-    if evento.estado == "registrado":
-        await db.commit()
-        return
     registrar_pedido(evento, linha, duplicidade="573")
     await avisar_registrado(db, tenant, registro, evento)
     await auditoria.registrar(

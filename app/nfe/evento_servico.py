@@ -582,7 +582,7 @@ async def registrar(
     tipo_documento: str = "nfe",
     chave_substituta: str | None = None,
     url_consulta: str | None = None,
-    ao_reservar: Callable[[NfeEvento], None] | None = None,
+    ao_reservar: Callable[[NfeEvento, str], None] | None = None,
     proprio: EventoProprio | None = None,
 ) -> ResultadoRegistro:
     """Registra o evento no autorizador e persiste a prova.
@@ -595,7 +595,8 @@ async def registrar(
     busca o evento registrado (o da carta de correção, só se o texto for o deste pedido). Com a prova, a nota é cancelada como no 135; sem ela (ou sem consulta), o 573 fica
     gravado e o resultado diz `cancelamento_a_confirmar`.
 
-    `ao_reservar` recebe a linha da intenção (com `id`) antes do commit que a grava, como no CT-e e no MDF-e.
+    `ao_reservar` recebe a linha da intenção (com `id`) e o XML deste envio, antes do commit que a grava: a linha pendente
+    pode guardar o XML de outro pedido.
 
     `proprio` é o evento que quem chama já conferiu e sabe montar; `texto` não se aplica a ele.
     """
@@ -757,7 +758,7 @@ async def registrar(
         # Na transação que grava a intenção: quem chamou liga o pedido dele a esta linha antes da rede, e uma queda
         # depois do desfecho não deixa o evento sem dono.
         await sessao.flush()
-        ao_reservar(registro)
+        ao_reservar(registro, assinado.decode("utf-8"))
     await sessao.commit()
     tentativa = _Tentativa(
         sessao=sessao,

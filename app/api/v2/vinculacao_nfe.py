@@ -393,15 +393,13 @@ async def pedir(
             linha.protocolo_evento = resultado.protocolo
             linha.proc_evento = proc.decode("utf-8")
             linha.reservado_ate = None
-            # A reconsulta pode ter registrado o pedido enquanto esta resposta vinha (e já avisou): nada a regravar.
-            if evento.estado != "registrado":
-                registrar_pedido(evento, linha, duplicidade="573")
-                await rotas.avisar_registrado(db, tenant, registro, evento)
+            registrar_pedido(evento, linha, duplicidade="573")
+            await rotas.avisar_registrado(db, tenant, registro, evento)
         elif resultado.cstat in CSTAT_JA_REGISTRADO:
             # O 573 não prova este evento: fica incerto, e a reconsulta procura a prova.
             linha.cstat, linha.motivo = resultado.cstat, resultado.motivo
             linha.reservado_ate = None
-        elif evento.estado != "registrado":
+        else:
             evento.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
             if not duvida.existe:
                 # Recusado sem outra tentativa em dúvida: a linha some, e a sequência fica livre.

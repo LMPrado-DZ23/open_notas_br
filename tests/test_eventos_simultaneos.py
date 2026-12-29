@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import re
 from contextlib import contextmanager
 from datetime import timedelta
 
@@ -568,3 +569,66 @@ async def test_o_envio_e_a_reconsulta_ao_mesmo_tempo_registram_e_avisam_uma_vez(
         if tipo == "cancelamento":
             assert await documento.estado() == "cancelado"
             assert avisos.count("cancelado") == 1
+
+
+@pytest.mark.parametrize("resposta_do_envio", ["registrado", "recusado"])
+@pytest.mark.parametrize(
+    "pedido", [("cancelamento", None), VINCULACAO_NFE[:2]], ids=["cancelamento", "vinculacao"]
+)
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_a_resposta_que_chega_depois_da_reconsulta_nao_regrava_o_pedido(
+    cliente, tenant_pronto, rede, fisco, avisos, monkeypatch, modelo, pedido, resposta_do_envio
+) -> None:
+    """A reconsulta registrou o evento e avisou enquanto a resposta do envio vinha: seja ela qual for, vale o registro."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    avisos.clear()
+    original, reconsultas = fisco.responde, []
+
+    async def responde(corpo: bytes, resposta: bytes) -> bytes:
+        resposta = await original(corpo, resposta)
+        if not e_evento(corpo) or reconsultas:
+            return resposta
+        reconsultas.append(1)
+        lido = await cliente.post(
+            f"{documento.rota}/eventos/evento-0001/reconsultar", headers=documento.cab
+        )
+        assert lido.status_code == 200 and lido.json()["estado"] == "registrado", lido.text
+        if resposta_do_envio == "recusado":
+            resposta = re.sub(rb"<nProt>\d+</nProt>", b"", resposta)
+            resposta = resposta.replace(b"<cStat>135<", b"<cStat>999<")
+        return resposta
+
+    monkeypatch.setattr(fisco, "responde", responde)
+    feito = await documento.pedir(*pedido, "evento-0001")
+    if pedido[0] == "vinculacao_pagamento":
+        # Aqui a linha já concluída encerra o envio, e a repetição devolve o que a reconsulta gravou.
+        assert feito.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", feito.text
+        feito = await documento.pedir(*pedido, "evento-0001")
+    assert feito.is_success and feito.json()["estado"] == "registrado", feito.text
+    assert await _registrados() == [("evento-0001", 1)]
+    assert [aviso for aviso in avisos if aviso.startswith("evento.")] == ["evento.registrado"]
+
+
+@pytest.mark.parametrize(
+    "pedido", [("cancelamento", None), VINCULACAO_NFE[:2]], ids=["cancelamento", "vinculacao"]
+)
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_o_certificado_que_nao_abre_deixa_a_idempotencia_livre(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, modelo, pedido
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    falhas = [ErroCertificado("o A1 não abriu")]
+
+    async def enviar(original, corpo):
+        if falhas:
+            raise falhas.pop()
+        return await original()
+
+    simular(monkeypatch, enviar)
+    recusado = await documento.pedir(*pedido, "evento-0001")
+    assert recusado.status_code >= 400 and "estado" not in recusado.json(), recusado.text
+    assert await documento.estado() == "autorizado"
+    feito = await documento.pedir(*pedido, "evento-0001")
+    assert (feito.status_code, feito.json()["estado"]) == (201, "registrado"), feito.text

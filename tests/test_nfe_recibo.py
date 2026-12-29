@@ -100,6 +100,10 @@ class TestLeiaute:
         assert resultado.resultados[0].autorizada is True
         assert resultado.resultados[0].protocolo == PROTOCOLO
 
+    def test_protocolo_sem_infprot_nao_traz_desfecho(self) -> None:
+        vazio = retorno().replace(b"infProt>", b"outro>")
+        assert interpretar_retorno(vazio).resultados == ()
+
     def test_105_nao_altera_nada(self) -> None:
         resultado = interpretar_retorno(retorno(cstat="105", chaves=()))
         assert resultado.em_processamento is True
