@@ -39,7 +39,7 @@ from tests.contingencia_v2_comum import (
     rodar_worker,
     rota,
 )
-from tests.contrato_v2_comum import prot_nfe, situacao
+from tests.contrato_v2_comum import pedido, prot_nfe, situacao
 from tests.test_contrato_v2_operacoes import _inutilizar, _pedido_inut
 from tests.test_impressos_sinal_da_consulta import _evento_nfe
 from tests.test_nfe_autorizada_com_alerta import protocolo_120, sefaz
@@ -638,6 +638,7 @@ COM_PROTOCOLO = {"epec_protocolo": "891260000000001"}
         ({**LIVRE, **COM_PROTOCOLO}, {}, True),
         ({**LIVRE, "epec_cstat": "573"}, {}, True),
         ({**LIVRE, "epec_cstat": "485"}, {}, True),
+        ({**LIVRE, "epec_cstat": "124"}, {}, True),
         ({**COM_PROTOCOLO, "status": "autorizada"}, {}, False),
         ({"status": "epec_recusado"}, {}, False),
         ({"status": "epec_recusado", "epec_motivo": servico.EPEC_EM_VOO}, {}, True),
@@ -844,13 +845,17 @@ async def test_a_outra_nota_e_conferida_com_a_venda_travada(cena, relogio, monke
     assert livres == [False]
 
 
-async def test_o_epec_recusado_continua_com_a_recusa_dele(cena, relogio) -> None:
+@pytest.mark.parametrize("cstat", ["217", "124"])
+async def test_o_epec_recusado_continua_com_a_recusa_dele(cena, sefaz, relogio, cstat) -> None:
     await _gravar(update(DocumentoContingencia).values(status="epec_recusado", epec_cstat="142"))
+    if cstat == "124":
+        sefaz.consulta = _sem_protocolo(sefaz)
     for _ in range(2):
         _pendente("regularizar", await cena.agir("regularizar"))
         relogio.avancar(FOLGA)
-    assert (await cena.linha()).epec_ausente_desde is None
-    assert (await cena.linha()).status == "epec_recusado"
+    linha = await cena.linha()
+    assert (linha.epec_ausente_desde, linha.epec_cstat) == (None, "142")
+    assert linha.status == "epec_recusado"
 
 
 async def test_a_fsda_tem_o_prazo_das_168_horas(cliente, tenant_pronto, cena) -> None:
@@ -863,3 +868,100 @@ async def test_a_fsda_tem_o_prazo_das_168_horas(cliente, tenant_pronto, cena) ->
     assert linha.prazo_transmissao - linha.emitido_em == timedelta(hours=168)
     assert "168 h" in feita["contingencia"]["prazo_regra"]
     assert "Ajuste SINIEF 07/05" in feita["contingencia"]["prazo_regra"]
+
+
+def _pede_a_sefaz(cena, proxima_acao: str | None) -> bool:
+    """A orientação do MOC 7.0 (§3.3.17.2, pp. 41-42): contatar a SEFAZ com a chave do EPEC."""
+    texto = proxima_acao or ""
+    return cena.chave in texto and "SEFAZ" in texto and "3.3.17.2" in texto
+
+
+@pytest.mark.parametrize("sinal", ["124-sem-protocolo", "124-sem-evento"])
+async def test_o_124_sem_protocolo_diz_o_que_fazer(cena, sefaz, sinal) -> None:
+    """A SEFAZ conhece o EPEC e não devolve o registro: a nota espera, e a resposta diz a quem pedir a liberação."""
+    assert (await cena.ler())["contingencia"]["proxima_acao"] is None
+    if sinal == "124-sem-protocolo":
+        sefaz.consulta = _sem_protocolo(sefaz)
+    else:
+        sefaz.consulta = lambda corpo: situacao(chave_de(corpo), cstat="124")
+    b = (await cena.agir("reconsultar")).json()
+    assert b["estado"] == "situacao_incerta"
+    assert _pede_a_sefaz(cena, b["contingencia"]["proxima_acao"])
+    for quem in ("regularizar", "v1-transmitir", "v1-epec"):
+        recusado = await cena.agir(quem)
+        assert recusado.status_code == 504
+        assert _pede_a_sefaz(cena, recusado.json()["proxima_acao"]), recusado.text
+        assert "reconsultar" in recusado.json()["proxima_acao"]
+    # A leitura repete a orientação, e o 217 que vem depois a retira.
+    assert _pede_a_sefaz(cena, (await cena.ler())["contingencia"]["proxima_acao"])
+    sefaz.consulta = nao_consta
+    assert (await cena.agir("reconsultar")).json()["contingencia"]["proxima_acao"] is None
+    recusado = (await cena.agir("regularizar")).json()
+    assert not _pede_a_sefaz(cena, recusado["proxima_acao"])
+
+
+async def test_o_epec_achado_retira_a_orientacao(cena, sefaz) -> None:
+    sefaz.consulta = _sem_protocolo(sefaz)
+    await cena.agir("reconsultar")
+    sefaz.consulta = sefaz.com_epec
+    b = (await cena.agir("reconsultar")).json()
+    assert (b["estado"], b["contingencia"]["proxima_acao"]) == ("em_contingencia", None)
+
+
+async def test_a_autorizacao_achada_depois_do_124_retira_a_orientacao(cena, sefaz) -> None:
+    sefaz.consulta = _sem_protocolo(sefaz)
+    await cena.agir("reconsultar")
+    sefaz.consulta = _conhecida(cena.chave, _digest((await cena.documento()).xml_assinado), "100")
+    b = (await cena.agir("reconsultar")).json()
+    assert (b["estado"], b["contingencia"]["proxima_acao"]) == ("autorizado", None)
+
+
+async def test_a_encerrada_com_124_sem_protocolo_tambem_orienta(cena, sefaz) -> None:
+    await cena.encerrar()
+    assert (await cena.ler())["contingencia"]["proxima_acao"] is None
+    sefaz.consulta = _sem_protocolo(sefaz)
+    b = (await cena.agir("reconsultar")).json()
+    assert b["estado"] == "rejeitado" and _pede_a_sefaz(cena, b["contingencia"]["proxima_acao"])
+
+
+async def test_o_epec_que_aparece_na_nota_ja_substituida_orienta(
+    cena, sefaz, tenant_pronto
+) -> None:
+    """A venda já tem outra nota: a do EPEC não sai mais, e só a SEFAZ libera a conciliação."""
+    await cena.encerrar()
+    await _cancelar_a(cena, sefaz)
+    sefaz.evento = epec()
+    epec_de_b = list(sefaz.eventos)
+    refeita = pedido(ambiente="homologacao", substitui_referencia=cena.b)
+    feita = await emitir(cena.cliente, tenant_pronto, "nfe", refeita)
+    assert feita.json()["estado"] == "autorizado", feita.text
+    sefaz.eventos = [e for e in epec_de_b if chave_de(e) == cena.chave]
+    sefaz.consulta = sefaz.com_epec
+    enviados = cena.enviados()
+    recusado = await cena.agir("regularizar")
+    assert recusado.status_code == 409, recusado.text
+    assert _pede_a_sefaz(cena, recusado.json()["proxima_acao"])
+    assert cena.enviados() == enviados
+    # Sem EPEC, como na FS-DA, não há o que liberar.
+    await _gravar(
+        update(DocumentoContingencia)
+        .where(DocumentoContingencia.chave == cena.chave)
+        .values(status="rejeitada", tp_emis="5", epec_cstat=None, epec_protocolo=None)
+    )
+    recusado = await cena.agir("v1-transmitir")
+    assert recusado.status_code == 409 and "substituída" in recusado.json()["detail"]
+    assert not _pede_a_sefaz(cena, recusado.json()["proxima_acao"])
+
+
+async def test_a_nota_do_epec_com_o_numero_inutilizado_orienta(cena, sefaz) -> None:
+    """206 com o EPEC registrado (MOC 7.0 §3.3.17.2, B): a nota não será autorizada, e o EPEC fica sem ela."""
+    sefaz.consulta = sefaz.com_epec
+    await cena.agir("reconsultar")
+    sefaz.envio = recusa("206", "Rejeicao: Numero ja inutilizado")
+    await cena.agir("regularizar")
+    b = await cena.ler()
+    assert (b["estado"], b["rejeicao"]["cStat"]) == ("rejeitado", "206")
+    assert _pede_a_sefaz(cena, b["contingencia"]["proxima_acao"])
+    # Sem EPEC no autorizador, o mesmo 206 não tem o que liberar.
+    await _gravar(update(DocumentoContingencia).values(epec_cstat=None, epec_protocolo=None))
+    assert (await cena.ler())["contingencia"]["proxima_acao"] is None

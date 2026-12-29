@@ -51756,6 +51756,18 @@
               }
             ],
             "description": "o registro do EPEC, que não é autorização da nota"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "o que fazer quando só a SEFAZ destrava o EPEC desta nota (MOC 7.0 §3.3.17.2)"
           }
         },
         "type": "object",

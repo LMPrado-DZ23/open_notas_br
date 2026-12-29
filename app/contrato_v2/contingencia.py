@@ -167,6 +167,10 @@ class ContingenciaV2Out(BaseModel):
     epec: EpecV2Out | None = Field(
         default=None, description="o registro do EPEC, que não é autorização da nota"
     )
+    proxima_acao: str | None = Field(
+        default=None,
+        description="o que fazer quando só a SEFAZ destrava o EPEC desta nota (MOC 7.0 §3.3.17.2)",
+    )
 
 
 def bloco(linha: DocumentoContingencia | None) -> ContingenciaV2Out | None:
@@ -191,6 +195,11 @@ def bloco(linha: DocumentoContingencia | None) -> ContingenciaV2Out | None:
                 dhRegEvento=linha.epec_registrado_em,
             )
             if linha.tp_emis == TPEMIS_EPEC
+            else None
+        ),
+        proxima_acao=(
+            contingencia.pedir_liberacao_do_epec(linha)
+            if contingencia.epec_preso_na_sefaz(linha)
             else None
         ),
     )
@@ -362,6 +371,11 @@ async def exigir_nao_substituida(db: AsyncSession, linha: DocumentoContingencia)
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe="a referência deste documento já foi substituída por outra: transmiti-lo daria duas notas à mesma venda",
+            proxima_acao=(
+                contingencia.pedir_liberacao_do_epec(linha)
+                if contingencia.epec_no_autorizador(linha)
+                else None
+            ),
         )
 
 

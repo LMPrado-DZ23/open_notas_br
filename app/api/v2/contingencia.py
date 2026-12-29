@@ -73,8 +73,6 @@ DA_NFE = (ModeloV2.NFE.value, ModeloV2.NFCE.value)
 #: Quanto separa os dois 217 que provam que o EPEC não existe. O registro leva "poucos minutos" do Ambiente Nacional à SEFAZ
 #: (MOC 7.0 §3.3.17.2, p. 41), e o 217 diz que ela não tem a nota nem o EPEC (p. 84, J03). A hora é escolha do motor.
 FOLGA_DO_EPEC = timedelta(hours=1)
-#: "EPEC Autorizado", a resposta da consulta quando só o evento existe (MOC 7.0 §3.3.16).
-CSTAT_SO_O_EPEC = "124"
 _NUCLEO = {motor.modelo: motor for motor in (nfcom.MOTOR, nfag.MOTOR, nfgas.MOTOR)}
 
 
@@ -394,7 +392,14 @@ async def _exigir_o_epec(
             ),
             pode_ter_sido_processada=True,
             referencia=referencia,
-            proxima_acao=f"POST /v2/{modelo}/documentos/{referencia}/reconsultar, para procurar o EPEC de novo",
+            proxima_acao=(
+                f"POST /v2/{modelo}/documentos/{referencia}/reconsultar, para procurar o EPEC de novo"
+                + (
+                    f"; se a resposta se repetir, {contingencia.pedir_liberacao_do_epec(linha)}"
+                    if contingencia.epec_preso_na_sefaz(linha)
+                    else ""
+                )
+            ),
         ) from causa
 
 
@@ -415,7 +420,11 @@ async def _procurar_epec(
     )
     if situacao.documento_conhecido and await _gravar_desfecho(db, alvo, transporte, ator=ator):
         return situacao.cstat
-    if situacao.eventos or situacao.documento_conhecido or situacao.cstat == CSTAT_SO_O_EPEC:
+    if (
+        situacao.eventos
+        or situacao.documento_conhecido
+        or situacao.cstat == contingencia.CSTAT_SO_O_EPEC
+    ):
         await _anotar_presenca(db, alvo, situacao, ator=ator)
     elif situacao.cstat == consulta.CSTAT_NAO_CONSTA:
         await _anotar_ausencia(db, registro, alvo, situacao, saiu_em=saiu_em, ator=ator)
@@ -477,6 +486,8 @@ async def _anotar_presenca(
     linha, documento = await _reler(db, alvo.tenant_id, alvo.chave)
     if not contrato.epec_sem_registro(linha) or contingencia.envio_vigente(linha):
         return
+    if situacao.cstat == contingencia.CSTAT_SO_O_EPEC:
+        contingencia.anotar_epec_sem_protocolo(linha, situacao.motivo)
     encerrada = contingencia.encerrada_sem_epec(linha)
     if encerrada and prova is None:
         linha.epec_ausente_desde = retorno_de_evento.agora()
@@ -531,6 +542,7 @@ async def _anotar_ausencia(
     await db.refresh(registro)
     await venda.travar_cadeia(db, tenant, ModeloV2(registro.modelo), registro.referencia)
     linha, documento = await _reler(db, alvo.tenant_id, alvo.chave)
+    contingencia.esquecer_epec_sem_protocolo(linha)
     if contingencia.encerrada_sem_epec(linha):
         contingencia.marcar_vigia(linha)
         return

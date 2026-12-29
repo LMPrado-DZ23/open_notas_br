@@ -45,6 +45,13 @@ from app.nfe.identidade import SERIES_CHAVE_CPF
 EM_VOO = "transmissão em andamento: aguardando o autorizador"
 #: O EPEC já está no autorizador, mas a resposta não trouxe o protocolo: 573 (NF-e) e 485 (NF-e e NFC-e de SP).
 CSTAT_EPEC_JA_REGISTRADO = frozenset({"573", "485"})
+#: "EPEC Autorizado": a consulta da chave quando só o evento existe (MOC 7.0 §3.3.16). Gravado em `epec_cstat` enquanto ela não
+#: traz o protocolo.
+CSTAT_SO_O_EPEC = "124"
+#: O autorizador tem o EPEC, mesmo sem o protocolo gravado aqui.
+_CSTAT_EPEC_EXISTE = CSTAT_EPEC_JA_REGISTRADO | {CSTAT_SO_O_EPEC}
+#: "NF-e já está inutilizada na base da SEFAZ": a nota não sai mais com este número.
+CSTAT_NUMERO_INUTILIZADO = "206"
 #: `epec_motivo` da linha enquanto o EPEC está na rede. O estado da linha não muda: EPEC não é autorização da nota.
 EPEC_EM_VOO = "EPEC em andamento: aguardando a resposta do autorizador"
 #: Por quanto tempo o envio da rota fica reservado: o mesmo da reserva do evento. Cobre a consulta da chave e o envio,
@@ -208,7 +215,7 @@ async def exigir_numeros_livres(
                 and_(
                     or_(
                         DocumentoContingencia.epec_protocolo.is_not(None),
-                        DocumentoContingencia.epec_cstat.in_(CSTAT_EPEC_JA_REGISTRADO),
+                        DocumentoContingencia.epec_cstat.in_(_CSTAT_EPEC_EXISTE),
                     ),
                     DocumentoContingencia.status != STATUS_AUTORIZADA,
                 ),
@@ -559,6 +566,40 @@ def epec_registro(linha: DocumentoContingencia) -> tuple[str, datetime] | None:
     return None
 
 
+def epec_no_autorizador(linha: DocumentoContingencia) -> bool:
+    """O autorizador tem o EPEC, com o protocolo gravado aqui ou não."""
+    return epec_registro(linha) is not None or linha.epec_cstat in _CSTAT_EPEC_EXISTE
+
+
+def epec_preso_na_sefaz(linha: DocumentoContingencia) -> bool:
+    """O EPEC está lá e a nota não tem como sair por aqui: a consulta não devolve o registro dele (124 sem o protocolo), ou o
+    número da nota foi inutilizado (206)."""
+    if linha.status == STATUS_AUTORIZADA or not epec_no_autorizador(linha):
+        return False
+    return linha.epec_cstat == CSTAT_SO_O_EPEC or (
+        linha.status == STATUS_REJEITADA and linha.ultimo_cstat == CSTAT_NUMERO_INUTILIZADO
+    )
+
+
+def pedir_liberacao_do_epec(linha: DocumentoContingencia) -> str:
+    return (
+        f"peça à SEFAZ da sua UF a liberação do EPEC da chave {linha.chave}: sem a NF-e dele autorizada, a contingência EPEC "
+        "fica bloqueada para o emitente depois do prazo (MOC 7.0, Visão Geral, §3.3.17.2, pp. 41-42)"
+    )
+
+
+def anotar_epec_sem_protocolo(linha: DocumentoContingencia, motivo: str | None) -> None:
+    """A consulta diz que o EPEC existe (124) e não traz o registro. O recusado guarda a recusa dele."""
+    if linha.status != STATUS_EPEC_RECUSADO:
+        linha.epec_cstat, linha.epec_motivo = CSTAT_SO_O_EPEC, (motivo or "")[:500] or None
+
+
+def esquecer_epec_sem_protocolo(linha: DocumentoContingencia) -> None:
+    """A consulta seguinte não conhece a chave (217): o 124 de antes não vale mais."""
+    if linha.epec_cstat == CSTAT_SO_O_EPEC:
+        linha.epec_cstat = linha.epec_motivo = None
+
+
 def anotar_epec(
     linha: DocumentoContingencia,
     *,
@@ -612,6 +653,7 @@ def anotar_epec_a_confirmar(
 
 __all__ = [
     "CSTAT_EPEC_JA_REGISTRADO",
+    "CSTAT_SO_O_EPEC",
     "EM_VOO",
     "EPEC_EM_VOO",
     "RESERVA_DO_ENVIO",
@@ -621,6 +663,7 @@ __all__ = [
     "anotar_duplicidade",
     "anotar_epec",
     "anotar_epec_a_confirmar",
+    "anotar_epec_sem_protocolo",
     "anotar_sem_confirmacao",
     "anotar_tentativa",
     "desfazer_envio",
@@ -629,7 +672,10 @@ __all__ = [
     "encerrada_sem_epec",
     "encerrar_sem_epec",
     "envio_vigente",
+    "epec_no_autorizador",
+    "epec_preso_na_sefaz",
     "epec_registro",
+    "esquecer_epec_sem_protocolo",
     "exigir_fora_de_inutilizacao",
     "exigir_numeros_livres",
     "exigir_sem_envio_vigente",
@@ -638,6 +684,7 @@ __all__ = [
     "marcar_vigia",
     "obter",
     "para_saida",
+    "pedir_liberacao_do_epec",
     "reabrir_encerrada",
     "reabrir_epec",
     "registrar",

@@ -5254,12 +5254,17 @@ ficava pendente para sempre, com o número reservado.
     com o XML assinado e grava o desfecho: autorizada, cancelada (com o evento) ou denegada. Fatura, webhook e trilha acompanham, e nada é
     enviado. Antes B ficava incerta para sempre. Protocolo de outro XML é 409 `AUTORIZACAO_DE_OUTRO_XML`, sem gravar nada. A fatura da nota que
     a consulta acha cancelada passa a `cancelled`; saía como autorizada.
+12. **124 sem o protocolo do evento diz a quem recorrer.** A SEFAZ tem o EPEC e a consulta não devolve o registro: o motor não pode avançar
+    sozinho. O 124 fica em `contingencia.epec.cStat`, e `contingencia.proxima_acao`, na consulta e no 504, manda pedir à SEFAZ da UF a
+    liberação do EPEC, com a chave dele (MOC 7.0 Visão Geral, §3.3.17.2, pp. 41-42). A mesma orientação sai quando a nota do EPEC é recusada
+    com 206 (número inutilizado) e no 409 da nota já substituída. Um 217 posterior a retira. Enquanto ela vale, o número não se inutiliza.
 
 ### O que fica fora
 
 - EPEC que aparece com o número de B já inutilizado: B reabre e o emitente é avisado, mas a SEFAZ recusa a nota (206), e o desbloqueio do EPEC
-  é com ela.
-- EPEC que aparece depois de B já ter sido substituída por outra nota: B reabre, avisa e fica em `/v2/pendentes`, sem sair sozinha.
+  é com ela (item 12).
+- EPEC que aparece depois de B já ter sido substituída por outra nota: B reabre, avisa e fica em `/v2/pendentes`, sem sair sozinha (item 12).
+- O motor não pede a liberação do EPEC: o MOC não tem serviço para isso, e o contato é do emitente com a SEFAZ.
 - EPEC com 573 ou 485 cuja nota não sai continua sujeito ao bloqueio das 168 horas.
 - `POST /v1/nfe/{chave}/reconciliar` não conta como um dos dois 217.
 - Nenhuma transmissão real: tudo com autorizador dublê.

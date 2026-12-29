@@ -24,6 +24,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * **Essa EPEC agora termina.** Com duas consultas 217 separadas por uma hora ou mais, ela passa a `rejeitado`, com o 217 literal, a
   explicação em `rejeicao.motivo` e a primeira em `outra_nota_da_venda`. Se o evento aparecer depois, com o protocolo, ela reabre com aviso e
   é transmitida. Se a consulta traz a própria nota, ela termina autorizada, cancelada ou denegada. Migration 0106.
+* `contingencia.proxima_acao` no `/v2`: quando só a SEFAZ destrava o EPEC (124 sem o protocolo do evento, ou nota recusada com 206), diz
+  para pedir a ela a liberação, com a chave. O 504 e o 409 da regularização trazem a mesma orientação.
 * Inutilizar faixa com o número de nota em contingência sem desfecho, ou com EPEC registrado e não autorizada, responde 409
   `NUMERO_EM_USO`, na `/v1` e na `/v2`. Em `GET /v2/{modelo}/series/{serie}` esse número aparece em aberto, e o de nota recusada com 691 ou
   692 não aparece como lacuna.
