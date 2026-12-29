@@ -13,6 +13,7 @@ from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from sqlalchemy import update
 
+from tests.conftest import tenant_com_escopo
 from tests.contingencia_v2_comum import (
     cai,
     chave_de,
@@ -203,23 +204,60 @@ async def test_o_504_cita_a_referencia_e_a_chave_da_primeira(
     assert erro["referencia"] == ref_a and erro["pode_ter_sido_processada"] is True
 
 
-@pytest.mark.parametrize("quem", ["regularizar-b", "worker"])
-async def test_no_fim_do_prazo_o_epec_que_faltava_e_a_nota_saem_sem_a_resposta_da_primeira(
-    cliente, tenant_pronto, sefaz, sessao_db, quem
+SEM_REGISTRO = {
+    "sem-resposta": {"epec_cstat": None, "status": "pendente"},
+    "recusado": {"epec_cstat": "142", "status": "epec_recusado"},
+    "573-sem-protocolo": {"epec_cstat": "573", "status": "pendente"},
+}
+
+
+@pytest.mark.parametrize("prazo", [NO_FIM, -timedelta(hours=1)], ids=["no-fim", "vencido"])
+@pytest.mark.parametrize("quem", [*TRANSMISSOES, "v1-epec"])
+@pytest.mark.parametrize("caso", SEM_REGISTRO)
+async def test_epec_sem_registro_espera_a_primeira_mesmo_no_fim_do_prazo(
+    cliente, tenant_pronto, sefaz, sessao_db, caso, quem, prazo
 ) -> None:
+    """Sem o evento registrado, o DANFE fica bloqueado e ninguém recebeu B: ela não sai com A sem desfecho."""
     ref_a, ref_b, _chave = await _reemitida(
         cliente, tenant_pronto, sefaz, sessao_db, "nfe", "1", "4", enviada=False
     )
-    await _gravar(update(DocumentoContingencia).values(epec_protocolo=None, epec_cstat=None))
-    sefaz.consulta, sefaz.evento = cai, epec()
-    await _faltando(NO_FIM)
-    eventos = sefaz.quantas("evento")
-    for _ in range(2):
-        await _transmitir(quem, cliente, tenant_pronto, sefaz, "nfe", ref_a, ref_b)
+    await _gravar(
+        update(DocumentoContingencia).values(
+            epec_protocolo=None, epec_registrado_em=None, **SEM_REGISTRO[caso]
+        )
+    )
+    chave_b = await _chave_de_b(ref_b)
+    impresso = await cliente.get(
+        f"/v1/contingencia/{chave_b}/representacao", headers=tenant_pronto["cabecalho"]
+    )
+    assert (impresso.status_code, impresso.json()["codigo"]) == (409, "REPRESENTACAO_BLOQUEADA")
+    sefaz.consulta, sefaz.evento, sefaz.envio = cai, epec(), autoriza()
+    await _faltando(prazo)
+    envios, eventos = sefaz.quantas("envio"), sefaz.quantas("evento")
+
+    async def acionar():
         registro_padrao.resetar()
-    assert sefaz.quantas("evento") == eventos + 1
+        if quem == "v1-epec":
+            return await cliente.post(
+                f"/v1/contingencia/{chave_b}/epec", headers=tenant_pronto["cabecalho"]
+            )
+        return await _acionar(quem, cliente, tenant_pronto, sefaz, "nfe", ref_a, ref_b, chave_b)
+
+    for _ in range(2):
+        feito = await acionar()
+        if quem != "worker":
+            assert feito.status_code == 504 and ref_a in feito.json()["detail"], feito.text
+    assert (sefaz.quantas("envio"), sefaz.quantas("evento")) == (envios, eventos)
     b = (await rota(cliente, tenant_pronto, "nfe", ref_b)).json()
-    assert (b["estado"], b["outra_nota_da_venda"]) == ("autorizado", ref_a)
+    assert b["estado"] != "autorizado" and b["outra_nota_da_venda"] is None
+
+    # A não consta: B segue o caminho dela, com o evento antes da nota.
+    sefaz.consulta = lambda corpo: situacao(chave_de(corpo), cstat="217")
+    for _ in range(2):
+        await _acionar("regularizar-b", cliente, tenant_pronto, sefaz, "nfe", ref_a, ref_b, chave_b)
+    assert sefaz.quantas("evento") == eventos + (caso != "573-sem-protocolo")
+    b = (await rota(cliente, tenant_pronto, "nfe", ref_b)).json()
+    assert (b["estado"], b["outra_nota_da_venda"]) == ("autorizado", None)
 
 
 async def _duas_anteriores(
@@ -290,3 +328,86 @@ async def test_com_folga_a_segunda_anterior_sem_resposta_tambem_segura_a_substit
     assert len(set(perguntas)) == 2 and sefaz.quantas("envio") == envios
     resolvida = (await rota(cliente, tenant_pronto, "nfe", b["referencia"])).json()
     assert resolvida["estado"] == "erro_envio"
+
+
+@pytest.mark.parametrize(("modelo", "de", "para"), OUTRA_CHAVE_DE_A)
+async def test_primeira_com_protocolo_de_17_digitos_tem_desfecho(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo, de, para
+) -> None:
+    """O `nProt` de 17 dígitos (`TProt`) prova A: a off-line sai e a aponta; a NF-e espera o cancelamento de A."""
+    ref_a, ref_b, _chave = await _reemitida(
+        cliente, tenant_pronto, sefaz, sessao_db, modelo, de, para, enviada=False
+    )
+
+    def com_17(corpo: bytes) -> bytes:
+        chave = chave_de(corpo)
+        digest = _digest(sefaz.recebidas[chave])
+        prot = protocolo_120(chave, digest, nprot="15226000000000001")
+        return situacao(chave, cstat="120", protocolo=prot)
+
+    sefaz.consulta = com_17
+    await _faltando(NO_FIM)
+    envios = sefaz.quantas("envio")
+    sefaz.envio = autoriza()
+    resposta = await rota(cliente, tenant_pronto, modelo, ref_b, "/regularizar")
+    a = (await rota(cliente, tenant_pronto, modelo, ref_a)).json()
+    assert (a["estado"], a["prova"]["nProt"]) == ("autorizado", "15226000000000001")
+    if modelo == "nfe":
+        assert resposta.status_code == 409 and resposta.json()["referencia"] == ref_a, resposta.text
+        assert sefaz.quantas("envio") == envios
+        return
+    b = (await rota(cliente, tenant_pronto, modelo, ref_b)).json()
+    assert (b["estado"], b["outra_nota_da_venda"], b["avisos"]) == ("autorizado", ref_a, [])
+
+
+async def test_primeira_autorizada_com_a_prova_incompleta_traz_o_aviso(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    """Sem o `dhRecbto`, o XML autoriza A e a prova do `/v2` fica incompleta: A segue incerta, e B avisa."""
+    ref_a, ref_b, _chave = await _reemitida(
+        cliente, tenant_pronto, sefaz, sessao_db, "nfce", "1", "9", enviada=False
+    )
+
+    def sem_hora(corpo: bytes) -> bytes:
+        chave = chave_de(corpo)
+        prot = protocolo_120(chave, _digest(sefaz.recebidas[chave]))
+        return situacao(chave, cstat="120", protocolo=re.sub("<dhRecbto>.*?</dhRecbto>", "", prot))
+
+    sefaz.consulta = sem_hora
+    await _faltando(NO_FIM)
+    await _transmitir("regularizar-b", cliente, tenant_pronto, sefaz, "nfce", ref_a, ref_b)
+    a = (await rota(cliente, tenant_pronto, "nfce", ref_a)).json()
+    b = (await rota(cliente, tenant_pronto, "nfce", ref_b)).json()
+    assert (a["estado"], b["estado"]) == ("situacao_incerta", "autorizado")
+    assert b["outra_nota_da_venda"] == ref_a
+    assert [aviso["codigo"] for aviso in b["avisos"]] == ["OUTRA_NOTA_SEM_RESPOSTA"]
+
+
+@pytest.mark.parametrize(("modelo", "para"), [("nfce", "9"), ("nfe", "4"), ("nfe", "5")])
+async def test_chave_de_outra_empresa_com_escopo_nao_alcanca_a_nota(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo, para
+) -> None:
+    ref_a, ref_b, _chave = await _reemitida(
+        cliente, tenant_pronto, sefaz, sessao_db, modelo, "1", para, enviada=False
+    )
+    chave_b = await _chave_de_b(ref_b)
+    outra = await tenant_com_escopo(cliente)
+    assert outra["tenant"]["id"] != tenant_pronto["tenant"]["id"]
+    await _faltando(NO_FIM)
+    sefaz.envio = autoriza()
+    antes = (await rota(cliente, tenant_pronto, modelo, ref_b)).json()
+    chamadas = len(sefaz.chamadas)
+    for ref in (ref_a, ref_b):
+        negada = await rota(cliente, outra, modelo, ref, "/regularizar")
+        assert negada.status_code == 404, negada.text
+    for passo in ("transmitir", "epec"):
+        negada = await cliente.post(
+            f"/v1/contingencia/{chave_b}/{passo}", headers=outra["cabecalho"]
+        )
+        assert negada.status_code == 404, negada.text
+    assert len(sefaz.chamadas) == chamadas
+    assert (await rota(cliente, tenant_pronto, modelo, ref_b)).json() == antes
+    # Controle: a dona da nota, com o mesmo escopo, transmite.
+    sefaz.consulta = cai
+    saiu = await rota(cliente, tenant_pronto, modelo, ref_b, "/regularizar")
+    assert saiu.json()["estado"] == "autorizado", saiu.text

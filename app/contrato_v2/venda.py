@@ -208,8 +208,9 @@ async def conferir_venda(
 
 
 def fim_do_prazo(linha: DocumentoContingencia) -> bool:
-    """O documento em contingência não espera mais a resposta da primeira nota: falta a `FOLGA_DA_ANTERIOR`, ou menos."""
-    prazo = linha.prazo_transmissao
+    """O documento em contingência não espera mais a resposta da primeira nota: falta a `FOLGA_DA_ANTERIOR`, ou menos. A
+    EPEC sem o evento registrado não tem impresso (MOC 7.0 §3.3.1): ninguém a recebeu, e ela espera."""
+    prazo = None if contingencia.epec_sem_registro(linha) else linha.prazo_transmissao
     return prazo is not None and retorno_de_evento.agora() >= prazo - FOLGA_DA_ANTERIOR
 
 

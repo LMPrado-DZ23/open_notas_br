@@ -1237,7 +1237,7 @@ async def _saida(
 ) -> DocumentoV2Out:
     prova = provas.extrair_prova(documento.xml_autorizado if documento else None)
     outra_nota = await outra_nota_da_venda(db, registro, documento)
-    sem_resposta = None if outra_nota else await outra_sem_resposta(db, registro, documento)
+    sem_resposta = await outra_sem_resposta(db, registro, documento)
     return DocumentoV2Out(
         modelo=registro.modelo,
         referencia=registro.referencia,

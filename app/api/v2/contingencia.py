@@ -256,8 +256,9 @@ async def resolver_anterior(
     não havia nenhuma, o documento é só do `/v1` ou já está autorizado.
 
     Sem desfecho, 504 `AUTORIZADOR_INACESSIVEL`, e quem chama não transmite nada: seriam duas notas se a anterior valer.
-    A substituta já foi entregue ao comprador: a `FOLGA_DA_ANTERIOR` do fim do prazo dela, ou depois, sai mesmo sem
-    resposta, e a leitura dela aponta a anterior (`outra_nota_da_venda`).
+    A substituta que pode ter sido entregue ao comprador sai mesmo sem resposta na `FOLGA_DA_ANTERIOR` do fim do prazo
+    dela, ou depois, e a leitura dela aponta a anterior (`outra_nota_da_venda`). A EPEC sem o evento registrado não tem
+    impresso (MOC 7.0 §3.3.1): ninguém a recebeu, e ela espera.
     Chamada sem trava nenhuma: a reconsulta toma as dela, na ordem única, e solta antes da rede."""
     registro = await db.scalar(
         select(DocumentoV2).where(
@@ -356,9 +357,7 @@ async def dar_um_passo(
     EPEC que o autorizador diz já ter (573 ou 485) sem devolver o protocolo não sai de novo: a nota vai, e o autorizador
     a aceita porque o EPEC existe, ou recusa com 468 (MOC 7.0 Anexo I, 2AB08-40).
     """
-    if contrato.epec_sem_registro(linha) and linha.epec_cstat not in (
-        contrato.CSTAT_EPEC_JA_REGISTRADO
-    ):
+    if contrato.falta_o_epec(linha):
         await rotas_v1.enviar_epec_da_linha(
             db, tenant, linha.chave, transporte=transporte, ator=ator
         )
