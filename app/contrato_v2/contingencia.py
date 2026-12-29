@@ -46,8 +46,6 @@ TPEMIS_NORMAL = "1"
 TPEMIS_EPEC = "4"
 XJUST_MIN = 15
 XJUST_MAX = 256
-#: O EPEC já está no autorizador, mas a resposta não trouxe o protocolo: 573 (NF-e) e 485 (NF-e e NFC-e de SP).
-CSTAT_EPEC_JA_REGISTRADO = frozenset({"573", "485"})
 
 ModalidadeV2 = Literal["svc", "epec", "fs_da", "offline"]
 _MODALIDADE: dict[str, ModalidadeV2] = {
@@ -277,7 +275,9 @@ def epec_sem_registro(linha: DocumentoContingencia) -> bool:
 
 def falta_o_epec(linha: DocumentoContingencia) -> bool:
     """O evento precisa sair antes da nota: sem registro, e o autorizador não disse que já o tem (573 ou 485)."""
-    return epec_sem_registro(linha) and linha.epec_cstat not in CSTAT_EPEC_JA_REGISTRADO
+    return (
+        epec_sem_registro(linha) and linha.epec_cstat not in contingencia.CSTAT_EPEC_JA_REGISTRADO
+    )
 
 
 def rejeicao_da_linha(linha: DocumentoContingencia) -> dict[str, Any] | None:
@@ -392,7 +392,6 @@ async def e_simulada(db: AsyncSession, linha: DocumentoContingencia) -> bool:
 
 
 __all__ = [
-    "CSTAT_EPEC_JA_REGISTRADO",
     "EM_CONTINGENCIA",
     "MODELOS_EM_CONTINGENCIA",
     "ContingenciaV2Out",

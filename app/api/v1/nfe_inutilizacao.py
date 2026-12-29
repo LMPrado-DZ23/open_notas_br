@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
+from app.contingencia import servico as contingencia
 from app.contrato_v2.tipos import Estrito
 from app.core import auditoria
 from app.core.ambiente import tp_amb
@@ -142,6 +143,17 @@ async def inutilizar_numeracao(
     except UfDesconhecida as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     url = await _url_inutilizacao(db, uf=pedido.uf, ambiente=ambiente, modelo=pedido.modelo)
+
+    await contingencia.exigir_numeros_livres(
+        db,
+        tenant_id=tenant_id,
+        cnpj=certificado.cnpj,
+        ambiente=ambiente,
+        modelo=pedido.modelo,
+        serie=pedido.serie,
+        numero_inicial=pedido.numero_inicial,
+        numero_final=pedido.numero_final,
+    )
 
     async def chamada():
         return await inutilizar(

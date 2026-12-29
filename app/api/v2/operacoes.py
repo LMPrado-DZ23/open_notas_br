@@ -43,6 +43,7 @@ from app.api.v2.documentos import (
 )
 from app.certificates import service as certificados
 from app.contingencia import regras
+from app.contingencia import servico as servico_contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import series_nfse
@@ -209,7 +210,11 @@ async def _relido(db: AsyncSession, registro_id: Any) -> InutilizacaoV2:
     summary="Inutiliza uma faixa de numeração, idempotente por referência, com prova",
     responses={
         200: {"description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"},
-        409: {"description": "Referência com outro corpo"},
+        409: {
+            "description": (
+                "Referência com outro corpo; ou NUMERO_EM_USO: a faixa tem nota em contingência ainda sem desfecho"
+            )
+        },
         504: {"description": "Autorizador sem resposta: repita a mesma referência"},
     },
 )
@@ -290,6 +295,16 @@ async def inutilizar_faixa(
         )
     except ErroValidacaoNFe as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    await servico_contingencia.exigir_numeros_livres(
+        db,
+        tenant_id=tenant.id,
+        cnpj=cnpj,
+        ambiente=tp_amb_do_contrato_v2(pedido.ambiente),
+        modelo=str(cfg.codigo),
+        serie=pedido.serie,
+        numero_inicial=pedido.numero_inicial,
+        numero_final=pedido.numero_final,
+    )
     registro = existente or InutilizacaoV2(
         tenant_id=tenant.id,
         modelo=str(modelo),

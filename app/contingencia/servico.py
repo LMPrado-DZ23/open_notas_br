@@ -17,11 +17,11 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import regras
@@ -42,11 +42,15 @@ from app.nfe import veredito
 
 #: `ultimo_motivo` da linha marcada antes da rede; todo desfecho o troca.
 EM_VOO = "transmissão em andamento: aguardando o autorizador"
+#: O EPEC já está no autorizador, mas a resposta não trouxe o protocolo: 573 (NF-e) e 485 (NF-e e NFC-e de SP).
+CSTAT_EPEC_JA_REGISTRADO = frozenset({"573", "485"})
 #: `epec_motivo` da linha enquanto o EPEC está na rede. O estado da linha não muda: EPEC não é autorização da nota.
 EPEC_EM_VOO = "EPEC em andamento: aguardando a resposta do autorizador"
 #: Por quanto tempo o envio da rota fica reservado: o mesmo da reserva do evento. Cobre a consulta da chave e o envio,
 #: cada um com timeout de 30 s e sem nova tentativa.
 RESERVA_DO_ENVIO = retorno_de_evento.RESERVA_DO_EVENTO
+#: De quanto em quanto tempo a nota encerrada sem EPEC é consultada, até o fim do prazo dela.
+VIGIA_DO_EPEC = timedelta(hours=24)
 
 
 class ContingenciaOut(BaseModel):
@@ -131,6 +135,97 @@ def na_fila() -> Any:
     )
 
 
+def encerrada_sem_epec(linha: DocumentoContingencia) -> bool:
+    """A nota terminou porque o EPEC dela nunca foi registrado (`encerrar_sem_epec`), e não por recusa do autorizador."""
+    return linha.status == STATUS_REJEITADA and linha.epec_ausente_desde is not None
+
+
+def vigiada() -> Any:
+    """Condição SQL das encerradas sem EPEC que ainda são consultadas: o evento pode aparecer com atraso."""
+    return and_(
+        DocumentoContingencia.status == STATUS_REJEITADA,
+        DocumentoContingencia.epec_ausente_desde.is_not(None),
+        DocumentoContingencia.proxima_tentativa.is_not(None),
+    )
+
+
+def marcar_vigia(linha: DocumentoContingencia) -> None:
+    """A próxima consulta da encerrada: uma por dia e a última no fim do prazo, quando o EPEC sem a nota passaria a
+    bloquear o emitente (MOC 7.0 §3.3.8). Vencido o prazo antes, a vigia dura um dia desde o primeiro 217."""
+    desde, prazo, agora = (
+        linha.epec_ausente_desde,
+        linha.prazo_transmissao,
+        retorno_de_evento.agora(),
+    )
+    assert desde is not None and prazo is not None  # encerrada, e o EPEC tem prazo
+    fim = max(prazo, desde + VIGIA_DO_EPEC)
+    linha.proxima_tentativa = min(agora + VIGIA_DO_EPEC, fim) if agora < fim else None
+
+
+def encerrar_sem_epec(linha: DocumentoContingencia, *, cstat: str, motivo: str | None) -> None:
+    linha.status = STATUS_REJEITADA
+    linha.ultimo_cstat = cstat
+    linha.ultimo_motivo = (motivo or "")[:500] or None
+    # A marca de um envio abandonado, com a reserva vencida.
+    linha.epec_motivo = None
+    marcar_vigia(linha)
+
+
+def reabrir_encerrada(linha: DocumentoContingencia) -> None:
+    """O EPEC da encerrada apareceu: ela volta à fila já."""
+    linha.status = STATUS_PENDENTE
+    linha.ultimo_cstat = linha.ultimo_motivo = linha.proxima_tentativa = None
+
+
+async def exigir_numeros_livres(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    cnpj: str,
+    ambiente: str,
+    modelo: str,
+    serie: int,
+    numero_inicial: int,
+    numero_final: int,
+) -> None:
+    """Antes de inutilizar a faixa: 409 se um número é de nota em contingência ainda sem desfecho, que já pode ter sido
+    entregue, ou com EPEC registrado. Inutilizado, o EPEC fica sem a nota que o concilia (MOC 7.0 §3.3.17.2 B)."""
+    # Posições da chave de acesso: CNPJ 7 a 20, série 23 a 25 e número 26 a 34.
+    chave = DocumentoContingencia.chave
+    presa = await sessao.scalar(
+        select(chave)
+        .where(
+            DocumentoContingencia.tenant_id == tenant_id,
+            DocumentoContingencia.modelo == modelo,
+            DocumentoContingencia.ambiente == ambiente,
+            func.substr(chave, 7, 14) == cnpj,
+            func.substr(chave, 23, 3) == f"{serie:03d}",
+            func.substr(chave, 26, 9).between(f"{numero_inicial:09d}", f"{numero_final:09d}"),
+            or_(
+                na_fila(),
+                DocumentoContingencia.epec_motivo == EPEC_EM_VOO,
+                and_(
+                    or_(
+                        DocumentoContingencia.epec_protocolo.is_not(None),
+                        DocumentoContingencia.epec_cstat.in_(CSTAT_EPEC_JA_REGISTRADO),
+                    ),
+                    DocumentoContingencia.status != STATUS_AUTORIZADA,
+                ),
+            ),
+        )
+        .order_by(chave)
+        .limit(1)
+    )
+    if presa is not None:
+        raise ErroDeCliente(
+            CodigoErro.NUMERO_EM_USO,
+            detalhe=(
+                f"a faixa tem o número da nota {presa}, emitida em contingência e ainda sem desfecho: nada foi enviado"
+            ),
+            proxima_acao=f"consulte GET /v1/contingencia/{presa}",
+        )
+
+
 def para_saida(linha: DocumentoContingencia, *, agora: datetime | None = None) -> ContingenciaOut:
     """Contrato estável da linha; `fora_do_prazo` é calculado na hora, nunca gravado."""
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
@@ -201,7 +296,7 @@ def registrar(
     linha.prazo_transmissao = regras.prazo_de(modelo, tp_emis, emitido_em)
     linha.status = STATUS_PENDENTE
     linha.ultimo_cstat = linha.ultimo_motivo = None
-    linha.proxima_tentativa = linha.prazo_avisado_em = None
+    linha.proxima_tentativa = linha.prazo_avisado_em = linha.epec_ausente_desde = None
     sessao.add(linha)
     return linha
 
@@ -379,6 +474,8 @@ def reservar_epec(linha: DocumentoContingencia, *, ate: datetime) -> EnvioReserv
         proxima_tentativa=None,
     )
     linha.epec_motivo = EPEC_EM_VOO
+    # O 217 de antes não fala deste envio.
+    linha.epec_ausente_desde = None
     linha.proxima_tentativa = ate
     return reservado
 
@@ -476,6 +573,7 @@ def anotar_epec_a_confirmar(
 
 
 __all__ = [
+    "CSTAT_EPEC_JA_REGISTRADO",
     "EM_VOO",
     "EPEC_EM_VOO",
     "RESERVA_DO_ENVIO",
@@ -490,13 +588,18 @@ __all__ = [
     "desfazer_envio",
     "devolver_a_fila",
     "e_dono",
+    "encerrada_sem_epec",
+    "encerrar_sem_epec",
     "envio_vigente",
     "epec_registro",
+    "exigir_numeros_livres",
     "exigir_sem_envio_vigente",
     "instante_do_registro",
     "listar",
+    "marcar_vigia",
     "obter",
     "para_saida",
+    "reabrir_encerrada",
     "reabrir_epec",
     "registrar",
     "reservar_envio",
@@ -504,4 +607,5 @@ __all__ = [
     "reservar_para_o_worker",
     "soltar_abandonado",
     "url_do_servico",
+    "vigiada",
 ]

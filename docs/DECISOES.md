@@ -2145,8 +2145,9 @@ não libera nada.
 **O que entrou.** NF-e (SVC-AN, SVC-RS, EPEC e FS-DA), NFC-e (off-line), NFCom, NFAg, NFGás e DC-e (off-line), pelos serviços
 da v1. O transporte já emitia em contingência pelo `/v2`. O EPEC 110113 do CT-e continua fora (NT CT-e 2026.004 v1.02 §6).
 
-- **FS-DA (`tpEmis` 5) não existia na v1** e entrou nela também (MOC 7.0 Anexo III §2.1.2). A fonte manda observar "o prazo
-  limite de transmissão na legislação" e não dá número: `prazo_transmissao` sai nulo. O papel (formulário de segurança) é do
+- **FS-DA (`tpEmis` 5) não existia na v1** e entrou nela também (MOC 7.0 Anexo III §2.1.2). O MOC manda observar "o prazo
+  limite de transmissão na legislação": 168 horas da emissão (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º), gravadas em
+  `prazo_transmissao` desde a decisão de 29/12/2026, no fim deste arquivo. O papel (formulário de segurança) é do
   emitente. O DANFE Simplificado é recusado para EPEC e FS-DA sem autorização (Anexo II §3.11).
 - **Nomes no pedido:** `tpEmis`, `dhCont` e `xJust`, as tags do leiaute (ONB-011). Na emissão normal eles não entram no hash:
   as referências já gravadas repetem como antes.
@@ -5156,14 +5157,14 @@ está riscado.
    Até o cancelamento, as duas notas valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele. A
    exceção é só para a nota que B substituiu: a emitida depois de B ser rejeitada continua a barrá-la.
 
-9. **No fim do prazo dela, a substituta que pode ter sido entregue sai sem a resposta da primeira.** Vale para a off-line e a EPEC com o
+9. **No fim do prazo dela, a substituta que pode ter sido entregue sai sem a resposta da primeira.** Vale para a off-line, a FS-DA e a EPEC com o
    evento registrado: B já pode estar com o comprador, e a consulta de A pode nunca trazer desfecho. Quando faltam 6 horas ou menos para o
    prazo de transmissão de B, ou ele já venceu, A ainda é consultada antes, e B sai na chamada e no worker, mesmo sem a resposta
    (`FOLGA_DA_ANTERIOR`, em `app/contrato_v2/venda.py`; a conferência da venda antes do envio usa a mesma regra). A EPEC sem o evento registrado (sem resposta ou recusado) não tem
    impresso (MOC 7.0 §3.3.1), então ninguém a recebeu: nem o evento nem a nota saem enquanto A está sem desfecho, também depois do prazo.
    Com 573 ou 485 sem o protocolo, a janela vale: o EPEC existe, e segurar B além das 168 horas bloquearia o emitente para novos EPEC
    (§3.3.8, p. 38). Antes das 6 horas finais, B espera A.
-   A FS-DA também pode ter sido entregue, mas não tem prazo gravado e não entra na janela: B espera enquanto A não se resolver. Autorizada, B traz A em
+   Autorizada, B traz A em
    `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: A pode estar autorizada e precisar de cancelamento. A segue incerta e em
    `/v2/pendentes`, e a reconsulta a resolve. Com a mesma chave não há segunda nota: o autorizador recusa a duplicidade (204). As 6 horas são
    escolha do motor, não da norma: cobrem várias tentativas do worker, que espera no máximo 1 hora entre elas.
@@ -5172,9 +5173,7 @@ está riscado.
    com A em `outra_nota_da_venda`: EPEC registrado sem a nota fica pendente e bloqueia novos EPEC do emitente após 168 horas (MOC 7.0
    §3.3.8, p. 38). Sem o EPEC na resposta, ou sem resposta, nem o evento nem a nota saem: 504 com a referência de A, e o worker adia. Com
    573 ou 485 a nota sai, porque o autorizador diz que já tem o evento (se for de outra chave, a recusa é 691). A cancelada não segura B.
-   **Limite.** B fica pendente, com o número reservado, enquanto a consulta não trouxer o EPEC. Um 217 não a encerra: ele diz que a SEFAZ não
-   tem a nota nem o EPEC (p. 84, J03), mas o EPEC registrado no Ambiente Nacional leva alguns minutos para chegar lá (§3.3.17.2, p. 41), e
-   inutilizar o número de um EPEC registrado o deixa sem conciliação (pp. 41-42). Dar fim a B é de outro lote. O worker consulta a
+   Um 217 sozinho não encerra B: o segundo, uma hora depois, encerra (decisão de 29/12/2026, no fim deste arquivo). O worker consulta a
    `pendente_transmissao` no máximo uma vez por hora depois de 6 horas da emissão (24 por dia); a de EPEC recusado não está na fila dele.
 10. **A nota EPEC só é transmitida depois do evento.** `POST /v1/contingencia/{chave}/transmitir` enviava a nota sem o EPEC registrado, e o
    autorizador a recusa (468, MOC 7.0 Anexo I, 2AB08-40). Agora é 409 `EVENTO_NAO_PERMITIDO_NO_ESTADO`, com o caminho do EPEC. A já enviada e
@@ -5206,3 +5205,57 @@ está riscado.
 
 Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
 `tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).
+
+## 2026-12-29 — Fim da NF-e em EPEC cujo evento nunca foi registrado, e prazo da FS-DA
+
+**O problema.** A venda tem a nota A autorizada e a substituta B em EPEC, com o evento sem registro. B não saía (504) e também não terminava:
+ficava pendente para sempre, com o número reservado.
+
+1. **A prova são dois 217 com uma hora entre eles** (`FOLGA_DO_EPEC`, em `app/api/v2/contingencia.py`). O 217 diz que a SEFAZ não tem a nota
+   nem o EPEC (MOC 7.0 Visão Geral, p. 84, J03), mas o EPEC registrado no Ambiente Nacional leva "poucos minutos" para chegar a ela
+   (§3.3.17.2, p. 41). A hora é escolha do motor, não da norma. O primeiro 217 é gravado na hora em que a resposta chega
+   (`documentos_contingencia.epec_ausente_desde`, migration 0106), e a folga conta até a segunda pergunta sair.
+2. **O que conta, o que zera e o que não muda nada:**
+
+   | Resposta da consulta da chave de B | Efeito |
+   |---|---|
+   | 217, sem protocolo nem evento | conta |
+   | 124, protocolo da nota ou qualquer evento listado | zera: a SEFAZ conhece a chave |
+   | novo envio do evento | zera: o 217 de antes não fala dele |
+   | sem resposta, ilegível, de outra chave | nada: não é resposta sobre esta chave |
+   | 108, 109, 656 e as demais | nada: falam do serviço, não da nota |
+   | 573 ou 485 ao evento | B não passa por aqui: o EPEC existe, e a nota vai |
+
+   O que não fala da chave não zera porque não desmente a ausência já provada. Se zerasse, uma SEFAZ instável manteria B aberta sem fim.
+3. **B só é encerrada com A autorizada**, lida outra vez com a venda travada, depois da resposta. Com A cancelada no meio, B segue o caminho
+   normal: o evento e a nota saem. O EPEC com recusa literal (`epec_recusado`) já tem desfecho e fica com ele.
+4. **Uma vez só, numa transação:** linha, documento e registro `rejeitado` com o 217 e o `xMotivo` literais, `rejeicao.motivo` com a referência
+   de A, fatura rejeitada, trilha (`contingencia.encerrar`, com a chave de A e os dois instantes) e um webhook de mudança de estado.
+   `outra_nota_da_venda` traz A enquanto ela valer. Worker, `/regularizar`, `/reconsultar` e as duas rotas da `/v1` passam pelo mesmo ponto,
+   com a venda travada. Repetir devolve o mesmo desfecho.
+5. **O evento que aparece depois reabre B.** O worker consulta a encerrada uma vez por dia até o fim das 168 horas, quando o EPEC sem a nota
+   passaria a bloquear o emitente (§3.3.8, p. 38), e no mínimo por um dia; sem resposta, de novo em uma hora. Se a SEFAZ passa a conhecer a
+   chave, B volta a `em_contingencia` (`situacao_incerta` se a resposta não traz o protocolo do evento), com webhook e trilha
+   (`contingencia.reabrir`), e a fatura volta a processamento. A nota então sai, com A em `outra_nota_da_venda`: as duas valem, e o emitente
+   cancela uma. Deixar B de fora bloquearia os EPEC dele.
+6. **A encerrada não volta a ser enviada**, mesmo que A seja cancelada depois: a venda segue com uma nota nova.
+7. **O número só fica livre no fim.** Enquanto B não termina, a série o mostra em aberto, e inutilizar a faixa recebe 409 `NUMERO_EM_USO`, na
+   `/v1` e na `/v2`, sem ir ao autorizador. A trava vale para toda contingência sem desfecho e para a nota com EPEC registrado e não
+   autorizada: inutilizado o número, o EPEC fica sem a nota que o concilia (pp. 41-42).
+8. **485 com EPEC de outra chave.** A nota vai, e a SEFAZ a recusa com 691 (Anexo I, 2AB08-20, p. 170): `rejeitado`, com o texto literal. O
+   número é do outro EPEC e não aparece como lacuna, nem com 692 (2AB08-10).
+9. **`POST /v1/contingencia/{chave}/epec` com o EPEC já registrado** devolve a linha sem reenviar. Antes o evento saía de novo, e uma recusa
+   diferente de 573 e 485 tirava da fila uma nota com EPEC válido.
+10. **A FS-DA tem prazo:** 168 horas da emissão (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º). As já gravadas o recebem na migration,
+    e ela passa a ter o aviso de prazo e a janela das 6 horas da substituta.
+
+### O que fica fora
+
+- EPEC que aparece com o número de B já inutilizado: B reabre e o emitente é avisado, mas a SEFAZ recusa a nota (206), e o desbloqueio do EPEC
+  é com ela.
+- EPEC que aparece depois de B já ter sido substituída por outra nota: B reabre, avisa e fica em `/v2/pendentes`, sem sair sozinha.
+- EPEC com 573 ou 485 cuja nota não sai continua sujeito ao bloqueio das 168 horas.
+- `POST /v1/nfe/{chave}/reconciliar` não conta como um dos dois 217.
+- Nenhuma transmissão real: tudo com autorizador dublê.
+
+Testes: `tests/test_v2_epec_fim.py` e `tests/test_migration_0106.py`.

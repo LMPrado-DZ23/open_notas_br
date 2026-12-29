@@ -60,8 +60,9 @@ from notasbr.chave import cnpj_da_chave
 #: Rejeições que dizem que o número **não** está livre no autorizador (Anexo I do MOC 7.0): 205 denegada, 206
 #: inutilizada, 218 "NF-e já está cancelada na base de dados da SEFAZ" e 539 "Duplicidade de NF-e com diferença na
 #: Chave de Acesso" (`data/rejeicoes.json`, fonte `nfe`). No 539 o número é de **outra** nota: a reconsulta da nossa
-#: chave responde 217, mas isso não o devolve. (O 204, duplicidade com a mesma chave, não prende: a chave era a nossa.)
-CSTAT_NUMERO_PRESO = frozenset({"205", "206", "218", "539"})
+#: chave responde 217, mas isso não o devolve. 691 e 692: a SEFAZ tem para o número o EPEC de outra chave (MOC 7.0 Anexo I,
+#: 2AB08-20 e 2AB08-10). (O 204, duplicidade com a mesma chave, não prende: a chave era a nossa.)
+CSTAT_NUMERO_PRESO = frozenset({"205", "206", "218", "539", "691", "692"})
 #: Inutilização homologada (102) ou já existente no autorizador (256): a faixa está fora de uso.
 CSTAT_INUTILIZADA = ("102", "256")
 
@@ -219,7 +220,7 @@ async def documentos_descartados_da_cadeia(
 
     A rejeitada A cede o número à substituta B; se B também é rejeitada, a substituta C reaproveita o mesmo
     número — e o documento de A, ainda com ele, não pode contar como uso. Só entram tentativas `rejeitado` ou
-    `erro_envio` sem protocolo e sem marca de número preso (205/206/218/539: o número é do autorizador ou de outra nota): documento autorizado, em processamento ou fora da cadeia continua bloqueando.
+    `erro_envio` sem protocolo e sem marca de número preso (`CSTAT_NUMERO_PRESO`: o número é do autorizador ou de outra nota): documento autorizado, em processamento ou fora da cadeia continua bloqueando.
     """
     descartados: list[uuid.UUID] = []
     vistas: set[uuid.UUID] = set()

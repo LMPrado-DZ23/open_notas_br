@@ -113,6 +113,7 @@ from app.contrato_v2.venda import (
     conferir_e_soltar,
     conferir_raiz,
     conferir_venda,
+    outra_autorizada,
     outra_nota_da_venda,
     outra_sem_resposta,
     tem_autorizacao_de_outro_xml,
@@ -277,7 +278,11 @@ class DocumentoV2Out(ComAvisos):
     chave: str | None = None
     prova: ProvaOut
     rejeicao: dict[str, Any] | None = Field(
-        default=None, description="cStat e xMotivo literais da autoridade"
+        default=None,
+        description=(
+            "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC "
+            "encerrada porque o evento nunca foi registrado)"
+        ),
     )
     contingencia: ContingenciaV2Out | None = Field(
         default=None,
@@ -298,7 +303,8 @@ class DocumentoV2Out(ComAvisos):
             "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
             "disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso "
             "`OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do "
-            "autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que "
+            "autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi "
+            "registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que "
             "não aceita `substitui_referencia` e a traz sempre nula"
         ),
     )
@@ -1236,7 +1242,12 @@ async def _saida(
     ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = provas.extrair_prova(documento.xml_autorizado if documento else None)
-    outra_nota = await outra_nota_da_venda(db, registro, documento)
+    linha = await contingencia_v2.linha_de(db, registro)
+    outra_nota = (
+        await outra_autorizada(db, registro)
+        if linha is not None and contingencia.encerrada_sem_epec(linha)
+        else await outra_nota_da_venda(db, registro, documento)
+    )
     sem_resposta = await outra_sem_resposta(db, registro, documento)
     return DocumentoV2Out(
         modelo=registro.modelo,
@@ -1252,7 +1263,7 @@ async def _saida(
         rejeicao=com_orientacao(
             MODELOS[ModeloV2(registro.modelo)].codigo, sem_alertas(registro.rejeicao)
         ),
-        contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
+        contingencia=contingencia_v2.bloco(linha),
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,

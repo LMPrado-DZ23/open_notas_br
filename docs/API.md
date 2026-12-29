@@ -2919,7 +2919,7 @@ Corpo: `application/json`: InutilizacaoV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir
-- `409`: Referência com outro corpo
+- `409`: Referência com outro corpo; ou NUMERO_EM_USO: a faixa tem nota em contingência ainda sem desfecho
 - `504`: Autorizador sem resposta: repita a mesma referência
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)

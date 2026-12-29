@@ -13,8 +13,10 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, Integer, and_, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contingencia import servico as contingencia
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.numeracao import CSTAT_INUTILIZADA, CSTAT_NUMERO_PRESO
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
@@ -59,16 +61,23 @@ def respondeu(codigos: frozenset[str]) -> ColumnElement[bool]:
 
 #: Documento da simulação, que divide o contador com a homologação (o aviso não cobra o número dele).
 SIMULADO = _do_documento_v2(DocumentoV2.ambiente == "simulacao")
+#: Emitido em contingência e ainda sem desfecho: a nota vai ao autorizador com este número.
+EM_CONTINGENCIA = exists().where(
+    DocumentoContingencia.tenant_id == FiscalDocument.tenant_id,
+    DocumentoContingencia.fiscal_document_id == FiscalDocument.id,
+    contingencia.na_fila(),
+)
 #: O documento segura o número: autorizado, denegado, sem veredito ou preso no autorizador.
 OCUPA = or_(
     COM_PROTOCOLO,
     FiscalDocument.codigo_status.is_(None),
+    EM_CONTINGENCIA,
     respondeu(CSTAT_DENEGADA | STATUS_EM_ABERTO | CSTAT_DESTINO_CONHECIDO | CSTAT_NUMERO_PRESO),
 )
 DENEGADO = respondeu(CSTAT_DENEGADA)
 #: Sem veredito: reconsultar pode resolver. O de destino conhecido fica de fora.
 EM_ABERTO = and_(
-    or_(FiscalDocument.codigo_status.is_(None), respondeu(STATUS_EM_ABERTO)),
+    or_(FiscalDocument.codigo_status.is_(None), EM_CONTINGENCIA, respondeu(STATUS_EM_ABERTO)),
     ~respondeu(CSTAT_DENEGADA | CSTAT_DESTINO_CONHECIDO),
 )
 
