@@ -31,9 +31,11 @@ from app.api.v2 import dce, documentos, nfag, nfcom, nfgas, transportes
 from app.api.v2.documentos import DocumentoV2Out, avisar_mudanca, registro_obrigatorio
 from app.contingencia import consulta, desfecho
 from app.contingencia import servico as contingencia
+from app.contingencia.transmissao import RetornoTransmissao
 from app.contrato_v2 import avisos, reconsulta, venda
 from app.contrato_v2 import contingencia as contrato
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.prova import denegada
 from app.contrato_v2.simulador_contingencia import autorizador_simulado
 from app.core import auditoria, retorno_de_evento
 from app.core.ambiente import ambiente_fiscal
@@ -44,6 +46,8 @@ from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import (
     STATUS_AUTORIZADA,
     STATUS_EPEC_RECUSADO,
+    STATUS_FINAIS,
+    STATUS_PENDENTE,
     STATUS_SEM_CONFIRMACAO,
     DocumentoContingencia,
 )
@@ -368,11 +372,20 @@ async def _exigir_o_epec(
             autorizador_simulado(alvo.modelo) if simulada else transporte,
             ator=ator,
         )
-    except (ErroTransporte, ErroSefazDefinitivo, ErroValidacaoNFe, ValueError) as exc:
+    except consulta.ChaveDeOutroXml:
+        raise documentos.autorizacao_de_outro_xml(registro) from None
+    except (
+        consulta.ConsultaSemDesfecho,
+        ErroTransporte,
+        ErroSefazDefinitivo,
+        ErroValidacaoNFe,
+        ValueError,
+    ) as exc:
         # `ValueError`: resposta fora do leiaute ou de outra chave.
         causa = exc
     await db.refresh(linha)
-    if contrato.falta_o_epec(linha) and not contingencia.encerrada_sem_epec(linha):
+    # Rejeitada: encerrada agora, ou denegada pela própria consulta; o EPEC recusado tem situação própria e continua faltando.
+    if contrato.falta_o_epec(linha) and linha.status not in STATUS_FINAIS:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
@@ -394,17 +407,54 @@ async def _procurar_epec(
     ator: str,
 ) -> str:
     """O EPEC que ficou sem resposta: a consulta da chave o lista com o protocolo (124, MOC 7.0 §3.3.16), ou diz que não o
-    conhece (217). A resposta que não fala da chave (serviço parado, consumo indevido) não muda nada."""
+    conhece (217). Com o `protNFe` a nota já tem desfecho, e é ele que se grava. A resposta que não fala da chave (serviço
+    parado, consumo indevido) não muda nada."""
     saiu_em = retorno_de_evento.agora()
     situacao = await reconsulta.consultar(
         transporte, url=alvo.url, chave=alvo.chave, tp_amb=alvo.ambiente
     )
+    if situacao.documento_conhecido and await _gravar_desfecho(db, alvo, transporte, ator=ator):
+        return situacao.cstat
     if situacao.eventos or situacao.documento_conhecido or situacao.cstat == CSTAT_SO_O_EPEC:
         await _anotar_presenca(db, alvo, situacao, ator=ator)
     elif situacao.cstat == consulta.CSTAT_NAO_CONSTA:
         await _anotar_ausencia(db, registro, alvo, situacao, saiu_em=saiu_em, ator=ator)
     await db.commit()
     return situacao.cstat
+
+
+async def _gravar_desfecho(
+    db: AsyncSession, alvo: consulta.AlvoDaConsulta, transporte: TransporteSOAP, *, ator: str
+) -> bool:
+    """O autorizador tem a nota a que faltava o EPEC: a consulta comum grava a autorização ou o cancelamento, com a prova, e
+    a linha acompanha; a denegação fecha a nota. `False`: a resposta não prova desfecho nenhum."""
+    # A consulta comum pergunta de novo: nada fica travado durante a rede.
+    await db.commit()
+    cstat = await consulta.consultar(
+        db, alvo, transporte, origem=Origem(ator, "contingencia.reconsultar")
+    )
+    linha, documento = await _reler(db, alvo.tenant_id, alvo.chave)
+    if await desfecho.sincronizar(
+        db, ator=ator, tenant_id=alvo.tenant_id, linha=linha, documento=documento
+    ):
+        return True
+    if not denegada(linha.modelo, cstat) or contingencia.envio_vigente(linha):
+        await db.commit()
+        return False
+    linha.epec_ausente_desde = linha.proxima_tentativa = None
+    await desfecho.gravar_retorno(
+        db,
+        ator=ator,
+        tenant_id=alvo.tenant_id,
+        tipo_documento=documento.tipo_documento,
+        linha=linha,
+        documento=documento,
+        retorno=RetornoTransmissao(
+            cstat=cstat, motivo=documento.mensagem_status, protocolo=None, proc=None
+        ),
+    )
+    await db.commit()
+    return True
 
 
 async def _anotar_presenca(
@@ -415,7 +465,7 @@ async def _anotar_presenca(
     ator: str,
 ) -> None:
     """O autorizador conhece a chave: a ausência contada até aqui não vale, e o EPEC com protocolo é gravado. A nota já
-    encerrada reabre, também sem o protocolo: com o EPEC registrado e sem ela, o emitente ficaria bloqueado sem saber."""
+    encerrada só reabre com ele: registrado sem ela, o emitente ficaria bloqueado. Sem o protocolo, a vigia recomeça."""
     prova = next(
         (
             item
@@ -428,6 +478,10 @@ async def _anotar_presenca(
     if not contrato.epec_sem_registro(linha) or contingencia.envio_vigente(linha):
         return
     encerrada = contingencia.encerrada_sem_epec(linha)
+    if encerrada and prova is None:
+        linha.epec_ausente_desde = retorno_de_evento.agora()
+        contingencia.marcar_vigia(linha)
+        return
     linha.epec_ausente_desde = None
     if encerrada:
         contingencia.reabrir_encerrada(linha)
@@ -561,7 +615,8 @@ async def dar_um_passo(
         assert registro is not None  # só a nota do `/v2` tem a venda que a encerra
         await reconsultar(db, tenant, registro, transporte=transporte, ator=ator)
         await db.refresh(linha)
-        if contingencia.encerrada_sem_epec(linha):
+        if linha.status != STATUS_PENDENTE:
+            # Segue encerrada, ou a consulta trouxe o desfecho da nota.
             return
     if contrato.falta_o_epec(linha):
         await rotas_v1.enviar_epec_da_linha(

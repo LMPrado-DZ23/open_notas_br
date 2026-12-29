@@ -74,6 +74,7 @@ from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS,
     STATUS_AUTORIZADA,
+    STATUS_FINAIS,
     STATUS_SEM_CONFIRMACAO,
     DocumentoContingencia,
 )
@@ -532,12 +533,13 @@ async def enviar_epec_da_linha(
 ) -> contingencia.ContingenciaOut:
     """O registro do EPEC, comum a esta rota, à do `/v2` e ao worker."""
     exigir_escopo_de_transmissao(tenant)
-    await desfecho.resolver_anterior(
-        db, linha=await _linha(db, tenant, chave), transporte=transporte, ator=ator
-    )
+    lida = await _linha(db, tenant, chave)
+    terminada = lida.status in STATUS_FINAIS
+    await desfecho.resolver_anterior(db, linha=lida, transporte=transporte, ator=ator)
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
-    if contingencia.encerrada_sem_epec(linha):
+    if contingencia.encerrada_sem_epec(linha) or (not terminada and linha.status in STATUS_FINAIS):
+        # O desfecho que a consulta deste pedido achou é a resposta dele: nada a enviar.
         await db.commit()
         return contingencia.para_saida(linha)
     # O EPEC regrava o estado da linha: com a transmissão da NF-e em voo, apagaria a marca do envio.

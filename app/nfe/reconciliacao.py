@@ -577,10 +577,12 @@ async def reconciliar(
             eventos=eventos,
             origem=origem,
         )
-        # A fatura da v1 pode ter ficado em processamento, ou rejeitada pela versão que não reconhecia o 120.
+    cancelada = xml_autorizado is not None and foi_cancelada(documento)
+    if xml_autorizado and not cancelada:
+        # A fatura da v1 pode ter ficado em processamento, ou rejeitada pela versão que não reconhecia o 120. A da cancelada
+        # já foi fechada com o cancelamento.
         await fechar_fatura(sessao, documento, StatusFatura.AUTORIZADA)
     await sessao.commit()
-    cancelada = xml_autorizado is not None and foi_cancelada(documento)
 
     return ResultadoReconciliacao(
         chave=chave,

@@ -22,8 +22,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   primeira já está autorizada, a EPEC sem o evento só sai quando a consulta da chave dela traz o registro. Sem ele, 504 com a referência da
   primeira.
 * **Essa EPEC agora termina.** Com duas consultas 217 separadas por uma hora ou mais, ela passa a `rejeitado`, com o 217 literal, a
-  explicação em `rejeicao.motivo` e a primeira em `outra_nota_da_venda`. Se o evento aparecer depois, ela reabre com aviso e é transmitida.
-  Migration 0106.
+  explicação em `rejeicao.motivo` e a primeira em `outra_nota_da_venda`. Se o evento aparecer depois, com o protocolo, ela reabre com aviso e
+  é transmitida. Se a consulta traz a própria nota, ela termina autorizada, cancelada ou denegada. Migration 0106.
 * Inutilizar faixa com o número de nota em contingência sem desfecho, ou com EPEC registrado e não autorizada, responde 409
   `NUMERO_EM_USO`, na `/v1` e na `/v2`. Em `GET /v2/{modelo}/series/{serie}` esse número aparece em aberto, e o de nota recusada com 691 ou
   692 não aparece como lacuna.
@@ -41,7 +41,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * A resposta do envio da NF-e e da NFC-e só autoriza com o `tpAmb` do ambiente e, quando vem, o `digVal` do XML enviado, na `/v1` e na
   `/v2`. Se um deles diverge, a nota fica sem desfecho e a consulta decide. Antes a `/v1` devolvia `autorizada: true`.
 * `cenario_simulacao` da NF-e e da NFC-e ganha `autorizar_com_alerta`.
-* `POST /v1/nfe/{chave}/reconciliar` e o da NFC-e passam a fechar a fatura como autorizada quando a consulta traz a prova.
+* `POST /v1/nfe/{chave}/reconciliar` e o da NFC-e passam a fechar a fatura como autorizada quando a consulta traz a prova, e como cancelada
+  quando ela traz também o cancelamento.
 * `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a
   partir de 01/03/2027** (NT 2027.001, rejeição 365), e não mais desde 01/01/2027. O aviso
   `TOTAL_COM_CBS_IBS_DE_TESTE` passa a existir só na NF-e, na NFC-e e na NFS-e nacional.

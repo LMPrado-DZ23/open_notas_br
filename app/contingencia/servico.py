@@ -417,11 +417,12 @@ def anotar_duplicidade(linha: DocumentoContingencia, *, cstat: str, motivo: str 
 
 
 def anotar_autorizada_por_consulta(linha: DocumentoContingencia) -> None:
-    """O documento recebeu protocolo por consulta/reconciliação: a linha passa a autorizada."""
+    """O documento recebeu protocolo por consulta/reconciliação: a linha passa a autorizada, e sai da fila."""
     if linha.ultimo_motivo == EM_VOO:
         linha.ultimo_motivo = None
     linha.status = STATUS_AUTORIZADA
     linha.autorizado_em = datetime.now(UTC)
+    linha.proxima_tentativa = None
 
 
 def anotar_sem_confirmacao(linha: DocumentoContingencia, *, motivo: str) -> None:

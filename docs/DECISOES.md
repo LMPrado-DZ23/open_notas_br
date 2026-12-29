@@ -5220,7 +5220,8 @@ ficava pendente para sempre, com o número reservado.
    | Resposta da consulta da chave de B | Efeito |
    |---|---|
    | 217, sem protocolo nem evento | conta |
-   | 124, protocolo da nota ou qualquer evento listado | zera: a SEFAZ conhece a chave |
+   | 124 ou qualquer evento listado | zera: a SEFAZ conhece a chave |
+   | a própria nota, com o protocolo conferido | grava o desfecho dela: autorizada, cancelada ou denegada (item 11) |
    | novo envio do evento | zera: o 217 de antes não fala dele |
    | sem resposta, ilegível, de outra chave | nada: não é resposta sobre esta chave |
    | 108, 109, 656 e as demais | nada: falam do serviço, não da nota |
@@ -5234,10 +5235,11 @@ ficava pendente para sempre, com o número reservado.
    `outra_nota_da_venda` traz A enquanto ela valer. Worker, `/regularizar`, `/reconsultar` e as duas rotas da `/v1` passam pelo mesmo ponto,
    com a venda travada. Repetir devolve o mesmo desfecho.
 5. **O evento que aparece depois reabre B.** O worker consulta a encerrada uma vez por dia até o fim das 168 horas, quando o EPEC sem a nota
-   passaria a bloquear o emitente (§3.3.8, p. 38), e no mínimo por um dia; sem resposta, de novo em uma hora. Se a SEFAZ passa a conhecer a
-   chave, B volta a `em_contingencia` (`situacao_incerta` se a resposta não traz o protocolo do evento), com webhook e trilha
-   (`contingencia.reabrir`), e a fatura volta a processamento. A nota então sai, com A em `outra_nota_da_venda`: as duas valem, e o emitente
-   cancela uma. Deixar B de fora bloquearia os EPEC dele.
+   passaria a bloquear o emitente (§3.3.8, p. 38), e no mínimo por um dia; sem resposta, de novo em uma hora. Se a resposta traz o
+   evento com o protocolo, B volta a `em_contingencia`, com webhook e trilha (`contingencia.reabrir`), e a fatura volta a processamento. A
+   nota então sai, com A em `outra_nota_da_venda`: as duas valem, e o emitente cancela uma. Deixar B de fora bloquearia os EPEC dele. Sinal
+   sem prova (124 sem o protocolo, outro evento listado, 101 sem o evento do cancelamento) não reabre nem avisa: só recomeça a contagem e a
+   vigia, porque a SEFAZ conhece a chave.
 6. **A encerrada não volta a ser enviada**, mesmo que A seja cancelada depois: a venda segue com uma nota nova.
 7. **O número só fica livre no fim.** Enquanto B não termina, a série o mostra em aberto, e inutilizar a faixa recebe 409 `NUMERO_EM_USO`, na
    `/v1` e na `/v2`, sem ir ao autorizador. A trava vale para toda contingência sem desfecho e para a nota com EPEC registrado e não
@@ -5248,6 +5250,10 @@ ficava pendente para sempre, com o número reservado.
    diferente de 573 e 485 tirava da fila uma nota com EPEC válido.
 10. **A FS-DA tem prazo:** 168 horas da emissão (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º). As já gravadas o recebem na migration,
     e ela passa a ter o aviso de prazo e a janela das 6 horas da substituta.
+11. **A SEFAZ pode ter a própria nota.** Quando a consulta de B, encerrada ou incerta, traz o `protNFe`, a consulta comum confere o protocolo
+    com o XML assinado e grava o desfecho: autorizada, cancelada (com o evento) ou denegada. Fatura, webhook e trilha acompanham, e nada é
+    enviado. Antes B ficava incerta para sempre. Protocolo de outro XML é 409 `AUTORIZACAO_DE_OUTRO_XML`, sem gravar nada. A fatura da nota que
+    a consulta acha cancelada passa a `cancelled`; saía como autorizada.
 
 ### O que fica fora
 

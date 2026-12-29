@@ -58,6 +58,8 @@ STATUS = (
     STATUS_SEM_CONFIRMACAO,
     STATUS_EPEC_RECUSADO,
 )
+#: Linha com desfecho: a nota não espera mais nada do autorizador.
+STATUS_FINAIS = (STATUS_AUTORIZADA, STATUS_REJEITADA)
 
 
 class DocumentoContingencia(Base, MixinId, MixinTimestamps):

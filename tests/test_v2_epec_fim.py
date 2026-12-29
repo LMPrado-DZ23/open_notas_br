@@ -7,6 +7,7 @@ emitente é avisado. Rota real, PostgreSQL real e o autorizador dublê de `tests
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -38,9 +39,10 @@ from tests.contingencia_v2_comum import (
     rodar_worker,
     rota,
 )
-from tests.contrato_v2_comum import situacao
+from tests.contrato_v2_comum import prot_nfe, situacao
 from tests.test_contrato_v2_operacoes import _inutilizar, _pedido_inut
-from tests.test_nfe_autorizada_com_alerta import sefaz
+from tests.test_impressos_sinal_da_consulta import _evento_nfe
+from tests.test_nfe_autorizada_com_alerta import protocolo_120, sefaz
 from tests.test_v2_chave_cedida_contingencia import _gravar
 from tests.test_v2_substituta_no_prazo import _autorizada_e_epec_sem_registro
 
@@ -48,6 +50,8 @@ __all__ = ["sefaz"]
 
 QUEM = ["worker", "regularizar", "reconsultar", "v1-transmitir", "v1-epec"]
 FOLGA = timedelta(hours=1)
+PROT_DA_NOTA = "152260000000077"
+DE_OUTRO_XML = "A" * 27 + "="
 PROTOCOLO = b"<nProt>891260000000001</nProt>"
 
 
@@ -407,14 +411,123 @@ async def test_o_epec_que_aparece_depois_reabre_a_nota(cena, sefaz, sessao_db, q
     ]
 
 
-async def test_o_epec_que_aparece_sem_protocolo_tambem_avisa(cena, sefaz, sessao_db) -> None:
-    await cena.encerrar()
-    avisado = len(await avisos(sessao_db, cena.b))
-    sefaz.consulta = _sem_protocolo(sefaz)
+def _digest(assinado: str) -> str:
+    return re.search("<DigestValue>([^<]+)<", assinado)[1]
+
+
+def _conhecida(chave: str, digest: str, cstat: str):
+    """A consulta de quem tem a nota: o `protNFe` dela, e na 101 também o evento do cancelamento."""
+    nota = "100" if cstat == "101" else cstat
+    prot = protocolo_120(chave, digest, cstat=nota, nprot=PROT_DA_NOTA)
+    eventos = (_evento_nfe(chave, autorizacao=PROT_DA_NOTA),) if cstat == "101" else ()
+    return lambda _corpo: situacao(chave, cstat=cstat, protocolo=prot, eventos=eventos)
+
+
+@pytest.mark.parametrize("antes", ["encerrada", "incerta"])
+@pytest.mark.parametrize("quem", ["worker", "regularizar", "reconsultar"])
+@pytest.mark.parametrize(
+    ("cstat", "estado", "fatura"),
+    [
+        ("100", "autorizado", StatusFatura.AUTORIZADA),
+        ("302", "denegado", StatusFatura.REJEITADA),
+        ("101", "cancelado", StatusFatura.CANCELADA),
+    ],
+)
+async def test_a_nota_que_a_sefaz_tem_ganha_o_desfecho_dela(
+    cena, sefaz, sessao_db, antes, quem, cstat, estado, fatura
+) -> None:
+    """O `protNFe` na consulta da nota sem EPEC é o desfecho da nota, com a prova; nada é enviado de novo."""
+    if antes == "encerrada":
+        await cena.encerrar()
+    avisado, enviados = len(await avisos(sessao_db, cena.b)), cena.enviados()
+    sefaz.consulta = _conhecida(cena.chave, _digest((await cena.documento()).xml_assinado), cstat)
+    passo = await cena.agir(quem)
+    assert quem == "worker" or passo.status_code == 200, passo.text
+    b, linha = await cena.ler(), await cena.linha()
+    assert (b["estado"], await cena.fatura()) == (estado, fatura)
+    assert cena.enviados() == enviados
+    assert not servico.encerrada_sem_epec(linha) and linha.proxima_tentativa is None
+    novos = [aviso for _, aviso in (await avisos(sessao_db, cena.b))[avisado:]]
+    assert set(novos) == {estado}, novos
+    if estado == "denegado":
+        assert (linha.status, b["rejeicao"]["cStat"]) == ("rejeitada", "302")
+    else:
+        assert (linha.status, b["prova"]["nProt"]) == ("autorizada", PROT_DA_NOTA)
+    # O desfecho é o fim: ninguém pergunta de novo.
+    consultas = sefaz.quantas("consulta")
+    await cena.agir("worker")
+    assert (sefaz.quantas("consulta"), cena.enviados()) == (consultas, enviados)
+
+
+async def test_a_denegacao_lida_com_o_envio_em_voo_espera_a_resposta_dele(
+    cena, sefaz, relogio
+) -> None:
+    """Quem grava o desfecho é o envio que está na rede; a consulta só leu."""
+    await _gravar(
+        update(DocumentoContingencia).values(
+            epec_motivo=servico.EPEC_EM_VOO, proxima_tentativa=relogio() + timedelta(minutes=3)
+        )
+    )
+    sefaz.consulta = _conhecida(cena.chave, _digest((await cena.documento()).xml_assinado), "302")
     assert (await cena.agir("reconsultar")).json()["estado"] == "situacao_incerta"
-    assert (await avisos(sessao_db, cena.b))[avisado:] == [
-        ("documento.estado_alterado", "situacao_incerta")
-    ]
+    linha = await cena.linha()
+    assert (linha.status, linha.epec_motivo) == ("pendente", servico.EPEC_EM_VOO)
+
+
+async def test_a_autorizada_achada_no_envio_pela_v1_nao_sai_de_novo(cena, sefaz) -> None:
+    enviados = cena.enviados()
+    sefaz.consulta = _conhecida(cena.chave, _digest((await cena.documento()).xml_assinado), "100")
+    feito = await cena.agir("v1-transmitir")
+    assert feito.status_code == 200, feito.text
+    assert feito.json()["contingencia"]["status"] == "autorizada"
+    assert cena.enviados() == enviados
+    # O EPEC pedido depois, com a autorização já gravada, é recusado.
+    assert (await cena.agir("v1-epec")).status_code == 409
+    assert cena.enviados() == enviados
+
+
+@pytest.mark.parametrize("antes", ["encerrada", "incerta"])
+@pytest.mark.parametrize("quem", ["regularizar", "reconsultar"])
+async def test_o_protocolo_que_nao_confere_nao_grava_nada(cena, sefaz, antes, quem) -> None:
+    """Autorizada para um XML que nenhuma tentativa da venda assinou: nada é gravado, e a encerrada segue vigiada."""
+    if antes == "encerrada":
+        await cena.encerrar()
+    sefaz.consulta = _conhecida(cena.chave, DE_OUTRO_XML, "100")
+    recusado = await cena.agir(quem)
+    assert (recusado.status_code, recusado.json()["codigo"]) == (409, "AUTORIZACAO_DE_OUTRO_XML")
+    assert (await cena.documento()).xml_autorizado is None
+    encerrada = servico.encerrada_sem_epec(await cena.linha())
+    assert ((await cena.ler())["estado"], encerrada) == (
+        ("rejeitado", True) if antes == "encerrada" else ("situacao_incerta", False)
+    )
+
+
+@pytest.mark.parametrize(
+    "sinal", ["124-sem-protocolo", "124-sem-evento", "outro-evento", "101-sem-prova"]
+)
+async def test_o_sinal_fraco_so_recomeca_a_contagem_da_encerrada(
+    cena, sefaz, sessao_db, relogio, sinal
+) -> None:
+    """Sem o EPEC provado a encerrada não reabre nem avisa; a vigia recomeça, porque a SEFAZ conhece a chave."""
+    await cena.encerrar()
+    avisado = await avisos(sessao_db, cena.b)
+    relogio.instante = (await cena.linha()).prazo_transmissao
+    if sinal == "124-sem-protocolo":
+        sefaz.consulta = _sem_protocolo(sefaz)
+    elif sinal == "124-sem-evento":
+        sefaz.consulta = lambda corpo: situacao(chave_de(corpo), cstat="124")
+    elif sinal == "outro-evento":
+        sefaz.consulta = lambda corpo: _sem_protocolo(sefaz)(corpo).replace(b">124<", b">217<")
+    else:
+        prot = prot_nfe(cena.chave, DE_OUTRO_XML)
+        sefaz.consulta = lambda corpo: situacao(chave_de(corpo), cstat="101", protocolo=prot)
+    assert (await cena.agir("reconsultar")).json()["estado"] == "rejeitado"
+    linha = await cena.linha()
+    assert servico.encerrada_sem_epec(linha) and linha.epec_ausente_desde == relogio()
+    assert linha.proxima_tentativa == relogio() + timedelta(days=1)
+    assert await avisos(sessao_db, cena.b) == avisado
+    assert await cena.trilha("contingencia.reabrir") == []
+    assert await cena.fatura() is StatusFatura.REJEITADA
 
 
 async def _rodada(sefaz, relogio) -> int:
