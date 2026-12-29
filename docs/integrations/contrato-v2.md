@@ -1393,8 +1393,9 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   uma `409`.
 - Se o autorizador autorizar duas tentativas da mesma venda (a anterior chegou depois que a substituta já
   tinha saído), a leitura de cada uma traz `outra_nota_da_venda`. Cancele a que não acobertou a operação. O
-  campo só aparece quando as duas estão autorizadas: com a substituta ainda `em_contingencia`, os dois lados
-  vêm nulos, e a reconsulta da anterior mostra se ela foi autorizada.
+  campo não aparece com a substituta ainda `em_contingencia`: os dois lados vêm nulos, e a reconsulta da
+  anterior mostra se ela foi autorizada. Na NF-e e na NFC-e, com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, só a
+  substituta está autorizada, e a anterior segue sem resposta: reconsulte-a, e cancele-a se vier autorizada.
 - Documento fiscal novo, sem `substitui_referencia` (substituição fiscal, complemento, ajuste, estorno), não é
   tentativa da venda e sai com a original autorizada. Na NFS-e e na NFC-e, a nota que entrou no lugar da original
   passa a ser a da venda: ela barra outra tentativa e aparece em `outra_nota_da_venda`.
@@ -1404,7 +1405,9 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   em `prova_evento`, e não a do segundo pedido.
 - A venda é conferida de novo na hora do envio. Barrada ali, a tentativa termina `erro_envio` e nada vai ao
   autorizador. O documento já emitido em contingência continua `em_contingencia` e na fila: cancele a outra
-  nota, e ele é transmitido.
+  nota, e ele é transmitido. Já foi entregue, e por isso sai em dois casos: a NFC-e off-line com a NFC-e normal da
+  venda autorizada, que só então pode ser cancelada por substituição; e a NF-e ou NFC-e nas últimas 6 horas do
+  prazo dela, se a anterior continua sem resposta.
 - "Não consta" (217) não é definitivo: `/reconsultar` em `erro_envio` pergunta de novo ao autorizador (menos na NFS-e).
 - Se uma queda deixar duas substitutas da mesma venda sem desfecho, `/regularizar` responde 409 nas duas: cada
   uma barra a outra. Chame `/reconsultar` em cada uma: a que o autorizador não conhece deixa de barrar, e a
@@ -1733,7 +1736,13 @@ NF-e ou NFC-e que uma versão anterior gravou como `rejeitado` com `cStat` 120 a
 `GET /v2/pendentes`. Chame `/reconsultar`: ela vira `autorizado` com a prova, sem nova emissão. Até lá a venda não
 aceita outra nota (409 `TENTATIVA_ANTERIOR_NAO_FINAL`). Se a venda já tinha sido reemitida com a mesma chave, reconsulte
 qualquer das duas: a autorizada fica com a chave, e a outra termina `rejeitado` com 204. A substituta em contingência que
-ainda não saiu espera a primeira: sem resposta sobre ela, `/regularizar` devolve 504 e nada é transmitido.
+ainda não saiu espera a primeira: sem resposta sobre ela, `/regularizar` devolve 504 com a referência e a chave da
+primeira, e nada é transmitido. Quando faltam 6 horas ou menos para o prazo de transmissão da substituta, ou ele já
+venceu, ela sai mesmo assim, com a primeira em `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: reconsulte a
+primeira, e cancele-a se vier autorizada. A EPEC sem o evento registrado, que não tem impresso, continua esperando,
+salvo se o autorizador respondeu 573 ou 485 ao evento (ele já o tem).
+Com a primeira já autorizada, essa EPEC só sai quando a consulta da chave dela traz o registro do evento: até lá,
+504 com a referência da primeira, e ela segue pendente.
 Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
 
 Três avisos falam de rejeição pelo autorizador:
