@@ -1026,8 +1026,10 @@ class TestRepresentacaoHandler:
         doc = documento_da(invoice)
         chamadas: list[tuple[Any, ...]] = []
 
-        def gerar(tipo: str, xml: bytes, *, formato: str, situacao: Any) -> bytes:
-            chamadas.append((tipo, xml, formato))
+        def gerar(
+            tipo: str, xml: bytes, *, formato: str, situacao: Any, simulacao: bool | None
+        ) -> bytes:
+            chamadas.append((tipo, xml, formato, simulacao))
             return b"%PDF-1.4 repr"
 
         monkeypatch.setattr(emissoes, "gerar_representacao", gerar)
@@ -1040,7 +1042,7 @@ class TestRepresentacaoHandler:
         )
 
         assert resposta.body == b"%PDF-1.4 repr"
-        assert chamadas == [(TipoDocumento.NFSE.value, NFSE_XML.encode("utf-8"), "danfse")]
+        assert chamadas == [(TipoDocumento.NFSE.value, NFSE_XML.encode("utf-8"), "danfse", None)]
         assert resposta.headers["content-disposition"].startswith('inline; filename="danfse-')
 
     async def test_emissao_inexistente_da_404(self) -> None:

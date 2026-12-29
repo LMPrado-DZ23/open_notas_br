@@ -117,7 +117,7 @@ async def _enviar(quem: dict[str, Any], porta: int) -> httpx.Response:
 async def test_credencial_recusada_nao_ocupa_vaga_nem_espera_o_corpo(
     porta, pronto, sessao_db
 ) -> None:
-    """A resposta vem com o corpo pela metade, igual à das outras rotas, e o envio válido passa com todas abertas."""
+    """A resposta vem com o corpo pela metade, igual à das outras rotas sem documento, e o envio válido passa com todas abertas."""
     so_leitura = await _outra_empresa(porta)
     await sessao_db.execute(
         update(Tenant).where(Tenant.slug == so_leitura["slug"]).values(api_key_escopos=["leitura"])
@@ -134,7 +134,7 @@ async def test_credencial_recusada_nao_ocupa_vaga_nem_espera_o_corpo(
     assert VAGAS.ocupadas == 0
     async with httpx.AsyncClient() as http:
         vizinha = await http.get(
-            f"http://127.0.0.1:{porta}/v2/nfse-nacional/documentos/x",
+            f"http://127.0.0.1:{porta}/v2/pendentes",
             headers={"X-API-Key": "chave-0"},
         )
     assert vizinha.json() == respostas[0][2]

@@ -176,6 +176,8 @@ _CANCELAMENTO_POR_SUBSTITUICAO = "110112"
 _NS_NFE = "{http://www.portalfiscal.inf.br/nfe}"
 _TPEMIS_NORMAL = "1"
 _TPEMIS_OFFLINE = "9"
+#: A NF-e que circula antes da autorização: EPEC e FS-DA.
+_TPEMIS_ENTREGUE = frozenset({"4", "5"})
 
 
 async def conferir_venda(
@@ -209,8 +211,8 @@ async def conferir_venda(
 
 def fim_do_prazo(linha: DocumentoContingencia) -> bool:
     """O documento em contingência não espera mais a resposta da primeira nota: falta a `FOLGA_DA_ANTERIOR`, ou menos. A
-    EPEC sem o evento registrado não tem impresso (MOC 7.0 §3.3.1): ninguém a recebeu, e ela espera."""
-    prazo = None if contingencia.epec_sem_registro(linha) else linha.prazo_transmissao
+    EPEC a que falta o evento não tem impresso (MOC 7.0 §3.3.1): ninguém a recebeu, e ela espera."""
+    prazo = None if contingencia.falta_o_epec(linha) else linha.prazo_transmissao
     return prazo is not None and retorno_de_evento.agora() >= prazo - FOLGA_DA_ANTERIOR
 
 
@@ -241,19 +243,18 @@ async def _deixa_sair(
     substituiu (a irmã emitida depois de ela ser rejeitada continua a barrá-la):
 
     - incerta, quando o prazo dela está no fim (`fim_do_prazo`): a resposta pode nunca vir;
-    - NFC-e normal autorizada, quando esta é a off-line: a normal se cancela por substituição (110112), e o evento exige
-      a off-line autorizada (NT 2018.004 §2.7, regras P15-10 e 5P31-10)."""
+    - autorizada, se esta pode ter sido entregue: a FS-DA e a EPEC com o evento registrado (sem a nota, ele bloqueia o
+      emitente: MOC 7.0 §3.3.8), e a NFC-e off-line no lugar da normal, que se cancela por substituição (110112) com a
+      off-line autorizada (NT 2018.004 §2.7, regras P15-10 e 5P31-10)."""
     if entregue.modelo not in ("55", "65") or not await _substitui(db, entregue, tentativa):
         return False
     if situacao != AUTORIZADA_NA_VENDA:
         return contingencia.estado_vigente(tentativa) in A_RECONSULTAR and fim_do_prazo(entregue)
+    if entregue.modelo == "55":
+        return entregue.tp_emis in _TPEMIS_ENTREGUE and not contingencia.falta_o_epec(entregue)
     dela = await db.get(FiscalDocument, tentativa.fiscal_document_id)
     assert dela is not None  # a autorização foi lida nele
-    return (
-        entregue.modelo == "65"
-        and entregue.tp_emis == _TPEMIS_OFFLINE
-        and (dela.chave or "")[34:35] == _TPEMIS_NORMAL
-    )
+    return entregue.tp_emis == _TPEMIS_OFFLINE and (dela.chave or "")[34:35] == _TPEMIS_NORMAL
 
 
 async def _que_barram(
@@ -525,6 +526,18 @@ async def outra_nota_da_venda(
     return None
 
 
+async def outra_autorizada(db: AsyncSession, registro: DocumentoV2) -> str | None:
+    """Para uma nota ainda sem autorização: a referência da tentativa da mesma venda que está autorizada e não cancelada."""
+    modelo = ModeloV2(registro.modelo)
+    raiz = await raiz_da_cadeia(db, registro.tenant_id, modelo, registro.referencia)
+    async for tentativa, situacao in _que_barram(
+        db, registro.tenant_id, modelo, raiz, ambiente=registro.ambiente, exceto={registro.id}
+    ):
+        if situacao == AUTORIZADA_NA_VENDA:
+            return tentativa.referencia
+    return None
+
+
 async def outra_sem_resposta(
     db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None
 ) -> str | None:
@@ -676,6 +689,7 @@ __all__ = [
     "conferir_fatura_e_soltar",
     "conferir_raiz",
     "conferir_venda",
+    "outra_autorizada",
     "outra_nota_da_venda",
     "outra_sem_resposta",
     "raiz_da_cadeia",

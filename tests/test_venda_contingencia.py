@@ -155,10 +155,13 @@ async def sefaz(tenant_pronto, transporte_falso, sessao_db) -> Autoridade:
 
 
 async def test_na_nfe_em_fsda(cliente, tenant_pronto, sefaz) -> None:
+    """A FS-DA já circula com o impresso: sai com a primeira autorizada, e a aponta para o cancelamento."""
     a, b = await _nfe_em_contingencia(cliente, tenant_pronto, sefaz, "nfe", "5")
-    await _barrada_e_depois_liberada(
-        cliente, tenant_pronto, "nfe", a, b, sefaz, lambda: sefaz.quantas("envio")
-    )
+    await gravar_no_documento(a, **PROVA)
+    antes = sefaz.quantas("envio")
+    enviada = (await rota(cliente, tenant_pronto, "nfe", b, "/regularizar")).json()
+    assert (enviada["estado"], enviada["outra_nota_da_venda"]) == ("autorizado", a), enviada
+    assert sefaz.quantas("envio") == antes + 1
 
 
 async def test_o_epec_que_faltou_tambem_e_conferido(cliente, tenant_pronto, sefaz) -> None:
@@ -178,7 +181,9 @@ async def test_o_epec_que_faltou_tambem_e_conferido(cliente, tenant_pronto, sefa
     sefaz.evento = registrar
     await gravar_no_documento(a, **PROVA)
     antes = sefaz.quantas("evento")
-    barrada(await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/regularizar"), a)
+    parada = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/regularizar")
+    assert (parada.status_code, parada.json()["referencia"]) == (504, corpo["referencia"])
+    assert a in parada.json()["detail"]
     await _soltar_a_fila()
     assert (await rodar_worker(sefaz))["adiadas"] == 1
     assert sefaz.quantas("evento") == antes

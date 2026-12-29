@@ -1332,7 +1332,15 @@ def test_sem_linha_ligada_qualquer_evento_do_tipo_listado_impede_dizer_que_falta
     )
     doc = SimpleNamespace(leiaute=transportes._CTE)
     listado = EventoConsultado("110111", 2, "135", None, None, b"")
-    nf3e = Situacao("100", None, None, None, None, (listado,))
+    nf3e = Situacao(
+        ambiente="2",
+        cstat="100",
+        motivo=None,
+        protocolo_xml=None,
+        protocolo=None,
+        chave_protocolo=None,
+        eventos=(listado,),
+    )
     for tipo, esperado in (("110111", True), ("110110", False)):
         assert transportes._pode_listar(doc, retorno, tipo, None) is esperado
         assert nf3e.pode_listar(tipo, None) is esperado

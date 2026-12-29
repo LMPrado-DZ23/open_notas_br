@@ -18,7 +18,9 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * Venda reemitida com a mesma chave depois de um 120: a consulta devolve a chave e a autorização à primeira nota, agora também em
   contingência (off-line, EPEC e FS-DA) e pelas rotas da `/v1`. A substituta em contingência que ainda não saiu espera o desfecho da primeira;
   nas últimas 6 horas do prazo dela sai mesmo sem ele, com `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`. A EPEC sem o
-  evento registrado, que não tem impresso, continua esperando.
+  evento registrado, que não tem impresso, continua esperando, salvo se o autorizador respondeu 573 ou 485 (já tem o evento). Se a
+  primeira já está autorizada, a EPEC sem o evento só sai quando a consulta da chave dela traz o registro. Sem ele, 504 com a referência da
+  primeira, e a substituta segue pendente.
 * `POST /v1/contingencia/{chave}/transmitir` responde 409 à NF-e em EPEC cujo evento não foi registrado. Antes a enviava, e o autorizador a
   recusava (468).
 * A resposta do envio da NF-e e da NFC-e só autoriza com o `tpAmb` do ambiente e, quando vem, o `digVal` do XML enviado, na `/v1` e na

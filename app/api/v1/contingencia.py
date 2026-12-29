@@ -521,9 +521,9 @@ async def enviar_epec_da_linha(
 ) -> contingencia.ContingenciaOut:
     """O registro do EPEC, comum a esta rota, à do `/v2` e ao worker."""
     exigir_escopo_de_transmissao(tenant)
-    await desfecho.resolver_anterior(
-        db, linha=await _linha(db, tenant, chave), transporte=transporte, ator=ator
-    )
+    linha = await _linha(db, tenant, chave)
+    faltava = contingencia_v2.falta_o_epec(linha)
+    await desfecho.resolver_anterior(db, linha=linha, transporte=transporte, ator=ator)
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
     # O EPEC regrava o estado da linha: com a transmissão da NF-e em voo, apagaria a marca do envio.
@@ -547,6 +547,10 @@ async def enviar_epec_da_linha(
             detalhe="a NF-e já foi autorizada: o EPEC não se registra depois da autorização (MOC 7.0 §5.12.4)",
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
+    if faltava and not contingencia_v2.falta_o_epec(linha):
+        # A consulta que veio antes já trouxe o registro: o evento não sai de novo.
+        await db.commit()
+        return contingencia.para_saida(linha)
     documento = await _documento(db, linha)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
