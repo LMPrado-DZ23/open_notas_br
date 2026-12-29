@@ -43,7 +43,11 @@ def colapsar(texto: str) -> str:
 
 def conferir_golden(nome: str, pdf: bytes) -> None:
     """Compara o texto do `pdf` com `tests/fixtures/golden/<nome>.txt`."""
-    atual = texto_normalizado(pdf)
+    conferir_texto(nome, texto_normalizado(pdf))
+
+
+def conferir_texto(nome: str, atual: str) -> None:
+    """Compara `atual` com `tests/fixtures/golden/<nome>.txt`."""
     caminho = PASTA_GOLDEN / f"{nome}.txt"
 
     if os.environ.get(VARIAVEL_REGENERAR) == "1":

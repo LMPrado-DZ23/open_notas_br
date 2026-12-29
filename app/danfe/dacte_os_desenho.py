@@ -80,7 +80,7 @@ class _MontagemOS(Montagem):
                 )
             )
         uso = self.fila(
-            "USO",
+            "",
             ("USO EXCLUSIVO DO EMISSOR DO CT-E", d.uso_emissor, 140),
             ("RESERVADO AO FISCO", d.reservado_fisco, 60),
         )

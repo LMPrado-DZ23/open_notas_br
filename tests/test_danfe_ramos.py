@@ -22,6 +22,7 @@ from xml.etree import ElementTree as ET
 
 from app.danfe.a4 import extrair_danfe_a4
 from app.danfe.a4_desenho import gerar_danfe_a4
+from app.danfe.avisos_do_impresso import coletar
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 from app.danfe.formatos import quebrar
@@ -146,13 +147,14 @@ class TestNfceRamos:
         assert dados.informacoes_adicionais == "Pedido 1234 do cliente"
         assert "Pedido 1234 do cliente" in texto_do_pdf(gerar_cupom(dados))
 
-    def test_campos_ausentes_ficam_listados_no_cupom(self) -> None:
+    def test_campos_ausentes_vao_para_a_resposta_e_nao_para_o_cupom(self) -> None:
         xml = sem_campo(nfe(modelo="65"), "NFe/infNFe/emit/xNome")
         dados = extrair_cupom(xml)
         assert dados.ausentes == ["emitente_nome"]
-        corpo = texto_do_pdf(gerar_cupom(dados))
-        assert "Campos ausentes no XML" in corpo
-        assert "emitente_nome" in corpo
+        with coletar() as ausentes:
+            corpo = texto_do_pdf(gerar_cupom(dados))
+        assert ausentes == ["emitente_nome"]
+        assert "Campos ausentes" not in corpo and "emitente_nome" not in corpo
 
     def test_qr_code_fora_do_suplemento_padrao_e_encontrado(self) -> None:
         # Há emissores que serializam o `qrCode` fora de `infNFeSupl`. O cupom

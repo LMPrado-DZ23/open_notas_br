@@ -27,6 +27,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
+from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.comum import (
     MARGEM_QR,
     TEXTO_VIA_ESTABELECIMENTO,
@@ -340,8 +341,6 @@ def _desenhar(bobina: _Bobina, dados: DadosCupom) -> None:
             f"Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ {dados.valor_tributos}"
         )
     bobina.texto(dados.informacoes_adicionais)
-    if dados.ausentes:
-        bobina.texto(f"Campos ausentes no XML: {', '.join(dados.ausentes)}")
 
 
 def gerar_cupom(dados: DadosCupom, *, largura_mm: int = 80) -> bytes:
@@ -350,6 +349,7 @@ def gerar_cupom(dados: DadosCupom, *, largura_mm: int = 80) -> bytes:
     A altura só se conhece depois de desenhar: a primeira passada, numa folha de altura máxima, mede; a segunda desenha
     na altura medida, ou em folhas de altura máxima quando o conteúdo não cabe numa.
     """
+    registrar_ausentes(dados.ausentes)
     tamanho = (largura_mm * mm, ALTURA_MAXIMA)
     medida = _Bobina(novo_canvas(BytesIO(), pagesize=tamanho), largura_mm, ALTURA_MAXIMA)
     _desenhar(medida, dados)

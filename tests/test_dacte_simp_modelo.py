@@ -194,3 +194,87 @@ def test_sem_protocolo_e_sem_qr_nenhuma_frase_nossa_e_o_aviso_e_coletado(xml) ->
     corpo = _corpo(pdf)
     for frase in ("Gerado localmente", "não encontrados", "não presente", "Anexo II"):
         assert frase not in corpo, frase
+
+
+def _no_quadro(pdf: bytes, titulo: str, rotulo: str) -> list[str]:
+    """Os valores logo abaixo de cada `rotulo` entre o título `titulo` e o título do quadro seguinte."""
+    (pagina,) = ler_paginas(pdf)
+    titulos = {t.texto: t.y for t in pagina.textos if t.texto in QUADROS}
+    topo = titulos[titulo]
+    base = max((y for y in titulos.values() if y < topo), default=0.0)
+    return [
+        v.texto
+        for marco in pagina.textos
+        if marco.texto == rotulo and base < marco.y < topo
+        for v in pagina.textos
+        if abs(v.x - marco.x) < 0.5 and 0 < marco.y - v.y < 5 * MM
+    ]
+
+
+def test_cada_entrega_e_os_totais_saem_com_os_seus_valores(xml) -> None:
+    """Duas entregas com valores diferentes: trocar de entrega, de campo, falsificar ou apagar muda um rótulo."""
+
+    def trocar(raiz: ET.Element) -> None:
+        def por(pai: ET.Element, nome: str, texto: str) -> None:
+            achado = next((e for e in pai.iter() if local(e.tag) == nome), None)
+            if achado is None:
+                achado = ET.SubElement(pai, pai.tag.rsplit("}", 1)[0] + "}" + nome)
+            achado.text = texto
+
+        for n, det in enumerate((e for e in raiz.iter() if local(e.tag) == "det"), start=1):
+            for nome, valor in (
+                ("cMunIni", f"52{n}0000"),
+                ("xMunIni", f"ORIGEM {n}"),
+                ("cMunFim", f"53{n}0000"),
+                ("xMunFim", f"DESTINO {n}"),
+                ("vPrest", f"{n}1.00"),
+                ("vPrestLiq", f"{n}2.00"),
+                ("vRec", f"{n}3.00"),
+                ("xNome", f"TAXA {n}"),
+                ("vComp", f"{n}4.00"),
+                ("vBC", f"{n}5.00"),
+                ("vIBS", f"{n}6.00"),
+                ("vCBS", f"{n}7.00"),
+            ):
+                por(det, nome, valor)
+        total = next(e for e in raiz.iter() if local(e.tag) == "total")
+        for nome, valor in (
+            ("vTPrest", "81.00"),
+            ("vTPrestLiq", "82.00"),
+            ("vTRec", "83.00"),
+            ("vTotDFe", "84.00"),
+            ("vBCIBSCBS", "85.00"),
+            ("vIBS", "86.00"),
+            ("vCBS", "87.00"),
+        ):
+            por(total, nome, valor)
+
+    pdf = _pdf(transformar(xml, trocar))
+    for n in (1, 2):
+        quadro = f"ENTREGA {n}"
+        esperado = {
+            "INÍCIO DA PRESTAÇÃO": f"52{n}0000 - ORIGEM {n}",
+            "TÉRMINO DA PRESTAÇÃO": f"53{n}0000 - DESTINO {n}",
+            f"TAXA {n}": f"{n}4,00",
+            "VALOR DA PRESTAÇÃO": f"{n}1,00",
+            "VALOR LÍQUIDO": f"{n}2,00",
+            "VALOR A RECEBER": f"{n}3,00",
+            "IBS/CBS": f"CST 000, cClassTrib 000001, BC {n}5,00, IBS {n}6,00, CBS {n}7,00",
+            "TP DOC.": "NF-e",
+        }
+        achado = {r: _no_quadro(pdf, quadro, r) for r in esperado}
+        assert achado == {r: [v] for r, v in esperado.items()}, quadro
+    totais = {
+        "VALOR TOTAL DA PRESTAÇÃO DO SERVIÇO": "81,00",
+        "VALOR LÍQUIDO TOTAL": "82,00",
+        "VALOR TOTAL A RECEBER": "83,00",
+    }
+    achado = {r: _no_quadro(pdf, "VALORES TOTAIS DA PRESTAÇÃO", r) for r in totais}
+    assert achado == {r: [v] for r, v in totais.items()}
+    ibs = {
+        "BASE DO IBS/CBS": "85,00",
+        "TOTAL DO IBS": "86,00",
+        "TOTAL DA CBS": "87,00",
+        "VALOR TOTAL DO DOCUMENTO": "84,00",
+    }
+    assert {r: _abaixo(pdf, r) for r in ibs} == {r: [v] for r, v in ibs.items()}

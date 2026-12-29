@@ -297,7 +297,7 @@ def test_numero_que_nao_e_numero_sai_como_veio_e_campos_vazios_viram_travessao()
 
     corpo = _corpo(_cupom(transformar(xml, sem_identificacao), 80))
     assert "dez UN" in corpo and "NFC-e nº — Série — —" in corpo
-    assert "Campos ausentes no XML: chave, numero" in corpo
+    assert "Campos ausentes" not in corpo  # o aviso vai na resposta, nunca no papel
 
 
 def test_epec_e_segunda_via_da_contingencia() -> None:

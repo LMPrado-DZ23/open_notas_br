@@ -338,7 +338,7 @@ class Montagem:
             )
         )
         uso = self.fila(
-            "USO",
+            "",
             ("USO EXCLUSIVO DO EMISSOR DO CT-E", "; ".join(d.observacoes_contribuinte), 140),
             ("RESERVADO AO FISCO", "; ".join(d.observacoes_fisco), 60),
         )
