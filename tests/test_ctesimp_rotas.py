@@ -39,8 +39,11 @@ from notasbr.chave import ChaveAcesso
 from tests.cte_comum import chave_cte, chave_nfe
 from tests.ctesimp_comum import CHAVE, NOME_HOMOLOGACAO, NS, pedido
 from tests.nfe_comum import habilitar_producao, tenant_com_escopo
+from tests.ordem_das_travas_comum import gravador
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_transporte_schemas import cte as pedido_cte
+
+__all__ = ["gravador"]
 
 FONTE = "https://dfe-portal.svrs.rs.gov.br/cte/Servicos"
 URL_RECEPCAO = "https://cte-homologacao.svrs.invalido/ws/CTeRecepcaoSimpV4"
@@ -1103,3 +1106,11 @@ async def test_offline_com_idempotency_key_prende_o_documento_a_chave(
     )
     await conferir_idempotencia_offline(cliente, tenant_pronto, sessao_db, EMITIR, corpo)
     assert roteador.enviados == []
+
+
+async def test_a_emissao_trava_o_contador_na_ordem(cliente, tenant_pronto, gravador) -> None:
+    resposta = await cliente.post(
+        ROTA, json=_sem_identidade(), headers=_idem(tenant_pronto["cabecalho"])
+    )
+    assert resposta.status_code == 200, resposta.text
+    gravador.conferir_o_contador()

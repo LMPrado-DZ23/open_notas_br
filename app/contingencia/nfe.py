@@ -283,14 +283,19 @@ async def registrar_epec_da_nfe(
     Nada fica travado durante a rede: o EPEC é marcado na linha e confirmado antes (`contingencia.reservar_epec`), e
     outro pedido de EPEC ou de transmissão da mesma nota responde 409 enquanto a marca vale.
     """
-    chave = linha.chave
+    chave, ambiente = linha.chave, linha.ambiente
     repetir = f"POST /v1/contingencia/{chave}/epec"
     autoridade = "a SEFAZ-SP (RecepcaoEPEC)" if linha.modelo == "65" else "o Ambiente Nacional"
     assinada = (documento.xml_assinado or "").encode("utf-8")
 
-    async def reler() -> DocumentoContingencia:
-        """A trava da chave e a linha relida: o objeto da sessão é o mesmo, com o que está gravado agora."""
+    async def reler(*, com_contador: bool = False) -> DocumentoContingencia:
+        """A trava da chave e a linha relida: o objeto da sessão é o mesmo, com o que está gravado agora. `com_contador`:
+        antes de reservar o envio."""
         await travar(sessao, tenant_id, f"contingencia:{chave}")
+        if com_contador:
+            await contingencia.travar_contador(
+                sessao, tenant_id=tenant_id, chave=chave, ambiente=ambiente
+            )
         relida = await contingencia.obter(
             sessao, tenant_id=tenant_id, chave=chave, para_atualizar=True
         )
@@ -307,7 +312,7 @@ async def registrar_epec_da_nfe(
             servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
             rotulo="registro de eventos do Ambiente Nacional",
         )
-    linha = await reler()
+    linha = await reler(com_contador=True)
     contingencia.exigir_sem_envio_vigente(linha)
     if contingencia.epec_registro(linha) is not None:
         # EPEC registrado não sai de novo, e nada muda na linha: uma recusa do reenvio a tiraria da fila.

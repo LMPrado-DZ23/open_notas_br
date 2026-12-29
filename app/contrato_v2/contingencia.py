@@ -304,17 +304,16 @@ def rejeicao_da_linha(linha: DocumentoContingencia) -> dict[str, Any] | None:
 async def linha_da_anterior(
     db: AsyncSession, tenant_id: uuid.UUID, documento: FiscalDocument | None, *, tp_emis: str
 ) -> DocumentoContingencia | None:
-    """A linha da tentativa que o pedido quer substituir, travada. 409 se ela ainda pode virar nota.
+    """A linha da tentativa que o pedido quer substituir, relida sob a trava da chave. 409 se ela ainda pode virar nota.
 
     A trava é a da transmissão posterior: ou ela já marcou o envio (e aqui recusa), ou encontra a tentativa substituída
-    (`exigir_nao_substituida`). Nunca as duas notas valem.
+    (`exigir_nao_substituida`). Nunca as duas notas valem. A linha não é travada aqui: o contador da numeração vem antes dela
+    (ordem em `app.contrato_v2.venda`), e a prova que chegar no meio é achada, com ela travada, na reconferência da venda.
     """
     if documento is None or not documento.chave:
         return None
     await travar(db, tenant_id, f"contingencia:{documento.chave}")
-    linha = await contingencia.obter(
-        db, tenant_id=tenant_id, chave=documento.chave, para_atualizar=True
-    )
+    linha = await contingencia.obter(db, tenant_id=tenant_id, chave=documento.chave, reler=True)
     if linha is None:
         return None
     if estado_da_linha(linha) in (EM_CONTINGENCIA, SITUACAO_INCERTA):

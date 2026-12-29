@@ -1,7 +1,7 @@
 """A ordem única das travas da venda (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`), conferida pelo que cada transação faz.
 
-Cada trava consultiva (`pg_try_advisory_xact_lock`), cada `SELECT ... FOR UPDATE` das tabelas da ordem e cada gravação de pedido
-de evento é anotada com a conexão que a pediu; o `COMMIT`/`ROLLBACK` fecha a transação. Dentro de cada transação, a primeira vez que
+Cada trava consultiva (`pg_try_advisory_xact_lock`), cada `SELECT ... FOR UPDATE` das tabelas da ordem, cada gravação do contador
+da numeração (que o trava) e cada gravação de pedido de evento é anotada com a conexão que a pediu; o `COMMIT`/`ROLLBACK` fecha a transação. Dentro de cada transação, a primeira vez que
 cada trava aparece tem de seguir a ordem, e o pedido só é gravado com o documento e o registro travados. Um serviço que inverta (a
 anterior antes da venda, o documento antes da venda, a trava do evento com o documento na mão) faz o teste falhar.
 """
@@ -10,22 +10,30 @@ from __future__ import annotations
 
 import asyncio
 import importlib
-import re
 import time
-from collections import defaultdict
 
 import pytest
-from app.contrato_v2.venda import ORDEM_DAS_TRAVAS
-from app.core import idempotencia
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.session import obter_engine, obter_sessionmaker
-from sqlalchemy import event, select, update
+from sqlalchemy import event, select, text, update
 from sqlalchemy.util import await_only
 
-from tests.contrato_v2_comum import referencia
+from tests.contingencia_v2_comum import (
+    cai,
+    corpo_em_contingencia,
+    emitir,
+    epec,
+    recusa,
+    rodar_worker,
+    rota,
+)
+from tests.contrato_v2_comum import pedido, referencia, resposta_homologacao
 from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
 from tests.contrato_v2_transportes_comum import envelhecer
-from tests.dfe_servicos_comum import DOCUMENTOS
+from tests.dfe_servicos_comum import DOCUMENTOS, IDS
+from tests.idempotencia_comum import com_chave
+from tests.ordem_das_travas_comum import GRAVA_CONTADOR, GRAVACAO, Gravador, gravador
 from tests.test_cancelamento_pendente import (
     JUSTIFICATIVA,
     SIMULADORES,
@@ -33,6 +41,8 @@ from tests.test_cancelamento_pendente import (
     _Documento,
     rede,
 )
+from tests.test_inutilizacao_emissao_corrida import FORMAS, SERIE, cena
+from tests.test_nfe_autorizada_com_alerta import sefaz
 from tests.test_onb_040_prova_alheia import (
     REPETIVEIS,
     VINCULACAO_NFE,
@@ -40,119 +50,10 @@ from tests.test_onb_040_prova_alheia import (
     fisco,
 )
 from tests.test_venda_dfe_servicos import _rejeitada
+from tests.trava_controlada import ate
 from tests.venda_comum import PEDIDOS, Venda
 
-__all__ = ["_circuitos_limpos", "fisco", "rede"]
-
-#: As linhas da ordem: tabela -> degrau.
-LINHAS = {
-    "documentos_contingencia": "contingencia",
-    "fiscal_documents": "documento",
-    "documentos_v2": "registro",
-    "eventos_v2": "linha_do_pedido",
-    "invoices": "fatura",
-    "auditoria_cadeias": "trilha",
-}
-GRAVA_PEDIDO = re.compile(r"(insert into|update|delete from) eventos_v2\b")
-DEGRAU = {nome: posicao for posicao, nome in enumerate(ORDEM_DAS_TRAVAS)}
-
-
-GRAVACAO = "gravação do pedido de evento"
-
-
-class Gravador:
-    def __init__(self, nova: set[str]) -> None:
-        self.nova = nova
-        self.pausado = False
-        self.chaves: dict[int, str] = {}
-        self.abertas: dict[int, list[tuple[str, str]]] = defaultdict(list)
-        self.transacoes: list[list[tuple[str, str]]] = []
-
-    def degrau(self, chave: str) -> str | None:
-        if chave.startswith("v2cadeia:"):
-            return "venda"
-        if chave.startswith("v2ev:"):
-            return "pedido_de_evento"
-        if chave.startswith("evento:"):
-            return "evento"
-        if chave.startswith("contingencia:"):
-            return "chave_em_contingencia"
-        if chave.startswith("v2:"):
-            return (
-                "referencia_nova"
-                if chave.rsplit(":", 1)[1] in self.nova
-                else "referencia_existente"
-            )
-        return None
-
-    def antes(self, conn, cursor, statement, parameters, context, executemany) -> None:
-        if self.pausado:
-            return
-        dono = id(conn.connection.dbapi_connection)
-        texto = statement.lower()
-        if "pg_try_advisory_xact_lock" in texto:
-            valores = parameters.values() if isinstance(parameters, dict) else parameters or ()
-            for valor in valores:
-                chave = self.chaves.get(valor)
-                if chave is not None and (nome := self.degrau(chave)) is not None:
-                    self.abertas[dono].append((nome, chave))
-        elif "for update" in texto:
-            for tabela, nome in LINHAS.items():
-                if re.search(rf"\bfrom {tabela}\b", texto):
-                    self.abertas[dono].append((nome, tabela))
-        elif GRAVA_PEDIDO.match(texto):
-            self.abertas[dono].append(("linha_do_pedido", GRAVACAO))
-
-    def fim(self, conn) -> None:
-        dono = id(conn.connection.dbapi_connection)
-        if self.abertas.get(dono):
-            self.transacoes.append(self.abertas.pop(dono))
-
-    async def passar_o_tempo(self) -> None:
-        """O relógio do teste grava os pedidos por fora do motor: não é uma transação dele."""
-        self.pausado = True
-        await envelhecer()
-        self.pausado = False
-
-    def invertidas(self) -> list[str]:
-        erros = []
-        for transacao in self.transacoes:
-            vistas: set[str] = set()
-            maior = -1
-            for nome, chave in transacao:
-                if chave in vistas:
-                    continue
-                if chave == GRAVACAO and not {"fiscal_documents", "documentos_v2"} <= vistas:
-                    erros.append(f"pedido gravado sem o documento e o registro: {transacao}")
-                vistas.add(chave)
-                if DEGRAU[nome] < maior:
-                    erros.append(
-                        f"{nome} ({chave}) depois de {ORDEM_DAS_TRAVAS[maior]}: {transacao}"
-                    )
-                maior = max(maior, DEGRAU[nome])
-        return erros
-
-
-@pytest.fixture
-def gravador(monkeypatch):
-    nova: set[str] = set()
-    gravador = Gravador(nova)
-    original = idempotencia.identificador
-
-    def anotado(tenant_id, chave):
-        valor = original(tenant_id, chave)
-        gravador.chaves[valor] = chave
-        return valor
-
-    monkeypatch.setattr(idempotencia, "identificador", anotado)
-    motor = obter_engine().sync_engine
-    event.listen(motor, "before_cursor_execute", gravador.antes)
-    event.listen(motor, "commit", gravador.fim)
-    event.listen(motor, "rollback", gravador.fim)
-    yield gravador
-    event.remove(motor, "before_cursor_execute", gravador.antes)
-    event.remove(motor, "commit", gravador.fim)
-    event.remove(motor, "rollback", gravador.fim)
+__all__ = ["_circuitos_limpos", "cena", "fisco", "gravador", "rede", "sefaz"]
 
 
 def test_o_gravador_acusa_a_inversao() -> None:
@@ -162,13 +63,12 @@ def test_o_gravador_acusa_a_inversao() -> None:
         [("referencia_existente", "v2:nfcom:a"), ("venda", "v2cadeia:nfcom:a")],
         [("referencia_nova", "v2:nfcom:nova"), ("venda", "v2cadeia:nfcom:a"), ("documento", "fd")],
         [("documento", "fiscal_documents"), ("linha_do_pedido", GRAVACAO)],
+        [("contingencia", "documentos_contingencia"), ("contador", "numeracao_identidade")],
     ]
-    assert len(gravador.invertidas()) == 2
+    assert len(gravador.invertidas()) == 3
 
 
 async def _substituta(cliente, tenant, doc, gravador, anterior: str):
-    from tests.idempotencia_comum import com_chave
-
     corpo = doc.pedido_v2(ambiente="homologacao", substitui_referencia=anterior)
     gravador.nova.add(corpo["referencia"])
     return await cliente.post(
@@ -200,7 +100,11 @@ async def test_substituicao_e_recusa_seguem_a_ordem_em_cada_modelo(
     cliente, tenant_pronto, transporte_falso, modelo, gravador
 ) -> None:
     vendas = Venda(cliente, tenant_pronto, modelo)
-    a = await vendas.rejeitada()
+    primeira = referencia()
+    gravador.nova.add(primeira)
+    a = await vendas.rejeitada(referencia=primeira)
+    gravador.conferir_o_contador()
+    gravador.nova.clear()
     gravador.transacoes.clear()
     for esperado in (201, 409):
         nova = referencia()
@@ -258,7 +162,7 @@ async def test_evento_registrado_recusado_e_reconsultado_seguem_a_ordem(
     assert (await documento.pedir(tipo, dados, "evento-0001")).status_code == 504
     rede.cai = False
     await _reconsultar(documento, "evento-0001")
-    await gravador.passar_o_tempo()
+    await gravador.passar_o_tempo(envelhecer)
     await _reconsultar(documento, "evento-0001")
     feito = await documento.pedir(tipo, dados, "evento-0001")
     assert feito.json()["estado"] == "registrado", feito.text
@@ -269,7 +173,7 @@ async def test_evento_registrado_recusado_e_reconsultado_seguem_a_ordem(
         repetivel = REPETIVEIS.get(modelo, VINCULACAO_NFE)
         outros = repetivel[2] if repetivel[0] == tipo else VINCULACAO_NFE[2]
         assert (await documento.pedir(tipo, outros, "evento-0002")).status_code == 504
-        await gravador.passar_o_tempo()
+        await gravador.passar_o_tempo(envelhecer)
         await _reconsultar(documento, "evento-0002")
     feitas = [par for transacao in gravador.transacoes for par in transacao]
     assert ("linha_do_pedido", GRAVACAO) in feitas
@@ -436,3 +340,165 @@ async def test_o_cancelado_por_outra_requisicao_nao_volta_a_pendente(
     assert consultas, "a trava do pedido de evento não foi tomada"
     assert resposta.status_code == 201, resposta.text
     assert set(na_rede) == {"cancelado"}, na_rede
+
+
+# ---------------------------------------------------------------------------- contador da numeração
+
+
+async def _recusada_em_contingencia(cena, tp_emis: str) -> tuple[str, str, str]:
+    """A venda com A rejeitada e B, a substituta em contingência, também recusada. Devolve as duas referências e a chave de
+    B."""
+    cena.sefaz.envio = recusa("778")
+    a = pedido(ambiente="homologacao", serie=SERIE)
+    assert (await emitir(cena.cliente, cena.tenant, "nfe", a)).json()["estado"] == "rejeitado"
+    cena.sefaz.evento = epec("999")
+    b = corpo_em_contingencia("nfe", tp_emis, serie=SERIE, substitui_referencia=a["referencia"])
+    feita = await emitir(cena.cliente, cena.tenant, "nfe", b)
+    assert feita.status_code == 201, feita.text
+    if tp_emis == "5":
+        await rota(cena.cliente, cena.tenant, "nfe", b["referencia"], "/regularizar")
+    lida = (await rota(cena.cliente, cena.tenant, "nfe", b["referencia"])).json()
+    assert lida["estado"] == "rejeitado", lida
+    cena.sefaz.envio, cena.sefaz.evento = resposta_homologacao, epec()
+    return a["referencia"], b["referencia"], lida["chave"]
+
+
+def _no_lugar_de(anterior: str, tp_emis: str) -> dict:
+    extra = {"serie": SERIE, "substitui_referencia": anterior}
+    if tp_emis == "1":
+        return pedido(ambiente="homologacao", **extra)
+    return corpo_em_contingencia("nfe", tp_emis, **extra)
+
+
+async def _agir(cena, caminho: str, referencia_b: str, chave: str):
+    if caminho.startswith("v1-"):
+        return await cena.cliente.post(
+            f"/v1/contingencia/{chave}/{caminho[3:]}", headers=cena.tenant["cabecalho"]
+        )
+    return await rota(cena.cliente, cena.tenant, "nfe", referencia_b, f"/{caminho}")
+
+
+@pytest.mark.parametrize("forma", FORMAS)
+async def test_a_emissao_trava_o_contador_na_ordem(cena, gravador, forma) -> None:
+    assert (await cena.emitir(forma)).status_code == 201
+    gravador.conferir_o_contador()
+
+
+@pytest.mark.parametrize("doc", DOCUMENTOS, ids=IDS)
+async def test_a_emissao_v1_dos_servicos_trava_o_contador_na_ordem(
+    cliente, sessao_db, transporte_falso, doc, gravador
+) -> None:
+    tenant = await doc.tenant(cliente, sessao_db)
+    doc.autorizador(transporte_falso, recepcao=doc.autoriza)
+    feita = await cliente.post(
+        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=com_chave(tenant["cabecalho"])
+    )
+    assert feita.status_code in (200, 201), feita.text
+    gravador.conferir_o_contador()
+
+
+@pytest.mark.parametrize("nova", ["1", "4", "5"])
+async def test_a_substituta_da_venda_em_contingencia_trava_o_contador_na_ordem(
+    cena, gravador, nova
+) -> None:
+    a, _, _ = await _recusada_em_contingencia(cena, "5")
+    gravador.transacoes.clear()
+    c = _no_lugar_de(a, nova)
+    gravador.nova.add(c["referencia"])
+    feita = await emitir(cena.cliente, cena.tenant, "nfe", c)
+    assert feita.status_code == 201, feita.text
+    gravador.conferir_o_contador()
+
+
+@pytest.mark.parametrize("versao", ["v1", "v2"])
+async def test_a_inutilizacao_trava_o_contador_na_ordem(cena, gravador, versao) -> None:
+    assert (await cena.inutilizar(versao)).status_code in (200, 201)
+    gravador.conferir_o_contador()
+
+
+CAMINHOS = [("5", "v1-transmitir"), ("5", "regularizar"), ("4", "v1-epec"), ("4", "regularizar")]
+
+
+@pytest.mark.parametrize(("tp_emis", "caminho"), CAMINHOS)
+async def test_o_reenvio_da_recusada_trava_o_contador_na_ordem(
+    cena, gravador, tp_emis, caminho
+) -> None:
+    _, b, chave = await _recusada_em_contingencia(cena, tp_emis)
+    gravador.transacoes.clear()
+    feita = await _agir(cena, caminho, b, chave)
+    assert feita.status_code == 200, feita.text
+    gravador.conferir_o_contador()
+
+
+@pytest.mark.parametrize("tp_emis", ["4", "5"])
+async def test_o_worker_trava_o_contador_na_ordem(cena, gravador, tp_emis) -> None:
+    """A FS-DA sai na primeira rodada; a EPEC sem resposta manda o evento de novo."""
+    if tp_emis == "4":
+        cena.sefaz.evento = cai
+    corpo = corpo_em_contingencia("nfe", tp_emis, serie=SERIE)
+    await emitir(cena.cliente, cena.tenant, "nfe", corpo)
+    cena.sefaz.evento = epec()
+    gravador.transacoes.clear()
+    await rodar_worker(cena.sefaz)
+    gravador.conferir_o_contador()
+
+
+async def _substituir_com_o_outro_esperando(cena, corpo: dict, outro):
+    """Emite `corpo` e, com o contador já na mão dela, começa `outro`; a emissão só segue quando `outro` espera no banco."""
+    com_o_contador, outros = asyncio.Event(), []
+
+    async def ate_o_outro_esperar() -> None:
+        com_o_contador.set()
+        async with obter_sessionmaker()() as sessao:
+            while not await sessao.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted")):
+                assert not (outros and outros[0].done()), outros[0].result()
+                await asyncio.sleep(0.01)
+
+    def depois(conn, cursor, statement, parameters, context, executemany) -> None:
+        texto = statement.lower()
+        if GRAVA_CONTADOR.match(texto) and "do update" in texto and not com_o_contador.is_set():
+            await_only(ate_o_outro_esperar())
+
+    motor = obter_engine().sync_engine
+    event.listen(motor, "after_cursor_execute", depois)
+    try:
+        emissao = asyncio.create_task(emitir(cena.cliente, cena.tenant, "nfe", corpo))
+        await ate(com_o_contador, emissao)
+        outros.append(asyncio.create_task(outro()))
+        return await asyncio.wait_for(asyncio.gather(emissao, *outros), 60)
+    finally:
+        event.remove(motor, "after_cursor_execute", depois)
+
+
+@pytest.mark.parametrize("nova", ["1", "5"])
+@pytest.mark.parametrize(("tp_emis", "caminho"), CAMINHOS)
+async def test_o_reenvio_e_a_substituta_ao_mesmo_tempo_nao_se_travam(
+    cena, tp_emis, caminho, nova
+) -> None:
+    """A substituta C, irmã de B, tem o contador e vai pedir a linha de B; o reenvio de B segurava a linha dela e pedia o
+    contador: o banco derrubava um dos dois, em 500."""
+    a, b, chave = await _recusada_em_contingencia(cena, tp_emis)
+    nova_nota, reenvio = await _substituir_com_o_outro_esperando(
+        cena, _no_lugar_de(a, nova), lambda: _agir(cena, caminho, b, chave)
+    )
+    # Uma venda, uma nota: a substituta sai, e o reenvio é recusado com código.
+    assert nova_nota.status_code == 201, nova_nota.text
+    assert reenvio.status_code == 409, reenvio.text
+    assert reenvio.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL", reenvio.text
+
+
+@pytest.mark.parametrize("tp_emis", ["4", "5"])
+async def test_o_worker_e_a_substituta_ao_mesmo_tempo_nao_se_travam(cena, tp_emis) -> None:
+    """B volta à fila depois de C conferir a venda: o worker a transmite, e C é recusada com código."""
+    a, _, _ = await _recusada_em_contingencia(cena, tp_emis)
+
+    async def worker() -> dict[str, int]:
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(update(DocumentoContingencia).values(status="pendente"))
+            await sessao.commit()
+        return await rodar_worker(cena.sefaz)
+
+    recusada, contagem = await _substituir_com_o_outro_esperando(cena, _no_lugar_de(a, "1"), worker)
+    assert recusada.status_code == 409, recusada.text
+    assert recusada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL", recusada.text
+    assert contagem["falhas"] == 0 and contagem["autorizadas"] == (tp_emis == "5"), contagem

@@ -17,8 +17,11 @@ import pytest
 from lxml import etree
 
 from notasbr.chave import ChaveAcesso, calcular_dv
+from tests.ordem_das_travas_comum import gravador
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_transporte_schemas import TestMDFeIn, cte
+
+__all__ = ["gravador"]
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
@@ -297,3 +300,13 @@ class TestEmitenteDiferenteDoCertificado:
         assert correta.status_code == 200, correta.text
         identificador = etree.fromstring(correta.content).find("{*}infMDFe").get("Id")
         assert ChaveAcesso.parse(identificador.removeprefix("MDFe")).numero_int == 1
+
+
+async def test_a_emissao_trava_o_contador_na_ordem(cliente, ambiente_emissao, gravador) -> None:
+    dados = cte(data_emissao="2026-11-26T12:00:00")
+    del dados["numero"], dados["chave"]
+    resposta = await cliente.post(
+        "/v1/transportes/cte", json=dados, headers=ambiente_emissao["cabecalho"]
+    )
+    assert resposta.status_code == 200, resposta.text
+    gravador.conferir_o_contador()

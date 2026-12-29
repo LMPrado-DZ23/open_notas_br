@@ -276,12 +276,13 @@ async def transmitir_linha(
     exigir_escopo_de_transmissao(tenant)
     # Fotografia do tenant: o `rollback` depois da rede expira o objeto da sessão.
     tenant_id = tenant.id
-    await desfecho.resolver_anterior(
-        db, linha=await _linha(db, tenant, chave), transporte=transporte, ator=ator
-    )
+    lida = await _linha(db, tenant, chave)
+    ambiente = lida.ambiente
+    await desfecho.resolver_anterior(db, linha=lida, transporte=transporte, ator=ator)
     trava = f"contingencia:{chave}"
     # Serializa a leitura e a marca do envio; o commit a solta **antes** da rede.
     await travar(db, tenant_id, trava)
+    await contingencia.travar_contador(db, tenant_id=tenant_id, chave=chave, ambiente=ambiente)
     linha = await _linha(db, tenant, chave, para_atualizar=True)
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     if not regra.transmissao_posterior:
@@ -534,9 +535,10 @@ async def enviar_epec_da_linha(
     """O registro do EPEC, comum a esta rota, à do `/v2` e ao worker."""
     exigir_escopo_de_transmissao(tenant)
     lida = await _linha(db, tenant, chave)
-    terminada = lida.status in STATUS_FINAIS
+    terminada, ambiente = lida.status in STATUS_FINAIS, lida.ambiente
     await desfecho.resolver_anterior(db, linha=lida, transporte=transporte, ator=ator)
     await travar(db, tenant.id, f"contingencia:{chave}")
+    await contingencia.travar_contador(db, tenant_id=tenant.id, chave=chave, ambiente=ambiente)
     linha = await _linha(db, tenant, chave, para_atualizar=True)
     if contingencia.encerrada_sem_epec(linha) or (not terminada and linha.status in STATUS_FINAIS):
         # O desfecho que a consulta deste pedido achou é a resposta dele: nada a enviar.

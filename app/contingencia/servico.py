@@ -234,23 +234,34 @@ async def exigir_numeros_livres(
         )
 
 
+def _da_chave(chave: str) -> tuple[str, int, int, int] | None:
+    """Emitente, modelo, série e número da nota que pode cair numa faixa de inutilização; `None` na que não pode: só a NF-e e a
+    NFC-e têm inutilização, e não a do emitente pessoa física."""
+    # Posições da chave de acesso: CNPJ 7 a 20, modelo 21 e 22, série 23 a 25 e número 26 a 34.
+    modelo, serie = int(chave[20:22]), int(chave[22:25])
+    if modelo not in numeracao.COM_INUTILIZACAO or serie in SERIES_CHAVE_CPF:
+        return None
+    return chave[6:20], modelo, serie, int(chave[25:34])
+
+
+async def travar_contador(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, ambiente: str
+) -> None:
+    """Para quem vai reservar o envio da nota já numerada (ou do EPEC dela), entre a trava da chave e a da linha: o contador da
+    série até o commit da reserva, como na inutilização (ordem em `app.contrato_v2.venda`)."""
+    if (partes := _da_chave(chave)) is not None:
+        emitente, modelo, serie, _ = partes
+        await numeracao.travar_contador(
+            sessao, tenant_id, emitente=emitente, ambiente=ambiente, serie=serie, modelo=modelo
+        )
+
+
 async def exigir_fora_de_inutilizacao(sessao: AsyncSession, linha: DocumentoContingencia) -> None:
-    """Antes de reservar o envio da nota já numerada (ou do EPEC dela): 409 com o número em inutilização. A recusada liberou o
-    número, e o pedido dele pode estar na rede. Trava o contador da série até o commit da reserva, como a inutilização."""
-    # Posições da chave de acesso: CNPJ 7 a 20, série 23 a 25 e número 26 a 34.
-    emitente, serie, numero = linha.chave[6:20], int(linha.chave[22:25]), int(linha.chave[25:34])
-    if linha.modelo not in ("55", "65") or serie in SERIES_CHAVE_CPF:
-        # Só a NF-e e a NFC-e têm inutilização, e não a do emitente pessoa física.
+    """Antes de reservar o envio, com `travar_contador` já tomada: 409 com o número em inutilização. A recusada liberou o
+    número, e o pedido dele pode estar na rede."""
+    if (partes := _da_chave(linha.chave)) is None:
         return
-    modelo = int(linha.modelo)
-    await numeracao.travar_contador(
-        sessao,
-        linha.tenant_id,
-        emitente=emitente,
-        ambiente=linha.ambiente,
-        serie=serie,
-        modelo=modelo,
-    )
+    emitente, modelo, serie, numero = partes
     if await numeracao.fim_da_faixa(
         sessao,
         linha.tenant_id,
@@ -346,15 +357,23 @@ def registrar(
 
 
 async def obter(
-    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, para_atualizar: bool = False
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    para_atualizar: bool = False,
+    reler: bool = False,
 ) -> DocumentoContingencia | None:
+    """`para_atualizar`: relida e travada. `reler`: o que está gravado agora, sem travar."""
     consulta = select(DocumentoContingencia).where(
         DocumentoContingencia.tenant_id == tenant_id,
         DocumentoContingencia.chave == chave,
     )
+    if para_atualizar or reler:
+        # Depois da rede o objeto da sessão é de antes dela; vale o que está gravado agora.
+        consulta = consulta.execution_options(populate_existing=True)
     if para_atualizar:
-        # `populate_existing`: depois da rede o objeto da sessão é de antes dela; vale o que está gravado agora.
-        consulta = consulta.with_for_update().execution_options(populate_existing=True)
+        consulta = consulta.with_for_update()
     linha: DocumentoContingencia | None = await sessao.scalar(consulta)
     return linha
 
@@ -692,6 +711,7 @@ __all__ = [
     "reservar_epec",
     "reservar_para_o_worker",
     "soltar_abandonado",
+    "travar_contador",
     "url_do_servico",
     "vigiada",
 ]

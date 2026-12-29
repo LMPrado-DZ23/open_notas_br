@@ -115,8 +115,8 @@ class Cena:
             "/v1/nfe/inutilizacao", json=corpo, headers=self.tenant["cabecalho"]
         )
 
-    async def emitir(self, forma: str, **extra):
-        """Uma emissão com número automático. `v2-nfce-9` é a NFC-e off-line pela /v2."""
+    async def emitir(self, forma: str, *, chave: str | None = None, **extra):
+        """Uma emissão com número automático. `v2-nfce-9` é a NFC-e off-line pela /v2. `chave`: a `Idempotency-Key` da /v1."""
         versao, modelo, tipo = forma.split("-")
         if versao == "v2":
             if tipo == "1":
@@ -135,7 +135,7 @@ class Cena:
         return await self.cliente.post(
             f"/v1/{modelo}/{rota}",
             json=corpo,
-            headers={**self.tenant["cabecalho"], "Idempotency-Key": uuid.uuid4().hex},
+            headers={**self.tenant["cabecalho"], "Idempotency-Key": chave or uuid.uuid4().hex},
         )
 
     async def segurar(self, servico: str, tarefa) -> asyncio.Task:
@@ -477,6 +477,9 @@ async def test_a_nota_de_pessoa_fisica_e_a_de_outro_modelo_nao_passam_pela_confe
                 ambiente="2",
                 chave=f"522612{meio}{1:09d}1000000000",
             )
+            await contingencia.travar_contador(
+                sessao, tenant_id=linha.tenant_id, chave=linha.chave, ambiente=linha.ambiente
+            )
             await contingencia.exigir_fora_de_inutilizacao(sessao, linha)
         assert (await sessao.scalars(select(NumeracaoIdentidade))).all() == []
 
@@ -510,3 +513,45 @@ async def test_o_numero_escolhido_da_serie_de_cpf_espera_a_troca_do_produtor(
         await trava.ate_ficar_ocupada(tarefa)
         await troca.commit()
     assert await tarefa == 5
+
+
+@pytest.mark.parametrize("forma", ["v1-nfe-1", "v1-nfe-4", "v1-nfce-1"])
+async def test_a_mesma_emissao_repetida_nao_reenvia_o_numero_em_inutilizacao(cena, forma) -> None:
+    """A `/v1` recusada, repetida com a mesma `Idempotency-Key` com a inutilização do número na rede: devolve o que está
+    gravado, e nada sai."""
+    cena.sefaz.envio, cena.sefaz.evento = recusa("778"), epec("999")
+    primeira = await cena.emitir(forma, chave="mesma-chave-0001")
+    assert primeira.status_code == 201, primeira.text
+    inutilizacao = await cena.segurar(
+        "inutilizacao", cena.inutilizar("v1", forma.split("-")[1], fim=1)
+    )
+    antes = len(cena.sefaz.chamadas)
+    repetida = await cena.emitir(forma, chave="mesma-chave-0001")
+    assert repetida.json()["ja_existia"] is True, repetida.text
+    assert repetida.json()["chave"] == primeira.json()["chave"]
+    assert len(cena.sefaz.chamadas) == antes and await cena.numeros() == [1]
+    cena.liberar.set()
+    assert (await inutilizacao).status_code == 200
+
+
+@pytest.mark.parametrize("forma", ["v1-nfe-1", "v1-nfce-1"])
+async def test_a_emissao_que_nao_saiu_repetida_pula_a_faixa_em_envio(
+    cena, monkeypatch, forma
+) -> None:
+    """Circuito aberto na primeira: nada numerado. Repetida com a mesma chave, a nota pula a faixa que está na rede."""
+    from app.api.v1 import nfce, nfe_emissao
+
+    async def aberto(*_args, **_kwargs):
+        raise CircuitoAberto(30.0)
+
+    with monkeypatch.context() as fora:
+        fora.setattr(nfe_emissao, "executar", aberto)
+        fora.setattr(nfce, "executar", aberto)
+        barrada = await cena.emitir(forma, chave="mesma-chave-0002")
+    assert barrada.status_code == 504 and await cena.numeros() == [], barrada.text
+    inutilizacao = await cena.segurar("inutilizacao", cena.inutilizar("v1", forma.split("-")[1]))
+    repetida = await cena.emitir(forma, chave="mesma-chave-0002")
+    assert repetida.status_code == 201, repetida.text
+    assert await cena.numeros() == [3]
+    cena.liberar.set()
+    assert (await inutilizacao).status_code == 200

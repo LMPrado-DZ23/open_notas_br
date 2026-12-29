@@ -2675,7 +2675,8 @@ Desenho, para esse lote:
   complementar, o ajuste e o estorno são documentos novos (finalidade no XML), sem `substitui_referencia`: não entram
   na cadeia e não são barrados. Teste por família: documento novo com a anterior autorizada sai.
 - **Ordem das travas** (cabeçalho de `venda.py`, `ORDEM_DAS_TRAVAS`): referência nova, venda, referências existentes
-  (anterior, dona da assinatura), pedido de evento, evento e as linhas: contingência, documento, registro, pedido, fatura e trilha. O
+  (anterior, dona da assinatura), pedido de evento, evento, chave em contingência, contador da numeração e as linhas:
+  contingência, documento, registro, pedido, fatura e trilha. O
   pedido só é gravado com o documento e o registro travados, e nenhuma trava consultiva é pedida com linha na mão. Diferente da ordem pedida (anterior antes da venda) de propósito:
   a devolução da chave da NF-e já segura a venda quando descobre e trava a dona da assinatura, que pode ser a anterior de
   outra substituta; a anterior antes da venda inverteria a ordem com esse caminho (o impasse que a revisão def7 já
