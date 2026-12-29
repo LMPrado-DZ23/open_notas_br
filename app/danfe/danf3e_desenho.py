@@ -69,22 +69,13 @@ def _emitente(f: Fatura, d: DadosDanf3e) -> None:
     f.y += altura + 1.6
 
 
-def _campo(f: Fatura, x: float, y: float, largura: float, rotulo: str, valor: str) -> float:
-    """Quadro com o rótulo em cima e o valor embaixo; devolve o `y` da base."""
-    textos = [Texto(rotulo, negrito=True, corpo=6), Texto(valor)]
-    altura = f.altura_da_pilha(largura, textos) + 1.8
-    f.folha.caixa(x, y, largura, altura)
-    f.pilha(x, y, largura, textos)
-    return y + altura
-
-
 def _cabecalho(f: Fatura, d: DadosDanf3e, qr_code: str) -> None:
     _emitente(f, d)
     f.garantir(62)
     topo, x = f.y, ESTILO.margem
     esquerda = max(
-        _campo(f, x, topo, 48, "Classificação:", d.classe),
-        _campo(f, x + 48, topo, 48, "Tipo de Fornecimento:", d.fase),
+        f.campo(x, topo, 48, "Classificação:", d.classe),
+        f.campo(x + 48, topo, 48, "Tipo de Fornecimento:", d.fase),
     )
     cliente = [
         Texto(d.destinatario_nome, negrito=True),
@@ -95,8 +86,8 @@ def _cabecalho(f: Fatura, d: DadosDanf3e, qr_code: str) -> None:
         Texto(f"INSC. ESTADUAL: {d.destinatario_ie}"),
     ]
     fim_cliente = f.pilha(x, esquerda, 62, cliente)
-    codigos = _campo(f, x + 63, esquerda + 1, 33, "CÓDIGO DA INSTALAÇÃO", d.codigo_instalacao)
-    codigos = _campo(f, x + 63, codigos + 1, 33, "CÓDIGO DO CLIENTE", d.codigo_cliente)
+    codigos = f.campo(x + 63, esquerda + 1, 33, "CÓDIGO DA INSTALAÇÃO", d.codigo_instalacao)
+    codigos = f.campo(x + 63, codigos + 1, 33, "CÓDIGO DO CLIENTE", d.codigo_cliente)
     esquerda = max(fim_cliente, codigos) + 2
     for indice, (rotulo, valor) in enumerate(
         (
@@ -105,7 +96,7 @@ def _cabecalho(f: Fatura, d: DadosDanf3e, qr_code: str) -> None:
             ("TOTAL A PAGAR", f"R$ {d.total}"),
         )
     ):
-        fim = _campo(f, x + 32 * indice, esquerda, 32, rotulo, valor)
+        fim = f.campo(x + 32 * indice, esquerda, 32, rotulo, valor)
     esquerda = fim
     if d.total_dfe:
         esquerda = f.pilha(x, esquerda, METADE, [Texto(d.total_dfe, corpo=7)]) + 1
@@ -118,7 +109,7 @@ def _cabecalho(f: Fatura, d: DadosDanf3e, qr_code: str) -> None:
             ("Próxima Leitura", d.proxima_leitura),
         )
     ):
-        direita = _campo(f, DIREITA + 24 * indice, topo, 24, rotulo, valor)
+        direita = f.campo(DIREITA + 24 * indice, topo, 24, rotulo, valor)
     identificacao = [
         Texto(
             f"NOTA FISCAL Nº {d.numero.zfill(9)} - SÉRIE {d.serie.zfill(3)}", negrito=True, corpo=7

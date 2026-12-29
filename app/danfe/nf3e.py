@@ -34,7 +34,14 @@ from lxml import etree
 
 from app.danfe import base
 from app.danfe.comum import data_hora_completa
-from app.danfe.formatos import como_veio, decimal_do_xml, exigir_decimal, moeda
+from app.danfe.formatos import (
+    como_veio,
+    competencia,
+    exigir_decimal,
+    moeda,
+    quantia,
+    separadores_br,
+)
 from app.danfe.marca_dagua import SituacaoImpressa
 from app.nf3e import ErroNF3e, ler_xml
 from notasbr.cadastros import formatar_cnpj, formatar_cpf
@@ -77,7 +84,6 @@ GRANDEZAS_CONTRATADAS = {
     "3": "Reserva de capacidade",
     "4": "Energia contratada",
 }
-MESES = ("JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ")
 #: Grupos de ICMS do `TImp` (`ICMS00` ... `ICMS90`); a outra escolha do leiaute é `indSemCST` (sem ICMS).
 _GRUPO_ICMS = re.compile(r"ICMS[0-9]{2}")
 
@@ -89,11 +95,6 @@ def _dia(valor: str, campo: str) -> date:
         raise base.ErroRepresentacao(
             f"{campo} ausente ou inválido no XML: {como_veio(valor)!r}"
         ) from exc
-
-
-def _br(valor: Decimal) -> str:
-    """Separadores brasileiros, com as casas do XML (preço unitário e quantidade)."""
-    return format(valor, ",f").replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 #: Máscara por campo do `dest`; `idOutros` (estrangeiro) sai como veio.
@@ -130,18 +131,6 @@ def _endereco(x: _Leitor, grupo: str) -> str:
     partes = [x.t(f"n:infNF3e/{grupo}/n:{campo}") for campo in ("xLgr", "nro", "xBairro")]
     cidade = f"{x.t(f'n:infNF3e/{grupo}/n:xMun')}/{x.t(f'n:infNF3e/{grupo}/n:UF')}"
     return ", ".join([*(p for p in partes if p), cidade, f"CEP {x.t(f'n:infNF3e/{grupo}/n:CEP')}"])
-
-
-def _competencia(valor: str) -> str:
-    """`CompetFat` (AAAAMM) como o "mês/ano" da figura."""
-    mes = int(valor[4:]) if len(valor) == 6 and valor.isdigit() else 0
-    return f"{MESES[mes - 1]}/{valor[:4]}" if 1 <= mes <= 12 else valor
-
-
-def _quantia(valor: str) -> str:
-    """Número com as casas do XML; o que não é decimal (ou é ausente) sai como veio."""
-    numero = decimal_do_xml(valor)
-    return como_veio(valor) if numero is None else _br(numero)
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,14 +178,14 @@ def _item(x: _Leitor, det: etree._Element) -> ItemDanf3e:
     return ItemDanf3e(
         descricao=descricao,
         unidade=UNIDADES.get(unidade, unidade),
-        quantidade=_quantia(x.t("n:qFaturada", prod)),
-        preco=_br(exigir_decimal(x.t("n:vItem", prod), "vItem")),
+        quantidade=quantia(x.t("n:qFaturada", prod)),
+        preco=separadores_br(exigir_decimal(x.t("n:vItem", prod), "vItem")),
         valor=exigir_decimal(x.t("n:vProd", prod), "vProd"),
         pis_cofins=sum((exigir_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0)),
         base=soma("vBC"),
-        aliquota=_br(soma("pICMS", "pFCP")),
+        aliquota=separadores_br(soma("pICMS", "pFCP")),
         icms=soma("vICMS", "vFCP"),
-        tarifa=" / ".join(_quantia(t) for t in tarifas if t),
+        tarifa=" / ".join(quantia(t) for t in tarifas if t),
     )
 
 
@@ -206,7 +195,7 @@ def _tributos(x: _Leitor) -> list[tuple[str, str, str, str]]:
 
     def aliquotas(caminho: str) -> str:
         achadas = sorted({x.t(".", g) for g in x.todos(f"{imposto}/{caminho}")})
-        return " / ".join(_quantia(a) for a in achadas)
+        return " / ".join(quantia(a) for a in achadas)
 
     linhas: list[tuple[str, str, str, str]] = []
     for nome in ("PIS", "COFINS"):
@@ -234,7 +223,7 @@ def _tributos(x: _Leitor) -> list[tuple[str, str, str, str]]:
                 (
                     nome,
                     moeda(base_ibs),
-                    " / ".join(_quantia(a) for a in achadas),
+                    " / ".join(quantia(a) for a in achadas),
                     moeda(exigir_decimal(valor_trib, nome)),
                 )
             )
@@ -277,7 +266,7 @@ def _medicoes(x: _Leitor) -> list[tuple[str, ...]]:
                     f"{UNIDADES.get(unidade, unidade)}",
                     POSTOS.get(posto, posto),
                     *(
-                        _quantia(x.t(f"n:{campo}", medida))
+                        quantia(x.t(f"n:{campo}", medida))
                         for campo in ("vMedAnt", "vMedAtu", "vConst", "vMed")
                     ),
                 )
@@ -296,7 +285,7 @@ def _contratadas(x: _Leitor) -> list[tuple[str, str]]:
         nome = GRANDEZAS_CONTRATADAS.get(tipo, tipo)
         if posto in ("1", "2"):
             nome = f"{nome} {POSTOS[posto].lower()}"
-        linhas.append((nome, _quantia(x.t("n:qUnidContrat", grupo))))
+        linhas.append((nome, quantia(x.t("n:qUnidContrat", grupo))))
     return linhas
 
 
@@ -306,8 +295,8 @@ def _historico(x: _Leitor) -> list[tuple[str, list[tuple[str, str, str]]]]:
             x.t("n:xGrandFat", hist),
             [
                 (
-                    _competencia(x.t("n:CompetFat", g)),
-                    _quantia(x.t("n:vFat", g)),
+                    competencia(x.t("n:CompetFat", g)),
+                    quantia(x.t("n:vFat", g)),
                     x.t("n:qtdDias", g),
                 )
                 for g in x.todos("n:gGrandFat", hist)
@@ -427,7 +416,7 @@ def extrair_danf3e(xml: bytes) -> DadosDanf3e:
         leitura_atual=atual,
         dias=dias,
         proxima_leitura=_data(x.t("n:infNF3e/n:gFat/n:dProxLeitura")),
-        referencia=_competencia(x.t("n:infNF3e/n:gFat/n:CompetFat")),
+        referencia=competencia(x.t("n:infNF3e/n:gFat/n:CompetFat")),
         vencimento=_data(x.t("n:infNF3e/n:gFat/n:dVencFat")),
         total=moeda(total_nf),
         total_dfe=_total_com_ibs_cbs(x, total_nf),

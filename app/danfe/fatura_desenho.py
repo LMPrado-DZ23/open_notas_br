@@ -38,6 +38,9 @@ ESTILO = Estilo(
 )
 UTIL = 194.0
 FIM = 289.0
+#: Linhas de um parágrafo do cabeçalho: comporta o maior valor do leiaute; um texto hostil não toma a folha, que o
+#: cabeçalho repetido deixaria sem lugar para o corpo.
+LINHAS_NO_CABECALHO = 6
 
 
 def passo(corpo: float) -> float:
@@ -98,14 +101,24 @@ class Fatura:
         self.paginas = 1
         self.y = ESTILO.margem
         self._cabecalho = cabecalho
-        cabecalho(self)
+        self._no_cabecalho = False
+        self._abrir_folha()
+
+    def _abrir_folha(self) -> None:
+        self._no_cabecalho = True
+        self._cabecalho(self)
+        self._no_cabecalho = False
+
+    def _partes(self, texto: Texto, largura: float) -> list[str]:
+        partes = quebrado(texto, largura)
+        return partes[:LINHAS_NO_CABECALHO] if self._no_cabecalho else partes
 
     def nova_pagina(self) -> None:
         self.pdf.showPage()
         self.paginas += 1
         self.pdf.setLineWidth(0.5)
         self.y = ESTILO.margem
-        self._cabecalho(self)
+        self._abrir_folha()
 
     def garantir(self, altura: float) -> None:
         if self.y + altura > FIM:
@@ -128,13 +141,21 @@ class Fatura:
     def pilha(self, x: float, y: float, largura: float, textos: Sequence[Texto]) -> float:
         """Parágrafos um abaixo do outro a partir de `y`; devolve o `y` depois do último."""
         for texto in textos:
-            for parte in quebrado(texto, largura):
+            for parte in self._partes(texto, largura):
                 y += passo(texto.corpo)
                 self.linha(x, y, largura, parte, texto)
         return y
 
     def altura_da_pilha(self, largura: float, textos: Sequence[Texto]) -> float:
-        return sum(passo(t.corpo) * len(quebrado(t, largura)) for t in textos)
+        return sum(passo(t.corpo) * len(self._partes(t, largura)) for t in textos)
+
+    def campo(self, x: float, y: float, largura: float, rotulo: str, valor: str) -> float:
+        """Quadro com o rótulo em cima e o valor embaixo; devolve o `y` da base."""
+        textos = [Texto(rotulo, negrito=True, corpo=6), Texto(valor)]
+        altura = self.altura_da_pilha(largura, textos) + 1.8
+        self.folha.caixa(x, y, largura, altura)
+        self.pilha(x, y, largura, textos)
+        return y + altura
 
     # ------------------------------------------------------------------ tabela
     def _titulos(self, colunas: Sequence[Coluna], titulo: str, x: float) -> None:
@@ -166,6 +187,23 @@ class Fatura:
             x += coluna.largura
         self.y += altura
 
+    def _linha_da_tabela(
+        self, colunas: Sequence[Coluna], celulas: list[list[str]], corpo: float, x: float
+    ) -> None:
+        altura = 1.6 + passo(corpo) * max(map(len, celulas))
+        for coluna, partes in zip(colunas, celulas, strict=True):
+            self.folha.caixa(x, self.y, coluna.largura, altura)
+            for indice, parte in enumerate(partes):
+                self.linha(
+                    x,
+                    self.y + passo(corpo) * (indice + 1) + 0.2,
+                    coluna.largura,
+                    parte,
+                    Texto(parte, corpo=corpo, alinhar=coluna.alinhar),
+                )
+            x += coluna.largura
+        self.y += altura
+
     def tabela(
         self,
         colunas: Sequence[Coluna],
@@ -183,24 +221,17 @@ class Fatura:
                 quebrado(Texto(valor, corpo=corpo), coluna.largura) or [""]
                 for coluna, valor in zip(colunas, valores, strict=True)
             ]
-            altura = 1.6 + passo(corpo) * max(len(partes) for partes in celulas)
-            if self.y + altura > FIM:
+            if self.y + 1.6 + passo(corpo) * max(map(len, celulas)) > FIM:
                 self.nova_pagina()
                 self._titulos(colunas, titulo, x)
-            esquerda = x
-            for coluna, partes in zip(colunas, celulas, strict=True):
-                self.folha.caixa(esquerda, self.y, coluna.largura, altura)
-                for indice, parte in enumerate(partes):
-                    estilo = Texto(parte, corpo=corpo, alinhar=coluna.alinhar)
-                    self.linha(
-                        esquerda,
-                        self.y + passo(corpo) * (indice + 1) + 0.2,
-                        coluna.largura,
-                        parte,
-                        estilo,
-                    )
-                esquerda += coluna.largura
-            self.y += altura
+            # A linha mais alta que a folha inteira continua na seguinte, sob os mesmos títulos.
+            while self.y + 1.6 + passo(corpo) * max(map(len, celulas)) > FIM:
+                cabem = max(1, int((FIM - self.y - 1.6) / passo(corpo)))
+                self._linha_da_tabela(colunas, [p[:cabem] for p in celulas], corpo, x)
+                celulas = [p[cabem:] for p in celulas]
+                self.nova_pagina()
+                self._titulos(colunas, titulo, x)
+            self._linha_da_tabela(colunas, celulas, corpo, x)
         self.y += 1.6
 
     # ------------------------------------------------------------------ quadro
@@ -223,7 +254,10 @@ class Fatura:
                     alinhar="c",
                 )
             y = topo + barra
-            while posicao < len(linhas) and y + passo(linhas[posicao][1].corpo) + 1.5 <= FIM:
+            # A primeira linha de cada folha sai sempre: sem isso, um cabeçalho alto demais abriria folhas sem fim.
+            while posicao < len(linhas) and (
+                y == topo + barra or y + passo(linhas[posicao][1].corpo) + 1.5 <= FIM
+            ):
                 parte, texto = linhas[posicao]
                 y += passo(texto.corpo)
                 self.linha(ESTILO.margem, y, UTIL, parte, texto)
