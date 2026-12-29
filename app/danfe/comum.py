@@ -73,10 +73,6 @@ TEXTO_INVALIDO = f"DOCUMENTO INVÁLIDO {TRAVESSAO} SEM VALOR FISCAL"
 
 VERMELHO = colors.HexColor("#b00020")
 
-#: Faixa livre do cabeçalho dos documentos em A4 paisagem (DACTE, DAMDFE): começa depois do
-#: subtítulo mais longo (132 mm) e termina antes do bloco numérico da direita (a partir de 236 mm).
-ZONA_AVISO_PAISAGEM = (138 * mm, 232 * mm)
-
 
 #: `cStat` de uso autorizado: 100 (autorizado) e 150 (autorizado fora de prazo).
 STATUS_AUTORIZADO = frozenset({"100", "150"})

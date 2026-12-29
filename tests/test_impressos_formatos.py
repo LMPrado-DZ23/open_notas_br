@@ -18,7 +18,6 @@ from typing import Any
 
 import pytest
 from app.danfe import ErroRepresentacao, base, comum, formatos
-from app.danfe import pagina as modulo_pagina
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.dce import numero_com_mascara
 from app.danfe.etiquetas import LIMITE_ETIQUETAS, extrair_etiquetas
@@ -240,7 +239,7 @@ def caracteres(monkeypatch) -> list[int]:
 
         monkeypatch.setattr(alvo, nome, contada)
 
-    for modulo in (comum, formatos, modulo_pagina, render):
+    for modulo in (comum, formatos, render):
         contar(modulo, "stringWidth", 0)
     contar(formatos, "_largura_do_caractere", 0)
     contar(PDFTextObject, "_formatText", 1)
