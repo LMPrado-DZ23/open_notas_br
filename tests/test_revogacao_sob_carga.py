@@ -33,7 +33,7 @@ from app.db.models.consumidor import (
     StatusConsumidor,
     VinculoConsumidor,
 )
-from app.db.models.enums import StatusFatura, StatusLote, StatusWebhook
+from app.db.models.enums import StatusFatura, StatusLote, StatusTenant, StatusWebhook
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob, WebhookDelivery
 from app.db.models.tenant import ChaveDeTenant, Tenant
@@ -1016,23 +1016,30 @@ class TestPermissaoQueMudaDuranteOPedido:
             ("vinculo", ["lote na fila", "lote na hora", "exportação"]),
         ],
     )
-    @pytest.mark.parametrize("o_que", ["escopo", "validade", "consumidor"])
+    @pytest.mark.parametrize("o_que", ["escopo", "validade", "revogada", "consumidor", "empresa"])
     async def test_credencial_que_perde_no_meio(
         self, cliente, sessao_db, cenario, monkeypatch, credencial, rotas, o_que
     ) -> None:
-        """Escopo retirado, prazo que acaba ou consumidor suspenso depois de a chave ser aceita, em cada rota que ela alcança."""
+        """Escopo retirado, prazo que acaba, revogação que não troca o hash, consumidor ou empresa suspensos depois de a chave ser
+        aceita, em cada rota que ela alcança."""
         usada = cenario["tenant"]
         modelo: Any = Tenant
-        nomes = ("api_key_escopos", "api_key_expira_em")
+        nomes = ("api_key_escopos", "api_key_expira_em", "api_key_revogada_em")
         if credencial == "adicional":
             usada = await _adicional(cliente, cenario, "leitura", "emissao", "webhook")
-            modelo, nomes = ChaveDeTenant, ("escopos", "expira_em")
+            modelo, nomes = ChaveDeTenant, ("escopos", "expira_em", "revogada_em")
         elif credencial == "vinculo":
             usada = await _vinculado(cliente, cenario, "leitura", "emissao")
-            modelo, nomes = VinculoConsumidor, ("escopos", "expira_em")
+            modelo, nomes = VinculoConsumidor, ("escopos", "expira_em", "revogado_em")
         perde, volta, recusa = {
             "escopo": ((modelo, {nomes[0]: ["leitura"]}), None, 403),
             "validade": ((modelo, {nomes[1]: datetime.now(UTC) - timedelta(minutes=1)}), None, 401),
+            "revogada": ((modelo, {nomes[2]: datetime.now(UTC)}), None, 401),
+            "empresa": (
+                (Tenant, {"status": StatusTenant.SUSPENSO}),
+                (Tenant, {"status": StatusTenant.ATIVO}),
+                403,
+            ),
             "consumidor": (
                 (Consumidor, {"status": StatusConsumidor.SUSPENSO}),
                 (Consumidor, {"status": StatusConsumidor.ATIVO}),
@@ -1046,6 +1053,7 @@ class TestPermissaoQueMudaDuranteOPedido:
                     : 3 if credencial == "adicional" else 2
                 ],
                 nomes[1]: datetime.now(UTC) + timedelta(days=1),
+                nomes[2]: None,
             },
         )
         todas = await self._rotas(sessao_db, cenario)
