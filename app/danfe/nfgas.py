@@ -35,7 +35,13 @@ from decimal import Decimal
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import data_hora_completa
-from app.danfe.formatos import competencia, exigir_decimal, numero_da_chave, quantia
+from app.danfe.formatos import (
+    competencia,
+    exigir_decimal,
+    numero_da_chave,
+    quantia,
+    sinal_do_item,
+)
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda
 from notasbr.xml_util import filhos, local, navegar, parse_seguro, primeiro, texto
 
@@ -166,11 +172,9 @@ def _item(det) -> ItemDanfgas:
     prod = primeiro(normal, "prod")
     imposto = primeiro(normal, "imposto")
     ibscbs = navegar(imposto, "IBSCBS/gIBSCBS")
-    sinal = -1 if _valor(prod, "cClass").startswith("5") else 1
     # Anexo II §2.6: item de devolução sai negativo, com "devolução" entre parênteses na descrição.
     devolucao = _valor(prod, "indDevolucao") == "1"
-    if devolucao:
-        sinal = -sinal
+    sinal = sinal_do_item(_valor(prod, "cClass"), _valor(prod, "indDevolucao"))
     icms = next(
         (g for g in (imposto if imposto is not None else ()) if local(g.tag).startswith("ICMS")),
         None,

@@ -31,6 +31,7 @@ from app.danfe.formatos import (
     moeda,
     numero_da_chave,
     quantia,
+    sinal_do_item,
 )
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, total_do_dfe
 from notasbr.xml_util import filhos, local, navegar, parse_seguro, primeiro, texto
@@ -137,11 +138,9 @@ def _item(det) -> ItemDanfag:
         )
     prod = primeiro(det, "prod")
     ibscbs = navegar(det, "imposto/IBSCBS/gIBSCBS")
-    sinal = -1 if _valor(prod, "cClass").startswith("5") else 1
     # Item de devolução sai negativo (os totais o multiplicam por -1), com "Devolução" entre parênteses (§2.5).
     devolucao = _valor(prod, "indDevolucao") == "1"
-    if devolucao:
-        sinal = -sinal
+    sinal = sinal_do_item(_valor(prod, "cClass"), _valor(prod, "indDevolucao"))
     tributos = []
     if ibscbs is not None:
         for grupo, aliquota, valor in TRIBUTOS:

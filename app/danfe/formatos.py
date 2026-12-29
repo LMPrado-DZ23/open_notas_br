@@ -92,6 +92,11 @@ def moeda(valor: str | Decimal, *, sinal: int = 1) -> str:
     return f"{numero * sinal or Decimal(0):,.2f}".translate(_SEPARADORES)
 
 
+def sinal_do_item(cclass: str, ind_devolucao: str) -> int:
+    """Fator do item nas quatro faturas: o `cClass` de dedução (iniciado por 5) e o `indDevolucao` multiplicam por -1."""
+    return (-1 if cclass.startswith("5") else 1) * (-1 if ind_devolucao == "1" else 1)
+
+
 def numero_da_chave(chave: str) -> str:
     """Número do documento (posições 26 a 34 da chave), sem zeros à esquerda."""
     numero = chave[25:34]

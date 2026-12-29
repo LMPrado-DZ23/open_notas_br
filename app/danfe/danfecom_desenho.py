@@ -22,6 +22,7 @@ from app.danfe.fatura_desenho import (
     Fatura,
     Texto,
     desenhar,
+    pagamento,
     protocolo_da_fatura,
 )
 from app.danfe.formatos import para_repetir
@@ -212,12 +213,10 @@ def _corpo(f: Fatura, d: DadosDanfeCom) -> None:
         for rotulo, valor in (
             ("N° IDENTIFICADOR DE DÉBITO AUTOMÁTICO", d.debito_automatico),
             ("CÓDIGO DE BARRAS", d.codigo_de_barras),
-            ("PIX", d.pix),
         )
         if valor
     ]
-    if cobranca:
-        f.quadro("", cobranca)
+    pagamento(f, cobranca, d.pix)
 
 
 def desenhar_danfecom(dados: DadosDanfeCom) -> bytes:

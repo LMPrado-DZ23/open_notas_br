@@ -41,6 +41,7 @@ from app.danfe.formatos import (
     moeda,
     quantia,
     separadores_br,
+    sinal_do_item,
 )
 from app.danfe.marca_dagua import SituacaoImpressa
 from app.nf3e import ErroNF3e, ler_xml
@@ -147,6 +148,11 @@ class ItemDanf3e:
     tarifa: str
 
 
+def _sinal(x: _Leitor, prod: etree._Element | None) -> int:
+    """Dedução e devolução entram com sinal negativo no item, no total e nos tributos, como nos totais do XML."""
+    return sinal_do_item(x.t("n:cClass", prod), x.t("n:indDevolucao", prod))
+
+
 def _item(x: _Leitor, det: etree._Element) -> ItemDanf3e:
     """Linha do item (Divisão IV)."""
     prod = det.find(f"{{{NS}}}detItem/{{{NS}}}prod")
@@ -174,17 +180,20 @@ def _item(x: _Leitor, det: etree._Element) -> ItemDanf3e:
         return sum((exigir_decimal(x.t(f"n:{t}", icms) or "0", t) for t in campos), Decimal("0.00"))
 
     unidade = x.t("n:uMed", prod)
+    sinal = _sinal(x, prod)
     tarifas = dict.fromkeys(x.t("n:vTarifAplic", g) for g in x.todos("n:detItem/n:gTarif", det))
     return ItemDanf3e(
         descricao=descricao,
         unidade=UNIDADES.get(unidade, unidade),
         quantidade=quantia(x.t("n:qFaturada", prod)),
         preco=separadores_br(exigir_decimal(x.t("n:vItem", prod), "vItem")),
-        valor=exigir_decimal(x.t("n:vProd", prod), "vProd"),
-        pis_cofins=sum((exigir_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0)),
-        base=soma("vBC"),
-        aliquota=separadores_br(soma("pICMS", "pFCP")),
-        icms=soma("vICMS", "vFCP"),
+        valor=exigir_decimal(x.t("n:vProd", prod), "vProd") * sinal,
+        pis_cofins=sum((exigir_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0))
+        * sinal,
+        # §2.5: a base é `vBC` ou `vBCST`, a alíquota e o ICMS os normais ou os da substituição, com o FCP deles.
+        base=soma("vBC", "vBCST") * sinal,
+        aliquota=separadores_br(soma("pICMS", "pFCP", "pICMSST", "pFCPST")),
+        icms=soma("vICMS", "vFCP", "vICMSST", "vFCPST") * sinal,
         tarifa=" / ".join(quantia(t) for t in tarifas if t),
     )
 
@@ -199,13 +208,17 @@ def _tributos(x: _Leitor) -> list[tuple[str, str, str, str]]:
 
     linhas: list[tuple[str, str, str, str]] = []
     for nome in ("PIS", "COFINS"):
-        grupos = x.todos(f"{imposto}/n:{nome}")
+        grupos = [
+            (_sinal(x, det.find(f"{{{NS}}}prod")), g)
+            for det in x.todos("n:infNF3e/n:NFdet/n:det/n:detItem")
+            for g in x.todos(f"n:imposto/n:{nome}", det)
+        ]
         if grupos:
             base_calc = sum(
-                (exigir_decimal(x.t("n:vBC", g), f"{nome}/vBC") for g in grupos), Decimal(0)
+                (s * exigir_decimal(x.t("n:vBC", g), f"{nome}/vBC") for s, g in grupos), Decimal(0)
             )
             valor = sum(
-                (exigir_decimal(x.t(f"n:v{nome}", g), f"{nome}/v{nome}") for g in grupos),
+                (s * exigir_decimal(x.t(f"n:v{nome}", g), f"{nome}/v{nome}") for s, g in grupos),
                 Decimal(0),
             )
             linhas.append((nome, moeda(base_calc), aliquotas(f"n:{nome}/n:p{nome}"), moeda(valor)))

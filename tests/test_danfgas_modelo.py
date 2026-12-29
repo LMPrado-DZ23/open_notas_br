@@ -6,6 +6,7 @@ Os esperados saem do XML e do anexo, não da saída do gerador.
 from __future__ import annotations
 
 import re
+from copy import deepcopy
 
 import pytest
 from app.danfe import gerar
@@ -178,8 +179,35 @@ def test_substituta_deducao_devolucao_sem_leitura_e_sem_grupos() -> None:
     for tag in ("gFat", "gMed", "gAgencia", "infNFGasSupl"):
         for no in raiz.iter(f"{{{c.NS}}}{tag}"):
             no.getparent().remove(no)
+    normal = next(raiz.iter(f"{{{c.NS}}}det"))
+    for posicao, (nome, cclass, devolvido) in enumerate(
+        (("ITEM DEDUZIDO", "5900501", ""), ("ITEM DEVOLVIDO", "0100101", "1")), 1
+    ):
+        det = deepcopy(normal)
+        prod = next(det.iter(f"{{{c.NS}}}prod"))
+        prod.find(f"{{{c.NS}}}xProd").text = nome
+        prod.find(f"{{{c.NS}}}cClass").text = cclass
+        if devolvido:
+            etree.SubElement(prod, f"{{{c.NS}}}indDevolucao").text = devolvido
+        normal.getparent().insert(normal.getparent().index(normal) + posicao, det)
+    anterior = "43261111222333000181760010000000061765432107"
+    substituta = etree.SubElement(next(raiz.iter(f"{{{c.NS}}}infNFGas")), f"{{{c.NS}}}gSub")
+    etree.SubElement(substituta, f"{{{c.NS}}}chNFGas").text = anterior
+    etree.SubElement(substituta, f"{{{c.NS}}}motSub").text = "01"
     (pagina,) = _conferir_folhas(_pdf(etree.tostring(raiz)))
-    texto = " ".join(_textos(pagina))
+    texto = " ".join(" ".join(_textos(pagina)).split())
+    for presente in (
+        f"Chave da NF substituída: {anterior}",
+        "Nº nota fiscal substituída: 6",
+        "Motivo da substituição: 01",
+    ):
+        assert presente in texto, presente
+    linhas = [linha for linha in _linhas_limpas(pagina) if len(linha) == 12]
+    valores = {linha[0]: linha[3] for linha in linhas}
+    assert valores["ITEM DEDUZIDO"] == "-250,00"
+    assert valores["ITEM DEVOLVIDO (devolução)"] == "-250,00"
+    assert valores["FORNECIMENTO DE GAS CANALIZADO"] == "250,00"
+    assert valores["TOTAL"] == "-250,00"
     for ausente in (
         "SEU HISTÓRICO",
         "INFORMAÇÕES DE PAGAMENTO",

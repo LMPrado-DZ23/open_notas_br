@@ -26,13 +26,14 @@ from app.danfe.fatura_desenho import (
     Fatura,
     Texto,
     desenhar,
+    pagamento,
     protocolo_da_fatura,
 )
+from app.danfe.fatura_desenho import LADO_DO_QR_FISCAL as LADO_DO_QR
 from app.danfe.formatos import LIMITE_REPETIDO, moeda, para_repetir
 from app.danfe.nfgas import DOCUMENTO, TITULO, DadosDanfgas
 
 #: Conteúdo do QR Code; o anexo pede 25 mm no mínimo, contando a margem de 3 mm.
-LADO_DO_QR = 23.0
 METADE = 96.0
 #: Rótulo da figura para a finalidade; os da substituição já vêm com o nome dela.
 ROTULOS = {"FINALIDADE": "Finalidade da emissão"}
@@ -101,6 +102,13 @@ def _dados_da_nota(f: Fatura, d: DadosDanfgas, qr_code: str) -> None:
     largura = UTIL - recuo
     altura = max(f.altura_da_pilha(largura, textos) + 3, recuo)
     f.folha.caixa(ESTILO.margem, f.y, UTIL, altura)
+    f.linha(
+        ESTILO.margem + UTIL - 22,
+        f.y + 3.5,
+        22,
+        f"FOLHA {f.paginas}/{f.total}",
+        Texto("", corpo=7, alinhar="d"),
+    )
     if imagem is not None:
         desenhar_qr(
             f.pdf,
@@ -301,11 +309,10 @@ def _pagamento(f: Fatura, d: DadosDanfgas) -> None:
     )
     textos = [
         Texto(f"{rotulo}: {campos[rotulo]}")
-        for rotulo in ("ENTREGA DA FATURA", "CÓDIGO DE BARRAS", "PIX")
+        for rotulo in ("ENTREGA DA FATURA", "CÓDIGO DE BARRAS")
         if campos[rotulo]
     ]
-    if textos:
-        f.quadro("", textos)
+    pagamento(f, textos, campos["PIX"])
 
 
 def _limitados(pares: list[tuple[str, str]]) -> list[tuple[str, str]]:

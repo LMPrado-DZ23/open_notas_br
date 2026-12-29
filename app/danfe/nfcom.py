@@ -35,7 +35,14 @@ from decimal import Decimal
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import chave_em_blocos, data_hora_completa
-from app.danfe.formatos import exigir_decimal, mesmo_valor, moeda
+from app.danfe.formatos import (
+    decimal_do_xml,
+    exigir_decimal,
+    mesmo_valor,
+    moeda,
+    quantia,
+    sinal_do_item,
+)
 from app.nfcom import MOTIVOS_DE_SUBSTITUICAO
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto, texto_em
 
@@ -130,6 +137,14 @@ def total_do_dfe(total) -> list[tuple[str, str]]:
     ]
 
 
+def _fcp(total) -> list[tuple[str, str]]:
+    """O FCP à parte quando houver: a coluna "VALOR ICMS" o soma ao ICMS (§2.6, faculdade de separar)."""
+    valor = _valor(total, "ICMSTot/vFCP")
+    if not decimal_do_xml(valor):
+        return []
+    return [("VALOR FCP", moeda(valor))]
+
+
 def _totais(total) -> list[tuple[str, str]]:
     """A tabela de totais da figura. "VALOR ISENTO" não tem campo no XML e sai em branco."""
 
@@ -141,6 +156,7 @@ def _totais(total) -> list[tuple[str, str]]:
         ("VALOR TOTAL NFF", valor("vNF")),
         ("TOTAL BASE DE CÁLCULO", valor("ICMSTot/vBC")),
         ("VALOR ICMS", valor("ICMSTot/vICMS")),
+        *_fcp(total),
         ("VALOR ISENTO", ""),
         ("VALOR OUTROS", valor("vOutro")),
         *total_do_dfe(total),
@@ -158,6 +174,11 @@ def _data(valor: str) -> str:
     return f"{achado[3]}/{achado[2]}/{achado[1]}" if achado else valor
 
 
+def _sinal(prod) -> int:
+    """Anexo I, observação geral do grupo de totais: dedução e devolução entram com sinal negativo."""
+    return sinal_do_item(_valor(prod, "cClass"), _valor(prod, "indDevolucao"))
+
+
 def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
     prod = primeiro(det, "prod")
     imposto = primeiro(det, "imposto")
@@ -171,8 +192,7 @@ def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
         imposto,
     )
     devolucao = _valor(prod, "indDevolucao") == "1"
-    # Anexo I, observação geral do grupo de totais: o cClass de dedução e a devolução multiplicam o item por -1.
-    sinal = (-1 if _valor(prod, "cClass").startswith("5") else 1) * (-1 if devolucao else 1)
+    sinal = _sinal(prod)
     descricao = _valor(prod, "xProd") + (" (Devolução)" if devolucao else "")
 
     def soma(no, tags: tuple[str, ...]) -> Decimal:
@@ -185,8 +205,8 @@ def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
     item = ItemDanfeCom(
         descricao=descricao,
         unidade=UNIDADES.get(_valor(prod, "uMed"), _valor(prod, "uMed")),
-        quantidade=_valor(prod, "qFaturada").replace(".", ","),
-        unitario=moeda(_valor(prod, "vItem")),
+        quantidade=quantia(_valor(prod, "qFaturada")),
+        unitario=quantia(_valor(prod, "vItem")),
         valor=moeda(_valor(prod, "vProd"), sinal=sinal),
         pis_cofins=moeda(pis_cofins, sinal=sinal),
         base_icms=moeda(base, sinal=sinal) if base else "",
@@ -294,12 +314,13 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
         dados.itens.append(item)
         for chave, valor in parcial.items():
             somas[chave] += valor
+        sinal = _sinal(primeiro(det, "prod"))
         for nome in TRIBUTOS:
             for grupo in filhos(primeiro(det, "imposto"), nome):
                 base, valor, aliquotas = tributos.get(nome, (Decimal(0), Decimal(0), set()))
                 tributos[nome] = (
-                    base + exigir_decimal(_valor(grupo, "vBC"), f"{nome}/vBC"),
-                    valor + exigir_decimal(_valor(grupo, f"v{nome}"), f"{nome}/v{nome}"),
+                    base + exigir_decimal(_valor(grupo, "vBC"), f"{nome}/vBC") * sinal,
+                    valor + exigir_decimal(_valor(grupo, f"v{nome}"), f"{nome}/v{nome}") * sinal,
                     aliquotas | {_valor(grupo, f"p{nome}").replace(".", ",")},
                 )
     dados.itens.append(

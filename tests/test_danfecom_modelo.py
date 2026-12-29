@@ -87,8 +87,8 @@ def test_emitente_destinatario_e_identificacao_pelos_rotulos() -> None:
     assert f"Protocolo de Autorização: {c.PROTOCOLO} - 13/12/2026 10:00:05" in textos
     assert "DOCUMENTO AUXILIAR DA NOTA FISCAL DE FATURA DE SERVIÇOS DE COMUNICAÇÃO" in junto
     assert "open_notas" not in junto and "no XML" not in junto
-    (qr,) = pagina.imagens
-    assert qr.largura >= 22 * MM
+    qr, pix = sorted(pagina.imagens, key=lambda i: -i.y)  # o fiscal no alto, o do Pix no pé
+    assert qr.largura >= 25 * MM and pix.y < qr.y
 
 
 def test_itens_totais_e_tributos_pelas_colunas() -> None:

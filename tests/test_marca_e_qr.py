@@ -15,7 +15,13 @@ from app.danfe.marca_dagua import SituacaoImpressa, marca_de_simulacao
 from lxml import etree
 from reportlab.lib.pagesizes import A4
 
-from tests.impressos_comum import XML_POR_REPRESENTACAO, ler_paginas, marcas, marcas_encobertas
+from tests.impressos_comum import (
+    XML_POR_REPRESENTACAO,
+    ler_paginas,
+    marcas,
+    marcas_encobertas,
+    pontos_da_marca,
+)
 
 #: Representação com QR Code -> elemento do XML que vira linha no impresso.
 LINHAS = {
@@ -58,8 +64,9 @@ def test_nada_opaco_por_cima_da_marca(representacao, quantas, situacao) -> None:
     for numero, pagina in enumerate(ler_paginas(pdf), 1):
         assert marcas(pagina), numero
         assert marcas_encobertas(pagina) == [], numero
-        for marca in marcas(pagina):
-            assert 0 < marca.x < pagina.largura and 0 < marca.y < pagina.altura, numero
+        for marca in marcas(pagina):  # inteira dentro da folha, inclusive na bobina
+            for x, y in pontos_da_marca(marca):
+                assert 0 < x < pagina.largura and 0 < y < pagina.altura, numero
 
 
 def test_fundo_que_toma_a_folha_nao_tira_a_marca_dela() -> None:

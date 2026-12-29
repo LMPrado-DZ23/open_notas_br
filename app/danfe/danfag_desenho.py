@@ -27,13 +27,14 @@ from app.danfe.fatura_desenho import (
     Fatura,
     Texto,
     desenhar,
+    pagamento,
     protocolo_da_fatura,
 )
+from app.danfe.fatura_desenho import LADO_DO_QR_FISCAL as LADO_DO_QR
 from app.danfe.formatos import LIMITE_REPETIDO, competencia, moeda, para_repetir
 from app.danfe.nfag import DOCUMENTO, TITULO, DadosDanfag
 
 #: Conteúdo do QR Code; com a margem branca de 3 mm de cada lado, 29 mm (o mínimo do anexo é 25 mm).
-LADO_DO_QR = 23.0
 METADE = 96.0
 LINHAS_DA_ANALISE = (
     "Nº MÍNIMO DE ANÁLISES EXIGIDAS",
@@ -326,12 +327,9 @@ def _pagamento(f: Fatura, d: DadosDanfag) -> None:
         corpo=9,
     )
     textos = [
-        Texto(f"{rotulo}: {campos[rotulo]}")
-        for rotulo in ("CÓDIGO DE BARRAS", "PIX")
-        if campos[rotulo]
+        Texto(f"{rotulo}: {campos[rotulo]}") for rotulo in ("CÓDIGO DE BARRAS",) if campos[rotulo]
     ]
-    if textos:
-        f.quadro("", textos)
+    pagamento(f, textos, campos["PIX"])
 
 
 def _limitados(pares: list[tuple[str, str]]) -> list[tuple[str, str]]:

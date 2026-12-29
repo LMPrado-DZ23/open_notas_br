@@ -20,8 +20,10 @@ from reportlab.pdfgen import canvas
 from app.danfe.comum import (
     TEXTOS_CONTINGENCIA_FATURA,
     VERMELHO,
+    desenhar_qr,
     fatura_em_contingencia,
     protocolo_com_data,
+    qr_para_imagem,
 )
 from app.danfe.deterministico import novo_canvas
 from app.danfe.formatos import quebrar
@@ -41,6 +43,9 @@ FIM = 289.0
 #: Linhas de um parágrafo do cabeçalho: comporta o maior valor do leiaute; um texto hostil não toma a folha, que o
 #: cabeçalho repetido deixaria sem lugar para o corpo.
 LINHAS_NO_CABECALHO = 6
+#: Imagem do QR Code fiscal das faturas que a figura deixa estreita: 25 mm, com 22 mm de conteúdo sem a margem.
+LADO_DO_QR_FISCAL = 26.0
+LADO_DO_QR_DO_PIX = 26.0
 
 
 def passo(corpo: float) -> float:
@@ -271,6 +276,37 @@ class Fatura:
         self.y += 1.6
 
 
+def pagamento(f: Fatura, textos: Sequence[Texto], pix: str) -> None:
+    """Os dados de cobrança. Com o endereço do Pix (`gPIX/urlQRCodePIX`), o QR Code dele, rotulado, no pé da folha: longe
+    do QR Code fiscal do cabeçalho, para um não ser lido no lugar do outro."""
+    imagem = qr_para_imagem(pix)
+    if imagem is None:
+        if textos:
+            f.quadro("", textos)
+        return
+    recuo = LADO_DO_QR_DO_PIX + 8
+    largura = UTIL - recuo
+    do_pix = [Texto("PAGUE COM PIX", negrito=True, corpo=10), Texto(f"PIX: {pix}", corpo=7)]
+    ao_lado = [*do_pix, *textos]
+    # Os outros dados vão ao lado do código quando cabem na altura dele; senão, num quadro antes.
+    if textos and f.altura_da_pilha(largura, ao_lado) + 3 > recuo:
+        f.quadro("", textos)
+        ao_lado = do_pix
+    altura = max(f.altura_da_pilha(largura, ao_lado) + 3, recuo)
+    f.garantir(altura)
+    f.y = max(f.y, FIM - altura)
+    f.folha.caixa(ESTILO.margem, f.y, UTIL, altura)
+    desenhar_qr(
+        f.pdf,
+        imagem,
+        (ESTILO.margem + 4) * mm,
+        f.folha.y(f.y + 4 + LADO_DO_QR_DO_PIX),
+        LADO_DO_QR_DO_PIX * mm,
+    )
+    f.pilha(ESTILO.margem + recuo, f.y + 1, largura, ao_lado)
+    f.y += altura + 1.6
+
+
 def desenhar(
     titulo_do_pdf: str,
     cabecalho: Callable[[Fatura], None],
@@ -295,11 +331,13 @@ def desenhar(
 __all__ = [
     "ESTILO",
     "FIM",
+    "LADO_DO_QR_FISCAL",
     "UTIL",
     "Coluna",
     "Fatura",
     "Texto",
     "desenhar",
+    "pagamento",
     "passo",
     "protocolo_da_fatura",
     "quebrado",

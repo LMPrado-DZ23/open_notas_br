@@ -114,8 +114,8 @@ def test_cabecalho_destinatario_e_dados_da_nota() -> None:
         assert esperado in textos, esperado
     junto = " ".join(textos)
     assert "open_notas" not in junto and "no XML" not in junto and "DANFAG" not in junto
-    (qr,) = pagina.imagens
-    assert qr.largura >= 22 * MM
+    qr, pix = sorted(pagina.imagens, key=lambda i: -i.y)  # o fiscal no alto, o do Pix no pé
+    assert qr.largura >= 25 * MM and pix.y < qr.y
     (caixa,) = [
         r
         for r in pagina.retangulos

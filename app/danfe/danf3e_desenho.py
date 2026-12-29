@@ -25,13 +25,14 @@ from app.danfe.fatura_desenho import (
     Fatura,
     Texto,
     desenhar,
+    pagamento,
     protocolo_da_fatura,
 )
+from app.danfe.fatura_desenho import LADO_DO_QR_FISCAL as LADO_DO_QR
 from app.danfe.formatos import moeda, para_repetir
 from app.danfe.nf3e import TITULO, DadosDanf3e
 
 #: Conteúdo do QR Code; com a margem branca de 3 mm de cada lado, 29 mm (o mínimo do anexo é 25 mm).
-LADO_DO_QR = 23.0
 METADE = 96.0
 DIREITA = ESTILO.margem + UTIL - METADE
 COLUNAS_DOS_ITENS = (
@@ -126,7 +127,7 @@ def _cabecalho(f: Fatura, d: DadosDanf3e, qr_code: str) -> None:
             d.protocolo,
             d.data_autorizacao,
             "Protocolo de autorização:",
-            corpo=5.8,
+            corpo=5.5,
         ),
     ]
     largura = METADE - LADO_DO_QR - 7
@@ -256,11 +257,10 @@ def _corpo(f: Fatura, d: DadosDanf3e) -> None:
     for nome, meses in historicos:
         f.garantir(14 + 5 * len(meses))
         _historico(f, nome, meses, x=ESTILO.margem)
-    if d.cobranca:
-        f.quadro(
-            "ÁREA DO CONTRIBUINTE E DETERMINAÇÕES DA ANEEL",
-            [Texto(f"{rotulo}: {valor}") for rotulo, valor in d.cobranca],
-        )
+    cobranca = [Texto(f"{rotulo}: {valor}") for rotulo, valor in d.cobranca if rotulo != "PIX"]
+    if cobranca:
+        f.quadro("ÁREA DO CONTRIBUINTE E DETERMINAÇÕES DA ANEEL", cobranca)
+    pagamento(f, [], dict(d.cobranca).get("PIX", ""))
 
 
 def desenhar_danf3e(dados: DadosDanf3e) -> bytes:
