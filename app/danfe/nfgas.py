@@ -12,48 +12,81 @@ estejam presentes no respectivo arquivo XML [...] exceto o protocolo de autoriza
   Acesso em" com o endereço do QR Code e a chave em 11 blocos de 4, "Protocolo de autorização:" com data e hora —
   suprimido na contingência, que imprime "EMITIDA EM CONTINGÊNCIA" (Visão Geral §11.1) — e o QR Code de
   `infNFGasSupl/qrCodNFGas`;
-- §2.5: leituras por equipamento (tipo, datas, leitura anterior e atual, consumo medido, origem do consumo faturado
-  ou o motivo da não leitura) e a próxima leitura;
-- §2.6: itens (descrição, consumo faturado, tarifa, valor, CFOP, ICMS com base, IBS estadual, IBS municipal e CBS
-  com as alíquotas), com sinal negativo para `cClass` de dedução, e a linha "TOTAL";
-- §2.7: ICMS, PIS, COFINS e taxa regulatória; as retenções federais saem zeradas como no XML (`vRetTribTot`);
+- §2.5: leituras por equipamento (tipo, datas, leitura anterior e atual, consumo medido, dias faturados, origem do
+  consumo faturado ou o motivo da não leitura) e a próxima leitura;
+- §2.6: itens (descrição, consumo faturado, tarifa, valor, CFOP, IBS estadual, IBS municipal, CBS e ICMS com as
+  alíquotas, base do ICMS, base e valor do ICMS ST), com sinal negativo para `cClass` de dedução, e a linha "TOTAL";
+- §2.7: totais de tributos municipais, estaduais e federais, ICMS, PIS, COFINS, taxa regulatória e as retenções
+  (`vRetTribTot`; o XML não traz alíquota nem base delas);
 - §2.8: histórico de consumo; §2.9: `infAdFat`, `infAdReg`, `infAdFisco` e `infCpl`;
 - §2.10: pagamento (referência, apresentação, vencimento, `vTotDFe`, fatura, endereço de entrega, débito automático,
   código de barras e PIX).
 
 Na NFGás substituta (§2.4) sai o número, a chave e o motivo da substituição (`gSub`; da NF em papel, `gNF`, número,
 série e CNPJ); na agregadora (`tpFat` 3), cada item é a NFGás agregada (`chNFGasAnt`) com o `vTotDFe` dela. Não sai o
-mascaramento do CPF (§2.3: "a critério do emissor").
+mascaramento do CPF (§2.3: "a critério do emissor"). O desenho (`danfgas_desenho`) segue a figura "A4 - Opção 1".
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 
-from reportlab.pdfgen import canvas
-
 from app.danfe.base import ErroRepresentacao
-from app.danfe.comum import (
-    TEXTOS_CONTINGENCIA_FATURA,
-    ZONA_AVISO_PAISAGEM,
-    avisos_sem_valor_fiscal,
-    chave_em_blocos,
-    data_hora_completa,
-    desenhar_avisos,
-    fatura_em_contingencia,
-    protocolo_com_data,
-    qr_para_imagem,
-)
-from app.danfe.formatos import exigir_decimal, numero_da_chave, para_repetir
+from app.danfe.comum import data_hora_completa
+from app.danfe.formatos import competencia, exigir_decimal, numero_da_chave, quantia
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda
-from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.xml_util import filhos, local, navegar, parse_seguro, primeiro, texto
 
 DOCUMENTO = "nfgas"
 TITULO = "Documento Auxiliar da Nota Fiscal Eletrônica do Gás"
-#: `uMed` (Anexo I): 1 m3, 2 unidade de energia da tarifa (o motor só aceita as duas).
+#: Códigos do Anexo I; um código fora da lista sai como veio.
 UNIDADES = {"1": "m³", "2": "un"}
+TIPOS_DE_INSTALACAO = {"1": "Cativo", "2": "Livre", "3": "Parcialmente livre"}
+CLASSES = {
+    "01": "Comercial",
+    "02": "Industrial",
+    "03": "Residencial",
+    "04": "Térmico",
+    "05": "Veicular Posto",
+    "06": "Veicular Frota",
+    "07": "GNC",
+    "08": "GNL",
+    "09": "Cogeração",
+    "10": "Refinaria",
+    "99": "Outros",
+}
+FINALIDADES = {"0": "Normal", "3": "Substituição"}
+FATURAMENTOS = {"1": "Normal", "2": "Agregado", "3": "Agregador"}
+EQUIPAMENTOS = {"1": "Medidor", "2": "Conversor"}
+MEDIDORES = {"1": "Turbina", "2": "Rotativo", "3": "Diafragma", "4": "Ultrassônico"}
+ORIGENS = {
+    "1": "Média",
+    "2": "Medido",
+    "3": "Contratada",
+    "4": "Residual estimado",
+    "5": "Residual medido",
+    "6": "Sem quantidade",
+    "7": "Por faixa",
+}
+MOTIVOS = {"1": "Consumidor", "2": "Distribuidora", "3": "Independente"}
+FATORES = ("fatorPCS", "fatorPTZ", "fatorP", "fatorT")
+
+
+@dataclass(frozen=True, slots=True)
+class ItemDanfgas:
+    descricao: str
+    consumo: str = ""
+    tarifa: str = ""
+    valor: Decimal = Decimal(0)
+    cfop: str = ""
+    #: IBS estadual, IBS municipal, CBS e ICMS, cada um como (alíquota, valor); vazio quando o item não traz o grupo.
+    tributos: tuple[tuple[str, Decimal | None], ...] = (("", None),) * 4
+    base_icms: str = ""
+    base_st: str = ""
+    icms_st: str = ""
+    fatores: tuple[str, ...] = ("",) * len(FATORES)
 
 
 @dataclass(slots=True)
@@ -70,48 +103,65 @@ class DadosDanfgas:
     emitente: list[tuple[str, str]] = field(default_factory=list)
     destinatario: list[tuple[str, str]] = field(default_factory=list)
     identificacao: list[tuple[str, str]] = field(default_factory=list)
-    itens: list[tuple[str, str]] = field(default_factory=list)
+    itens: list[ItemDanfgas] = field(default_factory=list)
     tributos_e_taxas: list[tuple[str, str]] = field(default_factory=list)
-    leituras: list[tuple[str, str]] = field(default_factory=list)
-    historico: list[tuple[str, str]] = field(default_factory=list)
+    retencoes: list[tuple[str, str]] = field(default_factory=list)
+    leituras: list[tuple[str, ...]] = field(default_factory=list)
+    proxima_leitura: str = ""
+    #: (histórico, mês, consumo, dias, valor, média mensal).
+    historico: list[tuple[str, ...]] = field(default_factory=list)
     pagamento: list[tuple[str, str]] = field(default_factory=list)
     mensagens: list[tuple[str, str]] = field(default_factory=list)
+    mensagem_fiscal: str = ""
     qr_code: str = ""
 
 
-def _aliquota(no, tag: str) -> str:
-    valor = _valor(no, tag)
-    return f"{valor.replace('.', ',')}%" if valor else ""
+def _percentual(no, tag: str) -> str:
+    valor = quantia(_valor(no, tag))
+    return f"{valor}%" if valor else ""
 
 
-def _tarifas(normal) -> str:
-    valores = [moeda(_valor(t, "vTarifAplic")) for t in filhos(normal, "gTarif")]
-    return " e ".join(valores)
-
-
-def _substituida(g_sub) -> str:
+def _substituida(g_sub) -> list[tuple[str, str]]:
     """Anexo II §2.4: "Para NFGas substituta, incluir número da nota fiscal substituída (nNF), chave de acesso (chNFGas)
-    e motivo da substituição (motSub)"."""
+    e motivo da substituição (motSub)"; os rótulos são os da figura."""
     chave, papel = _valor(g_sub, "chNFGas"), primeiro(g_sub, "gNF")
     if papel is not None:
-        origem = (
+        chave = ""
+        numero = (
             f"NF em papel {_valor(papel, 'nNF')} série {_valor(papel, 'serie')} "
             f"CNPJ {_cnpj_cpf(_valor(papel, 'CNPJ'))}"
         )
     else:
-        origem = f"NFGás {numero_da_chave(chave)} chave {chave}"
-    return f"{origem} motivo {_valor(g_sub, 'motSub')}"
+        numero = str(numero_da_chave(chave))
+    pares = [
+        ("Chave da NF substituída", chave),
+        ("Nº nota fiscal substituída", numero),
+        ("Motivo da substituição", _valor(g_sub, "motSub")),
+    ]
+    return [(rotulo, valor) for rotulo, valor in pares if valor]
 
 
-def _item(det) -> tuple[tuple[str, str], Decimal]:
+def _tributo(no, aliquota: str, valor: str, sinal: int) -> tuple[str, Decimal | None]:
+    bruto = _valor(no, valor)
+    if not bruto:
+        return "", None
+    # IBS e CBS com redução: o anexo pede a alíquota efetiva.
+    efetiva = _percentual(navegar(no, "gRed"), "pAliqEfet")
+    return efetiva or _percentual(no, aliquota), exigir_decimal(bruto, valor) * sinal
+
+
+def _primeiro_valor(no, *tags: str) -> str:
+    return next((v for tag in tags if (v := _valor(no, tag))), "")
+
+
+def _item(det) -> ItemDanfgas:
     agregadora = primeiro(det, "gAgregadora")
     if agregadora is not None:
         # Faturamento agregador: o item é a NFGás agregada, com o valor total dela.
-        valor = _valor(agregadora, "vTotDFe")
-        return (
-            f"NFGás agregada {det.get('chNFGasAnt') or ''}",
-            f"cClass {_valor(agregadora, 'cClass')} / {moeda(valor)}",
-        ), exigir_decimal(valor, "vTotDFe")
+        return ItemDanfgas(
+            f"NFGás agregada {det.get('chNFGasAnt') or ''} (cClass {_valor(agregadora, 'cClass')})",
+            valor=exigir_decimal(_valor(agregadora, "vTotDFe"), "vTotDFe"),
+        )
     normal = primeiro(det, "gNormal")
     prod = primeiro(normal, "prod")
     imposto = primeiro(normal, "imposto")
@@ -125,31 +175,41 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
         (g for g in (imposto if imposto is not None else ()) if local(g.tag).startswith("ICMS")),
         None,
     )
-    colunas = [
-        f"CFOP {_valor(prod, 'CFOP')}" if _valor(prod, "CFOP") else "",
-        UNIDADES.get(_valor(prod, "uMed"), _valor(prod, "uMed")),
-        _valor(prod, "qFaturada"),
-        f"tarifa {_tarifas(normal)}" if _tarifas(normal) else "",
-        moeda(_valor(prod, "vProd"), sinal=sinal),
-    ]
-    if icms is not None and _valor(icms, "vICMS"):
-        colunas.append(
-            f"ICMS base {moeda(_valor(icms, 'vBC'))} {_aliquota(icms, 'pICMS')} {moeda(_valor(icms, 'vICMS'))}"
-        )
-    if ibscbs is not None:
-        for grupo, aliquota, valor in (
-            ("gIBSUF", "pIBSUF", "vIBSUF"),
-            ("gIBSMun", "pIBSMun", "vIBSMun"),
-            ("gCBS", "pCBS", "vCBS"),
-        ):
-            no = primeiro(ibscbs, grupo)
-            colunas.append(f"{_aliquota(no, aliquota)} {moeda(_valor(no, valor), sinal=sinal)}")
-    linha = " / ".join(coluna for coluna in colunas if coluna)
-    descricao = _valor(prod, "xProd") + (" (devolução)" if devolucao else "")
-    return (descricao, linha), exigir_decimal(_valor(prod, "vProd"), "vProd") * sinal
+    unidade = _valor(prod, "uMed")
+    consumo = quantia(_valor(prod, "qFaturada"))
+    base_st = _primeiro_valor(icms, "vBCSTRet", "vBCST")
+    # O anexo nomeia `vICMSSubstituto`; sem ele, o valor do ICMS ST do próprio grupo.
+    valor_st = _primeiro_valor(icms, "vICMSSubstituto", "vICMSSTRet", "vICMSST")
+    aliquota_st = _percentual(icms, "pICMSSTRet") or _percentual(icms, "pICMSST")
+    base = _valor(icms, "vBC")
+    return ItemDanfgas(
+        descricao=_valor(prod, "xProd") + (" (devolução)" if devolucao else ""),
+        consumo=f"{consumo} {UNIDADES.get(unidade, unidade)}".strip() if consumo else "",
+        tarifa=" e ".join(quantia(_valor(t, "vTarifAplic")) for t in filhos(normal, "gTarif")),
+        valor=exigir_decimal(_valor(prod, "vProd"), "vProd") * sinal,
+        cfop=_valor(prod, "CFOP"),
+        tributos=(
+            _tributo(navegar(ibscbs, "gIBSUF"), "pIBSUF", "vIBSUF", sinal),
+            _tributo(navegar(ibscbs, "gIBSMun"), "pIBSMun", "vIBSMun", sinal),
+            _tributo(navegar(ibscbs, "gCBS"), "pCBS", "vCBS", sinal),
+            _tributo(icms, "pICMS", "vICMS", sinal),
+        ),
+        base_icms=moeda(base, sinal=sinal) if base else "",
+        base_st=moeda(base_st, sinal=sinal) if base_st else "",
+        icms_st=f"{aliquota_st} {moeda(valor_st, sinal=sinal)}".strip() if valor_st else "",
+        fatores=tuple(quantia(_valor(prod, tag)) for tag in FATORES),
+    )
 
 
-def _leituras(inf, dados: DadosDanfgas) -> None:
+def _dias(anterior: str, atual: str) -> str:
+    try:
+        return str((date.fromisoformat(atual) - date.fromisoformat(anterior)).days)
+    except ValueError:
+        return ""
+
+
+def _leituras(inf) -> list[tuple[str, ...]]:
+    """Uma linha por equipamento (§2.5); os dias são os do histórico da competência faturada, se houver."""
     medidas: dict[str, object] = {}
     origens: dict[str, str] = {}
     motivos: dict[str, str] = {}
@@ -159,26 +219,48 @@ def _leituras(inf, dados: DadosDanfgas) -> None:
         medidas[nmed] = primeiro(medicao, "gMedida")
         origens[nmed] = _valor(det, "gNormal/prod/indOrigemQtd")
         motivos[nmed] = _valor(medicao, "tpMotNaoLeitura")
+    referencia = _valor(inf, "gFat/CompetFat")
+    faturados = next(
+        (
+            _valor(cons, "qtdDias")
+            for historico in filhos(primeiro(inf, "gAgencia"), "gHistCons")
+            for cons in filhos(historico, "gCons")
+            if referencia and _valor(cons, "CompetFat") == referencia
+        ),
+        "",
+    )
+    linhas: list[tuple[str, ...]] = []
     for medidor in filhos(inf, "gMed"):
         nmed = medidor.get("nMed") or ""
         medida = medidas.get(nmed)
-        tipo = f"tipo {_valor(medidor, 'tpEqp')}"
-        if _valor(medidor, "tpMedidor"):
-            tipo += f" / {_valor(medidor, 'tpMedidor')}"
-        consumo = (
-            f"consumo medido {_valor(medida, 'vMed')} "
-            f"{UNIDADES.get(_valor(medida, 'uMed'), _valor(medida, 'uMed'))}"
-            if medida is not None
-            else f"sem leitura, motivo {motivos.get(nmed, '')}"
-        )
-        dados.leituras.append(
+        if medida is None:
+            motivo = motivos.get(nmed, "")
+            consumo = f"sem leitura: {MOTIVOS.get(motivo, motivo)}".rstrip(": ")
+        else:
+            unidade = _valor(medida, "uMed")
+            consumo = f"{quantia(_valor(medida, 'vMed'))} {UNIDADES.get(unidade, unidade)}".strip()
+        equipamento, tipo = _valor(medidor, "tpEqp"), _valor(medidor, "tpMedidor")
+        origem = origens.get(nmed, "")
+        linhas.append(
             (
-                f"EQUIPAMENTO {_valor(medidor, 'idEqp')}",
-                f"{tipo}   leitura anterior {_data(_valor(medidor, 'dMedAnt'))} {_valor(medidor, 'vMedAnt')}   "
-                f"leitura atual {_data(_valor(medidor, 'dMedAtu'))} {_valor(medidor, 'vMedAtu')}   {consumo}   "
-                f"origem {origens.get(nmed, '')}",
+                _valor(medidor, "idEqp"),
+                EQUIPAMENTOS.get(equipamento, equipamento),
+                MEDIDORES.get(tipo, tipo),
+                f"{_data(_valor(medidor, 'dMedAnt'))}  {quantia(_valor(medidor, 'vMedAnt'))}".strip(),
+                f"{_data(_valor(medidor, 'dMedAtu'))}  {quantia(_valor(medidor, 'vMedAtu'))}".strip(),
+                consumo,
+                faturados or _dias(_valor(medidor, "dMedAnt"), _valor(medidor, "dMedAtu")),
+                ORIGENS.get(origem, origem),
             )
         )
+    return linhas
+
+
+def _soma(total, *caminhos: str) -> str:
+    valores = [(c, v) for c in caminhos if (v := _valor(total, c))]
+    if not valores:
+        return ""
+    return moeda(sum((exigir_decimal(v, c) for c, v in valores), Decimal(0)))
 
 
 def extrair_danfgas(xml: bytes) -> DadosDanfgas:
@@ -192,6 +274,8 @@ def extrair_danfgas(xml: bytes) -> DadosDanfgas:
     emit, dest = primeiro(inf, "emit"), primeiro(inf, "dest")
     instalacao, fatura = primeiro(inf, "instalacao"), primeiro(inf, "gFat")
     total = primeiro(inf, "total")
+    tipo, classe = _valor(instalacao, "tpInstalacao"), _valor(instalacao, "tpClasse")
+    finalidade, faturamento = _valor(inf, "ide/finNFGas"), _valor(inf, "ide/tpFat")
     dados = DadosDanfgas(
         # `Id` = "NFGas" + chave de 44 posições.
         chave=(inf.get("Id") or "")[5:],
@@ -221,59 +305,72 @@ def extrair_danfgas(xml: bytes) -> DadosDanfgas:
                 "INSTALAÇÃO",
                 _valor(instalacao, "idInstalacao") or _valor(instalacao, "idCodCliente"),
             ),
-            ("TIPO DE INSTALAÇÃO", _valor(instalacao, "tpInstalacao")),
-            ("CLASSE DE CONSUMO", _valor(instalacao, "tpClasse")),
+            ("CÓDIGO USUÁRIO", _valor(instalacao, "idCodCliente")),
+            ("TIPO DE INSTALAÇÃO", TIPOS_DE_INSTALACAO.get(tipo, tipo)),
+            ("CLASSE DE CONSUMO", CLASSES.get(classe, classe)),
+            ("DETALHE DO SEGMENTO", _valor(instalacao, "xClasse")),
         ],
         identificacao=[
             ("MODELO", _valor(inf, "ide/mod")),
-            ("FINALIDADE", _valor(inf, "ide/finNFGas")),
-            ("TIPO DE FATURAMENTO", _valor(inf, "ide/tpFat")),
+            ("FINALIDADE", FINALIDADES.get(finalidade, finalidade)),
+            ("TIPO DE FATURAMENTO", FATURAMENTOS.get(faturamento, faturamento)),
         ],
         qr_code=_valor(nfgas, "infNFGasSupl/qrCodNFGas"),
     )
     g_sub = primeiro(inf, "gSub")
     if g_sub is not None:
-        dados.identificacao.append(("SUBSTITUI A", _substituida(g_sub)))
-    soma = Decimal(0)
-    for det in filhos(inf, "det"):
-        linha, valor = _item(det)
-        dados.itens.append(linha)
-        soma += valor
-    dados.itens.append(("TOTAL", moeda(soma)))
+        dados.identificacao.extend(_substituida(g_sub))
+    dados.itens = [_item(det) for det in filhos(inf, "det")]
     dados.tributos_e_taxas = [
+        # §2.7: os totais por esfera são somas dos totais do XML.
+        ("TRIBUTOS MUNICIPAIS", _soma(total, "IBSCBSTot/gIBS/gIBSMun/vIBSMun")),
+        (
+            "TRIBUTOS ESTADUAIS",
+            _soma(
+                total,
+                "ICMSTot/vICMS",
+                "ICMSTot/vFCP",
+                "ICMSTot/vST",
+                "ICMSTot/vFCPST",
+                "IBSCBSTot/gIBS/gIBSUF/vIBSUF",
+            ),
+        ),
+        ("TRIBUTOS FEDERAIS", _soma(total, "vPIS", "vCOFINS", "IBSCBSTot/gCBS/vCBS")),
+        ("ICMS", moeda(_valor(total, "ICMSTot/vICMS"))),
+        ("PIS", moeda(_valor(total, "vPIS"))),
+        ("COFINS", moeda(_valor(total, "vCOFINS"))),
+        ("TAXA REGULATÓRIA", moeda(_valor(total, "vTxReg"))),
+    ]
+    dados.retencoes = [
         (rotulo, moeda(_valor(total, caminho)))
         for rotulo, caminho in (
-            ("ICMS", "ICMSTot/vICMS"),
-            ("PIS", "vPIS"),
-            ("COFINS", "vCOFINS"),
-            ("TAXA REGULATÓRIA", "vTxReg"),
             ("IRPJ RETIDO", "vRetTribTot/vIRRF"),
             ("CSLL RETIDA", "vRetTribTot/vRetCSLL"),
             ("PIS RETIDO", "vRetTribTot/vRetPIS"),
             ("COFINS RETIDA", "vRetTribTot/vRetCofins"),
         )
     ]
-    _leituras(inf, dados)
-    if fatura is not None:
-        dados.leituras.append(("PRÓXIMA LEITURA", _data(_valor(fatura, "dProxLeitura"))))
+    dados.leituras = _leituras(inf)
+    dados.proxima_leitura = _data(_valor(fatura, "dProxLeitura"))
     for historico in filhos(primeiro(inf, "gAgencia"), "gHistCons"):
-        meses = "; ".join(
-            f"{_valor(cons, 'CompetFat')}: consumo {_valor(cons, 'consumo') or '-'} em "
-            f"{_valor(cons, 'qtdDias')} dias, valor {moeda(_valor(cons, 'vFat'))}"
-            for cons in filhos(historico, "gCons")
-        )
-        dados.historico.append(
-            (
-                _valor(historico, "xHistorico"),
-                f"{meses} (média mensal {_valor(historico, 'medMensal')})",
+        for cons in filhos(historico, "gCons"):
+            unidade = _valor(cons, "uMed")
+            consumo = quantia(_valor(cons, "consumo"))
+            dados.historico.append(
+                (
+                    _valor(historico, "xHistorico"),
+                    competencia(_valor(cons, "CompetFat")),
+                    f"{consumo} {UNIDADES.get(unidade, unidade)}".strip() if consumo else "",
+                    _valor(cons, "qtdDias"),
+                    moeda(_valor(cons, "vFat")),
+                    quantia(_valor(historico, "medMensal")),
+                )
             )
-        )
     dados.mensagens = [
         (rotulo, valor)
         for rotulo, valor in (
             ("INFORMAÇÕES DA FATURA", _valor(fatura, "infAdFat")),
             ("INFORMAÇÕES DA REGULAÇÃO", _valor(inf, "gAgencia/infAdReg")),
-            ("INFORMAÇÕES FISCAIS", _valor(inf, "infAdic/infAdFisco")),
             (
                 "INFORMAÇÕES COMPLEMENTARES",
                 " ".join(texto(no) or "" for no in filhos(primeiro(inf, "infAdic"), "infCpl")),
@@ -281,9 +378,10 @@ def extrair_danfgas(xml: bytes) -> DadosDanfgas:
         )
         if valor
     ]
+    dados.mensagem_fiscal = _valor(inf, "infAdic/infAdFisco")
     if fatura is not None:
         dados.pagamento = [
-            ("MÊS DE REFERÊNCIA", _valor(fatura, "CompetFat")),
+            ("MÊS DE REFERÊNCIA", competencia(_valor(fatura, "CompetFat"))),
             ("APRESENTAÇÃO", _data(_valor(fatura, "dApresFat"))),
             ("VENCIMENTO", _data(_valor(fatura, "dVencFat"))),
             ("VALOR TOTAL DA FATURA", moeda(_valor(total, "vTotDFe"))),
@@ -302,119 +400,10 @@ def extrair_danfgas(xml: bytes) -> DadosDanfgas:
     return dados
 
 
-def _avisos(dados: DadosDanfgas) -> list[str]:
-    return avisos_sem_valor_fiscal(
-        DOCUMENTO,
-        dados.ambiente,
-        dados.protocolo,
-        tipo_emissao=dados.tipo_emissao,
-        status=dados.status,
-    )
-
-
-def _cabecalho(f: Folhas, dados: DadosDanfgas) -> float:
-    from reportlab.lib.units import mm
-
-    pdf, margem = f.pdf, f.margem
-    y = f.altura - margem
-    pdf.setFont("Helvetica-Bold", 12)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem, y, "DANFGas")
-    pdf.setFont("Helvetica", 6.6)
-    pdf.drawString(margem, y - 4 * mm, TITULO)
-    pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawRightString(f.largura - margem, y, f"NFGás {dados.numero}  Série {dados.serie}")
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(
-        f.largura - margem, y - 4 * mm, f"Emissão {dados.emissao}   FL {f.folha}/{f.total}"
-    )
-    desenhar_avisos(
-        pdf,
-        _avisos(dados),
-        x_inicio=ZONA_AVISO_PAISAGEM[0],
-        x_fim=ZONA_AVISO_PAISAGEM[1],
-        y=y,
-        tamanho_maximo=8,
-    )
-    return y - 10 * mm
-
-
-def _rodape(f: Folhas, _dados: DadosDanfgas) -> None:
-    from reportlab.lib.units import mm
-
-    f.pdf.setFont("Helvetica", 5.8)
-    f.pdf.drawString(
-        f.margem,
-        5 * mm,
-        "Gerado por open_notas_br a partir do XML (MOC NFGas, Anexo II v1.00a); o XML autorizado prevalece.",
-    )
-
-
-def _protocolo(dados: DadosDanfgas) -> list[tuple[str, str]]:
-    if fatura_em_contingencia(DOCUMENTO, dados.tipo_emissao, dados.protocolo):
-        # Anexo II §2.4: o protocolo é suprimido; Visão Geral §11.1: "EMITIDA EM CONTINGÊNCIA".
-        return [
-            ("PROTOCOLO DE AUTORIZAÇÃO:", linha) for linha in TEXTOS_CONTINGENCIA_FATURA[DOCUMENTO]
-        ]
-    return [
-        (
-            "PROTOCOLO DE AUTORIZAÇÃO:",
-            protocolo_com_data(
-                dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
-            ),
-        )
-    ]
-
-
-def _quadros(f: Folhas, dados: DadosDanfgas) -> None:
-    f.bloco("EMITENTE", [*dados.emitente, ("", TITULO)])
-    f.bloco("DESTINATÁRIO / INSTALAÇÃO", dados.destinatario)
-    f.bloco(
-        "IDENTIFICAÇÃO DA NFGÁS",
-        [
-            ("NÚMERO / SÉRIE", f"{dados.numero} / {dados.serie}"),
-            ("DATA DE EMISSÃO", dados.emissao),
-            *dados.identificacao,
-            ("CONSULTE PELA CHAVE DE ACESSO EM", dados.qr_code.split("?", 1)[0]),
-            ("CHAVE DE ACESSO", chave_em_blocos(dados.chave)),
-            *_protocolo(dados),
-        ],
-    )
-    f.bloco(
-        "ITENS DA FATURA (CFOP / UNID. / CONSUMO / TARIFA / VALOR R$ / ICMS / IBS ESTADUAL / IBS MUNICIPAL / CBS)",
-        dados.itens,
-    )
-    f.bloco("TRIBUTOS E TAXAS", dados.tributos_e_taxas)
-    if dados.leituras:
-        f.bloco("INFORMAÇÕES DAS LEITURAS", dados.leituras)
-    if dados.historico:
-        f.bloco("HISTÓRICO DE CONSUMO", dados.historico)
-    f.bloco(
-        "AVISOS E INFORMAÇÕES COMPLEMENTARES",
-        [*dados.mensagens, *[("AVISO", a) for a in _avisos(dados)]],
-    )
-    if dados.pagamento:
-        f.bloco("INFORMAÇÕES DE PAGAMENTO", dados.pagamento)
-    qr = qr_para_imagem(dados.qr_code)
-    if qr is not None:
-        f.imagem("QR CODE", qr)
-
-
 def gerar_danfgas(dados: DadosDanfgas) -> bytes:
-    repetidos = para_repetir(dados)
+    from app.danfe.danfgas_desenho import desenhar_danfgas
 
-    def desenhar(pdf: canvas.Canvas, total: int) -> int:
-        pdf.setTitle(f"DANFGas {dados.chave}")
-        folhas = Folhas(
-            pdf,
-            total=total,
-            cabecalho=lambda f: _cabecalho(f, repetidos),
-            rodape=lambda f: _rodape(f, repetidos),
-        )
-        _quadros(folhas, dados)
-        return folhas.fechar()
-
-    return duas_passadas(desenhar)
+    return desenhar_danfgas(dados)
 
 
-__all__ = ["DadosDanfgas", "extrair_danfgas", "gerar_danfgas"]
+__all__ = ["DadosDanfgas", "ItemDanfgas", "extrair_danfgas", "gerar_danfgas"]

@@ -150,7 +150,7 @@ async def test_danfgas_em_contingencia_suprime_o_protocolo(
 
     assert pdf.status_code == 200, pdf.text
     texto = texto_normalizado(pdf.content)
-    # No lugar do protocolo e nos avisos (cabeçalho de cada folha e área de mensagem fiscal).
-    assert texto.count(TEXTOS_CONTINGENCIA_FATURA["nfgas"][0]) >= 3
-    assert "PROTOCOLO DE AUTORIZAÇÃO: EMITIDA EM CONTINGÊNCIA" in " ".join(texto.split())
+    # No lugar do protocolo, nos dados da nota de cada folha, e no quadro de avisos.
+    assert texto.count(TEXTOS_CONTINGENCIA_FATURA["nfgas"][0]) == 2
+    assert "Protocolo de autorização:" not in " ".join(texto.split())
     assert TEXTO_SEM_PROTOCOLO not in texto and JUSTIFICATIVA not in texto
