@@ -18,6 +18,7 @@ import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
@@ -58,9 +59,16 @@ TAMANHO_MAXIMO = 72.0
 FOLGA = 3 * mm
 #: Altura da maiúscula acentuada da Helvetica, em fração do corpo.
 _ALTURA_DO_TEXTO = 0.93
+#: Altura das letras da faixa que se confere contra um fundo opaco, em fração do corpo.
+_ALTURA_DA_MAIUSCULA = 0.7
 #: Proporção da folha A4 em pé: acima dela a área é alta e estreita (bobina), e a marca se repete.
 _PROPORCAO_A4 = math.sqrt(2)
 _INCLINACAO_EM_PE = 60.0
+#: Deslocamentos tentados para a marca sair de um fundo opaco, do mais perto ao mais longe, de 5 em 5 mm.
+_DESVIOS = sorted(
+    ((i * 5 * mm, j * 5 * mm) for i in range(-8, 9) for j in range(-16, 17)),
+    key=lambda desvio: (math.hypot(*desvio), desvio),
+)
 #: Distância entre os eixos da situação e da faixa, em fração do corpo.
 _ENTRELINHA = 1.15
 
@@ -165,65 +173,124 @@ class CanvasComMarca(canvas.Canvas):
     """`Canvas` que põe no fundo de cada folha a marca da situação e a faixa da simulação em curso.
 
     `areas_da_marca`, quando preenchida, troca a folha inteira pelas áreas dadas (uma por etiqueta) e vale só para a
-    folha em curso.
+    folha em curso. `zonas_opacas` são os fundos brancos pintados por cima da folha (os do QR Code e do código de
+    barras): a marca sai do caminho deles, e também só vale para a folha em curso.
     """
 
     def __init__(self, *args: Any, **opcoes: Any) -> None:
         super().__init__(*args, **opcoes)
         self.areas_da_marca: list[Area] = []
+        self.zonas_opacas: list[Area] = []
 
     def showPage(self) -> None:
         situacao, simulacao = _SITUACAO.get(), _SIMULACAO.get()
         if simulacao or situacao is not SituacaoImpressa.VIGENTE:
             inicio = len(self._code)
             for area in self.areas_da_marca or _areas_da_folha(*self._pagesize):
+                if self.zonas_opacas and not self.areas_da_marca:
+                    marcas = _marcas(situacao, simulacao, area)
+                    area = _desviada(area, marcas, self._pagesize, self.zonas_opacas)
                 self._marcar_area(situacao, simulacao, area)
             # O que foi escrito por último vai para o começo do conteúdo da folha: fica por baixo de tudo.
             self._code[:] = [*self._code[inicio:], *self._code[:inicio]]
         self.areas_da_marca = []
+        self.zonas_opacas = []
         super().showPage()
 
     def _marcar_area(self, situacao: SituacaoImpressa, simulacao: bool, area: Area) -> None:
-        _, _, largura, altura = area
-        if situacao is SituacaoImpressa.VIGENTE:
-            graus = (
-                45.0 if min(largura, altura) >= _LARGURA_A4 - 1 else _inclinacao(largura, altura)
-            )
-            corpo = _corpo(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, graus, largura, altura)
-            self._marcar(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, CINZA_DA_FAIXA, area, graus, corpo)
-        elif simulacao:
-            graus = _inclinacao(largura, altura)
-            corpo = min(
-                _corpo(situacao.value, FONTE, graus, largura, altura, linhas=2),
-                _corpo(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, graus, largura, altura, linhas=2),
-            )
-            desvio = _ENTRELINHA / 2 * corpo
-            self._marcar(situacao.value, FONTE, CINZA_DA_SITUACAO, area, graus, corpo, desvio)
-            self._marcar(
-                TEXTO_DA_FAIXA, FONTE_DA_FAIXA, CINZA_DA_FAIXA, area, graus, corpo, -desvio
-            )
-        else:
-            graus, corpo = medida(situacao.value, largura, altura)
-            self._marcar(situacao.value, FONTE, CINZA_DA_SITUACAO, area, graus, corpo)
+        for marca in _marcas(situacao, simulacao, area):
+            self._marcar(area, marca)
 
-    def _marcar(
-        self,
-        texto: str,
-        fonte: str,
-        cinza: float,
-        area: Area,
-        graus: float,
-        corpo: float,
-        desvio: float = 0,
-    ) -> None:
+    def _marcar(self, area: Area, marca: _Marca) -> None:
         x, y, largura, altura = area
         self.saveState()
         self.translate(x + largura / 2, y + altura / 2)
-        self.rotate(graus)
-        self.setFillColorCMYK(0, 0, 0, cinza)
-        self.setFont(fonte, corpo)
-        self.drawCentredString(0, desvio - 0.36 * corpo, texto)
+        self.rotate(marca.graus)
+        self.setFillColorCMYK(0, 0, 0, marca.cinza)
+        self.setFont(marca.fonte, marca.corpo)
+        self.drawCentredString(0, marca.base, marca.texto)
         self.restoreState()
+
+
+@dataclass(frozen=True, slots=True)
+class _Marca:
+    texto: str
+    fonte: str
+    cinza: float
+    graus: float
+    corpo: float
+    #: Distância do centro da área ao eixo da linha, perpendicular a ela.
+    desvio: float = 0
+
+    @property
+    def base(self) -> float:
+        return self.desvio - 0.36 * self.corpo
+
+
+def _marcas(situacao: SituacaoImpressa, simulacao: bool, area: Area) -> list[_Marca]:
+    """As linhas da marca numa área: a faixa, a situação, ou as duas em paralelo."""
+    _, _, largura, altura = area
+    if situacao is SituacaoImpressa.VIGENTE:
+        graus = 45.0 if min(largura, altura) >= _LARGURA_A4 - 1 else _inclinacao(largura, altura)
+        corpo = _corpo(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, graus, largura, altura)
+        return [_Marca(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, CINZA_DA_FAIXA, graus, corpo)]
+    if simulacao:
+        graus = _inclinacao(largura, altura)
+        corpo = min(
+            _corpo(situacao.value, FONTE, graus, largura, altura, linhas=2),
+            _corpo(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, graus, largura, altura, linhas=2),
+        )
+        desvio = _ENTRELINHA / 2 * corpo
+        return [
+            _Marca(situacao.value, FONTE, CINZA_DA_SITUACAO, graus, corpo, desvio),
+            _Marca(TEXTO_DA_FAIXA, FONTE_DA_FAIXA, CINZA_DA_FAIXA, graus, corpo, -desvio),
+        ]
+    graus, corpo = medida(situacao.value, largura, altura)
+    return [_Marca(situacao.value, FONTE, CINZA_DA_SITUACAO, graus, corpo)]
+
+
+def _cantos(area: Area, marca: _Marca) -> list[tuple[float, float]]:
+    """Os quatro cantos do retângulo inclinado que as letras ocupam na folha."""
+    x, y, largura, altura = area
+    centro = (x + largura / 2, y + altura / 2)
+    cosseno, seno = math.cos(math.radians(marca.graus)), math.sin(math.radians(marca.graus))
+    meio = stringWidth(marca.texto, marca.fonte, marca.corpo) / 2
+    return [
+        (centro[0] + u * cosseno - v * seno, centro[1] + u * seno + v * cosseno)
+        for u in (-meio, meio)
+        for v in (marca.base, marca.base + _ALTURA_DA_MAIUSCULA * marca.corpo)
+    ]
+
+
+def _cruza(letras: list[tuple[float, float]], graus: float, zona: Area) -> bool:
+    """Se o retângulo inclinado das letras e a zona (retângulo em pé) se sobrepõem: eixos separadores."""
+    cosseno, seno = math.cos(math.radians(graus)), math.sin(math.radians(graus))
+    zx, zy, zl, za = zona
+    cantos = [(cx, cy) for cx in (zx, zx + zl) for cy in (zy, zy + za)]
+    for ex, ey in ((1.0, 0.0), (0.0, 1.0), (cosseno, seno), (-seno, cosseno)):
+        a = [px * ex + py * ey for px, py in letras]
+        b = [px * ex + py * ey for px, py in cantos]
+        if max(a) <= min(b) or max(b) <= min(a):
+            return False
+    return True
+
+
+def _desviada(
+    area: Area, marcas: list[_Marca], folha: tuple[float, float], zonas: list[Area]
+) -> Area:
+    """A área no lugar ou, se a marca passaria por baixo de um fundo opaco, deslocada o mínimo para as letras saírem
+    do caminho sem deixar a folha. Sem lugar que sirva, fica onde estava."""
+    x, y, largura, altura = area
+    for dx, dy in _DESVIOS:
+        nova = (x + dx, y + dy, largura, altura)
+        cantos = [(marca, _cantos(nova, marca)) for marca in marcas]
+        if not any(
+            _cruza(letras, marca.graus, zona) for marca, letras in cantos for zona in zonas
+        ) and all(
+            0 < px < folha[0] and 0 < py < folha[1] for _, letras in cantos for px, py in letras
+        ):
+            return nova
+    return area
 
 
 __all__ = [

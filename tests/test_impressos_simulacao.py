@@ -178,8 +178,10 @@ def test_a_faixa_ocupa_o_meio_da_folha_a4_a_45_graus_sem_sair_dela(representacao
             for acima in (0, 0.72 * faixa.corpo)
         ]
         assert all(0 < x < pagina.largura and 0 < y < pagina.altura for x, y in cantos)
-        assert sum(x for x, _ in cantos) / 4 == pytest.approx(pagina.largura / 2, abs=1)
-        assert sum(y for _, y in cantos) / 4 == pytest.approx(pagina.altura / 2, abs=1)
+        # No DACE o QR Code fica na diagonal: a marca se desloca o bastante para o fundo branco dele não a cortar.
+        folga = 10 * 72 / 25.4 if formato == "dace" else 1
+        assert sum(x for x, _ in cantos) / 4 == pytest.approx(pagina.largura / 2, abs=folga)
+        assert sum(y for _, y in cantos) / 4 == pytest.approx(pagina.altura / 2, abs=folga)
         # Lida de longe: ocupa mais de três quartos do menor lado.
         assert comprimento * faixa.cosseno > fracao * min(pagina.largura, pagina.altura)
 

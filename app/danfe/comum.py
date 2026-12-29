@@ -43,7 +43,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.ambiente import tp_amb
-from app.danfe.marca_dagua import em_simulacao
+from app.danfe.marca_dagua import CanvasComMarca, em_simulacao
 from app.db.models.enums import AmbienteFiscal
 
 #: `tpAmb` lido do XML, comparado com os códigos da fonte única.
@@ -477,6 +477,9 @@ def fundo_branco(pdf: Canvas, x: float, y: float, largura: float, altura: float)
     pdf.setFillColor(colors.white)
     pdf.rect(x, y, largura, altura, fill=1, stroke=0)
     pdf.restoreState()
+    if isinstance(pdf, CanvasComMarca):
+        # O fundo é pintado por cima da marca d'água: ela se ajeita para não passar por ele.
+        pdf.zonas_opacas.append((x, y, largura, altura))
 
 
 def desenhar_codigo_de_barras(
