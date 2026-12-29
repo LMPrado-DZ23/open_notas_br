@@ -4142,7 +4142,8 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
   da administração fica fora de toda chave adicional. `producao` não entra em chave adicional nem pela plataforma: produção é da principal.
 - **`cadastro_fiscal` não abre produção.** Em produção, só atualiza o cadastro que já existe no município e já diz o mesmo
   prestador: completar o prestador de um cadastro que não o diz é da chave principal. Em homologação, onde nada tem valor fiscal, cria e
-  também completa o prestador em branco, salvo se a empresa está só em produção. Prestador já dito não é trocado: outro CNPJ vira outro cadastro.
+  também completa o prestador em branco, salvo se a empresa está só em produção. Prestador já dito não é trocado nem apagado: outro CNPJ vira
+  outro cadastro, e o pedido que omite `cnpj_prestador` responde `403`.
 - **`producao` só a plataforma concede, também à chave sem escopos declarados.** Em `POST /v1/me/rotacionar-chave`, essa chave podia pedir
   qualquer escopo; agora `producao` responde `403 ESCOPO_INSUFICIENTE` e o caminho é `POST /v1/admin/tenants/{tenant_id}/chave`. Os demais
   escopos e a herança sem pedido não mudam. A chave que já tem `producao` continua podendo mantê-la na rotação, sem prazo maior. Vínculo,
@@ -4158,11 +4159,23 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 - **A revogação do acesso corta primeiro e registra depois** (`app/tenants/revogacao.py`). O corte de todas as credenciais é uma transação
   só, sem passar pela fila da trilha, e deixa anotado na empresa o que falta registrar, com o autor. O registro vem em seguida e apaga a
   anotação na mesma transação: cada revogação entra na trilha uma vez, mesmo com queda no meio, repetição ou chave nova emitida ao mesmo
-  tempo. Se a trilha não responde em 5 s, a resposta traz `registro_pendente`; repetir, ou emitir chave nova, completa. Adicional e vínculo
+  tempo. Se a trilha não responde em 5 s, ou falha por qualquer motivo, a resposta traz `registro_pendente`, que também aparece na lista de
+  chaves da empresa e na métrica `opennotas_revogacoes_por_registrar`; repetir, ou criar, trocar ou emitir chave, completa. Adicional e vínculo
   continuam numa transação só com a trilha: sem a trava que esperava, a fila da trilha é curta e anda na ordem de chegada.
 - **A revogação do acesso para o lote na fila.** O lote é emissão nova feita depois pelo worker. As linhas ainda não emitidas ficam como
   ignoradas e o lote como falho, também se uma chave nova sair antes de o worker chegar nele. O lote de um vínculo só para se o vínculo for
   encerrado. Revogar uma adicional sozinha não para lote: ele não guarda qual chave o pediu.
+- **Quem trabalha antes de gravar confere a credencial de novo** (`reconferir_credencial`, `app/api/deps.py`). Vale para rota que lê arquivo ou
+  consulta a rede entre conferir a chave e gravar, ou que deixa serviço para depois: envio de lote, exportação, certificado A1, webhook e
+  reentrega, termo do procurador, vínculo e rotação. A conferência trava a empresa só depois do trabalho demorado: a revogação vem inteira
+  antes, e o pedido recebe `401` sem gravar nada, ou inteira depois, e alcança o que foi gravado. O retorno do OAuth de frete chega sem chave:
+  vale o `state`, que não atravessa um corte de acesso. Ficam de fora a emissão unitária e os eventos, em que o pedido já aceito termina, e o
+  cadastro curto, em que gravar um instante antes do corte daria no mesmo.
+- **Quem pediu chave antes de o corte ser confirmado cai com ele:** criar adicional ou trocar a principal que esperava a revogação responde
+  `409 REVOGACAO_SIMULTANEA`. Repetir depois vale: aí a decisão é posterior ao corte. `tenants.acesso_revogado_em` guarda o último corte e não
+  se apaga com a chave nova.
+- **Lote interrompido diz o que cada linha virou.** Ao rodar de novo depois de uma queda, a linha com nota encerrada fica `ja_existia`, e a que
+  tem nota sem desfecho fica `ignorada` com `invoice_id` e `situacao`; só a que não tem nota diz que não foi emitida. Lote finalizado não se refaz.
 - **Teto de chaves em vigor por empresa:** `CHAVES_ATIVAS_POR_EMPRESA` (20). No teto, `409 CHAVES_LIMITE`. As principais anteriores em
   sobreposição contam à parte, com o mesmo teto, e a troca sem sobreposição nunca é barrada.
 - **A empresa nova nasce com `leitura`, `emissao`, `eventos` e `recebidos`** e com o prazo da credencial que a cria. Antes a chave saía sem

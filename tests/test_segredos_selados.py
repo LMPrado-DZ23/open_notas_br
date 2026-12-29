@@ -50,7 +50,7 @@ SELAGENS = {
         "credenciais_municipais.senha_ws_criptografada",
         "credenciais_municipais.token_ws_criptografado",
     },
-    ("app/tenants/service.py", "criar_tenant"): {"tenants.webhook_secret_selado"},
+    ("app/tenants/service.py", "novo_segredo_de_webhook"): {"tenants.webhook_secret_selado"},
     ("app/webhooks/service.py", "configurar_endpoint"): {
         "tenants.webhook_secret_selado",
         "tenants.webhook_secret_anterior_selado",

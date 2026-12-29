@@ -5,7 +5,7 @@ Revises: 0091
 Create Date: 2026-12-28
 
 Duas tabelas novas e vazias; em `vinculos_consumidor`, uma coluna anulável no lugar da obrigatoriedade de
-`consumidor_id`; em `tenants`, a coluna anulável das revogações por registrar na trilha. A unicidade do hash da empresa e do
+`consumidor_id`; em `tenants`, as colunas anuláveis do último corte de acesso e das revogações por registrar na trilha. A unicidade do hash da empresa e do
 vínculo passa de restrição a índice parcial de mesmo nome, com a mesma garantia: trocar o hash deixa de esperar por quem grava
 linha que referencia a empresa ou o vínculo. Nenhuma linha existente muda: toda chave que já valia continua valendo, com os mesmos escopos e prazo, e
 o código anterior continua válido durante o deploy.
@@ -121,6 +121,7 @@ def upgrade() -> None:
         postgresql_where=sa.text("revogado_em IS NULL AND consumidor_id IS NULL"),
     )
 
+    op.add_column(EMPRESAS, sa.Column("acesso_revogado_em", sa.DateTime(timezone=True)))
     op.add_column(
         EMPRESAS,
         sa.Column("revogacoes_a_registrar", postgresql.JSONB(astext_type=sa.Text())),
@@ -157,6 +158,7 @@ def downgrade() -> None:
         op.drop_index(nome, table_name=tabela)
         op.create_unique_constraint(nome, tabela, [coluna])
     op.drop_column(EMPRESAS, "revogacoes_a_registrar")
+    op.drop_column(EMPRESAS, "acesso_revogado_em")
     op.drop_index("uq_vinculos_consumidor_sem_consumidor", table_name=VINCULOS)
     op.drop_constraint(op.f(f"ck_{VINCULOS}_consumidor_ou_slug"), VINCULOS, type_="check")
     op.alter_column(VINCULOS, "consumidor_id", existing_type=sa.Uuid(), nullable=False)

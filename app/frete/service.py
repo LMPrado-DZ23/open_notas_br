@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.crypto import Cofre, aad_do_tenant
+from app.db.empresa_travada import travar_empresa
 from app.db.models.frete import FreteCredencial
 from app.frete.client import MelhorEnvioClient
 from app.frete.oauth import (
@@ -101,6 +102,20 @@ def ler_estado(state: str, settings: Settings | None = None) -> uuid.UUID:
         return uuid.UUID(tenant_bruto)
     except ValueError as exc:
         raise EstadoInvalido("state sem tenant válido") from exc
+
+
+async def exigir_pedido_ainda_valido(
+    sessao: AsyncSession, tenant_id: uuid.UUID, state: str
+) -> None:
+    """Trava a empresa e recusa o `state` pedido antes de a plataforma cortar o acesso dela: quem o pediu já não entra.
+
+    `state` já conferido por `ler_estado`.
+    """
+    corte = (await travar_empresa(sessao, tenant_id)).acesso_revogado_em
+    if corte is not None and corte.timestamp() >= int(state.split(".")[1]):
+        raise EstadoInvalido(
+            "o acesso que pediu esta autorização foi revogado: refaça a autorização"
+        )
 
 
 async def salvar(

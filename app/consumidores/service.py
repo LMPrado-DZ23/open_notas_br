@@ -457,12 +457,9 @@ async def autorizar_vinculo(
     Identificador que nenhum consumidor tem é gravado como autorização que não dá acesso a ninguém
     (`VinculoConsumidor.consumidor_slug`) e se comporta como as outras: o tenant não consulta por aqui o cadastro de
     consumidores da plataforma.
+
+    `tenant` chega travado e reconferido (`deps.tenant_reconferido`).
     """
-    # A linha travada e relida, como na rotação: a revogação do acesso que chegou antes não deixa passar vínculo novo.
-    autenticada = tenant.api_key_hash
-    await travar_empresa(sessao, tenant.id)
-    if tenant.api_key_hash != autenticada:
-        raise tenant_service.CredencialInvalida("a chave foi trocada ou revogada durante o pedido")
     expira_em = tenant_service.limitar_a_credencial(
         tenant.api_key_escopos,
         tenant.api_key_expira_em,
@@ -631,7 +628,7 @@ async def emitir_credencial_de_vinculo(
     tenant_id = await sessao.scalar(select(VinculoConsumidor.tenant_id).where(*deste))
     if tenant_id is None:
         raise RecursoNaoEncontrado("vínculo não encontrado")
-    await travar_empresa(sessao, tenant_id)
+    await revogacao.registrar_anotadas(sessao, await travar_empresa(sessao, tenant_id))
     # Só agora se lê a vigência: a revogação que chegou antes já gravou.
     vinculo = await sessao.scalar(select(VinculoConsumidor).where(*deste, vinculo_vigente()))
     if vinculo is None:

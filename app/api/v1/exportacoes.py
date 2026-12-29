@@ -20,7 +20,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual, vinculo_da_requisicao
+from app.api.deps import tenant_atual, tenant_reconferido, vinculo_da_requisicao
 from app.core import auditoria
 from app.core.config import Settings, get_settings
 from app.db.models.exportacao import Exportacao, ExportacaoParte
@@ -53,7 +53,7 @@ async def solicitar_exportacao(
     dados: ExportacaoIn,
     request: Request,
     response: Response,
-    tenant: Tenant = Depends(tenant_atual),
+    tenant: Tenant = Depends(tenant_reconferido),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> ExportacaoOut:

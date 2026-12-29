@@ -40,7 +40,7 @@ async def criar(
 ) -> tuple[ChaveDeTenant, str]:
     """Chave nova, sem tocar em nenhuma outra. Em claro, só no retorno. Com a empresa no teto, `CHAVES_LIMITE`."""
     # A empresa travada põe em fila a criação simultânea (o teto não é furado) e a revogação do acesso.
-    await travar_empresa(sessao, tenant_id)
+    await revogacao.travar_para_chave_nova(sessao, tenant_id)
     await _exigir_vaga(sessao, tenant_id, anteriores=False)
     valor, prefixo, chave_hash = gerar_api_key()
     chave = ChaveDeTenant(

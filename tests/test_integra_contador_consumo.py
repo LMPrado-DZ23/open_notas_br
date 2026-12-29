@@ -22,7 +22,11 @@ import httpx
 import pytest
 from app.api.v1 import integra_contador as rotas
 from app.core.catalogo_erros import CodigoErro
-from app.db.models.integra_contador import LimiteIntegraContador, UsoIntegraContador
+from app.db.models.integra_contador import (
+    LimiteIntegraContador,
+    ProcuradorIntegraContador,
+    UsoIntegraContador,
+)
 from app.db.session import obter_sessionmaker
 from app.integra_contador import catalogo, consumo
 from app.integra_contador.cliente import (
@@ -36,6 +40,7 @@ from app.integra_contador.cliente import (
     etiqueta,
 )
 from app.integra_contador.simulador import SimuladorIntegraContador
+from app.tenants.service import revogar_chaves
 from sqlalchemy import select
 
 from tests.test_integra_contador_rotas import (
@@ -174,6 +179,35 @@ async def test_orcamento_usa_o_preco_do_caminho_e_apoiar_nao_custa(
     assert termo.status_code == 200, termo.text
     atual = (await cliente.get("/v1/integra-contador/consumo", headers=_cab(tenant))).json()
     assert (atual["requisicoes"], atual["custo_centavos"]) == (2, 24)
+
+
+async def test_termo_de_empresa_cortada_durante_a_rede_nao_e_guardado(
+    cliente, configuracao, app_teste, sessao_db, monkeypatch
+) -> None:
+    tenant, _ = await _producao(cliente, app_teste)
+    await _limites(cliente, tenant)
+    original = ClienteIntegraContador.chamar
+
+    async def chamar_e_cortar(*args: Any, **nomeados: Any) -> Any:
+        resposta = await original(*args, **nomeados)
+        async with obter_sessionmaker()() as outra:
+            await revogar_chaves(outra, uuid.UUID(tenant["id"]), ator="operador")
+            await outra.commit()
+        return resposta
+
+    monkeypatch.setattr(ClienteIntegraContador, "chamar", chamar_e_cortar)
+    pedido = {
+        "ambiente": "producao",
+        "procurador": "52998224725",
+        "contribuinte": CONTRIBUINTE,
+        "xml_base64": "PHRlcm1vRGVBdXRvcml6YWNhbz48L3Rlcm1vRGVBdXRvcml6YWNhbz4=",
+    }
+    termo = await asyncio.wait_for(
+        cliente.post("/v1/integra-contador/procuradores/termo", json=pedido, headers=_cab(tenant)),
+        20,
+    )
+    assert termo.status_code == 401, termo.text
+    assert (await sessao_db.scalars(select(ProcuradorIntegraContador))).all() == []
 
 
 async def test_pedido_nao_bilhetado_devolve_o_custo(cliente, configuracao, app_teste) -> None:

@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any
 
 import pytest
+from app.api import deps
 from app.core.security import hash_api_key
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.tenant import Tenant
@@ -230,14 +231,14 @@ class TestRotacaoNaoAmplia:
     ) -> None:
         """A revogação entra depois da autenticação e antes da trava: a rotação não pode desfazê-la."""
         tenant = await _preparar(cliente, "revoga-corrida")
-        original = tenant_service.rotacionar_pela_chave
+        original = deps.marcar_consumidor
 
-        async def com_revogacao_no_meio(sessao, registro, **pedido):
-            await tenant_service.revogar_chaves(sessao_db, registro.id, ator="admin")
+        async def com_revogacao_no_meio(*args):
+            await original(*args)
+            await tenant_service.revogar_chaves(sessao_db, uuid.UUID(tenant["id"]), ator="admin")
             await sessao_db.commit()
-            return await original(sessao, registro, **pedido)
 
-        monkeypatch.setattr(tenant_service, "rotacionar_pela_chave", com_revogacao_no_meio)
+        monkeypatch.setattr(deps, "marcar_consumidor", com_revogacao_no_meio)
         resposta = await cliente.post(
             "/v1/me/rotacionar-chave", headers=cabecalho(tenant["api_key"])
         )

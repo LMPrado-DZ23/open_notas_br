@@ -31,6 +31,8 @@ class SessaoFalsa:
 
 def _tenant() -> SimpleNamespace:
     return SimpleNamespace(
+        id=uuid.uuid4(),
+        revogacoes_a_registrar=None,
         api_key_prefix=None,
         api_key_hash=None,
         api_key_rotacionada_em=None,

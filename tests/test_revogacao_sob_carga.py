@@ -12,25 +12,33 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from statistics import median
 from typing import Any
 
 import pytest
+from app.api import deps
 from app.batches import service as lotes
-from app.batches.service import ACESSO_REVOGADO
+from app.batches.service import ACESSO_REVOGADO, NOTA_SEM_DESFECHO
 from app.catalogo import UFS
+from app.certificates import conferencia
 from app.consumidores import contexto, service
 from app.core import auditoria_cadeia
 from app.db import session as banco
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import VinculoConsumidor
-from app.db.models.ops import BatchJob
+from app.db.models.enums import StatusFatura, StatusWebhook
+from app.db.models.invoice import Invoice
+from app.db.models.ops import BatchJob, WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
+from app.frete import service as frete
 from app.nfse import servico as emissao_nfse
 from app.tenants import revogacao
+from app.webhooks import service as saida
 from app.worker import main as worker
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests import dce_comum
 from tests.consumidor_comum import (
@@ -42,6 +50,7 @@ from tests.consumidor_comum import (
     preparar_emissao_nfse,
     vincular,
 )
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 #: Folga para máquina carregada: o último 401 espera a gravação que o cliente já tinha em curso. Com a revogação à espera de quem
 #: grava, o laço dos clientes (`LACO_S`) acaba antes dela.
@@ -473,15 +482,7 @@ class TestLoteNaFila:
     async def test_no_meio(self, cliente, sessao_db, cenario, monkeypatch) -> None:
         await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
         lote = await self._lote(cliente, cenario["tenant"]["cab"], linhas=3)
-        original = emissao_nfse.emitir
-
-        async def emitir_e_cortar(*args: Any, **nomeados: Any) -> Any:
-            nota = await original(*args, **nomeados)
-            await args[0].commit()
-            await _so_cortar(cenario)
-            return nota
-
-        monkeypatch.setattr(emissao_nfse, "emitir", emitir_e_cortar)
+        monkeypatch.setattr(emissao_nfse, "emitir", _emitir_e(lambda: _so_cortar(cenario)))
         assert "1 sucesso, 2 falha" in await worker.processar_lote({}, lote)
         gravado = await sessao_db.get_one(BatchJob, uuid.UUID(lote))
         assert gravado.status.value == "failed" and gravado.erro == ACESSO_REVOGADO
@@ -497,18 +498,363 @@ class TestLoteNaFila:
         """A interrupção que chega entre ler e gravar a situação espera, e não é apagada por ela."""
         await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
         lote = await self._lote(cliente, cenario["tenant"]["cab"], linhas=2)
-        original = lotes._interrompido
+        ler, conferir = AsyncSession.refresh, lotes._interrompido
         cortes: list[asyncio.Task[None]] = []
 
-        async def ler_e_cortar(*args: Any, **nomeados: Any) -> bool:
-            lido = await original(*args, **nomeados)
+        async def ler_e_cortar(*args: Any, **nomeados: Any) -> None:
+            await ler(*args, **nomeados)
             if not cortes:
                 cortes.append(asyncio.create_task(_so_cortar(cenario)))
                 await asyncio.sleep(0.5)
-            else:
-                await cortes[0]
-                lido = await original(*args, **nomeados)
-            return lido
 
-        monkeypatch.setattr(lotes, "_interrompido", ler_e_cortar)
+        async def cortado(*args: Any) -> bool:
+            await cortes[0]
+            return await conferir(*args)
+
+        monkeypatch.setattr(AsyncSession, "refresh", ler_e_cortar)
+        monkeypatch.setattr(lotes, "_interrompido", cortado)
         assert "0 sucesso, 2 falha" in await worker.processar_lote({}, lote)
+
+    async def test_na_ultima_linha_nao_diz_que_faltou(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
+        lote = await self._lote(cliente, cenario["tenant"]["cab"])
+        monkeypatch.setattr(emissao_nfse, "emitir", _emitir_e(lambda: _so_cortar(cenario)))
+        assert "1 sucesso, 0 falha" in await worker.processar_lote({}, lote)
+        gravado = await sessao_db.get_one(BatchJob, uuid.UUID(lote))
+        assert (gravado.status.value, gravado.erro) == ("completed", None)
+
+    async def test_reexecutado_depois_de_cair_diz_o_que_virou_nota(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        """O worker cai na terceira linha, a empresa perde o acesso e o lote roda de novo: as duas notas não viram "não emitida"."""
+        await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
+        lote = await self._lote(cliente, cenario["tenant"]["cab"], linhas=4)
+        vez = itertools.count(1)
+
+        async def cair_na_terceira() -> None:
+            if next(vez) == 2:
+                raise asyncio.CancelledError
+
+        with monkeypatch.context() as caindo:
+            caindo.setattr(emissao_nfse, "emitir", _emitir_e(cair_na_terceira))
+            with pytest.raises(asyncio.CancelledError):
+                await worker.processar_lote({}, lote)
+        notas = list(await sessao_db.scalars(select(Invoice).order_by(Invoice.created_at)))
+        assert [nota.status.value for nota in notas] == ["authorized", "authorized"]
+        # A segunda ficou por concluir: foi ao autorizador, e ninguém sabe o desfecho.
+        notas[1].status = StatusFatura.PROCESSANDO
+        # Outra empresa tem nota com a chave de idempotência da terceira linha: não é desta.
+        terceira = (await sessao_db.get_one(BatchJob, uuid.UUID(lote))).relatorio[2]
+        vizinha = await criar_tenant(cliente, cenario["dono"])
+        sessao_db.add(
+            Invoice(
+                tenant_id=uuid.UUID(vizinha["id"]),
+                idempotency_key=terceira["idempotency_key"],
+                status=StatusFatura.AUTORIZADA,
+                valor_servico="10.00",
+                descricao_servico="Servico",
+                competencia="2026-12",
+            )
+        )
+        await sessao_db.commit()
+        await _so_cortar(cenario)
+
+        assert "1 sucesso, 3 falha" in await worker.processar_lote({}, lote)
+        gravado = await sessao_db.get_one(BatchJob, uuid.UUID(lote))
+        linhas = gravado.relatorio
+        assert [linha["status"] for linha in linhas] == [
+            "ja_existia",
+            "ignorada",
+            "ignorada",
+            "ignorada",
+        ]
+        assert [linha.get("invoice_id") for linha in linhas] == [
+            *(str(nota.id) for nota in notas),
+            None,
+            None,
+        ]
+        assert linhas[1]["situacao"] == "processing" and linhas[1]["erro"] == NOTA_SEM_DESFECHO
+        assert [linha["erro"] for linha in linhas[2:]] == [ACESSO_REVOGADO] * 2
+        assert gravado.status.value == "failed"
+        assert len(list(await sessao_db.scalars(select(Invoice.id)))) == 3
+
+    async def test_finalizado_nao_se_refaz(self, cliente, sessao_db, cenario) -> None:
+        await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
+        lote = await self._lote(cliente, cenario["tenant"]["cab"], linhas=2)
+        assert "2 sucesso" in await worker.processar_lote({}, lote)
+        gravado = await sessao_db.get_one(BatchJob, uuid.UUID(lote))
+        antes = (gravado.relatorio, gravado.finalizado_em, gravado.status, gravado.sucesso)
+        await _so_cortar(cenario)
+        assert "já finalizado" in await worker.processar_lote({}, lote)
+        await sessao_db.refresh(gravado)
+        assert (gravado.relatorio, gravado.finalizado_em, gravado.status, gravado.sucesso) == antes
+        assert len(await _trilha(sessao_db, "lote.processar")) == 1
+
+
+def _emitir_e(depois: Callable[[], Awaitable[None]]) -> Callable[..., Awaitable[Any]]:
+    """A emissão de verdade, confirmada, e algo logo depois dela."""
+    original = emissao_nfse.emitir
+
+    async def emitir(*args: Any, **nomeados: Any) -> Any:
+        nota = await original(*args, **nomeados)
+        await args[0].commit()
+        await depois()
+        return nota
+
+    return emitir
+
+
+CSV = "idempotency_key,valor,descricao,competencia,tomador_nome,tomador_documento\n" + "".join(
+    f"venda-000{i},10.00,Servico,,,\n" for i in range(3)
+)
+CERTIFICADO = {
+    "files": {"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+    "data": {"senha": SENHA.decode(), "apelido": "outro"},
+}
+WEBHOOK = {"json": {"url": "https://erp.example.com/webhook"}}
+#: Rota, pedido e a tabela em que ele gravaria.
+QUE_TRABALHAM_ANTES_DE_GRAVAR: dict[str, tuple[str, dict[str, Any], str]] = {
+    "lote na fila": ("/v1/lotes", {"files": {"arquivo": ("l.csv", CSV, "text/csv")}}, "batch_jobs"),
+    "lote na hora": (
+        "/v1/lotes?processar_agora=true",
+        {"files": {"arquivo": ("l.csv", CSV, "text/csv")}},
+        "batch_jobs",
+    ),
+    "exportação": (
+        "/v1/exportacoes",
+        {"json": {"inicio": "2026-01-01T00:00:00Z", "fim": "2026-02-01T00:00:00Z"}},
+        "exportacoes",
+    ),
+    "certificado": ("/v1/me/certificados", CERTIFICADO, "tenant_certificates"),
+    "webhook": ("/v1/me/webhook", WEBHOOK, "tenants where webhook_url is not null"),
+    "vínculo": (
+        "/v1/me/vinculos",
+        {"json": {"consumidor": "alguem", "escopos": ["leitura"]}},
+        "vinculos_consumidor",
+    ),
+    "rotação": ("/v1/me/rotacionar-chave", {}, "tenants where api_key_revogada_em is null"),
+}
+
+
+def _na_autenticacao(monkeypatch, cortar: Callable[[], Awaitable[None]]) -> None:
+    """O corte entra logo depois de a chave ser aceita e antes de a rota começar, uma vez."""
+    original, cortes = deps.marcar_consumidor, itertools.count()
+
+    async def marcar_e_cortar(*args: Any) -> None:
+        await original(*args)
+        if next(cortes) == 0:
+            await cortar()
+
+    monkeypatch.setattr(deps, "marcar_consumidor", marcar_e_cortar)
+
+
+class TestCorteDuranteOPedido:
+    """A chave foi aceita, a plataforma cortou o acesso e só então a rota foi gravar: 401 e nada gravado."""
+
+    @pytest.mark.parametrize("qual", QUE_TRABALHAM_ANTES_DE_GRAVAR)
+    async def test_nada_fica_gravado(self, cliente, sessao_db, cenario, monkeypatch, qual) -> None:
+        rota, pedido, tabela = QUE_TRABALHAM_ANTES_DE_GRAVAR[qual]
+        _na_autenticacao(monkeypatch, lambda: _so_cortar(cenario))
+        resposta = await asyncio.wait_for(
+            cliente.post(rota, headers=cenario["tenant"]["cab"], **pedido), LACO_S
+        )
+        assert resposta.status_code == 401, resposta.text
+        assert await sessao_db.scalar(text(f"select count(*) from {tabela}")) == 0
+
+    @pytest.mark.parametrize("qual", ["adicional", "vinculo"])
+    @pytest.mark.parametrize("corta", [True, False])
+    async def test_lote_de_outra_credencial(
+        self, cliente, sessao_db, cenario, monkeypatch, qual, corta
+    ) -> None:
+        """Cada credencial é conferida pela dela: sem cair no corte, o lote do vínculo entra e emite."""
+        await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
+        criar = _adicional if qual == "adicional" else _vinculado
+        cab = (await criar(cliente, cenario, "leitura", "emissao"))["cab"]
+        _na_autenticacao(
+            monkeypatch,
+            lambda: _so_cortar(cenario, vinculos=True) if corta else asyncio.sleep(0),
+        )
+        rota, pedido, _ = QUE_TRABALHAM_ANTES_DE_GRAVAR["lote na hora"]
+        resposta = await cliente.post(rota, headers=cab, **pedido)
+        assert resposta.status_code == (401 if corta else 200), resposta.text
+        notas = await sessao_db.scalar(select(func.count()).select_from(Invoice))
+        assert notas == (0 if corta else 3)
+
+    async def test_vinculo_que_a_revogacao_manteve(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
+        cab = (await _vinculado(cliente, cenario, "leitura", "emissao"))["cab"]
+        _na_autenticacao(monkeypatch, lambda: _so_cortar(cenario))
+        rota, pedido, _ = QUE_TRABALHAM_ANTES_DE_GRAVAR["lote na hora"]
+        resposta = await cliente.post(rota, headers=cab, **pedido)
+        assert (resposta.status_code, resposta.json()["sucesso"]) == (200, 3)
+
+    async def test_principal_trocada_com_sobreposicao(self, cliente, cenario, monkeypatch) -> None:
+        """A anterior ainda vale até o fim da janela: o lote que ela enviou entra."""
+
+        async def trocar() -> None:
+            resposta = await cliente.post(
+                f"/v1/consumidor/tenants/{cenario['tenant']['id']}/rotacionar-chave",
+                json={"sobreposicao_segundos": 600},
+                headers=cenario["dono"]["cab"],
+            )
+            assert resposta.status_code == 200, resposta.text
+
+        _na_autenticacao(monkeypatch, trocar)
+        rota, pedido, _ = QUE_TRABALHAM_ANTES_DE_GRAVAR["lote na fila"]
+        resposta = await cliente.post(rota, headers=cenario["tenant"]["cab"], **pedido)
+        assert resposta.status_code == 200, resposta.text
+
+    @pytest.mark.parametrize("qual", ["certificado", "webhook", "lote na fila"])
+    async def test_o_trabalho_demorado_nao_segura_quem_revoga(
+        self, cliente, sessao_db, cenario, monkeypatch, qual
+    ) -> None:
+        """O corte entra no meio do trabalho, que não tem a empresa travada, e o resultado do trabalho é descartado."""
+        modulo, nome = {
+            "certificado": (conferencia, "conferir"),
+            "webhook": (saida, "validar_destino_resolvido"),
+            "lote na fila": (lotes, "criar"),
+        }[qual]
+        original = getattr(modulo, nome)
+
+        async def demorar_e_cortar(*args: Any, **nomeados: Any) -> Any:
+            feito = await original(*args, **nomeados)
+            await _so_cortar(cenario)
+            return feito
+
+        monkeypatch.setattr(modulo, nome, demorar_e_cortar)
+        rota, pedido, tabela = QUE_TRABALHAM_ANTES_DE_GRAVAR[qual]
+        resposta = await asyncio.wait_for(
+            cliente.post(rota, headers=cenario["tenant"]["cab"], **pedido), LACO_S
+        )
+        assert resposta.status_code == 401, resposta.text
+        assert await sessao_db.scalar(text(f"select count(*) from {tabela}")) == 0
+
+    async def test_reprocessar_entrega(self, cliente, sessao_db, cenario, monkeypatch) -> None:
+        entrega = WebhookDelivery(
+            tenant_id=_id(cenario),
+            tipo_evento="documento.estado_alterado",
+            url_destino="https://erp.example.com/webhook",
+            payload={},
+            status=StatusWebhook.FALHOU,
+            tentativas=8,
+        )
+        sessao_db.add(entrega)
+        await sessao_db.commit()
+        _na_autenticacao(monkeypatch, lambda: _so_cortar(cenario))
+        resposta = await cliente.post(
+            f"/v2/webhooks/entregas/{entrega.id}/reprocessar", headers=cenario["tenant"]["cab"]
+        )
+        assert resposta.status_code == 401, resposta.text
+        await sessao_db.refresh(entrega)
+        assert entrega.status is StatusWebhook.FALHOU
+
+    async def test_autorizacao_do_frete_pedida_antes_do_corte(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        """O retorno do OAuth chega sem chave: vale o `state`, que não atravessa o corte. O pedido depois dele vale."""
+        token = frete.TokenOAuth("acesso", "renovacao", datetime.now(UTC) + timedelta(hours=1), "x")
+        monkeypatch.setattr(frete, "trocar_codigo_por_token", lambda *_: token)
+
+        async def retornar(state: str) -> int:
+            rota = "/v1/fretes/oauth/callback"
+            return (await cliente.get(rota, params={"code": "c", "state": state})).status_code
+
+        antes = frete.gerar_estado(_id(cenario))
+        await _so_cortar(cenario)
+        assert await retornar(antes) == 400
+        assert await sessao_db.scalar(text("select count(*) from frete_credenciais")) == 0
+        agora = time.time()
+        monkeypatch.setattr(frete.time, "time", lambda: agora + 2)
+        assert await retornar(frete.gerar_estado(_id(cenario))) == 200
+
+    @pytest.mark.parametrize("o_que", ["criar", "trocar"])
+    async def test_chave_pedida_pelo_dono_cai_com_o_corte(
+        self, cliente, sessao_db, cenario, o_que
+    ) -> None:
+        """O pedido esperava pela trava enquanto a plataforma cortava. Mesmo com a principal já revogada e outra emitida depois."""
+        base = f"/v1/consumidor/tenants/{cenario['tenant']['id']}"
+        rota, corpo = {
+            "criar": ("chaves", {"nome": "nova", "escopos": ["leitura"], "dias_validade": 30}),
+            "trocar": ("rotacionar-chave", {}),
+        }[o_que]
+
+        async def pedir() -> Any:
+            return await cliente.post(f"{base}/{rota}", json=corpo, headers=cenario["dono"]["cab"])
+
+        for _ in range(2):
+            async with obter_sessionmaker()() as cortando:
+                await service.revogar_acesso(
+                    cortando, _id(cenario), ator="operador", encerrar_vinculos=False
+                )
+                pedido = asyncio.create_task(pedir())
+                await asyncio.sleep(0.5)
+                assert not pedido.done(), "espera a revogação"
+                await cortando.commit()
+            recusado = await pedido
+            assert recusado.status_code == 409, recusado.text
+            assert recusado.json()["codigo"] == "REVOGACAO_SIMULTANEA"
+            assert await sessao_db.scalar(text("select count(*) from chaves_tenant")) == 0
+        assert (await pedir()).status_code in (200, 201), "pedida depois do corte, vale"
+        assert (await _trilha(sessao_db, "tenant.revogar_chave", ACAO[o_que]))[0] == (
+            "tenant.revogar_chave",
+            "operador",
+            None,
+        ), "o corte entra na trilha antes da chave nova"
+
+    async def test_credencial_de_vinculo_registra_antes_o_corte(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        parceiro = await criar_consumidor(cliente, "parceiro")
+        vinculo = await vincular(cliente, cenario["tenant"], parceiro, ["leitura"])
+        await _so_cortar(cenario)
+        rota = f"/v1/consumidor/vinculos/{vinculo['id']}/credencial"
+        assert (await cliente.post(rota, headers=parceiro["cab"])).status_code == 200
+        acoes = [
+            a
+            for a, _, _ in await _trilha(
+                sessao_db, "tenant.revogar_chave", "vinculo.credencial.emitir"
+            )
+        ]
+        assert acoes[-2:] == ["tenant.revogar_chave", "vinculo.credencial.emitir"]
+
+
+ACAO = {"criar": "tenant.chave.criar", "trocar": "tenant.trocar_chave_pelo_dono"}
+
+
+class TestRegistroPendenteVisivel:
+    async def _pendente(self, cliente, app_teste, cenario) -> list[Any]:
+        id_ = cenario["tenant"]["id"]
+        app_teste.state.metricas_estado = None  # o `/metrics` guarda a contagem por 5 s
+        consultas = [
+            await cliente.get(
+                f"/v1/consumidor/tenants/{id_}/chaves", headers=cenario["dono"]["cab"]
+            ),
+            await cliente.get(f"/v1/admin/tenants/{id_}/chaves", headers=CAB_ADMIN),
+        ]
+        metricas = (await cliente.get("/metrics")).text
+        [linha] = [m for m in metricas.splitlines() if m.startswith("opennotas_revogacoes")]
+        return [*(c.json()["registro_pendente"] for c in consultas), int(linha.split()[-1])]
+
+    async def test_na_consulta_e_na_metrica(self, cliente, app_teste, cenario) -> None:
+        assert await self._pendente(cliente, app_teste, cenario) == [False, False, 0]
+        await _so_cortar(cenario)
+        assert await self._pendente(cliente, app_teste, cenario) == [True, True, 1]
+        await _revogar_acesso(cliente, cenario["tenant"]["id"])()
+        assert await self._pendente(cliente, app_teste, cenario) == [False, False, 0]
+
+    async def test_falha_qualquer_no_registro_nao_vira_erro(
+        self, cliente, cenario, monkeypatch
+    ) -> None:
+        """O acesso já caiu: um 500 faria o operador ler o contrário."""
+
+        async def falhar(*_: Any) -> None:
+            raise RuntimeError("defeito no registro")
+
+        monkeypatch.setattr(revogacao, "registrar_anotadas", falhar)
+        resposta = await _revogar_acesso(cliente, cenario["tenant"]["id"])()
+        assert (resposta.status_code, resposta.json()["registro_pendente"]) == (200, True)
+        assert await _le(cliente, cenario["tenant"]["cab"]) == 401

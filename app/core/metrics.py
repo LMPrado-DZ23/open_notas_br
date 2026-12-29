@@ -29,8 +29,8 @@ FAIXAS_SEGUNDOS: tuple[float, ...] = (0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 5.0)
 ROTA_DESCONHECIDA = "<sem rota>"
 
 
-def renderizar_estado(*, dlq: dict[str, int], pendentes: int) -> str:
-    """Séries de estado consultadas no scrape (DLQ e faturas em processamento).
+def renderizar_estado(*, dlq: dict[str, int], pendentes: int, revogacoes_por_registrar: int) -> str:
+    """Séries de estado consultadas no scrape (DLQ, faturas em processamento e revogações por registrar).
 
     Ficam fora do `Registro` porque não são contadores de processo: são fotografias do banco. Se
     ficassem no registro, um scrape antigo continuaria aparecendo como estado atual.
@@ -44,6 +44,11 @@ def renderizar_estado(*, dlq: dict[str, int], pendentes: int) -> str:
     linhas.append("# HELP opennotas_emissao_pendentes Faturas em processamento (emissão em voo).")
     linhas.append("# TYPE opennotas_emissao_pendentes gauge")
     linhas.append(f"opennotas_emissao_pendentes {pendentes}")
+    linhas.append(
+        "# HELP opennotas_revogacoes_por_registrar Empresas com acesso já revogado e a trilha por completar."
+    )
+    linhas.append("# TYPE opennotas_revogacoes_por_registrar gauge")
+    linhas.append(f"opennotas_revogacoes_por_registrar {revogacoes_por_registrar}")
     return "\n".join(linhas) + "\n"
 
 

@@ -17,12 +17,12 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import resposta_com_segredo, tenant_atual
+from app.api.deps import reconferir_credencial, resposta_com_segredo, tenant_atual
 from app.batches import service as lote_service
 from app.batches.csv import CsvInvalido
 from app.core.config import Settings, get_settings
@@ -90,6 +90,7 @@ def _montar_adapter(settings: Settings) -> SefinAdapter | None:
     },
 )
 async def criar_lote(
+    request: Request,
     arquivo: Annotated[UploadFile, File(description="CSV com cabeçalho")],
     processar_agora: bool = Query(
         default=False, description="Processa na requisição em vez de enfileirar"
@@ -113,10 +114,13 @@ async def criar_lote(
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
+    # O lote inteiro entra antes da revogação, que então o interrompe, ou não entra.
+    await reconferir_credencial(request, db)
+    await db.commit()
+
     if processar_agora:
         job = await lote_service.processar(db, job, lote, tenant, adapter=_montar_adapter(settings))
-
-    await db.commit()
+        await db.commit()
     await db.refresh(job)
     return LoteDetalheOut(**_lote(job).model_dump(), relatorio=job.relatorio)
 
@@ -156,6 +160,7 @@ async def detalhar_lote(
     dependencies=[Depends(resposta_com_segredo)],
 )
 async def configurar_webhook(
+    request: Request,
     dados: WebhookConfigIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
@@ -164,6 +169,7 @@ async def configurar_webhook(
         segredo = await webhook_service.configurar_endpoint(
             db, tenant, dados.url, rotacionar=dados.rotacionar_segredo
         )
+        await reconferir_credencial(request, db)
         await db.commit()
     except ErroWebhook as exc:
         await db.rollback()

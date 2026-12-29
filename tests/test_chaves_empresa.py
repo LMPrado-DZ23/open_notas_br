@@ -411,6 +411,23 @@ class TestAlcance:
             gravados = (await cliente.get(rota, headers=chave)).json()
             assert sorted(str(c["cnpj_prestador"]) for c in gravados) == [str(c) for c in esperado]
 
+    async def test_cadastro_fiscal_nao_troca_o_prestador_em_dois_pedidos(
+        self, cliente, cenario
+    ) -> None:
+        """O pedido sem prestador o apagaria, e o seguinte poria outro no lugar. A chave principal continua podendo."""
+        chave = _cab((await _criar(cliente, cenario, escopos=["cadastro_fiscal"]))["api_key"])
+        rota, com_prestador = "/v1/me/config-fiscal", {**CONFIG, "cnpj_prestador": "11222333000181"}
+        # Sem prestador gravado não há o que apagar: repetir o pedido sem ele continua valendo.
+        for corpo in (CONFIG, CONFIG, com_prestador):
+            assert (await cliente.put(rota, json=corpo, headers=chave)).status_code == 200
+        recusado = await cliente.put(rota, json=CONFIG, headers=chave)
+        assert recusado.status_code == 403 and "cnpj_prestador" in recusado.json()["detail"]
+        assert (await cliente.put(rota, json=com_prestador, headers=chave)).status_code == 200
+        [gravada] = (await cliente.get(rota, headers=chave)).json()
+        assert gravada["cnpj_prestador"] == "11222333000181"
+        principal = cenario["tenant"]["cab"]
+        assert (await cliente.put(rota, json=CONFIG, headers=principal)).status_code == 200
+
     async def test_cadastro_fiscal_nao_tira_a_empresa_de_producao(self, cliente, cenario) -> None:
         chave = _cab((await _criar(cliente, cenario, escopos=["cadastro_fiscal"]))["api_key"])
         rota, producao = "/v1/me/config-fiscal", {**CONFIG, "ambiente": "producao"}
@@ -982,8 +999,8 @@ class TestCorrida:
     async def test_credencial_pedida_durante_a_revogacao_nao_sobra(
         self, cliente, cenario, o_que
     ) -> None:
-        """A revogação chega primeiro e ainda não gravou. O vínculo pedido com a principal é recusado; a chave pedida pelo
-        dono espera e é uma emissão nova, posterior à revogação."""
+        """A revogação chega primeiro e ainda não gravou. O vínculo pedido com a principal é recusado, e a chave pedida pelo dono
+        também: quem pediu antes de o corte ser confirmado cai com ele."""
         from app.consumidores import service
 
         await criar_consumidor(cliente, "parceiro")
@@ -991,7 +1008,13 @@ class TestCorrida:
         async with obter_sessionmaker()() as da_revogacao:
             await service.revogar_acesso(da_revogacao, id_, ator="teste", encerrar_vinculos=True)
             if o_que == "chave":
-                pedido = asyncio.create_task(_criar(cliente, cenario))
+                pedido = asyncio.create_task(
+                    cliente.post(
+                        f"{_base(cenario['tenant'])}/chaves",
+                        json=SO_LEITURA,
+                        headers=cenario["dono"]["cab"],
+                    )
+                )
             else:
                 pedido = asyncio.create_task(
                     cliente.post(
@@ -1004,7 +1027,7 @@ class TestCorrida:
             assert not pedido.done(), "espera a revogação"
             await da_revogacao.commit()
         if o_que == "chave":
-            assert (await pedido)["revogada_em"] is None
+            assert (await pedido).status_code == 409
         else:
             assert (await pedido).status_code == 401
             nova = (await _trocar(cliente, cenario)).json()["api_key"]

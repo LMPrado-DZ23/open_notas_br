@@ -203,19 +203,11 @@ async def rotacionar_pela_chave(
     dias_validade: int | None = None,
     escopos: list[str] | None = None,
 ) -> tuple[Tenant, str]:
-    """Rotação pedida com a própria chave (`tenant` como a autenticação o leu): a nova nunca pode mais que a atual.
+    """Rotação pedida com a própria chave (`tenant` travado e reconferido, `deps.tenant_reconferido`): a nova nunca pode mais que a atual.
 
     O que não for pedido é herdado, prazo e escopos. Escopo que a atual não tem, ou prazo além do dela, é recusado com
     `ESCOPO_INSUFICIENTE`. Chave sem escopos declarados pode pedir qualquer um, menos `producao`.
-
-    A linha é travada e relida: se a chave que autenticou foi trocada ou revogada enquanto isso, `CredencialInvalida`,
-    para a rotação não desfazer a revogação.
     """
-    autenticada = tenant.api_key_hash
-    await travar_empresa(sessao, tenant.id)
-    if tenant.api_key_hash != autenticada:
-        raise CredencialInvalida("a chave foi trocada ou revogada durante a rotação")
-
     atuais = tenant.api_key_escopos
     expira_em = limitar_a_credencial(
         atuais,
@@ -368,7 +360,7 @@ async def trocar_pelo_dono(
     credencial que pede.
     """
     # A mesma trava da rotação pela própria chave e da revogação: a que chegar depois relê a linha.
-    tenant = await travar_empresa(sessao, tenant_id)
+    tenant = await revogacao.travar_para_chave_nova(sessao, tenant_id)
     antes = ChaveAntes.de(tenant)
     if "producao" in (pedido.escopos or ()) and "producao" not in (antes.escopos or ()):
         raise ErroDeCliente(
@@ -504,6 +496,7 @@ async def revogar_chaves(
     except NoResultFound as exc:
         raise ErroDeTenant(f"tenant {tenant_id} não encontrado") from exc
 
+    tenant.acesso_revogado_em = datetime.now(UTC)
     encerradas = await chaves.encerrar_todas(sessao, tenant, ator=ator)
     if tenant.api_key_revogada_em is None:
         tenant.api_key_hash = secrets.token_hex(32)

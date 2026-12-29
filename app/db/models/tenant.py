@@ -81,6 +81,9 @@ class Tenant(Base, MixinId, MixinTimestamps):
     #: Quando a chave foi **revogada** (vazamento, desligamento). Revogar grava um hash aleatório
     #: inutilizável, então a chave antiga deixa de casar até na busca do próprio dono.
     api_key_revogada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Última vez que a plataforma cortou o acesso (`app/tenants/revogacao.py`). Não se apaga ao emitir chave nova: é o que diz
+    #: a um pedido de chave que esperava pela trava que houve um corte no meio.
+    acesso_revogado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Revogações já feitas que ainda não entraram na trilha (`app/tenants/revogacao.py`). `None` = nenhuma.
     revogacoes_a_registrar: Mapped[list[dict[str, Any]] | None] = mapped_column(
         JSONB(none_as_null=True)

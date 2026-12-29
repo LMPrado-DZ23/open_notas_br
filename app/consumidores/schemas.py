@@ -229,6 +229,12 @@ class ChavePrincipalOut(BaseModel):
 class ChavesDaEmpresaOut(BaseModel):
     principal: ChavePrincipalOut
     adicionais: list[ChaveAdicionalOut]
+    registro_pendente: bool = Field(
+        description=(
+            "Há revogação já feita que ainda não entrou na trilha. O acesso está cortado do mesmo jeito; a próxima criação, "
+            "troca ou revogação de chave completa o registro"
+        )
+    )
 
 
 class TrocarChaveIn(Estrito):
@@ -436,7 +442,7 @@ class AcessoRevogadoOut(BaseModel):
         description="Autorizações a outros consumidores que **continuam valendo**; `encerrar_vinculos=true` as encerra"
     )
     lotes_interrompidos: int = Field(
-        description="Lotes pedidos pelo acesso cortado que ainda tinham linhas por emitir: elas não serão emitidas"
+        description="Lotes pedidos pelo acesso cortado que estavam na fila ou em curso: as linhas ainda não emitidas não serão"
     )
     registro_pendente: bool = Field(
         description=(

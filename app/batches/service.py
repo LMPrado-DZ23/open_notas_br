@@ -19,7 +19,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import String, any_, cast, or_, select, update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -43,8 +44,14 @@ class ErroDeLote(Exception):
     """Falha ao criar ou processar lote."""
 
 
+class LoteJaFinalizado(ErroDeLote):
+    """O lote já tem relatório final, que não se refaz: ele perderia o que cada linha virou."""
+
+
 #: Motivo gravado no lote e em cada linha que não chegou a ser emitida.
 ACESSO_REVOGADO = "o acesso que pediu este lote foi revogado; a linha não foi emitida"
+#: E na linha cuja nota já existia, sem desfecho, quando o lote parou.
+NOTA_SEM_DESFECHO = "o acesso que pediu este lote foi revogado com a nota desta linha por concluir: consulte `invoice_id` antes de pedir outra"
 
 
 async def interromper(sessao: AsyncSession, tenant: Tenant, *, dos_vinculos: bool) -> int:
@@ -66,11 +73,22 @@ async def interromper(sessao: AsyncSession, tenant: Tenant, *, dos_vinculos: boo
     return len(feito.all())
 
 
-async def _interrompido(sessao: AsyncSession, job: BatchJob, *, travar_lote: bool = False) -> bool:
-    situacao = select(BatchJob.status).where(BatchJob.id == job.id)
+async def _interrompido(sessao: AsyncSession, job: BatchJob) -> bool:
     return StatusLote.FALHOU is await sessao.scalar(
-        situacao.with_for_update() if travar_lote else situacao
+        select(BatchJob.status).where(BatchJob.id == job.id)
     )
+
+
+async def _com_nota(sessao: AsyncSession, tenant: Tenant, lote: LoteLido) -> set[str]:
+    """As chaves de idempotência do lote que já têm fatura: a linha delas não pode ser dada como não emitida."""
+    chaves = [linha.idempotency_key for linha in lote.linhas if linha.valida]
+    achadas = await sessao.scalars(
+        select(Invoice.idempotency_key).where(
+            Invoice.tenant_id == tenant.id,
+            Invoice.idempotency_key == any_(cast(chaves, ARRAY(String))),
+        )
+    )
+    return {chave for chave in achadas if chave is not None}
 
 
 def _agora() -> datetime:
@@ -166,12 +184,17 @@ async def processar(
     Cada linha é confirmada sozinha, e a emissão confirma a fatura antes da rede (`app/nfse/tentativa.py`): nada do
     lote fica travado enquanto a SEFIN não responde. O relatório, que traz as linhas a processar, só é trocado no
     fim: se o processo cair no meio, o lote roda de novo e cada linha já emitida volta como `ja_existia`, ou é
-    consultada antes de qualquer reenvio.
+    consultada antes de qualquer reenvio. Lote finalizado não se refaz: `LoteJaFinalizado`.
+
+    Interrompido pela revogação do acesso, nada mais é emitido; a linha que já tem nota diz a situação dela.
     """
     from app.nfse import servico as emissao_service
 
     # Com trava, para a situação gravada aqui não apagar a interrupção que chega ao mesmo tempo.
-    interrompido = await _interrompido(sessao, job, travar_lote=True)
+    await sessao.refresh(job, ["status", "finalizado_em"], with_for_update=True)
+    if job.finalizado_em is not None:
+        raise LoteJaFinalizado("já finalizado")
+    interrompido = job.status is StatusLote.FALHOU
     if not interrompido:
         job.status = StatusLote.PROCESSANDO
     job.iniciado_em = _agora()
@@ -181,10 +204,13 @@ async def processar(
     relatorio: list[dict[str, Any]] = []
     sucesso = 0
     falhas = 0
+    com_nota: set[str] | None = None
 
     for linha in lote.linhas:
         interrompido = interrompido or await _interrompido(sessao, job)
-        if interrompido or not linha.valida:
+        if interrompido and com_nota is None:
+            com_nota = await _com_nota(sessao, tenant, lote)
+        if not linha.valida or (interrompido and linha.idempotency_key not in (com_nota or ())):
             relatorio.append(
                 {
                     "linha": linha.numero_linha,
@@ -199,7 +225,12 @@ async def processar(
         # Cada linha tem a transação dela: falha de uma não desfaz as anteriores, já confirmadas.
         try:
             desfecho = await _processar_linha(
-                sessao, tenant, linha, emissao_service=emissao_service, adapter=adapter
+                sessao,
+                tenant,
+                linha,
+                emissao_service=emissao_service,
+                adapter=adapter,
+                interrompido=interrompido,
             )
             await sessao.commit()
         except Exception as exc:
@@ -245,6 +276,9 @@ async def processar(
         job.status = StatusLote.FALHOU
     else:
         job.status = StatusLote.CONCLUIDO if falhas == 0 else StatusLote.PARCIAL
+        # A interrupção que chegou na última linha não deixou nenhuma por emitir.
+        job.erro = None
+        flag_modified(job, "erro")
     await sessao.flush()
     logger.info(
         "lote_processado",
@@ -273,8 +307,9 @@ async def _processar_linha(
     *,
     emissao_service: Any,
     adapter: SefinAdapter | None,
+    interrompido: bool,
 ) -> dict[str, Any]:
-    """Emite uma linha e devolve o registro para o relatório."""
+    """Emite uma linha e devolve o registro para o relatório. Com o lote interrompido, só conta a nota que já existe."""
     assert linha.valor is not None  # garantido por LinhaLote.valida
     data = ler_data(linha.data_competencia) if linha.data_competencia else None
 
@@ -312,6 +347,15 @@ async def _processar_linha(
             "chave": None,
             "idempotency_key": linha.idempotency_key,
             "erro": None,
+        }
+    if fatura_anterior is not None and interrompido:
+        return {
+            "linha": linha.numero_linha,
+            "status": "ignorada",
+            "situacao": fatura_anterior.status.value,
+            "invoice_id": str(fatura_anterior.id),
+            "idempotency_key": linha.idempotency_key,
+            "erro": NOTA_SEM_DESFECHO,
         }
 
     invoice = fatura_anterior or Invoice(

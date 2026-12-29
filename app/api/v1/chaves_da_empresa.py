@@ -42,6 +42,7 @@ async def listar(db: AsyncSession, tenant: Tenant) -> ChavesDaEmpresaOut:
         adicionais=[
             ChaveAdicionalOut.model_validate(c) for c in await chaves.listar(db, tenant.id)
         ],
+        registro_pendente=tenant.revogacoes_a_registrar is not None,
     )
 
 

@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -24,6 +26,7 @@ from app.consumidores import service as consumidor_service
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.security import hash_api_key
+from app.db.empresa_travada import travar_empresa
 from app.db.models.consumidor import Consumidor, StatusConsumidor, VinculoConsumidor
 from app.db.models.enums import StatusTenant
 from app.db.models.tenant import ChaveDeTenant, Tenant
@@ -350,6 +353,28 @@ _QUEM_EMITE_OUTRA = (
 )
 
 
+@contextmanager
+def _recusa_da_credencial(request: Request) -> Iterator[None]:
+    """401 ou 403 para a chave que não vale, com o que o portador precisa saber."""
+    try:
+        yield
+    except TenantSuspenso as exc:
+        raise HTTPException(status_code=HTTP_403, detail="conta suspensa") from exc
+    except (CredencialInvalida, CredencialRevogada, CredencialExpirada) as exc:
+        cota_consumidor.recusar_se_ip_esgotado(request)
+        # O portador da chave precisa saber que ela foi revogada: sem isso ele insiste em retry
+        # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
+        if isinstance(exc, CredencialRevogada):
+            detalhe = f"credencial revogada; {_QUEM_EMITE_OUTRA}"
+        elif isinstance(exc, CredencialExpirada):
+            detalhe = f"credencial expirada; {_QUEM_EMITE_OUTRA}"
+        else:
+            detalhe = "credencial inválida — ver docs/integrations/README.md"
+        raise HTTPException(
+            status_code=HTTP_401, detail=detalhe, headers={"WWW-Authenticate": "ApiKey"}
+        ) from exc
+
+
 async def tenant_atual(
     request: Request,
     x_api_key: str | None = Header(
@@ -365,8 +390,9 @@ async def tenant_atual(
             detail="header X-API-Key ausente — ver docs/integrations/README.md",
             headers={"WWW-Authenticate": "ApiKey"},
         )
-    try:
+    with _recusa_da_credencial(request):
         tenant, outra, consumidor = await _autenticar_chave_de_tenant(db, x_api_key)
+    try:
         # Id, não objeto: a recusa daqui em diante (escopo, cota) ainda responde se a referência já chegou (ONB-080).
         request.state.tenant_da_credencial = tenant.id
         administra = False
@@ -387,28 +413,26 @@ async def tenant_atual(
         await criacao.marcar_em_uso(db, tenant.id, tenant.api_key_prefix)
         await db.commit()
         raise
-    except CredencialInvalida as exc:
-        cota_consumidor.recusar_se_ip_esgotado(request)
-        raise HTTPException(
-            status_code=HTTP_401,
-            detail="credencial inválida — ver docs/integrations/README.md",
-            headers={"WWW-Authenticate": "ApiKey"},
-        ) from exc
-    except TenantSuspenso as exc:
-        raise HTTPException(status_code=HTTP_403, detail="conta suspensa") from exc
-    except CredencialRevogada as exc:
-        cota_consumidor.recusar_se_ip_esgotado(request)
-        # O portador da chave precisa saber que ela foi revogada: sem isso ele insiste em retry
-        # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
-        raise HTTPException(
-            status_code=HTTP_401,
-            detail=f"credencial revogada; {_QUEM_EMITE_OUTRA}",
-            headers={"WWW-Authenticate": "ApiKey"},
-        ) from exc
-    except CredencialExpirada as exc:
-        cota_consumidor.recusar_se_ip_esgotado(request)
-        raise HTTPException(
-            status_code=HTTP_401,
-            detail=f"credencial expirada; {_QUEM_EMITE_OUTRA}",
-            headers={"WWW-Authenticate": "ApiKey"},
-        ) from exc
+
+
+async def reconferir_credencial(request: Request, db: AsyncSession) -> Tenant:
+    """A credencial da requisição ainda vale? Trava a empresa até o fim da transação e autentica de novo; senão, 401 ou 403.
+
+    Para a rota que trabalha entre conferir a chave e gravar, ou que deixa serviço para depois: sem isto, a revogação que passa
+    nesse intervalo não vê o que ela ainda vai gravar, e o serviço continua. Com a trava, um dos dois vem inteiro antes do
+    outro. Chame depois da rede e da leitura do arquivo, que não podem segurar quem revoga, e antes de qualquer registro na
+    trilha (a ordem das travas, em `app/db/empresa_travada.py`). O que ainda não foi enviado ao banco no próprio tenant se perde.
+    """
+    await travar_empresa(db, tenant_autenticado(request).id)
+    with _recusa_da_credencial(request):
+        tenant, _, _ = await _autenticar_chave_de_tenant(db, request.headers["X-API-Key"])
+    return tenant
+
+
+async def tenant_reconferido(
+    request: Request,
+    _autenticado: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> Tenant:
+    """`tenant_atual` já travado e reconferido, para a rota curta: nada de rede nem de arquivo até o commit."""
+    return await reconferir_credencial(request, db)

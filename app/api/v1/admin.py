@@ -219,7 +219,7 @@ async def revogar_chave_do_tenant(
 
     **O corte vale na hora, com qualquer volume de uso:** é confirmado antes do registro na trilha, e nenhum pedido que chegue
     depois da resposta é aceito. O que já tinha sido aceito termina, menos o lote: as linhas que ele ainda não emitiu param. Se
-    a trilha não responder a tempo, `registro_pendente` vem verdadeiro; repetir completa o registro sem duplicar.
+    a trilha não responder a tempo, `registro_pendente` vem verdadeiro (também na lista de chaves da empresa); repetir completa o registro sem duplicar.
 
     `404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não
     descobre pelo código de erro).

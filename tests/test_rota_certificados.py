@@ -104,7 +104,7 @@ class TestUpload:
         db = DbFalsa()
 
         with pytest.raises(HTTPException) as erro:
-            await rota.enviar_certificado(UploadFalso(b""), "x", "apelido", TENANT, db)
+            await rota.enviar_certificado(None, UploadFalso(b""), "x", "apelido", TENANT, db)
 
         assert erro.value.status_code == 422
         assert erro.value.detail == "arquivo vazio"
@@ -114,7 +114,7 @@ class TestUpload:
         grande = b"x" * (rota.TAMANHO_MAXIMO_PFX + 1)
 
         with pytest.raises(HTTPException) as erro:
-            await rota.enviar_certificado(UploadFalso(grande), "x", "apelido", TENANT, db)
+            await rota.enviar_certificado(None, UploadFalso(grande), "x", "apelido", TENANT, db)
 
         assert erro.value.status_code == 413
 
@@ -126,7 +126,7 @@ class TestUpload:
         db = DbFalsa()
 
         with pytest.raises(HTTPException) as erro:
-            await rota.enviar_certificado(UploadFalso(b"pfx"), "x", "apelido", TENANT, db)
+            await rota.enviar_certificado(None, UploadFalso(b"pfx"), "x", "apelido", TENANT, db)
 
         assert erro.value.status_code == 409
         assert db.rollbacks == 1
@@ -139,7 +139,9 @@ class TestUpload:
         db = DbFalsa()
 
         with pytest.raises(HTTPException) as erro:
-            await rota.enviar_certificado(UploadFalso(b"pfx"), "errada", "apelido", TENANT, db)
+            await rota.enviar_certificado(
+                None, UploadFalso(b"pfx"), "errada", "apelido", TENANT, db
+            )
 
         assert erro.value.status_code == 422
         assert db.rollbacks == 1
@@ -155,7 +157,9 @@ class TestUpload:
         monkeypatch.setattr(rota.service, "registrar", registrar)
         db = DbFalsa()
 
-        saida = await rota.enviar_certificado(UploadFalso(b"pfx"), "senha", "matriz", TENANT, db)
+        saida = await rota.enviar_certificado(
+            None, UploadFalso(b"pfx"), "senha", "matriz", TENANT, db
+        )
 
         assert saida.apelido == "matriz"
         assert db.commits == 1 and db.refreshes == 1

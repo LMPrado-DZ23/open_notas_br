@@ -74,6 +74,9 @@ class SessaoFalsa:
     async def scalar(self, _consulta: object) -> None:
         return None  # a situação do lote: ninguém o interrompeu
 
+    async def refresh(self, _objeto: object, _campos: list[str], *, with_for_update: bool) -> None:
+        """O lote em memória já é o do banco."""
+
     def __contains__(self, _objeto: object) -> bool:
         return False  # objetos soltos: nada a reler depois do rollback
 
@@ -225,7 +228,7 @@ class TestProcessarLinha:
         emissao = SimpleNamespace(emitir=emitir)
 
         desfecho = await service._processar_linha(
-            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None
+            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None, interrompido=False
         )
 
         assert desfecho["status"] == "ja_existia"
@@ -242,7 +245,7 @@ class TestProcessarLinha:
         emissao = SimpleNamespace(emitir=emitir)
 
         desfecho = await service._processar_linha(
-            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None
+            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None, interrompido=False
         )
 
         assert desfecho["status"] == "autorizado"
