@@ -30,6 +30,10 @@ CORPO_NFSE = {
 }
 
 
+async def ja_conferida() -> None:
+    """Reconferência de quem chama o serviço direto, sem credencial de pedido."""
+
+
 def ligar_admin(app_teste) -> None:
     """Liga a rota de plataforma (desligada = 404) com uma chave gerada agora."""
     app_teste.dependency_overrides[get_settings] = lambda: Settings(

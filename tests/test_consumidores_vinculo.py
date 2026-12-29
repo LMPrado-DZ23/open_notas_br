@@ -28,6 +28,7 @@ from tests.consumidor_comum import (
     criar_consumidor,
     criar_hierarquia,
     criar_tenant,
+    ja_conferida,
     ligar_admin,
     preparar_emissao_nfse,
     vincular,
@@ -380,7 +381,9 @@ class TestCicloDoVinculo:
         async with fabrica() as do_tenant, fabrica() as do_consumidor:
             await service.revogar_vinculo(do_tenant, uuid.UUID(tenant["id"]), vinculo_id)
             emissao = asyncio.create_task(
-                service.emitir_credencial_de_vinculo(do_consumidor, consumidor_id, vinculo_id)
+                service.emitir_credencial_de_vinculo(
+                    do_consumidor, consumidor_id, vinculo_id, reconferir=ja_conferida
+                )
             )
             await asyncio.sleep(0.5)
             assert not emissao.done(), "a emissão leu o vínculo sem esperar a revogação gravar"

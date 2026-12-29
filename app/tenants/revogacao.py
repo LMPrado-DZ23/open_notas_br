@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.consumidores import contexto
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.db.empresa_travada import travar_empresa
+from app.db.empresa_travada import Reconferir, travar_empresa
 from app.db.models.tenant import Tenant
 from app.db.trilha import transacao_da_trilha
 
@@ -56,16 +56,20 @@ async def registrar_anotadas(sessao: AsyncSession, tenant: Tenant) -> None:
     tenant.revogacoes_a_registrar = None
 
 
-async def travar_para_chave_nova(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
+async def travar_para_chave_nova(
+    sessao: AsyncSession, tenant_id: uuid.UUID, reconferir: Reconferir | None
+) -> Tenant:
     """A empresa travada para o dono criar ou trocar chave, com as revogações anotadas já na trilha.
 
     O pedido que esperava pela trava enquanto a plataforma cortava o acesso cai com ele: `REVOGACAO_SIMULTANEA`. A chave que ele
-    deixaria sobreviveria ao corte sem ninguém ter decidido isso depois dele.
+    deixaria sobreviveria ao corte sem ninguém ter decidido isso depois dele. `reconferir` é a credencial de quem pede; a plataforma não tem o que reconferir.
     """
     visto = (await sessao.get_one(Tenant, tenant_id)).acesso_revogado_em
     tenant = await travar_empresa(sessao, tenant_id)
     if tenant.acesso_revogado_em != visto:
         raise ErroDeCliente(CodigoErro.REVOGACAO_SIMULTANEA)
+    if reconferir is not None:
+        await reconferir()
     await registrar_anotadas(sessao, tenant)
     return tenant
 

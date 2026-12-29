@@ -18,7 +18,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.core.security import gerar_api_key, hash_api_key
 from app.core.transmissao import exigir_escopo_de_emissao
-from app.db.empresa_travada import travar_empresa
+from app.db.empresa_travada import Reconferir, travar_empresa
 from app.db.models.tenant import ChaveDeTenant, Tenant
 from app.tenants import revogacao
 
@@ -37,10 +37,11 @@ async def criar(
     escopos: Sequence[str],
     expira_em: datetime | None,
     ator: str,
+    reconferir: Reconferir | None = None,
 ) -> tuple[ChaveDeTenant, str]:
     """Chave nova, sem tocar em nenhuma outra. Em claro, só no retorno. Com a empresa no teto, `CHAVES_LIMITE`."""
     # A empresa travada põe em fila a criação simultânea (o teto não é furado) e a revogação do acesso.
-    await revogacao.travar_para_chave_nova(sessao, tenant_id)
+    await revogacao.travar_para_chave_nova(sessao, tenant_id, reconferir)
     await _exigir_vaga(sessao, tenant_id, anteriores=False)
     valor, prefixo, chave_hash = gerar_api_key()
     chave = ChaveDeTenant(

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.batches import service as lotes
 from app.core.security import PREFIXO_CHAVE_CONSUMIDOR, gerar_api_key, hash_api_key
-from app.db.empresa_travada import travar_empresa
+from app.db.empresa_travada import Reconferir, travar_empresa
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import (
     Consumidor,
@@ -169,18 +169,20 @@ async def emitir_credencial(
     return credencial, chave
 
 
-async def autenticar(sessao: AsyncSession, chave: str) -> AcessoConsumidor:
+async def autenticar(sessao: AsyncSession, chave: str, *, travar: bool = False) -> AcessoConsumidor:
     """Resolve consumidor e credencial pela chave. Busca pelo hash (índice único): a comparação do segredo é a
-    igualdade de SHA-256 de 256 bits no banco, que não vaza prefixo por tempo como `==` sobre a chave vazaria."""
+    igualdade de SHA-256 de 256 bits no banco, que não vaza prefixo por tempo como `==` sobre a chave vazaria. `travar`: relida e só desta transação até o fim."""
     if not chave.startswith(PREFIXO_CHAVE_CONSUMIDOR) or len(chave) < 16:
         raise CredencialInvalida("formato")
-    linha = (
-        await sessao.execute(
-            select(CredencialConsumidor, Consumidor)
-            .join(Consumidor, Consumidor.id == CredencialConsumidor.consumidor_id)
-            .where(CredencialConsumidor.chave_hash == hash_api_key(chave))
-        )
-    ).first()
+    consulta = (
+        select(CredencialConsumidor, Consumidor)
+        .join(Consumidor, Consumidor.id == CredencialConsumidor.consumidor_id)
+        .where(CredencialConsumidor.chave_hash == hash_api_key(chave))
+        .execution_options(populate_existing=True)
+    )
+    if travar:
+        consulta = consulta.with_for_update(key_share=True, of=CredencialConsumidor)
+    linha = (await sessao.execute(consulta)).first()
     if linha is None:
         raise CredencialInvalida("desconhecida")
     credencial, consumidor = linha
@@ -625,7 +627,11 @@ async def listar_vinculos_do_consumidor(
 
 
 async def emitir_credencial_de_vinculo(
-    sessao: AsyncSession, consumidor_id: uuid.UUID, vinculo_id: uuid.UUID
+    sessao: AsyncSession,
+    consumidor_id: uuid.UUID,
+    vinculo_id: uuid.UUID,
+    *,
+    reconferir: Reconferir,
 ) -> tuple[VinculoConsumidor, str]:
     """Credencial (chave de tenant `nb_`) do consumidor vinculado. Emitir de novo invalida a anterior.
 
@@ -636,7 +642,9 @@ async def emitir_credencial_de_vinculo(
     tenant_id = await sessao.scalar(select(VinculoConsumidor.tenant_id).where(*deste))
     if tenant_id is None:
         raise RecursoNaoEncontrado("vínculo não encontrado")
-    await revogacao.registrar_anotadas(sessao, await travar_empresa(sessao, tenant_id))
+    tenant = await travar_empresa(sessao, tenant_id)
+    await reconferir()
+    await revogacao.registrar_anotadas(sessao, tenant)
     # Só agora se lê a vigência: a revogação que chegou antes já gravou.
     vinculo = await sessao.scalar(select(VinculoConsumidor).where(*deste, vinculo_vigente()))
     if vinculo is None:

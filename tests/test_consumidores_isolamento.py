@@ -40,6 +40,7 @@ from tests.consumidor_comum import (
     criar_consumidor,
     criar_hierarquia,
     criar_tenant,
+    ja_conferida,
     ligar_admin,
     preparar_emissao_nfse,
     vincular,
@@ -345,7 +346,9 @@ class TestBanco:
             ),
             service.criar_empresa(sessao_db, b, ids["tenant"], cnpj_raiz="99888777", nome="X"),
             service.revogar_credencial(sessao_db, b, ids["credencial"]),
-            service.emitir_credencial_de_vinculo(sessao_db, b, ids["vinculo_consumidor"]),
+            service.emitir_credencial_de_vinculo(
+                sessao_db, b, ids["vinculo_consumidor"], reconferir=ja_conferida
+            ),
             service.revogar_vinculo(sessao_db, b_tenant, ids["vinculo_tenant"]),
         ]
         for chamada in chamadas:

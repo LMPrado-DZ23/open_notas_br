@@ -28,7 +28,7 @@ from app.core.security import (
     hash_api_key,
 )
 from app.core.vault import selar
-from app.db.empresa_travada import travar_empresa
+from app.db.empresa_travada import Reconferir, travar_empresa
 from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
 from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant, TenantFiscalConfig
@@ -351,6 +351,7 @@ async def trocar_pelo_dono(
     *,
     ator: str,
     expira_da_credencial: datetime | None,
+    reconferir: Reconferir | None = None,
 ) -> TrocaFeita:
     """Chave principal nova pedida pelo consumidor dono, sem a atual. A rota já conferiu que ele é o dono.
 
@@ -360,7 +361,7 @@ async def trocar_pelo_dono(
     credencial que pede.
     """
     # A mesma trava da rotação pela própria chave e da revogação: a que chegar depois relê a linha.
-    tenant = await revogacao.travar_para_chave_nova(sessao, tenant_id)
+    tenant = await revogacao.travar_para_chave_nova(sessao, tenant_id, reconferir)
     antes = ChaveAntes.de(tenant)
     if "producao" in (pedido.escopos or ()) and "producao" not in (antes.escopos or ()):
         raise ErroDeCliente(

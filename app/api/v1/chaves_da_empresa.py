@@ -23,6 +23,7 @@ from app.consumidores.schemas import (
     ChavePrincipalOut,
     ChavesDaEmpresaOut,
 )
+from app.db.empresa_travada import Reconferir
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.tenants import chaves
@@ -53,6 +54,7 @@ async def criar(
     *,
     ator: str,
     expira_da_credencial: datetime | None,
+    reconferir: Reconferir | None = None,
 ) -> ChaveAdicionalCriadaOut:
     pedido = (
         datetime.now(UTC) + timedelta(days=dados.dias_validade) if dados.dias_validade else None
@@ -64,6 +66,7 @@ async def criar(
         escopos=dados.escopos,
         expira_em=limitar_a_credencial(None, expira_da_credencial, escopos=(), expira_em=pedido),
         ator=ator,
+        reconferir=reconferir,
     )
     await db.commit()
     return ChaveAdicionalCriadaOut(

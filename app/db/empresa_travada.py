@@ -1,6 +1,6 @@
 """Trava da empresa (`tenants`): a primeira de toda operação que mexe em chave, vínculo ou trilha dela.
 
-**A ordem é uma só: empresa, depois chaves e vínculos, depois a cabeça da trilha.** Quem muda a linha da empresa também a trava, e
+**A ordem é uma só: empresa, depois a credencial `nbc_` de quem pede, depois chaves e vínculos, depois a cabeça da trilha.** Quem muda a linha da empresa também a trava, e
 por isso `encadear` manda ao banco o que falta gravar antes de pegar a cabeça. Na ordem inversa, uma operação fica à espera da
 outra, e o PostgreSQL desfaz uma das duas.
 
@@ -13,10 +13,14 @@ vazada gravando sem parar, a revogação não entraria. Pela mesma razão, `api_
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.tenant import Tenant
+
+#: Confere de novo, já com a empresa travada, se quem pediu ainda pode; levanta a recusa.
+Reconferir = Callable[[], Awaitable[None]]
 
 
 async def travar_empresa(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant:

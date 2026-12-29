@@ -28,6 +28,7 @@ from tests.consumidor_comum import (
     CORPO_NFSE,
     criar_consumidor,
     criar_tenant,
+    ja_conferida,
     ligar_admin,
     preparar_emissao_nfse,
     vincular,
@@ -822,7 +823,10 @@ class TestOrdemDasTravas:
         vinculo = cenario["vinculos"][0]
         if o_que == "emitir":
             await service.emitir_credencial_de_vinculo(
-                sessao, uuid.UUID(vinculo["consumidor"]["id"]), uuid.UUID(vinculo["id"])
+                sessao,
+                uuid.UUID(vinculo["consumidor"]["id"]),
+                uuid.UUID(vinculo["id"]),
+                reconferir=ja_conferida,
             )
         else:
             await service.revogar_vinculo(

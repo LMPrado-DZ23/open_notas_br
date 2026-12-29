@@ -4148,7 +4148,7 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
   qualquer escopo; agora `producao` responde `403 ESCOPO_INSUFICIENTE` e o caminho é `POST /v1/admin/tenants/{tenant_id}/chave`. Os demais
   escopos e a herança sem pedido não mudam. A chave que já tem `producao` continua podendo mantê-la na rotação, sem prazo maior. Vínculo,
   chave adicional, criação de empresa e credencial de consumidor nunca aceitaram `producao`.
-- **Ordem única das travas: empresa, depois chaves e vínculos, depois a trilha** (`app/db/empresa_travada.py`). Com ordem inversa, a revogação do
+- **Ordem única das travas: empresa, depois a credencial `nbc_` de quem pede, depois chaves e vínculos, depois a trilha** (`app/db/empresa_travada.py`). Com ordem inversa, a revogação do
   acesso podia ser desfeita pelo banco ao cruzar com outra operação. Travam a empresa primeiro: criar e revogar chave adicional, rotação pela
   própria chave, troca pelo dono, emissão e revogação pela plataforma, reposição da criação, autorizar e revogar vínculo e emitir a
   credencial dele. O registro na trilha grava antes o que a sessão tem pendente, como a mudança da própria empresa, e só então pega a cabeça da
@@ -4177,6 +4177,11 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
   não basta, porque a principal trocada com sobreposição ainda autentica e já não administra a empresa (`403`). A cota fica de fora: a
   requisição já foi contada. Ficam de fora a emissão unitária e os eventos, em que o pedido já aceito termina, e o
   cadastro curto, em que gravar um instante antes do corte daria no mesmo.
+- **A credencial `nbc_` também é conferida de novo antes de deixar acesso** (`reconferencia_do_consumidor`, `app/consumidores/deps.py`): criar empresa
+  (e repor a chave dela), criar adicional, trocar a principal, emitir credencial de vínculo ou outra `nbc_` e configurar o webhook do consumidor.
+  Ela fica travada até o fim da transação, depois da empresa: a revogação vem antes, e o pedido recebe `401` sem deixar nada, ou espera e, quando
+  responde, o que foi criado já aparece na lista de chaves. A trava não alcança a suspensão do consumidor, que não espera por ninguém: a chave
+  gravada no mesmo instante existe, mas não vale enquanto durar a suspensão.
 - **Quem pediu chave antes de o corte ser confirmado cai com ele:** criar adicional ou trocar a principal que esperava a revogação responde
   `409 REVOGACAO_SIMULTANEA`. Repetir depois vale: aí a decisão é posterior ao corte. `tenants.acesso_revogado_em` guarda o último corte e não
   se apaga com a chave nova.

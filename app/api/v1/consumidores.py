@@ -24,7 +24,7 @@ from app.api.deps import resposta_com_segredo
 from app.api.v1 import chaves_da_empresa as saida_de_chaves
 from app.batches import service as lotes
 from app.consumidores import criacao, service
-from app.consumidores.deps import exigir_escopo_consumidor
+from app.consumidores.deps import exigir_escopo_consumidor, reconferencia_do_consumidor
 from app.consumidores.schemas import (
     ChaveAdicionalCriadaOut,
     ChaveAdicionalIn,
@@ -57,6 +57,7 @@ from app.consumidores.schemas import (
 from app.consumidores.service import AcessoConsumidor, Relacao
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.empresa_travada import Reconferir
 from app.db.models.consumidor import StatusConsumidor, VinculoConsumidor
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
@@ -344,6 +345,7 @@ async def listar_credenciais(
 async def emitir_credencial(
     dados: CredencialConsumidorIn,
     acesso: AcessoConsumidor = Depends(_credenciais),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorEmitidaOut:
     # Sem este limite, uma credencial só com `credenciais` emitia outra com `tenants` e `vinculos`.
@@ -355,6 +357,7 @@ async def emitir_credencial(
         if dados.dias_validade
         else None,
     )
+    await reconferir()
     credencial, chave = await service.emitir_credencial(
         db,
         acesso.consumidor.id,
@@ -429,6 +432,7 @@ def _webhook_out(acesso: AcessoConsumidor, segredo: str | None, aviso: str) -> W
 async def configurar_webhook(
     dados: WebhookConfigIn,
     acesso: AcessoConsumidor = Depends(_webhooks),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> WebhookConfigOut:
     try:
@@ -438,6 +442,8 @@ async def configurar_webhook(
     except webhook_service.ErroWebhook as exc:
         await db.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # Depois de resolver o endereço, que é rede; a recusa desfaz tudo.
+    await reconferir()
     await auditoria.registrar(
         db,
         acao="consumidor.webhook.configurar",
@@ -551,6 +557,7 @@ async def criar_tenant(
         default=None, alias="Idempotency-Key", min_length=8, max_length=120
     ),
     acesso: AcessoConsumidor = Depends(_tenants),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> TenantDoConsumidorCriadoOut:
     pedido = (
@@ -570,10 +577,12 @@ async def criar_tenant(
             feita,
             pedida_por=pedido.pedida_por,
             ator=acesso.credencial.prefixo,
+            reconferir=reconferir,
         )
         await db.commit()
         resposta.status_code = status.HTTP_200_OK
         return _tenant_criado(tenant, reposta, segredo, ja_existia=True)
+    await reconferir()
     try:
         tenant, api_key, segredo = await service.criar_tenant(
             db,
@@ -682,6 +691,7 @@ async def criar_chave_da_empresa(
     tenant_id: uuid.UUID,
     dados: ChaveAdicionalIn,
     acesso: AcessoConsumidor = Depends(_chaves),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> ChaveAdicionalCriadaOut:
     tenant = await _empresa_do_dono(db, acesso, tenant_id)
@@ -691,6 +701,7 @@ async def criar_chave_da_empresa(
         dados,
         ator=acesso.credencial.prefixo,
         expira_da_credencial=acesso.credencial.expira_em,
+        reconferir=reconferir,
     )
 
 
@@ -724,6 +735,7 @@ async def trocar_chave_da_empresa(
     tenant_id: uuid.UUID,
     dados: TrocarChaveIn,
     acesso: AcessoConsumidor = Depends(_chaves),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> ChaveTrocadaOut:
     empresa = await _empresa_do_dono(db, acesso, tenant_id)
@@ -738,6 +750,7 @@ async def trocar_chave_da_empresa(
         ),
         ator=acesso.credencial.prefixo,
         expira_da_credencial=acesso.credencial.expira_em,
+        reconferir=reconferir,
     )
     await db.commit()
     return ChaveTrocadaOut(
@@ -932,11 +945,12 @@ async def listar_vinculos(
 async def emitir_credencial_de_vinculo(
     vinculo_id: uuid.UUID,
     acesso: AcessoConsumidor = Depends(_vinculos),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> VinculoCredencialOut:
     try:
         vinculo, chave = await service.emitir_credencial_de_vinculo(
-            db, acesso.consumidor.id, vinculo_id
+            db, acesso.consumidor.id, vinculo_id, reconferir=reconferir
         )
     except service.ErroConsumidor as exc:
         raise _http(exc) from exc

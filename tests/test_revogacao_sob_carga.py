@@ -23,10 +23,16 @@ from app.batches.service import ACESSO_REVOGADO, CONSUMIDOR_SUSPENSO, NOTA_SEM_D
 from app.catalogo import UFS
 from app.certificates import conferencia
 from app.consumidores import contexto, service
+from app.consumidores import deps as deps_do_consumidor
 from app.core import auditoria_cadeia
 from app.db import session as banco
 from app.db.models.auditoria import AuditoriaEvento
-from app.db.models.consumidor import Consumidor, StatusConsumidor, VinculoConsumidor
+from app.db.models.consumidor import (
+    Consumidor,
+    CredencialConsumidor,
+    StatusConsumidor,
+    VinculoConsumidor,
+)
 from app.db.models.enums import StatusFatura, StatusLote, StatusWebhook
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob, WebhookDelivery
@@ -1082,6 +1088,171 @@ class TestPermissaoQueMudaDuranteOPedido:
         resposta = await cliente.post(rota, headers=usada["cab"], **pedido)
         assert resposta.status_code == 403 and "delegado" in resposta.json()["detail"]
         assert await sessao_db.scalar(text(f"select count(*) from {tabela}")) == 0
+
+
+#: O que uma credencial `nbc_` deixa para trás: rota, corpo e o que a rota gravaria.
+QUE_DEIXAM_ACESSO: dict[str, tuple[str, dict[str, Any], str]] = {
+    "empresa": ("/v1/consumidor/tenants", {"slug": "nova-empresa", "nome": "Nova"}, "tenants"),
+    "adicional": (
+        "/v1/consumidor/tenants/{tenant}/chaves",
+        {"nome": "nova", "escopos": ["leitura"], "dias_validade": 1},
+        "chaves_tenant",
+    ),
+    "troca": (
+        "/v1/consumidor/tenants/{tenant}/rotacionar-chave",
+        {},
+        "tenants where api_key_hash = '{hash}'",
+    ),
+    "vínculo": (
+        "/v1/consumidor/vinculos/{vinculo}/credencial",
+        {},
+        "vinculos_consumidor where chave_hash is not null",
+    ),
+    "credencial": (
+        "/v1/consumidor/credenciais",
+        {"nome": "nova", "escopos": ["leitura"]},
+        "credenciais_consumidor where revogada_em is null",
+    ),
+    "webhook": (
+        "/v1/consumidor/webhook",
+        WEBHOOK["json"],
+        "consumidores where webhook_url is null",
+    ),
+}
+ESCOPOS_NBC = ["leitura", "tenants", "vinculos", "credenciais", "webhooks", "chaves"]
+
+
+async def _outra_nbc(cliente, consumidor: dict, nome: str = "vazada") -> dict[str, Any]:
+    """Outra credencial do mesmo consumidor, dada pela plataforma."""
+    resposta = await cliente.post(
+        f"/v1/admin/consumidores/{consumidor['id']}/credenciais",
+        json={"nome": nome, "escopos": ESCOPOS_NBC},
+        headers=CAB_ADMIN,
+    )
+    assert resposta.status_code == 201, resposta.text
+    return {"id": resposta.json()["id"], "cab": {"X-API-Key": resposta.json()["chave"]}}
+
+
+class TestCredencialDeConsumidorDuranteOPedido:
+    """A `nbc_` que cai depois de aceita não deixa chave, credencial nem webhook."""
+
+    def _cair(self, monkeypatch, cair: Callable[[], Awaitable[None]]) -> None:
+        original, vezes = deps_do_consumidor.marcar_consumidor, itertools.count()
+
+        async def marcar_e_cair(*args: Any) -> None:
+            await original(*args)
+            if next(vezes) == 0:
+                await cair()
+
+        monkeypatch.setattr(deps_do_consumidor, "marcar_consumidor", marcar_e_cair)
+
+    async def _pedido(self, cliente, sessao_db, cenario, qual: str) -> tuple[str, dict, Any]:
+        rota, corpo, tabela = QUE_DEIXAM_ACESSO[qual]
+        vizinha = await criar_tenant(cliente, await criar_consumidor(cliente, "vizinho"))
+        autorizado = await cliente.post(
+            "/v1/me/vinculos",
+            json={"consumidor": "dono", "escopos": ["leitura"]},
+            headers=vizinha["cab"],
+        )
+        rota = rota.format(tenant=cenario["tenant"]["id"], vinculo=autorizado.json()["id"])
+        atual = await sessao_db.scalar(select(Tenant.api_key_hash).where(Tenant.id == _id(cenario)))
+        return rota, corpo, text(f"select count(*) from {tabela.format(hash=atual)}")
+
+    @pytest.mark.parametrize("qual", list(QUE_DEIXAM_ACESSO))
+    @pytest.mark.parametrize("como", ["revogada", "vencida", "sem escopo", "consumidor suspenso"])
+    async def test_nada_fica(self, cliente, sessao_db, cenario, monkeypatch, qual, como) -> None:
+        vazada = await _outra_nbc(cliente, cenario["dono"])
+        rota, corpo, contar = await self._pedido(cliente, sessao_db, cenario, qual)
+        desta = CredencialConsumidor.id == uuid.UUID(vazada["id"])
+
+        async def cair() -> None:
+            async with obter_sessionmaker()() as outra:
+                if como == "revogada":
+                    await service.revogar_credencial(
+                        outra, uuid.UUID(cenario["dono"]["id"]), uuid.UUID(vazada["id"])
+                    )
+                elif como == "consumidor suspenso":
+                    await outra.execute(update(Consumidor).values(status=StatusConsumidor.SUSPENSO))
+                else:
+                    campos = (
+                        {"expira_em": datetime.now(UTC)} if como == "vencida" else {"escopos": []}
+                    )
+                    await outra.execute(update(CredencialConsumidor).where(desta).values(**campos))
+                await outra.commit()
+
+        antes = await sessao_db.scalar(contar)
+        await sessao_db.commit()
+        self._cair(monkeypatch, cair)
+        resposta = await cliente.post(rota, json=corpo, headers=vazada["cab"])
+        assert resposta.status_code == (403 if como == "sem escopo" else 401), resposta.text
+        # A própria credencial revogada sai da conta das que valem.
+        caiu = 1 if (qual, como) == ("credencial", "revogada") else 0
+        assert await sessao_db.scalar(contar) == antes - caiu
+
+    async def test_repetir_a_criacao_nao_repoe_a_chave(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        vazada = await _outra_nbc(cliente, cenario["dono"])
+        cab = {**vazada["cab"], "Idempotency-Key": "criar-a-empresa"}
+        pedir = lambda: cliente.post(  # noqa: E731
+            "/v1/consumidor/tenants", json={"slug": "nova-empresa", "nome": "Nova"}, headers=cab
+        )
+        chave = {"X-API-Key": (await pedir()).json()["api_key"]}
+
+        async def revogar() -> None:
+            async with obter_sessionmaker()() as outra:
+                await service.revogar_credencial(
+                    outra, uuid.UUID(cenario["dono"]["id"]), uuid.UUID(vazada["id"])
+                )
+                await outra.commit()
+
+        self._cair(monkeypatch, revogar)
+        assert (await pedir()).status_code == 401
+        assert await _le(cliente, chave) == 200, "a chave entregue na criação não foi trocada"
+
+    async def test_simultaneas_com_as_revogacoes(self, cliente, sessao_db, cenario) -> None:
+        """Pedidos que deixam chave, a revogação da `nbc_` que pede e a do acesso da empresa, tudo junto: ninguém trava ninguém, e
+        depois da resposta da revogação nenhuma chave nova aparece."""
+        base = f"/v1/consumidor/tenants/{cenario['tenant']['id']}"
+        contar = text(
+            "select (select count(*) from chaves_tenant) + (select count(*) from tenants)"
+            " + (select count(*) from auditoria_eventos where acao = 'tenant.trocar_chave_pelo_dono')"
+        )
+        mestra = await _outra_nbc(cliente, cenario["dono"], "mestra")
+        criadas = 0
+        for rodada in range(12):
+            vazada = await _outra_nbc(cliente, cenario["dono"])
+            corpo = {"nome": "nova", "escopos": ["leitura"], "dias_validade": 1}
+
+            async def revogar(credencial: str = vazada["id"], vez: int = rodada) -> int:
+                await asyncio.sleep(0.01 * (vez % 6))
+                resposta = await cliente.delete(
+                    f"/v1/consumidor/credenciais/{credencial}", headers=mestra["cab"]
+                )
+                assert resposta.status_code == 200, resposta.text
+                async with obter_sessionmaker()() as outra:
+                    return await outra.scalar(contar)
+
+            visto, *feitos = await asyncio.gather(
+                revogar(),
+                _revogar_acesso(cliente, cenario["tenant"]["id"])(),
+                *(
+                    cliente.post(f"{base}/chaves", json=corpo, headers=vazada["cab"])
+                    for _ in range(3)
+                ),
+                cliente.post(f"{base}/rotacionar-chave", json={}, headers=vazada["cab"]),
+                cliente.post(
+                    "/v1/consumidor/tenants",
+                    json={"slug": f"nova-{rodada}", "nome": "Nova"},
+                    headers=vazada["cab"],
+                ),
+            )
+            situacoes = [r.status_code for r in feitos]
+            assert set(situacoes) <= {200, 201, 401, 409, 422}, [r.text for r in feitos]
+            criadas += sum(codigo == 201 for codigo in situacoes)
+            assert await sessao_db.scalar(contar) == visto, rodada
+            await sessao_db.commit()
+        assert criadas, "alguma rodada criou antes da revogação"
 
 
 ACAO = {"criar": "tenant.chave.criar", "trocar": "tenant.trocar_chave_pelo_dono"}
