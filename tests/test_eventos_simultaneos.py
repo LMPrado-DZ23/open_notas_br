@@ -18,7 +18,8 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.retorno_de_evento import conteudo_do_pedido
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.invoice import NfeEvento
+from app.db.models.enums import StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.session import obter_engine, obter_sessionmaker
 from app.nfe import evento_servico
 from sqlalchemy import event, select, update
@@ -632,3 +633,58 @@ async def test_o_certificado_que_nao_abre_deixa_a_idempotencia_livre(
     assert await documento.estado() == "autorizado"
     feito = await documento.pedir(*pedido, "evento-0001")
     assert (feito.status_code, feito.json()["estado"]) == (201, "registrado"), feito.text
+
+
+@pytest.mark.parametrize(
+    ("modelo", "porta"),
+    [(modelo, "documento") for modelo in MODELOS]
+    + [(modelo, "evento") for modelo in COM_RECONSULTA],
+)
+async def test_a_resposta_perdida_depois_da_reconsulta_nao_avisa_o_cancelamento_de_novo(
+    cliente, tenant_pronto, rede, fisco, avisos, modelo, porta
+) -> None:
+    """A reconsulta trouxe a prova, gravou e avisou; o envio, sem a resposta dele, relê o documento já cancelado. O 504 segue
+    dizendo que o evento pode ter sido registrado, a repetição o devolve, e a fatura fica fechada."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    documento.referencia = await Venda(cliente, tenant_pronto, modelo).autorizada()
+    async with obter_sessionmaker()() as sessao:
+        nota = await sessao.scalar(
+            select(FiscalDocument)
+            .join(DocumentoV2, DocumentoV2.fiscal_document_id == FiscalDocument.id)
+            .where(DocumentoV2.referencia == documento.referencia)
+        )
+        fatura = Invoice(
+            tenant_id=nota.tenant_id,
+            idempotency_key=f"fatura-{documento.referencia}",
+            status=StatusFatura.AUTORIZADA,
+            tipo_documento=nota.tipo_documento,
+            valor_servico=1,
+            descricao_servico="Venda",
+        )
+        sessao.add(fatura)
+        await sessao.flush()
+        nota.invoice_id = fatura.id
+        await sessao.commit()
+    avisos.clear()
+    evento = "/eventos/evento-0001" if porta == "evento" else ""
+
+    async def reconsultar() -> None:
+        lido = await cliente.post(f"{documento.rota}{evento}/reconsultar", headers=documento.cab)
+        assert lido.status_code == 200, lido.text
+
+    fisco.registrado, fisco.falha = reconsultar, TimeoutError("sem resposta")
+    perdido = await documento.pedir(idempotencia="evento-0001")
+    if perdido.is_success:
+        # NFCom, NFAg e NFGás: a linha que a reconsulta fechou já responde o envio.
+        assert perdido.json()["estado"] == "registrado", perdido.text
+    else:
+        assert perdido.json()["pode_ter_sido_processada"] is True, perdido.text
+    assert await documento.estado() == "cancelado"
+    repetido = await documento.pedir(idempotencia="evento-0001")
+    assert repetido.is_success and repetido.json()["estado"] == "registrado", repetido.text
+    assert (avisos.count("cancelado"), avisos.count("evento.registrado")) == (1, 1)
+    async with obter_sessionmaker()() as sessao:
+        situacao = await sessao.scalar(select(Invoice.status).where(Invoice.id == fatura.id))
+    # Bilhete e transporte não têm fatura: a daqui fica como estava.
+    sem_fatura = modelo in TRANSPORTES or modelo.startswith("bpe")
+    assert situacao is (StatusFatura.AUTORIZADA if sem_fatura else StatusFatura.CANCELADA)

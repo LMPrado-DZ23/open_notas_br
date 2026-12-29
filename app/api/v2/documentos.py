@@ -694,8 +694,11 @@ async def travar_linhas(db: AsyncSession, registro: DocumentoV2) -> None:
 async def fechar_cancelamento(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2, *, antes: str
 ) -> None:
-    """`refletir_cancelamento` no fim da requisição, com aviso se o cliente vê um estado diferente do de antes dela."""
+    """`refletir_cancelamento` no fim da requisição, com aviso se o cliente vê um estado diferente do de antes dela. Já
+    `cancelado`, quem gravou (a reconsulta, com a resposta deste envio ainda a caminho) também avisou."""
     await travar_linhas(db, registro)
+    if registro.estado == "cancelado":
+        return
     await refletir_cancelamento(db, registro)
     if registro.estado != antes:
         # O serviço do evento pode ter desfeito a transação no meio do envio, e o rollback expira a sessão inteira.

@@ -431,7 +431,7 @@ MODALIDADES_FRETE = {
     "2": "2 - Terceiros",
     "3": "3 - Próprio, por conta do remetente",
     "4": "4 - Próprio, por conta do destinatário",
-    "9": "9 - Sem frete",
+    "9": "9 - Sem Ocorrência de Transporte",
 }
 
 
