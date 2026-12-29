@@ -1394,7 +1394,10 @@ qualquer das duas: a autorizada fica com a chave, e a outra termina `rejeitado` 
 ainda não saiu espera a primeira: sem resposta sobre ela, `/regularizar` devolve 504 com a referência e a chave da
 primeira, e nada é transmitido. Quando faltam 6 horas ou menos para o prazo de transmissão da substituta, ou ele já
 venceu, ela sai mesmo assim, com a primeira em `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: reconsulte a
-primeira, e cancele-a se vier autorizada. A EPEC sem o evento registrado, que não tem impresso, continua esperando.
+primeira, e cancele-a se vier autorizada. A EPEC sem o evento registrado, que não tem impresso, continua esperando,
+salvo se o autorizador respondeu 573 ou 485 ao evento (ele já o tem).
+Com a primeira já autorizada, essa EPEC só sai quando a consulta da chave dela traz o registro do evento: até lá,
+504 com a referência da primeira, e ela segue pendente.
 Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
 
 Três avisos falam de rejeição pelo autorizador:

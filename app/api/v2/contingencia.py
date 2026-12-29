@@ -239,7 +239,9 @@ async def resolver_anterior(
     Sem desfecho, 504 `AUTORIZADOR_INACESSIVEL`, e quem chama não transmite nada: seriam duas notas se a anterior valer.
     A substituta que pode ter sido entregue ao comprador sai mesmo sem resposta na `FOLGA_DA_ANTERIOR` do fim do prazo
     dela, ou depois, e a leitura dela aponta a anterior (`outra_nota_da_venda`). A EPEC sem o evento registrado não tem
-    impresso (MOC 7.0 §3.3.1): ninguém a recebeu, e ela espera.
+    impresso (MOC 7.0 §3.3.1): ninguém a recebeu, e ela espera, salvo com 573 ou 485: o evento já existe e, sem a nota,
+    bloqueia o emitente (§3.3.8). Com outra nota da venda já autorizada, a EPEC a que falta o evento só sai se a consulta
+    da chave dela trouxer o registro (`_exigir_o_epec`).
     Chamada sem trava nenhuma: a reconsulta toma as dela, na ordem única, e solta antes da rede."""
     registro = await db.scalar(
         select(DocumentoV2).where(
@@ -255,7 +257,7 @@ async def resolver_anterior(
         return False
     tenant = await db.get(Tenant, linha.tenant_id)
     assert tenant is not None  # chave estrangeira com CASCADE
-    prazo = None if contrato.epec_sem_registro(linha) else linha.prazo_transmissao
+    prazo = None if contrato.falta_o_epec(linha) else linha.prazo_transmissao
     incertas = [
         (anterior, ModeloV2(anterior.modelo), anterior.referencia, documentos.chave_assinada(dela))
         async for anterior, dela in documentos.tentativas_anteriores(db, tenant, registro)
@@ -290,7 +292,50 @@ async def resolver_anterior(
                 referencia=referencia,
                 proxima_acao=f"repita o pedido, ou POST /v2/{modelo}/documentos/{referencia}/reconsultar",
             )
+    await db.refresh(linha)
+    if linha.status != STATUS_AUTORIZADA and contrato.falta_o_epec(linha):
+        autorizada = await documentos.outra_autorizada(db, tenant, registro)
+        if autorizada is not None:
+            await _exigir_o_epec(db, linha, registro, autorizada, transporte=transporte)
     return bool(incertas)
+
+
+async def _exigir_o_epec(
+    db: AsyncSession,
+    linha: DocumentoContingencia,
+    registro: DocumentoV2,
+    autorizada: str,
+    *,
+    transporte: TransporteSOAP,
+) -> None:
+    """Com a nota `autorizada` da mesma venda, a EPEC cujo evento ficou sem resposta só segue se a consulta da chave o
+    listar: registrado sem a nota, ele bloqueia o emitente (MOC 7.0 §3.3.8). Senão, 504, e nada sai. O 217 não prova que o
+    evento não existe: ele leva alguns minutos do Ambiente Nacional à SEFAZ (§3.3.17.2)."""
+    simulada = await contrato.e_simulada(db, linha)
+    alvo = await consulta.alvo_da_linha(db, linha, simulada=simulada)
+    modelo, referencia = registro.modelo, registro.referencia
+    # A consulta só lê: nada fica travado durante a rede.
+    await db.commit()
+    causa: Exception | None = None
+    try:
+        await _procurar_epec(
+            db, alvo, autorizador_simulado(alvo.modelo) if simulada else transporte
+        )
+    except (ErroTransporte, ErroSefazDefinitivo, ErroValidacaoNFe, ValueError) as exc:
+        # `ValueError`: resposta fora do leiaute ou de outra chave.
+        causa = exc
+    await db.refresh(linha)
+    if contrato.falta_o_epec(linha):
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                f"a outra nota da venda ({autorizada}) está autorizada, e a consulta desta não trouxe o registro do EPEC: "
+                "sem ele, nem o evento nem a nota são enviados"
+            ),
+            pode_ter_sido_processada=True,
+            referencia=referencia,
+            proxima_acao=f"POST /v2/{modelo}/documentos/{referencia}/reconsultar, para procurar o EPEC de novo",
+        ) from causa
 
 
 async def _procurar_epec(

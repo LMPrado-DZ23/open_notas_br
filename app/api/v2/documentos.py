@@ -628,6 +628,17 @@ async def tentativas_da_cadeia(
 AUTORIZADA_NA_VENDA = "está autorizada"
 
 
+async def outra_autorizada(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> str | None:
+    """Para uma nota ainda sem autorização: a referência da tentativa da mesma venda e do mesmo ambiente que está autorizada
+    e não cancelada."""
+    modelo = ModeloV2(registro.modelo)
+    raiz = await _raiz_da_cadeia(db, tenant.id, modelo, registro.referencia)
+    for outra in await tentativas_da_cadeia(db, tenant.id, modelo, raiz):
+        if await _situacao_na_venda(db, outra, ambiente=registro.ambiente) == AUTORIZADA_NA_VENDA:
+            return outra.referencia
+    return None
+
+
 async def conferir_venda(
     db: AsyncSession,
     tenant: Tenant,

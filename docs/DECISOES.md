@@ -4175,21 +4175,30 @@ está riscado.
    venda assinou o XML autorizado, nada é autorizado: 409 `AUTORIZACAO_DE_OUTRO_XML` e aviso ao operador, agora também em contingência.
 8. **A substituta em contingência espera a primeira nota.** Enquanto A estiver incerta, B não é transmitida nem tem o EPEC enviado: A é
    consultada antes (`resolver_anterior`), e sem resposta nada sai (504 `AUTORIZADOR_INACESSIVEL`; no worker, a linha é adiada). Se A não consta,
-   B sai. Se A está autorizada com a chave de B, a chave volta a ela e B não sai. Se A está autorizada com outra chave (A normal, B off-line), B
-   sai: já foi entregue ao consumidor, e o cancelamento por substituição de A exige B autorizada (NT 2018.004). É o passo 6 de
-   `docs/integrations/pdv-nfce.md`. Até o cancelamento, as duas notas
-   valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele.
+   B sai. Se A está autorizada com a chave de B, a chave volta a ela e B não sai. Se A está autorizada com outra chave, B sai quando pode ter
+   sido entregue ao comprador: a off-line, a FS-DA e a EPEC com o evento registrado. Na NFC-e, o cancelamento por substituição de A exige B
+   autorizada (NT 2018.004): é o passo 6 de `docs/integrations/pdv-nfce.md`. Até o cancelamento, as duas notas valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele.
 
 9. **No fim do prazo dela, a substituta que pode ter sido entregue sai sem a resposta da primeira.** Vale para a off-line e a EPEC com o
    evento registrado: B já pode estar com o comprador, e a consulta de A pode nunca trazer desfecho. Quando faltam 6 horas ou menos para o
    prazo de transmissão de B, ou ele já venceu, A ainda é consultada antes, e B sai na chamada e no worker, mesmo sem a resposta
-   (`FOLGA_DA_ANTERIOR`, em `app/api/v2/contingencia.py`). A EPEC sem o evento registrado (sem resposta, recusado ou 573 sem protocolo) não tem
+   (`FOLGA_DA_ANTERIOR`, em `app/api/v2/contingencia.py`). A EPEC sem o evento registrado (sem resposta ou recusado) não tem
    impresso (MOC 7.0 §3.3.1), então ninguém a recebeu: nem o evento nem a nota saem enquanto A está sem desfecho, também depois do prazo.
+   Com 573 ou 485 sem o protocolo, a janela vale: o EPEC existe, e segurar B além das 168 horas bloquearia o emitente para novos EPEC
+   (§3.3.8, p. 38). Antes das 6 horas finais, B espera A.
    A FS-DA também pode ter sido entregue, mas não tem prazo gravado e não entra na janela: B espera enquanto A não se resolver. Autorizada, B traz A em
    `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: A pode estar autorizada e precisar de cancelamento. A segue incerta e em
    `/v2/pendentes`, e a reconsulta a resolve. Com a mesma chave não há segunda nota: o autorizador recusa a duplicidade (204). As 6 horas são
    escolha do motor, não da norma: cobrem várias tentativas do worker, que espera no máximo 1 hora entre elas.
    Repetir a transmissão de B já autorizada devolve a autorização, sem consultar A.
+   **Com A autorizada, a EPEC sem o evento registrado depende da consulta da chave de B.** Se a consulta lista o EPEC, ele é gravado e B sai,
+   com A em `outra_nota_da_venda`: EPEC registrado sem a nota fica pendente e bloqueia novos EPEC do emitente após 168 horas (MOC 7.0
+   §3.3.8, p. 38). Sem o EPEC na resposta, ou sem resposta, nem o evento nem a nota saem: 504 com a referência de A, e o worker adia. Com
+   573 ou 485 a nota sai, porque o autorizador diz que já tem o evento. A cancelada não segura B.
+   **Limite.** B fica pendente, com o número reservado, enquanto a consulta não trouxer o EPEC. Um 217 não a encerra: ele diz que a SEFAZ não
+   tem a nota nem o EPEC (p. 84, J03), mas o EPEC registrado no Ambiente Nacional leva alguns minutos para chegar lá (§3.3.17.2, p. 41), e
+   inutilizar o número de um EPEC registrado o deixa sem conciliação (pp. 41-42). Dar fim a B é de outro lote. O worker consulta a
+   `pendente_transmissao` no máximo uma vez por hora depois de 6 horas da emissão (24 por dia); a de EPEC recusado não está na fila dele.
 10. **A nota EPEC só é transmitida depois do evento.** `POST /v1/contingencia/{chave}/transmitir` enviava a nota sem o EPEC registrado, e o
    autorizador a recusa (468, MOC 7.0 Anexo I, 2AB08-40). Agora é 409 `EVENTO_NAO_PERMITIDO_NO_ESTADO`, com o caminho do EPEC. A já enviada e
    sem desfecho é consultada antes. Com 573 ou 485 a nota vai: o autorizador diz que já tem o evento.
