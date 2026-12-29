@@ -69,7 +69,13 @@ def quebrado(texto: Texto, largura: float) -> list[str]:
 
 
 def protocolo_da_fatura(
-    documento: str, tipo_emissao: str, protocolo: str, data: str, rotulo: str
+    documento: str,
+    tipo_emissao: str,
+    protocolo: str,
+    data: str,
+    rotulo: str,
+    *,
+    corpo: float = 7,
 ) -> list[Texto]:
     """Protocolo com data e hora; em contingência sem ele, as duas linhas do anexo no lugar (Divisão III)."""
     if fatura_em_contingencia(documento, tipo_emissao, protocolo):
@@ -77,7 +83,7 @@ def protocolo_da_fatura(
     numero = protocolo_com_data(protocolo, "")
     if numero and data:
         numero = f"{numero} - {data}"
-    return [Texto(f"{rotulo} {numero}", corpo=7)]
+    return [Texto(f"{rotulo} {numero}", corpo=corpo)]
 
 
 class Fatura:
