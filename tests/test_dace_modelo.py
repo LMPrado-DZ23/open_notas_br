@@ -99,7 +99,8 @@ def _linhas(pagina: Pagina) -> list[tuple[str, ...]]:
     """As células de mesma altura, encostadas lado a lado, como uma linha de tabela."""
     linhas: list[list[str]] = []
     topo, direita = None, 0.0
-    for caixa, textos in _celulas(pagina):
+    celulas = sorted(_celulas(pagina), key=lambda c: (-round(c[0].topo, 1), c[0].x))
+    for caixa, textos in celulas:
         if round(caixa.topo, 1) != topo or caixa.x > direita + 1:
             linhas.append([])
         linhas[-1].append(" ".join(textos))
