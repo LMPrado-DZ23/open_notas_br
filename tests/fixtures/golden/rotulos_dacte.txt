@@ -6,10 +6,10 @@ NOME
 ASSINATURA/CARIMBO
 TÉRMINO DA PRESTAÇÃO - DATA/HORA
 CT-E Nº DOCUMENTO
-CT-E Nº DOCUMENTO = 456
+CT-E Nº DOCUMENTO = 13
 RG
 INÍCIO DA PRESTAÇÃO - DATA/HORA
-456 = SÉRIE
+13 = SÉRIE
 SÉRIE = 1
 MODAL
 FL
@@ -26,11 +26,11 @@ SÉRIE
 NÚMERO
 DATA E HORA DE EMISSÃO
 INSC. SUFRAMA DESTINATÁRIO
-CNPJ/CPF 00.262.333/0001-81 IE 002711111111 = Rua Exemplo 30, 100, Centro 32
-Rua Exemplo 30, 100, Centro 32 = Sao Paulo 34/SP CEP 00351000
+CNPJ/CPF 00.262.333/0001-81 IE 002711111111 = Rua Exemplo 30, 31, Centro 32
+Rua Exemplo 30, 31, Centro 32 = Sao Paulo 34/SP CEP 00351000
 MODELO = 57
 SÉRIE = 1
-NÚMERO = 456
+NÚMERO = 13
 DATA E HORA DE EMISSÃO = 20/01/2025 09:00
 INSC. SUFRAMA DESTINATÁRIO = 006256789
 Sao Paulo 34/SP CEP 00351000 = TELEFONE 0036556666
@@ -45,7 +45,7 @@ INDICADOR DO CT-E GLOBALIZADO = SIM [X] NÃO [ ]
 Consulta em http://www.cte.fazenda.gov.br/portal
 SIM [X] NÃO [ ] = CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO
 Protocolo de Autorização de Uso
-CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO = 6353 - Prestacao de servico de transporte 12
+CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO = 11 - Prestacao de servico de transporte 12
 Protocolo de Autorização de Uso = 009050000000002 20/01/2025 09:05:00
 INÍCIO DA PRESTAÇÃO
 TÉRMINO DA PRESTAÇÃO
@@ -57,11 +57,11 @@ REMETENTE = Remetente Exemplo 39
 DESTINATÁRIO = Destinatario Exemplo 61
 Remetente Exemplo 39 = ENDEREÇO
 Destinatario Exemplo 61 = ENDEREÇO
-ENDEREÇO = Rua Exemplo 40, 100, Centro 42
-ENDEREÇO = Rua Exemplo 63, 100, Centro 65
-Rua Exemplo 40, 100, Centro 42 = MUNICÍPIO
+ENDEREÇO = Rua Exemplo 40, 41, Centro 42
+ENDEREÇO = Rua Exemplo 63, 64, Centro 65
+Rua Exemplo 40, 41, Centro 42 = MUNICÍPIO
 CEP
-Rua Exemplo 63, 100, Centro 65 = MUNICÍPIO
+Rua Exemplo 63, 64, Centro 65 = MUNICÍPIO
 CEP
 MUNICÍPIO = Sao Paulo 44
 MUNICÍPIO = Rio de Janeiro 67
@@ -86,11 +86,11 @@ EXPEDIDOR = Expedidor Exemplo 46
 RECEBEDOR = Recebedor Exemplo 54
 Expedidor Exemplo 46 = ENDEREÇO
 Recebedor Exemplo 54 = ENDEREÇO
-ENDEREÇO = Rua Exemplo 48, 100, Centro 50
-ENDEREÇO = Rua Exemplo 55, 100, Centro 57
-Rua Exemplo 48, 100, Centro 50 = MUNICÍPIO
+ENDEREÇO = Rua Exemplo 48, 49, Centro 50
+ENDEREÇO = Rua Exemplo 55, 56, Centro 57
+Rua Exemplo 48, 49, Centro 50 = MUNICÍPIO
 CEP
-Rua Exemplo 55, 100, Centro 57 = MUNICÍPIO
+Rua Exemplo 55, 56, Centro 57 = MUNICÍPIO
 CEP
 MUNICÍPIO = Sao Paulo 52
 MUNICÍPIO = Rio de Janeiro 59
@@ -117,9 +117,9 @@ MUNICÍPIO = Rio de Janeiro 67
 Destinatario Exemplo 61 = ENDEREÇO
 UF
 PAÍS
-ENDEREÇO = Rua Exemplo 63, 100, Centro 65
+ENDEREÇO = Rua Exemplo 63, 64, Centro 65
 UF = RJ
-Rua Exemplo 63, 100, Centro 65 = CNPJ/CPF
+Rua Exemplo 63, 64, Centro 65 = CNPJ/CPF
 IE
 FONE
 INDICADOR DE IE DO TOMADOR
@@ -174,7 +174,7 @@ CNPJ/CPF EMITENTE E SÉRIE/Nº DOCUMENTO, OU CHAVE
 TP DOC. = NF-e
 CNPJ/CPF EMITENTE E SÉRIE/Nº DOCUMENTO, OU CHAVE = 0083 0111 2223 3300 0181 5500 1000 0009 9910 0000 9992
 TP DOC. = NF
-CNPJ/CPF EMITENTE E SÉRIE/Nº DOCUMENTO, OU CHAVE = 00.372.333/0001-81 série 3 nº 987654
+CNPJ/CPF EMITENTE E SÉRIE/Nº DOCUMENTO, OU CHAVE = 00.372.333/0001-81 série 3 nº 84
 PREVISÃO DO FLUXO DA CARGA - SIGLA OU CÓDIGO INT. DA FILIAL/PORTO/ESTAÇÃO/AEROPORTO
 DE ORIGEM
 DE PASSAGEM

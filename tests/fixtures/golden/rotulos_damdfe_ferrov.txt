@@ -2,8 +2,8 @@ título = DAMDFE 35250111222333000181580010000000771876543212
 --- folha 1, imagens: 280cb4a33fd6
 barras = 35250111222333000181580010000000771876543212
 Transportadora Exemplo LTDA 18
-Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 100, Centro 21
-Rua Exemplo 19, 100, Centro 21 = Sao Paulo 23 / SP CEP 00241000
+Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 20, Centro 21
+Rua Exemplo 19, 20, Centro 21 = Sao Paulo 23 / SP CEP 00241000
 Sao Paulo 23 / SP CEP 00241000 = CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111
 CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111 = DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
 Modelo
@@ -15,7 +15,7 @@ UF Carreg.
 UF Descarreg.
 Modelo = 58
 Série = 1
-Número = 77
+Número = 12
 FL = 1/1
 Data e hora de Emissão = 21/01/2025 08:00
 UF Carreg. = SP
@@ -30,14 +30,14 @@ Prefixo do trem = PREF01 26
 Data e hora = 25/11/2026 08:30
 Origem do trem = SPA 28
 Destino do trem = RJA 29
-Qtd. de vagões carregados = 2
+Qtd. de vagões carregados = 30
 CONTROLE DO FISCO
 Modelo Ferroviário de Carga
 Qtd. CT-e
 Qtd. NF-e
 Peso total (Kg)
-Qtd. CT-e = 1
-Qtd. NF-e = 1
+Qtd. CT-e = 44
+Qtd. NF-e = 45
 Peso total (Kg) = 47,0047
 Protocolo de autorização
 Chave de Acesso
@@ -54,7 +54,7 @@ Peso real (t)
 Tipo
 Série de ident. = X99
 Núm. ident. = 0034567
-Seq = 1
+Seq = 35
 Ton. Útil = 36,036
 Peso BC (t) = 31,031
 Peso real (t) = 32,032

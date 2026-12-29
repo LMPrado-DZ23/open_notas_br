@@ -104,6 +104,9 @@ def _cheio(xml: bytes) -> bytes:
                 folha.text = f"{i}.{str(i).zfill(tamanho)[-tamanho:]}"
             elif valor.isdigit() and len(valor) >= 7:
                 folha.text = f"{i:04d}{valor[4:]}"
+            elif valor.isdigit():
+                # Inteiro curto (`qCTe`, `qNFe`): sem valor próprio, trocar um pelo outro passaria.
+                folha.text = str(i)
             elif re.search("[A-Za-z]", valor) and not re.match(r"\d{4}-\d\d-", valor):
                 folha.text = f"{valor} {i}"
 

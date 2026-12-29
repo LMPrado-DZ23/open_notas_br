@@ -6,10 +6,10 @@ NOME
 ASSINATURA/CARIMBO
 TÉRMINO DA PRESTAÇÃO - DATA/HORA
 CT-E Nº DOCUMENTO
-CT-E Nº DOCUMENTO = 456
+CT-E Nº DOCUMENTO = 13
 RG
 INÍCIO DA PRESTAÇÃO - DATA/HORA
-456 = SÉRIE
+13 = SÉRIE
 SÉRIE = 1
 MODAL
 FL
@@ -26,11 +26,11 @@ SÉRIE
 NÚMERO
 DATA E HORA DE EMISSÃO
 INSC. SUFRAMA DESTINATÁRIO
-CNPJ/CPF 00.222.333/0001-81 IE = Rua Exemplo 26, 100, Centro 28
-Rua Exemplo 26, 100, Centro 28 = Sao Paulo 30/SP CEP
+CNPJ/CPF 00.222.333/0001-81 IE = Rua Exemplo 26, 27, Centro 28
+Rua Exemplo 26, 27, Centro 28 = Sao Paulo 30/SP CEP
 MODELO = 57
 SÉRIE = 1
-NÚMERO = 456
+NÚMERO = 13
 DATA E HORA DE EMISSÃO = 20/01/2025 09:00
 TIPO DO CT-e
 TIPO DO SERVIÇO
@@ -43,7 +43,7 @@ INDICADOR DO CT-E GLOBALIZADO = SIM [ ] NÃO [X]
 Consulta em http://www.cte.fazenda.gov.br/portal
 SIM [ ] NÃO [X] = CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO
 Protocolo de Autorização de Uso
-CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO = 6353 - Prestacao de servico de transporte 12
+CÓD. FISCAL DE OPERAÇÕES E PRESTAÇÕES - NAT. DA OPERAÇÃO = 11 - Prestacao de servico de transporte 12
 SEM VALOR FISCAL – DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO
 INÍCIO DA PRESTAÇÃO
 TÉRMINO DA PRESTAÇÃO
@@ -55,11 +55,11 @@ REMETENTE = Remetente Exemplo 35
 DESTINATÁRIO = Destinatario Exemplo 57
 Remetente Exemplo 35 = ENDEREÇO
 Destinatario Exemplo 57 = ENDEREÇO
-ENDEREÇO = Rua Exemplo 36, 100, Centro 38
-ENDEREÇO = Rua Exemplo 58, 100, Centro 60
-Rua Exemplo 36, 100, Centro 38 = MUNICÍPIO
+ENDEREÇO = Rua Exemplo 36, 37, Centro 38
+ENDEREÇO = Rua Exemplo 58, 59, Centro 60
+Rua Exemplo 36, 37, Centro 38 = MUNICÍPIO
 CEP
-Rua Exemplo 58, 100, Centro 60 = MUNICÍPIO
+Rua Exemplo 58, 59, Centro 60 = MUNICÍPIO
 CEP
 MUNICÍPIO = Sao Paulo 40
 MUNICÍPIO = Rio de Janeiro 62
@@ -83,11 +83,11 @@ EXPEDIDOR = Expedidor Exemplo 42
 RECEBEDOR = Recebedor Exemplo 50
 Expedidor Exemplo 42 = ENDEREÇO
 Recebedor Exemplo 50 = ENDEREÇO
-ENDEREÇO = Rua Exemplo 44, 100, Centro 46
-ENDEREÇO = Rua Exemplo 51, 100, Centro 53
-Rua Exemplo 44, 100, Centro 46 = MUNICÍPIO
+ENDEREÇO = Rua Exemplo 44, 45, Centro 46
+ENDEREÇO = Rua Exemplo 51, 52, Centro 53
+Rua Exemplo 44, 45, Centro 46 = MUNICÍPIO
 CEP
-Rua Exemplo 51, 100, Centro 53 = MUNICÍPIO
+Rua Exemplo 51, 52, Centro 53 = MUNICÍPIO
 CEP
 MUNICÍPIO = Sao Paulo 48
 MUNICÍPIO = Rio de Janeiro 55
@@ -113,9 +113,9 @@ MUNICÍPIO = Rio de Janeiro 62
 Destinatario Exemplo 57 = ENDEREÇO
 UF
 PAÍS
-ENDEREÇO = Rua Exemplo 58, 100, Centro 60
+ENDEREÇO = Rua Exemplo 58, 59, Centro 60
 UF = RJ
-Rua Exemplo 58, 100, Centro 60 = CNPJ/CPF
+Rua Exemplo 58, 59, Centro 60 = CNPJ/CPF
 IE
 FONE
 INDICADOR DE IE DO TOMADOR

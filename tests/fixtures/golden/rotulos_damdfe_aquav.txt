@@ -2,8 +2,8 @@ título = DAMDFE 35250111222333000181580010000000771876543212
 --- folha 1, imagens: 280cb4a33fd6
 barras = 35250111222333000181580010000000771876543212
 Transportadora Exemplo LTDA 18
-Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 100, Centro 21
-Rua Exemplo 19, 100, Centro 21 = Sao Paulo 23 / SP CEP 00241000
+Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 20, Centro 21
+Rua Exemplo 19, 20, Centro 21 = Sao Paulo 23 / SP CEP 00241000
 Sao Paulo 23 / SP CEP 00241000 = CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111
 CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111 = DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
 Modelo
@@ -15,7 +15,7 @@ UF Carreg.
 UF Descarreg.
 Modelo = 58
 Série = 1
-Número = 77
+Número = 12
 FL = 1/1
 Data e hora de Emissão = 21/01/2025 08:00
 UF Carreg. = SP
@@ -27,8 +27,8 @@ Modelo Aquaviário de Carga
 Qtd. CT-e
 Qtd. NF-e
 Peso total (Kg)
-Qtd. CT-e = 1
-Qtd. NF-e = 1
+Qtd. CT-e = 48
+Qtd. NF-e = 49
 Peso total (Kg) = 51,0051
 Protocolo de autorização
 Chave de Acesso
@@ -53,8 +53,8 @@ Porto transbordo
 Navegação
 MMSI
 IRIN = PPAB123456 26
-Tipo = 07
-Viagem = 45
+Tipo = 27
+Viagem = 30
 Porto embarque = BRSSZ 31
 Porto destino = BRRIO 32
 Porto transbordo = Porto de Passagem 33
@@ -72,9 +72,9 @@ Tipo
 Unidades de transporte vazias = Identificação
 Tipo
 Identificação = CONT0000009 41
-Tipo = Container
+Tipo = 42
 Identificação = CARR0000001 43
-Tipo = Rodoviário Reboque
+Tipo = 44
 Informações da Composição da Carga
 Informações da Composição da Carga = Documentos fiscais vinculados ao manifesto
 Unidade de transporte

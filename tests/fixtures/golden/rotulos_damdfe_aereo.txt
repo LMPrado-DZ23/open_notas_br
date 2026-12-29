@@ -2,8 +2,8 @@ título = DAMDFE 35250111222333000181580010000000771876543212
 --- folha 1, imagens: 280cb4a33fd6
 barras = 35250111222333000181580010000000771876543212
 Transportadora Exemplo LTDA 18
-Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 100, Centro 21
-Rua Exemplo 19, 100, Centro 21 = Sao Paulo 23 / SP CEP 00241000
+Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 20, Centro 21
+Rua Exemplo 19, 20, Centro 21 = Sao Paulo 23 / SP CEP 00241000
 Sao Paulo 23 / SP CEP 00241000 = CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111
 CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111 = DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
 Modelo
@@ -15,7 +15,7 @@ UF Carreg.
 UF Descarreg.
 Modelo = 58
 Série = 1
-Número = 77
+Número = 12
 FL = 1/1
 Data e hora de Emissão = 21/01/2025 08:00
 UF Carreg. = SP
@@ -25,8 +25,8 @@ Modelo Aéreo de Carga
 Qtd. CT-e
 Qtd. NF-e
 Peso total (Kg)
-Qtd. CT-e = 1
-Qtd. NF-e = 1
+Qtd. CT-e = 35
+Qtd. NF-e = 36
 Peso total (Kg) = 38,0038
 Protocolo de autorização
 Chave de Acesso

@@ -2,8 +2,8 @@ título = DAMDFE 35250111222333000181580010000000771876543212
 --- folha 1, imagens: 280cb4a33fd6
 barras = 35250111222333000181580010000000771876543212
 Transportadora Exemplo LTDA 18
-Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 100, Centro 21
-Rua Exemplo 19, 100, Centro 21 = Sao Paulo 23 / SP CEP 00241000
+Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 20, Centro 21
+Rua Exemplo 19, 20, Centro 21 = Sao Paulo 23 / SP CEP 00241000
 Sao Paulo 23 / SP CEP 00241000 = CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111 RNTRC 00265678
 CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111 RNTRC 00265678 = DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
 Modelo
@@ -15,7 +15,7 @@ UF Carreg.
 UF Descarreg.
 Modelo = 58
 Série = 1
-Número = 77
+Número = 12
 FL = 1/1
 Data e hora de Emissão = 21/01/2025 08:00
 UF Carreg. = SP
@@ -25,8 +25,8 @@ Modelo Rodoviário de Carga
 Qtd. CT-e
 Qtd. NF-e
 Peso total (Kg)
-Qtd. CT-e = 1
-Qtd. NF-e = 1
+Qtd. CT-e = 47
+Qtd. NF-e = 48
 Peso total (Kg) = 50,0050
 Protocolo de autorização
 Chave de Acesso
@@ -51,7 +51,7 @@ Fornecedor CNPJ
 Nº Comprovante
 Responsável CNPJ = 00.284.777/0001-61
 Fornecedor CNPJ = 00.273.444/0001-81
-Nº Comprovante = 998877
+Nº Comprovante = 29
 Informações da Composição da Carga
 Informações da Composição da Carga = Documentos fiscais vinculados ao manifesto
 Unidade de transporte
@@ -75,7 +75,7 @@ Capacidade (m³)
 Valor da carga (R$)
 Modal = 1-Rodoviário
 Tipo do transportador = 1-ETC
-Tara (kg) = 8500
-Capacidade (kg) = 25000
-Capacidade (m³) = 60
+Tara (kg) = 32
+Capacidade (kg) = 33
+Capacidade (m³) = 34
 Valor da carga (R$) = 49,49

@@ -45,7 +45,6 @@ CODIGOS = {
     ("cteos", "dacte_os"): (15, 25, 0),
     ("mdfe", "damdfe"): (15, 25, 0),
     ("dce", "dace"): (8, 25, 0),
-    ("dce", "dace_resumida"): (8, 25, 0),
 }
 #: Chave com letras: a de maior número de módulos que o CNPJ alfanumérico (NT 2025.001) admite nas posições 7 a 18.
 CHAVE_ALFANUMERICA = "3525011A2B3C4D5E6F78550010000001231123456784"
