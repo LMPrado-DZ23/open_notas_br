@@ -55,6 +55,7 @@ from app.nfe.reconciliacao import (
     foi_cancelada,
     tem_autorizacao,
 )
+from notasbr.chave import PADRAO_CHAVE
 
 #: Estados terminados **sem nota**: só eles podem ser substituídos por uma tentativa nova (ONB-021).
 SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
@@ -510,7 +511,7 @@ async def _cancelamento_provado(db: AsyncSession, documento: FiscalDocument) -> 
 
 def chave_assinada(documento: FiscalDocument | None) -> str | None:
     """A chave do XML assinado da tentativa de NF-e ou NFC-e, que continua nele depois de ela a ceder."""
-    achada = re.search(r'Id="NFe([0-9A-Z]{44})"', (documento and documento.xml_assinado) or "")
+    achada = re.search(f'Id="NFe({PADRAO_CHAVE})"', (documento and documento.xml_assinado) or "")
     return achada and achada[1]
 
 
