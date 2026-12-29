@@ -129,7 +129,9 @@ class TestEmissaoComProva:
         texto = "".join(
             pagina.extract_text() for pagina in PdfReader(io.BytesIO(pdf.content)).pages
         )
-        assert faixa_em_toda_folha(pdf.content) and "DABPE" in texto
+        assert faixa_em_toda_folha(pdf.content) and "Documento Auxiliar do Bilhete" in " ".join(
+            texto.split()
+        )
         nao_mudou = await cliente.get(
             rota, headers={**tenant["cabecalho"], "If-None-Match": pdf.headers["etag"]}
         )

@@ -282,7 +282,9 @@ async def test_ta_pdf_dabpe_com_marca_de_simulacao_e_304_e_tm_nao_tem_pdf(client
     pdf = await cliente.get(rota, headers=tenant["cabecalho"])
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     texto = "".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf.content)).pages)
-    assert faixa_em_toda_folha(pdf.content) and "DABPE" in texto
+    assert faixa_em_toda_folha(pdf.content) and "Documento Auxiliar do Bilhete" in " ".join(
+        texto.split()
+    )
     igual = await cliente.get(
         rota, headers={**tenant["cabecalho"], "If-None-Match": pdf.headers["etag"]}
     )

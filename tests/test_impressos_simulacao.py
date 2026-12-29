@@ -155,7 +155,10 @@ def test_logotipo_no_tamanho_maximo_nao_esconde_a_faixa() -> None:
 
 
 @pytest.mark.parametrize(
-    "representacao", sorted(set(XML_POR_REPRESENTACAO) - {("nfce", "cupom"), ("nfe", "etiquetas")})
+    "representacao",
+    sorted(
+        set(XML_POR_REPRESENTACAO) - {("bpe", "dabpe"), ("nfce", "cupom"), ("nfe", "etiquetas")}
+    ),
 )
 def test_a_faixa_ocupa_o_meio_da_folha_a4_a_45_graus_sem_sair_dela(representacao) -> None:
     documento, formato = representacao
@@ -248,6 +251,9 @@ def test_simulacao_nao_imprime_protocolo_nem_aviso_em_vermelho(representacao) ->
             for t in p.textos
             if t.cor and t.cor[0] == "rg" and t.cor[1][0] > 0.5 > t.cor[1][1]
         ]
+        if formato == "dabpe" and vermelhos:
+            # Papel de cupom: o aviso continua na linha de baixo.
+            vermelhos = [" ".join(vermelhos)]
         # Sem protocolo nenhum no XML, o aviso é da falta dele, e não da simulação; o da NFS-e é da NT 008 para `tpAmb` 2.
         esperados = {"NFS-e SEM VALIDADE JURÍDICA"} if documento == "nfse" else set()
         if not protocolos and documento != "nfse":

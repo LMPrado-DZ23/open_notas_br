@@ -439,7 +439,7 @@ class DacteOS:
 
 
 class Dabpe:
-    """Representação `bpe/dabpe` — DABPE (MOC BP-e 1.00b, Anexo II) em A4 paisagem."""
+    """Representação `bpe/dabpe` — DABPE (MOC BP-e 1.00b, Anexo II) em bobina de 80 mm."""
 
     tipo = TipoRepresentacao(documento="bpe", formato="dabpe")
 

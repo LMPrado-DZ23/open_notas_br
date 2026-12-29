@@ -3432,7 +3432,7 @@ _CELULAS_BPE = (
         "representação (PDF)",
         evidencia="tests/test_bpe_dabpe.py",
         nota=(
-            "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com "
+            "DABPE pelo MOC BP-e 1.00b Anexo II (bobina de 80 mm, modelos 2.4.1 e 2.4.2): divisões I a VII, X a XII, trechos com "
             "CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e "
             "contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do "
             "DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
