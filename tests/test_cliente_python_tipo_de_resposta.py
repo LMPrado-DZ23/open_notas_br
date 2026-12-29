@@ -33,6 +33,7 @@ AMOSTRAS: dict[str, bytes] = {
     "application/zip": b"PK\x03\x04conteudo",
     "text/plain": b"texto",
     "text/markdown": b"# texto",
+    "text/csv": b"referencia;motivo",
 }
 #: Os tipos que o cliente confere (os demais, `zip`/`text`, ele devolve como estão).
 CONFERIDOS = {
@@ -72,6 +73,8 @@ PARAMETROS: dict[str, Any] = {
     "protocolo_comprovante": "123456789012345",
     "protocolo_insucesso": "123456789012345",
     "chave_substituta": "35260112345678000195550010000000021000000022",
+    "nome_arquivo": "notas.csv",
+    "conteudo": b"referencia",
 }
 
 

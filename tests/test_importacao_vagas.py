@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 import pytest
 import uvicorn
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.importacao import vagas
 from app.importacao.vagas import POR_EMPRESA, VAGAS
@@ -296,19 +297,21 @@ async def test_formulario_ilegivel_e_recusa_e_devolve_a_vaga(porta, pronto, capl
     """O leitor levanta erros diferentes para cada defeito; nenhum pode sair como falha interna."""
     pedido = _pedido(pronto, porta)
     certo = pedido.headers["content-type"]
+    # O `charset` do cabeçalho: o starlette 1.10 o aplica (e recusa o que não decodifica); o 1.11 o ignora. As duas
+    # saídas servem; o que não pode é falha interna nem vaga presa.
     casos = {
-        "multipart/form-data": 400,
-        "multipart/form-data; boundary=outro": 400,
-        f"{certo}; charset=undefined": 400,
-        f"{certo}; charset=punycode": 400,
-        f"{certo}; charset=nao-existe": 201,  # o leitor cai para Latin-1, como nas outras rotas
+        "multipart/form-data": {400},
+        "multipart/form-data; boundary=outro": {400},
+        f"{certo}; charset=undefined": {201, 400},
+        f"{certo}; charset=punycode": {201, 400},
+        f"{certo}; charset=nao-existe": {201},  # nome desconhecido não derruba a leitura
     }
     async with httpx.AsyncClient(timeout=20) as http:
-        for tipo, esperado in casos.items():
+        for tipo, esperados in casos.items():
             cabecalhos = {**cab(pronto), "Content-Type": tipo}
             resposta = await http.post(pedido.url, content=pedido.content, headers=cabecalhos)
-            assert resposta.status_code == esperado, (tipo, resposta.text)
-            if esperado == 400:
+            assert resposta.status_code in esperados, (tipo, resposta.text)
+            if resposta.status_code == 400:
                 assert resposta.json()["codigo"] == "IMPORTACAO_ENVIO_ILEGIVEL"
             assert VAGAS.ocupadas == 0
         for tamanho in (0, 60, len(pedido.content) // 2, len(pedido.content) - 8):
@@ -320,6 +323,20 @@ async def test_formulario_ilegivel_e_recusa_e_devolve_a_vaga(porta, pronto, capl
             assert cortado.status_code == 422, (tamanho, cortado.text)
             assert VAGAS.ocupadas == 0
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+@pytest.mark.parametrize("erro", [LookupError, UnicodeError, ValueError, KeyError])
+async def test_qualquer_erro_do_leitor_vira_envio_ilegivel_sem_citar_o_conteudo(erro) -> None:
+    """Vale para qualquer versão do leitor: o que ele levantar sai como recusa do envio, sem a mensagem dele."""
+
+    class Quebrado:
+        async def form(self) -> None:
+            raise erro("conteúdo do envio")
+
+    with pytest.raises(ErroDeCliente) as recusa:
+        await vagas.receber_formulario(Quebrado())  # type: ignore[arg-type]
+    assert recusa.value.codigo == CodigoErro.IMPORTACAO_ENVIO_ILEGIVEL
+    assert "conteúdo do envio" not in str(recusa.value.detalhe)
 
 
 async def test_defeito_do_servidor_ao_ler_nao_vira_culpa_do_cliente() -> None:

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from app.contingencia import regularizacao_nfce
+from app.contrato_v2 import venda
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import NfeEvento
 from app.db.session import obter_sessionmaker
@@ -238,3 +239,17 @@ async def test_na_fila_da_nfce(cliente, tenant_pronto, sefaz) -> None:
     await _cancelar_com_prova(a)
     assert (await rodar(2))["autorizadas"] == 1
     assert sefaz.quantas("envio") == antes + 1
+
+
+async def test_so_a_tentativa_autorizada_conta_como_a_outra_nota(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """A que segue em contingência barra a venda, mas não é "a outra nota": não se exige o EPEC por causa dela."""
+    a, b = await _nfe_em_contingencia(cliente, tenant_pronto, sefaz, "nfe", "5")
+    registro = await registro_de(a)
+    assert registro is not None
+    async with obter_sessionmaker()() as db:
+        assert await venda.outra_autorizada(db, registro) is None
+    await gravar_no_documento(b, **PROVA)
+    async with obter_sessionmaker()() as db:
+        assert await venda.outra_autorizada(db, registro) == b

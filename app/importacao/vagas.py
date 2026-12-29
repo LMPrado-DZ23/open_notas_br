@@ -71,7 +71,8 @@ async def receber_formulario(request: Request) -> FormData:
     except (ErroDeCliente, OSError):
         raise  # o teto de bytes, que já tem resposta, e o disco do arquivo temporário, que é defeito daqui
     except Exception:
-        # `boundary` ou `charset` que o leitor não aceita. A mensagem dele pode citar o conteúdo do envio.
+        # `boundary` que o leitor não aceita (ou `charset`, no starlette anterior ao 1.11). A mensagem dele pode
+        # citar o conteúdo do envio.
         raise ErroDeCliente(CodigoErro.IMPORTACAO_ENVIO_ILEGIVEL) from None
 
 

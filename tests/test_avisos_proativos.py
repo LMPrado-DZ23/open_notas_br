@@ -31,7 +31,7 @@ from app.nfe.identidade import mascarar
 from app.webhooks import avisos, proativos
 from app.webhooks import service as webhooks
 from app.worker import main as worker
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 
 from tests import contrato_v2_transportes_comum as transportes
 from tests.contingencia_v2_comum import (
@@ -1275,6 +1275,28 @@ async def test_circuito_do_simulador_entrega_o_retido_na_chamada_seguinte_do_ten
     with contexto.usando(None, um.id):
         await _sucesso(chave)
     assert await _ultimo_estado(sessao_db, um) == "normalizado"
+
+
+async def test_retido_de_quem_teve_o_aviso_apagado_nao_cria_aviso_novo(
+    sessao_db, monkeypatch
+) -> None:
+    """Sem aviso anterior, só a chamada que mudou o circuito estreia um: quem só tinha o retido não recebe um
+    `normalizado` de uma queda que já não consta para ele."""
+    um = await _tenant(sessao_db)
+    relogio = _relogio(monkeypatch)
+    chave = "simulador:autorizacao"
+    _quase_aberto(chave)
+    with contexto.usando(None, um.id):
+        await _falha(chave)
+        await avisos.esperar_avisos()
+        _passou_a_espera(chave)
+        await _sucesso(chave)
+        await avisos.esperar_avisos()
+        await sessao_db.execute(delete(WebhookDelivery).where(WebhookDelivery.tenant_id == um.id))
+        await sessao_db.commit()
+        _fim_da_janela(relogio)
+        await _sucesso(chave)
+    assert await _ultimo_estado(sessao_db, um) is None
 
 
 async def test_o_retido_sai_quando_a_primeira_janela_acaba(sessao_db, monkeypatch) -> None:

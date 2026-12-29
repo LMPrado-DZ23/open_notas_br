@@ -19,7 +19,7 @@ from app.core import idempotencia
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
-from app.db.session import obter_engine
+from app.db.session import obter_engine, obter_sessionmaker
 from app.nfe import evento_servico
 from sqlalchemy import event, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -881,3 +881,27 @@ async def test_a_reconsulta_da_prorrogacao_espera_a_trava_de_quem_envia(
     _manda_repetir(await _reconsultar(cliente, tenant_pronto, ref, corpo))
     await sessao_db.rollback()
     assert (await _reconsultar(cliente, tenant_pronto, ref, corpo)).status_code == 200
+
+
+@pytest.mark.parametrize("tipo", CANCELAMENTOS)
+async def test_pedido_sem_o_conteudo_guardado_nao_mostra_a_prova_alheia(
+    cliente, tenant_pronto, nacional, autorizador, tipo
+) -> None:
+    """O pedido anterior à coluna `detalhe_sha256` vale pela ligação com a linha; só o protocolo cancelado diz se a
+    prova é dele."""
+    ref, _ = await _nota(cliente, tenant_pronto)
+    errado, certo = _com_protocolos(tipo)
+    autorizador.respostas = [TimeoutError("sem resposta")]
+    assert (await _pedir(cliente, tenant_pronto, ref, errado)).status_code == 504
+    assert (await _pedir(cliente, tenant_pronto, ref, certo)).json()["estado"] == "registrado"
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(
+            update(EventoV2)
+            .where(EventoV2.idempotencia == errado["idempotencia"])
+            .values(detalhe_sha256=None)
+        )
+        await sessao.commit()
+
+    na_lista = await _no_evento(cliente, tenant_pronto, ref, errado)
+    assert (na_lista["estado"], na_lista["sequencia"]) == ("situacao_incerta", None)
+    assert na_lista["prova_evento"]["nProt"] is None
