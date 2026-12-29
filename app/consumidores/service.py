@@ -644,9 +644,9 @@ async def emitir_credencial_de_vinculo(
 async def vinculo_por_hash(sessao: AsyncSession, chave_hash: str) -> VinculoConsumidor | None:
     """Vínculo **ativo** dono da credencial, para a autenticação de chave de tenant."""
     return await sessao.scalar(
-        select(VinculoConsumidor).where(
-            VinculoConsumidor.chave_hash == chave_hash, vinculo_vigente()
-        )
+        select(VinculoConsumidor)
+        .where(VinculoConsumidor.chave_hash == chave_hash, vinculo_vigente())
+        .execution_options(populate_existing=True)
     )
 
 

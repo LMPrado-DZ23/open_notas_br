@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -27,6 +27,7 @@ from app.db.models.integra_contador import (
     ProcuradorIntegraContador,
     UsoIntegraContador,
 )
+from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.integra_contador import catalogo, consumo
 from app.integra_contador.cliente import (
@@ -40,7 +41,7 @@ from app.integra_contador.cliente import (
     etiqueta,
 )
 from app.integra_contador.simulador import SimuladorIntegraContador
-from app.tenants.service import revogar_chaves
+from app.tenants.service import TrocaPeloDono, revogar_chaves, trocar_pelo_dono
 from sqlalchemy import select
 
 from tests.test_integra_contador_rotas import (
@@ -181,9 +182,14 @@ async def test_orcamento_usa_o_preco_do_caminho_e_apoiar_nao_custa(
     assert (atual["requisicoes"], atual["custo_centavos"]) == (2, 24)
 
 
-async def test_termo_de_empresa_cortada_durante_a_rede_nao_e_guardado(
-    cliente, configuracao, app_teste, sessao_db, monkeypatch
+@pytest.mark.parametrize(
+    ("o_que", "recusa"),
+    [("corte", 401), ("troca", 403), ("producao", 403), ("desligada", 403), ("prazo", 401)],
+)
+async def test_termo_de_quem_perde_o_acesso_durante_a_rede_nao_e_guardado(
+    cliente, configuracao, app_teste, sessao_db, monkeypatch, o_que, recusa
 ) -> None:
+    """Acesso cortado, chave trocada com sobreposição, escopo `producao` retirado ou produção do modelo desligada, prazo no fim."""
     tenant, _ = await _producao(cliente, app_teste)
     await _limites(cliente, tenant)
     original = ClienteIntegraContador.chamar
@@ -191,7 +197,25 @@ async def test_termo_de_empresa_cortada_durante_a_rede_nao_e_guardado(
     async def chamar_e_cortar(*args: Any, **nomeados: Any) -> Any:
         resposta = await original(*args, **nomeados)
         async with obter_sessionmaker()() as outra:
-            await revogar_chaves(outra, uuid.UUID(tenant["id"]), ator="operador")
+            tenant_id = uuid.UUID(tenant["id"])
+            if o_que == "corte":
+                await revogar_chaves(outra, tenant_id, ator="operador")
+            elif o_que == "troca":
+                await trocar_pelo_dono(
+                    outra,
+                    tenant_id,
+                    TrocaPeloDono(None, None, herdar_prazo=True, sobreposicao_segundos=600),
+                    ator="dono",
+                    expira_da_credencial=None,
+                )
+            else:
+                registro = await outra.get_one(Tenant, tenant_id)
+                if o_que == "producao":
+                    registro.api_key_escopos = ["leitura", "emissao"]
+                elif o_que == "desligada":
+                    registro.producao_modelos = []
+                else:
+                    registro.api_key_expira_em = datetime.now(UTC)
             await outra.commit()
         return resposta
 
@@ -206,7 +230,7 @@ async def test_termo_de_empresa_cortada_durante_a_rede_nao_e_guardado(
         cliente.post("/v1/integra-contador/procuradores/termo", json=pedido, headers=_cab(tenant)),
         20,
     )
-    assert termo.status_code == 401, termo.text
+    assert termo.status_code == recusa, termo.text
     assert (await sessao_db.scalars(select(ProcuradorIntegraContador))).all() == []
 
 

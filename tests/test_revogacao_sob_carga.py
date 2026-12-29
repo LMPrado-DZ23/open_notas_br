@@ -26,18 +26,18 @@ from app.consumidores import contexto, service
 from app.core import auditoria_cadeia
 from app.db import session as banco
 from app.db.models.auditoria import AuditoriaEvento
-from app.db.models.consumidor import VinculoConsumidor
+from app.db.models.consumidor import Consumidor, StatusConsumidor, VinculoConsumidor
 from app.db.models.enums import StatusFatura, StatusWebhook
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob, WebhookDelivery
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import ChaveDeTenant, Tenant
 from app.db.session import obter_sessionmaker
 from app.frete import service as frete
 from app.nfse import servico as emissao_nfse
 from app.tenants import revogacao
 from app.webhooks import service as saida
 from app.worker import main as worker
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests import dce_comum
@@ -650,6 +650,20 @@ def _na_autenticacao(monkeypatch, cortar: Callable[[], Awaitable[None]]) -> None
     monkeypatch.setattr(deps, "marcar_consumidor", marcar_e_cortar)
 
 
+async def _entrega_que_falhou(sessao_db, cenario: dict) -> WebhookDelivery:
+    entrega = WebhookDelivery(
+        tenant_id=_id(cenario),
+        tipo_evento="documento.estado_alterado",
+        url_destino="https://erp.example.com/webhook",
+        payload={},
+        status=StatusWebhook.FALHOU,
+        tentativas=8,
+    )
+    sessao_db.add(entrega)
+    await sessao_db.commit()
+    return entrega
+
+
 class TestCorteDuranteOPedido:
     """A chave foi aceita, a plataforma cortou o acesso e só então a rota foi gravar: 401 e nada gravado."""
 
@@ -692,22 +706,6 @@ class TestCorteDuranteOPedido:
         resposta = await cliente.post(rota, headers=cab, **pedido)
         assert (resposta.status_code, resposta.json()["sucesso"]) == (200, 3)
 
-    async def test_principal_trocada_com_sobreposicao(self, cliente, cenario, monkeypatch) -> None:
-        """A anterior ainda vale até o fim da janela: o lote que ela enviou entra."""
-
-        async def trocar() -> None:
-            resposta = await cliente.post(
-                f"/v1/consumidor/tenants/{cenario['tenant']['id']}/rotacionar-chave",
-                json={"sobreposicao_segundos": 600},
-                headers=cenario["dono"]["cab"],
-            )
-            assert resposta.status_code == 200, resposta.text
-
-        _na_autenticacao(monkeypatch, trocar)
-        rota, pedido, _ = QUE_TRABALHAM_ANTES_DE_GRAVAR["lote na fila"]
-        resposta = await cliente.post(rota, headers=cenario["tenant"]["cab"], **pedido)
-        assert resposta.status_code == 200, resposta.text
-
     @pytest.mark.parametrize("qual", ["certificado", "webhook", "lote na fila"])
     async def test_o_trabalho_demorado_nao_segura_quem_revoga(
         self, cliente, sessao_db, cenario, monkeypatch, qual
@@ -734,16 +732,7 @@ class TestCorteDuranteOPedido:
         assert await sessao_db.scalar(text(f"select count(*) from {tabela}")) == 0
 
     async def test_reprocessar_entrega(self, cliente, sessao_db, cenario, monkeypatch) -> None:
-        entrega = WebhookDelivery(
-            tenant_id=_id(cenario),
-            tipo_evento="documento.estado_alterado",
-            url_destino="https://erp.example.com/webhook",
-            payload={},
-            status=StatusWebhook.FALHOU,
-            tentativas=8,
-        )
-        sessao_db.add(entrega)
-        await sessao_db.commit()
+        entrega = await _entrega_que_falhou(sessao_db, cenario)
         _na_autenticacao(monkeypatch, lambda: _so_cortar(cenario))
         resposta = await cliente.post(
             f"/v2/webhooks/entregas/{entrega.id}/reprocessar", headers=cenario["tenant"]["cab"]
@@ -820,6 +809,162 @@ class TestCorteDuranteOPedido:
             )
         ]
         assert acoes[-2:] == ["tenant.revogar_chave", "vinculo.credencial.emitir"]
+
+
+async def _trocar_pelo_dono(cliente, cenario: dict) -> dict[str, str]:
+    """O dono fica com uma principal só de leitura; a que ela substitui segue valendo por 10 minutos, sem administrar."""
+    resposta = await cliente.post(
+        f"/v1/consumidor/tenants/{cenario['tenant']['id']}/rotacionar-chave",
+        json={"sobreposicao_segundos": 600, "escopos": ["leitura"]},
+        headers=cenario["dono"]["cab"],
+    )
+    assert resposta.status_code == 200, resposta.text
+    return {"X-API-Key": resposta.json()["api_key"]}
+
+
+async def _mudar(modelo: Any, **campos: Any) -> None:
+    async with obter_sessionmaker()() as outra:
+        await outra.execute(update(modelo).values(**campos))
+        await outra.commit()
+
+
+class TestPermissaoQueMudaDuranteOPedido:
+    """A chave continua valendo, mas já não pode o que a rota pede: a reconferência responde como a entrada responderia."""
+
+    async def _rotas(self, sessao_db, cenario) -> dict[str, tuple[str, dict[str, Any], str]]:
+        entrega = await _entrega_que_falhou(sessao_db, cenario)
+        reentrega = f"/v2/webhooks/entregas/{entrega.id}/reprocessar"
+        pendentes = "webhook_deliveries where status = 'pending'"
+        return {**QUE_TRABALHAM_ANTES_DE_GRAVAR, "reentrega": (reentrega, {}, pendentes)}
+
+    @pytest.mark.parametrize("qual", [*QUE_TRABALHAM_ANTES_DE_GRAVAR, "reentrega"])
+    async def test_principal_trocada_com_sobreposicao(
+        self, cliente, sessao_db, cenario, monkeypatch, qual
+    ) -> None:
+        await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
+        rota, pedido, tabela = (await self._rotas(sessao_db, cenario))[qual]
+        contar = text(f"select count(*) from {tabela}")
+        antes = await sessao_db.scalar(contar)
+        await sessao_db.commit()
+        nova: list[dict[str, str]] = []
+
+        async def trocar() -> None:
+            nova.append(await _trocar_pelo_dono(cliente, cenario))
+
+        _na_autenticacao(monkeypatch, trocar)
+        antiga = cenario["tenant"]["cab"]
+        no_meio = await cliente.post(rota, headers=antiga, **pedido)
+        gravados = await sessao_db.scalar(contar)
+        depois = await cliente.post(rota, headers=antiga, **pedido)
+
+        opera = qual in ("lote na fila", "lote na hora", "exportação")
+        assert no_meio.status_code // 100 == depois.status_code // 100 == (2 if opera else 4)
+        if not opera:
+            assert no_meio.status_code == 403
+            assert no_meio.json()["detail"] == depois.json()["detail"]
+            assert gravados == antes
+        assert await _le(cliente, nova[0]) == 200
+        assert await sessao_db.scalar(select(Tenant.api_key_escopos)) == ["leitura"]
+
+    async def test_troca_e_rotacao_simultaneas(self, cliente, sessao_db, cenario) -> None:
+        """Em qualquer ordem a principal termina sendo a do dono, sem a produção que ele retirou."""
+        for rodada in range(25):
+            emitida = await cliente.post(
+                f"/v1/admin/tenants/{cenario['tenant']['id']}/chave",
+                json={"escopos": ["leitura", "emissao", "producao"], "dias_validade": None},
+                headers=CAB_ADMIN,
+            )
+            antiga = {"X-API-Key": emitida.json()["api_key"]}
+            corpo = {"escopos": ["leitura", "producao"]}
+            do_dono, da_antiga = await asyncio.gather(
+                _trocar_pelo_dono(cliente, cenario),
+                cliente.post("/v1/me/rotacionar-chave", json=corpo, headers=antiga),
+            )
+            assert da_antiga.status_code in (200, 401, 403), da_antiga.text
+            assert await _le(cliente, do_dono) == 200, rodada
+            assert await sessao_db.scalar(select(Tenant.api_key_escopos)) == ["leitura"], rodada
+            await sessao_db.commit()
+
+    @pytest.mark.parametrize(
+        ("credencial", "rotas"),
+        [
+            ("principal", [*QUE_TRABALHAM_ANTES_DE_GRAVAR, "reentrega"]),
+            ("adicional", ["lote na fila", "lote na hora", "exportação", "webhook", "reentrega"]),
+            ("vinculo", ["lote na fila", "lote na hora", "exportação"]),
+        ],
+    )
+    @pytest.mark.parametrize("o_que", ["escopo", "validade", "consumidor"])
+    async def test_credencial_que_perde_no_meio(
+        self, cliente, sessao_db, cenario, monkeypatch, credencial, rotas, o_que
+    ) -> None:
+        """Escopo retirado, prazo que acaba ou consumidor suspenso depois de a chave ser aceita, em cada rota que ela alcança."""
+        usada = cenario["tenant"]
+        modelo: Any = Tenant
+        nomes = ("api_key_escopos", "api_key_expira_em")
+        if credencial == "adicional":
+            usada = await _adicional(cliente, cenario, "leitura", "emissao", "webhook")
+            modelo, nomes = ChaveDeTenant, ("escopos", "expira_em")
+        elif credencial == "vinculo":
+            usada = await _vinculado(cliente, cenario, "leitura", "emissao")
+            modelo, nomes = VinculoConsumidor, ("escopos", "expira_em")
+        perde, volta, recusa = {
+            "escopo": ((modelo, {nomes[0]: ["leitura"]}), None, 403),
+            "validade": ((modelo, {nomes[1]: datetime.now(UTC) - timedelta(minutes=1)}), None, 401),
+            "consumidor": (
+                (Consumidor, {"status": StatusConsumidor.SUSPENSO}),
+                (Consumidor, {"status": StatusConsumidor.ATIVO}),
+                403,
+            ),
+        }[o_que]
+        volta = volta or (
+            modelo,
+            {
+                nomes[0]: ["leitura", "emissao", "webhook"][
+                    : 3 if credencial == "adicional" else 2
+                ],
+                nomes[1]: datetime.now(UTC) + timedelta(days=1),
+            },
+        )
+        todas = await self._rotas(sessao_db, cenario)
+        for qual in rotas:
+            rota, pedido, tabela = todas[qual]
+            await _mudar(volta[0], **volta[1])
+            hash_antes = await sessao_db.scalar(select(Tenant.api_key_hash))
+            await sessao_db.commit()
+            with monkeypatch.context() as no_meio:
+                _na_autenticacao(no_meio, lambda: _mudar(perde[0], **perde[1]))
+                resposta = await cliente.post(rota, headers=usada["cab"], **pedido)
+            assert resposta.status_code == recusa, (qual, resposta.text)
+            if qual == "rotação":
+                assert await sessao_db.scalar(select(Tenant.api_key_hash)) == hash_antes
+            else:
+                gravados = await sessao_db.scalar(text(f"select count(*) from {tabela}"))
+                assert gravados == 0, qual
+            await sessao_db.commit()
+
+    async def test_consumidor_ja_lido_na_sessao_e_relido(self, sessao_db, cenario) -> None:
+        """Alguém ainda segura o objeto lido na entrada: a suspensão que veio depois vale assim mesmo."""
+        dono = select(Tenant.consumidor_id).where(Tenant.id == _id(cenario)).scalar_subquery()
+        lido = (await sessao_db.scalars(select(Consumidor).where(Consumidor.id == dono))).one()
+        await sessao_db.commit()
+        await _mudar(Consumidor, status=StatusConsumidor.SUSPENSO)
+        assert lido.status == StatusConsumidor.ATIVO
+        with pytest.raises(deps.TenantSuspenso):
+            await deps.consumidor_ativo(sessao_db, lido.id)
+
+    async def test_vinculo_que_vira_delegado_no_meio(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        """Quem passou a só exportar não manda lote."""
+        usada = await _vinculado(cliente, cenario, "leitura", "emissao")
+        _na_autenticacao(
+            monkeypatch,
+            lambda: _mudar(VinculoConsumidor, delegacao={}, escopos=["leitura", "exportacao"]),
+        )
+        rota, pedido, tabela = QUE_TRABALHAM_ANTES_DE_GRAVAR["lote na fila"]
+        resposta = await cliente.post(rota, headers=usada["cab"], **pedido)
+        assert resposta.status_code == 403 and "delegado" in resposta.json()["detail"]
+        assert await sessao_db.scalar(text(f"select count(*) from {tabela}")) == 0
 
 
 ACAO = {"criar": "tenant.chave.criar", "trocar": "tenant.trocar_chave_pelo_dono"}

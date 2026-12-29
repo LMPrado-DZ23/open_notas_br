@@ -151,7 +151,8 @@ async def consumidor_ativo(db: AsyncSession, consumidor_id: uuid.UUID) -> Consum
     vinculado, o token de pessoa pelo dono. Suspender o consumidor desliga **todas** as chaves dos tenants dele —
     antes elas continuavam valendo, e a suspensão só alcançava a credencial `nbc_`.
     """
-    consumidor = await db.get(Consumidor, consumidor_id)
+    # Relido, aqui e na busca da chave adicional e do vínculo: na reconferência, a sessão devolveria o que leu na entrada.
+    consumidor = await db.get(Consumidor, consumidor_id, populate_existing=True)
     # `consumidores.status` é texto e `StatusConsumidor` é `StrEnum`: o membro é igual ao valor gravado.
     if consumidor is None or consumidor.status != StatusConsumidor.ATIVO:
         raise TenantSuspenso("consumidor suspenso")
@@ -375,6 +376,27 @@ def _recusa_da_credencial(request: Request) -> Iterator[None]:
         ) from exc
 
 
+def _exigir_permissao_na_rota(
+    request: Request, tenant: Tenant, outra: VinculoConsumidor | ChaveDeTenant | None
+) -> None:
+    """O que a credencial, já autenticada, pode nesta rota: o tipo dela, a delegação e o escopo.
+
+    A entrada e a reconferência passam por aqui, para a segunda nunca aceitar o que a primeira recusaria.
+    """
+    # Id, não objeto: a recusa daqui em diante (escopo, cota) ainda responde se a referência já chegou (ONB-080).
+    request.state.tenant_da_credencial = tenant.id
+    administra = False
+    if isinstance(outra, VinculoConsumidor):
+        _recusar_rota_do_dono(request.url.path)
+        _recusar_fora_da_delegacao(outra, request.url.path)
+        request.state.vinculo = outra
+    elif outra is not None:
+        administra = _administra_com_escopo_proprio(outra, request.url.path)
+        request.state.chave_adicional = outra
+    if not administra:
+        _exigir_escopo(tenant, request.method, request.url.path)
+
+
 async def tenant_atual(
     request: Request,
     x_api_key: str | None = Header(
@@ -393,18 +415,7 @@ async def tenant_atual(
     with _recusa_da_credencial(request):
         tenant, outra, consumidor = await _autenticar_chave_de_tenant(db, x_api_key)
     try:
-        # Id, não objeto: a recusa daqui em diante (escopo, cota) ainda responde se a referência já chegou (ONB-080).
-        request.state.tenant_da_credencial = tenant.id
-        administra = False
-        if isinstance(outra, VinculoConsumidor):
-            _recusar_rota_do_dono(request.url.path)
-            _recusar_fora_da_delegacao(outra, request.url.path)
-            request.state.vinculo = outra
-        elif outra is not None:
-            administra = _administra_com_escopo_proprio(outra, request.url.path)
-            request.state.chave_adicional = outra
-        if not administra:
-            _exigir_escopo(tenant, request.method, request.url.path)
+        _exigir_permissao_na_rota(request, tenant, outra)
         registrar_tenant_autenticado(request, tenant)
         await marcar_consumidor(request, db, consumidor, tenant, settings)
         return tenant
@@ -416,7 +427,9 @@ async def tenant_atual(
 
 
 async def reconferir_credencial(request: Request, db: AsyncSession) -> Tenant:
-    """A credencial da requisição ainda vale? Trava a empresa até o fim da transação e autentica de novo; senão, 401 ou 403.
+    """A credencial da requisição ainda vale e ainda pode esta rota? Trava a empresa até o fim da transação e confere de novo, com as
+    regras da entrada; senão, 401 ou 403. A chave trocada com sobreposição, por exemplo, ainda autentica e já não administra. A
+    cota não: a requisição já foi contada.
 
     Para a rota que trabalha entre conferir a chave e gravar, ou que deixa serviço para depois: sem isto, a revogação que passa
     nesse intervalo não vê o que ela ainda vai gravar, e o serviço continua. Com a trava, um dos dois vem inteiro antes do
@@ -425,7 +438,8 @@ async def reconferir_credencial(request: Request, db: AsyncSession) -> Tenant:
     """
     await travar_empresa(db, tenant_autenticado(request).id)
     with _recusa_da_credencial(request):
-        tenant, _, _ = await _autenticar_chave_de_tenant(db, request.headers["X-API-Key"])
+        tenant, outra, _ = await _autenticar_chave_de_tenant(db, request.headers["X-API-Key"])
+    _exigir_permissao_na_rota(request, tenant, outra)
     return tenant
 
 

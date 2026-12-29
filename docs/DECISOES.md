@@ -4169,7 +4169,9 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
   consulta a rede entre conferir a chave e gravar, ou que deixa serviço para depois: envio de lote, exportação, certificado A1, webhook e
   reentrega, termo do procurador, vínculo e rotação. A conferência trava a empresa só depois do trabalho demorado: a revogação vem inteira
   antes, e o pedido recebe `401` sem gravar nada, ou inteira depois, e alcança o que foi gravado. O retorno do OAuth de frete chega sem chave:
-  vale o `state`, que não atravessa um corte de acesso. Ficam de fora a emissão unitária e os eventos, em que o pedido já aceito termina, e o
+  vale o `state`, que não atravessa um corte de acesso. A segunda conferência aplica as mesmas regras da entrada, pela mesma função: autenticar
+  não basta, porque a principal trocada com sobreposição ainda autentica e já não administra a empresa (`403`). A cota fica de fora: a
+  requisição já foi contada. Ficam de fora a emissão unitária e os eventos, em que o pedido já aceito termina, e o
   cadastro curto, em que gravar um instante antes do corte daria no mesmo.
 - **Quem pediu chave antes de o corte ser confirmado cai com ele:** criar adicional ou trocar a principal que esperava a revogação responde
   `409 REVOGACAO_SIMULTANEA`. Repetir depois vale: aí a decisão é posterior ao corte. `tenants.acesso_revogado_em` guarda o último corte e não

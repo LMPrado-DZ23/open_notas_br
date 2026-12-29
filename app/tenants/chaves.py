@@ -139,9 +139,9 @@ def _detalhe(chave: ChaveDeTenant, *, antes: str) -> dict[str, str]:
 async def por_hash(sessao: AsyncSession, chave_hash: str) -> ChaveDeTenant | None:
     """A chave não revogada com este hash, vencida ou não: quem autentica diz ao portador que ela venceu."""
     return await sessao.scalar(
-        select(ChaveDeTenant).where(
-            ChaveDeTenant.chave_hash == chave_hash, ChaveDeTenant.revogada_em.is_(None)
-        )
+        select(ChaveDeTenant)
+        .where(ChaveDeTenant.chave_hash == chave_hash, ChaveDeTenant.revogada_em.is_(None))
+        .execution_options(populate_existing=True)
     )
 
 

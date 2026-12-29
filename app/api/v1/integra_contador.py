@@ -500,6 +500,11 @@ class _Contexto:
         self.settings = settings
         self.fabrica = fabrica
 
+    async def reconferir(self, ambiente: str) -> None:
+        """Depois da rede e antes de guardar acesso: a credencial e a habilitação do ambiente, como na entrada."""
+        await reconferir_credencial(self.request, self.db)
+        integra.exigir_ambiente(cast(Ambiente, ambiente), self.tenant, self.settings)
+
     def _medido(self, atual: consumo.Consumo) -> None:
         self.response.headers[CABECALHO_CONSUMO] = (
             f"requisicoes={atual.requisicoes}/{atual.limite.teto_requisicoes}; "
@@ -1070,7 +1075,7 @@ async def enviar_termo_procurador(
         procurador=_identificacao(pedido.procurador),
         contribuinte=_identificacao(pedido.contribuinte),
         xml_base64=pedido.xml_base64,
-        antes_de_gravar=lambda: reconferir_credencial(contexto.request, contexto.db),
+        antes_de_gravar=lambda: contexto.reconferir(pedido.ambiente),
     )
     return TermoProcuradorOut(procurador=registro.procurador, expira_em=registro.expira_em)
 
