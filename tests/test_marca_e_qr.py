@@ -14,6 +14,7 @@ from app.danfe.deterministico import novo_canvas
 from app.danfe.marca_dagua import SituacaoImpressa, marca_de_simulacao
 from lxml import etree
 from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen.canvas import Canvas
 
 from tests.impressos_comum import (
     XML_POR_REPRESENTACAO,
@@ -80,3 +81,13 @@ def test_fundo_que_toma_a_folha_nao_tira_a_marca_dela() -> None:
     (pagina,) = ler_paginas(destino.getvalue())
     (marca,) = marcas(pagina)
     assert 0 < marca.x < A4[0] / 2 and 0 < marca.y < A4[1] / 2
+
+
+def test_fundo_branco_tambem_serve_a_folha_sem_marca() -> None:
+    destino = BytesIO()
+    pdf = Canvas(destino, pagesize=A4)
+    fundo_branco(pdf, 10, 10, 20, 20)
+    pdf.showPage()
+    pdf.save()
+    (pagina,) = ler_paginas(destino.getvalue())
+    assert [(r.x, r.y, r.largura, r.altura) for r in pagina.retangulos] == [(10, 10, 20, 20)]
