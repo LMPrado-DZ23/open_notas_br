@@ -6488,7 +6488,7 @@
           "consumidores"
         ],
         "summary": "Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
-        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
         "operationId": "ajustar_consumidor_v1_admin_consumidores__consumidor_id__patch",
         "parameters": [
           {
@@ -6550,7 +6550,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConsumidorOut"
+                  "$ref": "#/components/schemas/ConsumidorAjustadoOut"
                 }
               }
             }
@@ -51466,6 +51466,58 @@
         ],
         "title": "ConsultarXmlDctfweb",
         "description": "`CONSXMLDECLARACAO38`: o XML de declaração ATIVA (assinado) ou a minuta da EM ANDAMENTO, para assinar e\ntransmitir pelo `TRANSDECLARACAO310`. Não muda a situação fiscal; a Receita guarda a minuta gerada para conferir\na assinatura depois (`TRANS07`)."
+      },
+      "ConsumidorAjustadoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
+          },
+          "lotes_interrompidos": {
+            "type": "integer",
+            "title": "Lotes Interrompidos",
+            "description": "Lotes deste consumidor, na fila ou em curso, que a mudança de situação parou"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "nome",
+          "status",
+          "created_at",
+          "lotes_interrompidos"
+        ],
+        "title": "ConsumidorAjustadoOut"
       },
       "ConsumidorAjusteIn": {
         "properties": {

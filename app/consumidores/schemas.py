@@ -73,6 +73,12 @@ class ConsumidorOut(BaseModel):
     limite_requisicoes_por_minuto: int | None = None
 
 
+class ConsumidorAjustadoOut(ConsumidorOut):
+    lotes_interrompidos: int = Field(
+        description="Lotes deste consumidor, na fila ou em curso, que a mudança de situação parou"
+    )
+
+
 class PaginaConsumidores(BaseModel):
     total: int
     limite: int

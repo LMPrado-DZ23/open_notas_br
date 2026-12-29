@@ -2087,7 +2087,7 @@
                 "{consumidor_id}"
               ]
             },
-            "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+            "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"\",\n  \"limite_requisicoes_por_minuto\": 0\n}",

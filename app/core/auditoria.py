@@ -59,6 +59,8 @@ CHAVES_PERMITIDAS = frozenset(
         "status_novo",
         "limite_anterior",
         "limite_novo",
+        # Quantos lotes a suspensão do consumidor parou.
+        "lotes_interrompidos",
         # Contingência: `tpEmis` (faz parte da chave de acesso), quem autorizou (SVC-AN, SVC-RS, normal) e se a
         # transmissão saiu depois do prazo do manual. Identificadores públicos do leiaute, não dado de cliente.
         "tp_emis",

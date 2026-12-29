@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.admin_operador import exigir_operador_da_plataforma
 from app.api.deps import resposta_com_segredo
 from app.api.v1 import chaves_da_empresa as saida_de_chaves
+from app.batches import service as lotes
 from app.consumidores import criacao, service
 from app.consumidores.deps import exigir_escopo_consumidor
 from app.consumidores.schemas import (
@@ -30,6 +31,7 @@ from app.consumidores.schemas import (
     ChaveAdicionalOut,
     ChavesDaEmpresaOut,
     ChaveTrocadaOut,
+    ConsumidorAjustadoOut,
     ConsumidorAjusteIn,
     ConsumidorCreate,
     ConsumidorCriadoOut,
@@ -55,7 +57,7 @@ from app.consumidores.schemas import (
 from app.consumidores.service import AcessoConsumidor, Relacao
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.db.models.consumidor import VinculoConsumidor
+from app.db.models.consumidor import StatusConsumidor, VinculoConsumidor
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -251,11 +253,12 @@ async def emitir_credencial_admin(
 
 @router_admin.patch(
     "/{consumidor_id}",
-    response_model=ConsumidorOut,
+    response_model=ConsumidorAjustadoOut,
     summary="Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
     description=(
         "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as "
-        "credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para "
+        "credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso "
+        "termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para "
         "o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração."
     ),
 )
@@ -264,9 +267,9 @@ async def ajustar_consumidor(
     dados: ConsumidorAjusteIn,
     ator: str = Depends(exigir_operador_da_plataforma),
     db: AsyncSession = Depends(get_session),
-) -> ConsumidorOut:
+) -> ConsumidorAjustadoOut:
     try:
-        consumidor = await service.obter_consumidor(db, consumidor_id)
+        consumidor = await service.obter_consumidor(db, consumidor_id, travar=True)
     except service.ErroConsumidor as exc:
         raise _http(exc) from exc
     status_anterior, limite_anterior = consumidor.status, consumidor.limite_requisicoes_por_minuto
@@ -274,6 +277,9 @@ async def ajustar_consumidor(
         consumidor.status = dados.status
     if "limite_requisicoes_por_minuto" in dados.model_fields_set:
         consumidor.limite_requisicoes_por_minuto = dados.limite_requisicoes_por_minuto
+    interrompidos = 0
+    if StatusConsumidor.SUSPENSO in (status_anterior, consumidor.status):
+        interrompidos = await lotes.interromper_do_consumidor(db, consumidor.id)
     # Antes e depois na trilha: suspender e mudar cota são atos de plataforma que precisam ser reconstituíveis.
     # Cota nula (padrão da configuração) sai como `padrao`, não some do detalhe.
     await auditoria.registrar(
@@ -289,10 +295,13 @@ async def ajustar_consumidor(
             "status_novo": consumidor.status,
             "limite_anterior": limite_anterior or "padrao",
             "limite_novo": consumidor.limite_requisicoes_por_minuto or "padrao",
+            "lotes_interrompidos": interrompidos or None,
         },
     )
     await db.commit()
-    return ConsumidorOut.model_validate(consumidor)
+    return ConsumidorAjustadoOut(
+        **ConsumidorOut.model_validate(consumidor).model_dump(), lotes_interrompidos=interrompidos
+    )
 
 
 # ---------------------------------------------------------------------------

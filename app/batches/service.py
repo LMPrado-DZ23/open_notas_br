@@ -15,11 +15,12 @@ Regras de produto:
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import String, any_, cast, or_, select, update
+from sqlalchemy import ColumnElement, String, and_, any_, cast, func, or_, select, update
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
@@ -29,6 +30,7 @@ from app.core import idempotencia_corpo
 from app.core.erro_seguro import descrever_erro
 from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
+from app.db.models.consumidor import Consumidor, StatusConsumidor
 from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, StatusLote, TipoDocumento
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob
@@ -50,8 +52,28 @@ class LoteJaFinalizado(ErroDeLote):
 
 #: Motivo gravado no lote e em cada linha que não chegou a ser emitida.
 ACESSO_REVOGADO = "o acesso que pediu este lote foi revogado; a linha não foi emitida"
+CONSUMIDOR_SUSPENSO = "o consumidor que pediu este lote foi suspenso; a linha não foi emitida"
 #: E na linha cuja nota já existia, sem desfecho, quando o lote parou.
-NOTA_SEM_DESFECHO = "o acesso que pediu este lote foi revogado com a nota desta linha por concluir: consulte `invoice_id` antes de pedir outra"
+NOTA_SEM_DESFECHO = (
+    "o lote parou com a nota desta linha por concluir: consulte `invoice_id` antes de pedir outra"
+)
+
+
+async def _parar(sessao: AsyncSession, motivo: str, *quais: ColumnElement[bool]) -> int:
+    """Marca os lotes por processar ou em curso. Sempre na mesma ordem: suspensão e revogação podem parar os mesmos ao mesmo tempo."""
+    abertos = (
+        select(BatchJob.id)
+        .where(BatchJob.status.in_((StatusLote.PENDENTE, StatusLote.PROCESSANDO)), *quais)
+        .order_by(BatchJob.id)
+        .with_for_update()
+    )
+    feito = await sessao.scalars(
+        update(BatchJob)
+        .where(BatchJob.id.in_(abertos))
+        .values(status=StatusLote.FALHOU, erro=motivo)
+        .returning(BatchJob.id)
+    )
+    return len(feito.all())
 
 
 async def interromper(sessao: AsyncSession, tenant: Tenant, *, dos_vinculos: bool) -> int:
@@ -59,24 +81,44 @@ async def interromper(sessao: AsyncSession, tenant: Tenant, *, dos_vinculos: boo
 
     O lote é emissão nova feita depois, sem chave na mão. `processar` relê a situação antes de cada linha.
     """
-    parados = update(BatchJob).where(
-        BatchJob.tenant_id == tenant.id,
-        BatchJob.status.in_((StatusLote.PENDENTE, StatusLote.PROCESSANDO)),
-    )
+    quais = [BatchJob.tenant_id == tenant.id]
     if not dos_vinculos:
-        parados = parados.where(
+        quais.append(
             or_(BatchJob.consumidor_id.is_(None), BatchJob.consumidor_id == tenant.consumidor_id)
         )
-    feito = await sessao.scalars(
-        parados.values(status=StatusLote.FALHOU, erro=ACESSO_REVOGADO).returning(BatchJob.id)
-    )
-    return len(feito.all())
+    return await _parar(sessao, ACESSO_REVOGADO, *quais)
 
 
-async def _interrompido(sessao: AsyncSession, job: BatchJob) -> bool:
-    return StatusLote.FALHOU is await sessao.scalar(
-        select(BatchJob.status).where(BatchJob.id == job.id)
+async def interromper_do_consumidor(sessao: AsyncSession, consumidor_id: uuid.UUID) -> int:
+    """Para os lotes abertos que este consumidor pediu, em qualquer empresa: na suspensão e, na reativação, o que tenha entrado
+    junto com ela. Lote sem consumidor gravado é do dono da empresa."""
+    empresas = select(Tenant.id).where(Tenant.consumidor_id == consumidor_id)
+    return await _parar(
+        sessao,
+        CONSUMIDOR_SUSPENSO,
+        or_(
+            BatchJob.consumidor_id == consumidor_id,
+            and_(BatchJob.consumidor_id.is_(None), BatchJob.tenant_id.in_(empresas)),
+        ),
     )
+
+
+async def _motivo_da_parada(sessao: AsyncSession, job: BatchJob) -> str | None:
+    """Por que nada mais do lote se emite, se for o caso: alguém o interrompeu, ou quem o pediu está suspenso."""
+    situacao, erro, do_consumidor = (
+        await sessao.execute(
+            select(BatchJob.status, BatchJob.erro, Consumidor.status)
+            .join(Tenant, Tenant.id == BatchJob.tenant_id)
+            .join(
+                Consumidor,
+                Consumidor.id == func.coalesce(BatchJob.consumidor_id, Tenant.consumidor_id),
+            )
+            .where(BatchJob.id == job.id)
+        )
+    ).one()
+    if situacao is StatusLote.FALHOU:
+        return erro
+    return None if do_consumidor == StatusConsumidor.ATIVO else CONSUMIDOR_SUSPENSO
 
 
 async def _com_nota(sessao: AsyncSession, tenant: Tenant, lote: LoteLido) -> set[str]:
@@ -186,16 +228,16 @@ async def processar(
     fim: se o processo cair no meio, o lote roda de novo e cada linha já emitida volta como `ja_existia`, ou é
     consultada antes de qualquer reenvio. Lote finalizado não se refaz: `LoteJaFinalizado`.
 
-    Interrompido pela revogação do acesso, nada mais é emitido; a linha que já tem nota diz a situação dela.
+    Interrompido pela revogação do acesso ou pela suspensão de quem o pediu, nada mais é emitido; a linha que já tem nota diz a situação dela.
     """
     from app.nfse import servico as emissao_service
 
     # Com trava, para a situação gravada aqui não apagar a interrupção que chega ao mesmo tempo.
-    await sessao.refresh(job, ["status", "finalizado_em"], with_for_update=True)
+    await sessao.refresh(job, ["status", "erro", "finalizado_em"], with_for_update=True)
     if job.finalizado_em is not None:
         raise LoteJaFinalizado("já finalizado")
-    interrompido = job.status is StatusLote.FALHOU
-    if not interrompido:
+    parada = job.erro if job.status is StatusLote.FALHOU else None
+    if parada is None:
         job.status = StatusLote.PROCESSANDO
     job.iniciado_em = _agora()
     job.processadas = job.sucesso = job.falhas = 0
@@ -207,15 +249,15 @@ async def processar(
     com_nota: set[str] | None = None
 
     for linha in lote.linhas:
-        interrompido = interrompido or await _interrompido(sessao, job)
-        if interrompido and com_nota is None:
+        parada = parada or await _motivo_da_parada(sessao, job)
+        if parada and com_nota is None:
             com_nota = await _com_nota(sessao, tenant, lote)
-        if not linha.valida or (interrompido and linha.idempotency_key not in (com_nota or ())):
+        if not linha.valida or (parada and linha.idempotency_key not in (com_nota or ())):
             relatorio.append(
                 {
                     "linha": linha.numero_linha,
                     "status": "ignorada",
-                    "erro": linha.erro or ACESSO_REVOGADO,
+                    "erro": linha.erro or parada,
                     "idempotency_key": linha.idempotency_key,
                 }
             )
@@ -230,7 +272,7 @@ async def processar(
                 linha,
                 emissao_service=emissao_service,
                 adapter=adapter,
-                interrompido=interrompido,
+                interrompido=parada is not None,
             )
             await sessao.commit()
         except Exception as exc:
@@ -272,8 +314,9 @@ async def processar(
     job.finalizado_em = _agora()
     # `PARCIAL` existe justamente para lote com falha: chamar de CONCLUIDO
     # esconderia que alguma linha não virou nota.
-    if interrompido:
+    if parada:
         job.status = StatusLote.FALHOU
+        job.erro = parada
     else:
         job.status = StatusLote.CONCLUIDO if falhas == 0 else StatusLote.PARCIAL
         # A interrupção que chegou na última linha não deixou nenhuma por emitir.

@@ -4165,6 +4165,10 @@ A data de 01/03/2027 continua num lugar só, `app/tributario/incidencia.py`: os 
 - **A revogação do acesso para o lote na fila.** O lote é emissão nova feita depois pelo worker. As linhas ainda não emitidas ficam como
   ignoradas e o lote como falho, também se uma chave nova sair antes de o worker chegar nele. O lote de um vínculo só para se o vínculo for
   encerrado. Revogar uma adicional sozinha não para lote: ele não guarda qual chave o pediu.
+- **Suspender o consumidor para os lotes que ele pediu.** O dono do lote é o consumidor gravado nele (`batch_jobs.consumidor_id`); sem ele, o dono da
+  empresa. Só os dele param, em qualquer empresa: na empresa de um dono suspenso, o lote do vinculado segue, como a credencial dele. A linha em
+  curso termina, as outras ficam como não emitidas, e a contagem sai na resposta e, se houver, na trilha. O worker confere a situação do consumidor
+  antes de cada linha, e a reativação para o lote que tenha entrado junto com a suspensão: reativar religa chaves, nunca lote parado.
 - **Quem trabalha antes de gravar confere a credencial de novo** (`reconferir_credencial`, `app/api/deps.py`). Vale para rota que lê arquivo ou
   consulta a rede entre conferir a chave e gravar, ou que deixa serviço para depois: envio de lote, exportação, certificado A1, webhook e
   reentrega, termo do procurador, vínculo e rotação. A conferência trava a empresa só depois do trabalho demorado: a revogação vem inteira

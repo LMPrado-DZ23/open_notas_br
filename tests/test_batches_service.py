@@ -18,6 +18,7 @@ from types import SimpleNamespace
 import pytest
 from app.batches import service
 from app.batches.csv import LinhaLote, LoteLido
+from app.db.models.consumidor import StatusConsumidor
 from app.db.models.enums import StatusFatura, StatusLote, TipoDocumento
 from app.db.models.ops import BatchJob
 from app.nfse.errors import ErroSefin, TipoErroFiscal
@@ -35,6 +36,10 @@ class ResultadoFalso:
 
     def all(self) -> list:
         return [] if self._item is None else [self._item]
+
+    def one(self) -> tuple[StatusLote, None, StatusConsumidor]:
+        """A situação do lote e de quem o pediu: nada o interrompeu."""
+        return StatusLote.PROCESSANDO, None, StatusConsumidor.ATIVO
 
 
 class SessaoFalsa:
@@ -70,9 +75,6 @@ class SessaoFalsa:
             return ResultadoTrava()
         self.executadas.append(consulta)
         return ResultadoFalso(self._existente)
-
-    async def scalar(self, _consulta: object) -> None:
-        return None  # a situação do lote: ninguém o interrompeu
 
     async def refresh(self, _objeto: object, _campos: list[str], *, with_for_update: bool) -> None:
         """O lote em memória já é o do banco."""

@@ -143,7 +143,8 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
     confere se ele está ativo: a chave do tenant (age pelo dono), a credencial de vínculo (age pelo vinculado) e o
     token de pessoa (age pelo dono); suspenso responde `403 conta suspensa`, como tenant suspenso. O vinculado de
     **outro** consumidor num tenant cujo dono foi suspenso continua: o vínculo foi autorizado pelo tenant, e quem
-    foi suspenso é o produto dono, não o outro produto nem a empresa (para cortar tudo, suspende-se o tenant).
+    foi suspenso é o produto dono, não o outro produto nem a empresa (para cortar tudo, suspende-se o tenant). O lote que
+    o suspenso deixou na fila para com ele, e reativar não o retoma.
 13. **Contador de uso continua no banco.** Medido com `python -m scripts.medir_contador_uso` (app real em processo,
     PostgreSQL local, `GET /v1/me`): ~0,6 ms por requisição em série (~3%) e ~9% de latência/vazão com 20
     requisições simultâneas do mesmo consumidor (todas disputam a linha do dia). Em rota de verdade (emissão,

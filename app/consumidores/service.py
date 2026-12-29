@@ -131,8 +131,16 @@ async def listar_consumidores(
     return pagina.all(), total or 0
 
 
-async def obter_consumidor(sessao: AsyncSession, consumidor_id: uuid.UUID) -> Consumidor:
-    consumidor = await sessao.get(Consumidor, consumidor_id)
+async def obter_consumidor(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, *, travar: bool = False
+) -> Consumidor:
+    """`travar`: relido e só desta transação, para quem decide pela situação de agora."""
+    consumidor = await sessao.get(
+        Consumidor,
+        consumidor_id,
+        with_for_update={"key_share": True} if travar else None,
+        populate_existing=travar,
+    )
     if consumidor is None:
         raise RecursoNaoEncontrado("consumidor não encontrado")
     return consumidor

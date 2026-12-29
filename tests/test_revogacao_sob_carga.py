@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from app.api import deps
 from app.batches import service as lotes
-from app.batches.service import ACESSO_REVOGADO, NOTA_SEM_DESFECHO
+from app.batches.service import ACESSO_REVOGADO, CONSUMIDOR_SUSPENSO, NOTA_SEM_DESFECHO
 from app.catalogo import UFS
 from app.certificates import conferencia
 from app.consumidores import contexto, service
@@ -27,7 +27,7 @@ from app.core import auditoria_cadeia
 from app.db import session as banco
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import Consumidor, StatusConsumidor, VinculoConsumidor
-from app.db.models.enums import StatusFatura, StatusWebhook
+from app.db.models.enums import StatusFatura, StatusLote, StatusWebhook
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob, WebhookDelivery
 from app.db.models.tenant import ChaveDeTenant, Tenant
@@ -44,6 +44,7 @@ from tests import dce_comum
 from tests.consumidor_comum import (
     CAB_ADMIN,
     CORPO_NFSE,
+    ajustar_consumidor,
     criar_consumidor,
     criar_tenant,
     ligar_admin,
@@ -444,9 +445,7 @@ class TestRegistroDepoisDoCorte:
         assert [r.status_code for r in depois] == [401] * 3
 
 
-class TestLoteNaFila:
-    """O lote é emissão feita depois, pelo worker: cortado o acesso, a linha que falta não vira nota."""
-
+class ComLotes:
     async def _lote(self, cliente, cab: dict, linhas: int = 1) -> str:
         corpo = "".join(f"lote-{uuid.uuid4().hex},10.00,Servico,,,\n" for _ in range(linhas))
         csv = "idempotency_key,valor,descricao,competencia,tomador_nome,tomador_documento\n" + corpo
@@ -455,6 +454,10 @@ class TestLoteNaFila:
         )
         assert resposta.status_code == 200, resposta.text
         return resposta.json()["id"]
+
+
+class TestLoteNaFila(ComLotes):
+    """O lote é emissão feita depois, pelo worker: cortado o acesso, a linha que falta não vira nota."""
 
     @pytest.mark.parametrize("encerrar", [True, False])
     async def test_por_processar(self, cliente, sessao_db, cenario, encerrar) -> None:
@@ -498,7 +501,7 @@ class TestLoteNaFila:
         """A interrupção que chega entre ler e gravar a situação espera, e não é apagada por ela."""
         await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
         lote = await self._lote(cliente, cenario["tenant"]["cab"], linhas=2)
-        ler, conferir = AsyncSession.refresh, lotes._interrompido
+        ler, conferir = AsyncSession.refresh, lotes._motivo_da_parada
         cortes: list[asyncio.Task[None]] = []
 
         async def ler_e_cortar(*args: Any, **nomeados: Any) -> None:
@@ -507,12 +510,12 @@ class TestLoteNaFila:
                 cortes.append(asyncio.create_task(_so_cortar(cenario)))
                 await asyncio.sleep(0.5)
 
-        async def cortado(*args: Any) -> bool:
+        async def cortado(*args: Any) -> str | None:
             await cortes[0]
             return await conferir(*args)
 
         monkeypatch.setattr(AsyncSession, "refresh", ler_e_cortar)
-        monkeypatch.setattr(lotes, "_interrompido", cortado)
+        monkeypatch.setattr(lotes, "_motivo_da_parada", cortado)
         assert "0 sucesso, 2 falha" in await worker.processar_lote({}, lote)
 
     async def test_na_ultima_linha_nao_diz_que_faltou(
@@ -591,6 +594,120 @@ class TestLoteNaFila:
         await sessao_db.refresh(gravado)
         assert (gravado.relatorio, gravado.finalizado_em, gravado.status, gravado.sucesso) == antes
         assert len(await _trilha(sessao_db, "lote.processar")) == 1
+
+
+class TestLoteDoConsumidorSuspenso(ComLotes):
+    """Suspenso, o consumidor não emite pela fila o que já não emitiria com a chave na mão."""
+
+    async def test_so_os_dele_e_reativar_nao_ressuscita(self, cliente, sessao_db, cenario) -> None:
+        tenant = cenario["tenant"]
+        await preparar_emissao_nfse(cliente, tenant["cab"])
+        parceiro = await criar_consumidor(cliente, "parceiro")
+        vinculo = await vincular(cliente, tenant, parceiro, ["leitura", "emissao"])
+        da_empresa = await self._lote(cliente, tenant["cab"], linhas=2)
+        do_parceiro = await self._lote(cliente, vinculo["cab"], linhas=2)
+
+        feito = await ajustar_consumidor(cliente, parceiro, status="suspenso")
+        assert (feito["status"], feito["lotes_interrompidos"]) == ("suspenso", 1)
+        assert (await ajustar_consumidor(cliente, parceiro, status="suspenso"))[
+            "lotes_interrompidos"
+        ] == 0
+        evento = await sessao_db.scalar(
+            select(AuditoriaEvento)
+            .where(AuditoriaEvento.acao == "consumidor.ajustar")
+            .order_by(AuditoriaEvento.seq)
+            .limit(1)
+        )
+        assert evento.detalhe["lotes_interrompidos"] == "1"
+        assert (await ajustar_consumidor(cliente, parceiro, status="ativo"))[
+            "lotes_interrompidos"
+        ] == 0
+
+        assert "0 sucesso, 2 falha" in await worker.processar_lote({}, do_parceiro)
+        assert "2 sucesso, 0 falha" in await worker.processar_lote({}, da_empresa)
+        parado = await sessao_db.get_one(BatchJob, uuid.UUID(do_parceiro))
+        assert (parado.status.value, parado.erro) == ("failed", CONSUMIDOR_SUSPENSO)
+        assert [(x["status"], x["erro"]) for x in parado.relatorio] == [
+            ("ignorada", CONSUMIDOR_SUSPENSO)
+        ] * 2
+
+        seguinte = await self._lote(cliente, vinculo["cab"])
+        nada = await ajustar_consumidor(cliente, parceiro, status="ativo")
+        cota = await ajustar_consumidor(cliente, parceiro, limite_requisicoes_por_minuto=500)
+        assert (nada["lotes_interrompidos"], cota["lotes_interrompidos"]) == (0, 0)
+        assert "1 sucesso" in await worker.processar_lote({}, seguinte)
+
+    async def test_o_dono_para_em_todas_as_empresas_dele(self, cliente, sessao_db, cenario) -> None:
+        """Inclusive o lote antigo, sem consumidor gravado. O do vinculado segue: o vínculo é da empresa com ele."""
+        tenant = cenario["tenant"]
+        await preparar_emissao_nfse(cliente, tenant["cab"])
+        vinculo = await _vinculado(cliente, cenario, "leitura", "emissao")
+        outra = await criar_tenant(cliente, cenario["dono"])
+        alheia = await criar_tenant(cliente, await criar_consumidor(cliente, "alheio"))
+        dele = [
+            await self._lote(cliente, cab) for cab in (tenant["cab"], tenant["cab"], outra["cab"])
+        ]
+        seguem = [await self._lote(cliente, cab) for cab in (vinculo["cab"], alheia["cab"])]
+        for antigo in (dele[1], seguem[1]):
+            (await sessao_db.get_one(BatchJob, uuid.UUID(antigo))).consumidor_id = None
+        await sessao_db.commit()
+
+        feito = await ajustar_consumidor(cliente, cenario["dono"], status="suspenso")
+        assert feito["lotes_interrompidos"] == 3
+        abertos = await sessao_db.scalars(
+            select(BatchJob.id).where(BatchJob.status == StatusLote.PENDENTE)
+        )
+        assert {str(lote) for lote in abertos} == set(seguem)
+        assert "1 sucesso, 0 falha" in await worker.processar_lote({}, seguem[0])
+
+    async def test_no_meio(self, cliente, sessao_db, cenario, monkeypatch) -> None:
+        """A linha em voo termina; as outras não começam."""
+        await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
+        lote = await self._lote(cliente, cenario["tenant"]["cab"], linhas=3)
+        feitos: list[dict] = []
+
+        async def suspender() -> None:
+            feitos.append(await ajustar_consumidor(cliente, cenario["dono"], status="suspenso"))
+
+        monkeypatch.setattr(emissao_nfse, "emitir", _emitir_e(suspender))
+        assert "1 sucesso, 2 falha" in await worker.processar_lote({}, lote)
+        assert [feito["lotes_interrompidos"] for feito in feitos] == [1]
+        gravado = await sessao_db.get_one(BatchJob, uuid.UUID(lote))
+        assert (gravado.status.value, gravado.erro) == ("failed", CONSUMIDOR_SUSPENSO)
+        assert [x["status"] for x in gravado.relatorio] == ["autorizado", "ignorada", "ignorada"]
+
+    @pytest.mark.parametrize("sem_consumidor", [False, True])
+    async def test_lote_que_entrou_junto_com_a_suspensao(
+        self, cliente, sessao_db, cenario, sem_consumidor
+    ) -> None:
+        """Gravado sem que a suspensão o visse: o worker não o emite, e a reativação para o que ainda está aberto."""
+        await preparar_emissao_nfse(cliente, cenario["tenant"]["cab"])
+        primeiro, segundo = [await self._lote(cliente, cenario["tenant"]["cab"]) for _ in range(2)]
+        if sem_consumidor:
+            await _mudar(BatchJob, consumidor_id=None)
+        await _mudar(Consumidor, status=StatusConsumidor.SUSPENSO)
+        assert "0 sucesso, 1 falha" in await worker.processar_lote({}, primeiro)
+        gravado = await sessao_db.get_one(BatchJob, uuid.UUID(primeiro))
+        assert (gravado.status.value, gravado.erro) == ("failed", CONSUMIDOR_SUSPENSO)
+        feito = await ajustar_consumidor(cliente, cenario["dono"], status="ativo")
+        assert feito["lotes_interrompidos"] == 1
+        assert "0 sucesso, 1 falha" in await worker.processar_lote({}, segundo)
+
+    async def test_reativar_enquanto_a_suspensao_grava(self, cliente, sessao_db, cenario) -> None:
+        """A reativação espera e vê a suspensão: sem isso, "ativo" sobre "ativo" não gravaria nada."""
+        async with obter_sessionmaker()() as suspendendo:
+            await suspendendo.execute(
+                update(Consumidor)
+                .where(Consumidor.id == uuid.UUID(cenario["dono"]["id"]))
+                .values(status=StatusConsumidor.SUSPENSO)
+            )
+            reativar = asyncio.create_task(
+                ajustar_consumidor(cliente, cenario["dono"], status="ativo")
+            )
+            await asyncio.sleep(0.5)
+            await suspendendo.commit()
+        assert (await reativar)["status"] == "ativo"
+        assert await _le(cliente, cenario["tenant"]["cab"]) == 200
 
 
 def _emitir_e(depois: Callable[[], Awaitable[None]]) -> Callable[..., Awaitable[Any]]:
