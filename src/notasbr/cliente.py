@@ -177,37 +177,13 @@ class Cliente:
         metodo: str,
         caminho: str,
         *,
-        corpo: dict[str, Any] | None = None,
-        cabecalhos: dict[str, str] | None = None,
-    ) -> Resposta:
-        enviados = {"X-API-Key": self._api_key, "Accept": "application/json"}
-        if corpo is not None:
-            enviados["Content-Type"] = "application/json"
-        enviados.update(cabecalhos or {})
-
-        resposta = self._transporte(
-            metodo,
-            f"{self._base}{caminho}",
-            corpo=json.dumps(corpo).encode("utf-8") if corpo is not None else None,
-            cabecalhos=enviados,
-            timeout=self._timeout,
-        )
-        if resposta.status >= 400:
-            raise self._erro(resposta)
-        return resposta
-
-    def _chamar_rota(
-        self,
-        metodo: str,
-        caminho: str,
-        *,
         consulta: Mapping[str, Any] | None = None,
         corpo: Any = None,
         formulario: Mapping[str, CampoFormulario] | None = None,
         idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
-    ) -> Any:
-        """Executa uma chamada de `rotas` e devolve JSON, `bytes` (PDF, XML, texto) ou `None` (204)."""
+    ) -> Resposta:
+        """Envia o pedido e devolve a resposta crua; status de erro vira `ErroApi`."""
         filtrada = {nome: valor for nome, valor in (consulta or {}).items() if valor is not None}
         sufixo = f"?{urllib.parse.urlencode(filtrada, doseq=True)}" if filtrada else ""
         enviados = {"X-API-Key": self._api_key, "Accept": "application/json"}
@@ -230,10 +206,33 @@ class Cliente:
         )
         if resposta.status >= 400:
             raise self._erro(resposta)
+        return resposta
+
+    def _chamar_rota(
+        self,
+        metodo: str,
+        caminho: str,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        corpo: Any = None,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """Executa uma chamada de `rotas` e devolve JSON, `bytes` (PDF, XML, texto) ou `None` (204)."""
+        resposta = self._pedir(
+            metodo,
+            caminho,
+            consulta=consulta,
+            corpo=corpo,
+            formulario=formulario,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
         if resposta.status == 204 or not resposta.corpo:
             return None
         if "json" in resposta.cabecalhos.get("content-type", ""):
-            return json.loads(resposta.corpo.decode("utf-8"))
+            return self._decodificar(resposta)
         return resposta.corpo
 
     @staticmethod
@@ -241,6 +240,8 @@ class Cliente:
         try:
             problema = json.loads(resposta.corpo.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
+            problema = {}
+        if not isinstance(problema, dict):
             problema = {}
         return ErroApi(
             status=resposta.status,
@@ -1717,9 +1718,7 @@ class Cliente:
             **campos,
             "arquivo": (nome_arquivo, conteudo, "text/csv"),
         }
-        return dict(
-            self._chamar_rota("POST", f"/v2/{modelo}/importacoes", formulario=formulario) or {}
-        )
+        return self._json(self._pedir("POST", f"/v2/{modelo}/importacoes", formulario=formulario))
 
     def confirmar_importacao(
         self, modelo: str, importacao_id: str, hash_previa: str
@@ -1742,7 +1741,7 @@ class Cliente:
     ) -> dict[str, Any]:
         """`GET .../{id}/linhas` — resultado por linha; `filtros`: `situacao`, `limite`, `deslocamento`."""
         caminho = f"/v2/{modelo}/importacoes/{importacao_id}/linhas"
-        return dict(self._chamar_rota("GET", caminho, consulta=filtros) or {})
+        return self._json(self._pedir("GET", caminho, consulta=filtros))
 
     def baixar_recusadas(self, modelo: str, importacao_id: str) -> bytes:
         """`GET .../{id}/recusadas` — CSV das linhas sem nota, com o motivo, para corrigir e reenviar."""

@@ -445,6 +445,14 @@ class TestErros:
         assert erro.value.codigo is None
         assert erro.value.retryable is True
 
+    def test_erro_com_json_que_nao_e_objeto_nao_explode(self) -> None:
+        transporte = TransporteFalso(status=502, corpo=b'["bad gateway"]')
+        with pytest.raises(ErroApi) as erro:
+            _cliente(transporte).status_nfe("GO")
+        assert erro.value.status == 502
+        assert erro.value.codigo is None
+        assert erro.value.corpo == {}
+
     def test_erro_de_rede_e_distinto(self) -> None:
         def cai(*_a, **_k):
             raise ErroDeRede("conexão recusada")
@@ -1232,6 +1240,18 @@ class TestImportacao:
         assert transporte.ultima["url"].endswith("/linhas?situacao=enviada&limite=5")
         csv = _cliente(TransporteFalso(corpo=b"\xef\xbb\xbfreferencia\r\n"))
         assert csv.baixar_recusadas("nfse-municipal", "i1").endswith(b"referencia\r\n")
+
+    @pytest.mark.parametrize("corpo", [b"[1, 2]", b'"texto"', b"", b"<html>proxy</html>"])
+    def test_previa_e_linhas_recusam_o_que_nao_e_objeto_json(self, corpo) -> None:
+        cliente = _cliente(self._Json(corpo=corpo))
+        with pytest.raises(ErroDeRede):
+            cliente.enviar_importacao("nfse-nacional", "notas.csv", b"referencia\r\n")
+        with pytest.raises(ErroDeRede):
+            cliente.linhas_da_importacao("nfse-nacional", "i1")
+
+    def test_rota_gerada_com_json_quebrado_e_erro_de_rede(self) -> None:
+        with pytest.raises(ErroDeRede, match="não é JSON"):
+            _cliente(self._Json(corpo=b"<html>proxy</html>")).rotas.get_version()
 
 
 class TestExportacao:
