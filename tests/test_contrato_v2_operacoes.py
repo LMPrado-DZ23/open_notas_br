@@ -181,7 +181,8 @@ async def test_homologacao_sem_protocolo_nao_grava_prova_e_a_repeticao_vai_ao_au
     primeira = await _inutilizar(cliente, tenant_pronto, corpo)
     assert primeira.status_code == 504, primeira.text
     assert primeira.json()["pode_ter_sido_processada"] is True
-    assert await sessao_db.scalar(select(func.count()).select_from(NfeInutilizacao)) == 0
+    reservada = (await sessao_db.scalars(select(NfeInutilizacao))).one()
+    assert (reservada.cstat, reservada.protocolo) == (None, None)
     gravado = await sessao_db.scalar(
         select(InutilizacaoV2.estado).where(InutilizacaoV2.referencia == corpo["referencia"])
     )
@@ -195,7 +196,7 @@ async def test_homologacao_sem_protocolo_nao_grava_prova_e_a_repeticao_vai_ao_au
 
     transporte_falso["impl"] = ja_inutilizada
     segunda = await _inutilizar(cliente, tenant_pronto, corpo)
-    assert len(idas) == 1, "a repetição vai ao autorizador: nada foi gravado como prova"
+    assert len(idas) == 1, "a repetição vai ao autorizador: a faixa reservada não é prova"
     assert segunda.status_code == 201, segunda.text
     assert segunda.json()["estado"] == "situacao_incerta"
     assert segunda.json()["prova"]["cStat"] == "256"
@@ -310,6 +311,7 @@ async def test_serie_vazia(cliente, tenant_pronto):
         "denegados": [],
         "em_aberto": [],
         "inutilizadas": [],
+        "em_inutilizacao": [],
         "lacunas": [],
     }
 

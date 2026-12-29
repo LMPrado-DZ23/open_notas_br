@@ -5259,3 +5259,44 @@ ficava pendente para sempre, com o número reservado.
 - Nenhuma transmissão real: tudo com autorizador dublê.
 
 Testes: `tests/test_v2_epec_fim.py` e `tests/test_migration_0106.py`.
+
+## 2026-12-29 — Um número nunca está em envio de emissão e de inutilização ao mesmo tempo
+
+**O problema.** A inutilização conferia as notas da faixa e ia à rede sem deixar marca: enquanto ela esperava a SEFAZ, uma NF-e, um EPEC ou uma
+FS-DA com o mesmo número entrava. No inverso, a NF-e normal na rede não impedia a inutilização. Os dois podiam ser aceitos (MOC 7.0,
+§3.3.17.2 B, p. 41). A trava da faixa (ADR 0011) também ficava segura durante a rede.
+
+1. **A linha de `nfe_inutilizacoes` é a reserva.** Ela é gravada antes do envio, sem `cstat`, sob a trava do contador da série, que é a mesma da
+   emissão, e confirmada antes da rede. Nada fica travado durante o envio.
+2. **A emissão não usa número de faixa inutilizada ou em inutilização.** O número automático pula a faixa; o explícito recebe 409
+   `NUMERO_EM_USO`; o da tentativa rejeitada não é reaproveitado, e a venda sai com o próximo. A nota já numerada que volta à rede (recusada na
+   regularização ou no EPEC) recebe 409 enquanto a inutilização não tem desfecho. Vale para NF-e e NFC-e, na `/v1` e na `/v2`, em emissão normal,
+   EPEC, FS-DA, off-line e NFC-e só gerada. Os outros modelos não têm inutilização.
+3. **A inutilização não sai com nota sem desfecho na faixa:** 409 `NUMERO_EM_USO`, com a chave e a consulta a fazer. Entra aqui a nota na rede, a
+   que ficou sem resposta e a gerada e não transmitida. Se a consulta responde 217, o número fica livre. A autorizada segue para a SEFAZ,
+   que a recusa (241).
+4. **Sem resposta, a faixa continua ocupada.** Não há consulta de inutilização na SEFAZ: a prova é repetir o mesmo pedido. A SEFAZ
+   procura, nesta ordem, pedido igual (563, com o protocolo do primeiro, §5.3.5, p. 81), faixa que se cruza (256) e número já usado (241)
+   (Tabela 5-12, pp. 80-81). Por isso:
+
+   | Resposta à repetição | Efeito |
+   |---|---|
+   | 102, 256 ou 563 | faixa inutilizada |
+   | 241 | prova que o primeiro envio não ficou registrado: a faixa é devolvida |
+   | outra recusa, queda, retorno ilegível ou de outra faixa | 504, faixa ainda ocupada |
+
+   No primeiro envio, qualquer recusa devolve a faixa. Circuito aberto e certificado que não abre também: nada saiu.
+5. **O envio em andamento vale por três minutos** (`reservada_ate`, o mesmo prazo do evento). Nesse tempo o mesmo pedido recebe 409
+   `IDEMPOTENCIA_EM_ANDAMENTO`. Se o processo caiu, depois do prazo o pedido pode ser repetido. A resposta que chega atrasada não apaga a prova
+   que a repetição gravou.
+6. **O ambiente entra na unicidade da faixa.** A faixa inutilizada em homologação respondia "já inutilizada" ao pedido de produção, sem
+   ir à SEFAZ. A coluna `ambiente` é lida pelo banco do `tpAmb` do pedido gravado.
+7. **`GET /v2/{modelo}/series/{serie}` ganha `em_inutilizacao`:** as faixas na rede ou sem resposta, que não são lacuna.
+
+### O que fica fora
+
+- O 256 não diz qual número da faixa já estava inutilizado, e o motor continua marcando a faixa pedida inteira.
+- A nota numerada fora do motor (outro sistema na mesma série) só é vista pela SEFAZ.
+- Nenhuma transmissão real: tudo com autorizador dublê.
+
+Testes: `tests/test_inutilizacao_emissao_corrida.py`, `tests/test_inutilizacao_corrida.py` e `tests/test_migration_0106.py`.

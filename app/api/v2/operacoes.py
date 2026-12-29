@@ -2,10 +2,10 @@
 
 Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
 
-- `POST /v2/{modelo}/inutilizacoes` chama `app.nfe.inutilizacao_servico.inutilizar` (o mesmo do
+- `POST /v2/{modelo}/inutilizacoes` chama `app.nfe.inutilizacao_servico` (o mesmo do
   `POST /v1/nfe/inutilizacao`) e acrescenta a idempotência por `referencia` e o bloco `prova`. Em AC, BA e SP o serviço
   acabou em 11/11/2026 (NT 2023.002 v1.02): recusa local, e a série não sugere inutilizar (ONB-042).
-  Repetir a mesma referência depois de um timeout é seguro: o autorizador responde 256 ("já inutilizado"), que
+  Repetir a mesma referência depois de um timeout é seguro: o autorizador responde 563 (pedido igual já registrado), que
   o serviço do v1 já trata como o mesmo fato registrado;
 - `GET /v2/{modelo}/series/{serie}` lê o contador de `app/nfe/numeracao.py` e os documentos e inutilizações da
   série, que é do emitente e do ambiente: próximo número, último autorizado,
@@ -42,14 +42,13 @@ from app.api.v2.documentos import (
     exigir_ambiente,
 )
 from app.certificates import service as certificados
+from app.certificates.cofre import ErroCertificado
 from app.contingencia import regras
-from app.contingencia import servico as servico_contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import series_nfse
 from app.contrato_v2 import status_servico as status_por_modelo
 from app.contrato_v2.modelos import MODELOS, ModeloV2
-from app.contrato_v2.numeracao import CSTAT_INUTILIZADA
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.serie import (
     COM_PROTOCOLO,
@@ -86,13 +85,21 @@ from app.nfe import contingencia
 from app.nfe.evento import PADRAO_PROTOCOLO
 from app.nfe.identidade import recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import (
+    CSTAT_INUTILIZADA,
     MAX_JUSTIFICATIVA,
     MIN_JUSTIFICATIVA,
     exigir_inutilizacao,
     montar_inutilizacao,
     tem_inutilizacao,
 )
-from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
+from app.nfe.inutilizacao_servico import (
+    FaixaJaInutilizada,
+    InutilizacaoRecusada,
+    Reserva,
+    desistir,
+    reservar_faixa,
+    transmitir,
+)
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
@@ -190,11 +197,18 @@ async def _saida_inutilizacao(
 
 
 def _estado_da_linha(linha: NfeInutilizacao) -> str:
-    """Homologada só com prova: cStat 102/256 e protocolo de 15 ou 17 dígitos (NT 2025.002-RTC v1.62, §5.4, DR17)."""
+    """Homologada só com prova: cStat 102, 256 ou 563 e protocolo de 15 ou 17 dígitos (NT 2025.002-RTC v1.62, §5.4, DR17)."""
     prova = _prova_inutilizacao(linha)
     com_protocolo = re.fullmatch(PADRAO_PROTOCOLO, prova.nProt or "")
     completa = prova.cStat in CSTAT_INUTILIZADA and com_protocolo
     return "homologada" if completa else "situacao_incerta"
+
+
+async def _esquecer(db: AsyncSession, registro_id: Any, reserva: Reserva) -> None:
+    """Nada deste envio saiu: a referência nova some e pode ser repetida. A que já tinha saído antes continua incerta."""
+    if not reserva.repetida:
+        await db.delete(await _relido(db, registro_id))
+        await db.commit()
 
 
 async def _relido(db: AsyncSession, registro_id: Any) -> InutilizacaoV2:
@@ -212,7 +226,8 @@ async def _relido(db: AsyncSession, registro_id: Any) -> InutilizacaoV2:
         200: {"description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"},
         409: {
             "description": (
-                "Referência com outro corpo; ou NUMERO_EM_USO: a faixa tem nota em contingência ainda sem desfecho"
+                "Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho; ou "
+                "IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa já está sendo inutilizada"
             )
         },
         504: {"description": "Autorizador sem resposta: repita a mesma referência"},
@@ -260,7 +275,7 @@ async def inutilizar_faixa(
         if existente.estado != "situacao_incerta":
             response.status_code = 200
             return await _saida_inutilizacao(db, existente, pedido, ja_existia=True)
-        # Sem resposta da vez anterior: repetir é seguro (256 = o mesmo fato já registrado).
+        # Sem resposta da vez anterior: repetir é seguro, e é o que prova o desfecho (563, com o protocolo do primeiro).
 
     exigir_inutilizacao(pedido.uf)
     registro_cert = await certificados.ativo(db, tenant.id)
@@ -282,7 +297,7 @@ async def inutilizar_faixa(
     ano = pedido.ano or datetime.now(UTC).astimezone(FUSO_BRASILIA).strftime("%y")
     try:
         # Limites do leiaute conferidos antes de gravar qualquer coisa: o que falhar aqui é erro do pedido.
-        montar_inutilizacao(
+        faixa = montar_inutilizacao(
             cuf=cuf,
             ano=ano,
             cnpj=cnpj,
@@ -295,16 +310,6 @@ async def inutilizar_faixa(
         )
     except ErroValidacaoNFe as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    await servico_contingencia.exigir_numeros_livres(
-        db,
-        tenant_id=tenant.id,
-        cnpj=cnpj,
-        ambiente=tp_amb_do_contrato_v2(pedido.ambiente),
-        modelo=str(cfg.codigo),
-        serie=pedido.serie,
-        numero_inicial=pedido.numero_inicial,
-        numero_final=pedido.numero_final,
-    )
     registro = existente or InutilizacaoV2(
         tenant_id=tenant.id,
         modelo=str(modelo),
@@ -314,46 +319,50 @@ async def inutilizar_faixa(
         estado="situacao_incerta",
     )
     db.add(registro)
-    # Gravado como incerto antes do envio: um timeout deixa a referência reconhecível para a repetição.
-    await db.commit()
-    registro_id = registro.id
     tenant_id, ator = tenant.id, tenant.api_key_prefix
-
+    reserva: Reserva | None = None
     try:
+        reserva = await reservar_faixa(
+            db,
+            tenant_id=tenant_id,
+            pedido=faixa,
+            certificado=certificado,
+            ja_enviada=existente is not None,
+        )
+        # Faixa e referência confirmadas antes do envio, e nada travado durante ele: um timeout deixa a referência
+        # reconhecível para a repetição.
+        await db.commit()
+        registro_id = registro.id
         resultado = await executar(
             registro_padrao,
             _circuito(pedido.ambiente, pedido.uf, "inutilizacao", str(cfg.codigo)),
-            lambda: inutilizar(
+            lambda: transmitir(
                 db,
                 tenant_id=tenant_id,
-                cnpj=cnpj,
-                cuf=cuf,
-                ano=ano,
-                modelo=str(cfg.codigo),
-                serie=pedido.serie,
-                numero_inicial=pedido.numero_inicial,
-                numero_final=pedido.numero_final,
-                justificativa=pedido.justificativa,
+                reserva=reserva,
                 url=url,
-                certificado=certificado,
                 transporte=_transporte(pedido.ambiente, transporte_real),
-                tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
             ),
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:
-        # Nada saiu: a referência some e pode ser repetida.
-        await db.delete(await _relido(db, registro_id))
-        await db.commit()
+        assert reserva is not None  # o circuito vem depois da reserva
+        await desistir(db, tenant_id, reserva)
+        await _esquecer(db, registro_id, reserva)
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=reserva.repetida,
             referencia=pedido.referencia,
         ) from exc
+    except (ErroDeCliente, ErroCertificado):
+        # Recusado na reserva, ou o A1 não abriu a conexão: nada saiu.
+        if reserva is not None:
+            await _esquecer(db, registro_id, reserva)
+        raise
     # SOAP Fault como a queda: não prova que a inutilização ficou de fora.
     except (ErroSefazDefinitivo, ErroTransporte, ErroValidacaoNFe) as exc:
-        # Sem resposta, ou resposta que não se lê: o pedido saiu. Fica incerto; repetir é seguro (256).
+        # Sem resposta, ou resposta que não se lê: o pedido saiu. Fica incerto, com a faixa reservada; repetir é seguro.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
             detalhe=str(exc) or "o autorizador não respondeu à inutilização",
@@ -361,29 +370,18 @@ async def inutilizar_faixa(
             referencia=pedido.referencia,
         ) from exc
     except InutilizacaoRecusada as exc:
-        # O serviço do v1 desfaz a transação na recusa; o registro (já gravado) é relido.
         registro = await _relido(db, registro_id)
         registro.estado = "rejeitada"
         registro.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
         linha = None
     except FaixaJaInutilizada as exc:
         # A faixa já tem inutilização gravada (pelo v1 ou por outra referência): é o mesmo fato.
-        registro = await _relido(db, registro_id)
         linha = exc.registro
         registro.nfe_inutilizacao_id = linha.id
         registro.estado = _estado_da_linha(linha)
     else:
         registro = await _relido(db, registro_id)
-        linha = await db.scalar(
-            select(NfeInutilizacao).where(
-                NfeInutilizacao.tenant_id == tenant_id,
-                NfeInutilizacao.modelo == str(cfg.codigo),
-                NfeInutilizacao.serie == resultado.serie,
-                NfeInutilizacao.ano == resultado.ano,
-                NfeInutilizacao.numero_inicial == resultado.numero_inicial,
-                NfeInutilizacao.numero_final == resultado.numero_final,
-            )
-        )
+        linha = await db.get(NfeInutilizacao, resultado.id)
         assert linha is not None  # gravada pelo serviço antes de devolver
         registro.nfe_inutilizacao_id = linha.id
         registro.estado = _estado_da_linha(linha)
@@ -433,6 +431,9 @@ class SerieOut(BaseModel):
         description="sem veredito ou preso em duplicidade: reconsulte antes de decidir"
     )
     inutilizadas: list[FaixaOut]
+    em_inutilizacao: list[FaixaOut] = Field(
+        description="pedido de inutilização na rede ou sem resposta: repita-o para ver o desfecho; a emissão pula esses números"
+    )
     lacunas: list[FaixaOut] = Field(
         description=(
             "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: "
@@ -542,6 +543,7 @@ async def serie_do_modelo(
         denegados=await numeros(DENEGADO),
         em_aberto=await numeros(EM_ABERTO),
         inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(estado.inutilizadas)],
+        em_inutilizacao=[FaixaOut(inicio=i, fim=f) for i, f in sorted(estado.em_inutilizacao)],
         lacunas=[FaixaOut(inicio=i, fim=f) for i, f in estado.lacunas],
         inutilizacao_disponivel=(
             tem_inutilizacao(uf) if uf and modelo not in MOTORES_PROPRIOS else None

@@ -18,6 +18,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -307,8 +308,8 @@ class NfeEvento(Base, MixinId):
 class NfeInutilizacao(Base, MixinId):
     """Inutilização de faixa de numeração (modelos 55/65), com o protocolo do autorizador.
 
-    A faixa é única por emitente/série/ano por `UNIQUE` no banco: pedir a mesma faixa duas vezes é rejeição
-    na SEFAZ (256) e duas linhas contando a mesma história.
+    A linha é gravada antes do envio, sem `cstat`: a faixa está na rede ou ficou sem resposta, e os números dela não se
+    emitem. A faixa é única por emitente, ambiente, série e ano: duas linhas contariam a mesma história.
     """
 
     __tablename__ = "nfe_inutilizacoes"
@@ -331,7 +332,14 @@ class NfeInutilizacao(Base, MixinId):
     #: `TProt` da NF-e e da NFC-e: 15 posições ou 17 (migration 0089).
     protocolo: Mapped[str | None] = mapped_column(String(17))
     xml_pedido: Mapped[str | None] = mapped_column(Text)
+    #: `tpAmb` do pedido, lido dele pelo banco; nulo na linha antiga, gravada sem o pedido.
+    ambiente: Mapped[str | None] = mapped_column(
+        String(1),
+        Computed("\"substring\"(xml_pedido, '<tpAmb>([12])</tpAmb>'::text)", persisted=True),
+    )
     proc_inutilizacao: Mapped[str | None] = mapped_column(Text)
+    #: Até quando o envio em andamento vale; nulo sem envio. Vence sozinha se o processo cair.
+    reservada_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )
@@ -345,6 +353,7 @@ class NfeInutilizacao(Base, MixinId):
             "ano",
             "numero_inicial",
             "numero_final",
+            "ambiente",
             name="uq_nfe_inutilizacoes_faixa",
         ),
         Index("ix_nfe_inutilizacoes_tenant", "tenant_id", "created_at"),

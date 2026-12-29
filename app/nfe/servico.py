@@ -196,6 +196,7 @@ async def emitir(
     url: str,
     ambiente: AmbienteFiscal,
     serie: int = 1,
+    numero: int | None = None,
     ajustar_nota: Callable[[NotaFiscal], None] | None = None,
     ao_persistir: Callable[[FiscalDocument], None] | None = None,
     antes_do_envio: Callable[[], Awaitable[None]] | None = None,
@@ -204,6 +205,9 @@ async def emitir(
 
     `antes_do_envio` roda na transação que grava o documento, depois de tudo o que espera a rede e logo antes do commit
     que antecede o envio: o que ela recusar (levantando) desfaz o documento e o número, e nada sai.
+
+    `numero` é o já escolhido e conferido por quem chama nesta transação (`app.contrato_v2.numeracao.preparar`); sem ele, a
+    série dá o próximo.
 
     `ajustar_nota` recebe a nota já montada e antes do XML (o contrato v2 põe ali os tributos prontos e o
     `dhEmi`). `ao_persistir` recebe o documento com `id` antes do commit que antecede o envio: é o que
@@ -222,14 +226,15 @@ async def emitir(
     # O contrato específico habilita o modelo65; um PedidoNfeIn comum continua restrito ao55.
     eh_nfce = isinstance(pedido, PedidoNfceIn)
     modelo = 65 if eh_nfce else 55
-    numero = await numeracao.reservar(
-        sessao,
-        tenant_id,
-        emitente=pedido.emitente.identificador,
-        ambiente=tp_amb(ambiente),
-        serie=serie,
-        modelo=modelo,
-    )
+    if numero is None:
+        numero = await numeracao.reservar(
+            sessao,
+            tenant_id,
+            emitente=pedido.emitente.identificador,
+            ambiente=tp_amb(ambiente),
+            serie=serie,
+            modelo=modelo,
+        )
 
     nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie, permitir_nfce=eh_nfce)
     # `tpAmb` do XML pela fonte única: o enum da API usa palavra; o leiaute usa dígito.

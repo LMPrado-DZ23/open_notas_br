@@ -246,7 +246,10 @@ async def _avisar_serie(
     estado = await estado_da_serie(sessao, identidade)
     # O número de um documento simulado não se cobra, mesmo rejeitado: a rota da simulação o lista, o aviso não.
     simuladas = await faixas_dos_documentos(sessao, *identidade.documentos(), SIMULADO)
-    buracos = lacunas(estado.proximo - 1, estado.ocupadas + estado.inutilizadas + simuladas)
+    buracos = lacunas(
+        estado.proximo - 1,
+        estado.ocupadas + estado.inutilizadas + estado.em_inutilizacao + simuladas,
+    )
     if not buracos:
         return 0, 0
     faixas = await _faixas_a_avisar(sessao, identidade, buracos, momento - IDADE_DA_LACUNA)

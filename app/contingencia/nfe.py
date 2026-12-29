@@ -76,6 +76,7 @@ async def emitir_sem_autorizacao(
     certificado: object,
     ambiente: AmbienteFiscal,
     ator: str,
+    numero: int | None = None,
     ajustar_nota: Callable[[NotaFiscal], None] | None = None,
     refeita: DocumentoContingencia | None = None,
     antes_de_auditar: Callable[[], Awaitable[None]] | None = None,
@@ -86,19 +87,19 @@ async def emitir_sem_autorizacao(
     tenant e vem depois das outras travas (`app.core.auditoria.registrar`): no `/v2`, a venda conferida de novo com
     os documentos da cadeia travados.
 
-    `ajustar_nota` recebe a nota antes do XML, como em `app.nfe.servico.emitir` (o contrato v2 põe ali o `dhEmi` e o
-    número reaproveitado). `refeita` é a linha da nota rejeitada na regularização que esta corrige com o mesmo número: a
-    linha, com o EPEC que ela já tem, passa para o documento novo."""
+    `numero` e `ajustar_nota` são os de `app.nfe.servico.emitir`. `refeita` é a linha da nota rejeitada na regularização
+    que esta corrige com o mesmo número: a linha, com o EPEC que ela já tem, passa para o documento novo."""
     eh_nfce = isinstance(pedido, PedidoNfceIn)
     modelo = "65" if eh_nfce else "55"
-    numero = await numeracao.reservar(
-        sessao,
-        tenant_id,
-        emitente=pedido.emitente.identificador,
-        ambiente=tp_amb(ambiente),
-        serie=pedido.serie,
-        modelo=int(modelo),
-    )
+    if numero is None:
+        numero = await numeracao.reservar(
+            sessao,
+            tenant_id,
+            emitente=pedido.emitente.identificador,
+            ambiente=tp_amb(ambiente),
+            serie=pedido.serie,
+            modelo=int(modelo),
+        )
     nota = montar_nota(pedido, numero=numero, serie=pedido.serie, permitir_nfce=eh_nfce)
     nota.ambiente = tp_amb(ambiente)
     # Contingência também leva o `infRespTec` do tenant, com o CSRT da UF (V7 §10.10, NT 2018.005).
@@ -107,7 +108,6 @@ async def emitir_sem_autorizacao(
     )
     if ajustar_nota is not None:
         ajustar_nota(nota)
-        numero = nota.numero
     assinada = gerar_e_assinar_nfe(nota, certificado)  # type: ignore[arg-type]
     validar_xsd(assinada)
 
@@ -312,6 +312,7 @@ async def registrar_epec_da_nfe(
     if contingencia.epec_registro(linha) is not None:
         # EPEC registrado não sai de novo, e nada muda na linha: uma recusa do reenvio a tiraria da fila.
         return
+    await contingencia.exigir_fora_de_inutilizacao(sessao, linha)
     reservado = contingencia.reservar_epec(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
     )

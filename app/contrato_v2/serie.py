@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import servico as contingencia
 from app.contrato_v2 import prova as provas
-from app.contrato_v2.numeracao import CSTAT_INUTILIZADA, CSTAT_NUMERO_PRESO
+from app.contrato_v2.numeracao import CSTAT_NUMERO_PRESO
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import TipoDocumento
@@ -106,12 +106,14 @@ class Identidade:
             numeracao.documento_da_identidade(emitente=self.emitente, ambiente=self.ambiente),
         )
 
-    def inutilizacoes(self) -> tuple[ColumnElement[bool], ...]:
+    def inutilizacoes(
+        self, situacao: ColumnElement[bool] = numeracao.INUTILIZADA
+    ) -> tuple[ColumnElement[bool], ...]:
         return (
             NfeInutilizacao.tenant_id == self.tenant_id,
             NfeInutilizacao.modelo == str(self.modelo),
             cast(NfeInutilizacao.serie, Integer) == self.serie,
-            NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA),
+            situacao,
             numeracao.inutilizacao_da_identidade(emitente=self.emitente, ambiente=self.ambiente),
         )
 
@@ -122,7 +124,9 @@ class EstadoDaSerie:
     #: Faixas com documento que segura o número.
     ocupadas: list[tuple[int, int]]
     inutilizadas: list[tuple[int, int]]
-    #: Faixas de 1 até o último número reservado sem documento que o segure nem inutilização.
+    #: Faixas com pedido de inutilização na rede ou sem resposta.
+    em_inutilizacao: list[tuple[int, int]]
+    #: Faixas de 1 até o último número reservado sem documento que o segure nem inutilização, pedida ou feita.
     lacunas: list[tuple[int, int]]
     #: Chave de um documento da série (os dois primeiros dígitos são a UF).
     chave: str | None
@@ -173,14 +177,17 @@ async def estado_da_serie(db: AsyncSession, identidade: Identidade) -> EstadoDaS
         modelo=identidade.modelo,
     )
     ocupadas = await faixas_dos_documentos(db, *identidade.documentos(), OCUPA)
-    inutilizadas = [
-        (int(inicio), int(fim))
-        for inicio, fim in await db.execute(
+
+    async def faixas(situacao: ColumnElement[bool]) -> list[tuple[int, int]]:
+        linhas = await db.execute(
             select(NfeInutilizacao.numero_inicial, NfeInutilizacao.numero_final).where(
-                *identidade.inutilizacoes()
+                *identidade.inutilizacoes(situacao)
             )
         )
-    ]
+        return [(int(inicio), int(fim)) for inicio, fim in linhas]
+
+    inutilizadas = await faixas(numeracao.INUTILIZADA)
+    em_inutilizacao = await faixas(numeracao.EM_INUTILIZACAO)
     chave = await db.scalar(
         select(FiscalDocument.chave)
         .where(*identidade.documentos(), FiscalDocument.chave.is_not(None))
@@ -190,6 +197,7 @@ async def estado_da_serie(db: AsyncSession, identidade: Identidade) -> EstadoDaS
         proximo=proximo,
         ocupadas=ocupadas,
         inutilizadas=inutilizadas,
-        lacunas=lacunas(proximo - 1, ocupadas + inutilizadas),
+        em_inutilizacao=em_inutilizacao,
+        lacunas=lacunas(proximo - 1, ocupadas + inutilizadas + em_inutilizacao),
         chave=chave,
     )

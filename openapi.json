@@ -33652,7 +33652,7 @@
             "description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"
           },
           "409": {
-            "description": "Referência com outro corpo; ou NUMERO_EM_USO: a faixa tem nota em contingência ainda sem desfecho"
+            "description": "Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho; ou IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa já está sendo inutilizada"
           },
           "504": {
             "description": "Autorizador sem resposta: repita a mesma referência"
@@ -82205,7 +82205,7 @@
           "homologada": {
             "type": "boolean",
             "title": "Homologada",
-            "description": "true só com cStat 102"
+            "description": "true só com cStat 102; 256 e 563 dizem que a faixa já estava inutilizada"
           }
         },
         "type": "object",
@@ -103063,6 +103063,14 @@
             "type": "array",
             "title": "Inutilizadas"
           },
+          "em_inutilizacao": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaOut"
+            },
+            "type": "array",
+            "title": "Em Inutilizacao",
+            "description": "pedido de inutilização na rede ou sem resposta: repita-o para ver o desfecho; a emissão pula esses números"
+          },
           "lacunas": {
             "items": {
               "$ref": "#/components/schemas/FaixaOut"
@@ -103093,6 +103101,7 @@
           "denegados",
           "em_aberto",
           "inutilizadas",
+          "em_inutilizacao",
           "lacunas",
           "inutilizacao_disponivel"
         ],

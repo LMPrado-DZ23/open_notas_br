@@ -19,14 +19,13 @@ Daí as regras daqui:
   sem 205/206/218/539 e sem outra tentativa que já o tenha reaproveitado. Sem isso o número vira lacuna que exigiria
   inutilização (MOC 7.0 §5.3);
 - **número explícito** (ONB-023): só em `regularizacao` e `migracao`, e só se ninguém o usou (documento do
-  mesmo emitente, na série e no ambiente) nem ele está numa faixa inutilizada;
+  mesmo emitente, na série e no ambiente) nem ele está numa faixa inutilizada ou em inutilização;
 - tudo sob **trava** transacional por tenant/modelo/série/ambiente e com a linha da numeração travada antes da
   conferência, para duas requisições simultâneas nunca usarem o mesmo número nem deixarem número perdido.
 
-O contador continua sendo o de `app/nfe/numeracao.py` (o serviço de emissão sempre reserva um número). Para usar
-um número escolhido, o contador é ajustado na mesma transação para `max(próximo, número + 1) - 1`: a reserva do
-serviço volta a deixá-lo em `max(próximo, número + 1)`. Saldo: nenhum número reservado à toa, e o contador
-nunca fica atrás de um número já usado.
+O contador continua sendo o de `app/nfe/numeracao.py`. Com um número escolhido, ele vai na mesma transação para
+`max(próximo, número + 1)`, e o serviço de emissão recebe o número em vez de reservar outro: nenhum número é reservado
+à toa, e o contador nunca fica atrás de um número já usado.
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ import uuid
 from typing import Any, Literal
 
 from pydantic import Field
-from sqlalchemy import Integer, cast, func, literal, select, update
+from sqlalchemy import func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contrato_v2.complementos import (
@@ -51,7 +50,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.idempotencia_corpo import sem_nulos
 from app.db.models.contrato_v2 import DocumentoV2
-from app.db.models.invoice import FiscalDocument, NfeInutilizacao
+from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.nfe import numeracao
 from app.nfe.pedido import EmitenteIn
@@ -63,8 +62,6 @@ from notasbr.chave import cnpj_da_chave
 #: chave responde 217, mas isso não o devolve. 691 e 692: a SEFAZ tem para o número o EPEC de outra chave (MOC 7.0 Anexo I,
 #: 2AB08-20 e 2AB08-10). (O 204, duplicidade com a mesma chave, não prende: a chave era a nossa.)
 CSTAT_NUMERO_PRESO = frozenset({"205", "206", "218", "539", "691", "692"})
-#: Inutilização homologada (102) ou já existente no autorizador (256): a faixa está fora de uso.
-CSTAT_INUTILIZADA = ("102", "256")
 
 
 class PedidoV2NumeradoIn(PedidoV2In):
@@ -280,42 +277,17 @@ async def _numero_livre(
     )
     if usado is not None:
         return False
-    return not await numero_inutilizado(
+    fim = await numeracao.fim_da_faixa(
         db,
-        tenant_id=tenant_id,
+        tenant_id,
+        numeracao.FORA_DE_USO,
         emitente=emitente,
-        tp_amb=tp_amb,
-        modelo=modelo,
+        ambiente=tp_amb,
         serie=serie,
+        modelo=int(modelo),
         numero=numero,
     )
-
-
-async def numero_inutilizado(
-    db: AsyncSession,
-    *,
-    tenant_id: uuid.UUID,
-    emitente: str,
-    tp_amb: str,
-    modelo: str,
-    serie: int,
-    numero: int,
-) -> bool:
-    """O número está numa faixa inutilizada pela identidade (homologada ou já existente no autorizador)."""
-    inutilizado = await db.scalar(
-        select(NfeInutilizacao.id)
-        .where(
-            NfeInutilizacao.tenant_id == tenant_id,
-            NfeInutilizacao.modelo == modelo,
-            cast(NfeInutilizacao.serie, Integer) == serie,
-            NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA),
-            numeracao.inutilizacao_da_identidade(emitente=emitente, ambiente=tp_amb),
-            cast(NfeInutilizacao.numero_inicial, Integer) <= numero,
-            cast(NfeInutilizacao.numero_final, Integer) >= numero,
-        )
-        .limit(1)
-    )
-    return inutilizado is not None
+    return fim is None
 
 
 async def preparar(
@@ -357,7 +329,7 @@ async def preparar(
         if explicito:
             raise ErroDeCliente(
                 CodigoErro.NUMERO_EM_USO,
-                detalhe=f"o número {numero} da série {serie} já foi usado ou está inutilizado",
+                detalhe=f"o número {numero} da série {serie} já foi usado, está inutilizado ou em inutilização",
                 numero=numero,
                 serie=serie,
             )
@@ -372,7 +344,7 @@ async def preparar(
             NumeracaoIdentidade.serie == serie,
             NumeracaoIdentidade.modelo == int(modelo),
         )
-        .values(proximo_numero=func.greatest(coluna, literal(numero + 1)) - 1)
+        .values(proximo_numero=func.greatest(coluna, literal(numero + 1)))
     )
     return numero
 
@@ -382,7 +354,6 @@ __all__ = [
     "PedidoV2NumeradoIn",
     "conferir_numero_explicito",
     "manter_marca_do_numero",
-    "numero_inutilizado",
     "numero_reaproveitavel",
     "preparar",
 ]

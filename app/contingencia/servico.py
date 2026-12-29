@@ -38,7 +38,8 @@ from app.db.models.contingencia import (
 )
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
-from app.nfe import veredito
+from app.nfe import numeracao, veredito
+from app.nfe.identidade import SERIES_CHAVE_CPF
 
 #: `ultimo_motivo` da linha marcada antes da rede; todo desfecho o troca.
 EM_VOO = "transmissão em andamento: aguardando o autorizador"
@@ -223,6 +224,42 @@ async def exigir_numeros_livres(
                 f"a faixa tem o número da nota {presa}, emitida em contingência e ainda sem desfecho: nada foi enviado"
             ),
             proxima_acao=f"consulte GET /v1/contingencia/{presa}",
+        )
+
+
+async def exigir_fora_de_inutilizacao(sessao: AsyncSession, linha: DocumentoContingencia) -> None:
+    """Antes de reservar o envio da nota já numerada (ou do EPEC dela): 409 com o número em inutilização. A recusada liberou o
+    número, e o pedido dele pode estar na rede. Trava o contador da série até o commit da reserva, como a inutilização."""
+    # Posições da chave de acesso: CNPJ 7 a 20, série 23 a 25 e número 26 a 34.
+    emitente, serie, numero = linha.chave[6:20], int(linha.chave[22:25]), int(linha.chave[25:34])
+    if linha.modelo not in ("55", "65") or serie in SERIES_CHAVE_CPF:
+        # Só a NF-e e a NFC-e têm inutilização, e não a do emitente pessoa física.
+        return
+    modelo = int(linha.modelo)
+    await numeracao.travar_contador(
+        sessao,
+        linha.tenant_id,
+        emitente=emitente,
+        ambiente=linha.ambiente,
+        serie=serie,
+        modelo=modelo,
+    )
+    if await numeracao.fim_da_faixa(
+        sessao,
+        linha.tenant_id,
+        numeracao.EM_INUTILIZACAO,
+        emitente=emitente,
+        ambiente=linha.ambiente,
+        serie=serie,
+        modelo=modelo,
+        numero=numero,
+    ):
+        raise ErroDeCliente(
+            CodigoErro.NUMERO_EM_USO,
+            detalhe=(
+                f"o número {numero} da série {serie} está num pedido de inutilização ainda sem desfecho: nada foi enviado"
+            ),
+            proxima_acao="repita o pedido de inutilização da faixa para ver o desfecho; recusado, a nota pode ser enviada",
         )
 
 
@@ -592,6 +629,7 @@ __all__ = [
     "encerrar_sem_epec",
     "envio_vigente",
     "epec_registro",
+    "exigir_fora_de_inutilizacao",
     "exigir_numeros_livres",
     "exigir_sem_envio_vigente",
     "instante_do_registro",

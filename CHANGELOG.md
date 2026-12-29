@@ -27,6 +27,13 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * Inutilizar faixa com o número de nota em contingência sem desfecho, ou com EPEC registrado e não autorizada, responde 409
   `NUMERO_EM_USO`, na `/v1` e na `/v2`. Em `GET /v2/{modelo}/series/{serie}` esse número aparece em aberto, e o de nota recusada com 691 ou
   692 não aparece como lacuna.
+* **Um número não é emitido e inutilizado ao mesmo tempo**, na `/v1` e na `/v2`. A faixa pedida fica reservada antes do envio: a emissão pula
+  esses números, e o número explícito recebe 409 `NUMERO_EM_USO`. Inutilizar faixa com nota na rede, sem resposta ou gerada e não transmitida
+  também é 409 `NUMERO_EM_USO`, até a consulta dar o desfecho dela.
+* Inutilização sem resposta mantém a faixa reservada: repita o mesmo pedido. O 563 (pedido igual já registrado) vale como prova, com o
+  protocolo do primeiro. Uma recusa que não fala da faixa, na repetição, é 504, e não mais 422. O mesmo pedido enquanto o primeiro está na rede
+  recebe 409 `IDEMPOTENCIA_EM_ANDAMENTO`. `GET /v2/{modelo}/series/{serie}` traz as faixas pendentes em `em_inutilizacao`.
+* A faixa inutilizada em homologação não impede mais a mesma faixa em produção.
 * `POST /v1/contingencia/{chave}/epec` com o EPEC já registrado devolve a linha sem reenviar o evento.
 * A NF-e em FS-DA (`tpEmis` 5) passa a ter `prazo_transmissao`: 168 horas da emissão (Ajuste SINIEF 07/05, cláusula 11ª, § 7º).
 * `POST /v1/contingencia/{chave}/transmitir` responde 409 à NF-e em EPEC cujo evento não foi registrado. Antes a enviava, e o autorizador a

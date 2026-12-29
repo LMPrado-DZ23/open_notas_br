@@ -49,6 +49,9 @@ FONTE_INUTILIZACAO_ENCERRADA: Final = "NT 2023.002 v1.02, §2.5 e regra I01a (re
 
 #: 102 = inutilização de número homologada. É o único desfecho que vale como sucesso.
 CSTAT_HOMOLOGADA: Final = "102"
+#: A faixa está fora de uso no autorizador: homologada agora (102) ou antes. 256: algum número dela já estava numa faixa
+#: inutilizada; 563: já há pedido igual, e a resposta traz o protocolo dele (MOC 7.0 §5.3.5, regras I07 e I07a, p. 80-81).
+CSTAT_INUTILIZADA: Final = (CSTAT_HOMOLOGADA, "256", "563")
 
 
 @dataclass(frozen=True, slots=True)

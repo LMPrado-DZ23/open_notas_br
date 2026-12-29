@@ -161,6 +161,7 @@ from app.nfe import (
     entrega,
     evento_proprio,
     evento_servico,
+    numeracao,
     prorrogacao,
     qrcode_uf,
     svrs,
@@ -1738,23 +1739,18 @@ async def emitir_documento(
     db.add(registro)
     await db.flush()
 
-    escolhido: dict[str, int | None] = {"numero": None}
     #: `cNF` da tentativa descartada que entrega o número: a refeita sai com a mesma chave (MOC 7.0 §5.1.6).
     cnf_herdado: list[str] = []
 
     def ajustar(nota: NotaFiscal) -> None:
         # O conteúdo fiscal pronto já viaja no pedido convertido (`PedidoNfeProntoIn`); só falta o `dhEmi`.
         nota.dh_emissao = convertido.dh_emissao
-        if escolhido["numero"] is not None:
-            nota.numero = escolhido["numero"]
         if cnf_herdado:
             nota.codigo_numerico = cnf_herdado[0]
 
     def ao_persistir(documento: FiscalDocument) -> None:
         registro.fiscal_document_id = documento.id
         registro.estado = "processando"
-        if escolhido["numero"] is not None:
-            documento.numero = str(escolhido["numero"])
         if enderecos_svc is not None:
             linhas_svc.append(
                 contingencia.registrar(
@@ -1781,9 +1777,11 @@ async def emitir_documento(
             return None
         return refeita
 
-    async def preparar_numero() -> None:
+    async def preparar_numero() -> int | None:
+        """O número escolhido (explícito ou da tentativa descartada), já reservado; `None`: vale o próximo da série."""
+        escolhido = None
         if numero is not None:
-            escolhido["numero"] = await numeracao_v2.preparar(
+            escolhido = await numeracao_v2.preparar(
                 db,
                 tenant_id=tenant.id,
                 emitente=pedido.emitente.identificador,
@@ -1797,7 +1795,7 @@ async def emitir_documento(
             )
             cnf = _cnf_da_mesma_chave(
                 documento_anterior,
-                numero=escolhido["numero"],
+                numero=escolhido,
                 serie=pedido.serie,
                 emitente=pedido.emitente.identificador,
                 modelo=str(cfg.codigo),
@@ -1813,6 +1811,7 @@ async def emitir_documento(
                 cnf_herdado[:] = [cnf]
                 documento_anterior.chave = None
                 await db.flush()
+        return escolhido
 
     async def reconferir_venda() -> None:
         """A prova de outra tentativa da venda pode ter sido gravada enquanto esta esperava a rede (certificado, status da
@@ -1849,7 +1848,7 @@ async def emitir_documento(
 
     async def emitir_numerado() -> emissao.ResultadoEmissao:
         # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
-        await preparar_numero()
+        escolhido = await preparar_numero()
         return await emissao.emitir(
             db,
             tenant_id=tenant.id,
@@ -1859,6 +1858,7 @@ async def emitir_documento(
             url=url,
             ambiente=ambiente_do_contrato_v2(registro.ambiente),
             serie=pedido.serie,
+            numero=escolhido,
             ajustar_nota=ajustar,
             ao_persistir=ao_persistir,
             antes_do_envio=reconferir_venda,
@@ -2036,7 +2036,7 @@ async def _emitir_sem_autorizacao(
     pedido: PedidoNfeIn,
     certificado: Any,
     transporte: TransporteSOAP,
-    preparar_numero: Callable[[], Awaitable[None]],
+    preparar_numero: Callable[[], Awaitable[int | None]],
     ajustar_nota: Callable[[NotaFiscal], None],
     linha_refeita: Callable[[], DocumentoContingencia | None],
     antes_de_confirmar: Callable[[], Awaitable[None]],
@@ -2052,7 +2052,7 @@ async def _emitir_sem_autorizacao(
     regularização (rota ou worker) o repete. A nota refeita de um EPEC registrado leva a chave dele, e o EPEC não sai
     de novo.
     """
-    await preparar_numero()
+    numero = await preparar_numero()
     try:
         emitido = await contingencia_nfe.emitir_sem_autorizacao(
             db,
@@ -2062,6 +2062,7 @@ async def _emitir_sem_autorizacao(
             certificado=certificado,
             ambiente=ambiente_do_contrato_v2(registro.ambiente),
             ator=tenant.api_key_prefix,
+            numero=numero,
             ajustar_nota=ajustar_nota,
             refeita=linha_refeita(),
             antes_de_auditar=antes_de_confirmar,
@@ -2389,15 +2390,17 @@ async def _perguntar(
         return False
     # A chave gravada; o documento que já tem o protocolo segue para `_completar_prova`, que não pergunta de novo.
     partes = ChaveAcesso.parse(documento.chave or "")
-    return not await numeracao_v2.numero_inutilizado(
+    fim = await numeracao.fim_da_faixa(
         db,
-        tenant_id=tenant.id,
+        tenant.id,
+        numeracao.INUTILIZADA,
         emitente=partes.cnpj,
-        tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
-        modelo=partes.modelo,
+        ambiente=tp_amb_do_contrato_v2(registro.ambiente),
         serie=int(partes.serie),
+        modelo=int(partes.modelo),
         numero=partes.numero_int,
     )
+    return fim is None
 
 
 #: Estados da tentativa que cedeu a chave e cuja nota ainda pode aparecer no autorizador: o lote que chega depois do 217 e

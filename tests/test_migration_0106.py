@@ -1,4 +1,5 @@
-"""Migration 0106 (fim da nota em EPEC nunca registrada e prazo da FS-DA): sobe, desce e sobe com linhas gravadas."""
+"""Migration 0106 (fim da nota em EPEC nunca registrada, prazo da FS-DA e reserva da faixa a inutilizar): sobe, desce e sobe
+com linhas gravadas."""
 
 from __future__ import annotations
 
@@ -62,13 +63,17 @@ def _prazos() -> dict[str, float | None]:
     }
 
 
-def test_a_fsda_antiga_ganha_o_prazo_e_as_outras_ficam_como_estao() -> None:
-    assert not _tem_a_coluna()
+def _criar_o_tenant() -> None:
     _sql(
         "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
         "values ($1, 'mig-0106', 'Migração 0106', 'mig-0106', 'mig-0106')",
         TENANT,
     )
+
+
+def test_a_fsda_antiga_ganha_o_prazo_e_as_outras_ficam_como_estao() -> None:
+    assert not _tem_a_coluna()
+    _criar_o_tenant()
     # FS-DA e SVC sem prazo; o EPEC com um prazo próprio, que ninguém mexe.
     for tp_emis, horas in (("5", None), ("7", None), ("4", 10)):
         documento = uuid.uuid4()
@@ -103,3 +108,48 @@ def test_a_fsda_antiga_ganha_o_prazo_e_as_outras_ficam_como_estao() -> None:
     conferencia = _alembic("check")
     assert conferencia.returncode == 0, conferencia.stdout + conferencia.stderr
     assert _prazos() == {"5": 168, "7": None, "4": 10}
+
+
+def _inutilizar(numero: int, tp_amb: str | None, cstat: str | None = "102") -> None:
+    pedido = None if tp_amb is None else f"<infInut><tpAmb>{tp_amb}</tpAmb></infInut>"
+    _sql(
+        "insert into nfe_inutilizacoes (id, tenant_id, cuf, ano, cnpj, modelo, serie, numero_inicial, numero_final, "
+        "justificativa, xml_pedido, cstat) values (gen_random_uuid(), $1, '52', '26', '11222333000181', '55', '1', "
+        "$2::text, $2::text, 'faixa do teste da migration', $3, $4)",
+        TENANT,
+        str(numero),
+        pedido,
+        cstat,
+    )
+
+
+def _ambientes() -> list[tuple[str, str | None]]:
+    linhas = _sql(
+        "select numero_inicial, ambiente from nfe_inutilizacoes where tenant_id = $1 order by numero_inicial, ambiente",
+        TENANT,
+    )
+    return [(linha[0], linha[1]) for linha in linhas]
+
+
+def test_a_faixa_ganha_o_ambiente_do_pedido_e_o_downgrade_nao_perde_reserva() -> None:
+    _criar_o_tenant()
+    _inutilizar(1, "1")
+    _inutilizar(2, "2")
+    _inutilizar(3, None)
+    assert _alembic("upgrade", "0106").returncode == 0
+    assert _ambientes() == [("1", "1"), ("2", "2"), ("3", None)]
+
+    # A mesma faixa nos dois ambientes passa a caber; a versão anterior não a separa.
+    _inutilizar(1, "2")
+    recusada = _alembic("downgrade", "0100")
+    assert (
+        recusada.returncode != 0 and "1 faixa(s) inutilizada(s) em homologação" in recusada.stderr
+    )
+    _sql("delete from nfe_inutilizacoes where tenant_id = $1 and ambiente = '2'", TENANT)
+
+    _inutilizar(4, "2", cstat=None)
+    recusada = _alembic("downgrade", "0100")
+    assert recusada.returncode != 0 and "1 faixa(s) em inutilização sem desfecho" in recusada.stderr
+    _sql("update nfe_inutilizacoes set cstat = '102' where tenant_id = $1", TENANT)
+    descida = _alembic("downgrade", "0100")
+    assert descida.returncode == 0, descida.stderr
