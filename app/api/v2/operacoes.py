@@ -445,6 +445,28 @@ class FaixaOut(BaseModel):
     fim: int
 
 
+class FaixaEmInutilizacaoOut(FaixaOut):
+    estado: Literal["na_rede", "sem_resposta"]
+    proxima_acao: str
+
+
+#: Não há consulta de inutilização na SEFAZ: a prova é a repetição do pedido (MOC 7.0 §5.3.5).
+_ACAO_DA_FAIXA = {
+    "na_rede": "aguarde: o pedido de inutilização desta faixa está na rede",
+    "sem_resposta": (
+        "repita o mesmo pedido de inutilização, com a mesma `referencia` no `/v2`: é a repetição que dá o desfecho. Até lá "
+        "a emissão pula esses números"
+    ),
+}
+
+
+def _em_inutilizacao(faixa: tuple[int, int], sem_resposta: bool) -> FaixaEmInutilizacaoOut:
+    estado: Literal["na_rede", "sem_resposta"] = "sem_resposta" if sem_resposta else "na_rede"
+    return FaixaEmInutilizacaoOut(
+        inicio=faixa[0], fim=faixa[1], estado=estado, proxima_acao=_ACAO_DA_FAIXA[estado]
+    )
+
+
 class SerieOut(BaseModel):
     modelo: str
     serie: int
@@ -464,8 +486,11 @@ class SerieOut(BaseModel):
         description="sem veredito ou preso em duplicidade: reconsulte antes de decidir"
     )
     inutilizadas: list[FaixaOut]
-    em_inutilizacao: list[FaixaOut] = Field(
-        description="pedido de inutilização na rede ou sem resposta: repita-o para ver o desfecho; a emissão pula esses números"
+    em_inutilizacao: list[FaixaEmInutilizacaoOut] = Field(
+        description=(
+            "pedido de inutilização na rede ou sem resposta (`estado`), com o que fazer em `proxima_acao`; a emissão pula esses "
+            "números"
+        )
     )
     lacunas: list[FaixaOut] = Field(
         description=(
@@ -576,7 +601,10 @@ async def serie_do_modelo(
         denegados=await numeros(DENEGADO),
         em_aberto=await numeros(EM_ABERTO),
         inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(estado.inutilizadas)],
-        em_inutilizacao=[FaixaOut(inicio=i, fim=f) for i, f in sorted(estado.em_inutilizacao)],
+        em_inutilizacao=[
+            _em_inutilizacao(faixa, faixa in estado.sem_resposta)
+            for faixa in sorted(estado.em_inutilizacao)
+        ],
         lacunas=[FaixaOut(inicio=i, fim=f) for i, f in estado.lacunas],
         inutilizacao_disponivel=(
             tem_inutilizacao(uf) if uf and modelo not in MOTORES_PROPRIOS else None

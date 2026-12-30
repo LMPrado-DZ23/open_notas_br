@@ -333,7 +333,9 @@ async def test_sem_resposta_a_faixa_continua_ocupada_ate_a_repeticao_provar(cena
     assert (await cena.emitir("v2-nfe-1")).status_code == 201
     assert await cena.numeros() == [3] and await cena.reservas() == [("1", "2", None)]
     vista = await cena.serie()
-    assert vista["em_inutilizacao"] == [{"inicio": 1, "fim": 2}]
+    [presa] = vista["em_inutilizacao"]
+    assert (presa["inicio"], presa["fim"], presa["estado"]) == (1, 2, "sem_resposta")
+    assert "repita o mesmo pedido" in presa["proxima_acao"]
     assert (vista["inutilizadas"], vista["lacunas"]) == ([], [])
 
     # Recusa que não chega a olhar a faixa: não diz nada do envio que se perdeu.
@@ -351,6 +353,19 @@ async def test_sem_resposta_a_faixa_continua_ocupada_ate_a_repeticao_provar(cena
     assert vista["inutilizadas"] == [{"inicio": 1, "fim": 2}] and vista["em_inutilizacao"] == []
     if versao == "v2":
         assert provada.json()["estado"] == "homologada"
+
+
+async def test_a_serie_separa_a_faixa_na_rede_da_que_ficou_sem_resposta(cena, monkeypatch) -> None:
+    inutilizacao = await cena.segurar("inutilizacao", cena.inutilizar("v2"))
+    [na_rede] = (await cena.serie())["em_inutilizacao"]
+    assert na_rede["estado"] == "na_rede" and na_rede["proxima_acao"].startswith("aguarde")
+    # O processo caiu no meio: passada a reserva, ninguém mais espera a resposta.
+    vencida = retorno_de_evento.agora() + 2 * retorno_de_evento.RESERVA_DO_EVENTO
+    monkeypatch.setattr(retorno_de_evento, "agora", lambda: vencida)
+    assert (await cena.serie())["em_inutilizacao"][0]["estado"] == "sem_resposta"
+    cena.liberar.set()
+    assert (await inutilizacao).status_code == 201
+    assert (await cena.serie())["em_inutilizacao"] == []
 
 
 async def test_a_referencia_incerta_da_versao_anterior_ocupa_a_faixa_na_repeticao(cena) -> None:

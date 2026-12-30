@@ -3,7 +3,7 @@
 - `contingencia.prazo_proximo` — documento em contingência sem desfecho a até `ANTECEDENCIA_PRAZO` do prazo de
   transmissão (o do `/v1` também; o simulado e o substituído não). Um por chave; vencido o prazo, o aviso é o
   `contingencia.prazo_vencido`.
-- `numeracao.lacuna` — faixa de números sem documento nem inutilização há mais de `IDADE_DA_LACUNA`, por sequência
+- `numeracao.lacuna` — faixa de números sem documento nem inutilização, ou com a inutilização sem resposta, há mais de `IDADE_DA_LACUNA`, por sequência
   (tenant, CNPJ, modelo, série e ambiente) de `numeracao_identidade`, nos modelos 55, 57, 58, 65 e 67. A situação da
   série é a da rota `GET /v2/{modelo}/series/{serie}` (`app.contrato_v2.serie`); o aviso só recorta dela o que já
   passou do prazo, a partir do primeiro número conhecido.
@@ -58,6 +58,7 @@ from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant, TenantCertificate
+from app.nfe import numeracao
 from app.nfe.inutilizacao import tem_inutilizacao
 from app.webhooks import service as webhooks
 from app.webhooks.avisos import LIMIARES_DIAS, limiar_alcancado
@@ -78,6 +79,10 @@ TTL_LACUNAS_SEGUNDOS = 48 * 3600
 #: também (Ajuste SINIEF 21/2010, cláusula décima quarta).
 _COM_INUTILIZACAO = frozenset({55, 65})
 ORIENTACAO_COM_INUTILIZACAO = "confira a faixa no seu sistema; reaproveite o número com `substitui_referencia` ou inutilize a faixa"
+ORIENTACAO_SEM_RESPOSTA = (
+    "o pedido de inutilização desta faixa ficou sem resposta do autorizador, e a emissão pula esses números: repita o mesmo "
+    "pedido até ver o desfecho"
+)
 ORIENTACAO_SEM_INUTILIZACAO = "confira a faixa no seu sistema emissor; não há serviço de inutilização para este modelo nesta UF"
 
 
@@ -163,8 +168,41 @@ def _fora_da_simulacao(identidade: Identidade) -> tuple[ColumnElement[bool], ...
     return (*identidade.documentos(), ~simulado)
 
 
-def _inutilizacoes_fora_da_simulacao(identidade: Identidade) -> tuple[ColumnElement[bool], ...]:
-    return (*identidade.inutilizacoes(), NfeInutilizacao.simulada.is_(False))
+def _inutilizacoes_fora_da_simulacao(
+    identidade: Identidade, situacao: ColumnElement[bool] = numeracao.INUTILIZADA
+) -> tuple[ColumnElement[bool], ...]:
+    return (*identidade.inutilizacoes(situacao), NfeInutilizacao.simulada.is_(False))
+
+
+def _chave_da_faixa_presa(linha_id: object) -> str:
+    """Fora do prefixo das lacunas: a faixa que a recusa soltar volta a ser lacuna, com aviso próprio."""
+    return f"inutilizacao:{linha_id}:numeracao.lacuna"
+
+
+async def _presas_a_avisar(
+    sessao: AsyncSession, identidade: Identidade, momento: datetime
+) -> list[tuple[int, int, str]]:
+    """As inutilizações pedidas há mais de `IDADE_DA_LACUNA`, ainda sem resposta e sem aviso: (início, fim, chave do aviso)."""
+    linhas = (
+        await sessao.execute(
+            select(numeracao.inicio_da_faixa, numeracao.fim_da_faixa, NfeInutilizacao.id)
+            .where(
+                *_inutilizacoes_fora_da_simulacao(identidade, numeracao.sem_resposta(momento)),
+                NfeInutilizacao.created_at < momento - IDADE_DA_LACUNA,
+            )
+            .order_by(numeracao.inicio_da_faixa)
+        )
+    ).all()
+    chaves = {_chave_da_faixa_presa(id_): (inicio, fim) for inicio, fim, id_ in linhas}
+    avisadas = await sessao.scalars(
+        select(WebhookDelivery.chave_evento).where(
+            WebhookDelivery.tenant_id == identidade.tenant_id,
+            WebhookDelivery.consumidor_id.is_(None),
+            WebhookDelivery.chave_evento.in_(chaves),
+        )
+    )
+    ja_avisadas = set(avisadas)
+    return [(*faixa, chave) for chave, faixa in chaves.items() if chave not in ja_avisadas]
 
 
 #: Avisos de lacuna por sequência e rodada; o resto sai nas rodadas seguintes.
@@ -245,10 +283,13 @@ async def _avisar_serie(
         estado.proximo - 1,
         estado.ocupadas + estado.inutilizadas + estado.em_inutilizacao + simuladas,
     )
-    if not buracos:
-        return 0, 0
-    faixas = await _faixas_a_avisar(sessao, identidade, buracos, momento - IDADE_DA_LACUNA)
-    if not faixas:
+    faixas = (
+        await _faixas_a_avisar(sessao, identidade, buracos, momento - IDADE_DA_LACUNA)
+        if buracos
+        else []
+    )
+    presas = await _presas_a_avisar(sessao, identidade, momento)
+    if not faixas and not presas:
         return 0, 0
     tenant = await sessao.get(Tenant, identidade.tenant_id)
     assert tenant is not None  # chave estrangeira com CASCADE
@@ -274,15 +315,17 @@ async def _avisar_serie(
     )
     anteriores = _Alcance(avisadas)
     ultimo_fato = max((de for de, _ in (*estado.ocupadas, *estado.inutilizadas)), default=0)
-    enfileirados = 0
+    orientacao = ORIENTACAO_COM_INUTILIZACAO if com_inutilizacao else ORIENTACAO_SEM_INUTILIZACAO
+    avisos = [(inicio, fim, ORIENTACAO_SEM_RESPOSTA, chave) for inicio, fim, chave in presas]
     for inicio, fim in faixas:
-        if enfileirados == MAX_AVISOS_POR_SERIE:
-            break
         if anteriores.ate_onde(inicio) >= fim:
             continue
         # A faixa do fim da série cresce a cada rejeição: já avisada, só volta quando um número acima a fecha.
         if ultimo_fato <= fim and anteriores.ate_onde(fim) >= inicio:
             continue
+        avisos.append((inicio, fim, orientacao, f"{prefixo}{inicio}-{fim}:numeracao.lacuna"))
+    avisos = avisos[:MAX_AVISOS_POR_SERIE]
+    for inicio, fim, orientacao, chave in avisos:
         await webhooks.enfileirar(
             sessao,
             tenant,
@@ -295,15 +338,12 @@ async def _avisar_serie(
                 "inicio": inicio,
                 "fim": fim,
                 "inutilizacao_disponivel": com_inutilizacao,
-                "orientacao": ORIENTACAO_COM_INUTILIZACAO
-                if com_inutilizacao
-                else ORIENTACAO_SEM_INUTILIZACAO,
+                "orientacao": orientacao,
                 "ocorrido_em": momento.isoformat(timespec="seconds"),
             },
-            chave_evento=f"{prefixo}{inicio}-{fim}:numeracao.lacuna",
+            chave_evento=chave,
         )
-        enfileirados += 1
-    return enfileirados, len(faixas)
+    return len(avisos), len(faixas)
 
 
 async def avisar_lacunas(

@@ -18,6 +18,7 @@ contava número sem registro de quem o usou, a identidade que aparece depois par
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import ColumnElement, Integer, and_, cast, func, literal, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert
@@ -39,6 +40,16 @@ COM_INUTILIZACAO = frozenset({MODELO_NFE, MODELO_NFCE})
 
 #: Pedido de inutilização na rede ou sem resposta: o autorizador pode tê-lo registrado.
 EM_INUTILIZACAO = NfeInutilizacao.cstat.is_(None)
+
+
+def sem_resposta(agora: datetime) -> ColumnElement[bool]:
+    """Das que estão em inutilização, as que nenhum envio segura mais: só a repetição do pedido dá o desfecho."""
+    return and_(
+        EM_INUTILIZACAO,
+        or_(NfeInutilizacao.reservada_ate.is_(None), NfeInutilizacao.reservada_ate <= agora),
+    )
+
+
 #: Só a faixa que o autorizador confirmou inteira: a linha antiga gravada com 256 não prova nenhum número.
 INUTILIZADA = NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA)
 FORA_DE_USO = or_(EM_INUTILIZACAO, INUTILIZADA)

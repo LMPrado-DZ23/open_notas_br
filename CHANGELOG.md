@@ -34,7 +34,9 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   também é 409 `NUMERO_EM_USO`, até a consulta dar o desfecho dela.
 * Inutilização sem resposta mantém a faixa reservada: repita o mesmo pedido. O 563 (pedido igual já registrado) vale como prova, com o
   protocolo do primeiro. Uma recusa que não fala da faixa, na repetição, é 504, e não mais 422. O mesmo pedido enquanto o primeiro está na rede
-  recebe 409 `IDEMPOTENCIA_EM_ANDAMENTO`. `GET /v2/{modelo}/series/{serie}` traz as faixas pendentes em `em_inutilizacao`.
+  recebe 409 `IDEMPOTENCIA_EM_ANDAMENTO`. `GET /v2/{modelo}/series/{serie}` traz as faixas pendentes em `em_inutilizacao`, com `estado`
+  (`na_rede` ou `sem_resposta`) e `proxima_acao`. A que passa de 24 horas sem resposta gera um aviso `numeracao.lacuna`, com a `orientacao` de
+  repetir o pedido.
 * **Inutilização com `cStat` 256 é recusa**, e não mais faixa inutilizada: algum número já pertencia a outra faixa, e nenhum foi inutilizado
   agora (MOC 7.0, §5.3.5). Na `/v1`, 422 (antes, 200 com `homologada: false`); no `/v2`, `estado` `rejeitada` (antes, `homologada` ou
   `situacao_incerta`). As duas trazem `proxima_acao`: pedir só os números que faltam. O pedido repetido volta à SEFAZ.

@@ -5335,5 +5335,9 @@ de 5 a 15, os números 11 a 15 sumiam das lacunas, a emissão os pulava e a SEFA
    protocolo do simulador. A coluna `simulada` entra na unicidade, e nenhuma responde pela outra. A referência real que tinha ficado ligada à
    linha simulada volta à rede quando repetida. A numeração continua dividida entre simulação e homologação: a emissão em homologação
    pula também os números de faixa simulada.
+8. **A faixa sem resposta aparece com o que fazer.** Em `GET /v2/{modelo}/series/{serie}`, cada item de `em_inutilizacao` traz `estado`
+   (`na_rede` ou `sem_resposta`) e `proxima_acao`. Passadas 24 horas sem resposta, sai um `numeracao.lacuna` da faixa, uma vez, com a
+   `orientacao` de repetir o pedido. O contrato do aviso não muda, e a métrica de lacunas continua sem contar essas faixas. O motor não
+   repete o pedido sozinho.
 
 Testes: `tests/test_inutilizacao_faixa_cruzada.py`, `tests/test_numeracao_fora_das_faixas.py` e `tests/test_migration_0106.py`.

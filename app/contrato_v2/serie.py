@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contingencia import servico as contingencia
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.numeracao import CSTAT_NUMERO_PRESO
+from app.core import retorno_de_evento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import TipoDocumento
@@ -126,6 +127,8 @@ class EstadoDaSerie:
     inutilizadas: list[tuple[int, int]]
     #: Faixas com pedido de inutilização na rede ou sem resposta.
     em_inutilizacao: list[tuple[int, int]]
+    #: Das em inutilização, as que ficaram sem resposta.
+    sem_resposta: list[tuple[int, int]]
     #: Faixas de 1 até o último número reservado sem documento que o segure nem inutilização, pedida ou feita.
     lacunas: list[tuple[int, int]]
     #: Chave de um documento da série (os dois primeiros dígitos são a UF).
@@ -188,6 +191,7 @@ async def estado_da_serie(db: AsyncSession, identidade: Identidade) -> EstadoDaS
 
     inutilizadas = await faixas(numeracao.INUTILIZADA)
     em_inutilizacao = await faixas(numeracao.EM_INUTILIZACAO)
+    sem_resposta = await faixas(numeracao.sem_resposta(retorno_de_evento.agora()))
     chave = await db.scalar(
         select(FiscalDocument.chave)
         .where(*identidade.documentos(), FiscalDocument.chave.is_not(None))
@@ -198,6 +202,7 @@ async def estado_da_serie(db: AsyncSession, identidade: Identidade) -> EstadoDaS
         ocupadas=ocupadas,
         inutilizadas=inutilizadas,
         em_inutilizacao=em_inutilizacao,
+        sem_resposta=sem_resposta,
         lacunas=lacunas(proximo - 1, ocupadas + inutilizadas + em_inutilizacao),
         chave=chave,
     )

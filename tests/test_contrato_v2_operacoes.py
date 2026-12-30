@@ -474,7 +474,7 @@ async def test_faixa_inutilizada_pelo_v1_e_o_mesmo_fato(cliente, tenant_pronto, 
     )
     await sessao_db.commit()
 
-    resposta = await _inutilizar(cliente, tenant_pronto, _pedido_inut())
+    resposta = await _inutilizar(cliente, tenant_pronto, _pedido_inut("homologacao"))
 
     assert resposta.status_code == 201, resposta.text
     assert resposta.json()["estado"] == "homologada"

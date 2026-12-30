@@ -31,7 +31,7 @@ from app.nfe.identidade import mascarar
 from app.webhooks import avisos, proativos
 from app.webhooks import service as webhooks
 from app.worker import main as worker
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 
 from tests import contrato_v2_transportes_comum as transportes
 from tests.contingencia_v2_comum import (
@@ -458,7 +458,8 @@ async def _inutilizada(
     inicio: int,
     fim: int,
     *,
-    cstat: str = "102",
+    cstat: str | None = "102",
+    reservada_ate: datetime | None = None,
     v2: str | None = None,
     serie: int = 1,
     modelo: int = 55,
@@ -480,6 +481,7 @@ async def _inutilizada(
         cstat=cstat,
         created_at=criado_em,
         simulada=v2 == "simulacao",
+        reservada_ate=reservada_ate,
     )
     sessao_db.add(linha)
     await sessao_db.flush()
@@ -508,6 +510,52 @@ async def test_faixa_inutilizada_sai_da_lacuna_e_o_resto_nao_repete(sessao_db) -
     # O que sobrou (5 a 9) já foi avisado dentro de 2 a 9.
     assert await _lacunas() == (0, 1)
     await _inutilizada(sessao_db, tenant, 5, 9)
+    assert await _lacunas() == (0, 0)
+
+
+async def test_inutilizacao_sem_resposta_avisa_uma_vez_com_a_acao(sessao_db) -> None:
+    """Sem lacuna nenhuma na série: a faixa presa não some do aviso. O contrato do evento é o mesmo."""
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    await _inutilizada(sessao_db, tenant, 2, 4, cstat=None)
+    assert await _lacunas() == (1, 0)
+    assert await _lacunas(AGORA + timedelta(days=1)) == (0, 0)
+    [aviso] = await _avisos(sessao_db, LACUNA)
+    assert aviso.payload == {
+        "modelo": "55",
+        "serie": 1,
+        "cnpj": CNPJ,
+        "ambiente": "homologacao",
+        "inicio": 2,
+        "fim": 4,
+        "inutilizacao_disponivel": True,
+        "orientacao": proativos.ORIENTACAO_SEM_RESPOSTA,
+        "ocorrido_em": AGORA.isoformat(timespec="seconds"),
+    }
+    # Recusada e solta, a faixa é lacuna, e o aviso dela sai mesmo com o da presa já entregue.
+    await sessao_db.execute(delete(NfeInutilizacao))
+    await sessao_db.commit()
+    await _autorizada(sessao_db, tenant, 5)
+    assert await _lacunas() == (1, 1)
+    [_, lacuna] = await _avisos(sessao_db, LACUNA)
+    assert lacuna.payload["orientacao"] == proativos.ORIENTACAO_COM_INUTILIZACAO
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"criado_em": AGORA - timedelta(hours=23)},
+        {"reservada_ate": AGORA + timedelta(minutes=1)},
+        {"v2": "simulacao"},
+    ],
+    ids=["recente", "na-rede", "simulada"],
+)
+async def test_inutilizacao_que_ainda_nao_esta_presa_nao_avisa(sessao_db, extra) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    await _inutilizada(sessao_db, tenant, 2, 4, cstat=None, **extra)
     assert await _lacunas() == (0, 0)
 
 
