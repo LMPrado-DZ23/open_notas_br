@@ -3675,6 +3675,10 @@ Fonte: Manual de Padrões do DANFE NFC-e e QR Code, versão 6.0, itens 3.1.1 a 3
 - Saíram o título "DANFE NFC-e", o rodapé do produto e a frase sobre tributos sem valor: não estão no modelo. O total aproximado
   dos tributos sai quando o XML traz `vTotTrib`.
 - Limite: o logotipo (3.1.1, opcional) não é impresso no cupom; nenhuma rota recebe logotipo ainda.
+- J24 (58 mm): a biblioteca também recusa largura fora de 80 e 58, e os métodos `pdf_v2` (Python), `pdfV2` e
+  `representacaoContingencia` (TypeScript) aceitam `largura`. Nenhum item do manual impede o cupom em 58 mm. O QR Code
+  mantém os 28 mm nas duas larguras: com o conteúdo no máximo do XSD (1.000 caracteres) o módulo fica com 1,8 ponto a
+  203 dpi e não foi lido na imagem renderizada; até 600 caracteres foi. Falta conferir em impressora térmica.
 
 ## 2026-12-28 — DANFSe no modelo do Anexo I da NT 008
 
