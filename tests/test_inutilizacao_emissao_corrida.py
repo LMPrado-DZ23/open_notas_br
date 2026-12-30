@@ -359,8 +359,9 @@ async def test_a_serie_separa_a_faixa_na_rede_da_que_ficou_sem_resposta(cena, mo
     inutilizacao = await cena.segurar("inutilizacao", cena.inutilizar("v2"))
     [na_rede] = (await cena.serie())["em_inutilizacao"]
     assert na_rede["estado"] == "na_rede" and na_rede["proxima_acao"].startswith("aguarde")
-    # O processo caiu no meio: passada a reserva, ninguém mais espera a resposta.
-    vencida = retorno_de_evento.agora() + 2 * retorno_de_evento.RESERVA_DO_EVENTO
+    # O processo caiu no meio: no fim da reserva, ninguém mais espera a resposta, e o pedido pode ser repetido.
+    async with obter_sessionmaker()() as sessao:
+        vencida = await sessao.scalar(select(NfeInutilizacao.reservada_ate))
     monkeypatch.setattr(retorno_de_evento, "agora", lambda: vencida)
     assert (await cena.serie())["em_inutilizacao"][0]["estado"] == "sem_resposta"
     cena.liberar.set()

@@ -33652,7 +33652,7 @@
             "description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"
           },
           "409": {
-            "description": "Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho; ou IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa já está sendo inutilizada"
+            "description": "Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho, ou cruza outra já inutilizada (`faltam` traz os números a pedir); ou IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa, ou outra que a cruza, está sendo inutilizada ou ficou sem resposta"
           },
           "504": {
             "description": "Autorizador sem resposta: repita a mesma referência"
@@ -68322,6 +68322,38 @@
         ],
         "title": "ExportacaoOut"
       },
+      "FaixaEmInutilizacaoOut": {
+        "properties": {
+          "inicio": {
+            "type": "integer",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "integer",
+            "title": "Fim"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "na_rede",
+              "sem_resposta"
+            ],
+            "title": "Estado"
+          },
+          "proxima_acao": {
+            "type": "string",
+            "title": "Proxima Acao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim",
+          "estado",
+          "proxima_acao"
+        ],
+        "title": "FaixaEmInutilizacaoOut"
+      },
       "FaixaOut": {
         "properties": {
           "inicio": {
@@ -82217,7 +82249,7 @@
           "homologada": {
             "type": "boolean",
             "title": "Homologada",
-            "description": "true só com cStat 102; 256 e 563 dizem que a faixa já estava inutilizada"
+            "description": "true só com cStat 102; 563 diz que a mesma faixa já estava inutilizada"
           }
         },
         "type": "object",
@@ -82356,6 +82388,18 @@
               }
             ],
             "title": "Rejeicao"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "o que fazer com a recusa, quando a faixa cruza outra já inutilizada (256)"
           }
         },
         "type": "object",
@@ -103077,11 +103121,11 @@
           },
           "em_inutilizacao": {
             "items": {
-              "$ref": "#/components/schemas/FaixaOut"
+              "$ref": "#/components/schemas/FaixaEmInutilizacaoOut"
             },
             "type": "array",
             "title": "Em Inutilizacao",
-            "description": "pedido de inutilização na rede ou sem resposta: repita-o para ver o desfecho; a emissão pula esses números"
+            "description": "pedido de inutilização na rede ou sem resposta (`estado`), com o que fazer em `proxima_acao`; a emissão pula esses números"
           },
           "lacunas": {
             "items": {

@@ -1753,8 +1753,13 @@ chave de acesso (MOC 7.0, Visão Geral, §3.3.17.2): sem ela, a contingência EP
 Um número nunca está em envio de emissão e de inutilização ao mesmo tempo. Inutilizar faixa com número de nota ainda
 sem desfecho (na rede, sem resposta, gerada e não transmitida ou em contingência) recebe 409 `NUMERO_EM_USO`, sem ir
 ao autorizador: reconsulte a nota antes. A faixa pedida fica reservada até o desfecho: a emissão pula os números dela,
-e `GET /v2/{modelo}/series/{serie}` a mostra em `em_inutilizacao`. Sem resposta (504), repita o mesmo pedido: é a
-repetição que prova se o primeiro foi registrado.
+e `GET /v2/{modelo}/series/{serie}` a mostra em `em_inutilizacao`, com `estado` e `proxima_acao`. Sem resposta (504),
+repita o mesmo pedido: é a repetição que prova se o primeiro foi registrado. Depois de 24 horas sem resposta, sai um
+aviso `numeracao.lacuna` da faixa, com essa orientação.
+Só o 102 e o 563 (pedido igual já registrado) provam a faixa. O 256 é recusa: algum número já pertencia a outra faixa, e
+nenhum foi inutilizado agora. `estado` vem `rejeitada`, com `proxima_acao`: peça só os números que faltam. Quando o
+motor conhece a outra faixa, o pedido nem sai: 409 `NUMERO_EM_USO`, com `faltam`; se ela ainda está sem desfecho, 409
+`IDEMPOTENCIA_EM_ANDAMENTO`: repita primeiro o pedido dela.
 Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
 
 Três avisos falam de rejeição pelo autorizador:

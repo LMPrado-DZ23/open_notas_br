@@ -231,6 +231,8 @@ async def test_a_resposta_atrasada_depois_da_faixa_devolvida(inutilizar, relogio
     esperado = {"102": "102", "241": "InutilizacaoRecusada", "caiu": "ErroTransporte"}[tardia]
     assert await atrasada == esperado
     assert [cstat for cstat, *_ in await linhas()] == (["102"] if tardia == "102" else [])
+    if tardia == "102":
+        assert await inutilizar(autorizador) == "FaixaJaInutilizada"
 
 
 async def test_o_certificado_que_nao_abre_devolve_a_faixa(inutilizar) -> None:

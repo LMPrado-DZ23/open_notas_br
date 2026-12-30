@@ -1,9 +1,10 @@
 """A ordem única das travas da venda (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`), conferida pelo que cada transação faz.
 
-Cada trava consultiva (`pg_try_advisory_xact_lock`), cada `SELECT ... FOR UPDATE` das tabelas da ordem, cada gravação do contador
-da numeração (que o trava) e cada gravação de pedido de evento é anotada com a conexão que a pediu; o `COMMIT`/`ROLLBACK` fecha a transação. Dentro de cada transação, a primeira vez que
-cada trava aparece tem de seguir a ordem, e o pedido só é gravado com o documento e o registro travados. Um serviço que inverta (a
-anterior antes da venda, o documento antes da venda, a trava do evento com o documento na mão) faz o teste falhar.
+Cada trava consultiva (`pg_try_advisory_xact_lock`), cada `SELECT ... FOR UPDATE` das tabelas da ordem, cada gravação do
+contador da numeração (que o trava) e cada gravação de pedido de evento é anotada com a conexão que a pediu; o
+`COMMIT`/`ROLLBACK` fecha a transação. Dentro de cada transação, a primeira vez que cada trava aparece tem de seguir a ordem, e
+o pedido só é gravado com o documento e o registro travados. Um serviço que inverta (a anterior antes da venda, o documento
+antes da venda, a trava do evento com o documento na mão) faz o teste falhar.
 """
 
 from __future__ import annotations
@@ -13,8 +14,13 @@ import importlib
 import time
 
 import pytest
-from app.db.models.contingencia import DocumentoContingencia
+from app.contingencia import servico as contingencia
+from app.contrato_v2 import contingencia as contingencia_v2
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.invoice import FiscalDocument
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.session import obter_engine, obter_sessionmaker
 from sqlalchemy import event, select, text, update
 from sqlalchemy.util import await_only
@@ -384,6 +390,25 @@ async def test_a_emissao_trava_o_contador_na_ordem(cena, gravador, forma) -> Non
     gravador.conferir_o_contador()
 
 
+@pytest.mark.parametrize("forma", ["v1-nfe-4", "v2-nfe-4"])
+async def test_o_epec_confere_a_inutilizacao_com_o_contador_travado(
+    cena, monkeypatch, forma
+) -> None:
+    """A nota já foi confirmada quando o EPEC dela sai: a conferência precisa do contador outra vez, na transação da reserva."""
+    conferir, livres = contingencia.exigir_fora_de_inutilizacao, []
+
+    async def espiar(sessao, linha) -> None:
+        async with obter_sessionmaker()() as outra:
+            soltos = select(NumeracaoIdentidade.id).with_for_update(skip_locked=True)
+            livres.extend((await outra.scalars(soltos)).all())
+        await conferir(sessao, linha)
+        livres.append("conferida")
+
+    monkeypatch.setattr(contingencia, "exigir_fora_de_inutilizacao", espiar)
+    assert (await cena.emitir(forma)).status_code == 201
+    assert livres == ["conferida"], "o contador estava solto na conferência"
+
+
 @pytest.mark.parametrize("doc", DOCUMENTOS, ids=IDS)
 async def test_a_emissao_v1_dos_servicos_trava_o_contador_na_ordem(
     cliente, sessao_db, transporte_falso, doc, gravador
@@ -408,6 +433,25 @@ async def test_a_substituta_da_venda_em_contingencia_trava_o_contador_na_ordem(
     feita = await emitir(cena.cliente, cena.tenant, "nfe", c)
     assert feita.status_code == 201, feita.text
     gravador.conferir_o_contador()
+
+
+async def test_a_substituta_rele_a_linha_que_mudou_enquanto_esperava_a_trava(cena) -> None:
+    """A sessão já tinha lido a linha recusada; o reenvio a marcou no meio."""
+    _, _, chave = await _recusada_em_contingencia(cena, "5")
+    da_chave = DocumentoContingencia.chave == chave
+    async with obter_sessionmaker()() as sessao, obter_sessionmaker()() as outra:
+        lida = (await sessao.scalars(select(DocumentoContingencia).where(da_chave))).one()
+        documento = await sessao.get(FiscalDocument, lida.fiscal_document_id)
+        assert await contingencia_v2.linha_da_anterior(
+            sessao, lida.tenant_id, documento, tp_emis="1"
+        )
+        await outra.execute(
+            update(DocumentoContingencia).where(da_chave).values(status=STATUS_PENDENTE)
+        )
+        await outra.commit()
+        with pytest.raises(ErroDeCliente) as recusa_:
+            await contingencia_v2.linha_da_anterior(sessao, lida.tenant_id, documento, tp_emis="1")
+    assert recusa_.value.codigo == CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL
 
 
 @pytest.mark.parametrize("versao", ["v1", "v2"])

@@ -147,9 +147,11 @@ async def test_lote_que_chega_depois_do_217_autoriza_na_reconsulta_sem_substitut
     )
 
 
+@pytest.mark.parametrize("simulada", [False, True], ids=["real", "simulada"])
 async def test_numero_inutilizado_encerra_o_erro_envio_sem_perguntar(
-    cliente, tenant_pronto, sefaz, sessao_db
+    cliente, tenant_pronto, sefaz, sessao_db, simulada
 ):
+    """A faixa simulada não prova nada da nota de homologação: a pergunta sai, e acha a nota."""
     corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
     sessao_db.add(
         NfeInutilizacao(
@@ -164,13 +166,15 @@ async def test_numero_inutilizado_encerra_o_erro_envio_sem_perguntar(
             justificativa="numero pulado na emissao",
             cstat="102",
             xml_pedido="<infInut><tpAmb>2</tpAmb></infInut>",
+            simulada=simulada,
         )
     )
     await sessao_db.commit()
     sefaz.recebidas.update(atrasado)
     consultas = sefaz.quantas("consulta")
     lida = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
-    assert lida.json()["estado"] == "erro_envio" and sefaz.quantas("consulta") == consultas
+    assert lida.json()["estado"] == ("autorizado" if simulada else "erro_envio")
+    assert sefaz.quantas("consulta") == consultas + simulada
 
 
 async def test_substituta_rejeitada_por_outro_motivo_nao_esconde_a_autorizacao_da_primeira(

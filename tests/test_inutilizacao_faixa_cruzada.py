@@ -99,6 +99,23 @@ async def test_a_outra_recusa_nao_ganha_a_orientacao_nem_volta_a_rede(cena) -> N
     assert recusada.status_code == 422 and "faltam" not in recusada.json()["proxima_acao"]
 
 
+@pytest.mark.parametrize("refeita_por", ["v1", "v2"])
+async def test_a_recusada_com_256_aceita_a_prova_do_pedido_seguinte(cena, refeita_por) -> None:
+    """Refeita por ela mesma, sem resposta na primeira vez, ou por outro pedido da mesma faixa."""
+    ref = {"referencia": uuid.uuid4().hex}
+    cena.inutilizacao = inutiliza("256")
+    _recusada("v2", await cena.inutilizar("v2", **ref))
+    if refeita_por == "v2":
+        cena.inutilizacao = cai
+        assert (await cena.inutilizar("v2", **ref)).status_code == 504
+    cena.inutilizacao = inutiliza("563")
+    if refeita_por == "v1":
+        assert (await cena.inutilizar("v1")).status_code == 200
+    dados = (await cena.inutilizar("v2", **ref)).json()
+    assert (dados["estado"], dados["rejeicao"], dados["proxima_acao"]) == ("homologada", None, None)
+    assert cena.inutilizacoes == (3 if refeita_por == "v2" else 2)
+
+
 async def test_o_256_de_outra_faixa_nao_solta_a_que_esta_sem_resposta(cena) -> None:
     cena.inutilizacao = cai
     assert (await cena.inutilizar("v1")).status_code == 504
@@ -114,6 +131,7 @@ async def test_o_256_de_outra_faixa_nao_solta_a_que_esta_sem_resposta(cena) -> N
         (5, 15, [(11, 15)]),
         (1, 5, [(1, 1)]),
         (1, 25, [(1, 1), (11, 19), (23, 25)]),
+        (15, 20, [(15, 19)]),
         (10, 10, []),
         (2, 9, []),
     ],
@@ -192,6 +210,28 @@ async def test_a_linha_antiga_com_256_nao_prova_a_faixa(cena, versao, estado) ->
     assert (await cena.serie())["inutilizadas"] == [{"inicio": 1, "fim": 2}]
 
 
+async def test_a_homologada_antiga_cuja_linha_outro_pedido_refez_le_a_prova_nova(cena) -> None:
+    """O pedido novo apaga a linha do 256, e a referência antiga fica sem ela."""
+    ref = {"referencia": uuid.uuid4().hex}
+    assert (await cena.inutilizar("v2", **ref)).status_code == 201
+    await _gravar_como_antes()
+    assert (await cena.inutilizar("v1")).status_code == 200
+    vista = await cena.inutilizar("v2", **ref)
+    assert vista.status_code == 201 and vista.json()["estado"] == "homologada", vista.text
+    assert cena.inutilizacoes == 2 and len(await cena.reservas()) == 1
+
+
+async def test_a_incerta_antiga_que_teve_256_nao_escapa_do_cruzamento(cena) -> None:
+    """O 256 já foi o desfecho do envio dela: repetir é pedido novo, e o motor sabe o que falta."""
+    ref = {"referencia": uuid.uuid4().hex}
+    assert (await cena.inutilizar("v2", inicio=1, fim=5, **ref)).status_code == 201
+    await _gravar_como_antes("situacao_incerta")
+    assert (await cena.inutilizar("v2", inicio=2, fim=3)).status_code == 201
+    dados = _barrada(await cena.inutilizar("v2", inicio=1, fim=5, **ref), "NUMERO_EM_USO")
+    assert [(f["inicio"], f["fim"]) for f in dados["faltam"]] == [(1, 1), (4, 5)]
+    assert cena.inutilizacoes == 2
+
+
 async def test_a_referencia_sem_desfecho_ve_a_faixa_provada_por_outra(cena) -> None:
     ref = {"referencia": uuid.uuid4().hex}
     assert (await cena.inutilizar("v2", **ref)).status_code == 201
@@ -249,7 +289,8 @@ async def test_a_faixa_simulada_e_a_real_nao_respondem_uma_pela_outra(cena, prim
     assert vista.status_code == 409
 
 
-async def test_a_homologada_antiga_com_a_resposta_do_simulador_volta_a_rede(cena) -> None:
+@pytest.mark.parametrize("cstat", ["102", "241"])
+async def test_a_homologada_antiga_com_a_resposta_do_simulador_volta_a_rede(cena, cstat) -> None:
     """A versão anterior ligava a referência real à linha da simulação."""
     simulada, real = ({"referencia": uuid.uuid4().hex} for _ in range(2))
     assert (await cena.inutilizar("v2", ambiente="simulacao", **simulada)).status_code == 201
@@ -259,8 +300,10 @@ async def test_a_homologada_antiga_com_a_resposta_do_simulador_volta_a_rede(cena
         await sessao.execute(update(InutilizacaoV2).values(nfe_inutilizacao_id=falsa))
         await sessao.execute(delete(NfeInutilizacao).where(~NfeInutilizacao.simulada))
         await sessao.commit()
+    cena.inutilizacao = inutiliza(cstat)
     feita = await cena.inutilizar("v2", **real)
     assert feita.status_code == 201 and cena.inutilizacoes == 2, feita.text
-    assert not feita.json()["prova"]["xMotivo"].startswith("SIMULACAO")
+    assert feita.json()["estado"] == ("homologada" if cstat == "102" else "rejeitada")
+    assert not (feita.json()["prova"]["xMotivo"] or "").startswith("SIMULACAO")
     repetida = await cena.inutilizar("v2", ambiente="simulacao", **simulada)
     assert repetida.status_code == 200 and cena.inutilizacoes == 2
