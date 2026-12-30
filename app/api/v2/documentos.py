@@ -1808,6 +1808,8 @@ async def emitir_documento(
                 # chave: é a NF-e rejeitada "corrigida e novamente transmitida" (MOC 7.0 §5.1.6). A tentativa
                 # anterior, que o autorizador descartou, entrega a chave à nova; o XML dela continua guardado.
                 # Outro número, outra série ou outra forma de emissão dariam outra chave: a anterior fica com a dela.
+                # Gravar o documento o trava, e a linha dele vem antes: a cadeia é travada já, na ordem, e conferida.
+                await reconferir_venda()
                 cnf_herdado[:] = [cnf]
                 documento_anterior.chave = None
                 await db.flush()
@@ -1815,11 +1817,11 @@ async def emitir_documento(
 
     async def reconferir_venda() -> None:
         """A prova de outra tentativa da venda pode ter sido gravada enquanto esta esperava a rede (certificado, status da
-        SVC): a cadeia é conferida de novo na transação que grava esta, logo antes do commit que a confirma, com os
-        documentos travados (quem grava a prova trava o documento). Roda em todo caminho que grava a substituta: o envio
-        (`tpEmis` 1, 6 e 7, simulação inclusive, por `app.nfe.servico.emitir`) e a contingência que grava antes de
-        transmitir (EPEC, FS-DA, NFC-e off-line, por `_emitir_sem_autorizacao`). Barrada, a transação é desfeita, e o
-        número volta."""
+        SVC): a cadeia é conferida de novo na transação que grava esta, antes de a anterior ceder a chave e logo antes do
+        commit que a confirma, com os documentos travados (quem grava a prova trava o documento). Roda em todo caminho que
+        grava a substituta: o envio (`tpEmis` 1, 6 e 7, simulação inclusive, por `app.nfe.servico.emitir`) e a contingência
+        que grava antes de transmitir (EPEC, FS-DA, NFC-e off-line, por `_emitir_sem_autorizacao`). Barrada, a transação é
+        desfeita, e o número volta."""
         if raiz is not None:
             await db.flush()
             await conferir_venda(

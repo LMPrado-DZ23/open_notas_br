@@ -25,6 +25,9 @@ LINHAS = {
 GRAVA_PEDIDO = re.compile(r"(insert into|update|delete from) eventos_v2\b")
 #: O contador é travado pela própria gravação: a reserva, a trava sem reserva e o ajuste.
 GRAVA_CONTADOR = re.compile(r"(insert into|update) numeracao_identidade\b")
+#: A gravação de uma linha que já existia também a trava, como o `FOR UPDATE`.
+GRAVA_LINHA = re.compile(rf"update ({'|'.join(LINHAS)})\b")
+INSERE_LINHA = re.compile(rf"insert into ({'|'.join(LINHAS)})\b")
 DEGRAU = {nome: posicao for posicao, nome in enumerate(ORDEM_DAS_TRAVAS)}
 
 
@@ -38,6 +41,8 @@ class Gravador:
         self.chaves: dict[int, str] = {}
         self.abertas: dict[int, list[tuple[str, str]]] = defaultdict(list)
         self.transacoes: list[list[tuple[str, str]]] = []
+        #: O que cada transação inseriu: gravar de novo a linha que ninguém mais vê não disputa trava.
+        self.inseridos: dict[int, set[str]] = defaultdict(set)
 
     def degrau(self, chave: str) -> str | None:
         if chave.startswith("v2cadeia:"):
@@ -80,9 +85,19 @@ class Gravador:
             self.abertas[dono].append(("contador", "numeracao_identidade"))
         elif GRAVA_PEDIDO.match(texto):
             self.abertas[dono].append(("linha_do_pedido", GRAVACAO))
+        elif INSERE_LINHA.match(texto):
+            for linha in parameters if executemany else [parameters]:
+                self.inseridos[dono].update(map(str, linha))
+        elif gravada := GRAVA_LINHA.match(texto):
+            tabela = gravada[1]
+            # O `id` do `WHERE` é o último parâmetro do `UPDATE` do ORM.
+            for linha in parameters if executemany else [parameters]:
+                if str(linha[-1]) not in self.inseridos[dono]:
+                    self.abertas[dono].append((LINHAS[tabela], tabela))
 
     def fim(self, conn) -> None:
         dono = id(conn.connection.dbapi_connection)
+        self.inseridos.pop(dono, None)
         if self.abertas.get(dono):
             self.transacoes.append(self.abertas.pop(dono))
 

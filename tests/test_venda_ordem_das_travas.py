@@ -435,6 +435,27 @@ async def test_a_substituta_da_venda_em_contingencia_trava_o_contador_na_ordem(
     gravador.conferir_o_contador()
 
 
+@pytest.mark.parametrize("tp_emis", ["4", "5", "7"])
+async def test_a_substituta_que_leva_a_chave_trava_a_linha_antes_do_documento(
+    cena, gravador, tp_emis
+) -> None:
+    """Mesmo `tpEmis` e mesmo número: a anterior cede a chave, e o documento dela é gravado."""
+    if tp_emis == "7":
+        cena.sefaz.envio = recusa("778")
+        b = corpo_em_contingencia("nfe", tp_emis, serie=SERIE)
+        feita = await emitir(cena.cliente, cena.tenant, "nfe", b)
+        referencia_b, chave = b["referencia"], feita.json()["chave"]
+        cena.sefaz.envio = resposta_homologacao
+    else:
+        _, referencia_b, chave = await _recusada_em_contingencia(cena, tp_emis)
+    gravador.transacoes.clear()
+    c = _no_lugar_de(referencia_b, tp_emis)
+    gravador.nova.add(c["referencia"])
+    feita = await emitir(cena.cliente, cena.tenant, "nfe", c)
+    assert feita.status_code == 201 and feita.json()["chave"] == chave, feita.text
+    gravador.conferir_o_contador()
+
+
 async def test_a_substituta_rele_a_linha_que_mudou_enquanto_esperava_a_trava(cena) -> None:
     """A sessão já tinha lido a linha recusada; o reenvio a marcou no meio."""
     _, _, chave = await _recusada_em_contingencia(cena, "5")
