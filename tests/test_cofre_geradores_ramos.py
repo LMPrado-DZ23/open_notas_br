@@ -59,7 +59,6 @@ from app.nfe.soap import NS_SOAP12, ErroSOAP, desenvelopar, extrair_falha
 from app.nfe.transporte import RespostaSefaz, TransporteHTTP
 from app.nfse.constants import LEIAUTE_ANTERIOR, LEIAUTE_NT009, leiaute
 from app.nfse.credenciais import segredo
-from app.nfse.drivers_factory import MunicipioParaDriver, criar_driver
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.evento import ErroDeEvento, PedidoCancelamento, id_evento_registrado
 from app.nfse.roteamento import decidir_rota
@@ -555,25 +554,6 @@ class TestCredencialMunicipal:
 
         with pytest.raises(ValueError, match="desconhecido"):
             segredo(credencial, "certificado_senha", cofre=object())
-
-
-class TestFabricaDeDrivers:
-    class _TransporteFalso:
-        async def enviar(self, *, url: str, corpo: bytes, encoding: str) -> bytes:
-            return b"<x/>"
-
-    def test_com_certificado_a_fabrica_injeta_assinador(self) -> None:
-        municipio = MunicipioParaDriver(
-            codigo_ibge="5208707",
-            provedor="ginfes",
-            url="https://provedor.example/nfse",
-            namespace="http://www.abrasf.org.br/nfse.xsd",
-            fonte_url="https://www.goiania.go.gov.br/nfse/manual.pdf",
-        )
-
-        driver = criar_driver(municipio, transporte=self._TransporteFalso(), certificado=object())
-
-        assert driver._assinador is not None
 
 
 class TestEventoDaNFSe:
