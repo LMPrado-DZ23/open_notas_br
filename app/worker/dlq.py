@@ -152,25 +152,6 @@ async def preparar_replay(
     return item
 
 
-async def marcar_replay_falhou(
-    sessao: AsyncSession, *, tenant_id: uuid.UUID, item_id: uuid.UUID, erro: str
-) -> ItemDLQ:
-    """Desfaz a marca de reprocessado quando o replay falha.
-
-    Sem isto, um replay que falhou ficaria marcado como bem-sucedido e o trabalho se
-    perderia em silêncio.
-    """
-    item = await por_id(
-        sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=QUALQUER_CONSUMIDOR
-    )
-    if item is None:
-        raise ErroDLQ("item de DLQ não encontrado")
-    item.status = StatusDLQ.PENDENTE
-    item.erro = erro[:4000]
-    await sessao.flush()
-    return item
-
-
 async def descartar(
     sessao: AsyncSession,
     *,

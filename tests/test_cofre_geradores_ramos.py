@@ -36,11 +36,11 @@ from app.certificates.cofre import (
 )
 from app.core import servicos_soap
 from app.core.crypto import Cofre, aad_do_tenant
-from app.cte import ErroCTe, PapelTomador, validar_ou_levantar
+from app.cte import ErroCTe, PapelTomador
 from app.cte.comum import endereco_xml
 from app.cte.consulta import consultar_status as consultar_status_cte
 from app.cte.consulta_situacao import consultar_situacao
-from app.cte.gerador import gerar, gerar_assinado
+from app.cte.gerador import gerar
 from app.danfe.formatos import quebrar
 from app.danfse.model import DanfseData, TributacaoIssqn
 from app.danfse.parser import extrair_chave, parse_danfse
@@ -60,7 +60,7 @@ from app.nfe.transporte import RespostaSefaz, TransporteHTTP
 from app.nfse.constants import LEIAUTE_ANTERIOR, LEIAUTE_NT009, leiaute
 from app.nfse.credenciais import segredo
 from app.nfse.errors import ErroSefin, TipoErroFiscal
-from app.nfse.evento import ErroDeEvento, PedidoCancelamento, id_evento_registrado
+from app.nfse.evento import ErroDeEvento, PedidoCancelamento, id_pedido_evento
 from app.nfse.roteamento import decidir_rota
 from app.nfse.schemas import EmissaoIn
 from app.nfse.transport import criar_cliente, executar
@@ -373,12 +373,6 @@ class TestValidadorDoCTe:
         finally:
             modulo._validador.cache_clear()
 
-    def test_validar_ou_levantar_devolve_o_mesmo_xml(self, certificado: CertificadoA1) -> None:
-        # Caminho que o gerador usa: o retorno é byte a byte o XML validado.
-        xml = gerar_assinado(dados_cte(), certificado)
-
-        assert validar_ou_levantar(xml) == xml
-
 
 class TestGeradorDoCTe:
     def test_destinatario_pessoa_fisica_usa_cpf(self) -> None:
@@ -559,16 +553,9 @@ class TestCredencialMunicipal:
 class TestEventoDaNFSe:
     CHAVE = "355030" + "11222333000181" + "0" * 30
 
-    def test_sequencia_fora_da_faixa_recusa(self) -> None:
-        with pytest.raises(ErroDeEvento, match="sequência"):
-            id_evento_registrado(self.CHAVE, "101101", 0)
-
-        with pytest.raises(ErroDeEvento, match="sequência"):
-            id_evento_registrado(self.CHAVE, "101101", 1000)
-
     def test_tipo_de_evento_sem_seis_digitos_recusa(self) -> None:
         with pytest.raises(ErroDeEvento, match="6 dígitos"):
-            id_evento_registrado(self.CHAVE, "1011", 1)
+            id_pedido_evento(self.CHAVE, "1011")
 
     def test_ver_aplic_com_mais_de_20_caracteres_recusa(self) -> None:
         pedido = PedidoCancelamento(

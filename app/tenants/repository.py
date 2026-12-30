@@ -53,16 +53,6 @@ async def contar(sessao: AsyncSession) -> int:
     return int(resultado.scalar_one())
 
 
-async def atualizar_hash_de_chave(
-    sessao: AsyncSession, tenant: Tenant, *, prefixo: str, chave_hash: str
-) -> Tenant:
-    tenant.api_key_prefix = prefixo
-    tenant.api_key_hash = chave_hash
-    tenant.api_key_rotacionada_em = func.now()
-    await sessao.flush()
-    return tenant
-
-
 async def _config_a_atualizar(
     sessao: AsyncSession,
     tenant_id: uuid.UUID,

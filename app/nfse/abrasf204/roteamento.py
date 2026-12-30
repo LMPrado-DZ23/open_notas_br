@@ -12,8 +12,8 @@ Regra, em ordem:
 3. Qualquer outra situação levanta `ErroRotaMunicipal` com **código estável** (`CodigoRotaMunicipal`),
    motivo e pendência — nunca cai para o nacional por omissão.
 
-A decisão chega **amarrada** ao município e ao ambiente (`DecisaoMunicipal`, criada por
-`decidir_rota_municipal`): `resolver_emissor` não recebe código IBGE nem ambiente avulsos, então uma
+A decisão chega **amarrada** ao município e ao ambiente (`DecisaoMunicipal`, montada por
+`app/nfse/emissao_municipal.py`): `resolver_emissor` não recebe código IBGE nem ambiente avulsos, então uma
 decisão calculada para o município A não monta o driver de B. `emissor_do_registro` é o mesmo caminho
 sem a decisão, para quem fala com o município **onde a nota já foi emitida** (consulta e cancelamento):
 ali a pergunta não é "por onde emitir", é "onde está a nota".
@@ -47,7 +47,7 @@ from app.nfse.abrasf204.driver import (
     TransporteSoapAbrasf,
 )
 from app.nfse.abrasf204.esquema import NS_NFSE, VERSAO_LEIAUTE
-from app.nfse.roteamento import DecisaoRota, decidir_rota
+from app.nfse.roteamento import DecisaoRota
 
 Ambiente = Literal["homologacao", "producao"]
 
@@ -102,31 +102,6 @@ class DecisaoMunicipal:
             raise ValueError(f"código IBGE inválido: {self.codigo_ibge!r}")
         if self.ambiente not in ("homologacao", "producao"):
             raise ValueError(f"ambiente inválido: {self.ambiente!r}")
-
-
-def decidir_rota_municipal(
-    *,
-    codigo_ibge: str,
-    ambiente: Ambiente,
-    aderente_emissor_nacional: bool,
-    aderente_confirmado: bool,
-    simples_nacional: bool,
-    optante_mei: bool,
-    competencia: str | None,
-) -> DecisaoMunicipal:
-    """Calcula `decidir_rota` para o ambiente e devolve a decisão amarrada ao município."""
-    return DecisaoMunicipal(
-        codigo_ibge=codigo_ibge,
-        ambiente=ambiente,
-        decisao=decidir_rota(
-            aderente_emissor_nacional=aderente_emissor_nacional,
-            aderente_confirmado=aderente_confirmado,
-            simples_nacional=simples_nacional,
-            optante_mei=optante_mei,
-            competencia=competencia,
-            ambiente=ambiente,
-        ),
-    )
 
 
 @dataclass(frozen=True, slots=True)

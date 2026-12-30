@@ -25,10 +25,6 @@ class ErroDeIntegracao(Exception):
     """Payload do parceiro inválido ou incompleto."""
 
 
-class EventoJaProcessado(ErroDeIntegracao):
-    """O evento já virou nota. Não é erro de payload: é repetição."""
-
-
 @dataclass(slots=True)
 class PedidoEmissao:
     """Pedido normalizado, pronto para o serviço fiscal."""

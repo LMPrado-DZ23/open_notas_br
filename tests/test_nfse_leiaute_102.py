@@ -72,7 +72,6 @@ from app.nfse.evento import (
     PedidoCancelamento,
     assinar_pedido_evento,
     construir_pedido_evento,
-    id_evento_registrado,
     id_pedido_evento,
 )
 from app.nfse.evento_em_voo import conferir_prova
@@ -1169,11 +1168,6 @@ class TestEventos102:
         with pytest.raises(ErroDeEvento, match=r"1\.01"):
             id_pedido_evento(CHAVE_102, "101101")
         assert id_pedido_evento(CHAVE_102, "101101", VersaoLeiaute.V1_02) == f"PRE{CHAVE_102}101101"
-
-    def test_id_do_evento_registrado_102(self) -> None:
-        assert id_evento_registrado(CHAVE_102, "101101", 2, VersaoLeiaute.V1_02) == (
-            f"EVT{CHAVE_102}101101002"
-        )
 
     def test_chave_antiga_vale_no_102(self) -> None:
         """Nota 1.01 tem chave só de dígitos, que o padrão 1.02 também aceita."""

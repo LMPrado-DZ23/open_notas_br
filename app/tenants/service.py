@@ -322,10 +322,3 @@ async def definir_config_fiscal(
 ) -> TenantFiscalConfig:
     """Cria ou atualiza a configuração fiscal do município/ambiente."""
     return await repo.upsert_config(sessao, tenant_id, dados)
-
-
-async def obter_tenant(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
-    tenant = await repo.por_id(sessao, tenant_id)
-    if tenant is None:
-        raise ErroDeTenant(f"tenant {tenant_id} não encontrado")
-    return tenant

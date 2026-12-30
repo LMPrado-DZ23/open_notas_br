@@ -82,20 +82,6 @@ def id_pedido_evento(chave: str, tipo: str, versao: VersaoLeiaute = VersaoLeiaut
     return f"PRE{chave}{tipo}"
 
 
-def id_evento_registrado(
-    chave: str, tipo: str, sequencia: int, versao: VersaoLeiaute = VersaoLeiaute.V1_01
-) -> str:
-    """`Id` do evento **registrado**: `EVT` + chave (50) + tipo (6) + nPedReg (3).
-
-    É o identificador que volta no XML autorizado do evento (tipo `TSIdEvento`,
-    62 caracteres). Serve para conferir o retorno, não para montar o pedido.
-    """
-    _validar_chave_e_tipo(chave, tipo, versao)
-    if not 1 <= sequencia <= 999:
-        raise ErroDeEvento(f"sequência do evento deve ficar entre 1 e 999; recebeu {sequencia}")
-    return f"EVT{chave}{tipo}{sequencia:03d}"
-
-
 def _validar_chave_e_tipo(chave: str, tipo: str, versao: VersaoLeiaute) -> None:
     if len(chave) != CHAVE_TAMANHO:
         raise ErroDeEvento(f"chave da NFS-e deve ter {CHAVE_TAMANHO} caracteres; tem {len(chave)}")

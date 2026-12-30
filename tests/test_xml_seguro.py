@@ -47,7 +47,6 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
         evento,
         eventos_rtc,
         inutilizacao,
-        lote,
         manifestacao,
         recibo,
         soap,
@@ -75,7 +74,6 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
         ("nfe.inutilizacao", inutilizacao.interpretar_retorno, ErroValidacaoNFe, "DOCTYPE"),
         ("nfe.manifestacao", manifestacao._raiz, ErroValidacaoNFe, "DOCTYPE"),
         ("nfe.recibo", recibo.interpretar_retorno, ErroValidacaoNFe, "DOCTYPE"),
-        ("nfe.lote", lote.interpretar_retorno_status, lote.ErroDeNFe, "DOCTYPE"),
         ("cte.autorizacao", cte_autorizacao._raiz, ErroValidacaoNFe, "DOCTYPE"),
         (
             "cte.consulta",

@@ -20,7 +20,6 @@ import re
 
 from lxml import etree
 
-from app.core import xml_seguro
 from app.nfe.base import NS_NFE, VERSAO, ErroDeNFe, _codigo_uf
 
 NS = f"{{{NS_NFE}}}"
@@ -90,29 +89,3 @@ def montar_consStatServ(*, uf: str, ambiente: str) -> bytes:
     etree.SubElement(raiz, f"{NS}cUF").text = _codigo_uf(uf)
     etree.SubElement(raiz, f"{NS}xServ").text = "STATUS"
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
-
-
-def interpretar_retorno_status(xml: bytes) -> dict[str, str | None]:
-    """Lê o `retConsStatServ` da SEFAZ.
-
-    `cStat` 107 significa "serviço em operação"; 108, "paralisado momentaneamente";
-    109, "paralisado sem previsão". O retorno é **dado do serviço**, não nosso.
-    """
-    try:
-        raiz = xml_seguro.ler_xml_externo(xml)
-    except xml_seguro.XmlComDtd as exc:
-        raise ErroDeNFe("resposta da SEFAZ com DOCTYPE: recusada (ADR 0013)") from exc
-    except etree.XMLSyntaxError as exc:
-        raise ErroDeNFe(f"resposta da SEFAZ não é XML: {exc}") from exc
-
-    def _texto(tag: str) -> str | None:
-        elemento = raiz.find(f".//{NS}{tag}")
-        return elemento.text if elemento is not None else None
-
-    return {
-        "cStat": _texto("cStat"),
-        "xMotivo": _texto("xMotivo"),
-        "cUF": _texto("cUF"),
-        "dhRecbto": _texto("dhRecbto"),
-        "tMed": _texto("tMed"),
-    }
