@@ -121,6 +121,17 @@ def test_todo_metodo_gerado_executa_e_pede_a_rota_certa(tmp_path: Path) -> None:
     }
 
 
+def test_metodos_do_impresso_mandam_a_largura_da_bobina() -> None:
+    assert _rodar_node("largura.mts") == {
+        "pedidos": [
+            "/v2/nfce/documentos/pedido-1/pdf",
+            "/v2/nfce/documentos/pedido-1/pdf?largura=58",
+            "/v1/contingencia/CHAVE/representacao?via=consumidor",
+            "/v1/contingencia/CHAVE/representacao?via=estabelecimento&largura=58",
+        ]
+    }
+
+
 def _porta_livre() -> int:
     with socket.socket() as sonda:
         sonda.bind(("127.0.0.1", 0))

@@ -20,7 +20,7 @@ import urllib.request
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Final, Protocol
+from typing import Any, Final, Literal, Protocol
 
 from .rotas import CampoFormulario, Rotas
 
@@ -1306,9 +1306,15 @@ class Cliente:
             raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
-    def pdf_v2(self, modelo: str, referencia: str) -> bytes:
-        """`GET /v2/{modelo}/documentos/{referencia}/pdf` — DANFE, DANFCe, DANFSe, DACTE, DACTE OS ou DAMDFE."""
-        resposta = self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/pdf")
+    def pdf_v2(
+        self, modelo: str, referencia: str, *, largura: Literal["80", "58"] | None = None
+    ) -> bytes:
+        """`GET /v2/{modelo}/documentos/{referencia}/pdf` — DANFE, DANFCe, DANFSe, DACTE, DACTE OS ou DAMDFE.
+
+        `largura` é a bobina do cupom da NFC-e em mm (padrão 80); os outros impressos a recusam.
+        """
+        consulta = f"?largura={largura}" if largura else ""
+        resposta = self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/pdf{consulta}")
         if not resposta.corpo.startswith(b"%PDF"):
             raise ErroDeRede("a API respondeu sem PDF")
         return resposta.corpo
