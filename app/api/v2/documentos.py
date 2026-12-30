@@ -49,7 +49,7 @@ from pydantic import (
     ValidationInfo,
     field_validator,
 )
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
@@ -151,7 +151,7 @@ from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2, ReferenciaV2Removida
 from app.db.models.enums import StatusFatura, TipoDocumento
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.invoice import FiscalDocument, NfeEvento, NfeInutilizacao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -2393,7 +2393,11 @@ async def _perguntar(
     return not await numeracao.em_faixa(
         db,
         tenant.id,
-        numeracao.INUTILIZADA,
+        # A faixa simulada não prova nada da nota de homologação, nem o contrário.
+        and_(
+            numeracao.INUTILIZADA,
+            NfeInutilizacao.simulada.is_(registro.ambiente == "simulacao"),
+        ),
         emitente=partes.cnpj,
         ambiente=tp_amb_do_contrato_v2(registro.ambiente),
         serie=int(partes.serie),

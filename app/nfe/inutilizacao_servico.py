@@ -12,7 +12,8 @@ trava, a linha do contador da série (`app.nfe.numeracao`), e confirmam a reserv
    ocupados: o pedido pode estar registrado. Não há consulta de inutilização; a prova é a repetição do mesmo pedido, que
    volta 563 com o protocolo do primeiro (MOC 7.0 §5.3.5, p. 81), ou 102 se ele não tinha chegado.
 
-A faixa é única por emitente, ambiente, série e ano (`UNIQUE`). O CNPJ é o do certificado, quem assina, e não o do corpo.
+A faixa é única por emitente, ambiente, série e ano (`UNIQUE`), e a simulada é outra: não responde pelo pedido real. O
+CNPJ é o do certificado, quem assina, e não o do corpo.
 """
 
 from __future__ import annotations
@@ -124,6 +125,7 @@ class Reserva:
     ate: datetime
     #: Um envio anterior da mesma faixa ficou sem resposta.
     repetida: bool
+    simulada: bool
 
 
 #: Campos do `infInut` do retorno que identificam a faixa (MOC 7.0 §5.3, `retInutNFe`), e o do pedido.
@@ -193,7 +195,7 @@ async def _travar_contador(
 
 
 async def _da_faixa(
-    sessao: AsyncSession, tenant_id: uuid.UUID, pedido: Inutilizacao
+    sessao: AsyncSession, tenant_id: uuid.UUID, pedido: Inutilizacao, *, simulada: bool
 ) -> NfeInutilizacao | None:
     linha: NfeInutilizacao | None = await sessao.scalar(
         select(NfeInutilizacao)
@@ -204,6 +206,7 @@ async def _da_faixa(
             NfeInutilizacao.ano == pedido.ano,
             numeracao.inicio_da_faixa == int(pedido.numero_inicial),
             numeracao.fim_da_faixa == int(pedido.numero_final),
+            NfeInutilizacao.simulada.is_(simulada),
             numeracao.inutilizacao_da_identidade(emitente=pedido.cnpj, ambiente=pedido.tp_amb),
         )
         .execution_options(populate_existing=True)
@@ -216,7 +219,7 @@ def _em_texto(faixas: list[tuple[int, int]]) -> str:
 
 
 async def _exigir_sem_cruzamento(
-    sessao: AsyncSession, tenant_id: uuid.UUID, pedido: Inutilizacao
+    sessao: AsyncSession, tenant_id: uuid.UUID, pedido: Inutilizacao, *, simulada: bool
 ) -> None:
     """409 se a faixa nova cruza outra já inutilizada, em envio ou sem desfecho: a SEFAZ recusaria o pedido inteiro (256)."""
     inicial, final = int(pedido.numero_inicial), int(pedido.numero_final)
@@ -228,6 +231,7 @@ async def _exigir_sem_cruzamento(
                 *_identidade(tenant_id, pedido).inutilizacoes(situacao),
                 numeracao.inicio_da_faixa <= final,
                 numeracao.fim_da_faixa >= inicial,
+                NfeInutilizacao.simulada.is_(simulada),
             )
             .order_by(numeracao.inicio_da_faixa)
         )
@@ -314,18 +318,20 @@ async def reservar_faixa(
     pedido: Inutilizacao,
     certificado: CertificadoA1,
     ja_enviada: bool = False,
+    simulada: bool = False,
 ) -> Reserva:
     """Ocupa a faixa na transação de quem chama, que confirma antes de `transmitir`. Nada vai à rede.
 
     A faixa sem desfecho é tomada de novo, para repetir o pedido; com outro envio dela ainda na rede, é 409 retentável.
-    `ja_enviada`: quem chama sabe de um envio anterior sem resposta, mesmo sem a linha (a versão anterior não a gravava)."""
+    `ja_enviada`: quem chama sabe de um envio anterior sem resposta, mesmo sem a linha (a versão anterior não a gravava).
+    `simulada`: o pedido é da simulação, que não prova nada do real, nem o contrário."""
     assinado = assinar_inutilizacao(montar_inut_nfe(pedido), certificado)
     try:
         validar_inut_nfe(assinado)
     except ErroValidacaoNFe as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     await _travar_contador(sessao, tenant_id, pedido)
-    linha = await _da_faixa(sessao, tenant_id, pedido)
+    linha = await _da_faixa(sessao, tenant_id, pedido, simulada=simulada)
     if linha is not None and linha.cstat is not None:
         if linha.cstat in CSTAT_INUTILIZADA:
             raise FaixaJaInutilizada(linha)
@@ -342,19 +348,19 @@ async def reservar_faixa(
     repetida = ja_enviada or linha is not None
     if not repetida:
         # A que já saiu tem de poder ser repetida: é a SEFAZ que dá o desfecho dela.
-        await _exigir_sem_cruzamento(sessao, tenant_id, pedido)
+        await _exigir_sem_cruzamento(sessao, tenant_id, pedido, simulada=simulada)
     await _exigir_sem_nota_em_aberto(sessao, tenant_id, pedido)
     if linha is None:
-        linha = _linha_nova(tenant_id, pedido)
+        linha = _linha_nova(tenant_id, pedido, simulada=simulada)
         sessao.add(linha)
     linha.justificativa = pedido.justificativa
     linha.xml_pedido = assinado.decode("utf-8")
     linha.reservada_ate = agora + retorno_de_evento.RESERVA_DO_EVENTO
     await sessao.flush()
-    return Reserva(pedido, assinado, linha.reservada_ate, repetida)
+    return Reserva(pedido, assinado, linha.reservada_ate, repetida, simulada)
 
 
-def _linha_nova(tenant_id: uuid.UUID, pedido: Inutilizacao) -> NfeInutilizacao:
+def _linha_nova(tenant_id: uuid.UUID, pedido: Inutilizacao, *, simulada: bool) -> NfeInutilizacao:
     return NfeInutilizacao(
         tenant_id=tenant_id,
         cuf=pedido.cuf,
@@ -365,6 +371,7 @@ def _linha_nova(tenant_id: uuid.UUID, pedido: Inutilizacao) -> NfeInutilizacao:
         numero_inicial=pedido.numero_inicial,
         numero_final=pedido.numero_final,
         justificativa=pedido.justificativa,
+        simulada=simulada,
     )
 
 
@@ -373,7 +380,7 @@ async def _reler(
 ) -> tuple[NfeInutilizacao | None, bool]:
     """A linha, com o contador travado, e se ela ainda é deste envio."""
     await _travar_contador(sessao, tenant_id, reserva.pedido)
-    linha = await _da_faixa(sessao, tenant_id, reserva.pedido)
+    linha = await _da_faixa(sessao, tenant_id, reserva.pedido, simulada=reserva.simulada)
     return linha, linha is not None and linha.reservada_ate == reserva.ate
 
 
@@ -444,7 +451,7 @@ async def transmitir(
 
     if linha is None:
         # Uma repetição recusada tinha devolvido a faixa: vale a prova que o autorizador mandou agora.
-        linha = _linha_nova(tenant_id, pedido)
+        linha = _linha_nova(tenant_id, pedido, simulada=reserva.simulada)
         linha.xml_pedido = reserva.xml.decode("utf-8")
         sessao.add(linha)
     if linha.cstat is None or resultado.cstat == CSTAT_HOMOLOGADA:

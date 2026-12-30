@@ -110,16 +110,19 @@ def test_a_fsda_antiga_ganha_o_prazo_e_as_outras_ficam_como_estao() -> None:
     assert _prazos() == {"5": 168, "7": None, "4": 10}
 
 
-def _inutilizar(numero: int, tp_amb: str | None, cstat: str | None = "102") -> None:
+def _inutilizar(
+    numero: int, tp_amb: str | None, cstat: str | None = "102", retorno: str | None = None
+) -> None:
     pedido = None if tp_amb is None else f"<infInut><tpAmb>{tp_amb}</tpAmb></infInut>"
     _sql(
         "insert into nfe_inutilizacoes (id, tenant_id, cuf, ano, cnpj, modelo, serie, numero_inicial, numero_final, "
-        "justificativa, xml_pedido, cstat) values (gen_random_uuid(), $1, '52', '26', '11222333000181', '55', '1', "
-        "$2::text, $2::text, 'faixa do teste da migration', $3, $4)",
+        "justificativa, xml_pedido, cstat, proc_inutilizacao) values (gen_random_uuid(), $1, '52', '26', '11222333000181', '55', '1', "
+        "$2::text, $2::text, 'faixa do teste da migration', $3, $4, $5)",
         TENANT,
         str(numero),
         pedido,
         cstat,
+        retorno,
     )
 
 
@@ -143,7 +146,8 @@ def test_a_faixa_ganha_o_ambiente_do_pedido_e_o_downgrade_nao_perde_reserva() ->
     _inutilizar(1, "2")
     recusada = _alembic("downgrade", "0100")
     assert (
-        recusada.returncode != 0 and "1 faixa(s) inutilizada(s) em homologação" in recusada.stderr
+        recusada.returncode != 0
+        and "1 faixa(s) inutilizada(s) em mais de um ambiente" in recusada.stderr
     )
     _sql("delete from nfe_inutilizacoes where tenant_id = $1 and ambiente = '2'", TENANT)
 
@@ -153,3 +157,19 @@ def test_a_faixa_ganha_o_ambiente_do_pedido_e_o_downgrade_nao_perde_reserva() ->
     _sql("update nfe_inutilizacoes set cstat = '102' where tenant_id = $1", TENANT)
     descida = _alembic("downgrade", "0100")
     assert descida.returncode == 0, descida.stderr
+
+
+def test_a_faixa_da_simulacao_e_reconhecida_e_separada_da_real() -> None:
+    _criar_o_tenant()
+    _inutilizar(1, "2", retorno="<infInut><verAplic>SIMULADOR-ONB</verAplic></infInut>")
+    _inutilizar(2, "2", retorno="<infInut><verAplic>SVRS</verAplic></infInut>")
+    _inutilizar(3, "2")
+    assert _alembic("upgrade", "0106").returncode == 0
+    marcadas = "select numero_inicial from nfe_inutilizacoes where tenant_id = $1 and simulada"
+    assert [linha[0] for linha in _sql(marcadas, TENANT)] == ["1"]
+    # A mesma faixa, simulada e real, passa a caber; a versão anterior não as separa.
+    _inutilizar(1, "2")
+    recusada = _alembic("downgrade", "0100")
+    assert recusada.returncode != 0 and "em mais de um ambiente" in recusada.stderr
+    _sql("delete from nfe_inutilizacoes where tenant_id = $1 and simulada", TENANT)
+    assert _alembic("downgrade", "0100").returncode == 0

@@ -206,7 +206,7 @@ async def _saida_inutilizacao(
 
 async def _volta_a_rede(db: AsyncSession, registro: InutilizacaoV2) -> bool:
     """O pedido repetido vai à SEFAZ de novo: sem desfecho, recusado por cruzar outra faixa (256), que pode ter mudado, ou
-    dado por homologado numa versão anterior com esse 256, que não prova a faixa."""
+    dado por homologado numa versão anterior com o que não prova a faixa: esse 256 ou a resposta do simulador."""
     if registro.estado == "rejeitada":
         return (registro.rejeicao or {}).get("cStat") == CSTAT_FAIXA_CRUZADA
     linha = (
@@ -217,6 +217,7 @@ async def _volta_a_rede(db: AsyncSession, registro: InutilizacaoV2) -> bool:
     return (
         registro.estado == "situacao_incerta"
         or linha is None
+        or linha.simulada != (registro.ambiente == "simulacao")
         or _estado_da_linha(linha) != "homologada"
     )
 
@@ -356,6 +357,7 @@ async def inutilizar_faixa(
             pedido=faixa,
             certificado=certificado,
             ja_enviada=sem_resposta,
+            simulada=pedido.ambiente == "simulacao",
         )
         registro.estado, registro.rejeicao = "situacao_incerta", None
         registro.nfe_inutilizacao_id = None

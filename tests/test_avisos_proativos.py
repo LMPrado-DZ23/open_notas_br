@@ -479,6 +479,7 @@ async def _inutilizada(
         justificativa="falha no sistema do emissor",
         cstat=cstat,
         created_at=criado_em,
+        simulada=v2 == "simulacao",
     )
     sessao_db.add(linha)
     await sessao_db.flush()

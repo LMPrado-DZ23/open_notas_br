@@ -5330,5 +5330,10 @@ de 5 a 15, os números 11 a 15 sumiam das lacunas, a emissão os pulava e a SEFA
    vira lacuna, e a emissão seguinte usa o próximo.
 5. **A nota autorizada não é "sem desfecho":** a faixa com o número dela segue para a SEFAZ, que responde 241. O motor a barrava com
    uma mensagem errada.
+6. **O próximo número livre sai numa consulta só** (o primeiro buraco entre as faixas), e não faixa a faixa com o contador travado.
+7. **A faixa simulada é outra.** A simulação grava o `tpAmb` 2, e a faixa dela respondia `homologada` ao pedido real de homologação, com o
+   protocolo do simulador. A coluna `simulada` entra na unicidade, e nenhuma responde pela outra. A referência real que tinha ficado ligada à
+   linha simulada volta à rede quando repetida. A numeração continua dividida entre simulação e homologação: a emissão em homologação
+   pula também os números de faixa simulada.
 
-Testes: `tests/test_inutilizacao_faixa_cruzada.py`.
+Testes: `tests/test_inutilizacao_faixa_cruzada.py`, `tests/test_numeracao_fora_das_faixas.py` e `tests/test_migration_0106.py`.

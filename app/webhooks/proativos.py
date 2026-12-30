@@ -53,7 +53,7 @@ from app.db.models.contingencia import (
     STATUS_SEM_CONFIRMACAO,
     DocumentoContingencia,
 )
-from app.db.models.contrato_v2 import DocumentoV2, InutilizacaoV2
+from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.ops import WebhookDelivery
@@ -164,12 +164,7 @@ def _fora_da_simulacao(identidade: Identidade) -> tuple[ColumnElement[bool], ...
 
 
 def _inutilizacoes_fora_da_simulacao(identidade: Identidade) -> tuple[ColumnElement[bool], ...]:
-    simulada = exists().where(
-        InutilizacaoV2.tenant_id == NfeInutilizacao.tenant_id,
-        InutilizacaoV2.nfe_inutilizacao_id == NfeInutilizacao.id,
-        InutilizacaoV2.ambiente == "simulacao",
-    )
-    return (*identidade.inutilizacoes(), ~simulada)
+    return (*identidade.inutilizacoes(), NfeInutilizacao.simulada.is_(False))
 
 
 #: Avisos de lacuna por sequência e rodada; o resto sai nas rodadas seguintes.

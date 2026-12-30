@@ -12,7 +12,7 @@ import pytest
 from app.db.models.contrato_v2 import InutilizacaoV2
 from app.db.models.invoice import NfeInutilizacao
 from app.db.session import obter_sessionmaker
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from tests.contingencia_v2_comum import cai, emitir, recusa
 from tests.contrato_v2_comum import pedido, resposta_homologacao
@@ -231,3 +231,36 @@ async def test_a_venda_recusada_por_206_sai_com_outro_numero(cena) -> None:
     feita = await cena.emitir("v2-nfe-1", substitui_referencia=corpo["referencia"])
     assert feita.json()["estado"] == "autorizado", feita.text
     assert await cena.numeros() == [1, 2]
+
+
+@pytest.mark.parametrize("primeiro", ["simulacao", "homologacao"])
+async def test_a_faixa_simulada_e_a_real_nao_respondem_uma_pela_outra(cena, primeiro) -> None:
+    """A simulação grava o `tpAmb` da homologação, e não prova nada dela."""
+    segundo = {"simulacao": "homologacao", "homologacao": "simulacao"}[primeiro]
+    for ambiente in (primeiro, segundo):
+        feita = await cena.inutilizar("v2", ambiente=ambiente)
+        assert feita.json()["estado"] == "homologada", feita.text
+        do_simulador = feita.json()["prova"]["xMotivo"].startswith("SIMULACAO")
+        assert do_simulador is (ambiente == "simulacao")
+    assert cena.inutilizacoes == 1 and len(await cena.reservas()) == 2
+    # Cruzada só vale dentro do mesmo mundo.
+    assert (await cena.inutilizar("v1", inicio=2, fim=3)).status_code == 409
+    vista = await cena.inutilizar("v2", inicio=2, fim=3, ambiente="simulacao")
+    assert vista.status_code == 409
+
+
+async def test_a_homologada_antiga_com_a_resposta_do_simulador_volta_a_rede(cena) -> None:
+    """A versão anterior ligava a referência real à linha da simulação."""
+    simulada, real = ({"referencia": uuid.uuid4().hex} for _ in range(2))
+    assert (await cena.inutilizar("v2", ambiente="simulacao", **simulada)).status_code == 201
+    assert (await cena.inutilizar("v2", **real)).status_code == 201
+    async with obter_sessionmaker()() as sessao:
+        falsa = select(NfeInutilizacao.id).where(NfeInutilizacao.simulada).scalar_subquery()
+        await sessao.execute(update(InutilizacaoV2).values(nfe_inutilizacao_id=falsa))
+        await sessao.execute(delete(NfeInutilizacao).where(~NfeInutilizacao.simulada))
+        await sessao.commit()
+    feita = await cena.inutilizar("v2", **real)
+    assert feita.status_code == 201 and cena.inutilizacoes == 2, feita.text
+    assert not feita.json()["prova"]["xMotivo"].startswith("SIMULACAO")
+    repetida = await cena.inutilizar("v2", ambiente="simulacao", **simulada)
+    assert repetida.status_code == 200 and cena.inutilizacoes == 2

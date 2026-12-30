@@ -309,7 +309,8 @@ class NfeInutilizacao(Base, MixinId):
     """Inutilização de faixa de numeração (modelos 55/65), com o protocolo do autorizador.
 
     A linha é gravada antes do envio, sem `cstat`: a faixa está na rede ou ficou sem resposta, e os números dela não se
-    emitem. A faixa é única por emitente, ambiente, série e ano: duas linhas contariam a mesma história.
+    emitem. A faixa é única por emitente, ambiente, série e ano: duas linhas contariam a mesma história. A de simulação é
+    outra: tem o `tpAmb` da homologação e não prova nada dela.
     """
 
     __tablename__ = "nfe_inutilizacoes"
@@ -337,6 +338,8 @@ class NfeInutilizacao(Base, MixinId):
         String(1),
         Computed("\"substring\"(xml_pedido, '<tpAmb>([12])</tpAmb>'::text)", persisted=True),
     )
+    #: Pedido de `simulacao` do `/v2`: nenhuma autoridade o recebeu.
+    simulada: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
     proc_inutilizacao: Mapped[str | None] = mapped_column(Text)
     #: Até quando o envio em andamento vale; nulo sem envio. Vence sozinha se o processo cair.
     reservada_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -354,6 +357,7 @@ class NfeInutilizacao(Base, MixinId):
             "numero_inicial",
             "numero_final",
             "ambiente",
+            "simulada",
             name="uq_nfe_inutilizacoes_faixa",
         ),
         Index("ix_nfe_inutilizacoes_tenant", "tenant_id", "created_at"),

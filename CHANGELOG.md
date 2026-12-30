@@ -42,7 +42,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   outra está na rede ou sem resposta, 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
 * As faixas gravadas com 256 por versão anterior deixam de contar como inutilizadas: podem reaparecer em `lacunas` e em `numeracao.lacuna`, e a
   numeração automática pode usar esses números. O que a SEFAZ já tiver inutilizado volta rejeitado com 206, e a emissão seguinte usa o próximo.
-* A faixa inutilizada em homologação não impede mais a mesma faixa em produção.
+* A faixa inutilizada em homologação não impede mais a mesma faixa em produção, e a de simulação não responde mais pelo pedido de
+  homologação: ele vai à SEFAZ.
 * `POST /v1/contingencia/{chave}/epec` com o EPEC já registrado devolve a linha sem reenviar o evento.
 * A NF-e em FS-DA (`tpEmis` 5) passa a ter `prazo_transmissao`: 168 horas da emissão (Ajuste SINIEF 07/05, cláusula 11ª, § 7º).
 * `POST /v1/contingencia/{chave}/transmitir` responde 409 à NF-e em EPEC cujo evento não foi registrado. Antes a enviava, e o autorizador a

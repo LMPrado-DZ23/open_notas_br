@@ -12,10 +12,12 @@ A NF-e em FS-DA (`tpEmis` 5) era gravada sem prazo. São 168 horas da emissão (
 
 `nfe_inutilizacoes`: a faixa passa a ser gravada antes do envio, sem `cstat`, e `reservada_ate` (anulável) diz até quando o
 envio em andamento vale. `ambiente` é o `tpAmb` do pedido, lido pelo banco do `xml_pedido` (coluna gerada; nula na linha sem o
-pedido), e entra na unicidade: a faixa inutilizada em homologação impedia a mesma faixa em produção.
+pedido), e entra na unicidade: a faixa inutilizada em homologação impedia a mesma faixa em produção. `simulada` também: a
+simulação grava o `tpAmb` 2, e a faixa dela respondia pelo pedido de homologação. A linha antiga é a que traz no retorno a
+versão de aplicativo do simulador.
 
-O downgrade recusa com faixa sem desfecho (a versão anterior emitiria com esses números) ou com a mesma faixa nos dois
-ambientes. No resto, volta a FS-DA a ficar sem prazo, como a versão anterior a grava.
+O downgrade recusa com faixa sem desfecho (a versão anterior emitiria com esses números) ou com a mesma faixa em
+mais de um ambiente. No resto, volta a FS-DA a ficar sem prazo, como a versão anterior a grava.
 """
 
 from __future__ import annotations
@@ -56,8 +58,16 @@ def upgrade() -> None:
             nullable=True,
         ),
     )
+    op.add_column(
+        "nfe_inutilizacoes",
+        sa.Column("simulada", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    )
+    op.execute(
+        "UPDATE nfe_inutilizacoes SET simulada = true "
+        "WHERE proc_inutilizacao LIKE '%<verAplic>SIMULADOR-ONB</verAplic>%'"
+    )
     op.drop_constraint(UNICA, "nfe_inutilizacoes", type_="unique")
-    op.create_unique_constraint(UNICA, "nfe_inutilizacoes", [*FAIXA, "ambiente"])
+    op.create_unique_constraint(UNICA, "nfe_inutilizacoes", [*FAIXA, "ambiente", "simulada"])
 
 
 def downgrade() -> None:
@@ -75,10 +85,12 @@ def downgrade() -> None:
     if sem_desfecho or repetidas:
         raise RuntimeError(
             f"downgrade da 0106 recusado: {sem_desfecho} faixa(s) em inutilização sem desfecho (repita o pedido até a "
-            f"resposta) e {repetidas} faixa(s) inutilizada(s) em homologação e em produção, que a versão anterior não separa"
+            f"resposta) e {repetidas} faixa(s) inutilizada(s) em mais de um ambiente (produção, homologação ou "
+            "simulação), que a versão anterior não separa"
         )
     op.drop_constraint(UNICA, "nfe_inutilizacoes", type_="unique")
     op.create_unique_constraint(UNICA, "nfe_inutilizacoes", FAIXA)
+    op.drop_column("nfe_inutilizacoes", "simulada")
     op.drop_column("nfe_inutilizacoes", "ambiente")
     op.drop_column("nfe_inutilizacoes", "reservada_ate")
     op.execute(f"UPDATE documentos_contingencia SET prazo_transmissao = NULL WHERE {FSDA}")
