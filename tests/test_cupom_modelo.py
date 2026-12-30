@@ -8,11 +8,16 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
+from io import BytesIO
 
 import pytest
+import segno
 from app.danfe import gerar, nfce_desenho
+from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import InfoContingencia
 from app.danfe.marca_dagua import TEXTO_DA_FAIXA
+from PIL import Image
+from pypdf import PdfReader
 
 from tests import golden_documentos as g
 from tests.construir import com_campo, sem_campo, transformar
@@ -479,3 +484,113 @@ def test_outros_sai_com_a_descricao_do_xml() -> None:
 def test_numero_gigante_no_xml_nao_derruba_o_cupom() -> None:
     xml = com_campo(g.nfce_cupom(), f"{INF}/ide/nNF", "9" * 5000)
     assert _cupom(xml, 80)
+
+
+# ------------------------------------------------------------------ 58 mm: o mesmo conteúdo, nos casos difíceis
+
+
+def _muitos_pagamentos() -> bytes:
+    def mudar(raiz) -> None:
+        pag = _primeiro(raiz, "pag")
+        for numero in range(20):
+            detalhe = _novo(pag, "detPag")
+            _novo(detalhe, "tPag", "99")
+            _novo(detalhe, "xPag", f"{numero:02d}-{LARGO[:57]}")
+            _novo(detalhe, "vPag", "9999999999999.99")
+
+    return transformar(g.nfce_cupom(extras=True), mudar)
+
+
+def _contingencia_longa(tp_emis: str) -> bytes:
+    xml = g.nfce_cupom(tp_emis=tp_emis, com_protocolo=False, extras=True)
+
+    def mudar(raiz) -> None:
+        ide = _primeiro(raiz, "ide")
+        _novo(ide, "dhCont", "2025-01-15T10:00:00-03:00")
+        _novo(ide, "xJust", LARGO[:256])
+
+    return transformar(xml, mudar)
+
+
+#: nome: (XML, opções de `gerar`).
+DIFICEIS: dict[str, tuple[Callable[[], bytes], dict[str, object]]] = {
+    **{nome: (caso, {}) for nome, caso in CASOS.items()},
+    "muitos_pagamentos": (_muitos_pagamentos, {}),
+    "epec": (
+        lambda: _contingencia_longa("4"),
+        {"contingencia": InfoContingencia(epec_protocolo="9" * 15, epec_data="15/01/2025 10:32")},
+    ),
+    "via_do_estabelecimento": (
+        lambda: _contingencia_longa("9"),
+        {"contingencia": InfoContingencia(via_estabelecimento=True)},
+    ),
+    "simulacao_nos_maximos": (_cheio, {"simulacao": True}),
+}
+
+
+@pytest.mark.parametrize("caso", DIFICEIS)
+def test_58_mm_tem_o_mesmo_conteudo_de_80_mm_sem_defeito_de_desenho(caso: str) -> None:
+    montar, opcoes = DIFICEIS[caso]
+    xml = montar()
+    paginas = {largura: _cupom(xml, largura, **opcoes) for largura in LARGURAS}
+    for largura, folhas in paginas.items():
+        for folha in folhas:
+            assert folha.largura == pytest.approx(largura * MM)
+            assert defeitos_de_desenho(folha, margem=2.0) == [], largura
+    # A largura só muda onde a linha quebra: caractere por caractere, o texto é o mesmo e na mesma ordem.
+    assert _sem_espaco(_corpo(paginas[58])) == _sem_espaco(_corpo(paginas[80]))
+
+
+def _qr_de(tamanho: int) -> str:
+    base = f"{g.URL_CONSULTA_NFCE}/qrcode?p="
+    return base + ("Ab3+/9=|" * 200)[: tamanho - len(base)]
+
+
+@pytest.mark.parametrize("largura", LARGURAS)
+@pytest.mark.parametrize("tamanho", [100, 500, 1000], ids="{}_caracteres".format)
+def test_qr_impresso_e_o_conteudo_do_xml_com_o_simbolo_de_25_mm(largura: int, tamanho: int) -> None:
+    """Item 3.4: o símbolo, sem a borda da imagem, tem 25 mm ou mais em todo tamanho que o XSD admite."""
+    conteudo = _qr_de(tamanho)
+    pdf = gerar(
+        "nfce",
+        com_campo(g.nfce_cupom(), "NFe/infNFeSupl/qrCode", conteudo),
+        formato="cupom",
+        largura_mm=largura,
+    )
+    (impressa,) = PdfReader(BytesIO(pdf)).pages[0].images
+    codigo = segno.make(conteudo, error="m")
+    esperada = BytesIO()
+    codigo.save(esperada, kind="png", scale=3, border=1)
+    pontos = Image.open(esperada).convert("L")
+    assert impressa.image.size == pontos.size
+    assert impressa.image.convert("L").tobytes() == pontos.tobytes()
+
+    (pagina,) = ler_paginas(pdf)
+    (qr,) = pagina.imagens
+    modulos = codigo.symbol_size(border=0)[0]
+    assert qr.largura * modulos / (modulos + 2) >= 25 * MM
+    assert defeitos_de_desenho(pagina, margem=2.0) == []
+
+
+@pytest.mark.parametrize("largura", [0, 50, 57, 72])
+def test_largura_que_nao_e_de_bobina_suportada_e_recusada_com_a_fonte(largura: int) -> None:
+    with pytest.raises(ErroRepresentacao, match=r"use 80 ou 58 .*item 3\.3"):
+        gerar("nfce", g.nfce_cupom(), formato="cupom", largura_mm=largura)
+
+
+@pytest.mark.parametrize(
+    ("metodo", "rota"),
+    [
+        ("POST", "/v1/representacoes?formato=cupom&largura=57"),
+        ("GET", "/v1/emissoes/00000000-0000-0000-0000-000000000001/representacao?largura=57"),
+        ("GET", f"/v1/contingencia/{'1' * 44}/representacao?largura=57"),
+    ],
+)
+async def test_rotas_v1_recusam_largura_invalida_no_formato_de_erro(cliente, metodo, rota) -> None:
+    criado = await cliente.post("/v1/tenants", json={"slug": "bobina-57", "nome": "Bobina LTDA"})
+    resposta = await cliente.request(metodo, rota, headers={"X-API-Key": criado.json()["api_key"]})
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.headers["content-type"].startswith("application/problem+json")
+    problema = resposta.json()
+    assert problema["type"].endswith("/validacao")
+    assert ["query", "largura"] in [erro["loc"] for erro in problema["errors"]]

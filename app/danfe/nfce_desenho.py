@@ -28,6 +28,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 from app.danfe.avisos_do_impresso import registrar_ausentes
+from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
     MARGEM_QR,
     TEXTO_VIA_ESTABELECIMENTO,
@@ -70,7 +71,12 @@ _LARGURA: ContextVar[int] = ContextVar("largura_da_bobina_mm", default=80)
 
 @contextmanager
 def com_largura(largura_mm: int) -> Iterator[None]:
-    """A bobina dos cupons gerados neste bloco: 80 ou 58 mm."""
+    """A bobina dos cupons gerados neste bloco: 80 ou 58 mm; outra largura é recusada."""
+    if largura_mm not in MARGENS_MM:
+        raise ErroRepresentacao(
+            f"bobina de {largura_mm} mm não é suportada no cupom da NFC-e: use 80 ou 58 (o manual 6.0 do DANFE "
+            "NFC-e, item 3.3, exige papel de 56 mm ou mais)"
+        )
     marca = _LARGURA.set(largura_mm)
     try:
         yield
