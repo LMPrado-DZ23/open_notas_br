@@ -10,8 +10,9 @@ from datetime import UTC, datetime
 
 import pytest
 from app.core import servicos_soap
+from app.dfe_servicos.autorizacao import interpretar_retorno
 from app.nfcom import ErroNFCom, consulta, evento
-from app.nfcom.autorizacao import interpretar_retorno
+from app.nfcom.perfil import PERFIL
 from app.nfe.soap import desenvelopar
 from lxml import etree
 
@@ -54,7 +55,7 @@ def test_consulta_vai_no_xsd_e_retorno_sem_protocolo() -> None:
     retorno = desenvelopar(
         c.ret_nfcom(CHAVE, cstat="280", com_protocolo=False), servicos_soap.NFCOM_RECEPCAO
     )
-    resultado = interpretar_retorno(retorno)
+    resultado = interpretar_retorno(PERFIL, retorno)
     assert (resultado.cstat, resultado.motivo, resultado.autorizada) == ("280", "Motivo 280", False)
 
 
@@ -99,7 +100,7 @@ def test_nprot_de_15_digitos_nao_autoriza_nem_antes_do_xsd() -> None:
         c.ret_nfcom(CHAVE, protocolo="343260000000012"), servicos_soap.NFCOM_RECEPCAO
     )
 
-    resultado = interpretar_retorno(retorno)
+    resultado = interpretar_retorno(PERFIL, retorno)
 
     assert resultado.cstat == "100" and resultado.protocolo_xml is not None
     assert resultado.autorizada is False
