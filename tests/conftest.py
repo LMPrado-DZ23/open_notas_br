@@ -304,6 +304,18 @@ def pdf_em_thread(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def prova_sem_relogio(monkeypatch):
+    """`pode_ter_sido_processada` não depende da carga da máquina: a consulta da prova tem tempo de sobra.
+
+    Com o prazo da produção, a máquina ocupada estourava a consulta e a resposta virava dúvida (`true`) ao acaso.
+    Quem testa a demora encurta o prazo no próprio teste.
+    """
+    from app.contrato_v2 import processamento
+
+    monkeypatch.setattr(processamento, "PRAZO_DA_PROVA_S", 60.0)
+
+
+@pytest.fixture(autouse=True)
 def dns_sem_rede(monkeypatch):
     """Nenhum teste consulta DNS de verdade ao validar destino de webhook.
 
