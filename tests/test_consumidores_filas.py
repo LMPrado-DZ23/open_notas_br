@@ -25,7 +25,6 @@ from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob
 from app.worker import dlq as dlq_service
 from app.worker import main as worker
-from app.worker.tarefas import executar_com_dlq
 from sqlalchemy import select
 
 from tests.consumidor_comum import (
@@ -176,26 +175,6 @@ class TestDLQ:
 
         assert do_contexto.consumidor_id == uuid.UUID(cenario["c"]["id"])
         assert explicito.consumidor_id == uuid.UUID(cenario["a"]["id"])
-
-    async def test_tarefa_que_cai_na_dlq_leva_o_consumidor_do_trabalho(
-        self, sessao_db, cenario
-    ) -> None:
-        async def falha() -> None:
-            raise ValueError("rejeicao definitiva")
-
-        with contexto_consumidor.usando(
-            uuid.UUID(cenario["c"]["id"]), uuid.UUID(cenario["ta"]["id"])
-        ):
-            resultado = await executar_com_dlq(
-                sessao_db,
-                tenant_id=uuid.UUID(cenario["ta"]["id"]),
-                fila="emitir_nfse",
-                payload={},
-                tarefa=falha,
-            )
-
-        item = await sessao_db.get(ItemDLQ, resultado.dlq_id)
-        assert item is not None and item.consumidor_id == uuid.UUID(cenario["c"]["id"])
 
     async def test_servico_nao_alcanca_item_de_outro_tenant_nem_de_outro_consumidor(
         self, sessao_db, cenario

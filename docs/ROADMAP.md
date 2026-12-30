@@ -435,8 +435,7 @@ Ordem sugerida; nenhuma pode ser "concluída" sem ambiente de homologação para
 | 1 | **Homologar um município ABRASF 2.04** | o driver e a rota (`nfse/abrasf204/`) só foram exercitados com transporte simulado | falta município homologado, com URL e fonte oficial — inventar viola R8 |
 | 2 | Rota de consulta de situação do CT-e | endpoint sobre `cte/consulta_situacao.py` | a chamada real de §31 foi por script; criar rota exige contrato e teste de erro |
 | 3 | Rotas de transmissão de CT-e/MDF-e | schema de entrada por documento | criaria superfície que emite documento fiscal sem homologação possível |
-| 4 | Usar `worker/tarefas.py` (retry→DLQ) nos jobs | trocar tratamento manual dos jobs pelo helper | muda retentativa em produção; o webhook já foi ligado à DLQ em §54 |
-| 5 | CVE scan (ADR 0002) | decisão tomada, gatilho definido | depende de política de CI. Traces (ADR 0003): código pronto, desligado; falta um coletor publicado |
+| 4 | CVE scan (ADR 0002) | decisão tomada, gatilho definido | depende de política de CI. Traces (ADR 0003): código pronto, desligado; falta um coletor publicado |
 
 Regra: nenhuma destas pode aparecer como "concluída" antes de código **ligado**, teste passando e
 `docs/MATRIZ-COBERTURA.md` atualizado com o nível de prova real.
