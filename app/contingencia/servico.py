@@ -262,7 +262,7 @@ async def exigir_fora_de_inutilizacao(sessao: AsyncSession, linha: DocumentoCont
     if (partes := _da_chave(linha.chave)) is None:
         return
     emitente, modelo, serie, numero = partes
-    if await numeracao.fim_da_faixa(
+    if await numeracao.em_faixa(
         sessao,
         linha.tenant_id,
         numeracao.EM_INUTILIZACAO,

@@ -43,8 +43,8 @@ EM_INUTILIZACAO = NfeInutilizacao.cstat.is_(None)
 INUTILIZADA = NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA)
 FORA_DE_USO = or_(EM_INUTILIZACAO, INUTILIZADA)
 #: Os limites da faixa como inteiros (as colunas são texto).
-INICIAL = cast(NfeInutilizacao.numero_inicial, Integer)
-FINAL = cast(NfeInutilizacao.numero_final, Integer)
+inicio_da_faixa = cast(NfeInutilizacao.numero_inicial, Integer)
+fim_da_faixa = cast(NfeInutilizacao.numero_final, Integer)
 
 
 async def travar_serie_de_cpf(sessao: AsyncSession, tenant_id: uuid.UUID, serie: int) -> None:
@@ -97,7 +97,25 @@ async def _partir_do_piso(
     )
 
 
-async def fim_da_faixa(
+def _faixas(
+    tenant_id: uuid.UUID,
+    situacao: ColumnElement[bool],
+    *,
+    emitente: str | None,
+    ambiente: str | None,
+    serie: int,
+    modelo: int,
+) -> ColumnElement[bool]:
+    return and_(
+        NfeInutilizacao.tenant_id == tenant_id,
+        NfeInutilizacao.modelo == str(modelo),
+        cast(NfeInutilizacao.serie, Integer) == serie,
+        situacao,
+        inutilizacao_da_identidade(emitente=emitente, ambiente=ambiente),
+    )
+
+
+async def em_faixa(
     sessao: AsyncSession,
     tenant_id: uuid.UUID,
     situacao: ColumnElement[bool],
@@ -107,21 +125,17 @@ async def fim_da_faixa(
     serie: int,
     modelo: int,
     numero: int,
-) -> int | None:
-    """O último número da faixa de `nfe_inutilizacoes` nessa `situacao` (`EM_INUTILIZACAO`, `INUTILIZADA` ou `FORA_DE_USO`)
-    que contém `numero`; `None` se nenhuma o contém."""
-    fim: int | None = await sessao.scalar(
-        select(func.max(FINAL)).where(
-            NfeInutilizacao.tenant_id == tenant_id,
-            NfeInutilizacao.modelo == str(modelo),
-            cast(NfeInutilizacao.serie, Integer) == serie,
-            situacao,
-            inutilizacao_da_identidade(emitente=emitente, ambiente=ambiente),
-            numero >= INICIAL,
-            numero <= FINAL,
-        )
+) -> bool:
+    """`numero` está numa faixa de `nfe_inutilizacoes` nessa `situacao` (`EM_INUTILIZACAO`, `INUTILIZADA` ou `FORA_DE_USO`)?"""
+    faixas = _faixas(
+        tenant_id, situacao, emitente=emitente, ambiente=ambiente, serie=serie, modelo=modelo
     )
-    return fim
+    achada = await sessao.scalar(
+        select(NfeInutilizacao.id)
+        .where(faixas, inicio_da_faixa <= numero, fim_da_faixa >= numero)
+        .limit(1)
+    )
+    return achada is not None
 
 
 async def _fora_das_faixas(
@@ -134,21 +148,35 @@ async def _fora_das_faixas(
     serie: int,
     modelo: int,
 ) -> int:
-    """`numero`, ou o primeiro depois dele que nenhuma inutilização ocupa."""
-    while modelo in COM_INUTILIZACAO and (
-        fim := await fim_da_faixa(
-            sessao,
-            tenant_id,
-            FORA_DE_USO,
-            emitente=emitente,
-            ambiente=ambiente,
-            serie=serie,
-            modelo=modelo,
-            numero=numero,
+    """`numero`, ou o primeiro depois dele que nenhuma inutilização ocupa. Uma consulta só, por mais faixas que haja: a reserva
+    chega aqui com o contador travado."""
+    if modelo not in COM_INUTILIZACAO:
+        return numero
+    # Até onde vão as faixas que começam antes de cada uma: a que começa depois do número seguinte deixa um buraco, e o primeiro
+    # buraco é o número livre.
+    antes = func.coalesce(
+        func.max(fim_da_faixa).over(order_by=inicio_da_faixa, rows=(None, -1)), numero - 1
+    )
+    faixas = (
+        select(inicio_da_faixa.label("inicio"), fim_da_faixa.label("fim"), antes.label("antes"))
+        .where(
+            _faixas(
+                tenant_id,
+                FORA_DE_USO,
+                emitente=emitente,
+                ambiente=ambiente,
+                serie=serie,
+                modelo=modelo,
+            ),
+            fim_da_faixa >= numero,
         )
-    ):
-        numero = fim + 1
-    return numero
+        .subquery()
+    )
+    buraco = func.min(faixas.c.antes).filter(faixas.c.inicio > faixas.c.antes + 1)
+    ultimo_ocupado: int | None = await sessao.scalar(
+        select(func.coalesce(buraco, func.max(faixas.c.fim)))
+    )
+    return numero if ultimo_ocupado is None else ultimo_ocupado + 1
 
 
 async def reservar(

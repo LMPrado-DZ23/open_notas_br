@@ -277,7 +277,7 @@ async def _numero_livre(
     )
     if usado is not None:
         return False
-    fim = await numeracao.fim_da_faixa(
+    return not await numeracao.em_faixa(
         db,
         tenant_id,
         numeracao.FORA_DE_USO,
@@ -287,7 +287,6 @@ async def _numero_livre(
         modelo=int(modelo),
         numero=numero,
     )
-    return fim is None
 
 
 async def preparar(

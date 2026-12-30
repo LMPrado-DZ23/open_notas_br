@@ -2390,7 +2390,7 @@ async def _perguntar(
         return False
     # A chave gravada; o documento que já tem o protocolo segue para `_completar_prova`, que não pergunta de novo.
     partes = ChaveAcesso.parse(documento.chave or "")
-    fim = await numeracao.fim_da_faixa(
+    return not await numeracao.em_faixa(
         db,
         tenant.id,
         numeracao.INUTILIZADA,
@@ -2400,7 +2400,6 @@ async def _perguntar(
         modelo=int(partes.modelo),
         numero=partes.numero_int,
     )
-    return fim is None
 
 
 #: Estados da tentativa que cedeu a chave e cuja nota ainda pode aparecer no autorizador: o lote que chega depois do 217 e

@@ -202,8 +202,8 @@ async def _da_faixa(
             NfeInutilizacao.modelo == pedido.modelo,
             cast(NfeInutilizacao.serie, Integer) == int(pedido.serie),
             NfeInutilizacao.ano == pedido.ano,
-            int(pedido.numero_inicial) == numeracao.INICIAL,
-            int(pedido.numero_final) == numeracao.FINAL,
+            numeracao.inicio_da_faixa == int(pedido.numero_inicial),
+            numeracao.fim_da_faixa == int(pedido.numero_final),
             numeracao.inutilizacao_da_identidade(emitente=pedido.cnpj, ambiente=pedido.tp_amb),
         )
         .execution_options(populate_existing=True)
@@ -223,13 +223,13 @@ async def _exigir_sem_cruzamento(
 
     async def cruzadas(situacao: ColumnElement[bool]) -> list[tuple[int, int]]:
         linhas = await sessao.execute(
-            select(numeracao.INICIAL, numeracao.FINAL)
+            select(numeracao.inicio_da_faixa, numeracao.fim_da_faixa)
             .where(
                 *_identidade(tenant_id, pedido).inutilizacoes(situacao),
-                final >= numeracao.INICIAL,
-                inicial <= numeracao.FINAL,
+                numeracao.inicio_da_faixa <= final,
+                numeracao.fim_da_faixa >= inicial,
             )
-            .order_by(numeracao.INICIAL)
+            .order_by(numeracao.inicio_da_faixa)
         )
         return [(de, ate) for de, ate in linhas]
 
