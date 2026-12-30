@@ -80,7 +80,6 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/nfse/dps.py", "extrair_id"): _GERADO,
     ("app/nfse/signer.py", "assinar"): _COPIA,
     ("app/nfse/signer.py", "assinar_bytes"): _GERADO,
-    ("app/nfse/signer.py", "assinatura_sem_prefixo"): _GERADO,
     ("src/notasbr/xml_util.py", "parse_seguro"): (
         "biblioteca sem lxml: o expat recusa DOCTYPE em qualquer codificação antes (`_recusar_dtd`)"
     ),

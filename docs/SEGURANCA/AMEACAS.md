@@ -43,7 +43,7 @@
 | Ameaça | Controle atual | Lacuna | Fase |
 |---|---|---|---|
 | XXE / expansão de entidade | parser recusa `DOCTYPE`; teste dedicado | — | — |
-| **XML Signature Wrapping (XSW)** | `exigir_documento_integro`: uma `Signature`, `Id` único, alvo na posição esperada, e só então valida a criptografia — com teste de ataque (`tests/test_xsw_assinatura.py`) | falta usar em todo caminho que consome XML de terceiro (entra com a rota de transmissão) | F1 |
+| **XML Signature Wrapping (XSW)** | só o `procNFe` recebido é conferido: `verificar_nfeproc` (`app/nfe/nfeproc_verificacao.py`), com teste de ataque com assinatura real (`tests/test_seguranca_xml_hostil.py::TestXswNfe`) | **média, defesa em profundidade, aberta:** resposta da SEFIN (NFS-e) e documentos do DF-e não têm a assinatura conferida; a confiança é o mTLS | F1 |
 | XML malformado derruba o processo | `lxml` com parser endurecido; erros viram 422 | fuzz de XML | F7 |
 | Reuso de assinatura em outro documento | digest cobre `infNFe` | teste de reuso | F1 |
 
@@ -106,7 +106,7 @@
 - [x] Modelo de ameaças escrito.
 - [x] SAST no CI e no gate (bandit, ADR 0006).
 - [x] SBOM CycloneDX gerado no CI e publicado como artefato.
-- [x] Teste de XSW no caminho de validação de assinatura (`tests/test_xsw_assinatura.py`, fechado em F1).
+- [x] Teste de XSW no caminho que confere assinatura de terceiro (`tests/test_seguranca_xml_hostil.py::TestXswNfe`).
 - [ ] Relatório separando cobertura de teste × funcional × fiscal (B3).
 
 ## 6. Como este documento é usado

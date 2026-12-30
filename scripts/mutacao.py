@@ -133,7 +133,7 @@ CRITICOS: dict[str, tuple[str, ...]] = {
     ),
     "app.nfse.signer": (
         "tests/test_assinatura_modulos.py",
-        "tests/test_xsw_assinatura.py",
+        "tests/test_signer_exigir.py",
         "tests/test_xml_seguro.py",
     ),
     "app.nfse.abrasf204.assinatura": ("tests/test_abrasf204_assinatura.py",),

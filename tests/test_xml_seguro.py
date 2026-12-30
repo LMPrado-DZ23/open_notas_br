@@ -53,7 +53,6 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
         validacao,
     )
     from app.nfe.validacao import ErroValidacaoNFe
-    from app.nfse import signer
     from app.nfse.abrasf204 import esquema
     from app.recebidos import conteudo
 
@@ -104,12 +103,6 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
             "DOCTYPE",
         ),
         ("recebidos", conteudo.raiz, conteudo.DocumentoRecebidoInvalido, "DOCTYPE"),
-        (
-            "nfse.signer",
-            lambda b: signer.exigir_documento_integro(b, None, alvo="infNFSe"),  # type: ignore[arg-type]
-            signer.ErroAssinatura,
-            "DOCTYPE",
-        ),
         (
             "nfse.abrasf204",
             lambda b: esquema.ler_xml(b, contexto="t"),

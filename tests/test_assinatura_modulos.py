@@ -4,8 +4,7 @@ Dois pontos de risco:
 
 1. `assinar_nfe` usa **RSA-SHA1 e C14N inclusiva** porque o XSD da NF-e fixa os algoritmos. A montagem é de
    `app.core.xmldsig_sha1` (`tests/test_xmldsig_sha1.py`).
-2. `assinatura_sem_prefixo` existe porque a SEFIN recusa `</ds:Signature>` (E1228): o teste fixa que a
-   saída não leva prefixo e que XML quebrado devolve `False` em vez de explodir.
+2. a SEFIN recusa `</ds:Signature>` (E1228): o teste fixa que a saída de `assinar` não leva prefixo.
 """
 
 from __future__ import annotations
@@ -14,9 +13,10 @@ import pytest
 from app.certificates.cofre import CertificadoA1
 from app.nfe.assinatura import _primeiro_com_id, assinar_nfe
 from app.nfse import signer
-from app.nfse.signer import ErroAssinatura, assinar, assinatura_sem_prefixo
+from app.nfse.signer import ErroAssinatura, assinar
 from lxml import etree
 
+from tests.apoio_assinatura import assinatura_sem_prefixo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
@@ -68,12 +68,6 @@ class TestFormatoAceitoPelaSefin:
         assinada = etree.tostring(assinar(raiz, certificado))
 
         assert assinatura_sem_prefixo(assinada) is True
-
-    def test_xml_quebrado_devolve_false(self) -> None:
-        assert assinatura_sem_prefixo(b"<nao-fechado>") is False
-
-    def test_sem_signature_devolve_false(self) -> None:
-        assert assinatura_sem_prefixo(b"<DPS/>") is False
 
 
 class TestFalhaAoAssinar:

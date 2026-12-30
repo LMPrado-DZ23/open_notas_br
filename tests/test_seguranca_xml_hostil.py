@@ -258,11 +258,10 @@ class TestEntradaDoCliente:
 # ---------------------------------------------------------------------------
 # XSW no ponto que verifica a assinatura da NF-e autorizada (reconciliação)
 # ---------------------------------------------------------------------------
-# O NFS-e já tem a sua bateria (`test_xsw_assinatura.py`) e o verificador de NF-e tem mutações
-# estruturais com assinatura de mentira (`test_nfeproc_verificacao_unit.py`). Aqui a assinatura é
-# **real** e o ataque é o clássico: a cópia legítima assinada fica escondida em outro ponto, com
-# atributo de id que o `signxml` também resolve (`ID`, ou `Id` com prefixo), e o `infNFe` que o negócio
-# lê é adulterado.
+# O verificador de NF-e tem mutações estruturais com assinatura de mentira
+# (`test_nfeproc_verificacao_unit.py`). Aqui a assinatura é **real** e o ataque é o clássico: a cópia legítima
+# assinada fica escondida em outro ponto, com atributo de id que o `signxml` também resolve (`ID`, ou `Id` com
+# prefixo), e o `infNFe` que o negócio # lê é adulterado.
 
 
 def _procnfe_assinado(
