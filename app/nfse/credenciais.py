@@ -1,16 +1,9 @@
-"""Credenciais municipais: selar, abrir e reservar número de RPS.
-
-Duas responsabilidades que falham em silêncio se implementadas de forma ingênua:
+"""Credenciais municipais: selar e abrir.
 
 **AAD.** O `aad` amarra o ciphertext a `tenant_id` + `codigo_ibge`. Um blob copiado de
 um tenant para outro **não abre** — o GCM falha na autenticação. Sem o AAD por município,
 duas prefeituras do mesmo tenant compartilhariam contexto, e um dump restaurado no lugar
 errado decifraria.
-
-**Numeração.** `reservar_numero_rps` usa `SELECT ... FOR UPDATE`. Sem o lock, duas
-emissões simultâneas leem o mesmo `ultimo_numero_rps`, geram RPS com o mesmo número, e a
-prefeitura recusa a segunda por duplicidade. É falha intermitente: passa no teste, aparece
-com carga.
 """
 
 from __future__ import annotations
@@ -22,10 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import Cofre, aad_do_tenant
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
-
-
-class ErroCredencial(Exception):
-    """Credencial ausente, inativa ou incoerente."""
 
 
 def aad(tenant_id: uuid.UUID, codigo_ibge: str) -> bytes:
@@ -99,35 +88,6 @@ def segredo(credencial: CredencialMunicipalTenant, campo: str, *, cofre: Cofre) 
         return None
     contexto = aad(credencial.tenant_id, credencial.codigo_ibge)
     return cofre.abrir(envelope, aad=contexto).decode()
-
-
-async def reservar_numero_rps(
-    sessao: AsyncSession, *, tenant_id: uuid.UUID, codigo_ibge: str
-) -> int:
-    """Reserva o próximo número de RPS com lock de linha.
-
-    `with_for_update()` na leitura: a segunda transação espera a primeira commitar e lê
-    o número já incrementado. Sem isso, as duas leem o mesmo valor.
-    """
-    consulta = (
-        select(CredencialMunicipalTenant)
-        .where(
-            CredencialMunicipalTenant.tenant_id == tenant_id,
-            CredencialMunicipalTenant.codigo_ibge == codigo_ibge,
-        )
-        .with_for_update()
-    )
-    credencial = (await sessao.execute(consulta)).scalar_one_or_none()
-    if credencial is None:
-        raise ErroCredencial(
-            f"sem credencial para o município {codigo_ibge}; cadastre antes de emitir"
-        )
-    if not credencial.ativa:
-        raise ErroCredencial(f"credencial do município {codigo_ibge} está inativa")
-
-    credencial.ultimo_numero_rps += 1
-    await sessao.flush()
-    return credencial.ultimo_numero_rps
 
 
 async def desativar(sessao: AsyncSession, *, tenant_id: uuid.UUID, codigo_ibge: str) -> bool:

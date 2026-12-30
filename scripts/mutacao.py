@@ -119,7 +119,6 @@ CRITICOS: dict[str, tuple[str, ...]] = {
     "notasbr.cadastros": ("tests/test_cadastros.py", "tests/test_propriedade_chave_documentos.py"),
     "app.nfe.numeracao": ("tests/test_numeracao_nfe.py", "tests/test_propriedade_concorrencia.py"),
     "app.nfse.servico:_reservar_numero_dps_no_banco": ("tests/test_concorrencia_numeracao.py",),
-    "app.nfse.credenciais:reservar_numero_rps": ("tests/test_nfse_credenciais.py",),
     # 3. se sai uma vez só
     "app.core.idempotencia": (
         "tests/test_concorrencia_numeracao.py",

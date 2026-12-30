@@ -147,40 +147,6 @@ class TestAAD:
             svc.segredo(cred_b, "senha_ws", cofre=cofre)
 
 
-class TestNumeracao:
-    async def test_reserva_incrementa(self, sessao_db, cofre) -> None:
-        tenant = await criar_tenant(sessao_db, "c-num-1")
-        await criar_municipio(sessao_db)
-        await svc.salvar(sessao_db, cofre=cofre, tenant_id=tenant.id, codigo_ibge="5200258")
-        await sessao_db.commit()
-
-        primeiro = await svc.reservar_numero_rps(
-            sessao_db, tenant_id=tenant.id, codigo_ibge="5200258"
-        )
-        await sessao_db.commit()
-        segundo = await svc.reservar_numero_rps(
-            sessao_db, tenant_id=tenant.id, codigo_ibge="5200258"
-        )
-        await sessao_db.commit()
-        assert primeiro == 1
-        assert segundo == 2
-
-    async def test_sem_credencial_levanta(self, sessao_db) -> None:
-        tenant = await criar_tenant(sessao_db, "c-num-2")
-        with pytest.raises(svc.ErroCredencial, match="sem credencial"):
-            await svc.reservar_numero_rps(sessao_db, tenant_id=tenant.id, codigo_ibge="5200258")
-
-    async def test_inativa_nao_reserva(self, sessao_db, cofre) -> None:
-        tenant = await criar_tenant(sessao_db, "c-num-3")
-        await criar_municipio(sessao_db)
-        await svc.salvar(sessao_db, cofre=cofre, tenant_id=tenant.id, codigo_ibge="5200258")
-        await sessao_db.commit()
-        await svc.desativar(sessao_db, tenant_id=tenant.id, codigo_ibge="5200258")
-        await sessao_db.commit()
-        with pytest.raises(svc.ErroCredencial, match="inativa"):
-            await svc.reservar_numero_rps(sessao_db, tenant_id=tenant.id, codigo_ibge="5200258")
-
-
 class TestIsolamento:
     async def test_credencial_de_outro_tenant_nao_aparece(self, sessao_db, cofre) -> None:
         a = await criar_tenant(sessao_db, "c-iso-a")

@@ -432,21 +432,6 @@
   "meta": 0.8
  },
  {
-  "modulo": "app.nfse.credenciais:reservar_numero_rps",
-  "critico": true,
-  "total": 8,
-  "mortos": 8,
-  "sobreviventes": [],
-  "testes": [
-   "tests/test_nfse_credenciais.py"
-  ],
-  "segundos": 45.0,
-  "sha256": "14fa3123595c2fc3e94be98ba0bac2a0b8cb878e01c521ec1a3b65526cac6c72",
-  "pontos": 8,
-  "taxa": 1.0,
-  "meta": 0.8
- },
- {
   "modulo": "app.core.idempotencia",
   "critico": true,
   "total": 15,
