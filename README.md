@@ -753,7 +753,7 @@ errada.
 ## Desenvolvimento
 
 ```bash
-pip install -e ".[app,dev,pdf,assinatura]"
+pip install -e ".[app,dev,assinatura]"
 docker compose up -d postgres redis
 python -m pytest                  # os testes de integração exigem o banco acima
 python -m ruff check .
