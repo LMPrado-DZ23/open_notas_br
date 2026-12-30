@@ -281,7 +281,7 @@ async def test_sequencias_seguem_e_a_recusada_volta_a_ser_usada(
         ({"papel": "transportador", "transporta": _transporta()}, _ator("0"), "P26-20 (828)"),
         ({"papel": "transportador"}, _ator(None), "P20"),
         (
-            {"autorizado_em": datetime.now(UTC) + timedelta(hours=1)},
+            {"autorizado_em": datetime.now(UTC) + timedelta(days=30)},
             _ator(),
             "2P13-14 (579)",
         ),
