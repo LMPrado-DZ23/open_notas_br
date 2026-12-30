@@ -54,6 +54,7 @@ from app.api.v1.transportes import (
     recusa_de_leiaute,
 )
 from app.api.v1.transportes_eventos import (
+    AVISOS_DO_CANCELAMENTO,
     CancelamentoIn,
     CartaCorrecaoIn,
     GTVIn,
@@ -98,6 +99,7 @@ from app.nfe.reconciliacao import (
 from app.nfe.transporte import TransporteSOAP
 from app.tributario.aviso_total_dfe import (
     CABECALHO_OPENAPI,
+    AvisoOut,
     ComAvisos,
     avisos_do_xml,
     cabecalho_do_xml,
@@ -365,6 +367,7 @@ class EventoCTeOSOut(BaseModel):
             "protocolo desta autorização"
         ),
     )
+    avisos: list[AvisoOut] = Field(default_factory=list, description=AVISOS_DO_CANCELAMENTO)
 
 
 async def _registrar_evento(

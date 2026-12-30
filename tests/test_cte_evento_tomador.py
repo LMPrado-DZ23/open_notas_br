@@ -223,6 +223,7 @@ class TestDesacordo:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
+            "avisos": [],
         }
         evento = evento_enviado(enviados[0]["corpo"])
         assert evento.findtext(f".//{{{NS}}}cOrgao") == CHAVES[familia][:2]

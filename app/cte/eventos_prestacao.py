@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -34,8 +35,12 @@ from decimal import Decimal
 from lxml import etree
 
 from app.core.fiscal import dh_emi
+from app.core.xml_seguro import parser_endurecido
 from app.cte.comum import decimal_formatado
 from app.cte.evento import NS_CTE, ErroEventoCTe, _cabecalho_evento
+from app.cte.evento_retorno import CSTAT_REGISTRADO
+from app.db.models.documento_recebido import EventoRecebido
+from app.db.models.invoice import NfeEvento
 from notasbr.chave import chave_valida
 
 TIPO_DESACORDO = "610110"
@@ -437,11 +442,49 @@ def montar_cancelamento_insucesso(
     return _xml(raiz)
 
 
+# ---------------------------------------------------------------------------
+# Leitura dos eventos gravados
+# ---------------------------------------------------------------------------
+
+
+def registrados[E: NfeEvento | EventoRecebido](eventos: Sequence[E], tipo: str) -> list[E]:
+    return [item for item in eventos if item.tipo_evento == tipo and item.cstat in CSTAT_REGISTRADO]
+
+
+def protocolos_citados(eventos: Sequence[NfeEvento | EventoRecebido], tag: str) -> frozenset[str]:
+    """O que o `detEvento` enviado de cada evento diz em `tag` (o `nProtCE`, o `nProtIE`...)."""
+    return frozenset(
+        (
+            etree.fromstring(item.xml_evento.encode("utf-8"), parser_endurecido()).findtext(
+                f".//{{{NS_CTE}}}{tag}"
+            )
+            or ""
+        ).strip()
+        for item in eventos
+        if item.xml_evento
+    )
+
+
+def protocolos_cancelados(
+    eventos: Sequence[NfeEvento | EventoRecebido], tipo_cancelamento: str, tag: str
+) -> frozenset[str]:
+    """Protocolos que um cancelamento registrado já anulou."""
+    return protocolos_citados(registrados(eventos, tipo_cancelamento), tag)
+
+
+def ativos[E: NfeEvento | EventoRecebido](
+    eventos: Sequence[E], tipo: str, tipo_cancelamento: str, tag: str
+) -> list[E]:
+    anulados = protocolos_cancelados(eventos, tipo_cancelamento, tag)
+    return [item for item in registrados(eventos, tipo) if item.protocolo_evento not in anulados]
+
+
 __all__ = [
     "SEQUENCIA_MAXIMA",
     "Entrega",
     "Insucesso",
     "Posicao",
+    "ativos",
     "hash_imagem",
     "montar_cancelamento_comprovante",
     "montar_cancelamento_desacordo",
@@ -450,4 +493,7 @@ __all__ = [
     "montar_desacordo",
     "montar_insucesso_entrega",
     "montar_registro_multimodal",
+    "protocolos_cancelados",
+    "protocolos_citados",
+    "registrados",
 ]

@@ -66287,6 +66287,14 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados. Cancelamento aceito sem prova (631) não cancela o documento aqui: chame GET /v1/transportes/consulta, que grava o evento com o protocolo desta autorização",
             "default": false
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "só no cancelamento do CT-e enviado agora, e não impedem o envio. `CANCELAMENTO_CTE_FORA_DO_PRAZO`: pedido depois de 168 h da autorização, com o prazo final e a próxima ação. `CTE_EM_MDFE_A_CONFIRMAR`: MDF-e que lista o CT-e sem autorização ou cancelamento conhecido. `COMPROVANTE_ENTREGA_A_CONFIRMAR`: comprovante de entrega, ou o cancelamento dele, sem prova"
           }
         },
         "type": "object",
@@ -67792,6 +67800,14 @@
             ],
             "title": "Respostas Fisco",
             "description": "só na prorrogação da suspensão do ICMS e no cancelamento dela: o que o Fisco respondeu a este evento, na ordem dele, e a última é a que vale. Vem da distribuição de DF-e (`POST /v2/recebidos/sincronizar`); lista vazia é resposta que ainda não chegou"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "só no cancelamento do CT-e enviado agora, e não impedem o envio. `CANCELAMENTO_CTE_FORA_DO_PRAZO`: pedido depois de 168 h da autorização, com o prazo final e a próxima ação. `CTE_EM_MDFE_A_CONFIRMAR`: MDF-e que lista o CT-e sem autorização ou cancelamento conhecido. `COMPROVANTE_ENTREGA_A_CONFIRMAR`: comprovante de entrega, ou o cancelamento dele, sem prova"
           }
         },
         "type": "object",
@@ -112441,6 +112457,14 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados. Cancelamento aceito sem prova (631) não cancela o documento aqui: chame GET /v1/transportes/consulta, que grava o evento com o protocolo desta autorização",
             "default": false
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "só no cancelamento do CT-e enviado agora, e não impedem o envio. `CANCELAMENTO_CTE_FORA_DO_PRAZO`: pedido depois de 168 h da autorização, com o prazo final e a próxima ação. `CTE_EM_MDFE_A_CONFIRMAR`: MDF-e que lista o CT-e sem autorização ou cancelamento conhecido. `COMPROVANTE_ENTREGA_A_CONFIRMAR`: comprovante de entrega, ou o cancelamento dele, sem prova"
           }
         },
         "type": "object",

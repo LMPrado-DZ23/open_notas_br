@@ -7,6 +7,12 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* **Cancelamento do CT-e e do CT-e Simplificado passa a recusar com 409 (`EVENTO_NAO_PERMITIDO_NO_ESTADO`), antes da rede,** o que o
+  MOC CT-e 4.00 manda rejeitar e o motor tem provado: CT-e em MDF-e autorizado do próprio tenant (528; a mensagem diz qual e o que
+  fazer) e CT-e com comprovante de entrega registrado e não cancelado (862). Antes ia ao autorizador, que rejeitava.
+* As respostas de evento do CT-e e do CT-e OS (`/v1` e `/v2`) ganham `avisos`. No cancelamento depois de 168 h da autorização vem
+  `CANCELAMENTO_CTE_FORA_DO_PRAZO`, com o prazo final; o pedido é enviado mesmo assim. MDF-e ou comprovante sem desfecho conhecido
+  também só avisam.
 * **NF-e e NFC-e com `cStat` 120 ("Autorizado o uso da NF-e, com alerta", NT 2026.002 v1.11, em produção desde 05/10/2026) são
   autorizadas**, na `/v1` e na `/v2`. Antes saíam como rejeitadas. No `/v2`, os alertas da SEFAZ vêm em `avisos`
   (`ALERTA_SEFAZ_<cMsg>`), também os que acompanham uma rejeição; sem alerta, a resposta não muda.

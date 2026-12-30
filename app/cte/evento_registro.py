@@ -25,8 +25,9 @@ Regras, com a fonte de cada uma (MOC CT-e 4.00, Visão Geral):
    à última registrada, devolve o que está gravado sem chamar o autorizador;
 7. **recusas que o MOC fixa e que dá para conferir aqui não vão ao autorizador**: documento cancelado não
    recebe evento (§6.2.1 O05 e §6.4.1 O06, rejeição 218) e cancelamento é vedado com carta de correção
-   registrada (§6.2.1 O14, rejeição 523). Prazo de cancelamento (O06, 168 h) **não** é conferido aqui: o fisco
-   pode liberá-lo por evento próprio que este sistema não enxerga;
+   registrada (§6.2.1 O14, rejeição 523), em MDF-e autorizado (Q15, 528) ou com comprovante de entrega (Q16,
+   862). O prazo de 168 h (O06) só avisa: o fisco pode liberá-lo por evento que este sistema não enxerga
+   (`app.cte.cancelamento`, com o que é certo e o que só avisa);
 8. **XML fora do XSD** levanta `ErroLeiauteEventoCTe` (a rota responde 422 `REGRA_LEIAUTE`), sem gravar e sem
    transmitir;
 9. **a intenção é gravada antes do envio** e o retorno é conferido com o que foi enviado (ambiente, chave,
@@ -73,11 +74,12 @@ from app.core.retorno_de_evento import (
 )
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
-from app.cte import NS, eventos_prestacao
+from app.cte import NS, cancelamento, eventos_prestacao
 from app.cte import evento as construtor
 from app.cte.evento import Correcao, ErroEventoCTe
 from app.cte.evento_retorno import (
     CSTAT_DUPLICADO,
+    CSTAT_OCUPA_SEQUENCIA,
     CSTAT_REGISTRADO,
     ResultadoEventoCTe,
     interpretar_retorno,
@@ -97,12 +99,12 @@ from app.nfe.transporte import (
     TransporteSOAP,
 )
 from app.nfe.validacao import ErroValidacaoNFe
+from app.tributario.aviso_total_dfe import AvisoOut
 from notasbr.cadastros import mesma_raiz, normalizar_cnpj
 
 #: Linha de evento gravada: do documento emitido (`nfe_eventos`) ou do recebido (`eventos_recebido`), com as
 #: mesmas colunas do registro.
 EventoGravado = NfeEvento | EventoRecebido
-CSTAT_OCUPA_SEQUENCIA = CSTAT_REGISTRADO | CSTAT_DUPLICADO
 #: Maior `nSeqEvento` permitido por tipo: §6.2.1 O01 (=1) e §6.4.1 O01 (1-20), mais os da prestação
 #: (`app.cte.eventos_prestacao.SEQUENCIA_MAXIMA`, cada um com a sua fonte).
 SEQUENCIA_MAXIMA = {
@@ -210,6 +212,8 @@ class EventoRegistrado:
     comprovado: bool
     #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente.
     desfecho_pendente: bool = False
+    #: Só no cancelamento que vai ao autorizador (`app.cte.cancelamento`): não impedem o envio.
+    avisos: tuple[AvisoOut, ...] = ()
 
 
 def _tipo(pedido: Pedido) -> str:
@@ -680,6 +684,16 @@ async def registrar(
     _exigir_vivo(documento, perfil=perfil, tipo=tipo, anteriores=anteriores)
     if isinstance(pedido, Prestacao):
         pedido.verificar(leitura, anteriores)
+    avisos: tuple[AvisoOut, ...] = ()
+    if tipo == construtor.TIPO_CANCELAMENTO:
+        avisos = await cancelamento.conferir(
+            db,
+            documento=documento,
+            rotulo=perfil.rotulo,
+            eventos=anteriores,
+            pendente=any(pode_estar_registrado(item) for item in do_tipo),
+            simulado=simulado,
+        )
 
     registro_cert = await certificados.ativo(db, tenant_id)
     if registro_cert is None:
@@ -834,7 +848,9 @@ async def registrar(
             ),
         )
 
-    resposta = resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado)
+    resposta = replace(
+        resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado), avisos=avisos
+    )
     if em_duvida:
         return replace(
             resposta, cstat=resultado.cstat, motivo=resultado.motivo, desfecho_pendente=True

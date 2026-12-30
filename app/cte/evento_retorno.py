@@ -38,6 +38,8 @@ SCHEMA_PROC = raiz_schemas() / "cte-4.00" / "procEventoCTe_v4.00.xsd"
 CSTAT_REGISTRADO = frozenset({"135", "134", "136"})
 #: MOC CT-e 4.00 §5, regra N16: "Rejeição: Duplicidade de evento".
 CSTAT_DUPLICADO = frozenset({"631"})
+#: Registrado ou duplicado: há evento no autorizador nesta sequência.
+CSTAT_OCUPA_SEQUENCIA = CSTAT_REGISTRADO | CSTAT_DUPLICADO
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +135,7 @@ def validar_proc(xml: bytes) -> None:
 
 __all__ = [
     "CSTAT_DUPLICADO",
+    "CSTAT_OCUPA_SEQUENCIA",
     "CSTAT_REGISTRADO",
     "SCHEMA_PROC",
     "ResultadoEventoCTe",

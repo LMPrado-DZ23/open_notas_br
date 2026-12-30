@@ -33,28 +33,24 @@ O evento 110170 (informações da GTV, §6.7) não é registrado: a NT CT-e 2023
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from lxml import etree
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import executar
-from app.core.xml_seguro import parser_endurecido
 from app.cte import NS
 from app.cte import evento_registro as registro
 from app.cte import eventos_prestacao as ev
 from app.cte.evento_registro import (
-    CSTAT_REGISTRADO,
-    EventoGravado,
     EventoRegistrado,
     LeituraCTe,
     PerfilEvento,
     Prestacao,
 )
+from app.cte.eventos_prestacao import ativos, protocolos_cancelados, registrados
 from app.db.models.invoice import NfeEvento
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
@@ -86,28 +82,6 @@ def _recusa(detalhe: str) -> ErroDeCliente:
     return ErroDeCliente(
         CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO, detalhe=f"{detalhe}; nada foi enviado"
     )
-
-
-def registrados(eventos: Sequence[EventoGravado], tipo: str) -> list[EventoGravado]:
-    return [item for item in eventos if item.tipo_evento == tipo and item.cstat in CSTAT_REGISTRADO]
-
-
-def protocolos_cancelados(
-    eventos: Sequence[EventoGravado], tipo_cancelamento: str, tag: str
-) -> frozenset[str]:
-    """Protocolos que um cancelamento registrado já anulou: o `nProtCE`/`nProtIE` gravado no evento enviado."""
-    anulados: set[str] = set()
-    for item in registrados(eventos, tipo_cancelamento):
-        raiz = etree.fromstring((item.xml_evento or "").encode("utf-8"), parser_endurecido())
-        anulados.add((raiz.findtext(f".//{{{NS}}}{tag}") or "").strip())
-    return frozenset(anulados)
-
-
-def ativos(
-    eventos: Sequence[EventoGravado], tipo: str, tipo_cancelamento: str, tag: str
-) -> list[EventoGravado]:
-    anulados = protocolos_cancelados(eventos, tipo_cancelamento, tag)
-    return [item for item in registrados(eventos, tipo) if item.protocolo_evento not in anulados]
 
 
 def _exigir_alvo_ativo(
