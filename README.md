@@ -45,22 +45,14 @@ SEFAZ, DANFSe, DANFE, DACTE, DAMDFE, Reforma Tributária, IBS, CBS, certificado
 digital A1, assinatura XMLDSig, Melhor Envio, etiqueta de envio, Python, FastAPI,
 multi-tenant, open source, Brasil.
 
-> ### Estado em 2026-12-02 (versão 0.6.0)
+> ### Estado do projeto
 >
-> | Medida | Valor | Como conferir |
-> |---|---|---|
-> | Testes | **2.677** | `pytest --collect-only -q` |
-> | Cobertura | **100%** de linha e ramo (11.512 statements, 2.394 ramos) | `pytest --cov=app --cov=src/notasbr` |
-> | Gate | **10/10** checagens | `python -m scripts.check_ci` |
-> | Demonstração ponta a ponta | **20/20** verificações, sem rede | `python -m scripts.demo_e2e` |
-> | Rotas | **68** | `python -m scripts.gerar_estado --check` |
-> | Pacote | `notasbr 0.6.0` no PyPI | `pip install notasbr` |
->
-> O estado **por capacidade**, em três dimensões (implementação, validação, dependência), é
-> [`docs/MATRIZ-CAPACIDADES.md`](docs/MATRIZ-CAPACIDADES.md). [`docs/ESTADO.md`](docs/ESTADO.md) mede o que o
-> repositório tem (testes, rotas, migrations) e resume a matriz por documento; a rastreabilidade
-> requisito → fonte → teste é [`docs/RASTREABILIDADE.md`](docs/RASTREABILIDADE.md). Números aqui são um
-> retrato datado; as páginas geradas são a fonte de verdade.
+> As medidas não são copiadas para cá, porque envelhecem a cada commit. [`docs/ESTADO.md`](docs/ESTADO.md) mede o
+> que o repositório tem (testes, rotas, tabelas, migrations) e resume a matriz por documento; é regenerado com
+> `python -m scripts.gerar_estado`. O estado **por capacidade**, em três dimensões (implementação, validação,
+> dependência), é [`docs/MATRIZ-CAPACIDADES.md`](docs/MATRIZ-CAPACIDADES.md), e a rastreabilidade requisito →
+> fonte → teste é [`docs/RASTREABILIDADE.md`](docs/RASTREABILIDADE.md). Para conferir na sua máquina: o gate é
+> `python -m scripts.check_ci` e a demonstração ponta a ponta, sem rede, é `python -m scripts.demo_e2e`.
 
 > ### ✅ Emissão real validada contra a SEFIN
 >
@@ -522,15 +514,15 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
 | Área | Evidência |
 |---|---|
 | `docker compose up` sobe API, worker, PostgreSQL e Redis | 4 containers `healthy`, `/health` 200 |
-| **2.673 testes** passando | `pytest -q` |
-| Cobertura de **linha e ramo em 100%** (11.512 statements, 2.394 ramos, 0 descobertos / 0 parciais) — medido no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
-| Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` → **20/20 verificações** |
+| Suíte de testes passando (contagem em [`docs/ESTADO.md`](docs/ESTADO.md)) | `pytest -q` |
+| Cobertura de **linha e ramo em 100%**, medida no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
+| Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` |
 | Cofre A1 AES-256-GCM, assinatura XMLDSig | testes de cifra/decifra e validação de assinatura |
 | Webhook HMAC-SHA256 com retry/backoff | receptor real recebeu e validou a assinatura |
 | Idempotência em emissão, lote e parceiros | reenvio devolve 200 com a nota existente |
 | Configuração documentada sem divergir do código | teste compara `.env.example` com `Settings` |
-| Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD, DPS, **estado**) | `python -m scripts.check_ci` → **10/10** |
-| Erro de cliente com **código estável** no corpo (16 códigos) | `app/core/catalogo_erros.py`, `tests/test_catalogo_erros.py` |
+| Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, XSD, DPS, **estado**) | `python -m scripts.check_ci` |
+| Erro de cliente com **código estável** no corpo | `app/core/catalogo_erros.py`, `tests/test_catalogo_erros.py` |
 | Consulta das tabelas oficiais (NCM, NBS, CEST, CFOP) com procedência | `GET /v1/tabelas/*`, `tests/test_rotas_tabelas.py` |
 | NF-e de pedido até **XML assinado** (sem transmitir) | `POST /v1/nfe/gerar`, validado no XSD 4.00 em `tests/test_nfe_pedido.py` |
 | Idempotência concorrente provada com dois contextos de banco | `tests/test_concorrencia_numeracao.py` |
@@ -618,10 +610,10 @@ existe** — nunca PDF incompleto.
 
 - `docker compose up` sobe os 4 serviços, com `migrate` aplicando as migrações antes.
 - `/health` retorna 200 com banco e Redis reais (e 503 quando algum cai — testado).
-- Migração inicial com as 9 tabelas, sem drift (`alembic check`).
+- Migrações Alembic sem drift (`alembic check`).
 - Multi-tenant com API key, rotação, isolamento e configuração fiscal por município.
 - Worker ARQ com batimento e healthcheck próprio.
-- 2.677 testes passando; `openapi.json` gerado do app e conferido no gate.
+- `openapi.json` gerado do app e conferido no gate.
 
 **Caminho real da emissão (Fases 2–4 implementadas; transmissão pendente de credenciamento)**
 
