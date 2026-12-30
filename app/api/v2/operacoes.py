@@ -6,7 +6,8 @@ Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
   `POST /v1/nfe/inutilizacao`) e acrescenta a idempotência por `referencia` e o bloco `prova`. Em AC, BA e SP o serviço
   acabou em 11/11/2026 (NT 2023.002 v1.02): recusa local, e a série não sugere inutilizar (ONB-042).
   Repetir a mesma referência depois de um timeout é seguro: o autorizador responde 563 (pedido igual já registrado), que
-  o serviço do v1 já trata como o mesmo fato registrado;
+  o serviço do v1 já trata como o mesmo fato registrado. O 256 é recusa: a faixa cruza outra, e a referência pode ir à rede
+  de novo;
 - `GET /v2/{modelo}/series/{serie}` lê o contador de `app/nfe/numeracao.py` e os documentos e inutilizações da
   série, que é do emitente e do ambiente: próximo número, último autorizado,
   denegados (número consumido no autorizador, MOC 7.0 §5.1.6) e as **lacunas** — números reservados que o autorizador
@@ -85,6 +86,7 @@ from app.nfe import contingencia
 from app.nfe.evento import PADRAO_PROTOCOLO
 from app.nfe.identidade import recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import (
+    CSTAT_FAIXA_CRUZADA,
     CSTAT_INUTILIZADA,
     MAX_JUSTIFICATIVA,
     MIN_JUSTIFICATIVA,
@@ -97,6 +99,7 @@ from app.nfe.inutilizacao_servico import (
     InutilizacaoRecusada,
     Reserva,
     desistir,
+    proxima_acao_da_recusa,
     reservar_faixa,
     transmitir,
 )
@@ -160,6 +163,10 @@ class InutilizacaoV2Out(BaseModel):
     numero_final: int
     prova: ProvaInutilizacaoOut
     rejeicao: dict[str, Any] | None = None
+    proxima_acao: str | None = Field(
+        default=None,
+        description="o que fazer com a recusa, quando a faixa cruza outra já inutilizada (256)",
+    )
 
 
 def _prova_inutilizacao(linha: NfeInutilizacao | None) -> ProvaInutilizacaoOut:
@@ -193,11 +200,29 @@ async def _saida_inutilizacao(
         numero_final=pedido.numero_final,
         prova=_prova_inutilizacao(linha),
         rejeicao=com_orientacao(MODELOS[ModeloV2(registro.modelo)].codigo, registro.rejeicao),
+        proxima_acao=proxima_acao_da_recusa((registro.rejeicao or {}).get("cStat")),
+    )
+
+
+async def _volta_a_rede(db: AsyncSession, registro: InutilizacaoV2) -> bool:
+    """O pedido repetido vai à SEFAZ de novo: sem desfecho, recusado por cruzar outra faixa (256), que pode ter mudado, ou
+    dado por homologado numa versão anterior com esse 256, que não prova a faixa."""
+    if registro.estado == "rejeitada":
+        return (registro.rejeicao or {}).get("cStat") == CSTAT_FAIXA_CRUZADA
+    linha = (
+        await db.get(NfeInutilizacao, registro.nfe_inutilizacao_id)
+        if registro.nfe_inutilizacao_id
+        else None
+    )
+    return (
+        registro.estado == "situacao_incerta"
+        or linha is None
+        or _estado_da_linha(linha) != "homologada"
     )
 
 
 def _estado_da_linha(linha: NfeInutilizacao) -> str:
-    """Homologada só com prova: cStat 102, 256 ou 563 e protocolo de 15 ou 17 dígitos (NT 2025.002-RTC v1.62, §5.4, DR17)."""
+    """Homologada só com prova: cStat 102 ou 563 e protocolo de 15 ou 17 dígitos (NT 2025.002-RTC v1.62, §5.4, DR17)."""
     prova = _prova_inutilizacao(linha)
     com_protocolo = re.fullmatch(PADRAO_PROTOCOLO, prova.nProt or "")
     completa = prova.cStat in CSTAT_INUTILIZADA and com_protocolo
@@ -226,8 +251,9 @@ async def _relido(db: AsyncSession, registro_id: Any) -> InutilizacaoV2:
         200: {"description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"},
         409: {
             "description": (
-                "Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho; ou "
-                "IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa já está sendo inutilizada"
+                "Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho, ou cruza outra já "
+                "inutilizada (`faltam` traz os números a pedir); ou IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa, ou outra que a "
+                "cruza, está sendo inutilizada ou ficou sem resposta"
             )
         },
         504: {"description": "Autorizador sem resposta: repita a mesma referência"},
@@ -272,10 +298,11 @@ async def inutilizar_faixa(
                 hash_guardado=existente.hash_pedido,
                 hash_recebido=hash_pedido,
             )
-        if existente.estado != "situacao_incerta":
+        if not await _volta_a_rede(db, existente):
             response.status_code = 200
             return await _saida_inutilizacao(db, existente, pedido, ja_existia=True)
         # Sem resposta da vez anterior: repetir é seguro, e é o que prova o desfecho (563, com o protocolo do primeiro).
+        # Recusada ou dada por homologada com 256: o autorizador respondeu que não tinha pedido igual; é um envio novo.
 
     exigir_inutilizacao(pedido.uf)
     registro_cert = await certificados.ativo(db, tenant.id)
@@ -318,6 +345,7 @@ async def inutilizar_faixa(
         ambiente=pedido.ambiente,
         estado="situacao_incerta",
     )
+    sem_resposta = existente is not None and existente.estado == "situacao_incerta"
     db.add(registro)
     tenant_id, ator = tenant.id, tenant.api_key_prefix
     reserva: Reserva | None = None
@@ -327,8 +355,10 @@ async def inutilizar_faixa(
             tenant_id=tenant_id,
             pedido=faixa,
             certificado=certificado,
-            ja_enviada=existente is not None,
+            ja_enviada=sem_resposta,
         )
+        registro.estado, registro.rejeicao = "situacao_incerta", None
+        registro.nfe_inutilizacao_id = None
         # Faixa e referência confirmadas antes do envio, e nada travado durante ele: um timeout deixa a referência
         # reconhecível para a repetição.
         await db.commit()
@@ -377,6 +407,7 @@ async def inutilizar_faixa(
     except FaixaJaInutilizada as exc:
         # A faixa já tem inutilização gravada (pelo v1 ou por outra referência): é o mesmo fato.
         linha = exc.registro
+        registro.rejeicao = None
         registro.nfe_inutilizacao_id = linha.id
         registro.estado = _estado_da_linha(linha)
     else:

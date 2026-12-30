@@ -5293,8 +5293,8 @@ FS-DA com o mesmo número entrava. No inverso, a NF-e normal na rede não impedi
 
    | Resposta à repetição | Efeito |
    |---|---|
-   | 102, 256 ou 563 | faixa inutilizada |
-   | 241 | prova que o primeiro envio não ficou registrado: a faixa é devolvida |
+   | 102 ou 563 | faixa inutilizada |
+   | 241 ou 256 | prova que o primeiro envio não ficou registrado: a faixa é devolvida |
    | outra recusa, queda, retorno ilegível ou de outra faixa | 504, faixa ainda ocupada |
 
    No primeiro envio, qualquer recusa devolve a faixa. Circuito aberto e certificado que não abre também: nada saiu.
@@ -5307,8 +5307,28 @@ FS-DA com o mesmo número entrava. No inverso, a NF-e normal na rede não impedi
 
 ### O que fica fora
 
-- O 256 não diz qual número da faixa já estava inutilizado, e o motor continua marcando a faixa pedida inteira.
+- A SEFAZ não diz, no 256, qual número da faixa já estava inutilizado. O motor lista os que faltam só quando conhece a outra faixa.
 - A nota numerada fora do motor (outro sistema na mesma série) só é vista pela SEFAZ.
 - Nenhuma transmissão real: tudo com autorizador dublê.
 
 Testes: `tests/test_inutilizacao_emissao_corrida.py`, `tests/test_inutilizacao_corrida.py` e `tests/test_migration_0106.py`.
+
+## 2026-12-29 — Só o 102 e o 563 provam a faixa inutilizada; o 256 é recusa
+
+**O problema.** O motor tratava 256 como a faixa já inutilizada. Pelo MOC 7.0, Visão Geral, §5.3.5, p. 81, só o 563 (I07) é o pedido
+igual; o 256 (I07a) diz que algum número pertence a uma faixa anterior, e nenhum é inutilizado agora. Com 2 a 10 inutilizada e um pedido
+de 5 a 15, os números 11 a 15 sumiam das lacunas, a emissão os pulava e a SEFAZ nunca os teve como inutilizados.
+
+1. **Cruzamento conhecido não sai:** 409 `NUMERO_EM_USO`, com os números que faltam em `faltam`. Se a outra faixa está na rede ou sem
+   resposta, 409 `IDEMPOTENCIA_EM_ANDAMENTO`: o pedido dela se repete primeiro. O ano não separa: o número é único na série. A faixa que já
+   saiu pode sempre ser repetida, mesmo cruzando outra, porque só a SEFAZ dá o desfecho dela.
+2. **256 da SEFAZ é recusa,** no primeiro envio e na repetição (I07 é conferida antes, então não há pedido igual registrado). A reserva é
+   solta, nenhum número conta, e `proxima_acao` manda pedir só os que faltam. O pedido repetido volta à rede.
+3. **A linha antiga com 256 não prova nada** e não é reescrita na leitura: série, lacunas, aviso e numeração automática deixam de contá-la. Um
+   pedido novo da mesma faixa toma o lugar dela.
+4. **206 na emissão** (número inutilizado por outro sistema, ou de linha antiga com 256): a nota é recusada, o número não volta à fila nem
+   vira lacuna, e a emissão seguinte usa o próximo.
+5. **A nota autorizada não é "sem desfecho":** a faixa com o número dela segue para a SEFAZ, que responde 241. O motor a barrava com
+   uma mensagem errada.
+
+Testes: `tests/test_inutilizacao_faixa_cruzada.py`.

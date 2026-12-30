@@ -35,6 +35,13 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * Inutilização sem resposta mantém a faixa reservada: repita o mesmo pedido. O 563 (pedido igual já registrado) vale como prova, com o
   protocolo do primeiro. Uma recusa que não fala da faixa, na repetição, é 504, e não mais 422. O mesmo pedido enquanto o primeiro está na rede
   recebe 409 `IDEMPOTENCIA_EM_ANDAMENTO`. `GET /v2/{modelo}/series/{serie}` traz as faixas pendentes em `em_inutilizacao`.
+* **Inutilização com `cStat` 256 é recusa**, e não mais faixa inutilizada: algum número já pertencia a outra faixa, e nenhum foi inutilizado
+  agora (MOC 7.0, §5.3.5). Na `/v1`, 422 (antes, 200 com `homologada: false`); no `/v2`, `estado` `rejeitada` (antes, `homologada` ou
+  `situacao_incerta`). As duas trazem `proxima_acao`: pedir só os números que faltam. O pedido repetido volta à SEFAZ.
+* Inutilizar faixa que cruza outra já inutilizada responde 409 `NUMERO_EM_USO`, sem ir à SEFAZ, com os números que faltam em `faltam`. Se a
+  outra está na rede ou sem resposta, 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
+* As faixas gravadas com 256 por versão anterior deixam de contar como inutilizadas: podem reaparecer em `lacunas` e em `numeracao.lacuna`, e a
+  numeração automática pode usar esses números. O que a SEFAZ já tiver inutilizado volta rejeitado com 206, e a emissão seguinte usa o próximo.
 * A faixa inutilizada em homologação não impede mais a mesma faixa em produção.
 * `POST /v1/contingencia/{chave}/epec` com o EPEC já registrado devolve a linha sem reenviar o evento.
 * A NF-e em FS-DA (`tpEmis` 5) passa a ter `prazo_transmissao`: 168 horas da emissão (Ajuste SINIEF 07/05, cláusula 11ª, § 7º).

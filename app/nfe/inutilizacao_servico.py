@@ -5,8 +5,9 @@ trava, a linha do contador da série (`app.nfe.numeracao`), e confirmam a reserv
 
 1. **`reservar_faixa`**, na transação de quem chama: assina e valida o pedido, trava o contador, recusa a faixa com nota
    ainda sem desfecho e grava a linha sem `cStat`. Dali em diante a emissão pula esses números;
-2. **`transmitir`**, depois do commit e sem nada travado. 102 grava o protocolo; 256 e 563 dizem que o autorizador já
-   tinha a faixa. A recusa apaga a linha, e os números voltam;
+2. **`transmitir`**, depois do commit e sem nada travado. 102 grava o protocolo; 563 diz que o autorizador já tinha a mesma
+   faixa. A recusa apaga a linha, e os números voltam. 256 é recusa: a faixa cruza outra já inutilizada, e só os números que
+   faltam se pedem. O cruzamento que o motor conhece é recusado na reserva;
 3. **sem resposta** (queda, SOAP Fault, retorno ilegível ou de outra faixa), a linha fica sem `cStat` e os números seguem
    ocupados: o pedido pode estar registrado. Não há consulta de inutilização; a prova é a repetição do mesmo pedido, que
    volta 563 com o protocolo do primeiro (MOC 7.0 §5.3.5, p. 81), ou 102 se ele não tinha chegado.
@@ -21,18 +22,19 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from lxml import etree
-from sqlalchemy import Integer, cast, exists, or_, select
+from sqlalchemy import ColumnElement, Integer, cast, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates.cofre import CertificadoA1
 from app.contingencia import servico as contingencia
-from app.contrato_v2.serie import EM_ABERTO, NUMERO, Identidade
+from app.contrato_v2.serie import EM_ABERTO, NUMERO, SEM_PROTOCOLO, Identidade, lacunas
 from app.core import retorno_de_evento, servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.nfe import numeracao
 from app.nfe.inutilizacao import (
+    CSTAT_FAIXA_CRUZADA,
     CSTAT_HOMOLOGADA,
     CSTAT_INUTILIZADA,
     NS,
@@ -45,9 +47,20 @@ from app.nfe.inutilizacao import (
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
-#: "Número da faixa já utilizado". O autorizador só o confere depois de procurar pedido igual (563) e faixa que se cruza (256)
-#: (MOC 7.0 §5.3.3, regras I07, I07a e I08, p. 80): prova que o envio anterior desta faixa não ficou registrado.
+#: "Número da faixa já utilizado".
 CSTAT_NUMERO_UTILIZADO = "241"
+#: O autorizador procura primeiro o pedido igual (563), depois a faixa que se cruza (256) e por fim o número usado (241)
+#: (MOC 7.0 §5.3.3, regras I07, I07a e I08, p. 80): os dois provam que o envio anterior desta faixa não ficou registrado.
+CSTAT_SEM_PEDIDO_IGUAL = frozenset({CSTAT_FAIXA_CRUZADA, CSTAT_NUMERO_UTILIZADO})
+#: A orientação do 256, a mesma na `/v1` e na `/v2`.
+PEDIR_SO_OS_QUE_FALTAM = (
+    "algum número da faixa já estava inutilizado, e a SEFAZ não diz qual: nenhum foi inutilizado agora. Peça de novo só os "
+    "números que faltam, em faixas menores; `GET /v2/{modelo}/series/{serie}` mostra as faixas que o motor conhece"
+)
+
+
+def proxima_acao_da_recusa(cstat: str | None) -> str | None:
+    return PEDIR_SO_OS_QUE_FALTAM if cstat == CSTAT_FAIXA_CRUZADA else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,8 +143,8 @@ def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, aceita: b
     """Todo campo que o retorno traz tem de ser o do pedido, e no aceite (102) todos têm de vir.
 
     No XSD esses campos e o `nProt` são opcionais (`minOccurs=0`), mas 102 sem a faixa ou sem o protocolo não prova a
-    inutilização. O 256 e o 563 (já inutilizada) podem vir sem eles.
-    O `infInut` existe: quem chama só chega aqui com cStat de `CSTAT_INUTILIZADA`, e `interpretar_retorno` lê esse cStat
+    inutilização. O 256 e o 563 podem vir sem eles.
+    O `infInut` existe: quem chama só chega aqui com um destes cStat, e `interpretar_retorno` o lê
     de `retInutNFe/infInut/cStat` do mesmo `retInutNFe` (o próprio elemento, ou o primeiro descendente)
     que o caminho abaixo escolhe.
     """
@@ -189,13 +202,62 @@ async def _da_faixa(
             NfeInutilizacao.modelo == pedido.modelo,
             cast(NfeInutilizacao.serie, Integer) == int(pedido.serie),
             NfeInutilizacao.ano == pedido.ano,
-            cast(NfeInutilizacao.numero_inicial, Integer) == int(pedido.numero_inicial),
-            cast(NfeInutilizacao.numero_final, Integer) == int(pedido.numero_final),
+            int(pedido.numero_inicial) == numeracao.INICIAL,
+            int(pedido.numero_final) == numeracao.FINAL,
             numeracao.inutilizacao_da_identidade(emitente=pedido.cnpj, ambiente=pedido.tp_amb),
         )
         .execution_options(populate_existing=True)
     )
     return linha
+
+
+def _em_texto(faixas: list[tuple[int, int]]) -> str:
+    return ", ".join(str(de) if de == ate else f"{de} a {ate}" for de, ate in faixas)
+
+
+async def _exigir_sem_cruzamento(
+    sessao: AsyncSession, tenant_id: uuid.UUID, pedido: Inutilizacao
+) -> None:
+    """409 se a faixa nova cruza outra já inutilizada, em envio ou sem desfecho: a SEFAZ recusaria o pedido inteiro (256)."""
+    inicial, final = int(pedido.numero_inicial), int(pedido.numero_final)
+
+    async def cruzadas(situacao: ColumnElement[bool]) -> list[tuple[int, int]]:
+        linhas = await sessao.execute(
+            select(numeracao.INICIAL, numeracao.FINAL)
+            .where(
+                *_identidade(tenant_id, pedido).inutilizacoes(situacao),
+                final >= numeracao.INICIAL,
+                inicial <= numeracao.FINAL,
+            )
+            .order_by(numeracao.INICIAL)
+        )
+        return [(de, ate) for de, ate in linhas]
+
+    if em_envio := await cruzadas(numeracao.EM_INUTILIZACAO):
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe=(
+                f"a faixa cruza outra com inutilização na rede ou sem resposta ({_em_texto(em_envio)}): nada foi enviado"
+            ),
+            proxima_acao=(
+                "repita primeiro o pedido daquela faixa, igual ao que foi enviado, até o desfecho; depois peça só os números "
+                "que faltarem"
+            ),
+        )
+    if inutilizadas := await cruzadas(numeracao.INUTILIZADA):
+        faltam = [
+            (max(de, inicial), ate) for de, ate in lacunas(final, inutilizadas) if ate >= inicial
+        ]
+        raise ErroDeCliente(
+            CodigoErro.NUMERO_EM_USO,
+            detalhe=f"a faixa cruza outra já inutilizada ({_em_texto(inutilizadas)}): nada foi enviado",
+            proxima_acao=(
+                f"peça só os números que faltam: {_em_texto(faltam)}"
+                if faltam
+                else "nada a fazer: todos os números desta faixa já estão inutilizados"
+            ),
+            faltam=[{"inicio": de, "fim": ate} for de, ate in faltam],
+        )
 
 
 async def _exigir_sem_nota_em_aberto(
@@ -223,6 +285,7 @@ async def _exigir_sem_nota_em_aberto(
             .where(
                 *_identidade(tenant_id, pedido).documentos(),
                 NUMERO.between(int(pedido.numero_inicial), int(pedido.numero_final)),
+                SEM_PROTOCOLO,
                 EM_ABERTO,
                 or_(FiscalDocument.codigo_status.is_not(None), ~em_contingencia),
             )
@@ -264,15 +327,23 @@ async def reservar_faixa(
     await _travar_contador(sessao, tenant_id, pedido)
     linha = await _da_faixa(sessao, tenant_id, pedido)
     if linha is not None and linha.cstat is not None:
-        raise FaixaJaInutilizada(linha)
+        if linha.cstat in CSTAT_INUTILIZADA:
+            raise FaixaJaInutilizada(linha)
+        # Gravada com 256 por uma versão anterior: não prova a faixa nem pedido igual na SEFAZ. Dá lugar ao pedido novo.
+        await sessao.delete(linha)
+        await sessao.flush()
+        linha, ja_enviada = None, False
     agora = retorno_de_evento.agora()
     if linha is not None and linha.reservada_ate is not None and linha.reservada_ate > agora:
         raise ErroDeCliente(
             CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
             detalhe="esta faixa já está sendo inutilizada por outra requisição; repita o pedido para ver o desfecho",
         )
-    await _exigir_sem_nota_em_aberto(sessao, tenant_id, pedido)
     repetida = ja_enviada or linha is not None
+    if not repetida:
+        # A que já saiu tem de poder ser repetida: é a SEFAZ que dá o desfecho dela.
+        await _exigir_sem_cruzamento(sessao, tenant_id, pedido)
+    await _exigir_sem_nota_em_aberto(sessao, tenant_id, pedido)
     if linha is None:
         linha = _linha_nova(tenant_id, pedido)
         sessao.add(linha)
@@ -341,7 +412,7 @@ async def transmitir(
             url=url, xml_fiscal=reserva.xml, servico=servicos_soap.NFE_INUTILIZACAO
         )
         resultado = interpretar_retorno(resposta.elemento)
-        if resultado.cstat in CSTAT_INUTILIZADA:
+        if resultado.cstat in (*CSTAT_INUTILIZADA, CSTAT_FAIXA_CRUZADA):
             _conferir_faixa(resposta.elemento, pedido, aceita=resultado.cstat == CSTAT_HOMOLOGADA)
     except Exception as exc:
         if retorno_de_evento.nada_saiu(exc):
@@ -357,7 +428,7 @@ async def transmitir(
             # Outra requisição retomou a faixa e provou a inutilização antes desta resposta.
             await sessao.commit()
             raise FaixaJaInutilizada(linha)
-        provada = not reserva.repetida or resultado.cstat == CSTAT_NUMERO_UTILIZADO
+        provada = not reserva.repetida or resultado.cstat in CSTAT_SEM_PEDIDO_IGUAL
         if linha is not None and not (dona and provada):
             if dona:
                 linha.reservada_ate = None
@@ -405,6 +476,7 @@ __all__ = [
     "ResultadoInutilizacaoRegistrada",
     "RetornoDeOutraFaixa",
     "desistir",
+    "proxima_acao_da_recusa",
     "reservar_faixa",
     "transmitir",
 ]

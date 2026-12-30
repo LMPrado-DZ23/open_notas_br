@@ -196,7 +196,7 @@ class TestRetorno:
         assert resultado.protocolo == "135260000000099"
 
     def test_outro_cstat_nao_e_homologada(self) -> None:
-        """256 = "número já inutilizado": não é falha, mas também não é homologação nova."""
+        """256: a faixa cruza outra já inutilizada (MOC 7.0 §5.3.5, I07a). Recusa."""
         resultado = interpretar_retorno(_retorno(cstat="256"))
         assert resultado.homologada is False
 

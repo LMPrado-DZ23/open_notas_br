@@ -49,9 +49,11 @@ FONTE_INUTILIZACAO_ENCERRADA: Final = "NT 2023.002 v1.02, §2.5 e regra I01a (re
 
 #: 102 = inutilização de número homologada. É o único desfecho que vale como sucesso.
 CSTAT_HOMOLOGADA: Final = "102"
-#: A faixa está fora de uso no autorizador: homologada agora (102) ou antes. 256: algum número dela já estava numa faixa
-#: inutilizada; 563: já há pedido igual, e a resposta traz o protocolo dele (MOC 7.0 §5.3.5, regras I07 e I07a, p. 80-81).
-CSTAT_INUTILIZADA: Final = (CSTAT_HOMOLOGADA, "256", "563")
+#: A faixa pedida está inteira fora de uso no autorizador: homologada agora (102) ou antes, por pedido igual, cujo protocolo a
+#: resposta traz (563; MOC 7.0 §5.3.5, regra I07, p. 80-81).
+CSTAT_INUTILIZADA: Final = (CSTAT_HOMOLOGADA, "563")
+#: Recusa: algum número da faixa pertence a uma faixa anterior (regra I07a, p. 81). Não diz qual, e nada foi inutilizado agora.
+CSTAT_FAIXA_CRUZADA: Final = "256"
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,6 +239,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoInutilizacao:
 
 
 __all__ = [
+    "CSTAT_FAIXA_CRUZADA",
     "CSTAT_HOMOLOGADA",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",

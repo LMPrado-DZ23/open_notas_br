@@ -39,8 +39,12 @@ COM_INUTILIZACAO = frozenset({MODELO_NFE, MODELO_NFCE})
 
 #: Pedido de inutilização na rede ou sem resposta: o autorizador pode tê-lo registrado.
 EM_INUTILIZACAO = NfeInutilizacao.cstat.is_(None)
+#: Só a faixa que o autorizador confirmou inteira: a linha antiga gravada com 256 não prova nenhum número.
 INUTILIZADA = NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA)
 FORA_DE_USO = or_(EM_INUTILIZACAO, INUTILIZADA)
+#: Os limites da faixa como inteiros (as colunas são texto).
+INICIAL = cast(NfeInutilizacao.numero_inicial, Integer)
+FINAL = cast(NfeInutilizacao.numero_final, Integer)
 
 
 async def travar_serie_de_cpf(sessao: AsyncSession, tenant_id: uuid.UUID, serie: int) -> None:
@@ -106,16 +110,15 @@ async def fim_da_faixa(
 ) -> int | None:
     """O último número da faixa de `nfe_inutilizacoes` nessa `situacao` (`EM_INUTILIZACAO`, `INUTILIZADA` ou `FORA_DE_USO`)
     que contém `numero`; `None` se nenhuma o contém."""
-    final = cast(NfeInutilizacao.numero_final, Integer)
     fim: int | None = await sessao.scalar(
-        select(func.max(final)).where(
+        select(func.max(FINAL)).where(
             NfeInutilizacao.tenant_id == tenant_id,
             NfeInutilizacao.modelo == str(modelo),
             cast(NfeInutilizacao.serie, Integer) == serie,
             situacao,
             inutilizacao_da_identidade(emitente=emitente, ambiente=ambiente),
-            cast(NfeInutilizacao.numero_inicial, Integer) <= numero,
-            final >= numero,
+            numero >= INICIAL,
+            numero <= FINAL,
         )
     )
     return fim

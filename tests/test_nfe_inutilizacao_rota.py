@@ -132,10 +132,10 @@ class TestCaminhoFeliz:
         assert len(cnpj_no_xml) == 14
         assert cnpj_no_xml.isdigit()
 
-    async def test_256_nao_e_erro(self, cliente, tenant_pronto, transporte_falso) -> None:
-        # O 256 não grava prova: pode vir sem o protocolo e sem a faixa.
+    async def test_563_nao_e_erro(self, cliente, tenant_pronto, transporte_falso) -> None:
+        # O 563 não é uma homologação nova: pode vir sem o protocolo e sem a faixa.
         transporte_falso["resposta"] = re.sub(
-            rb"<(nProt|serie)>[^<]*</\1>", b"", _retorno(cstat="256")
+            rb"<(nProt|serie)>[^<]*</\1>", b"", _retorno(cstat="563")
         )
 
         resposta = await cliente.post(
@@ -144,7 +144,7 @@ class TestCaminhoFeliz:
 
         assert resposta.status_code == 200
         assert resposta.json()["homologada"] is False
-        assert resposta.json()["cstat"] == "256"
+        assert resposta.json()["cstat"] == "563"
 
     async def test_modelo_65_seleciona_endpoint_nfce_e_payload_compativel(
         self, cliente, tenant_pronto, sessao_db, transporte_falso

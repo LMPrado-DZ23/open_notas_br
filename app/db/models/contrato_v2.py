@@ -106,7 +106,7 @@ class InutilizacaoV2(Base, MixinId, MixinTimestamps):
     referencia: Mapped[str] = mapped_column(String(32), nullable=False)
     hash_pedido: Mapped[str] = mapped_column(String(64), nullable=False)
     ambiente: Mapped[str] = mapped_column(String(12), nullable=False)
-    #: `homologada` (cStat 102/256 com protocolo), `rejeitada` ou `situacao_incerta` (sem resposta).
+    #: `homologada` (cStat 102 ou 563 com protocolo), `rejeitada` ou `situacao_incerta` (sem resposta).
     estado: Mapped[str] = mapped_column(String(30), nullable=False)
     nfe_inutilizacao_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("nfe_inutilizacoes.id", ondelete="SET NULL")

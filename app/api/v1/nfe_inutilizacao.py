@@ -26,7 +26,7 @@ from app.certificates import service as certificados
 from app.contrato_v2.tipos import Estrito
 from app.core import auditoria
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, definicao
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -51,6 +51,7 @@ from app.nfe.inutilizacao_servico import (
     FaixaJaInutilizada,
     InutilizacaoRecusada,
     desistir,
+    proxima_acao_da_recusa,
     reservar_faixa,
     transmitir,
 )
@@ -85,7 +86,7 @@ class InutilizacaoOut(BaseModel):
     motivo: str | None = None
     protocolo: str | None = None
     homologada: bool = Field(
-        description="true só com cStat 102; 256 e 563 dizem que a faixa já estava inutilizada"
+        description="true só com cStat 102; 563 diz que a mesma faixa já estava inutilizada"
     )
 
 
@@ -233,6 +234,8 @@ async def inutilizar_numeracao(
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"inutilização recusada pela SEFAZ (cStat {exc.cstat}): {exc.motivo or ''}".strip(),
+            proxima_acao=proxima_acao_da_recusa(exc.cstat)
+            or definicao(CodigoErro.PEDIDO_INVALIDO).proxima_acao,
         ) from exc
 
     await auditoria.registrar(
