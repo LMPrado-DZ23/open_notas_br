@@ -43,6 +43,7 @@ from app.core.cota_emissao import (
 from app.core.erro_seguro import cnpj_recebido
 from app.core.idempotencia import travar
 from app.core.identificadores import cnpj_do_leiaute_numerico
+from app.core.marca_simulada import SobreDocumento
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
@@ -91,7 +92,7 @@ HTTP_200 = 200
 HTTP_201 = 201
 
 
-class NfeEmitidaOut(BaseModel):
+class NfeEmitidaOut(SobreDocumento):
     """Resultado da transmissão. `autorizada` só é `true` com protocolo do autorizador (A5)."""
 
     chave: str = Field(description="Chave de acesso (44 dígitos)")

@@ -44,6 +44,7 @@ from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO, recusa_em_duvida
 from app.core.transmissao import (
     RESPOSTA_SEM_PRODUCAO,
@@ -103,7 +104,7 @@ class DCeEmitirIn(DCeIn):
     )
 
 
-class DCeOut(BaseModel):
+class DCeOut(SobreDocumento):
     chave: str
     numero: int
     serie: int
@@ -149,7 +150,7 @@ class CancelamentoDCeIn(Estrito):
     )
 
 
-class EventoDCeOut(BaseModel):
+class EventoDCeOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int

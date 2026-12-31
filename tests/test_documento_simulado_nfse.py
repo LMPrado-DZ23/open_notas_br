@@ -6,21 +6,29 @@ dependências das rotas são as de produção.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import pytest
 from app.api.v1 import emissoes
 from app.core.config import Settings, get_settings
+from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import Invoice
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal
-from app.nfse import servico
+from app.db.models.ops import WebhookDelivery
+from app.db.models.tenant import Tenant
+from app.nfse import servico, simulada
 from app.nfse.abrasf204.driver import ErroTransporteAbrasf
 from app.nfse.abrasf204.simulador import MunicipioSimulado
 from app.nfse.adapter import SefinMockAdapter
-from app.nfse.resiliencia import registro_padrao
+from app.nfse.injecao import MODELO_NFSE, OPERACAO_CANCELAMENTO, UF_NACIONAL
+from app.nfse.resiliencia import chave_sefaz, registro_padrao
+from app.nfse.schemas import EmissaoIn
+from app.webhooks import service as webhooks
 from sqlalchemy import select
 
 from tests import test_contrato_v2_nfse as nacional
+from tests import test_contrato_v2_nfse_conteudo as conteudo
 from tests import test_nfse_municipal_v2 as municipal
 from tests.apoio_emissao_municipal import registrar_municipio, remover_municipio
 from tests.documentos_simulados import instalar_rede
@@ -85,6 +93,11 @@ async def test_onb_070_a_v1_nao_leva_a_nota_nacional_simulada_a_sefin(
     )
     assert resposta.status_code in (200, 201), resposta.text
     assert len(sefin) == (0 if ambiente == "simulacao" else 1)
+    assert resposta.json().get("simulada", False) is (ambiente == "simulacao")
+    lida = await cliente.get(f"/v1/emissoes/{fatura.id}", headers=cabecalho(pronto))
+    (na_lista,) = (await cliente.get("/v1/emissoes", headers=cabecalho(pronto))).json()
+    for dados in (lida.json(), na_lista):
+        assert dados.get("simulada", False) is (ambiente == "simulacao")
 
 
 async def _sem_desfecho(cliente, quem, sessao, monkeypatch, ambiente: str) -> Invoice:
@@ -113,6 +126,7 @@ async def test_onb_070_a_reconciliacao_da_nota_simulada_nao_pergunta_a_sefin(
             f"/v1/emissoes/{fatura.id}/reconciliar", headers=cabecalho(pronto)
         )
         assert resposta.status_code == 200, resposta.text
+        assert resposta.json().get("simulada", False) is (ambiente == "simulacao")
     else:
         await servico.reconciliar_pendentes(
             sessao_db,
@@ -140,6 +154,7 @@ async def test_onb_070_a_v1_nao_troca_nota_simulada_por_real(
     )
     assert resposta.status_code == 409, resposta.text
     assert resposta.json()["codigo"] == "DOCUMENTO_DE_SIMULACAO"
+    assert resposta.json()["simulada"] is True
     assert (
         f"/v2/nfse-nacional/documentos/{doc['referencia']}/substituicao"
         in (resposta.json()["proxima_acao"])
@@ -171,6 +186,7 @@ async def test_onb_070_a_v1_nao_leva_a_nota_municipal_simulada_a_prefeitura(
         headers={"X-API-Key": quem["api_key"], "Idempotency-Key": "municipal-0001"},
     )
     assert resposta.status_code == (200 if rota == "cancelamento" else 409), resposta.text
+    assert resposta.json()["simulada"] is True
     assert rede.envios == []
 
 
@@ -202,7 +218,157 @@ async def test_onb_070_a_nota_municipal_simulada_sem_resposta_e_perguntada_ao_si
         headers={"X-API-Key": quem["api_key"]},
     )
     assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["simulada"] is True
+    assert all(item["simulada"] is True for item in resposta.json().get("itens", []))
     assert rede.envios == []
+
+
+async def test_onb_070_a_resposta_do_municipio_simulado_nao_conta_no_circuito_real(
+    cliente, prestador, sessao_db
+) -> None:
+    quem, _ = prestador
+    doc = await municipal.autorizada(cliente, quem, **EM_FORTALEZA)
+    fatura = await _fatura(sessao_db, doc["referencia"])
+    chave = chave_sefaz(
+        UF_NACIONAL, OPERACAO_CANCELAMENTO, ambiente=fatura.ambiente, modelo=MODELO_NFSE
+    )
+    # Uma falha a menos que o limite: se a resposta do simulador zerasse a conta, a próxima não abriria o circuito.
+    circuito = registro_padrao.obter(chave)
+    for _ in range(circuito.limite_falhas - 1):
+        circuito.registrar_falha()
+    resposta = await cliente.post(
+        f"/v1/emissoes/{fatura.id}/cancelamento",
+        json={**CANCELAR, "c_motivo": "2"},
+        headers={"X-API-Key": quem["api_key"]},
+    )
+    assert resposta.status_code == 200, resposta.text
+    assert circuito.permite()
+    circuito.registrar_falha()
+    assert not circuito.permite()
+
+
+@pytest.mark.parametrize("ambiente", ["simulacao", "homologacao"])
+async def test_onb_070_o_adaptador_recebido_nao_atende_a_nota_simulada(
+    ambiente, cliente, pronto, sefin, sessao_db
+) -> None:
+    doc = await nacional.autorizada(cliente, pronto, ambiente=ambiente)
+    fatura = await _fatura(sessao_db, doc["referencia"])
+    recebido = object()
+    dado: Any = await simulada.adapter_da_nota(sessao_db, fatura, recebido)  # type: ignore[arg-type]
+    assert (dado is recebido) is (ambiente == "homologacao")
+    assert (type(dado) is SefinMockAdapter) is (ambiente == "simulacao")
+
+
+@pytest.mark.parametrize("ambiente", ["simulacao", "homologacao"])
+async def test_onb_070_o_aviso_da_nota_diz_se_e_simulacao(
+    ambiente, cliente, pronto, sefin, sessao_db
+) -> None:
+    doc = await nacional.autorizada(cliente, pronto, ambiente=ambiente)
+    fatura = await _fatura(sessao_db, doc["referencia"])
+    empresa = (await sessao_db.scalars(select(Tenant).where(Tenant.id == fatura.tenant_id))).one()
+    empresa.webhook_url = "https://cliente.invalido/aviso"
+    corpo = {"invoice_id": str(fatura.id), "substituta_invoice_id": "outra"}
+    await webhooks.enfileirar(sessao_db, empresa, tipo_evento="nfse.substituida", payload=corpo)
+    aviso = await sessao_db.scalar(
+        select(WebhookDelivery.payload).where(WebhookDelivery.tipo_evento == "nfse.substituida")
+    )
+    assert aviso == ({**corpo, "simulada": True} if ambiente == "simulacao" else corpo)
+
+
+# ---------------------------------------------------------------------------- a chave que liga a nota ao registro
+
+REGIME = {"opSimpNac": "3", "regApTribSN": "1", "regEspTrib": "0"}
+DO_V2 = "v2:nfse-nacional:7c9e6679742540de944be07fc1f90ae7"
+
+
+async def _emitir_v1(cliente, quem, chave: str) -> Any:
+    return await cliente.post(
+        "/v1/emissoes",
+        json={"valor": "10.00", "descricao": "Servico de teste"},
+        headers={**cabecalho(quem), "Idempotency-Key": chave},
+    )
+
+
+async def test_onb_070_a_v1_recusa_chave_nova_com_o_comeco_das_do_v2(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    """O registro acha a fatura pela chave: aceita, a nota real do cliente responderia pela simulação de outro pedido."""
+    original = await _emitir_v1(cliente, pronto, "nota-real-0001")
+    assert original.status_code == 201, original.text
+    sefin.clear()
+    pelo_corpo = await cliente.post(
+        "/v1/emissoes",
+        json={"valor": "10.00", "descricao": "Servico", "idempotency_key": DO_V2},
+        headers=cabecalho(pronto),
+    )
+    troca = await cliente.post(
+        f"/v1/emissoes/{original.json()['invoice_id']}/substituicao",
+        json=SUBSTITUIR,
+        headers={**cabecalho(pronto), "Idempotency-Key": DO_V2},
+    )
+    lote = await cliente.post(
+        "/v1/nfse/lotes-rps",
+        json={"itens": [{"valor": "10.00", "descricao": "Servico"}]},
+        headers={**cabecalho(pronto), "Idempotency-Key": DO_V2},
+    )
+    for resposta in (await _emitir_v1(cliente, pronto, DO_V2), pelo_corpo, troca, lote):
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert resposta.json()["proxima_acao"] == "use outra Idempotency-Key para este pedido"
+    assert sefin == []
+    assert len((await sessao_db.scalars(select(Invoice))).all()) == 1
+
+
+async def test_onb_070_a_chave_gravada_antes_da_regra_continua_repetindo(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    primeira = await _emitir_v1(cliente, pronto, "nota-real-0001")
+    fatura = await sessao_db.get(Invoice, uuid.UUID(primeira.json()["invoice_id"]))
+    fatura.idempotency_key = DO_V2
+    await sessao_db.commit()
+    sefin.clear()
+    repetida = await _emitir_v1(cliente, pronto, DO_V2)
+    assert repetida.status_code == 200, repetida.text
+    assert repetida.json() == {
+        **primeira.json(),
+        "idempotency_key": DO_V2,
+        "ja_existia": True,
+    }
+    assert sefin == []
+
+    # E o `/v2` não a toma como dele: o registro nasceria dizendo a natureza da nota de outro pedido.
+    referencia = DO_V2.removeprefix("v2:nfse-nacional:")
+    nova = await nacional.emitir(
+        cliente, pronto, nacional.pedido(referencia=referencia, ambiente="simulacao")
+    )
+    assert (nova.status_code, nova.json()["codigo"]) == (409, "IDEMPOTENCIA_CONFLITO"), nova.text
+    doc = await nacional.autorizada(cliente, pronto, ambiente="simulacao")
+    trocada = await conteudo.substituir(
+        cliente,
+        pronto,
+        doc["referencia"],
+        conteudo.substituta(referencia=referencia, emitente__regTrib=REGIME),
+    )
+    assert (trocada.status_code, trocada.json()["codigo"]) == (409, "IDEMPOTENCIA_CONFLITO"), (
+        trocada.text
+    )
+    sessao_db.expire_all()
+    registros = await sessao_db.scalars(select(DocumentoV2.referencia))
+    assert registros.all() == [doc["referencia"]]
+
+
+async def test_onb_070_a_repeticao_pela_chave_do_v2_diz_que_a_nota_e_de_simulacao(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    doc = await nacional.autorizada(cliente, pronto, ambiente="simulacao")
+    fatura = await _fatura(sessao_db, doc["referencia"])
+    corpo = {"valor": "10.00", "descricao": "Servico de teste"}
+    fatura.payload = {k: v for k, v in EmissaoIn(**corpo).model_dump(mode="json").items() if v}
+    chave = fatura.idempotency_key
+    await sessao_db.commit()
+    repetida = await _emitir_v1(cliente, pronto, chave)
+    assert repetida.status_code == 200, repetida.text
+    assert (repetida.json()["ja_existia"], repetida.json()["simulada"]) == (True, True)
 
 
 @pytest.mark.parametrize("ambiente", ["simulacao", "homologacao"])

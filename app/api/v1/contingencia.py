@@ -45,6 +45,7 @@ from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import NUCLEO, perfil_do_documento
 from app.contrato_v2 import contingencia as contingencia_v2
+from app.contrato_v2 import marca_simulada
 from app.contrato_v2.simulador_contingencia import (
     URL_SIMULADOR,
     autorizador_simulado,
@@ -223,6 +224,7 @@ async def listar(
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:
     linhas = await contingencia.listar(db, tenant_id=tenant.id, status=status, modelo=modelo)
+    await marca_simulada.anotar(db, tenant.id, chaves=[linha.chave for linha in linhas])
     return [contingencia.para_saida(linha) for linha in linhas]
 
 

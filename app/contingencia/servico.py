@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +28,7 @@ from app.contingencia import regras
 from app.core import retorno_de_evento
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.db.models.contingencia import (
     STATUS_AUTORIZADA,
     STATUS_EPEC_RECUSADO,
@@ -49,7 +50,7 @@ EPEC_EM_VOO = "EPEC em andamento: aguardando a resposta do autorizador"
 RESERVA_DO_ENVIO = retorno_de_evento.RESERVA_DO_EVENTO
 
 
-class ContingenciaOut(BaseModel):
+class ContingenciaOut(SobreDocumento):
     """Estado da contingência de um documento. `status=autorizada` só existe com protocolo no documento."""
 
     chave: ChaveDeAcesso

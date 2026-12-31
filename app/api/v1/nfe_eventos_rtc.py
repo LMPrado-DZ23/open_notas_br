@@ -14,7 +14,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +24,7 @@ from app.contrato_v2.tipos import Estrito
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import fault_no_evento
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import exigir_producao_habilitada
@@ -130,7 +131,7 @@ class EventoRTCIn(Estrito):
     ambiente: Literal["1", "2"] = "2"
 
 
-class EventoRTCOut(BaseModel):
+class EventoRTCOut(SobreDocumento):
     chave: str
     tipo_evento: str
     descricao: str
@@ -141,7 +142,7 @@ class EventoRTCOut(BaseModel):
     ja_estava_registrado: bool
 
 
-class EventoRTCRegistradoOut(BaseModel):
+class EventoRTCRegistradoOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -151,7 +152,7 @@ class EventoRTCRegistradoOut(BaseModel):
     registrado_em: datetime
 
 
-class HistoricoRtcOut(BaseModel):
+class HistoricoRtcOut(SobreDocumento):
     chave: str
     eventos: list[EventoRTCRegistradoOut]
 

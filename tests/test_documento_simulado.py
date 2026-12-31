@@ -190,7 +190,9 @@ async def test_onb_070_nenhuma_rota_leva_o_documento_simulado_ao_transporte_real
         if desfecho == RECUSADO:
             # O mesmo documento e o mesmo pedido: só o registro muda, e é ele quem decide.
             await _registro_diz(sessao_db, doc.referencia, "homologacao")
-            assert (await _chamar(cliente, doc, rota, protocolos)).status_code == 504
+            do_real = await _chamar(cliente, doc, rota, protocolos)
+            assert do_real.status_code == 504
+            assert "simulada" not in do_real.json()
             assert rede.envios, rota
             rede.envios.clear()
             registro_padrao.resetar()
@@ -198,6 +200,8 @@ async def test_onb_070_nenhuma_rota_leva_o_documento_simulado_ao_transporte_real
         resposta = await _chamar(cliente, doc, rota, protocolos)
         dados = resposta.json()
         assert rede.envios == [], rota
+        # Toda resposta diz que o documento é de simulação, a de erro também.
+        assert dados["simulada"] is True, (rota, resposta.text)
         if desfecho == SIMULADO:
             assert resposta.status_code == 200, (rota, resposta.text)
             assert "SIMULACAO:" in resposta.text, (rota, resposta.text)
@@ -229,6 +233,7 @@ async def test_onb_070_a_nfce_simulada_so_e_cancelada_por_substituta_simulada(
     assert rede.envios == []
     if substituta == "simulada":
         assert resposta.status_code == 201 and "SIMULACAO:" in resposta.text, resposta.text
+        assert resposta.json()["simulada"] is True
     else:
         assert resposta.json()["codigo"] == "DOCUMENTO_DE_SIMULACAO", resposta.text
         # Nada saiu: a recusa não deixa pedido de evento esperando desfecho.
@@ -271,6 +276,7 @@ async def test_onb_070_o_evento_do_documento_real_segue_ao_autorizador(
     ]
     resposta = await _chamar(cliente, doc, rota, {"ultimo": None})
     assert resposta.status_code == 504, resposta.text
+    assert "simulada" not in resposta.json()
     ((_, corpo),) = rede.envios
     assert ler_assunto(corpo).chave == doc.chave
 
@@ -515,6 +521,7 @@ MONTADORES = {
     "TransporteAbrasfDoTenant",
     "_cliente_da_reconciliacao",
     "cliente_do_danfse",
+    "SefinNacionalClient",
     "cliente_sefin",
     "montar_driver",
 }
@@ -522,6 +529,8 @@ DECISAO = {"adapter_da_nota", "nota_simulada", "transporte_da_nota"}
 #: Funções que montam cliente da SEFIN ou driver do município sem perguntar a `app.nfse.simulada`, e por quê.
 SEM_DECISAO_PROPRIA = {
     "api/v1/emissoes.py:obter_transporte_municipal": "dependência da rota: o serviço decide com a fatura",
+    "nfse/factory.py:cliente_sefin": "monta o cliente; quem chama é que decide, e está neste inventário",
+    "nfse/factory.py:cliente_do_danfse": "monta o cliente; quem chama é que decide, e está neste inventário",
     "nfse/servico.py:_cliente_da_reconciliacao": "recebe o adaptador que o serviço já decidiu",
     "nfse/emissao_municipal.py:emitir": "recebe o transporte de `servico.emitir`",
     "nfse/emissao_municipal.py:reenviar": "recebe o transporte de `servico._retomar`",

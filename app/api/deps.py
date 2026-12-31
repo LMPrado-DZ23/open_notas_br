@@ -19,6 +19,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 from app.consumidores import contexto as contexto_consumidor
 from app.consumidores import cota as cota_consumidor
 from app.consumidores import service as consumidor_service
+from app.contrato_v2 import marca_simulada
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.security import hash_api_key
@@ -248,6 +249,7 @@ async def marcar_consumidor(
     )
     await cota_consumidor.verificar(request, consumidor, settings)
     await consumidor_service.registrar_uso(db, consumidor.id, tenant_id, request.method)
+    await marca_simulada.definir_da_requisicao(request, db, tenant_id)
     await db.commit()
 
 

@@ -43,6 +43,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.resiliencia import chave_sefaz
 from app.core.retorno_de_evento import (
     EM_VOO,
@@ -121,7 +122,7 @@ class EventoNF3eOut(BaseModel):
     )
 
 
-class NF3eOut(ComAvisos):
+class NF3eOut(ComAvisos, SobreDocumento):
     chave: str
     numero: str | None = None
     serie: str | None = None
