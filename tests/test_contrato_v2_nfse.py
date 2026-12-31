@@ -1166,7 +1166,7 @@ async def test_reconsulta_que_perde_a_corrida_le_o_que_esta_gravado(
     cliente, pronto, sefin, monkeypatch
 ) -> None:
     """Outra requisição conclui a fatura entre a leitura e a pergunta, ou entre a pergunta e a gravação."""
-    from app.nfse import servico
+    from app.nfse import servico, tentativa
 
     sefin.erro, sefin.processa = _ambiguo(), False
     corpo = pedido()
@@ -1181,9 +1181,12 @@ async def test_reconsulta_que_perde_a_corrida_le_o_que_esta_gravado(
     igual = await ler(cliente, pronto, reconsulta, "post")
     assert igual.status_code == 200 and igual.json()["estado"] == "situacao_incerta"
 
-    async def recusada_no_meio(*_a: Any, **_k: Any) -> Any:
+    async def recusada_no_meio(sessao: Any, *, invoice_id: Any, **_k: Any) -> Any:
+        negada = await tentativa.ultima(sessao, invoice_id)
+        assert negada is not None and not negada.recente
+        await sessao.commit()
         await gravar("UPDATE invoices SET status = 'rejected'")
-        return None, True
+        return None, negada
 
     monkeypatch.setattr(servico, "_consultar_e_concluir", recusada_no_meio)
     depois = await ler(cliente, pronto, reconsulta, "post")
