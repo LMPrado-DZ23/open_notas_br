@@ -186,25 +186,72 @@ async def test_chave_nova_depois_do_corte_nao_retoma_a_importacao(
     assert linha.situacao == "nao_emitida" and "revogado" in linha.erros[0]["motivo"]
 
 
-@pytest.mark.parametrize("sobreposicao", [0, 900])
-async def test_rotacao_de_rotina_nao_para_a_importacao(
-    cliente, pronto, sefin: Sefin, sobreposicao
-) -> None:
-    """Trocar a principal não é revogar o acesso: a que está em vigor responde pelas linhas, mesmo vencida a sobreposição."""
-    await confirmada(cliente, pronto, nota(), nota())
+async def _trocar_principal(quem: dict[str, Any], sobreposicao: int) -> None:
     async with obter_sessionmaker()() as sessao:
         await tenants.trocar_pelo_dono(
             sessao,
-            uuid.UUID(pronto["id"]),
+            uuid.UUID(quem["id"]),
             tenants.TrocaPeloDono(None, None, True, sobreposicao),
             ator="dono",
             expira_da_credencial=None,
         )
+        await sessao.commit()
+
+
+async def _vencer_sobreposicao() -> None:
+    async with obter_sessionmaker()() as sessao:
         await sessao.execute(
             update(ChaveDeTenant).values(expira_em=datetime.now(UTC) - timedelta(seconds=1))
         )
         await sessao.commit()
+
+
+@pytest.mark.parametrize("caso", ["sem sobreposição", "em sobreposição", "vencida", "encerrada"])
+async def test_rotacao_de_rotina_nao_para_a_importacao(
+    cliente, pronto, sefin: Sefin, sessao_db, caso
+) -> None:
+    """Trocar a principal não é revogar o acesso: a que está em vigor responde pelas linhas, mesmo depois da sobreposição,
+    vencida no prazo ou encerrada por outra troca."""
+    await confirmada(cliente, pronto, nota(), nota())
+    await _trocar_principal(pronto, 0 if caso == "sem sobreposição" else 900)
+    if caso == "vencida":
+        await _vencer_sobreposicao()
+    elif caso == "encerrada":
+        await _trocar_principal(pronto, 0)
+        assert await sessao_db.scalar(select(ChaveDeTenant.revogada_em)) is not None
     assert await worker() == 2 and sefin.chamadas["emitir"] == 2
+
+
+@pytest.mark.parametrize("caso", ["confirmada antes da troca", "confirmada depois", "vencida"])
+async def test_revogar_a_principal_anterior_para_a_importacao_que_ela_confirmou(
+    cliente, pronto, sefin: Sefin, sessao_db, caso
+) -> None:
+    """A empresa continua com a principal nova, e a revogação pedida vale pela chave que confirmou."""
+    uma = await previa(cliente, pronto, nota(), nota())
+    if caso == "confirmada depois":
+        await _trocar_principal(pronto, 900)
+    assert (await confirmar(cliente, pronto, uma)).status_code == 202
+    if caso != "confirmada depois":
+        await _trocar_principal(pronto, 900)
+    if caso == "vencida":
+        await _vencer_sobreposicao()
+    anterior = await sessao_db.scalar(select(ChaveDeTenant.id))
+    await _revogar_adicional({**pronto, "chave_id": anterior})
+    assert await worker() == 1 and sefin.chamadas["emitir"] == 0
+    linhas = list(await sessao_db.scalars(select(ImportacaoLinha)))
+    assert {linha.situacao for linha in linhas} == {"nao_emitida"}
+    assert all("a chave que confirmou" in linha.erros[0]["motivo"] for linha in linhas)
+
+
+async def test_revogar_outra_chave_nao_para_a_importacao_da_anterior(
+    cliente, pronto, sefin: Sefin
+) -> None:
+    """A sobreposição acabou por outra troca, e a revogação pedida é de uma adicional."""
+    await confirmada(cliente, pronto, nota())
+    await _trocar_principal(pronto, 900)
+    await _trocar_principal(pronto, 0)
+    await _revogar_adicional(await _adicional(pronto))
+    assert await worker() == 1 and sefin.chamadas["emitir"] == 1
 
 
 async def test_adicional_emite_com_a_principal_so_de_leitura(

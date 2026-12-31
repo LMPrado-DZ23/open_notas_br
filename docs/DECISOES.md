@@ -5449,7 +5449,9 @@ zerado; a série e o código não são conferidos.
   antes de pôr as linhas na fila; a logo, depois de decodificar a imagem. No worker, antes de cada linha, responde a chave que **confirmou**
   a importação, gravada em `solicitante`: revogada, vencida ou sem `emissao`, ou com o acesso da empresa cortado depois da confirmação, as
   linhas que faltam saem `nao_emitida` com o motivo, e uma chave nova não as retoma. A linha em curso termina. Trocar a principal por rotina não
-  para a importação: vale a principal em vigor. A importação de um vínculo segue o vínculo.
+  para a importação, nem o fim da sobreposição, no prazo ou por outra troca: vale a principal em vigor. Mandar revogar a anterior para, mesmo
+  vencida. A linha da chave fica igual nos dois casos; só a revogação pedida está na trilha (`tenant.chave.revogar`, gravada na mesma transação),
+  e é por ela que o worker decide (`chaves.revogada_a_pedido`). A importação de um vínculo segue o vínculo.
 - **A credencial `nbc_` também é conferida de novo antes de deixar acesso** (`reconferencia_do_consumidor`, `app/consumidores/deps.py`): criar empresa
   (e repor a chave dela), criar adicional, trocar a principal, emitir credencial de vínculo ou outra `nbc_` e configurar o webhook do consumidor.
   Ela fica travada até o fim da transação, depois da empresa: a revogação vem antes, e o pedido recebe `401` sem deixar nada, ou espera e, quando

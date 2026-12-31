@@ -62,7 +62,7 @@ from app.importacao.colunas import ErroDaLinha, erro
 from app.importacao.servico import Contexto, PedidoDaLinha, erros_do_contrato, montar_pedido
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
-from app.tenants.chaves import adicional_em_vigor, principal_em_vigor
+from app.tenants.chaves import adicional_em_vigor, principal_em_vigor, revogada_a_pedido
 from app.tenants.service import TenantSuspenso
 
 logger = logging.getLogger(__name__)
@@ -309,23 +309,23 @@ async def _tenant_da_vez(db: AsyncSession, vez: Vez) -> Tenant:
 
 
 async def _chave_da_vez(db: AsyncSession, tenant: Tenant, vez: Vez) -> None:
-    """A chave da empresa que confirmou ainda vale? A trocada pela rotação continua pela principal de agora; a revogada, a
-    vencida e a de antes de um corte de acesso param a importação."""
+    """A chave da empresa que confirmou ainda vale? A principal trocada pela rotação continua pela de agora, também vencida
+    a sobreposição; a revogada a pedido, a adicional vencida e a de antes de um corte de acesso param a importação."""
     corte = tenant.acesso_revogado_em
     if corte is not None and vez.confirmada_em <= corte:
         raise TenantSuspenso("o acesso que confirmou a importação foi revogado")
-    adicional = await db.scalar(
+    chave = await db.scalar(
         select(ChaveDeTenant).where(
-            ChaveDeTenant.tenant_id == tenant.id,
-            ChaveDeTenant.prefixo == vez.solicitante,
-            ChaveDeTenant.principal_anterior.is_(False),
+            ChaveDeTenant.tenant_id == tenant.id, ChaveDeTenant.prefixo == vez.solicitante
         )
     )
-    if adicional is None:
+    if chave is None:
         em_vigor = principal_em_vigor(tenant)
+    elif chave.principal_anterior:
+        em_vigor = principal_em_vigor(tenant) and not await revogada_a_pedido(db, chave)
     else:
-        em_vigor = adicional_em_vigor(adicional)
-        agir_com(tenant, escopos=adicional.escopos, prefixo=adicional.prefixo)
+        em_vigor = adicional_em_vigor(chave)
+        agir_com(tenant, escopos=chave.escopos, prefixo=chave.prefixo)
     if not em_vigor:
         raise TenantSuspenso("a chave que confirmou a importação foi revogada ou venceu")
 

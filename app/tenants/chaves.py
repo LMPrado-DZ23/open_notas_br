@@ -10,7 +10,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import auditoria
@@ -19,10 +19,12 @@ from app.core.config import get_settings
 from app.core.security import gerar_api_key, hash_api_key
 from app.core.transmissao import exigir_escopo_de_emissao
 from app.db.empresa_travada import Reconferir, travar_empresa
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.tenant import ChaveDeTenant, Tenant
 from app.tenants import revogacao
 
 NOME_DA_ANTERIOR = "principal anterior"
+ACAO_REVOGAR = "tenant.chave.revogar"
 
 
 class ChaveNaoEncontrada(Exception):
@@ -107,7 +109,7 @@ async def revogar(
     if chave.revogada_em is None:
         _revogar(chave)
         await sessao.flush()
-        await _na_trilha(sessao, chave, acao="tenant.chave.revogar", antes="ativa", ator=ator)
+        await _na_trilha(sessao, chave, acao=ACAO_REVOGAR, antes="ativa", ator=ator)
     return chave
 
 
@@ -165,6 +167,22 @@ def principal_em_vigor(tenant: Tenant) -> bool:
     return tenant.api_key_revogada_em is None and (prazo is None or prazo > datetime.now(UTC))
 
 
+async def revogada_a_pedido(sessao: AsyncSession, chave: ChaveDeTenant) -> bool:
+    """Alguém mandou revogar esta chave? A principal anterior também cai no fim da sobreposição (`encerrar_anteriores`), e a
+    linha fica igual: só a revogação pedida passa pela trilha, na mesma transação."""
+    return chave.revogada_em is not None and bool(
+        await sessao.scalar(
+            select(
+                exists().where(
+                    AuditoriaEvento.tenant_id == chave.tenant_id,
+                    AuditoriaEvento.acao == ACAO_REVOGAR,
+                    AuditoriaEvento.recurso_id == str(chave.id),
+                )
+            )
+        )
+    )
+
+
 async def encerrar_anteriores(sessao: AsyncSession, tenant_id: uuid.UUID) -> None:
     """Fim da sobreposição de toda principal anterior: troca sem sobreposição e revogação valem para ela também."""
     anteriores = await sessao.scalars(
@@ -182,7 +200,7 @@ async def encerrar_todas(sessao: AsyncSession, tenant: Tenant, *, ator: str) -> 
         _revogar(chave)
         revogacao.anotar(
             tenant,
-            acao="tenant.chave.revogar",
+            acao=ACAO_REVOGAR,
             recurso_tipo="chave_tenant",
             recurso_id=chave.id,
             ator=ator,
@@ -248,5 +266,6 @@ __all__ = [
     "manter_anterior",
     "por_hash",
     "principal_em_vigor",
+    "revogada_a_pedido",
     "revogar",
 ]

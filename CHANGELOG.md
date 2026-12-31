@@ -13,7 +13,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 ### Mudança de contrato
 
 * **Importação de NFS-e por arquivo e envio da logo conferem a credencial de novo antes de gravar:** chave trocada, revogada ou vencida no
-  meio recebe `401`; sem o escopo, `403`. Com a chave que confirmou a importação revogada ou vencida, as linhas que faltam saem `nao_emitida`.
+  meio recebe `401`; sem o escopo, `403`. Revogada ou vencida a chave que confirmou a importação, as linhas que faltam saem `nao_emitida`.
+  Trocar a principal não a para, nem quando a sobreposição termina; revogar a anterior, sim.
 * **Cancelamento do CT-e e do CT-e Simplificado passa a recusar com 409 (`EVENTO_NAO_PERMITIDO_NO_ESTADO`), antes da rede,** o que o
   MOC CT-e 4.00 manda rejeitar e o motor tem provado: CT-e em MDF-e autorizado do próprio tenant (528; a mensagem diz qual e o que
   fazer) e CT-e com comprovante de entrega registrado e não cancelado (862). Antes ia ao autorizador, que rejeitava.
