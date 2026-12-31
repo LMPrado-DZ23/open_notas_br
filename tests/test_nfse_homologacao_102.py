@@ -26,12 +26,14 @@ from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import TenantFiscalConfig
 from app.db.session import obter_sessionmaker
 from app.nfse import adapter as modulo_adapter
+from app.nfse import eventos as eventos_nfse
 from app.nfse import servico
 from app.nfse.adapter import SefinMockAdapter, SefinNacionalClient
 from app.nfse.constants import ENDERECOS, FUSO_BR, VersaoLeiaute, enderecos
 from app.nfse.dps import dps_para_bytes
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.evento import ErroDeEvento, PedidoCancelamento, construir_pedido_evento
+from app.nfse.eventos_tipos import conferir_no_xsd
 from app.nfse.leiaute import perfil, versao_do_xml, versao_no_ambiente, versao_para_emissao
 from app.nfse.resiliencia import registro_padrao
 from app.nfse.transport import gzip_b64, ungzip_b64
@@ -327,8 +329,16 @@ class TestPelasRotas:
 
     @pytest.mark.parametrize("rota", ["v1", "v2"])
     async def test_outro_evento_de_nota_antiga_sai_no_102(
-        self, cliente, tenant, restrita, rota: str
+        self, cliente, tenant, restrita, monkeypatch, rota: str
     ) -> None:
+        """O v2 confere o pedido antes de gravar, e o serviço confere de novo: as duas vezes no leiaute do ambiente."""
+        conferidas: list[VersaoLeiaute] = []
+
+        def conferir(pedido_xml: bytes, versao: VersaoLeiaute) -> None:
+            conferidas.append(versao)
+            conferir_no_xsd(pedido_xml, versao)
+
+        monkeypatch.setattr(eventos_nfse, "conferir_no_xsd", conferir)
         _, identificador = await _emitir(rota, cliente, tenant, "homologacao-102-c")
         await _reassinar_como_101()
         if rota == "v1":
@@ -342,6 +352,7 @@ class TestPelasRotas:
 
         assert resposta.status_code in (200, 201), resposta.text
         assert [versao_do_xml(xml) for xml in restrita.eventos] == [VersaoLeiaute.V1_02]
+        assert conferidas == [VersaoLeiaute.V1_02] * (1 if rota == "v1" else 2)
 
     @pytest.mark.parametrize("da_nota", ["1.01", "1.02"])
     @pytest.mark.parametrize("rota", ["v1", "v2"])
