@@ -55,6 +55,7 @@ from tests.importacao_comum import (
     worker,
 )
 from tests.test_contrato_v2_nfse import (
+    CANCELAR,
     Sefin,
     _ambiguo,
     _circuitos_limpos,
@@ -112,6 +113,25 @@ async def test_emite_so_as_validas_e_conclui(cliente, pronto, sefin: Sefin) -> N
     assert await worker() == 0
     de_novo = await confirmar(cliente, pronto, uma)
     assert (de_novo.status_code, de_novo.json()["codigo"]) == (409, "IMPORTACAO_JA_CONFIRMADA")
+
+
+async def test_resumo_conta_como_cancelada_a_nota_cancelada_pela_v1(
+    cliente, pronto, sefin: Sefin, sessao_db
+) -> None:
+    """O cancelamento da `/v1` muda a fatura, e não o registro: o resumo e as linhas dizem o mesmo."""
+    uma = await confirmada(cliente, pronto, nota(), nota())
+    assert await worker() == 2
+    fatura = await sessao_db.scalar(select(Invoice.id).order_by(Invoice.created_at).limit(1))
+    resposta = await cliente.post(
+        f"/v1/emissoes/{fatura}/cancelamento", json=CANCELAR, headers=cabecalho(pronto)
+    )
+    assert resposta.status_code == 200, resposta.text
+    estados = [li["documento"]["estado"] for li in await linhas(cliente, pronto, uma)]
+    assert sorted(estados) == ["autorizado", "cancelado"]
+    assert (await ler(cliente, pronto, uma)).json()["documentos"] == {
+        "autorizado": 1,
+        "cancelado": 1,
+    }
 
 
 async def test_reenviar_o_arquivo_e_confirmar_de_novo_nao_duplica(cliente, pronto, sefin) -> None:
