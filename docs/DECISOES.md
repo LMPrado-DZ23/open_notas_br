@@ -5446,7 +5446,7 @@ zerado; a série e o código não são conferidos.
   requisição já foi contada. Ficam de fora a emissão unitária e os eventos, em que o pedido já aceito termina, e o
   cadastro curto, em que gravar um instante antes do corte daria no mesmo.
 - **Na importação de arquivo e na logo do emitente, a mesma conferência.** A prévia confere de novo depois de ler o arquivo, e a confirmação,
-  antes de pôr as linhas na fila; a logo, depois de decodificar a imagem. No worker, antes de cada linha, responde a chave que **confirmou**
+  antes de pôr as linhas na fila; a logo, depois de decodificar a imagem e antes de ser apagada. No worker, antes de cada linha, responde a chave que **confirmou**
   a importação, gravada em `solicitante`: revogada, vencida ou sem `emissao`, ou com o acesso da empresa cortado depois da confirmação, as
   linhas que faltam saem `nao_emitida` com o motivo, e uma chave nova não as retoma. A linha em curso termina. Trocar a principal por rotina não
   para a importação, nem o fim da sobreposição, no prazo ou por outra troca: vale a principal em vigor. Mandar revogar a anterior para, mesmo

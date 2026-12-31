@@ -19,6 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from app.api import deps
 from app.api.v1 import logos
 from app.cadastro import logos as leitura_da_logo
 from app.cadastro.logos import documento_do_emitente, logo_do_emitente
@@ -771,6 +772,27 @@ async def test_credencial_que_cai_na_decodificacao_nao_troca_a_logo(
     assert linha.sha256 == hashlib.sha256(primeira).hexdigest()
     gravacoes = select(func.count()).where(AuditoriaEvento.acao.like("logo_emitente.%"))
     assert await sessao_db.scalar(gravacoes) == 1
+
+
+@pytest.mark.parametrize(
+    ("o_que", "status"), [("acesso revogado", 401), ("vencida", 401), ("só leitura", 403)]
+)
+async def test_credencial_que_cai_depois_da_entrada_nao_apaga_a_logo(
+    cliente, sessao_db, dono, monkeypatch, o_que, status
+) -> None:
+    assert (await _enviar(cliente, dono, _imagem("PNG"))).status_code == 201
+    original = deps.marcar_consumidor
+
+    async def entrar_e_cortar(*args, **nomeados):
+        await original(*args, **nomeados)
+        await _cortar(dono, o_que)
+
+    monkeypatch.setattr(deps, "marcar_consumidor", entrar_e_cortar)
+    resposta = await cliente.delete(_rota(), headers=dono)
+    assert resposta.status_code == status, resposta.text
+    assert len(await _linhas(sessao_db)) == 1
+    apagadas = select(func.count()).where(AuditoriaEvento.acao == "logo_emitente.apagar")
+    assert await sessao_db.scalar(apagadas) == 0
 
 
 async def test_chave_adicional_nao_administra_a_logo(cliente, dono) -> None:
