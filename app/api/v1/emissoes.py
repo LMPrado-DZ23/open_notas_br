@@ -573,7 +573,8 @@ async def reconciliar_emissao(
     A DPS foi enviada e a SEFAZ pode tê-la processado: aqui se pergunta pelo `id_dps` gravado no
     evento, em vez de reenviar às cegas. Se a nota existe, ela é persistida; se não, a fatura
     continua `PROCESSANDO` e o desfecho é o mesmo estado de antes. A DPS assinada em leiaute que o
-    ambiente não recebe mais e que não gerou nota termina a fatura em `ERRO`, com o motivo.
+    ambiente não recebe mais, ou a da substituição, que não gerou nota termina a fatura em `ERRO`,
+    com o motivo; a nota original da substituição continua autorizada.
     """
     resultado = await db.execute(
         select(Invoice).where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)

@@ -1275,7 +1275,7 @@ async def _retomar(
             xml=anterior.xml,
             mensagem="retomada: consulta da tentativa anterior antes de qualquer reenvio",
         )
-        invoice, nao_consta = await _consultar_e_concluir(
+        invoice, negada = await _consultar_e_concluir(
             sessao,
             tenant=tenant,
             invoice_id=invoice_id,
@@ -1283,13 +1283,13 @@ async def _retomar(
             settings=conf,
             transporte_municipal=transporte_municipal,
         )
-        motivo = motivo_da_dps_antiga(ambiente, requisicao) if nao_consta else None
+        motivo = None if negada is None else motivo_sem_reenvio(ambiente, requisicao)
         if motivo is not None:
             await encerrar_sem_envio(
                 sessao, tenant, invoice_id, evento_id, motivo, requisicao=requisicao
             )
             raise ErroDeEmissao(motivo)
-        if nao_consta and anterior.xml is not None:
+        if negada is not None and anterior.xml is not None:
             # A consulta abriu transação de leitura: termina aqui, antes do envio.
             await sessao.commit()
             await conferir_venda_da_fatura(sessao, tenant, invoice, evento_id, requisicao)
@@ -1562,8 +1562,11 @@ async def reconciliar_emissao(
 
     Emissão municipal ABRASF: o evento guarda o RPS (não há `id_dps`) e a consulta é
     `ConsultarNfsePorRps` no município onde o RPS foi enviado.
+
+    A tentativa que a SEFIN afirma não ter gerado nota e que ninguém pode reenviar (`motivo_sem_reenvio`) termina a fatura em
+    `ERRO`; só ela: a que outra requisição iniciou durante a consulta fica como está.
     """
-    invoice, nao_consta = await _consultar_e_concluir(
+    invoice, negada = await _consultar_e_concluir(
         sessao,
         tenant=tenant,
         invoice_id=invoice_id,
@@ -1571,27 +1574,27 @@ async def reconciliar_emissao(
         settings=settings,
         transporte_municipal=transporte_municipal,
     )
-    anterior = await tentativa.ultima(sessao, invoice.id) if nao_consta else None
     # Dentro da reserva a DPS pode estar a caminho: o "não consta" de agora ainda não é o desfecho.
-    if anterior is not None and not anterior.recente:
-        motivo = motivo_da_dps_antiga(invoice.ambiente, anterior.requisicao)
+    if negada is not None and not negada.recente:
+        motivo = motivo_sem_reenvio(invoice.ambiente, negada.requisicao)
         if motivo is not None:
             await encerrar_sem_envio(
                 sessao,
                 tenant,
                 invoice.id,
-                anterior.evento_id,
+                negada.evento_id,
                 motivo,
-                requisicao=anterior.requisicao,
+                requisicao=negada.requisicao,
             )
             await sessao.refresh(invoice)
     return invoice
 
 
-def motivo_da_dps_antiga(ambiente: AmbienteFiscal, requisicao: dict[str, Any]) -> str | None:
-    """Por que a DPS desta tentativa, que a SEFIN afirma não ter gerado nota, não pode ser reenviada; `None` se pode.
+def motivo_sem_reenvio(ambiente: AmbienteFiscal, requisicao: dict[str, Any]) -> str | None:
+    """Por que a DPS desta tentativa, que a SEFIN afirma não ter gerado nota, não é reenviada; `None` se pode ser.
 
-    É a DPS nacional assinada num leiaute que o ambiente não recebe mais (1.01 na Produção Restrita, ADR 0017).
+    Dois casos da NFS-e nacional (ADR 0017): a DPS assinada num leiaute que o ambiente não recebe mais (1.01 na Produção
+    Restrita) e a da substituta, que nenhuma rota reenvia e que, em aberto, impede outra substituição da mesma nota.
     """
     from app.nfse import emissao_municipal
 
@@ -1599,7 +1602,12 @@ def motivo_da_dps_antiga(ambiente: AmbienteFiscal, requisicao: dict[str, Any]) -
         return None
     versao = _versao_gravada(requisicao)
     if versao_no_ambiente(ambiente, versao) == versao:
-        return None
+        if requisicao.get("substitui") is None:
+            return None
+        return (
+            "a SEFIN respondeu que a DPS desta substituição não gerou nota, e nada foi reenviado. A nota original não foi "
+            "substituída: peça a substituição de novo, com outra chave de idempotência (no /v2, outra referência)"
+        )
     return (
         f"a DPS desta tentativa foi assinada no leiaute {versao.value}, e a Produção Restrita recebe o 1.02; a SEFIN respondeu "
         "que ela não gerou nota, e nada foi reenviado. Emita de novo, com outra chave de idempotência (no /v2, outra "
@@ -1623,11 +1631,12 @@ async def _consultar_e_concluir(
     adapter: SefinAdapter | None,
     settings: Settings | None,
     transporte_municipal: TransporteSoapAbrasf | None,
-) -> tuple[Invoice, bool]:
-    """`reconciliar_emissao`, dizendo também se o autorizador afirmou que **não conhece** o documento.
+) -> tuple[Invoice, tentativa.Tentativa | None]:
+    """`reconciliar_emissao`, devolvendo também a tentativa consultada, se o autorizador afirmou que **não conhece** o documento.
 
     Só essa afirmação (404 com `E2404` para a DPS; código do município para RPS inexistente) autoriza um reenvio. Consulta que falhou
-    ou que não é conclusiva devolve `False`.
+    ou que não é conclusiva devolve `None`. A afirmação vale só para aquela tentativa: quem encerra a fatura confere, com
+    ela travada, que o `evento_id` ainda é o último.
     """
     from app.nfse import emissao_municipal, substituicao
 
@@ -1670,7 +1679,7 @@ async def _consultar_e_concluir(
                 ),
                 settings=conf,
             )
-            return invoice, False
+            return invoice, None
         cliente, proprio = await _cliente_da_reconciliacao(
             sessao, tenant, invoice.ambiente, adapter, conf, versao_do_xml(documento.xml_autorizado)
         )
@@ -1678,7 +1687,7 @@ async def _consultar_e_concluir(
             invoice = await substituicao.reconciliar_confirmacao(
                 sessao, tenant, invoice, vinculo_aberto, cliente
             )
-            return invoice, False
+            return invoice, None
         finally:
             if proprio:
                 cliente.fechar()
@@ -1694,7 +1703,7 @@ async def _consultar_e_concluir(
     if requisicao.get("rota") == emissao_municipal.ROTA_ABRASF:
         # A rota municipal segue a mesma regra: pergunta ao município sem trava e relê a fatura travada para
         # gravar, dentro de `emissao_municipal.reconciliar`.
-        return await emissao_municipal.consultar_e_concluir(
+        invoice, nao_consta = await emissao_municipal.consultar_e_concluir(
             sessao,
             tenant,
             invoice,
@@ -1706,6 +1715,7 @@ async def _consultar_e_concluir(
             ),
             settings=conf,
         )
+        return invoice, ultima if nao_consta else None
     id_dps = requisicao.get("id_dps")
     if not id_dps:
         raise ReconciliacaoInvalida(
@@ -1733,7 +1743,7 @@ async def _consultar_e_concluir(
             mensagem=motivo,
             resposta={"versao_leiaute": str(gravada)[:20]},
         )
-        return invoice, False
+        return invoice, None
 
     # O ambiente é o da fatura: a configuração fiscal não entra na consulta (o tenant pode ter mais de um município).
     cliente, proprio = await _cliente_da_reconciliacao(
@@ -1746,7 +1756,7 @@ async def _consultar_e_concluir(
         chave = await em_thread(cliente.consultar_dps, str(id_dps))
         if not chave:
             # A DPS não gerou nota: mantém PROCESSANDO e deixa a decisão com quem chamou.
-            return invoice, True
+            return invoice, ultima
         resposta = await em_thread(cliente.consultar_nfse, chave)
         if substitui is not None:
             # Substituta: a prova do cancelamento da substituída também é pergunta à SEFIN, antes de qualquer trava.
@@ -1756,7 +1766,7 @@ async def _consultar_e_concluir(
             "reconciliacao_inconclusiva",
             extra={"invoice_id": str(invoice.id), "erro": erro.tipo.value},
         )
-        return invoice, False
+        return invoice, None
     finally:
         if proprio:
             cliente.fechar()
@@ -1769,7 +1779,7 @@ async def _consultar_e_concluir(
             "reconciliacao_resposta_atrasada",
             extra={"invoice_id": str(invoice.id), "status": invoice.status.value},
         )
-        return invoice, False
+        return invoice, None
 
     if substitui is not None:
         await substituicao.concluir(
@@ -1794,7 +1804,7 @@ async def _consultar_e_concluir(
         "emissao_reconciliada",
         extra={"invoice_id": str(invoice.id), "chave": resposta.chave_acesso},
     )
-    return invoice, False
+    return invoice, None
 
 
 async def _cliente_da_reconciliacao(

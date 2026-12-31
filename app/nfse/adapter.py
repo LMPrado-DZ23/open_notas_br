@@ -207,12 +207,15 @@ def _sefin_nega_a_dps(resultado: ResultadoHTTP) -> bool:
     "E2404", "descricao"}}`. O mesmo servidor responde 404 em HTML a rota inexistente (§11.2), e isso não diz nada da DPS.
     `tipoAmbiente` veio 0 nessa resposta e não entra na decisão.
     """
+    return _codigos_do_404(resultado) == [CODIGO_DPS_SEM_NOTA]
+
+
+def _codigos_do_404(resultado: ResultadoHTTP) -> list[str | None]:
+    """Os códigos do envelope de erro da SEFIN num 404; vazio quando a resposta não é um 404 ou não tem o envelope."""
     if resultado.status_code != 404:
-        return False
+        return []
     erro = _get(resultado.json, "erro") or _get(resultado.json, "erros")
-    return [mensagem.codigo for mensagem in extrair_mensagens({"erro": erro})] == [
-        CODIGO_DPS_SEM_NOTA
-    ]
+    return [mensagem.codigo for mensagem in extrair_mensagens({"erro": erro})]
 
 
 def _id_na_url(id_dps: str) -> str:
@@ -439,10 +442,15 @@ class SefinNacionalClient:
         )
 
     def consultar_evento(self, chave: str, tipo: str, n_seq: int = 1) -> bytes | None:
-        """``GET /nfse/{chave}/eventos/{tipo}/{nSeq}``."""
+        """``GET /nfse/{chave}/eventos/{tipo}/{nSeq}``: ``None`` só no 404 com o envelope de erro da SEFIN.
+
+        O 404 em HTML ou sem corpo é o de rota errada (`docs/REFERENCIAS.md`, §11.2) e não diz que o evento não existe. O
+        código do evento inexistente nesta rota não está registrado em fonte nenhuma: qualquer código do envelope serve (o
+        E2240 dos manuais é da API do ADN).
+        """
         url = f"{self.base_url}/nfse/{chave}/eventos/{tipo}/{n_seq}"
         resultado = self._chamar("GET", url, "consultar_evento")
-        if resultado.status_code == 404:
+        if any(_codigos_do_404(resultado)):
             return None
         base64_xml = _get(resultado.json, "eventoXmlGZipB64")
         if resultado.status_code != 200 or not base64_xml:

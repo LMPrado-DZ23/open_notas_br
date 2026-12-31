@@ -1156,12 +1156,12 @@ async def reconsultar(
         await db.commit()
         return await _saida(db, registro)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
-    anterior = await tentativa.ultima(db, fatura.id)
     conf = _settings(settings, registro.ambiente)
+    negada: tentativa.Tentativa | None = None
     # Nenhuma trava atravessa a pergunta à SEFIN; quem grava relê a fatura travada.
     await db.commit()
     try:
-        _, nao_consta = await nfse._consultar_e_concluir(
+        _, negada = await nfse._consultar_e_concluir(
             db,
             tenant=tenant,
             invoice_id=fatura.id,
@@ -1171,19 +1171,20 @@ async def reconsultar(
         )
     except nfse.ReconciliacaoInvalida:
         # Outra requisição concluiu a fatura no meio: vale o que está gravado.
-        nao_consta = False
+        pass
     except nfse.ErroDeEmissao as exc:
         raise _recusa_local(exc, str(exc)) from exc
     await db.commit()
     rejeicao: dict[str, Any] | None = None
-    if nao_consta and anterior is not None and not anterior.recente:
+    if negada is not None and not negada.recente:
         # A autoridade afirma que o documento não gerou nota e o envio já terminou: a tentativa acabou sem documento, e fechar a
-        # fatura impede que a v1 reenvie o mesmo documento depois de a referência ser substituída.
-        fatura, _ = await _fatura(db, registro, travada=True)
-        if fatura is not None and fatura.status is StatusFatura.PROCESSANDO:
+        # fatura impede que a v1 reenvie o mesmo documento depois de a referência ser substituída. A tentativa que a v1
+        # iniciou durante a consulta é outra, e o documento dela pode estar a caminho: não se fecha.
+        fatura, _, dona = await nfse.depois_da_rede(db, tenant, fatura.id, negada.evento_id)
+        if dona:
             rejeicao = {
                 "cStat": None,
-                "xMotivo": nfse.motivo_da_dps_antiga(fatura.ambiente, anterior.requisicao)
+                "xMotivo": nfse.motivo_sem_reenvio(fatura.ambiente, negada.requisicao)
                 or f"{via.nome} não tem nota para {via.enviado} desta tentativa",
             }
             fatura.status = StatusFatura.ERRO

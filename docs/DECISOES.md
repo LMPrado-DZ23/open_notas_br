@@ -5221,6 +5221,12 @@ Toda DPS de homologação saía em 1.01, por erro de leitura da página de ender
 - **Só o 404 com o envelope da SEFIN e o código `E2404` prova que a DPS não gerou nota.** Um 404 de rota errada, em HTML, fechava a
   referência do `/v2` como `erro_envio`, e a mesma venda podia gerar duas notas. O 404 do `HEAD` não traz corpo, e o `GET` decide. O `HEAD` tratava qualquer resposta diferente de 200 como ausência (nenhum caminho do
   motor o usa). No reenvio, a recusa com consulta que falhou virava `REJEITADA`, o que liberava outra emissão: agora fica sem desfecho.
+- **A reconciliação encerra só a tentativa que consultou**, pelo `evento_id` relido com a fatura travada. Se a v1 retomava a mesma
+  fatura durante a reconsulta do `/v2`, a referência era fechada com a DPS a caminho, e a substituta gerava a segunda nota.
+- **Substituta sem nota (`E2404`) termina `ERRO`** em `/reconciliar` e no varredor. Antes ficava `PROCESSANDO` para sempre e impedia
+  outra substituição. A nota original não muda.
+- **Consulta de evento: 404 sem o envelope da SEFIN não prova que o evento não existe.** A nota cancelada na SEFIN ficava ativa aqui,
+  porque a recusa do pedido repetido apagava a dúvida. O código do evento inexistente não é exigido: nenhuma fonte o registra.
 - **`/dps/{id}`** leva as 42 posições, sem o literal `DPS`, nos dois ambientes (manuais das APIs v2.0 e v2.1, §1.2.1).
 - **Sem padrão de versão** em `sefin_url`, `adn_url`, `SefinNacionalClient`, `PedidoCancelamento`, `construir_evento` e nas funções de
   identificador: quem chama diz a versão.

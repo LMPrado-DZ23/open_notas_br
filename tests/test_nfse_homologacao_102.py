@@ -11,9 +11,10 @@ import asyncio
 import hashlib
 import json
 import re
+import threading
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,13 +22,14 @@ import httpx
 import pytest
 from app.core.config import Settings, get_settings
 from app.danfse.parser import parse_danfse
+from app.db.models.contrato_v2 import EventoV2
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import TenantFiscalConfig
 from app.db.session import obter_sessionmaker
 from app.nfse import adapter as modulo_adapter
 from app.nfse import eventos as eventos_nfse
-from app.nfse import servico
+from app.nfse import servico, tentativa
 from app.nfse.adapter import SefinMockAdapter, SefinNacionalClient
 from app.nfse.constants import ENDERECOS, FUSO_BR, VersaoLeiaute, enderecos
 from app.nfse.dps import dps_para_bytes
@@ -36,6 +38,7 @@ from app.nfse.evento import ErroDeEvento, PedidoCancelamento, construir_pedido_e
 from app.nfse.eventos_tipos import conferir_no_xsd
 from app.nfse.leiaute import perfil, versao_do_xml, versao_no_ambiente, versao_para_emissao
 from app.nfse.resiliencia import registro_padrao
+from app.nfse.schemas import EmissaoIn
 from app.nfse.transport import gzip_b64, ungzip_b64
 from lxml import etree
 from sqlalchemy import select, update
@@ -77,6 +80,8 @@ SEM_NOTA = httpx.Response(
         (Path(__file__).parent / "fixtures/sefins/dps_nao_encontrada.json").read_text("utf-8")
     ),
 )
+#: O 404 de evento inexistente nesta rota não está registrado em fonte: o código é suposto, o envelope é o da SEFIN.
+SEM_EVENTO = httpx.Response(404, json={"erro": {"codigo": "E9999", "descricao": "x"}})
 #: 404 que não vem da consulta da DPS: não prova nada.
 OUTROS_404 = {
     "html": httpx.Response(
@@ -109,6 +114,13 @@ class Restrita:
         self.da_consulta: httpx.Response | None = None
         #: Resposta fixa de `POST /nfse`.
         self.da_emissao: httpx.Response | None = None
+        #: Resposta fixa de `GET /nfse/{chave}/eventos/{tipo}/{seq}`.
+        self.do_evento: httpx.Response | None = None
+        #: Levantado depois de o evento ser registrado (ou não).
+        self.depois_do_evento: Exception | None = None
+        #: Chamados uma vez, na thread da rede, com o pedido em curso.
+        self.na_consulta: Callable[[], object] | None = None
+        self.no_envio: Callable[[], object] | None = None
 
     def __call__(self, pedido: httpx.Request) -> httpx.Response:
         url = str(pedido.url)
@@ -116,6 +128,9 @@ class Restrita:
         assert url.startswith(RAIZ + "/"), url
         partes = url.removeprefix(RAIZ + "/").split("/")
         if pedido.method == "POST" and partes == ["nfse"]:
+            if self.no_envio is not None:
+                chamar, self.no_envio = self.no_envio, None
+                chamar()
             return self._emitir(ungzip_b64(json.loads(pedido.content)["dpsXmlGZipB64"]))
         if partes[0] == "dps":
             return self._consultar_dps(partes[1])
@@ -124,8 +139,10 @@ class Restrita:
             return self._evento(partes[1], ungzip_b64(corpo_do_pedido))
         if partes[2:3] == ["eventos"]:
             xml = self.duble.consultar_evento(partes[1], partes[3], int(partes[4]))
+            if self.do_evento is not None:
+                return self.do_evento
             if xml is None:
-                return httpx.Response(404, json={})
+                return SEM_EVENTO
             return httpx.Response(200, json={"eventoXmlGZipB64": gzip_b64(xml)})
         return self._nota(partes[1])
 
@@ -140,6 +157,9 @@ class Restrita:
         return self.da_emissao or self._nota(chave)
 
     def _consultar_dps(self, identificador: str) -> httpx.Response:
+        if self.na_consulta is not None:
+            chamar, self.na_consulta = self.na_consulta, None
+            chamar()
         if self.da_consulta is not None:
             return self.da_consulta
         if not re.fullmatch(r"[0-9A-Z]{42}", identificador):
@@ -152,7 +172,13 @@ class Restrita:
         if versao_do_xml(pedido) is not VersaoLeiaute.V1_02:
             return _erro("E1235", "The 'versao' attribute is invalid")
         assert _erros(_schema(VersaoLeiaute.V1_02, "pedRegEvento"), pedido) == []
-        registrado = self.duble.registrar_evento(chave, pedido).evento_xml
+        if self.duble.consultar_evento(chave, "101101", 1) is not None:
+            # O código da recusa por evento repetido é suposto: nenhuma resposta real está registrada.
+            return _erro("E9999", "evento já registrado")
+        if self.processa:
+            registrado = self.duble.registrar_evento(chave, pedido).evento_xml
+        if self.depois_do_evento is not None:
+            raise self.depois_do_evento
         return httpx.Response(201, json={"eventoXmlGZipB64": gzip_b64(registrado)})
 
     def _nota(self, chave: str) -> httpx.Response:
@@ -552,6 +578,148 @@ class TestSemDuplicar:
         assert [fatura.status for fatura in await _faturas()] == [StatusFatura.AUTORIZADA]
         assert len(set(restrita.dps)) == len(restrita.duble._emitidas) == 1
 
+    async def test_reconsulta_nao_fecha_a_tentativa_que_a_v1_retomou(
+        self, cliente, tenant, restrita
+    ) -> None:
+        """A v1 retoma a mesma fatura enquanto a reconsulta do v2 espera a SEFIN, e a substituta é pedida no meio do envio.
+
+        O "não gerou nota" que a reconsulta recebe é da tentativa anterior: fechar a fatura por ele liberava a segunda nota.
+        """
+        restrita.processa, restrita.depois = False, QuedaDoProcesso()
+        await derrubada(_emitir("v2", cliente, tenant, "corrida-1"))
+        restrita.processa, restrita.depois = True, None
+        await _vencer()
+        primeira = _referencia("corrida-1")
+        do_v1 = {"valor": "1500.00", "descricao": DESCRICAO}
+        async with obter_sessionmaker()() as sessao:
+            # A fatura do v2 como era gravada antes: o corpo que a v1 reconhece como o mesmo pedido.
+            await sessao.execute(
+                update(Invoice).values(payload=EmissaoIn(**do_v1).model_dump(mode="json"))
+            )
+            await sessao.commit()
+        consultando, consulta_responde = threading.Event(), threading.Event()
+        enviando, envio_responde = threading.Event(), threading.Event()
+
+        def segurar(chegou: threading.Event, responde: threading.Event) -> None:
+            chegou.set()
+            assert responde.wait(60)
+
+        restrita.na_consulta = lambda: segurar(consultando, consulta_responde)
+        restrita.no_envio = lambda: segurar(enviando, envio_responde)
+        reconsulta = asyncio.create_task(
+            cliente.post(f"{V2}/{primeira}/reconsultar", headers=cabecalho(tenant))
+        )
+        assert await asyncio.to_thread(consultando.wait, 60)
+        retomada = asyncio.create_task(
+            cliente.post(
+                "/v1/emissoes",
+                json=do_v1,
+                headers={**cabecalho(tenant), "Idempotency-Key": f"v2:nfse-nacional:{primeira}"},
+            )
+        )
+        assert await asyncio.to_thread(enviando.wait, 60)
+        consulta_responde.set()
+        lida = await reconsulta
+        nova = {**corpo(), "referencia": _referencia("corrida-2"), "substitui_referencia": primeira}
+        outra = await cliente.post(
+            V2, json=nova, headers={**cabecalho(tenant), "Idempotency-Key": nova["referencia"]}
+        )
+        envio_responde.set()
+
+        assert (await retomada).status_code == 200
+        assert lida.json()["estado"] in ("processando", "situacao_incerta"), lida.text
+        assert outra.status_code == 409, outra.text
+        assert len(restrita.duble._emitidas) == 1
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.AUTORIZADA]
+
+    async def test_reconciliacao_nao_fecha_a_tentativa_que_outra_requisicao_iniciou(
+        self, cliente, tenant, restrita
+    ) -> None:
+        """Mesmo que a outra já esteja fora da reserva: vale a identidade da tentativa consultada, não o relógio."""
+        restrita.processa, restrita.depois = False, QuedaDoProcesso()
+        await derrubada(_emitir("v1", cliente, tenant, "corrida-3"))
+        restrita.depois = None
+        await _reassinar_como_101()
+        await _vencer(30)
+        (fatura,) = await _faturas()
+        laco = asyncio.get_running_loop()
+
+        async def outra_requisicao() -> None:
+            async with obter_sessionmaker()() as sessao:
+                lida = await sessao.get(Invoice, fatura.id)
+                anterior = await tentativa.ultima(sessao, fatura.id)
+                assert lida is not None and anterior is not None
+                evento_id = await tentativa.iniciar(
+                    sessao, lida, requisicao=anterior.requisicao, xml=anterior.xml, mensagem="x"
+                )
+                evento = await sessao.get(InvoiceEvent, evento_id)
+                assert evento is not None
+                evento.created_at -= timedelta(minutes=11)
+                await sessao.commit()
+
+        restrita.na_consulta = lambda: asyncio.run_coroutine_threadsafe(
+            outra_requisicao(), laco
+        ).result(60)
+
+        await cliente.post(f"/v1/emissoes/{fatura.id}/reconciliar", headers=cabecalho(tenant))
+
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.PROCESSANDO]
+
+    @pytest.mark.parametrize("como", ["reconciliar", "varredor"])
+    @pytest.mark.parametrize("depois", ["substituir", "cancelar"])
+    async def test_substituta_sem_nota_termina_e_a_original_fica_livre(
+        self, cliente, tenant, restrita, como: str, depois: str
+    ) -> None:
+        _, original = await _emitir("v1", cliente, tenant, "substituida-2")
+        restrita.processa, restrita.depois = False, QuedaDoProcesso()
+        await derrubada(self._substituir(cliente, tenant, original, "substituta-3"))
+        restrita.processa, restrita.depois = True, None
+        substituta = (await _faturas())[-1]
+        rota = f"/v1/emissoes/{substituta.id}/reconciliar"
+
+        # Dentro da reserva a DPS pode estar a caminho.
+        await cliente.post(rota, headers=cabecalho(tenant))
+        assert (await _faturas())[-1].status is StatusFatura.PROCESSANDO
+
+        await _vencer()
+        if como == "reconciliar":
+            resposta = await cliente.post(rota, headers=cabecalho(tenant))
+            assert resposta.json()["status"] == "error", resposta.text
+        else:
+            await _varrer(restrita)
+
+        antiga, encerrada = await _faturas()
+        assert antiga.status is StatusFatura.AUTORIZADA
+        assert encerrada.status is StatusFatura.ERRO
+        assert "peça a substituição de novo" in (encerrada.erro or "")
+        assert len(restrita.dps) == 2  # nada foi reenviado
+        if depois == "substituir":
+            nova = await self._substituir(cliente, tenant, original, "substituta-4")
+            assert nova.status_code == 201, nova.text
+        else:
+            cancelada = await _cancelar("v1", cliente, tenant, original)
+            assert cancelada.status_code == 200, cancelada.text
+        assert (await _faturas())[0].status is StatusFatura.CANCELADA
+
+    @pytest.mark.parametrize("versao", ["1.01", "1.02"])
+    async def test_reconsulta_do_v2_nao_encerra_envio_em_curso(
+        self, cliente, tenant, restrita, versao: str
+    ) -> None:
+        """Dentro da reserva a DPS pode estar a caminho: a referência não pode ser substituída ainda."""
+        restrita.processa, restrita.depois = False, QuedaDoProcesso()
+        await derrubada(_emitir("v2", cliente, tenant, "em-curso"))
+        restrita.depois = None
+        if versao == "1.01":
+            await _reassinar_como_101()
+
+        lida = await cliente.post(
+            f"{V2}/{_referencia('em-curso')}/reconsultar", headers=cabecalho(tenant)
+        )
+
+        assert lida.json()["estado"] in ("processando", "situacao_incerta"), lida.text
+        assert [metodo for metodo, _ in restrita.pedidos].count("GET") == 1
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.PROCESSANDO]
+
     async def test_varredor_com_404_que_nao_e_da_dps(self, cliente, tenant, restrita) -> None:
         restrita.depois = QuedaDoProcesso()
         await derrubada(_emitir("v1", cliente, tenant, "varredor-404"))
@@ -561,6 +729,94 @@ class TestSemDuplicar:
         await _varrer(restrita)
 
         assert [fatura.status for fatura in await _faturas()] == [StatusFatura.PROCESSANDO]
+
+
+async def _cancelar(rota: str, cliente, tenant, identificador: str, pedido: str = "evento-0001"):
+    dados = {"c_motivo": "1", "x_motivo": MOTIVO}
+    if rota == "v1":
+        return await cliente.post(
+            f"/v1/emissoes/{identificador}/cancelamento", json=dados, headers=cabecalho(tenant)
+        )
+    return await cliente.post(
+        f"{V2}/{identificador}/eventos",
+        json={"tipo": "cancelamento", "idempotencia": pedido, "dados": dados},
+        headers=cabecalho(tenant),
+    )
+
+
+class TestCancelamentoSemDesfecho:
+    """O cancelamento saiu e a resposta se perdeu. Só a SEFIN diz se ele vale."""
+
+    @staticmethod
+    async def _vencer_tudo() -> None:
+        """`_vencer`, com o pedido do v2 na mesma idade: ele nasce antes do passo gravado na trilha da fatura."""
+        await _vencer()
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(EventoV2).values(created_at=EventoV2.created_at - timedelta(minutes=11))
+            )
+            await sessao.commit()
+
+    @pytest.mark.parametrize(
+        "consulta", [OUTROS_404[nome] for nome in ("html", "vazio", "sem-codigo")]
+    )
+    @pytest.mark.parametrize("rota", ["v1", "v2"])
+    async def test_404_de_rota_nao_desmente_e_a_consulta_seguinte_grava(
+        self, cliente, tenant, restrita, rota: str, consulta: httpx.Response
+    ) -> None:
+        _, nota = await _emitir(rota, cliente, tenant, "cancelar-1")
+        restrita.depois_do_evento = httpx.ReadTimeout("sem resposta")
+        restrita.do_evento = consulta
+        primeiro = await _cancelar(rota, cliente, tenant, nota)
+        assert primeiro.status_code >= 500 or primeiro.json()["estado"] == "situacao_incerta"
+        restrita.depois_do_evento = None
+        await self._vencer_tudo()
+
+        async def de_novo() -> httpx.Response:
+            if rota == "v1":
+                return await _cancelar(rota, cliente, tenant, nota)
+            return await cliente.post(f"{V2}/{nota}/reconsultar", headers=cabecalho(tenant))
+
+        for _ in range(2):
+            antes = len(restrita.pedidos)
+            await de_novo()
+            assert [metodo for metodo, _ in restrita.pedidos[antes:]] == ["GET"]
+            assert len(restrita.eventos) == 1  # sem prova, nada é reenviado
+            assert (await _faturas())[0].status is StatusFatura.AUTORIZADA
+            if rota == "v2":
+                lida = await cliente.get(f"{V2}/{nota}", headers=cabecalho(tenant))
+                assert lida.json()["estado"] == "cancelamento_pendente"
+                outro = await _cancelar(rota, cliente, tenant, nota, "evento-0002")
+                assert outro.status_code == 409, outro.text
+
+        restrita.do_evento = None
+        resposta = await de_novo()
+
+        assert resposta.status_code == 200, resposta.text
+        assert len(restrita.eventos) == 1
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.CANCELADA]
+        assert (await _documento()).cancelado_em is not None
+        if rota == "v2":
+            assert resposta.json()["estado"] == "cancelado"
+
+    @pytest.mark.parametrize("rota", ["v1", "v2"])
+    async def test_404_com_o_envelope_libera_o_novo_envio(
+        self, cliente, tenant, restrita, rota: str
+    ) -> None:
+        _, nota = await _emitir(rota, cliente, tenant, "cancelar-2")
+        restrita.processa, restrita.depois_do_evento = False, httpx.ReadTimeout("sem resposta")
+        await _cancelar(rota, cliente, tenant, nota)
+        restrita.processa, restrita.depois_do_evento = True, None
+        await self._vencer_tudo()
+        if rota == "v2":
+            lida = await cliente.post(f"{V2}/{nota}/reconsultar", headers=cabecalho(tenant))
+            assert lida.json()["estado"] == "autorizado", lida.text
+
+        resposta = await _cancelar(rota, cliente, tenant, nota, "evento-0002")
+
+        assert resposta.status_code in (200, 201), resposta.text
+        assert len(restrita.eventos) == 2
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.CANCELADA]
 
 
 class TestTentativaAntigaEm101:

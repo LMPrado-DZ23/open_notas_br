@@ -240,11 +240,30 @@ class TestOperacoesComChamarDublado:
         with pytest.raises(ErroSefin):
             cliente.registrar_evento("chave", b"<evento/>")
 
-    def test_consultar_evento_404_devolve_none(self) -> None:
-        """A assinatura é `bytes | None`: evento inexistente não é falha de transporte."""
-        cliente = _cliente(chamar=lambda *a, **k: _resultado(404))
+    def test_consultar_evento_404_com_envelope_devolve_none(self) -> None:
+        """A assinatura é `bytes | None`: evento inexistente não é falha de transporte. O código não é conferido."""
+        resposta = _resultado(404, {"erro": {"codigo": "E9999", "descricao": "x"}})
+        cliente = _cliente(chamar=lambda *a, **k: resposta)
 
         assert cliente.consultar_evento("chave", "101101", 1) is None
+
+    @pytest.mark.parametrize(
+        "resposta",
+        [
+            _resultado(404),
+            _resultado(404, texto="<html>404</html>"),
+            _resultado(404, {}),
+            _resultado(404, {"erro": "E9999"}),
+            _resultado(404, {"codigo": "E9999", "descricao": "x"}),
+            _resultado(400, {"erro": {"codigo": "E9999", "descricao": "x"}}),
+        ],
+        ids=["vazio", "html", "json-vazio", "sem-codigo", "fora-do-envelope", "400"],
+    )
+    def test_consultar_evento_sem_o_404_da_sefin_levanta(self, resposta) -> None:
+        cliente = _cliente(chamar=lambda *a, **k: resposta)
+
+        with pytest.raises(ErroSefin):
+            cliente.consultar_evento("chave", "101101", 1)
 
     def test_consultar_evento_500_levanta(self) -> None:
         cliente = _cliente(chamar=lambda *a, **k: _resultado(500, texto="erro"))
@@ -266,11 +285,6 @@ class TestOperacoesComChamarDublado:
 
 
 class TestOperacoesRestantes:
-    def test_consultar_evento_devolve_none_em_404(self) -> None:
-        cliente = _cliente(chamar=lambda *a, **k: _resultado(404))
-
-        assert cliente.consultar_evento("chave", "101101", 1) is None
-
     def test_consultar_evento_sem_xml_levanta(self) -> None:
         cliente = _cliente(chamar=lambda *a, **k: _resultado(200, {"outro": 1}))
 

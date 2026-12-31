@@ -287,7 +287,7 @@ def conferir_prova(
 async def consultar(
     cliente: SefinAdapter, chave: str, *, codigo: str, sequencia: int, tp_amb: str
 ) -> RespostaEvento | None:
-    """O evento que a SEFIN registrou, provado; `None` se ela diz que não existe (404). `ErroSefin` não diz nada.
+    """O evento que a SEFIN registrou, provado; `None` se ela diz que não existe (404 com o envelope de erro dela). `ErroSefin` não diz nada.
 
     Os campos não são conferidos aqui: o evento pode ser o de um pedido anterior, e quem grava compara.
     """
@@ -312,7 +312,7 @@ async def pedir_a_sefin(
 ) -> tuple[RespostaEvento | None, ErroSefin | None]:
     """Toda a rede do pedido, sem trava nenhuma: `(evento registrado ou None, erro ou None)`.
 
-    Com pedido anterior sem desfecho, a SEFIN é consultada antes. Só o 404 do evento libera um novo envio: consulta que
+    Com pedido anterior sem desfecho, a SEFIN é consultada antes. Só o 404 com o envelope da SEFIN libera um novo envio: consulta que
     falhou não prova nada, e o erro devolvido é ambíguo, para o próximo pedido consultar de novo. O mesmo vale para o XML
     que não prova o evento (`conferir_prova`), na consulta e na resposta do envio, aí também com os `campos` do pedido.
     """

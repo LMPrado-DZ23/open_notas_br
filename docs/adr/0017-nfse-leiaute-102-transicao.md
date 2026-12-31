@@ -44,13 +44,18 @@ e seguintes; lido em 31/12/2026, não versionado aqui)
    afirma que não há nota, a DPS 1.01 não é reenviada e a fatura termina `ERRO` com o motivo, para uma emissão nova em 1.02.
    Vale igual na repetição do pedido, em `POST /v1/emissoes/{id}/reconciliar`, no varredor e na reconsulta do `/v2`. Enquanto a
    tentativa está na reserva de 10 minutos, nada é encerrado. A DPS 1.02 sem nota segue `PROCESSANDO` na v1, porque a
-   repetição reenvia a mesma DPS.
+   repetição reenvia a mesma DPS. A exceção é a substituição: nenhuma rota reenvia a DPS da substituta, e em aberto ela impede
+   outra substituição da nota. Provado que não gerou nota, a substituta termina `ERRO`, e a original continua autorizada, livre
+   para ser substituída ou cancelada. Só a tentativa consultada é encerrada: a que outra requisição iniciou durante a consulta
+   (outro `evento_id`, relido com a fatura travada) fica como está.
 4. Produção não mudou de versão nem de endereço de envio. O evento segue a versão da nota: o relato do `/v2` acima não é regra
    publicada. A virada passou de 07/12/2026 0h para 08/12/2026 20h.
 5. A URL de `/dps/{id}` leva as 42 posições nos dois ambientes. Só o 404 com o envelope de erro da SEFIN e o código `E2404`
    (`docs/REFERENCIAS.md`, §11) prova que a DPS não gerou nota. Outro 404 (HTML, sem corpo, outro código) e qualquer outra
    resposta são erro sem desfecho. O 404 do `HEAD` não traz corpo: quem decide é o `GET`. Antes, um 404 de rota errada
-   fechava a referência do `/v2` e a mesma venda podia gerar duas notas.
+   fechava a referência do `/v2` e a mesma venda podia gerar duas notas. Na consulta de **evento**, o 404 também só vale com o
+   envelope da SEFIN, com qualquer código: o do evento inexistente nessa rota não está registrado em fonte (o E2240 é do ADN).
+   Sem o envelope, o pedido segue sem desfecho e a consulta seguinte decide.
 6. Nenhuma função que recebe versão tem mais o 1.01 como padrão.
 
 **Endereço da SEFIN de homologação.** As fontes oficiais listam `https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional/docs/index`,
