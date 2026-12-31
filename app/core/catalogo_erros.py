@@ -76,7 +76,7 @@ class CodigoErro(StrEnum):
     REPRESENTACAO_BLOQUEADA = "REPRESENTACAO_BLOQUEADA"
     #: Contingência (SVC/EPEC/offline) pedida sem fonte oficial vigente por documento.
     CONTINGENCIA_NAO_SUPORTADA = "CONTINGENCIA_NAO_SUPORTADA"
-    #: Pedido de NF-e com dado inválido (item sem NCM, desconto negativo, endereço incompleto).
+    #: Pedido com dado inválido, de qualquer documento (item sem NCM, desconto negativo, endereço incompleto).
     PEDIDO_INVALIDO = "PEDIDO_INVALIDO"
     #: Outra requisição com a mesma chave de idempotência está em andamento (trava ocupada).
     IDEMPOTENCIA_EM_ANDAMENTO = "IDEMPOTENCIA_EM_ANDAMENTO"
@@ -486,8 +486,8 @@ CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.PEDIDO_INVALIDO: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=422,
-        titulo="Pedido de NF-e inválido",
-        mensagem="o pedido tem dado inválido para montar a NF-e",
+        titulo="Pedido inválido",
+        mensagem="o pedido tem dado inválido para montar o documento",
         proxima_acao="corrija o campo citado em `detail` e envie de novo",
     ),
     CodigoErro.CONTINGENCIA_NAO_SUPORTADA: Definicao(

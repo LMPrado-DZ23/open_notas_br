@@ -22,7 +22,15 @@ from pydantic import Field
 
 from app.contrato_v2.grupos import IbsCbsIn
 from app.contrato_v2.pedido import ItemV2In, PedidoV2In, data_emissao, id_dest_efetivo
-from app.contrato_v2.regras import CENTAVO, CST_MONOFASICO, MOC, NT_MEI, NT_TIPO_2
+from app.contrato_v2.regras import (
+    CENTAVO,
+    CFOP_MEI_REMESSA_DA_UF,
+    CST_MONOFASICO,
+    MOC,
+    NT_MEI,
+    NT_NAO_CONTRIBUINTE,
+    NT_TIPO_2,
+)
 from app.contrato_v2.regras_combustivel import NT_MONOFASICO
 from app.contrato_v2.regras_complementos import NT_AGRO, recopi_valido
 from app.contrato_v2.regras_rtc import ETAPA_3, NT
@@ -354,6 +362,31 @@ def _do_cst_no_simples(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, st
     ]
 
 
+def _do_csosn_900_do_mei(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, str, str]]:
+    """Exceção 4 da N12a-70 (600): só onde a UF a adota."""
+    da_nfe = pedido.nfce is None or pedido.tpImp == "6"
+    csosn = item.ICMS.CSOSN if item.ICMS is not None else None
+    nao_contribuinte = pedido.destinatario is not None and pedido.destinatario.indIEDest == "9"
+    if not (
+        da_nfe
+        and nao_contribuinte
+        and pedido.tpNF == "1"
+        and pedido.emitente.crt == "4"
+        and csosn == "900"
+        and item.CFOP in CFOP_MEI_REMESSA_DA_UF
+    ):
+        return []
+    return [
+        (
+            "CSOSN_900_DO_MEI",
+            "imposto/ICMS/CSOSN",
+            f"{MOC}, N12a-70 (600; {NT_NAO_CONTRIBUINTE}), exceção 4",
+            "remessa do MEI a não contribuinte com CSOSN 900: a exceção vale a critério da UF; onde ela não é adotada, "
+            "a SEFAZ recusa a nota",
+        )
+    ]
+
+
 def _dos_itens(pedido: PedidoV2In) -> list[AvisoV2Out]:
     emissao = data_emissao(pedido)
     avisos: list[AvisoV2Out] = []
@@ -381,6 +414,7 @@ def _dos_itens(pedido: PedidoV2In) -> list[AvisoV2Out]:
             )
         achados += _da_identificacao(item)
         achados += _do_cst_no_simples(pedido, item)
+        achados += _do_csosn_900_do_mei(pedido, item)
         achados += _do_combustivel(pedido, item)
         if emissao >= VIRADA:
             achados += _do_ibs_e_da_cbs_monofasicos(item)

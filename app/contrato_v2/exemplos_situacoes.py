@@ -19,6 +19,11 @@ CNPJ_FILIAL = "11222333000262"
 CNPJ_PARCEIRO = "11444777000161"
 CPF_PESSOA = "11144477735"
 CPF_PRODUTOR = "52998224725"
+#: Inscrições de Goiás inventadas, com o dígito verificador certo; a filial tem a dela.
+IE_LOJA = "109876547"
+IE_FILIAL = "109876555"
+IE_PARCEIRO = "105554448"
+IE_PRODUTOR = "110004248"
 DH_EMI = "2026-12-10T14:30:00-03:00"
 GOIANIA = "5208707"
 BRASILIA = "5300108"
@@ -65,7 +70,7 @@ def _endereco(municipio: str = "Goiania", codigo: str = GOIANIA, uf: str = "GO")
     }
 
 
-def _empresa(cnpj: str, nome: str, ie: str = "1234567890") -> dict[str, str]:
+def _empresa(cnpj: str, nome: str, ie: str = IE_PARCEIRO) -> dict[str, str]:
     return {"documento": cnpj, "indIEDest": "1", "IE": ie, "nome": nome, **_endereco()}
 
 
@@ -74,11 +79,11 @@ def _pessoa(cpf: str = CPF_PESSOA, nome: str = "Pessoa de Exemplo") -> dict[str,
 
 
 #: A própria loja como destinatária: remessa e retorno de venda fora do estabelecimento, perda.
-A_PROPRIA_LOJA = _empresa(CNPJ_LOJA, "Loja de Exemplo")
+A_PROPRIA_LOJA = _empresa(CNPJ_LOJA, "Loja de Exemplo", IE_LOJA)
 LOJA = {
     "cnpj": CNPJ_LOJA,
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": IE_LOJA,
     "crt": "1",
     **_endereco(),
 }
@@ -202,6 +207,8 @@ _NFE = (
             finalidade="2",
             referencia=NOTA_DA_LOJA,
             valor=1500,
+            indFinal="1",
+            indPres="0",
         ),
         f"{_DO_CONTADOR}; quantidade e valor unitário que representam a diferença",
     ),
@@ -214,7 +221,8 @@ _NFE = (
             cfop="5910",
             natureza="REMESSA EM BONIFICACAO DOACAO OU BRINDE",
             destinatario=_pessoa(),
-            csosn="900",
+            csosn="400",
+            indFinal="1",
         ),
         _DO_CONTADOR,
     ),
@@ -245,7 +253,7 @@ _NFE = (
                 destinatario={
                     **_pessoa(CPF_PRODUTOR, "Produtor de Exemplo"),
                     "indIEDest": "1",
-                    "IE": "110042490",
+                    "IE": IE_PRODUTOR,
                 },
                 csosn="900",
                 tp_nf="0",
@@ -264,7 +272,7 @@ _NFE = (
             7,
             cfop="5152",
             natureza="TRANSFERENCIA DE MERCADORIA",
-            destinatario=_empresa(CNPJ_FILIAL, "Loja de Exemplo Filial"),
+            destinatario=_empresa(CNPJ_FILIAL, "Loja de Exemplo Filial", IE_FILIAL),
             csosn="900",
         ),
         f"{_DO_CONTADOR}; se a transferência destaca ICMS ou transfere crédito",
@@ -278,8 +286,9 @@ _NFE = (
             cfop="5922",
             natureza="SIMPLES FATURAMENTO PARA ENTREGA FUTURA",
             destinatario=_pessoa(),
-            csosn="900",
+            csosn="400",
             pagamento="01",
+            indFinal="1",
         ),
         _DO_CONTADOR,
     ),
@@ -294,6 +303,7 @@ _NFE = (
             destinatario=_pessoa(),
             csosn="102",
             referencia=FATURAMENTO,
+            indFinal="1",
         ),
         f"{_DO_CONTADOR}; o controle do saldo a entregar é do seu sistema",
     ),
@@ -307,6 +317,7 @@ _NFE = (
             natureza="REMESSA PARA DEMONSTRACAO",
             destinatario=_pessoa(),
             csosn="400",
+            indFinal="1",
         ),
         _DO_CONTADOR,
     ),
@@ -381,7 +392,7 @@ _NFE = (
     ),
     Situacao(
         "conserto-retorno",
-        "Retorno de conserto (nota de quem consertou)",
+        "Retorno de conserto: a loja consertou o bem e o devolve ao dono",
         "nfe",
         _nfe(
             16,
@@ -391,7 +402,8 @@ _NFE = (
             csosn="400",
             referencia=NOTA_DO_PARCEIRO,
         ),
-        _DO_CONTADOR,
+        f"{_DO_CONTADOR}. Aqui o emitente é a loja que consertou, o destinatário é o dono do bem e a chave em NFref é a "
+        "da remessa que o dono emitiu",
     ),
     Situacao(
         "venda-fora-remessa",
@@ -506,7 +518,7 @@ _MDFE_AUTONOMO: dict[str, Any] = {
     "dhEmi": DH_EMI,
     "emitente": {
         "CNPJ": CNPJ_LOJA,
-        "IE": "123456789",
+        "IE": IE_LOJA,
         "xNome": "LOJA DE EXEMPLO LTDA",
         "enderEmit": {
             "xLgr": "RUA DO EXEMPLO",
@@ -535,8 +547,9 @@ _MDFE_AUTONOMO: dict[str, Any] = {
                     "infContratante": [{"CNPJ": CNPJ_LOJA, "xNome": "LOJA DE EXEMPLO LTDA"}],
                     "infPag": [
                         {
-                            "CPF": CPF_PESSOA,
-                            "xNome": "TRANSPORTADOR AUTONOMO",
+                            # Responsável pelo pagamento do frete (XSD do modal): a loja. O autônomo recebe.
+                            "CNPJ": CNPJ_LOJA,
+                            "xNome": "LOJA DE EXEMPLO LTDA",
                             "Comp": [{"tpComp": "99", "vComp_cents": 80000, "xComp": "FRETE"}],
                             "vContrato_cents": 80000,
                             "indPag": "0",

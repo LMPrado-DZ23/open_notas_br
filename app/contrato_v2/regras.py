@@ -474,7 +474,7 @@ def _sem_id_estrangeiro(ctx: Contexto, dest: Arvore) -> bool:
 
 
 def _ie_do_destinatario(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
-    """E16a/E17 (728, 790, 791): coerência entre `indIEDest` e `IE` na NF-e."""
+    """E16a/E17 (696, 728, 790, 791): o que o `indIEDest` pede da NF-e."""
     indicador = caminho(dest, "indIEDest")
     tem_ie = caminho(dest, "IE") is not None
     if indicador == "1" and not tem_ie:
@@ -501,6 +501,15 @@ def _ie_do_destinatario(ctx: Contexto, dest: Arvore, registrar: Registrar) -> No
             tag="dest/indIEDest",
             recebido=indicador,
             esperado="9",
+        )
+    saida_no_pais = ctx.ide["tpNF"] == "1" and ctx.ide["idDest"] != "3"
+    if saida_no_pais and indicador == "9" and ctx.ide["indFinal"] != "1":
+        _regra(
+            registrar,
+            f"{MOC}, E16a-40 (696)",
+            tag="indFinal",
+            recebido=ctx.ide["indFinal"],
+            esperado="1",
         )
 
 
@@ -593,6 +602,43 @@ def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
             )
 
 
+#: NT 2024.003 v1.10, p. 9 e 10, que traz o texto vigente da N12a-70 (600).
+NT_NAO_CONTRIBUINTE = "NT 2024.003 v1.10"
+CSOSN_NAO_CONTRIBUINTE = frozenset({"102", "103", "300", "400", "500"})
+#: Exceção 2: conserto ou reparo e remessa para demonstração dentro do Estado.
+CFOP_LIVRE_DE_CSOSN = frozenset({"5912", "5913", "5915", "5916", "6915", "6916"})
+#: Exceções do MEI com CSOSN 900: a 4 (remessa, a critério da UF: vira aviso) e a 5.
+CFOP_MEI_REMESSA_DA_UF = frozenset({"5904", "6904"})
+CFOP_MEI_IMOBILIZADO = frozenset({"5551", "6551"})
+
+
+def _csosn_do_nao_contribuinte(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
+    """N12a-70 (600). A exceção 3 (emissão anterior a 01/07/2016) não se alcança no leiaute 4.00."""
+    _, icms = _icms(det)
+    csosn = _texto(caminho(icms, "CSOSN"))
+    if (
+        not csosn
+        or csosn in CSOSN_NAO_CONTRIBUINTE
+        or ctx.ide["tpNF"] != "1"
+        or caminho(ctx.destinatario, "indIEDest") != "9"
+        or _cfop(det) in CFOP_LIVRE_DE_CSOSN
+        or (
+            ctx.crt == "4"
+            and csosn == "900"
+            and _cfop(det) in CFOP_MEI_REMESSA_DA_UF | CFOP_MEI_IMOBILIZADO
+        )
+    ):
+        return
+    _regra(
+        registrar,
+        f"{MOC}, N12a-70 (600; {NT_NAO_CONTRIBUINTE})",
+        item=n,
+        tag="CSOSN",
+        recebido=csosn,
+        esperado=sorted(CSOSN_NAO_CONTRIBUINTE),
+    )
+
+
 def _nfe_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
     imposto = caminho(det, "imposto")
     for tag, regra in (
@@ -615,6 +661,7 @@ def _nfe_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
             esperado="finNFe=4",
         )
     _cfop_x_operacao(ctx, n, det, registrar)
+    _csosn_do_nao_contribuinte(ctx, n, det, registrar)
     _difal(ctx, n, det, registrar)
     ipi_nt = caminho(imposto, "IPI", "IPINT", "CST")
     if ipi_nt in FAIXA_CENQ:

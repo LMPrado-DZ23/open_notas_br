@@ -1694,7 +1694,11 @@ Quem recebe é a SEFAZ da nota, e por isso a reconsulta do evento também resolv
 
 Um pedido por situação, com dados fictícios. CFOP, CSOSN, CST, natureza e CIOT são **escolha do contribuinte**, com o
 contador: o exemplo mostra o caminho no contrato, não a regra tributária da sua operação. Os de NF-e são de emitente do
-Simples Nacional, sem destaque de imposto. Troque `referencia`, `dhEmi`, as partes e as chaves de `NFref` pelas suas.
+Simples Nacional, sem destaque de imposto. Troque `referencia`, `dhEmi`, as partes e as chaves de `NFref` e, no MDF-e,
+as `chNFe` de `infDoc` pelas suas.
+
+**As chaves são fictícias, de novembro de 2026, e envelhecem.** O MDF-e recusa NF-e relacionada com mais de 6 meses (519):
+copiar o exemplo muito depois, trocando só o `dhEmi`, é recusado. As partes, inscrições e o CIOT também são inventados.
 O motor não controla saldo de entrega futura, consignação ou carga de venda fora do estabelecimento.
 
 ### Devolução de compra ao fornecedor
@@ -1719,7 +1723,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -1732,7 +1736,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11444777000161",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "105554448",
     "nome": "Fornecedor de Exemplo",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -1821,7 +1825,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -1917,12 +1921,12 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "natOp": "COMPLEMENTO DE PRECO",
   "tpNF": "1",
   "finNFe": "2",
-  "indFinal": "0",
-  "indPres": "1",
+  "indFinal": "1",
+  "indPres": "0",
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2018,12 +2022,12 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "natOp": "REMESSA EM BONIFICACAO DOACAO OU BRINDE",
   "tpNF": "1",
   "finNFe": "1",
-  "indFinal": "0",
+  "indFinal": "1",
   "indPres": "1",
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2058,7 +2062,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
       "indTot": "1",
       "ICMS": {
         "orig": "0",
-        "CSOSN": "900"
+        "CSOSN": "400"
       },
       "PIS": {
         "CST": "49",
@@ -2119,7 +2123,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2215,7 +2219,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2239,7 +2243,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
     "codigo_municipio": "5208707",
     "uf": "GO",
     "cep": "74000000",
-    "IE": "110042490"
+    "IE": "110004248"
   },
   "itens": [
     {
@@ -2320,7 +2324,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2333,7 +2337,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11222333000262",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "109876555",
     "nome": "Loja de Exemplo Filial",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2412,12 +2416,12 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "natOp": "SIMPLES FATURAMENTO PARA ENTREGA FUTURA",
   "tpNF": "1",
   "finNFe": "1",
-  "indFinal": "0",
+  "indFinal": "1",
   "indPres": "1",
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2452,7 +2456,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
       "indTot": "1",
       "ICMS": {
         "orig": "0",
-        "CSOSN": "900"
+        "CSOSN": "400"
       },
       "PIS": {
         "CST": "49",
@@ -2508,12 +2512,12 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "natOp": "ENTREGA DE VENDA PARA ENTREGA FUTURA",
   "tpNF": "1",
   "finNFe": "1",
-  "indFinal": "0",
+  "indFinal": "1",
   "indPres": "1",
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2609,12 +2613,12 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "natOp": "REMESSA PARA DEMONSTRACAO",
   "tpNF": "1",
   "finNFe": "1",
-  "indFinal": "0",
+  "indFinal": "1",
   "indPres": "1",
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2710,7 +2714,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2811,7 +2815,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2824,7 +2828,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11444777000161",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "105554448",
     "nome": "Consignatario de Exemplo",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2908,7 +2912,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -2921,7 +2925,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11444777000161",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "105554448",
     "nome": "Consignante de Exemplo",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3010,7 +3014,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3023,7 +3027,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11222333000181",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "109876547",
     "nome": "Loja de Exemplo",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3107,7 +3111,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3120,7 +3124,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11444777000161",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "105554448",
     "nome": "Oficina de Exemplo",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3182,9 +3186,9 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
 }
 ```
 
-### Retorno de conserto (nota de quem consertou)
+### Retorno de conserto: a loja consertou o bem e o devolve ao dono
 
-`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação. Aqui o emitente é a loja que consertou, o destinatário é o dono do bem e a chave em NFref é a da remessa que o dono emitiu.
 
 ```json
 {
@@ -3204,7 +3208,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3217,7 +3221,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11444777000161",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "105554448",
     "nome": "Dono do Bem de Exemplo",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3306,7 +3310,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3319,7 +3323,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11222333000181",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "109876547",
     "nome": "Loja de Exemplo",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3403,7 +3407,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3504,7 +3508,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "emitente": {
     "cnpj": "11222333000181",
     "nome": "Loja de Exemplo",
-    "ie": "1234567890",
+    "ie": "109876547",
     "crt": "1",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3517,7 +3521,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "destinatario": {
     "documento": "11222333000181",
     "indIEDest": "1",
-    "IE": "1234567890",
+    "IE": "109876547",
     "nome": "Loja de Exemplo",
     "logradouro": "Rua do Exemplo",
     "numero": "10",
@@ -3681,7 +3685,7 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
   "dhEmi": "2026-12-10T14:30:00-03:00",
   "emitente": {
     "CNPJ": "11222333000181",
-    "IE": "123456789",
+    "IE": "109876547",
     "xNome": "LOJA DE EXEMPLO LTDA",
     "enderEmit": {
       "xLgr": "RUA DO EXEMPLO",
@@ -3723,8 +3727,8 @@ O motor não controla saldo de entrega futura, consignação ou carga de venda f
           ],
           "infPag": [
             {
-              "CPF": "11144477735",
-              "xNome": "TRANSPORTADOR AUTONOMO",
+              "CNPJ": "11222333000181",
+              "xNome": "LOJA DE EXEMPLO LTDA",
               "Comp": [
                 {
                   "tpComp": "99",
