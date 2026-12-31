@@ -79,7 +79,6 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * A resposta do envio da NF-e e da NFC-e só autoriza com o `tpAmb` do ambiente e, quando vem, o `digVal` do XML enviado, na `/v1` e na
   `/v2`. Se um deles diverge, a nota fica sem desfecho e a consulta decide. Antes a `/v1` devolvia `autorizada: true`.
 * `cenario_simulacao` da NF-e e da NFC-e ganha `autorizar_com_alerta`.
-* `POST /v1/nfe/{chave}/reconciliar` e o da NFC-e passam a fechar a fatura como autorizada quando a consulta traz a prova.
 * `POST /v1/consumidor/tenants`: a chave da empresa nova passa a nascer com `leitura`, `emissao`, `eventos` e `recebidos` (antes, sem
   restrição) e com o prazo da credencial que a cria. `escopos` e `dias_validade` são opcionais no pedido. Para `producao`, a plataforma emite a
   chave (`POST /v1/admin/tenants/{tenant_id}/chave`).
