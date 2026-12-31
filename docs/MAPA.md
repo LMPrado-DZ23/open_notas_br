@@ -376,7 +376,7 @@ open_notas_br — motor e microserviço de documentos fiscais.
 Camada HTTP.
 
 - Tabelas que usa: `consumidores`, `tenants`, `vinculos_consumidor`
-- Arquivos de teste que o importam: 14
+- Arquivos de teste que o importam: 15
 
 - [__init__.py](../app/api/__init__.py) — Camada HTTP.
 - [admin_auth.py](../app/api/admin_auth.py) — Autenticação administrativa — substitui a ADR-0001 (token estático e porta aberta em dev).
