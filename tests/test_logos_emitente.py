@@ -184,10 +184,13 @@ async def test_cnpj_alfanumerico_e_cpf(cliente, dono, documento, guardado) -> No
     "documento", ["11222333000180", "11.222.333.0001-81", "123", "1122233300018A", "x" * 40]
 )
 async def test_documento_invalido(cliente, dono, documento) -> None:
-    recusada = await _enviar(cliente, dono, _imagem("PNG"), documento)
-    assert recusada.status_code == 422 and recusada.json()["codigo"] == "PEDIDO_INVALIDO"
-    assert (await cliente.get(_rota(documento), headers=dono)).json() == {"tem_logo": False}
-    assert (await cliente.delete(_rota(documento), headers=dono)).status_code == 204
+    """Nas três rotas: "sem logo" e "removida" diriam que o documento foi procurado."""
+    for recusada in (
+        await _enviar(cliente, dono, _imagem("PNG"), documento),
+        await cliente.get(_rota(documento), headers=dono),
+        await cliente.delete(_rota(documento), headers=dono),
+    ):
+        assert recusada.status_code == 422 and recusada.json()["codigo"] == "PEDIDO_INVALIDO"
 
 
 RECUSAS = {

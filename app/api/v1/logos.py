@@ -66,10 +66,16 @@ class LogoOut(BaseModel):
     atualizado_em: datetime | None = None
 
 
-def _canonico(documento: str) -> str | None:
-    """CNPJ ou CPF sem pontuação, em maiúsculas; `None` para o que não tem essa forma (nunca foi cadastrado)."""
+def _canonico(documento: str) -> str:
+    """CNPJ ou CPF sem pontuação, em maiúsculas. O que não é um dos dois é recusado nas três rotas: responder "sem logo"
+    diria que o documento foi procurado."""
     documento = documento.upper()
-    return documento if forma_cnpj_ou_cpf(documento) else None
+    if not forma_cnpj_ou_cpf(documento) or not documento_valido(documento):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="documento: CNPJ ou CPF sem pontuação, com dígito verificador válido",
+        )
+    return documento
 
 
 def _saida(registro: LogoEmitente | None) -> LogoOut:
@@ -143,11 +149,6 @@ async def gravar_logo(
     db: AsyncSession = Depends(get_session),
 ) -> LogoOut:
     canonico = _canonico(documento)
-    if canonico is None or not documento_valido(canonico):
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe="documento: CNPJ ou CPF sem pontuação, com dígito verificador válido",
-        )
     if len(dados.imagem_base64) > MAIOR_BASE64:
         raise ErroDeCliente(CodigoErro.LOGO_GRANDE_DEMAIS)
     try:
@@ -196,8 +197,7 @@ async def ler_logo(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> LogoOut:
-    canonico = _canonico(documento)
-    return _saida(None if canonico is None else await _buscar(db, tenant, canonico))
+    return _saida(await _buscar(db, tenant, _canonico(documento)))
 
 
 @router.delete(
@@ -211,13 +211,12 @@ async def apagar_logo(
     db: AsyncSession = Depends(get_session),
 ) -> Response:
     canonico = _canonico(documento)
-    if canonico is not None:
-        await travar(db, tenant.id, f"{RECURSO}:{canonico}")
-        registro = await _buscar(db, tenant, canonico)
-        if registro is not None:
-            await db.delete(registro)
-            await _auditar(db, tenant, registro, "apagar", "apagado")
-            await db.commit()
+    await travar(db, tenant.id, f"{RECURSO}:{canonico}")
+    registro = await _buscar(db, tenant, canonico)
+    if registro is not None:
+        await db.delete(registro)
+        await _auditar(db, tenant, registro, "apagar", "apagado")
+        await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

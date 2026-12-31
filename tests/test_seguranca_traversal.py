@@ -44,7 +44,10 @@ ECO_DE_DADO_CONSTANTE = {
 #: Rota cujo parâmetro é o último segmento logo abaixo de outra rota GET real: com o payload `..`, o cliente HTTP
 #: remove o segmento de ponto antes de enviar (RFC 3986, §5.2.4) e o servidor recebe a rota-mãe, não `..`.
 #: A resposta é a da rota-mãe, conferida aqui pelo caminho que saiu e pelo corpo idêntico ao da chamada direta.
-SEGMENTO_DE_PONTO_RESOLVIDO = {("GET", "/v1/me/aliquotas-ibscbs/{ano}"): "/v1/me"}
+SEGMENTO_DE_PONTO_RESOLVIDO = {
+    ("GET", "/v1/me/aliquotas-ibscbs/{ano}"): "/v1/me",
+    ("GET", "/v1/me/logos/{documento}"): "/v1/me",
+}
 
 
 def _rotas_com_parametro() -> list[tuple[str, str]]:
