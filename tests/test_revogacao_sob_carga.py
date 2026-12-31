@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import math
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -59,9 +60,10 @@ from tests.consumidor_comum import (
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
-#: Folga para máquina carregada: o último 401 espera a gravação que o cliente já tinha em curso. Com a revogação à espera de quem
-#: grava, o laço dos clientes (`LACO_S`) acaba antes dela.
+#: Teto para o último 401, que espera a gravação que o cliente já tinha em curso: duas das gravações mais lentas do aquecimento,
+#: e nunca menos que isto. Os clientes insistem por três tetos: revogação que espera quem grava estoura o teto.
 TETO_S = 5.0
+#: A chamada que não pode ficar presa.
 LACO_S = 15.0
 Gravar = Callable[[int], Awaitable[Any]]
 
@@ -75,8 +77,10 @@ class Carga:
     recusa: list[float] = field(default_factory=list)
     estranhos: list[str] = field(default_factory=list)
 
-    async def _cliente(self, gravar: Gravar, qual: int, fim: float) -> None:
-        while time.monotonic() < fim:
+    fim: float = math.inf
+
+    async def _cliente(self, gravar: Gravar, qual: int) -> None:
+        while time.monotonic() < self.fim:
             inicio = time.monotonic()
             resposta = await gravar(qual)
             if resposta.status_code == 401:
@@ -88,12 +92,13 @@ class Carga:
             self.duracoes.append(time.monotonic() - inicio)
 
     async def medir(self, gravar: Gravar, clientes: int, revogar: Callable[[], Awaitable[Any]]):
-        """Aquece, revoga e devolve a resposta. Os clientes param no primeiro 401 ou em `LACO_S`."""
-        fim = time.monotonic() + LACO_S
-        tarefas = [asyncio.create_task(self._cliente(gravar, i, fim)) for i in range(clientes)]
+        """Aquece, revoga e devolve a resposta. Os clientes param no primeiro 401 ou em três tetos."""
+        tarefas = [asyncio.create_task(self._cliente(gravar, i)) for i in range(clientes)]
         while len(self.aceitos) < 2 * clientes:
             await asyncio.sleep(0.01)
+        teto = max(TETO_S, 2 * max(self.duracoes))
         pedido = time.monotonic()
+        self.fim = pedido + 3 * teto
         resposta = await revogar()
         respondida = time.monotonic()
         await asyncio.gather(*tarefas)
@@ -105,7 +110,7 @@ class Carga:
         assert resposta.status_code == 200, resposta.text
         assert self.estranhos == []
         assert len(self.recusa) == clientes, "todos os clientes ouviram 401"
-        assert max(self.recusa) - pedido < TETO_S
+        assert max(self.recusa) - pedido < teto
         assert [i for i in self.aceitos if i > respondida] == [], "nada aceito depois da resposta"
         return resposta
 
