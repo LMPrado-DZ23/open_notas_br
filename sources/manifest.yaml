@@ -6868,6 +6868,21 @@ fontes:
       Códigos aceitos em cProdANP, da regra LA02-10 (761), vigentes desde 29/11/2024 (scripts/extrair_tabelas_nfe.py).
     limitacao: >
       Só tem os códigos: a descrição do produto não consta.
+  - id: F-NFSE-LOGOMARCA-20261228
+    requisito: [REQ-1]
+    orgao: cgnfs-e
+    titulo: "Logomarca oficial da NFS-e (assinatura horizontal), a do modelo do DANFSe da NT 008, p. 16"
+    url_pagina: "https://www.nfse.gov.br/ConsultaPublica/"
+    url_arquivo: "https://www.nfse.gov.br/ConsultaPublica/img/logo-nfse-assinatura-horizontal.png"
+    arquivo: sources/oficiais/marca-nfse-2026-12-28/logo-nfse-assinatura-horizontal.png
+    bytes: 10599
+    sha256: 1e2ff66a9a98fd62a0840425ba03882256e4b4d0031367d24aa22ce3075453d0
+    data_acesso: "2026-12-28"
+    tipo: "PNG 540 x 107, RGBA (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Cabeçalho do DANFSe. O programa instalado usa a cópia idêntica em app/danfse/.
+
 
 nao_encontrado:
   - requisito: REQ-1

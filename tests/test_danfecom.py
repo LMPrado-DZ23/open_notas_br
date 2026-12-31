@@ -75,7 +75,7 @@ def test_divisoes_do_anexo_ii() -> None:
 
     # Divisão I: razão social, CNPJ com máscara, IE e o texto do documento auxiliar.
     assert dados.emitente_cnpj == "11.222.333/0001-81" and "TELECOM TESTE LTDA" in texto
-    assert "Documento Auxiliar da Nota Fiscal Fatura de Serviços de Comunicação Eletrônica" in texto
+    assert "DOCUMENTO AUXILIAR DA NOTA FISCAL DE FATURA DE SERVIÇOS DE COMUNICAÇÃO" in texto
     # Divisão II: assinante, vencimento, total, referência e telefone principal.
     assert dados.codigo_assinante == "ASS-0001" and dados.vencimento == "28/12/2026"
     assert (
@@ -86,7 +86,7 @@ def test_divisoes_do_anexo_ii() -> None:
     assert dados.destinatario_documento == "123.456.789-09"
     # Divisão III: número, série, emissão dd/mm/aaaa, protocolo com data e chave em 11 blocos.
     assert dados.emissao == "13/12/2026" and dados.protocolo == c.PROTOCOLO
-    assert "PROTOCOLO DE AUTORIZAÇÃO:" in texto and "3432600000000123 13/12/2026 10:00:05" in texto
+    assert "Protocolo de Autorização: 3432600000000123 - 13/12/2026 10:00:05" in texto
     assert (
         len(dados.chave.split()) == 1
         and " ".join(dados.chave[i : i + 4] for i in range(0, 44, 4)) in texto
@@ -96,8 +96,8 @@ def test_divisoes_do_anexo_ii() -> None:
     assert dados.itens[0].aliquota == "18,00" and dados.itens[0].icms == "18,00"
     assert dados.itens[0].pis_cofins == "3,65" and dados.itens[-1].descricao == "TOTAL"
     # Divisão V: PIS, COFINS e FUST com base, alíquota e valor.
-    assert [nome for nome, _ in dados.impostos] == ["PIS", "COFINS", "FUST"]
-    assert dados.impostos[2][1] == "base 100,00   alíquota 1,00 %   valor 1,00"
+    assert [nome for nome, *_ in dados.impostos] == ["PIS", "COFINS", "FUST", "FUNTTEL"]
+    assert dados.impostos[2] == ("FUST", "100,00", "1,00", "1,00")
     # Divisões VI e VII: mensagem fiscal com a marca de homologação e mensagem do contribuinte.
     assert "Mensagem do fisco" in texto and "Obrigado por ser cliente" in texto
     assert "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO" in texto
@@ -117,9 +117,7 @@ def test_sem_protocolo_imprime_a_marca_e_destinatario_estrangeiro() -> None:
 
     assert dados.destinatario_documento == "PASSAPORTE1"
     assert dados.itens[0].descricao == "PLANO (Devolução)"
-    assert (
-        "sem protocolo no XML" in texto and "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO" in texto
-    )
+    assert "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO" in texto and "no XML" not in texto
 
 
 def test_sem_qrcode_nem_tributos_e_xml_que_nao_e_nfcom() -> None:
@@ -132,9 +130,12 @@ def test_sem_qrcode_nem_tributos_e_xml_que_nao_e_nfcom() -> None:
     supl = xml.find(f".//{{{NS}}}infNFComSupl")
     supl.getparent().remove(supl)
 
+    dados = extrair_danfecom(etree.tostring(xml))
     texto = texto_normalizado(gerar("nfcom", etree.tostring(xml), formato="danfecom"))
 
-    assert "nenhum grupo de PIS, COFINS, FUST ou FUNTTEL" in texto and "QR CODE" not in texto
+    # A tabela da figura continua com os quatro tributos, em branco, sem frase do motor.
+    assert dados.impostos == [(n, "", "", "") for n in ("PIS", "COFINS", "FUST", "FUNTTEL")]
+    assert "nenhum grupo" not in texto
     with pytest.raises(ErroRepresentacao, match="não é uma NFCom"):
         extrair_danfecom(b"<outro/>")
     assert moeda("") == ""

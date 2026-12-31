@@ -26,7 +26,8 @@ from app.danfe.a4_desenho import gerar_danfe_a4
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
-from app.danfe.nfce import extrair_cupom, gerar_cupom
+from app.danfe.nfce import extrair_cupom
+from app.danfe.nfce_desenho import gerar_cupom
 from app.danfe.nfe import extrair_nfe, gerar_danfe_simplificado
 from pypdf import PdfReader
 
@@ -119,8 +120,7 @@ class TestDacte:
         assert dados.chave == ""
         assert "chave" in dados.ausentes
         texto = texto_do_pdf(gerar_dacte(dados))
-        assert "CHAVE DE ACESSO" in texto
-        assert "—" in texto
+        assert "Chave de acesso" in texto
 
     def test_numero_vazio_conta_como_ausente(self) -> None:
         dados = extrair_dacte(_esvaziar(cte(), "CTe/infCte/ide/nCT"))
@@ -150,8 +150,7 @@ class TestDamdfe:
         assert dados.chave == ""
         assert "chave" in dados.ausentes
         texto = texto_do_pdf(gerar_damdfe(dados))
-        assert "CHAVE DE ACESSO" in texto
-        assert "—" in texto
+        assert "Chave de Acesso" in texto
 
     def test_placa_vazia_conta_como_ausente(self) -> None:
         dados = extrair_damdfe(_esvaziar(mdfe(), "MDFe/infMDFe/infModal/rodo/placa"))
@@ -206,8 +205,8 @@ class TestCupom:
 
         dados = extrair_cupom(xml)
 
-        assert dados.emitente_endereco == ""
-        assert dados.forma_pagamento == ""
+        assert "Rua Exemplo" not in dados.emitente_endereco
+        assert dados.pagamentos == []
         assert dados.consumidor_documento == ""
         assert dados.protocolo == ""
         texto = texto_do_pdf(gerar_cupom(dados))

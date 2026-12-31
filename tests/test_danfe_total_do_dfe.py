@@ -45,9 +45,11 @@ def test_nfcom_mantem_o_total_do_manual_e_mostra_o_do_dfe(monkeypatch) -> None:
     dados = test_danfecom.extrair_danfecom(xml)
 
     assert dados.total == "100,00"
-    assert dados.total_dfe == list(zip(ROTULOS, ("0,10", "10,40", "110,50"), strict=True))
+    # As três linhas entram no fim da tabela de totais da figura.
+    assert dados.totais[-3:] == list(zip(ROTULOS, ("0,10", "10,40", "110,50"), strict=True))
     texto = texto_normalizado(test_danfecom.gerar("nfcom", xml, formato="danfecom"))
-    assert "TOTAL EM REAIS" in texto and all(rotulo in texto for rotulo in ROTULOS)
+    junto = " ".join(texto.split())
+    assert "VALOR TOTAL NFF" in junto and all(rotulo in junto for rotulo in ROTULOS)
 
 
 def test_nfag_mantem_o_total_a_pagar_do_manual_e_mostra_o_do_dfe(monkeypatch) -> None:
@@ -76,11 +78,12 @@ def test_nfgas_ja_imprime_o_total_do_dfe_pelo_manual(monkeypatch) -> None:
 def test_em_2026_os_totais_sao_iguais_e_nada_se_acrescenta(modulo) -> None:
     extrair = getattr(modulo, "extrair_danfecom", None) or modulo.extrair_danfag
     dados = extrair(modulo._xml())
-    linhas = dados.total_dfe if modulo is test_danfecom else dados.destinatario
+    linhas = dados.totais if modulo is test_danfecom else dados.destinatario
     assert not {rotulo for rotulo, _ in linhas} & set(ROTULOS)
 
 
 def test_xml_sem_vtotdfe_nao_supoe_total() -> None:
     xml = test_danfecom._xml().replace(b"<vTotDFe>100.00</vTotDFe>", b"")
     assert b"vTotDFe" not in xml
-    assert test_danfecom.extrair_danfecom(xml).total_dfe == []
+    linhas = test_danfecom.extrair_danfecom(xml).totais
+    assert not {rotulo for rotulo, _ in linhas} & set(ROTULOS)

@@ -152,7 +152,7 @@ class TestDacte:
         texto = _texto(gerar_dacte_simplificado(dados))
         for esperado in (CHAVE_ANTERIOR, "prestação 2-Parcial", chave_nfe(1), "1-Subcontratação"):
             assert esperado in texto, esperado
-        assert "Campos não encontrados no XML: protocolo" in texto
+        assert "Campos não encontrados" not in texto
 
     def test_sem_qr_code_e_sem_chave(self, assinado_com_anterior) -> None:
         raiz = etree.fromstring(assinado_com_anterior)
@@ -161,11 +161,13 @@ class TestDacte:
         dados = extrair_dacte_simplificado(etree.tostring(raiz).decode())
         assert dados.chave == ""
         texto = _texto(gerar_dacte_simplificado(dados))
-        assert "não presente no XML autorizado" in texto
+        assert "não presente" not in texto and CHAVE_ANTERIOR in texto
 
     def test_xml_de_outro_documento_e_recusado(self) -> None:
         with pytest.raises(ErroRepresentacao, match="não é de CT-e Simplificado"):
             extrair_dacte_simplificado(f'<cteSimpProc xmlns="{NS}"/>'.encode())
 
     def test_representacao_dacte_escolhe_pelo_documento(self, assinado_com_anterior) -> None:
-        assert "DACTE - CT-e SIMPLIFICADO" in _texto(Dacte().gerar(assinado_com_anterior))
+        assert "de Transporte Eletrônico Simplificado" in _texto(
+            Dacte().gerar(assinado_com_anterior)
+        )

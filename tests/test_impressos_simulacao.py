@@ -87,7 +87,9 @@ def test_toda_folha_de_todo_impresso_tem_a_faixa_por_baixo_do_conteudo(represent
         for pagina in paginas:
             faixas = _faixas(pagina)
             assert marcas(pagina) == faixas
-            conteudo = [t for t in pagina.textos if t not in faixas] + pagina.retangulos
+            # Sombreado pode vir antes da faixa (assim não a corta); texto e traço vêm sempre depois.
+            conteudo = [t for t in pagina.textos if t not in faixas]
+            conteudo += [r for r in pagina.retangulos if r.cor is None]
             assert min(c.ordem for c in conteudo) > max(f.ordem for f in faixas)
             for faixa in faixas:
                 assert faixa.cor == CINZA and faixa.fonte == "Helvetica-Bold"
@@ -153,7 +155,10 @@ def test_logotipo_no_tamanho_maximo_nao_esconde_a_faixa() -> None:
 
 
 @pytest.mark.parametrize(
-    "representacao", sorted(set(XML_POR_REPRESENTACAO) - {("nfce", "cupom"), ("nfe", "etiquetas")})
+    "representacao",
+    sorted(
+        set(XML_POR_REPRESENTACAO) - {("bpe", "dabpe"), ("nfce", "cupom"), ("nfe", "etiquetas")}
+    ),
 )
 def test_a_faixa_ocupa_o_meio_da_folha_a4_a_45_graus_sem_sair_dela(representacao) -> None:
     documento, formato = representacao
@@ -161,6 +166,8 @@ def test_a_faixa_ocupa_o_meio_da_folha_a4_a_45_graus_sem_sair_dela(representacao
     for pagina in ler_paginas(pdf):
         (faixa,) = _faixas(pagina)
         assert faixa.seno == pytest.approx(faixa.cosseno, abs=1e-3)
+        # O DAMDFE tem o código de barras no alto, à direita (figura 2.7.1): a marca encolhe para não passar por ele.
+        fracao = 0.65 if formato == "damdfe" else 0.75
         comprimento = stringWidth(faixa.texto, faixa.fonte, faixa.corpo)
         cantos = [
             (
@@ -171,10 +178,12 @@ def test_a_faixa_ocupa_o_meio_da_folha_a4_a_45_graus_sem_sair_dela(representacao
             for acima in (0, 0.72 * faixa.corpo)
         ]
         assert all(0 < x < pagina.largura and 0 < y < pagina.altura for x, y in cantos)
-        assert sum(x for x, _ in cantos) / 4 == pytest.approx(pagina.largura / 2, abs=1)
-        assert sum(y for _, y in cantos) / 4 == pytest.approx(pagina.altura / 2, abs=1)
+        # No DACE o QR Code fica na diagonal: a marca se desloca o bastante para o fundo branco dele não a cortar.
+        folga = 10 * 72 / 25.4 if formato == "dace" else 1
+        assert sum(x for x, _ in cantos) / 4 == pytest.approx(pagina.largura / 2, abs=folga)
+        assert sum(y for _, y in cantos) / 4 == pytest.approx(pagina.altura / 2, abs=folga)
         # Lida de longe: ocupa mais de três quartos do menor lado.
-        assert comprimento * faixa.cosseno > 0.75 * min(pagina.largura, pagina.altura)
+        assert comprimento * faixa.cosseno > fracao * min(pagina.largura, pagina.altura)
 
 
 @pytest.mark.parametrize("representacao", sorted(XML_POR_REPRESENTACAO))
@@ -244,6 +253,9 @@ def test_simulacao_nao_imprime_protocolo_nem_aviso_em_vermelho(representacao) ->
             for t in p.textos
             if t.cor and t.cor[0] == "rg" and t.cor[1][0] > 0.5 > t.cor[1][1]
         ]
+        if formato == "dabpe" and vermelhos:
+            # Papel de cupom: o aviso continua na linha de baixo.
+            vermelhos = [" ".join(vermelhos)]
         # Sem protocolo nenhum no XML, o aviso é da falta dele, e não da simulação; o da NFS-e é da NT 008 para `tpAmb` 2.
         esperados = {"NFS-e SEM VALIDADE JURÍDICA"} if documento == "nfse" else set()
         if not protocolos and documento != "nfse":

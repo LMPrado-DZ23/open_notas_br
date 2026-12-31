@@ -184,6 +184,9 @@ class SessaoFalsa:
         """Nenhum evento registrado antes: o dublê da SEFIN começa sem memória."""
         return []
 
+    async def scalar(self, _consulta: object) -> None:
+        """O impresso consulta o registro do documento (situação e simulação): o dublê não tem nenhum."""
+
     async def get(self, _modelo: object, _id: object) -> None:
         """A situação do impresso relê a fatura: o dublê não a tem, e a nota sai sem marca."""
 
@@ -1022,17 +1025,16 @@ class TestDanfseHandler:
 
 class TestRepresentacaoHandler:
     async def test_pdf_gerado(self, monkeypatch) -> None:
+        """O DANFSe vai direto ao gerador dele, com o ambiente do registro; emissão do `/v1` não é simulação."""
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice)
-        chamadas: list[tuple[Any, ...]] = []
+        chamadas: list[tuple[str, bool]] = []
 
-        def gerar(
-            tipo: str, xml: bytes, *, formato: str, situacao: Any, simulacao: bool | None
-        ) -> bytes:
-            chamadas.append((tipo, xml, formato, simulacao))
+        def gerar(xml: str, *, simulacao: bool, **_: Any) -> bytes:
+            chamadas.append((xml, simulacao))
             return b"%PDF-1.4 repr"
 
-        monkeypatch.setattr(emissoes, "gerar_representacao", gerar)
+        monkeypatch.setattr(emissoes, "gerar_do_xml", gerar)
 
         resposta = await emissoes.baixar_representacao(
             invoice.id,
@@ -1042,7 +1044,7 @@ class TestRepresentacaoHandler:
         )
 
         assert resposta.body == b"%PDF-1.4 repr"
-        assert chamadas == [(TipoDocumento.NFSE.value, NFSE_XML.encode("utf-8"), "danfse", None)]
+        assert chamadas == [(NFSE_XML, False)]
         assert resposta.headers["content-disposition"].startswith('inline; filename="danfse-')
 
     async def test_emissao_inexistente_da_404(self) -> None:

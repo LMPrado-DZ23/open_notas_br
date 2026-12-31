@@ -169,9 +169,12 @@ def test_danfgas_mostra_a_devolucao_negativa_e_as_retencoes() -> None:
 
     texto = texto_normalizado(gerar_representacao("nfgas", _xml(documento), formato="danfgas"))
 
-    assert "DEVOLUCAO DE CONSUMO (devolução)" in texto and "-10,00" in texto
-    assert "TOTAL 240,00" in " ".join(texto.split())
-    assert "IRPJ RETIDO 0,40" in " ".join(texto.split())
+    assert "DEVOLUCAO DE CONSUMO (devolução)" in " ".join(texto.split()) and "-10,00" in texto
+    # O ICMS do item devolvido também sai negativo: a linha fecha com o ICMSTot do XML (40,80).
+    assert "TOTAL 240,00 0,24 0,00 2,16 40,80" in " ".join(texto.split())
+    assert "IRPJ RETIDO CSLL RETIDA PIS RETIDO COFINS RETIDA 0,40 0,30 0,10 0,20" in " ".join(
+        texto.split()
+    )
 
 
 def _sem_chave(d: dict) -> None:

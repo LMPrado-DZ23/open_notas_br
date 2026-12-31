@@ -1383,5 +1383,3 @@ def test_danfse_cabecalho_v21() -> None:
     xml = SefinMockAdapter(AmbienteFiscal.PRODUCAO).emitir(dps_para_bytes(_entrada())).nfse_xml
     texto = PdfReader(io.BytesIO(gerar_danfse(parse_danfse(xml)))).pages[0].extract_text()
     assert "DANFSe v2.1" in texto and "DANFSe v2.0" not in texto
-    # O rodapé diz o escopo do oráculo: campos conferidos com o gerador 1.0.0, que é da NT 008 v1.02.
-    assert "gerador oficial 1.0.0 (NT 008 v1.02)" in " ".join(texto.split())

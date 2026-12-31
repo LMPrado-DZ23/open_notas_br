@@ -118,8 +118,8 @@ async def test_substituta_de_nfgas_sai_no_xsd_e_no_danfgas(cliente, tenant) -> N
     texto = " ".join(
         texto_normalizado(gerar_representacao("nfgas", resposta.content, formato="danfgas")).split()
     )
-    assert f"SUBSTITUI A NFGÁS 7 CHAVE {SUBSTITUIDA}" in texto.upper()
-    assert "MOTIVO 01" in texto.upper()
+    assert f"Chave da NF substituída: {SUBSTITUIDA}" in texto
+    assert "Nº nota fiscal substituída: 7" in texto and "Motivo da substituição: 01" in texto
 
 
 async def test_substituta_de_nota_em_papel(cliente, tenant) -> None:
@@ -172,7 +172,9 @@ async def test_agregadora_soma_as_agregadas_no_vnf_e_no_vtotdfe(cliente, tenant)
     texto = " ".join(
         texto_normalizado(gerar_representacao("nfgas", resposta.content, formato="danfgas")).split()
     )
-    assert f"NFGÁS AGREGADA {AGREGADA_1}" in texto.upper() and "TOTAL 375,50" in texto
+    # A chave quebra dentro da coluna da descrição.
+    assert f"NFGÁSAGREGADA{AGREGADA_1}" in texto.upper().replace(" ", "")
+    assert "TOTAL 375,50" in texto
 
 
 def _sem_gsub(d: dict) -> None:

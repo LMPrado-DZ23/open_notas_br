@@ -30,10 +30,28 @@ LIMITE_COMO_VEIO = 30
 #: O que se repete em cada folha ou etiqueta: mais que o maior texto do XSD que cabe ali (o endereço, até 5 campos de 60).
 LIMITE_REPETIDO = 400
 _SEPARADORES = str.maketrans(",.", ".,")
+_MESES = ("JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ")
 
 
 def como_veio(valor: str) -> str:
     return valor if len(valor) <= LIMITE_COMO_VEIO else f"{valor[:LIMITE_COMO_VEIO]}..."
+
+
+def separadores_br(valor: Decimal) -> str:
+    """Separadores brasileiros, com as casas do XML (preço unitário e quantidade)."""
+    return format(valor, ",f").translate(_SEPARADORES)
+
+
+def quantia(valor: str) -> str:
+    """Número com as casas do XML; o que não é decimal (ou é ausente) sai como veio."""
+    numero = decimal_do_xml(valor)
+    return como_veio(valor) if numero is None else separadores_br(numero)
+
+
+def competencia(valor: str) -> str:
+    """`CompetFat` (AAAAMM) como o "mês/ano" das figuras de fatura."""
+    mes = int(valor[4:]) if len(valor) == 6 and valor.isdigit() else 0
+    return f"{_MESES[mes - 1]}/{valor[:4]}" if 1 <= mes <= 12 else como_veio(valor)
 
 
 def para_repetir[D: DataclassInstance](dados: D) -> D:
@@ -72,6 +90,11 @@ def moeda(valor: str | Decimal, *, sinal: int = 1) -> str:
     if numero is None:
         return como_veio(str(valor))
     return f"{numero * sinal or Decimal(0):,.2f}".translate(_SEPARADORES)
+
+
+def sinal_do_item(cclass: str, ind_devolucao: str) -> int:
+    """Fator do item nas quatro faturas: o `cClass` de dedução (iniciado por 5) e o `indDevolucao` multiplicam por -1."""
+    return (-1 if cclass.startswith("5") else 1) * (-1 if ind_devolucao == "1" else 1)
 
 
 def numero_da_chave(chave: str) -> str:

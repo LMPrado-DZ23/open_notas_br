@@ -25,6 +25,7 @@ from app.danfe import ErroRepresentacao, RepresentacaoImpressa, disponiveis, obt
 from app.danfe.base import gerar_com_situacao
 from app.danfe.etiquetas import LIMITE_ETIQUETAS
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import Danfse, EtiquetasVolume, registrar_todas
 from app.danfe.situacao import simulacao_do_xml, situacao_do_xml
 from app.db.models.tenant import Tenant
@@ -95,9 +96,12 @@ async def gerar_representacao(
         le=LIMITE_ETIQUETAS,
         description="Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume.",
     ),
+    largura: LarguraDaBobina | None = Query(default=None, description=DESCRICAO_DA_LARGURA),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
+    if largura and formato != "cupom":
+        raise HTTPException(status_code=HTTP_422, detail="`largura` é só do formato cupom")
     conteudo = await arquivo.read()
     if len(conteudo) > TAMANHO_MAXIMO_XML:
         raise HTTPException(
@@ -141,6 +145,7 @@ async def gerar_representacao(
             representacao,
             conteudo,
             situacao=situacao,
+            largura_mm=int(largura or 80),
             simulacao=await simulacao_do_xml(db, tenant.id, conteudo),
         )
     except XmlInvalido as exc:

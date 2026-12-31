@@ -7,6 +7,7 @@ teste precisa da Divisão III autorizada.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 
 import pytest
 from app.danfe import gerar as gerar_representacao
@@ -51,33 +52,40 @@ def test_secoes_do_anexo_ii_a_partir_do_xml() -> None:
     assert dict(dados.emitente)["INSCRIÇÃO ESTADUAL"] == "0960012345"
     destinatario = dict(dados.destinatario)
     assert destinatario["CNPJ / CPF / OUTROS"] == "123.456.789-09"
-    assert destinatario["INSTALAÇÃO"] == "INS-0001" and destinatario["CLASSE DE CONSUMO"] == "01"
+    assert destinatario["INSTALAÇÃO"] == "INS-0001"
+    assert destinatario["CLASSE DE CONSUMO"] == "Comercial"
     assert dict(dados.identificacao) == {
         "MODELO": "76",
-        "FINALIDADE": "0",
-        "TIPO DE FATURAMENTO": "1",
+        "FINALIDADE": "Normal",
+        "TIPO DE FATURAMENTO": "Normal",
     }
-    assert dados.itens[0] == (
+    item = dados.itens[0]
+    assert (item.descricao, item.consumo, item.cfop) == (
         "FORNECIMENTO DE GAS CANALIZADO",
-        "CFOP 5352 / m³ / 100.00 / tarifa 2,50 / 250,00 / ICMS base 250,00 17,00% 42,50 / "
-        "0,10% 0,25 / 0,00% 0,00 / 0,90% 2,25",
+        "100,00 m³",
+        "5352",
     )
-    assert dados.itens[-1] == ("TOTAL", "250,00")
+    assert item.valor == Decimal("250.00") and item.base_icms == "250,00"
+    assert [valor for _, valor in item.tributos] == [
+        Decimal("0.25"),
+        Decimal("0.00"),
+        Decimal("2.25"),
+        Decimal("42.50"),
+    ]
     assert dict(dados.tributos_e_taxas) == {
+        "TRIBUTOS MUNICIPAIS": "0,00",
+        "TRIBUTOS ESTADUAIS": "42,75",
+        "TRIBUTOS FEDERAIS": "11,37",
         "ICMS": "42,50",
         "PIS": "1,62",
         "COFINS": "7,50",
         "TAXA REGULATÓRIA": "1,25",
-        "IRPJ RETIDO": "0,00",
-        "CSLL RETIDA": "0,00",
-        "PIS RETIDO": "0,00",
-        "COFINS RETIDA": "0,00",
     }
-    assert dados.leituras[0][0] == "EQUIPAMENTO MED-0001"
-    assert "consumo medido 100.00 m³" in dados.leituras[0][1] and "origem 1" in dados.leituras[0][1]
-    assert dados.leituras[-1] == ("PRÓXIMA LEITURA", "10/01/2027")
-    assert dados.historico[0][0] == "CONSUMO DE GAS"
-    assert "202611: consumo - em 30 dias, valor 90,00" in dados.historico[0][1]
+    assert set(dict(dados.retencoes).values()) == {"0,00"}
+    assert dados.leituras[0][0] == "MED-0001"
+    assert dados.leituras[0][5:] == ("100,00 m³", "30", "Média")
+    assert dados.proxima_leitura == "10/01/2027"
+    assert dados.historico[0][:5] == ("CONSUMO DE GAS", "NOV/2026", "", "30", "90,00")
     assert dict(dados.pagamento)["DÉBITO AUTOMÁTICO"] == "123456"
     assert dict(dados.pagamento)["VALOR TOTAL DA FATURA"] == "250,00"
 
@@ -111,16 +119,22 @@ def test_deducao_negativa_banco_mensagens_e_medicao_sem_leitura() -> None:
 
     dados = extrair_danfgas(_xml(documento))
 
-    assert dados.itens[1] == ("DESCONTO", "m³ / 1.00 / -10,00")
-    assert dados.itens[-1] == ("TOTAL", "240,00")
+    desconto = dados.itens[1]
+    assert (desconto.descricao, desconto.valor, desconto.cfop) == (
+        "DESCONTO",
+        Decimal("-10.00"),
+        "",
+    )
+    assert desconto.tributos == (("", None),) * 4
+    assert sum(item.valor for item in dados.itens) == Decimal("240.00")
     assert dict(dados.pagamento)["DÉBITO AUTOMÁTICO"] == "001 / 1234"
-    assert dados.leituras[0][1].startswith("tipo 1   leitura anterior")
+    assert dados.leituras[0][1:3] == ("Medidor", "")
     assert dict(dados.mensagens) == {
         "INFORMAÇÕES DA FATURA": "Fatura de teste",
         "INFORMAÇÕES DA REGULAÇÃO": "Informação da regulação",
-        "INFORMAÇÕES FISCAIS": "Fisco",
         "INFORMAÇÕES COMPLEMENTARES": "Texto da distribuidora",
     }
+    assert dados.mensagem_fiscal == "Fisco"
 
 
 def test_pdf_com_marca_de_homologacao_e_sem_protocolo() -> None:
@@ -129,8 +143,8 @@ def test_pdf_com_marca_de_homologacao_e_sem_protocolo() -> None:
 
     assert TEXTO_HOMOLOGACAO["nfgas"] in sem and TEXTO_SEM_PROTOCOLO in sem
     assert TEXTO_SEM_PROTOCOLO not in com and c.PROTOCOLO in com
-    assert "Documento Auxiliar da Nota Fiscal Eletrônica do Gás" in com
-    assert "AVISOS E INFORMAÇÕES COMPLEMENTARES" in com and "HISTÓRICO DE CONSUMO" in com
+    assert "DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA DO GÁS" in com
+    assert "AVISOS IMPORTANTES PARA VOCÊ" in com and "SEU HISTÓRICO" in com
 
 
 def test_pdf_de_xml_sem_fatura_leituras_historico_nem_qr_code() -> None:
@@ -144,9 +158,9 @@ def test_pdf_de_xml_sem_fatura_leituras_historico_nem_qr_code() -> None:
     texto = texto_normalizado(gerar_representacao("nfgas", etree.tostring(raiz), formato="danfgas"))
 
     assert dados.pagamento == [] and dados.historico == [] and dados.qr_code == ""
-    assert all(rotulo != "PRÓXIMA LEITURA" for rotulo, _ in dados.leituras)
-    assert "INFORMAÇÕES DE PAGAMENTO" not in texto and "HISTÓRICO DE CONSUMO" not in texto
-    assert "QR CODE" not in texto and "DANFGas" in texto
+    assert dados.proxima_leitura == "" and dados.leituras == []
+    assert "INFORMAÇÕES DE PAGAMENTO" not in texto and "SEU HISTÓRICO" not in texto
+    assert "MODELO DANFGAS 76" in texto
 
 
 def test_xml_que_nao_e_nfgas_e_recusado() -> None:

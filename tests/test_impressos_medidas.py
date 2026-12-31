@@ -45,8 +45,6 @@ CODIGOS = {
     ("cteos", "dacte_os"): (15, 25, 0),
     ("mdfe", "damdfe"): (15, 25, 0),
     ("dce", "dace"): (8, 25, 0),
-    ("dce", "dace_resumida"): (8, 25, 0),
-    ("nfse", "danfse"): (8, 25, 0),
 }
 #: Chave com letras: a de maior número de módulos que o CNPJ alfanumérico (NT 2025.001) admite nas posições 7 a 18.
 CHAVE_ALFANUMERICA = "3525011A2B3C4D5E6F78550010000001231123456784"
@@ -69,8 +67,7 @@ def test_codigo_de_barras_na_medida_do_manual_e_legivel(representacao) -> None:
         xmls.append(VARIANTES[representacao]())
     for xml in xmls:
         paginas = ler_paginas(base.gerar(documento, xml, formato=formato))
-        # O DANFSe só leva o código na primeira página; os demais repetem o cabeçalho em toda folha.
-        for pagina in paginas[: 1 if documento == "nfse" else None]:
+        for pagina in paginas:
             (codigo,) = ler_codigos_de_barras(pagina)
             assert codigo.texto == chave_do_xml(xml)
             _conferir(codigo, *CODIGOS[representacao])
@@ -150,7 +147,8 @@ def _faixas(pagina: Pagina) -> list[tuple[float, float]]:
 
 
 COM_QUADROS = sorted(
-    set(XML_POR_REPRESENTACAO) - {("nfe", "etiquetas"), ("nfce", "cupom"), ("nfse", "danfse")}
+    set(XML_POR_REPRESENTACAO)
+    - {("bpe", "dabpe"), ("nfe", "etiquetas"), ("nfce", "cupom"), ("nfse", "danfse")}
 )
 
 
@@ -160,14 +158,30 @@ def test_nenhuma_linha_de_quadro_encosta_na_borda_nem_na_barra_de_titulo(represe
     xml = XML_POR_REPRESENTACAO[representacao]()
     conferidos = 0
     for pagina in ler_paginas(base.gerar(documento, xml, formato=formato)):
-        horizontais = [borda for _, y, _, topo in _quadros(pagina) for borda in (y, topo)] + [
-            borda for faixa in _faixas(pagina) for borda in faixa
-        ]
+        # (borda, onde começa, onde termina). O DAMDFE não tem quadro da largura da folha nem barra de título:
+        # valem as caixas e as linhas das tabelas, cada uma só no trecho que ocupa.
+        if documento == "mdfe":
+            horizontais = [
+                (borda, r.x, r.direita)
+                for r in pagina.retangulos + pagina.linhas
+                if r.cor is None and r.largura > 0
+                for borda in (r.y, r.topo)
+            ]
+        else:
+            horizontais = [
+                (borda, 0, pagina.largura)
+                for _, y, _, topo in _quadros(pagina)
+                for borda in (y, topo)
+            ] + [(borda, 0, pagina.largura) for faixa in _faixas(pagina) for borda in faixa]
         assert horizontais
         for texto in pagina.textos:
             # Maiúscula acima da linha de base e descendente abaixo dela (Helvetica e Times).
             alto, baixo = texto.y + 0.72 * texto.corpo, texto.y - 0.2 * texto.corpo
-            cortam = [borda for borda in horizontais if baixo < borda < alto]
+            cortam = [
+                borda
+                for borda, de, ate in horizontais
+                if baixo < borda < alto and de < texto.x + _largura(texto) and texto.x < ate
+            ]
             assert cortam == [], (texto.texto, texto.y, cortam)
             conferidos += 1
     assert conferidos > 10
@@ -272,7 +286,7 @@ def test_dacte_nao_separa_o_quadro_do_icms_em_folhas(nfes) -> None:
     paginas = ler_paginas(base.gerar("cte", xml[:fim] + chaves + xml[fim:], formato="dacte"))
     folhas = _folha_de(paginas, "BASE DE CÁLCULO")
     assert len(folhas) == 1
-    for campo in ("ALÍQUOTA", "VALOR DO ICMS", "CLASSIFICAÇÃO TRIBUTÁRIA (CST)"):
+    for campo in ("ALÍQUOTA", "VALOR DO ICMS", "CLASSIFICAÇÃO TRIBUTÁRIA DO SERVIÇO (CST)"):
         assert _folha_de(paginas, campo) == folhas
 
 

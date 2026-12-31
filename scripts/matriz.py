@@ -1696,7 +1696,7 @@ _CELULAS_NFCE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)"
+        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; bobina de 80 mm (padrão) ou 58 mm (manual 6.0, itens 3.3 e 3.4; tests/test_cupom_modelo.py); fora: conferência de fonte (o manual não fixa)"
         + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
@@ -3646,7 +3646,7 @@ _CELULAS_BPE = (
         "representação (PDF)",
         evidencia="tests/test_bpe_dabpe.py",
         nota=(
-            "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com "
+            "DABPE pelo MOC BP-e 1.00b Anexo II (bobina de 80 mm, modelos 2.4.1 e 2.4.2): divisões I a VII, X a XII, trechos com "
             "CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e "
             "contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do "
             "DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"

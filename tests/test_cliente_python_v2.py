@@ -131,3 +131,10 @@ def test_modelos_do_cliente_sao_os_que_tem_motor_no_v2() -> None:
     assert set(re.findall(r'"([^"]+)"', uniao.group(1))) == com_motor
     citados = set(re.findall(r"`([a-z0-9-]+)`", Cliente.emitir_v2.__doc__ or ""))
     assert citados & {str(modelo) for modelo in MODELOS} == com_motor
+
+
+@pytest.mark.parametrize("largura", ["80", "58"])
+def test_pdf_do_cupom_leva_a_largura_da_bobina(largura: str) -> None:
+    cliente, sonda = _cliente(b"%PDF-1.7")
+    cliente.pdf_v2("nfce", REF, largura=largura)
+    assert sonda.pedidos[0][:2] == ("GET", f"/v2/nfce/documentos/{REF}/pdf?largura={largura}")

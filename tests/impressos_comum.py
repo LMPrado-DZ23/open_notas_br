@@ -8,6 +8,7 @@ o ReportLab usa para desenhar.
 from __future__ import annotations
 
 import itertools
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
@@ -536,3 +537,40 @@ def defeitos_de_desenho(pagina: Pagina, *, margem: float) -> list[str]:
         if _cruzam(a, b, 0.15):
             defeitos.append(f"texto sobre texto: {um.texto!r} e {outro.texto!r}")
     return defeitos
+
+
+def descricao_impressa(texto: str, descricao: str) -> bool:
+    """A descrição inteira, ou o começo dela em reticências, quando não cabe na célula (NT 008 do DANFSe, 2.4.5)."""
+    cortadas = [linha for linha in re.findall(r"([^\n]*?)\.\.\.", texto) if linha]
+    return descricao in texto or any(
+        descricao[:tamanho].rstrip() in linha
+        for linha in cortadas
+        for tamanho in range(len(descricao), 29, -1)
+    )
+
+
+def pontos_da_marca(marca: Texto) -> list[tuple[float, float]]:
+    """Pontos espalhados pelo retângulo inclinado que as letras da marca d'água ocupam."""
+    comprimento = stringWidth(marca.texto, marca.fonte, marca.corpo)
+    return [
+        (
+            marca.x + ao_longo * marca.cosseno - acima * marca.seno,
+            marca.y + ao_longo * marca.seno + acima * marca.cosseno,
+        )
+        for ao_longo in (comprimento * (n + 0.5) / 200 for n in range(200))
+        for acima in (marca.corpo * fracao for fracao in (0.05, 0.25, 0.45, 0.7))
+    ]
+
+
+def marcas_encobertas(pagina: Pagina) -> list[str]:
+    """As marcas que alguma forma opaca ou imagem pintada depois delas encobre, mesmo num ponto só."""
+    return [
+        marca.texto
+        for marca in marcas(pagina)
+        if any(
+            r.x <= x <= r.direita and r.y <= y <= r.topo
+            for x, y in pontos_da_marca(marca)
+            for r in (*(r for r in pagina.retangulos if r.cor), *pagina.imagens)
+            if r.ordem > marca.ordem
+        )
+    ]

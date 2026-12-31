@@ -16,7 +16,7 @@ import base64
 from datetime import UTC, datetime
 
 import pytest
-from app.danfe.comum import TEXTO_CONTINGENCIA_FATURA, TEXTO_SEM_PROTOCOLO
+from app.danfe.comum import TEXTO_SEM_PROTOCOLO, TEXTOS_CONTINGENCIA_FATURA
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument
@@ -409,9 +409,9 @@ class TestDanfeCom:
 
         assert pdf.status_code == 200, pdf.text
         texto = texto_normalizado(pdf.content)
-        # Na Divisão III, no lugar do protocolo, e nos avisos (cabeçalho e área de mensagem fiscal).
-        for linha in TEXTO_CONTINGENCIA_FATURA:
-            assert texto.count(linha) == 3, linha
+        # Na Divisão III, no lugar do protocolo, e na área de mensagem fiscal.
+        for linha in TEXTOS_CONTINGENCIA_FATURA["nfcom"]:
+            assert texto.count(linha) == 2, linha
         assert TEXTO_SEM_PROTOCOLO not in texto
         # §11.1: dhCont e xJust "não serão impressos no DANFE-COM".
         assert JUSTIFICATIVA not in texto
@@ -433,7 +433,7 @@ class TestDanfeCom:
         )
 
         assert c.PROTOCOLO in texto
-        assert TEXTO_CONTINGENCIA_FATURA[1] not in texto
+        assert TEXTOS_CONTINGENCIA_FATURA["nfcom"][1] not in texto
 
 
 def test_sign_vai_no_offline_e_so_nele() -> None:

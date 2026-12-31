@@ -27,6 +27,7 @@ from app.api.v1 import transportes_consulta
 from app.core.resiliencia import registro_padrao
 from app.cte.autorizacao import validar_proc
 from app.ctesimp import validar
+from app.danfe.comum import chave_em_blocos
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -670,7 +671,7 @@ class TestContingencia:
             f"/v1/contingencia/{chave}/representacao", headers=_idem(tenant_pronto["cabecalho"])
         )
         assert impresso.status_code == 200, impresso.text
-        assert "DACTE - CT-e SIMPLIFICADO" in _texto_pdf(impresso.content)
+        assert "de Transporte Eletrônico Simplificado" in _texto_pdf(impresso.content)
         transmitida = await cliente.post(
             f"/v1/contingencia/{chave}/transmitir", headers=_idem(tenant_pronto["cabecalho"])
         )
@@ -820,12 +821,12 @@ class TestDacte:
         assert resposta.status_code == 200, resposta.text
         texto = _texto_pdf(resposta.content)
         for esperado in (
-            "DACTE - CT-e SIMPLIFICADO",
+            "de Transporte Eletrônico Simplificado",
             "5-Simplificado",
             "ENTREGA 1",
             "ENTREGA 2",
-            chave_nfe(1),
-            chave_nfe(2),
+            chave_em_blocos(chave_nfe(1)),
+            chave_em_blocos(chave_nfe(2)),
             NOME_HOMOLOGACAO,
             "5300108 - BRASILIA",
             PROTOCOLO,

@@ -361,7 +361,7 @@ open_notas_br — motor e microserviço de documentos fiscais.
 
 - Tabelas que usa: `consumidores`, `credenciais_municipais`, `credenciais_nfce`, `credenciais_transportador`, `csrt_tenant`, `dlq`, `frete_credenciais`, `integra_contador_credenciais`, `integra_contador_procuradores`, `invoices`, `tenant_certificates`, `tenants`
 - Chamado pelas rotas de: [app/api/documentacao.py](../app/api/documentacao.py), [app/api/v1/capacidades.py](../app/api/v1/capacidades.py), [app/api/v1/health.py](../app/api/v1/health.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py)
-- Arquivos de teste que o importam: 72
+- Arquivos de teste que o importam: 73
 
 - [__init__.py](../app/__init__.py) — open_notas_br — motor e microserviço de documentos fiscais.
 - [capacidades.py](../app/capacidades.py) — Estado de cada operação fiscal por documento, lido de `data/capacidades.json` (V7 §10.4).
@@ -679,7 +679,7 @@ Cofre de certificados A1 e assinatura XMLDSig.
 
 - Tabelas que usa: `certificado_usos`, `tenant_certificates`
 - Chamado pelas rotas de: [app/api/v1/certificados.py](../app/api/v1/certificados.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/integracoes.py](../app/api/v1/integracoes.py), [app/api/v1/nfce.py](../app/api/v1/nfce.py), [app/api/v1/nfce_substituicao.py](../app/api/v1/nfce_substituicao.py), [app/api/v1/nfe.py](../app/api/v1/nfe.py), [app/api/v1/nfe_dfe.py](../app/api/v1/nfe_dfe.py), [app/api/v1/nfe_emissao.py](../app/api/v1/nfe_emissao.py), [app/api/v1/nfe_eventos.py](../app/api/v1/nfe_eventos.py), [app/api/v1/nfe_eventos_rtc.py](../app/api/v1/nfe_eventos_rtc.py), [app/api/v1/nfe_inutilizacao.py](../app/api/v1/nfe_inutilizacao.py), [app/api/v1/nfe_manifestacao.py](../app/api/v1/nfe_manifestacao.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_mdfe_nao_encerrados.py](../app/api/v1/transportes_mdfe_nao_encerrados.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/operacoes.py](../app/api/v2/operacoes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/recebidos_eventos.py](../app/api/v2/recebidos_eventos.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py), [app/api/v2/vinculacao_nfe.py](../app/api/v2/vinculacao_nfe.py)
-- Arquivos de teste que o importam: 140
+- Arquivos de teste que o importam: 144
 
 - [__init__.py](../app/certificates/__init__.py) — Cofre de certificados A1 e assinatura XMLDSig.
 - [cofre.py](../app/certificates/cofre.py) — Cofre do certificado digital A1 (.pfx/.p12).
@@ -799,7 +799,7 @@ Configuração, criptografia, segurança e logging.
 
 - Tabelas que usa: `auditoria_cadeias`, `auditoria_eventos`, `auditoria_marcos`, `documentos_v2`, `eventos_v2`, `fiscal_documents`, `invoices`, `nfe_eventos`, `tenants`
 - Chamado pelas rotas de: [app/api/admin_auth.py](../app/api/admin_auth.py), [app/api/admin_operador.py](../app/api/admin_operador.py), [app/api/deps.py](../app/api/deps.py), [app/api/v1/admin.py](../app/api/v1/admin.py), [app/api/v1/aliquotas_ibscbs.py](../app/api/v1/aliquotas_ibscbs.py), [app/api/v1/apuracoes.py](../app/api/v1/apuracoes.py), [app/api/v1/bpe.py](../app/api/v1/bpe.py), [app/api/v1/bpe_variantes.py](../app/api/v1/bpe_variantes.py), [app/api/v1/cadastro.py](../app/api/v1/cadastro.py), [app/api/v1/capacidades.py](../app/api/v1/capacidades.py), [app/api/v1/cnpj.py](../app/api/v1/cnpj.py), [app/api/v1/consulta.py](../app/api/v1/consulta.py), [app/api/v1/consumidores.py](../app/api/v1/consumidores.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/credenciais.py](../app/api/v1/credenciais.py), [app/api/v1/dce.py](../app/api/v1/dce.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/erros.py](../app/api/v1/erros.py), [app/api/v1/exportacoes.py](../app/api/v1/exportacoes.py), [app/api/v1/fretes.py](../app/api/v1/fretes.py), [app/api/v1/health.py](../app/api/v1/health.py), [app/api/v1/integra_contador.py](../app/api/v1/integra_contador.py), [app/api/v1/integracoes.py](../app/api/v1/integracoes.py), [app/api/v1/lotes.py](../app/api/v1/lotes.py), [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v1/nfag.py](../app/api/v1/nfag.py), [app/api/v1/nfce.py](../app/api/v1/nfce.py), [app/api/v1/nfce_epec.py](../app/api/v1/nfce_epec.py), [app/api/v1/nfce_substituicao.py](../app/api/v1/nfce_substituicao.py), [app/api/v1/nfcom.py](../app/api/v1/nfcom.py), [app/api/v1/nfe.py](../app/api/v1/nfe.py), [app/api/v1/nfe_consulta.py](../app/api/v1/nfe_consulta.py), [app/api/v1/nfe_danfe.py](../app/api/v1/nfe_danfe.py), [app/api/v1/nfe_dfe.py](../app/api/v1/nfe_dfe.py), [app/api/v1/nfe_documentos.py](../app/api/v1/nfe_documentos.py), [app/api/v1/nfe_emissao.py](../app/api/v1/nfe_emissao.py), [app/api/v1/nfe_eventos.py](../app/api/v1/nfe_eventos.py), [app/api/v1/nfe_eventos_rtc.py](../app/api/v1/nfe_eventos_rtc.py), [app/api/v1/nfe_inutilizacao.py](../app/api/v1/nfe_inutilizacao.py), [app/api/v1/nfe_manifestacao.py](../app/api/v1/nfe_manifestacao.py), [app/api/v1/nfe_recibo.py](../app/api/v1/nfe_recibo.py), [app/api/v1/nfgas.py](../app/api/v1/nfgas.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v1/observabilidade.py](../app/api/v1/observabilidade.py), [app/api/v1/produtores_rurais.py](../app/api/v1/produtores_rurais.py), [app/api/v1/regras_documento.py](../app/api/v1/regras_documento.py), [app/api/v1/rejeicoes.py](../app/api/v1/rejeicoes.py), [app/api/v1/responsavel_tecnico.py](../app/api/v1/responsavel_tecnico.py), [app/api/v1/tabelas.py](../app/api/v1/tabelas.py), [app/api/v1/tax.py](../app/api/v1/tax.py), [app/api/v1/tenants.py](../app/api/v1/tenants.py), [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_consulta.py](../app/api/v1/transportes_consulta.py), [app/api/v1/transportes_cteos.py](../app/api/v1/transportes_cteos.py), [app/api/v1/transportes_ctesimp.py](../app/api/v1/transportes_ctesimp.py), [app/api/v1/transportes_eventos.py](../app/api/v1/transportes_eventos.py), [app/api/v1/transportes_eventos_mdfe.py](../app/api/v1/transportes_eventos_mdfe.py), [app/api/v1/transportes_idempotencia.py](../app/api/v1/transportes_idempotencia.py), [app/api/v1/transportes_mdfe_dfe.py](../app/api/v1/transportes_mdfe_dfe.py), [app/api/v1/transportes_mdfe_nao_encerrados.py](../app/api/v1/transportes_mdfe_nao_encerrados.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v1/transportes_tomador.py](../app/api/v1/transportes_tomador.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v1/tributario.py](../app/api/v1/tributario.py), [app/api/v1/vinculos.py](../app/api/v1/vinculos.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/contingencia.py](../app/api/v2/contingencia.py), [app/api/v2/credenciais.py](../app/api/v2/credenciais.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/devolucao.py](../app/api/v2/devolucao.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/importacoes.py](../app/api/v2/importacoes.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfag.py](../app/api/v2/nfag.py), [app/api/v2/nfcom.py](../app/api/v2/nfcom.py), [app/api/v2/nfgas.py](../app/api/v2/nfgas.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/nfse_municipal.py](../app/api/v2/nfse_municipal.py), [app/api/v2/nfse_municipal_lotes.py](../app/api/v2/nfse_municipal_lotes.py), [app/api/v2/operacoes.py](../app/api/v2/operacoes.py), [app/api/v2/pendentes.py](../app/api/v2/pendentes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/recebidos_eventos.py](../app/api/v2/recebidos_eventos.py), [app/api/v2/representacao.py](../app/api/v2/representacao.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py), [app/api/v2/vendas.py](../app/api/v2/vendas.py), [app/api/v2/vinculacao_nfe.py](../app/api/v2/vinculacao_nfe.py), [app/api/v2/webhooks.py](../app/api/v2/webhooks.py)
-- Arquivos de teste que o importam: 458
+- Arquivos de teste que o importam: 459
 
 - [__init__.py](../app/core/__init__.py) — Configuração, criptografia, segurança e logging.
 - [ambiente.py](../app/core/ambiente.py) — Ambiente fiscal ↔ `tpAmb` do leiaute: uma fonte só.
@@ -894,7 +894,7 @@ CT-e OS — Conhecimento de Transporte Eletrônico para Outros Serviços (modelo
 CT-e Simplificado — modelo 57, `tpCTe` 5 (simplificado) e 6 (substituição do simplificado), documento `CTeSimp`.
 
 - Chamado pelas rotas de: [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_ctesimp.py](../app/api/v1/transportes_ctesimp.py)
-- Arquivos de teste que o importam: 7
+- Arquivos de teste que o importam: 9
 
 - [__init__.py](../app/ctesimp/__init__.py) — CT-e Simplificado — modelo 57, `tpCTe` 5 (simplificado) e 6 (substituição do simplificado), documento `CTeSimp`.
 - [gerador.py](../app/ctesimp/gerador.py) — Gerador do CT-e Simplificado 4.00 (`CTeSimp`, modelo 57, `tpCTe` 5 e 6), validado no XSD oficial.
@@ -907,32 +907,45 @@ Representações impressas de documentos fiscais.
 
 - Tabelas que usa: `documentos_recebidos`, `documentos_v2`, `fiscal_documents`, `invoice_events`, `invoices`, `nfe_eventos`
 - Chamado pelas rotas de: [app/api/v1/bpe.py](../app/api/v1/bpe.py), [app/api/v1/bpe_variantes.py](../app/api/v1/bpe_variantes.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/dce.py](../app/api/v1/dce.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v1/nfe_danfe.py](../app/api/v1/nfe_danfe.py), [app/api/v1/representacoes.py](../app/api/v1/representacoes.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/representacao.py](../app/api/v2/representacao.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py)
-- Arquivos de teste que o importam: 69
+- Arquivos de teste que o importam: 88
 
 - [__init__.py](../app/danfe/__init__.py) — Representações impressas de documentos fiscais.
 - [a4.py](../app/danfe/a4.py) — Dados do DANFE A4, lidos do XML autorizado da NF-e. O desenho está em `app.danfe.a4_desenho`.
 - [a4_desenho.py](../app/danfe/a4_desenho.py) — Desenho do DANFE A4 retrato, em folhas soltas: o modelo do MOC 7.0, Anexo II, Anexo III.02 (página 25).
+- [avisos_do_impresso.py](../app/danfe/avisos_do_impresso.py) — O que o impresso não pôde mostrar vai na resposta da rota, nunca no papel.
 - [base.py](../app/danfe/base.py) — Interface unificada de representação impressa.
 - [bpe.py](../app/danfe/bpe.py) — DABPE — documento auxiliar do BP-e, gerado do XML (autorizado ou, sem prova, do assinado).
 - [comum.py](../app/danfe/comum.py) — Regras comuns às representações impressas: marca de "sem valor fiscal" e máscaras.
 - [cte.py](../app/danfe/cte.py) — DACTE — DACTE (representação impressa do CT-e) a partir do XML autorizado.
 - [cteos.py](../app/danfe/cteos.py) — DACTE OS — representação impressa do CT-e OS (modelo 67) a partir do XML autorizado.
-- [ctesimp.py](../app/danfe/ctesimp.py) — DACTE do CT-e Simplificado (modelo 57, `tpCTe` 5 e 6) a partir do `cteSimpProc` ou do `CTeSimp`.
+- [ctesimp.py](../app/danfe/ctesimp.py) — DACTE do CT-e Simplificado (modelo 57, `tpCTe` 5 e 6): extração do `cteSimpProc` ou do `CTeSimp`.
+- [dabpe_desenho.py](../app/danfe/dabpe_desenho.py) — Desenho do DABPE em bobina de 80 mm: os modelos 2.4.1 e 2.4.2 do MOC BP-e 1.00b, Anexo II.
+- [dace_desenho.py](../app/danfe/dace_desenho.py) — Desenho da DACE nos dois modelos do Manual DC-e, Anexo II §2.5: a completa em quadros e a resumida em linhas
+- [dacte_desenho.py](../app/danfe/dacte_desenho.py) — Desenho do DACTE no modelo do MOC CT-e 4.00, Anexo II (figuras 5.1 e 5.2), A4 retrato.
+- [dacte_os_desenho.py](../app/danfe/dacte_os_desenho.py) — Desenho do DACTE OS no modelo do MOC CT-e 4.00, Anexo II (figuras 6.1 e 6.2), A4 retrato.
+- [dacte_simp_desenho.py](../app/danfe/dacte_simp_desenho.py) — Desenho do DACTE do CT-e Simplificado em A4 retrato.
+- [danf3e_desenho.py](../app/danfe/danf3e_desenho.py) — Desenho do DANF3E na disposição da figura "Modelo Retrato Alta Tensão" do MOC NF3e 1.00a, Anexo II.
+- [danfag_desenho.py](../app/danfe/danfag_desenho.py) — Desenho do DANFAG na disposição da figura "DANFAG A4 - Opção 1" do MOC NFAg 1.02, Anexo II.
+- [danfecom_desenho.py](../app/danfe/danfecom_desenho.py) — Desenho do DANFE-COM na disposição da figura "Modelo I" do MOC NFCom, Anexo II v1.00 (folha 13).
+- [danfgas_desenho.py](../app/danfe/danfgas_desenho.py) — Desenho do DANFGas na disposição da figura "Modelo A4 - Opção 1" do MOC NFGas, Anexo II v1.00a.
 - [dce.py](../app/danfe/dce.py) — DACE — Declaração Auxiliar de Conteúdo eletrônica, gerada do XML (autorizado ou, sem prova, do assinado).
 - [deterministico.py](../app/danfe/deterministico.py) — PDF determinístico: o mesmo XML gera sempre os mesmos bytes.
 - [etiquetas.py](../app/danfe/etiquetas.py) — Etiquetas de identificação de volume, a partir do XML da NF-e autorizada.
+- [fatura_desenho.py](../app/danfe/fatura_desenho.py) — Peças dos impressos de fatura de serviço (NFCom, NF3e, NFAg e NFGás) em A4 retrato.
 - [fora_do_laco.py](../app/danfe/fora_do_laco.py) — Geração de PDF fora do laço de eventos, num processo filho com prazo.
 - [formatos.py](../app/danfe/formatos.py) — Números, textos e tipo de documento dos impressos, comuns a todos os modelos.
 - [logo.py](../app/danfe/logo.py) — Logotipo do emitente no impresso: a imagem recebida é conferida, decodificada e regravada antes de entrar no PDF.
 - [marca_dagua.py](../app/danfe/marca_dagua.py) — Marca d'água do impresso: a situação do documento e a faixa "SEM VALOR FISCAL" da simulação.
 - [mdfe.py](../app/danfe/mdfe.py) — DAMDFE — representação impressa do MDF-e, a partir do XML autorizado.
+- [mdfe_desenho.py](../app/danfe/mdfe_desenho.py) — Desenho do DAMDFE rodoviário no modelo do MOC MDF-e 3.00b, Anexo II (figuras 2.7.1 e 2.7.2), A4 retrato (2.6.1).
+- [mdfe_modais.py](../app/danfe/mdfe_modais.py) — Quadros do DAMDFE aéreo, aquaviário e ferroviário (MOC MDF-e 3.00b, Anexo II, 2.7.3 a 2.7.8).
 - [nf3e.py](../app/danfe/nf3e.py) — DANF3E — representação impressa da NF3e (modelo 66) a partir do XML guardado.
 - [nfag.py](../app/danfe/nfag.py) — DANFAG — documento auxiliar da NFAg, gerado do XML (autorizado ou, sem prova, do assinado).
-- [nfce.py](../app/danfe/nfce.py) — Cupom / DANFE NFC-e a partir do XML autorizado.
+- [nfce.py](../app/danfe/nfce.py) — Cupom / DANFE NFC-e: os dados, lidos do XML autorizado. O desenho é de `app.danfe.nfce_desenho`.
+- [nfce_desenho.py](../app/danfe/nfce_desenho.py) — Desenho do DANFE NFC-e em bobina de 80 mm ou de 58 mm: o modelo do Manual de Padrões do DANFE NFC-e e QR Code 6.0.
 - [nfcom.py](../app/danfe/nfcom.py) — DANFE-COM — documento auxiliar da NFCom, gerado do XML (autorizado ou, sem prova, do assinado).
 - [nfe.py](../app/danfe/nfe.py) — DANFE Simplificado — modelo etiqueta, a partir do XML autorizado da NF-e.
 - [nfgas.py](../app/danfe/nfgas.py) — DANFGas — documento auxiliar da NFGás, gerado do XML (autorizado ou, sem prova, do assinado).
-- [pagina.py](../app/danfe/pagina.py) — Paginação das representações em A4 paisagem (DACTE e DAMDFE).
 - [quadros.py](../app/danfe/quadros.py) — Peças comuns dos impressos feitos de quadros: folha, campo com rótulo, linha de campos e quadro com título.
 - [situacao.py](../app/danfe/situacao.py) — A situação que o impresso leva na marca d'água, decidida pelo que está gravado quando o PDF é pedido.
 
@@ -942,14 +955,14 @@ Geração local do DANFSe (PDF) a partir do XML autorizado.
 
 - Tabelas que usa: `fiscal_documents`
 - Chamado pelas rotas de: [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py)
-- Arquivos de teste que o importam: 15
+- Arquivos de teste que o importam: 17
 
 - [__init__.py](../app/danfse/__init__.py) — Geração local do DANFSe (PDF) a partir do XML autorizado.
 - [apresentacao.py](../app/danfse/apresentacao.py) — Como o DANFSe escreve o que está no XML: descrição no lugar do código e máscaras brasileiras (NT 008 v1.03.01, 2.4.5).
 - [localidades.py](../app/danfse/localidades.py) — Nome e UF do município a partir do código IBGE, para o DANFSe.
 - [model.py](../app/danfse/model.py) — Modelo de dados do DANFSe (v2, NT 008/2026).
 - [parser.py](../app/danfse/parser.py) — Extração do DANFSe a partir do XML autorizado da NFS-e.
-- [render.py](../app/danfse/render.py) — Geração local do DANFSe em PDF.
+- [render.py](../app/danfse/render.py) — Geração local do DANFSe em PDF, no modelo do Anexo I da NT 008 v1.03.01 ("DANFSe Padrão").
 - [service.py](../app/danfse/service.py) — Serviço do DANFSe: a geração própria e, só com a base configurada pelo operador, o PDF do ADN.
 
 ### app/db
@@ -972,7 +985,7 @@ Modelos ORM.
 
 - Tabelas que usa: `auditoria_cadeias`, `auditoria_eventos`, `auditoria_marcos`, `batch_jobs`, `calculo_audit`, `certificado_usos`, `consumidores`, `credenciais_consumidor`, `credenciais_municipais`, `credenciais_nfce`, `credenciais_servico`, `credenciais_transportador`, `csrt_tenant`, `dfe_controle`, `dfe_distribuicao_controle`, `dfe_distribuicao_documentos`, `dfe_documentos`, `dfe_uso_por_interessado`, `dlq`, `documentos_contingencia`, `documentos_recebidos`, `documentos_v2`, `empresas`, `estabelecimentos`, `eventos_recebido`, `eventos_v2`, `exportacao_itens`, `exportacao_partes`, `exportacoes`, `fiscal_documents`, `frete_credenciais`, `importacao_linhas`, `importacoes`, `integra_contador_credenciais`, `integra_contador_limites`, `integra_contador_operacoes`, `integra_contador_procuradores`, `integra_contador_uso`, `inutilizacoes_v2`, `invoice_events`, `invoices`, `municipios_nfse`, `nfce_cancelamentos`, `nfce_consultas_recibo`, `nfce_regularizacoes`, `nfe_eventos`, `nfe_eventos_rtc`, `nfe_inutilizacoes`, `nfe_manifestacoes`, `nfse_lotes_municipais`, `numeracao_identidade`, `numeracao_nfe`, `papeis`, `papel_permissoes`, `pedidos_evento_recebido`, `procuracoes`, `produtores_rurais`, `referencias_v2_removidas`, `regras_documento`, `responsaveis_tecnicos`, `tax_assessments`, `tenant_aliquotas_ibscbs`, `tenant_certificates`, `tenant_fiscal_configs`, `tenants`, `uso_consumidor`, `usuario_papeis`, `usuarios`, `vendas`, `vinculos_consumidor`, `webhook_deliveries`, `webservices_sefaz`
 - Chamado pelas rotas de: [app/api/deps.py](../app/api/deps.py), [app/api/v1/admin.py](../app/api/v1/admin.py), [app/api/v1/aliquotas_ibscbs.py](../app/api/v1/aliquotas_ibscbs.py), [app/api/v1/apuracoes.py](../app/api/v1/apuracoes.py), [app/api/v1/auditoria.py](../app/api/v1/auditoria.py), [app/api/v1/bpe.py](../app/api/v1/bpe.py), [app/api/v1/bpe_variantes.py](../app/api/v1/bpe_variantes.py), [app/api/v1/cadastro.py](../app/api/v1/cadastro.py), [app/api/v1/capacidades.py](../app/api/v1/capacidades.py), [app/api/v1/certificados.py](../app/api/v1/certificados.py), [app/api/v1/consumidores.py](../app/api/v1/consumidores.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/credenciais.py](../app/api/v1/credenciais.py), [app/api/v1/dce.py](../app/api/v1/dce.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/erros.py](../app/api/v1/erros.py), [app/api/v1/exportacoes.py](../app/api/v1/exportacoes.py), [app/api/v1/fretes.py](../app/api/v1/fretes.py), [app/api/v1/integra_contador.py](../app/api/v1/integra_contador.py), [app/api/v1/integracoes.py](../app/api/v1/integracoes.py), [app/api/v1/lotes.py](../app/api/v1/lotes.py), [app/api/v1/municipios.py](../app/api/v1/municipios.py), [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v1/nfag.py](../app/api/v1/nfag.py), [app/api/v1/nfce.py](../app/api/v1/nfce.py), [app/api/v1/nfce_epec.py](../app/api/v1/nfce_epec.py), [app/api/v1/nfce_substituicao.py](../app/api/v1/nfce_substituicao.py), [app/api/v1/nfcom.py](../app/api/v1/nfcom.py), [app/api/v1/nfe.py](../app/api/v1/nfe.py), [app/api/v1/nfe_consulta.py](../app/api/v1/nfe_consulta.py), [app/api/v1/nfe_danfe.py](../app/api/v1/nfe_danfe.py), [app/api/v1/nfe_dfe.py](../app/api/v1/nfe_dfe.py), [app/api/v1/nfe_documentos.py](../app/api/v1/nfe_documentos.py), [app/api/v1/nfe_emissao.py](../app/api/v1/nfe_emissao.py), [app/api/v1/nfe_eventos.py](../app/api/v1/nfe_eventos.py), [app/api/v1/nfe_eventos_rtc.py](../app/api/v1/nfe_eventos_rtc.py), [app/api/v1/nfe_inutilizacao.py](../app/api/v1/nfe_inutilizacao.py), [app/api/v1/nfe_manifestacao.py](../app/api/v1/nfe_manifestacao.py), [app/api/v1/nfe_recibo.py](../app/api/v1/nfe_recibo.py), [app/api/v1/nfgas.py](../app/api/v1/nfgas.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v1/produtores_rurais.py](../app/api/v1/produtores_rurais.py), [app/api/v1/regras_documento.py](../app/api/v1/regras_documento.py), [app/api/v1/rejeicoes.py](../app/api/v1/rejeicoes.py), [app/api/v1/representacoes.py](../app/api/v1/representacoes.py), [app/api/v1/responsavel_tecnico.py](../app/api/v1/responsavel_tecnico.py), [app/api/v1/tabelas.py](../app/api/v1/tabelas.py), [app/api/v1/tenants.py](../app/api/v1/tenants.py), [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_consulta.py](../app/api/v1/transportes_consulta.py), [app/api/v1/transportes_cteos.py](../app/api/v1/transportes_cteos.py), [app/api/v1/transportes_ctesimp.py](../app/api/v1/transportes_ctesimp.py), [app/api/v1/transportes_eventos.py](../app/api/v1/transportes_eventos.py), [app/api/v1/transportes_eventos_mdfe.py](../app/api/v1/transportes_eventos_mdfe.py), [app/api/v1/transportes_idempotencia.py](../app/api/v1/transportes_idempotencia.py), [app/api/v1/transportes_mdfe_dfe.py](../app/api/v1/transportes_mdfe_dfe.py), [app/api/v1/transportes_mdfe_nao_encerrados.py](../app/api/v1/transportes_mdfe_nao_encerrados.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v1/transportes_tomador.py](../app/api/v1/transportes_tomador.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v1/tributario.py](../app/api/v1/tributario.py), [app/api/v1/vinculos.py](../app/api/v1/vinculos.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/contingencia.py](../app/api/v2/contingencia.py), [app/api/v2/credenciais.py](../app/api/v2/credenciais.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/devolucao.py](../app/api/v2/devolucao.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/importacoes.py](../app/api/v2/importacoes.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfag.py](../app/api/v2/nfag.py), [app/api/v2/nfcom.py](../app/api/v2/nfcom.py), [app/api/v2/nfgas.py](../app/api/v2/nfgas.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/nfse_municipal.py](../app/api/v2/nfse_municipal.py), [app/api/v2/nfse_municipal_lotes.py](../app/api/v2/nfse_municipal_lotes.py), [app/api/v2/operacoes.py](../app/api/v2/operacoes.py), [app/api/v2/pendentes.py](../app/api/v2/pendentes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/recebidos_eventos.py](../app/api/v2/recebidos_eventos.py), [app/api/v2/representacao.py](../app/api/v2/representacao.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py), [app/api/v2/vendas.py](../app/api/v2/vendas.py), [app/api/v2/vinculacao_nfe.py](../app/api/v2/vinculacao_nfe.py), [app/api/v2/webhooks.py](../app/api/v2/webhooks.py)
-- Arquivos de teste que o importam: 444
+- Arquivos de teste que o importam: 445
 
 - [__init__.py](../app/db/models/__init__.py) — Modelos ORM.
 - [auditoria.py](../app/db/models/auditoria.py) — Evento de auditoria: linha imutável (C1), encadeada por HMAC (ADR 0041).
@@ -1013,7 +1026,7 @@ DC-e — Declaração de Conteúdo eletrônica (modelo 99, Ajuste SINIEF 05/2021
 
 - Tabelas que usa: `fiscal_documents`, `nfe_eventos`, `tenants`
 - Chamado pelas rotas de: [app/api/v1/admin.py](../app/api/v1/admin.py), [app/api/v1/dce.py](../app/api/v1/dce.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/operacoes.py](../app/api/v2/operacoes.py)
-- Arquivos de teste que o importam: 15
+- Arquivos de teste que o importam: 16
 
 - [__init__.py](../app/dce/__init__.py) — DC-e — Declaração de Conteúdo eletrônica (modelo 99, Ajuste SINIEF 05/2021).
 - [autorizacao.py](../app/dce/autorizacao.py) — Autorização da DC-e: envia (`DCeAutorizacao`), lê o `retDCe` e monta o `dceProc`.
@@ -1204,7 +1217,7 @@ NF3e — Nota Fiscal de Energia Elétrica Eletrônica (modelo 66), leiaute 1.00.
 
 - Tabelas que usa: `documentos_contingencia`, `eventos_v2`, `fiscal_documents`, `nfe_eventos`, `webservices_sefaz`
 - Chamado pelas rotas de: [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py)
-- Arquivos de teste que o importam: 19
+- Arquivos de teste que o importam: 20
 
 - [__init__.py](../app/nf3e/__init__.py) — NF3e — Nota Fiscal de Energia Elétrica Eletrônica (modelo 66), leiaute 1.00.
 - [autorizacao.py](../app/nf3e/autorizacao.py) — Retorno da NF3e: lê o `retNF3e`, monta o `nf3eProc` e extrai a prova de autorização.
@@ -1236,7 +1249,7 @@ NFCom — Nota Fiscal Fatura de Serviço de Comunicação Eletrônica (modelo 62
 
 - Tabelas que usa: `fiscal_documents`, `tenants`
 - Chamado pelas rotas de: [app/api/v1/nfcom.py](../app/api/v1/nfcom.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/nfcom.py](../app/api/v2/nfcom.py)
-- Arquivos de teste que o importam: 24
+- Arquivos de teste que o importam: 25
 
 - [__init__.py](../app/nfcom/__init__.py) — NFCom — Nota Fiscal Fatura de Serviço de Comunicação Eletrônica (modelo 62).
 - [consulta.py](../app/nfcom/consulta.py) — Consulta da situação da NFCom (`NFComConsulta`, MOC NFCom 1.00a, Visão Geral, §4.3), pelo núcleo comum.
@@ -1558,7 +1571,7 @@ Worker assíncrono (ARQ).
 notasbr — auditoria offline de documentos fiscais brasileiros.
 
 - Chamado pelas rotas de: [app/api/v1/integra_contador.py](../app/api/v1/integra_contador.py), [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v1/nfe_consulta.py](../app/api/v1/nfe_consulta.py), [app/api/v1/nfe_dfe.py](../app/api/v1/nfe_dfe.py), [app/api/v1/nfe_emissao.py](../app/api/v1/nfe_emissao.py), [app/api/v1/produtores_rurais.py](../app/api/v1/produtores_rurais.py), [app/api/v1/representacoes.py](../app/api/v1/representacoes.py), [app/api/v1/responsavel_tecnico.py](../app/api/v1/responsavel_tecnico.py), [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_cteos.py](../app/api/v1/transportes_cteos.py), [app/api/v1/transportes_mdfe_nao_encerrados.py](../app/api/v1/transportes_mdfe_nao_encerrados.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v2/credenciais.py](../app/api/v2/credenciais.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py)
-- Arquivos de teste que o importam: 100
+- Arquivos de teste que o importam: 105
 
 - [__init__.py](../src/notasbr/__init__.py) — notasbr — auditoria offline de documentos fiscais brasileiros.
 - [api.py](../src/notasbr/api.py) — API HTTP opcional (extra ``notasbr[api]``).

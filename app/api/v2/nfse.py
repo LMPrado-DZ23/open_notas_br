@@ -1260,12 +1260,13 @@ async def pdf_nfse_v2(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    documento, _ = await autorizado(db, tenant, referencia)
+    documento, registro = await autorizado(db, tenant, referencia)
     try:
         pdf = await gerar_pdf(
             gerar_do_xml,
             documento.xml_autorizado,
             situacao=await situacao_do_documento(db, documento),
+            simulacao=registro.ambiente == "simulacao",
         )
     except (ErroDanfse, ErroRepresentacao) as exc:
         raise ErroDeCliente(

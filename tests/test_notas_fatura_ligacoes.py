@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import copy
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 import pytest
-from app.danfe.nf3e import gerar_danf3e
+from app.danfe.base import gerar
+from app.danfe.nf3e import extrair_danf3e, gerar_danf3e, total_da_coluna
 from app.danfe.nfag import extrair_danfag
 from app.danfe.nfcom import extrair_danfecom
 from app.danfe.nfgas import extrair_danfgas
@@ -283,15 +285,17 @@ def _xml(modelo: str) -> bytes:
     ("modelo", "extrair"), [("nfag", extrair_danfag), ("nfgas", extrair_danfgas)]
 )
 def test_linha_total_do_danfag_e_do_danfgas_repete_o_zero_do_xml(modelo: str, extrair: Any) -> None:
-    dados = extrair(_xml(modelo))
-    assert dados.itens[-1] == ("TOTAL", "0,00")
+    xml = _xml(modelo)
+    assert sum(item.valor for item in extrair(xml).itens) == Decimal("-0.01")
+    texto = texto_normalizado(gerar(modelo, xml, formato=f"da{modelo}"))
+    assert "TOTAL 0,00" in texto and "TOTAL -0,01" not in texto
 
 
 def test_danfgas_imprime_negativo_o_icms_do_item_devolvido() -> None:
     """Anexo II da NFGás, p. 9: o item de devolução sai negativo, e o de dedução também."""
-    primeiro, volta = (linha for _, linha in extrair_danfgas(_xml("nfgas")).itens[:2])
-    assert "ICMS base 0,31 0,0001% 0,32" in primeiro
-    assert "ICMS base -0,32 0,0001% -0,33" in volta
+    primeiro, volta = extrair_danfgas(_xml("nfgas")).itens
+    assert (primeiro.base_icms, primeiro.tributos[-1]) == ("0,31", ("0,0001%", Decimal("0.32")))
+    assert (volta.base_icms, volta.tributos[-1]) == ("-0,32", ("0,0001%", Decimal("-0.33")))
 
 
 def test_danfecom_repete_o_zero_do_xml_e_soma_os_tributos_com_sinal() -> None:
@@ -303,8 +307,9 @@ def test_danfecom_repete_o_zero_do_xml_e_soma_os_tributos_com_sinal() -> None:
         "0,00",
         "0,00",
     )
-    assert [nome for nome, _ in dados.impostos] == ["PIS", "COFINS", "FUST", "FUNTTEL"]
-    assert {texto for _, texto in dados.impostos} == {"base -0,01   alíquota 0,0001 %   valor 0,00"}
+    assert dados.impostos == [
+        (nome, "-0,01", "0,0001", "0,00") for nome in ("PIS", "COFINS", "FUST", "FUNTTEL")
+    ]
 
 
 @pytest.mark.parametrize("modelo", ["nf3e"])
@@ -329,6 +334,11 @@ async def test_danf3e_repete_o_zero_do_xml(cliente, cabecalho, modelo: str) -> N
     assert prod(modelo, cheio)["vProd_cents"] == 12000
     raiz = await documento_v2(cliente, modelo, cabecalho, corpo)
     texto = texto_normalizado(gerar_danf3e(etree.tostring(raiz)))
-    assert "TOTAL valor R$ 0,00 | PIS/COFINS R$ 0,00 | ICMS R$ 0,00" in texto
-    assert "PIS base R$ -0,61 | alíq. 1.65% | valor R$ 0,00" in texto
-    assert "COFINS base R$ 0,00 | alíq. 7.60% | valor R$ 0,00" in texto
+    dados = extrair_danf3e(etree.tostring(raiz))
+    assert sum(item.coluna("valor") for item in dados.itens) == Decimal("-0.01")
+    assert {total_da_coluna(dados.itens, c) for c in ("valor", "pis_cofins", "base", "icms")} == {0}
+    assert "TOTAL 0,00 0,00 0,00 0,00" in texto
+    assert dados.tributos[:2] == [
+        ("PIS", "-0,61", "1,65", "0,00"),
+        ("COFINS", "0,00", "7,60", "0,00"),
+    ]

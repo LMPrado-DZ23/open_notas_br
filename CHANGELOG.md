@@ -5,6 +5,11 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## Não lançado
 
+### Cupom da NFC-e em 58 mm
+
+* `Cliente.pdf_v2(..., largura="58")` (Python), `pdfV2` e `representacaoContingencia` (TypeScript) aceitam a largura da
+  bobina; sem ela continua 80 mm. `app.danfe.gerar` recusa largura diferente de 80 e 58 (manual 6.0, item 3.3).
+
 ### Mudança de contrato
 
 * **NF-e e NFC-e com `cStat` 120 ("Autorizado o uso da NF-e, com alerta", NT 2026.002 v1.11, em produção desde 05/10/2026) são

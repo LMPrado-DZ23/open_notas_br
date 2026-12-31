@@ -45,7 +45,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.ambiente import tp_amb
-from app.danfe.marca_dagua import em_simulacao
+from app.danfe.marca_dagua import CanvasComMarca, em_simulacao
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.veredito import CSTAT_AUTORIZADA
 from notasbr.xml_util import local
@@ -85,10 +85,6 @@ TEXTO_SEM_PROTOCOLO = "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO"
 TEXTO_INVALIDO = f"DOCUMENTO INVÁLIDO {TRAVESSAO} SEM VALOR FISCAL"
 
 VERMELHO = colors.HexColor("#b00020")
-
-#: Faixa livre do cabeçalho dos documentos em A4 paisagem (DACTE, DAMDFE): começa depois do
-#: subtítulo mais longo (132 mm) e termina antes do bloco numérico da direita (a partir de 236 mm).
-ZONA_AVISO_PAISAGEM = (138 * mm, 232 * mm)
 
 
 #: `cStat` de uso autorizado: 100 (autorizado) e 150 (autorizado fora de prazo). A NF-e e a NFC-e têm também o 120.
@@ -151,7 +147,6 @@ TEXTOS_CONTINGENCIA_FATURA: dict[str, tuple[str, ...]] = {
     "nfag": ("EMITIDA EM CONTINGÊNCIA",),
     "nfgas": ("EMITIDA EM CONTINGÊNCIA",),
 }
-TEXTO_CONTINGENCIA_FATURA = TEXTOS_CONTINGENCIA_FATURA["nfcom"]
 
 
 def fatura_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
@@ -512,6 +507,9 @@ def fundo_branco(pdf: Canvas, x: float, y: float, largura: float, altura: float)
     pdf.setFillColor(colors.white)
     pdf.rect(x, y, largura, altura, fill=1, stroke=0)
     pdf.restoreState()
+    if isinstance(pdf, CanvasComMarca):
+        # O fundo é pintado por cima da marca d'água: ela se ajeita para não passar por ele.
+        pdf.zonas_opacas.append((x, y, largura, altura))
 
 
 def desenhar_codigo_de_barras(

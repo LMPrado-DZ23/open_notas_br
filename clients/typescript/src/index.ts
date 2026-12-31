@@ -3760,9 +3760,11 @@ export class ClienteNotas {
   async representacaoContingencia(
     chave: string,
     via: "consumidor" | "estabelecimento" = "consumidor",
+    largura?: "80" | "58",
   ): Promise<ArrayBuffer> {
+    const bobina = largura ? `&largura=${largura}` : "";
     const resposta = await this.http(
-      `${this.baseUrl}/v1/contingencia/${encodeURIComponent(chave)}/representacao?via=${via}`,
+      `${this.baseUrl}/v1/contingencia/${encodeURIComponent(chave)}/representacao?via=${via}${bobina}`,
       { headers: this.cabecalhos() },
     );
     if (!resposta.ok) {
@@ -3873,9 +3875,10 @@ export class ClienteNotas {
     return resposta.text();
   }
 
-  /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa do modelo. */
-  async pdfV2(modelo: ModeloV2, referencia: string): Promise<ArrayBuffer> {
-    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/pdf`);
+  /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa; `largura` é a bobina da NFC-e. */
+  async pdfV2(modelo: ModeloV2, referencia: string, largura?: "80" | "58"): Promise<ArrayBuffer> {
+    const consulta = largura ? `?largura=${largura}` : "";
+    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/pdf${consulta}`);
     return resposta.arrayBuffer();
   }
 

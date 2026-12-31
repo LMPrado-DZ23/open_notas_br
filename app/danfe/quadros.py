@@ -93,9 +93,9 @@ class Ajuste:
         """A linha de campos, com a altura do valor que ocupa mais linhas."""
         estilo = self.estilo
         for campo in campos:
-            campo.linhas = self.linhas(
-                f"{quadro}, {campo.rotulo}", campo.valor, campo.largura - 2 * estilo.recuo
-            )
+            # O nome com que o resto do valor continua nas observações; sem `quadro`, o rótulo basta.
+            nome = f"{quadro}, {campo.rotulo}" if quadro else campo.rotulo
+            campo.linhas = self.linhas(nome, campo.valor, campo.largura - 2 * estilo.recuo)
         mais = max(len(campo.linhas) for campo in campos)
         return campos, estilo.altura_campo + max(0, mais - 1) * estilo.passo_valor
 

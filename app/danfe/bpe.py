@@ -28,6 +28,7 @@ divisão, e é isso que sai aqui, de cima para baixo:
 - Divisão XII (§2.2.11): `infCpl`.
 
 A Divisão IX (Boarding Pass PDF417, §2.2.8) é opcional e este motor não preenche `boardPassBPe`: não é impressa.
+O desenho (`dabpe_desenho`) segue os modelos do item 2.4.
 """
 
 from __future__ import annotations
@@ -36,30 +37,12 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
-
 from app.danfe.base import ErroRepresentacao
-from app.danfe.comum import (
-    TEXTO_BPE_CONTINGENCIA,
-    TEXTO_VIA_ESTABELECIMENTO,
-    TRAVESSAO,
-    ZONA_AVISO_PAISAGEM,
-    avisos_sem_valor_fiscal,
-    bpe_em_contingencia,
-    chave_em_blocos,
-    contingencia_atual,
-    data_hora_completa,
-    desenhar_avisos,
-    protocolo_com_data,
-    qr_para_imagem,
-)
-from app.danfe.formatos import decimal_do_xml, exigir_decimal, mesmo_valor, moeda, para_repetir
-from app.danfe.pagina import ESCURO, Folhas, duas_passadas
+from app.danfe.comum import data_hora_completa
+from app.danfe.formatos import decimal_do_xml, exigir_decimal, mesmo_valor, moeda
 from app.danfse.localidades import municipio
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
 
-TITULO = "Documento Auxiliar do Bilhete de Passagem Eletrônico"
 #: Raízes com DABPE: o BP-e normal e o BP-e TA (o TM não tem documento auxiliar).
 RAIZES = ("BPe", "BPeTA")
 #: MOC BP-e 1.00b Anexo I, campo 103 (`tpServ`): tipo do serviço da viagem (Divisão III, "Tipo (ou Classe)"); 10 e 11
@@ -138,6 +121,7 @@ class DadosDabpe:
     data_autorizacao: str = ""
     emitente_nome: str = ""
     emitente_cnpj: str = ""
+    emitente_ie: str = ""
     emitente_endereco: str = ""
     agencia_nome: str = ""
     agencia_cnpj: str = ""
@@ -160,6 +144,8 @@ class DadosDabpe:
     troco: str = ""
     passageiro: str = ""
     tipo_desconto: str = ""
+    #: `imp/vTotTrib`: a carga tributária da Lei 12.741 (§2.2.11).
+    valor_tributos: str = ""
     mensagem_fiscal: str = ""
     mensagem_contribuinte: str = ""
     qr_code: str = ""
@@ -263,6 +249,7 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
         data_autorizacao=data_hora_completa(_valor(protocolo, "dhRecbto")),
         emitente_nome=_valor(emit, "xNome"),
         emitente_cnpj=_cnpj(_valor(emit, "CNPJ")),
+        emitente_ie=_valor(emit, "IE"),
         emitente_endereco=_endereco(primeiro(emit, "enderEmit")),
         agencia_nome=_valor(agencia, "xNome"),
         agencia_cnpj=_cnpj(_valor(agencia, "CNPJ")),
@@ -301,6 +288,7 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
             if _valor(valores, "tpDesconto")
             else ""
         ),
+        valor_tributos=moeda(_valor(inf, "imp/vTotTrib")),
         mensagem_fiscal=_valor(inf, "infAdic/infAdFisco") or _valor(inf, "imp/infAdFisco"),
         mensagem_contribuinte=_valor(inf, "infAdic/infCpl"),
         qr_code=_valor(bpe, "infBPeSupl/qrCodBPe"),
@@ -330,186 +318,10 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
     return dados
 
 
-def _em_contingencia(dados: DadosDabpe) -> bool:
-    return bpe_em_contingencia("bpe", dados.tipo_emissao, dados.protocolo)
-
-
-def _cabecalho(f: Folhas, dados: DadosDabpe) -> float:
-    pdf, margem = f.pdf, f.margem
-    y = f.altura - margem
-    pdf.setFont("Helvetica-Bold", 12)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem, y, "DABPE")
-    pdf.setFont("Helvetica", 6.6)
-    pdf.drawString(margem, y - 4 * mm, TITULO)
-    pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawRightString(f.largura - margem, y, f"BP-e {dados.numero}  Série {dados.serie}")
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(
-        f.largura - margem, y - 4 * mm, f"Emissão {dados.emissao}   FL {f.folha}/{f.total}"
-    )
-    desenhar_avisos(
-        pdf,
-        avisos_sem_valor_fiscal(
-            "bpe",
-            dados.ambiente,
-            dados.protocolo,
-            tipo_emissao=dados.tipo_emissao,
-            status=dados.status,
-        ),
-        x_inicio=ZONA_AVISO_PAISAGEM[0],
-        x_fim=ZONA_AVISO_PAISAGEM[1],
-        y=y,
-        tamanho_maximo=8,
-    )
-    return y - 10 * mm
-
-
-def _rodape(f: Folhas, _dados: DadosDabpe) -> None:
-    f.pdf.setFont("Helvetica", 5.8)
-    f.pdf.drawString(
-        f.margem,
-        5 * mm,
-        "Gerado por open_notas_br a partir do XML (MOC BP-e 1.00b, Anexo II); o XML autorizado prevalece.",
-    )
-
-
-def _identificacao(dados: DadosDabpe) -> list[tuple[str, str]]:
-    emissao = dados.emissao
-    # A 2ª via é da contingência ainda sem autorização (§2.2.7: "até que tenha sido transmitido e autorizado").
-    if _em_contingencia(dados) and contingencia_atual().via_estabelecimento:
-        emissao = f"{emissao}  {TEXTO_VIA_ESTABELECIMENTO}"
-    linhas = [
-        ("NÚMERO / SÉRIE", f"{dados.numero} / {dados.serie}"),
-        ("DATA E HORA DE EMISSÃO", emissao),
-    ]
-    if _em_contingencia(dados):
-        # §2.2.7: "No caso de emissão em contingência a informação sobre o protocolo de autorização será suprimida";
-        # §2.2.10: o texto da contingência também abaixo da identificação.
-        linhas += [("CONTINGÊNCIA", " ".join(TEXTO_BPE_CONTINGENCIA))]
-    else:
-        linhas.append(
-            (
-                "PROTOCOLO DE AUTORIZAÇÃO:",
-                protocolo_com_data(
-                    dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
-                ),
-            )
-        )
-    return linhas
-
-
-def _quadros(f: Folhas, dados: DadosDabpe) -> None:
-    if dados.agencia_nome:
-        f.bloco(
-            "AGÊNCIA",
-            [
-                ("CNPJ", dados.agencia_cnpj),
-                ("RAZÃO SOCIAL", dados.agencia_nome),
-                ("ENDEREÇO", dados.agencia_endereco),
-            ],
-        )
-    f.bloco(
-        "EMITENTE",
-        [
-            ("CNPJ", dados.emitente_cnpj),
-            ("RAZÃO SOCIAL", dados.emitente_nome),
-            ("ENDEREÇO", dados.emitente_endereco),
-            ("DOCUMENTO", TITULO),
-        ],
-    )
-    if len(dados.trechos) > 1:
-        f.bloco("VIAGEM", [("ORIGEM", dados.origem), ("DESTINO", dados.destino)])
-    for trecho in dados.trechos:
-        linhas = [
-            ("ORIGEM", trecho.origem),
-            ("DESTINO", trecho.destino),
-            ("DATA", trecho.data),
-            ("HORÁRIO", trecho.horario),
-            ("POLTRONA", trecho.poltrona),
-            ("PLATAFORMA", trecho.plataforma),
-            ("PREFIXO", trecho.prefixo),
-            ("LINHA", trecho.linha),
-            ("TIPO", trecho.tipo),
-        ]
-        f.bloco(
-            f"{TRAVESSAO} CONEXÃO {TRAVESSAO}"
-            if trecho.conexao
-            else ("VIAGEM" if len(dados.trechos) == 1 else "TRECHO"),
-            [(rotulo, valor) for rotulo, valor in linhas if valor],
-        )
-    valores = [
-        *dados.componentes,
-        ("VALOR TOTAL R$", dados.valor_total),
-        ("DESCONTO R$", dados.desconto),
-    ]
-    if dados.total_dfe:
-        valores += [
-            ("IBS R$", dados.ibs),
-            ("CBS R$", dados.cbs),
-            ("TOTAL DO DF-E (COM IBS E CBS) R$", dados.total_dfe),
-        ]
-    if dados.a_pagar:
-        valores.append(("VALOR A PAGAR R$", dados.a_pagar))
-    valores += [
-        *(("FORMA PAGAMENTO " + forma, valor) for forma, valor in dados.pagamentos),
-        ("VALOR PAGO R$", dados.valor_pago),
-        ("TROCO R$", dados.troco),
-    ]
-    f.bloco("VALORES", valores)
-    consulta = dados.qr_code.split("?", 1)[0]
-    f.bloco(
-        "CONSULTA",
-        [
-            ("CONSULTE PELA CHAVE DE ACESSO EM", consulta),
-            ("CHAVE DE ACESSO", chave_em_blocos(dados.chave)),
-        ],
-    )
-    passageiro = [("PASSAGEIRO", dados.passageiro)]
-    if dados.tipo_desconto:
-        passageiro.append(("TIPO DE DESCONTO:", dados.tipo_desconto.upper()))
-    f.bloco("PASSAGEIRO", passageiro)
-    f.bloco("IDENTIFICAÇÃO DO BP-E", _identificacao(dados))
-    qr = qr_para_imagem(dados.qr_code)
-    if qr is not None:
-        f.imagem("QR CODE", qr)
-    f.bloco(
-        "ÁREA DE MENSAGEM FISCAL",
-        [
-            ("INFORMAÇÕES FISCAIS", dados.mensagem_fiscal),
-            *[
-                ("AVISO", aviso)
-                for aviso in avisos_sem_valor_fiscal(
-                    "bpe",
-                    dados.ambiente,
-                    dados.protocolo,
-                    tipo_emissao=dados.tipo_emissao,
-                    status=dados.status,
-                )
-            ],
-        ],
-    )
-    if dados.mensagem_contribuinte:
-        f.bloco(
-            "MENSAGEM DE INTERESSE DO CONTRIBUINTE", [("INFORMAÇÕES", dados.mensagem_contribuinte)]
-        )
-
-
 def gerar_dabpe(dados: DadosDabpe) -> bytes:
-    repetidos = para_repetir(dados)
+    from app.danfe.dabpe_desenho import desenhar_dabpe
 
-    def desenhar(pdf: canvas.Canvas, total: int) -> int:
-        pdf.setTitle(f"DABPE {dados.chave}")
-        folhas = Folhas(
-            pdf,
-            total=total,
-            cabecalho=lambda f: _cabecalho(f, repetidos),
-            rodape=lambda f: _rodape(f, repetidos),
-        )
-        _quadros(folhas, dados)
-        return folhas.fechar()
-
-    return duas_passadas(desenhar)
+    return desenhar_dabpe(dados)
 
 
 __all__ = ["DadosDabpe", "TrechoDabpe", "extrair_dabpe", "gerar_dabpe", "moeda"]

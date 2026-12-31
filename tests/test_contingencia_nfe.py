@@ -190,6 +190,11 @@ async def test_svc_indisponivel_contingencia_retorno_e_regularizacao(
         f"/v1/contingencia/{corpo['chave']}/representacao", headers=tenant_pronto["cabecalho"]
     )
     assert pelo_contingencia.status_code == 200
+    com_bobina = await cliente.get(
+        f"/v1/contingencia/{corpo['chave']}/representacao?largura=58",
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert com_bobina.status_code == 422, "a largura é só do cupom da NFC-e"
 
     # Nada a transmitir depois: a SVC já autorizou.
     retransmitir = await cliente.post(

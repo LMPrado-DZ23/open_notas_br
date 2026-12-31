@@ -7,7 +7,8 @@ from io import BytesIO
 import pytest
 from app.danfe import disponiveis, gerar
 from app.danfe.cte import extrair_dacte, gerar_dacte
-from app.danfe.nfce import extrair_cupom, gerar_cupom
+from app.danfe.nfce import extrair_cupom
+from app.danfe.nfce_desenho import gerar_cupom
 from pypdf import PdfReader
 
 from tests.construir import cte, nfe
@@ -43,7 +44,7 @@ class TestCupomNfce:
 
     def test_extrai_pagamento(self, xml_nfce: bytes) -> None:
         dados = extrair_cupom(xml_nfce)
-        assert dados.forma_pagamento == "Dinheiro"
+        assert [forma for forma, _ in dados.pagamentos] == ["Dinheiro"]
         assert dados.valor_total == "38,90"
 
     def test_sem_qr_code_no_xml(self, xml_nfce: bytes) -> None:
@@ -61,11 +62,11 @@ class TestCupomNfce:
 
     def test_conteudo_do_cupom(self, xml_nfce: bytes) -> None:
         corpo = texto(gerar_cupom(extrair_cupom(xml_nfce)))
-        assert "DANFE NFC-e" in corpo
+        assert "Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica" in corpo
         assert "Empresa Exemplo LTDA" in corpo
-        assert "TOTAL" in corpo
+        assert "Valor total R$" in corpo
         assert "38,90" in corpo
-        assert "CHAVE DE ACESSO" in corpo
+        assert "Consulte pela Chave de Acesso em" in corpo
 
     def test_qr_ausente_gera_aviso(self, xml_nfce: bytes) -> None:
         corpo = texto(gerar_cupom(extrair_cupom(xml_nfce)))
@@ -123,11 +124,11 @@ class TestDacte:
         assert len(dados.chaves_nfe) == 1
         assert len(dados.chaves_nfe[0]) == 44
 
-    def test_pdf_paisagem(self, xml_cte: bytes) -> None:
+    def test_pdf_retrato(self, xml_cte: bytes) -> None:
         pdf = gerar_dacte(extrair_dacte(xml_cte))
         assert pdf.startswith(b"%PDF")
         pagina = PdfReader(BytesIO(pdf)).pages[0]
-        assert float(pagina.mediabox.width) > float(pagina.mediabox.height)
+        assert float(pagina.mediabox.width) < float(pagina.mediabox.height)
 
     def test_conteudo_do_dacte(self, xml_cte: bytes) -> None:
         corpo = texto(gerar_dacte(extrair_dacte(xml_cte)))
@@ -137,11 +138,13 @@ class TestDacte:
         assert "Destinatario Exemplo" in corpo
         assert "1.500,00" in corpo
         assert "PRESTAÇÃO DO SERVIÇO" in corpo
-        assert "A VALIDAR" in corpo
+        assert "A VALIDAR" not in corpo
 
-    def test_tomador_nao_informado_aparece(self, xml_cte: bytes) -> None:
+    def test_tomador_nao_informado_fica_em_branco(self, xml_cte: bytes) -> None:
+        """O documento não leva frase nossa no lugar do campo que o XML não trouxe."""
         corpo = texto(gerar_dacte(extrair_dacte(xml_cte)))
-        assert "não informado" in corpo
+        assert "TOMADOR DO SERVIÇO" in corpo
+        assert "não informado" not in corpo
 
 
 class TestRegistro:
@@ -169,7 +172,7 @@ class TestRota:
             headers=cabecalho,
         )
         assert resposta.status_code == 200, resposta.text
-        assert "DANFE NFC-e" in texto(resposta.content)
+        assert "Documento Auxiliar da Nota Fiscal de Consumidor" in texto(resposta.content)
 
     async def test_dacte_pela_api(self, cliente, xml_cte: bytes) -> None:
         criado = await cliente.post("/v1/tenants", json={"slug": "cte-tenant", "nome": "CT-e LTDA"})

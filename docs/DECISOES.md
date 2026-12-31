@@ -5206,3 +5206,117 @@ está riscado.
 
 Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
 `tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).
+## 2026-12-28 — Cupom da NFC-e no modelo do manual 6.0, em 80 mm e 58 mm
+
+Fonte: Manual de Padrões do DANFE NFC-e e QR Code, versão 6.0, itens 3.1.1 a 3.1.8, 3.3 e 3.4.
+
+- A largura é opção do pedido do impresso (`largura=80|58`, padrão 80) nas quatro rotas que geram o cupom e na ferramenta MCP
+  `gerar_representacao`. Fora do cupom ela é recusada, em vez de ignorada. O manual exige papel de 56 mm ou mais e margens laterais
+  de 2 mm ou mais (3.3): 58 mm cabe, com 5 mm de margem (48 mm impressos); em 80 mm, 4 mm (72 mm).
+- O manual não fixa a letra nem a posição das colunas dos itens (3.1.2): código e descrição numa linha, quantidade, unitário e total
+  em colunas na de baixo, para o mesmo desenho servir às duas larguras. QR Code centralizado (figura 5), de 28 mm.
+- Valor unitário e quantidade saem com as casas do XML, sem arredondar: só caem os zeros à direita.
+- Saíram o título "DANFE NFC-e", o rodapé do produto e a frase sobre tributos sem valor: não estão no modelo. O total aproximado
+  dos tributos sai quando o XML traz `vTotTrib`.
+- Limite: o logotipo (3.1.1, opcional) não é impresso no cupom; nenhuma rota recebe logotipo ainda.
+- J24 (58 mm): a biblioteca também recusa largura fora de 80 e 58, e os métodos `pdf_v2` (Python), `pdfV2` e
+  `representacaoContingencia` (TypeScript) aceitam `largura`. Nenhum item do manual impede o cupom em 58 mm. O QR Code
+  mantém os 28 mm nas duas larguras: com o conteúdo no máximo do XSD (1.000 caracteres) o módulo fica com 1,8 ponto a
+  203 dpi e não foi lido na imagem renderizada; até 600 caracteres foi. Falta conferir em impressora térmica.
+
+## 2026-12-28 — DANFSe no modelo do Anexo I da NT 008
+
+Fonte: NT 008 SE/CGNFS-e v1.03.01, itens 2.2 a 2.5 e Anexo I.
+
+- Uma página A4, grade de quatro colunas; texto livre que não cabe termina em reticências (2.4.5) e a linha dos tributos
+  aproximados nunca é cortada. Saíram as folhas de continuação, o código de barras, o rodapé e o endereço da consulta impresso: não
+  estão no modelo. O endereço continua dentro do QR code.
+- Na simulação sai só a faixa "SEM VALOR FISCAL". "NFS-e SEM VALIDADE JURÍDICA" é da nota de teste em produção restrita
+  (homologação). O sinal é o ambiente gravado no registro, nunca o XML: no envio de XML avulso decide o `tpAmb`.
+- A emissão `/v1` de um documento do contrato v2 é reconhecida pela `idempotency_key` (`v2:{modelo}:{referencia}`); em simulação o
+  ADN nem é consultado.
+- Logomarca: a assinatura horizontal oficial (manifesto, F-NFSE-LOGOMARCA-20261228), no quadro de 4,00 x 0,85 cm da NT (p. 17),
+  sem deformar: a imagem é um pouco mais larga que o quadro e sai com 4,00 x 0,79 cm. Sem o arquivo, sai o nome por extenso.
+- Limites: sai Helvetica no lugar de Arial e Microsoft
+  Sans Serif; os campos do Simples Nacional (`regApIBSCBSSN`, `cAtvSN`, `gTribSN`, `vReceitaBrutaSN`) não estão nos XSD versionados e
+  são lidos pelos caminhos da NT, saindo com traço quando ausentes; a atividade do Simples sai só com o código; o canhoto, opcional
+  (nota 13), não sai.
+
+## 2026-12-28 — DAMDFE no modelo do Anexo II do MOC MDF-e 3.00b
+
+Fonte: MOC MDF-e 3.00b, Anexo II, itens 2.1, 2.3, 2.4, 2.5, 2.6.1 e figuras 2.7.1 e 2.7.2.
+
+- A4 em retrato, como nas figuras (o item 2.6.1 admite retrato ou paisagem). O cabeçalho se repete em toda folha, com FL n/N.
+- Modal, tipo do transportador, percurso, tara, capacidades e valor da carga não estão na figura: saem abaixo dela (item 2.1).
+- Nenhum fundo é preenchido. A marca d'água fica centrada e menor, para não passar sob o código de barras e o QR Code, cujos
+  fundos brancos a cortariam.
+- Limites: o logotipo do emitente não é impresso.
+
+Modais (revisão impm2). O aéreo, o aquaviário e o ferroviário saíam com o título e os quadros do rodoviário. Cada um segue
+agora o seu modelo do Anexo II (2.7.3 a 2.7.8), em `app/danfe/mdfe_modais.py`:
+
+- aéreo: "Aeronave", "Voo" e "Aeródromo";
+- aquaviário: a embarcação no cabeçalho, "Dados do Terminal", e quadros para o que o XSD do modal traz além da figura
+  (IRIN, tipo, viagem, portos, navegação, MMSI, comboio e unidades vazias), além de "Qtd. MDF-e Ref." quando há `qMDFe`;
+- ferroviário: "Informações da composição do trem" e "Informações dos vagões" (série, número, sequência, tonelada útil,
+  peso de base de cálculo, peso real e tipo).
+
+O XML de outro emissor nesses modais continua imprimível (a emissão deste motor é só rodoviária). A unidade de transporte
+e a de carga saem com o tipo (`tpUnidTransp`, `tpUnidCarga`), e o papel traz o `xCpl` do emitente e o `infAdFisco`.
+
+## 2026-12-28 — Cupom e DANFSe: achados da revisão impm1
+
+- Cupom: "Valor a Pagar" é o `vNFTot` e, sem ele, o `vNF`. Entre a soma dos itens e ele sai uma linha por componente diferente
+  de zero (ICMS-ST, FCP-ST, monofásico retido, IPI, IPI devolvido, II, serviços, PIS-ST e COFINS-ST, desonerado deduzido e
+  IBS/CBS/IS). O manual 6.0 é anterior a esses componentes: as linhas e os rótulos são acréscimo do projeto, e eles não vão
+  para "Acréscimos", que o manual define como frete, seguro e outras. Item com `indTot` 0 sai com "(não soma no total)".
+- Cupom: nomes das formas de pagamento do Anexo I do leiaute e do IT 2024.002 v1.11; a 99 sai com o `xPag`. O IT 2024.002 v1.11
+  altera a descrição do código 18 sem transcrevê-la: fica "Transferência Bancária".
+- DANFSe: só o `xInfComp` é abreviado (NT 008, 2.1.13 e 2.4.5). A descrição do serviço cede linhas aos demais campos. Quando
+  nem assim tudo cabe na página única (por exemplo, dezenas de itens de pedido), a última linha avisa que há informações
+  fora da folha e manda consultar a nota pela chave.
+- DANFSe: conteúdo com no mínimo 7 pt. Com isso um nome todo em caixa alta termina em reticências perto de 60 letras, antes
+  das 77 da NT, que não cabem na célula de 10,19 cm nesse corpo. O símbolo do QR Code mede 1,52 cm, sem a borda dentro dele.
+
+
+
+## 2026-12-28 — O impresso não leva recado do sistema
+
+- O documento auxiliar mostra a operação, como o real: sem "Impresso gerado do XML", sem "Campos não encontrados" e sem "QR CODE
+  não presente". O que falta no XML volta no cabeçalho `X-Representacao-Avisos` da resposta da rota (nomes de campo do motor,
+  nunca texto do XML). Vale para o DAMDFE e para cada impresso que passar ao modelo; os demais ainda têm as frases antigas.
+\n
+## 2026-12-28 — DACTE no modelo do Anexo II (figuras 5.1 e 5.2)
+
+O DACTE era um relatório em A4 paisagem, com rodapé de recados do projeto. Passa a seguir o modelo do MOC CT-e 4.00,
+Anexo II: A4 retrato, canhoto na primeira folha, cabeçalho repetido, quadros na ordem da figura e um quadro de
+informações específicas para cada modal (`app/danfe/dacte_desenho.py`).
+
+- Campo do modelo sem valor sai em branco; o que falta no XML vai no cabeçalho `X-Representacao-Avisos` da rota.
+- A figura rotula os quatro quadros de pessoa como "REMETENTE": saem como remetente, destinatário, expedidor e
+  recebedor.
+- O que o XML traz e a figura não tem sai em quadro próprio ou no quadro vizinho: indicador de IE do tomador, partilha
+  do ICMS, IBS e CBS, ICMS desonerado, outras quantidades e valor para averbação.
+- O QR Code (22 mm e margem de 3 mm) fica no alto à direita, acima do caminho da marca d'água.
+- Peso em tonelada (`cUnid` 02) sai convertido para quilograma nos quadros em KG; litros, MMBTU e o `tpMed` que não
+  é peso bruto, base ou aferido vão às outras quantidades.
+- `ObsCont` e `ObsFisco` (`xTexto`) saem nos quadros "Uso exclusivo do emissor" e "Reservado ao Fisco".
+- Fora do lugar da figura, por não terem quadro próprio aqui: o texto do CT-e globalizado e o `infAdFisco` saem nas
+  observações gerais. `xCaracAd` não está em figura nenhuma e não é impresso. O canhoto do aéreo é o mesmo dos demais.
+- Limites: sem o logotipo do emitente; o DACTE em FS-DA (`tpEmis` 5) não leva o segundo código de barras.
+
+## 2026-12-28 — DACTE do CT-e Simplificado sobre o mesmo modelo
+
+A NT CT-e 2024.002 não traz figura própria: o simplificado passa de A4 paisagem com rodapé de recados a A4 retrato,
+com o canhoto, o cabeçalho e os quadros do DACTE e um quadro por entrega (`app/danfe/dacte_simp_desenho.py`). O campo
+ausente vai no `X-Representacao-Avisos`.
+
+## 2026-12-28 — DACTE OS no modelo do Anexo II (figuras 6.1 e 6.2)
+
+O DACTE OS era um relatório em A4 paisagem. Passa a A4 retrato, na ordem da figura 6.1, com o canhoto, o cabeçalho e os
+quadros de componentes e de imposto do DACTE (`app/danfe/dacte_os_desenho.py` sobre `dacte_desenho.py`).
+
+- O que o XML traz e a figura não tem sai quando vem informado: desoneração, total dos tributos, partilha, IBS e CBS,
+  TAF e registro estadual do proprietário (este último par também sai quando só um deles vem).
+- O campo ausente vai no aviso da resposta da rota, nunca no papel; sem `qrCodCTe` o espaço fica vazio.
+- O QR Code sai sem moldura, como nas figuras; o fundo branco dele apagava a borda de cima.

@@ -391,19 +391,20 @@ class EtiquetasVolume:
 
 
 class CupomNfce:
-    """Representação `nfce/cupom` — DANFE NFC-e em bobina de 80 mm."""
+    """Representação `nfce/cupom` — DANFE NFC-e em bobina de 80 mm ou 58 mm (`app.danfe.nfce_desenho.com_largura`)."""
 
     tipo = TipoRepresentacao(documento="nfce", formato="cupom")
 
     def gerar(self, xml: bytes) -> bytes:
-        from app.danfe.nfce import extrair_cupom, gerar_cupom
+        from app.danfe.nfce import extrair_cupom
+        from app.danfe.nfce_desenho import gerar_cupom, largura_atual
 
         exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NFC-e", modelo="65")
-        return gerar_cupom(extrair_cupom(xml))
+        return gerar_cupom(extrair_cupom(xml), largura_mm=largura_atual())
 
 
 class Dacte:
-    """Representação `cte/dacte` — DACTE em A4 paisagem, do CT-e e do CT-e Simplificado (mesmo modelo 57).
+    """Representação `cte/dacte` — DACTE em A4 retrato, do CT-e e do CT-e Simplificado (mesmo modelo 57).
 
     O simplificado (`cteSimpProc`/`CTeSimp`, NT CT-e 2024.002) tem outra estrutura (entregas em `det`, um tomador
     só): a raiz do XML escolhe o extrator, e quem pede `dacte` recebe o do documento que mandou.
@@ -427,7 +428,7 @@ class Dacte:
 
 
 class DacteOS:
-    """Representação `cteos/dacte_os` — DACTE OS (CT-e OS, modelo 67) em A4 paisagem."""
+    """Representação `cteos/dacte_os` — DACTE OS (CT-e OS, modelo 67) em A4 retrato."""
 
     tipo = TipoRepresentacao(documento="cteos", formato="dacte_os")
 
@@ -438,7 +439,7 @@ class DacteOS:
 
 
 class Dabpe:
-    """Representação `bpe/dabpe` — DABPE (MOC BP-e 1.00b, Anexo II) em A4 paisagem."""
+    """Representação `bpe/dabpe` — DABPE (MOC BP-e 1.00b, Anexo II) em bobina de 80 mm."""
 
     tipo = TipoRepresentacao(documento="bpe", formato="dabpe")
 
@@ -504,7 +505,7 @@ class DaceResumida:
 
 
 class Damdfe:
-    """Representação `mdfe/damdfe` — DAMDFE em A4 paisagem."""
+    """Representação `mdfe/damdfe` — DAMDFE em A4 retrato."""
 
     tipo = TipoRepresentacao(documento="mdfe", formato="damdfe")
 
