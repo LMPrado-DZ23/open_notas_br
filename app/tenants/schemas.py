@@ -108,8 +108,8 @@ EscopoDeChave = Literal["leitura", "emissao", "eventos", "recebidos", "producao"
 class RotacionarChaveIn(Estrito):
     """Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.
 
-    A chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem restrição
-    pode pedir qualquer escopo; lista vazia é "nenhum".
+    A chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem escopos
+    declarados pode pedir qualquer um, menos `producao`, que só a plataforma concede; lista vazia é "nenhum".
 
     `escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede
     eventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e

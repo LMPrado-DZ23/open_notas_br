@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any
 
 import pytest
+from app.api import deps
 from app.core.security import hash_api_key
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.tenant import Tenant
@@ -202,26 +203,42 @@ class TestRotacaoNaoAmplia:
 
         assert (await _rotacionar(cliente, chave, escopos=[]))["api_key_escopos"] == []
 
-    async def test_chave_sem_restricao_pode_pedir_producao(self, cliente) -> None:
+    async def test_chave_sem_escopos_declarados_nao_se_da_producao(
+        self, cliente, sessao_db
+    ) -> None:
+        """Conceder `producao` é ato da plataforma. Os demais escopos, e a herança sem pedido, seguem como sempre."""
         tenant = await _preparar(cliente, "sem-restricao")
 
-        nova = await _rotacionar(cliente, tenant["api_key"], escopos=["emissao", "producao"])
+        recusada = await cliente.post(
+            "/v1/me/rotacionar-chave",
+            json={"escopos": ["emissao", "producao"]},
+            headers=cabecalho(tenant["api_key"]),
+        )
 
-        assert nova["api_key_escopos"] == ["emissao", "producao"]
+        assert recusada.status_code == 403, recusada.text
+        corpo = recusada.json()
+        assert corpo["codigo"] == "ESCOPO_INSUFICIENTE"
+        assert corpo["escopos_a_mais"] == ["producao"]
+        assert await _rotacoes(sessao_db) == [], "a recusa não registra rotação"
+        herdada = await _rotacionar(cliente, tenant["api_key"])
+        assert herdada["api_key_escopos"] is None
+        demais = ["leitura", "emissao", "eventos", "recebidos"]
+        nova = await _rotacionar(cliente, herdada["api_key"], escopos=demais)
+        assert nova["api_key_escopos"] == demais
 
     async def test_chave_revogada_durante_a_rotacao_continua_revogada(
         self, cliente, sessao_db, monkeypatch
     ) -> None:
         """A revogação entra depois da autenticação e antes da trava: a rotação não pode desfazê-la."""
         tenant = await _preparar(cliente, "revoga-corrida")
-        original = tenant_service.rotacionar_pela_chave
+        original = deps.marcar_consumidor
 
-        async def com_revogacao_no_meio(sessao, registro, **pedido):
-            await tenant_service.revogar_chave(sessao_db, registro.id)
+        async def com_revogacao_no_meio(*args):
+            await original(*args)
+            await tenant_service.revogar_chaves(sessao_db, uuid.UUID(tenant["id"]), ator="admin")
             await sessao_db.commit()
-            return await original(sessao, registro, **pedido)
 
-        monkeypatch.setattr(tenant_service, "rotacionar_pela_chave", com_revogacao_no_meio)
+        monkeypatch.setattr(deps, "marcar_consumidor", com_revogacao_no_meio)
         resposta = await cliente.post(
             "/v1/me/rotacionar-chave", headers=cabecalho(tenant["api_key"])
         )
@@ -295,7 +312,9 @@ class TestRotacaoNaTrilha:
         assert limitada.detalhe == {
             "prefixo_anterior": tenant["api_key_prefix"],
             "prefixo_novo": primeira["api_key_prefix"],
+            "escopos_anteriores": "sem restrição",
             "escopos": "leitura, emissao",
+            "expira_em_anterior": "sem prazo",
             "expira_em": datetime.fromisoformat(primeira["api_key_expira_em"]).isoformat(),
         }
         assert str(sem_limite.tenant_id) == ampla["id"]

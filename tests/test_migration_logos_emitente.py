@@ -12,7 +12,7 @@ import pytest
 from tests.test_migration_auditoria_cadeia import _executar, _sql
 from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar
 
-ANTERIOR = "0098"
+ANTERIOR = "0097"
 
 
 def _logo(tenant: str) -> None:

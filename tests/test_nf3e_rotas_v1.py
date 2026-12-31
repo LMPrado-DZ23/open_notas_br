@@ -34,6 +34,7 @@ from tests.nf3e_comum import (
     ret_evento,
     ret_nf3e,
 )
+from tests.nfe_comum import chave_emitida_pelo_operador
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
@@ -61,19 +62,14 @@ async def _tenant(
     criado = await cliente.post("/v1/tenants", json={"slug": slug, "nome": slug})
     assert criado.status_code == 201, criado.text
     corpo = criado.json()
-    rotacao = await cliente.post(
-        "/v1/me/rotacionar-chave",
-        json={"escopos": list(escopos)},
-        headers={"X-API-Key": corpo["api_key"]},
-    )
-    assert rotacao.status_code == 200, rotacao.text
+    cabecalho = await chave_emitida_pelo_operador(corpo["id"], list(escopos))
     pfx = gerar_pfx()
     await certificados.registrar(
         sessao_db, UUID(corpo["id"]), apelido="a1", pfx=pfx, senha=SENHA.decode()
     )
     await sessao_db.commit()
     return {
-        "cabecalho": {"X-API-Key": rotacao.json()["api_key"]},
+        "cabecalho": cabecalho,
         "tenant_id": UUID(corpo["id"]),
         "cert_der": certificado_der(pfx, SENHA.decode()),
     }

@@ -23,6 +23,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_operador_da_plataforma
 from app.api.deps import resposta_com_segredo
+from app.consumidores import service as consumidores
+from app.consumidores.schemas import AcessoRevogadoOut, VinculoOut
 from app.contrato_v2.tipos import Estrito
 from app.core import auditoria, auditoria_cadeia
 from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
@@ -195,43 +197,56 @@ async def integridade_da_auditoria(
 
 @router.post(
     "/tenants/{tenant_id}/revogar-chave",
-    status_code=204,
-    summary="Revoga a API key de um tenant (operação de plataforma)",
+    response_model=AcessoRevogadoOut,
+    summary="Revoga todas as chaves de um tenant e, se pedido, os vínculos dele (operação de plataforma)",
 )
 async def revogar_chave_do_tenant(
     tenant_id: uuid.UUID,
+    encerrar_vinculos: bool = Query(
+        default=False,
+        description="Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo",
+    ),
     ator: str = Depends(exigir_admin),
     db: AsyncSession = Depends(get_session),
-) -> None:
-    """Mata a credencial sem emitir outra (adendo §5).
+) -> AcessoRevogadoOut:
+    """Mata as chaves da empresa sem emitir outra (adendo §5), diante de vazamento ou desligamento.
 
-    Quem usa: operador diante de vazamento ou desligamento. O tenant fica **sem acesso** até que
-    outra chave seja emitida — comportamento correto para credencial comprometida, e diferente de
-    rotação, que já devolve a nova ao dono.
+    Caem na mesma transação a principal, as anteriores em sobreposição e **todas** as adicionais. Nenhuma chave da empresa
+    vale até que a plataforma ou o consumidor dono emita outra; para impedir também o dono, suspenda o consumidor.
+
+    **O vínculo não cai sozinho:** é a credencial de outro consumidor, que continua acessando a empresa. A resposta lista
+    os que seguem ativos, e `encerrar_vinculos=true` os encerra junto. Repetir com o parâmetro encerra os que ficaram.
+
+    **O corte vale na hora, com qualquer volume de uso:** é confirmado antes do registro na trilha, e nenhum pedido que chegue
+    depois da resposta é aceito. O que já tinha sido aceito termina, menos o lote: as linhas que ele ainda não emitiu param. Se
+    a trilha não responder a tempo, `registro_pendente` vem verdadeiro (também na lista de chaves da empresa); repetir completa o registro sem duplicar.
 
     `404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não
     descobre pelo código de erro).
     """
+    from app.tenants import revogacao
     from app.tenants import service as tenant_service
 
     try:
-        tenant = await tenant_service.revogar_chave(db, tenant_id)
-        # Revogar credencial é ação sensível: a trilha diz quando e para qual tenant, e sobrevive
-        # ao tenant (FK com ON DELETE SET NULL).
-        await auditoria.registrar(
-            db,
-            acao="tenant.revogar_chave",
-            recurso_tipo="tenant",
-            recurso_id=str(tenant_id),
-            tenant_id=tenant_id,
-            ator=ator,
-            resultado="revogada",
-            detalhe={"prefixo_anterior": tenant.api_key_prefix},
+        feito = await consumidores.revogar_acesso(
+            db, tenant_id, ator=ator, encerrar_vinculos=encerrar_vinculos
         )
         await db.commit()
     except tenant_service.ErroDeTenant as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail="tenant não encontrado") from exc
+    registrado = await revogacao.registrar_a_parte(tenant_id)
+    vinculos = [VinculoOut.model_validate(vinculo) for vinculo, _slug in feito.vinculos]
+    for saida, (_vinculo, slug) in zip(vinculos, feito.vinculos, strict=True):
+        saida.consumidor = slug
+    return AcessoRevogadoOut(
+        tenant_id=tenant_id,
+        chaves_encerradas=feito.chaves_encerradas,
+        vinculos_encerrados=vinculos if encerrar_vinculos else [],
+        vinculos_ativos=[] if encerrar_vinculos else vinculos,
+        lotes_interrompidos=feito.lotes_interrompidos,
+        registro_pendente=not registrado,
+    )
 
 
 @router.post(

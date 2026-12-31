@@ -69,6 +69,9 @@ ROTAS_ADMIN: dict[str, str] = {
     "POST /v1/admin/dlq/{item_id}/descartar": "descarte de item da DLQ com tenant_id explícito (ADR 0001)",
     "POST /v1/admin/tenants/{tenant_id}/revogar-chave": "revogação de chave pelo operador",
     "POST /v1/admin/tenants/{tenant_id}/chave": "chave nova emitida pelo operador",
+    "GET /v1/admin/tenants/{tenant_id}/chaves": "chaves da empresa, sem segredo, vistas pelo operador",
+    "POST /v1/admin/tenants/{tenant_id}/chaves": "chave adicional criada pelo operador",
+    "DELETE /v1/admin/tenants/{tenant_id}/chaves/{chave_id}": "chave adicional revogada pelo operador",
     "PUT /v1/admin/tenants/{tenant_id}/producao": "produção do v2 habilitada pelo operador (ONB-070)",
     "PUT /v1/admin/tenants/{tenant_id}/papeis-dce": "papéis da DC-e declarados pelo operador (ONB-181)",
     "POST /v1/admin/consumidores/{consumidor_id}/credenciais": "credencial de consumidor emitida pelo operador "

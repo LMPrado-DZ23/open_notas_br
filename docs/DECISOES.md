@@ -3949,8 +3949,7 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
 - **Rotação de chave não amplia.** Pela própria chave, a nova tem escopos contidos nos atuais e prazo não maior; o que não é
   pedido é herdado. Vale para a credencial que uma credencial cria para a mesma conta (`limitar_a_credencial`): a chave trocada, o
   vínculo que o tenant autoriza e a credencial que o consumidor emite, que antes limitava os escopos e não o prazo.
-  **Exceção declarada:** a empresa que o consumidor cria (`POST /v1/consumidor/tenants`) nasce com chave própria, sem prazo nem
-  restrição de escopo. É conta nova, e é assim que o cadastro de clientes funciona.
+  A empresa que o consumidor cria era exceção; deixou de ser em 2026-12-28 (várias chaves por empresa).
 - **`exportacao` no vínculo** é conferido como `emissao`: a chave de tenant não tem o escopo `exportacao`, e é com `emissao` que
   ela já exporta. Vínculo gravado não é revisto quando a chave muda: revogar é ato à parte.
 - **Ampliar é da plataforma:** `POST /v1/admin/tenants/{tenant_id}/chave`. `escopos` e `dias_validade` são obrigatórios, para
@@ -4007,8 +4006,7 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
   valor. Variável que já existia e ganhou faixa (`WEBHOOK_TIMEOUT_SECONDS`) não impede. Em texto, vazio continua sendo valor.
 - **`/metrics` fechado por padrão** fora de `development` e `test` (404 sem `METRICAS_TOKEN`). `/health` segue aberto, porque é contrato
   e sonda; a restrição dele é do proxy.
-- **Vínculo com consumidor inexistente** responde 404 com texto neutro. O status ainda separa quem existe (201) de quem não existe:
-  unificar exigiria mudar o contrato da rota.
+- **Vínculo com consumidor inexistente** respondia 404 com texto neutro. Desde 2026-12-28 a resposta é a mesma nos dois casos.
 
 - **`ISS_NAO_APURADO` que reconsultar não resolve** (revisão trem2n): no optante do Simples sem retenção, nos regimes
   especiais (microempresa municipal, estimativa, sociedade de profissionais) e na tributação fora do município, o manual
@@ -5402,3 +5400,81 @@ tabela ainda não publicada: entram quando ela sair.
 do equipamento (9), número do cupom (6), código (6) e DV (ER SAT 2.29.04, 4.7, p. 122; `sources/oficiais/sat-2026-12-28/`). Sem `tpEmis`.
 O número começa em 000001 e reinicia depois de 999999 (p. 68 e 110); 000000 é o cupom do teste fim a fim (p. 24). A 1329 recusa o número
 zerado; a série e o código não são conferidos.
+## 2026-12-28 — Várias chaves por empresa, criação idempotente e troca pelo dono
+
+- **Quem manda nas chaves da empresa é o consumidor dono ou a plataforma.** O escopo de consumidor `chaves` é novo e fica fora do padrão:
+  a credencial que já existia (`tenants`, `credenciais`) não ganha o poder de obter chave de empresa que já opera. Chave de empresa nunca
+  cria chave. Vinculado, alheio e inexistente recebem o mesmo 404.
+- **A chave adicional administra só o que o escopo diz.** `webhook` e `cadastro_fiscal` abrem as rotas deles, inclusive a leitura; o resto
+  da administração fica fora de toda chave adicional. `producao` não entra em chave adicional nem pela plataforma: produção é da principal.
+- **`cadastro_fiscal` não abre produção.** Em produção, só atualiza o cadastro que já existe no município e já diz o mesmo
+  prestador: completar o prestador de um cadastro que não o diz é da chave principal. Em homologação, onde nada tem valor fiscal, cria e
+  também completa o prestador em branco, salvo se a empresa está só em produção. Prestador já dito não é trocado nem apagado: outro CNPJ vira
+  outro cadastro, e o pedido que omite `cnpj_prestador` responde `403`.
+- **`producao` só a plataforma concede, também à chave sem escopos declarados.** Em `POST /v1/me/rotacionar-chave`, essa chave podia pedir
+  qualquer escopo; agora `producao` responde `403 ESCOPO_INSUFICIENTE` e o caminho é `POST /v1/admin/tenants/{tenant_id}/chave`. Os demais
+  escopos e a herança sem pedido não mudam. A chave que já tem `producao` continua podendo mantê-la na rotação, sem prazo maior. Vínculo,
+  chave adicional, criação de empresa e credencial de consumidor nunca aceitaram `producao`.
+- **Ordem única das travas: empresa, depois a credencial `nbc_` de quem pede, depois chaves e vínculos, depois a trilha** (`app/db/empresa_travada.py`). Com ordem inversa, a revogação do
+  acesso podia ser desfeita pelo banco ao cruzar com outra operação. Travam a empresa primeiro: criar e revogar chave adicional, rotação pela
+  própria chave, troca pelo dono, emissão e revogação pela plataforma, reposição da criação, autorizar e revogar vínculo e emitir a
+  credencial dele. O registro na trilha grava antes o que a sessão tem pendente, como a mudança da própria empresa, e só então pega a cabeça da
+  cadeia; isso vale para toda operação que audita. A criação de empresa grava uma linha nova, que ninguém mais disputa.
+- **Revogar não espera por quem grava.** A trava da empresa é `FOR NO KEY UPDATE`: põe em fila quem muda chave e convive com quem só insere.
+  Para a troca do hash caber nela, a unicidade de `tenants.api_key_hash` e do hash do vínculo virou índice único parcial (0097), com a
+  mesma garantia. Vale para a revogação do acesso, de uma adicional e de um vínculo.
+- **A revogação do acesso corta primeiro e registra depois** (`app/tenants/revogacao.py`). O corte de todas as credenciais é uma transação
+  só, sem passar pela fila da trilha, e deixa anotado na empresa o que falta registrar, com o autor. O registro vem em seguida e apaga a
+  anotação na mesma transação: cada revogação entra na trilha uma vez, mesmo com queda no meio, repetição ou chave nova emitida ao mesmo
+  tempo. Se a trilha não responde em 5 s, ou falha por qualquer motivo, a resposta traz `registro_pendente`, que também aparece na lista de
+  chaves da empresa e na métrica `opennotas_revogacoes_por_registrar`; repetir, ou criar, trocar ou emitir chave, completa. Adicional e vínculo
+  continuam numa transação só com a trilha: sem a trava que esperava, a fila da trilha é curta e anda na ordem de chegada.
+- **A revogação do acesso para o lote na fila.** O lote é emissão nova feita depois pelo worker. As linhas ainda não emitidas ficam como
+  ignoradas e o lote como falho, também se uma chave nova sair antes de o worker chegar nele. O lote de um vínculo só para se o vínculo for
+  encerrado. Revogar uma adicional sozinha não para lote: ele não guarda qual chave o pediu.
+- **Suspender o consumidor para os lotes que ele pediu.** O dono do lote é o consumidor gravado nele (`batch_jobs.consumidor_id`); sem ele, o dono da
+  empresa. Só os dele param, em qualquer empresa: na empresa de um dono suspenso, o lote do vinculado segue, como a credencial dele. A linha em
+  curso termina, as outras ficam como não emitidas, e a contagem sai na resposta e, se houver, na trilha. O worker confere a situação do consumidor
+  antes de cada linha, e a reativação para o lote que tenha entrado junto com a suspensão: reativar religa chaves, nunca lote parado.
+- **Quem trabalha antes de gravar confere a credencial de novo** (`reconferir_credencial`, `app/api/deps.py`). Vale para rota que lê arquivo ou
+  consulta a rede entre conferir a chave e gravar, ou que deixa serviço para depois: envio de lote, exportação, certificado A1, webhook e
+  reentrega, termo do procurador, vínculo e rotação. A conferência trava a empresa só depois do trabalho demorado: a revogação vem inteira
+  antes, e o pedido recebe `401` sem gravar nada, ou inteira depois, e alcança o que foi gravado. O retorno do OAuth de frete chega sem chave:
+  vale o `state`, que não atravessa um corte de acesso. A segunda conferência aplica as mesmas regras da entrada, pela mesma função: autenticar
+  não basta, porque a principal trocada com sobreposição ainda autentica e já não administra a empresa (`403`). A cota fica de fora: a
+  requisição já foi contada. Ficam de fora a emissão unitária e os eventos, em que o pedido já aceito termina, e o
+  cadastro curto, em que gravar um instante antes do corte daria no mesmo.
+- **A credencial `nbc_` também é conferida de novo antes de deixar acesso** (`reconferencia_do_consumidor`, `app/consumidores/deps.py`): criar empresa
+  (e repor a chave dela), criar adicional, trocar a principal, emitir credencial de vínculo ou outra `nbc_` e configurar o webhook do consumidor.
+  Ela fica travada até o fim da transação, depois da empresa: a revogação vem antes, e o pedido recebe `401` sem deixar nada, ou espera e, quando
+  responde, o que foi criado já aparece na lista de chaves. A trava não alcança a suspensão do consumidor, que não espera por ninguém: a chave
+  gravada no mesmo instante existe, mas não vale enquanto durar a suspensão.
+- **Quem pediu chave antes de o corte ser confirmado cai com ele:** criar adicional ou trocar a principal que esperava a revogação responde
+  `409 REVOGACAO_SIMULTANEA`. Repetir depois vale: aí a decisão é posterior ao corte. `tenants.acesso_revogado_em` guarda o último corte e não
+  se apaga com a chave nova.
+- **Lote interrompido diz o que cada linha virou.** Ao rodar de novo depois de uma queda, a linha com nota encerrada fica `ja_existia`, e a que
+  tem nota sem desfecho fica `ignorada` com `invoice_id` e `situacao`; só a que não tem nota diz que não foi emitida. Lote finalizado não se refaz.
+- **Teto de chaves em vigor por empresa:** `CHAVES_ATIVAS_POR_EMPRESA` (20). No teto, `409 CHAVES_LIMITE`. As principais anteriores em
+  sobreposição contam à parte, com o mesmo teto, e a troca sem sobreposição nunca é barrada.
+- **A empresa nova nasce com `leitura`, `emissao`, `eventos` e `recebidos`** e com o prazo da credencial que a cria. Antes a chave saía sem
+  restrição e sem prazo. O que ela podia de fato continua igual, menos trocar-se por uma com `producao`, que passa pela plataforma.
+  `POST /v1/tenants` (plataforma) não mudou.
+- **A troca pelo dono amplia, menos `producao`: nunca a cria, devolve nem prolonga.** Só passa adiante a que está em vigor, até o mesmo
+  vencimento. Vencida ou revogada a chave, a nova sai sem `producao` e a resposta diz (`producao_retirada`): conceder de novo é ato da
+  plataforma. Chave sem escopos declarados vira lista explícita, a mesma da empresa nova. O prazo nunca passa do da credencial que pede.
+- **A plataforma revoga o acesso inteiro da empresa:** `POST /v1/admin/tenants/{tenant_id}/revogar-chave` encerra a principal, as anteriores e
+  as adicionais na mesma transação. Pedido já aceito termina. O vínculo é credencial de outro consumidor: a resposta (`200`, antes `204`) lista os ativos, e
+  `encerrar_vinculos=true` os encerra junto. O consumidor dono ainda pode emitir outra chave; para impedir também isso, suspende-se o consumidor.
+- **Sobreposição: zero por padrão, até 900 s.** A principal anterior vira chave adicional com prazo: opera documentos e não administra, nem
+  se renova. Repetir a troca com sobreposição não derruba quem ainda usa a antiga; trocar sem sobreposição encerra
+  todas as anteriores, e não mexe nas adicionais nem nos vínculos.
+- **A `Idempotency-Key` da criação não vence.** O que vence é a reposição da credencial perdida: 15 minutos, só para a mesma
+  credencial (ou operador) que criou, e só se a entregue nunca foi usada. Requisição da empresa recusada por escopo ou cota também conta como uso
+  (`em_uso_desde`), embora fique fora do contador. Fora disso a repetição devolve o recurso sem credencial.
+- **Autorização para identificador que ninguém tem fica gravada e nunca passa a valer**, nem se o identificador for criado depois: quem
+  autorizou não sabia de quem se tratava. O `consumidor_id` só aparece para a empresa depois que o autorizado emite a credencial.
+- **O worker de contingência olha a empresa, não só a principal:** transmite se a principal tem `emissao` ou se alguma
+  adicional em vigor tem. Da principal só se olham os escopos, como antes. Com a principal só de
+  leitura, a nota emitida em contingência por outra chave perderia o prazo legal. Pela mesma razão, a revogação não para
+  a transmissão da nota que já foi emitida em contingência.
+- **Escopo de consumidor `modulos` não foi criado:** nenhuma rota o usa ainda. A lista padrão é fechada e tem teste, então ele nascerá fora.

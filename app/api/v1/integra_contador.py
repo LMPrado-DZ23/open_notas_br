@@ -26,12 +26,12 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import reconferir_credencial, tenant_atual
 from app.api.v1.tributario import erro_do_simples
 from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
@@ -486,17 +486,24 @@ class _Contexto:
 
     def __init__(
         self,
+        request: Request,
         response: Response,
         tenant: Tenant = Depends(tenant_atual),
         db: AsyncSession = Depends(get_session),
         settings: Settings = Depends(get_settings),
         fabrica: integra.FabricaTransporte = Depends(obter_fabrica_transporte),
     ) -> None:
+        self.request = request
         self.response = response
         self.tenant = tenant
         self.db = db
         self.settings = settings
         self.fabrica = fabrica
+
+    async def reconferir(self, ambiente: str) -> None:
+        """Depois da rede e antes de guardar acesso: a credencial e a habilitação do ambiente, como na entrada."""
+        await reconferir_credencial(self.request, self.db)
+        integra.exigir_ambiente(cast(Ambiente, ambiente), self.tenant, self.settings)
 
     def _medido(self, atual: consumo.Consumo) -> None:
         self.response.headers[CABECALHO_CONSUMO] = (
@@ -1068,6 +1075,7 @@ async def enviar_termo_procurador(
         procurador=_identificacao(pedido.procurador),
         contribuinte=_identificacao(pedido.contribuinte),
         xml_base64=pedido.xml_base64,
+        antes_de_gravar=lambda: contexto.reconferir(pedido.ambiente),
     )
     return TermoProcuradorOut(procurador=registro.procurador, expira_em=registro.expira_em)
 

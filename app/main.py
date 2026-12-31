@@ -429,15 +429,16 @@ def criar_app() -> FastAPI:
         from app.db.models.dlq import ItemDLQ
         from app.db.models.enums import StatusFatura
         from app.db.models.invoice import Invoice
+        from app.db.models.tenant import Tenant
         from app.db.session import obter_sessionmaker
 
         agora = time.monotonic()
-        estado_banco: tuple[float, dict[str, int], int] | None = getattr(
+        estado_banco: tuple[float, dict[str, int], int, int] | None = getattr(
             app.state, "metricas_estado", None
         )
         if estado_banco is None or agora - estado_banco[0] > 5.0:
             dlq: dict[str, int] = {}
-            pendentes = 0
+            pendentes = por_registrar = 0
             try:
                 async with obter_sessionmaker()() as sessao:
                     resultado = await sessao.execute(
@@ -450,11 +451,21 @@ def criar_app() -> FastAPI:
                         )
                         or 0
                     )
+                    por_registrar = int(
+                        await sessao.scalar(
+                            select(func.count()).where(Tenant.revogacoes_a_registrar.is_not(None))
+                        )
+                        or 0
+                    )
             except Exception:  # banco fora já aparece em /health; métrica não derruba o scrape
                 logger.warning("metricas_estado_indisponivel")
-            estado_banco = (agora, dlq, pendentes)
+            estado_banco = (agora, dlq, pendentes, por_registrar)
             app.state.metricas_estado = estado_banco
-        corpo += renderizar_estado(dlq=estado_banco[1], pendentes=estado_banco[2])
+        corpo += renderizar_estado(
+            dlq=estado_banco[1],
+            pendentes=estado_banco[2],
+            revogacoes_por_registrar=estado_banco[3],
+        )
 
         from app.core.metrics import renderizar_avisos
         from app.webhooks import proativos

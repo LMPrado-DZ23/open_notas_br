@@ -15,15 +15,20 @@ from typing import Literal, Self
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.consumidores.escopos import (
-    ESCOPOS_CONSUMIDOR,
+    ESCOPOS_CONSUMIDOR_PADRAO,
+    ESCOPOS_DA_EMPRESA,
     ESCOPOS_DELEGADOS,
     EscopoConsumidor,
+    EscopoDaEmpresa,
+    EscopoDeChaveAdicional,
     EscopoVinculo,
 )
 from app.consumidores.service import Relacao
 from app.contrato_v2.tipos import Estrito
 from app.core.ufs import siglas
 from app.exportacao.tipos import Direcao, Documento
+from app.tenants.schemas import EscopoDeChave, TenantCreate, TenantKeyRotacionadaOut
+from app.tenants.service import SOBREPOSICAO_MAXIMA_S
 from notasbr.cadastros import cnpj_valido, normalizar_cnpj
 
 _PADRAO_SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
@@ -40,11 +45,15 @@ def _slug(valor: str) -> str:
 
 
 class ConsumidorCreate(Estrito):
-    """Consumidor novo (operação de plataforma). Sem `escopos`, a primeira credencial recebe todos."""
+    """Consumidor novo (operação de plataforma).
+
+    Sem `escopos`, a primeira credencial recebe `leitura`, `tenants`, `vinculos`, `credenciais` e `webhooks`. Os demais, como
+    `chaves`, só entram quando pedidos.
+    """
 
     slug: str = Field(..., min_length=2, max_length=64, examples=["brizu"])
     nome: str = Field(..., min_length=2, max_length=200, examples=["Brizu"])
-    escopos: list[EscopoConsumidor] = Field(default_factory=lambda: list(ESCOPOS_CONSUMIDOR))
+    escopos: list[EscopoConsumidor] = Field(default_factory=lambda: list(ESCOPOS_CONSUMIDOR_PADRAO))
 
     @field_validator("slug")
     @classmethod
@@ -62,6 +71,19 @@ class ConsumidorOut(BaseModel):
     created_at: datetime
     #: Cota própria por minuto (2ª fatia). Nula = padrão da configuração.
     limite_requisicoes_por_minuto: int | None = None
+
+
+class ConsumidorAjustadoOut(ConsumidorOut):
+    lotes_interrompidos: int = Field(
+        description="Lotes deste consumidor, na fila ou em curso, que a mudança de situação parou"
+    )
+
+
+class PaginaConsumidores(BaseModel):
+    total: int
+    limite: int
+    deslocamento: int
+    itens: list[ConsumidorOut]
 
 
 class ConsumidorAjusteIn(Estrito):
@@ -100,7 +122,16 @@ class CredencialConsumidorEmitidaOut(CredencialConsumidorOut):
 
 
 class ConsumidorCriadoOut(ConsumidorOut):
-    credencial: CredencialConsumidorEmitidaOut
+    ja_existia: bool = Field(
+        default=False,
+        description="Repetição com a mesma `Idempotency-Key`: nada foi criado de novo",
+    )
+    credencial: CredencialConsumidorEmitidaOut | None = Field(
+        description=(
+            "A primeira credencial. Nula só na repetição, quando a credencial da criação já foi usada, trocada ou passou "
+            "de 15 minutos: emita outra em `POST /v1/admin/consumidores/{consumidor_id}/credenciais`"
+        )
+    )
 
 
 class TenantDoConsumidorOut(BaseModel):
@@ -115,8 +146,144 @@ class TenantDoConsumidorOut(BaseModel):
 
 
 class TenantDoConsumidorCriadoOut(TenantDoConsumidorOut):
-    api_key: str = Field(..., description="Chave do tenant, em claro, exibida uma única vez.")
+    ja_existia: bool = Field(
+        default=False,
+        description="Repetição com a mesma `Idempotency-Key`: nada foi criado de novo",
+    )
+    api_key: str | None = Field(
+        ...,
+        description=(
+            "Chave do tenant, em claro, exibida uma única vez. Nula só na repetição, quando a chave da criação já foi usada, "
+            "trocada ou passou de 15 minutos: gere outra em `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`"
+        ),
+    )
+    api_key_prefix: str
+    api_key_escopos: list[str] | None = None
+    api_key_expira_em: datetime | None = None
     webhook_secret: str | None = None
+
+
+class TenantDoConsumidorIn(TenantCreate):
+    """Empresa nova do consumidor. A chave dela nasce com escopos declarados e sem `producao`, e o prazo nunca passa do
+    da credencial que a cria."""
+
+    escopos: list[EscopoDaEmpresa] = Field(
+        default_factory=lambda: list(ESCOPOS_DA_EMPRESA),
+        min_length=1,
+        description="Escopos da chave. Sem o campo: leitura, emissao, eventos e recebidos",
+    )
+    dias_validade: int | None = Field(
+        default=None,
+        ge=1,
+        le=3650,
+        description="Prazo da chave. Sem o campo, vale o da credencial que cria a empresa",
+    )
+
+
+class ChaveAdicionalIn(Estrito):
+    """Chave adicional da empresa. Os três campos são obrigatórios: acesso amplo ou sem prazo é escolha escrita."""
+
+    nome: str = Field(..., min_length=1, max_length=120, examples=["IA do cliente"])
+    escopos: list[EscopoDeChaveAdicional] = Field(
+        ...,
+        min_length=1,
+        description=(
+            'Só leitura: `["leitura"]`. `webhook` (`/v1/me/webhook` e `/v2/webhooks`) e `cadastro_fiscal` '
+            "(`/v1/me/config-fiscal`, sem trocar de ambiente) só entram quando pedidos"
+        ),
+    )
+    dias_validade: int | None = Field(
+        ...,
+        ge=1,
+        le=3650,
+        description="`null` = sem prazo próprio: vale o da credencial que cria a chave, se ela tiver",
+    )
+
+
+class ChaveAdicionalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    nome: str
+    prefixo: str
+    escopos: list[str] | None = None
+    expira_em: datetime | None = None
+    revogada_em: datetime | None = None
+    principal_anterior: bool = Field(
+        default=False,
+        description="A chave principal que foi trocada e ainda vale até `expira_em` (sobreposição da troca)",
+    )
+    created_at: datetime
+
+
+class ChaveAdicionalCriadaOut(ChaveAdicionalOut):
+    api_key: str = Field(
+        ...,
+        description="Chave em claro (`X-API-Key`). Guarde agora: o servidor guarda só o hash e não a exibe de novo.",
+    )
+
+
+class ChavePrincipalOut(BaseModel):
+    """A chave principal da empresa, sem segredo."""
+
+    prefixo: str
+    escopos: list[str] | None = Field(description="Nulo = chave antiga, sem escopos declarados")
+    expira_em: datetime | None
+    revogada_em: datetime | None
+
+
+class ChavesDaEmpresaOut(BaseModel):
+    principal: ChavePrincipalOut
+    adicionais: list[ChaveAdicionalOut]
+    registro_pendente: bool = Field(
+        description=(
+            "Há revogação já feita que ainda não entrou na trilha. O acesso está cortado do mesmo jeito; a próxima criação, "
+            "troca ou revogação de chave completa o registro"
+        )
+    )
+
+
+class TrocarChaveIn(Estrito):
+    """Troca da chave principal pelo consumidor dono, sem a atual. O que for omitido é herdado."""
+
+    escopos: list[EscopoDeChave] | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Sem o campo, os da atual; se ela não tem escopos declarados, `leitura`, `emissao`, `eventos` e `recebidos`. "
+            "`producao` só é aceito se a atual já tem, e só passa adiante com ela em vigor; vencida ou revogada, a nova sai "
+            "sem `producao` e `producao_retirada` diz isso"
+        ),
+    )
+    dias_validade: int | None = Field(
+        default=None,
+        ge=1,
+        le=3650,
+        description=(
+            "Sem o campo, o prazo da atual (vencida: `422`). `null` = sem prazo próprio. Com `producao`, o vencimento nunca "
+            "passa do da atual: `null` fica com o dela, e mais que isso é `403`"
+        ),
+    )
+    sobreposicao_segundos: int = Field(
+        default=0,
+        ge=0,
+        le=SOBREPOSICAO_MAXIMA_S,
+        description=(
+            "Por quanto tempo a chave anterior ainda opera documentos. Ela não administra a empresa nem troca chave nesse "
+            "intervalo. Sem o campo, deixa de valer na hora"
+        ),
+    )
+
+
+class ChaveTrocadaOut(TenantKeyRotacionadaOut):
+    chave_anterior_valida_ate: datetime | None = None
+    producao_retirada: bool = Field(
+        default=False,
+        description=(
+            "A anterior tinha `producao` (ou não tinha escopos declarados) e a nova não tem. Quem a concede de novo é a "
+            "plataforma"
+        ),
+    )
 
 
 class EmpresaIn(Estrito):
@@ -252,7 +419,15 @@ class VinculoOut(BaseModel):
 
     id: uuid.UUID
     tenant_id: uuid.UUID
-    consumidor_id: uuid.UUID
+    consumidor_id: uuid.UUID | None = Field(
+        description=(
+            "Para o tenant, nulo até o consumidor emitir a credencial do vínculo: antes disso, a autorização não diz se o "
+            "identificador informado existe"
+        )
+    )
+    consumidor: str | None = Field(
+        default=None, description="Identificador do consumidor, como o tenant o informou"
+    )
     escopos: list[str]
     autorizado_por: str
     created_at: datetime
@@ -261,6 +436,26 @@ class VinculoOut(BaseModel):
     chave_emitida_em: datetime | None = None
     expira_em: datetime | None = None
     delegacao: dict[str, object] | None = None
+
+
+class AcessoRevogadoOut(BaseModel):
+    tenant_id: uuid.UUID
+    chaves_encerradas: int = Field(
+        description="Chaves que caíram além da principal: adicionais e anteriores ainda em sobreposição"
+    )
+    vinculos_encerrados: list[VinculoOut]
+    vinculos_ativos: list[VinculoOut] = Field(
+        description="Autorizações a outros consumidores que **continuam valendo**; `encerrar_vinculos=true` as encerra"
+    )
+    lotes_interrompidos: int = Field(
+        description="Lotes pedidos pelo acesso cortado que estavam na fila ou em curso: as linhas ainda não emitidas não serão"
+    )
+    registro_pendente: bool = Field(
+        description=(
+            "O acesso está cortado, mas a trilha não respondeu a tempo. Repita a chamada: ela só completa o registro, com "
+            "o autor da primeira"
+        )
+    )
 
 
 class VinculoCredencialOut(VinculoOut):

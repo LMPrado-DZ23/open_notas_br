@@ -37,6 +37,7 @@ from app.integra_contador.simulador import SimuladorIntegraContador
 from app.integra_contador.simulador_base import PDF_SIMULADO
 from sqlalchemy import select, update
 
+from tests.nfe_comum import chave_emitida_pelo_operador
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 CONTRATANTE = "11222333000181"
@@ -72,13 +73,9 @@ async def _tenant(cliente, escopos: list[str] | None = None) -> dict[str, str]:
     )
     assert criado.status_code == 201, criado.text
     tenant = criado.json()
-    rotacao = await cliente.post(
-        "/v1/me/rotacionar-chave",
-        json={"escopos": escopos or ["leitura", "emissao"]},
-        headers={"X-API-Key": tenant["api_key"]},
-    )
-    assert rotacao.status_code == 200, rotacao.text
-    return {"id": tenant["id"], "X-API-Key": rotacao.json()["api_key"]}
+    # Pela plataforma: `producao` não se pede com a própria chave.
+    cabecalho = await chave_emitida_pelo_operador(tenant["id"], escopos or ["leitura", "emissao"])
+    return {"id": tenant["id"], **cabecalho}
 
 
 def _cab(tenant: dict[str, str], **extra: str) -> dict[str, str]:

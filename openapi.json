@@ -3333,8 +3333,8 @@
         "tags": [
           "admin"
         ],
-        "summary": "Revoga a API key de um tenant (operação de plataforma)",
-        "description": "Mata a credencial sem emitir outra (adendo §5).\n\nQuem usa: operador diante de vazamento ou desligamento. O tenant fica **sem acesso** até que\noutra chave seja emitida — comportamento correto para credencial comprometida, e diferente de\nrotação, que já devolve a nova ao dono.\n\n`404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não\ndescobre pelo código de erro).",
+        "summary": "Revoga todas as chaves de um tenant e, se pedido, os vínculos dele (operação de plataforma)",
+        "description": "Mata as chaves da empresa sem emitir outra (adendo §5), diante de vazamento ou desligamento.\n\nCaem na mesma transação a principal, as anteriores em sobreposição e **todas** as adicionais. Nenhuma chave da empresa\nvale até que a plataforma ou o consumidor dono emita outra; para impedir também o dono, suspenda o consumidor.\n\n**O vínculo não cai sozinho:** é a credencial de outro consumidor, que continua acessando a empresa. A resposta lista\nos que seguem ativos, e `encerrar_vinculos=true` os encerra junto. Repetir com o parâmetro encerra os que ficaram.\n\n**O corte vale na hora, com qualquer volume de uso:** é confirmado antes do registro na trilha, e nenhum pedido que chegue\ndepois da resposta é aceito. O que já tinha sido aceito termina, menos o lote: as linhas que ele ainda não emitiu param. Se\na trilha não responder a tempo, `registro_pendente` vem verdadeiro (também na lista de chaves da empresa); repetir completa o registro sem duplicar.\n\n`404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não\ndescobre pelo código de erro).",
         "operationId": "revogar_chave_do_tenant_v1_admin_tenants__tenant_id__revogar_chave_post",
         "parameters": [
           {
@@ -3346,6 +3346,18 @@
               "format": "uuid",
               "title": "Tenant Id"
             }
+          },
+          {
+            "name": "encerrar_vinculos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo",
+              "default": false,
+              "title": "Encerrar Vinculos"
+            },
+            "description": "Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo"
           },
           {
             "name": "Authorization",
@@ -3381,8 +3393,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcessoRevogadoOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -4208,7 +4227,7 @@
           "tenants"
         ],
         "summary": "Gera nova API key e invalida a anterior",
-        "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.",
+        "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem escopos\ndeclarados pode pedir qualquer um, menos `producao`, que só a administração da plataforma concede.",
         "operationId": "rotacionar_chave_v1_me_rotacionar_chave_post",
         "parameters": [
           {
@@ -4938,8 +4957,27 @@
           "consumidores"
         ],
         "summary": "Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)",
+        "description": "A chave nasce com os escopos de `escopos` (sem o campo: leitura, emissao, eventos e recebidos), nunca com `producao`, e com prazo que não passa do da credencial que cria a empresa. Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e anula a perdida; fora disso, vem nula.",
         "operationId": "criar_tenant_v1_consumidor_tenants_post",
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -4964,7 +5002,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TenantCreate"
+                "$ref": "#/components/schemas/TenantDoConsumidorIn"
               }
             }
           }
@@ -4972,6 +5010,16 @@
         "responses": {
           "201": {
             "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDoConsumidorCriadoOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Já criado por esta chave",
             "content": {
               "application/json": {
                 "schema": {
@@ -5002,6 +5050,55 @@
         "summary": "Tenants que o consumidor alcança (dono ou vinculado)",
         "operationId": "listar_tenants_v1_consumidor_tenants_get",
         "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 200,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sem o campo, todos",
+              "title": "Limite"
+            },
+            "description": "Sem o campo, todos"
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -5106,6 +5203,286 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/chaves": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Chaves da empresa: a principal e as adicionais, sem segredo",
+        "operationId": "listar_chaves_da_empresa_v1_consumidor_tenants__tenant_id__chaves_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChavesDaEmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Cria uma chave adicional da empresa, sem tocar nas que já existem",
+        "description": "Nome, escopos e validade próprios, e revogação própria. A chave não troca nem cria chave, não alcança certificado, CSC, credencial nem vínculo e não tem `producao`. Prazo maior que o da credencial que a cria é `403 ESCOPO_INSUFICIENTE`.",
+        "operationId": "criar_chave_da_empresa_v1_consumidor_tenants__tenant_id__chaves_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaveAdicionalIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveAdicionalCriadaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}": {
+      "delete": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Revoga uma chave adicional da empresa; as outras continuam valendo",
+        "operationId": "revogar_chave_da_empresa_v1_consumidor_tenants__tenant_id__chaves__chave_id__delete",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "chave_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chave Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveAdicionalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/rotacionar-chave": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)",
+        "description": "A conta, a numeração, os documentos e a idempotência são os mesmos: só a credencial muda. A anterior deixa de valer na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave. A troca nunca cria, devolve nem prolonga `producao`: veja `escopos`, `dias_validade` e `producao_retirada`.",
+        "operationId": "trocar_chave_da_empresa_v1_consumidor_tenants__tenant_id__rotacionar_chave_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrocarChaveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveTrocadaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -5835,8 +6212,27 @@
           "consumidores"
         ],
         "summary": "Cria um consumidor e a primeira credencial (operação de plataforma)",
+        "description": "Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e anula a perdida; fora disso, vem nula.",
         "operationId": "criar_consumidor_v1_admin_consumidores_post",
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -5891,6 +6287,16 @@
               }
             }
           },
+          "200": {
+            "description": "Já criado por esta chave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumidorCriadoOut"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -5903,6 +6309,110 @@
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Consumidores, em página; `slug` acha um (operação de plataforma)",
+        "operationId": "listar_consumidores_v1_admin_consumidores_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaConsumidores"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -6002,7 +6512,7 @@
           "consumidores"
         ],
         "summary": "Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
-        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
         "operationId": "ajustar_consumidor_v1_admin_consumidores__consumidor_id__patch",
         "parameters": [
           {
@@ -6064,7 +6574,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConsumidorOut"
+                  "$ref": "#/components/schemas/ConsumidorAjustadoOut"
                 }
               }
             }
@@ -6085,12 +6595,259 @@
         }
       }
     },
+    "/v1/admin/tenants/{tenant_id}/chaves": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Chaves de um tenant, sem segredo (operação de plataforma)",
+        "operationId": "listar_pela_plataforma_v1_admin_tenants__tenant_id__chaves_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChavesDaEmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Cria uma chave adicional para um tenant (operação de plataforma)",
+        "operationId": "criar_pela_plataforma_v1_admin_tenants__tenant_id__chaves_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaveAdicionalIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveAdicionalCriadaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}/chaves/{chave_id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Revoga uma chave adicional de um tenant (operação de plataforma)",
+        "operationId": "revogar_pela_plataforma_v1_admin_tenants__tenant_id__chaves__chave_id__delete",
+        "parameters": [
+          {
+            "name": "chave_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chave Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveAdicionalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/vinculos": {
       "post": {
         "tags": [
           "consumidores"
         ],
         "summary": "Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)",
+        "description": "A resposta é a mesma quando o identificador informado não é de nenhum consumidor: a autorização fica gravada e não dá acesso a ninguém. O acesso está de pé quando `chave_emitida_em` deixa de ser nulo em `GET /v1/me/vinculos`.",
         "operationId": "autorizar_vinculo_v1_me_vinculos_post",
         "parameters": [
           {
@@ -36818,6 +37575,55 @@
         ],
         "title": "AcessanteNF3eIn"
       },
+      "AcessoRevogadoOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "chaves_encerradas": {
+            "type": "integer",
+            "title": "Chaves Encerradas",
+            "description": "Chaves que caíram além da principal: adicionais e anteriores ainda em sobreposição"
+          },
+          "vinculos_encerrados": {
+            "items": {
+              "$ref": "#/components/schemas/VinculoOut"
+            },
+            "type": "array",
+            "title": "Vinculos Encerrados"
+          },
+          "vinculos_ativos": {
+            "items": {
+              "$ref": "#/components/schemas/VinculoOut"
+            },
+            "type": "array",
+            "title": "Vinculos Ativos",
+            "description": "Autorizações a outros consumidores que **continuam valendo**; `encerrar_vinculos=true` as encerra"
+          },
+          "lotes_interrompidos": {
+            "type": "integer",
+            "title": "Lotes Interrompidos",
+            "description": "Lotes pedidos pelo acesso cortado que estavam na fila ou em curso: as linhas ainda não emitidas não serão"
+          },
+          "registro_pendente": {
+            "type": "boolean",
+            "title": "Registro Pendente",
+            "description": "O acesso está cortado, mas a trilha não respondeu a tempo. Repita a chamada: ela só completa o registro, com o autor da primeira"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "chaves_encerradas",
+          "vinculos_encerrados",
+          "vinculos_ativos",
+          "lotes_interrompidos",
+          "registro_pendente"
+        ],
+        "title": "AcessoRevogadoOut"
+      },
       "AcompanhamentoSimplesOut": {
         "properties": {
           "teto": {
@@ -47802,6 +48608,363 @@
         "title": "CertificadoOut",
         "description": "Metadados do certificado. Sem PFX, sem senha, sem chave privada."
       },
+      "ChaveAdicionalCriadaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "principal_anterior": {
+            "type": "boolean",
+            "title": "Principal Anterior",
+            "description": "A chave principal que foi trocada e ainda vale até `expira_em` (sobreposição da troca)",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key",
+            "description": "Chave em claro (`X-API-Key`). Guarde agora: o servidor guarda só o hash e não a exibe de novo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "prefixo",
+          "created_at",
+          "api_key"
+        ],
+        "title": "ChaveAdicionalCriadaOut"
+      },
+      "ChaveAdicionalIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nome",
+            "examples": [
+              "IA do cliente"
+            ]
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "emissao",
+                "eventos",
+                "recebidos",
+                "webhook",
+                "cadastro_fiscal"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Escopos",
+            "description": "Só leitura: `[\"leitura\"]`. `webhook` (`/v1/me/webhook` e `/v2/webhooks`) e `cadastro_fiscal` (`/v1/me/config-fiscal`, sem trocar de ambiente) só entram quando pedidos"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "`null` = sem prazo próprio: vale o da credencial que cria a chave, se ela tiver"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "escopos",
+          "dias_validade"
+        ],
+        "title": "ChaveAdicionalIn",
+        "description": "Chave adicional da empresa. Os três campos são obrigatórios: acesso amplo ou sem prazo é escolha escrita."
+      },
+      "ChaveAdicionalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "principal_anterior": {
+            "type": "boolean",
+            "title": "Principal Anterior",
+            "description": "A chave principal que foi trocada e ainda vale até `expira_em` (sobreposição da troca)",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "prefixo",
+          "created_at"
+        ],
+        "title": "ChaveAdicionalOut"
+      },
+      "ChavePrincipalOut": {
+        "properties": {
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos",
+            "description": "Nulo = chave antiga, sem escopos declarados"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prefixo",
+          "escopos",
+          "expira_em",
+          "revogada_em"
+        ],
+        "title": "ChavePrincipalOut",
+        "description": "A chave principal da empresa, sem segredo."
+      },
+      "ChaveTrocadaOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "api_key_prefix": {
+            "type": "string",
+            "title": "Api Key Prefix"
+          },
+          "api_key_expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Expira Em"
+          },
+          "api_key_escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Escopos"
+          },
+          "chave_anterior_valida_ate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Anterior Valida Ate"
+          },
+          "producao_retirada": {
+            "type": "boolean",
+            "title": "Producao Retirada",
+            "description": "A anterior tinha `producao` (ou não tinha escopos declarados) e a nova não tem. Quem a concede de novo é a plataforma",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "api_key",
+          "api_key_prefix"
+        ],
+        "title": "ChaveTrocadaOut"
+      },
+      "ChavesDaEmpresaOut": {
+        "properties": {
+          "principal": {
+            "$ref": "#/components/schemas/ChavePrincipalOut"
+          },
+          "adicionais": {
+            "items": {
+              "$ref": "#/components/schemas/ChaveAdicionalOut"
+            },
+            "type": "array",
+            "title": "Adicionais"
+          },
+          "registro_pendente": {
+            "type": "boolean",
+            "title": "Registro Pendente",
+            "description": "Há revogação já feita que ainda não entrou na trilha. O acesso está cortado do mesmo jeito; a próxima criação, troca ou revogação de chave completa o registro"
+          }
+        },
+        "type": "object",
+        "required": [
+          "principal",
+          "adicionais",
+          "registro_pendente"
+        ],
+        "title": "ChavesDaEmpresaOut"
+      },
       "CideIn": {
         "properties": {
           "qBCProd_dec": {
@@ -51751,6 +52914,58 @@
         "title": "ConsultarXmlDctfweb",
         "description": "`CONSXMLDECLARACAO38`: o XML de declaração ATIVA (assinado) ou a minuta da EM ANDAMENTO, para assinar e\ntransmitir pelo `TRANSDECLARACAO310`. Não muda a situação fiscal; a Receita guarda a minuta gerada para conferir\na assinatura depois (`TRANS07`)."
       },
+      "ConsumidorAjustadoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
+          },
+          "lotes_interrompidos": {
+            "type": "integer",
+            "title": "Lotes Interrompidos",
+            "description": "Lotes deste consumidor, na fila ou em curso, que a mudança de situação parou"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "nome",
+          "status",
+          "created_at",
+          "lotes_interrompidos"
+        ],
+        "title": "ConsumidorAjustadoOut"
+      },
       "ConsumidorAjusteIn": {
         "properties": {
           "status": {
@@ -51815,7 +53030,8 @@
                 "tenants",
                 "vinculos",
                 "credenciais",
-                "webhooks"
+                "webhooks",
+                "chaves"
               ]
             },
             "type": "array",
@@ -51829,7 +53045,7 @@
           "nome"
         ],
         "title": "ConsumidorCreate",
-        "description": "Consumidor novo (operação de plataforma). Sem `escopos`, a primeira credencial recebe todos."
+        "description": "Consumidor novo (operação de plataforma).\n\nSem `escopos`, a primeira credencial recebe `leitura`, `tenants`, `vinculos`, `credenciais` e `webhooks`. Os demais, como\n`chaves`, só entram quando pedidos."
       },
       "ConsumidorCriadoOut": {
         "properties": {
@@ -51866,8 +53082,22 @@
             ],
             "title": "Limite Requisicoes Por Minuto"
           },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "Repetição com a mesma `Idempotency-Key`: nada foi criado de novo",
+            "default": false
+          },
           "credencial": {
-            "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A primeira credencial. Nula só na repetição, quando a credencial da criação já foi usada, trocada ou passou de 15 minutos: emita outra em `POST /v1/admin/consumidores/{consumidor_id}/credenciais`"
           }
         },
         "type": "object",
@@ -53176,7 +54406,8 @@
                 "tenants",
                 "vinculos",
                 "credenciais",
-                "webhooks"
+                "webhooks",
+                "chaves"
               ]
             },
             "type": "array",
@@ -93877,6 +95108,37 @@
         "title": "PagamentosVinculadosIn",
         "description": "`gPgtoVinc` (grupo YC): pagamentos iniciados antes da emissão. Não substitui o grupo `pag`."
       },
+      "PaginaConsumidores": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "deslocamento": {
+            "type": "integer",
+            "title": "Deslocamento"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ConsumidorOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limite",
+          "deslocamento",
+          "itens"
+        ],
+        "title": "PaginaConsumidores"
+      },
       "PaginaTenants": {
         "properties": {
           "total": {
@@ -103311,7 +104573,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RotacionarChaveIn",
-        "description": "Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.\n\nA chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem restrição\npode pedir qualquer escopo; lista vazia é \"nenhum\".\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
+        "description": "Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.\n\nA chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem escopos\ndeclarados pode pedir qualquer um, menos `producao`, que só a plataforma concede; lista vazia é \"nenhum\".\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
       },
       "RoteiroOut": {
         "properties": {
@@ -106235,10 +107497,53 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "Repetição com a mesma `Idempotency-Key`: nada foi criado de novo",
+            "default": false
+          },
           "api_key": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Api Key",
-            "description": "Chave do tenant, em claro, exibida uma única vez."
+            "description": "Chave do tenant, em claro, exibida uma única vez. Nula só na repetição, quando a chave da criação já foi usada, trocada ou passou de 15 minutos: gere outra em `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`"
+          },
+          "api_key_prefix": {
+            "type": "string",
+            "title": "Api Key Prefix"
+          },
+          "api_key_escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Escopos"
+          },
+          "api_key_expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Expira Em"
           },
           "webhook_secret": {
             "anyOf": [
@@ -106260,9 +107565,93 @@
           "status",
           "relacao",
           "created_at",
-          "api_key"
+          "api_key",
+          "api_key_prefix"
         ],
         "title": "TenantDoConsumidorCriadoOut"
+      },
+      "TenantDoConsumidorIn": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Slug",
+            "examples": [
+              "barbearia-centro"
+            ]
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Nome",
+            "examples": [
+              "Barbearia Centro LTDA"
+            ]
+          },
+          "email_contato": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Contato"
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "emissao",
+                "eventos",
+                "recebidos"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Escopos",
+            "description": "Escopos da chave. Sem o campo: leitura, emissao, eventos e recebidos"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "Prazo da chave. Sem o campo, vale o da credencial que cria a empresa"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slug",
+          "nome"
+        ],
+        "title": "TenantDoConsumidorIn",
+        "description": "Empresa nova do consumidor. A chave dela nasce com escopos declarados e sem `producao`, e o prazo nunca passa do\nda credencial que a cria."
       },
       "TenantDoConsumidorOut": {
         "properties": {
@@ -110522,6 +111911,59 @@
         "type": "object",
         "title": "TributosFederaisIn"
       },
+      "TrocarChaveIn": {
+        "properties": {
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "leitura",
+                    "emissao",
+                    "eventos",
+                    "recebidos",
+                    "producao"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos",
+            "description": "Sem o campo, os da atual; se ela não tem escopos declarados, `leitura`, `emissao`, `eventos` e `recebidos`. `producao` só é aceito se a atual já tem, e só passa adiante com ela em vigor; vencida ou revogada, a nova sai sem `producao` e `producao_retirada` diz isso"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "Sem o campo, o prazo da atual (vencida: `422`). `null` = sem prazo próprio. Com `producao`, o vencimento nunca passa do da atual: `null` fica com o dela, e mais que isso é `403`"
+          },
+          "sobreposicao_segundos": {
+            "type": "integer",
+            "maximum": 900.0,
+            "minimum": 0.0,
+            "title": "Sobreposicao Segundos",
+            "description": "Por quanto tempo a chave anterior ainda opera documentos. Ela não administra a empresa nem troca chave nesse intervalo. Sem o campo, deixa de valer na hora",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TrocarChaveIn",
+        "description": "Troca da chave principal pelo consumidor dono, sem a atual. O que for omitido é herdado."
+      },
       "UfResumoOut": {
         "properties": {
           "uf": {
@@ -112365,9 +113807,29 @@
             "title": "Tenant Id"
           },
           "consumidor_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Consumidor Id"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumidor Id",
+            "description": "Para o tenant, nulo até o consumidor emitir a credencial do vínculo: antes disso, a autorização não diz se o identificador informado existe"
+          },
+          "consumidor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumidor",
+            "description": "Identificador do consumidor, como o tenant o informou"
           },
           "escopos": {
             "items": {
@@ -112646,9 +114108,29 @@
             "title": "Tenant Id"
           },
           "consumidor_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Consumidor Id"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumidor Id",
+            "description": "Para o tenant, nulo até o consumidor emitir a credencial do vínculo: antes disso, a autorização não diz se o identificador informado existe"
+          },
+          "consumidor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumidor",
+            "description": "Identificador do consumidor, como o tenant o informou"
           },
           "escopos": {
             "items": {

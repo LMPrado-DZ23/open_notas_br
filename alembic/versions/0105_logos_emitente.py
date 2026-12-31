@@ -4,7 +4,7 @@ Tabela nova, sem tocar no que existe. Descer apaga as logos: são só visuais e 
 responder `tem_logo: false`).
 
 Revision ID: 0105
-Revises: 0100
+Revises: 0097
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0105"
-down_revision: str | None = "0100"
+down_revision: str | None = "0097"
 branch_labels: str | None = None
 depends_on: str | None = None
 

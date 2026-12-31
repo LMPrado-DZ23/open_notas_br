@@ -6,6 +6,7 @@ modelo, corpos reais e o hash que o commit 0edb9caf gravava para cada um; eles p
 que calcula o hash.
 
 - Rota ou modelo novo com idempotência entra no inventário sozinho (sai do OpenAPI) e reprova até ter corpo mínimo e completo.
+- Rota ou grupo que nasceu depois de 0edb9caf leva o hash do lote em que nasceu: antes dele, nenhum pedido assim era gravado.
 - O valor congelado não se atualiza para o teste passar: se ele mudou, a referência já gravada pelo cliente deixou de valer.
 - Fora: evento e consulta da `/v1`, que não têm chave de idempotência; `/v1/lotes` e `/v1/integracoes`, que comparam as
   colunas da fatura, sem hash do corpo (`conferir_campos`).
@@ -23,7 +24,9 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from app.api.admin_operador import exigir_operador_da_plataforma
 from app.api.deps import registrar_tenant_autenticado, tenant_atual
+from app.api.v1 import consumidores
 from app.api.v1.integra_contador import _Contexto
 from app.api.v2.documentos import _modelo_com_motor
 from app.contrato_v2.modelos import ModeloV2
@@ -173,7 +176,17 @@ async def http(monkeypatch: pytest.MonkeyPatch) -> Any:
 
     app = aplicacao()
     monkeypatch.setattr(
-        app, "dependency_overrides", {tenant_atual: autenticado, get_session: lambda: sessao}
+        app,
+        "dependency_overrides",
+        {
+            tenant_atual: autenticado,
+            get_session: lambda: sessao,
+            exigir_operador_da_plataforma: lambda: "operador",
+            consumidores._tenants: lambda: types.SimpleNamespace(
+                consumidor=achado, credencial=achado
+            ),
+            consumidores.reconferencia_do_consumidor: lambda: AsyncMock(),
+        },
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as cliente:
         yield cliente

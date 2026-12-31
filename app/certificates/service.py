@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from sqlalchemy import select, update
@@ -69,13 +69,19 @@ async def registrar(
     senha: str | None = None,
     settings: Settings | None = None,
     ator: str = ATOR_DO_COFRE,
+    antes_de_gravar: Callable[[], Awaitable[object]] | None = None,
 ) -> TenantCertificate:
-    """Abre, valida e guarda o certificado selado. Devolve o registro persistido. `ator`: quem enviou, para a trilha."""
+    """Abre, valida e guarda o certificado selado. Devolve o registro persistido. `ator`: quem enviou, para a trilha.
+
+    `antes_de_gravar` roda depois da conferência, que consulta a rede: é onde a rota reconfere a credencial.
+    """
     conf = settings or get_settings()
 
     certificado = CertificadoA1.de_pfx(pfx, senha)
     # Antes de qualquer escrita: certificado fora da ICP-Brasil ou revogado não chega a ser guardado.
     resultado, _ = await conferencia_icp.conferir(certificado, conf=conf, usar_cache=False)
+    if antes_de_gravar is not None:
+        await antes_de_gravar()
 
     # Dois uploads do mesmo A1 ao mesmo tempo não veem a linha um do outro (READ COMMITTED) e
     # colidem na unicidade da fingerprint — 500 em vez do 409 de duplicado. Serializa pelo par

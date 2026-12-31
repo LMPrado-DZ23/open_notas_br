@@ -14,10 +14,13 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/admin/dlq/{item_id}/replay`: Reprocessar Dlq
 - `POST /v1/admin/dlq/{item_id}/descartar`: Encerra um item da DLQ sem refazer o trabalho, com motivo
 - `GET /v1/admin/auditoria/integridade`: Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)
-- `POST /v1/admin/tenants/{tenant_id}/revogar-chave`: Revoga a API key de um tenant (operação de plataforma)
+- `POST /v1/admin/tenants/{tenant_id}/revogar-chave`: Revoga todas as chaves de um tenant e, se pedido, os vínculos dele (operação de plataforma)
 - `POST /v1/admin/tenants/{tenant_id}/chave`: Emite uma API key nova para um tenant que já existe (operação de plataforma)
 - `PUT /v1/admin/tenants/{tenant_id}/producao`: Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e
 - `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`: Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão
+- `GET /v1/admin/tenants/{tenant_id}/chaves`: Chaves de um tenant, sem segredo (operação de plataforma)
+- `POST /v1/admin/tenants/{tenant_id}/chaves`: Cria uma chave adicional para um tenant (operação de plataforma)
+- `DELETE /v1/admin/tenants/{tenant_id}/chaves/{chave_id}`: Revoga uma chave adicional de um tenant (operação de plataforma)
 
 ## apuracao
 
@@ -107,6 +110,10 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/consumidor/tenants`: Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)
 - `GET /v1/consumidor/tenants`: Tenants que o consumidor alcança (dono ou vinculado)
 - `GET /v1/consumidor/tenants/{tenant_id}`: Um tenant alcançável
+- `GET /v1/consumidor/tenants/{tenant_id}/chaves`: Chaves da empresa: a principal e as adicionais, sem segredo
+- `POST /v1/consumidor/tenants/{tenant_id}/chaves`: Cria uma chave adicional da empresa, sem tocar nas que já existem
+- `DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}`: Revoga uma chave adicional da empresa; as outras continuam valendo
+- `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`: Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)
 - `POST /v1/consumidor/tenants/{tenant_id}/empresas`: Cria empresa (CNPJ raiz) no tenant — só o consumidor dono
 - `GET /v1/consumidor/tenants/{tenant_id}/empresas`: Empresas do tenant
 - `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}`: Uma empresa
@@ -118,6 +125,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/consumidor/uso`: Requisições autenticadas por dia, tenant e operação (leitura/escrita)
 - `GET /v1/consumidor/auditoria`: Trilha de auditoria das ações deste consumidor (mais novas primeiro)
 - `POST /v1/admin/consumidores`: Cria um consumidor e a primeira credencial (operação de plataforma)
+- `GET /v1/admin/consumidores`: Consumidores, em página; `slug` acha um (operação de plataforma)
 - `POST /v1/admin/consumidores/{consumidor_id}/credenciais`: Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)
 - `PATCH /v1/admin/consumidores/{consumidor_id}`: Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
 - `POST /v1/me/vinculos`: Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)

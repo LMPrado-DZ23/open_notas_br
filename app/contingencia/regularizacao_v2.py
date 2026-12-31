@@ -39,7 +39,6 @@ from app.contingencia.regularizacao_nfce import (
 )
 from app.contrato_v2 import contingencia as contrato
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.transmissao import exigir_escopo_de_emissao
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS_AUTORIZADA,
@@ -51,6 +50,7 @@ from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
+from app.tenants.chaves import exigir_emissao_da_empresa
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +169,7 @@ async def processar_pendentes(
             await desfecho.normalizar(sessao, linha, documento)
             await sessao.commit()
             # A rota passa pelo escopo na dependência; aqui a chave do tenant pode ter sido trocada por uma de leitura.
-            exigir_escopo_de_emissao(tenant)
+            await exigir_emissao_da_empresa(sessao, tenant)
             with contexto.usando(contexto.atual(), tenant_id):
                 await contingencia_v2.dar_um_passo(
                     sessao, tenant, linha, transporte=transporte_de(sessao, tenant_id), ator=ATOR

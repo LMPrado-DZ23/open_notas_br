@@ -26,6 +26,7 @@ from app.consumidores.escopos import EscopoConsumidor
 from app.consumidores.service import AcessoConsumidor, CredencialInvalida
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.db.empresa_travada import Reconferir
 from app.db.session import get_session
 
 logger = logging.getLogger(__name__)
@@ -48,8 +49,16 @@ async def consumidor_autenticado(
             detail="header X-API-Key ausente",
             headers={"WWW-Authenticate": "ApiKey"},
         )
+    acesso = await _autenticar(request, db, x_api_key)
+    await marcar_consumidor(request, db, acesso.consumidor, None, settings)
+    return acesso
+
+
+async def _autenticar(
+    request: Request, db: AsyncSession, chave: str, *, travar: bool = False
+) -> AcessoConsumidor:
     try:
-        acesso = await service.autenticar(db, x_api_key)
+        return await service.autenticar(db, chave, travar=travar)
     except CredencialInvalida as exc:
         logger.warning("credencial_consumidor_recusada motivo=%s", exc.motivo)
         recusar_se_ip_esgotado(request)
@@ -58,8 +67,6 @@ async def consumidor_autenticado(
             detail="credencial inválida",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
-    await marcar_consumidor(request, db, acesso.consumidor, None, settings)
-    return acesso
 
 
 def exigir_escopo_consumidor(
@@ -68,19 +75,41 @@ def exigir_escopo_consumidor(
     """Dependência que autentica o consumidor **e** exige o escopo da rota."""
 
     async def dependencia(
-        acesso: AcessoConsumidor = Depends(consumidor_autenticado),
+        request: Request, acesso: AcessoConsumidor = Depends(consumidor_autenticado)
     ) -> AcessoConsumidor:
-        escopos = acesso.credencial.escopos
-        if escopo not in escopos:
-            raise ErroDeCliente(
-                CodigoErro.ESCOPO_INSUFICIENTE,
-                detalhe=f"a credencial do consumidor não tem o escopo `{escopo}`",
-                escopo_exigido=escopo,
-                escopos=sorted(escopos),
-            )
+        request.state.escopo_do_consumidor = escopo
+        _exigir_escopo(acesso, escopo)
         return acesso
 
     return dependencia
 
 
-__all__ = ["consumidor_autenticado", "exigir_escopo_consumidor"]
+def _exigir_escopo(acesso: AcessoConsumidor, escopo: EscopoConsumidor) -> None:
+    escopos = acesso.credencial.escopos
+    if escopo not in escopos:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=f"a credencial do consumidor não tem o escopo `{escopo}`",
+            escopo_exigido=escopo,
+            escopos=sorted(escopos),
+        )
+
+
+def reconferencia_do_consumidor(
+    request: Request, db: AsyncSession = Depends(get_session)
+) -> Reconferir:
+    """Para a rota que deixa chave, credencial ou webhook: o que ela chama logo antes de gravar.
+
+    A credencial é travada até o fim da transação e conferida de novo com as regras da entrada; senão, 401 ou 403. Quem a revoga
+    espera: ou a revogação vem antes, e nada fica, ou vem depois, e o que ficou já aparece nas listas quando ela responde.
+    A trava vem depois da trava da empresa e antes das chaves, dos vínculos e da trilha (`app/db/empresa_travada.py`).
+    """
+
+    async def reconferir() -> None:
+        acesso = await _autenticar(request, db, request.headers["X-API-Key"], travar=True)
+        _exigir_escopo(acesso, request.state.escopo_do_consumidor)
+
+    return reconferir
+
+
+__all__ = ["consumidor_autenticado", "exigir_escopo_consumidor", "reconferencia_do_consumidor"]

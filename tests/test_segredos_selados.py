@@ -19,6 +19,7 @@ NO_INVENTARIO = {f"{s.tabela}.{coluna}" for s in INVENTARIO for coluna in s.colu
 NAO_SELADAS = {
     "auditoria_eventos.sal": "sal aleatório do compromisso pessoal (ADR 0041)",
     "exportacao_partes.dados": "pedaço do ZIP exportado",
+    "logos_emitente.imagem": "logo regravada, impressa no documento",
 }
 _NOME_DE_SELADA = re.compile(r"selad|criptograf|cifrad|encrypt|envelope|segredo|secret")
 #: Nome parecido, conteúdo que não é segredo.
@@ -50,7 +51,7 @@ SELAGENS = {
         "credenciais_municipais.senha_ws_criptografada",
         "credenciais_municipais.token_ws_criptografado",
     },
-    ("app/tenants/service.py", "criar_tenant"): {"tenants.webhook_secret_selado"},
+    ("app/tenants/service.py", "novo_segredo_de_webhook"): {"tenants.webhook_secret_selado"},
     ("app/webhooks/service.py", "configurar_endpoint"): {
         "tenants.webhook_secret_selado",
         "tenants.webhook_secret_anterior_selado",

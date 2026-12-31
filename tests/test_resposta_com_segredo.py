@@ -7,6 +7,7 @@ from typing import Any, get_args
 
 import pytest
 from app.api.deps import resposta_com_segredo
+from app.consumidores.escopos import ESCOPOS_CONSUMIDOR_PADRAO
 from app.main import app as aplicacao
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
@@ -58,7 +59,7 @@ def test_inventario_toda_rota_que_mostra_segredo_usa_a_dependencia() -> None:
     }
 
     assert mostram == protegidas
-    assert len(mostram) == 10
+    assert len(mostram) == 13
 
 
 @pytest.fixture
@@ -69,10 +70,12 @@ def admin(app_teste):
 
 
 async def test_cada_rota_responde_com_o_cabecalho(cliente, admin) -> None:
-    dono, vinculado = await criar_consumidor(cliente), await criar_consumidor(cliente)
+    dono = await criar_consumidor(cliente, escopos=[*ESCOPOS_CONSUMIDOR_PADRAO, "chaves"])
+    vinculado = await criar_consumidor(cliente)
     tenant = await criar_tenant(cliente, dono)
     vinculo = await vincular(cliente, tenant, vinculado, ["leitura"])
     credencial = {"nome": "outra", "escopos": ["leitura"]}
+    adicional = {"nome": "leitura", "escopos": ["leitura"], "dias_validade": None}
     webhook = {"url": "https://destino.exemplo.com/hook"}
     pedidos: list[tuple[str, dict[str, Any], dict[str, str]]] = [
         ("/v1/admin/consumidores", {"slug": "nova-conta", "nome": "Conta"}, CAB_ADMIN),
@@ -89,6 +92,9 @@ async def test_cada_rota_responde_com_o_cabecalho(cliente, admin) -> None:
             {"escopos": None, "dias_validade": None},
             CAB_ADMIN,
         ),
+        (f"/v1/admin/tenants/{tenant['id']}/chaves", adicional, CAB_ADMIN),
+        (f"/v1/consumidor/tenants/{tenant['id']}/chaves", adicional, dono["cab"]),
+        (f"/v1/consumidor/tenants/{tenant['id']}/rotacionar-chave", {}, dono["cab"]),
     ]
 
     for rota, corpo, cabecalho in pedidos:

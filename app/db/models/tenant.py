@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -80,6 +81,13 @@ class Tenant(Base, MixinId, MixinTimestamps):
     #: Quando a chave foi **revogada** (vazamento, desligamento). Revogar grava um hash aleatório
     #: inutilizável, então a chave antiga deixa de casar até na busca do próprio dono.
     api_key_revogada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Última vez que a plataforma cortou o acesso (`app/tenants/revogacao.py`). Não se apaga ao emitir chave nova: é o que diz
+    #: a um pedido de chave que esperava pela trava que houve um corte no meio.
+    acesso_revogado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Revogações já feitas que ainda não entraram na trilha (`app/tenants/revogacao.py`). `None` = nenhuma.
+    revogacoes_a_registrar: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB(none_as_null=True)
+    )
 
     # Endpoint e segredo de webhook de saída. O segredo é selado (AES-256-GCM).
     webhook_url: Mapped[str | None] = mapped_column(String(500))
@@ -97,12 +105,49 @@ class Tenant(Base, MixinId, MixinTimestamps):
     )
 
     __table_args__ = (
-        UniqueConstraint("api_key_hash", name="uq_tenants_api_key_hash"),
+        # Parcial para a troca do hash não esperar por quem grava linha da empresa (`app/db/empresa_travada.py`).
+        Index(
+            "uq_tenants_api_key_hash",
+            "api_key_hash",
+            unique=True,
+            postgresql_where=text("api_key_hash IS NOT NULL"),
+        ),
         Index("ix_tenants_status", "status"),
     )
 
     def __repr__(self) -> str:  # pragma: no cover - depuração
         return f"<Tenant {self.slug}>"
+
+
+class ChaveDeTenant(Base, MixinId, MixinTimestamps):
+    """Chave adicional da empresa: nome, escopos, prazo e revogação próprios, sem tocar na principal (`Tenant.api_key_*`).
+
+    Quem cria e revoga é o consumidor dono ou a plataforma. Guarda só o SHA-256, como a principal. Com
+    `principal_anterior`, é a principal que foi trocada e ainda vale pela sobreposição pedida na troca.
+    """
+
+    __tablename__ = "chaves_tenant"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    nome: Mapped[str] = mapped_column(String(120), nullable=False)
+    prefixo: Mapped[str] = mapped_column(String(16), nullable=False)
+    chave_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    #: Nulo só na principal anterior de antes de existir escopo: vale o que valia, sem restrição e sem transmitir.
+    escopos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revogada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    principal_anterior: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+    __table_args__ = (
+        CheckConstraint("principal_anterior OR escopos IS NOT NULL", name="escopos_declarados"),
+        CheckConstraint(
+            "NOT principal_anterior OR expira_em IS NOT NULL", name="anterior_com_prazo"
+        ),
+    )
 
 
 class TenantFiscalConfig(Base, MixinId, MixinTimestamps):

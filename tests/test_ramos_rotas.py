@@ -216,6 +216,7 @@ class TestLoteReaproveita:
             ),
             emissao_service=EmissaoFalsa(),
             adapter=None,
+            interrompido=False,
         )
 
         assert sessao.adicionados == [] and sessao.flushes == 0

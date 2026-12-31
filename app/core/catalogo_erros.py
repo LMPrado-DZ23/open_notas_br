@@ -257,6 +257,9 @@ class CodigoErro(StrEnum):
     IMPORTACAO_HASH_DIVERGENTE = "IMPORTACAO_HASH_DIVERGENTE"
     IMPORTACAO_SEM_LINHA_VALIDA = "IMPORTACAO_SEM_LINHA_VALIDA"
     IMPORTACAO_LINHA_NAO_EMITIDA = "IMPORTACAO_LINHA_NAO_EMITIDA"
+    #: A empresa já tem o máximo de chaves adicionais em vigor (ou de principais anteriores em sobreposição).
+    CHAVES_LIMITE = "CHAVES_LIMITE"
+    REVOGACAO_SIMULTANEA = "REVOGACAO_SIMULTANEA"
 
 
 @dataclass(frozen=True, slots=True)
@@ -907,6 +910,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o tenant já tem o máximo de exportações pendentes ou em processamento; nada foi criado",
         proxima_acao="aguarde uma exportação terminar (GET /v1/exportacoes) ou cancele uma em DELETE /v1/exportacoes/{id}",
         retryable=True,
+    ),
+    CodigoErro.REVOGACAO_SIMULTANEA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Acesso revogado durante o pedido",
+        mensagem="a plataforma revogou o acesso da empresa enquanto este pedido de chave esperava; nada foi criado nem trocado",
+        proxima_acao="confira o motivo com a plataforma e, se a empresa ainda deve ter chave, repita o pedido",
+    ),
+    CodigoErro.CHAVES_LIMITE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Limite de chaves da empresa",
+        mensagem="a empresa já tem o máximo de chaves em vigor; nada foi criado nem trocado",
+        proxima_acao="revogue uma chave em DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id} e repita o pedido",
     ),
     CodigoErro.EXPORTACAO_NAO_CONCLUIDA: Definicao(
         origem=OrigemErro.VALIDACAO,

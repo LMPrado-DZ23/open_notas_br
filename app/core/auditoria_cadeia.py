@@ -164,8 +164,9 @@ async def encadear(
 
     A trava fica até o fim da transação de quem chamou: dois eventos do mesmo tenant entram em fila, e o rollback
     devolve a cabeça junto. A trilha é a **última** trava que uma operação pega (depois do documento fiscal e do
-    registro v2), para não inverter a ordem de outra transação.
+    registro v2), para não inverter a ordem de outra transação. O que a sessão ainda tem por gravar vai ao banco antes dela, pela mesma razão.
     """
+    await sessao.flush()
     chave = chave_hmac(conf)
     cadeia_id = evento.tenant_id or CADEIA_PLATAFORMA
     await sessao.execute(

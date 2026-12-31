@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """491 rotas públicas do contrato, uma por método."""
+    """495 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -654,12 +654,14 @@ class Rotas:
     def get_v1_consumidor_tenants(
         self,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v1/consumidor/tenants` — Tenants que o consumidor alcança (dono ou vinculado)"""
         return self._chamar(
             "GET",
             "/v1/consumidor/tenants",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -667,6 +669,7 @@ class Rotas:
         self,
         *,
         corpo: Any = None,
+        idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`POST /v1/consumidor/tenants` — Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)"""
@@ -674,6 +677,7 @@ class Rotas:
             "POST",
             "/v1/consumidor/tenants",
             corpo=corpo,
+            idempotency_key=idempotency_key,
             cabecalhos=cabecalhos,
         )
 
@@ -687,6 +691,48 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v1/consumidor/tenants/{_p(tenant_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_tenants_por_tenant_id_chaves(
+        self,
+        tenant_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/tenants/{tenant_id}/chaves` — Chaves da empresa: a principal e as adicionais, sem segredo"""
+        return self._chamar(
+            "GET",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/chaves",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_tenants_por_tenant_id_chaves(
+        self,
+        tenant_id: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/tenants/{tenant_id}/chaves` — Cria uma chave adicional da empresa, sem tocar nas que já existem"""
+        return self._chamar(
+            "POST",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/chaves",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_consumidor_tenants_por_tenant_id_chaves_por_chave_id(
+        self,
+        tenant_id: str | int,
+        chave_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}` — Revoga uma chave adicional da empresa; as outras continuam valendo"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/chaves/{_p(chave_id)}",
             cabecalhos=cabecalhos,
         )
 
@@ -774,6 +820,21 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v1/consumidor/tenants/{_p(tenant_id)}/empresas/{_p(empresa_id)}/estabelecimentos/{_p(estabelecimento_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_tenants_por_tenant_id_rotacionar_chave(
+        self,
+        tenant_id: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave` — Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)"""
+        return self._chamar(
+            "POST",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/rotacionar-chave",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 

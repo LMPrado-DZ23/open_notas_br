@@ -294,6 +294,7 @@ async def _tenant_da_vez(db: AsyncSession, vez: Vez) -> Tenant:
         )
         if vinculo is None:
             raise TenantSuspenso("acesso do vínculo revogado ou vencido")
+        assert vinculo.consumidor_id is not None  # vínculo com chave emitida tem consumidor
         await consumidor_ativo(db, vinculo.consumidor_id)
         set_committed_value(tenant, "api_key_escopos", list(vinculo.escopos))
         set_committed_value(tenant, "api_key_prefix", vinculo.chave_prefixo)

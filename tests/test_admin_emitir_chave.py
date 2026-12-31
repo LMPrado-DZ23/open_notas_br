@@ -101,7 +101,7 @@ async def test_devolve_o_acesso_de_chave_vencida_e_de_revogada(cliente, sessao_d
     revogada = await cliente.post(
         f"/v1/admin/tenants/{tenant['id']}/revogar-chave", headers=CAB_ADMIN
     )
-    assert revogada.status_code == 204
+    assert revogada.status_code == 200
     outra = (await _emitir(cliente, tenant["id"], **AMPLA)).json()
     assert (await cliente.get("/v1/me", headers=_cab(outra["api_key"]))).status_code == 200
     assert (await cliente.get("/v1/me", headers=_cab(nova["api_key"]))).status_code == 401
@@ -169,13 +169,17 @@ async def test_trilha_com_autor_prefixos_escopos_e_prazo_sem_a_chave(
     assert primeiro.detalhe == {
         "prefixo_anterior": tenant["api_key_prefix"],
         "prefixo_novo": limitada["api_key_prefix"],
+        "escopos_anteriores": "leitura",
         "escopos": "emissao",
+        "expira_em_anterior": "sem prazo",
         "expira_em": datetime.fromisoformat(limitada["api_key_expira_em"]).isoformat(),
     }
     assert segundo.detalhe == {
         "prefixo_anterior": limitada["api_key_prefix"],
         "prefixo_novo": ampla["api_key_prefix"],
+        "escopos_anteriores": "emissao",
         "escopos": "sem restrição",
+        "expira_em_anterior": datetime.fromisoformat(limitada["api_key_expira_em"]).isoformat(),
         "expira_em": "sem prazo",
     }
     gravado = f"{primeiro.detalhe} {segundo.detalhe}"

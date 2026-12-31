@@ -53,7 +53,7 @@ async def contar(sessao: AsyncSession) -> int:
     return int(resultado.scalar_one())
 
 
-async def _config_a_atualizar(
+async def config_a_atualizar(
     sessao: AsyncSession,
     tenant_id: uuid.UUID,
     municipio_ibge: str,
@@ -104,7 +104,7 @@ async def upsert_config(
     `regime_inicio` é do regime gravado: se o regime muda e a data dele não veio, ela é apagada, para o regime novo não
     valer no passado do antigo.
     """
-    existente = await _config_a_atualizar(
+    existente = await config_a_atualizar(
         sessao,
         tenant_id,
         str(dados["municipio_ibge"]),

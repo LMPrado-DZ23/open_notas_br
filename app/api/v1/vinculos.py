@@ -15,7 +15,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import tenant_atual, tenant_reconferido
 from app.consumidores import service
 from app.consumidores.schemas import VinculoIn, VinculoOut
 from app.core import auditoria
@@ -27,6 +27,16 @@ HTTP_404 = 404
 HTTP_409 = 409
 
 router = APIRouter(prefix="/me/vinculos", tags=["consumidores"])
+
+
+def _para_o_tenant(vinculo: VinculoConsumidor, slug: str) -> VinculoOut:
+    """O id do consumidor só aparece depois que ele emitiu a credencial do vínculo: até lá, a autorização de um
+    identificador que existe e a de um que não existe são iguais."""
+    saida = VinculoOut.model_validate(vinculo)
+    saida.consumidor = slug
+    if vinculo.chave_emitida_em is None:
+        saida.consumidor_id = None
+    return saida
 
 
 def _detalhe_da_concessao(vinculo: VinculoConsumidor) -> dict[str, object]:
@@ -47,10 +57,14 @@ def _detalhe_da_concessao(vinculo: VinculoConsumidor) -> dict[str, object]:
     response_model=VinculoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)",
+    description=(
+        "A resposta é a mesma quando o identificador informado não é de nenhum consumidor: a autorização fica gravada e "
+        "não dá acesso a ninguém. O acesso está de pé quando `chave_emitida_em` deixa de ser nulo em `GET /v1/me/vinculos`."
+    ),
 )
 async def autorizar_vinculo(
     dados: VinculoIn,
-    tenant: Tenant = Depends(tenant_atual),
+    tenant: Tenant = Depends(tenant_reconferido),
     db: AsyncSession = Depends(get_session),
 ) -> VinculoOut:
     try:
@@ -63,8 +77,6 @@ async def autorizar_vinculo(
             expira_em=dados.expira_em,
             delegacao=dados.delegacao.para_banco() if dados.delegacao else None,
         )
-    except service.RecursoNaoEncontrado as exc:
-        raise HTTPException(status_code=HTTP_404, detail=str(exc)) from exc
     except service.Conflito as exc:
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
     await auditoria.registrar(
@@ -78,7 +90,7 @@ async def autorizar_vinculo(
         detalhe=_detalhe_da_concessao(vinculo),
     )
     await db.commit()
-    return VinculoOut.model_validate(vinculo)
+    return _para_o_tenant(vinculo, dados.consumidor)
 
 
 @router.get("", response_model=list[VinculoOut], summary="Vínculos deste tenant")
@@ -86,8 +98,8 @@ async def listar_vinculos(
     tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> list[VinculoOut]:
     return [
-        VinculoOut.model_validate(v)
-        for v, _slug in await service.listar_vinculos_do_tenant(db, tenant.id)
+        _para_o_tenant(vinculo, slug)
+        for vinculo, slug in await service.listar_vinculos_do_tenant(db, tenant.id)
     ]
 
 
@@ -101,8 +113,9 @@ async def revogar_vinculo(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> VinculoOut:
+    ator = tenant.api_key_prefix
     try:
-        vinculo = await service.revogar_vinculo(db, tenant.id, vinculo_id)
+        vinculo, slug = await service.revogar_vinculo(db, tenant.id, vinculo_id)
     except service.RecursoNaoEncontrado as exc:
         raise HTTPException(status_code=HTTP_404, detail=str(exc)) from exc
     await auditoria.registrar(
@@ -111,9 +124,9 @@ async def revogar_vinculo(
         recurso_tipo="vinculo_consumidor",
         recurso_id=str(vinculo.id),
         tenant_id=tenant.id,
-        ator=tenant.api_key_prefix,
+        ator=ator,
         resultado="revogado",
         detalhe=_detalhe_da_concessao(vinculo),
     )
     await db.commit()
-    return VinculoOut.model_validate(vinculo)
+    return _para_o_tenant(vinculo, slug)

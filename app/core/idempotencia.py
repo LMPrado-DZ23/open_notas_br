@@ -73,6 +73,7 @@ async def travar(sessao: AsyncSession, tenant_id: uuid.UUID | str, chave: str) -
             raise ErroDeCliente(
                 CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
                 detalhe=f"não foi possível obter a trava de idempotência em {ESPERA_MAXIMA_S:.0f}s",
+                retry_after=1,
                 chave=chave,
             )
         await asyncio.sleep(min(INTERVALO_S, restante))

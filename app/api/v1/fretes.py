@@ -161,6 +161,10 @@ async def callback_oauth(
     except (frete_service.ErroDeFrete, ErroMelhorEnvio) as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
+    try:
+        await frete_service.exigir_pedido_ainda_valido(db, tenant_id, state)
+    except frete_service.EstadoInvalido as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     credencial = await frete_service.salvar(
         db, tenant_id, token, sandbox=settings.melhor_envio_sandbox, settings=settings
     )

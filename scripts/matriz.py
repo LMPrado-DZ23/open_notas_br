@@ -4760,7 +4760,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "tests/test_consumidores.py",
             "credencial nbc_ guardada só como SHA-256, várias por consumidor (rotação sem janela), escopo por rota "
             "(leitura, tenants, vinculos, credenciais; lista vazia nega tudo), revogação, expiração, suspensão; "
-            "chave de tenant e de consumidor não se substituem (401)",
+            "chave de tenant e de consumidor não se substituem (401). Empresa com várias chaves (nome, escopos, prazo e "
+            "revogação próprios) e troca da principal pelo dono, com sobreposição de até 15 min "
+            "(tests/test_chaves_empresa.py); criação de empresa e de consumidor com Idempotency-Key "
+            "(tests/test_criacao_idempotente.py)",
         ),
         CAPACIDADES_UNIVERSAIS[14]: (
             Implementacao.IMPLEMENTED,
