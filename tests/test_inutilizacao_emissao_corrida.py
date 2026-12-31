@@ -425,13 +425,18 @@ async def test_o_que_nao_saiu_devolve_a_faixa(cena, versao, motivo, monkeypatch)
         return recusada.json()
 
     dados = await tentar()
-    assert motivo == "certificado" or dados["pode_ter_sido_processada"] is False
+    if motivo == "circuito":
+        assert dados["pode_ter_sido_processada"] is False
+        assert "nada foi enviado" in dados["detail"]
     assert await cena.reservas() == []
 
     cena.inutilizacao = cai
     assert (await cena.inutilizar(versao, **ref)).status_code == 504
     dados = await tentar()
-    assert motivo == "certificado" or dados["pode_ter_sido_processada"] is True
+    if motivo == "circuito":
+        assert dados["pode_ter_sido_processada"] is True
+        assert "nada foi enviado" not in dados["detail"]
+        assert "o envio anterior desta faixa ficou sem resposta" in dados["detail"]
     assert await cena.reservas() == [("1", "2", None)]
     # A referência que não saiu foi esquecida, e a que saiu continua valendo para a repetição, com a mesma faixa.
     if versao == "v2":
