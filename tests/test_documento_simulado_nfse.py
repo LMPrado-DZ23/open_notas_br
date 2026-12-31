@@ -253,8 +253,8 @@ async def test_onb_070_o_adaptador_recebido_nao_atende_a_nota_simulada(
 ) -> None:
     doc = await nacional.autorizada(cliente, pronto, ambiente=ambiente)
     fatura = await _fatura(sessao_db, doc["referencia"])
-    recebido = object()
-    dado: Any = await simulada.adapter_da_nota(sessao_db, fatura, recebido)  # type: ignore[arg-type]
+    recebido: Any = object()
+    dado: Any = await simulada.adapter_da_nota(sessao_db, fatura, recebido)
     assert (dado is recebido) is (ambiente == "homologacao")
     assert (type(dado) is SefinMockAdapter) is (ambiente == "simulacao")
 
