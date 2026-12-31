@@ -721,7 +721,7 @@ Multiconsumidor: consumidor → tenant → empresa → estabelecimento (ADR 0015
 
 Contingência dos documentos fiscais eletrônicos: modalidades por modelo, estado e transmissão posterior.
 
-- Tabelas que usa: `documentos_contingencia`, `documentos_v2`, `fiscal_documents`, `tenants`, `webservices_sefaz`
+- Tabelas que usa: `documentos_contingencia`, `documentos_v2`, `fiscal_documents`, `nfe_inutilizacoes`, `tenants`, `webservices_sefaz`
 - Chamado pelas rotas de: [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v1/nfag.py](../app/api/v1/nfag.py), [app/api/v1/nfce.py](../app/api/v1/nfce.py), [app/api/v1/nfce_epec.py](../app/api/v1/nfce_epec.py), [app/api/v1/nfce_substituicao.py](../app/api/v1/nfce_substituicao.py), [app/api/v1/nfcom.py](../app/api/v1/nfcom.py), [app/api/v1/nfe_consulta.py](../app/api/v1/nfe_consulta.py), [app/api/v1/nfe_emissao.py](../app/api/v1/nfe_emissao.py), [app/api/v1/nfe_eventos.py](../app/api/v1/nfe_eventos.py), [app/api/v1/nfgas.py](../app/api/v1/nfgas.py), [app/api/v1/transportes_consulta.py](../app/api/v1/transportes_consulta.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v2/contingencia.py](../app/api/v2/contingencia.py), [app/api/v2/devolucao.py](../app/api/v2/devolucao.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/operacoes.py](../app/api/v2/operacoes.py), [app/api/v2/pendentes.py](../app/api/v2/pendentes.py), [app/api/v2/recebidos_eventos.py](../app/api/v2/recebidos_eventos.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py)
 - Arquivos de teste que o importam: 32
 

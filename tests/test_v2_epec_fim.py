@@ -24,7 +24,7 @@ from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.session import obter_sessionmaker
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, true, update
 
 from tests.contingencia_v2_comum import (
     avisos,
@@ -40,13 +40,14 @@ from tests.contingencia_v2_comum import (
     rota,
 )
 from tests.contrato_v2_comum import pedido, prot_nfe, situacao
+from tests.ordem_das_travas_comum import gravador
 from tests.test_contrato_v2_operacoes import _inutilizar, _pedido_inut
 from tests.test_impressos_sinal_da_consulta import _evento_nfe
 from tests.test_nfe_autorizada_com_alerta import protocolo_120, sefaz
 from tests.test_v2_chave_cedida_contingencia import _gravar
 from tests.test_v2_substituta_no_prazo import _autorizada_e_epec_sem_registro
 
-__all__ = ["sefaz"]
+__all__ = ["gravador", "sefaz"]
 
 QUEM = ["worker", "regularizar", "reconsultar", "v1-transmitir", "v1-epec"]
 FOLGA = timedelta(hours=1)
@@ -486,6 +487,52 @@ async def test_a_autorizada_achada_no_envio_pela_v1_nao_sai_de_novo(cena, sefaz)
     assert cena.enviados() == enviados
 
 
+@pytest.mark.parametrize("quem", ["worker", "regularizar", "v1-transmitir", "v1-epec"])
+async def test_a_autorizada_achada_no_envio_trava_o_contador_na_ordem(
+    cena, sefaz, sessao_db, gravador, quem
+) -> None:
+    """A consulta grava o desfecho e o envio segue para as travas dele: a linha e o documento já têm de estar soltos."""
+    avisado = len(await avisos(sessao_db, cena.b))
+    sefaz.consulta = _conhecida(cena.chave, _digest((await cena.documento()).xml_assinado), "100")
+    gravador.transacoes.clear()
+    await cena.agir(quem)
+    gravador.conferir_o_contador()
+    assert (await cena.ler())["estado"] == "autorizado"
+    assert (await avisos(sessao_db, cena.b))[avisado:] == [
+        ("documento.estado_alterado", "autorizado")
+    ]
+
+
+async def test_a_queda_logo_depois_do_desfecho_achado_nao_perde_nada(
+    cena, sefaz, sessao_db, monkeypatch
+) -> None:
+    """O processo cai depois de a consulta gravar o desfecho e antes das travas do envio."""
+    avisado, enviados = len(await avisos(sessao_db, cena.b)), cena.enviados()
+    sefaz.consulta = _conhecida(cena.chave, _digest((await cena.documento()).xml_assinado), "100")
+
+    async def cair(*_args, **_extra) -> None:
+        raise RuntimeError("o processo caiu")
+
+    with monkeypatch.context() as troca:
+        troca.setattr(servico, "travar_contador", cair)
+        with pytest.raises(RuntimeError, match="o processo caiu"):
+            await cena.agir("v1-transmitir")
+
+    async def conferir() -> None:
+        linha, documento = await cena.linha(), await cena.documento()
+        assert (linha.status, documento.protocolo) == ("autorizada", PROT_DA_NOTA)
+        assert documento.xml_autorizado and await cena.fatura() is StatusFatura.AUTORIZADA
+        assert (await cena.ler())["estado"] == "autorizado"
+        assert (await avisos(sessao_db, cena.b))[avisado:] == [
+            ("documento.estado_alterado", "autorizado")
+        ]
+
+    await conferir()
+    assert (await cena.agir("v1-transmitir")).status_code == 200
+    await conferir()
+    assert cena.enviados() == enviados
+
+
 @pytest.mark.parametrize("antes", ["encerrada", "incerta"])
 @pytest.mark.parametrize("quem", ["regularizar", "reconsultar"])
 async def test_o_protocolo_que_nao_confere_nao_grava_nada(cena, sefaz, antes, quem) -> None:
@@ -665,6 +712,7 @@ async def test_o_que_prende_o_numero(cena, linha, pedido, preso) -> None:
         "serie": 1,
         "numero_inicial": 2,
         "numero_final": 9,
+        "da_origem": true(),
         **pedido,
     }
     async with obter_sessionmaker()() as sessao:

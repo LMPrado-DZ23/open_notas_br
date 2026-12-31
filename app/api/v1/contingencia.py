@@ -354,7 +354,7 @@ async def transmitir_linha(
         raise falta_o_epec
     uf, modelo, tp_emis, documento_id = linha.uf, linha.modelo, linha.tp_emis, documento.id
     como_consultar = desfecho.como_consultar(linha, documento)
-    await contingencia.exigir_fora_de_inutilizacao(db, linha)
+    await contingencia.exigir_fora_de_inutilizacao(db, linha, simulada=simulada)
     reservado = contingencia.reservar_envio(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
     )

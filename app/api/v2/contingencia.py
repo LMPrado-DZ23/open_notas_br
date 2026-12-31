@@ -446,6 +446,9 @@ async def _gravar_desfecho(
     if await desfecho.sincronizar(
         db, ator=ator, tenant_id=alvo.tenant_id, linha=linha, documento=documento
     ):
+        # `sincronizar` não confirma quando a consulta já tinha gravado tudo: solta a linha e o documento, porque quem envia
+        # em seguida trava o contador antes deles (`app.contrato_v2.venda`).
+        await db.commit()
         return True
     if not denegada(linha.modelo, cstat) or contingencia.envio_vigente(linha):
         await db.commit()

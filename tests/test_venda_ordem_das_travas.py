@@ -418,11 +418,11 @@ async def test_o_epec_confere_a_inutilizacao_com_o_contador_travado(
     """A nota já foi confirmada quando o EPEC dela sai: a conferência precisa do contador outra vez, na transação da reserva."""
     conferir, livres = contingencia.exigir_fora_de_inutilizacao, []
 
-    async def espiar(sessao, linha) -> None:
+    async def espiar(sessao, linha, **extra) -> None:
         async with obter_sessionmaker()() as outra:
             soltos = select(NumeracaoIdentidade.id).with_for_update(skip_locked=True)
             livres.extend((await outra.scalars(soltos)).all())
-        await conferir(sessao, linha)
+        await conferir(sessao, linha, **extra)
         livres.append("conferida")
 
     monkeypatch.setattr(contingencia, "exigir_fora_de_inutilizacao", espiar)

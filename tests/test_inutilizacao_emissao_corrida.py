@@ -496,7 +496,7 @@ async def test_a_nota_de_pessoa_fisica_e_a_de_outro_modelo_nao_passam_pela_confe
             await contingencia.travar_contador(
                 sessao, tenant_id=linha.tenant_id, chave=linha.chave, ambiente=linha.ambiente
             )
-            await contingencia.exigir_fora_de_inutilizacao(sessao, linha)
+            await contingencia.exigir_fora_de_inutilizacao(sessao, linha, simulada=False)
         assert (await sessao.scalars(select(NumeracaoIdentidade))).all() == []
 
 

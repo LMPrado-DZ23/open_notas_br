@@ -302,6 +302,7 @@ async def registrar_epec_da_nfe(
         assert relida is not None  # só o CASCADE do tenant a apaga
         return relida
 
+    simulada = url is not None
     # Endpoint antes da marca: sem ele a recusa é local, e nada é gravado.
     if url is None and linha.modelo != "65":
         url = await contingencia.url_do_servico(
@@ -317,7 +318,7 @@ async def registrar_epec_da_nfe(
     if contingencia.epec_registro(linha) is not None:
         # EPEC registrado não sai de novo, e nada muda na linha: uma recusa do reenvio a tiraria da fila.
         return
-    await contingencia.exigir_fora_de_inutilizacao(sessao, linha)
+    await contingencia.exigir_fora_de_inutilizacao(sessao, linha, simulada=simulada)
     reservado = contingencia.reservar_epec(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
     )

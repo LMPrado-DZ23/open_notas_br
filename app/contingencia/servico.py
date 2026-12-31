@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import regras
@@ -36,7 +36,7 @@ from app.db.models.contingencia import (
     STATUS_SEM_CONFIRMACAO,
     DocumentoContingencia,
 )
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfe import numeracao, veredito
 from app.nfe.identidade import SERIES_CHAVE_CPF
@@ -195,9 +195,11 @@ async def exigir_numeros_livres(
     serie: int,
     numero_inicial: int,
     numero_final: int,
+    da_origem: ColumnElement[bool],
 ) -> None:
     """Antes de inutilizar a faixa: 409 se um número é de nota em contingência ainda sem desfecho, que já pode ter sido
-    entregue, ou com EPEC registrado. Inutilizado, o EPEC fica sem a nota que o concilia (MOC 7.0 §3.3.17.2 B)."""
+    entregue, ou com EPEC registrado. Inutilizado, o EPEC fica sem a nota que o concilia (MOC 7.0 §3.3.17.2 B).
+    `da_origem`: só as linhas da simulação, ou só as outras, conforme o pedido; as duas usam o mesmo `tpAmb`."""
     # Posições da chave de acesso: CNPJ 7 a 20, série 23 a 25 e número 26 a 34.
     chave = DocumentoContingencia.chave
     presa = await sessao.scalar(
@@ -206,6 +208,7 @@ async def exigir_numeros_livres(
             DocumentoContingencia.tenant_id == tenant_id,
             DocumentoContingencia.modelo == modelo,
             DocumentoContingencia.ambiente == ambiente,
+            da_origem,
             func.substr(chave, 7, 14) == cnpj,
             func.substr(chave, 23, 3) == f"{serie:03d}",
             func.substr(chave, 26, 9).between(f"{numero_inicial:09d}", f"{numero_final:09d}"),
@@ -256,16 +259,18 @@ async def travar_contador(
         )
 
 
-async def exigir_fora_de_inutilizacao(sessao: AsyncSession, linha: DocumentoContingencia) -> None:
+async def exigir_fora_de_inutilizacao(
+    sessao: AsyncSession, linha: DocumentoContingencia, *, simulada: bool
+) -> None:
     """Antes de reservar o envio, com `travar_contador` já tomada: 409 com o número em inutilização. A recusada liberou o
-    número, e o pedido dele pode estar na rede."""
+    número, e o pedido dele pode estar na rede. A faixa simulada só barra a nota `simulada`, e a real, a real."""
     if (partes := _da_chave(linha.chave)) is None:
         return
     emitente, modelo, serie, numero = partes
     if await numeracao.em_faixa(
         sessao,
         linha.tenant_id,
-        numeracao.EM_INUTILIZACAO,
+        and_(numeracao.EM_INUTILIZACAO, NfeInutilizacao.simulada.is_(simulada)),
         emitente=emitente,
         ambiente=linha.ambiente,
         serie=serie,

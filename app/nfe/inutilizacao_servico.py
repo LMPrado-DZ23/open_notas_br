@@ -28,7 +28,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates.cofre import CertificadoA1
 from app.contingencia import servico as contingencia
-from app.contrato_v2.serie import EM_ABERTO, NUMERO, SEM_PROTOCOLO, Identidade, lacunas
+from app.contrato_v2 import contingencia as contingencia_v2
+from app.contrato_v2.serie import (
+    EM_ABERTO,
+    NUMERO,
+    SEM_PROTOCOLO,
+    SIMULADO,
+    Identidade,
+    lacunas,
+)
 from app.core import retorno_de_evento, servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.contingencia import DocumentoContingencia
@@ -265,10 +273,12 @@ async def _exigir_sem_cruzamento(
 
 
 async def _exigir_sem_nota_em_aberto(
-    sessao: AsyncSession, tenant_id: uuid.UUID, pedido: Inutilizacao
+    sessao: AsyncSession, tenant_id: uuid.UUID, pedido: Inutilizacao, *, simulada: bool
 ) -> None:
     """409 se um número da faixa é de nota que está na rede ou ainda sem desfecho. A que tem linha de contingência é
-    conferida por ela (`contingencia.exigir_numeros_livres`); a autorizada, pelo autorizador (241)."""
+    conferida por ela (`contingencia.exigir_numeros_livres`); a autorizada, pelo autorizador (241). A nota
+    da simulação só barra o pedido da simulação, e a real, o real."""
+    linha_simulada = contingencia_v2.simulada()
     await contingencia.exigir_numeros_livres(
         sessao,
         tenant_id=tenant_id,
@@ -278,6 +288,7 @@ async def _exigir_sem_nota_em_aberto(
         serie=int(pedido.serie),
         numero_inicial=int(pedido.numero_inicial),
         numero_final=int(pedido.numero_final),
+        da_origem=linha_simulada if simulada else ~linha_simulada,
     )
     em_contingencia = exists().where(
         DocumentoContingencia.tenant_id == FiscalDocument.tenant_id,
@@ -291,6 +302,7 @@ async def _exigir_sem_nota_em_aberto(
                 NUMERO.between(int(pedido.numero_inicial), int(pedido.numero_final)),
                 SEM_PROTOCOLO,
                 EM_ABERTO,
+                SIMULADO if simulada else ~SIMULADO,
                 or_(FiscalDocument.codigo_status.is_not(None), ~em_contingencia),
             )
             .order_by(NUMERO)
@@ -349,7 +361,7 @@ async def reservar_faixa(
     if not repetida:
         # A que já saiu tem de poder ser repetida: é a SEFAZ que dá o desfecho dela.
         await _exigir_sem_cruzamento(sessao, tenant_id, pedido, simulada=simulada)
-    await _exigir_sem_nota_em_aberto(sessao, tenant_id, pedido)
+    await _exigir_sem_nota_em_aberto(sessao, tenant_id, pedido, simulada=simulada)
     if linha is None:
         linha = _linha_nova(tenant_id, pedido, simulada=simulada)
         sessao.add(linha)

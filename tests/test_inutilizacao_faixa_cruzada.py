@@ -9,12 +9,13 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from app.db.models.contrato_v2 import InutilizacaoV2
+from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.contrato_v2 import DocumentoV2, InutilizacaoV2
 from app.db.models.invoice import NfeInutilizacao
 from app.db.session import obter_sessionmaker
 from sqlalchemy import delete, select, update
 
-from tests.contingencia_v2_comum import cai, emitir, recusa
+from tests.contingencia_v2_comum import cai, corpo_em_contingencia, emitir, recusa
 from tests.contrato_v2_comum import pedido, resposta_homologacao
 from tests.test_inutilizacao_emissao_corrida import SERIE, _estrito, cena, inutiliza
 from tests.test_nfe_autorizada_com_alerta import sefaz
@@ -287,6 +288,60 @@ async def test_a_faixa_simulada_e_a_real_nao_respondem_uma_pela_outra(cena, prim
     assert (await cena.inutilizar("v1", inicio=2, fim=3)).status_code == 409
     vista = await cena.inutilizar("v2", inicio=2, fim=3, ambiente="simulacao")
     assert vista.status_code == 409
+
+
+@pytest.mark.parametrize("tipo", ["1", "5"])
+@pytest.mark.parametrize("nota", ["simulacao", "homologacao"])
+async def test_a_nota_em_aberto_so_barra_a_inutilizacao_da_mesma_origem(cena, tipo, nota) -> None:
+    """Sem resposta (`1`) ou em contingência (`5`): as duas dividem o `tpAmb` e o contador, não o autorizador."""
+    outra = {"simulacao": "homologacao", "homologacao": "simulacao"}[nota]
+    cena.sefaz.envio = cai
+    feita = await cena.emitir(f"v2-nfe-{tipo}")
+    assert feita.status_code == (504 if tipo == "1" else 201), feita.text
+    # O simulador sempre responde: a nota sem desfecho dele é a mesma, com a origem trocada.
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(update(DocumentoV2).values(ambiente=nota))
+        await sessao.commit()
+    _barrada(await cena.inutilizar("v2", ambiente=nota), "NUMERO_EM_USO")
+    passa = await cena.inutilizar("v2", ambiente=outra)
+    assert (passa.status_code, passa.json()["estado"]) == (201, "homologada"), passa.text
+
+
+@pytest.mark.parametrize("nota", ["simulacao", "homologacao"])
+@pytest.mark.parametrize("rota", ["transmitir", "epec"])
+async def test_a_faixa_em_aberto_so_barra_o_envio_da_mesma_origem(cena, rota, nota) -> None:
+    """A FS-DA e o EPEC que ainda vão sair, com o número numa faixa sem desfecho de cada origem."""
+    corpo = corpo_em_contingencia(
+        "nfe", "5" if rota == "transmitir" else "4", ambiente=nota, serie=SERIE
+    )
+    feita = await emitir(cena.cliente, cena.tenant, "nfe", corpo)
+    assert feita.status_code == 201, feita.text
+    # A faixa dos números 5 e 6, sem resposta, passa a ser a do número da nota.
+    cena.inutilizacao = cai
+    assert (await cena.inutilizar("v2", inicio=5, fim=6)).status_code == 504
+
+    async def faixa(simulada: bool) -> None:
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(NfeInutilizacao).values(
+                    numero_inicial="1", numero_final="2", simulada=simulada
+                )
+            )
+            if rota == "epec":
+                sem_registro = {"epec_protocolo": None, "epec_registrado_em": None}
+                await sessao.execute(update(DocumentoContingencia).values(**sem_registro))
+            await sessao.commit()
+
+    async def enviar():
+        return await cena.cliente.post(
+            f"/v1/contingencia/{feita.json()['chave']}/{rota}", headers=cena.tenant["cabecalho"]
+        )
+
+    await faixa(simulada=nota == "simulacao")
+    _barrada(await enviar(), "NUMERO_EM_USO")
+    await faixa(simulada=nota != "simulacao")
+    passa = await enviar()
+    assert passa.status_code == 200, passa.text
 
 
 @pytest.mark.parametrize("cstat", ["102", "241"])
