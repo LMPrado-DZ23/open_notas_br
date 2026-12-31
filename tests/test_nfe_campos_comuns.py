@@ -1285,7 +1285,8 @@ HASH_ANTERIOR = {
     "venda_interna": "4cf3a9fecfd8fbdf83716ea6c056f41c3fb69e4fd8ce867b3dccc7ab9613e9d9",
     "interestadual_difal": "76c79a36c491f876dcc9ff0be0842cdfb3b42463e4e603c37992d33f2e06c599",
     "st_mva": "cc6dc6c93b7c9412dd346933bce1e76da4e7c428943f9878c56094a362811c71",
-    "simples_credito": "41c9a62b2f537157964de9b3cea7cb0cc21490c733cb2599a5d73fc9de453973",
+    # O cenário passou a ter destinatário contribuinte (N12a-70); o corpo antigo ainda dá o hash antigo (41c9a62b...).
+    "simples_credito": "89afdbf5acd725e49e4223bc4aa9fec1567d27fd65a518f96cee61b1ee5ec35b",
     "devolucao": "4be640bc3353b505cb10766f37184a27373b09439d027eb37e0c182e55285bf1",
     "complementar": "0484f396b18dae97f64ed5bd7ec1bd710a740b506ffd20f3e7aa772fd7319e2d",
     "importacao": "4fbe31b9783a7e296ec92779fb701044b793f7cd8008a418e2e7668b33b92c47",

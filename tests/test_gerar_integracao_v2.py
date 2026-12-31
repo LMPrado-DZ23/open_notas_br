@@ -9,6 +9,7 @@ from app.contrato_v2.ator_interessado import DadosAtorInteressadoIn
 from app.contrato_v2.econf import DadosCancelamentoConciliacaoIn, DadosConciliacaoIn
 from app.contrato_v2.entrega import DadosComprovanteEntregaIn, DadosInsucessoEntregaIn
 from app.contrato_v2.eventos_proprios import EXEMPLOS
+from app.contrato_v2.exemplos_situacoes import SITUACOES
 from app.contrato_v2.prorrogacao import DadosProrrogacaoIn
 from scripts import gerar_integracao_v2 as gerador
 
@@ -76,3 +77,10 @@ def test_check_falha_com_a_pagina_defasada(tmp_path, monkeypatch, capsys):
     assert gerador.main(["--check"]) == 1
     assert gerador.main([]) == 0
     assert "# Contrato v2" in capsys.readouterr().out
+
+
+def test_o_guia_publica_o_mesmo_pedido_que_o_teste_emite():
+    texto = gerador.montar()
+    for situacao in SITUACOES:
+        assert f"### {situacao.titulo}" in texto
+        assert json.dumps(situacao.pedido, ensure_ascii=False, indent=2) in texto

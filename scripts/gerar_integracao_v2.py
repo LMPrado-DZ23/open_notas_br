@@ -549,6 +549,35 @@ def _grupos_da_nota() -> list[str]:
     ]
 
 
+def _situacoes() -> list[str]:
+    from app.contrato_v2.exemplos_situacoes import SITUACOES
+
+    linhas = [
+        "## Situações fiscais além da venda comum",
+        "",
+        "Um pedido por situação, com dados fictícios. CFOP, CSOSN, CST, natureza e CIOT são **escolha do contribuinte**, com o",
+        "contador: o exemplo mostra o caminho no contrato, não a regra tributária da sua operação. Os de NF-e são de emitente do",
+        "Simples Nacional, sem destaque de imposto. Troque `referencia`, `dhEmi`, as partes e as chaves de `NFref` e, no MDF-e,",
+        "as `chNFe` de `infDoc` pelas suas.",
+        "",
+        "**As chaves são fictícias, de novembro de 2026, e envelhecem.** O MDF-e recusa NF-e relacionada com mais de 6 meses (519):",
+        "copiar o exemplo muito depois, trocando só o `dhEmi`, é recusado. As partes, inscrições e o CIOT também são inventados.",
+        "O motor não controla saldo de entrega futura, consignação ou carga de venda fora do estabelecimento.",
+    ]
+    for situacao in SITUACOES:
+        linhas += [
+            "",
+            f"### {situacao.titulo}",
+            "",
+            f"`POST /v2/{situacao.modelo}/documentos`. Escolha sua: {situacao.escolhas}.",
+            "",
+            "```json",
+            *json.dumps(situacao.pedido, ensure_ascii=False, indent=2).splitlines(),
+            "```",
+        ]
+    return linhas
+
+
 def montar() -> str:
     from app.main import criar_app
 
@@ -682,6 +711,8 @@ def montar() -> str:
         *ENTREGA,
         *ATOR,
         *PRORROGACAO,
+        *_situacoes(),
+        "",
         "## DC-e e valores inteiros",
         "",
         "- O item `dce` de `GET /v2/capacidades` traz `papeis` (`marketplace`, `transportadora`, `emissao_propria`),",
