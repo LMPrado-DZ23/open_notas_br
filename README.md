@@ -246,7 +246,7 @@ o XML que o motor gerar ou receber. O serviço é o extra `app`.
 | **SQLAlchemy 2.0 async + Alembic** | migração versionada e reversível | mais cerimônia que SQL puro |
 | **ARQ** em vez de Celery | já é asyncio ponta a ponta; mesmo loop e mesma conexão Redis | ecossistema menor que Celery |
 | **AES-256-GCM (`cryptography`)** | AEAD: confidencialidade + detecção de adulteração no mesmo passo | gestão de chave-mestra é responsabilidade do operador |
-| **WeasyPrint** (Fase 4) | HTML→PDF com layout fiel e CSS | peso de dependências nativas no container |
+| **ReportLab** para os documentos auxiliares | PDF desenhado com medidas exatas, sem biblioteca nativa | cada quadro é posicionado em código |
 | **Docker + compose** | ambiente reproduzível com um comando | requer Docker |
 
 ## Segurança
