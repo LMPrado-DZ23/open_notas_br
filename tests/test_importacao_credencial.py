@@ -222,7 +222,9 @@ async def test_rotacao_de_rotina_nao_para_a_importacao(
     assert await worker() == 2 and sefin.chamadas["emitir"] == 2
 
 
-@pytest.mark.parametrize("caso", ["confirmada antes da troca", "confirmada depois", "vencida"])
+@pytest.mark.parametrize(
+    "caso", ["confirmada antes da troca", "confirmada depois", "vencida", "encerrada"]
+)
 async def test_revogar_a_principal_anterior_para_a_importacao_que_ela_confirmou(
     cliente, pronto, sefin: Sefin, sessao_db, caso
 ) -> None:
@@ -235,8 +237,13 @@ async def test_revogar_a_principal_anterior_para_a_importacao_que_ela_confirmou(
         await _trocar_principal(pronto, 900)
     if caso == "vencida":
         await _vencer_sobreposicao()
+    elif caso == "encerrada":
+        await _trocar_principal(pronto, 0)
     anterior = await sessao_db.scalar(select(ChaveDeTenant.id))
-    await _revogar_adicional({**pronto, "chave_id": anterior})
+    for _ in range(2):  # repetir não grava outro evento
+        await _revogar_adicional({**pronto, "chave_id": anterior})
+    pedidos = select(func.count()).where(AuditoriaEvento.acao == chaves.ACAO_REVOGAR)
+    assert await sessao_db.scalar(pedidos) == 1
     assert await worker() == 1 and sefin.chamadas["emitir"] == 0
     linhas = list(await sessao_db.scalars(select(ImportacaoLinha)))
     assert {linha.situacao for linha in linhas} == {"nao_emitida"}

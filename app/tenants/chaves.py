@@ -97,7 +97,10 @@ def _revogar(chave: ChaveDeTenant) -> None:
 async def revogar(
     sessao: AsyncSession, tenant_id: uuid.UUID, chave_id: uuid.UUID, *, ator: str
 ) -> ChaveDeTenant:
-    """Revoga só esta. O hash vira aleatório: ela deixa de casar em qualquer busca. Repetir não muda nada."""
+    """Revoga só esta. O hash vira aleatório: ela deixa de casar em qualquer busca. Repetir não muda nada.
+
+    A principal anterior que outra troca já encerrou ganha só a trilha do pedido, que para o que ela confirmou
+    (`revogada_a_pedido`)."""
     await travar_empresa(sessao, tenant_id)
     chave = await sessao.scalar(
         select(ChaveDeTenant)
@@ -110,6 +113,8 @@ async def revogar(
         _revogar(chave)
         await sessao.flush()
         await _na_trilha(sessao, chave, acao=ACAO_REVOGAR, antes="ativa", ator=ator)
+    elif chave.principal_anterior and not await revogada_a_pedido(sessao, chave):
+        await _na_trilha(sessao, chave, acao=ACAO_REVOGAR, antes="revogada", ator=ator)
     return chave
 
 
