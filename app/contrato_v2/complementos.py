@@ -17,6 +17,7 @@ from app.contrato_v2.tipos import SO_INTEIRO, Centavos, Estrito, Ppm
 from app.core.identificadores import Cnpj
 from app.nfe.pedido import EmitenteIn
 from notasbr.cadastros import PADRAO_CNPJ, PADRAO_CPF
+from notasbr.chave import PADRAO_CHAVE
 
 Cpf = Annotated[str, Field(pattern=f"^{PADRAO_CPF}$")]
 Fone = Annotated[str, Field(pattern=r"^[0-9]{6,14}$", description="só dígitos, com DDD")]
@@ -277,7 +278,7 @@ class DFeReferenciadoIn(Estrito):
     """`det/DFeReferenciado` (grupo VC): o documento, e o item dele, a que este item se refere. Só NF-e (708), e nunca
     junto de `NFref` (1010)."""
 
-    chaveAcesso: str = Field(pattern=r"^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$")
+    chaveAcesso: str = Field(pattern=f"^{PADRAO_CHAVE}$")
     nItem: str | None = Field(
         default=None,
         pattern=r"^(?:[1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$",
