@@ -44,11 +44,11 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.nfe.entrega import recusas_da_simulacao
 from app.nfe.transporte import TransporteSOAP
+from notasbr.chave import PADRAO_CHAVE, forma_chave, modelo_da_chave
 
 _PORTAL = "http://www.portalfiscal.inf.br/"
-_CHAVE = re.compile(r"[0-9A-Z]{44}")
 #: `Id` do grupo do documento transmitido: o prefixo do leiaute e a chave (`NFe3526...`).
-_ID_DO_DOCUMENTO = re.compile(r"[A-Za-z0-9]{3,5}?([0-9]{2}[0-9A-Z]{42})")
+_ID_DO_DOCUMENTO = re.compile(rf"[A-Za-z0-9]{{3,5}}?({PADRAO_CHAVE})")
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +108,7 @@ def _chaves(pai: etree._Element) -> Iterator[str]:
     """As chaves nos filhos `ch*` diretos (`chNFe`, `chCTe`, `chCte`...)."""
     for filho in pai.iterchildren("{*}*"):
         texto = (filho.text or "").strip()
-        if etree.QName(filho).localname.startswith("ch") and _CHAVE.fullmatch(texto):
+        if etree.QName(filho).localname.startswith("ch") and forma_chave(texto):
             yield texto
 
 
@@ -151,7 +151,7 @@ async def simulador_do_assunto(
                 "o documento foi autorizado em simulação, e nenhum autorizador o conhece",
                 await _onde_consultar(sessao, documento),
             )
-        modelo = assunto.chave[20:22]
+        modelo = modelo_da_chave(assunto.chave)
         if modelo in ("55", "65"):
             return SefazSimulada(recusas=await recusas_da_simulacao(sessao, documento.id))
         return autorizador_simulado(modelo)

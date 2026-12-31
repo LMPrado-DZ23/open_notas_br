@@ -1390,7 +1390,7 @@ Driver genérico da NFS-e municipal no padrão ABRASF 2.04.
 
 - Tabelas que usa: `municipios_nfse`
 - Chamado pelas rotas de: [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/nfse_municipal.py](../app/api/v2/nfse_municipal.py), [app/api/v2/nfse_municipal_lotes.py](../app/api/v2/nfse_municipal_lotes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/vendas.py](../app/api/v2/vendas.py)
-- Arquivos de teste que o importam: 30
+- Arquivos de teste que o importam: 31
 
 - [__init__.py](../app/nfse/abrasf204/__init__.py) — Driver genérico da NFS-e municipal no padrão ABRASF 2.04.
 - [assinatura.py](../app/nfse/abrasf204/assinatura.py) — Assinatura XMLDSig no subconjunto exigido pelo manual ABRASF 2.04 (item 7.3.3).
