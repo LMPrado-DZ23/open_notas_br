@@ -2304,7 +2304,7 @@ adulteração, mesmo com a ordem errada.
 - **`GET /v2/capacidades?data=`** ganha `data` e, por modelo, `leiaute_na_data` com os dois ambientes (`null` sem vigente).
   Não há parâmetro de ambiente: a resposta traz os dois. `leiaute` continua sendo o pacote instalado.
 - **NFS-e no `/v2`**: o `leiaute` do documento sai do atributo `versao` do XML (nota ou, sem ela, DPS enviada). Dizia 1.02 sempre,
-  inclusive em homologação, que emite 1.01. Sem XML, ilegível ou de versão desconhecida é `null`: não se declara o que não se leu.
+  inclusive em homologação, que emitia 1.01 (desde 31/12/2026 emite 1.02). Sem XML, ilegível ou de versão desconhecida é `null`: não se declara o que não se leu.
 - **NFS-e 1.02 em produção começa em 07/12/2026**, pelo cronograma oficial das releases da NT 009. O motor usava 08/12/2026, que é
   só o "Atualizado em" da página de endereços. (Corrigido em 31/12/2026: foi em 08/12/2026, por volta das 20h.)
 - **XSD de CT-e e MDF-e** passam a ser os bytes do ZIP, sem troca de fim de linha, e o MDF-e sobe para o pacote 1.04.
@@ -5215,9 +5215,11 @@ Toda DPS de homologação saía em 1.01, por erro de leitura da página de ender
   Produção não mudou: a versão da DPS segue `NFSE_VERSAO_LEIAUTE_PRODUCAO`, e a do evento segue a nota.
 - **Virada da produção**: 08/12/2026, 20h, pela notícia oficial. `GET /v2/capacidades?data=2026-12-08` responde 1.02.
 - **Tentativa 1.01 de homologação em aberto**: é consultada no endereço de hoje. Se a nota existe, ela é gravada. Se a SEFIN responde
-  404, a DPS 1.01 não é reenviada: a fatura termina `ERRO` com o motivo, e a emissão nova sai em 1.02. Reassinar a mesma
+  `E2404`, a DPS 1.01 não é reenviada: a fatura termina `ERRO` com o motivo, e a emissão nova sai em 1.02. É igual na repetição, em
+  `/v1/emissoes/{id}/reconciliar`, no varredor e na reconsulta do `/v2`. Reassinar a mesma
   DPS em outra versão mudaria um documento que já foi enviado.
-- **Só o 404 prova que a DPS não gerou nota.** O `HEAD` tratava qualquer resposta diferente de 200 como ausência (nenhum caminho do
+- **Só o 404 com o envelope da SEFIN e o código `E2404` prova que a DPS não gerou nota.** Um 404 de rota errada, em HTML, fechava a
+  referência do `/v2` como `erro_envio`, e a mesma venda podia gerar duas notas. O 404 do `HEAD` não traz corpo, e o `GET` decide. O `HEAD` tratava qualquer resposta diferente de 200 como ausência (nenhum caminho do
   motor o usa). No reenvio, a recusa com consulta que falhou virava `REJEITADA`, o que liberava outra emissão: agora fica sem desfecho.
 - **`/dps/{id}`** leva as 42 posições, sem o literal `DPS`, nos dois ambientes (manuais das APIs v2.0 e v2.1, §1.2.1).
 - **Sem padrão de versão** em `sefin_url`, `adn_url`, `SefinNacionalClient`, `PedidoCancelamento`, `construir_evento` e nas funções de

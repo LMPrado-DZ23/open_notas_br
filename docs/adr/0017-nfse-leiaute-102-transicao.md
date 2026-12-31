@@ -21,7 +21,9 @@ estão só na coluna PRODUÇÃO. A leitura os atribuiu à Produção Restrita, q
   aceitam só o 1.02, e os antigos de produção seguem no 1.01, sem data de fim.
 - Manuais das APIs (`F-ADN-MANUAL-MUNICIPIOS-2.0`, produção, e `F-ADN-MANUAL-MUNICIPIOS-2.1-PRODREST`, §1.2.1 e §1.2.2): o
   parâmetro de `/dps/{id}` é município (7), tipo de inscrição (1), inscrição (14), série (5) e número (15): 42 posições, sem o
-  literal `DPS`, que é só do atributo `Id` do XML.
+  literal `DPS`, que é só do atributo `Id` do XML. Os manuais de dezembro (`F-ADN-MANUAL-MUNICIPIOS-3.0` e
+  `F-ADN-MANUAL-EMISSOR-PUBLICO-1.3`, de 14/12/2026) repetem o formato, as rotas de evento e a consulta. No ADN, `/v2` é só da
+  produção (`F-ADN-MANUAL-CONTRIBUINTES-1.2`, de 09/12/2026).
 
 **O que é relato de terceiro, não fonte oficial** (CHANGELOG do pacote Python `PyNFSeNacionalGT`, versão 1.11.0 de 07/12/2026
 e seguintes; lido em 31/12/2026, não versionado aqui)
@@ -38,13 +40,22 @@ e seguintes; lido em 31/12/2026, não versionado aqui)
    sempre. O par (homologação, 1.01) saiu de `ENDERECOS`: nenhum caminho lê nele.
 2. Evento de nota de teste antiga (1.01) sai em 1.02. A chave de 50 dígitos do 1.01 cabe no `TSChaveNFSe` do 1.02. A que
    tem letra nas posições 7 a 9, que só o 1.01 aceita, é recusada antes da rede.
-3. Tentativa de homologação gravada como 1.01 é consultada no endereço de hoje. Com a nota achada, ela é gravada; com 404, a DPS
-   1.01 não é reenviada e a fatura termina `ERRO`, para uma emissão nova em 1.02.
+3. Tentativa de homologação gravada como 1.01 é consultada no endereço de hoje. Com a nota achada, ela é gravada. Se a SEFIN
+   afirma que não há nota, a DPS 1.01 não é reenviada e a fatura termina `ERRO` com o motivo, para uma emissão nova em 1.02.
+   Vale igual na repetição do pedido, em `POST /v1/emissoes/{id}/reconciliar`, no varredor e na reconsulta do `/v2`. Enquanto a
+   tentativa está na reserva de 10 minutos, nada é encerrado. A DPS 1.02 sem nota segue `PROCESSANDO` na v1, porque a
+   repetição reenvia a mesma DPS.
 4. Produção não mudou de versão nem de endereço de envio. O evento segue a versão da nota: o relato do `/v2` acima não é regra
    publicada. A virada passou de 07/12/2026 0h para 08/12/2026 20h.
-5. A URL de `/dps/{id}` leva as 42 posições nos dois ambientes. Só o 404 prova que a DPS não gerou nota: 400 e qualquer outra
-   resposta são erro, também no `HEAD`.
+5. A URL de `/dps/{id}` leva as 42 posições nos dois ambientes. Só o 404 com o envelope de erro da SEFIN e o código `E2404`
+   (`docs/REFERENCIAS.md`, §11) prova que a DPS não gerou nota. Outro 404 (HTML, sem corpo, outro código) e qualquer outra
+   resposta são erro sem desfecho. O 404 do `HEAD` não traz corpo: quem decide é o `GET`. Antes, um 404 de rota errada
+   fechava a referência do `/v2` e a mesma venda podia gerar duas notas.
 6. Nenhuma função que recebe versão tem mais o 1.01 como padrão.
+
+**Endereço da SEFIN de homologação.** As fontes oficiais listam `https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional/docs/index`,
+que é página de documentação. O motor usa `https://sefin.producaorestrita.nfse.gov.br/SefinNacional`, base que respondeu com o
+envelope de erro da SEFIN em 25/11/2026 (`docs/REFERENCIAS.md`, §11). A confirmar no primeiro teste real com o 1.02.
 
 **Só o teste real na Produção Restrita prova**: que ela aceita o 1.02 deste motor, o cancelamento em 1.02 de nota emitida em 1.01 e a
 consulta com as 42 posições.
