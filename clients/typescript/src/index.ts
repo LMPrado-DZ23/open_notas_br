@@ -506,7 +506,14 @@ export type CodigoErro =
   | "TAF_AUSENTE"
   | "EVENTO_REVOGADO"
   | "INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO"
-  | "INTEGRA_CONTADOR_TERMO_INVALIDO";
+  | "INTEGRA_CONTADOR_TERMO_INVALIDO"
+  | "CHAVES_LIMITE"
+  | "REVOGACAO_SIMULTANEA"
+  | "LOGO_FORMATO_NAO_ACEITO"
+  | "LOGO_GRANDE_DEMAIS"
+  | "LOGO_PIXELS_DEMAIS"
+  | "LOGO_ILEGIVEL"
+  | "LOGO_OCUPADO";
 
 /** Integra Contador (ADR 0042): ambiente do simulador em processo ou do gateway do Serpro. */
 export type AmbienteIntegra = "simulacao" | "producao";
