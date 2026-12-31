@@ -368,6 +368,9 @@ async def _processar_linha(
         )
     )
     fatura_anterior = existente.scalars().first()
+    idempotencia_corpo.recusar_chave_do_v2(
+        linha.idempotency_key, gravada=fatura_anterior is not None
+    )
     if fatura_anterior is not None:
         # A linha com a chave de uma fatura que é de outro pedido (ou de outro tipo de documento) é conflito:
         # "já existia" só vale para a mesma linha reprocessada.

@@ -73,6 +73,8 @@ class CodigoErro(StrEnum):
     TRANSMISSAO_NAO_DISPONIVEL = "TRANSMISSAO_NAO_DISPONIVEL"
     #: Retorno fiscal sintético bloqueado fora do ambiente de teste/homologação controlado.
     SIMULACAO_FISCAL_DESABILITADA = "SIMULACAO_FISCAL_DESABILITADA"
+    #: O documento foi emitido em simulação: a operação pedida só existe num autorizador, que não o conhece.
+    DOCUMENTO_DE_SIMULACAO = "DOCUMENTO_DE_SIMULACAO"
     #: Procuração / certificado de terceiro — bloqueado pelo ADR 0005 (o modelo não guarda CNPJ do
     #: emitente separado do certificado).
     REPRESENTACAO_BLOQUEADA = "REPRESENTACAO_BLOQUEADA"
@@ -415,6 +417,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "emita sem `incluir_ibscbs`; o grupo exige `CST`/`cClassTrib` de fonte oficial com hash, "
             "que não está em sources/manifest.yaml"
         ),
+    ),
+    CodigoErro.DOCUMENTO_DE_SIMULACAO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Documento de simulação",
+        mensagem="o documento foi emitido em simulação e nenhum autorizador o conhece; nada foi enviado",
+        proxima_acao="use as rotas do /v2 que emitiram o documento, com a referência dele",
     ),
     CodigoErro.TRANSMISSAO_NAO_DISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,
@@ -1528,6 +1537,16 @@ def consulta_sem_resposta(
         pode_ter_sido_processada=True,
         proxima_acao=proxima_da_consulta(rota),
         **extras,
+    )
+
+
+def recusa_de_simulacao(detalhe: str, proxima_acao: str) -> ErroDeCliente:
+    """O que só um autorizador faria com um documento de simulação: recusado antes da rede, com a ação que cabe."""
+    return ErroDeCliente(
+        CodigoErro.DOCUMENTO_DE_SIMULACAO,
+        detalhe=detalhe,
+        proxima_acao=proxima_acao,
+        pode_ter_sido_processada=False,
     )
 
 

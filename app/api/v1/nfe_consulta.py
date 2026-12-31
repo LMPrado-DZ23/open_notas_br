@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,7 @@ from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import chave_da_rota
+from app.core.marca_simulada import SobreDocumento
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
@@ -62,7 +63,7 @@ AMBIENTE_CONSULTA = Query(
 AMBIENTE_SEM_DOCUMENTO = AmbienteFiscal.HOMOLOGACAO
 
 
-class SituacaoOut(BaseModel):
+class SituacaoOut(SobreDocumento):
     chave: str = Field(min_length=44, max_length=44)
     cstat: str
     motivo: str | None = None

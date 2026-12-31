@@ -23,7 +23,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path
 from lxml import etree
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -32,6 +32,7 @@ from app.api.v1.transportes import recusa_de_leiaute
 from app.contrato_v2.prova import PARSER_SEGURO
 from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
@@ -113,7 +114,7 @@ AVISOS_DO_CANCELAMENTO = (
 )
 
 
-class EventoOut(BaseModel):
+class EventoOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int

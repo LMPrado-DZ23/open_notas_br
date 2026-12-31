@@ -38,6 +38,7 @@ from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import chave_da_rota
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import RESERVA_DO_EVENTO as RESERVA_DA_EMISSAO
 from app.core.retorno_de_evento import limite_da_ausencia, recusa_em_duvida
 from app.core.transmissao import (
@@ -92,7 +93,7 @@ class BPeEmitirIn(BPeIn):
     )
 
 
-class BPeOut(ComAvisos):
+class BPeOut(ComAvisos, SobreDocumento):
     chave: str
     numero: int
     serie: int
@@ -139,7 +140,7 @@ class EventoBPeIn(Estrito):
     )
 
 
-class EventoBPeOut(ComAvisos):
+class EventoBPeOut(ComAvisos, SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int

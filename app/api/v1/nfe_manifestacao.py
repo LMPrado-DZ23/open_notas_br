@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +26,7 @@ from app.contrato_v2.tipos import Estrito
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import fault_no_evento
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import exigir_producao_habilitada
@@ -92,7 +93,7 @@ class ManifestacaoIn(Estrito):
     )
 
 
-class ManifestacaoOut(BaseModel):
+class ManifestacaoOut(SobreDocumento):
     chave: str
     tipo_evento: str
     descricao: str
@@ -108,7 +109,7 @@ class ManifestacaoOut(BaseModel):
     nova_sequencia_declarada: bool = False
 
 
-class ManifestacaoRegistradaOut(BaseModel):
+class ManifestacaoRegistradaOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -121,7 +122,7 @@ class ManifestacaoRegistradaOut(BaseModel):
     )
 
 
-class HistoricoOut(BaseModel):
+class HistoricoOut(SobreDocumento):
     chave: str
     manifestacoes: list[ManifestacaoRegistradaOut]
 

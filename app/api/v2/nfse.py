@@ -87,7 +87,7 @@ from app.contrato_v2.venda import (
     outra_nota_da_venda,
     travar_anterior,
 )
-from app.core import auditoria
+from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -801,8 +801,24 @@ def hash_do_pedido(pedido: BaseModel) -> str:
     return hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
 
 
+async def _exigir_referencia_livre(
+    db: AsyncSession, tenant: Tenant, modelo: str, referencia: str
+) -> None:
+    """A fatura com a chave deste pedido nasce junto do registro. Se já existe sem ele, é de outro pedido (a chave foi
+    informada numa rota do `/v1`), e o registro novo diria a natureza de uma nota que não é dele."""
+    alheia = await db.scalar(
+        select(Invoice.id).where(
+            Invoice.tenant_id == tenant.id,
+            Invoice.idempotency_key == chave_da_fatura(modelo, referencia),
+        )
+    )
+    if alheia is not None:
+        raise idempotencia_corpo.conflito()
+
+
 async def registrar(via: Via, db: AsyncSession, tenant: Tenant, pedido: Any) -> DocumentoV2:
     """Nasce `processando` e vai ao banco no commit que precede a rede, junto da fatura e do documento assinado."""
+    await _exigir_referencia_livre(db, tenant, via.modelo, pedido.referencia)
     registro = DocumentoV2(
         tenant_id=tenant.id,
         modelo=str(via.modelo),
@@ -1043,6 +1059,7 @@ async def substituir_nfse_v2(
             detalhe=f"a substituição pede uma NFS-e autorizada; estado atual: {estado}",
         )
     await _conferir_conteudo(db, tenant, pedido, ambiente, settings)
+    await _exigir_referencia_livre(db, tenant, MODELO, pedido.referencia)
     db.add(
         DocumentoV2(
             tenant_id=tenant.id,

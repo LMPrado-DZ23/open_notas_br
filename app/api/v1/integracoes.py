@@ -17,7 +17,6 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +26,7 @@ from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
+from app.core.marca_simulada import SobreDocumento
 from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, TipoDocumento
 from app.db.models.invoice import Invoice
 from app.db.models.tenant import Tenant
@@ -52,7 +52,7 @@ CONECTORES: dict[str, Any] = {
 }
 
 
-class EventoParceiroOut(BaseModel):
+class EventoParceiroOut(SobreDocumento):
     """Resultado da integração."""
 
     parceiro: str

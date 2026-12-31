@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from typing import TypeVar
 
 from app.core.ambiente import ambiente_fiscal
@@ -100,6 +101,19 @@ def chave_municipio(codigo_ibge: str, operacao: str, *, ambiente: AmbienteFiscal
     return f"municipio:{codigo_ibge}:{_nome_do_ambiente(ambiente)}:{operacao}"
 
 
+#: Marcas da chamada em curso: quem responde pelo simulador acrescenta uma, na mesma lista que `executar` abriu.
+_respostas_simuladas: ContextVar[list[bool] | None] = ContextVar(
+    "respostas_simuladas", default=None
+)
+
+
+def marcar_resposta_simulada() -> None:
+    """A resposta desta chamada é do simulador: não diz nada sobre a saúde do autorizador."""
+    marcas = _respostas_simuladas.get()
+    if marcas is not None:
+        marcas.append(True)
+
+
 async def executar[T](
     registro: RegistroCircuitos,
     chave: str,
@@ -112,11 +126,15 @@ async def executar[T](
     Levanta `CircuitoAberto` **sem chamar** o serviço quando o circuito está aberto — é o
     ponto: quando a SEFAZ está fora, insistir queima timeout de worker e atrasa a fila
     inteira.
+
+    Sucesso que veio do simulador (`marcar_resposta_simulada`) não fecha nem zera o circuito do autorizador.
     """
     circuito = registro.obter(chave)
     if not circuito.permite():
         raise CircuitoAberto(circuito.retry_after_s())
 
+    marcas: list[bool] = []
+    ficha = _respostas_simuladas.set(marcas)
     try:
         resultado = await acao()
     except erros_transitorios:
@@ -129,7 +147,11 @@ async def executar[T](
         # Erro definitivo: não conta como falha do serviço. Propaga sem abrir.
         raise
     else:
+        if marcas:
+            return resultado
         antes = str(circuito.estado)
         circuito.registrar_sucesso()
         await registro.notificar(chave, antes, str(circuito.estado), sucesso=True)
         return resultado
+    finally:
+        _respostas_simuladas.reset(ficha)

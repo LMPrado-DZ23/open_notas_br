@@ -37,6 +37,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import fault_no_evento
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
@@ -71,7 +72,7 @@ class CancelamentoSubstituicaoIn(BaseModel):
     )
 
 
-class CancelamentoSubstituicaoOut(BaseModel):
+class CancelamentoSubstituicaoOut(SobreDocumento):
     chave: str
     chave_substituta: str
     tipo_evento: str = TP_CANCELAMENTO_SUBSTITUICAO

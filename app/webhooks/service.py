@@ -47,6 +47,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores.service import vinculo_vigente
+from app.contrato_v2.marca_simulada import aviso_marcado
 from app.core.config import get_settings
 from app.core.crypto import Cofre, ErroDeCriptografia
 from app.core.erro_seguro import descrever_erro
@@ -400,6 +401,8 @@ async def enfileirar(
     mesmo que o vinculado tenha recebido a dele. Devolver ``None`` em vez de levantar é deliberado: a emissão da
     nota não pode falhar porque o cliente não configurou webhook.
 
+    O aviso que nomeia um documento de simulação (`chave` ou `invoice_id`) sai com `simulada: true`.
+
     `chave_evento` é a identidade do fato quando a chave fiscal do payload não basta para ele (a mesma chave
     recebida por dois interessados são dois fatos); omitida, sai do payload (`_chave_do_evento`).
 
@@ -409,6 +412,7 @@ async def enfileirar(
     `consumidor_origem` e só vai para o tenant.
     """
     chave_evento = chave_evento or _chave_do_evento(tipo_evento, payload)
+    payload = await aviso_marcado(sessao, tenant.id, payload)
     destino = url or tenant.webhook_url
     entrega_do_tenant: WebhookDelivery | None = None
     if destino:

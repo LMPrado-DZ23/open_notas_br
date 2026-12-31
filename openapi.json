@@ -40644,6 +40644,18 @@
       },
       "BPeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -41820,6 +41832,18 @@
       },
       "CTeOSGravadoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -47657,6 +47681,18 @@
       },
       "CancelamentoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -47723,6 +47759,18 @@
       },
       "CancelamentoSubstituicaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -54876,6 +54924,18 @@
       },
       "DCeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -60369,6 +60429,18 @@
       },
       "DocumentoEmitidoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -62300,6 +62372,18 @@
       },
       "EmissaoDetalheOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -62619,6 +62703,18 @@
       },
       "EmissaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -68001,6 +68097,18 @@
       },
       "EventoBPeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -68084,6 +68192,18 @@
       },
       "EventoCTeOSOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -68160,6 +68280,18 @@
       },
       "EventoDCeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -68494,6 +68626,18 @@
       },
       "EventoMDFeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -68619,6 +68763,18 @@
       },
       "EventoNFAgOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -68694,6 +68850,18 @@
       },
       "EventoNFComOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -68769,6 +68937,18 @@
       },
       "EventoNFGasOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -68975,6 +69155,18 @@
       },
       "EventoParceiroOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "parceiro": {
             "type": "string",
             "title": "Parceiro"
@@ -69247,6 +69439,18 @@
       },
       "EventoRTCOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -69309,6 +69513,18 @@
       },
       "EventoRTCRegistradoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -69524,6 +69740,18 @@
       },
       "EventoRegistradoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -73070,6 +73298,18 @@
       },
       "HistoricoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -73091,6 +73331,18 @@
       },
       "HistoricoRtcOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -85473,6 +85725,18 @@
       },
       "ItemLoteRpsOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -88525,6 +88789,18 @@
       },
       "LoteRpsOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -89784,6 +90060,18 @@
       },
       "ManifestacaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -90019,6 +90307,18 @@
       },
       "ManifestacaoRegistradaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -91517,6 +91817,18 @@
       },
       "NF3eOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -91922,6 +92234,18 @@
       },
       "NFAgOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -92165,6 +92489,18 @@
       },
       "NFComOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -92408,6 +92744,18 @@
       },
       "NFGasOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -92982,6 +93330,18 @@
       },
       "NfeEmitidaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave",
@@ -93091,6 +93451,18 @@
       },
       "NfeGeradaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "maxLength": 44,
@@ -102830,6 +103202,18 @@
       },
       "ReconciliacaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "maxLength": 44,
@@ -105895,6 +106279,18 @@
       },
       "SituacaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "maxLength": 44,
@@ -110890,6 +111286,18 @@
       },
       "TransporteConsultaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "documento": {
             "type": "string",
             "enum": [
@@ -114620,6 +115028,18 @@
       },
       "app__api__v1__nfe_documentos__DocumentoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "anyOf": [
               {
@@ -114741,6 +115161,18 @@
       },
       "app__api__v1__nfe_eventos__EventoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -114871,6 +115303,18 @@
       },
       "app__api__v1__transportes_eventos__EventoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -115209,6 +115653,18 @@
       },
       "app__contingencia__servico__ContingenciaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
@@ -116457,6 +116913,18 @@
       },
       "app__nfse__schemas__DocumentoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "id": {
             "type": "string",
             "format": "uuid",

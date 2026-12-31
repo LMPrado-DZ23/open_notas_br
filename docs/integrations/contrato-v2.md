@@ -4133,6 +4133,7 @@ com o corpo igual. Confira no autorizador se o documento saiu antes de emitir co
 | `CREDENCIAL_MUNICIPAL_AUSENTE` | 422 | não | cadastre a credencial do tenant no município em POST /v1/credenciais-municipais |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DISTRIBUICAO_JA_CONFIGURADA` | 409 | não | siga com POST /v2/recebidos/sincronizar; um NSU anterior ao atual se busca um a um, com `nsu` |
+| `DOCUMENTO_DE_SIMULACAO` | 409 | não | use as rotas do /v2 que emitiram o documento, com a referência dele |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | não | liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant |

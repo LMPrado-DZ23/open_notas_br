@@ -20,6 +20,8 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.contrato_v2 import marca_simulada
+from app.core.marca_simulada import SobreDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -31,7 +33,7 @@ LIMITE_PADRAO = 20
 LIMITE_MAXIMO = 100
 
 
-class DocumentoOut(BaseModel):
+class DocumentoOut(SobreDocumento):
     """Um documento como o painel precisa: identificação, desfecho e prova de autorização."""
 
     chave: str | None = None
@@ -116,6 +118,7 @@ async def listar_documentos(
 
     tem_mais = len(linhas) > limite
     visiveis = linhas[:limite]
+    await marca_simulada.anotar(db, tenant.id, chaves=[d.chave for d in visiveis])
     proxima = (
         _codificar(visiveis[-1].created_at, visiveis[-1].id) if tem_mais and visiveis else None
     )

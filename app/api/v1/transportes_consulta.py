@@ -25,7 +25,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from lxml import etree
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +37,7 @@ from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
 from app.core.config import Settings, get_settings
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import (
     RESPOSTA_SEM_PRODUCAO,
@@ -77,7 +78,7 @@ DESCRICAO_CONFIRMAR = (
 )
 
 
-class TransporteConsultaOut(BaseModel):
+class TransporteConsultaOut(SobreDocumento):
     documento: Literal["cte", "cteos", "mdfe"]
     chave: str = Field(min_length=44, max_length=44)
     cstat: str

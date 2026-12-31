@@ -23,6 +23,7 @@ from app.consumidores import contexto as contexto_consumidor
 from app.consumidores import cota as cota_consumidor
 from app.consumidores import criacao
 from app.consumidores import service as consumidor_service
+from app.contrato_v2 import marca_simulada
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.security import hash_api_key
@@ -306,7 +307,8 @@ async def marcar_consumidor(
     ao relatório de uso.
 
     Ordem: contexto primeiro (a recusa por cota também sai no log com o consumidor), cota depois (requisição
-    recusada não executa e não entra no uso), contador por último. O commit fecha só o contador: a autenticação é a
+    recusada não executa e não entra no uso), marca de simulação, contador por último: ele trava a linha do dia até o
+    commit, e nada é lido com ela presa. O commit fecha só o contador: a autenticação é a
     primeira coisa da requisição, não há escrita de rota pendente na sessão. Contar antes da rota é deliberado —
     uso é requisição autenticada, com ou sem sucesso.
     """
@@ -318,6 +320,7 @@ async def marcar_consumidor(
         consumidor.id, tenant_id, tenant.consumidor_id if tenant is not None else None
     )
     await cota_consumidor.verificar(request, consumidor, settings)
+    await marca_simulada.definir_da_requisicao(request, db, tenant_id)
     await consumidor_service.registrar_uso(db, consumidor.id, tenant_id, request.method)
     await db.commit()
 

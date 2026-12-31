@@ -128,6 +128,7 @@ class TestRecepcao:
         assert corpo["municipio_ibge"] == IBGE_FICTICIO
         assert [item["status"] for item in corpo["itens"]] == ["processing", "processing"]
         assert [item["rps_numero"] for item in corpo["itens"]] == [1, 2]
+        assert "simulada" not in resposta.text  # só o lote de simulação traz a marca
         assert transporte.operacoes() == ["RecepcionarLoteRps"]
 
         envio = transporte.envios[0]

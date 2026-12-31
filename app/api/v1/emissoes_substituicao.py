@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +21,7 @@ from app.api.v1.emissoes import (
     _buscar_por_idempotencia,
     _documento_da_fatura,
     _emissao_out,
+    conferir_chave_do_cliente,
     obter_transporte_municipal,
 )
 from app.api.v1.nfse_municipal import substituir_municipal
@@ -56,8 +57,18 @@ HTTP_502 = 502
 router = APIRouter(tags=["emissao"])
 
 
+async def _conferir_chave(
+    request: Request,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    """Dependência da rota, e não do corpo dela: o `/v2` chama `substituir_nfse` com a chave dele."""
+    await conferir_chave_do_cliente(db, tenant, request.headers.get("Idempotency-Key", ""))
+
+
 @router.post(
     "/emissoes/{invoice_id}/substituicao",
+    dependencies=[Depends(_conferir_chave)],
     response_model=EmissaoOut,
     status_code=status.HTTP_201_CREATED,
     summary=(

@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.cadastro.logos import logo_do_emitente
 from app.certificates.service import CertificadoAmbiguo
+from app.contrato_v2 import marca_simulada
 from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -39,6 +40,7 @@ from app.core.config import Settings, get_settings
 from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.idempotencia_corpo import sem_nulos
+from app.core.marca_simulada import SobreDocumento
 from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -191,6 +193,14 @@ async def _buscar_por_idempotencia(
     return resultado.scalar_one_or_none()
 
 
+async def conferir_chave_do_cliente(db: AsyncSession, tenant: Tenant, chave: str) -> None:
+    """Só nas rotas do `/v1`: a chave do `/v2` só é aceita na repetição, e a resposta diz se a nota é de simulação."""
+    if chave.startswith(idempotencia_corpo.PREFIXO_DO_V2):
+        gravada = await _buscar_por_idempotencia(db, tenant.id, chave)
+        idempotencia_corpo.recusar_chave_do_v2(chave, gravada=gravada is not None)
+        await marca_simulada.anotar(db, tenant.id, faturas=[gravada.id] if gravada else [])
+
+
 async def _documento_da_fatura(db: AsyncSession, invoice: Invoice) -> FiscalDocument | None:
     resultado = await db.execute(
         select(FiscalDocument)
@@ -260,6 +270,7 @@ async def emitir(
                 "(recomendado) ou no campo `idempotency_key` do body"
             ),
         )
+    await conferir_chave_do_cliente(db, tenant, chave)
     return await emitir_nfse(
         dados,
         chave,
@@ -625,7 +636,9 @@ async def listar_emissoes(
         .offset(deslocamento)
     )
     saida: list[EmissaoOut] = []
-    for invoice in resultado.scalars().all():
+    faturas = resultado.scalars().all()
+    await marca_simulada.anotar(db, tenant.id, faturas=[f.id for f in faturas])
+    for invoice in faturas:
         saida.append(
             _emissao_out(invoice, await _documento_da_fatura(db, invoice), ja_existia=False)
         )
@@ -801,7 +814,7 @@ class CancelamentoIn(Estrito):
     )
 
 
-class CancelamentoOut(BaseModel):
+class CancelamentoOut(SobreDocumento):
     invoice_id: uuid.UUID
     status: str
     chave: str
@@ -945,7 +958,7 @@ class EventoIn(Estrito):
     )
 
 
-class EventoRegistradoOut(BaseModel):
+class EventoRegistradoOut(SobreDocumento):
     invoice_id: uuid.UUID
     codigo: str
     status: str

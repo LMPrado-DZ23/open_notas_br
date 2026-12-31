@@ -37,6 +37,7 @@ from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia_corpo import Antes
 from app.core.identificadores import CnpjNormalizado
+from app.core.marca_simulada import SobreDocumento
 from app.nfe.base import (
     CST_NAO_TRIBUTADO,
     ConteudoPronto,
@@ -405,7 +406,7 @@ class PedidoNfceProntoIn(_Pronto, PedidoNfceIn):
     """NFC-e (65) do contrato v2 com tributos prontos. Não aparece em nenhuma rota."""
 
 
-class NfeGeradaOut(BaseModel):
+class NfeGeradaOut(SobreDocumento):
     """XML assinado e a chave de acesso — nada é transmitido."""
 
     chave: str = Field(min_length=44, max_length=44)

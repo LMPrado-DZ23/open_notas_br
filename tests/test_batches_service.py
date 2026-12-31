@@ -12,12 +12,14 @@ Sem esses testes, um `continue` esquecido marcaria lote inteiro como falho sem n
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 from app.batches import service
 from app.batches.csv import LinhaLote, LoteLido
+from app.core.catalogo_erros import ErroDeCliente
 from app.db.models.consumidor import StatusConsumidor
 from app.db.models.enums import StatusFatura, StatusLote, TipoDocumento
 from app.db.models.ops import BatchJob
@@ -236,6 +238,20 @@ class TestProcessarLinha:
         assert desfecho["status"] == "ja_existia"
         assert desfecho["invoice_id"] == str(fatura.id)
         assert not chamou, "nota já autorizada não pode ser emitida de novo"
+
+    async def test_onb_070_chave_nova_com_o_comeco_das_do_v2_nao_emite(self) -> None:
+        async def emitir(*_: object, **__: object) -> None:
+            raise AssertionError("nada pode sair")
+
+        with pytest.raises(ErroDeCliente, match="contrato v2"):
+            await service._processar_linha(
+                SessaoFalsa(existente=None),
+                TENANT,
+                replace(_linha(1), idempotency_key="v2:nfse-nacional:pedido"),
+                emissao_service=SimpleNamespace(emitir=emitir),
+                adapter=None,
+                interrompido=False,
+            )
 
     async def test_fatura_nova_e_autorizada(self, monkeypatch) -> None:
         sessao = SessaoFalsa(existente=None)

@@ -47,7 +47,7 @@ from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.consumidores.cota import LimiteDoConsumidor
 from app.contrato_v2 import processamento
-from app.core import rastreamento, trace
+from app.core import marca_simulada, rastreamento, trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
@@ -508,8 +508,11 @@ def criar_app() -> FastAPI:
         corpo: dict[str, Any],
         cabecalhos: dict[str, str] | None = None,
     ) -> JSONResponse:
-        """Saída única dos problemas: no `/v2`, todos dizem se o pedido pode ter sido processado (ONB-080)."""
+        """Saída única dos problemas: no `/v2`, todos dizem se o pedido pode ter sido processado (ONB-080); no `/v1`, o
+        de documento simulado diz que é simulação (ONB-070)."""
         await processamento.declarar(request, corpo, status=status)
+        if marca_simulada.algum():
+            corpo["simulada"] = True
         return JSONResponse(
             status_code=status,
             content=corpo,

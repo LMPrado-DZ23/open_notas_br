@@ -95,6 +95,7 @@ from app.nfse.servico import (
     sem_veredito_da_sefin,
 )
 from app.nfse.signer import ErroAssinatura, assinar_dps
+from app.nfse.simulada import adapter_da_nota, conferir_substituicao
 from app.tax import auditoria_service, integracao_emissao
 from notasbr.cadastros import normalizar_cnpj
 from notasbr.xml_util import navegar, texto_em
@@ -448,6 +449,8 @@ async def substituir(
     assert documento.chave is not None  # `_documento_nacional` só devolve documento com chave
     chave_original = documento.chave
     validar_motivo(dados)
+    await conferir_substituicao(sessao, original, chave)
+    adapter = await adapter_da_nota(sessao, original, adapter)
     nota = ler_original(documento)
     # Prazo, versão e estrutura pelo instante real; o `dhEmi` do pedido v2 só vai no campo.
     agora = _agora()

@@ -178,6 +178,8 @@ if (!nfce.autorizada) {
 `CancelamentoNfce` e `RegularizacaoNfce` carregam `simulada` e `autorizada`: os dois campos existem
 para impedir que simulação seja lida como autorização.
 
+As demais respostas sobre um documento trazem `simulada: true` quando ele foi emitido em simulação pelo `/v2`; no documento real o campo não vem.
+
 ## CT-e (57) e MDF-e (58)
 
 | Método | Rota | Quando usar |

@@ -28,6 +28,7 @@ from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import tolerar_texto
 from app.core.cota_emissao import EmissaoCota
+from app.core.marca_simulada import SobreDocumento
 from app.core.transmissao import RESPOSTA_SEM_PRODUCAO
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
@@ -74,7 +75,7 @@ class NFGasEmitirIn(NFGasIn, EmissaoV1):
     """Emissão: o pedido da NFGás com ambiente e forma de emissão (normal ou off-line, MOC §11)."""
 
 
-class NFGasOut(ComAvisos):
+class NFGasOut(ComAvisos, SobreDocumento):
     chave: str
     numero: int
     serie: int
@@ -143,7 +144,7 @@ class CancelamentoNFGasIn(Estrito):
     )
 
 
-class EventoNFGasOut(BaseModel):
+class EventoNFGasOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int

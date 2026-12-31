@@ -48,6 +48,7 @@ from app.core.config import get_settings
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.marca_simulada import Marcada, simulado
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.simulacao import exigir_simulacao_fiscal_habilitada
@@ -123,7 +124,7 @@ def _exigir_simulacao_fiscal_habilitada() -> None:
     exigir_simulacao_fiscal_habilitada(get_settings())
 
 
-class RegularizacaoOut(BaseModel):
+class RegularizacaoOut(Marcada):
     """Estado da regularização da NFC-e off-line; `autorizada` só com o protocolo gravado no documento."""
 
     chave: str = Field(min_length=44, max_length=44)
@@ -161,7 +162,7 @@ class CancelamentoNfceIn(BaseModel):
     )
 
 
-class CancelamentoNfceOut(BaseModel):
+class CancelamentoNfceOut(Marcada):
     """Cancelamento da NFC-e. `autorizada` e `registrado` só com o evento registrado e a prova gravada."""
 
     chave: str = Field(min_length=44, max_length=44)
@@ -207,7 +208,7 @@ class ConsultaReciboNfceIn(Estrito):
     recibo: str = Field(min_length=1, max_length=15, pattern=r"^[0-9]+$")
 
 
-class ConsultaReciboNfceOut(BaseModel):
+class ConsultaReciboNfceOut(Marcada):
     """Estado local; nunca afirma autorização obtida da SEFAZ."""
 
     chave: str = Field(min_length=44, max_length=44)
@@ -276,7 +277,7 @@ def _cancelamento_transmitido(
         status=linha.status if linha is not None else StatusCancelamentoNfce.PENDENTE,
         cstat=evento.cstat,
         motivo=evento.motivo,
-        simulada=False,
+        simulada=simulado(chave),
         # Cancelamento aceito só com prova (`registrado` já exclui o 573 sem ela).
         autorizada=evento.registrado,
         protocolo=evento.protocolo,
@@ -859,7 +860,7 @@ async def _regularizacao_da_linha(
         cstat=linha.ultimo_cstat or "",
         motivo=linha.ultimo_motivo,
         tentativas=linha.tentativas,
-        simulada=False,
+        simulada=simulado(linha.chave),
         autorizada=autorizada,
         protocolo=documento.protocolo if autorizada else None,
     )
@@ -1077,7 +1078,7 @@ async def cancelar_nfce(
     assert linha is not None  # gravada por `enfileirar` acima, na mesma credencial
     linha.ultimo_cstat = evento.cstat[:4]
     linha.ultimo_motivo = (evento.motivo or "")[:500] or None
-    linha.simulada = False
+    linha.simulada = simulado(chave)
     # O aviso segue a nota gravada (relida com trava), não o cStat: cancelada agora, pelo 135 ou pela prova do 573.
     # Repetição concorrente (o outro pedido cancelou e avisou) devolve o 135 gravado com `ja_estava_registrado`.
     gravada = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento_id)
@@ -1128,8 +1129,8 @@ async def consultar_cancelamento_nfce(
             detalhe="não existe pedido de cancelamento desta NFC-e para o tenant",
         )
     saida = _cancelamento_out(linha)
-    if linha.simulada:
-        # Retorno sintético (/simular): nunca afirma registro.
+    if linha.simulada and not simulado(chave):
+        # Retorno sintético (/simular) da nota real: nunca afirma registro. Na nota de simulação, o evento é o gravado.
         return saida
     gravado = await evento_servico.cancelamento_com_prova(
         db, linha.fiscal_document_id, TP_CANCELAMENTO

@@ -74,6 +74,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
@@ -342,7 +343,7 @@ async def transmitir_cteos(
 ChaveCTeOS = Annotated[ChaveDeAcesso, Path(description="chave de acesso do CT-e OS (44 posições)")]
 
 
-class EventoCTeOSOut(BaseModel):
+class EventoCTeOSOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -485,7 +486,7 @@ class EventoGravadoOut(BaseModel):
     comprovado: bool = Field(description="há procEventoCTe gravado")
 
 
-class CTeOSGravadoOut(ComAvisos):
+class CTeOSGravadoOut(ComAvisos, SobreDocumento):
     chave: str
     numero: str | None = None
     serie: str | None = None

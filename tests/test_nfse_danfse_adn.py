@@ -317,7 +317,12 @@ class TestFonteDoAdn:
         return await danfse_adn.fonte_do_adn(
             abertura.sessao,
             SimpleNamespace(id=documento.tenant_id),  # type: ignore[arg-type]
-            SimpleNamespace(id=documento.invoice_id, ambiente=documento.ambiente),  # type: ignore[arg-type]
+            SimpleNamespace(  # type: ignore[arg-type]
+                id=documento.invoice_id,
+                tenant_id=documento.tenant_id,
+                ambiente=documento.ambiente,
+                idempotency_key="nota-da-v1",
+            ),
             documento,
             conf,
         )
