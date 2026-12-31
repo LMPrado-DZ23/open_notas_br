@@ -23,6 +23,9 @@ Regras que este módulo garante:
   nunca toca o cofre nem grava uso falso, e a ordem das recusas da rota fica a mesma de antes. Duas chamadas na
   mesma requisição abrem o certificado uma vez só.
 
+- **documento de simulação não chega aqui à rede**: antes de abrir o certificado, `simulador_do_assunto` lê de que
+  documento a mensagem trata; o que foi emitido em simulação é respondido pelo simulador do modelo.
+
 A `action` e a versão SOAP **não** são do certificado: são da chamada (`para_servico`, `enviar_ao_servico`,
 `ClienteSefaz.chamar(servico=...)`, com a entrada do registro `app.core.servicos_soap`).
 """
@@ -40,6 +43,7 @@ from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings
+from app.core.resiliencia import marcar_resposta_simulada
 from app.nfe.transporte import TransporteHTTP, enviar_ao_servico
 
 #: Operação registrada em `certificado_usos` quando o certificado abre a conexão com o autorizador.
@@ -175,8 +179,14 @@ class TransporteDoTenant:
         return self._abertura.transporte
 
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        # Na chamada: os simuladores dependem do cliente SOAP.
+        from app.contrato_v2.documento_simulado import simulador_do_assunto
+
+        simulador = await simulador_do_assunto(self._sessao, self._tenant_id, corpo)
+        if simulador is not None:
+            marcar_resposta_simulada()
         return await enviar_ao_servico(
-            await self.abrir(),
+            simulador if simulador is not None else await self.abrir(),
             url=url,
             corpo=corpo,
             timeout_s=timeout_s,
