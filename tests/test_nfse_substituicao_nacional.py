@@ -2,7 +2,7 @@
 
 PostgreSQL real e o app inteiro; só a SEFIN é o dublê (`SefinMockAdapter`), um só para o teste inteiro, que faz o que
 o Sistema Nacional faz na substituição: gera a substituta e registra sozinho o evento 105102 na nota antiga (Anexo II
-v1.02, autor "MEmis"). A DPS enviada é validada no XSD oficial da versão (1.01 em homologação, 1.02 em produção).
+v1.02, autor "MEmis"). A DPS enviada é validada no XSD oficial da versão (1.02 em homologação).
 
 O relógio da substituição é fixo (`substituicao._agora`): o prazo de 2 anos (E0050) é contado da `dhProc` fixa do
 dublê, e o teste não pode depender da data em que roda.
@@ -163,10 +163,10 @@ class TestFluxoCompleto:
         assert corpo["chave"] != chave_antiga
         assert corpo["ja_existia"] is False
 
-        # A DPS enviada carrega `subst`, a competência da antiga, e é válida no XSD 1.01.
+        # A DPS enviada carrega `subst`, a competência da antiga, e é válida no XSD 1.02.
         dps = _dps_enviadas(sefin)[-1]
-        assert versao_do_xml(dps) is VersaoLeiaute.V1_01
-        assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+        assert versao_do_xml(dps) is VersaoLeiaute.V1_02
+        assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
         inf = etree.fromstring(dps).find(f"{N}infDPS")
         assert inf.findtext(f"{N}subst/{N}chSubstda") == chave_antiga
         assert inf.findtext(f"{N}subst/{N}cMotivo") == "99"
@@ -622,7 +622,7 @@ class TestClienteReal:
 
         assert resposta.status_code == 201, resposta.text
         assert abertos[0][0] is AmbienteFiscal.HOMOLOGACAO
-        assert abertos[0][2] is VersaoLeiaute.V1_01
+        assert abertos[0][2] is VersaoLeiaute.V1_02
         assert abertos[-1] == ("fechado",)
 
 

@@ -24,7 +24,7 @@ código estável, nunca pelo nacional nem pelo dublê.
 
 Leiaute nacional (ADR 0017): a versão da DPS (1.01 ou 1.02) é decidida uma vez, na emissão, por
 `versao_para_emissao` com `NFSE_VERSAO_LEIAUTE_PRODUCAO`, e a mesma versão escolhe o endpoint do cliente. A
-reconciliação usa a versão guardada com a tentativa; a NFS-e autorizada é lida (`app.nfse.leitura`) para
+reconciliação usa a versão guardada com a tentativa (na Produção Restrita, sempre 1.02); a NFS-e autorizada é lida (`app.nfse.leitura`) para
 registrar versão, representação (`emitRepres`) e a conferência da série da DPS na chave 1.02.
 """
 
@@ -80,7 +80,7 @@ from app.nfse.dps import (
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.executor import em_thread
 from app.nfse.factory import cliente_sefin
-from app.nfse.leiaute import versao_do_xml, versao_para_emissao
+from app.nfse.leiaute import versao_do_xml, versao_no_ambiente, versao_para_emissao
 from app.nfse.leitura import conferir_serie_na_chave, ler_nfse
 from app.nfse.procuracao import ResultadoProcuracao, SituacaoProcuracao, avaliar
 from app.nfse.roteamento import DecisaoRota, decidir_rota
@@ -1160,18 +1160,19 @@ async def _transmitir_dps(
     """Envia a DPS da tentativa já gravada, sem trava nenhuma, e grava o desfecho com a fatura relida.
 
     `reenvio`: a mesma DPS já pode ter chegado antes. A recusa então não prova nada sozinha (a SEFIN recusa a segunda
-    DPS de mesmo identificador), e a consulta decide.
+    DPS de mesmo identificador), e a consulta decide: só o 404 da DPS deixa a recusa valer.
     """
     invoice_id = invoice.id
     resposta: RespostaEmissao | None = None
     falha: ErroSefin | None = None
+    sem_nota = False
     try:
         resposta = await em_thread(cliente.emitir, dps_assinada)
     except ErroSefin as erro:
         falha = erro
         # Timeout ambíguo: a nota pode existir. Consultar antes de acusar falha.
         if sem_veredito_da_sefin(erro) or reenvio:
-            resposta = await _tentar_recuperar(cliente, str(requisicao["id_dps"]), erro)
+            resposta, sem_nota = await _perguntar_pela_dps(cliente, str(requisicao["id_dps"]), erro)
 
     invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
     if gravado is not None:
@@ -1198,7 +1199,7 @@ async def _transmitir_dps(
     assert falha is not None  # sem resposta só se chega aqui pela exceção
     if not dona:
         raise tentativa.concluida_por_outra()
-    if sem_veredito_da_sefin(falha) or (reenvio and falha.indica_duplicidade):
+    if sem_veredito_da_sefin(falha) or (reenvio and (falha.indica_duplicidade or not sem_nota)):
         ambiguo = como_ambiguo(falha)
         await registrar_sem_desfecho(sessao, invoice, ambiguo, requisicao)
         raise ambiguo from falha
@@ -1218,11 +1219,11 @@ async def _retomar(
     """Fatura `PROCESSANDO`: consulta a tentativa anterior e só reenvia o que o autorizador diz não conhecer.
 
     O reenvio é o mesmo XML assinado, com o mesmo identificador. Sem resposta conclusiva, ou sem o XML guardado,
-    nada é reenviado.
+    nada é reenviado. A DPS 1.01 da Produção Restrita também não: provado que ela não gerou nota, a fatura termina `ERRO`.
     """
     from app.nfse import emissao_municipal
 
-    invoice_id = invoice.id
+    invoice_id, ambiente = invoice.id, invoice.ambiente
     anterior = await tentativa.ultima(sessao, invoice_id)
     requisicao = {} if anterior is None else anterior.requisicao
     municipal = requisicao.get("rota") == emissao_municipal.ROTA_ABRASF
@@ -1282,6 +1283,16 @@ async def _retomar(
             settings=conf,
             transporte_municipal=transporte_municipal,
         )
+        if nao_consta and cliente is not None and versao_no_ambiente(ambiente, versao) != versao:
+            motivo = (
+                f"a DPS desta tentativa foi assinada no leiaute {versao.value}, e a Produção Restrita recebe o 1.02; a SEFIN "
+                "respondeu que ela não gerou nota, e nada foi reenviado. Emita de novo, com outra chave de idempotência: "
+                "a DPS nova sai no leiaute atual"
+            )
+            await encerrar_sem_envio(
+                sessao, tenant, invoice_id, evento_id, motivo, requisicao=requisicao
+            )
+            raise ErroDeEmissao(motivo)
         if nao_consta and anterior.xml is not None:
             # A consulta abriu transação de leitura: termina aqui, antes do envio.
             await sessao.commit()
@@ -1386,20 +1397,27 @@ async def _tentar_recuperar(
     cliente: SefinAdapter, id_dps: str, erro_original: ErroSefin
 ) -> RespostaEmissao | None:
     """Depois de timeout ambíguo, verifica se a SEFIN já gerou a nota."""
+    return (await _perguntar_pela_dps(cliente, id_dps, erro_original))[0]
+
+
+async def _perguntar_pela_dps(
+    cliente: SefinAdapter, id_dps: str, erro_original: ErroSefin
+) -> tuple[RespostaEmissao | None, bool]:
+    """A nota da DPS, se deu para baixar, e se a SEFIN **afirmou** que não há nota. Consulta que falhou não afirma nada."""
     try:
         chave = await em_thread(cliente.consultar_dps, id_dps)
     except ErroSefin:
-        return None
+        return None, False
     if not chave:
-        return None
+        return None, True
     try:
-        return await em_thread(cliente.consultar_nfse, chave)
+        return await em_thread(cliente.consultar_nfse, chave), False
     except ErroSefin:
         logger.warning(
             "nota_existe_mas_nao_foi_baixada",
             extra={"chave": chave, "erro_original": erro_original.tipo.value},
         )
-        return None
+        return None, False
 
 
 async def _persistir_autorizacao(
@@ -1758,7 +1776,10 @@ async def _cliente_da_reconciliacao(
     conf: Settings,
     versao: VersaoLeiaute,
 ) -> tuple[SefinAdapter, bool]:
-    """O cliente da SEFIN para consultar (o dublê, se veio) e se quem chama tem de fechá-lo."""
+    """O cliente da SEFIN para consultar (o dublê, se veio) e se quem chama tem de fechá-lo.
+
+    `versao` é a do documento ou da tentativa; o endpoint é o da versão em que o ambiente a atende.
+    """
     if adapter is not None:
         return adapter, False
     registro_cert = await certificados.ativo(sessao, tenant.id)
@@ -1771,7 +1792,8 @@ async def _cliente_da_reconciliacao(
     )
     # O uso do certificado é um fato e fica gravado já: a pergunta à SEFIN vem a seguir, e nada fica travado nela.
     await sessao.commit()
-    return cliente_sefin(None, conf, ambiente, certificado, versao), True
+    no_ambiente = versao_no_ambiente(ambiente, versao)
+    return cliente_sefin(None, conf, ambiente, certificado, no_ambiente), True
 
 
 async def _reler(sessao: AsyncSession, tenant: Tenant, invoice_id: Any) -> Invoice:

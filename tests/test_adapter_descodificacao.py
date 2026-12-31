@@ -34,7 +34,7 @@ def _resultado(status: int = 200, json: object = None, texto: str = "") -> Simpl
 def _cliente(*, chamar=None) -> SefinNacionalClient:
     """Instância sem `__init__`: o alvo é a lógica, não a montagem do cliente mTLS."""
     cliente = object.__new__(SefinNacionalClient)
-    cliente.versao_leiaute = VersaoLeiaute.V1_01
+    cliente.versao_leiaute = VersaoLeiaute.V1_02
     cliente.prefixo_adn_contribuintes = "/contribuintes"
     cliente.ambiente = AmbienteFiscal.HOMOLOGACAO
     cliente.base_url = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
@@ -203,8 +203,17 @@ class TestOperacoesComChamarDublado:
         assert _cliente(chamar=chamar).dps_existe("DPS1") is True
         assert chamadas == ["HEAD"]
 
-    def test_dps_existe_falso_quando_nao_200(self) -> None:
+    def test_dps_existe_falso_so_com_404(self) -> None:
         assert _cliente(chamar=lambda *a, **k: _resultado(404)).dps_existe("DPS1") is False
+
+    @pytest.mark.parametrize("status", [204, 400, 401, 403, 429, 500, 503])
+    @pytest.mark.parametrize("consulta", ["dps_existe", "consultar_dps"])
+    def test_outro_status_nao_diz_que_a_dps_nao_existe(self, consulta: str, status: int) -> None:
+        """O 400 (E2400, identificador fora do formato) lido como ausência autorizaria emitir de novo."""
+        cliente = _cliente(chamar=lambda *a, **k: _resultado(status))
+
+        with pytest.raises(ErroSefin):
+            getattr(cliente, consulta)("DPS1")
 
     def test_consultar_nfse_404_levanta(self) -> None:
         cliente = _cliente(chamar=lambda *a, **k: _resultado(404, texto="nao achei"))
@@ -319,4 +328,4 @@ class TestIdentificacaoDaDps:
     def test_nfse_de_dps_com_xml_invalido_nao_explode(self) -> None:
         from app.nfse.adapter import _nfse_de_dps
 
-        assert b"</" in _nfse_de_dps(b"<nao-fechado>", "chave")
+        assert b"</" in _nfse_de_dps(b"<nao-fechado>", "chave", versao=VersaoLeiaute.V1_01)

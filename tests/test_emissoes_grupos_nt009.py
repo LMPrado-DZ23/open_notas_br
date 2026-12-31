@@ -159,7 +159,7 @@ class TestGruposNaDps:
         assert resposta.status_code == 201, resposta.text
         dps = _enviadas(sefin)[0]
         versao = versao_do_xml(dps)
-        assert versao is VersaoLeiaute.V1_01
+        assert versao is VersaoLeiaute.V1_02
         assert _erros(_schema(versao, "DPS"), dps) == []
         inf = etree.fromstring(dps).find(f"{N}infDPS")
         assert len(inf.findall(f"{N}valores/{N}vAjusteBC/{N}documentos/{N}docAjusteBC")) == 3

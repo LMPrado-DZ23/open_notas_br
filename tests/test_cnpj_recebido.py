@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from app.core.erro_seguro import cnpj_recebido
+from app.nfse.constants import VersaoLeiaute
 
 CPF = "123.456.789-09"
 CPF_SO_DIGITOS = "12345678909"
@@ -97,7 +98,12 @@ def _nfse_pedido(valor: str) -> None:
     from app.nfse.evento import PedidoCancelamento
 
     PedidoCancelamento(
-        chave="1" * 50, cnpj_autor=valor, c_motivo="1", x_motivo="x" * 20, ambiente="2"
+        chave="1" * 50,
+        cnpj_autor=valor,
+        c_motivo="1",
+        x_motivo="x" * 20,
+        ambiente="2",
+        versao=VersaoLeiaute.V1_01,
     ).validar()
 
 
@@ -111,6 +117,7 @@ def _nfse_catalogo(valor: str) -> None:
         campos={},
         ambiente="2",
         dh_evento="2026-12-15T10:00:00+00:00",
+        versao=VersaoLeiaute.V1_01,
     )
 
 

@@ -276,7 +276,7 @@ def _ibscbs(dps: _Dps, issqn: _Issqn) -> str:
 def nfse_da_dps(
     dps_assinada: bytes,
     chave: str,
-    versao: VersaoLeiaute = VersaoLeiaute.V1_01,
+    versao: VersaoLeiaute,
     representacao: tuple[str, str] | None = None,
 ) -> bytes:
     """O `NFSe` do XSD da versão em volta da DPS, com a assinatura dela no lugar da do Sistema Nacional.
@@ -344,9 +344,7 @@ def ano_mes_da_dps(dps_assinada: bytes) -> str:
     return (achado[1] + achado[2]).decode() if achado else "2612"
 
 
-def chave_simulada(
-    id_dps: str | None, versao: VersaoLeiaute = VersaoLeiaute.V1_01, ano_mes: str = "2612"
-) -> str:
+def chave_simulada(id_dps: str | None, versao: VersaoLeiaute, ano_mes: str = "2612") -> str:
     """Chave na composição da linha 5 (E1263), com as partes do `Id` da DPS e o código tirado do hash dele.
 
     `Id` = `DPS` + cMun (7) + tpInsc (1) + inscrição (14) + série (5) + nDPS (15). O 1.02 leva a série e 4 posições

@@ -121,7 +121,7 @@ async def test_quem_importa_emite_a_dps(tp_emit, cliente, normal, sefin, sessao_
     resposta = await emitir(cliente, normal, pedido)
     assert resposta.status_code == 201, resposta.text
     (dps,) = dps_enviadas(sefin)
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     folhas = tags(dps)
     assert (folhas["tpEmit"], folhas["cMotivoEmisTI"]) == (tp_emit, "1")
     assert _dentro(folhas, "prest") == {
@@ -306,7 +306,7 @@ async def test_ajuste_do_comercio_exterior_vale_na_importacao(cliente, normal, s
     assert resposta.status_code == 201, resposta.text
     (dps,) = dps_enviadas(sefin)
     assert tags(dps)["valores/vAjusteBC/vAjusteBCIBSCBSComExt"] == "1.00"
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
 
 
 async def test_importacao_se_substitui_cancela_e_exporta(cliente, normal, sefin) -> None:
@@ -474,7 +474,7 @@ async def test_total_dos_tributos_segue_o_regime_de_quem_emite(
     folhas = tags(dps)
     assert _dentro(folhas, "valores/trib/totTrib") == na_dps
     assert folhas["prest/regTrib/opSimpNac"] == "1"
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
 
 
 @pytest.mark.parametrize("tp_emit", ["2", "3"])

@@ -24,9 +24,8 @@ from app.danfe.marca_dagua import SituacaoImpressa
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
-from app.nfse.constants import LeiauteIndisponivel
 from app.nfse.factory import base_do_danfse_permitida, cliente_do_danfse, duble_da_nota
-from app.nfse.leiaute import versao_do_xml
+from app.nfse.leiaute import versao_do_xml, versao_no_ambiente
 
 ROTA_SEM_FONTE = "rota-sem-fonte"
 HOST_NAO_PERMITIDO = "host-nao-permitido"
@@ -34,7 +33,6 @@ SEM_XML_AUTORIZADO = "sem-xml-autorizado"
 XML_ILEGIVEL = "xml-ilegivel"
 SEM_CERTIFICADO = "sem-certificado"
 CERTIFICADO_INUTILIZAVEL = "certificado-inutilizavel"
-LEIAUTE_SEM_ENDPOINT = "leiaute-sem-endpoint"
 #: Nota cancelada, substituída ou de situação incerta: nada garante que o PDF do ADN traga a marca d'água; sai o nosso.
 NOTA_NAO_VIGENTE = "nota-nao-vigente"
 
@@ -82,7 +80,7 @@ async def fonte_do_adn(
         # Sem XML autorizado não há DANFSe, nem do ADN: a geração própria responde com a recusa.
         return FonteDoAdn(None, SEM_XML_AUTORIZADO)
     try:
-        versao = versao_do_xml(documento.xml_autorizado)
+        versao = versao_no_ambiente(documento.ambiente, versao_do_xml(documento.xml_autorizado))
     except ValueError:
         return FonteDoAdn(None, XML_ILEGIVEL)
     if settings.nfse_adapter == "mock":
@@ -102,8 +100,6 @@ async def fonte_do_adn(
     await sessao.commit()
     try:
         cliente = cliente_do_danfse(settings, documento.ambiente, certificado, versao, base=base)
-    except LeiauteIndisponivel:
-        return FonteDoAdn(None, LEIAUTE_SEM_ENDPOINT)
     except (ErroCertificado, ssl.SSLError):
         # O contexto do mTLS não carrega o par (chave que não é do certificado, cadeia corrompida).
         return FonteDoAdn(None, CERTIFICADO_INUTILIZAVEL)

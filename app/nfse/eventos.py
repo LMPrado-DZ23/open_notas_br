@@ -52,7 +52,7 @@ from app.nfse.eventos_tipos import (
     construir_evento,
     obter_tipo,
 )
-from app.nfse.leiaute import versao_do_xml
+from app.nfse.leiaute import versao_do_xml, versao_no_ambiente
 
 logger = logging.getLogger(__name__)
 
@@ -117,12 +117,12 @@ def validar_tipo(codigo: str, *, permitir_oficio: bool = False) -> None:
 
 
 def conferir_pedido(codigo: str, campos: dict[str, str], documento: FiscalDocument) -> None:
-    """`ErroDeEventoCatalogo` se o pedido não cabe no leiaute da nota. Não grava, não assina e não envia.
+    """`ErroDeEventoCatalogo` se o pedido não cabe no leiaute em que o evento sai. Não grava, não assina e não envia.
 
     Para quem grava algo antes de chamar o serviço (o v2): o autor é só um CNPJ de forma válida, porque o certificado
     ainda não foi aberto, e o serviço confere de novo com o autor de verdade.
     """
-    versao = versao_do_xml(documento.xml_autorizado)
+    versao = versao_no_ambiente(documento.ambiente, versao_do_xml(documento.xml_autorizado))
     conferir_no_xsd(
         construir_evento(
             codigo,

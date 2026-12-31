@@ -64,7 +64,7 @@ RESTRICOES: dict[str, RestricaoCampo] = {
 }
 
 
-def restricoes(versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> dict[str, RestricaoCampo]:
+def restricoes(versao: VersaoLeiaute) -> dict[str, RestricaoCampo]:
     """Restrições dos tipos simples na versão do leiaute: as fixas mais chave e referência a evento."""
     regra = perfil(versao)
     return {
@@ -267,9 +267,7 @@ def obter_tipo(codigo: str) -> TipoEvento:
     return achado
 
 
-def validar_campo(
-    nome_campo: str, tipo: str, valor: str, versao: VersaoLeiaute = VersaoLeiaute.V1_01
-) -> None:
+def validar_campo(nome_campo: str, tipo: str, valor: str, versao: VersaoLeiaute) -> None:
     """Valida um valor contra as restrições do schema, com mensagem local.
 
     Por que validar aqui se o XSD valida: a mensagem do lxml fala em *facet* e
@@ -345,13 +343,14 @@ def construir_evento(
     campos: dict[str, str],
     ambiente: str,
     dh_evento: str,
+    versao: VersaoLeiaute,
     ver_aplic: str = "notasbr-1.0",
-    versao: VersaoLeiaute = VersaoLeiaute.V1_01,
 ) -> bytes:
     """Monta o `pedRegEvento` genérico, validando os campos do catálogo.
 
     `dh_evento` já vem formatada (`AAAA-MM-DDTHH:MM:SS+00:00`) — quem converte é o
-    chamador, que sabe o fuso do fato. `versao` é a da NFS-e a que o evento se refere (ADR 0017).
+    chamador, que sabe o fuso do fato. `versao` é a em que o evento sai
+    (`DocumentoAutorizado.versao_leiaute`, ADR 0017).
     """
     tipo = obter_tipo(codigo)
     if ambiente not in ("1", "2"):

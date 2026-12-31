@@ -139,6 +139,7 @@ _NT_DCE: Final = Fonte(
     4,
 )
 _DCE_LEIAUTE: Final = ("1.00", "PL_DCe_v1.00a NT2024.001 v1.00")
+_NOTICIA_NT009: Final = "sources/oficiais/nfse-102-2026-12-31/releases-1-2-e-3-em-producao.html"
 _NFSE_1_01: Final = Vigencia(
     "1.01",
     "esquemas XSD 1.01 da NFS-e nacional",
@@ -150,9 +151,23 @@ _NFSE_1_02: Final = Vigencia(
     "esquemas XSD 1.02 da NFS-e nacional (NT 009)",
     INICIO_V2_PRODUCAO.date(),
     Fonte(
-        "sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfse-cronograma-nt009.html",
-        "cronograma oficial das releases da NT 009, Release 1, entrada em produção (ADR 0017)",
-        "Release Entrada em Produção Restrita Entrada em Produção Release 1 20/10/2026 Implantado 07/12/2026",
+        _NOTICIA_NT009,
+        "Portal da NFS-e, notícia de 08/12/2026: Releases 1, 2 e 3 da NT 009 em produção (ADR 0017)",
+        "foram implantadas na data de hoje, 08/12/2026, por volta das 20h",
+    ),
+)
+_NFSE_1_02_RESTRITA: Final = Vigencia(
+    "1.02",
+    _NFSE_1_02.pacote,
+    None,
+    Fonte(
+        _NOTICIA_NT009,
+        "Portal da NFS-e, notícia de 08/12/2026: Release 3 da NT 009 na Produção Restrita (ADR 0017)",
+        "foi disponibilizada no ambiente de Produção Restrita no dia 07 de dezembro",
+    ),
+    pendencia=(
+        "a Release 3 está na Produção Restrita desde 07/12/2026; nenhuma fonte oficial diz a data em que o ambiente "
+        "deixou de receber o 1.01 (ADR 0017)"
     ),
 )
 
@@ -167,7 +182,7 @@ _NFSE_MUNICIPAL: Final = Vigencia(
 TABELA: Final[dict[str, PorAmbiente]] = {
     "nfe": _NFE,
     "nfce": _NFE,
-    "nfse-nacional": {_PRODUCAO: (_NFSE_1_01, _NFSE_1_02), _HOMOLOGACAO: (_NFSE_1_01,)},
+    "nfse-nacional": {_PRODUCAO: (_NFSE_1_01, _NFSE_1_02), _HOMOLOGACAO: (_NFSE_1_02_RESTRITA,)},
     "nfse-municipal": {_PRODUCAO: (_NFSE_MUNICIPAL,), _HOMOLOGACAO: (_NFSE_MUNICIPAL,)},
     "cte": _CTE,
     "cteos": _CTE,
@@ -238,11 +253,11 @@ def vigente(modelo: str, ambiente: AmbienteFiscal, quando: date) -> Vigencia | N
     """O leiaute que o motor usa em documento do `modelo` transmitido em `quando`; `None` se não há um vigente.
 
     Na NFS-e quem decide é `versao_para_emissao`, a mesma regra da emissão: a instalação pode escolher o 1.01 em
-    produção durante a transição (ADR 0017).
+    produção durante a transição (ADR 0017). O dia da virada, às 20h, já conta como do leiaute novo.
     """
     linhas = TABELA.get(modelo, {}).get(ambiente, ())
     if modelo == "nfse-nacional":
-        versao = versao_para_emissao(ambiente, datetime.combine(quando, time.min))
+        versao = versao_para_emissao(ambiente, datetime.combine(quando, time.max))
         return next(linha for linha in linhas if linha.versao == versao)
     return next(
         (linha for linha in reversed(linhas) if linha.inicio is None or linha.inicio <= quando),

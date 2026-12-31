@@ -57,7 +57,7 @@ from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import montar_enviNFe
 from app.nfe.soap import NS_SOAP12, ErroSOAP, desenvelopar, extrair_falha
 from app.nfe.transporte import RespostaSefaz, TransporteHTTP
-from app.nfse.constants import LEIAUTE_ANTERIOR, LEIAUTE_NT009, leiaute
+from app.nfse.constants import LEIAUTE_ANTERIOR, LEIAUTE_NT009, VersaoLeiaute, leiaute
 from app.nfse.credenciais import segredo
 from app.nfse.drivers_factory import MunicipioParaDriver, criar_driver
 from app.nfse.errors import ErroSefin, TipoErroFiscal
@@ -581,14 +581,14 @@ class TestEventoDaNFSe:
 
     def test_sequencia_fora_da_faixa_recusa(self) -> None:
         with pytest.raises(ErroDeEvento, match="sequência"):
-            id_evento_registrado(self.CHAVE, "101101", 0)
+            id_evento_registrado(self.CHAVE, "101101", 0, versao=VersaoLeiaute.V1_01)
 
         with pytest.raises(ErroDeEvento, match="sequência"):
-            id_evento_registrado(self.CHAVE, "101101", 1000)
+            id_evento_registrado(self.CHAVE, "101101", 1000, versao=VersaoLeiaute.V1_01)
 
     def test_tipo_de_evento_sem_seis_digitos_recusa(self) -> None:
         with pytest.raises(ErroDeEvento, match="6 dígitos"):
-            id_evento_registrado(self.CHAVE, "1011", 1)
+            id_evento_registrado(self.CHAVE, "1011", 1, versao=VersaoLeiaute.V1_01)
 
     def test_ver_aplic_com_mais_de_20_caracteres_recusa(self) -> None:
         pedido = PedidoCancelamento(
@@ -598,6 +598,7 @@ class TestEventoDaNFSe:
             x_motivo="Cancelamento solicitado pelo cliente",
             ver_aplic="v" * 21,
             ambiente="2",
+            versao=VersaoLeiaute.V1_01,
         )
 
         with pytest.raises(ErroDeEvento, match="verAplic"):

@@ -7,16 +7,17 @@ Contrato confirmado na implementação de referência (ver `docs/REFERENCIAS.md`
 
 - emissão: ``POST {sefin}/nfse`` com ``{"dpsXmlGZipB64": ...}`` →
   ``{"chaveAcesso": ..., "nfseXmlGZipB64": ...}``
-- consulta de DPS: ``GET {sefin}/dps/{id}`` → 404 quando não existe
+- consulta de DPS: ``GET {sefin}/dps/{id}`` → 404 quando não existe; `id` sem o literal `DPS` (`_id_na_url`)
 - consulta de NFS-e: ``GET {sefin}/nfse/{chave}``
 - evento: ``POST {sefin}/nfse/{chave}/eventos`` com
   ``{"pedidoRegistroEventoXmlGZipB64": ...}``
 - ADN: ``GET {adn}/contribuintes/DFe/{nsu}?lote=true`` →
   ``{"StatusProcessamento": ..., "LoteDFe": [...]}``
 
-**Versão do leiaute** (ADR 0017): o cliente nasce com uma versão. No 1.02 as bases são as do "Ambiente 2"
+**Versão do leiaute** (ADR 0017): o cliente nasce com uma versão. No 1.02 de produção as bases são as do "Ambiente 2"
 (`https://sefin.nfse.gov.br/v2`, e `/v2` no lugar de `/contribuintes` no ADN) e as rotas relativas são as mesmas do
-1.01 — inferência, porque o Swagger v2 exige certificado de cliente (`PENDENCIA_ROTAS_V2`). O cliente **recusa**
+1.01 — inferência, porque o Swagger v2 exige certificado de cliente (`PENDENCIA_ROTAS_V2`). A Produção Restrita atende
+o 1.02 nos endereços de sempre, sem `/v2`. O cliente **recusa**
 documento de outra versão antes de abrir conexão: DPS 1.02 no endpoint 1.01 (ou o contrário) seria rejeição certa
 (E0001/E1825, "prazo de aceitação da versão do leiaute") e, pior, gastaria a tentativa.
 
@@ -45,7 +46,6 @@ from app.nfse.constants import (
     VersaoLeiaute,
     adn_url,
     enderecos,
-    leiaute,
     sefin_url,
 )
 from app.nfse.errors import (
@@ -58,7 +58,7 @@ from app.nfse.errors import (
 from app.nfse.errors import (
     extrair_cstat as _extrair_cstat,
 )
-from app.nfse.leiaute import versao_do_xml
+from app.nfse.leiaute import perfil, versao_do_xml
 from app.nfse.nota_simulada import ano_mes_da_dps
 from app.nfse.nota_simulada import chave_simulada as _chave_simulada
 from app.nfse.nota_simulada import nfse_da_dps as _nfse_de_dps
@@ -78,7 +78,7 @@ logger = logging.getLogger(__name__)
 #: Namespace do XML de NFS-e (mesmo da DPS).
 NS_NFSE_MOCK = "http://www.sped.fazenda.gov.br/nfse"
 
-#: Pendência nomeada: a página oficial das APIs (`F-ADN-APIS-ENDERECOS-20261213`) não lista a do DANFSe e o manual do
+#: Pendência nomeada: a página oficial das APIs (`F-ADN-APIS-ENDERECOS-20261231`) não lista a do DANFSe e o manual do
 #: ADN v2.1 só dá a rota relativa. Sem fonte da base, a consulta nasce desligada.
 PENDENCIA_ROTA_DANFSE = (
     "a base da rota /danfse/{chaveAcesso} não tem fonte oficial versionada: o manual do ADN v2.1, seção 1.5.2, dá só a "
@@ -197,6 +197,16 @@ def _decodificar_xml(valor: Any) -> bytes | None:
         return valor.encode("utf-8", errors="replace")
 
 
+def _id_na_url(id_dps: str) -> str:
+    """O identificador da DPS como a API o espera em `/dps/{id}`: as 42 posições, sem o literal `DPS` do atributo `Id`.
+
+    Fonte: manual das APIs, §1.2.1, "identificador da DPS (Código IBGE do Município Emissor (7), Tipo de Inscrição (1),
+    Inscrição Federal (14 [...]), Série DPS (5), Núm. DPS (15)", igual na v2.0 (`F-ADN-MANUAL-MUNICIPIOS-2.0`, produção) e
+    na v2.1 (`F-ADN-MANUAL-MUNICIPIOS-2.1-PRODREST`, Produção Restrita).
+    """
+    return id_dps.removeprefix("DPS")
+
+
 # ---------------------------------------------------------------------------
 # Cliente real
 # ---------------------------------------------------------------------------
@@ -208,18 +218,18 @@ class SefinNacionalClient:
         ambiente: AmbienteFiscal,
         certificado: CertificadoA1 | None = None,
         *,
+        versao_leiaute: VersaoLeiaute,
         base_url: str | None = None,
         adn_base_url: str | None = None,
         danfse_base_url: str | None = None,
         transport: httpx.BaseTransport | None = None,
         timeout_leitura: float = TIMEOUT_LEITURA,
         permitir_host_nao_oficial: bool = False,
-        versao_leiaute: VersaoLeiaute = VersaoLeiaute.V1_01,
     ) -> None:
         self.ambiente = ambiente
         self.certificado = certificado
         self.versao_leiaute = VersaoLeiaute(versao_leiaute)
-        # Recusa já na construção o par (ambiente, versão) sem endpoint publicado (homologação 1.02).
+        # Recusa já na construção o par (ambiente, versão) sem endpoint cadastrado (homologação 1.01).
         registro = enderecos(ambiente, self.versao_leiaute)
         configuracao = get_settings()
         if permitir_host_nao_oficial and (
@@ -261,7 +271,7 @@ class SefinNacionalClient:
 
     @property
     def leiaute_vigente(self) -> str:
-        return leiaute(self.ambiente)
+        return perfil(self.versao_leiaute).sufixo
 
     def _conferir_versao(self, xml: bytes, documento: str) -> None:
         """Documento de versão diferente da do cliente não sai: iria ao endpoint de outro leiaute."""
@@ -342,7 +352,7 @@ class SefinNacionalClient:
 
     def consultar_dps(self, id_dps: str) -> str | None:
         """``GET /dps/{id}``: chave de acesso se a DPS já gerou NFS-e, senão ``None``."""
-        url = f"{self.base_url}/dps/{id_dps}"
+        url = f"{self.base_url}/dps/{_id_na_url(id_dps)}"
         resultado = self._chamar("GET", url, "consultar_dps")
         if resultado.status_code == 404:
             return None
@@ -360,9 +370,11 @@ class SefinNacionalClient:
         return str(chave)
 
     def dps_existe(self, id_dps: str) -> bool:
-        """``HEAD /dps/{id}``: verificação barata de existência."""
-        url = f"{self.base_url}/dps/{id_dps}"
+        """``HEAD /dps/{id}``: verificação barata de existência. Só o 404 prova que a DPS não gerou nota."""
+        url = f"{self.base_url}/dps/{_id_na_url(id_dps)}"
         resultado = self._chamar("HEAD", url, "dps_existe")
+        if resultado.status_code not in (200, 404):
+            raise erro_http(resultado, "falha ao consultar a DPS", ambiente=self.ambiente_tpamb)
         return resultado.status_code == 200
 
     def consultar_nfse(self, chave: str) -> RespostaEmissao:

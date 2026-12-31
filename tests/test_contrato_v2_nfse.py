@@ -1326,21 +1326,24 @@ async def test_capacidades_da_nfse(cliente, pronto) -> None:
 @pytest.mark.parametrize(
     ("troca", "esperado"),
     [
-        (('versao="1.01"', 'versao="1.02"'), "1.02"),
-        (('versao="1.01"', 'versao="1.03"'), None),
+        (('versao="1.02"', 'versao="1.01"'), "1.01"),
+        (('versao="1.02"', 'versao="1.03"'), None),
         (("<", ""), None),
     ],
 )
 async def test_onb_090_leiaute_da_resposta_e_o_do_documento(
     cliente, pronto, sefin, troca, esperado
 ) -> None:
-    """Homologação emite 1.01 (ADR 0017): a resposta diz a versão do XML; a que o motor não reconhece não é declarada."""
+    """Homologação emite 1.02 (ADR 0017): a resposta diz a versão do XML; a que o motor não reconhece não é declarada."""
     doc = await autorizada(cliente, pronto)
-    assert doc["leiaute"] == {"versao": "1.01", "pacote": "esquemas XSD 1.01 da NFS-e nacional"}
+    assert doc["leiaute"] == {
+        "versao": "1.02",
+        "pacote": "esquemas XSD 1.02 da NFS-e nacional (NT 009)",
+    }
 
     async with obter_sessionmaker()() as sessao:
         documento = await sessao.scalar(select(FiscalDocument))
-        assert 'versao="1.01"' in documento.xml_autorizado
+        assert 'versao="1.02"' in documento.xml_autorizado
         documento.xml_autorizado = documento.xml_autorizado.replace(*troca)
         await sessao.commit()
     lido = await ler(cliente, pronto, doc["referencia"])
@@ -1350,7 +1353,7 @@ async def test_onb_090_leiaute_da_resposta_e_o_do_documento(
 
 
 @pytest.mark.parametrize(
-    ("troca", "esperado"), [(('versao="1.01"', 'versao="1.02"'), "1.02"), (("<", ""), None)]
+    ("troca", "esperado"), [(('versao="1.02"', 'versao="1.01"'), "1.01"), (("<", ""), None)]
 )
 async def test_onb_090_sem_nota_o_leiaute_e_o_da_dps_enviada(
     cliente, pronto, sefin, troca, esperado
@@ -1359,7 +1362,7 @@ async def test_onb_090_sem_nota_o_leiaute_e_o_da_dps_enviada(
     corpo = pedido()
     assert (await emitir(cliente, pronto, corpo)).status_code == 504
     incerto = (await ler(cliente, pronto, corpo["referencia"])).json()
-    assert (incerto["estado"], incerto["leiaute"]["versao"]) == ("situacao_incerta", "1.01")
+    assert (incerto["estado"], incerto["leiaute"]["versao"]) == ("situacao_incerta", "1.02")
 
     async with obter_sessionmaker()() as sessao:
         envio = await sessao.scalar(
@@ -1388,22 +1391,22 @@ async def test_onb_090_sem_xml_nenhum_o_leiaute_nao_e_declarado(cliente, pronto,
 async def test_onb_032_124_o_leiaute_informado_e_o_do_xml_da_nota(
     cliente, pronto, sefin, sessao_db
 ) -> None:
-    """Homologação sai em 1.01 (único com endpoint publicado), e é isso que a resposta diz; sem XML, a versão que sairia."""
+    """Homologação sai em 1.02 (ADR 0017), e é isso que a resposta diz; sem XML, a versão que sairia."""
     doc = await autorizada(cliente, pronto)
     xml = (await linha(FiscalDocument)).xml_autorizado
-    assert 'versao="1.01"' in xml and doc["leiaute"]["versao"] == "1.01"
+    assert 'versao="1.02"' in xml and doc["leiaute"]["versao"] == "1.02"
     assert (await ler(cliente, pronto, doc["referencia"])).json()["leiaute"] == doc["leiaute"]
 
     await sessao_db.execute(
-        update(FiscalDocument).values(xml_autorizado=xml.replace('versao="1.01"', 'versao="1.02"'))
+        update(FiscalDocument).values(xml_autorizado=xml.replace('versao="1.02"', 'versao="1.01"'))
     )
     await sessao_db.commit()
-    assert (await ler(cliente, pronto, doc["referencia"])).json()["leiaute"]["versao"] == "1.02"
+    assert (await ler(cliente, pronto, doc["referencia"])).json()["leiaute"]["versao"] == "1.01"
 
     sefin.erro, sefin.processa = _rejeicao(), False
     rejeitada = await emitir(cliente, pronto, pedido())
     assert rejeitada.json()["estado"] == "rejeitado"
-    assert rejeitada.json()["leiaute"]["versao"] == "1.01"
+    assert rejeitada.json()["leiaute"]["versao"] == "1.02"
 
 
 async def _avisos(sessao_db) -> list[tuple[str, dict[str, Any]]]:
