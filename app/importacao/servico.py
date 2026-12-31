@@ -482,10 +482,10 @@ async def linhas_de(
 
 
 async def estados_dos_documentos(db: AsyncSession, importacao: Importacao) -> dict[str, int]:
-    """Quantas linhas enviadas estão em cada estado do documento. O desfecho gravado basta; o pendente é lido agora."""
-    registros = (
-        await db.execute(
-            select(DocumentoV2.referencia, DocumentoV2.estado)
+    """Quantas linhas enviadas estão em cada estado do documento, lido agora: a `/v1` muda a fatura, e não o registro."""
+    referencias = (
+        await db.scalars(
+            select(DocumentoV2.referencia)
             .join(
                 ImportacaoLinha,
                 (ImportacaoLinha.tenant_id == DocumentoV2.tenant_id)
@@ -498,13 +498,8 @@ async def estados_dos_documentos(db: AsyncSession, importacao: Importacao) -> di
             )
         )
     ).all()
-    pendentes = [ref for ref, estado in registros if estado in ESTADOS_SEM_DESFECHO]
-    agora = await documentos(db, importacao.tenant_id, importacao.modelo, pendentes)
-    return dict(Counter(agora[ref][1] if ref in agora else estado for ref, estado in registros))
-
-
-#: Estados gravados que a reconsulta, o varredor ou a `/v1` ainda podem mudar sem regravar o registro.
-ESTADOS_SEM_DESFECHO: Final = ("processando", "situacao_incerta", "cancelamento_pendente")
+    agora = await documentos(db, importacao.tenant_id, importacao.modelo, referencias)
+    return dict(Counter(estado for _, estado, _ in agora.values()))
 
 
 # ------------------------------------------------------------------------------------------- confirmação
