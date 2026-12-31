@@ -396,6 +396,28 @@ async def _reler(
     return linha, linha is not None and linha.reservada_ate == reserva.ate
 
 
+def erro_do_circuito_aberto(
+    reserva: Reserva, espera_s: float, referencia: str | None = None
+) -> ErroDeCliente:
+    """O pedido não saiu. Se ele repete um envio sem resposta, esse envio ainda pode ter sido processado."""
+    if reserva.repetida:
+        return ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "o envio anterior desta faixa ficou sem resposta, e a repetição não saiu: o autorizador está fora do ar. "
+                f"Repita o pedido em {espera_s:.0f}s"
+            ),
+            pode_ter_sido_processada=True,
+            referencia=referencia,
+        )
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=f"circuito aberto; nada foi enviado. Tente em {espera_s:.0f}s",
+        pode_ter_sido_processada=False,
+        referencia=referencia,
+    )
+
+
 async def desistir(sessao: AsyncSession, tenant_id: uuid.UUID, reserva: Reserva) -> None:
     """Nada deste envio saiu: a faixa volta a ser o que era antes dele (com commit)."""
     linha, dona = await _reler(sessao, tenant_id, reserva)
@@ -495,6 +517,7 @@ __all__ = [
     "ResultadoInutilizacaoRegistrada",
     "RetornoDeOutraFaixa",
     "desistir",
+    "erro_do_circuito_aberto",
     "proxima_acao_da_recusa",
     "reservar_faixa",
     "transmitir",

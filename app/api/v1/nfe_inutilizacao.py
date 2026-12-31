@@ -51,6 +51,7 @@ from app.nfe.inutilizacao_servico import (
     FaixaJaInutilizada,
     InutilizacaoRecusada,
     desistir,
+    erro_do_circuito_aberto,
     proxima_acao_da_recusa,
     reservar_faixa,
     transmitir,
@@ -197,11 +198,7 @@ async def inutilizar_numeracao(
         )
     except CircuitoAberto as exc:
         await desistir(db, tenant_id, reserva)
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto para {pedido.uf.upper()}; tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=reserva.repetida,
-        ) from exc
+        raise erro_do_circuito_aberto(reserva, exc.retry_after_s) from exc
     except (ErroSefazDefinitivo, ErroTransporte, ErroValidacaoNFe) as exc:
         # O SOAP Fault, a resposta ilegível e a de outra faixa, como a queda, não provam que a inutilização ficou de fora.
         raise ErroDeCliente(

@@ -99,6 +99,7 @@ from app.nfe.inutilizacao_servico import (
     InutilizacaoRecusada,
     Reserva,
     desistir,
+    erro_do_circuito_aberto,
     proxima_acao_da_recusa,
     reservar_faixa,
     transmitir,
@@ -381,11 +382,8 @@ async def inutilizar_faixa(
         assert reserva is not None  # o circuito vem depois da reserva
         await desistir(db, tenant_id, reserva)
         await _esquecer(db, registro_id, reserva)
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=reserva.repetida,
-            referencia=pedido.referencia,
+        raise erro_do_circuito_aberto(
+            reserva, exc.retry_after_s, referencia=pedido.referencia
         ) from exc
     except (ErroDeCliente, ErroCertificado):
         # Recusado na reserva, ou o A1 não abriu a conexão: nada saiu.
