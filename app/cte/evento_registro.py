@@ -692,6 +692,8 @@ async def registrar(
             rotulo=perfil.rotulo,
             eventos=anteriores,
             pendente=any(pode_estar_registrado(item) for item in do_tipo),
+            # Só o `/v2` liga o pedido à linha do evento: é por aí que a próxima ação sai no contrato certo.
+            contrato_v2=ao_reservar is not None,
             simulado=simulado,
         )
 

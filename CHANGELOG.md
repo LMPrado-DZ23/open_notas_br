@@ -13,6 +13,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * As respostas de evento do CT-e e do CT-e OS (`/v1` e `/v2`) ganham `avisos`. No cancelamento depois de 168 h da autorização vem
   `CANCELAMENTO_CTE_FORA_DO_PRAZO`, com o prazo final; o pedido é enviado mesmo assim. MDF-e ou comprovante sem desfecho conhecido
   também só avisam.
+  A próxima ação vem no contrato de quem pediu (`/v1` ou `/v2`), com endereço e corpo preenchidos; documento de simulação
+  nunca é mandado para a `/v1`.
 * **NF-e e NFC-e com `cStat` 120 ("Autorizado o uso da NF-e, com alerta", NT 2026.002 v1.11, em produção desde 05/10/2026) são
   autorizadas**, na `/v1` e na `/v2`. Antes saíam como rejeitadas. No `/v2`, os alertas da SEFAZ vêm em `avisos`
   (`ALERTA_SEFAZ_<cMsg>`), também os que acompanham uma rejeição; sem alerta, a resposta não muda.
