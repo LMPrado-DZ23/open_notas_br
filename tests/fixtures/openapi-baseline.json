@@ -1,4 +1,30 @@
 {
+  "DELETE /v1/admin/tenants/{tenant_id}/chaves/{chave_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "chave_id",
+        "path",
+        true
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ChaveAdicionalOut"
+  },
   "DELETE /v1/consumidor/credenciais/{credencial_id}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -14,6 +40,27 @@
       ]
     ],
     "resposta": "#/components/schemas/CredencialConsumidorOut"
+  },
+  "DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave_id",
+        "path",
+        true
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ChaveAdicionalOut"
   },
   "DELETE /v1/credenciais-municipais/{codigo_ibge}": {
     "corpo_obrigatorio": [],
@@ -84,6 +131,33 @@
       ],
       [
         "certificado_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "DELETE /v1/me/integra-contador/credencial": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "DELETE /v1/me/logos/{documento}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "documento",
         "path",
         true
       ]
@@ -164,6 +238,37 @@
     ],
     "resposta": "object"
   },
+  "GET /v1/admin/consumidores": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "slug",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/PaginaConsumidores"
+  },
   "GET /v1/admin/permissoes": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -200,6 +305,27 @@
       ]
     ],
     "resposta": "object"
+  },
+  "GET /v1/admin/tenants/{tenant_id}/chaves": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ChavesDaEmpresaOut"
   },
   "GET /v1/apuracoes": {
     "corpo_obrigatorio": [],
@@ -618,6 +744,21 @@
         "X-API-Key",
         "header",
         false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "slug",
+        "query",
+        false
       ]
     ],
     "resposta": "array"
@@ -637,6 +778,22 @@
       ]
     ],
     "resposta": "#/components/schemas/TenantDoConsumidorOut"
+  },
+  "GET /v1/consumidor/tenants/{tenant_id}/chaves": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ChavesDaEmpresaOut"
   },
   "GET /v1/consumidor/tenants/{tenant_id}/empresas": {
     "corpo_obrigatorio": [],
@@ -832,6 +989,11 @@
         true
       ],
       [
+        "largura",
+        "query",
+        false
+      ],
+      [
         "via",
         "query",
         false
@@ -1015,6 +1177,11 @@
         "invoice_id",
         "path",
         true
+      ],
+      [
+        "largura",
+        "query",
+        false
       ]
     ],
     "resposta": ""
@@ -1173,6 +1340,142 @@
     "parametros": [],
     "resposta": "#/components/schemas/VivoOut"
   },
+  "GET /v1/integra-contador/consumo": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraConsumoOut"
+  },
+  "GET /v1/integra-contador/operacoes/{operacao_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "operacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraOperacaoOut"
+  },
+  "GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "contribuinte",
+        "query",
+        true
+      ],
+      [
+        "numero_das",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraConsultaOut"
+  },
+  "GET /v1/integra-contador/pgdasd/declaracoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "ano_calendario",
+        "query",
+        false
+      ],
+      [
+        "contribuinte",
+        "query",
+        true
+      ],
+      [
+        "periodo_apuracao",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraConsultaOut"
+  },
+  "GET /v1/integra-contador/pgdasd/declaracoes/ultima": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "contribuinte",
+        "query",
+        true
+      ],
+      [
+        "periodo_apuracao",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraConsultaOut"
+  },
+  "GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "contribuinte",
+        "query",
+        true
+      ],
+      [
+        "numero_declaracao",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraConsultaOut"
+  },
   "GET /v1/lotes": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1311,6 +1614,44 @@
       ]
     ],
     "resposta": "object"
+  },
+  "GET /v1/me/integra-contador/credencial": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraCredencialOut"
+  },
+  "GET /v1/me/integra-contador/limites": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraLimitesOut"
+  },
+  "GET /v1/me/logos/{documento}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "documento",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LogoOut"
   },
   "GET /v1/me/produtores-rurais": {
     "corpo_obrigatorio": [],
@@ -1708,6 +2049,11 @@
         "X-API-Key",
         "header",
         false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
       ]
     ],
     "resposta": "#/components/schemas/ControleOut"
@@ -1718,6 +2064,11 @@
       [
         "X-API-Key",
         "header",
+        false
+      ],
+      [
+        "chave",
+        "query",
         false
       ],
       [
@@ -1813,6 +2164,11 @@
       [
         "X-API-Key",
         "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
         false
       ],
       [
@@ -2149,6 +2505,27 @@
     "parametros": [],
     "resposta": "array"
   },
+  "GET /v1/tabelas/cclasstrib/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ],
+      [
+        "quando",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CClassTribOut"
+  },
   "GET /v1/tabelas/cest": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -2185,6 +2562,157 @@
       ]
     ],
     "resposta": "array"
+  },
+  "GET /v1/tabelas/cfop": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "q",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaCfopOut"
+  },
+  "GET /v1/tabelas/cfop/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ],
+      [
+        "quando",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ItemCfopOut"
+  },
+  "GET /v1/tabelas/imposto-seletivo/classificacoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "cst",
+        "query",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "quando",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaClassificacaoIsOut"
+  },
+  "GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ],
+      [
+        "quando",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaClassificacaoIsOut"
+  },
+  "GET /v1/tabelas/imposto-seletivo/conferencia": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "cclasstribis",
+        "query",
+        true
+      ],
+      [
+        "cst",
+        "query",
+        true
+      ],
+      [
+        "ex_tipi",
+        "query",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "ncm",
+        "query",
+        false
+      ],
+      [
+        "quando",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConferenciaIsOut"
+  },
+  "GET /v1/tabelas/imposto-seletivo/ncm/{ncm}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ncm",
+        "path",
+        true
+      ],
+      [
+        "quando",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaProdutoIsOut"
   },
   "GET /v1/tabelas/nbs": {
     "corpo_obrigatorio": [],
@@ -2443,6 +2971,11 @@
         true
       ],
       [
+        "confirmar",
+        "query",
+        false
+      ],
+      [
         "documento",
         "query",
         true
@@ -2642,7 +3175,7 @@
         true
       ]
     ],
-    "resposta": "#/components/schemas/ConsumidorOut"
+    "resposta": "#/components/schemas/ConsumidorAjustadoOut"
   },
   "POST /v1/admin/consumidores": {
     "corpo_obrigatorio": [
@@ -2652,6 +3185,11 @@
     "parametros": [
       [
         "Authorization",
+        "header",
+        false
+      ],
+      [
+        "Idempotency-Key",
         "header",
         false
       ],
@@ -2687,6 +3225,39 @@
     ],
     "resposta": "#/components/schemas/CredencialConsumidorEmitidaOut"
   },
+  "POST /v1/admin/dlq/{item_id}/descartar": {
+    "corpo_obrigatorio": [
+      "motivo"
+    ],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "consumidor_id",
+        "query",
+        false
+      ],
+      [
+        "item_id",
+        "path",
+        true
+      ],
+      [
+        "tenant_id",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
   "POST /v1/admin/dlq/{item_id}/replay": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -2718,8 +3289,11 @@
     ],
     "resposta": "object"
   },
-  "POST /v1/admin/tenants/{tenant_id}/revogar-chave": {
-    "corpo_obrigatorio": [],
+  "POST /v1/admin/tenants/{tenant_id}/chave": {
+    "corpo_obrigatorio": [
+      "dias_validade",
+      "escopos"
+    ],
     "parametros": [
       [
         "Authorization",
@@ -2737,7 +3311,58 @@
         true
       ]
     ],
-    "resposta": ""
+    "resposta": "#/components/schemas/TenantKeyRotacionadaOut"
+  },
+  "POST /v1/admin/tenants/{tenant_id}/chaves": {
+    "corpo_obrigatorio": [
+      "dias_validade",
+      "escopos",
+      "nome"
+    ],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ChaveAdicionalCriadaOut"
+  },
+  "POST /v1/admin/tenants/{tenant_id}/revogar-chave": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "encerrar_vinculos",
+        "query",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/AcessoRevogadoOut"
   },
   "POST /v1/apuracoes": {
     "corpo_obrigatorio": [
@@ -2990,12 +3615,37 @@
     ],
     "parametros": [
       [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
+      [
         "X-API-Key",
         "header",
         false
       ]
     ],
     "resposta": "#/components/schemas/TenantDoConsumidorCriadoOut"
+  },
+  "POST /v1/consumidor/tenants/{tenant_id}/chaves": {
+    "corpo_obrigatorio": [
+      "dias_validade",
+      "escopos",
+      "nome"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ChaveAdicionalCriadaOut"
   },
   "POST /v1/consumidor/tenants/{tenant_id}/empresas": {
     "corpo_obrigatorio": [
@@ -3038,6 +3688,22 @@
       ]
     ],
     "resposta": "#/components/schemas/EstabelecimentoOut"
+  },
+  "POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ChaveTrocadaOut"
   },
   "POST /v1/consumidor/vinculos/{vinculo_id}/credencial": {
     "corpo_obrigatorio": [],
@@ -3316,6 +3982,154 @@
     ],
     "resposta": "#/components/schemas/CotacaoOut"
   },
+  "POST /v1/integra-contador/consultas": {
+    "corpo_obrigatorio": [
+      "ambiente",
+      "contribuinte",
+      "pedido"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraConsultaOut"
+  },
+  "POST /v1/integra-contador/emissoes": {
+    "corpo_obrigatorio": [
+      "ambiente",
+      "contribuinte",
+      "pedido"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraOperacaoOut"
+  },
+  "POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "operacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraOperacaoOut"
+  },
+  "POST /v1/integra-contador/pgdasd/das": {
+    "corpo_obrigatorio": [
+      "ambiente",
+      "contribuinte",
+      "tipo"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraOperacaoOut"
+  },
+  "POST /v1/integra-contador/pgdasd/declaracoes": {
+    "corpo_obrigatorio": [
+      "ambiente",
+      "conferencia",
+      "contribuinte",
+      "declaracao",
+      "periodo_apuracao",
+      "tipo"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraOperacaoOut"
+  },
+  "POST /v1/integra-contador/pgdasd/declaracoes/calculo": {
+    "corpo_obrigatorio": [
+      "ambiente",
+      "conferencia",
+      "contribuinte",
+      "declaracao",
+      "periodo_apuracao",
+      "tipo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraCalculoOut"
+  },
+  "POST /v1/integra-contador/procuradores/termo": {
+    "corpo_obrigatorio": [
+      "ambiente",
+      "contribuinte",
+      "procurador",
+      "xml_base64"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/TermoProcuradorOut"
+  },
+  "POST /v1/integra-contador/transmissoes": {
+    "corpo_obrigatorio": [
+      "ambiente",
+      "contribuinte",
+      "pedido"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraOperacaoOut"
+  },
   "POST /v1/integracoes/brizu/atendimentos": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -3437,6 +4251,7 @@
       "dest",
       "dhEmi",
       "emit",
+      "finNF3e",
       "gFat",
       "gHistFat",
       "itens",
@@ -3598,7 +4413,9 @@
     "corpo_obrigatorio": [
       "destinatario",
       "emitente",
-      "itens"
+      "forma_pagamento",
+      "itens",
+      "natureza_operacao"
     ],
     "parametros": [
       [
@@ -3618,7 +4435,9 @@
     "corpo_obrigatorio": [
       "destinatario",
       "emitente",
-      "itens"
+      "forma_pagamento",
+      "itens",
+      "natureza_operacao"
     ],
     "parametros": [
       [
@@ -3912,9 +4731,16 @@
   },
   "POST /v1/nfe/emitir": {
     "corpo_obrigatorio": [
+      "consumidor_final",
       "destinatario",
       "emitente",
-      "itens"
+      "finalidade",
+      "forma_pagamento",
+      "itens",
+      "modalidade_frete",
+      "natureza_operacao",
+      "presenca",
+      "tipo_operacao"
     ],
     "parametros": [
       [
@@ -3932,9 +4758,16 @@
   },
   "POST /v1/nfe/gerar": {
     "corpo_obrigatorio": [
+      "consumidor_final",
       "destinatario",
       "emitente",
-      "itens"
+      "finalidade",
+      "forma_pagamento",
+      "itens",
+      "modalidade_frete",
+      "natureza_operacao",
+      "presenca",
+      "tipo_operacao"
     ],
     "parametros": [
       [
@@ -4258,6 +5091,21 @@
         false
       ],
       [
+        "largura",
+        "query",
+        false
+      ],
+      [
+        "quantidade",
+        "query",
+        false
+      ],
+      [
+        "volume_inicial",
+        "query",
+        false
+      ],
+      [
         "volumes",
         "query",
         false
@@ -4318,6 +5166,11 @@
     ],
     "parametros": [
       [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
+      [
         "X-API-Key",
         "header",
         false
@@ -4340,6 +5193,11 @@
       "valor_total"
     ],
     "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
       [
         "X-API-Key",
         "header",
@@ -4365,6 +5223,11 @@
       "valor_total"
     ],
     "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
       [
         "X-API-Key",
         "header",
@@ -4487,6 +5350,11 @@
     ],
     "parametros": [
       [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
         "X-API-Key",
         "header",
         false
@@ -4520,6 +5388,11 @@
     ],
     "parametros": [
       [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
         "X-API-Key",
         "header",
         false
@@ -4549,6 +5422,11 @@
       "valor_total"
     ],
     "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
       [
         "X-API-Key",
         "header",
@@ -4740,6 +5618,11 @@
     ],
     "parametros": [
       [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
+      [
         "X-API-Key",
         "header",
         false
@@ -4777,6 +5660,11 @@
       "valor_carga"
     ],
     "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
       [
         "X-API-Key",
         "header",
@@ -4944,6 +5832,23 @@
     ],
     "resposta": "#/components/schemas/CalculoRegimeOut"
   },
+  "POST /v1/tributario/simples/apuracao": {
+    "corpo_obrigatorio": [
+      "competencia",
+      "estabelecimentos",
+      "inicio_atividade",
+      "receita_externa",
+      "receita_interna"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ApuracaoSimplesOut"
+  },
   "POST /v1/tributario/simples/previa": {
     "corpo_obrigatorio": [
       "anexo",
@@ -4973,6 +5878,29 @@
       ]
     ],
     "resposta": "#/components/schemas/app__api__v1__tributario__SimulacaoOut"
+  },
+  "PUT /v1/admin/tenants/{tenant_id}/papeis-dce": {
+    "corpo_obrigatorio": [
+      "papeis"
+    ],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "object"
   },
   "PUT /v1/admin/tenants/{tenant_id}/producao": {
     "corpo_obrigatorio": [
@@ -5019,7 +5947,9 @@
   },
   "PUT /v1/me/config-fiscal": {
     "corpo_obrigatorio": [
-      "municipio_ibge"
+      "municipio_ibge",
+      "regime_tributario",
+      "simples_nacional"
     ],
     "parametros": [
       [
@@ -5029,6 +5959,54 @@
       ]
     ],
     "resposta": "#/components/schemas/TenantFiscalConfigOut"
+  },
+  "PUT /v1/me/integra-contador/credencial": {
+    "corpo_obrigatorio": [
+      "consumer_key",
+      "consumer_secret",
+      "contratante_cnpj"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraCredencialOut"
+  },
+  "PUT /v1/me/integra-contador/limites": {
+    "corpo_obrigatorio": [
+      "janela",
+      "orcamento_centavos",
+      "teto_requisicoes"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IntegraLimitesOut"
+  },
+  "PUT /v1/me/logos/{documento}": {
+    "corpo_obrigatorio": [
+      "imagem_base64"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "documento",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LogoOut"
   },
   "PUT /v1/me/produtores-rurais/{serie}": {
     "corpo_obrigatorio": [
