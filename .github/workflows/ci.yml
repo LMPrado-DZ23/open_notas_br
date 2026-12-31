@@ -26,7 +26,7 @@ env:
     -o Dir::Etc::sourceparts=-
     -o Acquire::Retries=3
   # Partes paralelas da suíte (job `testes`). A matriz do job vai de 1 a este número; `tests/test_ci_partes.py` confere.
-  PARTES: "8"
+  PARTES: "12"
 
 jobs:
   # A suíte passou de 3 h num job só (4h51 no #235), e o GitHub encerra job com 6 h. Agora são três etapas, sem gate a
@@ -211,16 +211,16 @@ jobs:
           alembic check
 
   testes:
-    name: Testes (parte ${{ matrix.parte }} de 8)
+    name: Testes (parte ${{ matrix.parte }} de 12)
     runs-on: ubuntu-24.04
-    # A parte mais pesada leva em torno de 1/8 da suíte; o teto deixa folga para runner lento sem chegar perto das 6 h.
-    timeout-minutes: 120
+    # Com 8 partes, uma passou de 2 h no #264 e as outras foram de 45 a 110 min; o teto deixa folga para runner lento.
+    timeout-minutes: 150
 
     strategy:
       fail-fast: false
       matrix:
         # Tem de ir de 1 a `PARTES` (env do workflow); `tests/test_ci_partes.py` confere.
-        parte: [1, 2, 3, 4, 5, 6, 7, 8]
+        parte: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
     services:
       postgres:
