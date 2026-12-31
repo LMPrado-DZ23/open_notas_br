@@ -125,6 +125,17 @@ def marca(rota: str, assinatura: str) -> dict[str, Any]:
 PREFIXO_DO_V2 = "v2:"
 
 
+def nota_do_v2(chave: str) -> tuple[str, str] | None:
+    """Modelo e referência do registro dono da fatura de NFS-e (`v2:nfse-nacional:REF`); `None` na que nasceu no `/v1`.
+
+    Só a fatura de NFS-e liga pela chave: os demais modelos ligam pelo documento, e a chave deles nada diz.
+    """
+    modelo, _, referencia = chave.removeprefix(PREFIXO_DO_V2).partition(":")
+    if not chave.startswith(PREFIXO_DO_V2) or not modelo.startswith("nfse-"):
+        return None
+    return modelo, referencia
+
+
 def recusar_chave_do_v2(chave: str, *, gravada: bool) -> None:
     """A chave que o cliente escolhe não pode ter o começo das do `/v2`: ligaria a nota dele ao registro de outro pedido.
 

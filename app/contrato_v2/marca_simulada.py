@@ -11,12 +11,14 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import marca_simulada
+from app.core.idempotencia_corpo import nota_do_v2
 from app.danfe.marca_dagua import APLICATIVO_SIMULADOR, xml_do_simulador
 from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from notasbr.chave import forma_chave
 
@@ -64,26 +66,34 @@ async def simulados(
                 if ambiente == "simulacao" or (xml and xml_do_simulador(xml.encode()))
             )
         if ids:
-            achados.update(
-                str(i)
-                for i in await sessao.scalars(
-                    select(Invoice.id)
-                    .join(
-                        DocumentoV2,
-                        and_(
-                            DocumentoV2.tenant_id == Invoice.tenant_id,
-                            Invoice.idempotency_key
-                            == func.concat("v2:", DocumentoV2.modelo, ":", DocumentoV2.referencia),
-                        ),
-                    )
-                    .where(
-                        Invoice.tenant_id == tenant_id,
-                        Invoice.id.in_(ids),
-                        DocumentoV2.ambiente == "simulacao",
-                    )
-                )
-            )
+            achados |= await _notas_simuladas(sessao, tenant_id, ids)
     return achados
+
+
+async def _notas_simuladas(
+    sessao: AsyncSession, tenant_id: uuid.UUID, ids: set[uuid.UUID]
+) -> set[str]:
+    """As faturas de NFS-e cujo registro do `/v2` é de simulação. Sem fatura do `/v2`, o registro não é procurado."""
+    faturas = await sessao.execute(
+        select(Invoice.id, Invoice.idempotency_key).where(
+            Invoice.tenant_id == tenant_id,
+            Invoice.id.in_(ids),
+            Invoice.tipo_documento == TipoDocumento.NFSE,
+        )
+    )
+    donos = {nota: str(i) for i, chave in faturas if (nota := nota_do_v2(chave)) is not None}
+    if not donos:
+        return set()
+    # Igualdade nas colunas do índice único: a leitura não cresce com o histórico da empresa.
+    registros = await sessao.execute(
+        select(DocumentoV2.modelo, DocumentoV2.referencia).where(
+            DocumentoV2.tenant_id == tenant_id,
+            DocumentoV2.modelo.in_({modelo for modelo, _ in donos}),
+            DocumentoV2.referencia.in_({referencia for _, referencia in donos}),
+            DocumentoV2.ambiente == "simulacao",
+        )
+    )
+    return {donos[nota] for modelo, ref in registros if (nota := (modelo, ref)) in donos}
 
 
 def _uuid(valor: object) -> uuid.UUID | None:

@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import recusa_de_simulacao
+from app.core.idempotencia_corpo import nota_do_v2
 from app.core.resiliencia import marcar_resposta_simulada
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -25,10 +26,10 @@ from app.nfse.factory import duble_da_nota
 
 async def _registro(sessao: AsyncSession, tenant_id: uuid.UUID, chave: str) -> DocumentoV2 | None:
     """O registro dono da fatura (`app.api.v2.nfse.chave_da_fatura`); `None` na fatura que nasceu na v1."""
-    origem, _, resto = chave.partition(":")
-    modelo, _, referencia = resto.partition(":")
-    if origem != "v2":
+    nota = nota_do_v2(chave)
+    if nota is None:
         return None
+    modelo, referencia = nota
     registro: DocumentoV2 | None = await sessao.scalar(
         select(DocumentoV2).where(
             DocumentoV2.tenant_id == tenant_id,

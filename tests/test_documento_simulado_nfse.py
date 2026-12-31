@@ -7,6 +7,7 @@ dependências das rotas são as de produção.
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -32,6 +33,7 @@ from tests import test_contrato_v2_nfse_conteudo as conteudo
 from tests import test_nfse_municipal_v2 as municipal
 from tests.apoio_emissao_municipal import registrar_municipio, remover_municipio
 from tests.documentos_simulados import instalar_rede
+from tests.nfe_comum import tenant_com_escopo
 from tests.test_contrato_v2_nfse import tenant
 from tests.test_integracoes import cabecalho, pronto
 
@@ -393,6 +395,24 @@ async def test_onb_070_a_chave_gravada_antes_da_regra_continua_repetindo(
     sessao_db.expire_all()
     registros = await sessao_db.scalars(select(DocumentoV2.referencia))
     assert registros.all() == [doc["referencia"]]
+
+
+async def test_onb_070_a_referencia_de_outra_empresa_nao_ocupa_a_desta(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    outra = (await tenant_com_escopo(cliente))["tenant"]["id"]
+    sessao_db.add(
+        Invoice(
+            tenant_id=uuid.UUID(outra),
+            idempotency_key=DO_V2,
+            valor_servico=Decimal("10.00"),
+            descricao_servico="Servico de teste",
+        )
+    )
+    await sessao_db.commit()
+    referencia = DO_V2.removeprefix("v2:nfse-nacional:")
+    doc = await nacional.autorizada(cliente, pronto, referencia=referencia, ambiente="simulacao")
+    assert doc["referencia"] == referencia
 
 
 async def test_onb_070_a_repeticao_pela_chave_do_v2_diz_que_a_nota_e_de_simulacao(

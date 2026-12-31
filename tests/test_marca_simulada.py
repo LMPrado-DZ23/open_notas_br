@@ -6,25 +6,33 @@ dos modelos de resposta, as leituras, as listas, a resposta do documento real e 
 
 from __future__ import annotations
 
+import re
 import typing
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from decimal import Decimal
 from typing import Any
 
 import pytest
+from app.api import deps
 from app.api.v1.nfce import RegularizacaoOut
 from app.contrato_v2 import marca_simulada as registro
 from app.contrato_v2.documento_simulado import simulador_do_assunto
 from app.core import marca_simulada
+from app.core.idempotencia_corpo import nota_do_v2
 from app.core.marca_simulada import Marcada, SobreDocumento
 from app.core.resiliencia import registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2
-from app.db.models.invoice import FiscalDocument
+from app.db.models.enums import TipoDocumento
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.webhooks import service as webhooks
 from fastapi import Request
 from pydantic import BaseModel
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, event, select, text, update
 
 from tests.contingencia_v2_comum import ENTRADA
 from tests.documentos_simulados import (
@@ -305,3 +313,144 @@ async def test_onb_070_o_documento_de_outra_empresa_nao_e_revelado(
     assert await registro.simulados(sessao_db, dono, chaves=procuradas, faturas=["y"]) == {
         doc.chave
     }
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfse-nacional"])
+async def test_onb_070_a_chave_escolhida_na_nfe_real_nao_a_liga_a_uma_simulacao(
+    modelo, cliente, sessao_db, tenant_pronto
+) -> None:
+    """Só a NFS-e liga pela chave de idempotência; a da NF-e real pode repetir a referência de uma simulação."""
+    simulada = await emitir_simulado("nfe", cliente, sessao_db, tenant_pronto)
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == simulada.referencia)
+        .values(modelo=modelo)
+    )
+    dono = uuid.UUID(tenant_pronto["tenant"]["id"])
+    real = _nota(dono, f"v2:{modelo}:{simulada.referencia}", TipoDocumento.NFE)
+    sessao_db.add(real)
+    await sessao_db.commit()
+    (na_lista,) = (await cliente.get("/v1/emissoes", headers=simulada.cabecalho)).json()
+    lida = await cliente.get(f"/v1/emissoes/{real.id}", headers=simulada.cabecalho)
+    assert (lida.status_code, na_lista["invoice_id"]) == (200, str(real.id)), lida.text
+    assert "simulada" not in na_lista and "simulada" not in lida.json()
+
+
+@contextmanager
+def _consultas(conexao: Any) -> Iterator[list[tuple[str, Any]]]:
+    vistas: list[tuple[str, Any]] = []
+
+    def anotar(_c: Any, _cursor: Any, sql: str, valores: Any, *_: Any) -> None:
+        vistas.append((sql, valores))
+
+    event.listen(conexao, "before_cursor_execute", anotar)
+    try:
+        yield vistas
+    finally:
+        event.remove(conexao, "before_cursor_execute", anotar)
+
+
+def _nota(tenant_id: uuid.UUID, chave: str, tipo: TipoDocumento = TipoDocumento.NFSE) -> Invoice:
+    return Invoice(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        tipo_documento=tipo,
+        idempotency_key=chave,
+        valor_servico=Decimal("10.00"),
+        descricao_servico="Servico de teste",
+    )
+
+
+@pytest.mark.parametrize(
+    ("chave", "esperado"),
+    [
+        ("v2:nfse-nacional:REF", ("nfse-nacional", "REF")),
+        ("v2:nfse-municipal:REF", ("nfse-municipal", "REF")),
+        ("v2:nfe:REF", None),
+        ("nfse-nacional:REF", None),
+        ("venda-0001", None),
+    ],
+)
+def test_so_a_chave_da_nfse_do_v2_diz_de_que_registro_a_nota_e(chave, esperado) -> None:
+    assert nota_do_v2(chave) == esperado
+
+
+async def test_onb_070_a_leitura_pela_fatura_nao_cresce_com_o_historico(
+    cliente, sessao_db, tenant_pronto
+) -> None:
+    dono = uuid.UUID(tenant_pronto["tenant"]["id"])
+    # Referências cruzadas entre os modelos: cada nota só vale pelo registro do modelo dela.
+    simulada = _nota(dono, f"v2:nfse-nacional:{500:032d}")
+    municipal = _nota(dono, f"v2:nfse-municipal:{502:032d}")
+    real = _nota(dono, f"v2:nfse-nacional:{501:032d}")
+    da_v1 = _nota(dono, "venda-0001")
+    sessao_db.add_all([simulada, municipal, real, da_v1])
+    await sessao_db.flush()
+    await sessao_db.execute(
+        text(
+            "INSERT INTO documentos_v2 (id, tenant_id, modelo, referencia, hash_pedido, ambiente, estado, calculo) "
+            "SELECT gen_random_uuid(), :dono, 'nfse-nacional', lpad(i::text, 32, '0'), repeat('a', 64), "
+            "CASE i % 2 WHEN 0 THEN 'simulacao' ELSE 'homologacao' END, 'autorizado', '{}' "
+            "FROM generate_series(1, 5000) i"
+        ),
+        {"dono": dono},
+    )
+    # Outra empresa simulou com a referência da nota real desta.
+    outra = uuid.UUID((await tenant_com_escopo(cliente))["tenant"]["id"])
+    sessao_db.add(
+        DocumentoV2(
+            tenant_id=outra,
+            modelo="nfse-nacional",
+            referencia=f"{501:032d}",
+            hash_pedido="a" * 64,
+            ambiente="simulacao",
+            estado="autorizado",
+            calculo={},
+        )
+    )
+    await sessao_db.flush()
+    await sessao_db.execute(text("ANALYZE documentos_v2"))
+    conexao = (await sessao_db.connection()).sync_connection
+
+    with _consultas(conexao) as vistas:
+        assert await registro.simulados(sessao_db, dono, faturas=[da_v1.id]) == set()
+    assert len(vistas) == 1, "a nota que nasceu na /v1 não procura registro"
+
+    notas = [n.id for n in (simulada, municipal, real, da_v1)]
+    with _consultas(conexao) as vistas:
+        assert await registro.simulados(sessao_db, dono, faturas=notas) == {str(simulada.id)}
+    assert len(vistas) == 2
+    assert await registro.simulados(sessao_db, outra, faturas=notas) == set()
+    sql, valores = vistas[1]
+    (linha,) = await (await sessao_db.connection()).exec_driver_sql(
+        f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {sql}", valores
+    )
+    plano = str(linha[0])
+    assert "uq_documentos_v2_tenant_modelo_referencia" in plano, plano
+    (condicao,) = re.findall(r"'Index Cond': \"([^\"]*)\"", plano)
+    assert "modelo" in condicao and "referencia" in condicao, condicao
+    no = linha[0][0]["Plan"]
+    assert no["Shared Hit Blocks"] + no["Shared Read Blocks"] < 40, plano
+
+
+async def test_onb_070_a_marca_e_lida_antes_de_travar_o_contador_de_uso(
+    cliente, sessao_db, tenant_pronto, monkeypatch
+) -> None:
+    """O contador do dia fica travado até o commit: leitura feita depois dele poria as requisições em fila."""
+    doc = await emitir_simulado("nfe", cliente, sessao_db, tenant_pronto)
+    ordem: list[str] = []
+    ler, somar = registro.definir_da_requisicao, deps.consumidor_service.registrar_uso
+
+    async def leitura(*args: Any) -> None:
+        ordem.append("marca")
+        await ler(*args)
+
+    async def contador(*args: Any) -> None:
+        ordem.append("contador")
+        await somar(*args)
+
+    monkeypatch.setattr(registro, "definir_da_requisicao", leitura)
+    monkeypatch.setattr(deps.consumidor_service, "registrar_uso", contador)
+    resposta = await cliente.get(f"/v1/nfe/documentos?chave={doc.chave}", headers=doc.cabecalho)
+    assert resposta.status_code == 200, resposta.text
+    assert ordem == ["marca", "contador"]

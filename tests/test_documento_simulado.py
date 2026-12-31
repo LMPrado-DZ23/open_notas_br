@@ -374,6 +374,8 @@ def _nfe(miolo: str) -> bytes:
             _nfe(f'<infNFe Id="NFe{CHAVE}"><gSub><chNFe>{OUTRA}</chNFe></gSub></infNFe>'),
             Assunto(CHAVE, substituicao=OUTRA),
         ),
+        # O documento é o do primeiro `Id`: o que vem depois está dentro dele ou o acompanha.
+        (_nfe(f'<infNFe Id="NFe{CHAVE}"/><infNFe Id="NFe{OUTRA}"/>'), Assunto(CHAVE)),
         (
             _nfe(
                 f"<infEvento><chNFe>{CHAVE}</chNFe><detEvento><chNFeRef>{OUTRA}</chNFeRef></detEvento></infEvento>"
