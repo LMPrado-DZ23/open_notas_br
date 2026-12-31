@@ -65,6 +65,8 @@ class CodigoErro(StrEnum):
     TRILHA_INDISPONIVEL = "TRILHA_INDISPONIVEL"
     #: As vagas de geração de PDF estão tomadas (`app.danfe.fora_do_laco`). O documento não muda.
     GERADOR_DE_PDF_OCUPADO = "GERADOR_DE_PDF_OCUPADO"
+    #: As vagas de decodificação de logotipo estão tomadas (`app.api.v1.logos`). Nada muda.
+    LOGO_OCUPADO = "LOGO_OCUPADO"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
@@ -184,6 +186,11 @@ class CodigoErro(StrEnum):
     VENDA_NAO_ENCONTRADA = "VENDA_NAO_ENCONTRADA"
     #: CSRT (NT 2018.005 §2.2): a UF já tem 5 CSRT gravados; o sexto exige revogar um antes.
     CSRT_LIMITE_DA_UF = "CSRT_LIMITE_DA_UF"
+    #: Logotipo do emitente (`PUT /v1/me/logos/{documento}`): o motivo da recusa. A logo anterior continua valendo.
+    LOGO_FORMATO_NAO_ACEITO = "LOGO_FORMATO_NAO_ACEITO"
+    LOGO_GRANDE_DEMAIS = "LOGO_GRANDE_DEMAIS"
+    LOGO_PIXELS_DEMAIS = "LOGO_PIXELS_DEMAIS"
+    LOGO_ILEGIVEL = "LOGO_ILEGIVEL"
     #: Integra Contador (ADR 0042): o tenant não configurou a credencial do contrato com o Serpro.
     INTEGRA_CONTADOR_CREDENCIAL_AUSENTE = "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
     #: Autenticação ou token recusado pelo Serpro (consumer key/secret, ou 401 depois da renovação).
@@ -525,6 +532,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         retryable=True,
         titulo="Gerador de PDF ocupado",
         mensagem="há PDFs demais sendo gerados agora; o documento não foi alterado",
+        proxima_acao="repita depois do tempo de `Retry-After`",
+    ),
+    CodigoErro.LOGO_OCUPADO: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Logotipos demais sendo processados",
+        mensagem="há logotipos demais sendo processados agora; nada foi alterado",
         proxima_acao="repita depois do tempo de `Retry-After`",
     ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
@@ -999,6 +1014,34 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "importação foi cancelada ou o prazo de espera acabou"
         ),
         proxima_acao="veja o motivo na linha e reenvie-a com a mesma referência depois de resolver a causa",
+    ),
+    CodigoErro.LOGO_FORMATO_NAO_ACEITO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Formato de logotipo não aceito",
+        mensagem="o logotipo precisa ser um arquivo PNG ou JPEG; nada foi alterado",
+        proxima_acao="converta a imagem para PNG ou JPEG e envie de novo",
+    ),
+    CodigoErro.LOGO_GRANDE_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo grande demais",
+        mensagem="o arquivo do logotipo passa de 1 MiB (1.048.576 bytes); nada foi alterado",
+        proxima_acao="reduza o arquivo e envie de novo",
+    ),
+    CodigoErro.LOGO_PIXELS_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo com pixels demais",
+        mensagem="a imagem passa de 4.000.000 de pixels; nada foi alterado",
+        proxima_acao="reduza as medidas da imagem e envie de novo",
+    ),
+    CodigoErro.LOGO_ILEGIVEL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo ilegível",
+        mensagem="o arquivo do logotipo não pôde ser lido (base64 inválido, imagem incompleta ou JPEG com varreduras demais); nada foi alterado",
+        proxima_acao="confira o base64 e o arquivo e envie de novo",
     ),
     CodigoErro.CSRT_LIMITE_DA_UF: Definicao(
         origem=OrigemErro.VALIDACAO,

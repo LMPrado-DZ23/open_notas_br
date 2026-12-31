@@ -44,6 +44,7 @@ from app.api.deps import tenant_atual, tenant_autenticado
 from app.api.v1.nfe_dfe import _url_distribuicao
 from app.api.v1.transportes_mdfe_nao_encerrados import MODELO_MDFE
 from app.api.v2.documentos import ProvaEventoOut, _exigir_producao
+from app.cadastro.logos import logo_do_emitente
 from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1
 from app.contrato_v2.modelos import ModeloV2
@@ -1273,6 +1274,7 @@ async def pdf_recebido(
             formato=representacao,
             simulacao=await simulacao_do_recebido(sessao, linha),
             situacao=await situacao_do_recebido(sessao, linha),
+            logo=await logo_do_emitente(sessao, linha.tenant_id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

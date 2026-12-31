@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
+from app.cadastro.logos import logo_do_emitente
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
@@ -571,6 +572,7 @@ async def dace(
             formato=formato,
             simulacao=await e_de_simulacao(db, documento),
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

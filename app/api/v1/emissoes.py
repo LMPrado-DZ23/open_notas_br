@@ -30,6 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.service import CertificadoAmbiguo
 from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
@@ -684,6 +685,7 @@ async def baixar_danfse(
             sem_fonte=fonte.motivo,
             situacao=situacao,
             simulacao=bool(simulacao),
+            logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
         )
     except (ErroDanfse, ErroRepresentacao) as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
@@ -753,6 +755,7 @@ async def baixar_representacao(
                 documento.xml_autorizado,
                 situacao=situacao,
                 simulacao=bool(simulacao),
+                logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
             )
         else:
             pdf = await gerar_pdf(
@@ -763,6 +766,7 @@ async def baixar_representacao(
                 simulacao=simulacao,
                 situacao=situacao,
                 largura_mm=int(largura or 80),
+                logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
             )
     except (ErroDanfse, ErroRepresentacao) as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc

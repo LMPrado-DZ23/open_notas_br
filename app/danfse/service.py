@@ -12,6 +12,7 @@ from typing import Literal, Protocol
 
 from app.danfe.deterministico import com_momento_do_xml
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.logo import com_logo
 from app.danfe.marca_dagua import SituacaoImpressa, com_situacao, marca_de_simulacao
 from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
@@ -32,6 +33,7 @@ def gerar_do_xml(
     *,
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
     simulacao: bool = False,
+    logo: bytes | None = None,
 ) -> bytes:
     """Gera o PDF a partir do XML autorizado.
 
@@ -50,7 +52,12 @@ def gerar_do_xml(
         dados = parse_danfse(xml)
     except XmlInvalido as exc:
         raise ErroDanfse("o XML autorizado guardado é ilegível: não há DANFSe a gerar") from exc
-    with com_momento_do_xml(xml), com_situacao(situacao), marca_de_simulacao(simulacao):
+    with (
+        com_momento_do_xml(xml),
+        com_situacao(situacao),
+        marca_de_simulacao(simulacao),
+        com_logo(logo),
+    ):
         return gerar_danfse(dados, simulacao=simulacao)
 
 
@@ -80,6 +87,7 @@ async def obter_danfse(
     sem_fonte: str = "",
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
     simulacao: bool = False,
+    logo: bytes | None = None,
 ) -> DanfseObtido:
     """O DANFSe do ADN; se ele falhar ou não tiver a nota, o gerado aqui a partir do XML autorizado.
 
@@ -100,6 +108,6 @@ async def obter_danfse(
                 return DanfseObtido(oficial, "adn")
             motivo = "adn-sem-nfse"
     pdf = await gerar_pdf(
-        gerar_do_xml, documento.xml_autorizado, situacao=situacao, simulacao=simulacao
+        gerar_do_xml, documento.xml_autorizado, situacao=situacao, simulacao=simulacao, logo=logo
     )
     return DanfseObtido(pdf, "propria", motivo)

@@ -934,6 +934,9 @@ _ADMINISTRACAO = [
     "PUT /v1/me/produtores-rurais/{serie}",
     "GET /v1/me/produtores-rurais",
     "DELETE /v1/me/produtores-rurais/{serie}",
+    "PUT /v1/me/logos/{documento}",
+    "GET /v1/me/logos/{documento}",
+    "DELETE /v1/me/logos/{documento}",
     "PUT /v1/me/regras-documento",
     "GET /v1/me/regras-documento",
     # Integra Contador (ADR 0042): credencial do contrato com o Serpro e atos perante a Receita em nome do

@@ -74,6 +74,7 @@ from app.api.v2.documentos import (
     verificar_cota,
     xml_servido,
 )
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
@@ -657,6 +658,7 @@ async def pdf_documento(
             formato=formato or "dace",
             simulacao=_simulacao(registro),
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

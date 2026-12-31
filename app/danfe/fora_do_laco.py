@@ -144,8 +144,15 @@ class Gerador:
     """
 
     def __init__(
-        self, vagas: int, prazo_s: float, *, por_empresa: int = 1, por_consumidor: int = 1
+        self,
+        vagas: int,
+        prazo_s: float,
+        *,
+        por_empresa: int = 1,
+        por_consumidor: int = 1,
+        ocupado: CodigoErro = CodigoErro.GERADOR_DE_PDF_OCUPADO,
     ) -> None:
+        self._codigo_ocupado = ocupado
         self._limite = vagas + FILA_MAXIMA
         self._por_empresa = por_empresa
         self._por_consumidor = por_consumidor
@@ -191,13 +198,13 @@ class Gerador:
             for c in sorted(consumidores, key=str)
         }
 
-    async def gerar(self, funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) -> bytes:
+    async def gerar[T](self, funcao: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
         limites = self._limites()
         if self._pedidos >= self._limite or any(
             chave in self._cotas and self._cotas[chave].pedidos >= vagas + fila
             for chave, (vagas, fila) in limites.items()
         ):
-            raise _ocupado()
+            raise _ocupado(self._codigo_ocupado)
         self._pedidos += 1
         cotas = [
             self._cotas.setdefault(chave, _Cota(asyncio.Semaphore(vagas)))
@@ -227,32 +234,33 @@ class Gerador:
             pedido = self._threads.submit(self._no_filho, (funcao, args, kwargs))
         except TimeoutError as exc:
             soltar()
-            raise _ocupado() from exc
+            raise _ocupado(self._codigo_ocupado) from exc
         except BaseException:
             soltar()
             raise
         # A vaga volta quando o filho termina, e não quando quem pediu desiste: até lá o filho segue ocupado.
         fim = asyncio.wrap_future(pedido)
         fim.add_done_callback(soltar)
-        return await self._resultado(pedido, fim, ate)
+        resultado: T = await self._resultado(pedido, fim, ate)
+        return resultado
 
     async def _resultado(
         self, pedido: Future[tuple[bool, Any]], fim: asyncio.Future[tuple[bool, Any]], ate: float
-    ) -> bytes:
+    ) -> Any:
         try:
             await asyncio.wait({fim}, timeout=max(0.0, ate - asyncio.get_running_loop().time()))
             # Só cancela quem ainda está na fila; o que já começou é esperado, com o prazo dele.
             na_fila = pedido.cancel()
             await asyncio.wait({fim})
             if na_fila:
-                raise _ocupado()
+                raise _ocupado(self._codigo_ocupado)
             deu_certo, valor = fim.result()
         except TimeoutError as exc:
             raise ErroRepresentacao(
                 f"a geração do PDF passou de {self._prazo_s:g} s e foi interrompida"
             ) from exc
         except _FilhoParado as exc:
-            raise _ocupado() from exc
+            raise _ocupado(self._codigo_ocupado) from exc
         finally:
             pedido.cancel()
         if not deu_certo:
@@ -267,8 +275,25 @@ class Gerador:
             self._livres.pop().encerrar()
 
 
-def _ocupado() -> ErroDeCliente:
-    return ErroDeCliente(CodigoErro.GERADOR_DE_PDF_OCUPADO, retry_after=5)
+def _ocupado(codigo: CodigoErro = CodigoErro.GERADOR_DE_PDF_OCUPADO) -> ErroDeCliente:
+    return ErroDeCliente(codigo, retry_after=5)
+
+
+class EmThread(Gerador):
+    """As mesmas vagas, filas e cotas, com o trabalho na própria thread: para o que é curto e solta o GIL, como
+    decodificar uma imagem. Não há prazo que interrompa a thread; quem usa limita o tamanho do trabalho antes.
+    """
+
+    def _no_filho(self, pedido: tuple[Any, ...]) -> tuple[bool, Any]:
+        funcao, args, kwargs = pedido
+        try:
+            return True, (funcao(*args, **kwargs), [])
+        except Exception as exc:
+            return False, exc
+
+    async def rodar[T](self, funcao: Callable[..., T], /, *args: Any) -> T:
+        """`funcao(*args)` numa das vagas. Não se chama `gerar`: não desenha PDF."""
+        return await self.gerar(funcao, *args)
 
 
 @lru_cache(maxsize=1)

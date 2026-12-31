@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.contingencia import info_do_impresso, xml_do_impresso
 from app.api.v2.documentos import COM_XML, _documento, _modelo_com_motor, registro_obrigatorio
+from app.cadastro.logos import logo_do_emitente
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2.modelos import ModeloV2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -115,6 +116,7 @@ async def pdf_documento(
             contingencia=info_do_impresso(linha, via_estabelecimento=via == "estabelecimento"),
             situacao=await situacao_do_documento(db, documento),
             largura_mm=int(largura or 80),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

@@ -4313,7 +4313,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 488 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 491 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5028,6 +5028,21 @@ export class Rotas {
   /** `PUT /v1/me/integra-contador/limites` — Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono) */
   putV1MeIntegraContadorLimites(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("PUT", `/v1/me/integra-contador/limites`, opcoes);
+  }
+
+  /** `GET /v1/me/logos/{documento}` — Dados do logotipo do emitente (a imagem não volta) */
+  getV1MeLogosPorDocumento(documento: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/logos/${encodeURIComponent(documento)}`, opcoes);
+  }
+
+  /** `PUT /v1/me/logos/{documento}` — Guarda ou troca o logotipo do emitente que sai nos impressos */
+  putV1MeLogosPorDocumento(documento: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/logos/${encodeURIComponent(documento)}`, opcoes);
+  }
+
+  /** `DELETE /v1/me/logos/{documento}` — Remove o logotipo do emitente; idempotente */
+  deleteV1MeLogosPorDocumento(documento: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/me/logos/${encodeURIComponent(documento)}`, opcoes);
   }
 
   /** `GET /v1/me/produtores-rurais` — Séries de emitente pessoa física do tenant */

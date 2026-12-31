@@ -92,16 +92,19 @@ def gerar_com_situacao(
     situacao: SituacaoImpressa,
     largura_mm: int = 80,
     simulacao: bool | None = None,
+    logo: bytes | None = None,
 ) -> bytes:
     """`representacao.gerar` com a marca d'água da `situacao`. Função de módulo: vai para outra thread ou processo.
 
     `simulacao` é o mesmo de `gerar`.
     """
+    from app.danfe.logo import com_logo
     from app.danfe.nfce_desenho import com_largura
 
     with (
         com_situacao(situacao),
         marca_de_simulacao(_faixa(xml, simulacao)),
+        com_logo(logo),
         com_largura(largura_mm),
     ):
         return representacao.gerar(xml)

@@ -509,10 +509,13 @@ def gerar_danf3e(
     *,
     simulacao: bool | None = None,
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
+    logo: bytes | None = None,
 ) -> bytes:
     """DANF3E pelo catálogo de representações: data do PDF tirada do XML (bytes estáveis) e, no ambiente
     `simulacao` do contrato v2, a faixa da simulação no lugar do texto de homologação."""
-    return base.gerar("nf3e", xml, formato="danf3e", simulacao=simulacao, situacao=situacao)
+    return base.gerar(
+        "nf3e", xml, formato="danf3e", simulacao=simulacao, situacao=situacao, logo=logo
+    )
 
 
 __all__ = ["TITULO", "DadosDanf3e", "Danf3e", "ItemDanf3e", "extrair_danf3e", "gerar_danf3e"]

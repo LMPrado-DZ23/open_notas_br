@@ -26,6 +26,7 @@ from app.api.v1 import (
     identidade,
     integra_contador,
     integracoes,
+    logos,
     lotes,
     municipios,
     nfag,
@@ -94,6 +95,7 @@ router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)
 router.include_router(produtores_rurais.router)
+router.include_router(logos.router)
 router.include_router(responsavel_tecnico.router)
 router.include_router(integra_contador.router)
 router.include_router(regras_documento.router)

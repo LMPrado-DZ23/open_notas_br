@@ -27,6 +27,8 @@ LIMITES_DE_ARQUIVO: tuple[tuple[re.Pattern[str], int], ...] = (
     # `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf`).
     (re.compile(r"/v2/mdfe/documentos$"), 2 * UM_MIB),
     (re.compile(r"/v1/transportes/mdfe(/emitir)?$"), 2 * UM_MIB),
+    # Logotipo de até 1 MiB em base64 (contrato das logos).
+    (re.compile(r"/v1/me/logos/[^/]+$"), 2 * UM_MIB),
     # A1 de até 1 MiB.
     (re.compile(r"/v1/me/certificados$"), 2 * UM_MIB),
     # CSV e XML autorizado de até 5 MiB.

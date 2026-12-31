@@ -80,6 +80,7 @@ from app.bpe.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA
 from app.bpe.pedido import DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.simulador import URL_SIMULADOR, SefazSimuladaBPe
 from app.bpe.variante import COMUM, TA, TM, Variante
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
@@ -727,6 +728,9 @@ def montar_router(
                     formato=formato or "dabpe",
                     simulacao=_simulacao(registro),
                     situacao=await situacao_do_documento(db, documento),
+                    logo=await logo_do_emitente(
+                        db, tenant.id, servico.xml_da_representacao(documento)
+                    ),
                 )
             except ErroRepresentacao as exc:
                 raise ErroDeCliente(

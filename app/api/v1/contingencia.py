@@ -38,6 +38,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.bpe import servico as bpe_servico
 from app.bpe.variante import TA, TM, da_raiz
+from app.cadastro.logos import logo_do_emitente
 from app.certificates import service as certificados
 from app.certificates.cofre import ErroCertificado
 from app.contingencia import consulta, desfecho, regras
@@ -697,6 +698,7 @@ async def representacao(
             contingencia=info,
             situacao=await situacao_do_documento(db, documento),
             largura_mm=int(largura or 80),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

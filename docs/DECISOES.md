@@ -2914,7 +2914,7 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
   cai. Só é alcançável por quem chama `ImageMath` com imagem de modo `I` vinda de fora.
 - **Por que não atinge o motor.** O Pillow entra só como dependência do `reportlab`. O motor não importa `ImageMath`, o
   `reportlab` instalado também não, e a única imagem que o motor desenha é o QR Code que ele mesmo gera. Nenhuma rota
-  recebe imagem de cliente.
+  recebe imagem de cliente. **Revisto em 2026-12-28:** o cadastro da logo recebe; ver a decisão daquele dia.
 - **Decisão.** Esse aviso, e só ele, é ignorado no passo do `pip-audit`, pelos dois códigos, porque a ferramenta ora
   o apresenta por um, ora por outro (ADR 0006: registrar o risco com prazo, nunca desligar a checagem).
   `tests/test_auditoria_de_dependencias.py` reprova aviso ignorado que não esteja aqui e qualquer uso de `ImageMath` no
@@ -5031,7 +5031,7 @@ fundo de toda folha, em todos os impressos do motor. O campo do protocolo sai va
 **Logotipo (3.1.3).** Opcional, PNG ou JPEG, até 1 MB e 4 milhões de pixels, conferidos antes de decodificar. A imagem é regravada, sem
 metadado, e o arquivo recebido nunca entra no PDF. Roda no processo filho dos impressos. O aviso do Pillow de 2026-12-23 continua sem
 alcançar o motor: abrir PNG e JPEG não carrega o `ImageMath`, e `tests/test_danfe_logo.py` prova. O gerador aceita o logotipo; o cadastro
-por estabelecimento e a rota ainda não existem, então nenhuma rota recebe imagem de cliente.
+por estabelecimento e a rota ainda não existiam (entraram em 2026-12-28, abaixo).
 
 ## 2026-12-28 — Obra, importação de serviço e os grupos da DPS que faltavam na NFS-e nacional
 
@@ -5320,3 +5320,37 @@ quadros de componentes e de imposto do DACTE (`app/danfe/dacte_os_desenho.py` so
   TAF e registro estadual do proprietário (este último par também sai quando só um deles vem).
 - O campo ausente vai no aviso da resposta da rota, nunca no papel; sem `qrCodCTe` o espaço fica vazio.
 - O QR Code sai sem moldura, como nas figuras; o fundo branco dele apagava a borda de cima.
+
+## 2026-12-28 — Logo do emitente nos impressos (J22)
+
+- **De quem é.** Uma por tenant e documento do emitente (CNPJ, inclusive alfanumérico, ou CPF), em `logos_emitente`
+  (migration 0105). Todo caminho que gera PDF carrega a do tenant do documento para o documento do grupo `emit` do XML
+  (`app/cadastro/logos.py`); `tests/test_logos_emitente.py` reprova função que entrega `application/pdf` sem ela. Hoje só
+  o DANFE A4 desenha; os demais geradores recebem e ignoram.
+- **Teto de varreduras do JPEG: 32.** No JPEG progressivo cada varredura percorre a imagem inteira e uma vazia ocupa 14
+  bytes: 1 MiB com 73.148 delas ocupava um decodificador por 6 minutos. Os marcadores `SOS` são contados segmento a
+  segmento antes de abrir a imagem. O progressivo do libjpeg usa 6 (cinza), 10 (cor) e 18 (CMYK). Pior arquivo que passa,
+  medido (Windows, máquina em uso): 0,93 s (2.000 x 2.000, 32 varreduras aritméticas e 1 MiB de segmentos EXIF miúdos);
+  sem os segmentos, 0,36 s; o PNG mais lento (1 x 4.000.000, RGBA de 16 bits), 0,41 s.
+- **Admissão.** `EmThread` (as vagas, filas e cotas do gerador de PDF, com thread no lugar do processo): 2 decodificações,
+  8 em espera no processo; por empresa, 1 e 3 em espera; por consumidor, 1 e 5. Acima disso, `503 LOGO_OCUPADO` com
+  `Retry-After`. A vaga volta quando a thread termina, mesmo que quem pediu tenha desistido. Não há prazo que interrompa a
+  thread: o que limita o trabalho são os tetos de bytes, pixels e varreduras.
+- **Leitura no impresso** com `statement_timeout` próprio de 2 s (lock incluído), devolvido ao valor da rota em seguida.
+- **Log.** O `PIL` entra nas bibliotecas presas em `WARNING`: em `DEBUG` imprimia os metadados do arquivo enviado.
+- **Reenvio** da mesma imagem não muda nada, salvo `referencia` diferente enviada, que é gravada (e entra na trilha).
+- **O que se guarda.** A cópia regravada por `app/danfe/logo.py` (PNG; JPEG quando o PNG passaria de 1 MiB e não
+  reabriria), nunca o arquivo recebido. `sha256`, `formato`, `largura`, `altura` e `bytes` descrevem o **arquivo
+  enviado**, para o cliente comparar com o dele. A `referencia` é guardada e não volta.
+- **Escopo.** Não existe escopo `cadastro_fiscal`: vale o do restante do cadastro em `/v1/me` (gravar e remover pedem
+  `emissao`, consultar pede `leitura`, e credencial de vínculo recebe 403).
+- **Falha nunca impede o impresso.** Erro ao ler o cadastro (num savepoint), XML sem emitente ou imagem que não abre:
+  o PDF sai sem logo e o log leva só o tipo do erro. O PDF oficial baixado do ADN não passa pelos geradores do motor e
+  não leva a logo.
+- **Reimpressão.** Nenhum PDF é guardado; o `ETag` é o hash do PDF gerado, então trocar a logo troca o `ETag`.
+- **Descer a migration** apaga as logos: são só visuais, fora do XML e da chave, e o cliente reenvia.
+- **Pillow (`GHSA-rr9w-vmjp-9cg9`), revisão da decisão de 2026-12-23.** Uma rota passou a receber imagem de cliente. O
+  risco continua aceito porque o defeito só é alcançado por quem chama `ImageMath` com imagem de modo `I`, e o motor não
+  o usa (teste de inventário). Só PNG e JPEG são aceitos, pela assinatura do arquivo e pela lista de formatos do
+  `Image.open`: TIFF, GIF, WebP, SVG, BMP e arquivo com extensão trocada são recusados. Um PNG cinza de 16 bits abre em
+  modo `I`; a redução dele para 8 bits usa `Image.point`, não `ImageMath`. O prazo de revisão (2027-01-31) continua.
