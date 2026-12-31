@@ -21,7 +21,7 @@ python -m scripts.gerar_mutacao
 
 ## Críticos
 
-34 alvos, 1090 de 1234 mutantes mortos (88,3% no conjunto). Módulo com mais pontos que o limite foi medido por amostra espalhada pelo arquivo inteiro; `modulo:função` mede só aquela função.
+33 alvos, 1082 de 1226 mutantes mortos (88,3% no conjunto). Módulo com mais pontos que o limite foi medido por amostra espalhada pelo arquivo inteiro; `modulo:função` mede só aquela função.
 
 | Módulo | Mortos / medidos | Taxa | Código medido | Sobreviventes (linha e troca) |
 |---|---|---|---|---|
@@ -36,7 +36,6 @@ python -m scripts.gerar_mutacao
 | `notasbr.cadastros` | 52 / 60 (de 166 pontos) | 86,7% | código mudou | 40 (`corpo do if -> pass`), 80 (`corpo do if -> pass`), 105 (`corpo do if -> pass`), 25 (`5 -> 6`), 104 (`return x -> return None`), 118 (`return x -> return None`), 153 (`return x -> return None`), 160 (`4 -> 5`) |
 | `app.nfe.numeracao` | 24 / 26 | 92,3% | o atual | 61 (`corpo do if -> pass`), 48 (`0 -> 1`) |
 | `app.nfse.servico:_reservar_numero_dps_no_banco` | 6 / 6 | 100,0% | código mudou | nenhum |
-| `app.nfse.credenciais:reservar_numero_rps` | 8 / 8 | 100,0% | o atual | nenhum |
 | `app.core.idempotencia` | 15 / 15 | 100,0% | o atual | nenhum |
 | `app.nfe.assinatura` | 9 / 11 | 81,8% | o atual | 108 (`return x -> return None`), 106 (`return x -> return None`) |
 | `app.nfse.signer` | 40 / 50 | 80,0% | o atual | 77 (`corpo do if -> pass`), 143 (`return x -> return None`), 160 (`corpo do if -> pass`), 234 (`corpo do if -> pass`), 172 (`return x -> return None`), 229 (`Lt -> LtE`), 229 (`2 -> 3`), 103 (`False -> True`), 168 (`True -> False`), 101 (`1 -> 2`) |

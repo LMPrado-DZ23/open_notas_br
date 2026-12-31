@@ -9,16 +9,16 @@ Fontes, e só elas:
 - `src/notasbr/schemas/mdfe-3.00/mdfeTiposBasico_v3.00.xsd` (`TMDFe/infMDFe`) — ordem, cardinalidade e escolhas;
   `montar_*` seguem a `xs:sequence` à risca (`seg` e `prodPred` entre `infDoc` e `tot`).
 - MOC MDF-e 3.00b, Anexo I (`sources/oficiais/insumos-2026-12-03/mdfe/manuais/`
-  `MOC-MDFe-Anexo-I-Leiaute-e-Regras-Validao-v3.00b.pdf`), item 2.2, regras conferíveis sem a base do autorizador:
+  `MDFe-Anexo-I-Leiaute-RV.pdf`), item 2.2, regras conferíveis sem a base do autorizador:
   F14 a F17 (tipo de emitente e documentos), F21 a F24 e F27 (carregamento posterior), F18 a F20 (tipo de transportador e proprietário do veículo de tração),
   F26 (documento por município de descarga), F54 e F55 (produto predominante e carga lotação), F91 a F93 (seguro da
   carga) e F94 (contratante).
-- NT MDF-e 2024.001 v1.02 (`.../mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-001-v1.02.pdf`), item 1: F30a e F37a (518 e
+- NT MDF-e 2024.001 v1.02 (`.../mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2024-001-v1.02.pdf`), item 1: F30a e F37a (518 e
   519), CT-e e NF-e relacionados de até 6 meses.
 - NT MDF-e 2024.002 v1.01 (`.../mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-002-CTeSimplificado-v1.01.pdf`), item 1:
   prestação parcial de CT-e Simplificado, F36b a F36d (rejeições 525 a 527). Que o CT-e é do tipo Simplificado (F36a,
   524) e que a NF-e existe (F36e a F36g) só o autorizador sabe.
-- NT MDF-e 2025.001 v1.03 (`.../mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2025-001-1.03.pdf`), item 2: F55a (NCM do
+- NT MDF-e 2025.001 v1.03 (`.../mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2025-001-v1.03.pdf`), item 2: F55a (NCM do
   produto predominante na carga lotação, rejeição 301) e F55b (pagamento na carga lotação, 302).
 - NT MDF-e 2026.001 v1.00 (`.../mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2026-001.pdf`), item 1: CIOT obrigatório
   (rejeição 684) para prestador, globalizado e carga própria com tipo de transportador; produção desde 23/11/2026.

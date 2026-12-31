@@ -13,7 +13,8 @@ import pytest
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.session import obter_sessionmaker
-from app.nfcom.autorizacao import montar_proc
+from app.dfe_servicos.autorizacao import montar_proc
+from app.nfcom.perfil import PERFIL
 from sqlalchemy import select
 
 from tests import nfcom_comum as c
@@ -54,7 +55,7 @@ async def _unico(modelo):
 async def _proc_autorizado(documento: FiscalDocument) -> str:
     """`nfcomProc` válido no XSD com o protocolo de teste, como a consulta o gravaria."""
     prot = c.prot_nfcom(documento.chave).replace("<protNFCom ", f'<protNFCom xmlns="{c.NS}" ', 1)
-    return montar_proc(documento.xml_assinado.encode(), prot.encode()).decode()
+    return montar_proc(PERFIL, documento.xml_assinado.encode(), prot.encode()).decode()
 
 
 def _sem_resposta():

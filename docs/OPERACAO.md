@@ -253,8 +253,10 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 - Exclusão em cascata existe por foreign key (`tenant_id … ondelete="CASCADE"` em documentos e
   eventos): remover o tenant remove o que é dele. **Não** existe rota de exclusão de tenant na API.
 - Exportação: há download de XML e de PDF por documento; não há exportação em lote.
-- Guarda do documento fiscal e prazo legal: **decisão do operador com o contador**. O sistema não
-  afirma prazo — inventar prazo seria pior que não ter.
+- Guarda do documento fiscal: `app/core/retencao.py` calcula o prazo decadencial de 5 anos (CTN art. 173,
+  `docs/SEGURANCA/RETENCAO.md`) e hoje só serve para recusar a eliminação de dado pessoal da trilha dentro do prazo
+  (`eliminar_dados_pessoais`, ainda sem rota). Nada apaga documento por prazo: a política de guarda é **decisão do
+  operador com o contador**.
 
 ### Importação em lote: acompanhar a fila
 

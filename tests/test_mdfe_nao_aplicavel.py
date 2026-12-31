@@ -30,7 +30,10 @@ from scripts import matriz
 
 RAIZ = Path(__file__).resolve().parent.parent
 OFICIAIS = RAIZ / "sources/oficiais"
-MOC = OFICIAIS / "insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf"
+MOC = (
+    OFICIAIS
+    / "insumos-2026-12-03/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf"
+)
 NT_2024_001 = (
     OFICIAIS / "insumos-2026-12-03/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2024-001-v1.02.pdf"
 )

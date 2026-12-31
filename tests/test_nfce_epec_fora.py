@@ -33,7 +33,9 @@ def _texto_pdf(arquivo: Path, paginas: range) -> str:
 def test_fontes_citadas_dizem_o_que_a_recusa_afirma() -> None:
     nt = _texto_pdf(NFE / "notas-tecnicas" / "NT-2016.002-v.1.61.pdf", range(2, 5))
     assert "SEFAZ-SP mantém a possibilidade de uso do EPEC para a NFC-e" in nt
-    with zipfile.ZipFile(NFE / "evento-EPEC-NFCe-v1.00.zip") as pacote:
+    with zipfile.ZipFile(
+        NFE.parents[1] / "nfce-epec-sp-2026-12-15" / "Evento_EPEC_NFCe_PL1.01.zip"
+    ) as pacote:
         nomes = {Path(nome).name for nome in pacote.namelist()}
     assert "eventoEPEC_v0.01.xsd" in nomes, "o leiaute do evento existe na fonte oficial"
     pagina_sp = (

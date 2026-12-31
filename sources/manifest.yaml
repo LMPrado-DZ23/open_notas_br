@@ -4,6 +4,9 @@
 # URL direta, órgão, título, data de acesso e SHA-256 calculado sobre os bytes recebidos. Nada aqui é
 # transcrição de memória, blog ou exemplo de terceiro.
 #
+# Uma cópia por conteúdo: entradas com o mesmo SHA-256 (o mesmo documento coletado em datas ou páginas
+# diferentes) apontam para o mesmo `arquivo`; a procedência de cada coleta fica na própria entrada.
+#
 # `status_coleta`:
 #   coletado        — arquivo baixado e hash calculado nesta execução
 #   nao_encontrado  — procurei na página oficial e não existe link/arquivo correspondente
@@ -565,7 +568,7 @@ fontes:
   - id: F-INS-nfe-evento-epec-nfe-v1-01
     requisito: [REQ-2]
     titulo: "Evento EPEC NF-e v1.01"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-EPEC-NFe-v1.01.zip
+    arquivo: sources/oficiais/insumos-2026-12-03/schemas-portal/Evento_EPEC_v1.01.zip
     bytes: 13991
     sha256: b41ad266c9ea8d590519565c950851e7e1d995ea7f0b15615cba1605242148da
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=OPt9hJUGOv0="
@@ -575,7 +578,7 @@ fontes:
   - id: F-INS-nfe-evento-epec-nfce-v1-00
     requisito: [REQ-2]
     titulo: "Evento EPEC NFC-e v1.00"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-EPEC-NFCe-v1.00.zip
+    arquivo: sources/oficiais/nfce-epec-sp-2026-12-15/Evento_EPEC_NFCe_PL1.01.zip
     bytes: 8510
     sha256: 96bf0d37a5cbed3d1f761ed289654b62104f0a0206b5f13caf7bca201d78b9c3
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=vJ6Ja1Upn2o="
@@ -595,7 +598,7 @@ fontes:
   - id: F-INS-nfe-evento-conciliacao-financeira
     requisito: [REQ-2]
     titulo: "Evento conciliacao financeira NF-e/NFC-e"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-conciliacao-financeira.zip
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_Econf_v1.00.zip
     bytes: 15926
     sha256: 4c16fb5c42bd18ee6b741c4990867ca0240bc6271f233cfce0db2f336c382ca1
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=tL1S8quJtVE="
@@ -605,7 +608,7 @@ fontes:
   - id: F-INS-nfe-evento-insucesso-entrega
     requisito: [REQ-2]
     titulo: "Evento insucesso na entrega"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-insucesso-entrega.zip
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_InsucessoNFe_PL_v1.02.zip
     bytes: 17852
     sha256: 8b53a9ed1a41c51764f9dd31505e32c8f9ac595a3ed69a06f8c3f00b44e34610
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=qvyq5vuft74="
@@ -615,7 +618,7 @@ fontes:
   - id: F-INS-nfe-evento-comprovante-entrega
     requisito: [REQ-2]
     titulo: "Evento comprovante de entrega"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-comprovante-entrega.zip
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_ComprovanteEntrega.zip
     bytes: 16788
     sha256: 1a31dfffb5c4b30edac893a8c9cee976ca9f2389cf4f42c4cd1b8442b3d7d422
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=W9sYeScSDZg="
@@ -625,7 +628,7 @@ fontes:
   - id: F-INS-nfe-evento-ator-interessado
     requisito: [REQ-2]
     titulo: "Evento ator interessado - transportador"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-ator-interessado.zip
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/Evento_AtorInteressado_PL_v1.01.zip
     bytes: 11704
     sha256: f99fae935ed9c8cab4b04a5fcb3c22fffb603cd8e88394706fa5f09eed86c5b3
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Y1hrcyzvncE="
@@ -1045,7 +1048,7 @@ fontes:
   - id: F-INS-nfe-nt-2026-008-v1-02
     requisito: [REQ-2]
     titulo: "Nota Técnica 2026.008 v1.02 - Publicada em 02/12/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.008-v1.02.pdf
+    arquivo: sources/oficiais/nfe-2027-2026-12-22/NT-2026.008-v1.02.pdf
     bytes: 463695
     sha256: 49d4da8503c3e2bb6eee29c010dd9ad2d19baa1d416656687a3e3010e363d12e
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=rOcNQUi7Alw%3D"
@@ -1075,7 +1078,7 @@ fontes:
   - id: F-INS-nfe-nt-2026-005-v1-01
     requisito: [REQ-2]
     titulo: "Nota Técnica 2026.005 v1.01 - Publicada em 02/12/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.005-v1.01.pdf
+    arquivo: sources/oficiais/motor-tributario-3-2026-12-14/nt-2026.005-v1.01.pdf
     bytes: 504183
     sha256: 1fc8ba27a0aff4037aaad2a1a2af0f884f8b16d8f8ffc4d0be3b0468325ad897
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=zSgnErINMF8%3D"
@@ -1085,7 +1088,7 @@ fontes:
   - id: F-INS-cte-ct-e-pl-4-00-nt-2026-001-v-1-01-corrigido
     requisito: [REQ-2]
     titulo: "Schemas XML CT-e - Pacote de Liberação 4.00 (ZIP) (ref. NT 2026.001 v.1.01 corrigido) (Publicado em 08/06/2026)"
-    arquivo: sources/oficiais/insumos-2026-12-03/cte/esquemas/CT-e-PL-4.00-NT-2026.001-v.1.01-corrigido.zip
+    arquivo: sources/oficiais/insumos-2026-12-06/cte/esquemas/PL_CTe_400_NT2026.001_v1.01_corrigido.zip
     bytes: 92782
     sha256: 6d61b6a586f8afc7312761cd7d16450770d194b5eae1a84805431975bd1a3ee4
     url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=2oAI3pZFSWk%3D"
@@ -1576,7 +1579,7 @@ fontes:
   - id: F-INS-nfe-nt-2024-002-v-1-00
     requisito: [REQ-2]
     titulo: "Nota Técnica 2024.002 - v.1.00 - Publicada em 27/05/2024"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2024.002-v.1.00.pdf
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/nt-2024-002-v1-00-econf.pdf
     bytes: 686392
     sha256: 8ca5bff382332103108f0e6ea52eb8be0f9a61030774077f09289391ba03b7e7
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=sNOtscnJo6w%3D"
@@ -1586,7 +1589,7 @@ fontes:
   - id: F-INS-nfe-nt-2023-005-v-1-02
     requisito: [REQ-2]
     titulo: "Nota Técnica 2023.005 - v.1.02 - Publicada em 26/04/2024"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2023.005-v.1.02.pdf
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/NT2023.005_v1.02---Evento-Insucesso-Entrega-NF-e.pdf
     bytes: 446464
     sha256: ada7c7e3b7bd5e8d7ee5e2fdc4f5b8adb9f11b6d0fe449b6f97dbb366ac72a92
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=pHDvlSJIO00%3D"
@@ -1656,7 +1659,7 @@ fontes:
   - id: F-INS-nfe-nt-2021-001-v-1-01
     requisito: [REQ-2]
     titulo: "Nota Técnica 2021.001 - v.1.01 - Publicada em 06/07/2022"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2021.001-v.1.01.pdf
+    arquivo: sources/oficiais/nfe-eventos-2026-12-27/NT-2021_001_v1.01_Evento_Comprovante_Entrega_NFe.pdf
     bytes: 593627
     sha256: 7a179b6af37e2cde32156ed30edf6d387447182daac2d06fe11687bc9b29be9b
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=JBybnXaa1QU%3D"
@@ -1963,7 +1966,7 @@ fontes:
   - id: F-INS-nfcom-nfcom-pl-nt-2026-005-v-1-00
     requisito: [REQ-2]
     titulo: "Esquema XML NFCom - Pacote de Liberação NT 2026.005 v.1.00 (ZIP) - Publicado em 04/11/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfcom/esquemas/NFCom-PL-NT-2026.005-v.1.00.zip
+    arquivo: sources/oficiais/nfcom-2026-12-13/NFCom-PL-NT-2026.005-v.1.00.zip
     bytes: 42191
     sha256: 88b84bd46f0142a768149dc697c27a9dee0e9ab8d340933cfd0735f5ae93f891
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Sx6EKb5CQA8%3D"
@@ -1983,7 +1986,7 @@ fontes:
   - id: F-INS-nfcom-nfcom-pl-nt-2026-004-v-1-01
     requisito: [REQ-2]
     titulo: "Esquema XML NFCom - Pacote de Liberação NT 2026.004 v.1.01 (ZIP) - Publicado em 04/11/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfcom/esquemas/NFCom-PL-NT-2026.004-v.1.01.zip
+    arquivo: sources/oficiais/nfcom-2026-12-13/NFCom-PL-NT-2026.004-v.1.01.zip
     bytes: 39766
     sha256: b2edf3435c0227eca4f86db71f88933eaca64b25fc1922ccf7d7bb6304baecd4
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=K1diCZP4Njw%3D"
@@ -1993,7 +1996,7 @@ fontes:
   - id: F-INS-nfcom-nt-2026-005-v1-01
     requisito: [REQ-2]
     titulo: "Nota Técnica 2026.005 v1.01 - Publicada em 02/12/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfcom/notas-tecnicas/NT-2026.005-v1.01.pdf
+    arquivo: sources/oficiais/nfcom-2026-12-13/NT-2026.005-v1.01.pdf
     bytes: 901214
     sha256: 686a02619b85cb181c13cc922b673bd73b0aac1ff8eab08c23d01ba26cef0cf8
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=AFkvQjisOBs%3D"
@@ -2013,7 +2016,7 @@ fontes:
   - id: F-INS-nfcom-nt-2026-004-v1-02
     requisito: [REQ-2]
     titulo: "Nota Técnica 2026.004 v1.02 - Publicada em 02/12/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfcom/notas-tecnicas/NT-2026.004-v1.02.pdf
+    arquivo: sources/oficiais/nfcom-2026-12-13/NT-2026.004-v1.02.pdf
     bytes: 803707
     sha256: 3edceaca4df074719432cc86d6c645967d32117655e94264ade5beecc0d40d2a
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=VYWHFX9WGTg%3D"
@@ -2343,7 +2346,7 @@ fontes:
   - id: F-INS-mdfe-moc-mdfe-visaogeral-v3-00b
     requisito: [REQ-2]
     titulo: "SVRS MDFE: MOC_MDFe_VisaoGeral_v3.00b.pdf"
-    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf
     bytes: 1787193
     sha256: f8501acf8880c6b6705d286ee56acf59657de491c92e9d45aba7c666119932d7
     url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=1&nomeArquivo=MOC_MDFe_VisaoGeral_v3.00b.pdf"
@@ -2353,7 +2356,7 @@ fontes:
   - id: F-INS-mdfe-moc-mdfe-anexo-i-leiaute-e-regras-validao-v3-00b
     requisito: [REQ-2]
     titulo: "SVRS MDFE: MOC_MDFe_Anexo I_Leiaute e Regras Validação_v3.00b.pdf"
-    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-Anexo-I-Leiaute-e-Regras-Validao-v3.00b.pdf
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf
     bytes: 1441554
     sha256: 823ca492144eb928821c8ac6d5440f7625397d7b90a770003256559c6d6abe78
     url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=1&nomeArquivo=MOC_MDFe_Anexo%20I_Leiaute%20e%20Regras%20Valida%C3%A7%C3%A3o_v3.00b.pdf"
@@ -2403,7 +2406,7 @@ fontes:
   - id: F-INS-mdfe-mdfe-nota-tecnica-2025-001-1-03
     requisito: [REQ-2]
     titulo: "SVRS MDFE: MDFe_Nota_Tecnica_2025_001_1.03.pdf"
-    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2025-001-1.03.pdf
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2025-001-v1.03.pdf
     bytes: 704169
     sha256: c4b32be94eb484e7806daa280abba88738e156955a941a4ad6fe07b551f28037
     url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=3&nomeArquivo=MDFe_Nota_Tecnica_2025_001_1.03.pdf"
@@ -2423,7 +2426,7 @@ fontes:
   - id: F-INS-mdfe-mdfe-nota-tecnica-2024-001-v1-02
     requisito: [REQ-2]
     titulo: "SVRS MDFE: MDFe_Nota_Tecnica_2024_001_v1.02.pdf"
-    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-001-v1.02.pdf
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2024-001-v1.02.pdf
     bytes: 434308
     sha256: 8c4dc7667260605575fd8fc1660f3ea630b0988245bddd7b4d70d6fb3c0a3a81
     url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=3&nomeArquivo=MDFe_Nota_Tecnica_2024_001_v1.02.pdf"
@@ -2673,7 +2676,7 @@ fontes:
   - id: F-INS-nfse-municipal-abrasf-abrasf-nfse-2-04-schemas
     requisito: [REQ-2]
     titulo: "ABRASF NFS-e 2.04 - schemas XSD"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/ABRASF-NFSe-2.04-schemas.zip
+    arquivo: sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-schemas.zip
     bytes: 5976
     sha256: fb072bd0711249211828e977bb6a09163a847c5536687ae454a79438725f349a
     url_arquivo: "https://abrasf.org.br/biblioteca/arquivos-publicos/schema-nfse-v2-04/download"
@@ -2683,7 +2686,7 @@ fontes:
   - id: F-INS-nfse-municipal-abrasf-abrasf-nfse-2-04-wsdl
     requisito: [REQ-2]
     titulo: "ABRASF NFS-e 2.04 - WSDL"
-    arquivo: sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/ABRASF-NFSe-2.04-wsdl.zip
+    arquivo: sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip
     bytes: 1267
     sha256: 46f361f90aebb0dd86c6811d2eff72a7abd38803ed488d80b07eff30e53c86e3
     url_arquivo: "https://abrasf.org.br/biblioteca/arquivos-publicos/wsdl-nfse-v2-04/download"
@@ -2842,7 +2845,7 @@ fontes:
     requisito: REQ-21
     url_pagina: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D
     url_arquivo: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=
-    arquivo: sources/oficiais/insumos-2026-12-03/schemas-portal/PL_010h_v1.03.zip
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/PL_010h_v1.03.zip
     bytes: 52038
     sha256: bcbf6b277f79a6983d69016dfe0430f09b8a191997a4706a24938acddc18dc81
     versao_declarada: >-
@@ -2880,7 +2883,7 @@ fontes:
     requisito: REQ-21
     url_pagina: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D
     url_arquivo: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=
-    arquivo: sources/oficiais/insumos-2026-12-03/schemas-portal/Eventos_RTC_NT2025.002_v1.40.zip
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/eventos-RTC-NT2025.002-v1.40.zip
     bytes: 24056
     sha256: a4c57ce95b225cd8852f90bd6c39ca28ae551636ff3f67eb2602b9fa847129b2
     versao_declarada: >-
@@ -2899,7 +2902,7 @@ fontes:
     requisito: REQ-21
     url_pagina: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D
     url_arquivo: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=
-    arquivo: sources/oficiais/insumos-2026-12-03/schemas-portal/Distribuicao_DFe_v1.04.zip
+    arquivo: sources/oficiais/nfe/distdfe-v1.04/PL_DistDFe_v1.04.zip
     bytes: 7199
     sha256: 9bd6d478dd04770016783a914111f3e2cc794c6a2f2b62ac7243fb101c138740
     versao_declarada: >-
@@ -2983,7 +2986,7 @@ fontes:
     requisito: REQ-23
     url_pagina: https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-visao-geral.pdf
     url_arquivo: https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-visao-geral.pdf
-    arquivo: sources/oficiais/insumos-2026-12-04/moc7-visao-geral.pdf
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/MOC-MOC-verso-7.0-NF-e-e-NFC-e.pdf
     bytes: 4304647
     sha256: f664dcf94b77cabb32311620d85a7eb02cdf86adb2d4632ce178af2572dd2ad1
     sha256_conteudo_normalizado: f812d229cc3cb9c237fecdfdf9577b8b6884efaab541a8ad2a0633d9eed4194a
@@ -3066,7 +3069,7 @@ fontes:
     orgao: Economia de Goias
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfcom-documentos.html
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
     bytes: 67954
     sha256: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
     status_coleta: >-
@@ -3098,7 +3101,7 @@ fontes:
     orgao: Economia de Goias
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/PL_NFCOM_1.00_NT2026.004 RTC_1.02.zip
+    arquivo: sources/oficiais/nfcom-2026-12-13/PL_NFCOM_1.00_NT2026.004-RTC_1.02.zip
     bytes: 39924
     sha256: 84f8ab9c54f8b027ad3e66f5c2fbf43c1eff81efaef03521721d5697358b5d7b
     status_coleta: >-
@@ -3130,7 +3133,7 @@ fontes:
     orgao: SVRS
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/PL_NF3E_1.00a_NT2026.004 RTC_1.02.zip
+    arquivo: sources/oficiais/nf3e-2026-12-13/PL_NF3E_1.00a_NT2026.004_RTC_1.02.zip
     bytes: 47920
     sha256: a4849898e2b43a8e742afeda752378a9354af334880a4485b50c777e254a0836
     status_coleta: >-
@@ -3146,7 +3149,7 @@ fontes:
     orgao: Economia de Goias
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NFCOM_VisaoGeral_v1.00a.pdf
+    arquivo: sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_VisaoGeral_v1.00a.pdf
     bytes: 1605836
     sha256: d31369cd7e998ad87f4d147c61eb28471ca3c9d8c34dcfc0c30781fd6fc1b269
     status_coleta: >-
@@ -3162,7 +3165,7 @@ fontes:
     orgao: Economia de Goias
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NFCOM_Anexo I_Leiaute e Regras de Validacao_v1.00a.pdf
+    arquivo: sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_Anexo-I_Leiaute-e-Regras-de-Validacao_v1.00a.pdf
     bytes: 1277360
     sha256: d5332c489bd04a4e0d5d2ffb7efdf78ab27bdfd44ff6b62eecf6d62aac7f772a
     status_coleta: >-
@@ -3178,7 +3181,7 @@ fontes:
     orgao: Economia de Goias
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NFCOM_Anexo II_DANFE-COM_v1.00.pdf
+    arquivo: sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_Anexo-II_DANFE-COM_v1.00.pdf
     bytes: 1150305
     sha256: a26255f2b5d0f1c0661ed4e245ba20d9a73f80b0d00037c00efc97f49c8834a6
     status_coleta: >-
@@ -3194,7 +3197,7 @@ fontes:
     orgao: SVRS
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NF3E_VisaoGeral_v1.00a.pdf
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_VisaoGeral_v1.00a.pdf
     bytes: 2105615
     sha256: d2c9f5ed9182ce6a717247425bbfc2fc8fec967e0a7176cf99cdbc2fd91dc338
     status_coleta: >-
@@ -3210,7 +3213,7 @@ fontes:
     orgao: SVRS
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NF3E_Anexo I_Leiaute e Regras de Validacao_v1.00a.pdf
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_Anexo_I_Leiaute_e_Regras_de_Validacao_v1.00a.pdf
     bytes: 1459210
     sha256: fbfa16cbbacd019109eb1440e065d000871b9b4ac429ab53de40c5148f0f260c
     status_coleta: >-
@@ -3226,7 +3229,7 @@ fontes:
     orgao: SVRS
     requisito: REQ-24
     url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
-    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NF3E_Anexo II_DANF3E_v1.00a.pdf
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_Anexo_II_DANF3E_v1.00a.pdf
     bytes: 1189115
     sha256: 03a8e487188353ea5ed2f2a78e3cd08662469e791d3ce9b3e44414f2bb75b46b
     status_coleta: >-

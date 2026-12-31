@@ -22,7 +22,6 @@ from app.nfse.evento import (
     PedidoCancelamento,
     assinar_pedido_evento,
     construir_pedido_evento,
-    id_evento_registrado,
     id_pedido_evento,
 )
 from lxml import etree
@@ -65,11 +64,6 @@ class TestIdentificadores:
         assert identificador.startswith("PRE")
         assert len(identificador) == 59
         assert id_pedido_evento(CHAVE, "101101") == identificador  # determinístico
-
-    def test_id_do_evento_registrado_e_evt_com_62(self) -> None:
-        identificador = id_evento_registrado(CHAVE, "101101", 1)
-        assert identificador.startswith("EVT")
-        assert len(identificador) == 62
 
     def test_chave_curta_recusada(self) -> None:
         with pytest.raises(ErroDeEvento, match="50 caracteres"):

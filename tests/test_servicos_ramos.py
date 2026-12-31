@@ -170,16 +170,6 @@ class TestTenantServicoRamos:
         with pytest.raises(tenants.CredencialExpirada, match="expirada"):
             await tenants.autenticar(None, chave)
 
-    async def test_obter_tenant_devolve_o_registro_existente(self, sessao_db) -> None:
-        tenant, _, _ = await tenants.criar_tenant(
-            sessao_db, TenantCreate(slug="obtem", nome="Obtém LTDA")
-        )
-        await sessao_db.commit()
-
-        encontrado = await tenants.obter_tenant(sessao_db, tenant.id)
-        assert encontrado.id == tenant.id
-        assert encontrado.slug == "obtem"
-
 
 # ---------------------------------------------------------------------------
 # integrations/base.py
@@ -603,7 +593,7 @@ def _laudo(**extra: Any) -> LaudoCalculo:
 
 
 class TestAuditoriaPorDocumento:
-    async def test_so_devolve_calculos_do_documento_e_do_tenant(self, sessao_db) -> None:
+    async def test_laudo_ligado_a_fatura_do_proprio_tenant_e_gravado(self, sessao_db) -> None:
         tenant = _criar_tenant(sessao_db, "audit-doc")
         outro = _criar_tenant(sessao_db, "audit-doc-outro")
         await sessao_db.flush()
@@ -620,24 +610,13 @@ class TestAuditoriaPorDocumento:
         await auditoria.registrar(
             sessao_db, tenant_id=tenant.id, laudo=_laudo(trace_id="t1"), invoice_id=fatura.id
         )
-        await auditoria.registrar(
-            sessao_db,
-            tenant_id=tenant.id,
-            laudo=_laudo(trace_id="t2", saida={"iss": Decimal("2.00")}),
-            invoice_id=fatura.id,
-        )
-        await auditoria.registrar(sessao_db, tenant_id=tenant.id, laudo=_laudo(trace_id="t3"))
         await sessao_db.commit()
 
-        do_documento = await auditoria.do_documento(
-            sessao_db, tenant_id=tenant.id, invoice_id=fatura.id
-        )
-        assert {registro.trace_id for registro in do_documento} == {"t1", "t2"}
+        (ligado,) = await auditoria.por_trace(sessao_db, tenant_id=tenant.id, trace_id="t1")
+        assert ligado.invoice_id == fatura.id
 
-        # O mesmo id de documento, visto por outro tenant, não devolve nada.
-        assert (
-            await auditoria.do_documento(sessao_db, tenant_id=outro.id, invoice_id=fatura.id) == []
-        )
+        # O mesmo `trace_id`, visto por outro tenant, não devolve nada.
+        assert await auditoria.por_trace(sessao_db, tenant_id=outro.id, trace_id="t1") == []
 
 
 # ---------------------------------------------------------------------------
@@ -823,15 +802,6 @@ def test_parte_sem_igual_no_cabecalho_e_ignorada() -> None:
 # worker/dlq.py
 # ---------------------------------------------------------------------------
 class TestDlqItemInexistente:
-    async def test_marcar_replay_falhou_de_item_inexistente(self, sessao_db) -> None:
-        tenant = _criar_tenant(sessao_db, "dlq-x1")
-        await sessao_db.flush()
-
-        with pytest.raises(dlq.ErroDLQ, match="não encontrado"):
-            await dlq.marcar_replay_falhou(
-                sessao_db, tenant_id=tenant.id, item_id=uuid.uuid4(), erro="SEFAZ fora"
-            )
-
     async def test_descartar_item_inexistente(self, sessao_db) -> None:
         tenant = _criar_tenant(sessao_db, "dlq-x2")
         await sessao_db.flush()

@@ -24,7 +24,7 @@ continuam valendo.
 | **Corrigido:** retorno fora do leiaute em `GET /v1/nfe|nfce/{chave}/situacao` e `POST /v1/nfe/{chave}/manifestar` dava **500**; agora 504 `AUTORIZADOR_INACESSIVEL` | `TestRotas::test_resposta_hostil_nao_vira_sucesso_nem_500` (6 rotas x DTD interno, entidade externa, bomba, raiz errada) |
 | Upload de XML com XXE, bomba ou DTD em `POST /v1/representacoes` (4 formatos) é 422 sem eco do arquivo | `TestEntradaDoCliente` |
 | XSW com assinatura **real** na verificação do `procNFe`: cópia assinada escondida com `ID`, `id` ou `Id` com prefixo não valida o `infNFe` adulterado | `TestXswNfe` |
-| Já existia: `DOCTYPE` recusado em cada intérprete, XSW da NFS-e, bomba gzip do DF-e | `test_xsw_assinatura.py`, `test_nfeproc_verificacao_unit.py`, `test_nfe_dfe.py`, `test_xml_util.py` |
+| Já existia: `DOCTYPE` recusado em cada intérprete, bomba gzip do DF-e | `test_nfeproc_verificacao_unit.py`, `test_nfe_dfe.py`, `test_xml_util.py` |
 
 ## 3. SSRF
 

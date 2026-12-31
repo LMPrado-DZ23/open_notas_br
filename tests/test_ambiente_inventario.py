@@ -178,11 +178,6 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/nfse/adapter.py", "ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO"): (
         "SefinMockAdapter: dublê determinístico, nunca transmite"
     ),
-    # Roteamento de NFS-e municipal: outro lote em andamento é dono deste arquivo.
-    (
-        "app/nfse/drivers_factory.py",
-        "ambiente: Ambiente = 'homologacao'",
-    ): "roteamento municipal (fora deste lote)",
     # Leitura, não escolha: compara o `tpAmb` que o autorizador devolveu para decidir um aviso.
     ("app/nfse/errors.py", "self.ambiente == '2'"): (
         "aviso de homologação na mensagem de erro da SEFIN: lê o `tpAmb` devolvido, não escolhe ambiente"

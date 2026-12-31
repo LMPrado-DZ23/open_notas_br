@@ -286,21 +286,6 @@ async def remover(sessao: AsyncSession, tenant_id: uuid.UUID, certificado_id: uu
     await sessao.flush()
 
 
-async def remover_todos(sessao: AsyncSession, tenant_id: uuid.UUID) -> int:
-    """Apaga todos os certificados do tenant (uso em exclusão de conta).
-
-    Sobrescreve cada envelope antes de apagar, mesmo critério de `remover`.
-    """
-    registros = await listar(sessao, tenant_id)
-    for registro in registros:
-        _sobrescrever_envelope(registro)
-    await sessao.flush()
-    for registro in registros:
-        await sessao.delete(registro)
-    await sessao.flush()
-    return len(registros)
-
-
 def abrir_em_memoria(
     registro: TenantCertificate, *, settings: Settings | None = None
 ) -> CertificadoA1:

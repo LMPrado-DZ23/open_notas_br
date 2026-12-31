@@ -16,6 +16,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import DpsInput, Prestador, dps_para_bytes
 from app.nfse.signer import ErroAssinatura, assinar_dps, exigir_assinatura_valida, verificar
+from lxml import etree
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -72,3 +73,10 @@ class TestExigir:
         outro = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
         with pytest.raises(ErroAssinatura):
             exigir_assinatura_valida(dps_assinada, outro)
+
+
+def test_so_o_certificado_folha_vai_no_keyinfo(dps_assinada: bytes, certificado) -> None:
+    """E0714 na Produção Restrita: o A1 ICP-Brasil traz a cadeia, e a SEFIN recusa mais de um X509Certificate."""
+    assert len(certificado.material_para_assinatura()[1]) > 1, "o A1 de teste precisa ter cadeia"
+    raiz = etree.fromstring(dps_assinada)
+    assert len(raiz.findall(".//{http://www.w3.org/2000/09/xmldsig#}X509Certificate")) == 1

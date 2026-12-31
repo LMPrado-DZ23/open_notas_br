@@ -33,11 +33,11 @@ from app.nfse.signer import (
     ErroAssinatura,
     assinar_bytes,
     assinar_dps,
-    assinatura_sem_prefixo,
     verificar,
 )
 from lxml import etree
 
+from tests.apoio_assinatura import assinatura_sem_prefixo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 CNPJ = "11222333000181"

@@ -1,8 +1,7 @@
 """Últimos ramos descobertos de `app/`, cada um com uma asserção de comportamento.
 
 A cobertura existente exercita o caminho feliz; aqui estão os contratos que ficaram
-de fora: o fallback de encoding do provedor ABRASF, a recusa de rede da consulta de
-CNPJ, o teto/mínimo do catálogo de eventos, o fechamento do cliente HTTP próprio do
+de fora: a recusa de rede da consulta de CNPJ, o teto/mínimo do catálogo de eventos, o fechamento do cliente HTTP próprio do
 webhook e a tradução de falha do assinador em erro de validação local.
 
 Nenhum teste toca a rede: todo HTTP é `httpx.MockTransport` ou dublê injetado, e
@@ -29,164 +28,13 @@ from app.nfse import adapter as adapter_mod
 from app.nfse.adapter import SefinMockAdapter, SefinNacionalClient, _nfse_de_dps
 from app.nfse.assinatura_rps import AlvoAssinatura, assinar_rps
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
-from app.nfse.drivers import CategoriaErro
-from app.nfse.drivers_abrasf import (
-    AbrasfBaseDriver,
-    ConfiguracaoAbrasf,
-    ErroAbrasf,
-    desenvelopar,
-    interpretar,
-)
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo, construir_evento, validar_campo
 from app.nfse.signer import ErroAssinatura
 from app.nfse.transport import gzip_b64
 from app.tenants.schemas import TenantCreate
 from app.webhooks import service as webhook_service
-from lxml import etree
 from pydantic import ValidationError
-
-# ---------------------------------------------------------------------------
-# app/nfse/drivers_abrasf.py
-# ---------------------------------------------------------------------------
-URL_ABRASF = "https://provedor.example/nfse"
-NS_ABRASF = "http://www.abrasf.org.br/nfse.xsd"
-NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
-
-RPS_ABRASF = f'<EnviarLoteRpsEnvio xmlns="{NS_ABRASF}"><LoteRps/></EnviarLoteRpsEnvio>'.encode()
-
-
-class _TransporteFalso:
-    """Transporte SOAP que devolve resposta fixa e registra os corpos enviados."""
-
-    def __init__(self, resposta: bytes | None = None) -> None:
-        self._resposta = resposta or _resposta_soap(
-            f'<EnviarLoteRpsResposta xmlns="{NS_ABRASF}"><Protocolo>PROT-9</Protocolo>'
-            "</EnviarLoteRpsResposta>"
-        )
-        self.corpos: list[bytes] = []
-
-    async def enviar(self, *, url: str, corpo: bytes, encoding: str) -> bytes:
-        self.corpos.append(corpo)
-        return self._resposta
-
-
-def _resposta_soap(corpo: str) -> bytes:
-    return (
-        f'<soap:Envelope xmlns:soap="{NS_SOAP12}"><soap:Body>{corpo}</soap:Body></soap:Envelope>'
-    ).encode()
-
-
-def _driver_abrasf(transporte: _TransporteFalso, **extra: Any) -> AbrasfBaseDriver:
-    return AbrasfBaseDriver(
-        configuracao=ConfiguracaoAbrasf(url=URL_ABRASF, namespace=NS_ABRASF, **extra),
-        transporte=transporte,
-    )
-
-
-def _sem_namespace(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1]
-
-
-def _buscar_local(xml: bytes, nome: str) -> etree._Element | None:
-    """Busca por nome local: o `envelopar` reescreve os filhos com prefixo `nfe:`."""
-    raiz = etree.fromstring(xml)
-    for elemento in raiz.iter():
-        if _sem_namespace(str(elemento.tag)) == nome:
-            return elemento
-    return None
-
-
-class TestFallbackDeEncodingAbrasf:
-    def test_resposta_latin1_que_declara_utf8_e_reparada(self) -> None:
-        # Provedor legado: o cabeçalho diz UTF-8, os bytes são ISO-8859-1. Sem o
-        # fallback, o lxml recusa e a nota fica sem resposta legível.
-        resposta = (
-            '<?xml version="1.0" encoding="UTF-8"?>'
-            f'<soap:Envelope xmlns:soap="{NS_SOAP12}"><soap:Body>'
-            f'<EnviarLoteRpsResposta xmlns="{NS_ABRASF}"><Protocolo>Serviço</Protocolo>'
-            "</EnviarLoteRpsResposta></soap:Body></soap:Envelope>"
-        ).encode("iso-8859-1")
-
-        elemento = desenvelopar(resposta, encoding="ISO-8859-1")
-
-        protocolo = elemento.find(".//{*}Protocolo")
-        assert protocolo is not None and protocolo.text == "Serviço"
-
-    def test_resposta_binaria_vira_erro_de_abrasf(self) -> None:
-        # Ilegível nas duas tentativas: erro do provedor, não exceção crua de parser.
-        with pytest.raises(ErroAbrasf, match="resposta não é XML"):
-            desenvelopar(b"\x00\x01\x02binario")
-
-    def test_interpretar_traduz_resposta_ilegivel_em_erro_do_municipio(self) -> None:
-        resultado = interpretar(b"\x00\x01\x02binario")
-
-        assert resultado.sucesso is False
-        assert resultado.erro_categoria is CategoriaErro.MUNICIPIO
-
-
-class TestOperacoesDoDriverAbrasf:
-    async def test_cancelamento_leva_numero_e_motivo_no_pedido(self) -> None:
-        transporte = _TransporteFalso()
-
-        resultado = await _driver_abrasf(transporte, assina_rps=False).cancelar_nfse(
-            numero_nfse="42", motivo="1"
-        )
-
-        assert resultado.sucesso is True
-        pedido = transporte.corpos[0]
-        assert _buscar_local(pedido, "CancelarNfseEnvio") is not None
-        numero = _buscar_local(pedido, "Numero")
-        codigo = _buscar_local(pedido, "CodigoCancelamento")
-        assert numero is not None and numero.text == "42"
-        assert codigo is not None and codigo.text == "1"
-
-    async def test_cancelamento_assina_quando_o_provedor_exige(self) -> None:
-        transporte = _TransporteFalso()
-        assinados: list[bytes] = []
-
-        async def assinar(xml: bytes) -> bytes:
-            assinados.append(xml)
-            return xml.replace(b"</CancelarNfseEnvio>", b"<Assinado/></CancelarNfseEnvio>")
-
-        driver = AbrasfBaseDriver(
-            configuracao=ConfiguracaoAbrasf(url=URL_ABRASF, namespace=NS_ABRASF, assina_rps=True),
-            transporte=transporte,
-            assinador=assinar,
-        )
-
-        await driver.cancelar_nfse(numero_nfse="7", motivo="2")
-
-        assert assinados and b"CancelarNfseEnvio" in assinados[0]
-        assert _buscar_local(transporte.corpos[0], "Assinado") is not None
-
-    async def test_conectividade_consulta_situacao_sem_exigir_assinatura(self) -> None:
-        transporte = _TransporteFalso()
-        # `assina_rps=True` não pode obrigar assinatura na consulta de situação.
-        driver = _driver_abrasf(transporte, assina_rps=True)
-
-        resultado = await driver.testar_conectividade()
-
-        assert resultado.sucesso is True
-        assert _buscar_local(transporte.corpos[0], "ConsultarSituacaoLoteRpsEnvio") is not None
-
-    async def test_emissao_assina_o_lote_configurado(self) -> None:
-        transporte = _TransporteFalso()
-        assinados: list[bytes] = []
-
-        async def assinar(xml: bytes) -> bytes:
-            assinados.append(xml)
-            return xml
-
-        driver = AbrasfBaseDriver(
-            configuracao=ConfiguracaoAbrasf(url=URL_ABRASF, namespace=NS_ABRASF, assina_lote=True),
-            transporte=transporte,
-            assinador=assinar,
-        )
-
-        await driver.emitir_rps(dados={"xml": RPS_ABRASF})
-
-        assert assinados == [RPS_ABRASF]
 
 
 # ---------------------------------------------------------------------------
@@ -390,6 +238,7 @@ class TestSchemaDeTenant:
 # ---------------------------------------------------------------------------
 # app/nfse/assinatura_rps.py
 # ---------------------------------------------------------------------------
+NS_ABRASF = "http://www.abrasf.org.br/nfse.xsd"
 RPS_COM_ID = (
     f'<EnviarLoteRpsEnvio xmlns="{NS_ABRASF}"><Rps>'
     '<InfDeclaracaoPrestacaoServico Id="rps-1"><Competencia>2026-11-01</Competencia>'

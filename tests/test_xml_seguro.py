@@ -47,14 +47,12 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
         evento,
         eventos_rtc,
         inutilizacao,
-        lote,
         manifestacao,
         recibo,
         soap,
         validacao,
     )
     from app.nfe.validacao import ErroValidacaoNFe
-    from app.nfse import drivers_abrasf, signer
     from app.nfse.abrasf204 import esquema
     from app.recebidos import conteudo
 
@@ -75,7 +73,6 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
         ("nfe.inutilizacao", inutilizacao.interpretar_retorno, ErroValidacaoNFe, "DOCTYPE"),
         ("nfe.manifestacao", manifestacao._raiz, ErroValidacaoNFe, "DOCTYPE"),
         ("nfe.recibo", recibo.interpretar_retorno, ErroValidacaoNFe, "DOCTYPE"),
-        ("nfe.lote", lote.interpretar_retorno_status, lote.ErroDeNFe, "DOCTYPE"),
         ("cte.autorizacao", cte_autorizacao._raiz, ErroValidacaoNFe, "DOCTYPE"),
         (
             "cte.consulta",
@@ -106,13 +103,6 @@ def _entradas() -> list[tuple[str, Callable[[bytes], Any], type[Exception], str]
             "DOCTYPE",
         ),
         ("recebidos", conteudo.raiz, conteudo.DocumentoRecebidoInvalido, "DOCTYPE"),
-        ("nfse.abrasf", drivers_abrasf.desenvelopar, drivers_abrasf.ErroAbrasf, "DOCTYPE"),
-        (
-            "nfse.signer",
-            lambda b: signer.exigir_documento_integro(b, None, alvo="infNFSe"),  # type: ignore[arg-type]
-            signer.ErroAssinatura,
-            "DOCTYPE",
-        ),
         (
             "nfse.abrasf204",
             lambda b: esquema.ler_xml(b, contexto="t"),
@@ -219,21 +209,6 @@ def test_extrair_cstat_ignora_xml_sem_cstat() -> None:
 
     assert extrair_cstat(b"<NFSe/>") is None
     assert extrair_cstat("nao e xml") is None
-
-
-def test_desenvelopar_abrasf_recusa_dtd_tambem_na_releitura() -> None:
-    """Provedor legado com codificação declarada errada cai na releitura: ali o DTD também é recusado."""
-    from app.nfse.drivers_abrasf import ErroAbrasf, desenvelopar
-
-    # Sem declaração (UTF-8 presumido) mas em Latin-1: o comentário do prólogo traz 0xE7 **antes** do DTD,
-    # então a 1ª leitura falha de sintaxe sem ver o DOCTYPE; a 2ª decodifica em ISO-8859-1 e o encontra.
-    dados = (
-        '<!-- ação --><!DOCTYPE r [<!ENTITY x "1">]><soap:Envelope '
-        'xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><r>ação</r>'
-        "</soap:Body></soap:Envelope>"
-    ).encode("latin-1")
-    with pytest.raises(ErroAbrasf, match="DOCTYPE"):
-        desenvelopar(dados, encoding="latin-1")
 
 
 @pytest.mark.parametrize("codificacao", ["utf-8"])

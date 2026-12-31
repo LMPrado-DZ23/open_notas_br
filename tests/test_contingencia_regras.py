@@ -53,7 +53,7 @@ def _texto_pdf(relativo: str) -> str:
             "“Via do Estabelecimento”",
         ),
         (
-            "mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf",
+            "mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf",
             "até 168 horas contadas a partir de sua emissão em contingência",
         ),
         (MOC_CTE, "EPEC \N{EN DASH} Evento Prévio de Emissão em Contingência (Apenas modelo 57)"),
