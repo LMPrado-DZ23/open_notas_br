@@ -154,6 +154,12 @@ def _em_vigor(tenant_id: uuid.UUID) -> ColumnElement[bool]:
     )
 
 
+def adicional_em_vigor(chave: ChaveDeTenant) -> bool:
+    """A regra de `_em_vigor` para a linha já lida."""
+    prazo = chave.expira_em
+    return chave.revogada_em is None and (prazo is None or prazo > datetime.now(UTC))
+
+
 def principal_em_vigor(tenant: Tenant) -> bool:
     prazo = tenant.api_key_expira_em
     return tenant.api_key_revogada_em is None and (prazo is None or prazo > datetime.now(UTC))
@@ -233,6 +239,7 @@ async def exigir_emissao_da_empresa(sessao: AsyncSession, tenant: Tenant) -> Non
 
 __all__ = [
     "ChaveNaoEncontrada",
+    "adicional_em_vigor",
     "criar",
     "encerrar_anteriores",
     "encerrar_todas",

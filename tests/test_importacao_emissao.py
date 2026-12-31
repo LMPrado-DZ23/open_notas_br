@@ -1040,7 +1040,9 @@ async def test_producao_nao_passa_pela_confirmacao_nem_pelo_worker(
     await sessao_db.execute(update(Importacao).values(ambiente="producao"))
     await sessao_db.commit()
     assert (await confirmar(cliente, pronto, uma)).status_code in (403, 409)
-    await sessao_db.execute(update(Importacao).values(estado="confirmada", expira_em=None))
+    await sessao_db.execute(
+        update(Importacao).values(estado="confirmada", confirmada_em=func.now(), expira_em=None)
+    )
     await sessao_db.execute(update(ImportacaoLinha).values(situacao="na_fila"))
     await sessao_db.commit()
     assert await worker() == 1

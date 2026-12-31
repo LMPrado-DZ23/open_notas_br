@@ -55,7 +55,7 @@ class Importacao(Base, MixinId, MixinTimestamps):
     vinculo_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("vinculos_consumidor.id", ondelete="CASCADE")
     )
-    #: Prefixo da credencial que pediu, nunca a chave.
+    #: Prefixo da credencial que pediu e, sem vínculo, da que confirmou; nunca a chave.
     solicitante: Mapped[str] = mapped_column(String(16), nullable=False)
 
     modelo: Mapped[str] = mapped_column(String(20), nullable=False)

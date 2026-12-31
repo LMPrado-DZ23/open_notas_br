@@ -29,16 +29,15 @@ import traceback
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final
 
 from fastapi import HTTPException, Response
 from sqlalchemy import BigInteger, cast, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
-from sqlalchemy.orm.attributes import set_committed_value
 
-from app.api.deps import consumidor_ativo
+from app.api.deps import agir_com, consumidor_ativo
 from app.api.v2.nfse import emitir_nfse_v2, hash_do_pedido
 from app.api.v2.nfse_municipal import emitir_nfse_municipal_v2
 from app.certificates.cofre import ErroCertificado
@@ -57,12 +56,13 @@ from app.db.models.consumidor import VinculoConsumidor
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusTenant
 from app.db.models.importacao import Importacao, ImportacaoLinha
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import ChaveDeTenant, Tenant
 from app.importacao import servico
 from app.importacao.colunas import ErroDaLinha, erro
 from app.importacao.servico import Contexto, PedidoDaLinha, erros_do_contrato, montar_pedido
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
+from app.tenants.chaves import adicional_em_vigor, principal_em_vigor
 from app.tenants.service import TenantSuspenso
 
 logger = logging.getLogger(__name__)
@@ -105,6 +105,9 @@ class Vez:
     tenant_id: uuid.UUID
     consumidor_id: uuid.UUID | None
     vinculo_id: uuid.UUID | None
+    #: Prefixo da chave da empresa que confirmou (com vínculo, o que vale é o vínculo).
+    solicitante: str
+    confirmada_em: datetime
     contexto: Contexto
     linha_id: uuid.UUID
     referencia: str
@@ -178,6 +181,7 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
         if linha is None:
             await _concluir(db, importacao, settings)
             continue
+        assert importacao.confirmada_em is not None  # gravada junto com o estado `confirmada`
         importacao.processador = uuid.uuid4()
         importacao.travada_ate = func.now() + timedelta(seconds=settings.importacao_trava_segundos)
         importacao.atendida_em = func.now()
@@ -187,6 +191,8 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
             tenant_id=importacao.tenant_id,
             consumidor_id=importacao.consumidor_id,
             vinculo_id=importacao.vinculo_id,
+            solicitante=importacao.solicitante,
+            confirmada_em=importacao.confirmada_em,
             contexto=Contexto.de(importacao),
             linha_id=linha.id,
             referencia=str(linha.referencia),
@@ -286,6 +292,7 @@ async def _tenant_da_vez(db: AsyncSession, vez: Vez) -> Tenant:
         raise TenantSuspenso("conta suspensa")
     if vez.vinculo_id is None:
         await consumidor_ativo(db, tenant.consumidor_id)
+        await _chave_da_vez(db, tenant, vez)
     else:
         vinculo = await db.scalar(
             select(VinculoConsumidor).where(
@@ -296,10 +303,31 @@ async def _tenant_da_vez(db: AsyncSession, vez: Vez) -> Tenant:
             raise TenantSuspenso("acesso do vínculo revogado ou vencido")
         assert vinculo.consumidor_id is not None  # vínculo com chave emitida tem consumidor
         await consumidor_ativo(db, vinculo.consumidor_id)
-        set_committed_value(tenant, "api_key_escopos", list(vinculo.escopos))
-        set_committed_value(tenant, "api_key_prefix", vinculo.chave_prefixo)
+        agir_com(tenant, escopos=vinculo.escopos, prefixo=vinculo.chave_prefixo)
     exigir_escopo_de_emissao(tenant)
     return tenant
+
+
+async def _chave_da_vez(db: AsyncSession, tenant: Tenant, vez: Vez) -> None:
+    """A chave da empresa que confirmou ainda vale? A trocada pela rotação continua pela principal de agora; a revogada, a
+    vencida e a de antes de um corte de acesso param a importação."""
+    corte = tenant.acesso_revogado_em
+    if corte is not None and vez.confirmada_em <= corte:
+        raise TenantSuspenso("o acesso que confirmou a importação foi revogado")
+    adicional = await db.scalar(
+        select(ChaveDeTenant).where(
+            ChaveDeTenant.tenant_id == tenant.id,
+            ChaveDeTenant.prefixo == vez.solicitante,
+            ChaveDeTenant.principal_anterior.is_(False),
+        )
+    )
+    if adicional is None:
+        em_vigor = principal_em_vigor(tenant)
+    else:
+        em_vigor = adicional_em_vigor(adicional)
+        agir_com(tenant, escopos=adicional.escopos, prefixo=adicional.prefixo)
+    if not em_vigor:
+        raise TenantSuspenso("a chave que confirmou a importação foi revogada ou venceu")
 
 
 async def _emitir(

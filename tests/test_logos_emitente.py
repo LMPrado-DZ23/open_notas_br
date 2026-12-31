@@ -23,8 +23,10 @@ from app.api.v1 import logos
 from app.cadastro import logos as leitura_da_logo
 from app.cadastro.logos import documento_do_emitente, logo_do_emitente
 from app.consumidores import contexto as contexto_consumidor
+from app.consumidores import service as consumidores
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.logging import configurar_logging
+from app.core.security import hash_api_key
 from app.danfe import base
 from app.danfe.logo import (
     LIMITE_BYTES,
@@ -38,9 +40,11 @@ from app.danfe.nfe import registrar_todas
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.logo_emitente import LogoEmitente
 from app.db.models.tenant import Tenant
+from app.db.session import obter_sessionmaker
+from app.tenants import chaves
 from PIL import Image, PngImagePlugin
 from pypdf import PdfReader
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 
 from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
 from tests.danfe_casos import logo_de_exemplo, simples
@@ -717,3 +721,72 @@ def test_todo_caminho_que_entrega_pdf_carrega_a_logo() -> None:
         and (funcoes := _sem_logo(arquivo.read_text(encoding="utf-8")))
     }
     assert faltam == {}
+
+
+# --------------------------------------------------------------------------- a credencial cai durante a decodificação
+
+
+async def _cortar(dono: dict[str, str], o_que: str) -> None:
+    async with obter_sessionmaker()() as sessao:
+        if o_que == "acesso revogado":
+            tenant = await sessao.scalar(select(Tenant).where(Tenant.api_key_hash == _hash(dono)))
+            assert tenant is not None
+            await consumidores.revogar_acesso(
+                sessao, tenant.id, ator="operador", encerrar_vinculos=False
+            )
+        else:
+            valores = {
+                "só leitura": {"api_key_escopos": ["leitura"]},
+                "vencida": {"api_key_expira_em": datetime.now(UTC) - timedelta(seconds=1)},
+            }[o_que]
+            await sessao.execute(
+                update(Tenant).where(Tenant.api_key_hash == _hash(dono)).values(**valores)
+            )
+        await sessao.commit()
+
+
+def _hash(cab: dict[str, str]) -> str:
+    return hash_api_key(cab["X-API-Key"])
+
+
+@pytest.mark.parametrize(
+    ("o_que", "status"), [("acesso revogado", 401), ("vencida", 401), ("só leitura", 403)]
+)
+async def test_credencial_que_cai_na_decodificacao_nao_troca_a_logo(
+    cliente, sessao_db, dono, monkeypatch, o_que, status
+) -> None:
+    primeira = _imagem("PNG")
+    assert (await _enviar(cliente, dono, primeira)).status_code == 201
+    original = logos._DECODIFICADORES.rodar
+
+    async def decodificar_e_cortar(*args, **nomeados):
+        feito = await original(*args, **nomeados)
+        await _cortar(dono, o_que)
+        return feito
+
+    monkeypatch.setattr(logos._DECODIFICADORES, "rodar", decodificar_e_cortar)
+    resposta = await _enviar(cliente, dono, _imagem("JPEG"))
+    assert resposta.status_code == status, resposta.text
+    (linha,) = await _linhas(sessao_db)
+    assert linha.sha256 == hashlib.sha256(primeira).hexdigest()
+    gravacoes = select(func.count()).where(AuditoriaEvento.acao.like("logo_emitente.%"))
+    assert await sessao_db.scalar(gravacoes) == 1
+
+
+async def test_chave_adicional_nao_administra_a_logo(cliente, dono) -> None:
+    """A logo fica sob `/v1/me`, que é só da chave principal."""
+    async with obter_sessionmaker()() as sessao:
+        tenant = await sessao.scalar(select(Tenant).where(Tenant.api_key_hash == _hash(dono)))
+        assert tenant is not None
+        _, valor = await chaves.criar(
+            sessao,
+            tenant.id,
+            nome="loja",
+            escopos=["leitura", "emissao"],
+            expira_em=None,
+            ator="teste",
+        )
+        await sessao.commit()
+    adicional = {"X-API-Key": valor}
+    assert (await _enviar(cliente, adicional, _imagem("PNG"))).status_code == 403
+    assert (await cliente.get(_rota(), headers=adicional)).status_code == 403

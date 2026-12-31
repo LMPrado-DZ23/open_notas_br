@@ -185,13 +185,13 @@ async def _autenticar_chave_de_tenant(
         tenant = await _tenant_ativo(db, adicional.tenant_id)
         if adicional.expira_em is not None and adicional.expira_em <= datetime.now(UTC):
             raise CredencialExpirada("API key expirada")
-        _agir_com(tenant, escopos=adicional.escopos, prefixo=adicional.prefixo)
+        agir_com(tenant, escopos=adicional.escopos, prefixo=adicional.prefixo)
         return tenant, adicional, await consumidor_ativo(db, tenant.consumidor_id)
     # `vinculo_por_hash` só acha o que tem chave emitida, e só consumidor que existe emite.
     assert vinculo is not None and vinculo.consumidor_id is not None
     tenant = await _tenant_ativo(db, vinculo.tenant_id)
     consumidor = await consumidor_ativo(db, vinculo.consumidor_id)
-    _agir_com(tenant, escopos=vinculo.escopos, prefixo=vinculo.chave_prefixo)
+    agir_com(tenant, escopos=vinculo.escopos, prefixo=vinculo.chave_prefixo)
     return tenant, vinculo, consumidor
 
 
@@ -202,7 +202,7 @@ async def _tenant_ativo(db: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
     return tenant
 
 
-def _agir_com(tenant: Tenant, *, escopos: list[str] | None, prefixo: str | None) -> None:
+def agir_com(tenant: Tenant, *, escopos: list[str] | None, prefixo: str | None) -> None:
     """Escopo e identificação passam a ser os da credencial usada, **nesta requisição**.
 
     Toda checagem que lê `tenant.api_key_escopos` (método, transmissão, produção) e toda trilha que grava

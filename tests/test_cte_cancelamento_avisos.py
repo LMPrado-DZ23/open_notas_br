@@ -23,6 +23,7 @@ from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import ErroTransporte
+from app.tenants import chaves
 from sqlalchemy import select
 
 from tests.contrato_v2_transportes_comum import (
@@ -834,3 +835,43 @@ async def test_aviso_do_prazo_diz_como_repetir_em_cada_contrato(
     mensagem = enviado.json()["avisos"][0]["mensagem"]
     assert "repita o cancelamento" in mensagem
     assert ("idempotencia" in mensagem) == bool(trecho)
+
+
+class TestCredencial:
+    """A conferência e o envio seguem os escopos da chave que pede, e não os da principal. Na `/v1`, evento pede `emissao`."""
+
+    @pytest.mark.parametrize(
+        ("escopos", "status"),
+        [(["leitura"], 403), (["leitura", "eventos"], 403), (["leitura", "emissao"], 200)],
+    )
+    async def test_chave_adicional(
+        self,
+        cliente,
+        tenant_pronto,
+        documento_cte,
+        capturar,
+        relogio,
+        sessao_db,
+        escopos,
+        status,
+    ) -> None:
+        _estado, enviados = capturar
+        documento = await _doc(sessao_db)
+        chave, valor = await chaves.criar(
+            sessao_db,
+            documento.tenant_id,
+            nome="loja",
+            escopos=escopos,
+            expira_em=None,
+            ator="teste",
+        )
+        await sessao_db.commit()
+
+        resposta = await cancelar(cliente, {"X-API-Key": valor})
+
+        assert resposta.status_code == status, resposta.text
+        assert len(enviados) == (status == 200)
+        if status == 200:
+            await chaves.revogar(sessao_db, documento.tenant_id, chave.id, ator="teste")
+            await sessao_db.commit()
+            assert (await cancelar(cliente, {"X-API-Key": valor})).status_code == 401

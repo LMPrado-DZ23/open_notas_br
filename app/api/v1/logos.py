@@ -11,12 +11,12 @@ import base64
 import hashlib
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import reconferir_credencial, tenant_atual
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
@@ -135,6 +135,7 @@ async def _auditar(
     },
 )
 async def gravar_logo(
+    request: Request,
     documento: str,
     dados: LogoIn,
     response: Response,
@@ -159,6 +160,8 @@ async def gravar_logo(
         raise ErroDeCliente(_CODIGOS[exc.motivo], detalhe=str(exc)) from exc
     resumo = hashlib.sha256(conteudo).hexdigest()
 
+    # A decodificação espera vaga: a chave pode ter sido revogada ou limitada desde a entrada.
+    tenant = await reconferir_credencial(request, db)
     # Trava antes de ler: dois envios simultâneos não viram duas linhas (nem erro de unicidade).
     await travar(db, tenant.id, f"{RECURSO}:{canonico}")
     registro = await _buscar(db, tenant, canonico)
