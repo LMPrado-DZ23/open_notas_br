@@ -243,7 +243,7 @@ o XML que o motor gerar ou receber. O serviço é o extra `app`.
 |---|---|---|
 | **Python 3.12 + FastAPI** | tipagem, OpenAPI nativo, asyncio | menos performático que Go em pico extremo; irrelevante para emissão fiscal |
 | **PostgreSQL 16** | JSONB para payload fiscal, constraint real, transação confiável | exige serviço extra no compose |
-| **SQLAlchemy 2.0 async + Alembic** | migração versionada e reversível | mais cerimônia que SQL puro |
+| **SQLAlchemy 2.1 async + Alembic** | migração versionada e reversível | mais cerimônia que SQL puro |
 | **ARQ** em vez de Celery | já é asyncio ponta a ponta; mesmo loop e mesma conexão Redis | ecossistema menor que Celery |
 | **AES-256-GCM (`cryptography`)** | AEAD: confidencialidade + detecção de adulteração no mesmo passo | gestão de chave-mestra é responsabilidade do operador |
 | **ReportLab** para os documentos auxiliares | PDF desenhado com medidas exatas, sem biblioteca nativa | cada quadro é posicionado em código |
