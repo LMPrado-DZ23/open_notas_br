@@ -21,12 +21,11 @@ from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from app.core.catalogo_erros import CodigoErro
-from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
 from app.nfe.vigencias import PIS_COFINS_DISPENSADOS
 from app.rtc.pagamento import MEIOS_DE_PAGAMENTO
 from notasbr.cadastros import cnpj_valido, cpf_valido
-from notasbr.chave import cnpj_da_chave
+from notasbr.chave import chave_valida, cnpj_da_chave
 
 Arvore = Mapping[str, object]
 MOC = "MOC 7.0, Anexo I"
@@ -93,6 +92,14 @@ class Contexto:
     tp_oper_gov: str | None = None
     cobr: Arvore | None = None
     gpgtovinc: Arvore | None = None
+    entrega: Arvore | None = None
+    aut_xml: Sequence[Arvore] = ()
+    compra: Arvore | None = None
+
+    @property
+    def uf_entrega(self) -> str | None:
+        """`entrega/UF`; `None` sem local de entrega."""
+        return None if self.entrega is None else _texto(self.entrega.get("UF"))
 
     @property
     def tipo_2(self) -> bool:
@@ -132,6 +139,11 @@ def _texto(valor: object) -> str:
     return "" if valor is None else str(valor)
 
 
+def referencias_do_item(det: object) -> list[Arvore]:
+    """`det/DFeReferenciado`: os documentos referenciados pelo item."""
+    return _lista(caminho(det, "DFeReferenciado"))
+
+
 def _icms(det: Arvore) -> tuple[str | None, Arvore | None]:
     grupo = caminho(det, "imposto", "ICMS")
     if not isinstance(grupo, Mapping) or not grupo:
@@ -142,10 +154,6 @@ def _icms(det: Arvore) -> tuple[str | None, Arvore | None]:
 
 def _cfop(det: Arvore) -> str:
     return _texto(caminho(det, "prod", "CFOP"))
-
-
-def _chave_valida(chave: str) -> bool:
-    return digito_verificador(chave[:43]) == chave[43]
 
 
 def _documento_valido(documento: str) -> bool:
@@ -505,9 +513,10 @@ def _ie_do_destinatario(ctx: Contexto, dest: Arvore, registrar: Registrar) -> No
 
 
 def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
-    """E12/E14 (772, 773) para NF-e de saída, sem os grupos de entrega e retirada (não montados).
+    """E12/E14 (772, 773) para NF-e de saída, sem o grupo de retirada (não montado).
 
-    A UF de consumo do combustível (`UFCons`) de um item basta para a exceção da nota (MOC 7.0, Anexo I, p. 84).
+    A UF de consumo do combustível (`UFCons`) de um item basta para a exceção da nota (MOC 7.0, Anexo I, p. 84), assim
+    como a UF do local de entrega: diferente da do emitente na 772, igual a ela na 773.
     """
     uf_dest = caminho(dest, "enderDest", "UF")
     if ctx.ide["tpNF"] != "1" or uf_dest is None:
@@ -520,6 +529,7 @@ def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
         and mesma_uf
         and _texto(documento).zfill(14) != ctx.cnpj_emitente
         and de_consumo <= {ctx.uf_emitente}
+        and ctx.uf_entrega in (None, ctx.uf_emitente)
     ):
         _regra(
             registrar,
@@ -532,6 +542,7 @@ def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
         and not mesma_uf
         and ctx.ide["indFinal"] == "0"
         and ctx.uf_emitente not in de_consumo
+        and ctx.uf_entrega != ctx.uf_emitente
     ):
         _regra(
             registrar,
@@ -539,6 +550,32 @@ def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
             tag="idDest",
             recebido="1",
         )
+
+
+def _devolucao_sem_referencia(ctx: Contexto, registrar: Registrar) -> None:
+    """321: sem `NFref`, a devolução referencia o documento em cada item (NT 2025.002-RTC v1.62, VC01-50)."""
+    sem_exigencia = [_cfop(d) in CFOP_DEVOLUCAO_SEM_REFERENCIA for d in ctx.det]
+    referenciados = [bool(referencias_do_item(d)) for d in ctx.det]
+    if not any(referenciados):
+        if not any(sem_exigencia):
+            _regra(
+                registrar,
+                f"{MOC}, B25 (321): NF-e de devolução de mercadoria não possui documento referenciado",
+                tag="NFref",
+                recebido=None,
+                esperado="informado",
+            )
+        return
+    for n, (tem, dispensa) in enumerate(zip(referenciados, sem_exigencia, strict=True), start=1):
+        if not tem and not dispensa:
+            _regra(
+                registrar,
+                "NT 2025.002-RTC v1.62, VC01-50 (321): item da devolução sem documento referenciado",
+                item=n,
+                tag="DFeReferenciado",
+                recebido=None,
+                esperado="informado",
+            )
 
 
 def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
@@ -562,18 +599,8 @@ def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
                     recebido=cnpj_da_chave(chave),
                     esperado=ctx.cnpj_emitente,
                 )
-    if (
-        fin == "4"
-        and not refs
-        and not any(_cfop(d) in CFOP_DEVOLUCAO_SEM_REFERENCIA for d in ctx.det)
-    ):
-        _regra(
-            registrar,
-            f"{MOC}, B25 (321): NF-e de devolução de mercadoria não possui documento referenciado",
-            tag="NFref",
-            recebido=None,
-            esperado="informado",
-        )
+    if fin == "4" and not refs:
+        _devolucao_sem_referencia(ctx, registrar)
     if fin == "4" and len(refs) > 1:
         _regra(
             registrar,
@@ -711,7 +738,9 @@ def _difal(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
     if uf_dest is None:
         return
     indevido = caminho(det, "imposto", "ISSQN") is not None or derivado_de_petroleo(det)
-    if not operacao_difal or indevido:
+    # NA01-30, exceção 2: entrega em UF diferente da do emitente.
+    fora = ctx.uf_entrega not in (None, ctx.uf_emitente)
+    if (not operacao_difal or indevido) and not fora:
         _regra(
             registrar,
             f"{MOC}, NA01 (695): grupo ICMSUFDest informado fora de operação interestadual a "
@@ -806,7 +835,7 @@ def _comuns(ctx: Contexto, registrar: Registrar) -> None:
     for indice, ref in enumerate(ctx.nfref, start=1):
         for tag in ("refNFe", "refNFeSig", "refCTe"):
             chave = _texto(ref.get(tag))
-            if chave and not _chave_valida(chave):
+            if chave and not chave_valida(chave):
                 _regra(
                     registrar,
                     f"{MOC}, BA02-10 (547): chave de acesso referenciada com DV inválido",
@@ -1127,14 +1156,13 @@ def _cfop_mei(modelo: str, csosn: str) -> frozenset[str] | None:
 def _crt(ctx: Contexto, registrar: Registrar) -> None:
     """CRT x CST/CSOSN/CFOP (MOC 7.0 Anexo I com a NT 2024.001 v1.20).
 
-    - N12a-10 (591): CSOSN com CRT diferente de 1 e 4 (CRT 2 e 3 informam CST);
     - N12a-80/81 (782) e N12a-90/91 (337): MEI (CRT 4) com `idDest` diferente de 3 só usa os CSOSN e os
       CFOP da regra. O CST conta como CSOSN fora da lista, menos o monofásico de combustíveis (02, 15, 53, 61).
 
-    Fora daqui, porque a fonte não sustenta recusa local: o CST com CRT 1 (N12-20, 590), facultativa da UF, que vira aviso; o
-    sublimite do CRT 2 (812, a critério da UF, NT 2015.002) e o CRT divergente do cadastro da SEFAZ (7I03-10, 481).
+    Fora daqui, porque a fonte não sustenta recusa local: o CST com CRT 1 (N12-20, 590) e o CSOSN fora do Simples (N12a-10,
+    591), facultativas da UF, que viram aviso; o sublimite do CRT 2 (812, a critério da UF, NT 2015.002) e o CRT divergente
+    do cadastro da SEFAZ (7I03-10, 481).
     """
-    simples = ctx.crt in {"1", "4"}
     mei_nacional = ctx.crt == "4" and ctx.ide.get("idDest") != "3"
     perfil = "65" if ctx.tipo_2 else ctx.modelo
     for n, det in enumerate(ctx.det, start=1):
@@ -1143,15 +1171,6 @@ def _crt(ctx: Contexto, registrar: Registrar) -> None:
             continue
         cst = _texto(icms.get("CST")) or None
         csosn = _texto(icms.get("CSOSN")) or None
-        if not simples and csosn is not None:
-            _regra(
-                registrar,
-                f"{MOC}, N12a-10 (591; {NT_MEI}): CRT {ctx.crt} informa CST",
-                item=n,
-                tag="ICMS",
-                recebido="CSOSN",
-                esperado="CST",
-            )
         codigo = csosn or cst
         if not mei_nacional or codigo is None or codigo in CST_MONOFASICO:
             continue

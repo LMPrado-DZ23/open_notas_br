@@ -104,7 +104,7 @@ from app.contrato_v2.pedido import (
 )
 from app.contrato_v2.prorrogacao import RespostaDoFiscoOut
 from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
-from app.contrato_v2.referencias import avisos_das_referencias, recusar_tipo_2
+from app.contrato_v2.referencias import avisos_das_referencias, recusar_referencias
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.contrato_v2.venda import (
@@ -1582,7 +1582,7 @@ async def emitir_documento(
     numeracao_v2.conferir_numero_explicito(pedido)
     _conferir_tp_emis(pedido, str(cfg.codigo))
     convertido = _com_contingencia(converter(pedido, modelo_codigo=str(cfg.codigo)), pedido)
-    await recusar_tipo_2(db, tenant.id, pedido)
+    await recusar_referencias(db, tenant.id, pedido, str(cfg.codigo))
     regra = regras.MODALIDADES.get((str(cfg.codigo), pedido.tpEmis))
     posterior = regra is not None and regra.transmissao_posterior
     if pedido.nfce is not None or pedido.tpImp == "6":

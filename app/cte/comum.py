@@ -172,14 +172,19 @@ def conferir_ie_do_tomador(
 
 def chave_possivel(chave: str, modelo: str | None) -> bool:
     """O que as regras de chave referenciada do MOC conferem sem a base: DV, `modelo` (quando dado), UF, CNPJ/CPF e número
-    zerados, `tpEmis` 0, mês de 1 a 12 e "Ano [...] maior que atual"."""
+    zerados, `tpEmis` 0, mês de 1 a 12 e "Ano [...] maior que atual".
+
+    A chave do CF-e SAT (59) é outra: série do equipamento (9), número do cupom (6, "iniciados em 000001"; o 000000 é o
+    do teste fim a fim) e código (6), sem `tpEmis` (ER SAT 2.29.04, 4.7, p. 122, e p. 24, 68 e 110)."""
+    sat = chave[20:22] == "59"
+    numero = chave[31:37] if sat else chave[25:34]
     return (
         chave_valida(chave)
         and modelo in (None, chave[20:22])
         and chave[:2] in UFS
         and bool(chave[6:20].strip("0"))
-        and bool(chave[25:34].strip("0"))
-        and chave[34] != "0"
+        and bool(numero.strip("0"))
+        and (sat or chave[34] != "0")
         and 2000 + int(chave[2:4]) <= datetime.now(FUSO_BRASILIA).year
         and 1 <= int(chave[4:6]) <= 12
     )

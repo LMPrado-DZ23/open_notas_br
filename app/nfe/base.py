@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -162,6 +162,10 @@ class ConteudoPronto:
     #: `infAdFisco`, `obsCont`, `obsFisco` e `procRef`; o `infCpl` é o de `NotaFiscal.informacoes_adicionais`.
     infAdic: Mapping[str, object] | None = None
     agropecuario: Mapping[str, object] | None = None
+    #: Local de entrega (grupo G), autorizados a baixar o XML (GA) e informações de compra (ZB).
+    entrega: Mapping[str, object] | None = None
+    autXML: Sequence[Mapping[str, object]] = ()
+    compra: Mapping[str, object] | None = None
 
 
 #: `modFrete` contratado pelo remetente (0, CIF) ou com transporte próprio dele (3).

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import base64
 import re
 
 import pytest
 from app.danfe import base
 from app.danfe.marca_dagua import TEXTO_DA_FAIXA
 
+from tests import nfe_conteudo_comum as conteudo
+from tests.contrato_v2_comum import cabecalho
 from tests.danfe_casos import CASOS, logo_de_exemplo
 from tests.impressos_comum import (
     MM,
@@ -17,6 +20,7 @@ from tests.impressos_comum import (
     ler_paginas,
     marcas,
 )
+from tests.test_nfe_entrega_compra import EM_GO, _entrega
 
 CASOS_DE_LARGURA = [
     (representacao, largura)
@@ -69,3 +73,34 @@ def test_danfe_com_local_de_entrega_logo_e_faixa(simulacao) -> None:
     )
     assert _com_faixa([pagina]) == [simulacao] and len(pagina.imagens) == 1
     assert defeitos_de_desenho(pagina, margem=5) == []
+
+
+async def test_da_emissao_ao_danfe_com_a_entrega_e_a_logo(cliente, tenant_pronto) -> None:
+    """O grupo informado no pedido sai no quadro, na folha que leva a logo cadastrada e a faixa da simulação."""
+    cab = tenant_pronto["cabecalho"]
+    corpo = _entrega(conteudo.venda_interna())
+    emitida = await cliente.post("/v2/nfe/documentos", json=corpo, headers=cabecalho(cab, corpo))
+    assert emitida.status_code in (200, 201), emitida.text
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}/pdf"
+
+    async def folha() -> Pagina:
+        resposta = await cliente.get(rota, headers=cab)
+        assert resposta.status_code == 200, resposta.text
+        (pagina,) = ler_paginas(resposta.content)
+        assert _com_faixa([pagina]) == [True] and defeitos_de_desenho(pagina, margem=5) == []
+        return pagina
+
+    sem_logo = await folha()
+    gravada = await cliente.put(
+        "/v1/me/logos/11222333000181",
+        json={"imagem_base64": base64.b64encode(logo_de_exemplo()).decode()},
+        headers=cab,
+    )
+    assert gravada.status_code == 201, gravada.text
+    com_logo = await folha()
+    assert len(com_logo.imagens) == len(sem_logo.imagens) + 1
+    for pagina in (sem_logo, com_logo):
+        textos = [t.texto for t in pagina.textos]
+        quadro = textos[textos.index("INFORMAÇÕES DO LOCAL DE ENTREGA") :]
+        for campo in ("xNome", "xMun", "UF", "IE"):
+            assert EM_GO[campo] in quadro, campo

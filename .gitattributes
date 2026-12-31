@@ -120,3 +120,6 @@ sources/oficiais/goias-econf-2026-12-27/* -text
 sources/oficiais/tabelas-nfe-2026-12-28/* -text
 app/tax/data/gs1_prefixos.json -text
 app/tax/data/combustiveis_monofasicos.json -text
+
+# Especificação do SAT: o sha256 em sources/manifest.yaml é dos bytes baixados.
+sources/oficiais/sat-2026-12-28/* -text

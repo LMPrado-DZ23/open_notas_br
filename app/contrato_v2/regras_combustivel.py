@@ -5,7 +5,8 @@ da emissão (`app.tax.tabelas_nfe`).
 
 Fora daqui: as facultativas (660 e 378), a alíquota do ICMS diferente da tabela (N38-10, N40-10 e N44-10, revogadas) e o valor do
 CST 61 (N45-10, revogada), que viram aviso (`app.contrato_v2.avisos`); o `vPart` do GLP (LA03d-10, revogada); e as alíquotas do IBS
-e da CBS, que dependem de tabelas ainda não publicadas. A soma dos totais é de `app.nfe.totais`.
+e da CBS, que dependem de tabelas ainda não publicadas. A conta do IBS e da CBS cobrados antes (1223, 1240, 1255 e 1268; UB88a-10,
+UB93a-10, UB98a-10 e UB103a-10) é de implementação futura e entra com essas tabelas. A soma dos totais é de `app.nfe.totais`.
 """
 
 from __future__ import annotations

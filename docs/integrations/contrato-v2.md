@@ -1212,6 +1212,9 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `entrega` | LocalEntregaIn ou null | não |
+| `autXML` | lista de AutXmlNfeIn ou null | não |
+| `compra` | CompraIn ou null | não |
 | `dhSaiEnt` | string ou null | não |
 | `dPrevEntrega` | string ou null | não |
 | `cMunFGIBS` | string ou null | não |
@@ -1251,10 +1254,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `cobr` | CobrIn ou null | não |
 | `gPgtoVinc` | PagamentosVinculadosIn ou null | não |
 | `retirada` | objeto ou null | não |
-| `entrega` | objeto ou null | não |
-| `autXML` | objeto ou null | não |
 | `exporta` | objeto ou null | não |
-| `compra` | objeto ou null | não |
 | `cana` | objeto ou null | não |
 | `cIndOp` | objeto ou null | não |
 | `infRespTec` | objeto ou null | não |
@@ -1779,6 +1779,9 @@ Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
   regra recusa.
 - `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota sem XML autorizado na conta, ou uma `refNFeSig`. Se for
   NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).
+- `REFERENCIA_CANCELADA`: o documento referenciado no cabeçalho ou no item é desta conta e está cancelado, fora dos
+  casos que recusam, ou tem cancelamento sem confirmação do autorizador. Recusam (422): NF-e complementar (686),
+  `refDFeAnt` (1214) e referência no item (1343), com a chave da UF do emitente e desde a data de cada regra.
 - `CFOP_DE_COMBUSTIVEL_SEM_COMB`: CFOP de combustível ou lubrificante sem o grupo `comb`, também na NFC-e (rejeição 660).
 - `COMBUSTIVEL_SEM_ENCERRANTE`: produto vendido na bomba, na NFC-e ou na NF-e com `tpImp` 6, sem `comb.encerrante`
   (rejeição 378).
@@ -1793,6 +1796,64 @@ Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
   publicada: confira a alíquota e o valor cobrado antes.
 - `TOTAL_MONOFASICO_DIVERGENTE`: desde 2027, `vTotIBSMonoItem` ou `vTotCBSMonoItem` diferente do valor próprio mais o da
   retenção, também na NFC-e (rejeições 1070 e 1071, ainda sem data).
+- `ENTREGA_NA_NFCE`: `entrega` na NFC-e ou na NF-e com `tpImp` 6 (rejeição 670, de implementação futura).
+- `ENTREGA_CNPJ_INVALIDO` e `ENTREGA_CPF_INVALIDO`: documento de quem recebe com dígito errado (rejeições 514 e 541).
+- `ORGAO_PUBLICO_SEM_EMPENHO`: item com `motDesICMS` 8 sem `compra.xNEmp` (rejeição 359).
+- `DFE_REFERENCIADO_DUPLICADO` e `DFE_REFERENCIADO_SEM_NITEM`: `DFeReferenciado` repetido ou sem `nItem` (rejeições
+  1072 e 1048, de implementação futura).
+- `DEVOLUCAO_EMITENTE_DIFERENTE`: de 22/03 a 25/04/2027 em produção, devolução de saída cujo item aponta nota que não é do
+  destinatário nem do emitente (rejeição 1194). Desde 26/04/2027 é recusada (1194 e 1330).
+- `CSOSN_FORA_DO_SIMPLES`: emitente com CRT 2 ou 3 e CSOSN, também na NFC-e (rejeição 591, facultativa).
+- `MEI_CFOP_NA_NFCE`: NFC-e de MEI com CST monofásico e CFOP diferente de 5102 (rejeição 337).
+
+## Local de entrega, autorizados do XML, compra e documento referenciado no item
+
+Na raiz do pedido, `entrega` e `autXML` valem na NF-e e na NFC-e, e `compra` só na NF-e:
+
+```json
+{
+  "entrega": {
+    "CNPJ": "12345678000195",
+    "xNome": "DEPOSITO DA OBRA",
+    "xLgr": "Avenida das Industrias",
+    "nro": "500",
+    "xBairro": "Distrito Industrial",
+    "cMun": "5201405",
+    "xMun": "Aparecida de Goiania",
+    "UF": "GO"
+  },
+  "autXML": [
+    {
+      "CNPJ": "11222333000181"
+    }
+  ],
+  "compra": {
+    "xNEmp": "2026NE000123",
+    "xPed": "PC-4567",
+    "xCont": "CT-89/2026"
+  }
+}
+```
+
+`itens[].DFeReferenciado` (só na NF-e) aponta o documento, e o item dele, a que o item se refere:
+
+```json
+{
+  "DFeReferenciado": [
+    {
+      "chaveAcesso": "52261112345678000195550010000003211000003219",
+      "nItem": "1"
+    }
+  ]
+}
+```
+
+- `entrega` só vai quando o local é diferente do endereço do destinatário. No exterior, `UF` EX, `cMun` 9999999 e `CNPJ` vazio.
+- Com `entrega/UF` diferente da UF do emitente, a operação interna leva CFOP e `idDest` internos sem a recusa 772, e o
+  contrário sem a 773; o grupo da UF de destino segue a mesma exceção (NA01-20, NA01-30 e NA09-30).
+- `autXML` aceita até 10 itens, cada um com `CNPJ` ou `CPF`, diferente do destinatário (323 a 326).
+- Não use `NFref` e `DFeReferenciado` na mesma nota (1010). Na devolução sem `NFref`, todo item leva a referência (321).
+- A `chaveAcesso` é a do documento; o `nItem` é o número do item nele, como texto.
 
 ## Combustíveis e botijão de gás
 

@@ -6883,6 +6883,20 @@ fontes:
     uso: >
       Cabeçalho do DANFSe. O programa instalado usa a cópia idêntica em app/danfse/.
 
+  - id: F-CONFAZ-SAT-ER-2-29-04
+    requisito: [REQ-2]
+    orgao: "CONFAZ (arquivo de manuais)"
+    titulo: "Especificação Técnica de Requisitos do SAT, versão ER 2.29.04 (23/12/2021)"
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/Especificacao_SAT_v_ER_2_29_04.pdf"
+    arquivo: sources/oficiais/sat-2026-12-28/Especificacao_SAT_v_ER_2_29_04.pdf
+    bytes: 4623171
+    sha256: e4ff0dafb18c6df721c791516843bc17149e7d41eae6fbf7b673af710183a9e7
+    data_acesso: "2026-12-28"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Chave de acesso do CF-e SAT (4.7, p. 122; número do cupom iniciado em 000001, p. 68 e 110), lida pela regra VC02-03
+      (app/cte/comum.py::chave_possivel).
 
 nao_encontrado:
   - requisito: REQ-1

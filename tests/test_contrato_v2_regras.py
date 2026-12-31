@@ -410,7 +410,6 @@ NFE = [
     ("961", _pag({"tPag": "01", "vPag_cents": 13500, "CNPJPag": "11444777000100", "UFPag": "GO"})),
     ("866", _pag({"tPag": "01", "vPag_cents": 13501})),
     ("869", _pag({"tPag": "01", "vPag_cents": 13600}, vTroco_cents=99)),
-    ("591", _icms_novo(orig="0", CSOSN="102")),
     ("não existe em nenhum grupo de IPI", _item(IPI={"cEnq": "999", "CST": "77"})),
     ("não existe em nenhum grupo de PIS", _item(PIS={"CST": "88"})),
     ("enumeração de finNFe", _set(finNFe="7")),
@@ -708,7 +707,7 @@ def test_total_de_ibs_cbs_e_de_quantidade_monofasica():
 @pytest.mark.parametrize(
     ("mudar", "capacidade"),
     [
-        (_set(compra={"xPed": "1"}), "compra"),
+        (_set(exporta={"UFSaidaPais": "GO"}), "exporta"),
         (_item(veicProd={"tpOp": "1"}), "veicProd"),
         (_set(finNFe="5"), "finNFe=5"),
     ],

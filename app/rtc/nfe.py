@@ -235,7 +235,7 @@ class ContextoNfe:
     cmun_dest: str | None
     #: `ISUFEmit`.
     isuf_emit: str | None = None
-    #: `NFref/refNFe` e `refNFeSig`.
+    #: `NFref/refNFe` e `refNFeSig`; na devolução, também `det/DFeReferenciado/chaveAcesso`.
     chaves_referenciadas: tuple[str, ...] = ()
     #: `tpRegimeIBSCBS` (C21a, NT 2026.005 v1.01).
     tp_regime: str | None = None
@@ -262,7 +262,7 @@ class ContextoNfe:
     @property
     def de_nota_anterior_a_2027(self) -> bool:
         """Exceção 1 da UB95a-20 e da UB100-10 (NT 2025.002-RTC v1.62): complementar ou devolução com NF-e ou NFC-e
-        referenciada no cabeçalho emitida antes de 2027. O ano é o `AAMM` da chave (posições 3 e 4)."""
+        referenciada no cabeçalho, ou no item na devolução, emitida antes de 2027. O ano é o `AAMM` da chave (posições 3 e 4)."""
         return self.fin_nfe in {"2", "4"} and any(
             chave[2:4] < "27" for chave in self.chaves_referenciadas
         )

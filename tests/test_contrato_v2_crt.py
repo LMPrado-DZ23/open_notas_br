@@ -41,8 +41,8 @@ def _regras(crt: str, icms: dict, *, modelo: str = "55", cfop: str = "5102", **e
     [
         ("1", CST_00, []),  # N12-20 (590), facultativa da UF: vira aviso
         ("4", CST_00, ["N12a-80/81"]),
-        ("2", CSOSN_102, ["N12a-10"]),
-        ("3", CSOSN_102, ["N12a-10"]),
+        ("2", CSOSN_102, []),  # N12a-10 (591), facultativa: vira aviso
+        ("3", CSOSN_102, []),
         ("2", CST_00, []),  # CRT 2 informa CST; o sublimite (rejeição 812) é critério da UF
         ("3", CST_00, []),
         ("1", CSOSN_102, []),

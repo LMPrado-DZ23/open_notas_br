@@ -8,7 +8,7 @@
 Só entram as obrigatórias. Fora daqui, porque a UF decide se as aplica: 660 (`indComb`, que vira aviso), 362 (`indComb`) e 663
 (`indRetor`). A 159 (`indExcIBSCBS`, NT 2026.007 v1.11) só vale para emitente sem IE, e o pedido exige a IE.
 
-Exceções que não aparecem no código porque o pedido ainda não monta o grupo e responde 409 antes: `veicProd`, `entrega`,
+Exceções que não aparecem no código porque o pedido ainda não monta o grupo e responde 409 antes: `veicProd`,
 `retirada` e `gCompraGov`, e as finalidades 5 e 6.
 """
 
@@ -29,6 +29,7 @@ from app.contrato_v2.regras import (
     _regra,
     _texto,
     derivado_de_petroleo,
+    referencias_do_item,
 )
 from app.nfe.totais import caminho
 from app.tax import cfop as tabela
@@ -129,6 +130,7 @@ def _teto_interestadual(ctx: Contexto, det: Arvore) -> Recusa | None:
         or not _saida_normal(ctx)
         or destino is None
         or _texto(caminho(icms, "orig")) in {"1", "2", "3", "8"}
+        or ctx.uf_entrega not in (None, ctx.uf_emitente)
         or _cfop(det) in CFOP_VENDA_A_ORDEM
         or _tem(_cfop(det), "indRetor", "indAnula")
     ):
@@ -142,7 +144,11 @@ def _teto_interestadual(ctx: Contexto, det: Arvore) -> Recusa | None:
 
 
 def _referencia_anterior_a_2016(ctx: Contexto) -> bool:
-    return any(chave and chave[2:4] < "16" for r in ctx.nfref if (chave := _texto(r.get("refNFe"))))
+    """NA01-20, exceção 3: a nota devolvida, na NF-e ou no item, é anterior a 2016."""
+    chaves = [_texto(r.get("refNFe")) for r in ctx.nfref] + [
+        _texto(r.get("chaveAcesso")) for det in ctx.det for r in referencias_do_item(det)
+    ]
+    return any(chave and chave[2:4] < "16" for chave in chaves)
 
 
 def falta_icms_uf_dest(ctx: Contexto, det: Arvore) -> bool:
@@ -163,6 +169,7 @@ def falta_icms_uf_dest(ctx: Contexto, det: Arvore) -> bool:
         or _texto(caminho(icms, "CST")) in CST_SEM_DIFAL
         or _cfop(det) in CFOP_SEM_DIFAL
         or derivado_de_petroleo(det)
+        or ctx.uf_entrega == ctx.uf_emitente
         or _tem(_cfop(det), "indRetor", "indRemes")
         or (ctx.ide["finNFe"] == "4" and _referencia_anterior_a_2016(ctx))
     )
@@ -181,6 +188,7 @@ def _difal(ctx: Contexto, det: Arvore) -> Recusa | None:
         and _saida_normal(ctx)
         and destino is not None
         and not _tem(_cfop(det), "indRetor")
+        and ctx.uf_entrega in (None, ctx.uf_emitente)
         and inter != (esperada := _aliquota_interestadual(ctx.uf_emitente, destino))
     ):
         regra = f"{MOC}, NA09-30 (698): alíquota interestadual incompatível com as UF da operação"
