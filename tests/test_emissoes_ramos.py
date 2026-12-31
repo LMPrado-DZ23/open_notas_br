@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from contextlib import nullcontext
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -169,6 +170,8 @@ class SessaoFalsa:
     Ordem é o que importa: o handler faz várias consultas, e devolver sempre o mesmo
     resultado esconderia justamente o ramo testado.
     """
+
+    no_autoflush = nullcontext()
 
     def __init__(self, *resultados: Any) -> None:
         self._fila = list(resultados)
