@@ -50,6 +50,7 @@ from app.cte.evento_servico import registrar
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import AvisoOut
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
@@ -103,6 +104,15 @@ class CartaCorrecaoIn(Estrito):
         )
 
 
+#: `avisos` das respostas de evento (também no CT-e OS e no /v2).
+AVISOS_DO_CANCELAMENTO = (
+    "só no cancelamento do CT-e enviado agora, e não impedem o envio. `CANCELAMENTO_CTE_FORA_DO_PRAZO`: pedido depois "
+    "de 168 h da autorização, com o prazo final e a próxima ação. `CTE_EM_MDFE_A_CONFIRMAR`: MDF-e que lista o CT-e "
+    "sem autorização ou cancelamento conhecido. `COMPROVANTE_ENTREGA_A_CONFIRMAR`: comprovante de entrega, ou o "
+    "cancelamento dele, sem prova"
+)
+
+
 class EventoOut(BaseModel):
     chave: str
     tipo_evento: str
@@ -128,6 +138,7 @@ class EventoOut(BaseModel):
             "protocolo desta autorização"
         ),
     )
+    avisos: list[AvisoOut] = Field(default_factory=list, description=AVISOS_DO_CANCELAMENTO)
 
 
 async def _registrar(**kwargs: Any) -> EventoOut:

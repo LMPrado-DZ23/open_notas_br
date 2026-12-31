@@ -24,9 +24,11 @@ As respostas sintéticas são validadas no `retEventoCTe_v4.00.xsd` antes do uso
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 
 import pytest
 from app.core.resiliencia import registro_padrao
+from app.cte import cancelamento
 from app.cte.evento import SCHEMA_DO_DETALHE, SCHEMA_EVENTO, X_COND_USO
 from app.cte.evento_retorno import SCHEMA_PROC
 from app.db.models.auditoria import AuditoriaEvento
@@ -55,6 +57,12 @@ SCHEMAS = SCHEMA_EVENTO.parent
 
 def schema(arquivo) -> etree.XMLSchema:
     return etree.XMLSchema(etree.parse(str(arquivo)))
+
+
+@pytest.fixture(autouse=True)
+def prazo_em_aberto(monkeypatch):
+    """O CT-e daqui tem data fixa: o aviso das 168 h não pode depender do dia em que o teste roda."""
+    monkeypatch.setattr(cancelamento, "agora", lambda: datetime(2026, 11, 1, tzinfo=UTC))
 
 
 @pytest.fixture(autouse=True)
@@ -251,6 +259,7 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
+            "avisos": [],
         }
         # Uma chamada, para a URL do modelo 67 na tabela, com evento válido nos dois XSD.
         assert [item["url"] for item in enviados] == [URL_EVENTO]

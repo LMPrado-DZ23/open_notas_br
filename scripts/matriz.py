@@ -2226,7 +2226,9 @@ _CELULAS_CTE = (
         nota=(
             "evento 110111 sempre com nSeqEvento=1 (MOC 4.00 §6.2.1 O01); registro 135/134/136 com "
             "procEventoCTe no XSD, duplicidade 631 (§5 N16); intenção gravada antes do envio e pedido "
-            "repetido sem retransmitir; falta credenciamento para homologar (D2)"
+            "repetido sem retransmitir; antes da rede, recusa o CT-e em MDF-e autorizado do tenant (Q15, 528) e "
+            "com comprovante de entrega (Q16, 862), e avisa o prazo de 168 h (Ajuste SINIEF 09/2007, cl. 14ª; "
+            "tests/test_cte_cancelamento_avisos.py); falta credenciamento para homologar (D2)"
         ),
     ),
     _c(
@@ -3402,7 +3404,8 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "POST /v1/transportes/cte-os/{chave}/cancelar: evento 110111 (MOC 4.00 §3.7.1, modelos 57 e 67) "
         "validado em eventoCTe e evCancCTe 4.00, nSeqEvento 1 (§6.2.1 O01), 135/134/136 gravam o "
         "procEventoCTe validado no XSD, 631 aceita sem prova (§5 N16); repetido não retransmite; vedado com "
-        "CC-e registrada (O14) sem chamar o autorizador; queda é 504 retentável com tentativa pendente; "
+        "CC-e registrada (O14) sem chamar o autorizador; prazo de 168 h só avisa (tests/test_cte_cancelamento_avisos.py); "
+        "queda é 504 retentável com tentativa pendente; "
         "outro tenant 404; retEventoCTe sintético validado no XSD; sem SEFAZ real",
     ),
     "carta de correção": (

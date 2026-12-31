@@ -58,6 +58,7 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/api/v1/transportes_status.py", "documento.upper()"): _TIPO_DOC,
     ("app/api/v1/transportes_status.py", "documento"): _TIPO_DOC,
     ("app/cadastro/credenciamento.py", "documento"): _TIPO_DOC,
+    ("app/cte/cancelamento.py", "documento.chave"): _CNPJ_DA_CHAVE,
     ("app/cte/evento_registro.py", "documento.codigo_status or 'nenhum'"): _STATUS,
     ("app/cte/evento_registro.py", "documento.protocolo or 'nenhum'"): _STATUS,
     ("app/mdfe/evento_servico.py", "documento.codigo_status or 'nenhum'"): _STATUS,
