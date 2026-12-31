@@ -73,14 +73,20 @@ def ler_assunto(corpo: bytes) -> Assunto | None:
         chave = next(_chaves(evento), None)
         referida = evento.findtext("{*}detEvento/{*}chNFeRef")
         return Assunto(chave, substituicao=referida, ambiente=ambiente) if chave else None
+    # Uma passada só, pelo texto da tag: a nota de 990 itens passa por aqui a cada envio.
+    documento = substituida = None
     for no in _elementos(raiz):
-        if etree.QName(no).localname.startswith(("consSit", "consCh")):
+        nome = _local(no)
+        if nome.startswith(("consSit", "consCh")):
             chave = next(_chaves(no), None)
             return Assunto(chave, consulta=True, ambiente=ambiente) if chave else None
-    for no in _elementos(raiz):
-        if achado := _ID_DO_DOCUMENTO.fullmatch(no.get("Id") or ""):
-            return Assunto(achado[1], substituicao=_substituida(raiz), ambiente=ambiente)
-    return None
+        if documento is None:
+            documento = _ID_DO_DOCUMENTO.fullmatch(no.get("Id") or "")
+        if substituida is None and nome.endswith("Sub"):
+            substituida = next(_chaves(no), None)
+    if documento is None:
+        return None
+    return Assunto(documento[1], substituicao=substituida, ambiente=ambiente)
 
 
 def _mensagem_fiscal(corpo: bytes) -> etree._Element | None:
@@ -104,21 +110,17 @@ def _elementos(raiz: etree._Element) -> Iterator[etree._Element]:
     return raiz.iter("{*}*")
 
 
+def _local(no: etree._Element) -> str:
+    """O nome local, sem montar um `QName` por elemento."""
+    return str(no.tag).rpartition("}")[2]
+
+
 def _chaves(pai: etree._Element) -> Iterator[str]:
     """As chaves nos filhos `ch*` diretos (`chNFe`, `chCTe`, `chCte`...)."""
     for filho in pai.iterchildren("{*}*"):
         texto = (filho.text or "").strip()
-        if etree.QName(filho).localname.startswith("ch") and forma_chave(texto):
+        if _local(filho).startswith("ch") and forma_chave(texto):
             yield texto
-
-
-def _substituida(raiz: etree._Element) -> str | None:
-    for no in _elementos(raiz):
-        if etree.QName(no).localname.endswith("Sub"):
-            chave = next(_chaves(no), None)
-            if chave:
-                return chave
-    return None
 
 
 async def simulador_do_assunto(
