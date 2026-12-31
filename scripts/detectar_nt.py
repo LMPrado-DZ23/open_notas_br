@@ -333,13 +333,13 @@ def itens_de_backlog(
     relativo = _relativo(pagina)
     hash_pagina = hashlib.sha256(pagina.read_bytes()).hexdigest()
     # A página é a fonte do manifesto pelo caminho ou, se foi copiada para outro lugar, pelos mesmos bytes. O
-    # caminho vem primeiro: a mesma página pode estar registrada duas vezes, uma delas sem `url_pagina`.
-    # Se a entrada do caminho não tem URL, vale a de outra entrada com os mesmos bytes.
+    # caminho vem primeiro: a mesma página pode estar registrada duas vezes (mesmo `arquivo`), uma delas sem
+    # `url_pagina`. A `url_pagina` de qualquer entrada vale mais que a `url_arquivo`.
     fontes = manifesto["fontes"]
     candidatas = [f for f in fontes if f.get("arquivo") == relativo] + [
         f for f in fontes if f.get("sha256") == hash_pagina
     ]
-    url = next((u for f in candidatas if (u := f.get("url_pagina") or f.get("url_arquivo"))), None)
+    url = next((u for chave in ("url_pagina", "url_arquivo") for f in candidatas if (u := f.get(chave))), None)
     return [
         {
             **asdict(nota),

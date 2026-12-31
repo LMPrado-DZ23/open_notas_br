@@ -5,7 +5,7 @@ Fontes, e só elas:
 - XSD oficiais em `src/notasbr/schemas/cte-4.00/` (`cteOS_v4.00.xsd`, `cteModalRodoviarioOS_v4.00.xsd`,
   `retCTeOS_v4.00.xsd`, `procCTeOS_v4.00.xsd` e os tipos que eles incluem). Os quatro arquivos próprios do
   CT-e OS são idênticos, byte a byte depois da normalização de fim de linha, aos do pacote
-  `CT-e-PL-4.00-NT-2026.001-v.1.01-corrigido.zip`; `cteTiposBasico`/`DFeTiposBasicos` são os da
+  `PL_CTe_400_NT2026.001_v1.01_corrigido.zip`; `cteTiposBasico`/`DFeTiposBasicos` são os da
   NT 2026.005 (mais nova), já registrados em `data/xsd_manifest.json`.
 - MOC 4.00, Visão Geral, item 4.3 (serviço `CTeRecepcaoOSV4`) e Anexo I, item 2.2 (regras de validação do
   CT-e OS) e item 5 (leiaute).

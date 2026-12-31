@@ -67,7 +67,7 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-04/ajuste-sinief-07-2005.htm": (
         "app/fiscal/retencao.py: campo `fonte` da tabela de prazos, texto de procedência, nunca aberto"
     ),
-    "sources/oficiais/insumos-2026-12-04/moc7-visao-geral.pdf": (
+    "sources/oficiais/insumos-2026-12-03/nfe/manuais/MOC-MOC-verso-7.0-NF-e-e-NFC-e.pdf": (
         "app/fiscal/retencao.py: campo `fonte` da tabela de prazos, texto de procedência, nunca aberto"
     ),
     "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf": (

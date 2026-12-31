@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -83,7 +84,7 @@ def entradas(linhas: list[dict[str, str]]) -> list[str]:
             f"  - id: {identificador}\n"
             f"    requisito: [{linha.get('requisito') or 'REQ-2'}]\n"
             f"    titulo: {_yaml(linha['descricao'][:180])}\n"
-            f"    arquivo: sources/oficiais/insumos-2026-12-03/{linha['arquivo']}\n"
+            f"    arquivo: {posixpath.normpath('sources/oficiais/insumos-2026-12-03/' + linha['arquivo'])}\n"
             f"    bytes: {linha['bytes']}\n"
             f"    sha256: {linha['sha256']}\n"
             f"    url_arquivo: {_yaml(linha['url'])}\n"

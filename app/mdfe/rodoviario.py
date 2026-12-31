@@ -5,11 +5,11 @@ Fontes, e só elas:
 - `src/notasbr/schemas/mdfe-3.00/mdfeModalRodoviario_v3.00.xsd` — ordem, cardinalidade e escolhas de cada grupo
   (`infANTT`, `veicTracao`, `veicReboque`, `codAgPorto`, `lacRodo`). `montar()` segue a `xs:sequence` à risca.
 - MOC MDF-e 3.00b, Anexo I (`sources/oficiais/insumos-2026-12-03/mdfe/manuais/`
-  `MOC-MDFe-Anexo-I-Leiaute-e-Regras-Validao-v3.00b.pdf`), regras de validação do modal rodoviário que dá para
+  `MDFe-Anexo-I-Leiaute-RV.pdf`), regras de validação do modal rodoviário que dá para
   conferir sem a base do autorizador nem a da ANTT: F52 a F66 (pagamento, proprietário e contratante), F89 (placa
   no formato nacional), F95 a F104 (vale-pedágio, condutor, CIOT, contratante e proprietário) e F108 (RNTRC na
   operação interestadual). Cada recusa cita a regra e o código de rejeição do MOC.
-- NT MDF-e 2024.001 v1.02 (`.../mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-001-v1.02.pdf`): F89c (cavalo mecânico
+- NT MDF-e 2024.001 v1.02 (`.../mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2024-001-v1.02.pdf`): F89c (cavalo mecânico
   sem reboque, rejeição 523).
 
 Nada aqui tem valor padrão fiscal: placa, condutor, tara, tipo de rodado e de carroceria e RNTRC vêm do pedido. O que
