@@ -7,6 +7,10 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* **Documento emitido em simulação pelo `/v2` é tratado pelo simulador também nas rotas `/v1` e no worker.** Evento, cancelamento, carta de
+  correção e reconciliação respondem como no `/v2`, sem abrir conexão com o autorizador. Consultar no autorizador um documento autorizado em
+  simulação, informar produção para ele ou trocá-lo por um real responde 409 `DOCUMENTO_DE_SIMULACAO` (código novo), com a rota que cabe.
+  Documento de homologação ou de produção, e chave que o motor não tem, não mudam.
 * **NF-e e NFC-e com `cStat` 120 ("Autorizado o uso da NF-e, com alerta", NT 2026.002 v1.11, em produção desde 05/10/2026) são
   autorizadas**, na `/v1` e na `/v2`. Antes saíam como rejeitadas. No `/v2`, os alertas da SEFAZ vêm em `avisos`
   (`ALERTA_SEFAZ_<cMsg>`), também os que acompanham uma rejeição; sem alerta, a resposta não muda.

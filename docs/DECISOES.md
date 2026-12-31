@@ -5206,3 +5206,29 @@ está riscado.
 
 Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
 `tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).
+
+## 2026-12-30 — ação sobre documento de simulação
+
+O documento da simulação do `/v2` é gravado com `tpAmb` 2, como o de homologação. As rotas `/v1` e o worker recebem a chave, ou a fatura, e não
+viam a diferença: o evento seguia ao autorizador.
+
+### Decisões
+
+1. **Um ponto só, no envio.** `TransporteDoTenant.enviar` é por onde todo envelope SOAP sai. Antes de abrir o certificado, ele lê de que
+   documento a mensagem trata (`app/contrato_v2/documento_simulado.py`). Nenhuma rota confere por conta própria.
+2. **O registro decide.** Vale `DocumentoV2.ambiente`; sem registro, o protocolo gravado. O ambiente do pedido não muda a resposta.
+3. **O simulador do modelo responde** a evento e transmissão, como no `/v2`, e à consulta de documento ainda sem autorização. A consulta do já
+   autorizado é recusada com 409 `DOCUMENTO_DE_SIMULACAO`: o simulador não guarda estado, e o 217 dele negaria a autorização gravada.
+4. **Substituto e substituído são do mesmo ambiente.** A troca de um simulado por um real, nos dois sentidos, é recusada; e, no impresso,
+   a substituta simulada não marca a original real como substituída.
+5. **A NFS-e decide pela fatura** (`app/nfse/simulada.py`): a nacional não usa SOAP e a mensagem do município identifica o RPS, não a chave.
+6. **O circuito do autorizador não conta a resposta do simulador.**
+
+### O que fica fora
+
+- A chave simulada por outra empresa é desconhecida para quem pergunta: segue ao autorizador, sem revelar a simulação.
+- Com o circuito do autorizador aberto, ou sem endereço cadastrado para a UF, o evento pela `/v1` é recusado antes de chegar ao simulador.
+- A consulta de NFS-e municipal por número, período ou RPS não cita documento do motor: vai ao município.
+- A separação da faixa inutilizada em simulação é tratada junto da inutilização.
+
+Testes: `tests/test_documento_simulado.py` (com os inventários de rotas e de serviços) e `tests/test_documento_simulado_nfse.py`.
