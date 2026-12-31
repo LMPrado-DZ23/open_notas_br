@@ -875,3 +875,35 @@ class TestCredencial:
             await chaves.revogar(sessao_db, documento.tenant_id, chave.id, ator="teste")
             await sessao_db.commit()
             assert (await cancelar(cliente, {"X-API-Key": valor})).status_code == 401
+
+    @pytest.mark.parametrize(
+        ("escopos", "status"),
+        [(["leitura"], 403), (["leitura", "eventos"], 201), (["leitura", "recebidos"], 403)],
+    )
+    async def test_chave_adicional_na_v2(
+        self, cliente, tenant_pronto, sessao_db, transporte_falso, relogio, escopos, status
+    ) -> None:
+        """Na `/v2`, `eventos` basta, e o aviso do prazo sai do mesmo jeito."""
+        autorizador = await preparar(sessao_db, transporte_falso)
+        doc = await autorizado(cliente, tenant_pronto, "cte")
+        relogio(datetime.now(UTC) + timedelta(hours=169))
+        tenant_id = (await _doc(sessao_db, doc["chave"])).tenant_id
+        _, valor = await chaves.criar(
+            sessao_db, tenant_id, nome="loja", escopos=escopos, expira_em=None, ator="teste"
+        )
+        await sessao_db.commit()
+
+        resposta = await pedir(
+            cliente,
+            {"cabecalho": {"X-API-Key": valor}},
+            "cte",
+            doc["referencia"],
+            "cancelamento",
+            {"justificativa": JUSTIFICATIVA_V2},
+        )
+
+        assert resposta.status_code == status, resposta.text
+        assert autorizador.envios["evento"] == (status == 201)
+        if status == 201:
+            avisos = [a["codigo"] for a in resposta.json()["avisos"]]
+            assert avisos == ["CANCELAMENTO_CTE_FORA_DO_PRAZO"]

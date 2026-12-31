@@ -1506,7 +1506,7 @@ Gestão de tenants, credenciais e configuração fiscal.
 
 - Tabelas que usa: `chaves_tenant`, `tenant_fiscal_configs`, `tenants`
 - Chamado pelas rotas de: [app/api/deps.py](../app/api/deps.py), [app/api/mcp.py](../app/api/mcp.py), [app/api/v1/admin.py](../app/api/v1/admin.py), [app/api/v1/chaves_da_empresa.py](../app/api/v1/chaves_da_empresa.py), [app/api/v1/consumidores.py](../app/api/v1/consumidores.py), [app/api/v1/tenants.py](../app/api/v1/tenants.py)
-- Arquivos de teste que o importam: 20
+- Arquivos de teste que o importam: 21
 
 - [__init__.py](../app/tenants/__init__.py) — Gestão de tenants, credenciais e configuração fiscal.
 - [chaves.py](../app/tenants/chaves.py) — Chaves adicionais da empresa: criar, listar, revogar e a sobreposição da principal trocada.

@@ -17,6 +17,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.session import obter_sessionmaker
+from app.tenants import chaves
 from sqlalchemy import delete, func, select, update
 
 from tests.contingencia_v2_comum import (
@@ -260,6 +261,23 @@ async def test_onb_070_worker_nao_transmite_o_que_a_rota_recusaria(
     linha = await _linha(sessao_db)
     assert linha.proxima_tentativa > agora + timedelta(minutes=55)
     assert len(sefaz.chamadas) == chamadas
+
+
+@pytest.mark.parametrize(("revogada", "esperado"), [(False, "autorizadas"), (True, "bloqueadas")])
+async def test_worker_transmite_por_uma_adicional_com_emissao(
+    revogada, esperado, cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    """A principal só de leitura não segura a contingência enquanto outra chave em vigor da empresa puder emitir."""
+    await _emitida(cliente, tenant_pronto, "nfe", "4")
+    await sessao_db.execute(update(Tenant).values(api_key_escopos=["leitura"]))
+    tenant_id = await sessao_db.scalar(select(DocumentoContingencia.tenant_id))
+    chave, _ = await chaves.criar(
+        sessao_db, tenant_id, nome="loja", escopos=["emissao"], expira_em=None, ator="teste"
+    )
+    if revogada:
+        await chaves.revogar(sessao_db, tenant_id, chave.id, ator="teste")
+    await sessao_db.commit()
+    assert await rodar_worker(sefaz) == {**ZERO, esperado: 1}
 
 
 async def test_onb_043_falha_inesperada_nao_trava_a_fila(

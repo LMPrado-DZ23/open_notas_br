@@ -6,6 +6,7 @@ A SEFIN é falsa e conta cada chamada: "não duplicou" é o número de chamadas 
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import threading
 import uuid
@@ -41,6 +42,7 @@ from fastapi import HTTPException
 from sqlalchemy import BigInteger, cast, event, func, select, text, update
 
 from tests.contrato_v2_nfse_comum import corpo
+from tests.danfe_casos import logo_de_exemplo
 from tests.importacao_comum import (
     cancelar,
     confirmada,
@@ -132,6 +134,27 @@ async def test_resumo_conta_como_cancelada_a_nota_cancelada_pela_v1(
         "autorizado": 1,
         "cancelado": 1,
     }
+
+
+async def test_nota_importada_imprime_com_a_logo_cadastrada(
+    cliente, pronto, sefin: Sefin, sessao_db
+) -> None:
+    """A logo da empresa chega ao impresso da nota importada, que não a desenha: o papel é o mesmo de antes."""
+    uma = await confirmada(cliente, pronto, nota())
+    assert await worker() == 1
+    (linha,) = await linhas(cliente, pronto, uma)
+    pdf = f"/v2/{uma['modelo']}/documentos/{linha['referencia']}/pdf"
+    sem_logo = await cliente.get(pdf, headers=cabecalho(pronto))
+    assert sem_logo.status_code == 200, sem_logo.text
+    emitente = await sessao_db.scalar(select(Importacao.emitente))
+    envio = await cliente.put(
+        f"/v1/me/logos/{emitente['CNPJ']}",
+        json={"imagem_base64": base64.b64encode(logo_de_exemplo()).decode()},
+        headers=cabecalho(pronto),
+    )
+    assert envio.status_code == 201, envio.text
+    com_logo = await cliente.get(pdf, headers=cabecalho(pronto))
+    assert (com_logo.status_code, com_logo.content) == (200, sem_logo.content)
 
 
 async def test_reenviar_o_arquivo_e_confirmar_de_novo_nao_duplica(cliente, pronto, sefin) -> None:
