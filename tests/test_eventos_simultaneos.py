@@ -509,8 +509,8 @@ async def test_dois_eventos_diferentes_ao_mesmo_tempo_saem_os_dois_uma_vez_cada(
 
 
 #: Pares (demora da resposta do envio, demora da resposta da consulta), em segundos: quem termina primeiro muda de rodada
-#: para rodada.
-CRUZAMENTOS = [(0, 0), (0, 0.02), (0.01, 0), (0.01, 0.03), (0.03, 0.01), (0, 0.06)]
+#: para rodada. `None`: a do envio só chega depois de terminada a consulta, seja qual for a velocidade da máquina.
+CRUZAMENTOS = [(None, 0), (0, 0), (0, 0.02), (0.01, 0), (0.01, 0.03), (0.03, 0.01), (0, 0.06)]
 
 
 @pytest.mark.parametrize(
@@ -528,15 +528,16 @@ async def test_o_envio_e_a_reconsulta_ao_mesmo_tempo_registram_e_avisam_uma_vez(
     cliente, tenant_pronto, rede, fisco, avisos, monkeypatch, modelo, porta, tipo
 ) -> None:
     """O autorizador já registrou o evento; a resposta dele e a da consulta chegam em qualquer ordem. Um evento, com a
-    prova, um aviso, e ninguém recebe erro do banco."""
+    prova, um aviso, e ninguém recebe erro do banco. Se a consulta termina antes, o envio pode responder que outra
+    requisição concluiu o evento, e a repetição o devolve."""
     pedido = (tipo, JUSTIFICATIVA) if tipo == "cancelamento" else REPETIVEIS[modelo][:2]
-    na_rede, demora = asyncio.Event(), [0.0, 0.0]
+    na_rede, consultado, demora = asyncio.Event(), asyncio.Event(), [0.0, 0.0]
 
     async def enviar(original, corpo):
         resposta = await original()
         if e_evento(corpo):
             na_rede.set()
-            await asyncio.sleep(demora[0])
+            await (consultado.wait() if demora[0] is None else asyncio.sleep(demora[0]))
         else:
             await asyncio.sleep(demora[1])
         return resposta
@@ -551,20 +552,30 @@ async def test_o_envio_e_a_reconsulta_ao_mesmo_tempo_registram_e_avisam_uma_vez(
         fisco.eventos.clear()
         avisos.clear()
         na_rede.clear()
+        consultado.clear()
 
         async def reconsultar():
             await asyncio.wait_for(na_rede.wait(), 30)
             evento = "/eventos/evento-0001" if porta == "evento" else ""
-            return await cliente.post(
-                f"{documento.rota}{evento}/reconsultar",  # noqa: B023
-                headers=documento.cab,  # noqa: B023
-            )
+            try:
+                return await cliente.post(
+                    f"{documento.rota}{evento}/reconsultar",  # noqa: B023
+                    headers=documento.cab,  # noqa: B023
+                )
+            finally:
+                consultado.set()
 
         feito, lido = await asyncio.wait_for(
             asyncio.gather(documento.pedir(*pedido, "evento-0001"), reconsultar()), 60
         )
-        assert (feito.status_code, feito.json()["estado"]) == (201, "registrado"), feito.text
         assert lido.status_code == 200, lido.text
+        if feito.status_code == 409:
+            assert feito.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", feito.text
+            feito = await documento.pedir(*pedido, "evento-0001")
+            assert feito.status_code == 200, feito.text
+        else:
+            assert feito.status_code == 201, feito.text
+        assert feito.json()["estado"] == "registrado", feito.text
         assert await _registrados() == [("evento-0001", 1)]
         assert avisos.count("evento.registrado") == 1
         if tipo == "cancelamento":
