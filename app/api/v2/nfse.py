@@ -749,12 +749,7 @@ async def _conferir_anterior(
     db: AsyncSession, tenant: Tenant, modelo: ModeloV2, substitui: str, *, ambiente: str
 ) -> None:
     """ONB-021/121: só tentativa terminada sem nota, numa venda (a cadeia inteira) sem outra nota."""
-    raiz = await travar_anterior(db, tenant, modelo, substitui)
-    anterior = await buscar_registro(db, tenant, modelo, substitui)
-    if anterior is None:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
-        )
+    raiz, anterior = await travar_anterior(db, tenant, modelo, substitui, ambiente=ambiente)
     fatura, documento = await _fatura(db, anterior)
     if fatura is not None and (fatura.payload or {}).get("substitui_invoice_id") is not None:
         # A nota comum emitida no lugar de uma substituição deixaria a original autorizada: duas notas do mesmo serviço.

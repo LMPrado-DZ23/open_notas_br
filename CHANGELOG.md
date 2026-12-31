@@ -12,6 +12,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* **`substitui_referencia` entre `simulacao` e `homologacao` recebe 422 `PEDIDO_INVALIDO`**, nos dois sentidos e em todos os modelos. Antes a nota
+  simulada podia levar o número e a contingência da nota de homologação.
 * **Importação de NFS-e por arquivo, envio e remoção da logo conferem a credencial de novo antes de gravar:** chave trocada, revogada ou vencida no
   meio recebe `401`; sem o escopo, `403`. Revogada ou vencida a chave que confirmou a importação, as linhas que faltam saem `nao_emitida`.
   Trocar a principal não a para, nem quando a sobreposição termina; revogar a anterior, sim.

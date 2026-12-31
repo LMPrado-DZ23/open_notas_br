@@ -1391,6 +1391,7 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   desse campo, no mesmo ambiente: se ela já tem tentativa autorizada, sem desfecho ou com a chave autorizada
   para outro XML, o 409 traz a referência dela. Duas substitutas simultâneas da mesma venda dão uma `201` e
   uma `409`.
+- `simulacao` e `homologacao` não se substituem: `substitui_referencia` entre as duas recebe 422 `PEDIDO_INVALIDO`.
 - Se o autorizador autorizar duas tentativas da mesma venda (a anterior chegou depois que a substituta já
   tinha saído), a leitura de cada uma traz `outra_nota_da_venda`. Cancele a que não acobertou a operação. O
   campo não aparece com a substituta ainda `em_contingencia`: os dois lados vêm nulos, e a reconsulta da

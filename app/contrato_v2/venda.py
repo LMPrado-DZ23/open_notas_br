@@ -594,12 +594,39 @@ async def conferir_raiz(
         )
 
 
-async def travar_anterior(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, anterior: str) -> str:
-    """A venda e a referência anterior, nessa ordem, com a raiz conferida de novo. Devolve a raiz."""
+async def travar_anterior(
+    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, anterior: str, *, ambiente: str
+) -> tuple[str, DocumentoV2]:
+    """A venda e a referência anterior, nessa ordem, com a raiz conferida de novo. Devolve a raiz e a anterior, relida.
+
+    Entre `simulacao` e `homologacao` não há substituição: as duas usam o `tpAmb` 2, e a nota simulada levaria o número, a
+    chave e a linha de contingência da que está no autorizador, ou o contrário."""
     raiz = await travar_cadeia(db, tenant, modelo, anterior)
     await _travar(db, tenant.id, f"v2:{modelo}:{anterior}")
     await conferir_raiz(db, tenant, modelo, anterior, raiz)
-    return raiz
+    registro = await db.scalar(
+        select(DocumentoV2)
+        .where(
+            DocumentoV2.tenant_id == tenant.id,
+            DocumentoV2.modelo == str(modelo),
+            DocumentoV2.referencia == anterior,
+        )
+        .execution_options(populate_existing=True)
+    )
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {anterior} não existe"
+        )
+    if {registro.ambiente, ambiente} == {"simulacao", "homologacao"}:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"substitui_referencia {anterior} é de {registro.ambiente} e este pedido é de {ambiente}: a simulação e a "
+                "homologação não se substituem"
+            ),
+            proxima_acao="emita sem `substitui_referencia`, ou no mesmo ambiente da tentativa anterior",
+        )
+    return raiz, registro
 
 
 async def conferir_e_soltar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:

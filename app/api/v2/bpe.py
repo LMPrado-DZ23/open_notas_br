@@ -55,7 +55,6 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     avisar_registrado,
-    buscar_registro,
     decidir_cancelamentos,
     desfazer_tentativa,
     emissao_pode_estar_ativa,
@@ -312,13 +311,9 @@ def montar_router(
         """ONB-021/022: confere a tentativa anterior e devolve o número dela, se ainda puder ser usado."""
         if pedido.substitui_referencia is None:
             return None
-        raiz = await travar_anterior(db, tenant, modelo, pedido.substitui_referencia)
-        anterior = await buscar_registro(db, tenant, modelo, pedido.substitui_referencia)
-        if anterior is None:
-            raise ErroDeCliente(
-                CodigoErro.PEDIDO_INVALIDO,
-                detalhe=f"substitui_referencia {pedido.substitui_referencia} não existe",
-            )
+        raiz, anterior = await travar_anterior(
+            db, tenant, modelo, pedido.substitui_referencia, ambiente=pedido.ambiente
+        )
         if anterior.estado not in SUBSTITUIVEIS:
             raise ErroDeCliente(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,

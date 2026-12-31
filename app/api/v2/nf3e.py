@@ -47,7 +47,6 @@ from app.api.v2.documentos import (
     ProvaOut,
     _documento,
     avisar,
-    buscar_registro,
     descartar_intencao_ausente,
     desde_o_pedido,
     desfazer_tentativa,
@@ -390,12 +389,7 @@ async def _tentativa_anterior(
 ) -> FiscalDocument | None:
     """ONB-021/022: só tentativa terminada sem nota, numa venda sem outra nota. O número dela é reaproveitado uma vez só,
     com a prova de que não foi consumido no autorizador (`servico.numero_reaproveitavel`)."""
-    raiz = await travar_anterior(db, tenant, MODELO, substitui)
-    anterior = await buscar_registro(db, tenant, MODELO, substitui)
-    if anterior is None:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
-        )
+    raiz, anterior = await travar_anterior(db, tenant, MODELO, substitui, ambiente=ambiente)
     if anterior.estado not in SUBSTITUIVEIS:
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,

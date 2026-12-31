@@ -47,7 +47,6 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     avisar_registrado,
-    buscar_registro,
     decidir_cancelamentos,
     desfazer_tentativa,
     emissao_pode_estar_ativa,
@@ -278,13 +277,9 @@ async def _numero_reaproveitado(
     if pedido.substitui_referencia is None:
         return None
     # A venda e a anterior, na ordem única (`app.contrato_v2.venda`): duas substitutas da mesma venda não se cruzam.
-    raiz = await travar_anterior(db, tenant, motor.modelo, pedido.substitui_referencia)
-    anterior = await buscar_registro(db, tenant, motor.modelo, pedido.substitui_referencia)
-    if anterior is None:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"substitui_referencia {pedido.substitui_referencia} não existe",
-        )
+    raiz, anterior = await travar_anterior(
+        db, tenant, motor.modelo, pedido.substitui_referencia, ambiente=pedido.ambiente
+    )
     if anterior.estado not in SUBSTITUIVEIS:
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,

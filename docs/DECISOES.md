@@ -2690,6 +2690,7 @@ Desenho, para esse lote:
 - **Prova por modelo**: o documento fiscal, não o registro. Transporte: só o XML (`tem_autorizacao`). O 101 da consulta
   sem o `procEvento*` (núcleo de serviços, BP-e, DC-e) barra como "cancelamento informado pela consulta, sem a prova
   gravada", mas não é a outra nota. Cancelada com prova e outro ambiente não barram.
+  Entre `simulacao` e `homologacao`, desde 31/12/2026, a substituta nem é aceita (ver "Simulação e homologação não se substituem").
 - **MDF-e e BP-e TM**: a regra cabe. A cadeia não agrupa por origem (viagem, veículo, equipamento contador ou período da
   tabela do TM): só liga a tentativa que terminou sem nota à seguinte, e a substituta só nasce de uma anterior
   `rejeitado` ou `erro_envio` (`SUBSTITUIVEIS`). Viagens e tabelas diferentes da mesma origem são referências sem
@@ -5621,3 +5622,16 @@ de 5 a 15, os números 11 a 15 sumiam das lacunas, a emissão os pulava e a SEFA
    repete o pedido sozinho.
 
 Testes: `tests/test_inutilizacao_faixa_cruzada.py`, `tests/test_numeracao_fora_das_faixas.py` e `tests/test_migration_0106.py`.
+
+## 2026-12-31 — Simulação e homologação não se substituem
+
+`substitui_referencia` entre uma nota de `simulacao` e uma de `homologacao` recebe 422 `PEDIDO_INVALIDO`, nos dois sentidos e em todo modelo que
+aceita o campo. As duas usam o `tpAmb` 2, então a comparação por ele as via como a mesma sequência: a simulada levava o número, a chave e a linha
+de contingência da nota de homologação, e o número dela podia ser inutilizado com o EPEC registrado e sem a nota.
+
+- A conferência fica em `travar_anterior` (`app/contrato_v2/venda.py`), por onde toda emissão passa antes de herdar qualquer coisa, e que agora
+  também lê a tentativa anterior: eram sete cópias da mesma leitura.
+- `producao` não muda: o `tpAmb` já é outro, e número, chave e linha não passam.
+- Cadeia gravada antes disto continua como está; a tentativa de outro ambiente nela não barra a venda.
+
+Testes: `tests/test_v2_substituicao_entre_ambientes.py`.

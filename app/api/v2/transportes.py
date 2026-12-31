@@ -648,12 +648,9 @@ async def _tentativa_anterior(
     """ONB-021/022: só tentativa terminada sem documento, numa venda sem outro documento; devolve o número dela, se livre
     e da mesma sequência (emitente, série e ambiente)."""
     substitui: str = pedido.substitui_referencia
-    raiz = await travar_anterior(db, tenant, doc.modelo, substitui)
-    anterior = await buscar_registro(db, tenant, doc.modelo, substitui)
-    if anterior is None:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
-        )
+    raiz, anterior = await travar_anterior(
+        db, tenant, doc.modelo, substitui, ambiente=pedido.ambiente
+    )
     documento = await _documento(db, anterior)
     # Trava a transmissão posterior da anterior: ela não sai enquanto a substituta nasce.
     await contingencia_v2.linha_da_anterior(db, tenant.id, documento, tp_emis=pedido.tipo_emissao)

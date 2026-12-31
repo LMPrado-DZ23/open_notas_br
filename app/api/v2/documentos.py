@@ -111,13 +111,12 @@ from app.contrato_v2.venda import (
     A_RECONSULTAR,
     SUBSTITUIVEIS,
     conferir_e_soltar,
-    conferir_raiz,
     conferir_venda,
     outra_autorizada,
     outra_nota_da_venda,
     outra_sem_resposta,
     tem_autorizacao_de_outro_xml,
-    travar_cadeia,
+    travar_anterior,
 )
 from app.contrato_v2.vigencias import capacidades_na_data
 from app.core import auditoria
@@ -1630,17 +1629,10 @@ async def emitir_documento(
         # A trava da venda e a da referência anterior: a devolução da chave, a reconsulta da anterior e outra
         # substituição da mesma venda esperam. Quem grava a prova por outra rota (v1, recibo) não as toma; por isso a
         # cadeia é conferida de novo, com os documentos travados, logo antes do envio (`reconferir_venda`).
-        raiz = await travar_cadeia(db, tenant, modelo, pedido.substitui_referencia)
-        await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
         # A anterior podia estar em criação quando a raiz foi calculada (revisão def7): conferida de novo, já travada.
-        await conferir_raiz(db, tenant, modelo, pedido.substitui_referencia, raiz)
-        anterior = await buscar_registro(db, tenant, modelo, pedido.substitui_referencia)
-        if anterior is None:
-            raise ErroDeCliente(
-                CodigoErro.PEDIDO_INVALIDO,
-                detalhe=f"substitui_referencia {pedido.substitui_referencia} não existe",
-            )
-        await db.refresh(anterior)
+        raiz, anterior = await travar_anterior(
+            db, tenant, modelo, pedido.substitui_referencia, ambiente=pedido.ambiente
+        )
         if (estado_anterior := contingencia_v2.estado_vigente(anterior)) not in SUBSTITUIVEIS:
             raise ErroDeCliente(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,

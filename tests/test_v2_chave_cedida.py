@@ -727,10 +727,17 @@ async def test_cancelada_e_outro_ambiente_nao_barram_a_venda(
 
     a = pedido(cenario_simulacao="rejeitar")
     assert (await emitir(cliente, tenant_pronto, "nfe", a)).json()["estado"] == "rejeitado"
-    simulada = pedido(substitui_referencia=a["referencia"])
-    assert (await emitir(cliente, tenant_pronto, "nfe", simulada)).json()["estado"] == "autorizado"
-    homologada = pedido(ambiente="homologacao", substitui_referencia=a["referencia"])
-    resposta = await emitir(cliente, tenant_pronto, "nfe", homologada)
+    b = pedido(substitui_referencia=a["referencia"])
+    assert (await emitir(cliente, tenant_pronto, "nfe", b)).json()["estado"] == "autorizado"
+    # Como a venda gravada antes de a substituição entre ambientes ser recusada.
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == b["referencia"])
+        .values(ambiente="homologacao")
+    )
+    await sessao_db.commit()
+    c = pedido(substitui_referencia=a["referencia"])
+    resposta = await emitir(cliente, tenant_pronto, "nfe", c)
     assert (resposta.status_code, resposta.json()["estado"]) == (201, "autorizado"), resposta.text
 
 
