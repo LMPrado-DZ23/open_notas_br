@@ -100,13 +100,12 @@ async def test_onb_070_a_v1_nao_leva_a_nota_nacional_simulada_a_sefin(
         assert dados.get("simulada", False) is (ambiente == "simulacao")
 
 
-async def _sem_desfecho(cliente, quem, sessao, monkeypatch, ambiente: str) -> Invoice:
+async def _sem_desfecho(cliente, quem, sessao, monkeypatch, pedido: dict[str, Any]) -> Invoice:
     """A nota em `PROCESSANDO`: a resposta da emissão se perdeu, e a tentativa já venceu."""
 
     def cai(*_: Any) -> Any:
         raise nacional._ambiguo()
 
-    pedido = nacional.pedido(ambiente=ambiente)
     with monkeypatch.context() as troca:
         troca.setattr(SefinMockAdapter, "emitir", cai)
         await nacional.emitir(cliente, quem, pedido)
@@ -114,12 +113,23 @@ async def _sem_desfecho(cliente, quem, sessao, monkeypatch, ambiente: str) -> In
     return await _fatura(sessao, pedido["referencia"])
 
 
+async def _repetir(sessao, fatura: Invoice) -> None:
+    """A emissão repetida pelo serviço: pergunta pela tentativa anterior e reenvia o mesmo XML."""
+    dono = await sessao.get(Tenant, fatura.tenant_id)
+    documento = await servico.emitir(
+        sessao, dono, fatura, settings=Settings(environment="test", nfse_adapter="nacional")
+    )
+    assert documento.chave
+
+
 @pytest.mark.parametrize("ambiente", ["simulacao", "homologacao"])
 @pytest.mark.parametrize("por", ["rota", "worker"])
 async def test_onb_070_a_reconciliacao_da_nota_simulada_nao_pergunta_a_sefin(
     por, ambiente, cliente, pronto, sefin, sessao_db, monkeypatch
 ) -> None:
-    fatura = await _sem_desfecho(cliente, pronto, sessao_db, monkeypatch, ambiente)
+    fatura = await _sem_desfecho(
+        cliente, pronto, sessao_db, monkeypatch, nacional.pedido(ambiente=ambiente)
+    )
     sefin.clear()
     if por == "rota":
         resposta = await cliente.post(
@@ -138,6 +148,30 @@ async def test_onb_070_a_reconciliacao_da_nota_simulada_nao_pergunta_a_sefin(
     assert (await _fatura(sessao_db, str(fatura.idempotency_key).split(":")[-1])).status == (
         "processing"
     )
+
+
+@pytest.mark.parametrize("ambiente", ["simulacao", "homologacao"])
+async def test_onb_070_a_repeticao_sem_desfecho_segue_a_natureza_da_nota(
+    ambiente, cliente, pronto, sefin, sessao_db, monkeypatch
+) -> None:
+    pedido = nacional.pedido(ambiente=ambiente)
+    fatura = await _sem_desfecho(cliente, pronto, sessao_db, monkeypatch, pedido)
+    sefin.clear()
+    await _repetir(sessao_db, fatura)
+    assert len(sefin) == (0 if ambiente == "simulacao" else 1)
+
+
+@pytest.mark.parametrize("ambiente", ["simulacao", "homologacao"])
+async def test_onb_070_a_substituicao_do_v2_segue_a_natureza_da_nota(
+    ambiente, cliente, pronto, sefin
+) -> None:
+    doc = await nacional.autorizada(cliente, pronto, ambiente=ambiente)
+    sefin.clear()
+    trocada = await conteudo.substituir(
+        cliente, pronto, doc["referencia"], conteudo.substituta(emitente__regTrib=REGIME)
+    )
+    assert (trocada.status_code, trocada.json()["ambiente"]) == (201, ambiente), trocada.text
+    assert len(sefin) == (0 if ambiente == "simulacao" else 1)
 
 
 async def test_onb_070_a_v1_nao_troca_nota_simulada_por_real(
@@ -190,7 +224,7 @@ async def test_onb_070_a_v1_nao_leva_a_nota_municipal_simulada_a_prefeitura(
     assert rede.envios == []
 
 
-@pytest.mark.parametrize("caminho", ["reconciliar", "lote"])
+@pytest.mark.parametrize("caminho", ["reconciliar", "lote", "repeticao"])
 async def test_onb_070_a_nota_municipal_simulada_sem_resposta_e_perguntada_ao_simulador(
     caminho, cliente, prestador, sessao_db, monkeypatch
 ) -> None:
@@ -210,6 +244,10 @@ async def test_onb_070_a_nota_municipal_simulada_sem_resposta_e_perguntada_ao_si
         await municipal.emitir(cliente, quem, pedido, rota)
     await nacional._envelhecer()
     fatura = (await sessao_db.scalars(select(Invoice))).one()
+    if caminho == "repeticao":
+        await _repetir(sessao_db, fatura)
+        assert rede.envios == []
+        return
     lote_id = await sessao_db.scalar(select(NfseLoteMunicipal.id))
     resposta = await cliente.post(
         f"/v1/emissoes/{fatura.id}/reconciliar"
