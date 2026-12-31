@@ -1,5 +1,5 @@
 título = DAMDFE 35250111222333000181580010000000771876543212
---- folha 1, imagens: 280cb4a33fd6
+--- folha 1, imagens: 117x117:6ef7c34e9d17
 barras = 35250111222333000181580010000000771876543212
 Transportadora Exemplo LTDA 18
 Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 20, Centro 21

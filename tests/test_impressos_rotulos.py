@@ -17,6 +17,7 @@ from app.certificates.cofre import CertificadoA1
 from app.ctesimp.gerador import gerar_assinado
 from app.ctesimp.schemas import CTeSimplificadoIn
 from app.danfe import gerar
+from PIL import Image
 from pypdf import PdfReader
 
 from notasbr.xml_util import local
@@ -113,6 +114,13 @@ def _cheio(xml: bytes) -> bytes:
     return transformar(xml, trocar)
 
 
+def _pontos(imagem: Image.Image) -> str:
+    """Tamanho e resumo dos pontos da imagem, sem depender de como ela foi comprimida."""
+    return (
+        f"{imagem.width}x{imagem.height}:{sha256(imagem.convert('RGB').tobytes()).hexdigest()[:12]}"
+    )
+
+
 def rotulos(pdf: bytes) -> str:
     """Uma linha por texto, de cima para baixo: "o que está logo acima na mesma margem = texto"."""
     leitor = PdfReader(BytesIO(pdf))
@@ -120,8 +128,9 @@ def rotulos(pdf: bytes) -> str:
     for numero, (pagina, folha) in enumerate(
         zip(ler_paginas(pdf), leitor.pages, strict=True), start=1
     ):
-        # As imagens pelo conteúdo (o QR Code carrega o endereço) e o código de barras pelo que ele codifica.
-        imagens = sorted(sha256(i.data).hexdigest()[:12] for i in folha.images)
+        # As imagens pelos pontos (o QR Code carrega o endereço; os bytes do PNG mudam com o zlib de cada sistema) e o
+        # código de barras pelo que ele codifica.
+        imagens = sorted(_pontos(i.image) for i in folha.images)
         linhas.append(f"--- folha {numero}, imagens: {' '.join(imagens)}")
         linhas += [f"barras = {c.texto}" for c in ler_codigos_de_barras(pagina)]
         for t in sorted(pagina.textos, key=lambda t: (-round(t.y, 1), t.x)):
