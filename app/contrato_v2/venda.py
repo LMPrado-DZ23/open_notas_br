@@ -18,6 +18,8 @@ Ordem única das travas, em todo modelo (`ORDEM_DAS_TRAVAS`; `tests/test_venda_o
 7. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os
    registros, os pedidos de evento, a fatura e a trilha.
 
+Na NFS-e o desfecho é da fatura, que é travada antes do documento e do registro (`app.api.v2.nfse._gravar_estado`).
+
 O pedido de evento só é gravado com o documento e o registro travados: a chave estrangeira dele pede a trava do registro, e
 dois pedidos do mesmo documento se esperariam. Quem reenvia a nota em contingência trava o contador antes da linha dela: a
 substituta da mesma venda já o segura quando confere as linhas da cadeia. Nenhuma trava consultiva é pedida com linha de

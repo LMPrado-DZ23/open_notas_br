@@ -25,7 +25,7 @@ from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.session import obter_engine, obter_sessionmaker
-from sqlalchemy import event, select, text, update
+from sqlalchemy import event, select, update
 from sqlalchemy.util import await_only
 
 from tests.contingencia_v2_comum import (
@@ -42,7 +42,13 @@ from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
 from tests.contrato_v2_transportes_comum import envelhecer
 from tests.dfe_servicos_comum import DOCUMENTOS, IDS
 from tests.idempotencia_comum import com_chave
-from tests.ordem_das_travas_comum import GRAVA_CONTADOR, GRAVACAO, Gravador, gravador
+from tests.ordem_das_travas_comum import (
+    GRAVA_CONTADOR,
+    GRAVACAO,
+    Gravador,
+    com_o_outro_esperando,
+    gravador,
+)
 from tests.test_cancelamento_pendente import (
     JUSTIFICATIVA,
     SIMULADORES,
@@ -59,7 +65,6 @@ from tests.test_onb_040_prova_alheia import (
     fisco,
 )
 from tests.test_venda_dfe_servicos import _rejeitada
-from tests.trava_controlada import ate
 from tests.venda_comum import PEDIDOS, Venda
 
 __all__ = ["_circuitos_limpos", "cena", "fisco", "gravador", "rede", "sefaz"]
@@ -531,29 +536,11 @@ async def test_o_worker_trava_o_contador_na_ordem(cena, gravador, tp_emis) -> No
 
 async def _substituir_com_o_outro_esperando(cena, corpo: dict, outro):
     """Emite `corpo` e, com o contador já na mão dela, começa `outro`; a emissão só segue quando `outro` espera no banco."""
-    com_o_contador, outros = asyncio.Event(), []
-
-    async def ate_o_outro_esperar() -> None:
-        com_o_contador.set()
-        async with obter_sessionmaker()() as sessao:
-            while not await sessao.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted")):
-                assert not (outros and outros[0].done()), outros[0].result()
-                await asyncio.sleep(0.01)
-
-    def depois(conn, cursor, statement, parameters, context, executemany) -> None:
-        texto = statement.lower()
-        if GRAVA_CONTADOR.match(texto) and "do update" in texto and not com_o_contador.is_set():
-            await_only(ate_o_outro_esperar())
-
-    motor = obter_engine().sync_engine
-    event.listen(motor, "after_cursor_execute", depois)
-    try:
-        emissao = asyncio.create_task(emitir(cena.cliente, cena.tenant, "nfe", corpo))
-        await ate(com_o_contador, emissao)
-        outros.append(asyncio.create_task(outro()))
-        return await asyncio.wait_for(asyncio.gather(emissao, *outros), 60)
-    finally:
-        event.remove(motor, "after_cursor_execute", depois)
+    return await com_o_outro_esperando(
+        emitir(cena.cliente, cena.tenant, "nfe", corpo),
+        lambda texto: GRAVA_CONTADOR.match(texto) and "do update" in texto,
+        outro,
+    )
 
 
 @pytest.mark.parametrize("nova", ["1", "5"])
