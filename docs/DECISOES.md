@@ -1765,12 +1765,12 @@ criou. Recusar localmente com ela reprovaria o que a SEFIN aceita.
 
 - **Pendência nomeada (`PENDENCIA_ROTA_DANFSE`): falta a documentação oficial da API do DANFSe.** O manual do ADN v2.1
   (seção 1.5.2) dá só a rota relativa `GET /danfse/{chaveAcesso}`, e a página oficial das APIs
-  (`F-ADN-APIS-ENDERECOS-20261213`) não lista essa API. Contrato de API sem fonte versionada não sai ligado.
+  (`F-ADN-APIS-ENDERECOS-20261231`) não lista essa API. Contrato de API sem fonte versionada não sai ligado.
 - **Decisão**: nenhuma chamada sem `NFSE_DANFSE_BASE_URL_HOMOLOGACAO` ou `NFSE_DANFSE_BASE_URL_PRODUCAO`, vazias por
   padrão e só `https`. Uma por ambiente: nota de produção não é consultada no endereço da homologação. Sem a base, o
   certificado nem é aberto e o DANFSe é o gerado aqui. O destino continua passando pela lista de hosts oficiais.
 - `X-DANFSe-Origem` diz `propria` ou `adn`. `X-DANFSe-Reserva` diz o motivo da geração própria: `rota-sem-fonte`,
-  `host-nao-permitido` (base fora dos hosts oficiais e da lista de espelhos), `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `nota-nao-vigente`, `adn-sem-nfse` ou
+  `host-nao-permitido` (base fora dos hosts oficiais e da lista de espelhos), `sem-certificado`, `certificado-inutilizavel`, `xml-ilegivel`, `sem-chave`, `nota-nao-vigente`, `adn-sem-nfse` ou
   `adn-<tipo do erro>`. Emissão sem XML autorizado, ou com XML que não se lê, é 422 sem consultar o ADN.
 - O cliente real nasce em `app/nfse/factory.py` e o dublê vem de `duble_da_nota`, com a nota gravada. O uso do
   certificado é gravado antes da consulta: nada fica travado no banco durante a rede.
@@ -2111,13 +2111,13 @@ meio. Desfecho do envio do evento, e o que acontece com a intenção:
   (x22) segue viva e ninguém achou caso que a distinga: depois do `flush` em `registro_acompanha_prova`, todo chamador ou
   já travou a linha antes na mesma transação ou a lê pela primeira vez ali; fica como defesa.
 
-**NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
+**NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação até 31/12/2026, quando passou a 1.02), não a do motor. A nota que nasceu no `/v2`
 gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. O aviso nasce em
 `app.nfse.servico`, que chama `acompanhar_fatura` de `app.api.v2.nfse` por import tardio: o estado do `/v2` da NFS-e sai de
 funções daquele módulo, e mover o conjunto para o serviço é refatoração à parte. A prova
 confere a inscrição do prestador na chave (posições 10 a 23). No leiaute 1.01 o XSD não aceita letras nessas posições
 (ADR 0017): nota 1.01 de CNPJ alfanumérico não fecha a prova e fica `situacao_incerta`. Só alcança a homologação, porque a
-produção está no 1.02.
+produção está no 1.02 (desde 31/12/2026 a homologação também: ver a entrada desse dia).
 
 **Filiais no mesmo município (ONB-071).** A configuração da NFS-e é por prestador, município e ambiente (migration 0078), e
 a emissão aceita `prestador_cnpj`. Com mais de uma filial e sem dizer qual, é 422 com os CNPJs: a nota não escolhe. O
@@ -2306,7 +2306,7 @@ adulteração, mesmo com a ordem errada.
 - **NFS-e no `/v2`**: o `leiaute` do documento sai do atributo `versao` do XML (nota ou, sem ela, DPS enviada). Dizia 1.02 sempre,
   inclusive em homologação, que emite 1.01. Sem XML, ilegível ou de versão desconhecida é `null`: não se declara o que não se leu.
 - **NFS-e 1.02 em produção começa em 07/12/2026**, pelo cronograma oficial das releases da NT 009. O motor usava 08/12/2026, que é
-  só o "Atualizado em" da página de endereços.
+  só o "Atualizado em" da página de endereços. (Corrigido em 31/12/2026: foi em 08/12/2026, por volta das 20h.)
 - **XSD de CT-e e MDF-e** passam a ser os bytes do ZIP, sem troca de fim de linha, e o MDF-e sobe para o pacote 1.04.
 
 ## 2026-12-19 — NFS-e do `/v2` com o conteúdo fiscal no pedido (ONB-010, 014, 120, 122, 123 e 124)
@@ -5206,3 +5206,22 @@ está riscado.
 
 Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
 `tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).
+
+## 2026-12-31 — NFS-e: a homologação trabalha no leiaute 1.02
+
+Toda DPS de homologação saía em 1.01, por erro de leitura da página de endereços (ADR 0017, seção "Correção de 31/12/2026").
+
+- **Versão**: em homologação a DPS, os eventos e as consultas são sempre 1.02, inclusive para nota de teste antiga em 1.01.
+  Produção não mudou: a versão da DPS segue `NFSE_VERSAO_LEIAUTE_PRODUCAO`, e a do evento segue a nota.
+- **Virada da produção**: 08/12/2026, 20h, pela notícia oficial. `GET /v2/capacidades?data=2026-12-08` responde 1.02.
+- **Tentativa 1.01 de homologação em aberto**: é consultada no endereço de hoje. Se a nota existe, ela é gravada. Se a SEFIN responde
+  404, a DPS 1.01 não é reenviada: a fatura termina `ERRO` com o motivo, e a emissão nova sai em 1.02. Reassinar a mesma
+  DPS em outra versão mudaria um documento que já foi enviado.
+- **Só o 404 prova que a DPS não gerou nota.** O `HEAD` tratava qualquer resposta diferente de 200 como ausência (nenhum caminho do
+  motor o usa). No reenvio, a recusa com consulta que falhou virava `REJEITADA`, o que liberava outra emissão: agora fica sem desfecho.
+- **`/dps/{id}`** leva as 42 posições, sem o literal `DPS`, nos dois ambientes (manuais das APIs v2.0 e v2.1, §1.2.1).
+- **Sem padrão de versão** em `sefin_url`, `adn_url`, `SefinNacionalClient`, `PedidoCancelamento`, `construir_evento` e nas funções de
+  identificador: quem chama diz a versão.
+- O motivo `leiaute-sem-endpoint` do `X-DANFSe-Reserva` saiu: nenhum par atendido fica sem endpoint.
+
+Testes: `tests/test_nfse_homologacao_102.py`.
