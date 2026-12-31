@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Iterator
 from contextlib import nullcontext
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -156,6 +157,9 @@ class ResultadoFalso:
 
     def scalars(self) -> ResultadoFalso:
         return self
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter(self._itens)
 
     def first(self):
         return self._itens[0] if self._itens else None
@@ -952,7 +956,8 @@ class TestConsultaEListagem:
     async def test_listagem_devolve_uma_entrada_por_fatura(self) -> None:
         primeira = fatura(idempotency_key="lista-0001")
         segunda = fatura(idempotency_key="lista-0002", status=StatusFatura.REJEITADA)
-        sessao = SessaoFalsa([primeira, segunda], documento_da(primeira), None)
+        chaves = [(f.id, f.idempotency_key) for f in (primeira, segunda)]
+        sessao = SessaoFalsa([primeira, segunda], chaves, documento_da(primeira), None)
 
         saida = await emissoes.listar_emissoes(
             limite=50, deslocamento=0, tenant=tenant_falso(primeira.tenant_id), db=sessao
