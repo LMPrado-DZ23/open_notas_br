@@ -4544,9 +4544,45 @@ fontes:
       Tabela "ADN": API dos contribuintes em https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html
       (produção restrita, Ambiente 1 v1.01) e https://adn.nfse.gov.br/contribuintes/docs/index.html (produção),
       além de https://adn.nfse.gov.br/v2/docs/index.html (Ambiente 2, v1.02, Releases 1, 2 e 3).
+    correcao: >
+      2026-12-31: os rótulos "Ambiente 1 v1.01" e "Ambiente 2 v1.02" são da coluna PRODUÇÃO. A coluna PRODUÇÃO RESTRITA
+      lista endereços sem versão. Ver F-ADN-APIS-ENDERECOS-20261231 e a ADR 0017.
     limitacao: >
       Só endereços. Todos os `/docs` do ADN pedem certificado de cliente: o aperto de mão TLS 1.3 termina, e o
       servidor responde `handshake failure` ao pedido sem certificado (teste de 2026-12-13, Python isolado).
+  - id: F-ADN-APIS-ENDERECOS-20261231
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "APIs - Produção e Produção Restrita (endereços oficiais das APIs da NFS-e)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao"
+    arquivo: sources/oficiais/nfse-102-2026-12-31/apis-producao-restrita-e-producao.html
+    bytes: 273407
+    sha256: 5b417529e4add22471338f8a9e84bc045b7c42f6eca8d5e50d1555cb45110132
+    data_acesso: "2026-12-31"
+    versao_declarada: "Modificado em 18/12/2026 16:56"
+    tipo: "HTML, UTF-8, LF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Tabela com as colunas SISTEMA, PRODUÇÃO RESTRITA e PRODUÇÃO, no JSON dentro do HTML. Os rótulos "Ambiente 1 · v1.01" e
+      "Ambiente 2 · v1.02" estão só na coluna PRODUÇÃO. A coluna PRODUÇÃO RESTRITA lista um endereço por serviço, sem versão
+      e sem /v2, na SEFIN e no ADN.
+    limitacao: "Só endereços: não diz qual versão a Produção Restrita recebe. Quem diz da Release 3 é a notícia."
+  - id: F-NFSE-NT009-RELEASES-PRODUCAO
+    requisito: [REQ-24]
+    orgao: cgnfs-e
+    titulo: "Portal da NFS-e, notícia: Releases 1, 2 e 3 da NT 009 disponibilizadas em Ambiente de Produção"
+    url_pagina: "https://www.gov.br/nfse/pt-br/noticias/releases-1-2-e-3-em-producao"
+    arquivo: sources/oficiais/nfse-102-2026-12-31/releases-1-2-e-3-em-producao.html
+    bytes: 274581
+    sha256: 47df2e2479667bdde80eb12161609aece1277a95b67cb4111238015e2b6c7d11
+    data_acesso: "2026-12-31"
+    versao_declarada: "Publicado em 08/12/2026 22:45"
+    tipo: "HTML, UTF-8, LF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Release 3 na Produção Restrita em 07/12/2026; Releases 1, 2 e 3 em produção em 08/12/2026, por volta das 20h; os
+      endpoints v2 aceitam só o leiaute 1.02 e os antigos de produção seguem no 1.01.
+    limitacao: "Não diz desde quando a Produção Restrita recusa o 1.01, nem a data de fim dos endpoints 1.01 de produção."
   - id: F-IC-OPENAPI-PROD
     requisito: [EMENDA-02]
     orgao: serpro
