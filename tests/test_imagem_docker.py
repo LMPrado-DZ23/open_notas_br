@@ -154,7 +154,7 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/nfcom-2026-12-13/NT-2026.005-v1.01.pdf": (
         "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
     ),
-    "sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfse-cronograma-nt009.html": (
+    "sources/oficiais/nfse-102-2026-12-31/releases-1-2-e-3-em-producao.html": (
         "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
     ),
     "data/fontes/ACBrNFeServicos.ini": (
