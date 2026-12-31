@@ -250,7 +250,8 @@ class TestPelasRotas:
             pdf = await cliente.get(
                 f"/v1/emissoes/{identificador}/danfse", headers=cabecalho(tenant)
             )
-            xml = (documento.xml_autorizado or "").encode()
+            lida = await cliente.get(f"/v1/emissoes/{identificador}", headers=cabecalho(tenant))
+            xml = lida.json()["xml_autorizado"].encode()
         else:
             assert resposta.json()["leiaute"]["versao"] == "1.02"
             pdf = await cliente.get(f"{V2}/{identificador}/pdf", headers=cabecalho(tenant))
