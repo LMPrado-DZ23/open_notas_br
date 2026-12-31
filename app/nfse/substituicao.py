@@ -54,7 +54,7 @@ from app.core.xml_seguro import XmlComDtd, ler_xml_externo
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse import evento_em_voo, grupos_nt009, pedido_v2
+from app.nfse import evento_em_voo, grupos_nt009, pedido_v2, tentativa
 from app.nfse.adapter import RespostaEmissao, SefinAdapter
 from app.nfse.competencia import mes
 from app.nfse.constants import FUSO_BR, GRUPO_DO_EMITENTE
@@ -91,6 +91,7 @@ from app.nfse.servico import (
     aplicar_grupos,
     como_ambiguo,
     decidir_rota_da_emissao,
+    documento_autorizado,
     entrada_da_dps,
     sem_veredito_da_sefin,
 )
@@ -610,14 +611,18 @@ async def substituir(
             cliente.fechar()
 
     # Releitura com trava DEPOIS da rede, substituta e depois substituída: a reconciliação pode ter fechado a troca
-    # enquanto a resposta não chegava, e a resposta atrasada não a desfaz nem grava segundo documento.
+    # enquanto a resposta não chegava, e a resposta atrasada não a desfaz nem grava segundo documento. Se ela encerrou a
+    # substituta sem nota (`E2404`) e a nota chegou, a nota existe e é gravada, como na emissão comum.
     nova = await _reler(sessao, tenant, nova.id)
     if nova.status is not StatusFatura.PROCESSANDO:
         logger.warning(
             "substituicao_resposta_atrasada",
             extra={"invoice_id": str(nova.id), "status": nova.status.value},
         )
-        return nova
+        if await documento_autorizado(sessao, nova) is not None:
+            return nova
+        if resposta is None:
+            raise tentativa.concluida_por_outra()
     if resposta is None:
         assert erro is not None  # sem resposta só se a emissão levantou
         if sem_veredito_da_sefin(erro):
@@ -747,7 +752,7 @@ async def concluir(
 ) -> None:
     """Grava a substituta autorizada e, com a substituída travada, o efeito nela.
 
-    `nova` vem relida com trava e em `PROCESSANDO`. A substituída só vira `CANCELADA` se a NFS-e substituta traz a
+    `nova` vem relida com trava e sem nota gravada. A substituída só vira `CANCELADA` se a NFS-e substituta traz a
     chave dela em `subst/chSubstda`: é a SEFIN dizendo que a troca aconteceu (o cancelamento é parte do mesmo
     processamento). Sem isso, ela fica `AUTORIZADA` com `substituicao_a_confirmar`, e nada é inventado.
     """
