@@ -545,6 +545,7 @@ async def test_onb_151_a_v1_devolve_a_gtv_registrada_e_so_ela(
             "aceito": True,
             "duplicado": True,
             "comprovado": True,
+            "avisos": [],
         }
     guia = GTV["guias"][0]
     await revogado({**GTV, "ambiente": "producao"})
