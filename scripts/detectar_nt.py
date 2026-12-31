@@ -339,7 +339,10 @@ def itens_de_backlog(
     candidatas = [f for f in fontes if f.get("arquivo") == relativo] + [
         f for f in fontes if f.get("sha256") == hash_pagina
     ]
-    url = next((u for chave in ("url_pagina", "url_arquivo") for f in candidatas if (u := f.get(chave))), None)
+    url = next(
+        (u for chave in ("url_pagina", "url_arquivo") for f in candidatas if (u := f.get(chave))),
+        None,
+    )
     return [
         {
             **asdict(nota),

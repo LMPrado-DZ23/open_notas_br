@@ -679,7 +679,7 @@ Cofre de certificados A1 e assinatura XMLDSig.
 
 - Tabelas que usa: `certificado_usos`, `tenant_certificates`
 - Chamado pelas rotas de: [app/api/v1/certificados.py](../app/api/v1/certificados.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/integracoes.py](../app/api/v1/integracoes.py), [app/api/v1/nfce.py](../app/api/v1/nfce.py), [app/api/v1/nfce_substituicao.py](../app/api/v1/nfce_substituicao.py), [app/api/v1/nfe.py](../app/api/v1/nfe.py), [app/api/v1/nfe_dfe.py](../app/api/v1/nfe_dfe.py), [app/api/v1/nfe_emissao.py](../app/api/v1/nfe_emissao.py), [app/api/v1/nfe_eventos.py](../app/api/v1/nfe_eventos.py), [app/api/v1/nfe_eventos_rtc.py](../app/api/v1/nfe_eventos_rtc.py), [app/api/v1/nfe_inutilizacao.py](../app/api/v1/nfe_inutilizacao.py), [app/api/v1/nfe_manifestacao.py](../app/api/v1/nfe_manifestacao.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_mdfe_nao_encerrados.py](../app/api/v1/transportes_mdfe_nao_encerrados.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/operacoes.py](../app/api/v2/operacoes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/recebidos_eventos.py](../app/api/v2/recebidos_eventos.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py), [app/api/v2/vinculacao_nfe.py](../app/api/v2/vinculacao_nfe.py)
-- Arquivos de teste que o importam: 142
+- Arquivos de teste que o importam: 140
 
 - [__init__.py](../app/certificates/__init__.py) — Cofre de certificados A1 e assinatura XMLDSig.
 - [cofre.py](../app/certificates/cofre.py) — Cofre do certificado digital A1 (.pfx/.p12).
@@ -832,7 +832,7 @@ Configuração, criptografia, segurança e logging.
 - [retencao.py](../app/core/retencao.py) — Retenção de documento fiscal: por quanto tempo, e por quê — com a fonte citada.
 - [retorno_de_evento.py](../app/core/retorno_de_evento.py) — Envio de evento sem travar durante a rede: reserva da tentativa e retorno que não serve de prova.
 - [schemas.py](../app/core/schemas.py) — Integridade dos XSD versionados: manifesto SHA-256 verificado no carregamento.
-- [security.py](../app/core/security.py) — Geração e verificação de credenciais: API keys e assinatura de webhook.
+- [security.py](../app/core/security.py) — Geração de credenciais: API keys e segredo de webhook.
 - [servicos_soap.py](../app/core/servicos_soap.py) — Registro único dos serviços SOAP dos autorizadores de NF-e/NFC-e, CT-e, CT-e OS, MDF-e, NF3e e DC-e.
 - [simulacao.py](../app/core/simulacao.py) — Trava das rotas que devolvem resultado sintético (retorno de autorizador, guia de arrecadação).
 - [texto_limpo.py](../app/core/texto_limpo.py) — Texto que o XML 1.0 não aceita é recusado na entrada da API, antes de cota, banco, número, certificado e rede.
@@ -972,7 +972,7 @@ Modelos ORM.
 
 - Tabelas que usa: `auditoria_cadeias`, `auditoria_eventos`, `auditoria_marcos`, `batch_jobs`, `calculo_audit`, `certificado_usos`, `consumidores`, `credenciais_consumidor`, `credenciais_municipais`, `credenciais_nfce`, `credenciais_servico`, `credenciais_transportador`, `csrt_tenant`, `dfe_controle`, `dfe_distribuicao_controle`, `dfe_distribuicao_documentos`, `dfe_documentos`, `dfe_uso_por_interessado`, `dlq`, `documentos_contingencia`, `documentos_recebidos`, `documentos_v2`, `empresas`, `estabelecimentos`, `eventos_recebido`, `eventos_v2`, `exportacao_itens`, `exportacao_partes`, `exportacoes`, `fiscal_documents`, `frete_credenciais`, `importacao_linhas`, `importacoes`, `integra_contador_credenciais`, `integra_contador_limites`, `integra_contador_operacoes`, `integra_contador_procuradores`, `integra_contador_uso`, `inutilizacoes_v2`, `invoice_events`, `invoices`, `municipios_nfse`, `nfce_cancelamentos`, `nfce_consultas_recibo`, `nfce_regularizacoes`, `nfe_eventos`, `nfe_eventos_rtc`, `nfe_inutilizacoes`, `nfe_manifestacoes`, `nfse_lotes_municipais`, `numeracao_identidade`, `numeracao_nfe`, `papeis`, `papel_permissoes`, `pedidos_evento_recebido`, `procuracoes`, `produtores_rurais`, `referencias_v2_removidas`, `regras_documento`, `responsaveis_tecnicos`, `tax_assessments`, `tenant_aliquotas_ibscbs`, `tenant_certificates`, `tenant_fiscal_configs`, `tenants`, `uso_consumidor`, `usuario_papeis`, `usuarios`, `vendas`, `vinculos_consumidor`, `webhook_deliveries`, `webservices_sefaz`
 - Chamado pelas rotas de: [app/api/deps.py](../app/api/deps.py), [app/api/v1/admin.py](../app/api/v1/admin.py), [app/api/v1/aliquotas_ibscbs.py](../app/api/v1/aliquotas_ibscbs.py), [app/api/v1/apuracoes.py](../app/api/v1/apuracoes.py), [app/api/v1/auditoria.py](../app/api/v1/auditoria.py), [app/api/v1/bpe.py](../app/api/v1/bpe.py), [app/api/v1/bpe_variantes.py](../app/api/v1/bpe_variantes.py), [app/api/v1/cadastro.py](../app/api/v1/cadastro.py), [app/api/v1/capacidades.py](../app/api/v1/capacidades.py), [app/api/v1/certificados.py](../app/api/v1/certificados.py), [app/api/v1/consumidores.py](../app/api/v1/consumidores.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/credenciais.py](../app/api/v1/credenciais.py), [app/api/v1/dce.py](../app/api/v1/dce.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/erros.py](../app/api/v1/erros.py), [app/api/v1/exportacoes.py](../app/api/v1/exportacoes.py), [app/api/v1/fretes.py](../app/api/v1/fretes.py), [app/api/v1/integra_contador.py](../app/api/v1/integra_contador.py), [app/api/v1/integracoes.py](../app/api/v1/integracoes.py), [app/api/v1/lotes.py](../app/api/v1/lotes.py), [app/api/v1/municipios.py](../app/api/v1/municipios.py), [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v1/nfag.py](../app/api/v1/nfag.py), [app/api/v1/nfce.py](../app/api/v1/nfce.py), [app/api/v1/nfce_epec.py](../app/api/v1/nfce_epec.py), [app/api/v1/nfce_substituicao.py](../app/api/v1/nfce_substituicao.py), [app/api/v1/nfcom.py](../app/api/v1/nfcom.py), [app/api/v1/nfe.py](../app/api/v1/nfe.py), [app/api/v1/nfe_consulta.py](../app/api/v1/nfe_consulta.py), [app/api/v1/nfe_danfe.py](../app/api/v1/nfe_danfe.py), [app/api/v1/nfe_dfe.py](../app/api/v1/nfe_dfe.py), [app/api/v1/nfe_documentos.py](../app/api/v1/nfe_documentos.py), [app/api/v1/nfe_emissao.py](../app/api/v1/nfe_emissao.py), [app/api/v1/nfe_eventos.py](../app/api/v1/nfe_eventos.py), [app/api/v1/nfe_eventos_rtc.py](../app/api/v1/nfe_eventos_rtc.py), [app/api/v1/nfe_inutilizacao.py](../app/api/v1/nfe_inutilizacao.py), [app/api/v1/nfe_manifestacao.py](../app/api/v1/nfe_manifestacao.py), [app/api/v1/nfe_recibo.py](../app/api/v1/nfe_recibo.py), [app/api/v1/nfgas.py](../app/api/v1/nfgas.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v1/produtores_rurais.py](../app/api/v1/produtores_rurais.py), [app/api/v1/regras_documento.py](../app/api/v1/regras_documento.py), [app/api/v1/rejeicoes.py](../app/api/v1/rejeicoes.py), [app/api/v1/representacoes.py](../app/api/v1/representacoes.py), [app/api/v1/responsavel_tecnico.py](../app/api/v1/responsavel_tecnico.py), [app/api/v1/tabelas.py](../app/api/v1/tabelas.py), [app/api/v1/tenants.py](../app/api/v1/tenants.py), [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_consulta.py](../app/api/v1/transportes_consulta.py), [app/api/v1/transportes_cteos.py](../app/api/v1/transportes_cteos.py), [app/api/v1/transportes_ctesimp.py](../app/api/v1/transportes_ctesimp.py), [app/api/v1/transportes_eventos.py](../app/api/v1/transportes_eventos.py), [app/api/v1/transportes_eventos_mdfe.py](../app/api/v1/transportes_eventos_mdfe.py), [app/api/v1/transportes_idempotencia.py](../app/api/v1/transportes_idempotencia.py), [app/api/v1/transportes_mdfe_dfe.py](../app/api/v1/transportes_mdfe_dfe.py), [app/api/v1/transportes_mdfe_nao_encerrados.py](../app/api/v1/transportes_mdfe_nao_encerrados.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v1/transportes_tomador.py](../app/api/v1/transportes_tomador.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v1/tributario.py](../app/api/v1/tributario.py), [app/api/v1/vinculos.py](../app/api/v1/vinculos.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/contingencia.py](../app/api/v2/contingencia.py), [app/api/v2/credenciais.py](../app/api/v2/credenciais.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/devolucao.py](../app/api/v2/devolucao.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/importacoes.py](../app/api/v2/importacoes.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfag.py](../app/api/v2/nfag.py), [app/api/v2/nfcom.py](../app/api/v2/nfcom.py), [app/api/v2/nfgas.py](../app/api/v2/nfgas.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/nfse_municipal.py](../app/api/v2/nfse_municipal.py), [app/api/v2/nfse_municipal_lotes.py](../app/api/v2/nfse_municipal_lotes.py), [app/api/v2/operacoes.py](../app/api/v2/operacoes.py), [app/api/v2/pendentes.py](../app/api/v2/pendentes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/recebidos_eventos.py](../app/api/v2/recebidos_eventos.py), [app/api/v2/representacao.py](../app/api/v2/representacao.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py), [app/api/v2/vendas.py](../app/api/v2/vendas.py), [app/api/v2/vinculacao_nfe.py](../app/api/v2/vinculacao_nfe.py), [app/api/v2/webhooks.py](../app/api/v2/webhooks.py)
-- Arquivos de teste que o importam: 446
+- Arquivos de teste que o importam: 444
 
 - [__init__.py](../app/db/models/__init__.py) — Modelos ORM.
 - [auditoria.py](../app/db/models/auditoria.py) — Evento de auditoria: linha imutável (C1), encadeada por HMAC (ADR 0041).
@@ -1032,7 +1032,7 @@ Núcleo comum dos DF-e de serviço continuado da SVRS: NFCom (62), NFAg (75) e N
 
 - Tabelas que usa: `documentos_v2`, `eventos_v2`, `fiscal_documents`, `invoices`, `nfe_eventos`, `numeracao_identidade`, `tenant_fiscal_configs`, `tenants`, `webservices_sefaz`
 - Chamado pelas rotas de: [app/api/v1/nfag.py](../app/api/v1/nfag.py), [app/api/v1/nfcom.py](../app/api/v1/nfcom.py), [app/api/v1/nfgas.py](../app/api/v1/nfgas.py), [app/api/v2/contingencia.py](../app/api/v2/contingencia.py), [app/api/v2/nfag.py](../app/api/v2/nfag.py), [app/api/v2/nfcom.py](../app/api/v2/nfcom.py), [app/api/v2/nfgas.py](../app/api/v2/nfgas.py)
-- Arquivos de teste que o importam: 41
+- Arquivos de teste que o importam: 43
 
 - [__init__.py](../app/dfe_servicos/__init__.py) — Núcleo comum dos DF-e de serviço continuado da SVRS: NFCom (62), NFAg (75) e NFGás (76); a NF3e (66) a seguir.
 - [autorizacao.py](../app/dfe_servicos/autorizacao.py) — Autorização: lê o `ret*` da recepção síncrona e monta o documento processado (`*Proc`).
@@ -1239,7 +1239,6 @@ NFCom — Nota Fiscal Fatura de Serviço de Comunicação Eletrônica (modelo 62
 - Arquivos de teste que o importam: 24
 
 - [__init__.py](../app/nfcom/__init__.py) — NFCom — Nota Fiscal Fatura de Serviço de Comunicação Eletrônica (modelo 62).
-- [autorizacao.py](../app/nfcom/autorizacao.py) — Autorização da NFCom: lê o `retNFCom` e monta o `nfcomProc` (núcleo comum, `app.dfe_servicos.autorizacao`).
 - [consulta.py](../app/nfcom/consulta.py) — Consulta da situação da NFCom (`NFComConsulta`, MOC NFCom 1.00a, Visão Geral, §4.3), pelo núcleo comum.
 - [evento.py](../app/nfcom/evento.py) — Eventos do emitente da NFCom pelo núcleo comum (`app.dfe_servicos.evento`): os nomes que os testes e o leiaute usam.
 - [gerador.py](../app/nfcom/gerador.py) — Gerador do XML da NFCom 1.00, na ordem do `nfcomTiposBasico_v1.00.xsd`, assinado e validado.
@@ -1335,7 +1334,7 @@ NFS-e: padrão nacional (DPS) e municipal ABRASF 2.04: emissão, consulta, event
 
 - Tabelas que usa: `credenciais_municipais`, `fiscal_documents`, `invoice_events`, `invoices`, `municipios_nfse`, `nfse_lotes_municipais`, `procuracoes`, `tenant_fiscal_configs`, `tenants`
 - Chamado pelas rotas de: [app/api/v1/credenciais.py](../app/api/v1/credenciais.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/integracoes.py](../app/api/v1/integracoes.py), [app/api/v1/lotes.py](../app/api/v1/lotes.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v1/observabilidade.py](../app/api/v1/observabilidade.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/nfse_municipal.py](../app/api/v2/nfse_municipal.py), [app/api/v2/nfse_municipal_lotes.py](../app/api/v2/nfse_municipal_lotes.py), [app/api/v2/pendentes.py](../app/api/v2/pendentes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/vendas.py](../app/api/v2/vendas.py)
-- Arquivos de teste que o importam: 127
+- Arquivos de teste que o importam: 120
 
 - [__init__.py](../app/nfse/__init__.py) — NFS-e: padrão nacional (DPS) e municipal ABRASF 2.04: emissão, consulta, eventos e substituição.
 - [adapter.py](../app/nfse/adapter.py) — Adapter da SEFIN Nacional (emissão, consulta, eventos) e do ADN (distribuição).
@@ -1346,13 +1345,11 @@ NFS-e: padrão nacional (DPS) e municipal ABRASF 2.04: emissão, consulta, event
 - [competencia.py](../app/nfse/competencia.py) — Competência da NFS-e: a data que vai em `dCompet` (DPS) ou em `Competencia` (RPS ABRASF 2.04).
 - [constants.py](../app/nfse/constants.py) — Constantes do Sistema Nacional NFS-e (leiautes 1.01 e 1.02 e janela da NT 009).
 - [consulta_municipal.py](../app/nfse/consulta_municipal.py) — Consultas de leitura ao webservice municipal ABRASF 2.04: serviços prestados, tomados e faixa.
-- [credenciais.py](../app/nfse/credenciais.py) — Credenciais municipais: selar, abrir e reservar número de RPS.
+- [credenciais.py](../app/nfse/credenciais.py) — Credenciais municipais: selar e abrir.
 - [danfse_adn.py](../app/nfse/danfse_adn.py) — A fonte do DANFSe oficial no ADN (manual do ADN v2.1, seção 1.5), desligada enquanto a base não tem fonte.
 - [documento_autorizado.py](../app/nfse/documento_autorizado.py) — Documento fiscal autorizado com a chave de acesso já estreitada.
 - [dps.py](../app/nfse/dps.py) — Montagem da DPS (Declaração de Prestação de Serviço) — leiautes 1.01 e 1.02.
-- [drivers.py](../app/nfse/drivers.py) — Drivers de NFS-e: interface comum e roteamento por provedor.
-- [drivers_abrasf.py](../app/nfse/drivers_abrasf.py) — Driver base ABRASF: motor parametrizável, sem URL fixa.
-- [drivers_factory.py](../app/nfse/drivers_factory.py) — Fábrica de drivers: do registro do município ao driver configurado.
+- [drivers.py](../app/nfse/drivers.py) — Resultado normalizado da NFS-e municipal: o que o driver (`app/nfse/abrasf204`) devolve e a rota interpreta.
 - [emissao_municipal.py](../app/nfse/emissao_municipal.py) — NFS-e pela rota municipal ABRASF 2.04: emissão, consulta (reconciliação) e cancelamento.
 - [errors.py](../app/nfse/errors.py) — Erros da SEFIN Nacional normalizados.
 - [evento.py](../app/nfse/evento.py) — Pedido de registro de evento da NFS-e — cancelamento.
@@ -1549,13 +1546,12 @@ Worker assíncrono (ARQ).
 
 - Tabelas que usa: `batch_jobs`, `dlq`, `tenants`, `webhook_deliveries`
 - Chamado pelas rotas de: [app/api/v1/admin.py](../app/api/v1/admin.py), [app/api/v1/health.py](../app/api/v1/health.py)
-- Arquivos de teste que o importam: 24
+- Arquivos de teste que o importam: 23
 
 - [__init__.py](../app/worker/__init__.py) — Worker assíncrono (ARQ).
 - [dlq.py](../app/worker/dlq.py) — DLQ: enfileirar, listar e reprocessar com isolamento de tenant e de consumidor.
 - [healthcheck.py](../app/worker/healthcheck.py) — Healthcheck do worker.
 - [main.py](../app/worker/main.py) — Worker assíncrono (ARQ).
-- [tarefas.py](../app/worker/tarefas.py) — Execução de tarefa com retry e queda para a DLQ.
 
 ### src/notasbr
 
@@ -1710,7 +1706,6 @@ Catálogo de regras.
 **scripts/**
 
 - [__init__.py](../scripts/__init__.py) — Scripts de manutenção, geradores de documentação e gates do repositório.
-- [atualizar_manifesto_revisao.py](../scripts/atualizar_manifesto_revisao.py) — Atualiza o manifesto com as fontes coletadas na revisão de continuidade (2026-11-27, 3ª rodada).
 - [atualizar_municipios_acbr.py](../scripts/atualizar_municipios_acbr.py) — Atualiza municipios_nfse a partir do ACBrNFSeXServicos.ini.
 - [backup_restore.py](../scripts/backup_restore.py) — Backup e restore do PostgreSQL com conferência de integridade, RPO e RTO medidos.
 - [baixar_fontes.py](../scripts/baixar_fontes.py) — Baixa fontes públicas de endpoints e registra procedência (URL, SHA-256, data).
@@ -1778,7 +1773,6 @@ Catálogo de regras.
 - [rastreabilidade.py](../scripts/rastreabilidade.py) — Matriz de rastreabilidade (B2): requisito → fonte oficial → implementação → teste → evidência → ambiente.
 - [receptor_webhook.py](../scripts/receptor_webhook.py) — Receptor de webhook para prova de integração da Fase 5.
 - [registrar_endpoints_an.py](../scripts/registrar_endpoints_an.py) — Registra os endpoints do Ambiente Nacional (AN) na tabela `webservices_sefaz`.
-- [registrar_fontes_rtc.py](../scripts/registrar_fontes_rtc.py) — Registra no manifesto as fontes oficiais coletadas em 2026-11-27 (segunda rodada).
 - [registrar_insumos.py](../scripts/registrar_insumos.py) — Registra no `sources/manifest.yaml` os arquivos de um pacote de insumos, conferindo hash.
 - [registrar_municipios_abrasf.py](../scripts/registrar_municipios_abrasf.py) — Aplica o cadastro versionado de municípios ABRASF 2.04 em `municipios_nfse`.
 - [rotacionar_chave_mestra.py](../scripts/rotacionar_chave_mestra.py) — Rotação da chave-mestra: reabre e re-sela todo material cifrado.
