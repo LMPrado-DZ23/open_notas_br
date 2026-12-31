@@ -44,7 +44,11 @@ COLUNAS_DOS_ITENS = (
 
 def _referencia(valor: str) -> str:
     """`CompetFat` (AAAAMM) como o "ano/mês" da figura."""
-    return f"{valor[:4]}/{valor[4:]}" if len(valor) == 6 and valor.isdigit() else valor
+    return (
+        f"{valor[:4]}/{valor[4:]}"
+        if len(valor) == 6 and valor.isascii() and valor.isdigit()
+        else valor
+    )
 
 
 def _emitente(f: Fatura, d: DadosDanfeCom) -> None:

@@ -50,7 +50,7 @@ def quantia(valor: str) -> str:
 
 def competencia(valor: str) -> str:
     """`CompetFat` (AAAAMM) como o "mês/ano" das figuras de fatura."""
-    mes = int(valor[4:]) if len(valor) == 6 and valor.isdigit() else 0
+    mes = int(valor[4:]) if len(valor) == 6 and valor.isascii() and valor.isdigit() else 0
     return f"{_MESES[mes - 1]}/{valor[:4]}" if 1 <= mes <= 12 else como_veio(valor)
 
 
