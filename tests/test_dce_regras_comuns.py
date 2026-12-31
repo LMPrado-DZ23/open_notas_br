@@ -798,6 +798,7 @@ class TestNumero:
         rejeitada = v2.pedido(cenario_simulacao="rejeitar")
         await v2._emitir(cliente, tenant, rejeitada)
         await mudar(FiscalDocument, ambiente="producao")
+        await mudar(DocumentoV2, ambiente="producao")
         responder(transporte_falso, lambda e: c.ret_dce(c.chave_do_envio(e)))
         nova = await self._tentar(cliente, tenant, rejeitada["referencia"])
         assert nova.json()["numero"] == 2, nova.text
