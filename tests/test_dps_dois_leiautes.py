@@ -4,6 +4,7 @@ Contexto (Adendo 3, REQ-1): o critério pede validação nos **dois leiautes**. 
 pacotes oficiais versionados, apareceu um defeito do **próprio pacote publicado**:
 
 - pacote de 24/11/2026 (Produção Restrita, NT 009) → `TSSerieDPS` usa `[0-9]{1,4}|[0-8][0-9]{4}`;
+- pacote de 08/12/2026 (1.02) → é o da homologação, que sai em 1.02 (ADR 0017), e valida;
 - pacote de 09/02/2026 (leiaute anterior) → `TSSerieDPS` usa `^0{0,4}\\d{1,5}$`.
 
 No dialeto de regex do **XML Schema**, `^` e `$` **não são âncoras** — são caracteres literais. Um
@@ -32,6 +33,9 @@ from lxml import etree
 RAIZ = Path(__file__).resolve().parent.parent
 PACOTE_ANTERIOR = RAIZ / "sources" / "oficiais" / "esquemas-xsd-v1.01-20260209.zip"
 PACOTE_NT009 = RAIZ / "sources" / "oficiais" / "esquemas-xsd-producao-restrita-20261124.zip"
+PACOTE_102 = (
+    RAIZ / "sources/oficiais/nfse-nacional-v102-2026-12-14" / "esquemas-xsd-v1.02-20261208.zip"
+)
 
 
 def _extrair(zip_path: Path, tmp_path: Path) -> Path:
@@ -44,10 +48,10 @@ def _extrair(zip_path: Path, tmp_path: Path) -> Path:
     return destino
 
 
-def _schema(zip_path: Path, tmp_path: Path) -> etree.XMLSchema:
+def _schema(zip_path: Path, tmp_path: Path, versao: str = "1.01") -> etree.XMLSchema:
     destino = _extrair(zip_path, tmp_path)
-    xsd = sorted(destino.rglob("DPS_v1.01.xsd"))
-    assert xsd, f"pacote sem DPS_v1.01.xsd: {zip_path.name}"
+    xsd = sorted(destino.rglob(f"DPS_v{versao}.xsd"))
+    assert xsd, f"pacote sem DPS_v{versao}.xsd: {zip_path.name}"
     return etree.XMLSchema(etree.parse(str(xsd[0])))
 
 
@@ -67,10 +71,10 @@ def _entrada(ambiente: AmbienteFiscal, quando: datetime, serie: int = 1) -> DpsI
 
 
 class TestLeiauteNT009:
-    """Homologação e produção a partir de 01/12/2026 — o leiaute que o sistema declara cumprir."""
+    """Homologação (1.02) e produção a partir de 01/12/2026 — o leiaute que o sistema declara cumprir."""
 
-    def test_homologacao_valida_no_pacote_nt009(self, tmp_path: Path) -> None:
-        schema = _schema(PACOTE_NT009, tmp_path)
+    def test_homologacao_valida_no_pacote_102(self, tmp_path: Path) -> None:
+        schema = _schema(PACOTE_102, tmp_path, "1.02")
         quando = datetime(2026, 11, 25, 12, 0, tzinfo=FUSO_BR)
 
         doc = etree.fromstring(dps_para_bytes(_entrada(AmbienteFiscal.HOMOLOGACAO, quando)))
