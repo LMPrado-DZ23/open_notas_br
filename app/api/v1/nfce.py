@@ -568,6 +568,8 @@ async def emitir_nfce(
         raise erro_de_leiaute(exc) from exc
     except CircuitoAberto as exc:
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="indisponivel")
+        fatura.status = StatusFatura.ERRO
+        fatura.erro = "circuito do autorizador aberto; nenhuma tentativa externa realizada"
         await auditoria.registrar(
             db,
             acao="nfce.emitir",
@@ -577,8 +579,6 @@ async def emitir_nfce(
             resultado="indisponivel",
             detalhe={"uf": pedido.emitente.uf.upper(), "serie": pedido.serie},
         )
-        fatura.status = StatusFatura.ERRO
-        fatura.erro = "circuito do autorizador aberto; nenhuma tentativa externa realizada"
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -591,6 +591,8 @@ async def emitir_nfce(
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # SOAP Fault como a queda: o Fault não prova que a NFC-e ficou de fora.
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="ambigua")
+        fatura.status = StatusFatura.PROCESSANDO
+        fatura.erro = str(exc)[:500] or "envio sem confirmação"
         await auditoria.registrar(
             db,
             acao="nfce.emitir",
@@ -600,8 +602,6 @@ async def emitir_nfce(
             resultado="ambigua",
             detalhe={"uf": pedido.emitente.uf.upper(), "serie": pedido.serie},
         )
-        fatura.status = StatusFatura.PROCESSANDO
-        fatura.erro = str(exc)[:500] or "envio sem confirmação"
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -609,6 +609,24 @@ async def emitir_nfce(
             pode_ter_sido_processada=True,
         ) from exc
 
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=pedido.emitente.uf.upper(),
+            resultado=desfecho_na_metrica(resultado),
+        )
+    await db.execute(
+        update(FiscalDocument)
+        .where(FiscalDocument.id == resultado.documento_id)
+        .values(invoice_id=fatura.id)
+    )
+    fatura.status = status_da_fatura(
+        resultado,
+        sem_autorizacao=(
+            StatusFatura.PROCESSANDO
+            if resultado.cstat in {"103", "105"}
+            else StatusFatura.REJEITADA
+        ),
+    )
     await auditoria.registrar(
         db,
         acao="nfce.emitir",
@@ -627,24 +645,6 @@ async def emitir_nfce(
             "recibo": resultado.recibo,
             "idempotency_key": idempotency_key,
         },
-    )
-    if not resultado.cancelada:
-        metricas.registrar_emissao(
-            autorizador=pedido.emitente.uf.upper(),
-            resultado=desfecho_na_metrica(resultado),
-        )
-    await db.execute(
-        update(FiscalDocument)
-        .where(FiscalDocument.id == resultado.documento_id)
-        .values(invoice_id=fatura.id)
-    )
-    fatura.status = status_da_fatura(
-        resultado,
-        sem_autorizacao=(
-            StatusFatura.PROCESSANDO
-            if resultado.cstat in {"103", "105"}
-            else StatusFatura.REJEITADA
-        ),
     )
     await db.commit()
 
