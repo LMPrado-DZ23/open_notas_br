@@ -5223,6 +5223,13 @@ viam a diferença: o evento seguia ao autorizador.
    a substituta simulada não marca a original real como substituída.
 5. **A NFS-e decide pela fatura** (`app/nfse/simulada.py`): a nacional não usa SOAP e a mensagem do município identifica o RPS, não a chave.
 6. **O circuito do autorizador não conta a resposta do simulador.**
+7. **A resposta e o aviso dizem que é simulação.** A autenticação lê o registro do documento que o pedido nomeia
+   (`app/contrato_v2/marca_simulada.py`), e o modelo de resposta com `SobreDocumento` ou `Marcada` (`app/core/marca_simulada.py`) põe
+   `simulada: true` ao ser serializado; o corpo de erro também. Os webhooks passam por `webhooks.enfileirar`, que faz a mesma leitura.
+   Alternativa recusada: marcar em cada rota, que foi o que deixou um `false` fixo no cancelamento da NFC-e.
+8. **A chave que liga a NFS-e ao registro não é escolhida pelo cliente.** Chave nova com o começo `v2:` é recusada na `/v1`; e o `/v2` recusa
+   com `IDEMPOTENCIA_CONFLITO` a referência cuja chave já tem fatura sem registro. A repetição de chave gravada antes continua valendo.
+9. **A nota simulada recebe sempre o dublê**, mesmo quando quem chama entrega um adaptador.
 
 ### O que fica fora
 
@@ -5230,5 +5237,7 @@ viam a diferença: o evento seguia ao autorizador.
 - Com o circuito do autorizador aberto, ou sem endereço cadastrado para a UF, o evento pela `/v1` é recusado antes de chegar ao simulador.
 - A consulta de NFS-e municipal por número, período ou RPS não cita documento do motor: vai ao município.
 - A separação da faixa inutilizada em simulação é tratada junto da inutilização.
+- XML e PDF não têm corpo JSON: o XML traz o `verAplic` do simulador, e o PDF, a faixa "SEM VALOR FISCAL".
 
-Testes: `tests/test_documento_simulado.py` (com os inventários de rotas e de serviços) e `tests/test_documento_simulado_nfse.py`.
+Testes: `tests/test_documento_simulado.py` (com os inventários de rotas e de serviços), `tests/test_documento_simulado_nfse.py` e
+`tests/test_marca_simulada.py` (com o inventário dos modelos de resposta).
