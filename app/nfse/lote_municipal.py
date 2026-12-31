@@ -82,6 +82,7 @@ from app.nfse.servico import (
     decidir_rota_da_emissao,
     regime_declarado,
 )
+from app.nfse.simulada import transporte_da_nota
 from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
@@ -614,7 +615,10 @@ async def consultar(
         cofre=obter_cofre(settings),
         credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA,
     )
-    driver = emissor.montar_driver(transporte=transporte)
+    # O lote é inteiro da simulação ou inteiro real: o ambiente é do pedido, e o de um item é o de todos.
+    driver = emissor.montar_driver(
+        transporte=await transporte_da_nota(sessao, faturas[0], transporte)
+    )
 
     # A rede primeiro, sem trava; depois lote e faturas relidos com trava. Quem mudou o lote enquanto o
     # município respondia (outra consulta, a reconciliação de um item) ganha: o estado gravado volta como está.
