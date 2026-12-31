@@ -51,6 +51,8 @@ RECUSA = re.compile(
 )
 #: Fonte do catálogo de cada pacote que recusa.
 PACOTES = {"cte": ("app/cte", "app/cteos", "app/ctesimp"), "mdfe": ("app/mdfe",)}
+#: Módulos dos eventos: as regras deles estão na Visão Geral dos MOC, e só as da recepção entram no catálogo.
+DE_EVENTO = ("evento", "cancelamento")
 
 
 @lru_cache
@@ -124,8 +126,7 @@ def test_todo_codigo_citado_nas_decisoes_e_nas_recusas_do_motor_esta_no_catalogo
             codigo
             for pacote in PACOTES[fonte]
             for arquivo in (RAIZ / pacote).glob("*.py")
-            # As regras dos eventos estão na Visão Geral dos MOC, que não é fonte deste catálogo.
-            if not arquivo.stem.startswith("evento")
+            if not arquivo.stem.startswith(DE_EVENTO)
             for codigo in RECUSA.findall(arquivo.read_text(encoding="utf-8"))
         }
         assert len(do_motor) > 30
@@ -133,6 +134,30 @@ def test_todo_codigo_citado_nas_decisoes_e_nas_recusas_do_motor_esta_no_catalogo
         assert {c for c in lista.split(", ") if not REGISTROS[(fonte, c)].get("notas")} == set()
     assert {
         (f, c) for f, codigos in citados.items() for c in codigos if (f, c) not in REGISTROS
+    } == set()
+
+
+def test_todo_codigo_citado_nos_eventos_esta_no_catalogo_ou_na_visao_geral_do_moc() -> None:
+    """As regras de evento e de cancelamento ficam fora do catálogo; a fonte delas é a Visão Geral. O cancelamento do CT-e cita
+    também a regra do MDF-e que o carrega (609)."""
+    da_visao_geral = {
+        codigo
+        for fonte in extrator.FONTES
+        if fonte["id"] in PACOTES
+        for pagina in _paginas(fonte["geral"][1])
+        for codigo in CODIGO.findall(pagina)
+    }
+    citados = {
+        (fonte, codigo)
+        for fonte, pacotes in PACOTES.items()
+        for pacote in pacotes
+        for arquivo in (RAIZ / pacote).glob("*.py")
+        if arquivo.stem.startswith(DE_EVENTO)
+        for codigo in RECUSA.findall(arquivo.read_text(encoding="utf-8"))
+    }
+    assert {("cte", "528"), ("cte", "609"), ("cte", "862")} <= citados
+    assert {
+        (f, c) for f, c in citados if (f, c) not in REGISTROS and c not in da_visao_geral
     } == set()
 
 
