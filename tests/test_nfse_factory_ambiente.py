@@ -23,6 +23,7 @@ from app.nfse.constants import (
     ADN_PRODUCAO,
     SEFIN_HOMOLOGACAO,
     SEFIN_PRODUCAO,
+    VersaoLeiaute,
     adn_url,
     sefin_url,
 )
@@ -51,20 +52,22 @@ class TestArmadilhaDoAmbiente:
     def test_objeto_que_nao_e_o_ambiente_e_recusado(self, url, valor) -> None:
         """Caía em homologação sem erro; agora é `ValueError`, nunca homologação por omissão."""
         with pytest.raises(ValueError):
-            url(_settings() if valor == "Settings" else valor)
+            url(_settings() if valor == "Settings" else valor, VersaoLeiaute.V1_02)
 
     def test_nome_do_ambiente_em_texto_escolhe_o_mesmo_endereco(self) -> None:
         """`"producao"` (texto, vindo de coluna ou JSON) é o mesmo ambiente do enum: antes caía em
         homologação, porque a comparação era por identidade (`is`)."""
-        assert sefin_url("producao") == SEFIN_PRODUCAO  # type: ignore[arg-type]
-        assert adn_url("producao") == ADN_PRODUCAO  # type: ignore[arg-type]
-        assert adn_url("homologacao") == ADN_HOMOLOGACAO  # type: ignore[arg-type]
+        assert sefin_url("producao", versao=VersaoLeiaute.V1_01) == SEFIN_PRODUCAO  # type: ignore[arg-type]
+        assert adn_url("producao", versao=VersaoLeiaute.V1_01) == ADN_PRODUCAO  # type: ignore[arg-type]
+        assert adn_url("homologacao", versao=VersaoLeiaute.V1_02) == ADN_HOMOLOGACAO  # type: ignore[arg-type]
 
     def test_enum_correto_escolhe_producao(self) -> None:
         from app.db.models.enums import AmbienteFiscal
 
-        assert sefin_url(AmbienteFiscal.PRODUCAO) == SEFIN_PRODUCAO
-        assert sefin_url(AmbienteFiscal.HOMOLOGACAO) == SEFIN_HOMOLOGACAO
+        assert sefin_url(AmbienteFiscal.PRODUCAO, versao=VersaoLeiaute.V1_01) == SEFIN_PRODUCAO
+        assert (
+            sefin_url(AmbienteFiscal.HOMOLOGACAO, versao=VersaoLeiaute.V1_02) == SEFIN_HOMOLOGACAO
+        )
 
 
 class TestNinguemConstroiClienteRealForaDoServico:

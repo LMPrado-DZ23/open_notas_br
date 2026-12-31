@@ -21,6 +21,7 @@ from app.core.fiscal import dh_emi
 from app.core.schemas import raiz_schemas
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.gerador import gerar_nfe
+from app.nfse.constants import VersaoLeiaute
 from lxml import etree
 
 from tests.test_nfe_gerador import nota
@@ -130,4 +131,4 @@ class TestDpsIlegivel:
     def test_xml_invalido_nao_derruba(self) -> None:
         from app.nfse.adapter import _nfse_de_dps
 
-        assert _nfse_de_dps(b"<nao-fechado>", "chave") != b""
+        assert _nfse_de_dps(b"<nao-fechado>", "chave", versao=VersaoLeiaute.V1_01) != b""

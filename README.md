@@ -639,7 +639,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Cofre A1: abrir PFX, validade, CNPJ, fingerprint | implementado e testado |
 | Selagem do PFX com AES-256-GCM + `aad` por tenant | implementado e testado |
 | `POST /v1/me/certificados` (upload, listar, ativar, remover, saúde) | implementado |
-| DPS 1.01 (leiaute anterior e NT 009) e 1.02 (endpoints v2 de produção, ADR 0017) | implementado; 1.02 sem homologação (só existe em produção) |
+| DPS 1.02 (homologação e produção) e 1.01 (só produção, por escolha explícita; ADR 0017) | implementado; nenhum documento 1.02 transmitido até agora |
 | Assinatura XMLDSig (RSA-SHA256, C14N exclusiva, sem prefixo) | implementado e testado |
 | `POST /v1/emissoes` idempotente | implementado |
 | Timeout de emissão tratado como **ambíguo** (consulta antes de reenviar) | implementado |
@@ -713,9 +713,10 @@ por **homologação** (`ambiente: "homologacao"`).
   Restrita houve **uma** autorização real em 25/11/2026 (`docs/REFERENCIAS.md` §15); fora dela, o
   contrato está implementado e não homologado.
 - **Versão do leiaute:** a produção usa o leiaute anterior até 30/11/2026 e passa
-  à NT 009 em 01/12/2026; desde 07/12/2026 emite o leiaute **1.02** nos endpoints v2
+  à NT 009 em 01/12/2026; desde 08/12/2026, 20h, emite o leiaute **1.02** nos endpoints v2
   (`NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01` volta aos antigos enquanto o portal os mantiver).
-  A Produção Restrita só publica o 1.01. Eventos seguem a versão da nota (ADR 0017).
+  A homologação (Produção Restrita) trabalha sempre no **1.02**, nos endereços de sempre. Em produção os eventos
+  seguem a versão da nota (ADR 0017).
   A Release 4 (Simples Nacional, 24/12/2026) depende do XSD que ainda não foi publicado.
 - **Lista de municípios com `aderenteEmissorNacional = 1`** não verificada.
 - **Cota e contrato da API Serpro** não exercitados.

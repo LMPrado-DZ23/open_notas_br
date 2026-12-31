@@ -3236,7 +3236,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) e obra recebidos em /v1/emissoes e na substituição, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py e tests/test_nfse_obra.py). Rota, opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
+          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.02.xsd e na verificação independente da assinatura. Leiaute 1.02 em homologação e em produção (desde 08/12/2026, 20h; ADR 0017): a emissão registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py e tests/test_nfse_homologacao_102.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) e obra recebidos em /v1/emissoes e na substituição, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py e tests/test_nfse_obra.py). Rota, opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
         },
         {
           "capacidade": "validação XSD",
@@ -3246,7 +3246,7 @@
           "dependencia": "NONE",
           "evidencia": "docs/REFERENCIAS.md",
           "fonte": "",
-          "nota": "XSD da DPS 1.01 aceito pela SEFIN na autorização real (§15). 1.02: DPS e pedidos de evento validados localmente no XSD v1.02 oficial (tests/test_nfse_leiaute_102.py); sem endpoint 1.02 na Produção Restrita não há homologação possível"
+          "nota": "XSD da DPS 1.01 aceito pela SEFIN na autorização real (§15). 1.02: DPS e pedidos de evento validados localmente no XSD v1.02 oficial (tests/test_nfse_leiaute_102.py); nenhum documento 1.02 foi transmitido"
         },
         {
           "capacidade": "assinatura",
@@ -3266,7 +3266,7 @@
           "dependencia": "AUTORIZACAO_DO_DONO",
           "evidencia": "docs/REFERENCIAS.md",
           "fonte": "",
-          "nota": "Produção Restrita (tpAmb=2) real, leiaute 1.01; produção (tpAmb=1) nunca exercitada, por A6. Endpoints 1.02 (sefin.nfse.gov.br/v2, adn.nfse.gov.br/v2) só cadastrados, sem chamada; rotas relativas inferidas (Swagger v2 exige certificado)"
+          "nota": "Produção Restrita (tpAmb=2) real, leiaute 1.01; produção (tpAmb=1) nunca exercitada, por A6. A Produção Restrita recebe o 1.02 nos endereços de sempre, e nenhum 1.02 foi transmitido por este motor. Endpoints 1.02 de produção (sefin.nfse.gov.br/v2, adn.nfse.gov.br/v2) só cadastrados, sem chamada; rotas relativas inferidas (Swagger v2 exige certificado)"
         },
         {
           "capacidade": "autorização síncrona",
@@ -3306,7 +3306,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfse_servico.py",
           "fonte": "",
-          "nota": "1.01 em Produção Restrita; consulta 1.02 no endpoint v2 só com transporte falso"
+          "nota": "1.01 em Produção Restrita; consulta 1.02 só com transporte falso"
         },
         {
           "capacidade": "cancelamento",
@@ -3316,7 +3316,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_cancelamento.py",
           "fonte": "",
-          "nota": "ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
+          "nota": "ciclo real (1.01): emitir → consultar → cancelar. 1.02: em homologação sempre, em produção na versão da nota; chave com série e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
         },
         {
           "capacidade": "cancelamento",
@@ -3328,7 +3328,7 @@
           "dependencia": "AUTORIZACAO_DO_DONO",
           "evidencia": "tests/test_nfse_substituicao_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da substituída, validada no DPS_v1.01.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por vez; prova do 105102 guardada; webhooks nfse.autorizada (com substitui) e nfse.substituida; DANFSe da substituta com a chave substituída; as duas pontas em GET /v1/emissoes/{id}. Só com o dublê da SEFIN: nenhuma substituição real em Produção Restrita"
+          "nota": "POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da substituída, validada no DPS_v1.02.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por vez; prova do 105102 guardada; webhooks nfse.autorizada (com substitui) e nfse.substituida; DANFSe da substituta com a chave substituída; as duas pontas em GET /v1/emissoes/{id}. Só com o dublê da SEFIN: nenhuma substituição real em Produção Restrita"
         },
         {
           "capacidade": "carta de correção",
@@ -3400,7 +3400,7 @@
           "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
           "evidencia": "tests/test_nfse_danfse_adn.py",
           "fonte": "",
-          "nota": "PDF oficial do ADN, desligado por padrão: cliente, dublê e rota prontos, e nenhuma chamada sem NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs (F-ADN-APIS-ENDERECOS-20261213) não lista a do DANFSe"
+          "nota": "PDF oficial do ADN, desligado por padrão: cliente, dublê e rota prontos, e nenhuma chamada sem NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs (F-ADN-APIS-ENDERECOS-20261231) não lista a do DANFSe"
         },
         {
           "capacidade": "armazenamento",
@@ -3432,7 +3432,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfse_leiaute_102_servico.py",
           "fonte": "",
-          "nota": "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, bens_moveis, condominios)"
+          "nota": "emissão em homologação sai sempre 1.02 (tests/test_nfse_homologacao_102.py) e, em produção, desde 08/12/2026, 20h (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, bens_moveis, condominios)"
         },
         {
           "capacidade": "validação XSD",
@@ -3493,7 +3493,7 @@
           "dependencia": "AUTORIZACAO_DO_DONO",
           "evidencia": "tests/test_nfse_substituicao_102.py",
           "fonte": "",
-          "nota": "substituta em produção sai 1.02 e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de produção antes de tudo. Só com o dublê da SEFIN"
+          "nota": "substituta sai 1.02 em homologação e em produção e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de produção antes de tudo. Só com o dublê da SEFIN"
         },
         {
           "capacidade": "geração",

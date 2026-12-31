@@ -59,7 +59,7 @@
 | ONB-121 | falta | — | sem motor no `/v2` |
 | ONB-122 | atendido | `tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_me_epp_substitui_nota_de_tomador_com_nif`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_nota_confirmada_pelo_prestador_nao_e_substituida`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_nota_da_v1_substituida_por_la_aparece_so_pela_chave`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_o_que_a_substituicao_nao_deixa_mudar`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_queda_sem_resposta_fica_incerta_e_a_reconsulta_fecha_a_troca`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_repeticao_conflito_e_segunda_substituicao`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_substitui_com_vinculo_aviso_e_xml_do_105102`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_substituicao_que_nao_chegou_se_repete_pela_substituicao`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_substituicoes_simultaneas_da_mesma_nota_geram_uma_so_dps`<br>`tests/test_contrato_v2_nfse_conteudo.py::test_onb_122_troca_sem_prova_e_confirmada_pela_reconsulta` | — |
 | ONB-123 | atendido | `tests/test_contrato_v2_nfse_conteudo.py::test_onb_123_sem_nota_autorizada_nao_ha_apurado` | — |
-| ONB-124 | parcial | `tests/test_contrato_v2_nfse_conteudo.py::test_onb_124_a_resposta_diz_a_versao_em_que_a_dps_saiu` | a resposta diz a versão da DPS enviada; DV da chave 1.02 sem tabela publicada e endpoint 1.02 da Produção Restrita não publicado |
+| ONB-124 | parcial | `tests/test_contrato_v2_nfse_conteudo.py::test_onb_124_a_resposta_diz_a_versao_em_que_a_dps_saiu` | a resposta diz a versão da DPS enviada; DV da chave 1.02 sem tabela publicada e nenhum documento 1.02 transmitido à Produção Restrita |
 | ONB-125 | falta | — | sem motor no `/v2` |
 | ONB-126 | atendido | `tests/test_contrato_v2_nfse.py::test_onb_126_nota_do_v2_concluida_pelo_varredor_gera_o_aviso_do_v2` | — |
 | ONB-130 | externo | `tests/test_nfse_municipal_v2.py::test_onb_130_031_032_emite_pelo_municipio_com_prova_propria` | `/v2/nfse-municipal` sobre o driver ABRASF 2.04; faltam manual, XSD e URL oficiais de cada prefeitura |
@@ -111,7 +111,7 @@
 - ONB-113 (falta): emitente CPF
 - ONB-114 (falta): data da NT na Capability API
 - ONB-121 (falta): sem motor no `/v2`
-- ONB-124 (parcial): a resposta diz a versão da DPS enviada; DV da chave 1.02 sem tabela publicada e endpoint 1.02 da Produção Restrita não publicado
+- ONB-124 (parcial): a resposta diz a versão da DPS enviada; DV da chave 1.02 sem tabela publicada e nenhum documento 1.02 transmitido à Produção Restrita
 - ONB-125 (falta): sem motor no `/v2`
 - ONB-130 (externo): `/v2/nfse-municipal` sobre o driver ABRASF 2.04; faltam manual, XSD e URL oficiais de cada prefeitura
 - ONB-131 (externo): a ordem é escolha do dono (D4) e pede a documentação oficial de cada prefeitura; a fila sai de `/v1/cadastro/nfse/municipios`

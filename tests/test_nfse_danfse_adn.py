@@ -65,7 +65,10 @@ def _cliente(
         return resposta
 
     return SefinNacionalClient(
-        AmbienteFiscal.HOMOLOGACAO, danfse_base_url=base, transport=httpx.MockTransport(handler)
+        AmbienteFiscal.HOMOLOGACAO,
+        danfse_base_url=base,
+        transport=httpx.MockTransport(handler),
+        versao_leiaute=VersaoLeiaute.V1_02,
     )
 
 
@@ -372,7 +375,7 @@ class TestFonteDoAdn:
             (
                 documento.ambiente,
                 abertura.certificado,
-                danfse_adn.versao_do_xml(documento.xml_autorizado),
+                VersaoLeiaute.V1_02,
                 BASE,
             )
         ]
@@ -444,11 +447,22 @@ class TestFonteDoAdn:
         assert (await self._fonte(abertura, documento, conf)).motivo == "host-nao-permitido"
         assert abertura.passos == []
 
-    async def test_leiaute_sem_endpoint(self, abertura, documento) -> None:
-        """Homologação não tem endpoint 1.02: o par é recusado na fábrica real, sem rede."""
-        documento.xml_autorizado = '<NFSe versao="1.02"/>'
+    @pytest.mark.parametrize("da_nota", ["1.01", "1.02"])
+    async def test_homologacao_abre_o_cliente_no_102(
+        self, abertura, documento, monkeypatch, da_nota: str
+    ) -> None:
+        """Nota de teste nas duas versões: a Produção Restrita só tem endpoint 1.02 cadastrado."""
+        abertas: list[VersaoLeiaute] = []
 
-        assert (await self._fonte(abertura, documento, _conf())).motivo == "leiaute-sem-endpoint"
+        def abrir(_conf: Any, _ambiente: Any, _certificado: Any, versao: VersaoLeiaute, **_: Any):
+            abertas.append(versao)
+
+        monkeypatch.setattr(danfse_adn, "cliente_do_danfse", abrir)
+        documento.xml_autorizado = f'<NFSe versao="{da_nota}"/>'
+
+        await self._fonte(abertura, documento, _conf())
+
+        assert abertas == [VersaoLeiaute.V1_02]
 
     @pytest.mark.parametrize("xml", ["<NFSe", '<NFSe versao="9.99"/>'], ids=["quebrado", "versao"])
     async def test_xml_ilegivel(self, abertura, documento, xml: str) -> None:

@@ -394,9 +394,9 @@ _CELULAS_NFSE_NACIONAL = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFSE,
         nota=(
             "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e "
-            "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute "
-            "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
-            "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
+            "configuração fiscal, passa no DPS_v1.02.xsd e na verificação independente da assinatura. Leiaute "
+            "1.02 em homologação e em produção (desde 08/12/2026, 20h; ADR 0017): a emissão registra a leitura da NFS-e "
+            "(tests/test_nfse_leiaute_102_servico.py e tests/test_nfse_homologacao_102.py); grupos da "
             "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) e obra recebidos em /v1/emissoes e na "
             "substituição, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py "
             "e tests/test_nfse_obra.py). Rota, "
@@ -412,8 +412,8 @@ _CELULAS_NFSE_NACIONAL = (
         evidencia="docs/REFERENCIAS.md",
         nota=(
             "XSD da DPS 1.01 aceito pela SEFIN na autorização real (§15). 1.02: DPS e pedidos de evento "
-            "validados localmente no XSD v1.02 oficial (tests/test_nfse_leiaute_102.py); sem endpoint 1.02 "
-            "na Produção Restrita não há homologação possível"
+            "validados localmente no XSD v1.02 oficial (tests/test_nfse_leiaute_102.py); nenhum "
+            "documento 1.02 foi transmitido"
         ),
     ),
     _c(
@@ -433,8 +433,9 @@ _CELULAS_NFSE_NACIONAL = (
         "docs/REFERENCIAS.md",
         (
             "Produção Restrita (tpAmb=2) real, leiaute 1.01; produção (tpAmb=1) nunca exercitada, por A6. "
-            "Endpoints 1.02 (sefin.nfse.gov.br/v2, adn.nfse.gov.br/v2) só cadastrados, sem chamada; rotas "
-            "relativas inferidas (Swagger v2 exige certificado)"
+            "A Produção Restrita recebe o 1.02 nos endereços de sempre, e nenhum 1.02 foi transmitido por este motor. "
+            "Endpoints 1.02 de produção (sefin.nfse.gov.br/v2, adn.nfse.gov.br/v2) só cadastrados, sem chamada; "
+            "rotas relativas inferidas (Swagger v2 exige certificado)"
         ),
     ),
     _c(
@@ -463,7 +464,7 @@ _CELULAS_NFSE_NACIONAL = (
         Implementacao.IMPLEMENTED,
         Validacao.HOMOLOGATED,
         evidencia="tests/test_nfse_servico.py",
-        nota="1.01 em Produção Restrita; consulta 1.02 no endpoint v2 só com transporte falso",
+        nota="1.01 em Produção Restrita; consulta 1.02 só com transporte falso",
     ),
     _c(
         "NFS-e nacional",
@@ -472,8 +473,8 @@ _CELULAS_NFSE_NACIONAL = (
         Validacao.HOMOLOGATED,
         evidencia="tests/test_cancelamento.py",
         nota=(
-            "ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série "
-            "e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
+            "ciclo real (1.01): emitir → consultar → cancelar. 1.02: em homologação sempre, em produção na "
+            "versão da nota; chave com série e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
         ),
     ),
     _c(
@@ -485,7 +486,7 @@ _CELULAS_NFSE_NACIONAL = (
         evidencia=_EVIDENCIA_SUBSTITUICAO_NFSE,
         nota=(
             "POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da "
-            "substituída, validada no DPS_v1.01.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor "
+            "substituída, validada no DPS_v1.02.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor "
             "MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 "
             "anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só "
             "com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por "
@@ -568,7 +569,7 @@ _CELULAS_NFSE_NACIONAL = (
             "NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). "
             "Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, "
             "dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs "
-            "(F-ADN-APIS-ENDERECOS-20261213) não lista a do DANFSe"
+            "(F-ADN-APIS-ENDERECOS-20261231) não lista a do DANFSe"
         ),
         escopo=Escopo(operacao="DANFSe oficial do ADN"),
     ),
@@ -594,8 +595,8 @@ _CELULAS_NFSE_NACIONAL = (
 )
 
 #: Leiaute 1.02 da NFS-e nacional (NT 009 v1.02, Releases 1 a 3; ADR 0017). As células-base acima, sem escopo,
-#: são as que a Produção Restrita exercitou no 1.01; o 1.02 só existe em produção (endpoints v2) e não tem
-#: endpoint de Produção Restrita, então aqui o teto é transporte falso e XSD oficial.
+#: são as que a Produção Restrita exercitou no 1.01; nenhum 1.02 foi transmitido por este motor, em nenhum
+#: ambiente, então aqui o teto é transporte falso e XSD oficial.
 _ESCOPO_NFSE_102 = Escopo(versao="1.02")
 _EVIDENCIA_LEIAUTE_102 = "tests/test_nfse_leiaute_102.py"
 _EVIDENCIA_LEIAUTE_102_SERVICO = "tests/test_nfse_leiaute_102_servico.py"
@@ -608,8 +609,8 @@ _CELULAS_NFSE_NACIONAL_102 = (
         Validacao.TESTED_INTEGRATION,
         evidencia=_EVIDENCIA_LEIAUTE_102_SERVICO,
         nota=(
-            "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como "
-            "escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da "
+            "emissão em homologação sai sempre 1.02 (tests/test_nfse_homologacao_102.py) e, em produção, desde "
+            "08/12/2026, 20h (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da "
             "NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, "
             "bens_moveis, condominios)"
         ),
@@ -664,7 +665,7 @@ _CELULAS_NFSE_NACIONAL_102 = (
         Dependencia.AUTORIZACAO_DO_DONO,
         evidencia="tests/test_nfse_substituicao_102.py",
         nota=(
-            "substituta em produção sai 1.02 e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave "
+            "substituta sai 1.02 em homologação e em produção e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave "
             "do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de "
             "produção antes de tudo. Só com o dublê da SEFIN"
         ),

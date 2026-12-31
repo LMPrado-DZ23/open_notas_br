@@ -110,7 +110,7 @@ async def test_cada_alternativa_da_obra_sai_na_dps_e_no_danfse(
     resposta = await emitir(cliente, normal, pedido)
     assert resposta.status_code == 201, resposta.text
     (dps,) = dps_enviadas(sefin)
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     enviado = {
         tag.removeprefix("serv/obra/"): valor
         for tag, valor in tags(dps).items()
@@ -201,7 +201,7 @@ async def test_regra_da_obra_recusa_antes_do_envio(
         # `TSCodObra` só tem tamanho: o emoji é texto válido no leiaute.
         assert resposta.status_code == 201, resposta.text
         (dps,) = dps_enviadas(sefin)
-        assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+        assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
         return
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["codigo"] == "REGRA_LEIAUTE", resposta.text
@@ -249,7 +249,7 @@ async def test_texto_livre_da_obra_vai_escapado(cliente, normal, sefin) -> None:
     assert resposta.status_code == 201, resposta.text
     (dps,) = dps_enviadas(sefin)
     assert {f"serv/obra/{tag}": valor for tag, valor in livre.items()}.items() <= tags(dps).items()
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
 
 
 async def test_capacidade_de_obra_disponivel(cliente, normal) -> None:
@@ -275,7 +275,7 @@ async def test_substituicao_leva_a_obra_da_substituta(cliente, normal, sefin) ->
     resposta = await substituir(cliente, normal, antiga["referencia"], nova)
     assert resposta.status_code == 201, resposta.text
     dps = dps_enviadas(sefin)[-1]
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     enviado = tags(dps)
     assert enviado["serv/obra/cCIB"] == "ABC1234X" and "serv/obra/cObra" not in enviado
     assert enviado["subst/chSubstda"] == emitida["chave"]
@@ -420,7 +420,7 @@ async def test_v1_emite_e_substitui_com_obra(obra, esperado, cliente, construtor
     enviadas = dps_enviadas(sefin)
     assert len(enviadas) == 2
     for dps in enviadas:
-        assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+        assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
         enviado = {
             tag.removeprefix("serv/obra/"): valor
             for tag, valor in tags(dps).items()

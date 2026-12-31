@@ -34,7 +34,7 @@ def _resultado(status: int = 200, json: object = None, texto: str = "") -> Simpl
 def _cliente(*, chamar=None) -> SefinNacionalClient:
     """Instância sem `__init__`: o alvo é a lógica, não a montagem do cliente mTLS."""
     cliente = object.__new__(SefinNacionalClient)
-    cliente.versao_leiaute = VersaoLeiaute.V1_01
+    cliente.versao_leiaute = VersaoLeiaute.V1_02
     cliente.prefixo_adn_contribuintes = "/contribuintes"
     cliente.ambiente = AmbienteFiscal.HOMOLOGACAO
     cliente.base_url = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
@@ -177,8 +177,10 @@ class TestMock:
 class TestOperacoesComChamarDublado:
     """Cada operação só precisa mapear status → resposta ou erro; a rede é do `_chamar`."""
 
-    def test_consultar_dps_404_devolve_none(self) -> None:
-        cliente = _cliente(chamar=lambda *a, **k: _resultado(404))
+    def test_consultar_dps_404_com_e2404_devolve_none(self) -> None:
+        cliente = _cliente(
+            chamar=lambda *a, **k: _resultado(404, {"erro": {"codigo": "E2404", "descricao": "x"}})
+        )
 
         assert cliente.consultar_dps("DPS1") is None
 
@@ -203,8 +205,28 @@ class TestOperacoesComChamarDublado:
         assert _cliente(chamar=chamar).dps_existe("DPS1") is True
         assert chamadas == ["HEAD"]
 
-    def test_dps_existe_falso_quando_nao_200(self) -> None:
-        assert _cliente(chamar=lambda *a, **k: _resultado(404)).dps_existe("DPS1") is False
+    @pytest.mark.parametrize(
+        ("do_get", "existe"),
+        [
+            (_resultado(404, {"erro": {"codigo": "E2404", "descricao": "x"}}), False),
+            (_resultado(200, {"chaveAcesso": "52"}), True),
+        ],
+    )
+    def test_dps_existe_no_404_do_head_quem_decide_e_o_get(self, do_get, existe: bool) -> None:
+        cliente = _cliente(
+            chamar=lambda metodo, *a, **k: _resultado(404) if metodo == "HEAD" else do_get
+        )
+
+        assert cliente.dps_existe("DPS1") is existe
+
+    @pytest.mark.parametrize("status", [204, 400, 401, 403, 404, 429, 500, 503])
+    @pytest.mark.parametrize("consulta", ["dps_existe", "consultar_dps"])
+    def test_outro_status_nao_diz_que_a_dps_nao_existe(self, consulta: str, status: int) -> None:
+        """O 400 (E2400, identificador fora do formato) lido como ausência autorizaria emitir de novo."""
+        cliente = _cliente(chamar=lambda *a, **k: _resultado(status))
+
+        with pytest.raises(ErroSefin):
+            getattr(cliente, consulta)("DPS1")
 
     def test_consultar_nfse_404_levanta(self) -> None:
         cliente = _cliente(chamar=lambda *a, **k: _resultado(404, texto="nao achei"))
@@ -218,11 +240,30 @@ class TestOperacoesComChamarDublado:
         with pytest.raises(ErroSefin):
             cliente.registrar_evento("chave", b"<evento/>")
 
-    def test_consultar_evento_404_devolve_none(self) -> None:
-        """A assinatura é `bytes | None`: evento inexistente não é falha de transporte."""
-        cliente = _cliente(chamar=lambda *a, **k: _resultado(404))
+    def test_consultar_evento_404_com_envelope_devolve_none(self) -> None:
+        """A assinatura é `bytes | None`: evento inexistente não é falha de transporte. O código não é conferido."""
+        resposta = _resultado(404, {"erro": {"codigo": "E9999", "descricao": "x"}})
+        cliente = _cliente(chamar=lambda *a, **k: resposta)
 
         assert cliente.consultar_evento("chave", "101101", 1) is None
+
+    @pytest.mark.parametrize(
+        "resposta",
+        [
+            _resultado(404),
+            _resultado(404, texto="<html>404</html>"),
+            _resultado(404, {}),
+            _resultado(404, {"erro": "E9999"}),
+            _resultado(404, {"codigo": "E9999", "descricao": "x"}),
+            _resultado(400, {"erro": {"codigo": "E9999", "descricao": "x"}}),
+        ],
+        ids=["vazio", "html", "json-vazio", "sem-codigo", "fora-do-envelope", "400"],
+    )
+    def test_consultar_evento_sem_o_404_da_sefin_levanta(self, resposta) -> None:
+        cliente = _cliente(chamar=lambda *a, **k: resposta)
+
+        with pytest.raises(ErroSefin):
+            cliente.consultar_evento("chave", "101101", 1)
 
     def test_consultar_evento_500_levanta(self) -> None:
         cliente = _cliente(chamar=lambda *a, **k: _resultado(500, texto="erro"))
@@ -244,11 +285,6 @@ class TestOperacoesComChamarDublado:
 
 
 class TestOperacoesRestantes:
-    def test_consultar_evento_devolve_none_em_404(self) -> None:
-        cliente = _cliente(chamar=lambda *a, **k: _resultado(404))
-
-        assert cliente.consultar_evento("chave", "101101", 1) is None
-
     def test_consultar_evento_sem_xml_levanta(self) -> None:
         cliente = _cliente(chamar=lambda *a, **k: _resultado(200, {"outro": 1}))
 
@@ -319,4 +355,4 @@ class TestIdentificacaoDaDps:
     def test_nfse_de_dps_com_xml_invalido_nao_explode(self) -> None:
         from app.nfse.adapter import _nfse_de_dps
 
-        assert b"</" in _nfse_de_dps(b"<nao-fechado>", "chave")
+        assert b"</" in _nfse_de_dps(b"<nao-fechado>", "chave", versao=VersaoLeiaute.V1_01)

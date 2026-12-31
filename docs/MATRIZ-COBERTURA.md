@@ -37,7 +37,7 @@ responde, não que uma nota foi autorizada.
 
 | Documento | Geração XML | XSD (versão · procedência) | Assinatura | Transmissão | Consulta | Cancelamento/eventos | Contingência | PDF | Nível máximo exercitado | Bloqueio externo |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **NFS-e** nacional | ✅ | v1.01 · **idêntico** ao pacote oficial de 24/11 (10 XSD conferidos por sha256 lendo o ZIP; teste `test_xsd_paridade`) | ✅ XMLDSig RSA-SHA256 | ✅ **real** 25/11/2026 | ✅ | ✅ evento aceito (25/11) | ❌ não prevista no padrão | ✅ DANFSe | **homologação real (Produção Restrita)** | produção: habilitação municipal + certificado de produção |
+| **NFS-e** nacional | ✅ | v1.02 em homologação e produção (ADR 0017), sem transmissão real ainda · v1.01 **idêntico** ao pacote oficial de 24/11 (10 XSD conferidos por sha256 lendo o ZIP; teste `test_xsd_paridade`) | ✅ XMLDSig RSA-SHA256 | ✅ **real** 25/11/2026 (1.01) | ✅ | ✅ evento aceito (25/11, 1.01) | ❌ não prevista no padrão | ✅ DANFSe | **homologação real (Produção Restrita)** | produção: habilitação municipal + certificado de produção |
 | **NFS-e** municipal (ABRASF) | ✅ RPS/lote | 1.0/2.01/2.02/2.03/2.06 · declarado, **sem XSD do município** | ✅ | 🔒 **sem cliente SOAP municipal** | 🔒 | 🔒 | ❌ | ✅ | **mock** | contrato + URL + leiaute por município |
 | **NF-e** 4.00 | ✅ | 4.00 · fixture (115 XSD conferidos por SHA-256) | ✅ RSA-SHA1 (fixo no XSD) | 🔒 módulo pronto, **sem chamada** | ✅ **real** `cStat 107` (GO/ES/SC/TO/MT) | 🔒 | ❌ | ✅ DANFE | **homologação real só no status** | credenciamento SEFAZ-GO por emitente/UF |
 | **NFC-e** 65 | ❌ `mod="55"` fixo | 4.00 (mesmo leiaute) | — | 🔒 | 🔒 | 🔒 | ❌ | ✅ cupom (representação) | **PDF apenas** | CSC/`idToken` + QR + contingência definidos pela UF |

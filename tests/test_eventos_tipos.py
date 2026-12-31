@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 from app.core.schemas import raiz_schemas
+from app.nfse.constants import VersaoLeiaute
 from app.nfse.eventos_tipos import (
     TIPOS_DO_CONTRIBUINTE,
     TIPOS_EVENTO,
@@ -86,6 +87,7 @@ class TestTodosContraSchema:
             campos=campos_de_exemplo(codigo),
             ambiente="2",
             dh_evento=DH,
+            versao=VersaoLeiaute.V1_01,
         )
         doc = etree.fromstring(xml)
         assert schema.validate(doc), [f"{e.message}" for e in list(schema.error_log)[:3]]
@@ -99,6 +101,7 @@ class TestTodosContraSchema:
             campos=campos_de_exemplo(codigo),
             ambiente="2",
             dh_evento=DH,
+            versao=VersaoLeiaute.V1_01,
         )
         identificador = etree.fromstring(xml).find(".//{*}infPedReg").get("Id")
         assert identificador.startswith("PRE")
@@ -122,6 +125,7 @@ class TestXDescOficial:
                 campos=campos_de_exemplo(codigo),
                 dh_evento=DH,
                 ambiente="2",
+                versao=VersaoLeiaute.V1_01,
             )
             doc = etree.fromstring(xml)
             assert doc.find(".//{*}xDesc").text == esperado
@@ -136,6 +140,7 @@ class TestXDescOficial:
                 campos={"xDesc": "texto inventado", "cMotivo": "1", "xMotivo": MOTIVO},
                 dh_evento=DH,
                 ambiente="2",
+                versao=VersaoLeiaute.V1_01,
             )
 
 
@@ -149,6 +154,7 @@ class TestValidacaoLocal:
                 campos={"xMotivo": MOTIVO},
                 dh_evento=DH,
                 ambiente="2",
+                versao=VersaoLeiaute.V1_01,
             )
 
     def test_campo_desconhecido_recusado(self) -> None:
@@ -160,19 +166,20 @@ class TestValidacaoLocal:
                 campos={"cMotivo": "1", "xMotivo": MOTIVO, "inventado": "y"},
                 dh_evento=DH,
                 ambiente="2",
+                versao=VersaoLeiaute.V1_01,
             )
 
     def test_motivo_curto_recusado_com_mensagem_util(self) -> None:
         with pytest.raises(ErroDeEventoCatalogo, match="ao menos 15"):
-            validar_campo("xMotivo", "TSMotivo", "curto")
+            validar_campo("xMotivo", "TSMotivo", "curto", versao=VersaoLeiaute.V1_01)
 
     def test_enum_invalido(self) -> None:
         with pytest.raises(ErroDeEventoCatalogo, match="aceita 1, 2, 9"):
-            validar_campo("cMotivo", "TSCodJustCanc", "7")
+            validar_campo("cMotivo", "TSCodJustCanc", "7", versao=VersaoLeiaute.V1_01)
 
     def test_cpf_com_letra_recusado(self) -> None:
         with pytest.raises(ErroDeEventoCatalogo, match="padrão"):
-            validar_campo("CPFAgTrib", "TSCPF", "1114447773A")
+            validar_campo("CPFAgTrib", "TSCPF", "1114447773A", versao=VersaoLeiaute.V1_01)
 
     def test_data_com_z_recusada(self) -> None:
         # O leiaute não aceita 'Z' apesar do tipo se chamar TSDateTimeUTC.
@@ -184,6 +191,7 @@ class TestValidacaoLocal:
                 campos={"cMotivo": "1", "xMotivo": MOTIVO},
                 dh_evento="2026-11-25T16:30:00Z",
                 ambiente="2",
+                versao=VersaoLeiaute.V1_01,
             )
 
     def test_ambiente_invalido(self) -> None:
@@ -195,6 +203,7 @@ class TestValidacaoLocal:
                 campos={"cMotivo": "1", "xMotivo": MOTIVO},
                 ambiente="3",
                 dh_evento=DH,
+                versao=VersaoLeiaute.V1_01,
             )
 
     def test_chave_invalida(self) -> None:
@@ -206,6 +215,7 @@ class TestValidacaoLocal:
                 campos={"cMotivo": "1", "xMotivo": MOTIVO},
                 dh_evento=DH,
                 ambiente="2",
+                versao=VersaoLeiaute.V1_01,
             )
 
     def test_escaping(self, schema: etree.XMLSchema) -> None:
@@ -216,6 +226,7 @@ class TestValidacaoLocal:
             campos={"cMotivo": "1", "xMotivo": 'Motivo com "aspas" & <tags>'},
             dh_evento=DH,
             ambiente="2",
+            versao=VersaoLeiaute.V1_01,
         )
         doc = etree.fromstring(xml)
         assert schema.validate(doc)
@@ -232,6 +243,7 @@ class TestSubstituicao:
                 campos={"cMotivo": "01"},
                 dh_evento=DH,
                 ambiente="2",
+                versao=VersaoLeiaute.V1_01,
             )
 
     def test_com_chave_substituta_valida(self, schema: etree.XMLSchema) -> None:
@@ -242,5 +254,6 @@ class TestSubstituicao:
             campos={"cMotivo": "01", "chSubstituta": OUTRA_CHAVE},
             dh_evento=DH,
             ambiente="2",
+            versao=VersaoLeiaute.V1_01,
         )
         assert schema.validate(etree.fromstring(xml))

@@ -49,7 +49,7 @@ def _cliente_sefin_sem_mtls() -> SefinNacionalClient:
     from app.db.models.enums import AmbienteFiscal
 
     cliente = object.__new__(SefinNacionalClient)
-    cliente.versao_leiaute = VersaoLeiaute.V1_01
+    cliente.versao_leiaute = VersaoLeiaute.V1_02
     cliente.prefixo_adn_contribuintes = "/contribuintes"
     cliente.ambiente = AmbienteFiscal.HOMOLOGACAO
     cliente.base_url = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
@@ -112,7 +112,7 @@ class TestAdapterNacional:
             "</infDPS></DPS>"
         ).encode()
 
-        xml = _nfse_de_dps(dps, "1" * 50)
+        xml = _nfse_de_dps(dps, "1" * 50, versao=VersaoLeiaute.V1_01)
 
         # O valor original é preservado no documento; só a base de IBS/CBS cai a zero.
         assert b"<vServ>abc</vServ>" in xml
@@ -166,11 +166,11 @@ DH_EVENTO = "2026-11-25T16:30:00+00:00"
 class TestTetoEMinimoDoCatalogoDeEventos:
     def test_campo_em_branco_recusado_antes_do_schema(self) -> None:
         with pytest.raises(ErroDeEventoCatalogo, match="não pode ser vazio"):
-            validar_campo("xMotivo", "TSMotivo", "   ")
+            validar_campo("xMotivo", "TSMotivo", "   ", versao=VersaoLeiaute.V1_01)
 
     def test_motivo_acima_do_teto_recusado(self) -> None:
         with pytest.raises(ErroDeEventoCatalogo, match="no máximo 255"):
-            validar_campo("xMotivo", "TSMotivo", "x" * 256)
+            validar_campo("xMotivo", "TSMotivo", "x" * 256, versao=VersaoLeiaute.V1_01)
 
     def test_cnpj_autor_com_forma_errada_recusado(self) -> None:
         with pytest.raises(ErroDeEventoCatalogo, match="CNPJAutor"):
@@ -181,6 +181,7 @@ class TestTetoEMinimoDoCatalogoDeEventos:
                 campos={"cMotivo": "1", "xMotivo": MOTIVO_EVENTO},
                 dh_evento=DH_EVENTO,
                 ambiente="2",
+                versao=VersaoLeiaute.V1_01,
             )
 
 

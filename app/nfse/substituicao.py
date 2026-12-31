@@ -483,8 +483,8 @@ async def substituir(
     )
     if not perfil(versao).chave_valida(chave_original):
         raise SubstituicaoInvalida(
-            f"a NFS-e substituída tem chave do leiaute 1.02 e a DPS sairia no {versao.value}, cujo chSubstda não a "
-            "aceita (TSChaveNFSe)"
+            f"a chave da NFS-e substituída não cabe no chSubstda do leiaute {versao.value}, em que a DPS sairia "
+            "(TSChaveNFSe)"
         )
     if conteudo is None:
         _conferir_configuracao(config, regime, nota.d_compet, agora.date())

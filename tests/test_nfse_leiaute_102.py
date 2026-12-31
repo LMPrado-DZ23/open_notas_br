@@ -310,14 +310,19 @@ class TestPerfisSaoOsDoXsd:
 # Versão por envio e endpoints
 # ---------------------------------------------------------------------------
 class TestVersaoParaEmissao:
-    def test_homologacao_fica_no_101(self) -> None:
+    @pytest.mark.parametrize("preferencia", ["1.01", "1.02", None])
+    @pytest.mark.parametrize("quando", [PRODUCAO_DEZEMBRO, datetime(2026, 12, 1, tzinfo=FUSO_BR)])
+    def test_homologacao_e_sempre_102(self, quando: datetime, preferencia: str | None) -> None:
+        """A preferência é só da produção, e a data da virada também."""
         assert (
-            versao_para_emissao(AmbienteFiscal.HOMOLOGACAO, PRODUCAO_DEZEMBRO)
-            is VersaoLeiaute.V1_01
+            versao_para_emissao(
+                AmbienteFiscal.HOMOLOGACAO, quando, preferencia_producao=preferencia
+            )
+            is VersaoLeiaute.V1_02
         )
 
     def test_producao_antes_do_v2_e_101(self) -> None:
-        antes = datetime(2026, 12, 6, 23, 59, tzinfo=FUSO_BR)
+        antes = datetime(2026, 12, 8, 19, 59, tzinfo=FUSO_BR)
         assert versao_para_emissao(AmbienteFiscal.PRODUCAO, antes) is VersaoLeiaute.V1_01
 
     def test_producao_a_partir_do_v2_e_102(self) -> None:
@@ -327,7 +332,7 @@ class TestVersaoParaEmissao:
 
     def test_data_sem_fuso_vale_como_brasilia(self) -> None:
         assert (
-            versao_para_emissao(AmbienteFiscal.PRODUCAO, datetime(2026, 12, 7, 0, 0))
+            versao_para_emissao(AmbienteFiscal.PRODUCAO, datetime(2026, 12, 8, 20, 0))
             is VersaoLeiaute.V1_02
         )
 
@@ -411,17 +416,25 @@ class TestRegistroDeEndpoints:
         fonte = next(f for f in dados["fontes"] if f["id"] == registro.fonte)
         assert (RAIZ / fonte["arquivo"]).is_file()
 
-    @pytest.mark.parametrize("ambiente", list(AmbienteFiscal))
-    def test_101_continua_nos_endpoints_antigos(self, ambiente: AmbienteFiscal) -> None:
-        registro = enderecos(ambiente, VersaoLeiaute.V1_01)
+    @pytest.mark.parametrize(
+        ("ambiente", "versao"),
+        [
+            (AmbienteFiscal.PRODUCAO, VersaoLeiaute.V1_01),
+            (AmbienteFiscal.HOMOLOGACAO, VersaoLeiaute.V1_02),
+        ],
+    )
+    def test_endpoints_antigos(self, ambiente: AmbienteFiscal, versao: VersaoLeiaute) -> None:
+        """O 1.01 de produção e a Produção Restrita, que recebe o 1.02 no endereço de sempre."""
+        registro = enderecos(ambiente, versao)
         assert registro.sefin.endswith("/SefinNacional")
         assert registro.prefixo_adn_contribuintes == "/contribuintes"
-        assert constants.sefin_url(ambiente) == registro.sefin
-        assert constants.adn_url(ambiente) == registro.adn
+        assert registro.pendencia is None
+        assert constants.sefin_url(ambiente, versao) == registro.sefin
+        assert constants.adn_url(ambiente, versao) == registro.adn
 
-    def test_homologacao_102_nao_tem_endpoint(self) -> None:
-        with pytest.raises(LeiauteIndisponivel, match="não publica"):
-            enderecos(AmbienteFiscal.HOMOLOGACAO, VersaoLeiaute.V1_02)
+    def test_homologacao_101_nao_tem_endpoint(self) -> None:
+        with pytest.raises(LeiauteIndisponivel, match="não há endpoint cadastrado"):
+            enderecos(AmbienteFiscal.HOMOLOGACAO, VersaoLeiaute.V1_01)
 
     def test_url_por_versao(self) -> None:
         assert constants.sefin_url(AmbienteFiscal.PRODUCAO, VersaoLeiaute.V1_02) == (
@@ -504,9 +517,9 @@ class TestClientePorVersao:
         assert emissao.value.tipo is TipoErroFiscal.VALIDACAO_LOCAL
         assert capturadas == []
 
-    def test_homologacao_102_recusada_na_construcao(self) -> None:
+    def test_homologacao_101_recusada_na_construcao(self) -> None:
         with pytest.raises(LeiauteIndisponivel):
-            SefinNacionalClient(AmbienteFiscal.HOMOLOGACAO, versao_leiaute=VersaoLeiaute.V1_02)
+            SefinNacionalClient(AmbienteFiscal.HOMOLOGACAO, versao_leiaute=VersaoLeiaute.V1_01)
 
 
 # ---------------------------------------------------------------------------
@@ -526,9 +539,10 @@ class TestDpsPorVersao:
         assert _erros(schemas_dps[VersaoLeiaute.V1_01], xml) == []
         assert _erros(schemas_dps[VersaoLeiaute.V1_02], xml) != []
 
-    def test_homologacao_sai_101(self, schemas_dps) -> None:
+    def test_homologacao_sai_102(self, schemas_dps) -> None:
         xml = dps_para_bytes(_entrada(ambiente=AmbienteFiscal.HOMOLOGACAO))
-        assert _erros(schemas_dps[VersaoLeiaute.V1_01], xml) == []
+        assert b'versao="1.02"' in xml
+        assert _erros(schemas_dps[VersaoLeiaute.V1_02], xml) == []
 
     def test_dps_102_assinada_valida(self, schemas_dps) -> None:
         from app.certificates.cofre import CertificadoA1
@@ -1166,7 +1180,7 @@ class TestEventos102:
 
     def test_chave_nova_recusada_no_101(self) -> None:
         with pytest.raises(ErroDeEvento, match=r"1\.01"):
-            id_pedido_evento(CHAVE_102, "101101")
+            id_pedido_evento(CHAVE_102, "101101", versao=VersaoLeiaute.V1_01)
         assert id_pedido_evento(CHAVE_102, "101101", VersaoLeiaute.V1_02) == f"PRE{CHAVE_102}101101"
 
     def test_chave_antiga_vale_no_102(self) -> None:
@@ -1202,13 +1216,21 @@ class TestEventos102:
     def test_evento_generico_recusa_chave_nova_no_101(self) -> None:
         with pytest.raises(ErroDeEventoCatalogo, match=r"1\.01"):
             construir_evento(
-                "202201", chave=CHAVE_102, cnpj_autor=CNPJ, campos={}, ambiente="1", dh_evento=DH
+                "202201",
+                chave=CHAVE_102,
+                cnpj_autor=CNPJ,
+                campos={},
+                ambiente="1",
+                dh_evento=DH,
+                versao=VersaoLeiaute.V1_01,
             )
 
     def test_referencia_a_evento_segue_a_versao(self) -> None:
         validar_campo("idEvManifRej", "TSIdNumEvento", ID_EVENTO_102, VersaoLeiaute.V1_02)
         with pytest.raises(ErroDeEventoCatalogo, match="padrão"):
-            validar_campo("idEvManifRej", "TSIdNumEvento", ID_EVENTO_102)
+            validar_campo(
+                "idEvManifRej", "TSIdNumEvento", ID_EVENTO_102, versao=VersaoLeiaute.V1_01
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -1290,7 +1312,7 @@ class TestDuble:
 
     def test_101_nao_leva_representacao(self) -> None:
         adapter = SefinMockAdapter(representacao=("1", "11144477735"))
-        resposta = adapter.emitir(dps_para_bytes(_entrada(ambiente=AmbienteFiscal.HOMOLOGACAO)))
+        resposta = adapter.emitir(dps_para_bytes(_entrada(versao_leiaute=VersaoLeiaute.V1_01)))
         assert ler_nfse(resposta.nfse_xml).emit_repres is None
         assert resposta.chave_acesso.isdigit()
 
@@ -1337,9 +1359,10 @@ class TestDuble:
                 )
                 assert lidos == campos
 
-    def test_105102_do_duble_so_difere_do_xsd_pela_assinatura(self) -> None:
+    @pytest.mark.parametrize("versao", list(VersaoLeiaute))
+    def test_105102_do_duble_so_difere_do_xsd_pela_assinatura(self, versao: VersaoLeiaute) -> None:
         adapter = SefinMockAdapter()
-        dps = dps_para_bytes(_entrada(ambiente=AmbienteFiscal.HOMOLOGACAO)).decode()
+        dps = dps_para_bytes(_entrada(versao_leiaute=versao)).decode()
         subst = (
             f"<subst><chSubstda>{CHAVE_101}</chSubstda><cMotivo>99</cMotivo>"
             f"<xMotivo>{MOTIVO}</xMotivo></subst>"
@@ -1347,7 +1370,7 @@ class TestDuble:
         adapter.emitir(re.sub("<prest>", f"{subst}<prest>", dps, count=1).encode())
         xml = adapter.consultar_evento(CHAVE_101, "105102")
         assert xml is not None
-        (erro,) = _erros(_schema(VersaoLeiaute.V1_01, "evento"), xml)
+        (erro,) = _erros(_schema(versao, "evento"), xml)
         assert "Signature" in erro
 
     def test_evento_sai_na_versao_do_pedido(self) -> None:
@@ -1365,8 +1388,15 @@ class TestDocumentoAutorizado:
         ],
     )
     def test_versao_da_nota(self, autorizado, assinado, esperado) -> None:
-        documento = SimpleNamespace(xml_autorizado=autorizado, xml_assinado=assinado)
-        assert DocumentoAutorizado(documento, CHAVE_102).versao_leiaute is esperado  # type: ignore[arg-type]
+        """Produção segue a nota; a homologação trabalha só no 1.02."""
+        for ambiente, versao in (
+            (AmbienteFiscal.PRODUCAO, esperado),
+            (AmbienteFiscal.HOMOLOGACAO, VersaoLeiaute.V1_02),
+        ):
+            documento = SimpleNamespace(
+                xml_autorizado=autorizado, xml_assinado=assinado, ambiente=ambiente
+            )
+            assert DocumentoAutorizado(documento, CHAVE_102).versao_leiaute is versao  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------

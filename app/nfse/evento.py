@@ -44,7 +44,7 @@ from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
 from notasbr.cadastros import forma_cnpj
 
-#: Código do evento de cancelamento no leiaute 1.01.
+#: Código do evento de cancelamento (1.01 e 1.02).
 TIPO_CANCELAMENTO = "101101"
 
 #: Nome do grupo do evento no XML.
@@ -66,7 +66,7 @@ class ErroDeEvento(Exception):
     """Pedido de evento inválido segundo o leiaute."""
 
 
-def id_pedido_evento(chave: str, tipo: str, versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> str:
+def id_pedido_evento(chave: str, tipo: str, versao: VersaoLeiaute) -> str:
     """`Id` do **pedido** de registro: `PRE` + chave (50) + tipo do evento (6) = 59.
 
     Confirmado no XSD pelo pattern `PRE[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}` (1.01) ou
@@ -104,11 +104,11 @@ class PedidoCancelamento:
     x_motivo: str
     #: `tpAmb` (1 produção, 2 homologação), sem padrão: vem do ambiente do documento (`app.core.ambiente`).
     ambiente: str
+    #: Versão do leiaute do pedido (`DocumentoAutorizado.versao_leiaute`, ADR 0017), sem padrão: depende do ambiente.
+    versao: VersaoLeiaute
     sequencia: int = 1
     dh_evento: datetime | None = None
     ver_aplic: str = "notasbr-1.0"
-    #: Versão do leiaute do pedido: a da NFS-e cancelada (ADR 0017).
-    versao: VersaoLeiaute = VersaoLeiaute.V1_01
 
     def validar(self) -> None:
         """Valida contra as regras do schema, com mensagem melhor que a da SEFIN."""

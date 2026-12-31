@@ -161,7 +161,7 @@ async def test_onb_010_120_a_dps_leva_o_que_o_pedido_diz_e_nada_da_configuracao(
     assert resposta.json()["estado"] == "autorizado"
 
     (dps,) = dps_enviadas(sefin)
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     enviado = tags(dps)
     for tag in ("verAplic", "serie", "nDPS", "tpAmb", "finNFSe"):
         assert enviado.pop(tag)
@@ -333,7 +333,7 @@ async def test_onb_120_os_grupos_do_leiaute_saem_do_pedido_e_validam_no_xsd(
     resposta = await emitir(cliente, normal, pedido)
     assert resposta.status_code == 201, resposta.text
     (dps,) = dps_enviadas(sefin)
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     enviado = tags(dps)
     for caminho, valor in {
         "toma/CPF": "11144477735",
@@ -390,7 +390,7 @@ async def test_onb_120_exportacao_com_pais_do_resultado(cliente, normal, sefin) 
     resposta = await emitir(cliente, normal, pedido)
     assert resposta.status_code == 201, resposta.text
     (dps,) = dps_enviadas(sefin)
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     enviado = tags(dps)
     assert enviado["valores/trib/tribMun/cPaisResult"] == "US"
     assert enviado["serv/comExt/vFatura"] == "30.00"
@@ -451,7 +451,7 @@ async def test_onb_120_locacao_e_condominio_saem_do_pedido(cliente, normal, sefi
         assert resposta.status_code == 201, resposta.text
     da_locacao, do_condominio = dps_enviadas(sefin)
     for dps in (da_locacao, do_condominio):
-        assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+        assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     assert tags(da_locacao)["IBSCBS/imovel/gLocacao/pCopropriedade"] == "50.00"
     assert tags(da_locacao)["IBSCBS/imovel/gUnidImob/end/CEP"] == "01001000"
     assert tags(do_condominio)["IBSCBS/condominios/gCobranca/gDetCobranca/vDetCobranca"] == "0.50"
@@ -677,14 +677,14 @@ async def test_onb_123_sem_nota_autorizada_nao_ha_apurado(cliente, normal, sefin
 
 
 async def test_onb_124_a_resposta_diz_a_versao_em_que_a_dps_saiu(cliente, normal, sefin) -> None:
-    """Homologação é 1.01: a versão é a da DPS enviada, na nota autorizada e na recusada, que não tem documento."""
+    """Homologação é 1.02: a versão é a da DPS enviada, na nota autorizada e na recusada, que não tem documento."""
     autorizada = (await emitir(cliente, normal, corpo())).json()
     sefin.falhar_emissao = ErroSefin(
         TipoErroFiscal.REJEICAO, "a SEFIN recusou", [MensagemSefin("E0120", "IM não cadastrada")]
     )
     recusada = (await emitir(cliente, normal, corpo())).json()
     for doc, dps in zip((autorizada, recusada), dps_enviadas(sefin), strict=True):
-        assert doc["leiaute"]["versao"] == versao_do_xml(dps).value == "1.01"
+        assert doc["leiaute"]["versao"] == versao_do_xml(dps).value == "1.02"
 
 
 # ---------------------------------------------------------------------------- substituição
@@ -730,7 +730,7 @@ async def test_onb_122_substitui_com_vinculo_aviso_e_xml_do_105102(
         "situacao": "substituida",
     }
     dps = dps_enviadas(sefin)[-1]
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     enviado = tags(dps)
     assert enviado["subst/chSubstda"] == emitida["chave"]
     assert (enviado["subst/cMotivo"], enviado["subst/xMotivo"]) == ("99", MOTIVO)
@@ -1499,7 +1499,7 @@ async def test_trecho_de_rodovia_e_local_da_prestacao_no_22_01(cliente, normal, 
     assert resposta.status_code == 201, resposta.text
     (dps,) = dps_enviadas(sefin)
     assert tags(dps)["serv/locPrest/cLocPrestacao"] == "9900001"
-    assert _erros(_schema(VersaoLeiaute.V1_01, "DPS"), dps) == []
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), dps) == []
     assert (await ler(cliente, normal, f"{pedido['referencia']}/pdf")).status_code == 200
     outro_servico = corpo(documento__serv__locPrest=trecho)
     recusado = await emitir(cliente, normal, outro_servico)
