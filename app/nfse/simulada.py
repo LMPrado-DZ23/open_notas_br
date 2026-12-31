@@ -54,7 +54,7 @@ async def adapter_da_nota(
     if not await nota_simulada(sessao, invoice):
         return adapter
     marcar_resposta_simulada()
-    return adapter or await duble_da_nota(sessao, invoice, documento)
+    return await duble_da_nota(sessao, invoice, documento)
 
 
 async def transporte_da_nota(

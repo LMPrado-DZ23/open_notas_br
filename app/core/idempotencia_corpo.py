@@ -121,6 +121,23 @@ def marca(rota: str, assinatura: str) -> dict[str, Any]:
     return {CAMPO_IMPRESSAO: str(assinatura), CAMPO_ROTA: rota}
 
 
+#: Começo da chave da fatura que nasce no `/v2` (`app.api.v2.nfse.chave_da_fatura`): é ela que liga a NFS-e ao registro.
+PREFIXO_DO_V2 = "v2:"
+
+
+def recusar_chave_do_v2(chave: str, *, gravada: bool) -> None:
+    """A chave que o cliente escolhe não pode ter o começo das do `/v2`: ligaria a nota dele ao registro de outro pedido.
+
+    `gravada`: já há fatura ou lote com ela. A repetição de quem a usou antes desta regra continua valendo.
+    """
+    if chave.startswith(PREFIXO_DO_V2) and not gravada:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"a chave de idempotência não pode começar com `{PREFIXO_DO_V2}`: esse começo é do contrato v2",
+            proxima_acao="use outra Idempotency-Key para este pedido",
+        )
+
+
 def conflito() -> ErroDeCliente:
     return ErroDeCliente(
         CodigoErro.IDEMPOTENCIA_CONFLITO,
