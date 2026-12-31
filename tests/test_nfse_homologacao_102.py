@@ -14,6 +14,7 @@ import re
 import uuid
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -67,6 +68,30 @@ def _erro(codigo: str, descricao: str) -> httpx.Response:
     return httpx.Response(400, json={"erros": [{"codigo": codigo, "descricao": descricao}]})
 
 
+#: A resposta real de 25/11/2026 para a DPS que não gerou nota (`docs/REFERENCIAS.md`, §11).
+SEM_NOTA = httpx.Response(
+    404,
+    json=json.loads(
+        (Path(__file__).parent / "fixtures/sefins/dps_nao_encontrada.json").read_text("utf-8")
+    ),
+)
+#: 404 que não vem da consulta da DPS: não prova nada.
+OUTROS_404 = {
+    "html": httpx.Response(
+        404, html="<html><body>404 - File or directory not found.</body></html>"
+    ),
+    "vazio": httpx.Response(404),
+    "sem-codigo": httpx.Response(404, json={"erro": "E2404"}),
+    "outro-codigo": httpx.Response(
+        404, json={"erro": {"codigo": "E2401", "descricao": "Chave de acesso não encontrada."}}
+    ),
+    "fora-do-envelope": httpx.Response(404, json={"codigo": "E2404", "descricao": "x"}),
+    "dois-codigos": httpx.Response(
+        404, json={"erros": [{"codigo": "E2404"}, {"codigo": "E9999", "descricao": "x"}]}
+    ),
+}
+
+
 class Restrita:
     """A Produção Restrita vista pelo fio, com memória entre requisições."""
 
@@ -118,7 +143,7 @@ class Restrita:
         if not re.fullmatch(r"[0-9A-Z]{42}", identificador):
             return _erro("E2400", "o ID da DPS deve conter 42 números")
         chave = self.duble.consultar_dps(f"DPS{identificador}")
-        return httpx.Response(200 if chave else 404, json={"chaveAcesso": chave})
+        return httpx.Response(200, json={"chaveAcesso": chave}) if chave else SEM_NOTA
 
     def _evento(self, chave: str, pedido: bytes) -> httpx.Response:
         self.eventos.append(pedido)
@@ -225,6 +250,16 @@ def _em_101(xml: str | None) -> str:
     return xml.replace('versao="1.02"', 'versao="1.01"')
 
 
+async def _varrer(servidor: Restrita) -> None:
+    """Uma volta do varredor sobre a fatura parada, que consulta a DPS e não conclui nenhuma nota."""
+    antes = len(servidor.pedidos)
+    async with obter_sessionmaker()() as sessao:
+        # Corte uma hora à frente: a idade da fatura não é o que se testa aqui.
+        achadas = await servico.reconciliar_pendentes(sessao, settings=_sefin_real(), idade_min=-60)
+    assert achadas == []
+    assert [metodo for metodo, _ in servidor.pedidos[antes:]] == ["GET"]
+
+
 def _posts(servidor: Restrita, sufixo: str = "/nfse") -> list[str]:
     return [url for metodo, url in servidor.pedidos if metodo == "POST" and url.endswith(sufixo)]
 
@@ -290,18 +325,23 @@ class TestPelasRotas:
         assert [versao_do_xml(pedido) for pedido in restrita.eventos] == [VersaoLeiaute.V1_02]
         assert [fatura.status for fatura in await _faturas()] == [StatusFatura.CANCELADA]
 
-    async def test_outro_evento_de_nota_antiga_sai_no_102(self, cliente, tenant, restrita) -> None:
-        _, identificador = await _emitir("v1", cliente, tenant, "homologacao-102-c")
+    @pytest.mark.parametrize("rota", ["v1", "v2"])
+    async def test_outro_evento_de_nota_antiga_sai_no_102(
+        self, cliente, tenant, restrita, rota: str
+    ) -> None:
+        _, identificador = await _emitir(rota, cliente, tenant, "homologacao-102-c")
         await _reassinar_como_101()
+        if rota == "v1":
+            url = f"/v1/emissoes/{identificador}/eventos"
+            pedido = {"codigo": "202201", "campos": {}}
+        else:
+            url = f"{V2}/{identificador}/eventos"
+            pedido = {"tipo": "confirmacao_prestador", "idempotencia": "evento-0001", "dados": {}}
 
-        resposta = await cliente.post(
-            f"/v1/emissoes/{identificador}/eventos",
-            json={"codigo": "202201", "campos": {}},
-            headers=cabecalho(tenant),
-        )
+        resposta = await cliente.post(url, json=pedido, headers=cabecalho(tenant))
 
         assert resposta.status_code in (200, 201), resposta.text
-        assert [versao_do_xml(pedido) for pedido in restrita.eventos] == [VersaoLeiaute.V1_02]
+        assert [versao_do_xml(xml) for xml in restrita.eventos] == [VersaoLeiaute.V1_02]
 
     @pytest.mark.parametrize("da_nota", ["1.01", "1.02"])
     @pytest.mark.parametrize("rota", ["v1", "v2"])
@@ -404,9 +444,10 @@ class TestSemDuplicar:
         ("consulta", "estado"),
         [
             (_erro("E2400", "identificador fora do formato"), StatusFatura.PROCESSANDO),
-            (httpx.Response(404, json={}), StatusFatura.REJEITADA),
+            (OUTROS_404["html"], StatusFatura.PROCESSANDO),
+            (SEM_NOTA, StatusFatura.REJEITADA),
         ],
-        ids=["400", "404"],
+        ids=["400", "404-html", "404-E2404"],
     )
     async def test_reenvio_recusado_so_vira_rejeicao_com_o_404(
         self, cliente, tenant, restrita, consulta: httpx.Response, estado: StatusFatura
@@ -429,6 +470,86 @@ class TestSemDuplicar:
 
         assert len(restrita.dps) == 2
         assert [fatura.status for fatura in await _faturas()] == [estado]
+
+    @pytest.mark.parametrize("consulta", OUTROS_404.values(), ids=OUTROS_404)
+    async def test_404_que_nao_e_da_dps_nao_libera_outra_nota(
+        self, cliente, tenant, restrita, consulta: httpx.Response
+    ) -> None:
+        """A nota existe e a consulta volta um 404 de rota: a referência segue incerta e a venda não emite outra."""
+        restrita.depois = QuedaDoProcesso()
+        await derrubada(_emitir("v2", cliente, tenant, "venda-1"))
+        restrita.depois, restrita.da_consulta = None, consulta
+        await _vencer()
+        primeira = _referencia("venda-1")
+
+        lida = await cliente.post(f"{V2}/{primeira}/reconsultar", headers=cabecalho(tenant))
+        nova = {**corpo(), "referencia": _referencia("venda-2"), "substitui_referencia": primeira}
+        outra = await cliente.post(
+            V2, json=nova, headers={**cabecalho(tenant), "Idempotency-Key": nova["referencia"]}
+        )
+
+        assert len(restrita.duble._emitidas) == 1
+        assert lida.json()["estado"] == "situacao_incerta", lida.text
+        assert outra.status_code == 409, outra.text
+
+    @pytest.mark.parametrize("consulta", OUTROS_404.values(), ids=OUTROS_404)
+    async def test_substituta_com_404_que_nao_e_da_dps_segue_em_aberto(
+        self, cliente, tenant, restrita, consulta: httpx.Response
+    ) -> None:
+        _, original = await _emitir("v1", cliente, tenant, "substituida-1")
+        restrita.depois = QuedaDoProcesso()
+        await derrubada(self._substituir(cliente, tenant, original, "substituta-1"))
+        restrita.depois, restrita.da_consulta = None, consulta
+        await _vencer()
+
+        substituta = (await _faturas())[-1]
+        await cliente.post(f"/v1/emissoes/{substituta.id}/reconciliar", headers=cabecalho(tenant))
+        outra = await self._substituir(cliente, tenant, original, "substituta-2")
+
+        assert outra.status_code == 409, outra.text
+        assert len(restrita.dps) == 2
+        assert (await _faturas())[-1].status is StatusFatura.PROCESSANDO
+
+    @staticmethod
+    async def _substituir(cliente, tenant, original: str, chave: str) -> httpx.Response:
+        return await cliente.post(
+            f"/v1/emissoes/{original}/substituicao",
+            json={
+                "valor": "1500.00",
+                "descricao": DESCRICAO,
+                "codigo_cancelamento": "99",
+                "motivo": MOTIVO,
+            },
+            headers={**cabecalho(tenant), "Idempotency-Key": chave},
+        )
+
+    async def test_dps_102_sem_nota_nao_e_encerrada_pela_reconciliacao(
+        self, cliente, tenant, restrita
+    ) -> None:
+        """A DPS atual ainda pode ser reenviada, a mesma, pela repetição do pedido."""
+        restrita.processa, restrita.depois = False, QuedaDoProcesso()
+        await derrubada(_emitir("v1", cliente, tenant, "sem-nota-102"))
+        restrita.processa, restrita.depois = True, None
+        await _vencer()
+
+        await _varrer(restrita)
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.PROCESSANDO]
+
+        await _vencer()
+        repetida = await emitir(cliente, tenant, "sem-nota-102", descricao=DESCRICAO)
+        assert repetida.status_code == 200, repetida.text
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.AUTORIZADA]
+        assert len(set(restrita.dps)) == len(restrita.duble._emitidas) == 1
+
+    async def test_varredor_com_404_que_nao_e_da_dps(self, cliente, tenant, restrita) -> None:
+        restrita.depois = QuedaDoProcesso()
+        await derrubada(_emitir("v1", cliente, tenant, "varredor-404"))
+        restrita.depois, restrita.da_consulta = None, OUTROS_404["html"]
+        await _vencer()
+
+        await _varrer(restrita)
+
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.PROCESSANDO]
 
 
 class TestTentativaAntigaEm101:
@@ -472,11 +593,68 @@ class TestTentativaAntigaEm101:
         assert nova.status_code == 201, nova.text
         assert versao_do_xml(restrita.dps[-1]) is VersaoLeiaute.V1_02
 
-    async def test_consulta_que_falha_deixa_a_tentativa_em_aberto(
+    @pytest.mark.parametrize("como", ["reconciliar", "varredor"])
+    async def test_sem_nota_a_reconciliacao_tambem_encerra(
+        self, cliente, tenant, restrita, como: str
+    ) -> None:
+        identificador = await self._caida(cliente, tenant, restrita, processou=False)
+
+        if como == "reconciliar":
+            resposta = await cliente.post(
+                f"/v1/emissoes/{identificador}/reconciliar", headers=cabecalho(tenant)
+            )
+            assert resposta.status_code == 200, resposta.text
+            assert resposta.json()["status"] == "error"
+        else:
+            await _varrer(restrita)
+
+        (fatura,) = await _faturas()
+        assert fatura.status is StatusFatura.ERRO and "leiaute 1.01" in (fatura.erro or "")
+        assert len(restrita.dps) == 1
+
+    async def test_sem_nota_a_reconsulta_do_v2_diz_o_motivo(
         self, cliente, tenant, restrita
     ) -> None:
-        await self._caida(cliente, tenant, restrita, processou=False)
-        restrita.da_consulta = _erro("E2400", "identificador fora do formato")
+        restrita.processa, restrita.depois = False, QuedaDoProcesso()
+        await derrubada(_emitir("v2", cliente, tenant, "tentativa-antiga"))
+        restrita.depois = None
+        await _reassinar_como_101()
+        await _vencer()
+
+        resposta = await cliente.post(
+            f"{V2}/{_referencia('tentativa-antiga')}/reconsultar", headers=cabecalho(tenant)
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["estado"] == "erro_envio"
+        assert "leiaute 1.01" in resposta.text and "outra referência" in resposta.text
+
+    async def test_envio_em_curso_nao_e_encerrado(self, cliente, tenant, restrita) -> None:
+        """Dentro da reserva a DPS pode estar a caminho: o E2404 de agora ainda não é desfecho."""
+        restrita.processa, restrita.depois = False, QuedaDoProcesso()
+        await derrubada(_emitir("v1", cliente, tenant, "tentativa-antiga"))
+        await _reassinar_como_101()
+        (fatura,) = await _faturas()
+
+        await cliente.post(f"/v1/emissoes/{fatura.id}/reconciliar", headers=cabecalho(tenant))
+
+        assert [fatura.status for fatura in await _faturas()] == [StatusFatura.PROCESSANDO]
+
+    @pytest.mark.parametrize("como", ["repeticao", "reconciliar"])
+    @pytest.mark.parametrize(
+        "consulta",
+        [_erro("E2400", "identificador fora do formato"), *OUTROS_404.values()],
+        ids=["400", *OUTROS_404],
+    )
+    async def test_consulta_que_falha_deixa_a_tentativa_em_aberto(
+        self, cliente, tenant, restrita, consulta: httpx.Response, como: str
+    ) -> None:
+        identificador = await self._caida(cliente, tenant, restrita, processou=False)
+        restrita.da_consulta = consulta
+        if como == "reconciliar":
+            await cliente.post(
+                f"/v1/emissoes/{identificador}/reconciliar", headers=cabecalho(tenant)
+            )
 
         await emitir(cliente, tenant, "tentativa-antiga", descricao=DESCRICAO)
 
@@ -547,8 +725,6 @@ class TestRegra:
 
 
 def _pagina(nome: str) -> str:
-    from pathlib import Path
-
     pasta = Path(__file__).resolve().parent.parent / "sources/oficiais/nfse-102-2026-12-31"
     texto = (pasta / nome).read_text(encoding="utf-8")
     # O conteúdo está no JSON do HTML, com `<`, `>` e `/` escapados.
@@ -648,7 +824,7 @@ class TestIdentificadorNaUrl:
 
         def responder(pedido: httpx.Request) -> httpx.Response:
             urls.append(str(pedido.url))
-            return httpx.Response(404, json={})
+            return SEM_NOTA if pedido.method == "GET" else httpx.Response(404)
 
         with SefinNacionalClient(
             ambiente,
@@ -656,7 +832,7 @@ class TestIdentificadorNaUrl:
             versao_leiaute=VersaoLeiaute.V1_02,
         ) as cliente:
             assert not getattr(cliente, consulta)(f"DPS{identificador}")
-        assert [url.rsplit("/", 1)[1] for url in urls] == [identificador]
+        assert {url.rsplit("/", 1)[1] for url in urls} == {identificador}
 
 
 async def test_recuperacao_diz_se_a_ausencia_foi_provada() -> None:

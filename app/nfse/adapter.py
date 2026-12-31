@@ -7,7 +7,7 @@ Contrato confirmado na implementação de referência (ver `docs/REFERENCIAS.md`
 
 - emissão: ``POST {sefin}/nfse`` com ``{"dpsXmlGZipB64": ...}`` →
   ``{"chaveAcesso": ..., "nfseXmlGZipB64": ...}``
-- consulta de DPS: ``GET {sefin}/dps/{id}`` → 404 quando não existe; `id` sem o literal `DPS` (`_id_na_url`)
+- consulta de DPS: ``GET {sefin}/dps/{id}`` → 404 com `E2404` quando não existe; `id` sem o literal `DPS` (`_id_na_url`)
 - consulta de NFS-e: ``GET {sefin}/nfse/{chave}``
 - evento: ``POST {sefin}/nfse/{chave}/eventos`` com
   ``{"pedidoRegistroEventoXmlGZipB64": ...}``
@@ -77,6 +77,9 @@ logger = logging.getLogger(__name__)
 
 #: Namespace do XML de NFS-e (mesmo da DPS).
 NS_NFSE_MOCK = "http://www.sped.fazenda.gov.br/nfse"
+
+#: "Não foi gerada uma NFS-e com o identificador de DPS informado" (`docs/REFERENCIAS.md`, §11).
+CODIGO_DPS_SEM_NOTA = "E2404"
 
 #: Pendência nomeada: a página oficial das APIs (`F-ADN-APIS-ENDERECOS-20261231`) não lista a do DANFSe e o manual do
 #: ADN v2.1 só dá a rota relativa. Sem fonte da base, a consulta nasce desligada.
@@ -195,6 +198,21 @@ def _decodificar_xml(valor: Any) -> bytes | None:
         return ungzip_b64(valor)
     except ErroSefin:
         return valor.encode("utf-8", errors="replace")
+
+
+def _sefin_nega_a_dps(resultado: ResultadoHTTP) -> bool:
+    """A SEFIN afirma que a DPS não gerou nota: 404 com o envelope de erro dela e só o código `E2404`.
+
+    Resposta real de 25/11/2026 (`docs/REFERENCIAS.md`, §11): `{"tipoAmbiente", "dataHoraProcessamento", "erro": {"codigo":
+    "E2404", "descricao"}}`. O mesmo servidor responde 404 em HTML a rota inexistente (§11.2), e isso não diz nada da DPS.
+    `tipoAmbiente` veio 0 nessa resposta e não entra na decisão.
+    """
+    if resultado.status_code != 404:
+        return False
+    erro = _get(resultado.json, "erro") or _get(resultado.json, "erros")
+    return [mensagem.codigo for mensagem in extrair_mensagens({"erro": erro})] == [
+        CODIGO_DPS_SEM_NOTA
+    ]
 
 
 def _id_na_url(id_dps: str) -> str:
@@ -351,31 +369,41 @@ class SefinNacionalClient:
         return self._resposta_nfse(resultado, "emitir")
 
     def consultar_dps(self, id_dps: str) -> str | None:
-        """``GET /dps/{id}``: chave de acesso se a DPS já gerou NFS-e, senão ``None``."""
+        """``GET /dps/{id}``: chave de acesso se a DPS já gerou NFS-e; ``None`` só quando a SEFIN afirma que não gerou.
+
+        ``None`` autoriza reenviar a DPS ou emitir outra: só o 404 com o envelope de erro da SEFIN e o código `E2404` o
+        dá (`_sefin_nega_a_dps`). Outro 404 é erro sem desfecho.
+        """
         url = f"{self.base_url}/dps/{_id_na_url(id_dps)}"
         resultado = self._chamar("GET", url, "consultar_dps")
-        if resultado.status_code == 404:
+        if _sefin_nega_a_dps(resultado):
             return None
-        if resultado.status_code != 200:
+        if resultado.status_code not in (200, 404):
             raise erro_http(resultado, "falha ao consultar a DPS", ambiente=self.ambiente_tpamb)
-        chave = _get(resultado.json, "chaveAcesso")
+        chave = _get(resultado.json, "chaveAcesso") if resultado.status_code == 200 else None
         if not chave:
-            # Só o 404 diz que a DPS não gerou nota; 200 sem a chave não diz nada, e ninguém pode reenviar por ele.
+            # 200 sem a chave e 404 sem o `E2404` não dizem nada, e ninguém pode reenviar por eles.
             raise ErroSefin(
                 TipoErroFiscal.RESPOSTA_INVALIDA,
-                "a SEFIN respondeu à consulta da DPS sem a chave de acesso",
+                f"a consulta da DPS (HTTP {resultado.status_code}) não disse se ela gerou nota",
+                http_status=resultado.status_code,
                 corpo=resultado.texto[:2000],
                 ambiente=self.ambiente_tpamb,
             )
         return str(chave)
 
     def dps_existe(self, id_dps: str) -> bool:
-        """``HEAD /dps/{id}``: verificação barata de existência. Só o 404 prova que a DPS não gerou nota."""
+        """``HEAD /dps/{id}``: verificação barata de existência.
+
+        O 404 do ``HEAD`` não traz corpo, e uma rota errada responde igual: quem decide é o ``GET``.
+        """
         url = f"{self.base_url}/dps/{_id_na_url(id_dps)}"
         resultado = self._chamar("HEAD", url, "dps_existe")
-        if resultado.status_code not in (200, 404):
+        if resultado.status_code == 200:
+            return True
+        if resultado.status_code != 404:
             raise erro_http(resultado, "falha ao consultar a DPS", ambiente=self.ambiente_tpamb)
-        return resultado.status_code == 200
+        return self.consultar_dps(id_dps) is not None
 
     def consultar_nfse(self, chave: str) -> RespostaEmissao:
         """``GET /nfse/{chave}``: baixa o XML autorizado."""

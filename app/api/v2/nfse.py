@@ -1157,7 +1157,6 @@ async def reconsultar(
         return await _saida(db, registro)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
     anterior = await tentativa.ultima(db, fatura.id)
-    emissao_ativa = anterior is None or anterior.recente
     conf = _settings(settings, registro.ambiente)
     # Nenhuma trava atravessa a pergunta à SEFIN; quem grava relê a fatura travada.
     await db.commit()
@@ -1177,14 +1176,15 @@ async def reconsultar(
         raise _recusa_local(exc, str(exc)) from exc
     await db.commit()
     rejeicao: dict[str, Any] | None = None
-    if nao_consta and not emissao_ativa:
+    if nao_consta and anterior is not None and not anterior.recente:
         # A autoridade afirma que o documento não gerou nota e o envio já terminou: a tentativa acabou sem documento, e fechar a
         # fatura impede que a v1 reenvie o mesmo documento depois de a referência ser substituída.
         fatura, _ = await _fatura(db, registro, travada=True)
         if fatura is not None and fatura.status is StatusFatura.PROCESSANDO:
             rejeicao = {
                 "cStat": None,
-                "xMotivo": f"{via.nome} não tem nota para {via.enviado} desta tentativa",
+                "xMotivo": nfse.motivo_da_dps_antiga(fatura.ambiente, anterior.requisicao)
+                or f"{via.nome} não tem nota para {via.enviado} desta tentativa",
             }
             fatura.status = StatusFatura.ERRO
             fatura.erro = rejeicao["xMotivo"]

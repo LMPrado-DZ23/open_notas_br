@@ -1160,7 +1160,7 @@ async def _transmitir_dps(
     """Envia a DPS da tentativa já gravada, sem trava nenhuma, e grava o desfecho com a fatura relida.
 
     `reenvio`: a mesma DPS já pode ter chegado antes. A recusa então não prova nada sozinha (a SEFIN recusa a segunda
-    DPS de mesmo identificador), e a consulta decide: só o 404 da DPS deixa a recusa valer.
+    DPS de mesmo identificador), e a consulta decide: só o `E2404` da DPS deixa a recusa valer.
     """
     invoice_id = invoice.id
     resposta: RespostaEmissao | None = None
@@ -1283,12 +1283,8 @@ async def _retomar(
             settings=conf,
             transporte_municipal=transporte_municipal,
         )
-        if nao_consta and cliente is not None and versao_no_ambiente(ambiente, versao) != versao:
-            motivo = (
-                f"a DPS desta tentativa foi assinada no leiaute {versao.value}, e a Produção Restrita recebe o 1.02; a SEFIN "
-                "respondeu que ela não gerou nota, e nada foi reenviado. Emita de novo, com outra chave de idempotência: "
-                "a DPS nova sai no leiaute atual"
-            )
+        motivo = motivo_da_dps_antiga(ambiente, requisicao) if nao_consta else None
+        if motivo is not None:
             await encerrar_sem_envio(
                 sessao, tenant, invoice_id, evento_id, motivo, requisicao=requisicao
             )
@@ -1403,7 +1399,7 @@ async def _tentar_recuperar(
 async def _perguntar_pela_dps(
     cliente: SefinAdapter, id_dps: str, erro_original: ErroSefin
 ) -> tuple[RespostaEmissao | None, bool]:
-    """A nota da DPS, se deu para baixar, e se a SEFIN **afirmou** que não há nota. Consulta que falhou não afirma nada."""
+    """A nota da DPS, se deu para baixar, e se a SEFIN **afirmou** (404 com `E2404`) que não há nota. Consulta que falhou não afirma nada."""
     try:
         chave = await em_thread(cliente.consultar_dps, id_dps)
     except ErroSefin:
@@ -1567,7 +1563,7 @@ async def reconciliar_emissao(
     Emissão municipal ABRASF: o evento guarda o RPS (não há `id_dps`) e a consulta é
     `ConsultarNfsePorRps` no município onde o RPS foi enviado.
     """
-    invoice, _ = await _consultar_e_concluir(
+    invoice, nao_consta = await _consultar_e_concluir(
         sessao,
         tenant=tenant,
         invoice_id=invoice_id,
@@ -1575,7 +1571,40 @@ async def reconciliar_emissao(
         settings=settings,
         transporte_municipal=transporte_municipal,
     )
+    anterior = await tentativa.ultima(sessao, invoice.id) if nao_consta else None
+    # Dentro da reserva a DPS pode estar a caminho: o "não consta" de agora ainda não é o desfecho.
+    if anterior is not None and not anterior.recente:
+        motivo = motivo_da_dps_antiga(invoice.ambiente, anterior.requisicao)
+        if motivo is not None:
+            await encerrar_sem_envio(
+                sessao,
+                tenant,
+                invoice.id,
+                anterior.evento_id,
+                motivo,
+                requisicao=anterior.requisicao,
+            )
+            await sessao.refresh(invoice)
     return invoice
+
+
+def motivo_da_dps_antiga(ambiente: AmbienteFiscal, requisicao: dict[str, Any]) -> str | None:
+    """Por que a DPS desta tentativa, que a SEFIN afirma não ter gerado nota, não pode ser reenviada; `None` se pode.
+
+    É a DPS nacional assinada num leiaute que o ambiente não recebe mais (1.01 na Produção Restrita, ADR 0017).
+    """
+    from app.nfse import emissao_municipal
+
+    if requisicao.get("rota") == emissao_municipal.ROTA_ABRASF:
+        return None
+    versao = _versao_gravada(requisicao)
+    if versao_no_ambiente(ambiente, versao) == versao:
+        return None
+    return (
+        f"a DPS desta tentativa foi assinada no leiaute {versao.value}, e a Produção Restrita recebe o 1.02; a SEFIN respondeu "
+        "que ela não gerou nota, e nada foi reenviado. Emita de novo, com outra chave de idempotência (no /v2, outra "
+        "referência com `substitui_referencia`): a DPS nova sai no leiaute atual"
+    )
 
 
 def _versao_gravada(requisicao: dict[str, Any]) -> VersaoLeiaute:
@@ -1597,7 +1626,7 @@ async def _consultar_e_concluir(
 ) -> tuple[Invoice, bool]:
     """`reconciliar_emissao`, dizendo também se o autorizador afirmou que **não conhece** o documento.
 
-    Só essa afirmação (404 da DPS; código do município para RPS inexistente) autoriza um reenvio. Consulta que falhou
+    Só essa afirmação (404 com `E2404` para a DPS; código do município para RPS inexistente) autoriza um reenvio. Consulta que falhou
     ou que não é conclusiva devolve `False`.
     """
     from app.nfse import emissao_municipal, substituicao

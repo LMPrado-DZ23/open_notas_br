@@ -57,8 +57,10 @@ HOSTS_OFICIAIS = (
     "adn.producaorestrita.nfse.gov.br",
 )
 
-#: URLs da SEFIN Nacional. [CONFIRMADO] na referência; [A VALIDAR] contra
-#: documentação oficial, porque a referência também não cita fonte primária.
+#: URLs da SEFIN Nacional. A de homologação não é a que as fontes oficiais mostram: a página de endereços e o manual do emissor
+#: público v1.3 (`F-ADN-MANUAL-EMISSOR-PUBLICO-1.3`) listam `/API/SefinNacional/docs/index`, que é página de documentação. A
+#: base usada aqui, `/SefinNacional`, respondeu com o envelope de erro da SEFIN em 25/11/2026 (`docs/REFERENCIAS.md`, §11).
+#: A confirmar no primeiro teste real com o 1.02.
 SEFIN_PRODUCAO = "https://sefin.nfse.gov.br/SefinNacional"
 SEFIN_HOMOLOGACAO = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
 
@@ -69,8 +71,9 @@ ADN_HOMOLOGACAO = "https://adn.producaorestrita.nfse.gov.br"
 #: Endpoints do leiaute 1.02 (Releases 1 a 3 da NT 009) em **produção**, "Ambiente 2 · v1.02": a página oficial
 #: "APIs - Prod. Restrita e Produção" (fonte `F-ADN-APIS-ENDERECOS-20261231`, modificada em 18/12/2026) publica
 #: o Swagger da SEFIN em `https://sefin.nfse.gov.br/v2/docs/index` e o do ADN em
-#: `https://adn.nfse.gov.br/v2/docs/index.html`. A base é o caminho antes de `/docs`, como em 1.01
-#: (`/SefinNacional/docs` → `/SefinNacional`; `/contribuintes/docs` → `/contribuintes`).
+#: `https://adn.nfse.gov.br/v2/docs/index.html`. A base de produção é o caminho antes de `/docs`, como em 1.01
+#: (`/SefinNacional/docs` → `/SefinNacional`; `/contribuintes/docs` → `/contribuintes`). Na SEFIN de homologação essa regra não
+#: vale (ver `SEFIN_HOMOLOGACAO`).
 SEFIN_PRODUCAO_V2 = "https://sefin.nfse.gov.br/v2"
 #: Prefixo da API dos contribuintes no ADN: `/v2` no leiaute 1.02 de produção, `/contribuintes` nos demais.
 PREFIXO_ADN_CONTRIBUINTES_V1 = "/contribuintes"

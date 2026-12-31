@@ -9483,7 +9483,7 @@
                 "reconciliar"
               ]
             },
-            "description": "Fecha a fatura que ficou em `PROCESSANDO` depois de um timeout ambíguo.\n\nA DPS foi enviada e a SEFAZ pode tê-la processado: aqui se pergunta pelo `id_dps` gravado no\nevento, em vez de reenviar às cegas. Se a nota existe, ela é persistida; se não, a fatura\ncontinua `PROCESSANDO` e o desfecho é o mesmo estado de antes."
+            "description": "Fecha a fatura que ficou em `PROCESSANDO` depois de um timeout ambíguo.\n\nA DPS foi enviada e a SEFAZ pode tê-la processado: aqui se pergunta pelo `id_dps` gravado no\nevento, em vez de reenviar às cegas. Se a nota existe, ela é persistida; se não, a fatura\ncontinua `PROCESSANDO` e o desfecho é o mesmo estado de antes. A DPS assinada em leiaute que o\nambiente não recebe mais e que não gerou nota termina a fatura em `ERRO`, com o motivo."
           }
         },
         {

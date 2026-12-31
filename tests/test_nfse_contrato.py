@@ -437,7 +437,7 @@ class TestClienteEmissao:
 
         def handler(request: httpx.Request) -> httpx.Response:
             chamadas.append(request.url.host)
-            return httpx.Response(404, json={})
+            return httpx.Response(404, json={"erro": {"codigo": "E2404"}})
 
         cliente = SefinNacionalClient(
             AmbienteFiscal.HOMOLOGACAO,
@@ -480,13 +480,13 @@ class TestClienteEmissao:
 class TestClienteConsulta:
     def test_consultar_dps_inexistente_devolve_none(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(404, json={"erro": "nao encontrada"})
+            return httpx.Response(404, json={"erro": {"codigo": "E2404", "descricao": "x"}})
 
         with cliente_com(handler) as cliente:
             assert cliente.consultar_dps("DPS-inexistente") is None
 
     def test_consultar_dps_sem_a_chave_nao_e_dps_inexistente(self) -> None:
-        """Só o 404 diz que a DPS não gerou nota: 200 sem `chaveAcesso` não pode liberar um reenvio."""
+        """Só o 404 com `E2404` diz que a DPS não gerou nota: 200 sem `chaveAcesso` não pode liberar um reenvio."""
         with (
             cliente_com(lambda _pedido: httpx.Response(200, json={"tipoAmbiente": 2})) as cliente,
             pytest.raises(ErroSefin) as erro,

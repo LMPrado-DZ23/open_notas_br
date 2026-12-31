@@ -177,8 +177,10 @@ class TestMock:
 class TestOperacoesComChamarDublado:
     """Cada operação só precisa mapear status → resposta ou erro; a rede é do `_chamar`."""
 
-    def test_consultar_dps_404_devolve_none(self) -> None:
-        cliente = _cliente(chamar=lambda *a, **k: _resultado(404))
+    def test_consultar_dps_404_com_e2404_devolve_none(self) -> None:
+        cliente = _cliente(
+            chamar=lambda *a, **k: _resultado(404, {"erro": {"codigo": "E2404", "descricao": "x"}})
+        )
 
         assert cliente.consultar_dps("DPS1") is None
 
@@ -203,10 +205,21 @@ class TestOperacoesComChamarDublado:
         assert _cliente(chamar=chamar).dps_existe("DPS1") is True
         assert chamadas == ["HEAD"]
 
-    def test_dps_existe_falso_so_com_404(self) -> None:
-        assert _cliente(chamar=lambda *a, **k: _resultado(404)).dps_existe("DPS1") is False
+    @pytest.mark.parametrize(
+        ("do_get", "existe"),
+        [
+            (_resultado(404, {"erro": {"codigo": "E2404", "descricao": "x"}}), False),
+            (_resultado(200, {"chaveAcesso": "52"}), True),
+        ],
+    )
+    def test_dps_existe_no_404_do_head_quem_decide_e_o_get(self, do_get, existe: bool) -> None:
+        cliente = _cliente(
+            chamar=lambda metodo, *a, **k: _resultado(404) if metodo == "HEAD" else do_get
+        )
 
-    @pytest.mark.parametrize("status", [204, 400, 401, 403, 429, 500, 503])
+        assert cliente.dps_existe("DPS1") is existe
+
+    @pytest.mark.parametrize("status", [204, 400, 401, 403, 404, 429, 500, 503])
     @pytest.mark.parametrize("consulta", ["dps_existe", "consultar_dps"])
     def test_outro_status_nao_diz_que_a_dps_nao_existe(self, consulta: str, status: int) -> None:
         """O 400 (E2400, identificador fora do formato) lido como ausência autorizaria emitir de novo."""
