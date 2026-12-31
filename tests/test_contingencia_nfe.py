@@ -219,6 +219,25 @@ async def test_svc_indisponivel_contingencia_retorno_e_regularizacao(
         f"/v1/nfe/{pendente.chave}/situacao?uf=GO", headers=tenant_pronto["cabecalho"]
     )
     assert consulta.status_code == 200 and consulta.json()["autorizada"] is False
+    pedido_da_faixa = {
+        "referencia": uuid.uuid4().hex,
+        "ambiente": "homologacao",
+        "uf": "GO",
+        "serie": 1,
+        "numero_inicial": 1,
+        "numero_final": 1,
+        "justificativa": "Numero sem retorno substituido na SVC-RS",
+        "ano": pendente.chave[2:4],
+    }
+    # A consulta só lê: sem o 217 gravado, a nota segue sem desfecho, e o 409 diz como gravá-lo.
+    sem_prova = await cliente.post(
+        "/v2/nfe/inutilizacoes", json=pedido_da_faixa, headers=tenant_pronto["cabecalho"]
+    )
+    assert sem_prova.status_code == 409 and sem_prova.json()["codigo"] == "NUMERO_EM_USO"
+    reconciliar = f"/v1/nfe/{pendente.chave}/reconciliar"
+    assert reconciliar in sem_prova.json()["proxima_acao"]
+    conciliada = await cliente.post(f"{reconciliar}?uf=GO", headers=tenant_pronto["cabecalho"])
+    assert conciliada.status_code == 200, conciliada.text
     roteador.respostas[URL_NORMAL] = ret_inut(
         modelo="55",
         inicial="1",
@@ -227,18 +246,7 @@ async def test_svc_indisponivel_contingencia_retorno_e_regularizacao(
         cnpj=pendente.chave[6:20],
     )
     inutilizada = await cliente.post(
-        "/v2/nfe/inutilizacoes",
-        json={
-            "referencia": uuid.uuid4().hex,
-            "ambiente": "homologacao",
-            "uf": "GO",
-            "serie": 1,
-            "numero_inicial": 1,
-            "numero_final": 1,
-            "justificativa": "Numero sem retorno substituido na SVC-RS",
-            "ano": pendente.chave[2:4],
-        },
-        headers=tenant_pronto["cabecalho"],
+        "/v2/nfe/inutilizacoes", json=pedido_da_faixa, headers=tenant_pronto["cabecalho"]
     )
     assert inutilizada.status_code == 201, inutilizada.text
     serie = await cliente.get("/v2/nfe/series/1?uf=GO", headers=tenant_pronto["cabecalho"])
@@ -497,19 +505,14 @@ async def test_epec_recusado_bloqueia_o_danfe_e_o_reenvio_resolve(
     assert reenvio.json()["status"] == "pendente"
     assert reenvio.json()["epec_protocolo"] == "891260000000002"
 
-    # 573 (já registrado) sem nProt não apaga o protocolo guardado.
-    async def duplicado(*, url, corpo, timeout_s):
-        texto = retorno_evento(
-            chave=chave, tipo="110140", cstat="573", motivo="Duplicidade de evento"
-        )
-        return texto.replace(b"<nProt>135260000000099</nProt>", b"")
-
-    roteador.respostas[URL_AN] = duplicado
+    # Registrado, o EPEC não sai de novo: a repetição devolve a linha como está.
+    enviados = len(roteador.enviados)
     repetido = await cliente.post(
         f"/v1/contingencia/{chave}/epec", headers=tenant_pronto["cabecalho"]
     )
-    assert repetido.json()["epec_protocolo"] == "891260000000002"
-    assert repetido.json()["epec_cstat"] == "573"
+    assert repetido.status_code == 200 and len(roteador.enviados) == enviados
+    for campo in ("status", "epec_cstat", "epec_protocolo"):
+        assert repetido.json()[campo] == reenvio.json()[campo]
 
 
 @pytest.mark.parametrize(

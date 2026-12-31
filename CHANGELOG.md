@@ -35,7 +35,34 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   nas últimas 6 horas do prazo dela sai mesmo sem ele, com `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`. A EPEC sem o
   evento registrado, que não tem impresso, continua esperando, salvo se o autorizador respondeu 573 ou 485 (já tem o evento). Se a
   primeira já está autorizada, a EPEC sem o evento só sai quando a consulta da chave dela traz o registro. Sem ele, 504 com a referência da
-  primeira, e a substituta segue pendente.
+  primeira.
+* **Essa EPEC agora termina.** Com duas consultas 217 separadas por uma hora ou mais, ela passa a `rejeitado`, com o 217 literal, a
+  explicação em `rejeicao.motivo` e a primeira em `outra_nota_da_venda`. Se o evento aparecer depois, com o protocolo, ela reabre com aviso e
+  é transmitida. Se a consulta traz a própria nota, ela termina autorizada, cancelada ou denegada. Migration 0106.
+* `contingencia.proxima_acao` no `/v2`: quando só a SEFAZ destrava o EPEC (124 sem o protocolo do evento, ou nota recusada com 206), diz
+  para pedir a ela a liberação, com a chave. O 504 e o 409 da regularização trazem a mesma orientação.
+* Inutilizar faixa com o número de nota em contingência sem desfecho, ou com EPEC registrado e não autorizada, responde 409
+  `NUMERO_EM_USO`, na `/v1` e na `/v2`. Em `GET /v2/{modelo}/series/{serie}` esse número aparece em aberto, e o de nota recusada com 691 ou
+  692 não aparece como lacuna.
+* **Um número não é emitido e inutilizado ao mesmo tempo**, na `/v1` e na `/v2`. A faixa pedida fica reservada antes do envio: a emissão pula
+  esses números, e o número explícito recebe 409 `NUMERO_EM_USO`. Inutilizar faixa com nota na rede, sem resposta ou gerada e não transmitida
+  também é 409 `NUMERO_EM_USO`, até a consulta dar o desfecho dela.
+* Inutilização sem resposta mantém a faixa reservada: repita o mesmo pedido. O 563 (pedido igual já registrado) vale como prova, com o
+  protocolo do primeiro. Uma recusa que não fala da faixa, na repetição, é 504, e não mais 422. O mesmo pedido enquanto o primeiro está na rede
+  recebe 409 `IDEMPOTENCIA_EM_ANDAMENTO`. `GET /v2/{modelo}/series/{serie}` traz as faixas pendentes em `em_inutilizacao`, com `estado`
+  (`na_rede` ou `sem_resposta`) e `proxima_acao`. A que passa de 24 horas sem resposta gera um aviso `numeracao.lacuna`, com a `orientacao` de
+  repetir o pedido.
+* **Inutilização com `cStat` 256 é recusa**, e não mais faixa inutilizada: algum número já pertencia a outra faixa, e nenhum foi inutilizado
+  agora (MOC 7.0, §5.3.5). Na `/v1`, 422 (antes, 200 com `homologada: false`); no `/v2`, `estado` `rejeitada` (antes, `homologada` ou
+  `situacao_incerta`). As duas trazem `proxima_acao`: pedir só os números que faltam. O pedido repetido volta à SEFAZ.
+* Inutilizar faixa que cruza outra já inutilizada responde 409 `NUMERO_EM_USO`, sem ir à SEFAZ, com os números que faltam em `faltam`. Se a
+  outra está na rede ou sem resposta, 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
+* As faixas gravadas com 256 por versão anterior deixam de contar como inutilizadas: podem reaparecer em `lacunas` e em `numeracao.lacuna`, e a
+  numeração automática pode usar esses números. O que a SEFAZ já tiver inutilizado volta rejeitado com 206, e a emissão seguinte usa o próximo.
+* A faixa inutilizada em homologação não impede mais a mesma faixa em produção, e a de simulação não responde mais pelo pedido de
+  homologação: ele vai à SEFAZ.
+* `POST /v1/contingencia/{chave}/epec` com o EPEC já registrado devolve a linha sem reenviar o evento.
+* A NF-e em FS-DA (`tpEmis` 5) passa a ter `prazo_transmissao`: 168 horas da emissão (Ajuste SINIEF 07/05, cláusula 11ª, § 7º).
 * `POST /v1/contingencia/{chave}/transmitir` responde 409 à NF-e em EPEC cujo evento não foi registrado. Antes a enviava, e o autorizador a
   recusava (468).
 * A resposta do envio da NF-e e da NFC-e só autoriza com o `tpAmb` do ambiente e, quando vem, o `digVal` do XML enviado, na `/v1` e na
@@ -62,6 +89,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   recebe `403 ESCOPO_INSUFICIENTE`. Os demais escopos não mudam. O caminho é `POST /v1/admin/tenants/{tenant_id}/chave`.
 * `Idempotency-Key` opcional na criação de empresa e de consumidor; `GET /v1/admin/consumidores`, em página e por `slug`;
   `slug`, `limite` e `deslocamento` em `GET /v1/consumidor/tenants`.
+* `POST /v1/nfe/{chave}/reconciliar` e o da NFC-e passam a fechar a fatura como autorizada quando a consulta traz a prova, e como cancelada
+  quando ela traz também o cancelamento.
 * `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a
   partir de 01/03/2027** (NT 2027.001, rejeição 365), e não mais desde 01/01/2027. O aviso
   `TOTAL_COM_CBS_IBS_DE_TESTE` passa a existir só na NF-e, na NFC-e e na NFS-e nacional.

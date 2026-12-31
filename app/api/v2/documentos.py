@@ -49,7 +49,7 @@ from pydantic import (
     ValidationInfo,
     field_validator,
 )
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
@@ -113,6 +113,7 @@ from app.contrato_v2.venda import (
     conferir_e_soltar,
     conferir_raiz,
     conferir_venda,
+    outra_autorizada,
     outra_nota_da_venda,
     outra_sem_resposta,
     tem_autorizacao_de_outro_xml,
@@ -150,7 +151,7 @@ from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2, ReferenciaV2Removida
 from app.db.models.enums import StatusFatura, TipoDocumento
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.invoice import FiscalDocument, NfeEvento, NfeInutilizacao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -160,6 +161,7 @@ from app.nfe import (
     entrega,
     evento_proprio,
     evento_servico,
+    numeracao,
     prorrogacao,
     qrcode_uf,
     svrs,
@@ -277,7 +279,11 @@ class DocumentoV2Out(ComAvisos):
     chave: str | None = None
     prova: ProvaOut
     rejeicao: dict[str, Any] | None = Field(
-        default=None, description="cStat e xMotivo literais da autoridade"
+        default=None,
+        description=(
+            "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC "
+            "encerrada porque o evento nunca foi registrado)"
+        ),
     )
     contingencia: ContingenciaV2Out | None = Field(
         default=None,
@@ -298,7 +304,8 @@ class DocumentoV2Out(ComAvisos):
             "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
             "disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso "
             "`OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do "
-            "autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que "
+            "autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi "
+            "registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que "
             "não aceita `substitui_referencia` e a traz sempre nula"
         ),
     )
@@ -1239,7 +1246,12 @@ async def _saida(
     ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = provas.extrair_prova(documento.xml_autorizado if documento else None)
-    outra_nota = await outra_nota_da_venda(db, registro, documento)
+    linha = await contingencia_v2.linha_de(db, registro)
+    outra_nota = (
+        await outra_autorizada(db, registro)
+        if linha is not None and contingencia.encerrada_sem_epec(linha)
+        else await outra_nota_da_venda(db, registro, documento)
+    )
     sem_resposta = await outra_sem_resposta(db, registro, documento)
     return DocumentoV2Out(
         modelo=registro.modelo,
@@ -1255,7 +1267,7 @@ async def _saida(
         rejeicao=com_orientacao(
             MODELOS[ModeloV2(registro.modelo)].codigo, sem_alertas(registro.rejeicao)
         ),
-        contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
+        contingencia=contingencia_v2.bloco(linha),
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
@@ -1730,23 +1742,18 @@ async def emitir_documento(
     db.add(registro)
     await db.flush()
 
-    escolhido: dict[str, int | None] = {"numero": None}
     #: `cNF` da tentativa descartada que entrega o número: a refeita sai com a mesma chave (MOC 7.0 §5.1.6).
     cnf_herdado: list[str] = []
 
     def ajustar(nota: NotaFiscal) -> None:
         # O conteúdo fiscal pronto já viaja no pedido convertido (`PedidoNfeProntoIn`); só falta o `dhEmi`.
         nota.dh_emissao = convertido.dh_emissao
-        if escolhido["numero"] is not None:
-            nota.numero = escolhido["numero"]
         if cnf_herdado:
             nota.codigo_numerico = cnf_herdado[0]
 
     def ao_persistir(documento: FiscalDocument) -> None:
         registro.fiscal_document_id = documento.id
         registro.estado = "processando"
-        if escolhido["numero"] is not None:
-            documento.numero = str(escolhido["numero"])
         if enderecos_svc is not None:
             linhas_svc.append(
                 contingencia.registrar(
@@ -1773,9 +1780,11 @@ async def emitir_documento(
             return None
         return refeita
 
-    async def preparar_numero() -> None:
+    async def preparar_numero() -> int | None:
+        """O número escolhido (explícito ou da tentativa descartada), já reservado; `None`: vale o próximo da série."""
+        escolhido = None
         if numero is not None:
-            escolhido["numero"] = await numeracao_v2.preparar(
+            escolhido = await numeracao_v2.preparar(
                 db,
                 tenant_id=tenant.id,
                 emitente=pedido.emitente.identificador,
@@ -1789,7 +1798,7 @@ async def emitir_documento(
             )
             cnf = _cnf_da_mesma_chave(
                 documento_anterior,
-                numero=escolhido["numero"],
+                numero=escolhido,
                 serie=pedido.serie,
                 emitente=pedido.emitente.identificador,
                 modelo=str(cfg.codigo),
@@ -1802,17 +1811,20 @@ async def emitir_documento(
                 # chave: é a NF-e rejeitada "corrigida e novamente transmitida" (MOC 7.0 §5.1.6). A tentativa
                 # anterior, que o autorizador descartou, entrega a chave à nova; o XML dela continua guardado.
                 # Outro número, outra série ou outra forma de emissão dariam outra chave: a anterior fica com a dela.
+                # Gravar o documento o trava, e a linha dele vem antes: a cadeia é travada já, na ordem, e conferida.
+                await reconferir_venda()
                 cnf_herdado[:] = [cnf]
                 documento_anterior.chave = None
                 await db.flush()
+        return escolhido
 
     async def reconferir_venda() -> None:
         """A prova de outra tentativa da venda pode ter sido gravada enquanto esta esperava a rede (certificado, status da
-        SVC): a cadeia é conferida de novo na transação que grava esta, logo antes do commit que a confirma, com os
-        documentos travados (quem grava a prova trava o documento). Roda em todo caminho que grava a substituta: o envio
-        (`tpEmis` 1, 6 e 7, simulação inclusive, por `app.nfe.servico.emitir`) e a contingência que grava antes de
-        transmitir (EPEC, FS-DA, NFC-e off-line, por `_emitir_sem_autorizacao`). Barrada, a transação é desfeita, e o
-        número volta."""
+        SVC): a cadeia é conferida de novo na transação que grava esta, antes de a anterior ceder a chave e logo antes do
+        commit que a confirma, com os documentos travados (quem grava a prova trava o documento). Roda em todo caminho que
+        grava a substituta: o envio (`tpEmis` 1, 6 e 7, simulação inclusive, por `app.nfe.servico.emitir`) e a contingência
+        que grava antes de transmitir (EPEC, FS-DA, NFC-e off-line, por `_emitir_sem_autorizacao`). Barrada, a transação é
+        desfeita, e o número volta."""
         if raiz is not None:
             await db.flush()
             await conferir_venda(
@@ -1841,7 +1853,7 @@ async def emitir_documento(
 
     async def emitir_numerado() -> emissao.ResultadoEmissao:
         # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
-        await preparar_numero()
+        escolhido = await preparar_numero()
         return await emissao.emitir(
             db,
             tenant_id=tenant.id,
@@ -1851,6 +1863,7 @@ async def emitir_documento(
             url=url,
             ambiente=ambiente_do_contrato_v2(registro.ambiente),
             serie=pedido.serie,
+            numero=escolhido,
             ajustar_nota=ajustar,
             ao_persistir=ao_persistir,
             antes_do_envio=reconferir_venda,
@@ -2028,7 +2041,7 @@ async def _emitir_sem_autorizacao(
     pedido: PedidoNfeIn,
     certificado: Any,
     transporte: TransporteSOAP,
-    preparar_numero: Callable[[], Awaitable[None]],
+    preparar_numero: Callable[[], Awaitable[int | None]],
     ajustar_nota: Callable[[NotaFiscal], None],
     linha_refeita: Callable[[], DocumentoContingencia | None],
     antes_de_confirmar: Callable[[], Awaitable[None]],
@@ -2044,7 +2057,7 @@ async def _emitir_sem_autorizacao(
     regularização (rota ou worker) o repete. A nota refeita de um EPEC registrado leva a chave dele, e o EPEC não sai
     de novo.
     """
-    await preparar_numero()
+    numero = await preparar_numero()
     try:
         emitido = await contingencia_nfe.emitir_sem_autorizacao(
             db,
@@ -2054,6 +2067,7 @@ async def _emitir_sem_autorizacao(
             certificado=certificado,
             ambiente=ambiente_do_contrato_v2(registro.ambiente),
             ator=tenant.api_key_prefix,
+            numero=numero,
             ajustar_nota=ajustar_nota,
             refeita=linha_refeita(),
             antes_de_auditar=antes_de_confirmar,
@@ -2381,13 +2395,18 @@ async def _perguntar(
         return False
     # A chave gravada; o documento que já tem o protocolo segue para `_completar_prova`, que não pergunta de novo.
     partes = ChaveAcesso.parse(documento.chave or "")
-    return not await numeracao_v2.numero_inutilizado(
+    return not await numeracao.em_faixa(
         db,
-        tenant_id=tenant.id,
+        tenant.id,
+        # A faixa simulada não prova nada da nota de homologação, nem o contrário.
+        and_(
+            numeracao.INUTILIZADA,
+            NfeInutilizacao.simulada.is_(registro.ambiente == "simulacao"),
+        ),
         emitente=partes.cnpj,
-        tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
-        modelo=partes.modelo,
+        ambiente=tp_amb_do_contrato_v2(registro.ambiente),
         serie=int(partes.serie),
+        modelo=int(partes.modelo),
         numero=partes.numero_int,
     )
 

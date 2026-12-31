@@ -7,8 +7,8 @@ Três decisões que a rota carrega:
 - **cUF vem do certificado/UF do emitente**? Não: a UF do autorizador é a do emitente da faixa. Ela é
   obrigatória no corpo porque o certificado guarda o CNPJ, não necessariamente a UF de credenciamento — e
   chutar UF mandaria o pedido ao autorizador errado.
-- **faixa já inutilizada** devolve 409 com o protocolo existente, em vez de repetir a transmissão: repetir dá
-  rejeição 256 e não acrescenta prova.
+- **faixa já inutilizada** devolve 422 com o protocolo existente, em vez de repetir a transmissão. A que ficou sem
+  resposta é repetida: é a repetição que prova o desfecho (`app.nfe.inutilizacao_servico`).
 
 Escopo de transmissão, circuito por UF separado e auditoria nos dois desfechos.
 """
@@ -26,7 +26,7 @@ from app.certificates import service as certificados
 from app.contrato_v2.tipos import Estrito
 from app.core import auditoria
 from app.core.ambiente import tp_amb
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, definicao
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -41,12 +41,19 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.identidade import recusar_inutilizacao_de_cpf
-from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, exigir_inutilizacao
+from app.nfe.inutilizacao import (
+    MAX_JUSTIFICATIVA,
+    MIN_JUSTIFICATIVA,
+    exigir_inutilizacao,
+    montar_inutilizacao,
+)
 from app.nfe.inutilizacao_servico import (
     FaixaJaInutilizada,
     InutilizacaoRecusada,
-    RetornoDeOutraFaixa,
-    inutilizar,
+    desistir,
+    proxima_acao_da_recusa,
+    reservar_faixa,
+    transmitir,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
@@ -78,7 +85,9 @@ class InutilizacaoOut(BaseModel):
     cstat: str | None = None
     motivo: str | None = None
     protocolo: str | None = None
-    homologada: bool = Field(description="true só com cStat 102")
+    homologada: bool = Field(
+        description="true só com cStat 102; 563 diz que a mesma faixa já estava inutilizada"
+    )
 
 
 async def _url_inutilizacao(db: AsyncSession, *, uf: str, ambiente: str, modelo: str) -> str:
@@ -96,6 +105,17 @@ async def _url_inutilizacao(db: AsyncSession, *, uf: str, ambiente: str, modelo:
             detalhe=f"sem endpoint de inutilização do modelo {modelo} para {uf.upper()}",
         )
     return url
+
+
+def _ja_inutilizada(exc: FaixaJaInutilizada) -> ErroDeCliente:
+    anterior = exc.registro
+    return ErroDeCliente(
+        CodigoErro.PEDIDO_INVALIDO,
+        detalhe=(
+            f"faixa série {anterior.serie} nº {anterior.numero_inicial}-{anterior.numero_final} "
+            f"já inutilizada (cStat {anterior.cstat}, protocolo {anterior.protocolo})"
+        ),
+    )
 
 
 @router.post(
@@ -143,63 +163,57 @@ async def inutilizar_numeracao(
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     url = await _url_inutilizacao(db, uf=pedido.uf, ambiente=ambiente, modelo=pedido.modelo)
 
-    async def chamada():
-        return await inutilizar(
-            db,
-            tenant_id=tenant_id,
-            cnpj=certificado.cnpj or "",
+    try:
+        faixa = montar_inutilizacao(
             cuf=cuf,
             ano=pedido.ano,
+            cnpj=certificado.cnpj,
             modelo=pedido.modelo,
             serie=pedido.serie,
             numero_inicial=pedido.numero_inicial,
             numero_final=pedido.numero_final,
             justificativa=pedido.justificativa,
-            url=url,
-            certificado=certificado,
-            transporte=transporte,
             tp_amb=ambiente,
         )
+        reserva = await reservar_faixa(
+            db, tenant_id=tenant_id, pedido=faixa, certificado=certificado
+        )
+    except ErroValidacaoNFe as exc:
+        # Validação local (faixa invertida, série fora da faixa): é erro de pedido, não do autorizador.
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    except FaixaJaInutilizada as exc:
+        raise _ja_inutilizada(exc) from exc
+    # A faixa fica reservada antes da rede, e nada fica travado durante ela.
+    await db.commit()
 
     try:
         registro = await executar(
             registro_padrao,
             chave_sefaz(pedido.uf, "inutilizacao", ambiente=ambiente, modelo=pedido.modelo),
-            chamada,
+            lambda: transmitir(
+                db, tenant_id=tenant_id, reserva=reserva, url=url, transporte=transporte
+            ),
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:
+        await desistir(db, tenant_id, reserva)
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {pedido.uf.upper()}; tente em {exc.retry_after_s:.0f}s",
-            pode_ter_sido_processada=False,
+            pode_ter_sido_processada=reserva.repetida,
         ) from exc
-    except (ErroSefazDefinitivo, ErroTransporte) as exc:
-        # O SOAP Fault, como a queda, não prova que a inutilização ficou de fora: a repetição do mesmo pedido recebe
-        # 563 (faixa já inutilizada) se ela foi registrada.
+    except (ErroSefazDefinitivo, ErroTransporte, ErroValidacaoNFe) as exc:
+        # O SOAP Fault, a resposta ilegível e a de outra faixa, como a queda, não provam que a inutilização ficou de fora.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=str(exc) or "o autorizador de inutilização não respondeu",
-            pode_ter_sido_processada=True,
-        ) from exc
-    except RetornoDeOutraFaixa as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"resposta que não é desta faixa, nada gravado; repita o mesmo pedido: {exc}",
-            pode_ter_sido_processada=True,
-        ) from exc
-    except ErroValidacaoNFe as exc:
-        # Validação local (faixa invertida, série fora da faixa): é erro de pedido, não do autorizador.
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    except FaixaJaInutilizada as exc:
-        anterior = exc.registro
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
-                f"faixa série {anterior.serie} nº {anterior.numero_inicial}-{anterior.numero_final} "
-                f"já inutilizada (cStat {anterior.cstat}, protocolo {anterior.protocolo})"
+                f"{exc or 'o autorizador de inutilização não respondeu'}; a faixa segue reservada: repita o mesmo pedido "
+                "para ver o desfecho"
             ),
+            pode_ter_sido_processada=True,
         ) from exc
+    except FaixaJaInutilizada as exc:
+        raise _ja_inutilizada(exc) from exc
     except InutilizacaoRecusada as exc:
         await auditoria.registrar(
             db,
@@ -220,6 +234,8 @@ async def inutilizar_numeracao(
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"inutilização recusada pela SEFAZ (cStat {exc.cstat}): {exc.motivo or ''}".strip(),
+            proxima_acao=proxima_acao_da_recusa(exc.cstat)
+            or definicao(CodigoErro.PEDIDO_INVALIDO).proxima_acao,
         ) from exc
 
     await auditoria.registrar(

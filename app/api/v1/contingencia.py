@@ -76,6 +76,7 @@ from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS,
     STATUS_AUTORIZADA,
+    STATUS_FINAIS,
     STATUS_SEM_CONFIRMACAO,
     DocumentoContingencia,
 )
@@ -277,12 +278,13 @@ async def transmitir_linha(
     exigir_escopo_de_transmissao(tenant)
     # Fotografia do tenant: o `rollback` depois da rede expira o objeto da sessão.
     tenant_id = tenant.id
-    await desfecho.resolver_anterior(
-        db, linha=await _linha(db, tenant, chave), transporte=transporte, ator=ator
-    )
+    lida = await _linha(db, tenant, chave)
+    ambiente = lida.ambiente
+    await desfecho.resolver_anterior(db, linha=lida, transporte=transporte, ator=ator)
     trava = f"contingencia:{chave}"
     # Serializa a leitura e a marca do envio; o commit a solta **antes** da rede.
     await travar(db, tenant_id, trava)
+    await contingencia.travar_contador(db, tenant_id=tenant_id, chave=chave, ambiente=ambiente)
     linha = await _linha(db, tenant, chave, para_atualizar=True)
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     if not regra.transmissao_posterior:
@@ -297,6 +299,16 @@ async def transmitir_linha(
     documento = await _documento(db, linha)
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
+    if contingencia.encerrada_sem_epec(linha):
+        await db.commit()
+        return TransmissaoContingenciaOut(
+            contingencia=contingencia.para_saida(linha),
+            cstat=linha.ultimo_cstat or "",
+            motivo=linha.ultimo_motivo,
+            proxima_acao=(
+                "a nota terminou sem nada transmitido: o EPEC dela nunca foi registrado, e outra nota da mesma venda vale"
+            ),
+        )
     contingencia.exigir_sem_envio_vigente(linha)
     contingencia_v2.exigir_nao_denegada(linha)
     await contingencia_v2.exigir_nao_substituida(db, linha)
@@ -344,6 +356,7 @@ async def transmitir_linha(
         raise falta_o_epec
     uf, modelo, tp_emis, documento_id = linha.uf, linha.modelo, linha.tp_emis, documento.id
     como_consultar = desfecho.como_consultar(linha, documento)
+    await contingencia.exigir_fora_de_inutilizacao(db, linha, simulada=simulada)
     reservado = contingencia.reservar_envio(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
     )
@@ -523,11 +536,16 @@ async def enviar_epec_da_linha(
 ) -> contingencia.ContingenciaOut:
     """O registro do EPEC, comum a esta rota, à do `/v2` e ao worker."""
     exigir_escopo_de_transmissao(tenant)
-    linha = await _linha(db, tenant, chave)
-    faltava = contingencia_v2.falta_o_epec(linha)
-    await desfecho.resolver_anterior(db, linha=linha, transporte=transporte, ator=ator)
+    lida = await _linha(db, tenant, chave)
+    terminada, ambiente = lida.status in STATUS_FINAIS, lida.ambiente
+    await desfecho.resolver_anterior(db, linha=lida, transporte=transporte, ator=ator)
     await travar(db, tenant.id, f"contingencia:{chave}")
+    await contingencia.travar_contador(db, tenant_id=tenant.id, chave=chave, ambiente=ambiente)
     linha = await _linha(db, tenant, chave, para_atualizar=True)
+    if contingencia.encerrada_sem_epec(linha) or (not terminada and linha.status in STATUS_FINAIS):
+        # O desfecho que a consulta deste pedido achou é a resposta dele: nada a enviar.
+        await db.commit()
+        return contingencia.para_saida(linha)
     # O EPEC regrava o estado da linha: com a transmissão da NF-e em voo, apagaria a marca do envio.
     contingencia.exigir_sem_envio_vigente(linha)
     await contingencia_v2.exigir_nao_substituida(db, linha)
@@ -549,10 +567,6 @@ async def enviar_epec_da_linha(
             detalhe="a NF-e já foi autorizada: o EPEC não se registra depois da autorização (MOC 7.0 §5.12.4)",
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
-    if faltava and not contingencia_v2.falta_o_epec(linha):
-        # A consulta que veio antes já trouxe o registro: o evento não sai de novo.
-        await db.commit()
-        return contingencia.para_saida(linha)
     documento = await _documento(db, linha)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:

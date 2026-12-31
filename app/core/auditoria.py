@@ -146,6 +146,8 @@ async def registrar(
         resultado=resultado,
         detalhe=limpo,
     )
+    # O que a operação já mudou na sessão vai ao banco antes: gravar a linha a trava, e a cabeça da cadeia é a última.
+    await sessao.flush()
     await auditoria_cadeia.encadear(sessao, evento)
     sessao.add(evento)
     await sessao.flush()

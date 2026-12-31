@@ -12,6 +12,8 @@ desfecho, trava de produção e de escopo, e nada travado durante a rede. Aqui f
 - a espera cresce com a idade da contingência (1, 5, 15 e 60 min): o problema técnico ainda não terminou;
 - vencido o prazo do manual, sai uma vez o aviso `contingencia.prazo_vencido`, e a transmissão continua (a autorização
   sai fora de prazo, 150);
+- a nota encerrada porque o EPEC nunca foi registrado (`contingencia.encerrada_sem_epec`) só é consultada, uma vez por dia
+  até o fim do prazo: o evento que aparecer com atraso a reabre;
 - documento simulado, substituído por outra referência ou já rejeitado não entra na fila.
 """
 
@@ -22,7 +24,7 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v2 import contingencia as contingencia_v2
@@ -87,7 +89,7 @@ async def _reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingen
     linha: DocumentoContingencia | None = await sessao.scalar(
         select(DocumentoContingencia)
         .where(
-            contingencia.na_fila(),
+            or_(and_(contingencia.na_fila(), ~contrato.substituida()), contingencia.vigiada()),
             DocumentoContingencia.autorizador == regras.AUTORIZADOR_NORMAL,
             DocumentoContingencia.modelo != MODELO,
             or_(
@@ -95,7 +97,6 @@ async def _reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingen
                 DocumentoContingencia.proxima_tentativa <= agora,
             ),
             do_v2,
-            ~contrato.substituida(),
         )
         .order_by(
             DocumentoContingencia.proxima_tentativa.asc().nulls_first(),
@@ -122,6 +123,13 @@ async def _devolver(
     )
     if linha is None:
         return "adiadas"  # o documento saiu durante a rodada, e a linha com ele
+    if contingencia.encerrada_sem_epec(linha):
+        # A consulta marcou a próxima vigia; sem resposta, a reserva desta rodada ainda está lá.
+        sem_resposta = linha.proxima_tentativa == agora + RESERVA
+        if sem_resposta:
+            linha.proxima_tentativa = agora + (ate or ESPERAS[-1])
+        await sessao.commit()
+        return "adiadas" if sem_resposta else "rejeitadas"
     if linha.status not in (STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO):
         linha.proxima_tentativa = None
         await sessao.commit()
@@ -165,7 +173,8 @@ async def processar_pendentes(
             ):
                 contagem["autorizadas"] += 1
                 continue
-            contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
+            if not contingencia.encerrada_sem_epec(linha):
+                contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
             await desfecho.normalizar(sessao, linha, documento)
             await sessao.commit()
             # A rota passa pelo escopo na dependência; aqui a chave do tenant pode ter sido trocada por uma de leitura.

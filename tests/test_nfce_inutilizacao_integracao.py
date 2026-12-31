@@ -214,7 +214,7 @@ async def test_numeracao_por_modelo_e_por_tenant(cliente, emissor, transporte_fa
     [{"modelo": "55"}, {"serie": "2"}, {"inicial": "11"}, {"final": "13"}],
     ids=["outro-modelo", "outra-serie", "outro-inicio", "outro-fim"],
 )
-async def test_102_de_outra_faixa_nao_e_prova_e_nada_e_gravado(
+async def test_102_de_outra_faixa_nao_e_prova(
     cliente, emissor, transporte_falso, divergente
 ) -> None:
     autorizador = _Autorizador(ret_inut(**divergente), ret_inut())
@@ -226,7 +226,10 @@ async def test_102_de_outra_faixa_nao_e_prova_e_nada_e_gravado(
     assert recusada.status_code == 504, recusada.text
     assert recusada.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
     assert recusada.json()["retryable"] is True
-    assert await _registros() == []
+    (reservada,) = await _registros()
+    assert (reservada.cstat, reservada.protocolo) == (None, None), (
+        "a faixa segue reservada, sem prova"
+    )
 
     de_novo = await cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=cab)
     assert de_novo.status_code == 200, de_novo.text
@@ -250,7 +253,10 @@ async def test_campo_numerico_invalido_no_retorno_nao_e_500_nem_prova(
 
     assert recusada.status_code == 504, recusada.text
     assert recusada.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
-    assert await _registros() == []
+    (reservada,) = await _registros()
+    assert (reservada.cstat, reservada.protocolo) == (None, None), (
+        "a faixa segue reservada, sem prova"
+    )
     assert (
         await cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=cab)
     ).status_code == 200

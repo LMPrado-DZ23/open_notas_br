@@ -46,8 +46,6 @@ TPEMIS_NORMAL = "1"
 TPEMIS_EPEC = "4"
 XJUST_MIN = 15
 XJUST_MAX = 256
-#: O EPEC já está no autorizador, mas a resposta não trouxe o protocolo: 573 (NF-e) e 485 (NF-e e NFC-e de SP).
-CSTAT_EPEC_JA_REGISTRADO = frozenset({"573", "485"})
 
 ModalidadeV2 = Literal["svc", "epec", "fs_da", "offline"]
 _MODALIDADE: dict[str, ModalidadeV2] = {
@@ -169,6 +167,10 @@ class ContingenciaV2Out(BaseModel):
     epec: EpecV2Out | None = Field(
         default=None, description="o registro do EPEC, que não é autorização da nota"
     )
+    proxima_acao: str | None = Field(
+        default=None,
+        description="o que fazer quando só a SEFAZ destrava o EPEC desta nota (MOC 7.0 §3.3.17.2)",
+    )
 
 
 def bloco(linha: DocumentoContingencia | None) -> ContingenciaV2Out | None:
@@ -193,6 +195,11 @@ def bloco(linha: DocumentoContingencia | None) -> ContingenciaV2Out | None:
                 dhRegEvento=linha.epec_registrado_em,
             )
             if linha.tp_emis == TPEMIS_EPEC
+            else None
+        ),
+        proxima_acao=(
+            contingencia.pedir_liberacao_do_epec(linha)
+            if contingencia.epec_preso_na_sefaz(linha)
             else None
         ),
     )
@@ -277,7 +284,9 @@ def epec_sem_registro(linha: DocumentoContingencia) -> bool:
 
 def falta_o_epec(linha: DocumentoContingencia) -> bool:
     """O evento precisa sair antes da nota: sem registro, e o autorizador não disse que já o tem (573 ou 485)."""
-    return epec_sem_registro(linha) and linha.epec_cstat not in CSTAT_EPEC_JA_REGISTRADO
+    return (
+        epec_sem_registro(linha) and linha.epec_cstat not in contingencia.CSTAT_EPEC_JA_REGISTRADO
+    )
 
 
 def rejeicao_da_linha(linha: DocumentoContingencia) -> dict[str, Any] | None:
@@ -295,17 +304,16 @@ def rejeicao_da_linha(linha: DocumentoContingencia) -> dict[str, Any] | None:
 async def linha_da_anterior(
     db: AsyncSession, tenant_id: uuid.UUID, documento: FiscalDocument | None, *, tp_emis: str
 ) -> DocumentoContingencia | None:
-    """A linha da tentativa que o pedido quer substituir, travada. 409 se ela ainda pode virar nota.
+    """A linha da tentativa que o pedido quer substituir, relida sob a trava da chave. 409 se ela ainda pode virar nota.
 
     A trava é a da transmissão posterior: ou ela já marcou o envio (e aqui recusa), ou encontra a tentativa substituída
-    (`exigir_nao_substituida`). Nunca as duas notas valem.
+    (`exigir_nao_substituida`). Nunca as duas notas valem. A linha não é travada aqui: o contador da numeração vem antes dela
+    (ordem em `app.contrato_v2.venda`), e a prova que chegar no meio é achada, com ela travada, na reconferência da venda.
     """
     if documento is None or not documento.chave:
         return None
     await travar(db, tenant_id, f"contingencia:{documento.chave}")
-    linha = await contingencia.obter(
-        db, tenant_id=tenant_id, chave=documento.chave, para_atualizar=True
-    )
+    linha = await contingencia.obter(db, tenant_id=tenant_id, chave=documento.chave, reler=True)
     if linha is None:
         return None
     if estado_da_linha(linha) in (EM_CONTINGENCIA, SITUACAO_INCERTA):
@@ -362,6 +370,11 @@ async def exigir_nao_substituida(db: AsyncSession, linha: DocumentoContingencia)
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe="a referência deste documento já foi substituída por outra: transmiti-lo daria duas notas à mesma venda",
+            proxima_acao=(
+                contingencia.pedir_liberacao_do_epec(linha)
+                if contingencia.epec_no_autorizador(linha)
+                else None
+            ),
         )
 
 
@@ -392,7 +405,6 @@ async def e_simulada(db: AsyncSession, linha: DocumentoContingencia) -> bool:
 
 
 __all__ = [
-    "CSTAT_EPEC_JA_REGISTRADO",
     "EM_CONTINGENCIA",
     "MODELOS_EM_CONTINGENCIA",
     "ContingenciaV2Out",

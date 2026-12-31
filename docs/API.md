@@ -3043,7 +3043,7 @@ Corpo: `application/json`: InutilizacaoV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir
-- `409`: Referência com outro corpo
+- `409`: Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho, ou cruza outra já inutilizada (`faltam` traz os números a pedir); ou IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa, ou outra que a cruza, está sendo inutilizada ou ficou sem resposta
 - `504`: Autorizador sem resposta: repita a mesma referência
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)

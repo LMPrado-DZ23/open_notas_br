@@ -2145,8 +2145,9 @@ não libera nada.
 **O que entrou.** NF-e (SVC-AN, SVC-RS, EPEC e FS-DA), NFC-e (off-line), NFCom, NFAg, NFGás e DC-e (off-line), pelos serviços
 da v1. O transporte já emitia em contingência pelo `/v2`. O EPEC 110113 do CT-e continua fora (NT CT-e 2026.004 v1.02 §6).
 
-- **FS-DA (`tpEmis` 5) não existia na v1** e entrou nela também (MOC 7.0 Anexo III §2.1.2). A fonte manda observar "o prazo
-  limite de transmissão na legislação" e não dá número: `prazo_transmissao` sai nulo. O papel (formulário de segurança) é do
+- **FS-DA (`tpEmis` 5) não existia na v1** e entrou nela também (MOC 7.0 Anexo III §2.1.2). O MOC manda observar "o prazo
+  limite de transmissão na legislação": 168 horas da emissão (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º), gravadas em
+  `prazo_transmissao` desde a decisão de 29/12/2026, no fim deste arquivo. O papel (formulário de segurança) é do
   emitente. O DANFE Simplificado é recusado para EPEC e FS-DA sem autorização (Anexo II §3.11).
 - **Nomes no pedido:** `tpEmis`, `dhCont` e `xJust`, as tags do leiaute (ONB-011). Na emissão normal eles não entram no hash:
   as referências já gravadas repetem como antes.
@@ -2674,7 +2675,8 @@ Desenho, para esse lote:
   complementar, o ajuste e o estorno são documentos novos (finalidade no XML), sem `substitui_referencia`: não entram
   na cadeia e não são barrados. Teste por família: documento novo com a anterior autorizada sai.
 - **Ordem das travas** (cabeçalho de `venda.py`, `ORDEM_DAS_TRAVAS`): referência nova, venda, referências existentes
-  (anterior, dona da assinatura), pedido de evento, evento e as linhas: contingência, documento, registro, pedido, fatura e trilha. O
+  (anterior, dona da assinatura), pedido de evento, evento, chave em contingência, contador da numeração e as linhas:
+  contingência, documento, registro, pedido, fatura e trilha. O
   pedido só é gravado com o documento e o registro travados, e nenhuma trava consultiva é pedida com linha na mão. Diferente da ordem pedida (anterior antes da venda) de propósito:
   a devolução da chave da NF-e já segura a venda quando descobre e trava a dona da assinatura, que pode ser a anterior de
   outra substituta; a anterior antes da venda inverteria a ordem com esse caminho (o impasse que a revisão def7 já
@@ -5162,14 +5164,14 @@ está riscado.
    Até o cancelamento, as duas notas valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele. A
    exceção é só para a nota que B substituiu: a emitida depois de B ser rejeitada continua a barrá-la.
 
-9. **No fim do prazo dela, a substituta que pode ter sido entregue sai sem a resposta da primeira.** Vale para a off-line e a EPEC com o
+9. **No fim do prazo dela, a substituta que pode ter sido entregue sai sem a resposta da primeira.** Vale para a off-line, a FS-DA e a EPEC com o
    evento registrado: B já pode estar com o comprador, e a consulta de A pode nunca trazer desfecho. Quando faltam 6 horas ou menos para o
    prazo de transmissão de B, ou ele já venceu, A ainda é consultada antes, e B sai na chamada e no worker, mesmo sem a resposta
    (`FOLGA_DA_ANTERIOR`, em `app/contrato_v2/venda.py`; a conferência da venda antes do envio usa a mesma regra). A EPEC sem o evento registrado (sem resposta ou recusado) não tem
    impresso (MOC 7.0 §3.3.1), então ninguém a recebeu: nem o evento nem a nota saem enquanto A está sem desfecho, também depois do prazo.
    Com 573 ou 485 sem o protocolo, a janela vale: o EPEC existe, e segurar B além das 168 horas bloquearia o emitente para novos EPEC
    (§3.3.8, p. 38). Antes das 6 horas finais, B espera A.
-   A FS-DA também pode ter sido entregue, mas não tem prazo gravado e não entra na janela: B espera enquanto A não se resolver. Autorizada, B traz A em
+   Autorizada, B traz A em
    `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: A pode estar autorizada e precisar de cancelamento. A segue incerta e em
    `/v2/pendentes`, e a reconsulta a resolve. Com a mesma chave não há segunda nota: o autorizador recusa a duplicidade (204). As 6 horas são
    escolha do motor, não da norma: cobrem várias tentativas do worker, que espera no máximo 1 hora entre elas.
@@ -5178,9 +5180,7 @@ está riscado.
    com A em `outra_nota_da_venda`: EPEC registrado sem a nota fica pendente e bloqueia novos EPEC do emitente após 168 horas (MOC 7.0
    §3.3.8, p. 38). Sem o EPEC na resposta, ou sem resposta, nem o evento nem a nota saem: 504 com a referência de A, e o worker adia. Com
    573 ou 485 a nota sai, porque o autorizador diz que já tem o evento (se for de outra chave, a recusa é 691). A cancelada não segura B.
-   **Limite.** B fica pendente, com o número reservado, enquanto a consulta não trouxer o EPEC. Um 217 não a encerra: ele diz que a SEFAZ não
-   tem a nota nem o EPEC (p. 84, J03), mas o EPEC registrado no Ambiente Nacional leva alguns minutos para chegar lá (§3.3.17.2, p. 41), e
-   inutilizar o número de um EPEC registrado o deixa sem conciliação (pp. 41-42). Dar fim a B é de outro lote. O worker consulta a
+   Um 217 sozinho não encerra B: o segundo, uma hora depois, encerra (decisão de 29/12/2026, no fim deste arquivo). O worker consulta a
    `pendente_transmissao` no máximo uma vez por hora depois de 6 horas da emissão (24 por dia); a de EPEC recusado não está na fila dele.
 10. **A nota EPEC só é transmitida depois do evento.** `POST /v1/contingencia/{chave}/transmitir` enviava a nota sem o EPEC registrado, e o
    autorizador a recusa (468, MOC 7.0 Anexo I, 2AB08-40). Agora é 409 `EVENTO_NAO_PERMITIDO_NO_ESTADO`, com o caminho do EPEC. A já enviada e
@@ -5212,6 +5212,7 @@ está riscado.
 
 Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
 `tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).
+
 ## 2026-12-28 — Cupom da NFC-e no modelo do manual 6.0, em 80 mm e 58 mm
 
 Fonte: Manual de Padrões do DANFE NFC-e e QR Code, versão 6.0, itens 3.1.1 a 3.1.8, 3.3 e 3.4.
@@ -5483,3 +5484,138 @@ zerado; a série e o código não são conferidos.
   leitura, a nota emitida em contingência por outra chave perderia o prazo legal. Pela mesma razão, a revogação não para
   a transmissão da nota que já foi emitida em contingência.
 - **Escopo de consumidor `modulos` não foi criado:** nenhuma rota o usa ainda. A lista padrão é fechada e tem teste, então ele nascerá fora.
+
+## 2026-12-29 — Fim da NF-e em EPEC cujo evento nunca foi registrado, e prazo da FS-DA
+
+**O problema.** A venda tem a nota A autorizada e a substituta B em EPEC, com o evento sem registro. B não saía (504) e também não terminava:
+ficava pendente para sempre, com o número reservado.
+
+1. **A prova são dois 217 com uma hora entre eles** (`FOLGA_DO_EPEC`, em `app/api/v2/contingencia.py`). O 217 diz que a SEFAZ não tem a nota
+   nem o EPEC (MOC 7.0 Visão Geral, p. 84, J03), mas o EPEC registrado no Ambiente Nacional leva "poucos minutos" para chegar a ela
+   (§3.3.17.2, p. 41). A hora é escolha do motor, não da norma. O primeiro 217 é gravado na hora em que a resposta chega
+   (`documentos_contingencia.epec_ausente_desde`, migration 0106), e a folga conta até a segunda pergunta sair.
+2. **O que conta, o que zera e o que não muda nada:**
+
+   | Resposta da consulta da chave de B | Efeito |
+   |---|---|
+   | 217, sem protocolo nem evento | conta |
+   | 124 ou qualquer evento listado | zera: a SEFAZ conhece a chave |
+   | a própria nota, com o protocolo conferido | grava o desfecho dela: autorizada, cancelada ou denegada (item 11) |
+   | novo envio do evento | zera: o 217 de antes não fala dele |
+   | sem resposta, ilegível, de outra chave | nada: não é resposta sobre esta chave |
+   | 108, 109, 656 e as demais | nada: falam do serviço, não da nota |
+   | 573 ou 485 ao evento | B não passa por aqui: o EPEC existe, e a nota vai |
+
+   O que não fala da chave não zera porque não desmente a ausência já provada. Se zerasse, uma SEFAZ instável manteria B aberta sem fim.
+3. **B só é encerrada com A autorizada**, lida outra vez com a venda travada, depois da resposta. Com A cancelada no meio, B segue o caminho
+   normal: o evento e a nota saem. O EPEC com recusa literal (`epec_recusado`) já tem desfecho e fica com ele.
+4. **Uma vez só, numa transação:** linha, documento e registro `rejeitado` com o 217 e o `xMotivo` literais, `rejeicao.motivo` com a referência
+   de A, fatura rejeitada, trilha (`contingencia.encerrar`, com a chave de A e os dois instantes) e um webhook de mudança de estado.
+   `outra_nota_da_venda` traz A enquanto ela valer. Worker, `/regularizar`, `/reconsultar` e as duas rotas da `/v1` passam pelo mesmo ponto,
+   com a venda travada. Repetir devolve o mesmo desfecho.
+5. **O evento que aparece depois reabre B.** O worker consulta a encerrada uma vez por dia até o fim das 168 horas, quando o EPEC sem a nota
+   passaria a bloquear o emitente (§3.3.8, p. 38), e no mínimo por um dia; sem resposta, de novo em uma hora. Se a resposta traz o
+   evento com o protocolo, B volta a `em_contingencia`, com webhook e trilha (`contingencia.reabrir`), e a fatura volta a processamento. A
+   nota então sai, com A em `outra_nota_da_venda`: as duas valem, e o emitente cancela uma. Deixar B de fora bloquearia os EPEC dele. Sinal
+   sem prova (124 sem o protocolo, outro evento listado, 101 sem o evento do cancelamento) não reabre nem avisa: só recomeça a contagem e a
+   vigia, porque a SEFAZ conhece a chave.
+6. **A encerrada não volta a ser enviada**, mesmo que A seja cancelada depois: a venda segue com uma nota nova.
+7. **O número só fica livre no fim.** Enquanto B não termina, a série o mostra em aberto, e inutilizar a faixa recebe 409 `NUMERO_EM_USO`, na
+   `/v1` e na `/v2`, sem ir ao autorizador. A trava vale para toda contingência sem desfecho e para a nota com EPEC registrado e não
+   autorizada: inutilizado o número, o EPEC fica sem a nota que o concilia (pp. 41-42).
+8. **485 com EPEC de outra chave.** A nota vai, e a SEFAZ a recusa com 691 (Anexo I, 2AB08-20, p. 170): `rejeitado`, com o texto literal. O
+   número é do outro EPEC e não aparece como lacuna, nem com 692 (2AB08-10).
+9. **`POST /v1/contingencia/{chave}/epec` com o EPEC já registrado** devolve a linha sem reenviar. Antes o evento saía de novo, e uma recusa
+   diferente de 573 e 485 tirava da fila uma nota com EPEC válido.
+10. **A FS-DA tem prazo:** 168 horas da emissão (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º). As já gravadas o recebem na migration,
+    e ela passa a ter o aviso de prazo e a janela das 6 horas da substituta.
+11. **A SEFAZ pode ter a própria nota.** Quando a consulta de B, encerrada ou incerta, traz o `protNFe`, a consulta comum confere o protocolo
+    com o XML assinado e grava o desfecho: autorizada, cancelada (com o evento) ou denegada. Fatura, webhook e trilha acompanham, e nada é
+    enviado. Antes B ficava incerta para sempre. Protocolo de outro XML é 409 `AUTORIZACAO_DE_OUTRO_XML`, sem gravar nada. A fatura da nota que
+    a consulta acha cancelada passa a `cancelled`; saía como autorizada.
+12. **124 sem o protocolo do evento diz a quem recorrer.** A SEFAZ tem o EPEC e a consulta não devolve o registro: o motor não pode avançar
+    sozinho. O 124 fica em `contingencia.epec.cStat`, e `contingencia.proxima_acao`, na consulta e no 504, manda pedir à SEFAZ da UF a
+    liberação do EPEC, com a chave dele (MOC 7.0 Visão Geral, §3.3.17.2, pp. 41-42). A mesma orientação sai quando a nota do EPEC é recusada
+    com 206 (número inutilizado) e no 409 da nota já substituída. Um 217 posterior a retira. Enquanto ela vale, o número não se inutiliza.
+
+### O que fica fora
+
+- EPEC que aparece com o número de B já inutilizado: B reabre e o emitente é avisado, mas a SEFAZ recusa a nota (206), e o desbloqueio do EPEC
+  é com ela (item 12).
+- EPEC que aparece depois de B já ter sido substituída por outra nota: B reabre, avisa e fica em `/v2/pendentes`, sem sair sozinha (item 12).
+- O motor não pede a liberação do EPEC: o MOC não tem serviço para isso, e o contato é do emitente com a SEFAZ.
+- EPEC com 573 ou 485 cuja nota não sai continua sujeito ao bloqueio das 168 horas.
+- `POST /v1/nfe/{chave}/reconciliar` não conta como um dos dois 217.
+- Nenhuma transmissão real: tudo com autorizador dublê.
+
+Testes: `tests/test_v2_epec_fim.py` e `tests/test_migration_0106.py`.
+
+## 2026-12-29 — Um número nunca está em envio de emissão e de inutilização ao mesmo tempo
+
+**O problema.** A inutilização conferia as notas da faixa e ia à rede sem deixar marca: enquanto ela esperava a SEFAZ, uma NF-e, um EPEC ou uma
+FS-DA com o mesmo número entrava. No inverso, a NF-e normal na rede não impedia a inutilização. Os dois podiam ser aceitos (MOC 7.0,
+§3.3.17.2 B, p. 41). A trava da faixa (ADR 0011) também ficava segura durante a rede.
+
+1. **A linha de `nfe_inutilizacoes` é a reserva.** Ela é gravada antes do envio, sem `cstat`, sob a trava do contador da série, que é a mesma da
+   emissão, e confirmada antes da rede. Nada fica travado durante o envio.
+2. **A emissão não usa número de faixa inutilizada ou em inutilização.** O número automático pula a faixa; o explícito recebe 409
+   `NUMERO_EM_USO`; o da tentativa rejeitada não é reaproveitado, e a venda sai com o próximo. A nota já numerada que volta à rede (recusada na
+   regularização ou no EPEC) recebe 409 enquanto a inutilização não tem desfecho. Vale para NF-e e NFC-e, na `/v1` e na `/v2`, em emissão normal,
+   EPEC, FS-DA, off-line e NFC-e só gerada. Os outros modelos não têm inutilização.
+3. **A inutilização não sai com nota sem desfecho na faixa:** 409 `NUMERO_EM_USO`, com a chave e a consulta a fazer. Entra aqui a nota na rede, a
+   que ficou sem resposta e a gerada e não transmitida. Se a consulta responde 217, o número fica livre. A autorizada segue para a SEFAZ,
+   que a recusa (241).
+4. **Sem resposta, a faixa continua ocupada.** Não há consulta de inutilização na SEFAZ: a prova é repetir o mesmo pedido. A SEFAZ
+   procura, nesta ordem, pedido igual (563, com o protocolo do primeiro, §5.3.5, p. 81), faixa que se cruza (256) e número já usado (241)
+   (Tabela 5-12, pp. 80-81). Por isso:
+
+   | Resposta à repetição | Efeito |
+   |---|---|
+   | 102 ou 563 | faixa inutilizada |
+   | 241 ou 256 | prova que o primeiro envio não ficou registrado: a faixa é devolvida |
+   | outra recusa, queda, retorno ilegível ou de outra faixa | 504, faixa ainda ocupada |
+
+   No primeiro envio, qualquer recusa devolve a faixa. Circuito aberto e certificado que não abre também: nada saiu.
+5. **O envio em andamento vale por três minutos** (`reservada_ate`, o mesmo prazo do evento). Nesse tempo o mesmo pedido recebe 409
+   `IDEMPOTENCIA_EM_ANDAMENTO`. Se o processo caiu, depois do prazo o pedido pode ser repetido. A resposta que chega atrasada não apaga a prova
+   que a repetição gravou.
+6. **O ambiente entra na unicidade da faixa.** A faixa inutilizada em homologação respondia "já inutilizada" ao pedido de produção, sem
+   ir à SEFAZ. A coluna `ambiente` é lida pelo banco do `tpAmb` do pedido gravado.
+7. **`GET /v2/{modelo}/series/{serie}` ganha `em_inutilizacao`:** as faixas na rede ou sem resposta, que não são lacuna.
+
+### O que fica fora
+
+- A SEFAZ não diz, no 256, qual número da faixa já estava inutilizado. O motor lista os que faltam só quando conhece a outra faixa.
+- A nota numerada fora do motor (outro sistema na mesma série) só é vista pela SEFAZ.
+- Nenhuma transmissão real: tudo com autorizador dublê.
+
+Testes: `tests/test_inutilizacao_emissao_corrida.py`, `tests/test_inutilizacao_corrida.py` e `tests/test_migration_0106.py`.
+
+## 2026-12-29 — Só o 102 e o 563 provam a faixa inutilizada; o 256 é recusa
+
+**O problema.** O motor tratava 256 como a faixa já inutilizada. Pelo MOC 7.0, Visão Geral, §5.3.5, p. 81, só o 563 (I07) é o pedido
+igual; o 256 (I07a) diz que algum número pertence a uma faixa anterior, e nenhum é inutilizado agora. Com 2 a 10 inutilizada e um pedido
+de 5 a 15, os números 11 a 15 sumiam das lacunas, a emissão os pulava e a SEFAZ nunca os teve como inutilizados.
+
+1. **Cruzamento conhecido não sai:** 409 `NUMERO_EM_USO`, com os números que faltam em `faltam`. Se a outra faixa está na rede ou sem
+   resposta, 409 `IDEMPOTENCIA_EM_ANDAMENTO`: o pedido dela se repete primeiro. O ano não separa: o número é único na série. A faixa que já
+   saiu pode sempre ser repetida, mesmo cruzando outra, porque só a SEFAZ dá o desfecho dela.
+2. **256 da SEFAZ é recusa,** no primeiro envio e na repetição (I07 é conferida antes, então não há pedido igual registrado). A reserva é
+   solta, nenhum número conta, e `proxima_acao` manda pedir só os que faltam. O pedido repetido volta à rede.
+3. **A linha antiga com 256 não prova nada** e não é reescrita na leitura: série, lacunas, aviso e numeração automática deixam de contá-la. Um
+   pedido novo da mesma faixa toma o lugar dela.
+4. **206 na emissão** (número inutilizado por outro sistema, ou de linha antiga com 256): a nota é recusada, o número não volta à fila nem
+   vira lacuna, e a emissão seguinte usa o próximo.
+5. **A nota autorizada não é "sem desfecho":** a faixa com o número dela segue para a SEFAZ, que responde 241. O motor a barrava com
+   uma mensagem errada.
+6. **O próximo número livre sai numa consulta só** (o primeiro buraco entre as faixas), e não faixa a faixa com o contador travado.
+7. **A faixa simulada é outra.** A simulação grava o `tpAmb` 2, e a faixa dela respondia `homologada` ao pedido real de homologação, com o
+   protocolo do simulador. A coluna `simulada` entra na unicidade, e nenhuma responde pela outra. A referência real que tinha ficado ligada à
+   linha simulada volta à rede quando repetida. A numeração continua dividida entre simulação e homologação: a emissão em homologação
+   pula também os números de faixa simulada.
+8. **A faixa sem resposta aparece com o que fazer.** Em `GET /v2/{modelo}/series/{serie}`, cada item de `em_inutilizacao` traz `estado`
+   (`na_rede` ou `sem_resposta`) e `proxima_acao`. Passadas 24 horas sem resposta, sai um `numeracao.lacuna` da faixa, uma vez, com a
+   `orientacao` de repetir o pedido. O contrato do aviso não muda, e a métrica de lacunas continua sem contar essas faixas. O motor não
+   repete o pedido sozinho.
+
+Testes: `tests/test_inutilizacao_faixa_cruzada.py`, `tests/test_numeracao_fora_das_faixas.py` e `tests/test_migration_0106.py`.

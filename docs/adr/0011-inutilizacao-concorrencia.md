@@ -1,7 +1,8 @@
 # ADR 0011 — Serialização da inutilização de faixa
 
 - **Data:** 2026-12-05
-- **Status:** aceito
+- **Status:** substituído em 2026-12-29 pela reserva da faixa antes da rede (`docs/DECISOES.md`, "Um número nunca está em envio de emissão
+  e de inutilização ao mesmo tempo")
 - **Escopo:** D45
 
 ## Contexto

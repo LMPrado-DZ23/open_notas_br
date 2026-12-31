@@ -34855,7 +34855,7 @@
             "description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"
           },
           "409": {
-            "description": "Referência com outro corpo"
+            "description": "Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho, ou cruza outra já inutilizada (`faltam` traz os números a pedir); ou IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa, ou outra que a cruza, está sendo inutilizada ou ficou sem resposta"
           },
           "504": {
             "description": "Autorizador sem resposta: repita a mesma referência"
@@ -53552,6 +53552,18 @@
               }
             ],
             "description": "o registro do EPEC, que não é autorização da nota"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "o que fazer quando só a SEFAZ destrava o EPEC desta nota (MOC 7.0 §3.3.17.2)"
           }
         },
         "type": "object",
@@ -61064,7 +61076,7 @@
               }
             ],
             "title": "Rejeicao",
-            "description": "cStat e xMotivo literais da autoridade"
+            "description": "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC encerrada porque o evento nunca foi registrado)"
           },
           "contingencia": {
             "anyOf": [
@@ -61110,7 +61122,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -61249,7 +61261,7 @@
               }
             ],
             "title": "Rejeicao",
-            "description": "cStat e xMotivo literais da autoridade"
+            "description": "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC encerrada porque o evento nunca foi registrado)"
           },
           "contingencia": {
             "anyOf": [
@@ -61303,7 +61315,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -61704,7 +61716,7 @@
               }
             ],
             "title": "Rejeicao",
-            "description": "cStat e xMotivo literais da autoridade"
+            "description": "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC encerrada porque o evento nunca foi registrado)"
           },
           "contingencia": {
             "anyOf": [
@@ -61750,7 +61762,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -62759,7 +62771,7 @@
               }
             ],
             "title": "Rejeicao",
-            "description": "cStat e xMotivo literais da autoridade"
+            "description": "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC encerrada porque o evento nunca foi registrado)"
           },
           "contingencia": {
             "anyOf": [
@@ -62805,7 +62817,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -70164,6 +70176,38 @@
           "tentativas"
         ],
         "title": "ExportacaoOut"
+      },
+      "FaixaEmInutilizacaoOut": {
+        "properties": {
+          "inicio": {
+            "type": "integer",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "integer",
+            "title": "Fim"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "na_rede",
+              "sem_resposta"
+            ],
+            "title": "Estado"
+          },
+          "proxima_acao": {
+            "type": "string",
+            "title": "Proxima Acao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim",
+          "estado",
+          "proxima_acao"
+        ],
+        "title": "FaixaEmInutilizacaoOut"
       },
       "FaixaOut": {
         "properties": {
@@ -84060,7 +84104,7 @@
           "homologada": {
             "type": "boolean",
             "title": "Homologada",
-            "description": "true só com cStat 102"
+            "description": "true só com cStat 102; 563 diz que a mesma faixa já estava inutilizada"
           }
         },
         "type": "object",
@@ -84199,6 +84243,18 @@
               }
             ],
             "title": "Rejeicao"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "o que fazer com a recusa, quando a faixa cruza outra já inutilizada (256)"
           }
         },
         "type": "object",
@@ -105262,6 +105318,14 @@
             "type": "array",
             "title": "Inutilizadas"
           },
+          "em_inutilizacao": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaEmInutilizacaoOut"
+            },
+            "type": "array",
+            "title": "Em Inutilizacao",
+            "description": "pedido de inutilização na rede ou sem resposta (`estado`), com o que fazer em `proxima_acao`; a emissão pula esses números"
+          },
           "lacunas": {
             "items": {
               "$ref": "#/components/schemas/FaixaOut"
@@ -105292,6 +105356,7 @@
           "denegados",
           "em_aberto",
           "inutilizadas",
+          "em_inutilizacao",
           "lacunas",
           "inutilizacao_disponivel"
         ],

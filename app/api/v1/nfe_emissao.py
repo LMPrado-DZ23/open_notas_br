@@ -446,6 +446,8 @@ async def emitir_nfe(
         # Circuito aberto = a UF está fora. Não chamamos o autorizador (evita queimar timeout) e dizemos
         # quanto falta — mas o documento pode ter sido recebido antes: a mensagem manda consultar.
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="indisponivel")
+        fatura.status = StatusFatura.ERRO
+        fatura.erro = "circuito do autorizador aberto; nenhuma tentativa externa realizada"
         await auditoria.registrar(
             db,
             acao="nfe.emitir",
@@ -455,8 +457,6 @@ async def emitir_nfe(
             resultado="indisponivel",
             detalhe={"uf": pedido.emitente.uf.upper(), "serie": pedido.serie},
         )
-        fatura.status = StatusFatura.ERRO
-        fatura.erro = "circuito do autorizador aberto; nenhuma tentativa externa realizada"
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -487,6 +487,21 @@ async def emitir_nfe(
             pode_ter_sido_processada=True,
         ) from exc
 
+    # Desfecho do leiaute: autorizada (com protocolo) ou rejeitada. É o que o alerta consome.
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=pedido.emitente.uf.upper(),
+            resultado=desfecho_na_metrica(resultado),
+        )
+
+    # `emitir()` devolve o id do documento que ele mesmo criou nesta sessão: vínculo direto, sem `get`
+    # com ramo de "não achei" que nunca acontece.
+    await db.execute(
+        update(FiscalDocument)
+        .where(FiscalDocument.id == resultado.documento_id)
+        .values(invoice_id=fatura.id)
+    )
+    fatura.status = status_da_fatura(resultado, sem_autorizacao=StatusFatura.PROCESSANDO)
     await auditoria.registrar(
         db,
         acao="nfe.emitir",
@@ -506,22 +521,6 @@ async def emitir_nfe(
             "idempotency_key": idempotency_key,
         },
     )
-
-    # Desfecho do leiaute: autorizada (com protocolo) ou rejeitada. É o que o alerta consome.
-    if not resultado.cancelada:
-        metricas.registrar_emissao(
-            autorizador=pedido.emitente.uf.upper(),
-            resultado=desfecho_na_metrica(resultado),
-        )
-
-    # `emitir()` devolve o id do documento que ele mesmo criou nesta sessão: vínculo direto, sem `get`
-    # com ramo de "não achei" que nunca acontece.
-    await db.execute(
-        update(FiscalDocument)
-        .where(FiscalDocument.id == resultado.documento_id)
-        .values(invoice_id=fatura.id)
-    )
-    fatura.status = status_da_fatura(resultado, sem_autorizacao=StatusFatura.PROCESSANDO)
     await db.commit()
 
     return NfeEmitidaOut(

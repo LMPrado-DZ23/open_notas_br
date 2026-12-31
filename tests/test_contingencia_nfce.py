@@ -248,20 +248,28 @@ async def test_indisponivel_contingencia_retorno_e_regularizacao_sem_duplicar_ne
             cnpj=pendente.chave[6:20],
         )
 
+    pedido_da_faixa = {
+        "referencia": uuid.uuid4().hex,
+        "ambiente": "homologacao",
+        "uf": "GO",
+        "serie": 1,
+        "numero_inicial": 1,
+        "numero_final": 1,
+        "justificativa": "Numero sem retorno substituido em contingencia",
+        "ano": pendente.chave[2:4],
+    }
+    # A consulta só lê: sem o 217 gravado, a nota segue sem desfecho, e o 409 diz como gravá-lo.
+    sem_prova = await cliente.post(
+        "/v2/nfce/inutilizacoes", json=pedido_da_faixa, headers=tenant_pronto["cabecalho"]
+    )
+    assert sem_prova.status_code == 409 and sem_prova.json()["codigo"] == "NUMERO_EM_USO"
+    reconciliar = f"/v1/nfce/{pendente.chave}/reconciliar"
+    assert reconciliar in sem_prova.json()["proxima_acao"]
+    conciliada = await cliente.post(f"{reconciliar}?uf=GO", headers=tenant_pronto["cabecalho"])
+    assert conciliada.status_code == 200, conciliada.text
     transporte_falso["impl"] = inutiliza
     inutilizada = await cliente.post(
-        "/v2/nfce/inutilizacoes",
-        json={
-            "referencia": uuid.uuid4().hex,
-            "ambiente": "homologacao",
-            "uf": "GO",
-            "serie": 1,
-            "numero_inicial": 1,
-            "numero_final": 1,
-            "justificativa": "Numero sem retorno substituido em contingencia",
-            "ano": pendente.chave[2:4],
-        },
-        headers=tenant_pronto["cabecalho"],
+        "/v2/nfce/inutilizacoes", json=pedido_da_faixa, headers=tenant_pronto["cabecalho"]
     )
     assert inutilizada.status_code == 201, inutilizada.text
     serie = await cliente.get("/v2/nfce/series/1?uf=GO", headers=tenant_pronto["cabecalho"])

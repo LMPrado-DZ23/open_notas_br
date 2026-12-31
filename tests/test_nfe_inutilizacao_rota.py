@@ -26,7 +26,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from tests.nfe_comum import NS
-from tests.trava_controlada import ate, controlar_trava
+from tests.trava_controlada import ate
 
 CNPJ = "11222333000181"
 
@@ -67,7 +67,7 @@ class TestRetornoSemIdentificacao:
     @pytest.mark.parametrize(
         "tag", ["tpAmb", "cUF", "ano", "CNPJ", "mod", "serie", "nNFIni", "nNFFin", "nProt"]
     )
-    async def test_102_sem_um_campo_da_faixa_nao_grava_e_pede_repeticao(
+    async def test_102_sem_um_campo_da_faixa_nao_e_prova_e_pede_repeticao(
         self, cliente, tenant_pronto, sessao_db, transporte_falso, tag
     ) -> None:
         inteiro = _retorno()
@@ -81,7 +81,9 @@ class TestRetornoSemIdentificacao:
         assert resposta.status_code == 504, resposta.text
         assert f"cStat 102 sem {tag}" in resposta.json()["detail"]
         assert "homologação" not in resposta.json()["detail"]
-        assert (await sessao_db.scalars(select(NfeInutilizacao))).all() == []
+        # A faixa segue reservada, sem desfecho nem protocolo.
+        (reservada,) = (await sessao_db.scalars(select(NfeInutilizacao))).all()
+        assert (reservada.cstat, reservada.protocolo, reservada.proc_inutilizacao) == (None,) * 3
 
 
 class TestCaminhoFeliz:
@@ -130,10 +132,10 @@ class TestCaminhoFeliz:
         assert len(cnpj_no_xml) == 14
         assert cnpj_no_xml.isdigit()
 
-    async def test_256_nao_e_erro(self, cliente, tenant_pronto, transporte_falso) -> None:
-        # O 256 não grava prova: pode vir sem o protocolo e sem a faixa.
+    async def test_563_nao_e_erro(self, cliente, tenant_pronto, transporte_falso) -> None:
+        # O 563 não é uma homologação nova: pode vir sem o protocolo e sem a faixa.
         transporte_falso["resposta"] = re.sub(
-            rb"<(nProt|serie)>[^<]*</\1>", b"", _retorno(cstat="256")
+            rb"<(nProt|serie)>[^<]*</\1>", b"", _retorno(cstat="563")
         )
 
         resposta = await cliente.post(
@@ -142,7 +144,7 @@ class TestCaminhoFeliz:
 
         assert resposta.status_code == 200
         assert resposta.json()["homologada"] is False
-        assert resposta.json()["cstat"] == "256"
+        assert resposta.json()["cstat"] == "563"
 
     async def test_modelo_65_seleciona_endpoint_nfce_e_payload_compativel(
         self, cliente, tenant_pronto, sessao_db, transporte_falso
@@ -237,9 +239,8 @@ class TestRecusas:
     ) -> None:
         """Invariante, sem depender de tempo: uma transmissão, um sucesso, nada em dobro.
 
-        A outra requisição pode esperar a trava e encontrar a faixa (422) ou desistir no prazo da trava
-        (409 `IDEMPOTENCIA_EM_ANDAMENTO`, retentável) — qual dos dois depende da carga da máquina, e os dois
-        são contrato. O que não pode variar: o autorizador recebe a faixa uma vez e o banco guarda uma linha.
+        A outra requisição pode chegar com a faixa ainda na rede (409 `IDEMPOTENCIA_EM_ANDAMENTO`, retentável) ou já
+        gravada (422) — qual dos dois depende da carga da máquina, e os dois são contrato. O que não pode variar: o autorizador recebe a faixa uma vez e o banco guarda uma linha.
         """
         chamadas = {"n": 0}
 
@@ -264,55 +265,10 @@ class TestRecusas:
         assert chamadas["n"] == 1, "a mesma faixa não pode ser transmitida duas vezes"
         assert await _linhas_da_faixa(sessao_db, tenant_pronto) == 1
 
-    async def test_trava_ocupada_ate_o_prazo_e_409_e_repetir_devolve_a_faixa_gravada(
-        self, cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+    async def test_a_faixa_na_rede_e_409_e_repetir_devolve_a_faixa_gravada(
+        self, cliente, tenant_pronto, transporte_falso, sessao_db
     ) -> None:
-        """Desfecho 409, forçado sem relógio: prazo zero e a primeira segurando a trava no autorizador."""
-        trava = controlar_trava(monkeypatch, espera_maxima_s=0)
-        chamadas = {"n": 0}
-        na_rede = asyncio.Event()
-        liberar = asyncio.Event()
-
-        async def segura(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
-            chamadas["n"] += 1
-            na_rede.set()
-            await liberar.wait()
-            return _retorno()
-
-        transporte_falso["impl"] = segura
-        primeira = asyncio.create_task(
-            cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"])
-        )
-        await ate(na_rede, primeira)  # a primeira tem a trava e está no autorizador
-
-        segunda = await cliente.post(
-            "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]
-        )
-        assert segunda.status_code == 409, segunda.text
-        assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
-        assert segunda.json()["retryable"] is True
-        assert trava.tentativas_ocupadas == 0, (
-            "prazo zero não espera: desiste na primeira tentativa"
-        )
-
-        liberar.set()
-        assert (await primeira).status_code == 200
-        assert chamadas["n"] == 1
-
-        # Repetir depois do 409 devolve o que foi gravado, sem ir de novo ao autorizador.
-        repetida = await cliente.post(
-            "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]
-        )
-        assert repetida.status_code == 422, repetida.text
-        assert "já inutilizada" in repetida.json()["detail"]
-        assert chamadas["n"] == 1, "repetir depois do 409 não pode transmitir de novo"
-        assert await _linhas_da_faixa(sessao_db, tenant_pronto) == 1
-
-    async def test_quem_espera_a_trava_encontra_a_faixa_e_recebe_422(
-        self, cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
-    ) -> None:
-        """Desfecho 422, forçado sem relógio: prazo que não vence e a segunda comprovadamente esperando."""
-        trava = controlar_trava(monkeypatch)
+        """A segunda não espera a rede da primeira: a faixa reservada responde na hora."""
         chamadas = {"n": 0}
         na_rede = asyncio.Event()
         liberar = asyncio.Event()
@@ -328,18 +284,25 @@ class TestRecusas:
             cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"])
         )
         await ate(na_rede, primeira)
-        segunda = asyncio.create_task(
-            cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"])
+
+        segunda = await cliente.post(
+            "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]
         )
-        await trava.ate_ficar_ocupada(segunda)  # a segunda está na fila da trava, não à frente
+        assert segunda.status_code == 409, segunda.text
+        assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert segunda.json()["retryable"] is True
 
         liberar.set()
-        respostas = [await primeira, await segunda]
+        assert (await primeira).status_code == 200
+        assert chamadas["n"] == 1
 
-        assert respostas[0].status_code == 200, respostas[0].text
-        assert respostas[1].status_code == 422, respostas[1].text
-        assert "já inutilizada" in respostas[1].json()["detail"]
-        assert chamadas["n"] == 1, "a mesma faixa não pode ser transmitida duas vezes"
+        # Repetir depois do 409 devolve o que foi gravado, sem ir de novo ao autorizador.
+        repetida = await cliente.post(
+            "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]
+        )
+        assert repetida.status_code == 422, repetida.text
+        assert "já inutilizada" in repetida.json()["detail"]
+        assert chamadas["n"] == 1, "repetir depois do 409 não pode transmitir de novo"
         assert await _linhas_da_faixa(sessao_db, tenant_pronto) == 1
 
     async def test_recusa_do_autorizador_e_422(

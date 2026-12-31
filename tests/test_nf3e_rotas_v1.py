@@ -35,6 +35,7 @@ from tests.nf3e_comum import (
     ret_nf3e,
 )
 from tests.nfe_comum import chave_emitida_pelo_operador
+from tests.ordem_das_travas_comum import gravador
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
@@ -42,6 +43,8 @@ from tests.verificacao_xmldsig import (
     certificado_der,
     verificar_assinatura,
 )
+
+__all__ = ["gravador"]
 
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 JUSTIFICATIVA = "Cancelamento por erro na leitura do medidor"
@@ -1299,3 +1302,8 @@ class TestRespostaAtrasada:
         )
         (documento,) = await _documentos()
         assert documento.protocolo == PROTOCOLO, "a prova da autorização fica gravada"
+
+
+async def test_a_emissao_trava_o_contador_na_ordem(cliente, emissor, autorizador, gravador) -> None:
+    assert (await _emitir(cliente, emissor)).status_code == 201
+    gravador.conferir_o_contador()

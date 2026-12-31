@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | 55 | 6 / 7 | SVC-AN / SVC-RS | a própria SVC | não há: a SVC já autoriza | MOC 7.0 Anexo III §2.1.3.5 e §2.3.1 |
 | 55 | 4 | EPEC | AN registra o evento; a NF-e vai depois à SEFAZ de origem | 168 h (bloqueio do EPEC pendente) | MOC 7.0 §3.3.1 e §3.3.8 |
-| 55 | 5 | FS-DA | SEFAZ de origem, depois | o da legislação da UF; a fonte não dá número | MOC 7.0 Anexo III §2.1.2 |
+| 55 | 5 | FS-DA | SEFAZ de origem, depois | 168 h da emissão | Ajuste SINIEF 07/05, cláusula 11ª, § 7º; MOC 7.0 Anexo III §2.1.2 |
 | 65 | 9 | off-line | SEFAZ da UF, depois | fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §3 |
 | 65 | 4 | EPEC (só SP) | RecepcaoEPEC da SEFAZ-SP registra o evento; a NFC-e vai depois à SEFAZ-SP | 24 h; depois a autorização sai "fora de prazo" (150) | NT 2014.003 §03.1 e §04; MOC 7.0 Anexo I B09-50 |
 | 57, 67 | 2 | off-line | SEFAZ autorizadora, depois | 168 h; depois disso a autorização sai "fora de prazo" (150) | NT CT-e 2026.004 v1.02 §6 |
@@ -147,9 +147,10 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         "MOC 7.0 Anexo III §2.1.2 e Anexo II §3.9.2",
         transmissao_posterior=True,
         exige_justificativa=True,
+        prazo=mais_168_horas,
         prazo_regra=(
-            "'observando o prazo limite de transmissão na legislação' (MOC 7.0 Anexo III §2.1.2): a fonte não dá o "
-            "número, e nenhum é suposto; transmita assim que o problema técnico terminar"
+            "168 h da emissão (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º; MOC 7.0 Anexo III §2.1.2); transmita "
+            "assim que o problema técnico terminar"
         ),
     ),
     Modalidade(

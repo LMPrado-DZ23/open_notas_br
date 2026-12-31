@@ -13,12 +13,15 @@ Ordem única das travas, em todo modelo (`ORDEM_DAS_TRAVAS`; `tests/test_venda_o
 3. as referências que já existem na cadeia (`v2:<modelo>:<ref>`: a anterior, a dona da assinatura);
 4. o pedido de evento (`v2ev:<registro>:<idempotencia>`) e depois o evento (`evento:...`), que é o mesmo por qualquer rota;
 5. a chave em contingência (`contingencia:<chave>`);
-6. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os
+6. o contador da numeração (`numeracao.travar_contador` e a reserva do número, com a trava da série que cada um toma antes), que
+   a emissão, a inutilização e a contingência disputam;
+7. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os
    registros, os pedidos de evento, a fatura e a trilha.
 
 O pedido de evento só é gravado com o documento e o registro travados: a chave estrangeira dele pede a trava do registro, e
-dois pedidos do mesmo documento se esperariam. Nenhuma trava consultiva é pedida com linha travada: quem volta da rede
-termina a transação antes de tomá-la outra vez.
+dois pedidos do mesmo documento se esperariam. Quem reenvia a nota em contingência trava o contador antes da linha dela: a
+substituta da mesma venda já o segura quando confere as linhas da cadeia. Nenhuma trava consultiva é pedida com linha de
+documento travada: quem volta da rede termina a transação antes de tomá-la outra vez.
 
 A referência anterior vem depois da venda, e não antes: quem já segura a venda (a devolução da chave da NF-e, que só
 descobre a dona da assinatura lendo sob a trava da venda) trava referências existentes depois dela, e a anterior antes
@@ -94,7 +97,7 @@ async def travar_cadeia(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, refe
 
     1. consultivas: a venda (`v2cadeia`), as referências (`v2:<modelo>:<ref>`: a nova, a anterior, a dona da
        assinatura), a contingência (`contingencia:<chave>`) e o número;
-    2. de linha: a linha da contingência, o contador da numeração, os documentos fiscais (os da cadeia na ordem de
+    2. de linha: o contador da numeração, a linha da contingência, os documentos fiscais (os da cadeia na ordem de
        `tentativas_da_cadeia`), os registros do `/v2`, a fatura e, por último, a cabeça da trilha de auditoria
        (`app.core.auditoria.registrar`).
 
@@ -144,6 +147,7 @@ ORDEM_DAS_TRAVAS = (
     "pedido_de_evento",
     "evento",
     "chave_em_contingencia",
+    "contador",
     "contingencia",
     "documento",
     "registro",

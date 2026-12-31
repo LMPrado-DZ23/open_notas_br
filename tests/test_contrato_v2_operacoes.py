@@ -157,12 +157,12 @@ async def test_inutilizacao_sem_resposta_e_incerta_e_a_repeticao_resolve(
     )
     assert gravado == "situacao_incerta"
 
-    # O autorizador já tinha registrado: a repetição recebe 256, que é o mesmo fato.
-    _responde(transporte_falso, _ret_inut(cstat="256"))
+    # O autorizador já tinha registrado: a repetição recebe 563, que é o mesmo fato.
+    _responde(transporte_falso, _ret_inut(cstat="563"))
     resolvida = await _inutilizar(cliente, tenant_pronto, corpo)
     assert resolvida.status_code == 201, resolvida.text
     assert resolvida.json()["estado"] == "homologada"
-    assert resolvida.json()["prova"]["cStat"] == "256"
+    assert resolvida.json()["prova"]["cStat"] == "563"
 
 
 async def test_resposta_ilegivel_tambem_fica_incerta(cliente, tenant_pronto, transporte_falso):
@@ -175,13 +175,14 @@ async def test_homologacao_sem_protocolo_nao_grava_prova_e_a_repeticao_vai_ao_au
     cliente, tenant_pronto, transporte_falso, sessao_db
 ):
     """102 sem `nProt` não prova nada: incerto e repetível. A repetição da faixa que o autorizador já inutilizou volta
-    256 (rejeição "já está inutilizada", não um segundo 102); sem protocolo ela também não prova: incerta, sem inventar."""
+    563 (pedido igual já registrado, não um segundo 102); sem protocolo ela também não prova: incerta, sem inventar."""
     _responde(transporte_falso, _ret_inut(cstat="102", nprot=None))
     corpo = _pedido_inut(ambiente="homologacao")
     primeira = await _inutilizar(cliente, tenant_pronto, corpo)
     assert primeira.status_code == 504, primeira.text
     assert primeira.json()["pode_ter_sido_processada"] is True
-    assert await sessao_db.scalar(select(func.count()).select_from(NfeInutilizacao)) == 0
+    reservada = (await sessao_db.scalars(select(NfeInutilizacao))).one()
+    assert (reservada.cstat, reservada.protocolo) == (None, None)
     gravado = await sessao_db.scalar(
         select(InutilizacaoV2.estado).where(InutilizacaoV2.referencia == corpo["referencia"])
     )
@@ -191,20 +192,20 @@ async def test_homologacao_sem_protocolo_nao_grava_prova_e_a_repeticao_vai_ao_au
 
     async def ja_inutilizada(*, url, corpo, timeout_s):
         idas.append(corpo)
-        return _ret_inut(cstat="256", nprot=None)
+        return _ret_inut(cstat="563", nprot=None)
 
     transporte_falso["impl"] = ja_inutilizada
     segunda = await _inutilizar(cliente, tenant_pronto, corpo)
-    assert len(idas) == 1, "a repetição vai ao autorizador: nada foi gravado como prova"
+    assert len(idas) == 1, "a repetição vai ao autorizador: a faixa reservada não é prova"
     assert segunda.status_code == 201, segunda.text
     assert segunda.json()["estado"] == "situacao_incerta"
-    assert segunda.json()["prova"]["cStat"] == "256"
+    assert segunda.json()["prova"]["cStat"] == "563"
 
 
 async def test_ja_inutilizada_sem_protocolo_fica_incerta_e_faixa_gravada_e_o_mesmo_fato(
     cliente, tenant_pronto, transporte_falso
 ):
-    _responde(transporte_falso, _ret_inut(cstat="256", nprot=None))
+    _responde(transporte_falso, _ret_inut(cstat="563", nprot=None))
     corpo = _pedido_inut(ambiente="homologacao")
     primeira = await _inutilizar(cliente, tenant_pronto, corpo)
     assert primeira.json()["estado"] == "situacao_incerta"
@@ -213,7 +214,7 @@ async def test_ja_inutilizada_sem_protocolo_fica_incerta_e_faixa_gravada_e_o_mes
     assert segunda.status_code == 201 and segunda.json()["estado"] == "situacao_incerta"
     # Outra referência para a mesma faixa liga ao mesmo fato.
     outra = await _inutilizar(cliente, tenant_pronto, {**corpo, "referencia": referencia()})
-    assert outra.json()["prova"]["cStat"] == "256"
+    assert outra.json()["prova"]["cStat"] == "563"
 
 
 async def test_circuito_aberto_nao_grava_nada(cliente, tenant_pronto, sessao_db):
@@ -310,6 +311,7 @@ async def test_serie_vazia(cliente, tenant_pronto):
         "denegados": [],
         "em_aberto": [],
         "inutilizadas": [],
+        "em_inutilizacao": [],
         "lacunas": [],
     }
 
@@ -472,7 +474,7 @@ async def test_faixa_inutilizada_pelo_v1_e_o_mesmo_fato(cliente, tenant_pronto, 
     )
     await sessao_db.commit()
 
-    resposta = await _inutilizar(cliente, tenant_pronto, _pedido_inut())
+    resposta = await _inutilizar(cliente, tenant_pronto, _pedido_inut("homologacao"))
 
     assert resposta.status_code == 201, resposta.text
     assert resposta.json()["estado"] == "homologada"

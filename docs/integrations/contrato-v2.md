@@ -3848,7 +3848,24 @@ venceu, ela sai mesmo assim, com a primeira em `outra_nota_da_venda` e o aviso `
 primeira, e cancele-a se vier autorizada. A EPEC sem o evento registrado, que não tem impresso, continua esperando,
 salvo se o autorizador respondeu 573 ou 485 ao evento (ele já o tem).
 Com a primeira já autorizada, essa EPEC só sai quando a consulta da chave dela traz o registro do evento: até lá,
-504 com a referência da primeira, e ela segue pendente.
+504 com a referência da primeira. Se duas consultas, com uma hora ou mais entre elas, não acham nem a nota nem o evento
+(217), ela termina `rejeitado`, sem nada transmitido, com a que vale em `outra_nota_da_venda` e a explicação em
+`rejeicao.motivo`: não há o que cancelar, e o número fica livre. O serviço ainda a consulta uma vez por dia até o fim das
+168 horas. Se o evento aparecer com o protocolo, ela volta a `em_contingencia`, com aviso, e é transmitida: cancele então uma
+das duas. Se a consulta trouxer a própria nota, ela termina `autorizado`, `cancelado` ou `denegado`, com a prova.
+`contingencia.proxima_acao` vem preenchido quando só a SEFAZ destrava o EPEC: a consulta responde 124 sem o protocolo do
+evento, ou a nota foi recusada com 206 (número inutilizado). Peça então à SEFAZ da sua UF a liberação do EPEC, com a
+chave de acesso (MOC 7.0, Visão Geral, §3.3.17.2): sem ela, a contingência EPEC pode ficar bloqueada para o emitente.
+Um número nunca está em envio de emissão e de inutilização ao mesmo tempo. Inutilizar faixa com número de nota ainda
+sem desfecho (na rede, sem resposta, gerada e não transmitida ou em contingência) recebe 409 `NUMERO_EM_USO`, sem ir
+ao autorizador: reconsulte a nota antes. A faixa pedida fica reservada até o desfecho: a emissão pula os números dela,
+e `GET /v2/{modelo}/series/{serie}` a mostra em `em_inutilizacao`, com `estado` e `proxima_acao`. Sem resposta (504),
+repita o mesmo pedido: é a repetição que prova se o primeiro foi registrado. Depois de 24 horas sem resposta, sai um
+aviso `numeracao.lacuna` da faixa, com essa orientação.
+Só o 102 e o 563 (pedido igual já registrado) provam a faixa. O 256 é recusa: algum número já pertencia a outra faixa, e
+nenhum foi inutilizado agora. `estado` vem `rejeitada`, com `proxima_acao`: peça só os números que faltam. Quando o
+motor conhece a outra faixa, o pedido nem sai: 409 `NUMERO_EM_USO`, com `faltam`; se ela ainda está sem desfecho, 409
+`IDEMPOTENCIA_EM_ANDAMENTO`: repita primeiro o pedido dela.
 Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
 
 Três avisos falam de rejeição pelo autorizador:

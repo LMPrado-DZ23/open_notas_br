@@ -13,8 +13,11 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, Integer, and_, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contingencia import servico as contingencia
 from app.contrato_v2 import prova as provas
-from app.contrato_v2.numeracao import CSTAT_INUTILIZADA, CSTAT_NUMERO_PRESO
+from app.contrato_v2.numeracao import CSTAT_NUMERO_PRESO
+from app.core import retorno_de_evento
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
@@ -59,16 +62,23 @@ def respondeu(codigos: frozenset[str]) -> ColumnElement[bool]:
 
 #: Documento da simulação, que divide o contador com a homologação (o aviso não cobra o número dele).
 SIMULADO = _do_documento_v2(DocumentoV2.ambiente == "simulacao")
+#: Emitido em contingência e ainda sem desfecho: a nota vai ao autorizador com este número.
+EM_CONTINGENCIA = exists().where(
+    DocumentoContingencia.tenant_id == FiscalDocument.tenant_id,
+    DocumentoContingencia.fiscal_document_id == FiscalDocument.id,
+    contingencia.na_fila(),
+)
 #: O documento segura o número: autorizado, denegado, sem veredito ou preso no autorizador.
 OCUPA = or_(
     COM_PROTOCOLO,
     FiscalDocument.codigo_status.is_(None),
+    EM_CONTINGENCIA,
     respondeu(CSTAT_DENEGADA | STATUS_EM_ABERTO | CSTAT_DESTINO_CONHECIDO | CSTAT_NUMERO_PRESO),
 )
 DENEGADO = respondeu(CSTAT_DENEGADA)
 #: Sem veredito: reconsultar pode resolver. O de destino conhecido fica de fora.
 EM_ABERTO = and_(
-    or_(FiscalDocument.codigo_status.is_(None), respondeu(STATUS_EM_ABERTO)),
+    or_(FiscalDocument.codigo_status.is_(None), EM_CONTINGENCIA, respondeu(STATUS_EM_ABERTO)),
     ~respondeu(CSTAT_DENEGADA | CSTAT_DESTINO_CONHECIDO),
 )
 
@@ -97,12 +107,14 @@ class Identidade:
             numeracao.documento_da_identidade(emitente=self.emitente, ambiente=self.ambiente),
         )
 
-    def inutilizacoes(self) -> tuple[ColumnElement[bool], ...]:
+    def inutilizacoes(
+        self, situacao: ColumnElement[bool] = numeracao.INUTILIZADA
+    ) -> tuple[ColumnElement[bool], ...]:
         return (
             NfeInutilizacao.tenant_id == self.tenant_id,
             NfeInutilizacao.modelo == str(self.modelo),
             cast(NfeInutilizacao.serie, Integer) == self.serie,
-            NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA),
+            situacao,
             numeracao.inutilizacao_da_identidade(emitente=self.emitente, ambiente=self.ambiente),
         )
 
@@ -113,7 +125,11 @@ class EstadoDaSerie:
     #: Faixas com documento que segura o número.
     ocupadas: list[tuple[int, int]]
     inutilizadas: list[tuple[int, int]]
-    #: Faixas de 1 até o último número reservado sem documento que o segure nem inutilização.
+    #: Faixas com pedido de inutilização na rede ou sem resposta.
+    em_inutilizacao: list[tuple[int, int]]
+    #: Das em inutilização, as que ficaram sem resposta.
+    sem_resposta: list[tuple[int, int]]
+    #: Faixas de 1 até o último número reservado sem documento que o segure nem inutilização, pedida ou feita.
     lacunas: list[tuple[int, int]]
     #: Chave de um documento da série (os dois primeiros dígitos são a UF).
     chave: str | None
@@ -164,14 +180,18 @@ async def estado_da_serie(db: AsyncSession, identidade: Identidade) -> EstadoDaS
         modelo=identidade.modelo,
     )
     ocupadas = await faixas_dos_documentos(db, *identidade.documentos(), OCUPA)
-    inutilizadas = [
-        (int(inicio), int(fim))
-        for inicio, fim in await db.execute(
+
+    async def faixas(situacao: ColumnElement[bool]) -> list[tuple[int, int]]:
+        linhas = await db.execute(
             select(NfeInutilizacao.numero_inicial, NfeInutilizacao.numero_final).where(
-                *identidade.inutilizacoes()
+                *identidade.inutilizacoes(situacao)
             )
         )
-    ]
+        return [(int(inicio), int(fim)) for inicio, fim in linhas]
+
+    inutilizadas = await faixas(numeracao.INUTILIZADA)
+    em_inutilizacao = await faixas(numeracao.EM_INUTILIZACAO)
+    sem_resposta = await faixas(numeracao.sem_resposta(retorno_de_evento.agora()))
     chave = await db.scalar(
         select(FiscalDocument.chave)
         .where(*identidade.documentos(), FiscalDocument.chave.is_not(None))
@@ -181,6 +201,8 @@ async def estado_da_serie(db: AsyncSession, identidade: Identidade) -> EstadoDaS
         proximo=proximo,
         ocupadas=ocupadas,
         inutilizadas=inutilizadas,
-        lacunas=lacunas(proximo - 1, ocupadas + inutilizadas),
+        em_inutilizacao=em_inutilizacao,
+        sem_resposta=sem_resposta,
+        lacunas=lacunas(proximo - 1, ocupadas + inutilizadas + em_inutilizacao),
         chave=chave,
     )

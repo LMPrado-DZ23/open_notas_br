@@ -7,6 +7,7 @@ e 99; o `CHECK` de 57 e 67 vem da migration 0047, o de 63 da 0052, o de 66 da 00
 |---|---|---|---|
 | NF-e 55 | 6 / 7 (SVC-AN / SVC-RS) | autorização obtida na SVC; nada a transmitir depois | MOC 7.0 Anexo III §2.1.3 e §2.3.1 |
 | NF-e 55 | 4 (EPEC) | protocolo do EPEC no AN e o prazo de conciliação (168 h) | MOC 7.0 §3.3 e §3.3.8 |
+| NF-e 55 | 5 (FS-DA) | `dhCont`/`xJust` e o prazo de 168 h | MOC 7.0 Anexo III §2.1.2; Ajuste SINIEF 07/05, cl. 11ª, § 7º |
 | NFC-e 65 | 9 (off-line) | prazo até o fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §4 |
 | CT-e 57 e CT-e OS 67 | 2 (off-line) | `dhCont`/`xJust` e o prazo de 168 h (depois, autorização fora de prazo, 150) | NT CT-e 2026.004 v1.02 §6 |
 | CT-e 57 e CT-e OS 67 | 7 / 8 (SVC-RS / SVC-SP) | autorização obtida na SVC; nada a transmitir depois | MOC CT-e 4.00 §11.3.3 |
@@ -57,6 +58,8 @@ STATUS = (
     STATUS_SEM_CONFIRMACAO,
     STATUS_EPEC_RECUSADO,
 )
+#: Linha com desfecho: a nota não espera mais nada do autorizador.
+STATUS_FINAIS = (STATUS_AUTORIZADA, STATUS_REJEITADA)
 
 
 class DocumentoContingencia(Base, MixinId, MixinTimestamps):
@@ -98,6 +101,9 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
     epec_motivo: Mapped[str | None] = mapped_column(String(500))
     epec_protocolo: Mapped[str | None] = mapped_column(String(20))
     epec_registrado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: EPEC sem registro: quando a SEFAZ respondeu pela primeira vez que não o conhece (217), sem envio do evento nem resposta
+    #: em contrário depois. Na `rejeitada`, diz que a nota foi encerrada por isso; migration 0106.
+    epec_ausente_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Reserva do worker de regularização (até quando) ou a próxima tentativa (espera crescente); migration 0075.
     proxima_tentativa: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Quando saiu o aviso `contingencia.prazo_vencido`; o aviso não se repete.
