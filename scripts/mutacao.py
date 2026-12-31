@@ -212,6 +212,12 @@ RESTO: dict[str, tuple[str, ...]] = {
         "tests/test_consumidores.py",
         "tests/test_consumidores_isolamento.py",
     ),
+    "app.danfe.fatura_desenho": (
+        "tests/test_danf3e_modelo.py",
+        "tests/test_danfag_modelo.py",
+        "tests/test_danfecom_modelo.py",
+        "tests/test_danfgas_modelo.py",
+    ),
     "notasbr.regras.chave_regras": ("tests/test_regras_chave.py",),
     "notasbr.regras.estrutura": ("tests/test_regras_chave.py", "tests/test_regras_totais.py"),
     "notasbr.regras.totais": ("tests/test_regras_totais.py",),

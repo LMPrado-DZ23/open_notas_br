@@ -17,7 +17,7 @@ from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
 from app.danfse.service import gerar_do_xml
 from app.db.models.contrato_v2 import DocumentoV2
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, Invoice
 from pypdf import PdfReader
 from reportlab.lib.pagesizes import A4
 from sqlalchemy import select, update
@@ -360,14 +360,19 @@ def test_qr_code_tem_o_simbolo_com_1_52_cm() -> None:
     assert largura >= 1.52 * 10 * MM - 0.01 and altura >= 1.52 * 10 * MM - 0.01
 
 
-async def test_chave_de_idempotencia_v2_do_cliente_nao_derruba_o_impresso(cliente, tenant) -> None:
+async def test_chave_de_idempotencia_v2_do_cliente_nao_derruba_o_impresso(
+    cliente, tenant, sessao_db
+) -> None:
+    """A `/v1` recusa a chave com o começo `v2:`, mas a linha gravada antes da recusa continua com ela."""
     cab = cabecalho(tenant)
     await preparar_emissao_nfse(cliente, cab)
     emitido = await cliente.post(
-        "/v1/emissoes", json=CORPO_NFSE, headers={**cab, "Idempotency-Key": "v2:pedido-0001"}
+        "/v1/emissoes", json=CORPO_NFSE, headers={**cab, "Idempotency-Key": "pedido-0001"}
     )
     assert emitido.status_code == 201, emitido.text
     emissao = emitido.json()["invoice_id"]
+    await sessao_db.execute(update(Invoice).values(idempotency_key="v2:pedido-0001"))
+    await sessao_db.commit()
     for rota in ("danfse", "representacao?formato=danfse"):
         resposta = await cliente.get(f"/v1/emissoes/{emissao}/{rota}", headers=cab)
         assert resposta.status_code == 200, (rota, resposta.text)
