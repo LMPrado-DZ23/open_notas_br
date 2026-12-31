@@ -14,9 +14,12 @@ import importlib
 import time
 
 import pytest
+from app.api.v1 import nfce as rotas_nfce
+from app.api.v1 import nfe_emissao as rotas_nfe
 from app.contingencia import servico as contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
 from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
@@ -388,6 +391,24 @@ async def _agir(cena, caminho: str, referencia_b: str, chave: str):
 async def test_a_emissao_trava_o_contador_na_ordem(cena, gravador, forma) -> None:
     assert (await cena.emitir(forma)).status_code == 201
     gravador.conferir_o_contador()
+
+
+@pytest.mark.parametrize("forma", ["v1-nfe-1", "v1-nfce-1"])
+@pytest.mark.parametrize("circuito", [False, True], ids=["sem-resposta", "circuito-aberto"])
+async def test_a_emissao_que_falha_grava_a_fatura_antes_da_trilha(
+    cena, gravador, monkeypatch, forma, circuito
+) -> None:
+    if circuito:
+
+        async def aberto(*_args, **_kwargs):
+            raise CircuitoAberto(30.0)
+
+        for modulo in (rotas_nfe, rotas_nfce):
+            monkeypatch.setattr(modulo, "executar", aberto)
+    cena.sefaz.envio = cai
+    assert (await cena.emitir(forma)).status_code in (503, 504)
+    travas = {nome for transacao in gravador.transacoes for nome, _ in transacao}
+    assert "trilha" in travas and not (erros := gravador.invertidas()), erros
 
 
 @pytest.mark.parametrize("forma", ["v1-nfe-4", "v2-nfe-4"])
