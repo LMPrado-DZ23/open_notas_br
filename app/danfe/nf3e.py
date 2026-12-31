@@ -11,7 +11,8 @@ Campos: MOC NF3e 1.00a, Anexo II (Manual de Especificações Técnicas do DANF3E
   endereço do QR Code, a chave em 11 blocos de 4, "Protocolo de autorização:" com data e hora e o QR Code do
   `qrCodNF3e` (25 mm);
 - IV (2.5) itens com unidade, quantidade, preço unitário, valor, PIS/COFINS, base, alíquota e ICMS (ICMS + FCP),
-  e a linha TOTAL; "(Devolução)" na descrição do item com `indDevolucao`;
+  e a linha TOTAL; "(Devolução)" na descrição do item com `indDevolucao`; o item de dedução e o de devolução saem com o sinal
+  que levam no total (Anexo I, observação geral do grupo totais);
 - V (2.6) tributos com base, alíquota e valor (PIS, COFINS, IBS e CBS);
 - VIII (2.7) `infAdFisco` e, em homologação, o texto "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO", travessão, "SEM VALOR FISCAL";
   em contingência off-line sem protocolo, "EMITIDO EM CONTINGÊNCIA" e "Pendente de autorização", em destaque e na
@@ -26,7 +27,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from lxml import etree
 from reportlab.lib.units import mm
@@ -43,7 +44,10 @@ from app.danfe.comum import (
     fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    sem_residuo,
 )
+from app.danfe.formatos import LIMITE_REPETIDO, como_veio, exigir_decimal, moeda
+from app.danfe.marca_dagua import SituacaoImpressa
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nf3e import ErroNF3e, ler_xml
 from notasbr.cadastros import formatar_cnpj, formatar_cpf
@@ -55,28 +59,18 @@ FASES = {"1": "Monofásico", "2": "Bifásico", "3": "Trifásico"}
 _GRUPO_ICMS = re.compile(r"ICMS[0-9]{2}")
 
 
-def _decimal(valor: str, campo: str) -> Decimal:
-    """Valor numérico do XML; ausente ou inválido é erro de representação (nunca 500 nem zero inventado)."""
-    try:
-        return Decimal(valor)
-    except InvalidOperation as exc:
-        raise base.ErroRepresentacao(f"{campo} ausente ou inválido no XML: {valor!r}") from exc
-
-
 def _dia(valor: str, campo: str) -> date:
     try:
         return date.fromisoformat(valor)
     except ValueError as exc:
-        raise base.ErroRepresentacao(f"{campo} ausente ou inválido no XML: {valor!r}") from exc
+        raise base.ErroRepresentacao(
+            f"{campo} ausente ou inválido no XML: {como_veio(valor)!r}"
+        ) from exc
 
 
-def _br(valor: Decimal, casas: str = ",.2f") -> str:
-    """Separadores brasileiros; `casas=",f"` mantém as casas do XML (preço unitário e quantidade)."""
-    return format(valor, casas).replace(",", "X").replace(".", ",").replace("X", ".")
-
-
-def _moeda(valor: Decimal) -> str:
-    return _br(valor)
+def _br(valor: Decimal) -> str:
+    """Separadores brasileiros, com as casas do XML (preço unitário e quantidade)."""
+    return format(valor, ",f").replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 #: Máscara por campo do `dest`; `idOutros` (estrangeiro) sai como veio.
@@ -115,12 +109,23 @@ def _endereco(x: _Leitor, grupo: str) -> str:
     return ", ".join([*(p for p in partes if p), cidade, f"CEP {x.t(f'n:infNF3e/{grupo}/n:CEP')}"])
 
 
-def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, Decimal]:
-    """Linha do item (Divisão IV) e os valores que entram na linha TOTAL."""
+def _sinal(x: _Leitor, prod: etree._Element) -> int:
+    """Anexo I, observação geral do grupo totais: `cClass` de dedução e `indDevolucao` multiplicam por -1."""
+    deducao = -1 if x.t("n:cClass", prod).startswith("5") else 1
+    return -deducao if x.t("n:indDevolucao", prod) else deducao
+
+
+def _prod_e_imposto(det: etree._Element) -> tuple[etree._Element, etree._Element]:
     prod = det.find(f"{{{NS}}}detItem/{{{NS}}}prod")
     imposto = det.find(f"{{{NS}}}detItem/{{{NS}}}imposto")
     if prod is None or imposto is None:
         raise base.ErroRepresentacao("item da NF3e sem detItem/prod ou detItem/imposto")
+    return prod, imposto
+
+
+def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, dict[str, Decimal]]:
+    """Linha do item (Divisão IV) e as parcelas, com o sinal do item, que entram na linha TOTAL."""
+    prod, imposto = _prod_e_imposto(det)
     # Pelo nome: `indSemCST` (sem ICMS) deixa base, alíquota e valor zerados.
     icms = next(
         (
@@ -130,53 +135,65 @@ def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, 
         ),
         etree.Element(f"{{{NS}}}indSemCST"),
     )
+    sinal = _sinal(x, prod)
     descricao = x.t("n:xProd", prod) + (" (Devolução)" if x.t("n:indDevolucao", prod) else "")
     efetivos = [x.t("n:PISEfet/n:vPISEfet", imposto), x.t("n:COFINSEfet/n:vCOFINSEfet", imposto)]
     if not any(efetivos):
         # 2.5: "É facultado à Distribuidora a apresentação dos valores dessas contribuições de forma
         # separada"; sem os efetivos no XML, o quadro mostra PIS e COFINS do item.
         efetivos = [x.t("n:PIS/n:vPIS", imposto), x.t("n:COFINS/n:vCOFINS", imposto)]
-    pis_cofins = sum((_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0))
+    pis, cofins = (sinal * exigir_decimal(v or "0", "PIS/COFINS") for v in efetivos)
     # Opcionais no grupo (ICMS40 não tem base; FCP é opcional): ausente é zero, não erro.
-    valor_icms = sum(
-        (_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP")), Decimal(0)
+    v_icms, v_fcp = (
+        sinal * exigir_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP")
     )
-    aliquota = sum((_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("pICMS", "pFCP")), Decimal(0))
-    valor = _decimal(x.t("n:vProd", prod), "vProd")
+    aliquota = sum(
+        (exigir_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("pICMS", "pFCP")), Decimal(0)
+    )
+    valor = sinal * exigir_decimal(x.t("n:vProd", prod), "vProd")
+    base_icms = sinal * exigir_decimal(x.t("n:vBC", icms) or "0", "vBC")
     linha = " | ".join(
         (
             f"un. {x.t('n:uMed', prod)}",
-            f"qtd. {_br(_decimal(x.t('n:qFaturada', prod), 'qFaturada'), ',f')}",
-            f"preço unit. R$ {_br(_decimal(x.t('n:vItem', prod), 'vItem'), ',f')}",
-            f"valor R$ {_moeda(valor)}",
-            f"PIS/COFINS R$ {_moeda(pis_cofins)}",
-            f"BC ICMS R$ {_moeda(_decimal(x.t('n:vBC', icms) or '0', 'vBC'))}",
+            f"qtd. {_br(exigir_decimal(x.t('n:qFaturada', prod), 'qFaturada'))}",
+            f"preço unit. R$ {_br(exigir_decimal(x.t('n:vItem', prod), 'vItem'))}",
+            f"valor R$ {moeda(valor)}",
+            f"PIS/COFINS R$ {moeda(pis + cofins)}",
+            f"BC ICMS R$ {moeda(base_icms)}",
             f"alíq. {aliquota}%",
-            f"ICMS R$ {_moeda(valor_icms)}",
+            f"ICMS R$ {moeda(v_icms + v_fcp)}",
         )
     )
-    return descricao, linha, valor, pis_cofins, valor_icms
+    parcelas = {"vProd": valor, "PIS": pis, "COFINS": cofins, "vICMS": v_icms, "vFCP": v_fcp}
+    return descricao, linha, parcelas
 
 
 def _tributos(x: _Leitor) -> list[tuple[str, str]]:
-    """Divisão V: base, alíquota e valor de cada tributo, somados dos itens."""
+    """Divisão V: base, alíquota e valor de cada tributo, somados dos itens com o sinal de cada um."""
     linhas: list[tuple[str, str]] = []
+    itens = [
+        (_sinal(x, prod), imposto)
+        for prod, imposto in map(_prod_e_imposto, x.todos("n:infNF3e/n:NFdet/n:det"))
+    ]
     for nome, grupo, aliquota in (
         ("PIS", "PIS", "pPIS"),
         ("COFINS", "COFINS", "pCOFINS"),
     ):
-        grupos = x.todos(f"n:infNF3e/n:NFdet/n:det/n:detItem/n:imposto/n:{grupo}")
+        grupos = [(s, g) for s, imposto in itens for g in x.todos(f"n:{grupo}", imposto)]
         if grupos:
-            base_calc = sum((_decimal(x.t("n:vBC", g), f"{grupo}/vBC") for g in grupos), Decimal(0))
-            valor = sum(
-                (_decimal(x.t(f"n:v{grupo}", g), f"{grupo}/v{grupo}") for g in grupos), Decimal(0)
+            base_calc = sum(
+                (s * exigir_decimal(x.t("n:vBC", g), f"{grupo}/vBC") for s, g in grupos), Decimal(0)
             )
-            aliquotas = sorted({x.t(f"n:{aliquota}", g) for g in grupos})
+            valor = sum(
+                (s * exigir_decimal(x.t(f"n:v{grupo}", g), f"{grupo}/v{grupo}") for s, g in grupos),
+                Decimal(0),
+            )
+            aliquotas = sorted({x.t(f"n:{aliquota}", g) for _, g in grupos})
             linhas.append(
                 (
                     nome,
-                    f"base R$ {_moeda(base_calc)} | alíq. {', '.join(aliquotas)}% | "
-                    f"valor R$ {_moeda(valor)}",
+                    f"base R$ {moeda(base_calc)} | alíq. {', '.join(aliquotas)}% | "
+                    f"valor R$ {moeda(sem_residuo(valor))}",
                 )
             )
     for nome, caminho in (
@@ -186,11 +203,11 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
     ):
         valor_trib = x.t(caminho)
         if valor_trib:
-            base_ibs = _decimal(x.t("n:infNF3e/n:total/n:IBSCBSTot/n:vBCIBSCBS"), "vBCIBSCBS")
+            base_ibs = exigir_decimal(x.t("n:infNF3e/n:total/n:IBSCBSTot/n:vBCIBSCBS"), "vBCIBSCBS")
             linhas.append(
                 (
                     nome,
-                    f"base R$ {_moeda(base_ibs)} | valor R$ {_moeda(_decimal(valor_trib, nome))}",
+                    f"base R$ {moeda(base_ibs)} | valor R$ {moeda(exigir_decimal(valor_trib, nome))}",
                 )
             )
     return linhas
@@ -202,14 +219,14 @@ def _total_com_ibs_cbs(x: _Leitor, total_nf: Decimal) -> list[tuple[str, str]]:
     O Anexo II manda `vNF` no "Total a Pagar" e nenhuma nota trata do DANF3E: aquele campo não muda, e este sai ao lado.
     """
     informado = x.t("n:infNF3e/n:total/n:vTotDFe")
-    if not informado or (total := _decimal(informado, "vTotDFe")) == total_nf:
+    if not informado or (total := exigir_decimal(informado, "vTotDFe")) == total_nf:
         return []
     ibs, cbs = (
-        _moeda(_decimal(x.t(f"n:infNF3e/n:total/n:IBSCBSTot/{caminho}") or "0", caminho))
+        moeda(exigir_decimal(x.t(f"n:infNF3e/n:total/n:IBSCBSTot/{caminho}") or "0", caminho))
         for caminho in ("n:gIBS/n:vIBS", "n:gCBS/n:vCBS")
     )
     return [
-        ("Total do documento com IBS e CBS", f"R$ {_moeda(total)} (IBS R$ {ibs} | CBS R$ {cbs})")
+        ("Total do documento com IBS e CBS", f"R$ {moeda(total)} (IBS R$ {ibs} | CBS R$ {cbs})")
     ]
 
 
@@ -273,23 +290,27 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
         raise base.ErroRepresentacao("destinatário sem CNPJ, CPF ou idOutros no XML")
     campo_dest, valor_dest = identificado
     documento_dest = _MASCARAS.get(campo_dest, str)(valor_dest)
-    total_nf = _decimal(x.t("n:infNF3e/n:total/n:vNF"), "vNF")
+    total_nf = exigir_decimal(x.t("n:infNF3e/n:total/n:vNF"), "vNF")
     total_dfe = _total_com_ibs_cbs(x, total_nf)
     imagem = qr_para_imagem(qrcode)
     if imagem is None:
         raise base.ErroRepresentacao("NF3e sem qrCodNF3e: o QR Code é obrigatório no DANF3E (2.4)")
+
+    # O que se repete em cada folha sai limitado (`app.danfe.formatos.para_repetir`).
+    emitente = x.t("n:infNF3e/n:emit/n:xNome")[:LIMITE_REPETIDO]
+    cnpj_emitente = formatar_cnpj(x.t("n:infNF3e/n:emit/n:CNPJ")[:LIMITE_REPETIDO])
+    endereco_emitente = _endereco(x, "n:emit/n:enderEmit")[:LIMITE_REPETIDO]
+    chave_no_rodape = chave_em_blocos(chave[:LIMITE_REPETIDO])
 
     def cabecalho(folhas: Folhas) -> float:
         pdf = folhas.pdf
         topo = folhas.altura - folhas.margem
         pdf.setFillColor(ESCURO)
         pdf.setFont("Helvetica-Bold", 11)
-        pdf.drawString(folhas.margem, topo - 5 * mm, x.t("n:infNF3e/n:emit/n:xNome"))
+        pdf.drawString(folhas.margem, topo - 5 * mm, emitente)
         pdf.setFont("Helvetica", 7.5)
-        pdf.drawString(
-            folhas.margem, topo - 9 * mm, f"CNPJ {formatar_cnpj(x.t('n:infNF3e/n:emit/n:CNPJ'))}"
-        )
-        pdf.drawString(folhas.margem, topo - 12.5 * mm, _endereco(x, "n:emit/n:enderEmit"))
+        pdf.drawString(folhas.margem, topo - 9 * mm, f"CNPJ {cnpj_emitente}")
+        pdf.drawString(folhas.margem, topo - 12.5 * mm, endereco_emitente)
         pdf.setFont("Helvetica-Bold", 8)
         pdf.drawString(folhas.margem, topo - 16.5 * mm, TITULO)
         pdf.setFont("Helvetica", 7.5)
@@ -307,7 +328,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
 
     def rodape(folhas: Folhas) -> None:
         folhas.pdf.setFont("Helvetica", 6)
-        folhas.pdf.drawString(folhas.margem, 6 * mm, f"Chave de acesso {chave_em_blocos(chave)}")
+        folhas.pdf.drawString(folhas.margem, 6 * mm, f"Chave de acesso {chave_no_rodape}")
 
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         folhas = Folhas(pdf, total=total, cabecalho=cabecalho, rodape=rodape)
@@ -320,7 +341,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
                 ("Endereço", _endereco(x, "n:dest/n:enderDest")),
                 ("Nro. do cliente", x.t("n:infNF3e/n:acessante/n:idAcesso")),
                 ("Vencimento", _data(x.t("n:infNF3e/n:gFat/n:dVencFat"))),
-                ("Total a pagar", f"R$ {_moeda(total_nf)}"),
+                ("Total a pagar", f"R$ {moeda(total_nf)}"),
                 *total_dfe,
                 ("Referência", f"{competencia[4:]}/{competencia[:4]}"),
                 ("Classificação", x.t("n:infNF3e/n:acessante/n:tpClasse")),
@@ -349,17 +370,19 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
             ],
         )
         folhas.imagem("QR CODE", imagem, lado=26 * mm)
-        total_valor = sum((i[2] for i in itens), Decimal(0))
-        total_pc = sum((i[3] for i in itens), Decimal(0))
-        total_icms = sum((i[4] for i in itens), Decimal(0))
+        somas = {
+            tag: sem_residuo(sum((parcelas[tag] for *_, parcelas in itens), Decimal(0)))
+            for tag in ("vProd", "PIS", "COFINS", "vICMS", "vFCP")
+        }
         folhas.bloco(
             "ITENS DA FATURA",
             [
                 *((descricao, linha) for descricao, linha, *_ in itens),
                 (
                     "TOTAL",
-                    f"valor R$ {_moeda(total_valor)} | PIS/COFINS R$ {_moeda(total_pc)} | "
-                    f"ICMS R$ {_moeda(total_icms)}",
+                    f"valor R$ {moeda(somas['vProd'])} | "
+                    f"PIS/COFINS R$ {moeda(somas['PIS'] + somas['COFINS'])} | "
+                    f"ICMS R$ {moeda(somas['vICMS'] + somas['vFCP'])}",
                 ),
             ],
         )
@@ -393,10 +416,15 @@ class Danf3e:
 base.registrar(Danf3e())
 
 
-def gerar_danf3e(xml: bytes, *, simulacao: bool = False) -> bytes:
+def gerar_danf3e(
+    xml: bytes,
+    *,
+    simulacao: bool | None = None,
+    situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
+) -> bytes:
     """DANF3E pelo catálogo de representações: data do PDF tirada do XML (bytes estáveis) e, no ambiente
-    `simulacao` do contrato v2, a marca de simulação no lugar da de homologação."""
-    return base.gerar("nf3e", xml, formato="danf3e", simulacao=simulacao)
+    `simulacao` do contrato v2, a faixa da simulação no lugar do texto de homologação."""
+    return base.gerar("nf3e", xml, formato="danf3e", simulacao=simulacao, situacao=situacao)
 
 
 __all__ = ["TITULO", "Danf3e", "gerar_danf3e"]

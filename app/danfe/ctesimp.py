@@ -21,24 +21,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
+    ALTURA_CODIGO_TRANSPORTE,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
     linhas_contingencia,
     protocolo_com_data,
     qr_para_imagem,
     titulo_contingencia_cte,
 )
-from app.danfe.cte import MODAIS, TIPOS_SERVICO, _campo_icms, _data, _documento, _moeda, _procurar
+from app.danfe.cte import MODAIS, TIPOS_SERVICO, _campo_icms, _data, _documento, _procurar
+from app.danfe.formatos import moeda, para_repetir
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro
 
@@ -186,24 +188,24 @@ def _entrega(det) -> EntregaDacte:
         numero=det.get("nItem") or "",
         inicio=_juntar(_procurar(det, "cMunIni"), _procurar(det, "xMunIni"), separador=" - "),
         termino=_juntar(_procurar(det, "cMunFim"), _procurar(det, "xMunFim"), separador=" - "),
-        valor=_moeda(_procurar(det, "vPrest")),
-        valor_liquido=_moeda(_procurar(det, "vPrestLiq")),
-        valor_receber=_moeda(_procurar(det, "vRec")),
+        valor=moeda(_procurar(det, "vPrest")),
+        valor_liquido=moeda(_procurar(det, "vPrestLiq")),
+        valor_receber=moeda(_procurar(det, "vRec")),
         componentes=[
-            (_procurar(comp, "xNome"), _moeda(_procurar(comp, "vComp")))
+            (_procurar(comp, "xNome"), moeda(_procurar(comp, "vComp")))
             for comp in det
             if local(comp.tag) == "Comp"
         ],
         ibscbs=_juntar(
             f"CST {cst}" if (cst := _procurar(det, "IBSCBS/CST")) else "",
             f"cClassTrib {_procurar(det, 'IBSCBS/cClassTrib')}" if cst else "",
-            f"BC {_moeda(_procurar(det, 'IBSCBS/gIBSCBS/vBC'))}"
+            f"BC {moeda(_procurar(det, 'IBSCBS/gIBSCBS/vBC'))}"
             if _procurar(det, "IBSCBS/gIBSCBS/vBC")
             else "",
-            f"IBS {_moeda(_procurar(det, 'IBSCBS/gIBSCBS/vIBS'))}"
+            f"IBS {moeda(_procurar(det, 'IBSCBS/gIBSCBS/vIBS'))}"
             if _procurar(det, "IBSCBS/gIBSCBS/vIBS")
             else "",
-            f"CBS {_moeda(v)}" if (v := _procurar(det, "IBSCBS/gIBSCBS/gCBS/vCBS")) else "",
+            f"CBS {moeda(v)}" if (v := _procurar(det, "IBSCBS/gIBSCBS/gCBS/vCBS")) else "",
         ),
         documentos=documentos,
     )
@@ -282,20 +284,20 @@ def extrair_dacte_simplificado(xml: bytes | str) -> DadosDacteSimp:
         ),
         tomador_telefone=campo(f"{toma}/fone"),
         produto=campo("infCte/infCarga/proPred"),
-        valor_carga=_moeda(campo("infCte/infCarga/vCarga")),
+        valor_carga=moeda(campo("infCte/infCarga/vCarga")),
         quantidades="; ".join(quantidades),
         entregas=[_entrega(det) for det in inf.iterfind("{*}det")],
-        valor_total=_moeda(campo(f"{total}/vTPrest")),
-        valor_liquido=_moeda(campo(f"{total}/vTPrestLiq")),
-        valor_receber=_moeda(campo(f"{total}/vTRec")),
-        valor_total_dfe=_moeda(campo(f"{total}/vTotDFe")),
-        base_ibscbs=_moeda(campo(f"{total}/IBSCBSTot/vBCIBSCBS")),
-        valor_ibs=_moeda(campo(f"{total}/IBSCBSTot/gIBS/vIBS")),
-        valor_cbs=_moeda(campo(f"{total}/IBSCBSTot/gCBS/vCBS")),
+        valor_total=moeda(campo(f"{total}/vTPrest")),
+        valor_liquido=moeda(campo(f"{total}/vTPrestLiq")),
+        valor_receber=moeda(campo(f"{total}/vTRec")),
+        valor_total_dfe=moeda(campo(f"{total}/vTotDFe")),
+        base_ibscbs=moeda(campo(f"{total}/IBSCBSTot/vBCIBSCBS")),
+        valor_ibs=moeda(campo(f"{total}/IBSCBSTot/gIBS/vIBS")),
+        valor_cbs=moeda(campo(f"{total}/IBSCBSTot/gCBS/vCBS")),
         cst_icms=_campo_icms(icms, "CST"),
-        base_icms=_moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
+        base_icms=moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
         aliquota_icms=_campo_icms(icms, "pICMS", "pICMSSTRet", "pICMSOutraUF"),
-        valor_icms=_moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
+        valor_icms=moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
         reducao_bc_icms=_campo_icms(icms, "pRedBC", "pRedBCOutraUF"),
         rntrc=campo("infCte/infModal/rodo/RNTRC"),
         observacoes=campo("infCte/compl/xObs"),
@@ -366,12 +368,14 @@ def _cabecalho(f: Folhas, dados: DadosDacteSimp) -> float:
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
     pdf.drawString(
-        margem + 170 * mm, y, protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—"
+        margem + 170 * mm,
+        y,
+        protocolo_com_data(dados.protocolo, dados.data_autorizacao, ausente="—"),
     )
     y -= 4 * mm
     if dados.chave:
-        code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(pdf, margem, y - 7 * mm)
-        y -= 9 * mm
+        desenhar_codigo_da_chave(pdf, dados.chave, margem, y + 1.5 * mm, ALTURA_CODIGO_TRANSPORTE)
+        y -= 16.5 * mm
     if f.folha > 1:
         pdf.setFont("Helvetica-Bold", 7)
         identificacao = [
@@ -508,13 +512,15 @@ def _quadros(f: Folhas, dados: DadosDacteSimp) -> None:
 def gerar_dacte_simplificado(dados: DadosDacteSimp) -> bytes:
     """Gera o DACTE do CT-e Simplificado em PDF (A4 paisagem), com quantas folhas forem necessárias."""
 
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DACTE CT-e Simplificado {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

@@ -148,8 +148,6 @@ NFCE = [
     ),
     ("789", _set(destinatario={"documento": "11144477735", "indIEDest": "1", "IE": "1098765432"})),
     ("753", _transp(modFrete="0")),
-    ("754", _transp(transporta={"xNome": "Transp"})),
-    ("786", _set(indPres="4", indIntermed="0", destinatario={**c.DESTINATARIO})),
     ("756", _transp(veicTransp=VEICULO)),
     ("757", _transp(reboque=[VEICULO])),
     ("758", _transp(vagao="V1")),
@@ -247,14 +245,22 @@ def test_nfce_cst_60_com_cfop_de_st_e_csosn_900_sao_aceitos():
     _aceita(simples, "65")
 
 
-def test_nfce_entrega_a_domicilio_completa_e_aceita():
+@pytest.mark.parametrize("transporta", [None, {"xNome": "Entregador"}], ids=["sem", "com"])
+@pytest.mark.parametrize("ind_pres", ["1", "4", "5"])
+def test_nfce_com_e_sem_transportador_e_aceita(ind_pres, transporta):
+    """X03-10 (754) e X03-20 (786) foram desabilitadas pela NT 2023.004 v1.20, itens 2.3.2 e 4.3."""
     corpo = c.nfce_pagamentos()
     corpo.update(
-        indPres="4",
-        indIntermed="0",
+        indPres=ind_pres,
         destinatario={**c.DESTINATARIO, "indIEDest": "9"},
-        transp={"modFrete": "0", "transporta": {"xNome": "Entregador"}},
+        transp={"modFrete": "0" if ind_pres == "4" else "9"},
     )
+    if ind_pres == "4":
+        corpo["indIntermed"] = "0"
+    if ind_pres == "5":
+        corpo["cMunFGIBS"] = "5201108"
+    if transporta is not None:
+        corpo["transp"]["transporta"] = transporta
     _aceita(corpo, "65")
 
 
@@ -404,7 +410,7 @@ NFE = [
     ("961", _pag({"tPag": "01", "vPag_cents": 13500, "CNPJPag": "11444777000100", "UFPag": "GO"})),
     ("866", _pag({"tPag": "01", "vPag_cents": 13501})),
     ("869", _pag({"tPag": "01", "vPag_cents": 13600}, vTroco_cents=99)),
-    ("590/591", CRT1),
+    ("591", _icms_novo(orig="0", CSOSN="102")),
     ("não existe em nenhum grupo de IPI", _item(IPI={"cEnq": "999", "CST": "77"})),
     ("não existe em nenhum grupo de PIS", _item(PIS={"CST": "88"})),
     ("enumeração de finNFe", _set(finNFe="7")),
@@ -702,8 +708,8 @@ def test_total_de_ibs_cbs_e_de_quantidade_monofasica():
 @pytest.mark.parametrize(
     ("mudar", "capacidade"),
     [
-        (_set(cobr={"fat": {}}), "cobr"),
-        (_item(comb={"cProdANP": "1"}), "comb"),
+        (_set(compra={"xPed": "1"}), "compra"),
+        (_item(veicProd={"tpOp": "1"}), "veicProd"),
         (_set(finNFe="5"), "finNFe=5"),
     ],
 )
@@ -786,12 +792,25 @@ def test_campos_opcionais_do_item_e_do_documento_vao_para_o_xml():
     assert det["imposto"]["IPI"] == {"cEnq": "301", "IPINT": {"CST": "52"}}
 
 
-def test_nfce_com_item_sem_icms_mas_com_ibs_cbs():
-    corpo = c.nfce_pagamentos()
+@pytest.mark.parametrize("modelo", ["55", "65"])
+def test_nota_so_com_ibs_cbs_e_recusada_sem_icms_nem_issqn(modelo):
+    """B25-90 (1002), NT 2025.002-RTC v1.62. A regra fala da nota: basta um item com ICMS ou ISSQN."""
+    corpo = c.nfce_pagamentos() if modelo == "65" else c.venda_interna()
+    com_icms = copy.deepcopy(corpo["itens"][0])
+    corpo["itens"] = corpo["itens"][:1]
     corpo["itens"][0].pop("ICMS")
     corpo["itens"][0]["IBSCBS"] = {"CST": "410", "cClassTrib": "410001"}
     corpo["total"].update(vBC_cents=0, vICMS_cents=0, IBSCBSTot={"vBCIBSCBS_cents": 0})
-    _aceita(corpo, "65")
+
+    def da_regra() -> list[dict]:
+        detalhes = _recusa(corpo, modelo).extras["detalhes"]
+        return [d for d in detalhes if "(1002)" in d.get("regra", "")]
+
+    [detalhe] = da_regra()
+    assert (detalhe["tag"], detalhe["esperado"]) == ("det/imposto", "ICMS ou ISSQN")
+    # Os totais do pedido não acompanham o item novo: a recusa que resta é a deles.
+    corpo["itens"].append(com_icms)
+    assert da_regra() == []
 
 
 @pytest.mark.parametrize("campo", ["refNFe", "refNFeSig", "refCTe"])

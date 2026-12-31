@@ -43,6 +43,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, update
 
 from tests import test_emissoes_ramos as _ramos
+from tests.impressos_comum import ler_paginas, marcas
 from tests.test_emissoes_ramos import documento_da, fatura
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -509,6 +510,21 @@ class TestRota:
         assert not resposta.content.startswith(PDF_DANFSE_DO_DUBLE)
         assert adn.pedidos == []
 
+    async def test_nota_cancelada_nao_usa_o_pdf_do_adn(
+        self, cliente, emitida, configurar_rota, adn, sessao_db
+    ) -> None:
+        """Nada diz que o PDF do ADN traz a marca: a nota cancelada sai da geração própria, sem consulta."""
+        configurar_rota(_conf())
+        await sessao_db.execute(update(FiscalDocument).values(codigo_status="CANCELADA"))
+        await sessao_db.commit()
+
+        resposta = await self._baixar(cliente, emitida)
+
+        assert resposta.headers["x-danfse-origem"] == "propria"
+        assert resposta.headers["x-danfse-reserva"] == "nota-nao-vigente"
+        assert {m.texto for p in ler_paginas(resposta.content) for m in marcas(p)} == {"CANCELADA"}
+        assert adn.pedidos == []
+
     async def test_modo_mock_com_base_chega_ao_duble_com_a_nota(
         self, cliente, emitida, configurar_rota, adn
     ) -> None:
@@ -574,7 +590,7 @@ class TestRota:
 
         geradas: list[str | None] = []
 
-        def falha(xml: str | None) -> bytes:
+        def falha(xml: str | None, *, situacao: Any) -> bytes:
             geradas.append(xml)
             raise ErroDanfse("sem PDF")
 

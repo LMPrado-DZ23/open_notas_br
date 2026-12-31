@@ -64,9 +64,9 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "015": (ATENDIDO, "NF-e e NFC-e"),
     "020": (ATENDIDO, "NF-e e NFC-e"),
     "021": (
-        PARCIAL,
-        "NF-e e NFC-e, com a regra da venda inteira (uma venda, uma nota); nos outros modelos só a anterior direta: "
-        "lote `onb-venda-modelos` (desenho em `docs/DECISOES.md`, 2026-12-24)",
+        ATENDIDO,
+        "todo modelo que aceita `substitui_referencia`, com a regra da venda inteira (uma venda, uma nota); o lote da "
+        "NFS-e municipal não aceita o campo (`docs/DECISOES.md`, 2026-12-24)",
     ),
     "022": (ATENDIDO, "NF-e e NFC-e"),
     "023": (
@@ -94,7 +94,10 @@ ESTADOS: dict[str, tuple[str, str]] = {
         "sem prova, o PDF sai como prévia marcada em vez de 409; `etiqueta` não é nome aceito",
     ),
     "052": (PARCIAL, "estados de contingência e `encerrado` não existem"),
-    "060": (PARCIAL, "`servico.degradado` só nasce na emissão de NF-e e NFC-e"),
+    "060": (
+        ATENDIDO,
+        "`servico.degradado` em todo motor, no máximo uma mudança por tenant e circuito a cada 15 min, entregue depois dos avisos de documento",
+    ),
     "070": (PARCIAL, "produção no `/v2` responde 409 `CAPACIDADE_INDISPONIVEL`"),
     "071": (ATENDIDO, ""),
     "072": (
@@ -118,8 +121,14 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "091": (ATENDIDO, ""),
     "100": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
     "101": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
-    "102": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
-    "103": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
+    "102": (
+        ATENDIDO,
+        "NF-e e NFC-e; o evento 110300 e o cancelamento dele (110001) contra a SVRS falsa",
+    ),
+    "103": (
+        ATENDIDO,
+        "a falta de `gTribSN`, `cAtivSN` e `tpRegimeIBSCBS` não é recusada: a NT não tem rejeição para ela",
+    ),
     "104": (ATENDIDO, "EPEC, SVC-AN, SVC-RS e FS-DA"),
     "105": (FALTA, "CNPJ alfanumérico em emitente, destinatário, chave, DV e certificado"),
     "106": (EXTERNO, "D2"),
@@ -130,7 +139,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "114": (FALTA, "data da NT na Capability API"),
     "120": (
         ATENDIDO,
-        "sem o grupo `obra` e sem DPS emitida pelo tomador ou pelo intermediário (409 e 422)",
+        "com obra (E0370 a E0386) e importação de serviço emitida pelo tomador ou pelo intermediário (`tpEmit` 2 e 3)",
     ),
     "121": (FALTA, "sem motor no `/v2`"),
     "122": (ATENDIDO, ""),

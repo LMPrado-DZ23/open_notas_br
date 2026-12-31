@@ -10,7 +10,7 @@ import uuid
 from typing import Any
 
 import pytest
-from app.contrato_v2.prova import prestador_da_dps, prova_nfse_completa
+from app.contrato_v2.prova import nota_da_dps, prestador_da_dps, prova_nfse_completa
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import TenantFiscalConfig
@@ -277,10 +277,35 @@ async def test_onb_071_na_rota_municipal_vale_o_prestador_do_certificado(
         (f"<DPS><infDPS><prest><CNPJ>{FILIAL}</CNPJ></prest></infDPS></DPS>", FILIAL),
         ("<DPS><infDPS><prest><CPF>11144477735</CPF></prest></infDPS></DPS>", "11144477735"),
         ("<DPS><infDPS><prest/></infDPS></DPS>", ""),
+        (
+            "<DPS><infDPS><tpEmit>2</tpEmit><prest><NIF>1</NIF></prest>"
+            f"<toma><CNPJ>{FILIAL}</CNPJ></toma></infDPS></DPS>",
+            FILIAL,
+        ),
+        (
+            "<DPS><infDPS><tpEmit>3</tpEmit><prest><NIF>1</NIF></prest>"
+            "<toma><CPF>00000000191</CPF></toma></infDPS></DPS>",
+            "",
+        ),
     ],
 )
 def test_onb_031_prestador_lido_da_dps(dps, esperado) -> None:
     assert prestador_da_dps(dps) == esperado
+
+
+@pytest.mark.parametrize(
+    ("nota", "dps", "mesma"),
+    [
+        ('<NFSe><DPS><infDPS Id="DPS1"/></DPS></NFSe>', '<DPS><infDPS Id="DPS1"/></DPS>', True),
+        ('<NFSe><DPS><infDPS Id="DPS2"/></DPS></NFSe>', '<DPS><infDPS Id="DPS1"/></DPS>', False),
+        ("<NFSe><DPS><infDPS/></DPS></NFSe>", "<DPS><infDPS/></DPS>", False),
+        ("<NFSe/>", "<DPS/>", False),
+        ('<NFSe><DPS><infDPS Id="DPS1"/></DPS></NFSe>', None, False),
+        (None, '<DPS><infDPS Id="DPS1"/></DPS>', False),
+    ],
+)
+def test_onb_031_a_nota_traz_a_dps_enviada(nota, dps, mesma) -> None:
+    assert nota_da_dps(nota, dps) is mesma
 
 
 def test_onb_031_sem_prestador_nao_ha_prova_e_so_a_simulacao_declarada_dispensa() -> None:

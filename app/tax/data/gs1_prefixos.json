@@ -1,0 +1,772 @@
+{
+ "fonte": "Portal da NF-e, Tabela Prefixo GS1",
+ "url": "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=/NJarYc9nus=",
+ "extraido_em": "2026-12-28",
+ "gerado_por": "scripts/extrair_tabelas_nfe.py",
+ "sha256_origem": "6f75b924f7fc97a2b5c4b6483479c035304ec642b48eebc61bd2b1afb5b62606",
+ "aviso": "Toda faixa da lista é válida. O terceiro valor marca a especial (circulação restrita, ISSN, ISBN, cupom), que não identifica país: a própria tabela diz que ele é só ilustração.",
+ "faixas": [
+  [
+   0,
+   19,
+   false,
+   "GS1 US"
+  ],
+  [
+   20,
+   29,
+   true,
+   "Números de circulação restrita dentro da região"
+  ],
+  [
+   30,
+   39,
+   false,
+   "GS1 US"
+  ],
+  [
+   40,
+   49,
+   true,
+   "GS1 Números de circulação restrita dentro da empresa"
+  ],
+  [
+   50,
+   59,
+   true,
+   "GS1 US reserved for future use"
+  ],
+  [
+   60,
+   139,
+   false,
+   "GS1 US"
+  ],
+  [
+   200,
+   299,
+   true,
+   "GS1 Números de circulação restrita dentro da região"
+  ],
+  [
+   300,
+   379,
+   false,
+   "GS1 France"
+  ],
+  [
+   380,
+   380,
+   false,
+   "GS1 Bulgaria"
+  ],
+  [
+   383,
+   383,
+   false,
+   "GS1 Slovenija"
+  ],
+  [
+   385,
+   385,
+   false,
+   "GS1 Croatia"
+  ],
+  [
+   387,
+   387,
+   false,
+   "GS1 BIH (Bosnia-Herzegovina)"
+  ],
+  [
+   389,
+   389,
+   false,
+   "GS1 Montenegro"
+  ],
+  [
+   400,
+   440,
+   false,
+   "GS1 Germany"
+  ],
+  [
+   450,
+   459,
+   false,
+   "GS1 Japan"
+  ],
+  [
+   460,
+   469,
+   false,
+   "GS1 Russia"
+  ],
+  [
+   470,
+   470,
+   false,
+   "GS1 Kyrgyzstan"
+  ],
+  [
+   471,
+   471,
+   false,
+   "GS1 Taiwan"
+  ],
+  [
+   474,
+   474,
+   false,
+   "GS1 Estonia"
+  ],
+  [
+   475,
+   475,
+   false,
+   "GS1 Latvia"
+  ],
+  [
+   476,
+   476,
+   false,
+   "GS1 Azerbaijan"
+  ],
+  [
+   477,
+   477,
+   false,
+   "GS1 Lithuania"
+  ],
+  [
+   478,
+   478,
+   false,
+   "GS1 Uzbekistan"
+  ],
+  [
+   479,
+   479,
+   false,
+   "GS1 Sri Lanka"
+  ],
+  [
+   480,
+   480,
+   false,
+   "GS1 Philippines"
+  ],
+  [
+   481,
+   481,
+   false,
+   "GS1 Belarus"
+  ],
+  [
+   482,
+   482,
+   false,
+   "GS1 Ukraine"
+  ],
+  [
+   483,
+   483,
+   false,
+   "GS1 Turkmenistan"
+  ],
+  [
+   484,
+   484,
+   false,
+   "GS1 Moldova"
+  ],
+  [
+   485,
+   485,
+   false,
+   "GS1 Armenia"
+  ],
+  [
+   486,
+   486,
+   false,
+   "GS1 Georgia"
+  ],
+  [
+   487,
+   487,
+   false,
+   "GS1 Kazakstan"
+  ],
+  [
+   488,
+   488,
+   false,
+   "GS1 Tajikistan"
+  ],
+  [
+   489,
+   489,
+   false,
+   "GS1 Hong Kong"
+  ],
+  [
+   490,
+   499,
+   false,
+   "GS1 Japan"
+  ],
+  [
+   500,
+   509,
+   false,
+   "GS1 UK"
+  ],
+  [
+   520,
+   521,
+   false,
+   "GS1 Association Greece"
+  ],
+  [
+   528,
+   528,
+   false,
+   "GS1 Lebanon"
+  ],
+  [
+   529,
+   529,
+   false,
+   "GS1 Cyprus"
+  ],
+  [
+   530,
+   530,
+   false,
+   "GS1 Albania"
+  ],
+  [
+   531,
+   531,
+   false,
+   "GS1 Macedonia"
+  ],
+  [
+   535,
+   535,
+   false,
+   "GS1 Malta"
+  ],
+  [
+   539,
+   539,
+   false,
+   "GS1 Ireland"
+  ],
+  [
+   540,
+   549,
+   false,
+   "GS1 Belgium & Luxembourg"
+  ],
+  [
+   560,
+   560,
+   false,
+   "GS1 Portugal"
+  ],
+  [
+   569,
+   569,
+   false,
+   "GS1 Iceland"
+  ],
+  [
+   570,
+   579,
+   false,
+   "GS1 Denmark"
+  ],
+  [
+   590,
+   590,
+   false,
+   "GS1 Poland"
+  ],
+  [
+   594,
+   594,
+   false,
+   "GS1 Romania"
+  ],
+  [
+   599,
+   599,
+   false,
+   "GS1 Hungary"
+  ],
+  [
+   600,
+   601,
+   false,
+   "GS1 South Africa"
+  ],
+  [
+   603,
+   603,
+   false,
+   "GS1 Ghana"
+  ],
+  [
+   604,
+   604,
+   false,
+   "GS1 Senegal"
+  ],
+  [
+   608,
+   608,
+   false,
+   "GS1 Bahrain"
+  ],
+  [
+   609,
+   609,
+   false,
+   "GS1 Mauritius"
+  ],
+  [
+   611,
+   611,
+   false,
+   "GS1 Morocco"
+  ],
+  [
+   613,
+   613,
+   false,
+   "GS1 Algeria"
+  ],
+  [
+   615,
+   615,
+   false,
+   "GS1 Nigeria"
+  ],
+  [
+   616,
+   616,
+   false,
+   "GS1 Kenya"
+  ],
+  [
+   618,
+   618,
+   false,
+   "GS1 Ivory Coast"
+  ],
+  [
+   619,
+   619,
+   false,
+   "GS1 Tunisia"
+  ],
+  [
+   620,
+   620,
+   false,
+   "GS1 Tanzania"
+  ],
+  [
+   621,
+   621,
+   false,
+   "GS1 Syria"
+  ],
+  [
+   622,
+   622,
+   false,
+   "GS1 Egypt"
+  ],
+  [
+   623,
+   623,
+   false,
+   "GS1 Brunei"
+  ],
+  [
+   624,
+   624,
+   false,
+   "GS1 Libya"
+  ],
+  [
+   625,
+   625,
+   false,
+   "GS1 Jordan"
+  ],
+  [
+   626,
+   626,
+   false,
+   "GS1 Iran"
+  ],
+  [
+   627,
+   627,
+   false,
+   "GS1 Kuwait"
+  ],
+  [
+   628,
+   628,
+   false,
+   "GS1 Saudi Arabia"
+  ],
+  [
+   629,
+   629,
+   false,
+   "GS1 Emirates"
+  ],
+  [
+   640,
+   649,
+   false,
+   "GS1 Finland"
+  ],
+  [
+   690,
+   699,
+   false,
+   "GS1 China"
+  ],
+  [
+   700,
+   709,
+   false,
+   "GS1 Norway"
+  ],
+  [
+   729,
+   729,
+   false,
+   "GS1 Israel"
+  ],
+  [
+   730,
+   739,
+   false,
+   "GS1 Sweden"
+  ],
+  [
+   740,
+   740,
+   false,
+   "GS1 Guatemala"
+  ],
+  [
+   741,
+   741,
+   false,
+   "GS1 El Salvador"
+  ],
+  [
+   742,
+   742,
+   false,
+   "GS1 Honduras"
+  ],
+  [
+   743,
+   743,
+   false,
+   "GS1 Nicaragua"
+  ],
+  [
+   744,
+   744,
+   false,
+   "GS1 Costa Rica"
+  ],
+  [
+   745,
+   745,
+   false,
+   "GS1 Panama"
+  ],
+  [
+   746,
+   746,
+   false,
+   "GS1 Republica Dominicana"
+  ],
+  [
+   750,
+   750,
+   false,
+   "GS1 Mexico"
+  ],
+  [
+   754,
+   755,
+   false,
+   "GS1 Canada"
+  ],
+  [
+   759,
+   759,
+   false,
+   "GS1 Venezuela"
+  ],
+  [
+   760,
+   769,
+   false,
+   "GS1 Schweiz, Suisse, Svizzera"
+  ],
+  [
+   770,
+   771,
+   false,
+   "GS1 Colombia"
+  ],
+  [
+   773,
+   773,
+   false,
+   "GS1 Uruguay"
+  ],
+  [
+   775,
+   775,
+   false,
+   "GS1 Peru"
+  ],
+  [
+   777,
+   777,
+   false,
+   "GS1 Bolivia"
+  ],
+  [
+   778,
+   779,
+   false,
+   "GS1 Argentina"
+  ],
+  [
+   780,
+   780,
+   false,
+   "GS1 Chile"
+  ],
+  [
+   784,
+   784,
+   false,
+   "GS1 Paraguay"
+  ],
+  [
+   786,
+   786,
+   false,
+   "GS1 Ecuador"
+  ],
+  [
+   789,
+   790,
+   false,
+   "GS1 Brasil"
+  ],
+  [
+   800,
+   839,
+   false,
+   "GS1 Italy"
+  ],
+  [
+   840,
+   849,
+   false,
+   "GS1 Spain"
+  ],
+  [
+   850,
+   850,
+   false,
+   "GS1 Cuba"
+  ],
+  [
+   858,
+   858,
+   false,
+   "GS1 Slovakia"
+  ],
+  [
+   859,
+   859,
+   false,
+   "GS1 Czech"
+  ],
+  [
+   860,
+   860,
+   false,
+   " GS1 Serbia"
+  ],
+  [
+   865,
+   865,
+   false,
+   "GS1 Mongolia"
+  ],
+  [
+   867,
+   867,
+   false,
+   "GS1 North Korea"
+  ],
+  [
+   868,
+   869,
+   false,
+   "GS1 Turkey"
+  ],
+  [
+   870,
+   879,
+   false,
+   "GS1 Netherlands"
+  ],
+  [
+   880,
+   880,
+   false,
+   "GS1 South Korea"
+  ],
+  [
+   884,
+   884,
+   false,
+   "GS1 Cambodia"
+  ],
+  [
+   885,
+   885,
+   false,
+   "GS1 Thailand"
+  ],
+  [
+   888,
+   888,
+   false,
+   "GS1 Singapore"
+  ],
+  [
+   890,
+   890,
+   false,
+   "GS1 India"
+  ],
+  [
+   893,
+   893,
+   false,
+   "GS1 Vietnam"
+  ],
+  [
+   896,
+   896,
+   false,
+   "GS1 Pakistan"
+  ],
+  [
+   899,
+   899,
+   false,
+   "GS1 Indonesia"
+  ],
+  [
+   900,
+   919,
+   false,
+   "GS1 Austria"
+  ],
+  [
+   930,
+   939,
+   false,
+   "GS1 Australia"
+  ],
+  [
+   940,
+   949,
+   false,
+   "GS1 New Zealand"
+  ],
+  [
+   950,
+   950,
+   true,
+   "GS1 Global Office"
+  ],
+  [
+   951,
+   951,
+   true,
+   "Numera‡Æo para EPC Tag Data Standard"
+  ],
+  [
+   955,
+   955,
+   false,
+   "GS1 Malaysia"
+  ],
+  [
+   958,
+   958,
+   false,
+   "GS1 Macau"
+  ],
+  [
+   960,
+   969,
+   true,
+   "Global Office (GTIN-8s)"
+  ],
+  [
+   977,
+   977,
+   true,
+   "Serial publications (ISSN)"
+  ],
+  [
+   978,
+   979,
+   true,
+   "Bookland (ISBN)"
+  ],
+  [
+   980,
+   980,
+   true,
+   "Refund receipts"
+  ],
+  [
+   981,
+   984,
+   true,
+   "GS1 Coupon identification for common currency areas"
+  ],
+  [
+   990,
+   999,
+   true,
+   "GS1 Coupon identification"
+  ]
+ ]
+}

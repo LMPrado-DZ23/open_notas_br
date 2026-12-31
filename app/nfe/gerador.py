@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -17,8 +17,8 @@ from app.nfe.base import (
     VERSAO,
     ConteudoPronto,
     Destinatario,
+    Emitente,
     ErroDeNFe,
-    Item,
     NotaFiscal,
     PisCofins,
     _chave_de_acesso,
@@ -146,10 +146,14 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
 
     total_bruto = Decimal("0")
     total_icms = Decimal("0")
+    total_frete = Decimal("0")
+    total_seguro = Decimal("0")
+    total_outras = Decimal("0")
     tributos_reforma: list[reforma.TributoReforma] = []
     total_desconto = Decimal("0")
     total_bc_icms = Decimal("0")
     total_contribuicao = {"PIS": Decimal("0"), "COFINS": Decimal("0")}
+    bases_contribuicao = nota.bases_das_contribuicoes()
     for numero, item in enumerate(nota.itens, start=1):
         det = _sub(inf, "det", None)
         det.set("nItem", str(numero))
@@ -167,14 +171,21 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         _sub(prod, "uTrib", item.unidade)
         _sub(prod, "qTrib", _t(item.quantidade, 4))
         _sub(prod, "vUnTrib", _t(item.valor_unitario, 10))
-        if item.desconto:
-            # Ordem do XSD 4.00: `vDesc` vem depois de `vUnTrib` (e de `vFrete`/`vSeg`), não de `vProd`.
-            # Na posição antiga, toda NF-e com desconto era recusada pelo schema.
-            _sub(prod, "vDesc", _t(item.desconto))
+        # Ordem do XSD 4.00, depois de `vUnTrib`. São `TDec_1302Opc`: zero fica de fora.
+        for tag, valor in (
+            ("vFrete", item.frete),
+            ("vSeg", item.seguro),
+            ("vDesc", item.desconto),
+            ("vOutro", item.outras_despesas),
+        ):
+            if valor:
+                _sub(prod, tag, _t(valor))
         _sub(prod, "indTot", "1")
         total_bruto += item.valor_total
         total_desconto += item.desconto
-        total_icms += item.valor_icms or Decimal("0")
+        total_frete += item.frete
+        total_seguro += item.seguro
+        total_outras += item.outras_despesas
 
         imposto = _sub(det, "imposto", None)
         icms = _sub(imposto, "ICMS", None)
@@ -182,18 +193,22 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         _sub(situacao, "orig", item.origem)
         if item.cst == "00":
             assert item.aliquota_icms is not None and item.valor_icms is not None  # validar()
-            total_bc_icms += item.valor_total
             _sub(situacao, "CST", "00")
             _sub(situacao, "modBC", "3")
-            _sub(situacao, "vBC", _t(item.valor_total))
+            base_icms = item.base_icms(nota.modalidade_frete)
+            _sub(situacao, "vBC", _t(base_icms))
             _sub(situacao, "pICMS", _t(item.aliquota_icms))
             _sub(situacao, "vICMS", _t(item.valor_icms))
+            total_bc_icms += base_icms
+            total_icms += item.valor_icms
         else:
             # CSOSN (Simples): sem grupo de base/alíquota, que não existe no leiaute.
             _sub(situacao, "CSOSN", item.cst)
         for sigla, contribuicao in (("PIS", item.pis), ("COFINS", item.cofins)):
             assert contribuicao is not None  # `NotaFiscal.validar`
-            total_contribuicao[sigla] += _contribuicao(imposto, sigla, contribuicao, item)
+            total_contribuicao[sigla] += _contribuicao(
+                imposto, sigla, contribuicao, bases_contribuicao[numero - 1]
+            )
         if item.reforma is not None:
             # Ordem do XSD: `IBSCBS` vem depois de `IS` dentro de `imposto`.
             reforma.montar_grupo(imposto, item.reforma, ns=NS)
@@ -210,20 +225,18 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     _sub(icms_tot, "vFCPST", _t(Decimal("0")))
     _sub(icms_tot, "vFCPSTRet", _t(Decimal("0")))
     _sub(icms_tot, "vProd", _t(total_bruto))
-    _sub(icms_tot, "vFrete", _t(nota.valor_frete))
-    _sub(icms_tot, "vSeg", _t(nota.valor_seguro))
+    _sub(icms_tot, "vFrete", _t(total_frete))
+    _sub(icms_tot, "vSeg", _t(total_seguro))
     _sub(icms_tot, "vDesc", _t(total_desconto))
     _sub(icms_tot, "vII", _t(Decimal("0")))
     _sub(icms_tot, "vIPI", _t(Decimal("0")))
     _sub(icms_tot, "vIPIDevol", _t(Decimal("0")))
     _sub(icms_tot, "vPIS", _t(total_contribuicao["PIS"]))
     _sub(icms_tot, "vCOFINS", _t(total_contribuicao["COFINS"]))
-    _sub(icms_tot, "vOutro", _t(nota.outras_despesas))
+    _sub(icms_tot, "vOutro", _t(total_outras))
     # `vNF = vProd - vDesc + vFrete + vSeg + vOutro` (leiaute 4.00). Fechar diferente aqui faria a
     # SEFAZ rejeitar por total divergente — e o erro só apareceria depois do envio.
-    total_nf = (
-        total_bruto - total_desconto + nota.valor_frete + nota.valor_seguro + nota.outras_despesas
-    )
+    total_nf = total_bruto - total_desconto + total_frete + total_seguro + total_outras
     _sub(icms_tot, "vNF", _t(total_nf))
     reforma.montar_total(total, tributos_reforma, ns=NS)
 
@@ -261,7 +274,9 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
-def _contribuicao(imposto: etree._Element, sigla: str, declarada: PisCofins, item: Item) -> Decimal:
+def _contribuicao(
+    imposto: etree._Element, sigla: str, declarada: PisCofins, base: Decimal
+) -> Decimal:
     """Grupo `PIS` ou `COFINS` do item, pelo CST declarado; devolve o valor, que entra no total."""
     tributada = declarada.aliquota is not None and declarada.valor is not None
     nome = "NT" if not tributada else "Aliq" if declarada.cst in ("01", "02") else "Outr"
@@ -269,7 +284,7 @@ def _contribuicao(imposto: etree._Element, sigla: str, declarada: PisCofins, ite
     _sub(grupo, "CST", declarada.cst)
     if declarada.aliquota is None or declarada.valor is None:
         return Decimal("0")
-    _sub(grupo, "vBC", _t(item.valor_total))
+    _sub(grupo, "vBC", _t(base))
     _sub(grupo, f"p{sigla}", _t(declarada.aliquota, 4))
     _sub(grupo, f"v{sigla}", _t(declarada.valor))
     return declarada.valor
@@ -301,6 +316,7 @@ def dados_destinatario(destinatario: Destinatario) -> dict[str, object]:
         for tag, valor in (
             ("xLgr", destinatario.logradouro),
             ("nro", destinatario.numero),
+            ("xCpl", destinatario.complemento),
             ("xBairro", destinatario.bairro),
             ("cMun", destinatario.codigo_municipio),
             ("xMun", destinatario.municipio),
@@ -308,16 +324,51 @@ def dados_destinatario(destinatario: Destinatario) -> dict[str, object]:
             ("CEP", destinatario.cep),
             ("cPais", destinatario.codigo_pais),
             ("xPais", destinatario.pais),
+            ("fone", destinatario.fone),
         )
         if valor
     }
     if endereco:
         dados["enderDest"] = endereco
     dados["indIEDest"] = destinatario.ind_ie_dest
-    if destinatario.ie:
-        dados["IE"] = destinatario.ie
-    if destinatario.email:
-        dados["email"] = destinatario.email
+    for tag, valor in (
+        ("IE", destinatario.ie),
+        ("ISUF", destinatario.suframa),
+        ("IM", destinatario.inscricao_municipal),
+        ("email", destinatario.email),
+        ("cCIBObra", destinatario.cib_obra),
+        ("gIdentificacaoAdicional", destinatario.identificacao_adicional),
+    ):
+        if valor:
+            dados[tag] = valor
+    return dados
+
+
+def dados_emitente(emitente: Emitente, complemento: Mapping[str, object]) -> dict[str, object]:
+    """Grupo `emit` do contrato v2 em árvore de tags: o emitente e o que `ConteudoPronto.emit` acrescenta."""
+    endereco = complemento.get("enderEmit", {})
+    assert isinstance(endereco, Mapping)
+    dados: dict[str, object] = {
+        **({"CPF": emitente.cpf} if emitente.cpf is not None else {"CNPJ": emitente.cnpj}),
+        "xNome": emitente.nome,
+        "IE": emitente.ie,
+        "CRT": emitente.crt,
+        **complemento,
+        "enderEmit": {
+            "xLgr": emitente.logradouro,
+            "nro": emitente.numero,
+            "xBairro": emitente.bairro,
+            "cMun": emitente.codigo_municipio,
+            "xMun": emitente.municipio,
+            "UF": emitente.uf,
+            "CEP": emitente.cep,
+            **endereco,
+        },
+    }
+    if emitente.tp_regime_ibscbs is not None:
+        dados["tpRegimeIBSCBS"] = emitente.tp_regime_ibscbs
+    if emitente.inscricao_suframa is not None:
+        dados["ISUFEmit"] = emitente.inscricao_suframa
     return dados
 
 
@@ -330,8 +381,8 @@ def _suplemento(
     dia: int,
     assinar_qrcode: Callable[[str], str] | None,
 ) -> None:
-    """`infNFeSupl` da NFC-e (QR Code v3 ou v2 e URL de consulta); a NF-e não tem o grupo."""
-    if nota.modelo == "65":
+    """`infNFeSupl` (QR Code v3 ou v2 e URL de consulta) da NFC-e e da NF-e com `tpImp` 6."""
+    if nota.com_qrcode:
         supl = _sub(raiz, "infNFeSupl", None)
         if nota.versao_qrcode == "2":
             # QR Code v2: só na emissão normal, com o CSC aberto do cofre (`app.nfe.qrcode_uf`, `app.nfe.csc`).
@@ -421,32 +472,11 @@ def _infnfe_pronto(
     if nota.dh_contingencia is not None:
         ide["dhCont"] = dh_emi(nota.dh_contingencia)
         ide["xJust"] = (nota.justificativa_contingencia or "").strip()
-    emitente = nota.emitente
     dados: dict[str, object] = {
         "@versao": VERSAO,
         "@Id": f"NFe{chave}",
         "ide": ide,
-        "emit": {
-            **({"CPF": emitente.cpf} if emitente.cpf is not None else {"CNPJ": emitente.cnpj}),
-            "xNome": emitente.nome,
-            "enderEmit": {
-                "xLgr": emitente.logradouro,
-                "nro": emitente.numero,
-                "xBairro": emitente.bairro,
-                "cMun": emitente.codigo_municipio,
-                "xMun": emitente.municipio,
-                "UF": emitente.uf,
-                "CEP": emitente.cep,
-            },
-            "IE": emitente.ie,
-            "CRT": emitente.crt,
-            **(
-                {"tpRegimeIBSCBS": regime}
-                if (regime := emitente.tp_regime_ibscbs) is not None
-                else {}
-            ),
-            **({"ISUFEmit": isuf} if (isuf := emitente.inscricao_suframa) is not None else {}),
-        },
+        "emit": dados_emitente(nota.emitente, conteudo.emit),
         "det": [{"@nItem": str(n), **det} for n, det in enumerate(conteudo.det, start=1)],
         "total": conteudo.total,
         "transp": conteudo.transp,
@@ -458,10 +488,12 @@ def _infnfe_pronto(
     total_nf = icms_tot["vNF"]
     assert isinstance(total_nf, Decimal)
     dados["pag"] = conteudo.pag
-    if conteudo.infIntermed is not None:
-        dados["infIntermed"] = conteudo.infIntermed
+    for tag in ("infIntermed", "cobr", "gPgtoVinc", "infAdic", "agropecuario"):
+        grupo = getattr(conteudo, tag)
+        if grupo is not None:
+            dados[tag] = grupo
     if nota.informacoes_adicionais:
-        dados["infAdic"] = {"infCpl": nota.informacoes_adicionais}
+        dados["infAdic"] = {**(conteudo.infAdic or {}), "infCpl": nota.informacoes_adicionais}
     if nota.responsavel_tecnico is not None:
         dados["infRespTec"] = nota.responsavel_tecnico.grupo(chave)
     alvo = leiaute.elemento("")

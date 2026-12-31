@@ -26,7 +26,8 @@ from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v2 import contingencia as contingencia_v2
-from app.contingencia import regras
+from app.consumidores import contexto
+from app.contingencia import desfecho, regras
 from app.contingencia import servico as contingencia
 from app.contingencia.regularizacao_nfce import (
     ESPERAS,
@@ -39,6 +40,7 @@ from app.contingencia.regularizacao_nfce import (
 from app.contrato_v2 import contingencia as contrato
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.transmissao import exigir_escopo_de_emissao
+from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS_AUTORIZADA,
     STATUS_PENDENTE,
@@ -46,6 +48,7 @@ from app.db.models.contingencia import (
     DocumentoContingencia,
 )
 from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
 
@@ -84,7 +87,7 @@ async def _reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingen
     linha: DocumentoContingencia | None = await sessao.scalar(
         select(DocumentoContingencia)
         .where(
-            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            contingencia.na_fila(),
             DocumentoContingencia.autorizador == regras.AUTORIZADOR_NORMAL,
             DocumentoContingencia.modelo != MODELO,
             or_(
@@ -147,18 +150,30 @@ async def processar_pendentes(
         if linha is None:
             break
         linha_id, chave, tenant_id = linha.id, linha.chave, linha.tenant_id
-        tenant = await sessao.get(Tenant, tenant_id)
-        assert tenant is not None  # chave estrangeira com CASCADE
-        contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
-        await sessao.commit()
         ate: timedelta | None = None
         falha: str | None = None
         try:
+            tenant = await sessao.get(Tenant, tenant_id)
+            assert tenant is not None  # chave estrangeira com CASCADE
+            documento = await reler_com_trava(
+                sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
+            )
+            assert documento is not None  # a FK da linha é composta com a do documento
+            # Uma consulta já trouxe a prova: a contingência terminou, não há prazo a avisar nem o que transmitir.
+            if await desfecho.sincronizar(
+                sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+            ):
+                contagem["autorizadas"] += 1
+                continue
+            contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
+            await desfecho.normalizar(sessao, linha, documento)
+            await sessao.commit()
             # A rota passa pelo escopo na dependência; aqui a chave do tenant pode ter sido trocada por uma de leitura.
             exigir_escopo_de_emissao(tenant)
-            await contingencia_v2.dar_um_passo(
-                sessao, tenant, linha, transporte=transporte_de(sessao, tenant_id), ator=ATOR
-            )
+            with contexto.usando(contexto.atual(), tenant_id):
+                await contingencia_v2.dar_um_passo(
+                    sessao, tenant, linha, transporte=transporte_de(sessao, tenant_id), ator=ATOR
+                )
         except ErroDeCliente as exc:
             await sessao.rollback()
             logger.info(
@@ -171,8 +186,8 @@ async def processar_pendentes(
             logger.exception("regularizacao_v2_inesperada", extra={"chave": chave})
             await sessao.rollback()
             ate, falha = ESPERAS[-1], "falhas"
-        desfecho = await _devolver(sessao, linha_id, agora, ate=ate)
-        contagem[falha or desfecho] += 1
+        situacao = await _devolver(sessao, linha_id, agora, ate=ate)
+        contagem[falha or situacao] += 1
     return contagem
 
 

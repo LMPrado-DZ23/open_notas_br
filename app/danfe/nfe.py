@@ -30,13 +30,16 @@ from reportlab.lib.units import mm
 
 from app.danfe.base import ErroRepresentacao, TipoRepresentacao
 from app.danfe.comum import (
+    ALTURA_CODIGO,
     TIPO_EMISSAO_EPEC,
     TIPO_EMISSAO_FSDA,
-    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
+    protocolo_com_data,
 )
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import exigir_documento, moeda, quebrar
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import ChaveAcesso, chave_valida
 from notasbr.xml_util import local, parse_seguro, texto
@@ -111,15 +114,6 @@ def _formatar_data(valor: str) -> str:
     return f"{dia}/{mes}/{ano}"
 
 
-def _formatar_moeda(valor: str) -> str:
-    from decimal import Decimal, InvalidOperation
-
-    try:
-        return f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except (InvalidOperation, ValueError):
-        return valor
-
-
 def extrair_nfe(xml: bytes | str) -> DadosNfe:
     """Extrai os campos do DANFE Simplificado do XML da NF-e."""
     dados = xml.encode("utf-8") if isinstance(xml, str) else xml
@@ -160,7 +154,7 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
         destinatario_ie=_procurar(raiz, "NFe/infNFe/dest/IE") or "",
         destinatario_endereco=_montar_endereco(raiz),
         destinatario_uf=_procurar(raiz, "NFe/infNFe/dest/enderDest/UF") or "",
-        valor_total=_formatar_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF") or ""),
+        valor_total=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF") or ""),
         ausentes=[],
     )
 
@@ -237,45 +231,44 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     y -= 4 * mm
     if dados.chave:
         pdf.setStrokeColor(LINHA)
-        pdf.rect(MARGEM, y - 13 * mm, largura_util, 15 * mm, fill=0, stroke=1)
-        codigo = CodigoDeBarrasChave(dados.chave, barHeight=10 * mm, barWidth=0.42)
-        codigo.drawOn(pdf, MARGEM + 3 * mm, y - 11.5 * mm)
+        pdf.rect(MARGEM, y - 14.5 * mm, largura_util, 16.5 * mm, fill=0, stroke=1)
+        desenhar_codigo_da_chave(pdf, dados.chave, MARGEM + 1 * mm, y + 1 * mm, ALTURA_CODIGO)
         pdf.setFont("Times-Roman", 7)
-        pdf.drawCentredString(LARGURA / 2, y - 14 * mm, _chave_formatada(dados.chave))
+        pdf.drawCentredString(LARGURA / 2, y - 12.8 * mm, _chave_formatada(dados.chave))
     y -= 18 * mm
 
     # Protocolo
     pdf.setFont("Times-Bold", 7)
     pdf.drawString(MARGEM, y, "PROTOCOLO DE AUTORIZAÇÃO DE USO")
     pdf.setFont("Times-Roman", 8)
-    pdf.drawString(MARGEM + 62 * mm, y, dados.protocolo or "—")
+    pdf.drawString(MARGEM + 62 * mm, y, protocolo_com_data(dados.protocolo, "", ausente="—"))
     y -= 5 * mm
 
-    def bloco(titulo: str, linhas: list[tuple[str, str]], altura: float) -> None:
+    def bloco(titulo: str, linhas: list[tuple[str, str]]) -> None:
         nonlocal y
         pdf.setFillColor(CINZA)
         pdf.rect(MARGEM, y - 4.6 * mm, largura_util, 5 * mm, fill=1, stroke=0)
         pdf.setFillColor(ESCURO)
         pdf.setFont("Times-Bold", 7.5)
         pdf.drawString(MARGEM + 1.5 * mm, y - 3.4 * mm, titulo)
-        y -= 6 * mm
-        pdf.setFont("Times-Roman", 7.5)
-        inicio = y + 3 * mm
+        topo = y - 4.6 * mm
+        y = topo - 3 * mm
         for rotulo, valor in linhas:
-            if not valor:
-                continue
-            pdf.setFont(
-                "Times-Bold", 6.5
-            )  # item 3.11.3: títulos dos campos em negrito e caixa alta
-            pdf.setFillColor(colors.HexColor("#555555"))
-            pdf.drawString(MARGEM + 1.5 * mm, y, rotulo)
-            pdf.setFont("Times-Bold", 7.5)
-            pdf.setFillColor(ESCURO)
-            pdf.drawString(MARGEM + 34 * mm, y, valor[:100])
-            y -= 4 * mm
+            partes = quebrar(valor, "Times-Bold", 7.5, largura_util - 36 * mm)
+            for indice, parte in enumerate(partes):
+                if indice == 0:
+                    # item 3.11.3: títulos dos campos em negrito e caixa alta
+                    pdf.setFont("Times-Bold", 6.5)
+                    pdf.setFillColor(colors.HexColor("#555555"))
+                    pdf.drawString(MARGEM + 1.5 * mm, y, rotulo)
+                pdf.setFont("Times-Bold", 7.5)
+                pdf.setFillColor(ESCURO)
+                pdf.drawString(MARGEM + 34 * mm, y, parte)
+                y -= 4 * mm
+        base = y + 2.6 * mm
         pdf.setStrokeColor(LINHA)
-        pdf.rect(MARGEM, inicio - altura * mm + 2 * mm, largura_util, altura * mm, fill=0, stroke=1)
-        y -= 3 * mm
+        pdf.rect(MARGEM, base, largura_util, topo - base, fill=0, stroke=1)
+        y = base - 2 * mm
 
     bloco(
         "EMITENTE",
@@ -285,7 +278,6 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
             ("UF", dados.emitente_uf),
             ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
         ],
-        22,
     )
 
     bloco(
@@ -296,7 +288,6 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
             ("EMISSÃO", dados.emissao),
             ("OPERAÇÃO", dados.operacao),
         ],
-        20,
     )
 
     bloco(
@@ -308,9 +299,9 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
             ("ENDEREÇO", dados.destinatario_endereco),
             ("UF", dados.destinatario_uf),
         ],
-        26,
     )
 
+    y -= 2 * mm
     pdf.setFillColor(CINZA)
     pdf.rect(MARGEM, y - 7 * mm, largura_util, 9 * mm, fill=1, stroke=0)
     pdf.setFillColor(ESCURO)
@@ -346,6 +337,7 @@ class DanfeSimplificado:
     tipo = TipoRepresentacao(documento="nfe", formato="danfe_simplificado")
 
     def gerar(self, xml: bytes) -> bytes:
+        exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NF-e", modelo="55")
         dados = extrair_nfe(xml)
         if dados.tipo_emissao in (TIPO_EMISSAO_EPEC, TIPO_EMISSAO_FSDA) and not dados.protocolo:
             raise ErroRepresentacao(
@@ -356,13 +348,15 @@ class DanfeSimplificado:
 
 
 class DanfeA4:
-    """Representação `nfe/danfe` — DANFE A4 (paisagem)."""
+    """Representação `nfe/danfe` — DANFE A4 retrato, no modelo do MOC 7.0 (Anexo II, Anexo III.02)."""
 
     tipo = TipoRepresentacao(documento="nfe", formato="danfe")
 
     def gerar(self, xml: bytes) -> bytes:
-        from app.danfe.a4 import extrair_danfe_a4, gerar_danfe_a4
+        from app.danfe.a4 import extrair_danfe_a4
+        from app.danfe.a4_desenho import gerar_danfe_a4
 
+        exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NF-e", modelo="55")
         return gerar_danfe_a4(extrair_danfe_a4(xml))
 
 
@@ -371,13 +365,29 @@ class EtiquetasVolume:
 
     tipo = TipoRepresentacao(documento="nfe", formato="etiquetas")
 
-    def __init__(self, quantidade_volumes: int | None = None) -> None:
+    def __init__(
+        self,
+        quantidade_volumes: int | None = None,
+        *,
+        volume_inicial: int = 1,
+        quantidade: int | None = None,
+    ) -> None:
         self.quantidade_volumes = quantidade_volumes
+        self.volume_inicial = volume_inicial
+        self.quantidade = quantidade
 
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 
-        return gerar_etiquetas(extrair_etiquetas(xml, quantidade_volumes=self.quantidade_volumes))
+        exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NF-e", modelo="55")
+        return gerar_etiquetas(
+            extrair_etiquetas(
+                xml,
+                quantidade_volumes=self.quantidade_volumes,
+                volume_inicial=self.volume_inicial,
+                quantidade=self.quantidade,
+            )
+        )
 
 
 class CupomNfce:
@@ -388,6 +398,7 @@ class CupomNfce:
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.nfce import extrair_cupom, gerar_cupom
 
+        exigir_documento(parse_seguro(xml), "NFe/infNFe", "uma NFC-e", modelo="65")
         return gerar_cupom(extrair_cupom(xml))
 
 
@@ -408,8 +419,10 @@ class Dacte:
             gerar_dacte_simplificado,
         )
 
-        if documento_simplificado(parse_seguro(xml)):
+        raiz = parse_seguro(xml)
+        if documento_simplificado(raiz):
             return gerar_dacte_simplificado(extrair_dacte_simplificado(xml))
+        exigir_documento(raiz, "CTe/infCte", "um CT-e")
         return gerar_dacte(extrair_dacte(xml))
 
 
@@ -498,6 +511,7 @@ class Damdfe:
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
 
+        exigir_documento(parse_seguro(xml), "MDFe/infMDFe", "um MDF-e")
         return gerar_damdfe(extrair_damdfe(xml))
 
 
@@ -510,6 +524,7 @@ class Danfse:
         from app.danfse.parser import parse_danfse
         from app.danfse.render import gerar_danfse
 
+        exigir_documento(parse_seguro(xml), "NFSe/infNFSe", "uma NFS-e")
         return gerar_danfse(parse_danfse(xml))
 
 

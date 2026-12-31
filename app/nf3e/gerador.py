@@ -6,11 +6,11 @@ Ordem, e por que ela importa:
    antes de recusar (o cliente corrige tudo de uma vez), cada uma com o código da ONB-013:
    - `REGRA_LEIAUTE`: finalidade 3 descontinuada (NT 2026.004 §7, 370), `gSub` com a finalidade (G49 411,
      G51 412), `vProd` = `vItem` x `qFaturada` com tolerância de R$ 0,10 (Anexo I, G110, 435), alíquota que o
-     leiaute não representa com as casas do tipo;
-   - `CAPACIDADE_INDISPONIVEL`: item de dedução (`cClass` iniciado por 5, Visão Geral §7.9), não montado;
+     leiaute não representa com as casas do tipo, soma negativa (G123 a G147) e item de ajuste (NT 2027.001, 1093);
    - `TRIBUTO_INCONSISTENTE`: valor = arredonda_par(base x alíquota) (ONB-013 item 3; Anexo I G118 a G120);
    - `TOTAL_DIVERGENTE`: `vNF` = soma de `vProd` dos itens (G157: sem retenções, `vNF = vProd`);
-2. **monta** na ordem do XSD; os totais são somas dos itens (G124 a G156), não cálculo de tributo;
+2. **monta** na ordem do XSD; os totais são somas dos itens com sinal (G124 a G156; dedução e devolução subtraem), não
+   cálculo de tributo;
 3. **assina** `infNF3e` (Visão Geral §3.2: RSA-SHA1, C14N, `Reference` = `#NF3e<chave>`), pelo assinador da NF-e;
 4. **valida** no XSD oficial — fora do leiaute é `ErroNF3e`, e nada é gravado nem transmitido.
 
@@ -26,6 +26,7 @@ Portal NF3e para a UF do emitente; UF sem endereço publicado recusa (ver `QRCOD
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -37,14 +38,16 @@ from app.certificates.cofre import CertificadoA1
 from app.contingencia.assinatura import assinar_chave
 from app.contrato_v2.pedido import _Coletor
 from app.contrato_v2.tipos import arredonda_par
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import em_brasilia
+from app.db.models.enums import AmbienteFiscal
+from app.dfe_servicos import totais as nucleo
+from app.dfe_servicos.ibscbs import TotaisIbsCbs
 from app.nf3e import MODELO, NS, VERSAO, ErroNF3e, validar
 from app.nf3e.pedido import IcmsNF3eIn, ItemNF3eIn, NF3eIn
 from app.nfe.assinatura import assinar_nfe
-from app.rtc.tabelas import CCLASS_AJUSTE
 from app.tax import cfop as tabela_cfop
-from app.tributario import incidencia
 from app.versao import APP_VERSION
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
 from notasbr.chave import calcular_dv, codigo_uf
@@ -131,6 +134,103 @@ def _decimal(texto: str, *, minimo: int) -> str:
     return f"{int(inteiro)}.{fracao.ljust(minimo, '0')}"
 
 
+# ----------------------------------------------------------------------------------- totais
+
+#: Regra do Anexo I (pp. 21 a 23) que recusa a soma negativa de cada total.
+NEGATIVOS = {
+    "ICMSTot.vBC": f"{_MOC}, G123 (489)",
+    "ICMSTot.vICMS": f"{_MOC}, G125 (504)",
+    "ICMSTot.vICMSDeson": f"{_MOC}, G129 (490)",
+    "ICMSTot.vFCP": f"{_MOC}, G135 (493)",
+    "vPIS": f"{_MOC}, G139 (495)",
+    "vCOFINS": f"{_MOC}, G141 (496)",
+    "vProd": f"{_MOC}, G143 (497)",
+    "vCOFINSEfet": f"{_MOC}, G145 (498)",
+    "vPISEfet": f"{_MOC}, G147 (499)",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Totais:
+    """Grupo `total` em centavos: cada campo é a soma dos itens com sinal (Anexo I, observação geral do grupo, p. 24)."""
+
+    vProd: int
+    vBC: int
+    vICMS: int
+    vICMSDeson: int
+    vFCP: int
+    vCOFINS: int
+    vCOFINSEfet: int
+    vPIS: int
+    vPISEfet: int
+    ibscbs: TotaisIbsCbs | None
+
+    def pares(self) -> list[tuple[str, int | None, int]]:
+        """(tag, informado, calculado); o pedido da NF3e só informa o `vNF`."""
+        pares = [
+            ("vProd", self.vProd),
+            ("ICMSTot.vBC", self.vBC),
+            ("ICMSTot.vICMS", self.vICMS),
+            ("ICMSTot.vICMSDeson", self.vICMSDeson),
+            ("ICMSTot.vFCP", self.vFCP),
+            ("vCOFINS", self.vCOFINS),
+            ("vCOFINSEfet", self.vCOFINSEfet),
+            ("vPIS", self.vPIS),
+            ("vPISEfet", self.vPISEfet),
+        ]
+        if self.ibscbs is not None:
+            pares += [
+                ("IBSCBSTot.vBCIBSCBS", self.ibscbs.vBC),
+                ("IBSCBSTot.gIBS.gIBSUF.vIBSUF", self.ibscbs.vIBSUF),
+                ("IBSCBSTot.gIBS.gIBSMun.vIBSMun", self.ibscbs.vIBSMun),
+                ("IBSCBSTot.gCBS.vCBS", self.ibscbs.vCBS),
+            ]
+        return [(tag, None, valor) for tag, valor in pares]
+
+
+def _por_tag(erros: _Coletor) -> Callable[..., None]:
+    """`add` para o núcleo comum, que dá o lugar em `campo` com pontos; o detalhe da NF3e é a `tag` com barras."""
+
+    def add(codigo: CodigoErro, *, campo: str, **detalhe: object) -> None:
+        erros.add(codigo, tag=campo.replace(".", "/"), **detalhe)
+
+    return add
+
+
+def _regime(pedido: NF3eIn, identidade: Identidade) -> nucleo.Regime:
+    return nucleo.Regime(
+        em_brasilia(pedido.dhEmi).date(),
+        homologacao=ambiente_fiscal(identidade.tp_amb) is AmbienteFiscal.HOMOLOGACAO,
+    )
+
+
+def calcular_totais(pedido: NF3eIn, regime: nucleo.Regime) -> Totais:
+    def somar(valor: Callable[[ItemNF3eIn], int | None]) -> int:
+        return regime.fechar(sum(nucleo.sinal(i) * (valor(i) or 0) for i in pedido.itens))
+
+    grupos = [
+        (nucleo.sinal(i), i.IBSCBS.gIBSCBS) for i in pedido.itens if i.IBSCBS and i.IBSCBS.gIBSCBS
+    ]
+    ibscbs = TotaisIbsCbs(
+        vBC=sum(s * g.vBC_cents for s, g in grupos),
+        vIBSUF=sum(s * g.vIBSUF_cents for s, g in grupos),
+        vIBSMun=sum(s * g.vIBSMun_cents for s, g in grupos),
+        vCBS=sum(s * g.vCBS_cents for s, g in grupos),
+    )
+    return Totais(
+        vProd=somar(lambda i: i.vProd_cents),
+        vBC=somar(lambda i: i.ICMS.vBC_cents if i.ICMS else None),
+        vICMS=somar(lambda i: i.ICMS.vICMS_cents if i.ICMS else None),
+        vICMSDeson=somar(lambda i: i.ICMS.vICMSDeson_cents if i.ICMS else None),
+        vFCP=somar(lambda i: i.ICMS.vFCP_cents if i.ICMS else None),
+        vCOFINS=somar(lambda i: i.COFINS.vCOFINS_cents if i.COFINS else None),
+        vCOFINSEfet=somar(lambda i: i.COFINSEfet.vCOFINSEfet_cents if i.COFINSEfet else None),
+        vPIS=somar(lambda i: i.PIS.vPIS_cents if i.PIS else None),
+        vPISEfet=somar(lambda i: i.PISEfet.vPISEfet_cents if i.PISEfet else None),
+        ibscbs=regime.fechar_ibscbs(ibscbs) if grupos else None,
+    )
+
+
 # ----------------------------------------------------------------------------------- conferência
 
 
@@ -174,12 +274,13 @@ def _conferir_cfop(n: int, item: ItemNF3eIn, dia: date, erros: _Coletor) -> None
 
 
 def _conferir_item(n: int, item: ItemNF3eIn, erros: _Coletor) -> None:
-    if item.cClass.startswith("5"):
+    if item.indSemCST and item.CFOP is not None:
         erros.add(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            CodigoErro.REGRA_LEIAUTE,
             item=n,
-            capacidade="cClass de dedução",
-            motivo="item de dedução (cClass iniciado por 5, Visão Geral §7.9) ainda não montado",
+            tag="prod/CFOP",
+            regra="XSD oficial da NF3e 1.00 (indSemCST): o item sem CST não pode ter CFOP",
+            recebido=item.CFOP,
         )
     esperado = Decimal(item.qFaturada_dec) * Decimal(item.vItem_dec)
     informado = Decimal(item.vProd_cents) / 100
@@ -192,17 +293,18 @@ def _conferir_item(n: int, item: ItemNF3eIn, erros: _Coletor) -> None:
             esperado=str(esperado),
             recebido=str(informado),
         )
-    icms = item.ICMS
-    _conta(
-        erros,
-        n,
-        "ICMS/vICMS",
-        icms.vBC_cents,
-        icms.pICMS_ppm,
-        icms.vICMS_cents,
-        f"{_MOC}, G118 (444)",
-    )
-    _conta(erros, n, "ICMS/vFCP", icms.vBC_cents, icms.pFCP_ppm, icms.vFCP_cents, "ONB-013")
+    if item.ICMS:
+        icms = item.ICMS
+        _conta(
+            erros,
+            n,
+            "ICMS/vICMS",
+            icms.vBC_cents,
+            icms.pICMS_ppm,
+            icms.vICMS_cents,
+            f"{_MOC}, G118 (444)",
+        )
+        _conta(erros, n, "ICMS/vFCP", icms.vBC_cents, icms.pFCP_ppm, icms.vFCP_cents, "ONB-013")
     if item.PIS:
         _conta(
             erros,
@@ -294,7 +396,16 @@ def conferir(pedido: NF3eIn, identidade: Identidade) -> None:
     for n, item in enumerate(pedido.itens, start=1):
         _conferir_cfop(n, item, em_brasilia(pedido.dhEmi).date(), erros)
         _conferir_item(n, item, erros)
-    soma = sum(item.vProd_cents for item in pedido.itens)
+    regime = _regime(pedido, identidade)
+    totais = calcular_totais(pedido, regime)
+    nucleo.conferir_negativos(_por_tag(erros), totais.pares(), NEGATIVOS)
+    nucleo.conferir_ajuste(
+        _por_tag(erros),
+        [nucleo.ItemDaFatura(n, item, item) for n, item in enumerate(pedido.itens, start=1)],
+        por_fora=regime.por_fora(totais.ibscbs),
+        regra="NT NF3e 2027.001 v1.00 §5.3.1, p. 9 (rejeição 1093)",
+    )
+    soma = totais.vProd
     if soma != pedido.vNF_cents:
         erros.add(
             CodigoErro.TOTAL_DIVERGENTE,
@@ -405,7 +516,10 @@ def _icms(imposto: etree._Element, icms: IcmsNF3eIn) -> None:
 
 def _imposto(det_item: etree._Element, item: ItemNF3eIn) -> None:
     imposto = _el(det_item, "imposto")
-    _icms(imposto, item.ICMS)
+    if item.ICMS:
+        _icms(imposto, item.ICMS)
+    else:
+        _el(imposto, "indSemCST", item.indSemCST)
     if item.PIS:
         pis = _el(imposto, "PIS")
         _campos(
@@ -466,21 +580,17 @@ def _imposto(det_item: etree._Element, item: ItemNF3eIn) -> None:
             )
 
 
-def _soma(itens: list[ItemNF3eIn], valor: Any) -> int:
-    return sum(valor(item) or 0 for item in itens)
-
-
-def _total(inf: etree._Element, pedido: NF3eIn) -> None:
-    itens = pedido.itens
+def _total(inf: etree._Element, pedido: NF3eIn, regime: nucleo.Regime) -> None:
+    t = calcular_totais(pedido, regime)
     total = _el(inf, "total")
-    _el(total, "vProd", _reais(_soma(itens, lambda i: i.vProd_cents)))
+    _el(total, "vProd", _reais(t.vProd))
     icms_tot = _el(total, "ICMSTot")
     _campos(
         icms_tot,
-        ("vBC", _reais(_soma(itens, lambda i: i.ICMS.vBC_cents))),
-        ("vICMS", _reais(_soma(itens, lambda i: i.ICMS.vICMS_cents))),
-        ("vICMSDeson", _reais(_soma(itens, lambda i: i.ICMS.vICMSDeson_cents))),
-        ("vFCP", _reais(_soma(itens, lambda i: i.ICMS.vFCP_cents))),
+        ("vBC", _reais(t.vBC)),
+        ("vICMS", _reais(t.vICMS)),
+        ("vICMSDeson", _reais(t.vICMSDeson)),
+        ("vFCP", _reais(t.vFCP)),
         ("vBCST", "0.00"),
         ("vST", "0.00"),
         ("vFCPST", "0.00"),
@@ -491,38 +601,26 @@ def _total(inf: etree._Element, pedido: NF3eIn) -> None:
     )
     _campos(
         total,
-        ("vCOFINS", _reais(_soma(itens, lambda i: i.COFINS and i.COFINS.vCOFINS_cents))),
-        (
-            "vCOFINSEfet",
-            _reais(_soma(itens, lambda i: i.COFINSEfet and i.COFINSEfet.vCOFINSEfet_cents)),
-        ),
-        ("vPIS", _reais(_soma(itens, lambda i: i.PIS and i.PIS.vPIS_cents))),
-        ("vPISEfet", _reais(_soma(itens, lambda i: i.PISEfet and i.PISEfet.vPISEfet_cents))),
+        ("vCOFINS", _reais(t.vCOFINS)),
+        ("vCOFINSEfet", _reais(t.vCOFINSEfet)),
+        ("vPIS", _reais(t.vPIS)),
+        ("vPISEfet", _reais(t.vPISEfet)),
         ("vNF", _reais(pedido.vNF_cents)),
     )
-    grupos = [i.IBSCBS.gIBSCBS for i in itens if i.IBSCBS and i.IBSCBS.gIBSCBS]
-    v_ibs = v_cbs = 0
-    if grupos:
+    if t.ibscbs is not None:
         tot = _el(total, "IBSCBSTot")
-        _el(tot, "vBCIBSCBS", _reais(sum(g.vBC_cents for g in grupos)))
+        _el(tot, "vBCIBSCBS", _reais(t.ibscbs.vBC))
         g_ibs = _el(tot, "gIBS")
-        v_uf = sum(g.vIBSUF_cents for g in grupos)
-        v_mun = sum(g.vIBSMun_cents for g in grupos)
-        v_ibs = v_uf + v_mun
-        v_cbs = sum(g.vCBS_cents for g in grupos)
-        for tag, valor in (("gIBSUF", ("vIBSUF", v_uf)), ("gIBSMun", ("vIBSMun", v_mun))):
+        for tag, campo, valor in (
+            ("gIBSUF", "vIBSUF", t.ibscbs.vIBSUF),
+            ("gIBSMun", "vIBSMun", t.ibscbs.vIBSMun),
+        ):
             esfera = _el(g_ibs, tag)
-            _campos(esfera, ("vDif", "0.00"), ("vDevTrib", "0.00"), (valor[0], _reais(valor[1])))
-        _el(g_ibs, "vIBS", _reais(v_ibs))
+            _campos(esfera, ("vDif", "0.00"), ("vDevTrib", "0.00"), (campo, _reais(valor)))
+        _el(g_ibs, "vIBS", _reais(t.ibscbs.vIBS))
         g_cbs = _el(tot, "gCBS")
-        _campos(g_cbs, ("vDif", "0.00"), ("vDevTrib", "0.00"), ("vCBS", _reais(v_cbs)))
-    # NT 2027.001 v1.00 §5, p. 9 (365): até 28/02/2027 vTotDFe = vNF; de 01/03/2027 em diante, vNF + vIBS + vCBS menos o
-    # vProd do item de ajuste.
-    por_fora = 0
-    if incidencia.ha_incidencia(em_brasilia(pedido.dhEmi).date()):
-        ajuste = sum(i.vProd_cents for i in itens if i.cClass == CCLASS_AJUSTE)
-        por_fora = v_ibs + v_cbs - ajuste
-    _el(total, "vTotDFe", _reais(pedido.vNF_cents + por_fora))
+        _campos(g_cbs, ("vDif", "0.00"), ("vDevTrib", "0.00"), ("vCBS", _reais(t.ibscbs.vCBS)))
+    _el(total, "vTotDFe", _reais(regime.v_tot_dfe(pedido.vNF_cents, t.ibscbs, pedido.itens)))
 
 
 def montar(pedido: NF3eIn, identidade: Identidade, chave: str, *, sign: str | None = None) -> bytes:
@@ -625,10 +723,11 @@ def montar(pedido: NF3eIn, identidade: Identidade, chave: str, *, sign: str | No
             ("qFaturada", _decimal(item.qFaturada_dec, minimo=2)),
             ("vItem", _decimal(item.vItem_dec, minimo=2)),
             ("vProd", _reais(item.vProd_cents)),
+            ("indDevolucao", item.indDevolucao),
         )
         _imposto(det_item, item)
 
-    _total(inf, pedido)
+    _total(inf, pedido, _regime(pedido, identidade))
 
     fat = _el(inf, "gFat")
     f = pedido.gFat

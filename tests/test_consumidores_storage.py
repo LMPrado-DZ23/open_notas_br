@@ -165,7 +165,14 @@ _GERACAO = frozenset(
 #: que o vínculo dele pediu, e o dono enxerga tudo do tenant. Por isso fica fora da regra "vinculado recebe o mesmo
 #: que o dono" desta varredura; o isolamento entre tenants, delegados e dono está em
 #: `tests/test_exportacao_delegacao.py::TestIsolamento`, e o ataque de outro tenant no cenário BOLA.
-_POR_SOLICITANTE = frozenset({"GET /v1/exportacoes/{exportacao_id}/arquivo"})
+#: O CSV das recusadas da importação em lote segue a mesma regra: `tests/test_importacao_emissao.py`
+#: (`test_vinculado_emite_com_a_credencial_dele_e_so_ve_o_que_pediu`) e o cenário BOLA.
+_POR_SOLICITANTE = frozenset(
+    {
+        "GET /v1/exportacoes/{exportacao_id}/arquivo",
+        "GET /v2/{modelo}/importacoes/{importacao_id}/recusadas",
+    }
+)
 #: Documentação pública gerada do OpenAPI (`llms.txt`, `docs/API.md`): mesmo conteúdo para qualquer chamador, sem
 #: dado de tenant nem de consumidor, então não há o que isolar.
 _DOCUMENTACAO_PUBLICA = frozenset({"GET /llms.txt", "GET /api.md"})

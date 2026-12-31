@@ -12,8 +12,8 @@ Marcas de simulação, para nenhuma prova sintética passar por real:
 - `verAplic` é `SIMULADOR-ONB` e todo `xMotivo` começa com `SIMULACAO:`;
 - o `nProt` sintético começa com `9`.
 
-Cenários (`cenario_simulacao` do pedido): `autorizar` (cStat 100), `rejeitar` (cStat 999, "erro não
-catalogado"), `denegar` (cStat 302, uso denegado) e `sem_resposta` (o envio estoura; nada é registrado, e
+Cenários (`cenario_simulacao` do pedido): `autorizar` (cStat 100), `autorizar_com_alerta` (cStat 120, com dois alertas
+no grupo PR13 da NT 2026.002 v1.11, p. 6), `rejeitar` (cStat 999, "erro não catalogado"), `denegar` (cStat 302, uso denegado) e `sem_resposta` (o envio estoura; nada é registrado, e
 a consulta posterior responde 217, "não consta").
 
 Inutilização (`inutNFe`) é sempre homologada (cStat 102, protocolo sintético). `cenario` vale só para a
@@ -27,6 +27,7 @@ cenários, porque o único desfecho que pede reconsulta é `sem_resposta`, em qu
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from lxml import etree
@@ -44,9 +45,16 @@ URL_SIMULADOR = "https://simulador.sefaz.invalid/nfe"
 
 CENARIOS = {
     "autorizar": ("100", "SIMULACAO: Autorizado o uso da NF-e"),
+    "autorizar_com_alerta": ("120", "SIMULACAO: Autorizado o uso da NF-e, com alerta"),
     "rejeitar": ("999", "SIMULACAO: Rejeição: Erro não catalogado"),
     "denegar": ("302", "SIMULACAO: Uso Denegado: Irregularidade fiscal do destinatário"),
 }
+#: Os alertas do cenário `autorizar_com_alerta`: a mensagem da regra 5E17-65 (NT 2026.002 v1.11, p. 24) e uma sem `cMsg`,
+#: que a nota deixa opcional (PR14, p. 6).
+ALERTAS = (
+    "<cMsg>172</cMsg><xMsg>SIMULACAO: Alerta: Situação do CNPJ destinatário inabilitado no momento da "
+    "autorização</xMsg><xMsg>SIMULACAO: Alerta sem código</xMsg>"
+)
 
 
 def _agora() -> str:
@@ -68,10 +76,14 @@ def _envelope(conteudo: str) -> bytes:
 
 
 class SefazSimulada:
-    """Transporte em processo. `cenario` vale para a autorização; eventos são sempre registrados."""
+    """Transporte em processo. `cenario` vale para a autorização; o evento é registrado, salvo o `tpEvento` em `recusas`
+    (cStat e motivo), que quem chama leu dos eventos já gravados da nota."""
 
-    def __init__(self, cenario: str = "autorizar") -> None:
+    def __init__(
+        self, cenario: str = "autorizar", *, recusas: Mapping[str, tuple[str, str]] | None = None
+    ) -> None:
         self.cenario = cenario
+        self.recusas = recusas or {}
 
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
         raiz = etree.fromstring(corpo)
@@ -109,6 +121,7 @@ class SefazSimulada:
         chave = inf.attrib["Id"][3:]
         digest = raiz.findtext(f".//{{{NS_DSIG}}}DigestValue") or ""
         cstat, motivo = CENARIOS[self.cenario]
+        alertas = ALERTAS if cstat == "120" else ""
         protocolo = "" if cstat == "999" else f"<nProt>{_protocolo(chave)}</nProt>"
         momento = _agora()
         return _envelope(
@@ -119,7 +132,7 @@ class SefazSimulada:
             f'<protNFe versao="4.00"><infProt><tpAmb>{TP_AMB}</tpAmb><verAplic>{VER_APLIC}</verAplic>'
             f"<chNFe>{chave}</chNFe><dhRecbto>{momento}</dhRecbto>{protocolo}"
             f"<digVal>{digest}</digVal><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>"
-            "</infProt></protNFe></retEnviNFe>"
+            f"{alertas}</infProt></protNFe></retEnviNFe>"
         )
 
     def _evento(self, raiz: etree._Element) -> bytes:
@@ -128,22 +141,26 @@ class SefazSimulada:
         chave = inf.findtext(f"{{{NS}}}chNFe") or ""
         tipo = inf.findtext(f"{{{NS}}}tpEvento") or ""
         sequencia = inf.findtext(f"{{{NS}}}nSeqEvento") or "1"
+        orgao = inf.findtext(f"{{{NS}}}cOrgao") or chave[:2]
         # O EPEC só é registrado sem NF-e: sempre 136, nunca 135 (MOC 7.0 §5.12.4).
-        cstat, vinculo = (
-            ("136", ", mas nao vinculado a NF-e")
+        cstat, texto = (
+            ("136", "Evento registrado, mas nao vinculado a NF-e")
             if tipo == "110140"
-            else ("135", " e vinculado a NF-e")
+            else ("135", "Evento registrado e vinculado a NF-e")
         )
+        cstat, texto = self.recusas.get(tipo, (cstat, texto))
+        protocolo = _protocolo(chave + tipo + sequencia)
+        prova = "" if tipo in self.recusas else f"<nProt>{protocolo}</nProt>"
         momento = _agora()
         return _envelope(
             f'<retEnvEvento xmlns="{NS}" versao="1.00"><idLote>1</idLote><tpAmb>{TP_AMB}</tpAmb>'
-            f"<verAplic>{VER_APLIC}</verAplic><cOrgao>{chave[:2]}</cOrgao><cStat>128</cStat>"
+            f"<verAplic>{VER_APLIC}</verAplic><cOrgao>{orgao}</cOrgao><cStat>128</cStat>"
             "<xMotivo>SIMULACAO: Lote de evento processado</xMotivo>"
             f'<retEvento versao="1.00"><infEvento><tpAmb>{TP_AMB}</tpAmb><verAplic>{VER_APLIC}</verAplic>'
-            f"<cOrgao>{chave[:2]}</cOrgao><cStat>{cstat}</cStat>"
-            f"<xMotivo>SIMULACAO: Evento registrado{vinculo}</xMotivo>"
+            f"<cOrgao>{orgao}</cOrgao><cStat>{cstat}</cStat>"
+            f"<xMotivo>SIMULACAO: {texto}</xMotivo>"
             f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{sequencia}</nSeqEvento>"
-            f"<dhRegEvento>{momento}</dhRegEvento><nProt>{_protocolo(chave + tipo + sequencia)}</nProt>"
+            f"<dhRegEvento>{momento}</dhRegEvento>{prova}"
             "</infEvento></retEvento></retEnvEvento>"
         )
 

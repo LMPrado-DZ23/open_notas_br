@@ -31,7 +31,7 @@ from sqlalchemy import select
 
 from tests.contrato_v2_comum import situacao
 from tests.golden_pdf import colapsar, texto_normalizado
-from tests.nfe_comum import NS, autorizar_enviado, retorno_nfe
+from tests.nfe_comum import NS, autorizar_enviado, digest_enviado, retorno_nfe
 from tests.test_nfce_inutilizacao_integracao import ret_inut
 from tests.test_nfe_emissao_servico import PEDIDO
 
@@ -96,7 +96,7 @@ async def autorizar_com_protocolo_completo(*, url: str, corpo: bytes, timeout_s:
         "<cUF>52</cUF><dhRecbto>2026-12-13T10:00:00-03:00</dhRecbto>"
         f'<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic><chNFe>{chave}</chNFe>'
         "<dhRecbto>2026-12-13T10:00:00-03:00</dhRecbto><nProt>135260000000001</nProt>"
-        "<digVal>YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnc=</digVal><cStat>100</cStat>"
+        f"<digVal>{digest_enviado(corpo)}</digVal><cStat>100</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )
 
@@ -514,6 +514,7 @@ async def test_retorno_que_se_diz_autorizado_sem_proc_nao_autoriza(
             protocolo="135260000000001",
             proc=None,
             autorizada=True,
+            alertas=(),
         )
 
     monkeypatch.setattr(

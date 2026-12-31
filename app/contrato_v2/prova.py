@@ -1,6 +1,7 @@
 """Estado com prova (ONB-030 a ONB-033): `autorizado` só existe com prova completa.
 
-Prova de autorização de NF-e/NFC-e (ONB-031; MOC 7.0, itens 2.2.6.2, 4.3.5 e 5.2): `cStat` 100 ou 150,
+Prova de autorização de NF-e/NFC-e (ONB-031; MOC 7.0, itens 2.2.6.2, 4.3.5 e 5.2): `cStat` 100, 120 ou 150
+(`app.nfe.veredito`),
 protocolo `nProt` de 15 dígitos, chave de 44 posições com DV módulo 11 válido e o modelo certo nas
 posições 21-22, `tpAmb` igual ao ambiente pedido e `dhRecbto`. Faltou qualquer peça: `situacao_incerta`,
 nunca `autorizado`.
@@ -15,11 +16,14 @@ from typing import Any
 
 from lxml import etree
 
+from app.nfe import veredito
+from app.nfse.constants import GRUPO_DO_EMITENTE
 from app.nfse.leiaute import perfil, versao_do_xml
 from notasbr import chave as notasbr_chave
 from notasbr.chave import forma_chave, modelo_da_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
+#: Uso autorizado nos DF-e fora da NF-e e da NFC-e, que têm a tabela delas em `app.nfe.veredito`.
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 #: Uso denegado (NF-e/NFC-e): MOC 7.0, tabela de códigos de retorno.
 CSTAT_DENEGADA = frozenset({"110", "301", "302", "303"})
@@ -74,8 +78,7 @@ def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
         ("dhRecbto", "dhRecbto"),
         ("digVal", "digVal"),
     ):
-        texto = (inf.findtext(f"{{{NS}}}{tag}") or "").strip()
-        prova[campo] = texto or None
+        prova[campo] = veredito.texto_do_protocolo(inf, tag) or None
     return prova
 
 
@@ -187,7 +190,11 @@ def _com_unidades(grupo: etree._Element) -> dict[str, Any]:
 
 
 def prestador_da_dps(dps: str | None) -> str:
-    """CNPJ ou CPF do prestador na DPS que o motor assinou e enviou; vazio, que não confere com chave nenhuma, sem ela."""
+    """CNPJ ou CPF de quem emitiu a DPS que o motor assinou e enviou; vazio, que não confere com chave nenhuma, sem ela.
+
+    É o prestador ou, na importação de serviço (`tpEmit` 2 e 3), o tomador ou o intermediário: a chave leva a inscrição do
+    emitente (Anexo I v1.02, linha 7).
+    """
     if not dps:
         return ""
     try:
@@ -195,10 +202,26 @@ def prestador_da_dps(dps: str | None) -> str:
     except etree.XMLSyntaxError:
         # DPS gravada ilegível: sem prestador lido, não há prova (como o XML ilegível da nota).
         return ""
-    prestador = next(raiz.iter("{*}prest"), None)
-    if prestador is None:
+    tp_emit = next(raiz.iter("{*}tpEmit"), None)
+    grupo = GRUPO_DO_EMITENTE.get("" if tp_emit is None else tp_emit.text or "", "prest")
+    emitente = next(raiz.iter(f"{{*}}{grupo}"), None)
+    if emitente is None:
         return ""
-    return (prestador.findtext("{*}CNPJ") or prestador.findtext("{*}CPF") or "").strip()
+    return (emitente.findtext("{*}CNPJ") or emitente.findtext("{*}CPF") or "").strip()
+
+
+def nota_da_dps(nota: str | None, dps: str | None) -> bool:
+    """A NFS-e traz dentro a DPS enviada? Compara o `Id`: município, inscrição de quem emite, série e número.
+
+    Só depois de `prova_nfse_completa`, que já leu os dois XML.
+    """
+    if not nota or not dps:
+        return False
+    ids = []
+    for xml in (nota, dps):
+        inf = next(etree.fromstring(xml.encode("utf-8"), PARSER_SEGURO).iter("{*}infDPS"), None)
+        ids.append(None if inf is None else inf.get("Id"))
+    return ids[0] is not None and ids[0] == ids[1]
 
 
 def prova_nfse_completa(
@@ -256,10 +279,23 @@ def prova_nfse_municipal_completa(prova: dict[str, str | None]) -> bool:
     return all(prova.values())
 
 
+#: `TProt` por modelo: na NF-e e na NFC-e, 15 posições ou 17 (`tiposBasico_v4.00.xsd`); nos demais, 15.
+_PROTOCOLO_DA_NFE = r"[0-9]{15}|[0-9]{17}"
+
+
+def cstat_que_autoriza(modelo: str) -> frozenset[str]:
+    """Os `cStat` de uso autorizado do modelo: o 120 (com alerta) só existe na NF-e e na NFC-e."""
+    return veredito.CSTAT_AUTORIZADA if modelo in veredito.MODELOS else CSTAT_AUTORIZADA
+
+
 def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) -> bool:
     return (
-        prova["cStat"] in CSTAT_AUTORIZADA
-        and bool(re.fullmatch(r"[0-9]{15}", prova["nProt"] or ""))
+        prova["cStat"] in cstat_que_autoriza(modelo)
+        and bool(
+            re.fullmatch(
+                _PROTOCOLO_DA_NFE if modelo in {"55", "65"} else r"[0-9]{15}", prova["nProt"] or ""
+            )
+        )
         and chave_valida(prova["chave"], modelo)
         and prova["tpAmb"] == tp_amb
         and instante(prova["dhRecbto"]) is not None
@@ -282,14 +318,14 @@ def denegada(modelo: str, cstat: str | None) -> bool:
 
 
 def estado_do_desfecho(*, cstat: str, autorizada: bool, prova_ok: bool) -> str:
-    """Traduz o desfecho da autorização para o vocabulário da ONB-030."""
+    """Traduz o desfecho da autorização da NF-e e da NFC-e para o vocabulário da ONB-030."""
     if autorizada:
         return "autorizado" if prova_ok else "situacao_incerta"
     if cstat in CSTAT_PROCESSANDO:
         return "processando"
     if cstat in CSTAT_DENEGADA:
         return "denegado"
-    if cstat in CSTAT_INCERTA:
+    if cstat in CSTAT_INCERTA | veredito.CSTAT_SEM_PROVA:
         return "situacao_incerta"
     return "rejeitado"
 
@@ -298,6 +334,7 @@ __all__ = [
     "CAMPOS_PROVA",
     "apurado_pela_autoridade_nfse",
     "chave_valida",
+    "cstat_que_autoriza",
     "denegada",
     "estado_do_desfecho",
     "extrair_prova",
@@ -305,6 +342,7 @@ __all__ = [
     "extrair_prova_nfse",
     "extrair_prova_nfse_municipal",
     "instante",
+    "nota_da_dps",
     "prestador_da_dps",
     "prova_completa",
     "prova_nfse_completa",

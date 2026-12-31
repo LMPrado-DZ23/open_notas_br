@@ -232,7 +232,7 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 | `GET .../pdf` devolve **503 `GERADOR_DE_PDF_OCUPADO`** | a empresa passou do limite dela (`PDF_GERACOES_POR_EMPRESA`, mais 3 em espera), a conta dela passou do limite somado (`PDF_GERACOES_POR_CONSUMIDOR`, mais 5), as vagas de geração estão tomadas, ou o processo gerador caiu (falta de memória) | repetir depois do `Retry-After`; se persistir, ver a memória, `PDF_GERACOES_SIMULTANEAS` (3) e os dois limites (2 por consumidor, 1 por empresa). Cada vaga em uso ocupa de 80 a 100 MB, e os limites valem por processo da API. Limite que não combina com os outros é ajustado, com aviso `não cabe em` na partida |
 | A API não sobe: **`configuração inválida: NOME: ...`** | valor fora da faixa ou ilegível na variável citada | corrigir a variável; `NOME=` vazia vale o padrão, menos nas que são texto |
 | Certificado não abre | chave-mestra trocada ou ausente | reenviar o A1 (ver 5.2) |
-| **503 `TRILHA_INDISPONIVEL`** (log `trilha_indisponivel`) | o banco não gravou o uso do certificado em segundos: fora do ar, sem conexão livre (`max_connections`) ou tabela travada por uma rotação de chave | nada foi assinado nem enviado; conferir o banco e repetir. O processo usa até `DB_POOL_SIZE + DB_MAX_OVERFLOW + DB_TRILHA_POOL_SIZE` conexões (35 no padrão) |
+| **503 `TRILHA_INDISPONIVEL`** (log `trilha_indisponivel`) | o banco não gravou o uso do certificado em segundos: fora do ar, sem conexão livre (`max_connections`) ou tabela travada por uma rotação de chave | nada foi assinado nem enviado; conferir o banco e repetir. O processo usa até `DB_POOL_SIZE + DB_MAX_OVERFLOW + DB_TRILHA_POOL_SIZE` conexões, mais 2 fixas dos avisos de serviço (37 no padrão) |
 
 ### Fail-open / fail-closed, declarado
 
@@ -245,13 +245,35 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 
 ## 7. Retenção, exportação e exclusão
 
-- **Não há rotina automática de expurgo.** Verificado: nenhum `retencao|retention|expurgar|purgar`
-  em `app/`. O dado fica até alguém apagar.
+- **Não há rotina automática de expurgo do documento fiscal.** Ele fica até alguém apagar. Só cópias de trabalho vencem sozinhas:
+  o ZIP da exportação em lote e o conteúdo das linhas da importação em lote.
+- **Importação em lote da NFS-e** (`/v2/{modelo}/importacoes`): o arquivo enviado não é guardado, só o SHA-256 dele. As células das
+  linhas, que têm dado do tomador, são apagadas 24 h depois de uma prévia não confirmada e 168 h depois de concluída
+  (`IMPORTACAO_PREVIA_VALIDADE_HORAS`, `IMPORTACAO_RETENCAO_HORAS`). Ficam a referência, a situação e o motivo de cada linha.
 - Exclusão em cascata existe por foreign key (`tenant_id … ondelete="CASCADE"` em documentos e
   eventos): remover o tenant remove o que é dele. **Não** existe rota de exclusão de tenant na API.
 - Exportação: há download de XML e de PDF por documento; não há exportação em lote.
 - Guarda do documento fiscal e prazo legal: **decisão do operador com o contador**. O sistema não
   afirma prazo — inventar prazo seria pior que não ter.
+
+### Importação em lote: acompanhar a fila
+
+- O job `processar_importacoes` roda a cada 10 s e atende uma linha por vez, em rodízio entre as empresas. O log `job_importacoes` diz
+  quantas linhas e quantas vencidas.
+- Quando a autoridade não responde, a importação espera 60 s antes da próxima linha. Com o circuito aberto, a linha espera sem gastar
+  tentativa, por até `IMPORTACAO_ESPERA_MAX_HORAS` (168) desde a confirmação. Depois sai `nao_emitida` com o motivo, menos a que já tem
+  documento, e a importação conclui. O cliente antecipa isso com `POST .../{id}/cancelar`. As duas coisas dependem do worker para
+  concluir a importação e apagar as células. Linha `enviada` com documento
+  `situacao_incerta` é resolvida pela reconsulta, nunca por novo envio.
+- `nao_emitida` com o mesmo motivo em todas as linhas: a causa é do arquivo inteiro (certificado, procuração, escopo, conta). Resolva-a
+  e peça ao cliente para reenviar o CSV das recusadas.
+- A prévia lê no máximo dois arquivos por vez em cada processo da API. Envio demorado com a API respondendo é fila de leitura. Acima de
+  8 envios no processo, ou 2 da mesma empresa, a resposta é `429 IMPORTACAO_FILA_CHEIA`. Constante para uma empresa: ela manda arquivos
+  demais ao mesmo tempo. Constante para todas: falta processo da API. `408 IMPORTACAO_ENVIO_LENTO` é o arquivo que não chegou inteiro em
+  30 s, por conexão lenta do cliente ou proxy que repassa o corpo devagar.
+- Worker morto no meio: a trava vence em 600 s e outro worker continua. Não reduza `IMPORTACAO_TRAVA_SEGUNDOS` abaixo dos 300 s do teto
+  do job.
+- A migration 0090 não desce enquanto houver importação `confirmada`: a fila se perderia.
 
 ## 8. O que este documento NÃO cobre
 

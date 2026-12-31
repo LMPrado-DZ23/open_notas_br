@@ -19,7 +19,7 @@ from lxml import etree
 
 from app.dfe_servicos import Perfil, xsd
 from app.dfe_servicos.autorizacao import Resultado, interpretar_retorno
-from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 #: Situação cancelada ("101 - Cancelamento homologado").
 CSTAT_CANCELADA = "101"
@@ -118,6 +118,8 @@ async def consultar(
     resposta: RespostaSefaz = await ClienteSefaz(transporte).chamar(
         url=url, xml_fiscal=montar(perfil, chave=chave, tp_amb=tp_amb), servico=perfil.consulta
     )
+    if resposta.elemento.findtext(f"{{{perfil.ns}}}tpAmb") != tp_amb:
+        raise ErroTransporte("a consulta foi respondida por outro ambiente; nada foi gravado")
     return interpretar(perfil, resposta.elemento)
 
 

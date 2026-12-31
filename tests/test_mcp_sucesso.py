@@ -281,7 +281,22 @@ async def test_registrar_evento_aceita_so_o_tipo_do_modelo(cliente, operador) ->
 
 def test_tipos_de_evento_sao_os_que_o_catalogo_da_rota_transmite() -> None:
     assert EVENTOS_POR_MODELO["mdfe"][:2] == ("encerramento", "inclusao_condutor")
-    assert EVENTOS_POR_MODELO["nfce"] == ("cancelamento_substituicao",)
+    vinculacao = ("vinculacao_pagamento", "cancelamento_vinculacao")
+    conciliacao = ("conciliacao_financeira", "cancelamento_conciliacao")
+    assert EVENTOS_POR_MODELO["nfce"] == ("cancelamento_substituicao", *conciliacao, *vinculacao)
+    assert EVENTOS_POR_MODELO["nfe"] == (
+        *conciliacao,
+        "insucesso_entrega",
+        "cancelamento_insucesso",
+        "comprovante_entrega",
+        "cancelamento_comprovante",
+        "ator_interessado",
+        "prorrogacao_1_prazo",
+        "prorrogacao_2_prazo",
+        "cancelamento_prorrogacao_1",
+        "cancelamento_prorrogacao_2",
+        *vinculacao,
+    ), "o cancelamento e a carta têm ferramenta própria"
     assert set(EVENTOS_POR_MODELO["cte"]) == {
         "registro_multimodal",
         "comprovante_entrega",
@@ -289,7 +304,6 @@ def test_tipos_de_evento_sao_os_que_o_catalogo_da_rota_transmite() -> None:
         "insucesso_entrega",
         "cancelamento_insucesso",
     }
-    assert "nfe" not in EVENTOS_POR_MODELO, "a NF-e só tem cancelamento e carta de correção no v2"
     assert all(
         "cancelamento" not in tipos and "carta_correcao" not in tipos
         for tipos in EVENTOS_POR_MODELO.values()

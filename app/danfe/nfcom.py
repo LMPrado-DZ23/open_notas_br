@@ -45,7 +45,9 @@ from app.danfe.comum import (
     fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    sem_residuo,
 )
+from app.danfe.formatos import exigir_decimal, mesmo_valor, moeda, para_repetir
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nfcom import MOTIVOS_DE_SUBSTITUICAO
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto, texto_em
@@ -107,15 +109,6 @@ def _valor(no, caminho: str) -> str:
     return texto_em(no, caminho) or ""
 
 
-def moeda(valor: str | Decimal, *, sinal: int = 1) -> str:
-    """Vírgula nas casas decimais e ponto no milhar (Anexo II, §2.1.4 e §2.1.5)."""
-    if valor == "":
-        return ""
-    # Zero de item de dedução sai sem sinal (-0,00 não é valor).
-    numero = Decimal(valor) * sinal or Decimal(0)
-    return f"{numero:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
-
 def _cnpj_cpf(valor: str) -> str:
     if len(valor) == 14:
         return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}"
@@ -132,7 +125,7 @@ def total_do_dfe(total) -> list[tuple[str, str]]:
     com rótulo próprio (docs/DECISOES.md).
     """
     v_tot = _valor(total, "vTotDFe")
-    if v_tot == "" or Decimal(v_tot) == Decimal(_valor(total, "vNF") or 0):
+    if v_tot == "" or mesmo_valor(v_tot, _valor(total, "vNF") or "0"):
         return []
     return [
         ("IBS (TOTAL)", moeda(_valor(total, "IBSCBSTot/gIBS/vIBS"))),
@@ -152,6 +145,12 @@ def _data(valor: str) -> str:
     return f"{achado[3]}/{achado[2]}/{achado[1]}" if achado else valor
 
 
+def _sinal(prod) -> int:
+    """Anexo I, observação geral do grupo de totais: o `cClass` de dedução e a devolução multiplicam o item por -1."""
+    deducao = -1 if _valor(prod, "cClass").startswith("5") else 1
+    return -deducao if _valor(prod, "indDevolucao") == "1" else deducao
+
+
 def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
     prod = primeiro(det, "prod")
     imposto = primeiro(det, "imposto")
@@ -165,34 +164,33 @@ def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
         imposto,
     )
     devolucao = _valor(prod, "indDevolucao") == "1"
-    # Anexo I, observação geral do grupo de totais: o cClass de dedução e a devolução multiplicam o item por -1.
-    sinal = (-1 if _valor(prod, "cClass").startswith("5") else 1) * (-1 if devolucao else 1)
+    sinal = _sinal(prod)
     descricao = _valor(prod, "xProd") + (" (Devolução)" if devolucao else "")
 
-    def soma(no, tags: tuple[str, ...]) -> Decimal:
-        return sum((Decimal(_valor(no, tag) or 0) for tag in tags), Decimal(0))
+    def ler(no, tag: str) -> Decimal:
+        return exigir_decimal(_valor(no, tag) or "0", tag)
 
-    pis_cofins = soma(imposto, ("PIS/vPIS", "COFINS/vCOFINS"))
-    aliquota = soma(icms, ("pICMS", "pFCP"))
-    valor_icms = soma(icms, ("vICMS", "vFCP"))
+    parcelas = {
+        "vProd": exigir_decimal(_valor(prod, "vProd"), "vProd") * sinal,
+        "vPIS": ler(imposto, "PIS/vPIS") * sinal,
+        "vCOFINS": ler(imposto, "COFINS/vCOFINS") * sinal,
+        "vICMS": ler(icms, "vICMS") * sinal,
+        "vFCP": ler(icms, "vFCP") * sinal,
+    }
+    aliquota = ler(icms, "pICMS") + ler(icms, "pFCP")
     base = _valor(icms, "vBC")
     item = ItemDanfeCom(
         descricao=descricao,
         unidade=UNIDADES.get(_valor(prod, "uMed"), _valor(prod, "uMed")),
         quantidade=_valor(prod, "qFaturada"),
         unitario=moeda(_valor(prod, "vItem")),
-        valor=moeda(_valor(prod, "vProd"), sinal=sinal),
-        pis_cofins=moeda(pis_cofins, sinal=sinal),
+        valor=moeda(parcelas["vProd"]),
+        pis_cofins=moeda(parcelas["vPIS"] + parcelas["vCOFINS"]),
         base_icms=moeda(base, sinal=sinal) if base else "",
         aliquota=f"{aliquota:.2f}".replace(".", ","),
-        icms=moeda(valor_icms, sinal=sinal),
+        icms=moeda(parcelas["vICMS"] + parcelas["vFCP"]),
     )
-    somas = {
-        "valor": Decimal(_valor(prod, "vProd")) * sinal,
-        "pis_cofins": pis_cofins * sinal,
-        "icms": valor_icms * sinal,
-    }
-    return item, somas
+    return item, parcelas
 
 
 def _referencias(inf) -> list[tuple[str, str]]:
@@ -271,20 +269,22 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
         ),
         qr_code=_valor(nfcom, "infNFComSupl/qrCodNFCom"),
     )
-    somas = {"valor": Decimal(0), "pis_cofins": Decimal(0), "icms": Decimal(0)}
+    itens = [_item(det) for det in filhos(inf, "det")]
+    dados.itens = [item for item, _ in itens]
+    somas = {
+        tag: sem_residuo(sum((parcelas[tag] for _, parcelas in itens), Decimal(0)))
+        for tag in ("vProd", "vPIS", "vCOFINS", "vICMS", "vFCP")
+    }
     #: tributo -> (base, valor, alíquotas), na ordem da Divisão V.
     tributos: dict[str, tuple[Decimal, Decimal, set[str]]] = {}
     for det in filhos(inf, "det"):
-        item, parcial = _item(det)
-        dados.itens.append(item)
-        for chave, valor in parcial.items():
-            somas[chave] += valor
+        sinal = _sinal(primeiro(det, "prod"))
         for nome in ("PIS", "COFINS", "FUST", "FUNTTEL"):
             for grupo in filhos(primeiro(det, "imposto"), nome):
                 base, valor, aliquotas = tributos.get(nome, (Decimal(0), Decimal(0), set()))
                 tributos[nome] = (
-                    base + Decimal(_valor(grupo, "vBC")),
-                    valor + Decimal(_valor(grupo, f"v{nome}")),
+                    base + sinal * exigir_decimal(_valor(grupo, "vBC"), f"{nome}/vBC"),
+                    valor + sinal * exigir_decimal(_valor(grupo, f"v{nome}"), f"{nome}/v{nome}"),
                     aliquotas | {_valor(grupo, f"p{nome}").replace(".", ",")},
                 )
     dados.itens.append(
@@ -293,17 +293,17 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
             "",
             "",
             "",
-            moeda(somas["valor"]),
-            moeda(somas["pis_cofins"]),
+            moeda(somas["vProd"]),
+            moeda(somas["vPIS"] + somas["vCOFINS"]),
             "",
             "",
-            moeda(somas["icms"]),
+            moeda(somas["vICMS"] + somas["vFCP"]),
         )
     )
     dados.impostos = [
         (
             nome,
-            f"base {moeda(base)}   alíquota {' / '.join(sorted(aliquotas))} %   valor {moeda(valor)}",
+            f"base {moeda(base)}   alíquota {' / '.join(sorted(aliquotas))} %   valor {moeda(sem_residuo(valor))}",
         )
         for nome, (base, valor, aliquotas) in tributos.items()
     ]
@@ -389,8 +389,9 @@ def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
                 else [
                     (
                         "PROTOCOLO DE AUTORIZAÇÃO:",
-                        protocolo_com_data(dados.protocolo, dados.data_autorizacao)
-                        or "sem protocolo no XML",
+                        protocolo_com_data(
+                            dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
+                        ),
                     )
                 ]
             ),
@@ -451,13 +452,15 @@ def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
 
 
 def gerar_danfecom(dados: DadosDanfeCom) -> bytes:
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DANFE-COM {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

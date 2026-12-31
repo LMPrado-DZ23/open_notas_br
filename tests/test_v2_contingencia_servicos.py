@@ -12,11 +12,13 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from app.contrato_v2 import venda
 from app.contrato_v2.contingencia import sem_campos_de_contingencia
 from app.core.resiliencia import registro_padrao
-from app.danfe.comum import TEXTO_SIMULACAO
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument
+from app.db.models.tenant import Tenant
 from app.dce import xsd as dce_xsd
 from app.dfe_servicos import xsd as nucleo_xsd
 from lxml import etree
@@ -33,7 +35,8 @@ from tests.contingencia_v2_comum import (
     rota,
 )
 from tests.dfe_servicos_comum import DOCUMENTOS, Doc
-from tests.golden_pdf import colapsar, texto_normalizado
+from tests.golden_pdf import colapsar, faixa_em_toda_folha, texto_normalizado
+from tests.venda_comum import PROVA, barrada, gravar_no_documento, referencias_gravadas
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,7 +257,7 @@ async def test_onb_021_043_queda_na_normal_so_da_contingencia_depois_do_217(
 
 
 async def test_onb_043_queda_e_217_na_regularizacao_mantem_a_contingencia(
-    caso, cliente, tenant, autoridade
+    caso, cliente, tenant, autoridade, sessao_db
 ) -> None:
     doc = await _em_contingencia(cliente, tenant, caso)
     ref = doc["referencia"]
@@ -265,6 +268,13 @@ async def test_onb_043_queda_e_217_na_regularizacao_mantem_a_contingencia(
     assert consultada["estado"] == "em_contingencia"
     assert consultada["contingencia"]["situacao"] == "sem_confirmacao"
     assert autoridade.chamadas == ["envio", "consulta"]
+    atores = await sessao_db.scalars(
+        select(AuditoriaEvento.ator).where(
+            AuditoriaEvento.acao == f"v2.{caso.slug}.reconsultar",
+            AuditoriaEvento.recurso_id == doc["chave"],
+        )
+    )
+    assert list(atores) == [await sessao_db.scalar(select(Tenant.api_key_prefix))]
     autoridade.consulta = cai
     assert (await rota(cliente, tenant, caso.slug, ref, "/reconsultar")).status_code == 504
     autoridade.consulta, autoridade.envio = autoridade.nao_consta, autoridade.autoriza
@@ -290,6 +300,27 @@ async def test_onb_022_043_rejeitada_na_regularizacao_e_refeita_com_o_mesmo_nume
     assert final.json()["estado"] == "autorizado"
     situacoes = (await sessao_db.scalars(select(DocumentoContingencia.status))).all()
     assert sorted(situacoes) == ["autorizada", "rejeitada"]
+
+
+async def test_onb_021_a_venda_e_conferida_antes_de_gravar_a_offline(
+    caso, cliente, tenant, autoridade, monkeypatch
+) -> None:
+    """A prova da anterior chega depois da conferência da entrada: a off-line não é gravada nem entregue ao cliente."""
+    normal = caso.corpo("1")
+    autoridade.envio = autoridade.recusa
+    await emitir(cliente, tenant, caso.slug, normal)
+    ref = normal["referencia"]
+    original = venda.conferir_venda
+
+    async def depois_da_prova(*args, **kwargs):
+        await gravar_no_documento(ref, **PROVA)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(venda, "conferir_venda", depois_da_prova)
+    recusada = await emitir(cliente, tenant, caso.slug, caso.corpo(substitui_referencia=ref))
+    barrada(recusada, ref)
+    assert await referencias_gravadas() == {ref}
+    assert autoridade.chamadas == ["envio"]
 
 
 async def test_onb_021_retransmissao_que_comecou_antes_da_trava_impede_a_substituicao(
@@ -320,7 +351,7 @@ async def test_onb_070_051_offline_simulado_nao_fala_com_o_autorizador(
     doc = await _em_contingencia(cliente, tenant, caso, ambiente="simulacao")
     pdf = await rota(cliente, tenant, caso.slug, doc["referencia"], "/pdf")
     texto = colapsar(texto_normalizado(pdf.content))
-    assert caso.texto in texto and TEXTO_SIMULACAO in texto
+    assert caso.texto in texto and faixa_em_toda_folha(pdf.content)
     final = await rota(cliente, tenant, caso.slug, doc["referencia"], "/regularizar")
     assert final.json()["estado"] == "autorizado", final.text
     assert final.json()["autoridade"] == "simulador" and autoridade.chamadas == []

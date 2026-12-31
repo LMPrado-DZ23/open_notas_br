@@ -42,7 +42,9 @@ from app.danfe.comum import (
     fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    sem_residuo,
 )
+from app.danfe.formatos import exigir_decimal, numero_da_chave, para_repetir
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda, total_do_dfe
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.xml_util import filhos, local, navegar, parse_seguro, primeiro, texto
@@ -91,7 +93,7 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
         return (
             f"NFAg agregada {det.get('chNFAgAnt') or ''}",
             f"cClass {_valor(agregadora, 'cClass')} / {moeda(valor)}",
-        ), Decimal(valor)
+        ), exigir_decimal(valor, "vTotDFe")
     prod = primeiro(det, "prod")
     ibscbs = navegar(det, "imposto/IBSCBS/gIBSCBS")
     sinal = -1 if _valor(prod, "cClass").startswith("5") else 1
@@ -114,7 +116,7 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
             no = primeiro(ibscbs, grupo)
             colunas.append(f"{_aliquota(no, aliquota)} {moeda(_valor(no, valor), sinal=sinal)}")
     descricao = _valor(prod, "xProd") + (" (Devolução)" if devolucao else "")
-    return (descricao, " / ".join(colunas)), Decimal(_valor(prod, "vProd")) * sinal
+    return (descricao, " / ".join(colunas)), exigir_decimal(_valor(prod, "vProd"), "vProd") * sinal
 
 
 def extrair_danfag(xml: bytes) -> DadosDanfag:
@@ -171,7 +173,7 @@ def extrair_danfag(xml: bytes) -> DadosDanfag:
         dados.referencias.append(
             (
                 "SUBSTITUI A",
-                f"NFAg {int(chave[25:34])} chave {chave} motivo {_valor(g_sub, 'motSub')}",
+                f"NFAg {numero_da_chave(chave)} chave {chave} motivo {_valor(g_sub, 'motSub')}",
             )
         )
     soma = Decimal(0)
@@ -179,7 +181,7 @@ def extrair_danfag(xml: bytes) -> DadosDanfag:
         linha, valor = _item(det)
         dados.itens.append(linha)
         soma += valor
-    dados.itens.append(("TOTAL", moeda(soma)))
+    dados.itens.append(("TOTAL", moeda(sem_residuo(soma))))
     dados.tributos_e_taxas = [
         (rotulo, moeda(_valor(total, tag)))
         for rotulo, tag in (
@@ -306,7 +308,9 @@ def _protocolo(dados: DadosDanfag) -> list[tuple[str, str]]:
     return [
         (
             "PROTOCOLO DE AUTORIZAÇÃO:",
-            protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "sem protocolo no XML",
+            protocolo_com_data(
+                dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
+            ),
         )
     ]
 
@@ -351,13 +355,15 @@ def _quadros(f: Folhas, dados: DadosDanfag) -> None:
 
 
 def gerar_danfag(dados: DadosDanfag) -> bytes:
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DANFAG {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

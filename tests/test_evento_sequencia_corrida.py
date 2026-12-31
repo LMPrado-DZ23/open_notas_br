@@ -59,7 +59,7 @@ def _dublês(
     monkeypatch.setattr(evento_servico, "assinar_evento", lambda xml, cert: xml)
     monkeypatch.setattr(evento_servico, "montar_env_evento", lambda *a, **k: b"<envEvento/>")
     monkeypatch.setattr(evento_servico, "validar_env_evento", lambda *a, **k: None)
-    monkeypatch.setattr(evento_servico, "validar_env_evento_substituicao", lambda *a, **k: None)
+    monkeypatch.setattr(evento_servico, "validar_env_evento_proprio", lambda *a, **k: None)
 
     chamadas = {"n": 0}
 

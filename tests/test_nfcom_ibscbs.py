@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from app.core.catalogo_erros import ErroDeCliente
+from app.dfe_servicos.totais import Regime
 from lxml import etree
 
 from tests import nfcom_comum as c
@@ -316,7 +317,8 @@ def test_onb_190_item_de_deducao_subtrai_a_devolucao() -> None:
     from app.nfcom.pedido import DocumentoNFComIn, calcular_totais
 
     totais = calcular_totais(
-        DocumentoNFComIn.model_validate(documento), emissao=date(2027, 2, 28)
+        DocumentoNFComIn.model_validate(documento),
+        regime=Regime(date(2027, 2, 28), homologacao=True),
     ).ibscbs
     assert (totais.uf, totais.cbs, totais.vIBS, totais.vCBS) == ((0, 0), (0, 0), 0, 0)
 

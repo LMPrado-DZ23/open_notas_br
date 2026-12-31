@@ -500,7 +500,8 @@ def test_danfe_total_do_ibs_cbs_is_e_total_da_nota_pelo_vnftot():
     """Itens 4.1 (bloco "Total do IBS/CBS/IS") e 4.11 (total exibido = vNFTot quando informado)."""
     from io import BytesIO
 
-    from app.danfe.a4 import extrair_danfe_a4, gerar_danfe_a4
+    from app.danfe.a4 import extrair_danfe_a4
+    from app.danfe.a4_desenho import gerar_danfe_a4
     from pypdf import PdfReader
 
     corpo = _com_v_item(_ibs())

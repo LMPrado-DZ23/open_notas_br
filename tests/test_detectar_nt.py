@@ -223,9 +223,9 @@ class TestDeteccao:
     def test_nt_conhecida_na_mesma_versao_ou_maior_nao_e_apontada(self) -> None:
         avaliacao = _avaliacao(_pagina_do("nfe"))
         conhecidas = {"2025.002", "2026.011", "2026.007", "2026.010", "2023.003", "2019.001"}
+        conhecidas |= {"2015.001"}
         assert not {nt for (_, cat, nt, _) in avaliacao if cat == NT} & conhecidas
         assert avaliacao[("NF-e", NT, "2024.002", "1.10")] == ("VERSAO_NOVA", ["1.00"])
-        assert avaliacao[("NF-e", NT, "2015.001", "1.30")] == ("NOVA", [])
 
     def test_das_versoes_da_mesma_nt_na_pagina_so_a_maior_conta(self) -> None:
         pagina = (
@@ -474,11 +474,17 @@ class TestBacklog:
         assert detectar_nt.principal(argumentos) == 0
         primeiro = backlog.read_bytes()
         itens = yaml.safe_load(primeiro)
-        assert (
-            len(itens)
-            == len({(i["documento"], i["nt"], i["arquivo_publicado"]) for i in itens})
-            > 80
-        )
+        # Um item por publicação que a avaliação aponta, sem repetir. A contagem encolhe a cada fonte versionada, por
+        # isso o piso de sanidade é só o de haver mais itens do que páginas.
+        esperados = {
+            (n.documento, n.nt, n.arquivo_publicado)
+            for pagina in PAGINAS
+            for n, _, _ in detectar_nt.avaliar(
+                detectar_nt.notas_da_pagina(pagina.read_text(encoding="utf-8")), _manifesto()
+            )
+        }
+        assert {(i["documento"], i["nt"], i["arquivo_publicado"]) for i in itens} == esperados
+        assert len(itens) == len(esperados) > len(PAGINAS)
         assert detectar_nt.principal(argumentos) == 0
         assert backlog.read_bytes() == primeiro
 

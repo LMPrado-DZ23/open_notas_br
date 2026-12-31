@@ -23,10 +23,13 @@ from app.contrato_v2.nfse import (
     ConteudoNfseV2In,
     DestinatarioNfseIn,
     DocAjusteBCIn,
+    EmitenteNfseIn,
     EnderecoNfseIn,
+    EndEventoIn,
     IbsCbsNfseIn,
     ImovelNfseIn,
     InfDpsIn,
+    ObraNfseIn,
     PessoaNfseIn,
     TribNfseIn,
     VAjusteBCIn,
@@ -67,6 +70,7 @@ from app.nfse.dps import (
     Imovel,
     InfoComplementares,
     LocacaoImovel,
+    Obra,
     PisCofins,
     Prestador,
     Tomador,
@@ -109,13 +113,17 @@ def do_payload(payload: dict[str, Any] | None) -> ConteudoNfseV2In | None:
 def campos_da_fatura(conteudo: ConteudoNfseV2In) -> dict[str, Any]:
     """Os campos que a fatura guarda em coluna, tirados do pedido."""
     documento = conteudo.documento
-    toma = documento.toma
+    # Na importação emitida pelo tomador (`tpEmit` 2), o tomador é o `emitente`.
+    toma: Any = documento.toma
+    tomador_documento = (toma.CNPJ or toma.CPF) if toma else None
+    if documento.tpEmit == "2":
+        toma, tomador_documento = conteudo.emitente, conteudo.emitente.CNPJ
     return {
         "dps": conteudo,
         "valor": _reais(documento.valores.vServPrest.vServ_cents),
         "descricao": documento.serv.cServ.xDescServ,
         "data_competencia": documento.dCompet,
-        "tomador_documento": (toma.CNPJ or toma.CPF) if toma else None,
+        "tomador_documento": tomador_documento,
         "tomador_nome": toma.xNome[:200] if toma and toma.xNome else None,
     }
 
@@ -129,6 +137,12 @@ def _desconto(conteudo: ConteudoNfseV2In) -> Decimal:
 def emissao_em(conteudo: ConteudoNfseV2In, agora: datetime) -> datetime:
     """`dhEmi`, no horário de Brasília: o do pedido ou, sem ele, agora."""
     return (conteudo.dhEmi or agora).astimezone(FUSO_BR)
+
+
+def quem_emite(payload: dict[str, Any] | None) -> str:
+    """O `tpEmit` da NFS-e pelo que a fatura guarda. Só o pedido v2 nacional o traz: as demais são do prestador."""
+    documento = ((payload or {}).get(CHAVE) or {}).get("documento") or {}
+    return str(documento.get("tpEmit") or "1")
 
 
 def regime(conteudo: ConteudoNfseV2In) -> regimes.Regime:
@@ -150,12 +164,6 @@ def conferir(
     `opSimpNac` é do pedido (o cliente declara o regime da competência). Se o cadastro sabe o regime daquela data e ele
     é outro, um dos dois está errado: a nota não sai.
     """
-    if conteudo.documento.serv.obra is not None:
-        raise ErroDeCliente(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            detalhe="o grupo de informações de obra (serv/obra) ainda não é montado",
-            capacidade="obra",
-        )
     emissao = emissao_em(conteudo, agora)
     if emissao > agora:
         # Linha 158 do Anexo I v1.02.
@@ -198,9 +206,18 @@ def _conferir_no_xsd(dps: bytes, versao: VersaoLeiaute) -> None:
 
     A recusa diz a tag e a faceta, sem o valor, que pode ser nome de pessoa.
     """
+    if detalhes := fora_do_xsd(dps, versao):
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe="a DPS montada do pedido não valida no XSD da versão; veja `detalhes`",
+            detalhes=detalhes,
+        )
+
+
+def fora_do_xsd(dps: bytes, versao: VersaoLeiaute) -> list[dict[str, str]]:
+    """O que a DPS tem fora do XSD da versão, uma entrada por erro com a tag e a faceta."""
     schema = _schema_da_dps(versao)
-    if schema.validate(etree.fromstring(dps, parser_endurecido())):
-        return
+    schema.validate(etree.fromstring(dps, parser_endurecido()))
     detalhes = []
     for erro in schema.error_log:
         achado = re.search(r"Element '\{[^}]*\}(\w+)'(?:: \[facet '(\w+)'\])?", erro.message)
@@ -209,11 +226,7 @@ def _conferir_no_xsd(dps: bytes, versao: VersaoLeiaute) -> None:
             f" ({faceta})" if faceta else ""
         )
         detalhes.append({"regra": "XSD", "tag": tag, "motivo": motivo})
-    raise ErroDeCliente(
-        CodigoErro.REGRA_LEIAUTE,
-        detalhe="a DPS montada do pedido não valida no XSD da versão; veja `detalhes`",
-        detalhes=detalhes,
-    )
+    return detalhes
 
 
 def _regra(codigo: str, tag: str, motivo: str) -> ErroDeCliente:
@@ -229,7 +242,8 @@ def _conferir_digitos(conteudo: ConteudoNfseV2In) -> None:
     documento = conteudo.documento
     detalhes = []
     if not cnpj_valido(conteudo.emitente.CNPJ):
-        detalhes.append({"regra": "E0080", "tag": "emitente.CNPJ"})
+        regra_ = {"2": "E0188", "3": "E0248"}.get(documento.tpEmit, "E0080")
+        detalhes.append({"regra": regra_, "tag": "emitente.CNPJ"})
     for papel, pessoa, do_cnpj, do_cpf in (
         ("toma", documento.toma, "E0188", "E0206"),
         ("dest", documento.dest, "E0911", "E0913"),
@@ -314,17 +328,11 @@ def montar(
         enviada_em=enviada_em,
         d_compet=documento.dCompet,
         tp_emit=documento.tpEmit,
-        prestador=Prestador(
-            documento=emitente.CNPJ,
-            op_simp_nac=emitente.regTrib.opSimpNac,
-            reg_esp_trib=emitente.regTrib.regEspTrib,
-            reg_ap_trib_sn=emitente.regTrib.regApTribSN,
-            inscricao_municipal=emitente.IM,
-            telefone=emitente.fone,
-            email=emitente.email,
-        ),
-        tomador=_pessoa(documento.toma),
-        intermediario=_pessoa(documento.interm),
+        op_simp_nac_de_quem_emite=emitente.regTrib.opSimpNac,
+        c_motivo_emis_ti=documento.cMotivoEmisTI,
+        prestador=_prestador(emitente, documento),
+        tomador=_tomador_ou_intermediario(emitente, documento, "2", documento.toma),
+        intermediario=_tomador_ou_intermediario(emitente, documento, "3", documento.interm),
         c_trib_nac=servico.cServ.cTribNac,
         c_trib_mun=servico.cServ.cTribMun,
         c_nbs=servico.cServ.cNBS,
@@ -333,6 +341,7 @@ def montar(
         c_loc_prestacao=servico.locPrest.cLocPrestacao,
         c_pais_prestacao=servico.locPrest.cPaisPrestacao,
         comercio_exterior=_comex(servico.comExt),
+        obra=_obra(servico.obra),
         atv_evento=_evento(servico.atvEvento),
         info_compl=None
         if info is None
@@ -351,6 +360,51 @@ def montar(
         ibscbs=_ibscbs(documento),
         ver_aplic=VER_APLIC_PADRAO,
         versao_leiaute=versao_leiaute,
+    )
+
+
+def _prestador(emitente: EmitenteNfseIn, documento: InfDpsIn) -> Prestador:
+    """`prest`: o emitente ou, na importação de serviço, o prestador do exterior.
+
+    O do exterior não está no cadastro do Simples (E0160, linha 247: `opSimpNac` 1) e não tem regime especial quando
+    quem emite é o tomador ou o intermediário (E0179, linha 258).
+    """
+    fora = documento.prest
+    prestador = Prestador(documento="")
+    if documento.tpEmit == "1":
+        prestador = Prestador(
+            documento=emitente.CNPJ,
+            op_simp_nac=emitente.regTrib.opSimpNac,
+            reg_esp_trib=emitente.regTrib.regEspTrib,
+            reg_ap_trib_sn=emitente.regTrib.regApTribSN,
+            inscricao_municipal=emitente.IM,
+            telefone=emitente.fone,
+            email=emitente.email,
+        )
+    if fora is not None:
+        prestador.nif, prestador.c_nao_nif = fora.NIF, fora.cNaoNIF
+        prestador.nome, prestador.endereco = fora.xNome, _endereco(fora.end)
+        prestador.telefone, prestador.email = fora.fone, fora.email
+    return prestador
+
+
+def _tomador_ou_intermediario(
+    emitente: EmitenteNfseIn, documento: InfDpsIn, tp_emit: str, pessoa: PessoaNfseIn | None
+) -> Tomador | None:
+    """`toma` ou `interm`; o que emite a DPS (`tpEmit` igual a `tp_emit`) é o `emitente` e sai só com a inscrição."""
+    if documento.tpEmit != tp_emit:
+        return _pessoa(pessoa)
+    if pessoa is not None:
+        codigo, tag = ("E0225", "toma") if tp_emit == "2" else ("E0295", "interm")
+        raise ErroRegraDps(
+            codigo, tag, f"com tpEmit = {tp_emit} o {tag} é o `emitente` do pedido: não o informe"
+        )
+    return Tomador(
+        nome="",
+        documento=emitente.CNPJ,
+        inscricao_municipal=emitente.IM,
+        telefone=emitente.fone,
+        email=emitente.email,
     )
 
 
@@ -415,32 +469,46 @@ def _comex(comex: ComExtIn | None) -> ComercioExterior | None:
     )
 
 
+def _endereco_simples(end: EndEventoIn | None) -> EnderecoSimples | None:
+    if end is None:
+        return None
+    return EnderecoSimples(
+        logradouro=end.xLgr,
+        numero=end.nro,
+        bairro=end.xBairro,
+        complemento=end.xCpl,
+        cep=end.CEP,
+        exterior=None
+        if end.endExt is None
+        else EnderecoExteriorSimples(
+            codigo_postal=end.endExt.cEndPost,
+            cidade=end.endExt.xCidade,
+            estado_provincia=end.endExt.xEstProvReg,
+        ),
+    )
+
+
+def _obra(obra: ObraNfseIn | None) -> Obra | None:
+    if obra is None:
+        return None
+    return Obra(
+        c_obra=obra.cObra,
+        c_cib=obra.cCIB,
+        endereco=_endereco_simples(obra.end),
+        insc_imob_fisc=obra.inscImobFisc,
+    )
+
+
 def _evento(evento: AtvEventoIn | None) -> AtividadeEvento | None:
     if evento is None:
         return None
-    end = evento.end
     return AtividadeEvento(
         nome=evento.xNome,
         dt_ini=evento.dtIni,
         dt_fim=evento.dtFim,
         c_mun=evento.cMun,
         id_atv_evt=evento.idAtvEvt,
-        endereco=None
-        if end is None
-        else EnderecoSimples(
-            logradouro=end.xLgr,
-            numero=end.nro,
-            bairro=end.xBairro,
-            complemento=end.xCpl,
-            cep=end.CEP,
-            exterior=None
-            if end.endExt is None
-            else EnderecoExteriorSimples(
-                codigo_postal=end.endExt.cEndPost,
-                cidade=end.endExt.xCidade,
-                estado_provincia=end.endExt.xEstProvReg,
-            ),
-        ),
+        endereco=_endereco_simples(evento.end),
     )
 
 

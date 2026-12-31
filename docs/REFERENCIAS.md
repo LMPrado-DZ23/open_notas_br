@@ -112,6 +112,10 @@ Release 4 (ADR 0017); (c) o DANFSe Especial (seção 3, fatos geradores 99.02 a 
 oficial fixado no oráculo (`calculadora-rtc-gerador-danfse` tag 1.0.0, 22/10/2026, única tag em 14/12/2026) não
 implementa: sem oráculo, fica pendente. Nota 99.0x continua saindo no DANFSe Padrão.
 
+**Atualização de 2026-12-27 (NT 008 v1.03.01, fonte `F-NFSE-NT008-V1.03.01`, de 15/12/2026):** substitui a 1.03. A única mudança de
+conteúdo é a fórmula do Total de Ajustes (Deduções/Reduções) do ISSQN: `vAjusteBCISSQN` + `vCalcAjusteBCISSQN` (item 2.4.5,
+página 20), aplicada em `app/danfse/parser.py`. O texto acima sobre a 1.03 continua valendo.
+
 ### 3.1 Oráculos do DANFSe (2026-12-12)
 
 Dois geradores de terceiros conferem o nosso DANFSe no CI, sobre as mesmas fixtures
@@ -148,10 +152,12 @@ valor, deduções, base, alíquota aplicada, valor); federais (retenções, PIS/
 próprios e tipo de retenção); IBS/CBS (indicador de operação, localidade de incidência,
 base, alíquotas, reduções, alíquotas efetivas, valores por esfera, CBS); totais e
 informações complementares (itens rotulados da NT 008 e a linha da Lei 12.741/2012).
-Formatação (máscara, `R$`, data `DD/MM/AAAA`) é normalizada antes de comparar. Os
-códigos que o nosso PDF imprime crus (cStat, ambGer, tpAmb, tpEmit, opSimpNac,
+Formatação (máscara, `R$`, data `DD/MM/AAAA`) é normalizada antes de comparar o que o
+parser leu, e exigida igual à do oficial no texto do nosso PDF. Os
+códigos (cStat, ambGer, tpAmb, tpEmit, opSimpNac,
 regApTribSN, tribISSQN, regEspTrib, tpImunidade, tpSusp, tpBM, tpRetISSQN,
-tpRetPisCofins, finNFSe) são conferidos contra a descrição oficial pela tabela da NT 008.
+tpRetPisCofins, finNFSe) são conferidos contra a descrição oficial pela tabela da NT 008, e saem no nosso PDF com a
+descrição do Anexo I v1.02 (`app/danfse/apresentacao.py`).
 Nome e UF de município saem do código IBGE pela tabela oficial já versionada
 (`data/ibge_municipios.json`), como a NT 008 manda ("utilizar a descrição destes
 códigos"); o município do cabeçalho é `xLocEmi`. Além de comparar o valor lido, o teste
@@ -185,21 +191,23 @@ O mock da SEFIN (`app/nfse/adapter.py`) passou a montar o XML nos mesmos caminho
 - **Limitação do oficial nas informações complementares:** `xOutInf` ("Inf. A. T. Mun.")
   fica em `infNFSe/xOutInf` no XSD; o oficial procura em `serv/infoCompl` e nunca mostra.
   `gItemPed` traz até 99 `xItemPed`; o oficial fica só com o último. O nosso imprime os
-  dois; o teste item a item exige exatamente essa diferença.
+  dois; o teste item a item exige exatamente essa diferença. O rótulo da obra no oficial é o
+  anterior ("Cod. Obra:"); a NT 008 v1.03.01 (página 23, nota 9) pede "Inf. Obra - Cód. Obra:".
 - **Escolha nossa:** "Total IBS/CBS" e "Exclusões/Reduções da BC" são somas que o oficial
   calcula; o nosso não recalcula nada (o XML prevalece) e imprime as parcelas.
-- **Escolha nossa, por regra da NT 008:** com `tpRetPisCofins = 1` o oficial soma CSLL +
-  PIS + COFINS em "Contribuições sociais retidas"; o nosso imprime PIS e COFINS como
-  retidos, ao lado da CSLL, e deixa o débito próprio vazio. Com `indTotTrib` (nenhum valor
-  de tributos aproximados) o oficial imprime "R$ 0,00"; o nosso imprime traço (NT 008,
-  nota 12). Os dois casos rodam o oficial sobre uma variante da fixture, e o teste exige a
-  diferença; destinatário igual ao tomador também roda, e aí os dois imprimem só a
-  mensagem da nota 3.
+- **PIS, COFINS e CSLL retidos:** com `tpRetPisCofins = 1`, a NT 008 v1.03.01 (2.4.5, página 20)
+  manda somar `vRetCSLL`, `vPis` e `vCofins` em "Contribuições sociais - retidas" e zerar o
+  débito de apuração própria; nos demais valores, cada campo sai com o próprio valor. O
+  nosso faz como o oficial, e o teste exige o mesmo total. Destinatário igual ao tomador
+  também roda, e os dois imprimem só a mensagem da nota 3.
+- **Diferença mantida:** com `indTotTrib` (nenhum valor de tributos aproximados) o oficial
+  imprime "R$ 0,00"; o nosso imprime traço (NT 008 v1.03.01, nota 14). O teste roda o oficial
+  sobre uma variante da fixture e exige a diferença.
 - **Não coberto (nem pelo oficial):** endereço no exterior (`endExt`: `xCidade`,
-  `cEndPost`), que a NT 008 manda imprimir no lugar de município e CEP; percentual do
-  Simples (`pTotTribSN`) na linha da Lei 12.741, que a NT não define e sai com traço; a
-  regra da nota 6 (PIS/COFINS só até a competência de 2026), que o nosso não aplica: imprime
-  o que o XML trouxer.
+  `cEndPost`), que a NT 008 manda imprimir no lugar de município e CEP; a regra da nota 7
+  (PIS/COFINS só até a competência de 2026), que o nosso aplica com a transição de 01 e
+  02/2027 (`docs/DECISOES.md`, 2026-12-26). O percentual do Simples (`pTotTribSN`) sai com a frase da nota 12 da v1.03
+  ("Alíquota no Simples Nacional: %"), que a v1.02 do oficial não tem.
 
 **NT 008.** O repositório oficial traz `docs/nt-008-se-cgnfse-danfse-20260714-v1-02.pdf` e
 cita a v1.02 no código: é evidência de que o gerador oficial segue a v1.02 de 14/07/2026
@@ -1260,8 +1268,8 @@ Os eventos (cancelamento e carta de correção) exigiam dois tipos de fonte, e a
 | Campos de cada evento | **MOC 7.0 — Visão Geral** (251 páginas) | PDF de 5.115.102 B, sha256 `cf4d23d4…`; §4.9 e §4.10 |
 | *(não obtido)* schema do detalhe | `envEventoCancNFe` / `envCCe` aparecem como `v9.99` no MOC | placeholders — não existe arquivo publicado |
 
-**Cancelamento (110111)** — MOC §4.9.1: `detEvento@versao`, `descEvento` = "Cancelamento", `nProt` (15, protocolo
-da NF-e cancelada), `xJust` (15 a 255 caracteres).
+**Cancelamento (110111)** — MOC §4.9.1: `detEvento@versao`, `descEvento` = "Cancelamento", `nProt` (15 ou 17, protocolo
+da NF-e cancelada: `TProt` do schema e NT 2025.002-RTC v1.62, §5.1), `xJust` (15 a 255 caracteres).
 
 **Carta de Correção (110110)** — MOC §4.10.1: `detEvento@versao`, `descEvento` = "Carta de Correção" (ou sem
 acento), `xCorrecao` (15 a 1000), `xCondUso` com o texto literal do § 1º-A do art. 7º do Convênio S/N de
@@ -1689,12 +1697,11 @@ são byte-idênticos aos do 010h) e os 16 schemas de evento RTC, e traz quatro e
 
 **Pendências nomeadas (sem fonte versionada ou sem grupo montado).** As regras das tabelas de CST, de `cClassTrib` e de
 crédito presumido deixaram de ser pendência em 2026-12-17 (`app/rtc/nfe.py`, item 37). Continuam: UB62-10, UB116-40,
-UB118a-10; Tabela de Combustíveis Monofásicos
-(N12-110, UB89b-10, UB99b-10, estas duas também "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
+UB118a-10; as alíquotas do `gIBSCBSMono`, que dependem da Tabela de Combustíveis do IBS e da CBS, ainda não publicada
+(UB89b-10 e UB99b-10 também são "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
 `409 CAPACIDADE_INDISPONIVEL`, então `tpNFDebito` 09 e a B25.1-30/1289 dos tipos 03 e 08 não têm onde ser aplicadas);
 grupos ainda não montados: `emit`/`dest` `gIdentificacaoAdicional`, `gContranotaPR`, `cCIBObra` (C24 a C27, E22, E23),
-`DFeReferenciado` com `indRefPerda` (VC01 a VC04) e `det/gPagAntecipado` (VD01 a VD03); `comb/identProd` (o grupo
-`comb` não é montado). A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
+`DFeReferenciado` com `indRefPerda` (VC01 a VC04) e `det/gPagAntecipado` (VD01 a VD03); `comb/identProd`. A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
 
 **Compra governamental na NF-e (desde 2026-12-26).** `ide/gCompraGov`, `gTribCompraGov` e `ICMSPrevistoPagtoAntecip` são
 montados na NF-e 55 pelo `/v2` (`app/nfe/compra_gov.py`, `app/rtc/nfe.py`, `tests/test_nfe_compra_gov.py`): BB01-10,
@@ -1723,7 +1730,7 @@ linha `AN` da tabela de serviços; os demais (112110 a 112150 e 211134, todos na
 `TRANSMISSAO_NAO_DISPONIVEL`. O `cOrgao` continua sendo a UF da chave (P08 da parte genérica, seção 2.32:
 "Informar o código da UF para este evento"). `uf_autor` só com `tpAutor` 2.
 
-**DANFE (NT 2026.010 v1.10).** Não havia implementação da v1.00 no DANFE A4. Entrou o bloco "Total do IBS/CBS/IS"
+**DANFE (NT 2026.010 v1.10).** O DANFE A4 segue o Anexo III.02 do MOC 7.0 (`app/danfe/a4_desenho.py`). Não havia implementação da v1.00 no DANFE A4. Entrou o bloco "Total do IBS/CBS/IS"
 (item 4.1) e o "VALOR TOTAL DA NOTA" pelo `vNFTot` quando informado (4.11, novo na v1.10). Pendentes: campos do
 emitente (4.2), colunas de IBS/CBS/IS por item (4.3) com as regras de monofásico Ad Rem e do IS (4.4 e 4.5, novas na
 v1.10), quadros facultativos (4.6), QR Code no modelo 55 (4.7) e os valores comerciais transitórios (4.8 a 4.10), que

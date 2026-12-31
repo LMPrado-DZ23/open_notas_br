@@ -22,14 +22,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from decimal import Decimal
 
-from reportlab.graphics.barcode import code128
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
+from app.danfe import formatos
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
+    ALTURA_CODIGO,
     TEXTO_DCE_CONTINGENCIA,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
@@ -37,9 +37,11 @@ from app.danfe.comum import (
     data_hora_completa,
     dce_em_contingencia,
     desenhar_avisos,
+    desenhar_codigo_da_chave,
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.formatos import como_veio, decimal_do_xml, para_repetir
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_cnpj
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
@@ -105,17 +107,19 @@ def _valor(no, caminho: str) -> str:
 
 def moeda(valor: str) -> str:
     """`R$` com vírgula nas casas decimais e ponto no milhar (modelo do Anexo II §2.5.1)."""
-    if not valor:
-        return ""
-    return "R$ " + f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {formatos.moeda(valor)}" if valor else ""
+
+
+#: `nDC` tem até 9 dígitos no leiaute.
+_NUMERO = re.compile(r"[0-9]{1,9}")
 
 
 def quantidade(valor: str) -> str:
     """Quantidade sem zeros não significativos (`2.0000` sai `2`; `0.5000` sai `0,5`)."""
-    if not valor:
-        return ""
-    numero = Decimal(valor).normalize()
-    return f"{numero:f}".replace(".", ",")
+    numero = decimal_do_xml(valor)
+    if numero is None:
+        return como_veio(valor)
+    return f"{numero.normalize():f}".replace(".", ",")
 
 
 def mascarar_documento(no) -> str:
@@ -131,9 +135,7 @@ def mascarar_documento(no) -> str:
 def numero_com_mascara(numero: str) -> str:
     """`Nº 999.999.999` do modelo (§2.5.1)."""
     return (
-        f"{int(numero):011,d}".replace(",", ".")
-        if numero.isascii() and numero.isdigit()
-        else numero
+        f"{int(numero):011,d}".replace(",", ".") if _NUMERO.fullmatch(numero) else como_veio(numero)
     )
 
 
@@ -218,7 +220,9 @@ def texto_do_protocolo(dados: DadosDace) -> str:
     """Campo "PROTOCOLO DE AUTORIZAÇÃO"; na contingência sem protocolo, "EMITIDA EM CONTINGÊNCIA" (§2.5.1)."""
     if dados_em_contingencia(dados):
         return TEXTO_DCE_CONTINGENCIA
-    return protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "sem protocolo no XML"
+    return protocolo_com_data(
+        dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
+    )
 
 
 def dados_em_contingencia(dados: DadosDace) -> bool:
@@ -249,10 +253,12 @@ def _cabecalho(f: Folhas, dados: DadosDace, resumida: bool) -> float:
         y=y,
         tamanho_maximo=8,
     )
-    code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(pdf, margem, y - 13 * mm)
+    if dados.chave:
+        desenhar_codigo_da_chave(pdf, dados.chave, margem, y - 6 * mm, ALTURA_CODIGO)
     pdf.setFont("Helvetica", 7)
-    pdf.drawString(margem + 110 * mm, y - 10 * mm, chave_em_blocos(dados.chave))
-    return y - 18 * mm
+    pdf.setFillColor(ESCURO)
+    pdf.drawString(margem + 110 * mm, y - 11.8 * mm, chave_em_blocos(dados.chave))
+    return y - 19 * mm
 
 
 def _rodape(f: Folhas) -> None:
@@ -326,12 +332,14 @@ def _quadros(f: Folhas, dados: DadosDace, resumida: bool) -> None:
 
 
 def gerar_dace(dados: DadosDace, *, resumida: bool = False) -> bytes:
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DACE {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados, resumida),
+            cabecalho=lambda f: _cabecalho(f, repetidos, resumida),
             rodape=_rodape,
         )
         _quadros(folhas, dados, resumida)

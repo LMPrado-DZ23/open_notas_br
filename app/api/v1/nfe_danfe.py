@@ -23,6 +23,7 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
+from app.danfe.situacao import e_de_simulacao, situacao_do_documento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -89,6 +90,8 @@ async def danfe_da_nfe(
             "nfe",
             documento.xml_autorizado.encode("utf-8"),
             formato=FORMATO_PADRAO,
+            simulacao=await e_de_simulacao(db, documento),
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         # Renderizador recusando XML salvo é defeito nosso, não do cliente: 422 com o motivo.
@@ -102,7 +105,7 @@ async def danfe_da_nfe(
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'inline; filename="danfe-{chave}.pdf"',
-            # O DANFE é derivado do documento: se o protocolo mudar (cancelamento), o cache não pode servir.
+            # O cancelamento muda o DANFE (marca d'água): cópia em cache não pode ser servida.
             "Cache-Control": "no-store",
         },
     )

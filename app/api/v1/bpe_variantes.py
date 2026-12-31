@@ -48,6 +48,7 @@ from app.core.fiscal import FUSO_BRASILIA
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.situacao import e_de_simulacao, situacao_do_documento
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -336,13 +337,19 @@ def montar_router(
                     "bpe",
                     servico.xml_da_representacao(documento),
                     formato="dabpe",
+                    simulacao=await e_de_simulacao(db, documento),
+                    situacao=await situacao_do_documento(db, documento),
                 )
             except ErroRepresentacao as exc:
                 raise ErroDeCliente(
                     CodigoErro.REPRESENTACAO_BLOQUEADA,
                     detalhe=f"não foi possível gerar o PDF: {exc}",
                 ) from exc
-            return Response(content=pdf, media_type="application/pdf")
+            return Response(
+                content=pdf,
+                media_type="application/pdf",
+                headers={"Cache-Control": "no-store"},
+            )
 
     @router.post(
         "/{chave}/eventos",

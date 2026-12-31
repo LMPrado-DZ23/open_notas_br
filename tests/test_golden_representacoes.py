@@ -84,6 +84,7 @@ from tests.golden_documentos import (
     nfe_danfe,
 )
 from tests.golden_pdf import colapsar, conferir_golden, texto_normalizado
+from tests.impressos_comum import defeitos_de_desenho, ler_paginas
 
 
 @dataclass(frozen=True)
@@ -151,7 +152,7 @@ CASOS = [
 ]
 POR_NOME = {caso.nome: caso for caso in CASOS}
 ID_CASOS = [caso.nome for caso in CASOS]
-PAISAGEM = [POR_NOME[nome] for nome in ("danfe_a4", "dacte", "damdfe", "dacte_os")]
+PAISAGEM = [POR_NOME[nome] for nome in ("dacte", "damdfe", "dacte_os")]
 ID_PAISAGEM = [caso.nome for caso in PAISAGEM]
 
 PROTOCOLO = {
@@ -223,7 +224,8 @@ def trechos_do(pdf: bytes) -> list[Trecho]:
     for numero, pagina in enumerate(PdfReader(BytesIO(pdf)).pages, start=1):
 
         def visitar(texto, cm, tm, fonte, corpo, numero=numero):
-            if texto.strip():
+            inclinado = abs(tm[0] * cm[1] + tm[1] * cm[3]) > 0.001  # marca d'água
+            if texto.strip() and not inclinado:
                 achados.append(
                     Trecho(
                         pagina=numero,
@@ -321,55 +323,62 @@ def _campos() -> list[Any]:
         ),
         (
             "danfe_a4",
-            "FOLHA 01/",
+            "FOLHA 1/1",
             "3.10.2: número de ordem e total de folhas, inclusive na primeira",
         ),
         ("danfe_a4", "Empresa Exemplo LTDA", "3.1.3 emitente: nome"),
         ("danfe_a4", "Rua Exemplo, 100, Centro", "3.1.3 emitente: endereço"),
         ("danfe_a4", "Sao Paulo/SP CEP 01001-000", "3.1.3 emitente: município, UF, CEP"),
-        ("danfe_a4", "TELEFONE 1133334444", "3.1.3 emitente: telefone"),
+        ("danfe_a4", "Fone/Fax (11) 3333-4444", "3.1.3 emitente: telefone"),
         ("danfe_a4", "11.222.333/0001-81", "3.1.3 emitente: CNPJ"),
         (
             "danfe_a4",
-            "INSCRIÇÃO ESTADUAL ST 444444444444",
+            "INSCRIÇÃO ESTADUAL DO SUBSTITUTO TRIBUTÁRIO 444444444444",
             "3.8.2 C18: IE do substituto tributário",
         ),
         ("danfe_a4", "Cliente Exemplo SA", "destinatário: nome"),
-        ("danfe_a4", "TELEFONE 2144445555", "3.8.2 E16: fone do destinatário"),
-        ("danfe_a4", "1-SAÍDA", "campo entrada/saída"),
+        ("danfe_a4", "FONE / FAX (21) 4444-5555", "3.8.2 E16: fone do destinatário"),
+        ("danfe_a4", "0 - ENTRADA 1 - SAÍDA 1", "campo entrada/saída"),
         (
             "danfe_a4",
-            "CÓDIGO DESCRIÇÃO NCM CST/CSOSN CFOP UN QTD V. UNIT V. TOTAL B.CÁLC. ICMS VALOR ICMS "
-            "ALÍQ. ICMS",
+            "CÓDIGO PRODUTO DESCRIÇÃO DO PRODUTO / SERVIÇO NCM/SH CST CFOP UNID. QUANT. VALOR UNITÁRIO "
+            "VALOR TOTAL B. CÁLC. ICMS VALOR ICMS VALOR IPI ALÍQ. ICMS ALÍQ. IPI",
             "3.1.7: colunas que não podem ser suprimidas (código, descrição, NCM, CST, CFOP, "
             "unidade, quantidade, valor unitário e total, base, valor e alíquota do ICMS)",
         ),
         (
             "danfe_a4",
-            "Produto 2 Garantia de 12 meses, lote 77 94036000 000 5102 UN 10.0000 100,00 1.000,00 "
-            "1.000,00 180,00 18,00",
+            "2 Produto 2 94036000 000 5102 UN 10 100,00 1.000,00 1.000,00 180,00 18,00",
             "3.1.7 e 3.8.2 N11 a N17: linha do item com CST, base, valor e alíquota do ICMS",
         ),
         (
             "danfe_a4",
-            "Produto 1 Garantia de 12 meses, lote 77",
+            "1.000,00 180,00 18,00 Garantia de 12 meses, lote 77 2 Produto 2",
             "3.1.7: infAdProd impresso logo abaixo do item",
         ),
         ("danfe_a4", "VALOR TOTAL DA NOTA 2.000,00", "totais: valor total da nota"),
-        ("danfe_a4", "VALOR ICMS 360,00", "totais: valor do ICMS"),
+        ("danfe_a4", "VALOR DO ICMS 360,00", "totais: valor do ICMS"),
         ("danfe_a4", "Transportes Exemplo LTDA", "transportador: nome"),
         (
             "danfe_a4",
             "ENDEREÇO Rodovia Exemplo km 10",
             "transportador: endereço (transporta/xEnder)",
         ),
-        ("danfe_a4", "Campinas/SP", "transportador: município e UF (transporta/xMun, UF)"),
-        ("danfe_a4", "CÓDIGO ANTT 12345678", "3.8.2 X21: código ANTT"),
-        ("danfe_a4", "PLACA DO VEÍCULO ABC1D23 SP", "3.8.2 X19 e X20: placa e UF do veículo"),
-        ("danfe_a4", "2 Caixa marca EXEMPLO numeração A-1", "3.8.2 X27 a X30: volumes"),
         (
             "danfe_a4",
-            "FATURA Nº 001; valor original 2.000,00; desconto 0,00; valor líquido 2.000,00",
+            "MUNICÍPIO Campinas UF SP",
+            "transportador: município e UF (transporta/xMun, UF)",
+        ),
+        ("danfe_a4", "CÓDIGO ANTT 12345678", "3.8.2 X21: código ANTT"),
+        ("danfe_a4", "PLACA DO VEÍCULO ABC1D23 UF SP", "3.8.2 X19 e X20: placa e UF do veículo"),
+        (
+            "danfe_a4",
+            "QUANTIDADE 2 ESPÉCIE Caixa MARCA EXEMPLO NUMERAÇÃO A-1",
+            "3.8.2 X27 a X30: volumes",
+        ),
+        (
+            "danfe_a4",
+            "Fatura Nº 001; valor original 2.000,00; desconto 0,00; valor líquido 2.000,00",
             "3.8.2 Y02: fatura",
         ),
         ("danfe_a4", "001 15/02/2025 1.000,00; 002 15/03/2025 1.000,00", "Obs 1: duplicatas"),
@@ -601,9 +610,7 @@ def test_danfe_so_usa_as_fontes_do_manual(gerador: Callable[[], bytes]) -> None:
 
 def test_danfe_a4_respeita_os_corpos_minimos_do_item_3_7() -> None:
     trechos = trechos_do(_danfe_a4())
-    assert min(t.corpo for t in trechos) >= 6, (
-        "nenhum caractere abaixo de 6 pt (itens 3.7.1 a 3.7.9)"
-    )
+    assert min(t.corpo for t in trechos) >= 5, "3.7.1 a 3.7.3: título e rótulo de coluna, 5 pt"
 
     def corpo_de(prefixo: str, *, negrito: bool) -> float:
         achados = [t for t in trechos if t.texto.startswith(prefixo)]
@@ -611,11 +618,13 @@ def test_danfe_a4_respeita_os_corpos_minimos_do_item_3_7() -> None:
         assert all(t.fonte.endswith("Bold") == negrito for t in achados), prefixo
         return min(t.corpo for t in achados)
 
-    assert corpo_de("DANFE", negrito=True) >= 12  # 3.7.4: descrição "DANFE", 12 pt em negrito
-    for prefixo in ("NF-e 123", "Operação", "FOLHA"):  # 3.7.4: série, número, operação e folha
+    assert (
+        min(t.corpo for t in trechos if t.texto == "DANFE" and t.fonte.endswith("Bold")) >= 12
+    )  # 3.7.4: descrição "DANFE", 12 pt em negrito
+    for prefixo in ("Nº 000.000.123", "SÉRIE", "FOLHA"):  # 3.7.4: série, número, operação e folha
         assert corpo_de(prefixo, negrito=True) >= 10
-    assert corpo_de("DOCUMENTO AUXILIAR", negrito=True) >= 8  # 3.7.4
-    assert corpo_de("3525 0111", negrito=True) >= 8  # 3.7.5: chave de acesso em negrito
+    assert corpo_de("DOCUMENTO AUXILIAR", negrito=False) >= 8  # 3.7.4
+    assert corpo_de("3525 0111", negrito=True) >= 10  # 3.7.5: chave de acesso em negrito
     emitente = [t for t in trechos if t.texto == "Empresa Exemplo LTDA"]
     assert emitente and all(t.fonte.endswith("Bold") and t.corpo >= 12 for t in emitente)  # 3.7.6
     cliente = [t for t in trechos if t.texto == "Cliente Exemplo SA"]
@@ -739,7 +748,7 @@ def test_nfce_sem_qr_no_xml_avisa_que_falta() -> None:
 def test_danfe_pagina_sem_perder_item_nem_sair_da_area(itens: int) -> None:
     xml = nfe_danfe(itens=itens)
     pdf = gerar("nfe", xml, formato="danfe")
-    assert texto_fora_da_area(pdf) == []
+    assert not any(defeitos_de_desenho(folha, margem=5) for folha in ler_paginas(pdf))
 
     paginas = [colapsar(p.extract_text() or "") for p in PdfReader(BytesIO(pdf)).pages]
     total = len(paginas)
@@ -747,12 +756,11 @@ def test_danfe_pagina_sem_perder_item_nem_sair_da_area(itens: int) -> None:
         achados = sum(len(re.findall(rf"\bProduto {numero}\b", pagina)) for pagina in paginas)
         assert achados == 1, f"item {numero} deveria aparecer uma vez, apareceu {achados}"
     for ordem, pagina in enumerate(paginas, start=1):
-        assert f"FOLHA {ordem:02d}/{total:02d}" in pagina
+        assert f"FOLHA {ordem}/{total}" in pagina
         assert chave_formatada(xml) in pagina, "chave repetida em cada folha"
         assert "Consulta de autenticidade" in pagina
         com_itens = re.search(r"\bProduto \d+\b", pagina) is not None
-        cabecalhos = pagina.count("CST/CSOSN")
-        assert cabecalhos == (1 if com_itens else 0), "cabeçalho do quadro em cada folha com itens"
+        assert ("NCM/SH" in pagina) is com_itens, "cabeçalho do quadro em cada folha com itens"
     assert total >= 1
 
 
@@ -762,12 +770,14 @@ def test_danfe_com_120_itens_usa_varias_folhas_e_cada_uma_repete_o_emitente() ->
         colapsar(p.extract_text() or "")
         for p in PdfReader(BytesIO(gerar("nfe", xml, formato="danfe"))).pages
     ]
-    assert len(paginas) >= 4
+    assert len(paginas) >= 3
     for pagina in paginas[1:]:
-        assert (
-            "Empresa Exemplo LTDA CNPJ/CPF 11.222.333/0001-81 IE 111111111111 IE ST 444444444444 "
-            "NATUREZA DA OPERAÇÃO Venda de mercadoria"
-        ) in pagina
+        for trecho in (
+            "IDENTIFICAÇÃO DO EMITENTE Empresa Exemplo LTDA",
+            "NATUREZA DA OPERAÇÃO Venda de mercadoria",
+            "SUBSTITUTO TRIBUTÁRIO 444444444444 CNPJ / CPF 11.222.333/0001-81",
+        ):
+            assert trecho in pagina
 
 
 def test_descricao_longa_quebra_linha_em_vez_de_cortar() -> None:
@@ -775,29 +785,28 @@ def test_descricao_longa_quebra_linha_em_vez_de_cortar() -> None:
     xml = com_campo(nfe_danfe(), "NFe/infNFe/det/prod/xProd", descricao.strip())
     corpo = colapsar(texto_normalizado(gerar("nfe", xml, formato="danfe")))
     assert "FIM-DA-DESCRICAO" in corpo
-    assert texto_fora_da_area(gerar("nfe", xml, formato="danfe")) == []
+    (pagina,) = ler_paginas(gerar("nfe", xml, formato="danfe"))
+    assert defeitos_de_desenho(pagina, margem=5) == []
 
 
 def test_danfe_icms_csosn_e_item_sem_grupo_de_icms() -> None:
     xml = nfe_danfe()
     csosn = re.sub(rb"<(\w+:)?CST>00</(\w+:)?CST>", rb"<\1CSOSN>102</\2CSOSN>", xml, count=1)
     corpo = colapsar(texto_normalizado(gerar("nfe", csosn, formato="danfe")))
-    assert "Produto 1 Garantia de 12 meses, lote 77 94036000 0102 5102" in corpo
+    assert "CSOSN CFOP" in corpo and "Produto 1 94036000 0102 5102" in corpo
 
     sem_icms = re.sub(rb"<(\w+:)?ICMS>.*?</(\w+:)?ICMS>", b"", xml, count=1, flags=re.S)
     corpo = colapsar(texto_normalizado(gerar("nfe", sem_icms, formato="danfe")))
-    assert "Produto 1 Garantia de 12 meses, lote 77 94036000 5102" in corpo, (
-        "item sem grupo ICMS sai com as colunas em branco"
-    )
+    assert "Produto 1 94036000 5102" in corpo, "item sem grupo ICMS sai com as colunas em branco"
 
 
-def test_danfe_sem_cobranca_sem_issqn_e_sem_veiculo_suprime_os_quadros() -> None:
+def test_danfe_suprime_so_o_quadro_do_issqn() -> None:
     from tests.construir import nfe
 
     corpo = colapsar(texto_normalizado(gerar("nfe", nfe(), formato="danfe")))
-    assert "FATURA / DUPLICATAS" not in corpo  # 3.3.2: pode ser suprimido sem cobrança
+    assert "FATURA / DUPLICATA" in corpo  # fica: leva as formas de pagamento (3.1.6)
     assert "CÁLCULO DO ISSQN" not in corpo  # 3.3.3: pode ser suprimido
-    assert "CÓDIGO ANTT" not in corpo
+    assert "CÓDIGO ANTT PLACA DO VEÍCULO UF" in corpo  # o rótulo do modelo não some
 
 
 def test_danfe_copia_icms_desonerado_para_as_informacoes_complementares() -> None:
@@ -992,7 +1001,7 @@ def test_damdfe_ignora_chave_de_nfe_e_condutor_vazios() -> None:
     assert "CONDUTOR" not in corpo
 
 
-@pytest.mark.parametrize("caso", PAISAGEM[1:3], ids=ID_PAISAGEM[1:3])
+@pytest.mark.parametrize("caso", PAISAGEM[:2], ids=ID_PAISAGEM[:2])
 def test_documento_longo_repete_cabecalho_e_numera_as_folhas(caso: Caso) -> None:
     quantidade = 300
     xml = (

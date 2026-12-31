@@ -54,6 +54,7 @@ from app.nfse.emissao_municipal import (
     _retorno,
     chamar_sem_excecao,
 )
+from app.nfse.grupos_nt009 import SEM_GRUPOS_NO_RPS
 from app.nfse.rastro_emissao import registrar_laudo
 from app.nfse.schemas import SubstituicaoIn
 from app.nfse.servico import (
@@ -177,6 +178,8 @@ async def substituir(
             "NFS-e municipal ABRASF 2.04: `codigo_cancelamento` é o tsCodigoCancelamentoNfse "
             f"({aceitos}); recebeu {dados.codigo_cancelamento!r}"
         )
+    if dados.tem_grupos():
+        raise ErroDeEmissao(SEM_GRUPOS_NO_RPS)
     antiga = _Referencia.de_dict(bruta)
     numero_antigo = str(bruta["numero_nfse"])
     titular = await certificados.ativo(sessao, tenant.id)

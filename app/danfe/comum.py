@@ -32,7 +32,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from decimal import Decimal
 from io import BytesIO
+from typing import Any
 
 import segno
 from reportlab.graphics.barcode import code128
@@ -43,7 +45,10 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.ambiente import tp_amb
+from app.danfe.marca_dagua import em_simulacao
 from app.db.models.enums import AmbienteFiscal
+from app.nfe.veredito import CSTAT_AUTORIZADA
+from notasbr.xml_util import local
 
 #: `tpAmb` lido do XML, comparado com os códigos da fonte única.
 PRODUCAO = tp_amb(AmbienteFiscal.PRODUCAO)
@@ -51,6 +56,15 @@ HOMOLOGACAO = tp_amb(AmbienteFiscal.HOMOLOGACAO)
 
 #: Travessão (U+2013) dos textos dos manuais, escrito como escape para não confundir com hífen.
 TRAVESSAO = "\u2013"
+
+#: Soma que o XML leva como 0,00 (NT 2027.001: NF3e e NFAg §5.4, p. 10; NFCom §8.4, p. 13; NFGás §7.4, p. 10).
+_RESIDUO = Decimal("-0.01")
+
+
+def sem_residuo(soma: Decimal) -> Decimal:
+    """A soma impressa de uma coluna igual ao total do XML, que não leva o resíduo de arredondamento."""
+    return Decimal(0) if soma == _RESIDUO else soma
+
 
 TEXTO_HOMOLOGACAO = {
     "nfe": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
@@ -68,34 +82,18 @@ TEXTO_AMBIENTE_DESCONHECIDO = (
     f"SEM VALOR FISCAL {TRAVESSAO} AMBIENTE (tpAmb) NÃO IDENTIFICADO NO XML"
 )
 TEXTO_SEM_PROTOCOLO = "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO"
-#: Documento do ambiente `simulacao` do contrato v2: nunca foi à SEFAZ. Marca própria, distinta da de
-#: homologação (que diz que o documento passou por um autorizador de homologação de verdade).
-TEXTO_SIMULACAO = f"SIMULAÇÃO {TRAVESSAO} NÃO ENVIADO AO AUTORIZADOR {TRAVESSAO} SEM VALOR FISCAL"
-
-_SIMULACAO: ContextVar[bool] = ContextVar("representacao_de_simulacao", default=False)
-
-
-@contextmanager
-def marca_de_simulacao(ativa: bool) -> Iterator[None]:
-    """Durante a geração, `ativa=True` troca a marca de homologação pela de simulação."""
-    marca = _SIMULACAO.set(ativa)
-    try:
-        yield
-    finally:
-        _SIMULACAO.reset(marca)
-
-
 TEXTO_INVALIDO = f"DOCUMENTO INVÁLIDO {TRAVESSAO} SEM VALOR FISCAL"
 
 VERMELHO = colors.HexColor("#b00020")
 
-#: Faixa livre do cabeçalho dos documentos em A4 paisagem (DANFE, DACTE, DAMDFE): começa depois do
+#: Faixa livre do cabeçalho dos documentos em A4 paisagem (DACTE, DAMDFE): começa depois do
 #: subtítulo mais longo (132 mm) e termina antes do bloco numérico da direita (a partir de 236 mm).
 ZONA_AVISO_PAISAGEM = (138 * mm, 232 * mm)
 
 
-#: `cStat` de uso autorizado: 100 (autorizado) e 150 (autorizado fora de prazo).
+#: `cStat` de uso autorizado: 100 (autorizado) e 150 (autorizado fora de prazo). A NF-e e a NFC-e têm também o 120.
 STATUS_AUTORIZADO = frozenset({"100", "150"})
+_STATUS_DO_DOCUMENTO = {"nfe": CSTAT_AUTORIZADA, "nfce": CSTAT_AUTORIZADA}
 
 #: Contingência off-line da NFC-e (`tpEmis` 9): texto em duas linhas, DANFE NFC-e 6.0, item 3.1.8.
 TIPO_EMISSAO_CONTINGENCIA_OFFLINE = "9"
@@ -270,12 +268,15 @@ def avisos_sem_valor_fiscal(
     tipo_emissao: str = "",
     status: str = "",
 ) -> list[str]:
-    """Linhas de aviso que o impresso precisa trazer; lista vazia só para produção autorizada.
+    """Linhas de aviso que o impresso precisa trazer; vazia só na produção autorizada e na simulação.
 
     `documento` é `nfe`, `nfce`, `cte` ou `mdfe`; `ambiente` é o `tpAmb` do XML; `protocolo` é o
     `nProt` do protocolo de autorização (vazio quando o XML não o traz); `status` é o `cStat` desse
     protocolo; `tipo_emissao` é o `tpEmis`.
 
+    * Simulação: o aviso é a faixa "SEM VALOR FISCAL" no fundo de cada folha (`app.danfe.marca_dagua`), e não o texto
+      de homologação, porque nenhum autorizador recebeu o documento. Contingência, falta de protocolo e uso não
+      autorizado continuam com o texto deles.
     * NFC-e em contingência off-line, sem protocolo: texto da contingência no lugar da marca
       genérica de "sem protocolo" (a nota ainda vai ser transmitida).
     * Protocolo com `cStat` diferente de autorizado (denegado, por exemplo): "DOCUMENTO INVÁLIDO,
@@ -283,12 +284,10 @@ def avisos_sem_valor_fiscal(
       denegada (mensagens 240 e 241 da consulta pública).
     """
     avisos: list[str] = []
-    if _SIMULACAO.get():
-        avisos.append(TEXTO_SIMULACAO)
-    elif ambiente == HOMOLOGACAO:
-        avisos.append(TEXTO_HOMOLOGACAO[documento])
-    elif ambiente != PRODUCAO:
-        avisos.append(TEXTO_AMBIENTE_DESCONHECIDO)
+    if not em_simulacao() and ambiente != PRODUCAO:
+        avisos.append(
+            TEXTO_HOMOLOGACAO[documento] if ambiente == HOMOLOGACAO else TEXTO_AMBIENTE_DESCONHECIDO
+        )
     if em_contingencia_offline(documento, tipo_emissao, protocolo):
         avisos.extend(TEXTO_CONTINGENCIA)
     elif epec_registrado(documento, tipo_emissao, protocolo):
@@ -308,7 +307,7 @@ def avisos_sem_valor_fiscal(
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)
-    elif status not in STATUS_AUTORIZADO:
+    elif status not in _STATUS_DO_DOCUMENTO.get(documento, STATUS_AUTORIZADO):
         avisos.append(f"{TEXTO_INVALIDO} (cStat {status or 'ausente'})")
     return avisos
 
@@ -349,7 +348,13 @@ def qr_para_imagem(conteudo: str) -> ImageReader | None:
     if not conteudo:
         return None
     buffer = BytesIO()
-    segno.make(conteudo, error="m").save(buffer, kind="png", scale=3, border=1)
+    try:
+        codigo = segno.make(conteudo, error="m")
+    except segno.DataOverflowError as exc:
+        from app.danfe.base import ErroRepresentacao
+
+        raise ErroRepresentacao("o conteúdo do QR Code no XML não cabe num QR Code") from exc
+    codigo.save(buffer, kind="png", scale=3, border=1)
     buffer.seek(0)
     return ImageReader(buffer)
 
@@ -360,6 +365,22 @@ def chave_em_blocos(chave: str) -> str:
 
 
 _DATA_HORA = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})")
+
+
+TEXTO_DO_CST_61 = (
+    "ICMS monofásico sobre combustíveis cobrado anteriormente conforme Convênio ICMS 199/2022"
+)
+
+
+def observacao_do_monofasico(raiz: Any) -> str:
+    """Texto que a NT 2023.001 v1.60 (item 6, p. 44) manda imprimir nas informações complementares com CST 61, se o `infCpl` já
+    não o traz."""
+    if not any(local(elemento.tag) == "ICMS61" for elemento in raiz.iter()):
+        return ""
+    escrito = next((e.text or "" for e in raiz.iter() if local(e.tag) == "infCpl"), "")
+    if TEXTO_DO_CST_61.casefold() in " ".join(escrito.split()).casefold():
+        return ""
+    return f"{TEXTO_DO_CST_61};"
 
 
 def data_hora_completa(valor: str) -> str:
@@ -375,9 +396,14 @@ def data_hora_completa(valor: str) -> str:
     return f"{dia}/{mes}/{ano} {hora}:{minuto}:{segundo}"
 
 
-def protocolo_com_data(protocolo: str, data_autorizacao: str) -> str:
-    """`nProt` seguido da data e hora de autorização (`dhRecbto`), como os manuais pedem."""
-    return f"{protocolo} {data_autorizacao}".strip()
+def protocolo_com_data(protocolo: str, data_autorizacao: str, *, ausente: str = "") -> str:
+    """`nProt` seguido da data e hora de autorização (`dhRecbto`), como os manuais pedem; sem nenhum dos dois, `ausente`.
+
+    Vazio na simulação: o número que o simulador devolve não é protocolo do Fisco.
+    """
+    if em_simulacao():
+        return ""
+    return f"{protocolo} {data_autorizacao}".strip() or ausente
 
 
 # --- Código de barras da chave (NT Conjunta DF-e 2025.001, §6) ------------------------------------------------
@@ -463,3 +489,81 @@ class CodigoDeBarrasChave(code128.Code128):
         simbolos = simbolos_code128_chave(self.validated)
         self.encoded = [*simbolos, dv_code128(simbolos), _STOP]
         return self.encoded
+
+
+#: Módulo (a barra mais fina) de 0,26 mm, entre o mínimo de 0,02 cm (MOC 7.0 e DC-e, Anexo II) e o máximo de 0,03 cm
+#: (MOC CT-e 4.00, Anexo II, 2.17; MOC MDF-e 3.00b, Anexo II, 2.2). A chave numérica sai com 7,3 cm, acima dos 6 cm
+#: que o MOC 7.0 (Anexo II, item 2) exige do DANFE.
+MODULO = 0.75
+#: Área do código com as margens: 9 cm na horizontal (CT-e e MDF-e, os mesmos itens). A chave com CNPJ alfanumérico
+#: ocupa mais módulos, e o módulo dela diminui para caber.
+LARGURA_MAXIMA = 90 * mm
+#: Margem de silêncio de cada lado, em módulos: 10 nos três manuais.
+SILENCIO = 10
+#: DANFE: mínimo de 0,8 cm (MOC 7.0, Anexo II, item 2). DACE e DANFSe não fixam altura.
+ALTURA_CODIGO = 10 * mm
+#: DACTE e DAMDFE: de 1,5 a 2,5 cm.
+ALTURA_CODIGO_TRANSPORTE = 15 * mm
+
+
+def fundo_branco(pdf: Canvas, x: float, y: float, largura: float, altura: float) -> None:
+    """Tira a marca d'água de trás de um código que o leitor precisa ver sobre branco."""
+    pdf.saveState()
+    pdf.setFillColor(colors.white)
+    pdf.rect(x, y, largura, altura, fill=1, stroke=0)
+    pdf.restoreState()
+
+
+def desenhar_codigo_de_barras(
+    pdf: Canvas,
+    codigo: code128.Code128,
+    x: float,
+    topo: float,
+    *,
+    largura_maxima: float = LARGURA_MAXIMA,
+    centralizar: bool = False,
+) -> None:
+    """Desenha `codigo` a partir de `x`, com a margem de silêncio e o fundo branco dentro da área."""
+    modulos = codigo.width / codigo.barWidth
+    codigo.barWidth = min(codigo.barWidth, largura_maxima / (modulos + 2 * SILENCIO))
+    codigo.lquiet = codigo.rquiet = SILENCIO * codigo.barWidth
+    codigo.quiet = 1
+    if centralizar:
+        x += (largura_maxima - codigo.width) / 2
+    base = topo - codigo.barHeight
+    fundo_branco(pdf, x, base, codigo.width, codigo.barHeight)
+    pdf.saveState()
+    pdf.setFillColor(colors.black)
+    codigo.drawOn(pdf, x, base)
+    pdf.restoreState()
+
+
+def desenhar_codigo_da_chave(
+    pdf: Canvas,
+    chave: str,
+    x: float,
+    topo: float,
+    altura: float,
+    *,
+    largura_maxima: float = LARGURA_MAXIMA,
+    centralizar: bool = False,
+) -> None:
+    """Código de barras da chave (ou dos "Dados da NF-e" do FS-DA)."""
+    desenhar_codigo_de_barras(
+        pdf,
+        CodigoDeBarrasChave(chave, barHeight=altura, barWidth=MODULO, quiet=0),
+        x,
+        topo,
+        largura_maxima=largura_maxima,
+        centralizar=centralizar,
+    )
+
+
+#: Quatro módulos de margem do QR Code (ISO/IEC 18004) na menor versão que as URLs dos documentos ocupam.
+MARGEM_QR = 3 * mm
+
+
+def desenhar_qr(pdf: Canvas, imagem: ImageReader, x: float, y: float, lado: float) -> None:
+    """QR Code de `lado` com o canto inferior esquerdo em `x`, `y` e a margem clara em volta."""
+    fundo_branco(pdf, x - MARGEM_QR, y - MARGEM_QR, lado + 2 * MARGEM_QR, lado + 2 * MARGEM_QR)
+    pdf.drawImage(imagem, x, y, width=lado, height=lado, mask="auto")

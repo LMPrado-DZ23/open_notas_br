@@ -1,4 +1,4 @@
-"""Eventos da NF-e: cancelamento (110111) e carta de correção (110110).
+"""Eventos da NF-e: cancelamento (110111), carta de correção (110110) e o que os outros eventos do emitente dividem.
 
 Envelope e estrutura vêm do **schema oficial** (pacote 010d, `envEvento_v1.00.xsd`). Os campos do `detEvento`
 vêm da **MOC 7.0** §4.9.1 e §4.10.1 — e isso precisa ficar explícito, porque o schema usa `xs:any` no
@@ -45,6 +45,77 @@ AUTOR_EMITENTE: Final = "1"
 VERSAO_APLICATIVO: Final = "open_notas_br"
 #: Pacote oficial "Evento NFC-e cancelamento por substituição" (Evento_CancSubst_v1.01), instalado sem alteração.
 PASTA_CANCSUBST: Final = "cancsubst-1.00"
+#: Conciliação financeira (ECONF) e o cancelamento dela (NT 2024.002): regras em `app.nfe.econf`.
+TP_ECONF: Final = "110750"
+TP_CANCELAMENTO_ECONF: Final = "110751"
+#: Insucesso na entrega e o cancelamento dele (NT 2023.005): regras em `app.nfe.entrega`.
+TP_INSUCESSO: Final = "110192"
+TP_CANCELAMENTO_INSUCESSO: Final = "110193"
+#: Comprovante de entrega e o cancelamento dele (NT 2021.001): regras em `app.nfe.entrega`.
+TP_COMPROVANTE: Final = "110130"
+TP_CANCELAMENTO_COMPROVANTE: Final = "110131"
+#: Transportador autorizado a baixar o XML (NT 2020.007): regras em `app.nfe.ator_interessado`.
+TP_ATOR_INTERESSADO: Final = "110150"
+#: Prorrogação da suspensão do ICMS e o cancelamento de cada prazo (NT 2015.001): regras em `app.nfe.prorrogacao`.
+TP_PRORROGACAO_1: Final = "111500"
+TP_PRORROGACAO_2: Final = "111501"
+TP_CANCELAMENTO_PRORROGACAO_1: Final = "111502"
+TP_CANCELAMENTO_PRORROGACAO_2: Final = "111503"
+#: Eventos cujo pacote oficial traz envelope e `evento` próprios, que fecham o `detEvento` (o genérico tem
+#: `xs:any`): pasta, XSD do envelope e XSD do evento.
+LEIAUTE_PROPRIO: Final[dict[str, tuple[str, str, str]]] = {
+    TP_CANCELAMENTO_SUBSTITUICAO: (
+        PASTA_CANCSUBST,
+        "envEventoCancSubst_v1.00.xsd",
+        "eventoCancSubst_v1.00.xsd",
+    ),
+    TP_ECONF: ("econf-1.00", "envEventoEConf_v1.00.xsd", "EventoEConf_v1.00.xsd"),
+    TP_CANCELAMENTO_ECONF: (
+        "econf-1.00",
+        "envEventoCancEConf_v1.00.xsd",
+        "EventoCancEConf_v1.00.xsd",
+    ),
+    TP_ATOR_INTERESSADO: (
+        "ator-1.00",
+        "envEventoAtorInteressado_v1.00.xsd",
+        "eventoAtorInteressado_v1.00.xsd",
+    ),
+    TP_COMPROVANTE: ("entrega-1.00", "envEventoEntregaNFe_v1.00.xsd", "EventoEntregaNFe_v1.00.xsd"),
+    TP_CANCELAMENTO_COMPROVANTE: (
+        "entrega-1.00",
+        "envEventoCancEntregaNFe_v1.00.xsd",
+        "EventoCancEntregaNFe_v1.00.xsd",
+    ),
+    TP_INSUCESSO: (
+        "insucesso-1.00",
+        "envEventoInsucessoNFe_v1.00.xsd",
+        "EventoInsucessoNFe_v1.00.xsd",
+    ),
+    TP_CANCELAMENTO_INSUCESSO: (
+        "insucesso-1.00",
+        "envEventoCancInsucessoNFe_v1.00.xsd",
+        "EventoCancInsucessoNFe_v1.00.xsd",
+    ),
+    **dict.fromkeys(
+        (
+            TP_PRORROGACAO_1,
+            TP_PRORROGACAO_2,
+            TP_CANCELAMENTO_PRORROGACAO_1,
+            TP_CANCELAMENTO_PRORROGACAO_2,
+        ),
+        ("prorrogacao-1.00", "envRemIndus_v1.00.xsd", "eventoRemIndus_v1.00.xsd"),
+    ),
+}
+#: Pacote cujo envelope deixa o `detEvento` em `xs:any`: o XSD que o fecha é outro, com o `detEvento` na raiz.
+DETALHE_PROPRIO: Final[dict[str, str]] = {
+    tipo: f"e{tipo}_v1.00.xsd"
+    for tipo in (
+        TP_PRORROGACAO_1,
+        TP_PRORROGACAO_2,
+        TP_CANCELAMENTO_PRORROGACAO_1,
+        TP_CANCELAMENTO_PRORROGACAO_2,
+    )
+}
 
 #: Texto literal exigido pela MOC §4.10.1 (variante com acentuação, que é a usada pela maioria das UFs).
 X_COND_USO: Final = (
@@ -64,9 +135,24 @@ MAX_CORRECAO: Final = 1000
 MAX_SEQUENCIA: Final = 20
 
 
+#: Conteúdo do `detEvento` na ordem do leiaute: tag e texto, ou tag e os grupos repetidos dela, em que `@nome` é atributo.
+type Detalhe = dict[str, str | list[dict[str, str]]]
+
+
+#: `TProt` do `tiposBasico_v4.00.xsd` e do `tiposBasico_v1.03.xsd` dos eventos: 15 posições, ou 17 conforme o modelo e a UF
+#: (NT 2026.011-RTC v1.01, P24; NT 2025.002-RTC v1.62: a SEFAZ-SP, na NFC-e).
+PADRAO_PROTOCOLO: Final = r"[0-9]{15}|[0-9]{17}"
+#: O `TProt` do pacote do 110112 (`nfe-cancsubst-1.00/tiposBasico_v1.03.xsd`) parou nas 15: o que fazer com a NFC-e de 17.
+SEM_110112_COM_17: Final = (
+    "o protocolo da NFC-e a cancelar tem 17 posições, e o leiaute oficial do cancelamento por substituição (110112) só "
+    "aceita 15 (NT 2018.004, P23; e110112_v1.00.xsd): nada foi enviado. O cancelamento comum (110111) aceita as 17: peça-o, "
+    "se a UF ainda o aceitar para esta nota, ou trate com a SEFAZ da UF"
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Evento:
-    """Dados comuns aos dois eventos do emitente."""
+    """Dados comuns aos eventos do emitente."""
 
     chave: str
     #: Autor do evento: CNPJ (14) ou, para o emitente pessoa física, CPF (11), que sai na tag `CPF` do XML (o único
@@ -75,9 +161,11 @@ class Evento:
     tp_amb: str
     tp_evento: str
     descricao: str
-    detalhe: dict[str, str]
+    detalhe: Detalhe
     sequencia: int = 1
     quando: datetime | None = None
+    #: Órgão que recebe o evento, quando não é a UF do emitente (92 = SVRS, 91 = Ambiente Nacional).
+    orgao: str | None = None
 
     @property
     def id(self) -> str:
@@ -86,21 +174,23 @@ class Evento:
 
     @property
     def c_orgao(self) -> str:
-        """Órgão de recepção = UF do emitente, que são os dois primeiros dígitos da chave.
+        """Órgão de recepção = UF do emitente, que são os dois primeiros dígitos da chave, salvo o `orgao` do evento.
 
         Fixar 91 ("ambiente nacional") seria errado para SEFAZ estadual: o evento de cancelamento é
         recebido pela UF do emitente, e é essa UF que aparece no `cOrgao`.
         """
-        return self.chave[:2]
+        return self.orgao or self.chave[:2]
 
 
-def _validar_comum(chave: str, cnpj: str, sequencia: int, tp_amb: str) -> None:
+def validar_comum(
+    chave: str, cnpj: str, sequencia: int, tp_amb: str, *, maximo: int = MAX_SEQUENCIA
+) -> None:
     if not forma_chave(chave):
         raise ErroValidacaoNFe(f"chave da NF-e inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave!r}")
     # `leiauteEvento_v1.00.xsd`: o autor é CNPJ ou CPF (emitente pessoa física, NT 2018.001 v1.10, 10.1 e 11.1).
     tag_do_documento(cnpj, ErroValidacaoNFe, "autor do evento")
-    if not 1 <= sequencia <= MAX_SEQUENCIA:
-        raise ErroValidacaoNFe(f"sequência do evento fora de 1..{MAX_SEQUENCIA}: {sequencia}")
+    if not 1 <= sequencia <= maximo:
+        raise ErroValidacaoNFe(f"sequência do evento fora de 1..{maximo}: {sequencia}")
     if tp_amb not in {"1", "2"}:
         raise ErroValidacaoNFe(f"ambiente inválido: {tp_amb!r}")
     if not 11 <= int(chave[:2]) <= 53:
@@ -118,15 +208,17 @@ def cancelamento(
     quando: datetime | None = None,
 ) -> Evento:
     """Evento 110111 — MOC §4.9.1: `descEvento`, `nProt`, `xJust` (15 a 255)."""
-    _validar_comum(chave, cnpj, sequencia, tp_amb)
+    validar_comum(chave, cnpj, sequencia, tp_amb)
     texto = justificativa.strip()
     if not MIN_JUSTIFICATIVA <= len(texto) <= MAX_JUSTIFICATIVA:
         raise ErroValidacaoNFe(
             f"justificativa do cancelamento precisa ter {MIN_JUSTIFICATIVA} a "
             f"{MAX_JUSTIFICATIVA} caracteres (MOC §4.9.1); recebido {len(texto)}"
         )
-    if not (protocolo.isascii() and protocolo.isdigit()) or not 1 <= len(protocolo) <= 15:
-        raise ErroValidacaoNFe(f"protocolo da NF-e inválido: {protocolo!r}")
+    if not re.fullmatch(PADRAO_PROTOCOLO, protocolo):
+        raise ErroValidacaoNFe(
+            f"protocolo da NF-e inválido: {protocolo!r}; o leiaute aceita 15 ou 17 posições"
+        )
 
     return Evento(
         chave=chave,
@@ -155,7 +247,9 @@ def cancelamento_substituicao(
 
     A ordem do dicionário é a ordem do `e110112_v1.00.xsd`. `cOrgaoAutor` é a UF da chave (regra P20-10, 455).
     """
-    _validar_comum(chave, cnpj, sequencia, tp_amb)
+    validar_comum(chave, cnpj, sequencia, tp_amb)
+    if len(protocolo) == 17:
+        raise ErroValidacaoNFe(SEM_110112_COM_17)
     evento = cancelamento(
         chave=chave,
         cnpj=cnpj,
@@ -196,7 +290,7 @@ def carta_correcao(
     quando: datetime | None = None,
 ) -> Evento:
     """Evento 110110 — MOC §4.10.1: `descEvento`, `xCorrecao` (15 a 1000), `xCondUso` literal."""
-    _validar_comum(chave, cnpj, sequencia, tp_amb)
+    validar_comum(chave, cnpj, sequencia, tp_amb)
     texto = correcao.strip()
     if not MIN_CORRECAO <= len(texto) <= MAX_CORRECAO:
         raise ErroValidacaoNFe(
@@ -214,6 +308,20 @@ def carta_correcao(
         sequencia=sequencia,
         quando=quando,
     )
+
+
+def _acrescentar(pai: etree._Element, detalhe: Detalhe) -> None:
+    for tag, valor in detalhe.items():
+        if isinstance(valor, str):
+            etree.SubElement(pai, f"{{{NS}}}{tag}").text = valor
+            continue
+        for grupo in valor:
+            no = etree.SubElement(pai, f"{{{NS}}}{tag}")
+            for filha, texto in grupo.items():
+                if filha.startswith("@"):
+                    no.set(filha[1:], texto)
+                else:
+                    etree.SubElement(no, f"{{{NS}}}{filha}").text = texto
 
 
 def _data_hora(quando: datetime | None) -> str:
@@ -240,8 +348,7 @@ def montar_evento(evento: Evento) -> bytes:
 
     detalhe = etree.SubElement(info, f"{{{NS}}}detEvento", versao=VERSAO_EVENTO)
     etree.SubElement(detalhe, f"{{{NS}}}descEvento").text = evento.descricao
-    for tag, valor in evento.detalhe.items():
-        etree.SubElement(detalhe, f"{{{NS}}}{tag}").text = valor
+    _acrescentar(detalhe, evento.detalhe)
 
     return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
 
@@ -285,26 +392,38 @@ def validar_env_evento(xml: bytes, *, schemas_dir=None) -> None:
     )
 
 
-def validar_env_evento_substituicao(xml: bytes, *, schemas_dir=None) -> None:
-    """Valida o envelope do 110112 no schema próprio (`envEventoCancSubst_v1.00.xsd`).
+def validar_env_evento_proprio(xml: bytes, *, tipo: str, schemas_dir=None) -> None:
+    """Valida o envelope no schema próprio do evento (`LEIAUTE_PROPRIO`), quando ele tem um.
 
-    Diferente do envelope genérico, este schema fecha o `detEvento`: campo a mais, fora de ordem ou
-    `descEvento` com acento é recusado aqui, antes de sair.
+    Diferente do envelope genérico, estes schemas fecham o `detEvento`: campo a mais, fora de ordem ou
+    `descEvento` com outra acentuação é recusado aqui, antes de sair.
     """
-    validar_xml(
-        xml,
-        arquivo="envEventoCancSubst_v1.00.xsd",
-        schemas_dir=schemas_dir,
-        versao=PASTA_CANCSUBST,
-    )
+    if tipo in LEIAUTE_PROPRIO:
+        pasta, envelope, _ = LEIAUTE_PROPRIO[tipo]
+        validar_xml(xml, arquivo=envelope, schemas_dir=schemas_dir, versao=pasta)
+        if tipo in DETALHE_PROPRIO:
+            for detalhe in xml_seguro.ler_xml_externo(xml).iterfind(f".//{{{NS}}}detEvento"):
+                validar_xml(
+                    etree.tostring(detalhe),
+                    arquivo=DETALHE_PROPRIO[tipo],
+                    schemas_dir=schemas_dir,
+                    versao=pasta,
+                )
 
 
 def proc_evento_valido(xml: bytes, *, tipo: str) -> bool:
-    """`procEventoNFe` válido no schema oficial; o do 110112 também no próprio, que fecha o `detEvento`."""
+    """`procEventoNFe` válido no schema oficial, com o `evento` válido também no schema próprio do tipo, se ele tem um.
+
+    O `retEvento` fica com o schema geral. Os próprios divergem da NT nele: `nProt` só de 15 posições, quando pode ter 17
+    (NT 2025.002-RTC v1.62, §5.5, R51), e `cOrgaoAutor` proibido ou exigido, quando é opcional (R22). Recusar a prova
+    deixaria como não registrado o evento que o autorizador registrou.
+    """
     try:
         validar_xml(xml, arquivo="procEventoNFe_v1.00.xsd", versao="evento-1.00")
-        if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
-            validar_xml(xml, arquivo="procEventoCancSubst_v1.00.xsd", versao=PASTA_CANCSUBST)
+        if tipo in LEIAUTE_PROPRIO:
+            pasta, _, proprio = LEIAUTE_PROPRIO[tipo]
+            evento = xml_seguro.ler_xml_externo(xml).find(f"{{{NS}}}evento")
+            validar_xml(etree.tostring(evento), arquivo=proprio, versao=pasta)
     except ErroValidacaoNFe:
         return False
     return True
@@ -352,7 +471,7 @@ def exigir_retorno_do_evento(
         or not fala_do_evento(
             achados[0], chave=chave, tipo=tipo, sequencia=sequencia, tp_amb=tp_amb
         )
-        or (com_protocolo and not re.fullmatch(r"[0-9]{15}", protocolo))
+        or (com_protocolo and not re.fullmatch(PADRAO_PROTOCOLO, protocolo))
     ):
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -463,16 +582,30 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoLoteEventos:
 
 
 __all__ = [
+    "DETALHE_PROPRIO",
+    "LEIAUTE_PROPRIO",
     "MAX_CORRECAO",
     "MAX_JUSTIFICATIVA",
     "MAX_SEQUENCIA",
     "MIN_CORRECAO",
     "MIN_JUSTIFICATIVA",
+    "TP_ATOR_INTERESSADO",
     "TP_CANCELAMENTO",
+    "TP_CANCELAMENTO_COMPROVANTE",
+    "TP_CANCELAMENTO_ECONF",
+    "TP_CANCELAMENTO_INSUCESSO",
+    "TP_CANCELAMENTO_PRORROGACAO_1",
+    "TP_CANCELAMENTO_PRORROGACAO_2",
     "TP_CANCELAMENTO_SUBSTITUICAO",
     "TP_CARTA_CORRECAO",
+    "TP_COMPROVANTE",
+    "TP_ECONF",
+    "TP_INSUCESSO",
+    "TP_PRORROGACAO_1",
+    "TP_PRORROGACAO_2",
     "VERSAO_EVENTO",
     "X_COND_USO",
+    "Detalhe",
     "Evento",
     "ResultadoEvento",
     "ResultadoLoteEventos",
@@ -485,6 +618,7 @@ __all__ = [
     "montar_env_evento",
     "montar_evento",
     "proc_evento_valido",
+    "validar_comum",
     "validar_env_evento",
-    "validar_env_evento_substituicao",
+    "validar_env_evento_proprio",
 ]

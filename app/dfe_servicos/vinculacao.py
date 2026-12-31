@@ -40,6 +40,7 @@ from app.core.retorno_de_evento import (
     exigir_sem_reserva_vigente,
     pode_estar_registrado,
     reservar,
+    travar_linhas_do_evento,
 )
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.xml_seguro import parser_endurecido
@@ -367,6 +368,7 @@ async def vincular(
     await travar(db, tenant.id, trava)
     # O estado que vale é o de depois da trava: outro pedido pode ter cancelado o documento enquanto este esperava.
     await servico.reler(perfil, db, documento)
+    await travar_linhas_do_evento(db, documento.id)
     conferir_pagamentos(pagamentos)
     protocolo = documento.protocolo or ""
 
@@ -429,6 +431,7 @@ async def cancelar_vinculacao(
     trava = servico.trava_evento(perfil, documento, evento.TIPO_CANCELAMENTO_VINCULACAO)
     await travar(db, tenant.id, trava)
     await servico.reler(perfil, db, documento)
+    await travar_linhas_do_evento(db, documento.id)
     vinculacoes = await _eventos(db, documento, evento.TIPO_VINCULACAO)
     if not any(
         v.proc_evento is not None and v.protocolo_evento == protocolo_vinculacao

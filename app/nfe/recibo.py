@@ -17,6 +17,7 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from app.nfe.veredito import CSTAT_AUTORIZADA, texto_do_protocolo
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO: Final = "4.00"
@@ -27,8 +28,6 @@ CSTAT_LOTE_PROCESSADO: Final = "104"
 CSTAT_LOTE_EM_PROCESSAMENTO: Final = "105"
 #: Recibo não localizado (lote inexistente ou expirado).
 CSTAT_RECIBO_INEXISTENTE: Final = "106"
-#: Desfechos que autorizam a NF-e.
-CSTAT_AUTORIZADA: Final = frozenset({"100", "150"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,16 +109,15 @@ def interpretar_retorno(xml_fiscal: bytes) -> ResultadoRecibo:
 
     resultados: list[ResultadoPorChave] = []
     for protocolo in raiz.xpath(".//nfe:protNFe", namespaces=ns):
-        chaves = protocolo.xpath("./nfe:infProt/nfe:chNFe/text()", namespaces=ns)
-        cstats = protocolo.xpath("./nfe:infProt/nfe:cStat/text()", namespaces=ns)
-        motivos = protocolo.xpath("./nfe:infProt/nfe:xMotivo/text()", namespaces=ns)
-        numeros = protocolo.xpath("./nfe:infProt/nfe:nProt/text()", namespaces=ns)
+        inf_prot = protocolo.find(f"{{{NS}}}infProt")
+        if inf_prot is None:
+            continue
         resultados.append(
             ResultadoPorChave(
-                chave=chaves[0].strip() if chaves else "",
-                cstat=cstats[0].strip() if cstats else "",
-                motivo=motivos[0].strip() if motivos else None,
-                protocolo=numeros[0].strip() if numeros else None,
+                chave=texto_do_protocolo(inf_prot, "chNFe") or "",
+                cstat=texto_do_protocolo(inf_prot, "cStat") or "",
+                motivo=texto_do_protocolo(inf_prot, "xMotivo") or None,
+                protocolo=texto_do_protocolo(inf_prot, "nProt") or None,
                 protocolo_xml=etree.tostring(protocolo, encoding="utf-8"),
             )
         )
@@ -133,7 +131,6 @@ def interpretar_retorno(xml_fiscal: bytes) -> ResultadoRecibo:
 
 
 __all__ = [
-    "CSTAT_AUTORIZADA",
     "CSTAT_LOTE_EM_PROCESSAMENTO",
     "CSTAT_LOTE_PROCESSADO",
     "CSTAT_RECIBO_INEXISTENTE",

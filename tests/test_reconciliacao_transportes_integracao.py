@@ -6,6 +6,8 @@ from app.db.models.invoice import FiscalDocument
 from app.transportes.reconciliacao import DocumentoNaoEncontrado, aplicar_retorno
 from sqlalchemy import select
 
+from tests.apoio_origem import ORIGEM
+
 
 @pytest.mark.parametrize("tipo", ["cte", "mdfe"])
 @pytest.mark.parametrize(
@@ -41,9 +43,11 @@ async def test_consulta_so_grava_o_que_diz_do_documento(sessao_db, tenant_id, ti
         tenant_id=tenant_id,
         tipo_documento=tipo,
         chave="5" * 44,
+        ambiente="2",
         retorno=retorno,
         montar_proc=callback,
         validar_proc=callback,
+        origem=ORIGEM,
     )
     sessao_db.expire_all()
     salvo = (
@@ -71,9 +75,11 @@ async def test_outro_tenant_nao_altera_documento(sessao_db, tenant_id, tipo):
             tenant_id=uuid.uuid4(),
             tipo_documento=tipo,
             chave="5" * 44,
+            ambiente="2",
             retorno=SimpleNamespace(),
             montar_proc=falha,
             validar_proc=falha,
+            origem=ORIGEM,
         )
     sessao_db.expire_all()
     salvo = (

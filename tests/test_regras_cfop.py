@@ -417,6 +417,7 @@ def _contexto():
         inf_intermed=False,
         total_a_pagar=Decimal(0),
         data_emissao=date(2026, 12, 14),
+        hoje=date(2026, 12, 14),
     )
 
 

@@ -227,11 +227,11 @@ def test_digito_verificador_do_emitente() -> None:
     assert recusa.value.extras["detalhes"] == [{"regra": "E0080", "tag": "emitente.CNPJ"}]
 
 
-def test_grupo_de_obra_e_capacidade_que_falta() -> None:
+def test_grupo_de_obra_fora_dos_subitens_de_obra() -> None:
     with pytest.raises(ErroDeCliente) as recusa:
         _conferir(documento__serv__obra={"cObra": "1"})
-    assert recusa.value.codigo is CodigoErro.CAPACIDADE_INDISPONIVEL
-    assert recusa.value.extras["capacidade"] == "obra"
+    assert recusa.value.codigo is CodigoErro.REGRA_LEIAUTE
+    assert recusa.value.extras["detalhes"][0]["regra"] == "E0372"
 
 
 @pytest.mark.parametrize(

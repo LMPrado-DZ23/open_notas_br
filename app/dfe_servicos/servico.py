@@ -41,6 +41,7 @@ from app.core.retorno_de_evento import (
     foto_do_desfecho,
     pode_estar_registrado,
     reservar,
+    travar_linhas_do_evento,
 )
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import codigo_de, sigla_de
@@ -834,6 +835,7 @@ async def cancelar(
     await travar(db, tenant.id, trava)
     # O estado que vale é o de depois da trava (evento, depois documento, a ordem de todo o fluxo).
     await reler(perfil, db, documento)
+    await travar_linhas_do_evento(db, documento.id)
     registro = await db.scalar(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,

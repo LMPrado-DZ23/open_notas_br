@@ -54,6 +54,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.formatos import decimal_do_xml, exigir_decimal, mesmo_valor, moeda, para_repetir
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.danfse.localidades import municipio
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
@@ -175,18 +176,9 @@ def _ibs_cbs_por_fora(inf, *, valor_total: str) -> tuple[str, str, str]:
     total_dfe = _valor(inf, "imp/vTotDFe")
     ibs = _valor(inf, "imp/IBSCBS/gIBSCBS/vIBS")
     cbs = _valor(inf, "imp/IBSCBS/gIBSCBS/gCBS/vCBS")
-    if not (total_dfe and valor_total and ibs and cbs) or Decimal(total_dfe) == Decimal(
-        valor_total
-    ):
+    if not (total_dfe and valor_total and ibs and cbs) or mesmo_valor(total_dfe, valor_total):
         return "", "", ""
     return ibs, cbs, total_dfe
-
-
-def moeda(valor: str) -> str:
-    """Vírgula nas casas decimais e ponto no milhar (Anexo II, §2.2.4)."""
-    if valor == "":
-        return ""
-    return f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def _cnpj(valor: str) -> str:
@@ -257,7 +249,7 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
         primeiro(inf, "infValorBPe"),
     )
     desconto = _valor(valores, "vDesconto")
-    com_desconto = bool(desconto) and Decimal(desconto) > 0
+    com_desconto = bool(desconto) and decimal_do_xml(desconto) != 0
     ibs, cbs, total_dfe = _ibs_cbs_por_fora(inf, valor_total=_valor(valores, "vBP"))
     dados = DadosDabpe(
         chave=(inf.get("Id") or "").removeprefix("BPe"),
@@ -297,7 +289,10 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
             for p in filhos(inf, "pag")
         ],
         valor_pago=moeda(
-            str(sum((Decimal(_valor(p, "vPag") or 0) for p in filhos(inf, "pag")), Decimal(0)))
+            sum(
+                (exigir_decimal(_valor(p, "vPag") or "0", "vPag") for p in filhos(inf, "pag")),
+                Decimal(0),
+            )
         ),
         troco=moeda(_valor(valores, "vTroco")),
         passageiro=_passageiro(passagem),
@@ -396,8 +391,9 @@ def _identificacao(dados: DadosDabpe) -> list[tuple[str, str]]:
         linhas.append(
             (
                 "PROTOCOLO DE AUTORIZAÇÃO:",
-                protocolo_com_data(dados.protocolo, dados.data_autorizacao)
-                or "sem protocolo no XML",
+                protocolo_com_data(
+                    dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
+                ),
             )
         )
     return linhas
@@ -500,13 +496,15 @@ def _quadros(f: Folhas, dados: DadosDabpe) -> None:
 
 
 def gerar_dabpe(dados: DadosDabpe) -> bytes:
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DABPE {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

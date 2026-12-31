@@ -121,7 +121,19 @@ class Invoice(Base, MixinId, MixinTimestamps):
         Index("ix_invoices_tenant_status", "tenant_id", "status"),
         Index("ix_invoices_tenant_referencia", "tenant_id", "referencia_externa"),
         Index("ix_invoices_tenant_competencia", "tenant_id", "competencia"),
+        # A fatura que substitui outra, achada pela substituída (`app.contrato_v2.venda`, `app.nfse.substituicao`).
+        Index(
+            "ix_invoices_tenant_substitui",
+            "tenant_id",
+            text("(payload ->> 'substitui_invoice_id')"),
+            postgresql_where=text("payload ->> 'substitui_invoice_id' IS NOT NULL"),
+        ),
     )
+
+
+#: A chave que o documento substitui, lida do XML assinado: `infCteSub/chCte` (CT-e, CT-e OS) e `gSub/ch*` (NFCom, NFAg,
+#: NFGás, NF3e). Literal, sem parâmetro: o PostgreSQL só usa o índice da migration 0098 com a mesma expressão.
+CHAVE_SUBSTITUIDA = "substring(xml_assinado, 'Sub><ch[A-Za-z0-9]+>([^<]{1,60})<')"
 
 
 class FiscalDocument(Base, MixinId, MixinTimestamps):
@@ -185,6 +197,12 @@ class FiscalDocument(Base, MixinId, MixinTimestamps):
         UniqueConstraint("tenant_id", "id", name="uq_fiscal_documents_tenant_id"),
         Index("ix_fiscal_documents_tenant_tipo", "tenant_id", "tipo_documento"),
         Index("ix_fiscal_documents_tenant_emitido", "tenant_id", "emitido_em"),
+        Index(
+            "ix_fiscal_documents_chave_substituida",
+            "tenant_id",
+            text(f"({CHAVE_SUBSTITUIDA})"),
+            postgresql_where=text(f"{CHAVE_SUBSTITUIDA} IS NOT NULL"),
+        ),
     )
 
 
@@ -260,8 +278,9 @@ class NfeEvento(Base, MixinId):
     sequencia: Mapped[int] = mapped_column(Integer, nullable=False)
     cstat: Mapped[str | None] = mapped_column(String(4))
     motivo: Mapped[str | None] = mapped_column(Text)
-    #: 15 posições na NF-e, CT-e e MDF-e; 16 na NF3e, NFCom, NFAg, NFGás e DC-e (`TProt` `[0-9]{16}`, migration 0050).
-    protocolo_evento: Mapped[str | None] = mapped_column(String(16))
+    #: 15 posições no CT-e e no MDF-e; 15 ou 17 na NF-e e na NFC-e (`TProt`, migration 0089); 16 na NF3e, NFCom, NFAg, NFGás
+    #: e DC-e (`TProt` `[0-9]{16}`, migration 0050).
+    protocolo_evento: Mapped[str | None] = mapped_column(String(17))
     xml_evento: Mapped[str | None] = mapped_column(Text)
     proc_evento: Mapped[str | None] = mapped_column(Text)
     #: Tentativa em voo: pendente (`cstat` nulo) com reserva vigente não é reenviada (`app.core.retorno_de_evento`).
@@ -309,7 +328,8 @@ class NfeInutilizacao(Base, MixinId):
     justificativa: Mapped[str] = mapped_column(String(255), nullable=False)
     cstat: Mapped[str | None] = mapped_column(String(4))
     motivo: Mapped[str | None] = mapped_column(Text)
-    protocolo: Mapped[str | None] = mapped_column(String(15))
+    #: `TProt` da NF-e e da NFC-e: 15 posições ou 17 (migration 0089).
+    protocolo: Mapped[str | None] = mapped_column(String(17))
     xml_pedido: Mapped[str | None] = mapped_column(Text)
     proc_inutilizacao: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(

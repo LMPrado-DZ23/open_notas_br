@@ -30,6 +30,7 @@ from app.api.deps import tenant_atual
 from app.api.v1 import emissoes, nfe_emissao
 from app.api.v1.regras_documento import regras_do_tenant
 from app.api.v2 import documentos
+from app.contrato_v2.contingencia import estado_vigente
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
@@ -268,7 +269,7 @@ async def _documento(db: AsyncSession, tenant: Tenant, venda: Venda) -> Document
             )
         ).one()
         fiscal = await documentos._documento(db, registro)
-        estado = registro.estado
+        estado = estado_vigente(registro)
         referencia = registro.referencia
     return DocumentoDaVendaOut(
         modelo=venda.modelo,

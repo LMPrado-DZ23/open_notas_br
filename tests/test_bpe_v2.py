@@ -15,6 +15,7 @@ from app.db.models.tenant import Tenant
 from sqlalchemy import select, update
 
 from tests import bpe_comum as c
+from tests.golden_pdf import faixa_em_toda_folha
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -128,7 +129,7 @@ class TestEmissaoComProva:
         texto = "".join(
             pagina.extract_text() for pagina in PdfReader(io.BytesIO(pdf.content)).pages
         )
-        assert "SIMULAÇÃO" in texto and "DABPE" in texto
+        assert faixa_em_toda_folha(pdf.content) and "DABPE" in texto
         nao_mudou = await cliente.get(
             rota, headers={**tenant["cabecalho"], "If-None-Match": pdf.headers["etag"]}
         )
@@ -170,11 +171,15 @@ class TestIdempotencia:
         assert autorizada["estado"] == "autorizado" and autorizada["numero"] == saida["numero"]
         assert autorizada["substitui_referencia"] == rejeitada["referencia"]
 
-        # A mesma rejeitada não cede o número duas vezes: a segunda tentativa recebe número novo.
+        # Uma venda, uma nota (lote onb-venda-modelos): a segunda substituta da mesma rejeitada daria a segunda nota. O
+        # número que não volta duas vezes está em `test_venda_modelos.py` (irmã sem nota).
         terceira = (
             await _emitir(cliente, tenant, pedido(substitui_referencia=rejeitada["referencia"]))
         ).json()
-        assert terceira["numero"] == 2
+        assert (terceira["codigo"], terceira["referencia"]) == (
+            "TENTATIVA_ANTERIOR_NAO_FINAL",
+            nova["referencia"],
+        )
 
     async def test_onb_021_substituicao_invalida(self, cliente, tenant) -> None:
         autorizada = pedido()
@@ -484,7 +489,7 @@ class TestEventos:
             )
 
         _autorizador(transporte_falso, responde)
-        original = rota_bpe.avisar
+        original = rota_bpe.avisar_registrado
         quedas: list[int] = []
 
         async def cai_uma_vez(*args, **kwargs):
@@ -493,7 +498,7 @@ class TestEventos:
                 raise RuntimeError("o processo caiu")
             return await original(*args, **kwargs)
 
-        monkeypatch.setattr(rota_bpe, "avisar", cai_uma_vez)
+        monkeypatch.setattr(rota_bpe, "avisar_registrado", cai_uma_vez)
         extra = {"tipo": tipo, "idempotencia": "queda-0001", "dados": dados}
         with pytest.raises(RuntimeError, match="caiu"):
             await cliente.post(

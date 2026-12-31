@@ -171,7 +171,8 @@ def test_migration_0049_e_reversivel_e_nao_desce_com_dado_da_nfcom() -> None:
     _limpar()
     try:
         assert _rodar(_aceita_endpoint_62()) is True
-        assert _tamanho_do_protocolo() == 16 and _tabela_existe() == 1
+        # 17 é o tamanho da 0089, que está na cabeça.
+        assert _tamanho_do_protocolo() == 17 and _tabela_existe() == 1
 
         _semear_tenant()
         _rodar(

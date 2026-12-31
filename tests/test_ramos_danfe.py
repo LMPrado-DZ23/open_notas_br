@@ -16,12 +16,15 @@ Tudo é sintético e local: nenhum documento real, nenhuma chamada de rede.
 
 from __future__ import annotations
 
+import re
+from dataclasses import replace
 from io import BytesIO
 from xml.etree import ElementTree as ET
 
-from app.danfe.a4 import extrair_danfe_a4, gerar_danfe_a4
+from app.danfe.a4 import extrair_danfe_a4
+from app.danfe.a4_desenho import gerar_danfe_a4
 from app.danfe.cte import extrair_dacte, gerar_dacte
-from app.danfe.etiquetas import _quebrar, extrair_etiquetas, gerar_etiquetas
+from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
 from app.danfe.nfce import extrair_cupom, gerar_cupom
 from app.danfe.nfe import extrair_nfe, gerar_danfe_simplificado
@@ -90,14 +93,14 @@ class TestDanfeSimplificado:
 # NF-e — DANFE A4
 # ----------------------------------------------------------------------
 class TestDanfeA4:
-    def test_sem_corpo_imprime_traco_no_lugar_da_chave(self) -> None:
+    def test_sem_corpo_a_chave_sai_em_branco_e_e_listada_entre_os_ausentes(self) -> None:
         dados = extrair_danfe_a4(_documento_minimo("NFe", NS_NFE))
 
         assert dados.chave == ""
         assert "chave" in dados.ausentes
         texto = texto_do_pdf(gerar_danfe_a4(dados))
         assert "CHAVE DE ACESSO" in texto
-        assert "—" in texto, "sem chave o campo sai com traço, não em branco"
+        assert re.search(r"Campos não encontrados no XML: .*\bchave\b", texto)
 
     def test_numero_vazio_conta_como_ausente(self) -> None:
         dados = extrair_danfe_a4(_esvaziar(nfe(), "NFe/infNFe/ide/nNF"))
@@ -110,7 +113,7 @@ class TestDanfeA4:
 # CT-e — DACTE
 # ----------------------------------------------------------------------
 class TestDacte:
-    def test_sem_corpo_imprime_traco_no_lugar_da_chave(self) -> None:
+    def test_sem_corpo_a_chave_sai_em_branco_e_e_listada_entre_os_ausentes(self) -> None:
         dados = extrair_dacte(_documento_minimo("CTe", NS_CTE))
 
         assert dados.chave == ""
@@ -141,7 +144,7 @@ class TestDacte:
 # MDF-e — DAMDFE
 # ----------------------------------------------------------------------
 class TestDamdfe:
-    def test_sem_corpo_imprime_traco_no_lugar_da_chave(self) -> None:
+    def test_sem_corpo_a_chave_sai_em_branco_e_e_listada_entre_os_ausentes(self) -> None:
         dados = extrair_damdfe(_documento_minimo("MDFe", NS_MDFE))
 
         assert dados.chave == ""
@@ -246,19 +249,20 @@ class TestEtiquetas:
         assert dados.numero_nota == ""
         assert "numero_nota" in dados.ausentes
 
-    def test_palavra_maior_que_a_largura_nao_e_cortada(self) -> None:
-        """Endereço sem espaço (nome de condomínio, por exemplo) não é truncado: sai numa
-        linha só, mesmo passando da largura — cortar perderia o endereço."""
-        longa = "A" * 100
+    def test_palavra_maior_que_a_largura_quebra_sem_perder_nada(self) -> None:
+        """Endereço sem espaço (nome de condomínio, por exemplo) segue na linha de baixo, dentro da etiqueta."""
+        longa = "A" * 150
+        dados = replace(extrair_etiquetas(nfe()), destinatario_endereco=longa)
+        paginas = PdfReader(BytesIO(gerar_etiquetas(dados))).pages
 
-        assert _quebrar(longa, 78) == [longa]
-        assert _quebrar(f"{longa} Rua B", 78) == [longa, "Rua B"]
+        assert longa in "".join((paginas[0].extract_text() or "").split())
 
-    def test_texto_vazio_devolve_uma_linha_para_o_desenho_nao_pular(self) -> None:
-        """Endereço ausente devolve `["—"]`: o laço de desenho imprime o traço e mantém o
-        espaçamento do bloco."""
-        assert _quebrar("", 78) == ["—"]
-        assert _quebrar("   ", 78) == ["—"]
+    def test_endereco_ausente_sai_com_o_traco(self) -> None:
+        """O bloco mantém o espaçamento: o traço ocupa a linha do endereço."""
+        dados = replace(extrair_etiquetas(nfe()), destinatario_endereco="")
+        texto = PdfReader(BytesIO(gerar_etiquetas(dados))).pages[0].extract_text() or ""
+
+        assert "—" in texto.splitlines()
 
 
 # ----------------------------------------------------------------------

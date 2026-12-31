@@ -17,9 +17,17 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 SUFIXOS = ("_cents", "_ppm")
 #: Só saem na resposta: ninguém os envia.
-DE_SAIDA = {"RecebidoOut", "RecebidoDetalheOut", "ApuradoNfseOut", "CClassTribOut"}
+DE_SAIDA = {
+    "ApuradoNfseOut",
+    "CClassTribOut",
+    "ImportacaoOut",
+    "LinhaOut",
+    "PreviaOut",
+    "RecebidoDetalheOut",
+    "RecebidoOut",
+}
 #: Grupo que o motor ainda não monta: qualquer valor é 409, antes de ser lido.
-NAO_MONTADOS = {("ItemV2In", "vProdLiq_cents")}
+NAO_MONTADOS: set[tuple[str, str]] = set()
 QUE_NAO_SAO_INTEIRO = ("100.00", "100", 100.0, True)
 
 

@@ -48,27 +48,34 @@ from app.api.v2.documentos import (
     _documento,
     avisar,
     buscar_registro,
-    cancelamentos_pendentes,
     descartar_intencao_ausente,
     desde_o_pedido,
-    desfazer_pedido,
+    desfazer_tentativa,
     emissao_pode_estar_ativa,
     envio_recente,
     evento_cabe,
+    evento_de_outro_pedido,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    linha_do_pedido,
+    nao_consta_a_confirmar,
     pedido_anterior,
+    reconferir_no_envio,
+    reconsultar_cancelamentos,
     refletir_cancelamento,
     registro_da_emissao,
     registro_obrigatorio,
+    reler_pedido,
     reproduz_o_hash,
     verificar_cota,
 )
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.reconsulta import DESCRICAO_RECONSULTAR
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
+from app.contrato_v2.venda import conferir_venda, outra_nota_da_venda, travar_anterior
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, consulta_sem_resposta
@@ -77,7 +84,12 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
-from app.core.retorno_de_evento import enviado_desde, limite_da_ausencia
+from app.core.retorno_de_evento import (
+    enviado_desde,
+    ligar_pedido,
+    limite_da_ausencia,
+    registrar_pedido,
+)
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -86,6 +98,7 @@ from app.core.transmissao import (
 from app.danfe import ErroRepresentacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nf3e import gerar_danf3e
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -108,6 +121,8 @@ router = APIRouter(prefix="/nf3e", tags=["contrato-v2"])
 MODELO = ModeloV2.NF3E
 CONFIG = MODELOS[MODELO]
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
+#: Campos que o item ganhou com a NT 2027.001. Ausentes, não entram no hash de idempotência.
+CAMPOS_OPCIONAIS_DO_ITEM = ("indDevolucao", "indSemCST")
 
 
 class NF3eV2In(NF3eIn):
@@ -118,8 +133,12 @@ class NF3eV2In(NF3eIn):
     cenario_simulacao: Literal["autorizar", "rejeitar", "sem_resposta"] | None = None
 
 
-def _saida(
-    registro: DocumentoV2, documento: FiscalDocument | None, *, ja_existia: bool = False
+async def _saida(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument | None,
+    *,
+    ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = extrair_prova(documento.xml_autorizado if documento else None)
     estado = registro.estado
@@ -145,6 +164,7 @@ def _saida(
         leiaute=LEIAUTE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
+        outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
         sequencia_aviso=registro.sequencia_aviso,
         avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
@@ -188,6 +208,15 @@ def _estado_da_emissao(documento: FiscalDocument, ambiente: str) -> str:
 # ---------------------------------------------------------------------------- emissão
 
 
+def _representacao_canonica(dados: dict[str, Any]) -> dict[str, Any]:
+    """O pedido como entra no hash: a referência gravada antes dos campos novos do item continua a mesma."""
+    itens = [
+        {c: v for c, v in item.items() if not (c in CAMPOS_OPCIONAIS_DO_ITEM and v is None)}
+        for item in dados["itens"]
+    ]
+    return {**dados, "itens": itens}
+
+
 @router.post(
     "/documentos",
     dependencies=[Depends(tolerar_texto)],
@@ -216,7 +245,7 @@ async def emitir_nf3e(
     exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
     exigir_escopo_de_transmissao(tenant)
     dados = pedido.model_dump(mode="json")
-    hash_pedido = hash_canonico(dados)
+    hash_pedido = hash_canonico(_representacao_canonica(dados))
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
     existente = await registro_da_emissao(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
@@ -227,12 +256,14 @@ async def emitir_nf3e(
                 hash_recebido=hash_pedido,
             )
         response.status_code = 200
-        return _saida(existente, await _documento(db, existente), ja_existia=True)
+        return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
     exigir_inteiros(pedido)
 
     anterior: FiscalDocument | None = None
     if pedido.substitui_referencia is not None:
-        anterior = await _tentativa_anterior(db, tenant, pedido.substitui_referencia)
+        anterior = await _tentativa_anterior(
+            db, tenant, pedido.substitui_referencia, ambiente=pedido.ambiente
+        )
 
     await verificar_cota(cota, tenant)
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)
@@ -281,6 +312,7 @@ async def emitir_nf3e(
             chave_circuito=_circuito(pedido.ambiente, uf, "autorizacao"),
             reaproveitar=anterior,
             ao_persistir=ao_persistir,
+            antes_de_enviar=lambda gravado: reconferir_no_envio(db, tenant, registro, gravado),
         )
     except ErroNF3e as exc:
         # XSD oficial recusou o XML montado: nada saiu, a transação é desfeita (registro e número voltam).
@@ -332,7 +364,7 @@ async def emitir_nf3e(
         },
     )
     await db.commit()
-    return _saida(registro, documento)
+    return await _saida(db, registro, documento)
 
 
 async def _travar_documento_e_registro(
@@ -353,11 +385,11 @@ async def _documento_gravado(db: AsyncSession, registro: DocumentoV2) -> FiscalD
 
 
 async def _tentativa_anterior(
-    db: AsyncSession, tenant: Tenant, substitui: str
+    db: AsyncSession, tenant: Tenant, substitui: str, *, ambiente: str
 ) -> FiscalDocument | None:
-    """ONB-021/022: só tentativa terminada sem nota e ainda não substituída. O número dela é reaproveitado só
+    """ONB-021/022: só tentativa terminada sem nota, numa venda sem outra nota. O número dela é reaproveitado uma vez só,
     com a prova de que não foi consumido no autorizador (`servico.numero_reaproveitavel`)."""
-    await travar(db, tenant.id, f"v2:{MODELO}:{substitui}")
+    raiz = await travar_anterior(db, tenant, MODELO, substitui)
     anterior = await buscar_registro(db, tenant, MODELO, substitui)
     if anterior is None:
         raise ErroDeCliente(
@@ -368,6 +400,8 @@ async def _tentativa_anterior(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=f"a referência anterior está em {anterior.estado}",
         )
+    # Uma venda, uma nota: a cadeia inteira, não só a anterior direta.
+    await conferir_venda(db, tenant, MODELO, raiz, ambiente=ambiente)
     ja_substituida = await db.scalar(
         select(DocumentoV2.referencia).where(
             DocumentoV2.tenant_id == tenant.id,
@@ -375,12 +409,8 @@ async def _tentativa_anterior(
             DocumentoV2.substitui_referencia == substitui,
         )
     )
-    if ja_substituida is not None:
-        raise ErroDeCliente(
-            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-            detalhe=f"a referência {substitui} já foi substituída por {ja_substituida}",
-        )
-    return await _documento(db, anterior)
+    # O número já foi para a outra substituta (que terminou sem nota): esta recebe um novo.
+    return None if ja_substituida is not None else await _documento(db, anterior)
 
 
 # ---------------------------------------------------------------------------- consulta
@@ -397,13 +427,14 @@ async def consultar_nf3e(
     db: AsyncSession = Depends(get_session),
 ) -> DocumentoV2Out:
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
-    return _saida(registro, await _documento(db, registro))
+    return await _saida(db, registro, await _documento(db, registro))
 
 
 @router.post(
     "/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
     summary="Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)",
+    description=DESCRICAO_RECONSULTAR,
 )
 async def reconsultar_nf3e(
     referencia: str,
@@ -415,17 +446,22 @@ async def reconsultar_nf3e(
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     if registro.estado == "cancelamento_pendente":
-        pendentes = await cancelamentos_pendentes(db, registro)
-        await db.commit()
-        for pendente in pendentes:
-            await reconsultar_evento_nf3e(referencia, pendente, tenant, db, transporte_real)
-        await db.refresh(registro)
-        return _saida(registro, documento)
+        await reconsultar_cancelamentos(
+            db,
+            tenant,
+            registro,
+            lambda pendente: reconsultar_evento_nf3e(
+                referencia, pendente, tenant, db, transporte_real
+            ),
+        )
+        return await _saida(db, registro, await _documento(db, registro))
     # SOAP Fault não prova que a NF3e ficou de fora: a reconsulta decide (e libera o número com 217).
     if documento is None or not (
-        registro.estado in A_RECONSULTAR or documento.codigo_status == servico.RECUSA_ENVELOPE
+        registro.estado in A_RECONSULTAR
+        or nao_consta_a_confirmar(registro)
+        or documento.codigo_status == servico.RECUSA_ENVELOPE
     ):
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
     url = await _url(
         db,
@@ -437,7 +473,11 @@ async def reconsultar_nf3e(
     await db.commit()
     try:
         situacao = await servico.reconsultar(
-            db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
+            db,
+            documento,
+            transporte=_simulado(registro.ambiente, transporte_real),
+            url=url,
+            ator=tenant.api_key_prefix,
         )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
@@ -486,13 +526,15 @@ async def reconsultar_nf3e(
         detalhe={"chave": documento.chave, "cstat": situacao.cstat, "idempotency_key": referencia},
     )
     await db.commit()
-    return _saida(registro, documento)
+    return await _saida(db, registro, documento)
 
 
 def _com_sha(corpo: bytes, media: str) -> Response:
     resumo = hashlib.sha256(corpo).hexdigest()
     return Response(
-        content=corpo, media_type=media, headers={"ETag": f'"{resumo}"', "X-Sha256": resumo}
+        content=corpo,
+        media_type=media,
+        headers={"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"},
     )
 
 
@@ -537,7 +579,10 @@ async def pdf_nf3e(
     xml = documento.xml_autorizado if com_prova else documento.xml_assinado
     try:
         pdf = await gerar_pdf(
-            gerar_danf3e, (xml or "").encode("utf-8"), simulacao=registro.ambiente == "simulacao"
+            gerar_danf3e,
+            (xml or "").encode("utf-8"),
+            simulacao=registro.ambiente == "simulacao",
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
@@ -570,7 +615,7 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
 
 
 async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool) -> EventoV2Out:
-    registrado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    registrado = await linha_do_pedido(db, evento)
     return EventoV2Out(
         tipo=evento.tipo,
         idempotencia=evento.idempotencia,
@@ -585,9 +630,8 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
 async def _marcar_registrado(
     db: AsyncSession, tenant: Tenant, registro: DocumentoV2, evento: EventoV2, gravado: NfeEvento
 ) -> None:
-    evento.nfe_evento_id = gravado.id
-    evento.estado = "registrado"
-    evento.rejeicao = None
+    if not registrar_pedido(evento, gravado, duplicidade=evento_nf3e.CSTAT_DUPLICADO):
+        return
     await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
     if gravado.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO:
         registro.estado = "cancelado"
@@ -717,6 +761,10 @@ async def pedir_evento_nf3e(
     certificado = await servico.certificado_do_emitente(
         db, tenant.id, cnpj_da_chave(documento.chave)
     )
+    # As travas antes do pedido: gravá-lo já trava a linha do registro (chave estrangeira), e dois pedidos se esperariam. A do
+    # evento, que o serviço toma de novo, vem antes das linhas (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`).
+    await travar(db, tenant.id, servico.trava_do_evento(documento.chave, definicao.codigo))
+    await _travar_documento_e_registro(db, registro, documento)
     evento = existente or EventoV2(
         tenant_id=tenant.id,
         documento_id=registro.id,
@@ -727,15 +775,17 @@ async def pedir_evento_nf3e(
     # Repetição de um pedido que a reconsulta provou não registrado: a intenção sem prova dele é reaproveitada.
     anterior = await db.get(NfeEvento, existente.nfe_evento_id) if existente else None
     evento.estado = "situacao_incerta"
-    evento.created_at = datetime.now(UTC)
+    evento.created_at = tentativa = datetime.now(UTC)
     db.add(evento)
     # Persistente antes do serviço: o cancelamento já registrado (pelo v1) volta sem commit, e o evento é relido.
-    await db.flush()
-    await _travar_documento_e_registro(db, registro, documento)
     await refletir_cancelamento(db, registro)
 
+    ja_existia = False
+
     def ligar(intencao: NfeEvento) -> None:
-        evento.nfe_evento_id = intencao.id
+        nonlocal ja_existia
+        ja_existia = evento_de_outro_pedido(evento, intencao)
+        ligar_pedido(evento, intencao)
 
     transporte = _simulado(registro.ambiente, transporte_real)
     chave_circuito = _circuito(registro.ambiente, uf, "evento")
@@ -767,15 +817,12 @@ async def pedir_evento_nf3e(
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
-        await desfazer_pedido(db, evento, antes_do_pedido)
-        await db.refresh(documento)
-        await _travar_documento_e_registro(db, registro, documento)
+        await desfazer_tentativa(db, tenant, registro, evento, antes_do_pedido, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
     except CircuitoAberto as exc:
-        await desfazer_pedido(db, evento, antes_do_pedido)
-        await _travar_documento_e_registro(db, registro, documento)
+        await desfazer_tentativa(db, tenant, registro, evento, antes_do_pedido, tentativa=tentativa)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -836,7 +883,7 @@ async def pedir_evento_nf3e(
         },
     )
     await db.commit()
-    return await _saida_evento(db, evento, ja_existia=False)
+    return await _saida_evento(db, evento, ja_existia=ja_existia)
 
 
 async def _montador(
@@ -926,7 +973,11 @@ async def reconsultar_evento_nf3e(
     await db.commit()
     try:
         situacao = await servico.reconsultar(
-            db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
+            db,
+            documento,
+            transporte=_simulado(registro.ambiente, transporte_real),
+            url=url,
+            ator=tenant.api_key_prefix,
         )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
@@ -947,13 +998,15 @@ async def reconsultar_evento_nf3e(
         ) from exc
     # A trava de quem envia o evento (a mesma do serviço), antes do documento, como nos transportes: o cancelamento pela
     # v1, que relê a linha sem travar o documento, não a vê sumir no meio.
-    await travar(db, tenant_id, f"evento:nf3e:{chave_do_documento}:{definicao.codigo}")
+    await travar(db, tenant_id, servico.trava_do_evento(chave_do_documento, definicao.codigo))
     # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
     documento = await _travar_documento_e_registro(db, registro, documento)
-    await db.refresh(evento, with_for_update=True)
+    await reler_pedido(db, evento)
     if evento.estado != "situacao_incerta":
         await db.commit()
-        return await _saida_evento(db, evento, ja_existia=True)
+        # A sequência é de evento de outro sistema: o serviço soltou este pedido, com a trilha, ao gravar esta consulta.
+        solto = evento.estado == "nao_registrado" and evento.id in situacao.pedidos_soltos
+        return await _saida_evento(db, evento, ja_existia=not solto)
     # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`). Sem ligação, o serviço a apagou
     # porque nada saiu, e o processo caiu antes de desfazer o pedido.
     gravado = (
@@ -965,6 +1018,8 @@ async def reconsultar_evento_nf3e(
         gravado = await _registro_que_reproduz(
             db, registro, documento, evento, str(definicao.codigo)
         )
+        if gravado is not None:
+            ligar_pedido(evento, gravado)
     if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif (

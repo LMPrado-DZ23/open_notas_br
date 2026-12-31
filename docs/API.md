@@ -987,7 +987,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
-- `409`: Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado
+- `409`: Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado; ou NF-e em EPEC sem o evento registrado
 - `504`: Autorizador inacessível ou SOAP Fault: pode ter sido recebido; a linha fica em sem_confirmacao
 - `422`: Validation Error
 
@@ -2811,14 +2811,14 @@ XML autorizado com o protocolo (nfeProc); em contingência, o assinado
 
 ### `POST /v2/{modelo}/documentos/{referencia}/eventos`
 
-Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova
+Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o cancelamento dela) com prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `referencia` | path | sim | string |  |
 
-Corpo: `application/json`: EventoV2In
+Corpo: `application/json`: EventoNfeV2In
 
 - `201`: Successful Response
 - `422`: Validation Error
@@ -3145,7 +3145,7 @@ Corpo: `application/json`: ManifestacaoRecebidoIn
 
 ### `POST /v2/recebidos/{chave}/eventos`
 
-Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)
+Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -3159,12 +3159,12 @@ Corpo: `application/json`: EventoRecebidoV2In
 - `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
 - `409`: Idempotência com outro corpo, prazo vencido ou estado que não permite
 - `422`: Evento inexistente no modelo ou `dados` inválido
-- `504`: Autorizador sem resposta: reconsulte o evento antes de repetir
+- `504`: Autorizador sem resposta: no CT-e, reconsulte o evento antes de repetir; na NF-e, repita o mesmo pedido
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v2/recebidos/{chave}/eventos`
 
-Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova
+Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -3177,7 +3177,7 @@ Eventos que o tenant registrou sobre o documento recebido (manifestação, desac
 
 ### `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar`
 
-Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)
+Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -3690,6 +3690,94 @@ Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
 | `Authorization` | header | não | string |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+## importacoes
+
+### `POST /v2/{modelo}/importacoes`
+
+Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+
+Corpo: `multipart/form-data`: EnvioDaImportacaoIn
+
+- `201`: Successful Response
+- `400`: O formulário não pôde ser lido (IMPORTACAO_ENVIO_ILEGIVEL)
+- `408`: O arquivo não chegou inteiro no prazo (IMPORTACAO_ENVIO_LENTO)
+- `413`: Arquivo acima de 5 MiB
+- `422`: Arquivo ilegível, coluna desconhecida ou emitente inválido
+- `429`: O tenant já tem o máximo de importações abertas (IMPORTACAO_LIMITE), ou há envios demais agora (IMPORTACAO_FILA_CHEIA, com `Retry-After`)
+
+### `GET /v2/{modelo}/importacoes/{importacao_id}`
+
+Progresso da importação: linhas por situação e documentos por estado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/importacoes/{importacao_id}/linhas`
+
+Resultado por linha: situação, motivo e documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+| `situacao` | query | não | recusada\|valida\|na_fila\|enviada\|nao_emitida |  |
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/importacoes/{importacao_id}/confirmar`
+
+Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+Corpo: `application/json`: ConfirmacaoIn
+
+- `202`: Successful Response
+- `409`: Já confirmada, ou hash diferente do da prévia
+- `410`: Prévia vencida
+- `422`: Nenhuma linha válida
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/{modelo}/importacoes/{importacao_id}/cancelar`
+
+Cancela as linhas ainda não enviadas, ou descarta a prévia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+- `202`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/importacoes/{importacao_id}/recusadas`
+
+CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+- `200`: Separador `;`, UTF-8 com BOM; célula que a planilha leria como fórmula vem com apóstrofo
+- `410`: O conteúdo das linhas passou do prazo de guarda e foi apagado
 - `422`: Validation Error
 
 ## integra-contador
@@ -4501,7 +4589,7 @@ Corpo: `application/json`: ConsultaReciboNfceSimuladaIn
 
 ### `GET /v1/nfce/{chave}/situacao`
 
-Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)
+Consulta a situação da NFC-e modelo 65 na SEFAZ
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -4697,7 +4785,7 @@ Corpo: `application/json`: PedidoNfeIn
 
 ### `GET /v1/nfe/{chave}/situacao`
 
-Consulta a situação da NF-e na SEFAZ (não altera nada)
+Consulta a situação da NF-e na SEFAZ
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -5256,7 +5344,9 @@ Gera DANFE ou etiquetas a partir do XML autorizado
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `formato` | query | não | string | danfe, danfe_simplificado, etiquetas (NF-e), danfse (NFS-e) ou outro formato de GET /v1/representacoes (dacte, dacte_os, damdfe, cupom) |
-| `volumes` | query | não | integer | Quantidade de etiquetas. Sem isso, usa o transp/vol do XML. |
+| `volumes` | query | não | integer | Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem. |
+| `volume_inicial` | query | não | integer | Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total. |
+| `quantidade` | query | não | integer | Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume. |
 
 Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 
@@ -6007,6 +6097,7 @@ Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento
 | `chave` | query | sim | string |  |
 | `uf` | query | sim | string |  |
 | `ambiente` | query | sim | 1\|2 | 1 produção, 2 homologação |
+| `confirmar` | query | não | boolean | Pede para tirar a marca "SITUAÇÃO A CONFIRMAR" que uma consulta anterior deixou no documento autorizado. Ela só sai se esta consulta responde 100 ou 150 com o protocolo gravado e não lista cancelamento nem substituição; senão a resposta traz o código da marca com `autorizada` falso. Exige o escopo `emissao`, fica na trilha de auditoria e, sem marca, é 422. |
 
 - `200`: Successful Response
 - `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio

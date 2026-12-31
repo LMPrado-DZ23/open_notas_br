@@ -7,6 +7,26 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* **NF-e e NFC-e com `cStat` 120 ("Autorizado o uso da NF-e, com alerta", NT 2026.002 v1.11, em produção desde 05/10/2026) são
+  autorizadas**, na `/v1` e na `/v2`. Antes saíam como rejeitadas. No `/v2`, os alertas da SEFAZ vêm em `avisos`
+  (`ALERTA_SEFAZ_<cMsg>`), também os que acompanham uma rejeição; sem alerta, a resposta não muda.
+* NF-e e NFC-e com 100, 120, 150 ou 104 sem o protocolo da própria nota ficam em `situacao_incerta` (na `/v1`, fatura em
+  processamento; na contingência, `sem_confirmacao`), e não mais rejeitadas.
+* Documento gravado como `rejeitado` com `cStat` 120 por versão anterior aparece em `situacao_incerta` e em `GET /v2/pendentes`: a
+  reconsulta (`/v2`) ou a reconciliação (`/v1`) grava a prova, sem reemitir. Até lá a venda não aceita outra nota. A emitida em
+  contingência é consultada sozinha pelo worker.
+* Venda reemitida com a mesma chave depois de um 120: a consulta devolve a chave e a autorização à primeira nota, agora também em
+  contingência (off-line, EPEC e FS-DA) e pelas rotas da `/v1`. A substituta em contingência que ainda não saiu espera o desfecho da primeira;
+  nas últimas 6 horas do prazo dela sai mesmo sem ele, com `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`. A EPEC sem o
+  evento registrado, que não tem impresso, continua esperando, salvo se o autorizador respondeu 573 ou 485 (já tem o evento). Se a
+  primeira já está autorizada, a EPEC sem o evento só sai quando a consulta da chave dela traz o registro. Sem ele, 504 com a referência da
+  primeira, e a substituta segue pendente.
+* `POST /v1/contingencia/{chave}/transmitir` responde 409 à NF-e em EPEC cujo evento não foi registrado. Antes a enviava, e o autorizador a
+  recusava (468).
+* A resposta do envio da NF-e e da NFC-e só autoriza com o `tpAmb` do ambiente e, quando vem, o `digVal` do XML enviado, na `/v1` e na
+  `/v2`. Se um deles diverge, a nota fica sem desfecho e a consulta decide. Antes a `/v1` devolvia `autorizada: true`.
+* `cenario_simulacao` da NF-e e da NFC-e ganha `autorizar_com_alerta`.
+* `POST /v1/nfe/{chave}/reconciliar` e o da NFC-e passam a fechar a fatura como autorizada quando a consulta traz a prova.
 * `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a
   partir de 01/03/2027** (NT 2027.001, rejeição 365), e não mais desde 01/01/2027. O aviso
   `TOTAL_COM_CBS_IBS_DE_TESTE` passa a existir só na NF-e, na NFC-e e na NFS-e nacional.
@@ -16,7 +36,14 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   lá o documento sai com o aviso `SIMPLES_REGRA_ADIADA`. A rejeição 315 passa a alcançar o CRT 2 e o CRT 1 com `tpRegimeIBSCBS` 1.
 * BP-e, BP-e TA e BP-e TM: **alíquota do IBS e da CBS fora do ano passa a receber 422** (rejeições 316, 321 e 326; NT BP-e 2026.004 v1.02).
 * NFGás: `fatorPCS` e `fatorPTZ` não multiplicam mais o valor do item (rejeições 435 e 1050), porque a NT 2026.004 v1.02 os retirou da conta.
-* `cClass` 9000101 (ajuste de valor negativo) aceito em NF3e, NFCom, NFAg e NFGás.
+* `cClass` 9000101 (ajuste de valor negativo) aceito em NF3e, NFCom, NFAg e NFGás, **só nas condições da rejeição 1093**: um por documento,
+  CST 410 e cClassTrib 410999, sem tributo, quantidade 1, e `vProd` que zera a soma negativa dos outros itens sem passar do IBS mais a CBS do
+  `vTotDFe`. Antes de 01/03/2027 é 422.
+* NF3e: item de dedução (`cClass` 5xxxxxx), `indDevolucao` e `indSemCST`. `ICMS` deixa de ser obrigatório: cada item leva `ICMS` ou
+  `indSemCST`. NFCom: `indDevolucao`.
+* NF3e, NFCom, NFAg e NFGás: total com soma negativa é 422 com a rejeição do campo. Soma de -0,01 vai como 0,00 desde 11/01/2027 em
+  homologação e 18/01/2027 em produção; entre 01/01/2027 e a véspera, a soma negativa de IBS, CBS, Simples, estorno e valor líquido também.
+* NFGás, nas mesmas datas: **o `vNF` passa a somar o ICMS ST** (rejeição 460), e o valor líquido passa em item com `indSemCST`.
 * CBS de 2027 conferida antes do envio (rejeições 1037 e 326): no cClassTrib de alíquota padrão só passa 10,4%, com as exceções
   de cada nota técnica (tributação regular, `gALCZFMCBS`, compra da União e Simples em excesso de sublimite).
 * NFAg e NFGás com CBS zero em 2027: decide o regime de `PUT /v1/me/config-fiscal` com `regime_inicio`. Regime normal, Simples

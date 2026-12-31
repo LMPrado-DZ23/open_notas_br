@@ -26,8 +26,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from reportlab.lib.utils import TimeStamp
-from reportlab.pdfgen import canvas
 
+from app.danfe.marca_dagua import CanvasComMarca
 from app.nfe.validacao import ErroValidacaoNFe, _parse_xml
 
 #: Ordem de preferência da data do documento (namespace qualquer: NF-e, CT-e, MDF-e, NFS-e).
@@ -83,9 +83,9 @@ def _carimbo(momento: datetime) -> TimeStamp:
     return carimbo
 
 
-def novo_canvas(destino: Any, **opcoes: Any) -> canvas.Canvas:
-    """`canvas.Canvas` invariante, com a data do documento em curso (se houver)."""
-    pdf = canvas.Canvas(destino, invariant=1, **opcoes)
+def novo_canvas(destino: Any, **opcoes: Any) -> CanvasComMarca:
+    """`canvas.Canvas` invariante, com a data do documento em curso (se houver) e a marca da situação dele."""
+    pdf = CanvasComMarca(destino, invariant=1, **opcoes)
     momento = _MOMENTO.get()
     if momento is not None:
         pdf._doc._timeStamp = _carimbo(momento)

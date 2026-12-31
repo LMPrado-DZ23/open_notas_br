@@ -1384,7 +1384,7 @@
           "tipo": "cancelamento"
         }
       },
-      "corpo_da_rota": "EventoV2In",
+      "corpo_da_rota": "EventoNfeV2In",
       "escopos": [
         "emissao",
         "eventos"
@@ -1426,7 +1426,7 @@
           },
           "dados": {
             "type": "object",
-            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo"
+            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo. Na `conciliacao_financeira` é `{detPag: [{tPag, vPag_cents, dPag, ...}]}`, com `vPag_cents` inteiro e `dPag` em AAAA-MM-DD; no `cancelamento_conciliacao`, `{nProtEvento}`. No `insucesso_entrega` da NF-e, `{dhTentativaEntrega, tpMotivo, hashTentativaEntrega, ...}`, só com o hash da imagem; no `ator_interessado`, `{autXML: {CNPJ ou CPF}, tpAutorizacao}`; no `comprovante_entrega`, `{dhEntrega, nDoc, xNome, hashComprovante, ...}`; na `prorrogacao_1_prazo` e na `prorrogacao_2_prazo`, `{itemPedido: [{numItem, qtdeItem_dec}]}`"
           },
           "confirmacao": {
             "type": "string",
@@ -1460,7 +1460,7 @@
           "tipo": "carta_correcao"
         }
       },
-      "corpo_da_rota": "EventoV2In",
+      "corpo_da_rota": "EventoNfeV2In",
       "escopos": [
         "emissao",
         "eventos"
@@ -1499,7 +1499,7 @@
           },
           "dados": {
             "type": "object",
-            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo"
+            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo. Na `conciliacao_financeira` é `{detPag: [{tPag, vPag_cents, dPag, ...}]}`, com `vPag_cents` inteiro e `dPag` em AAAA-MM-DD; no `cancelamento_conciliacao`, `{nProtEvento}`. No `insucesso_entrega` da NF-e, `{dhTentativaEntrega, tpMotivo, hashTentativaEntrega, ...}`, só com o hash da imagem; no `ator_interessado`, `{autXML: {CNPJ ou CPF}, tpAutorizacao}`; no `comprovante_entrega`, `{dhEntrega, nDoc, xNome, hashComprovante, ...}`; na `prorrogacao_1_prazo` e na `prorrogacao_2_prazo`, `{itemPedido: [{numItem, qtdeItem_dec}]}`"
           },
           "confirmacao": {
             "type": "string",
@@ -1526,13 +1526,13 @@
     },
     {
       "nome": "registrar_evento",
-      "descricao": "ESCRITA: registra no autorizador um evento do documento, além do cancelamento e da carta de correção (encerramento e inclusão de condutor do MDF-e, cancelamento por substituição da NFC-e, eventos de entrega do CT-e, confirmação ou rejeição da NFS-e...). O `tipo` aceito depende do `modelo`. Tem efeito fiscal. Idempotente por `idempotencia`.",
+      "descricao": "ESCRITA: registra no autorizador um evento do documento, além do cancelamento e da carta de correção (encerramento e inclusão de condutor do MDF-e, cancelamento por substituição da NFC-e, conciliação financeira da NF-e e da NFC-e, insucesso na entrega, comprovante de entrega, ator interessado e prorrogação da suspensão do ICMS da NF-e, eventos de entrega do CT-e, confirmação ou rejeição da NFS-e...). O `tipo` aceito depende do `modelo`. Tem efeito fiscal. Idempotente por `idempotencia`.",
       "rota": "POST /v2/{modelo}/documentos/{referencia}/eventos",
       "valores_fixos": {
         "caminho": {},
         "corpo": {}
       },
-      "corpo_da_rota": "EventoV2In",
+      "corpo_da_rota": "EventoNfeV2In",
       "escopos": [
         "emissao",
         "eventos"
@@ -1553,6 +1553,7 @@
           "modelo": {
             "type": "string",
             "enum": [
+              "nfe",
               "nfce",
               "nfse-nacional",
               "cte",
@@ -1569,20 +1570,29 @@
             "type": "string",
             "enum": [
               "alteracao_pagamento",
+              "ator_interessado",
               "cancelamento_comprovante",
+              "cancelamento_conciliacao",
               "cancelamento_insucesso",
+              "cancelamento_prorrogacao_1",
+              "cancelamento_prorrogacao_2",
               "cancelamento_substituicao",
+              "cancelamento_vinculacao",
               "comprovante_entrega",
+              "conciliacao_financeira",
               "confirmacao_prestador",
               "encerramento",
               "inclusao_condutor",
               "inclusao_dfe",
               "insucesso_entrega",
               "pagamento_operacao",
+              "prorrogacao_1_prazo",
+              "prorrogacao_2_prazo",
               "registro_multimodal",
-              "rejeicao_prestador"
+              "rejeicao_prestador",
+              "vinculacao_pagamento"
             ],
-            "description": "nfce: cancelamento_substituicao; nfse-nacional: confirmacao_prestador, rejeicao_prestador; cte: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; cte-simplificado: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; mdfe: encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento"
+            "description": "nfe: conciliacao_financeira, cancelamento_conciliacao, insucesso_entrega, cancelamento_insucesso, comprovante_entrega, cancelamento_comprovante, ator_interessado, prorrogacao_1_prazo, prorrogacao_2_prazo, cancelamento_prorrogacao_1, cancelamento_prorrogacao_2, vinculacao_pagamento, cancelamento_vinculacao; nfce: cancelamento_substituicao, conciliacao_financeira, cancelamento_conciliacao, vinculacao_pagamento, cancelamento_vinculacao; nfse-nacional: confirmacao_prestador, rejeicao_prestador; cte: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; cte-simplificado: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; mdfe: encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento"
           },
           "idempotencia": {
             "type": "string",
@@ -1591,7 +1601,7 @@
           },
           "dados": {
             "type": "object",
-            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo"
+            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo. Na `conciliacao_financeira` é `{detPag: [{tPag, vPag_cents, dPag, ...}]}`, com `vPag_cents` inteiro e `dPag` em AAAA-MM-DD; no `cancelamento_conciliacao`, `{nProtEvento}`. No `insucesso_entrega` da NF-e, `{dhTentativaEntrega, tpMotivo, hashTentativaEntrega, ...}`, só com o hash da imagem; no `ator_interessado`, `{autXML: {CNPJ ou CPF}, tpAutorizacao}`; no `comprovante_entrega`, `{dhEntrega, nDoc, xNome, hashComprovante, ...}`; na `prorrogacao_1_prazo` e na `prorrogacao_2_prazo`, `{itemPedido: [{numItem, qtdeItem_dec}]}`"
           },
           "confirmacao": {
             "type": "string",
@@ -1611,6 +1621,36 @@
             "if": {
               "properties": {
                 "modelo": {
+                  "const": "nfe"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "tipo": {
+                  "enum": [
+                    "conciliacao_financeira",
+                    "cancelamento_conciliacao",
+                    "insucesso_entrega",
+                    "cancelamento_insucesso",
+                    "comprovante_entrega",
+                    "cancelamento_comprovante",
+                    "ator_interessado",
+                    "prorrogacao_1_prazo",
+                    "prorrogacao_2_prazo",
+                    "cancelamento_prorrogacao_1",
+                    "cancelamento_prorrogacao_2",
+                    "vinculacao_pagamento",
+                    "cancelamento_vinculacao"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "modelo": {
                   "const": "nfce"
                 }
               }
@@ -1619,7 +1659,11 @@
               "properties": {
                 "tipo": {
                   "enum": [
-                    "cancelamento_substituicao"
+                    "cancelamento_substituicao",
+                    "conciliacao_financeira",
+                    "cancelamento_conciliacao",
+                    "vinculacao_pagamento",
+                    "cancelamento_vinculacao"
                   ]
                 }
               }

@@ -95,17 +95,16 @@ _COM_TPAMB = [c for c in CASOS if c[0] != "nfse"]
     ("documento", "formato", "construir"), _COM_TPAMB, ids=[c[1] for c in _COM_TPAMB]
 )
 def test_marca_de_simulacao_distinta_da_de_homologacao(documento, formato, construir):
-    from app.danfe.comum import TEXTO_HOMOLOGACAO, TEXTO_SIMULACAO
+    from app.danfe.comum import TEXTO_HOMOLOGACAO
 
-    from tests.golden_pdf import colapsar, texto_normalizado
+    from tests.golden_pdf import colapsar, faixa_em_toda_folha, texto_normalizado
     from tests.test_golden_representacoes import sobreposicoes
 
     registrar_todas()
     xml = construir()
     simulado = gerar(documento, xml, formato=formato, simulacao=True)
     texto = colapsar(texto_normalizado(simulado))
-    assert colapsar(TEXTO_SIMULACAO) in texto
+    assert faixa_em_toda_folha(simulado)
     assert colapsar(TEXTO_HOMOLOGACAO[documento]) not in texto
     assert sobreposicoes(simulado) == []
-    normal = colapsar(texto_normalizado(gerar(documento, xml, formato=formato)))
-    assert colapsar(TEXTO_SIMULACAO) not in normal
+    assert not faixa_em_toda_folha(gerar(documento, xml, formato=formato))

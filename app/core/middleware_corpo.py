@@ -15,7 +15,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.contrato_v2 import processamento
-from app.core.catalogo_erros import CodigoErro, problema
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.errors import Problema, validacao
 from app.nfe.dfe import MAX_DOCZIP_B64
 
@@ -31,6 +31,8 @@ LIMITES_DE_ARQUIVO: tuple[tuple[re.Pattern[str], int], ...] = (
     (re.compile(r"/v1/me/certificados$"), 2 * UM_MIB),
     # CSV e XML autorizado de até 5 MiB.
     (re.compile(r"/v1/(lotes|representacoes)$"), 6 * UM_MIB),
+    # Importação em lote da NFS-e: CSV ou TXT de até 5 MiB.
+    (re.compile(r"/v2/nfse-(nacional|municipal)/importacoes$"), 6 * UM_MIB),
     # Termo de até 2.000.000 caracteres em base64.
     (re.compile(r"/v1/integra-contador/procuradores/termo$"), 3 * UM_MIB),
     # XML assinado em base64: o mesmo teto do `docZip`.
@@ -39,6 +41,10 @@ LIMITES_DE_ARQUIVO: tuple[tuple[re.Pattern[str], int], ...] = (
     (re.compile(r"/v1/transportes/cte/[^/]+/(comprovante|insucesso)-entrega$"), 15 * UM_MIB),
     (re.compile(r"/v2/(cte|cte-simplificado)/documentos/[^/]+/eventos$"), 15 * UM_MIB),
 )
+
+
+#: Rota que autentica antes de ler o próprio corpo: aqui ele só é contado enquanto passa, e não guardado.
+LIDO_PELA_ROTA = re.compile(r"/v2/nfse-(nacional|municipal)/importacoes$")
 
 
 def limite_do_caminho(caminho: str) -> int:
@@ -58,6 +64,25 @@ def _declarado(valores: list[str]) -> int | None:
     return int(valor)
 
 
+def _acima_do_limite(limite: int) -> str:
+    return f"o corpo passa do limite de {limite} bytes desta rota"
+
+
+def _contado(receive: Receive, limite: int) -> Receive:
+    """O corpo pedaço a pedaço, para quem o lê na rota: passou do teto, a leitura dela é interrompida com o 413."""
+    total = 0
+
+    async def contar() -> Message:
+        nonlocal total
+        mensagem = await receive()
+        total += len(mensagem.get("body", b""))
+        if total > limite:
+            raise ErroDeCliente(CodigoErro.CORPO_GRANDE_DEMAIS, detalhe=_acima_do_limite(limite))
+        return mensagem
+
+    return contar
+
+
 async def _recusar(recusa: Problema, scope: Scope, receive: Receive, send: Send) -> None:
     """A recusa sai antes da autenticação: sem saber a conta, o `/v2` não tem como provar nada (ONB-080)."""
     corpo = recusa.para_dict()
@@ -67,7 +92,7 @@ async def _recusar(recusa: Problema, scope: Scope, receive: Receive, send: Send)
 
 
 class LimiteDoCorpo:
-    """Middleware ASGI puro: o corpo é contado antes de chegar à aplicação."""
+    """Middleware ASGI puro: o corpo é contado antes de chegar à aplicação (em `LIDO_PELA_ROTA`, enquanto ela o lê)."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -84,6 +109,9 @@ class LimiteDoCorpo:
             return
         lidas: deque[Message] = deque()
         total = declarado or 0
+        if total <= limite and LIDO_PELA_ROTA.search(scope["path"]):
+            await self.app(scope, _contado(receive, limite), send)
+            return
         if total <= limite:
             total = 0
             while True:
@@ -95,7 +123,7 @@ class LimiteDoCorpo:
         if total > limite:
             corpo = problema(
                 CodigoErro.CORPO_GRANDE_DEMAIS,
-                detalhe=f"o corpo passa do limite de {limite} bytes desta rota",
+                detalhe=_acima_do_limite(limite),
                 instancia=scope["path"],
             )
             await _recusar(corpo, scope, receive, send)

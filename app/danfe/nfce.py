@@ -16,12 +16,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from io import BytesIO
 
 from reportlab.lib import colors
 from reportlab.lib.units import mm
-from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
@@ -31,12 +30,16 @@ from app.danfe.comum import (
     contingencia_atual,
     data_hora_completa,
     desenhar_avisos,
+    desenhar_qr,
     em_contingencia_offline,
     epec_registrado,
+    observacao_do_monofasico,
     protocolo_com_data,
     qr_para_imagem,
 )
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import decimal_do_xml, moeda, quebrar
+from app.nfe.veredito import NS, ler_alertas
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
@@ -91,6 +94,8 @@ class DadosCupom:
     qr_code: str = ""
     url_consulta: str = ""
     informacoes_fisco: str = ""
+    #: O `xMsg` da autorização com alerta (120), que a divisão VIII também recebe.
+    alertas: list[str] = field(default_factory=list)
     informacoes_adicionais: str = ""
     ausentes: list[str] = field(default_factory=list)
 
@@ -131,15 +136,6 @@ def _procurar(raiz, *caminhos: str) -> str:
             if valor:
                 return valor
     return ""
-
-
-def _moeda(valor: str) -> str:
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except (InvalidOperation, ValueError):
-        return valor
 
 
 def _data(valor: str) -> str:
@@ -187,14 +183,14 @@ def _identificacao_do_consumidor(raiz) -> str:
 
 
 def _acrescimos(raiz) -> str:
-    """Frete, seguro e outras despesas somados (manual 6.0, item 3.1.3); vazio quando não há."""
-    total = Decimal(0)
-    for campo in ("vFrete", "vSeg", "vOutro"):
-        try:
-            total += Decimal(_procurar(raiz, f"NFe/infNFe/total/ICMSTot/{campo}") or "0")
-        except InvalidOperation:
-            continue
-    return _moeda(str(total)) if total > 0 else ""
+    """Frete, seguro e outras despesas somados (manual 6.0, item 3.1.3); vazio quando não há ou quando uma parcela não é
+    número: soma parcial não sai."""
+    parcelas = [
+        decimal_do_xml(_procurar(raiz, f"NFe/infNFe/total/ICMSTot/{campo}") or "0")
+        for campo in ("vFrete", "vSeg", "vOutro")
+    ]
+    total = sum((p for p in parcelas if p is not None), Decimal(0))
+    return moeda(total) if None not in parcelas and total > 0 else ""
 
 
 def _pagamentos(raiz) -> list[tuple[str, str]]:
@@ -204,7 +200,7 @@ def _pagamentos(raiz) -> list[tuple[str, str]]:
         if local(elemento.tag) != "detPag":
             continue
         tpag = _procurar(elemento, "tPag")
-        formas.append((FORMAS_PAGAMENTO.get(tpag, tpag), _moeda(_procurar(elemento, "vPag"))))
+        formas.append((FORMAS_PAGAMENTO.get(tpag, tpag), moeda(_procurar(elemento, "vPag"))))
     return formas
 
 
@@ -253,18 +249,26 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         consumidor_identificacao=_identificacao_do_consumidor(raiz),
         consumidor_nome=_procurar(raiz, "NFe/infNFe/dest/xNome"),
         consumidor_endereco=_endereco_do_consumidor(raiz),
-        valor_produtos=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vProd")),
+        valor_produtos=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vProd")),
         valor_acrescimos=_acrescimos(raiz),
-        valor_desconto=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
-        valor_total=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF")),
+        valor_desconto=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
+        valor_total=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF")),
         forma_pagamento=FORMAS_PAGAMENTO.get(tpag, tpag),
-        valor_pago=_moeda(_procurar(raiz, "NFe/infNFe/pag/detPag/vPag")),
+        valor_pago=moeda(_procurar(raiz, "NFe/infNFe/pag/detPag/vPag")),
         pagamentos=_pagamentos(raiz),
-        troco=_moeda(_procurar(raiz, "NFe/infNFe/pag/vTroco")),
+        troco=moeda(_procurar(raiz, "NFe/infNFe/pag/vTroco")),
         qr_code=_procurar_qr_code(raiz),
         url_consulta=_procurar(raiz, "NFe/infNFeSupl/urlChave", "infNFeSupl/urlChave"),
         informacoes_fisco=_procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
-        informacoes_adicionais=_procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
+        alertas=[
+            alerta.mensagem for alerta in ler_alertas(raiz.find(f"{{{NS}}}protNFe/{{{NS}}}infProt"))
+        ],
+        informacoes_adicionais=" ".join(
+            filter(
+                None,
+                (_procurar(raiz, "NFe/infNFe/infAdic/infCpl"), observacao_do_monofasico(raiz)),
+            )
+        ),
     )
 
     for det in raiz.iter():
@@ -275,8 +279,8 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
                 descricao=_procurar(det, "prod/xProd"),
                 quantidade=_procurar(det, "prod/qCom"),
                 unidade=_procurar(det, "prod/uCom"),
-                valor_unitario=_moeda(_procurar(det, "prod/vUnCom")),
-                valor_total=_moeda(_procurar(det, "prod/vProd")),
+                valor_unitario=moeda(_procurar(det, "prod/vUnCom")),
+                valor_total=moeda(_procurar(det, "prod/vProd")),
             )
         )
 
@@ -315,7 +319,7 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
         nonlocal y
         pdf.setFont("Helvetica", tamanho)
         pdf.setFillColor(ESCURO)
-        for parte in simpleSplit(texto_, "Helvetica", tamanho, largura - 2 * MARGEM) or [""]:
+        for parte in quebrar(texto_, "Helvetica", tamanho, largura - 2 * MARGEM) or [""]:
             pdf.drawString(MARGEM, y, parte)
             y -= tamanho * 0.55 * mm
 
@@ -402,14 +406,7 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     qr = qr_para_imagem(dados.qr_code)
     if qr is not None:
         tamanho_qr = 26 * mm
-        pdf.drawImage(
-            qr,
-            (largura - tamanho_qr) / 2,
-            y - tamanho_qr,
-            width=tamanho_qr,
-            height=tamanho_qr,
-            mask="auto",
-        )
+        desenhar_qr(pdf, qr, (largura - tamanho_qr) / 2, y - tamanho_qr, tamanho_qr)
         y -= tamanho_qr + 3 * mm
     else:
         centralizado("QR Code não presente no XML autorizado", 6, negrito=True)
@@ -439,7 +436,7 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     if epec_registrado("nfce", dados.tipo_emissao, dados.protocolo):
         # NT 2014.003 §03.1a D: protocolo do EPEC, motivo e hora da entrada em contingência.
         epec = contingencia_atual()
-        linha(f"Protocolo do EPEC: {epec.epec_protocolo} {epec.epec_data}")
+        linha(f"Protocolo do EPEC: {protocolo_com_data(epec.epec_protocolo, epec.epec_data)}")
         linha(f"Entrada em contingência: {dados.contingencia_inicio or '—'}")
         linha(f"Motivo: {dados.contingencia_motivo or '—'}")
     if dados.protocolo:
@@ -449,10 +446,12 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
         )
     y -= 1 * mm
 
-    # Divisão VIII: área de mensagem fiscal (`infAdFisco`).
-    if dados.informacoes_fisco:
+    # Divisão VIII: área de mensagem fiscal (`infAdFisco` e o `xMsg` do retorno; manual do DANFE NFC-e v6.0, item 3.1.8).
+    mensagens = [*filter(None, [dados.informacoes_fisco]), *dados.alertas]
+    if mensagens:
         separador()
-        linha(dados.informacoes_fisco, 5.6)
+    for mensagem in mensagens:
+        linha(mensagem, 5.6)
 
     if dados.informacoes_adicionais:
         separador()

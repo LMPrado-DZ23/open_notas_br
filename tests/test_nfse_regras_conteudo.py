@@ -19,6 +19,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.nfse import regras_conteudo
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.dps import (
+    SUBITENS_DE_CONSTRUCAO,
     AjusteBC,
     AtividadeEvento,
     BeneficioMunicipal,
@@ -37,6 +38,7 @@ from app.nfse.dps import (
     Imovel,
     InfoComplementares,
     LocacaoImovel,
+    Obra,
     PisCofins,
     Prestador,
     Tomador,
@@ -48,6 +50,7 @@ from app.nfse.dps import (
 )
 from lxml import etree
 
+from tests.nfse_importacao_de_servico_comum import ENDERECO_NO_EXTERIOR, de_quem_importa
 from tests.test_nfse_leiaute_102 import _erros, _schema
 
 NO_BRASIL = Endereco("Rua A", "1", "Centro", "5208707", "GO", "74000000")
@@ -128,7 +131,11 @@ EVENTO_FORA = EnderecoSimples("R", "1", "B", exterior=EnderecoExteriorSimples("1
 SUSPENSA = ExigibilidadeSuspensa("1", "1" * 30)
 BM = BeneficioMunicipal("1" * 14)
 ME_FORA_DO_SN = replace(ME_EPP, reg_ap_trib_sn="2")
+NA_OBRA = {"c_trib_nac": "070201", "obra": Obra(c_obra="1")}
+OBRA_FORA = Obra(endereco=EVENTO_FORA)
+OBRA_EXPORTADA = {**NO_EXTERIOR, **NA_OBRA, "tributacao": Tributacao(trib_issqn="3")}
 NO_99_03 = {"c_trib_nac": "990301", "tributacao": NAO_INCIDE}
+NO_99_01_01 = {"c_trib_nac": "990101", "tributacao": NAO_INCIDE}
 NO_99_05 = {"c_trib_nac": "990501", "tributacao": NAO_INCIDE}
 
 #: regra -> (caso recusado, vizinho aceito).
@@ -508,6 +515,40 @@ CASOS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
         ibs(tp_ente_gov="1", tp_oper="4"),
     ),
     ("E0932", ibs(c_ind_op="020101"), ibs(c_ind_op="020101", imovel=COM_UNIDADE)),
+    ("E0302", {"c_loc_prestacao": "3550309"}, {"c_loc_prestacao": "3550308"}),
+    ("E0302", {"c_loc_prestacao": "9999999"}, {"c_loc_prestacao": "0000000"}),
+    # Linha 220 do leiaute: no 22.01, o local pode ser um trecho de rodovia do cadastro do Sistema Nacional.
+    (
+        "E0302",
+        {"c_loc_prestacao": "9900001", "c_trib_nac": "220201"},
+        {"c_loc_prestacao": "9900001", "c_trib_nac": "220101"},
+    ),
+    ("E0372", {"obra": Obra(c_obra="1")}, NA_OBRA),
+    ("E0372", {"obra": Obra(c_obra="1")}, {**NO_99_01_01, "obra": Obra(c_obra="1")}),
+    (
+        "E0382",
+        {**OBRA_EXPORTADA, "obra": Obra(endereco=CEP)},
+        {**OBRA_EXPORTADA, "obra": OBRA_FORA},
+    ),
+    ("E0384", OBRA_EXPORTADA, {**OBRA_EXPORTADA, "obra": OBRA_FORA}),
+    ("E0386", {**NA_OBRA, "obra": OBRA_FORA}, {**NA_OBRA, "obra": Obra(endereco=CEP)}),
+    *[
+        (
+            "E0931",
+            {
+                **NA_OBRA,
+                "c_trib_nac": codigo,
+                **ibs(c_ind_op="020101", imovel=COM_UNIDADE),
+            },
+            {**NA_OBRA, "c_trib_nac": codigo, **ibs(c_ind_op="020101")},
+        )
+        for codigo in sorted(SUBITENS_DE_CONSTRUCAO)
+    ],
+    (
+        "E0932",
+        {**NA_OBRA, "c_trib_nac": "141403", **ibs(c_ind_op="020101")},
+        {**NA_OBRA, "c_trib_nac": "141404", **ibs(c_ind_op="020101", imovel=COM_UNIDADE)},
+    ),
     (
         "E0938",
         ibs(c_ind_op="020201", imovel=Imovel("3550308")),
@@ -575,6 +616,42 @@ def test_onb_120_grupo_do_leiaute_vai_so_com_o_que_foi_informado(
     assert [etree.QName(filho).localname for filho in achado] == filhos
 
 
+@pytest.mark.parametrize("versao", list(VersaoLeiaute), ids=lambda v: v.value)
+@pytest.mark.parametrize(
+    "trocas",
+    [
+        {**NA_OBRA, "obra": Obra(c_obra="1", insc_imob_fisc="77")},
+        {**NA_OBRA, "obra": Obra(c_cib="ABC1234X")},
+        {**NA_OBRA, "obra": Obra(endereco=CEP)},
+        {**OBRA_EXPORTADA, "obra": OBRA_FORA},
+        de_quem_importa("2"),
+        de_quem_importa("3"),
+    ],
+    ids=["cObra", "cCIB", "CEP", "endExt", "tpEmit2", "tpEmit3"],
+)
+def test_obra_e_importacao_passam_no_xsd_das_duas_versoes(
+    trocas: dict[str, Any], versao: VersaoLeiaute
+) -> None:
+    xml = dps_para_bytes(entrada(versao_leiaute=versao, **trocas))
+    assert _erros(_schema(versao, "DPS"), xml) == []
+
+
+def test_codigo_da_obra_acima_do_tamanho_e_recusado_na_montagem() -> None:
+    construir_dps(entrada(**{**NA_OBRA, "obra": Obra(c_obra="1" * 30)}))
+    with pytest.raises(ErroDps, match="obra/cObra tem de 1 a 30"):
+        construir_dps(entrada(**{**NA_OBRA, "obra": Obra(c_obra="1" * 31)}))
+
+
+@pytest.mark.parametrize(
+    "endereco", [replace(EVENTO_FORA, cep="01001000"), EnderecoSimples("R", "1", "B")]
+)
+def test_endereco_da_obra_tem_cep_ou_exterior_e_so_um(endereco: EnderecoSimples) -> None:
+    with pytest.raises(ErroDps, match="da obra exige CEP ou endereço no exterior"):
+        construir_dps(entrada(**{**NA_OBRA, "obra": Obra(endereco=endereco)}))
+    with pytest.raises(ErroDps, match="CEP da obra inválido"):
+        construir_dps(entrada(**{**NA_OBRA, "obra": Obra(endereco=replace(CEP, cep="0100100"))}))
+
+
 def test_e0574_nao_se_confunde_com_a_e0427() -> None:
     """A redução acima de vServ viola as duas; a E0574 é a do campo do benefício."""
     violadas = {
@@ -595,8 +672,60 @@ def test_condominio_aceita_imovel_com_qualquer_cindop() -> None:
     assert not [c for violada, c, _, _ in regras_conteudo.regras(no_99_05) if violada]
 
 
-def test_dps_do_tomador_nao_passa_pelas_regras_do_prestador() -> None:
-    construir_dps(entrada(tp_emit="2", **trib(p_aliq=D(6), tp_ret_issqn="2")))
+@pytest.mark.parametrize("tp_emit", ["2", "3"])
+def test_quem_importa_nao_responde_pelas_regras_do_prestador(tp_emit: str) -> None:
+    """E0530, E0241 e E0293 (linhas 526, 284 e 353) excetuam quem importa; a E0595 (linha 565) vale para todos."""
+    fora = {"c_pais_prestacao": "US", "c_loc_prestacao": None}
+    construir_dps(entrada(**de_quem_importa(tp_emit, c_trib_nac="030401", **fora)))
+    construir_dps(entrada(**de_quem_importa(tp_emit, c_trib_nac="170501")))
+    acima = Tributacao(trib_issqn="1", tp_ret_issqn=tp_emit, p_aliq=D(6))
+    with pytest.raises(ErroRegraDps) as recusa:
+        construir_dps(entrada(**de_quem_importa(tp_emit, tributacao=acima)))
+    assert recusa.value.regra == "E0595"
+
+
+@pytest.mark.parametrize(
+    ("trocas", "regra"),
+    [
+        ({"prestador": Prestador(documento="11222333000181")}, "E0086"),
+        (
+            {
+                "prestador": Prestador(
+                    documento="", nif="1", nome=" ", endereco=ENDERECO_NO_EXTERIOR
+                )
+            },
+            "E0122",
+        ),
+        ({"tomador": Tomador(nome="Com nome", documento="11444777000161")}, "E0225"),
+        ({"tomador": Tomador(nome="", nif="1")}, "E0225"),
+    ],
+)
+def test_regra_da_importacao_que_a_rota_nao_alcanca(trocas: dict[str, Any], regra: str) -> None:
+    """O contrato já impede estes casos; quem chama a biblioteca direto recebe a mesma regra."""
+    with pytest.raises(ErroRegraDps) as recusa:
+        construir_dps(entrada(**de_quem_importa(**trocas)))
+    assert recusa.value.regra == regra
+
+
+def test_endereco_do_prestador_do_exterior_incompleto() -> None:
+    sem_cidade = replace(ENDERECO_NO_EXTERIOR, cidade="")
+    prestador = Prestador(documento="", nif="1", nome="Acme", endereco=sem_cidade)
+    with pytest.raises(ErroDps, match="do prestador exige"):
+        construir_dps(entrada(**de_quem_importa(prestador=prestador)))
+
+
+@pytest.mark.parametrize("tp_emit", ["2", "3"])
+def test_importacao_sem_o_documento_de_quem_emite(tp_emit: str) -> None:
+    quem = "tomador" if tp_emit == "2" else "intermediario"
+    for ausente in (None, Tomador(nome="", documento=None)):
+        with pytest.raises(ErroDps):
+            construir_dps(entrada(**de_quem_importa(tp_emit, **{quem: ausente})))
+
+
+def test_subitens_que_vedam_o_imovel_sao_os_da_regra() -> None:
+    """E0931, linha 621: os onze do item 7; 14.14.03 e 14.14.04 exigem a obra e aceitam o imóvel."""
+    assert len(SUBITENS_DE_CONSTRUCAO) == 11
+    assert all(codigo.startswith("07") for codigo in SUBITENS_DE_CONSTRUCAO)
 
 
 def test_toda_regra_tem_caso() -> None:
@@ -610,6 +739,7 @@ _COM_TUDO: dict[str, Any] = {
     **ibs(),
     "c_trib_nac": "121301",
     "atv_evento": EVENTO,
+    "obra": Obra(c_obra="1"),
     "tributacao": Tributacao(v_tot_trib=(D(0), D(0), D(0))),
 }
 

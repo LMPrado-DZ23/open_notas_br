@@ -22,9 +22,13 @@ uma nota autorizada real: as fixtures validam no XSD, mas são sintéticas.
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
+from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
 
+from app.danfe.formatos import exigir_decimal, moeda
 from app.danfse import localidades
+from app.danfse.apresentacao import percentual
 from app.danfse.model import (
     DanfseData,
     Pessoa,
@@ -34,7 +38,11 @@ from app.danfse.model import (
     TributacaoIssqn,
     TributosAproximados,
 )
+from app.tributario import incidencia
 from notasbr.xml_util import local, parse_seguro, texto
+
+#: `tpRetPisCofins` em que a NT 008 soma PIS e COFINS às contribuições retidas.
+PIS_COFINS_RETIDOS = "1"
 
 NS_NFSE = "http://www.sped.fazenda.gov.br/nfse"
 
@@ -115,13 +123,11 @@ CAMINHOS: dict[str, tuple[str, ...]] = {
     "issqn_beneficio": ("infNFSe/valores/tpBM",),
     # O valor apurado pela SEFIN prevalece sobre o informado na DPS.
     "issqn_calculo_bm": ("infNFSe/valores/vCalcBM", f"{_TRIB_MUN}/BM/vRedBCBM"),
-    # Leiaute anterior: `vDedRed/vDR` (SEFIN: `vCalcDR`). NT 009: `vAjusteBC` (`vCalcAjusteBCISSQN`).
-    "issqn_deducoes": (
-        "infNFSe/valores/vCalcDR",
-        "infNFSe/valores/vCalcAjusteBCISSQN",
-        f"{_DPS}/valores/vDedRed/vDR",
-        f"{_DPS}/valores/vAjusteBC/vAjusteBCISSQN",
-    ),
+    # As duas parcelas do Total de Ajustes (`_total_de_ajustes`).
+    "issqn_ajuste": (f"{_DPS}/valores/vAjusteBC/vAjusteBCISSQN",),
+    "issqn_ajuste_calculado": ("infNFSe/valores/vCalcAjusteBCISSQN",),
+    # Leiaute anterior à NT 009.
+    "issqn_deducoes": ("infNFSe/valores/vCalcDR", f"{_DPS}/valores/vDedRed/vDR"),
     # A alíquota aplicada pela SEFIN prevalece sobre a informada na DPS (opcional).
     "issqn_aliq": ("infNFSe/valores/pAliqAplic", f"{_TRIB_MUN}/pAliq"),
     "issqn_base": ("infNFSe/valores/vBC",),
@@ -168,20 +174,28 @@ CAMINHOS: dict[str, tuple[str, ...]] = {
     "valor_total_nf": ("infNFSe/IBSCBS/totCIBS/vTotNF",),
 }
 
+_UNIDADES = f"{_DPS}/IBSCBS/imovel/gUnidImob"
+
 #: Informações complementares na ordem e com os rótulos da NT 008 (bloco "Informações
-#: complementares"). O último elemento de cada caminho pode repetir (`xItemPed`, até 99).
+#: complementares"; notas 9 e 10 na página 23 da v1.03.01). Elemento repetido (`xItemPed` e `gUnidImob`, até 99)
+#: sai inteiro, e a inscrição imobiliária da obra e a dos imóveis dividem o mesmo rótulo.
 #: `xOutInf` fica em `infNFSe` nos dois leiautes, não em `serv/infoCompl`.
-INFORMACOES_COMPLEMENTARES: tuple[tuple[str, str], ...] = (
-    ("Inf. Cont.:", f"{_SERV}/infoCompl/xInfComp"),
-    ("NFS-e Subst.:", f"{_DPS}/subst/chSubstda"),
-    ("Doc. Ref.:", f"{_SERV}/infoCompl/docRef"),
-    ("Cod. Obra:", f"{_SERV}/obra/cObra"),
-    ("Insc. Imob.:", f"{_SERV}/obra/inscImobFisc"),
-    ("Cod. Evt.:", f"{_SERV}/atvEvento/idAtvEvt"),
-    ("Doc. Tec.:", f"{_SERV}/infoCompl/idDocTec"),
-    ("Núm. Ped.:", f"{_SERV}/infoCompl/xPed"),
-    ("Item Ped.:", f"{_SERV}/infoCompl/gItemPed/xItemPed"),
-    ("Inf. A. T. Mun.:", "infNFSe/xOutInf"),
+INFORMACOES_COMPLEMENTARES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Inf. Cont.:", (f"{_SERV}/infoCompl/xInfComp",)),
+    ("NFS-e Subst.:", (f"{_DPS}/subst/chSubstda",)),
+    ("Doc. Ref.:", (f"{_SERV}/infoCompl/docRef",)),
+    ("Inf. Obra - Cód. Obra:", (f"{_SERV}/obra/cObra",)),
+    ("Inf. Obra - CIB:", (f"{_SERV}/obra/cCIB",)),
+    ("Inf. Obra - CEP:", (f"{_SERV}/obra/end/CEP",)),
+    ("Inf. Obra - CEP Ext.:", (f"{_SERV}/obra/end/endExt/cEndPost",)),
+    ("Inf. Imóvel - CIB:", (f"{_UNIDADES}/cCIB",)),
+    ("Inf. Imóvel - CEP:", (f"{_UNIDADES}/end/CEP",)),
+    ("Insc. Imob.:", (f"{_SERV}/obra/inscImobFisc", f"{_UNIDADES}/inscImobFisc")),
+    ("Cod. Evt.:", (f"{_SERV}/atvEvento/idAtvEvt",)),
+    ("Doc. Tec.:", (f"{_SERV}/infoCompl/idDocTec",)),
+    ("Núm. Ped.:", (f"{_SERV}/infoCompl/xPed",)),
+    ("Item Ped.:", (f"{_SERV}/infoCompl/gItemPed/xItemPed",)),
+    ("Inf. A. T. Mun.:", ("infNFSe/xOutInf",)),
 )
 
 _TOT_TRIB = f"{_DPS}/valores/trib/totTrib"
@@ -225,18 +239,37 @@ def _procurar(raiz, caminhos: tuple[str, ...]) -> str | None:
 
 
 def _todos(raiz, caminho: str) -> list[str]:
-    """Valores não vazios de todos os irmãos que casam com o último nível do caminho."""
-    pai, _, nome = caminho.rpartition("/")
-    elemento = _no(raiz, pai)
-    if elemento is None:
-        return []
-    return [valor for filho in elemento if local(filho.tag) == nome if (valor := texto(filho))]
+    """Valores não vazios de todos os elementos que casam com o caminho, na ordem do documento."""
+    nos = [raiz]
+    for parte in caminho.split("/"):
+        nos = [filho for no in nos for filho in no if local(filho.tag) == parte]
+    return [valor for no in nos if (valor := texto(no))]
 
 
-def _pessoa(raiz, prefixo: str) -> Pessoa | None:
+def _caminhos_das_pessoas(tp_emit: str | None) -> dict[str, tuple[str, ...]]:
+    """`CAMINHOS` com o grupo `emit` da nota no lugar de quem emitiu a DPS.
+
+    Na importação de serviço (`tpEmit` 2 e 3) `emit` é o tomador ou o intermediário, e a DPS o traz sem nome nem
+    endereço (E0225, E0236, E0295 e E0291, Anexo I v1.02); o prestador do exterior está inteiro em `prest`.
+    """
+    emissor = {"2": "tomador", "3": "intermediario"}.get(tp_emit or "")
+    if emissor is None:
+        return CAMINHOS
+    trocados = dict(CAMINHOS)
+    for campo in ("doc", "nome", "im", "telefone", "email"):
+        do_prestador = CAMINHOS[f"prestador_{campo}"]
+        do_emit = tuple(c for c in do_prestador if c.startswith("infNFSe/emit/"))
+        trocados[f"prestador_{campo}"] = tuple(c for c in do_prestador if c not in do_emit)
+        trocados[f"{emissor}_{campo}"] = CAMINHOS[f"{emissor}_{campo}"] + do_emit
+    return trocados
+
+
+def _pessoa(raiz, prefixo: str, caminhos: dict[str, tuple[str, ...]]) -> Pessoa | None:
     """Monta uma pessoa a partir dos campos com o prefixo informado."""
-    documento = _procurar(raiz, CAMINHOS.get(f"{prefixo}_doc", ())) or ""
-    nome = _procurar(raiz, CAMINHOS.get(f"{prefixo}_nome", ())) or ""
+    da_pessoa = caminhos[f"{prefixo}_doc"]
+    nacional = _procurar(raiz, tuple(c for c in da_pessoa if not c.endswith("/NIF")))
+    documento = nacional or _procurar(raiz, da_pessoa) or ""
+    nome = _procurar(raiz, caminhos[f"{prefixo}_nome"]) or ""
     if not documento and not nome:
         return None
 
@@ -245,7 +278,7 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
     # da NFS-e (`emit`) não tem `end`: traz tudo em `enderNac`, inclusive a UF.
     # Alguns leiautes trazem o endereço sem grupo nenhum.
     bases = tuple(
-        dict.fromkeys(caminho.rsplit("/", 1)[0] for caminho in CAMINHOS[f"{prefixo}_doc"])
+        dict.fromkeys(caminho.rsplit("/", 1)[0] for caminho in caminhos[f"{prefixo}_doc"])
     )
 
     def candidatos(*sufixos: str) -> tuple[str, ...]:
@@ -262,27 +295,20 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
 
     return Pessoa(
         documento=documento,
+        documento_e_nif=bool(documento) and not nacional,
         nome=nome,
-        inscricao_municipal=_procurar(raiz, CAMINHOS.get(f"{prefixo}_im", ())) or "",
-        telefone=_procurar(raiz, CAMINHOS.get(f"{prefixo}_telefone", ())) or "",
-        email=_procurar(raiz, CAMINHOS.get(f"{prefixo}_email", ())) or "",
+        inscricao_municipal=_procurar(raiz, caminhos.get(f"{prefixo}_im", ())) or "",
+        telefone=_procurar(raiz, caminhos[f"{prefixo}_telefone"]) or "",
+        email=_procurar(raiz, caminhos[f"{prefixo}_email"]) or "",
         endereco=", ".join(endereco_partes),
         codigo_municipio=codigo_municipio,
-        municipio=nome_municipio,
+        # No exterior, a cidade e o código postal (`endExt`) ocupam os mesmos campos (NT 008 v1.03, p. 17).
+        municipio=nome_municipio or _procurar(raiz, candidatos("end/endExt/xCidade")) or "",
         # A UF do XML (só o emitente tem) prevalece sobre a da tabela.
         uf=_procurar(raiz, candidatos("enderNac/UF")) or uf_tabela,
-        cep=_procurar(raiz, candidatos("enderNac/CEP", "end/endNac/CEP")) or "",
+        cep=_procurar(raiz, candidatos("enderNac/CEP", "end/endNac/CEP", "end/endExt/cEndPost"))
+        or "",
     )
-
-
-def _moeda(valor: str | None) -> str:
-    """Normaliza número para exibição com 2 casas, sem inventar valor."""
-    if not valor:
-        return ""
-    try:
-        return f"{Decimal(valor):.2f}".replace(".", ",")
-    except (InvalidOperation, ValueError):
-        return valor
 
 
 def _uf_do_municipio(codigo: str | None) -> str:
@@ -297,8 +323,69 @@ def _pais(codigo_pais: str | None, codigo_municipio: str | None) -> str:
     return "BR" if codigo_municipio else ""
 
 
+def _imprime_pis_cofins(competencia: str, *, informado: bool) -> bool:
+    """NT 008 v1.03.01 (2.4.5, nota 7, página 23): a linha sai "para as NFS-e emitidas com data de competência até o final do
+    ano-calendário de 2026".
+
+    De 01/01 a 28/02/2027 o comunicado conjunto RFB/CGIBS de 23/12/2026 (item 2) mantém PIS/Cofins devidos, e a nota ainda
+    não foi ajustada: a linha sai se o XML informa algum dos três campos, para não esconder valor devido
+    (`docs/DECISOES.md`). Competência ilegível não suprime nada.
+    """
+    try:
+        data = date.fromisoformat(competencia)
+    except ValueError:
+        return True
+    return data < incidencia.INICIO_PREVISTO_NA_LEI or (
+        informado and not incidencia.ha_incidencia(data)
+    )
+
+
+def _soma(parcelas: dict[str, str]) -> str | Decimal:
+    """A soma das parcelas que o XML informa; nenhuma informada é vazio, que o impresso mostra como traço."""
+    informadas = [exigir_decimal(lido, campo) for campo, lido in parcelas.items() if lido]
+    return sum(informadas, Decimal(0)) if informadas else ""
+
+
+def _total_de_ajustes(valor: Callable[[str], str]) -> str | Decimal:
+    """NT 008 v1.03.01 (2.4.5, página 20): `vAjusteBCISSQN` + `vCalcAjusteBCISSQN`, sem o ajuste do IBS/CBS.
+
+    A SEFIN calcula o segundo do percentual ou dos documentos (Anexo I v1.02), nunca do valor informado no primeiro.
+    """
+    ajustes = _soma(
+        {
+            "vAjusteBCISSQN": valor("issqn_ajuste"),
+            "vCalcAjusteBCISSQN": valor("issqn_ajuste_calculado"),
+        }
+    )
+    return valor("issqn_deducoes") if ajustes == "" else ajustes
+
+
+def _tributacao_federal(valor: Callable[[str], str]) -> TributacaoFederal:
+    """NT 008 v1.03.01 (2.4.5, página 20): "Quando tpRetPisCofins = 1 (PIS/COFINS Retido)", as contribuições sociais
+    retidas são "o somatório dos valores informados nos campos vRetCSLL, vPis e vCofins" e o débito de apuração própria
+    é "0,00 (zero)". "Nos demais casos", cada campo sai com o próprio valor."""
+    csll, pis, cofins = valor("ret_csll"), valor("pis"), valor("cofins")
+    contribuicoes: str | Decimal = csll
+    if valor("ret_pis_cofins") == PIS_COFINS_RETIDOS:
+        contribuicoes = _soma({"vRetCSLL": csll, "vPis": pis, "vCofins": cofins})
+        pis = cofins = "0"
+    return TributacaoFederal(
+        ret_irrf=moeda(valor("ret_irrf")),
+        ret_cp=moeda(valor("ret_cp")),
+        contribuicoes_retidas=moeda(contribuicoes),
+        pis_debito=moeda(pis),
+        cofins_debito=moeda(cofins),
+        ret_pis_cofins=valor("ret_pis_cofins"),
+        imprime_pis_cofins=_imprime_pis_cofins(
+            valor("competencia"),
+            informado=any(valor(campo) for campo in ("pis", "cofins", "ret_pis_cofins")),
+        ),
+    )
+
+
 def _tributos_aproximados(raiz) -> TributosAproximados:
-    """Lei 12.741/2012: valor (`vTotTrib`) ou percentual (`pTotTrib`), o que a DPS trouxer."""
+    """Lei 12.741/2012: valor (`vTotTrib`), percentual (`pTotTrib`) ou alíquota do Simples (`pTotTribSN`), o que a DPS
+    trouxer: o leiaute só aceita um deles."""
     for grupo, sufixo in (("vTotTrib", ""), ("pTotTrib", "%")):
         valores = [
             _procurar(raiz, (f"{_TOT_TRIB}/{grupo}/{grupo}{esfera}",))
@@ -307,10 +394,11 @@ def _tributos_aproximados(raiz) -> TributosAproximados:
         if any(valores):
             prefixo = "R$ " if grupo == "vTotTrib" else ""
             federal, estadual, municipal = (
-                f"{prefixo}{_moeda(valor)}{sufixo}" if valor else "" for valor in valores
+                f"{prefixo}{moeda(valor)}{sufixo}" if valor else "" for valor in valores
             )
             return TributosAproximados(federal=federal, estadual=estadual, municipal=municipal)
-    return TributosAproximados()
+    simples = _procurar(raiz, (f"{_TOT_TRIB}/pTotTribSN",))
+    return TributosAproximados(simples_nacional=percentual(simples) if simples else "")
 
 
 _RE_CHAVE = re.compile(r"^NFS(.+)$")
@@ -369,12 +457,14 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
     dados.tipo_ambiente = valor("tipo_ambiente")
     dados.emitente = valor("emitente")
 
-    dados.prestador = _pessoa(raiz, "prestador") or Pessoa()
+    pessoas = _caminhos_das_pessoas(_procurar(raiz, CAMINHOS["emitente"]))
+    dados.prestador = _pessoa(raiz, "prestador", pessoas) or Pessoa()
+    dados.uf_emissao = _procurar(raiz, ("infNFSe/emit/enderNac/UF",)) or dados.prestador.uf
     dados.prestador.opcao_simples = valor("prestador_opcao_simples")
     dados.prestador.regime_simples = valor("prestador_regime_simples")
-    dados.tomador = _pessoa(raiz, "tomador")
-    dados.intermediario = _pessoa(raiz, "intermediario")
-    dados.destinatario = _pessoa(raiz, "destinatario")
+    dados.tomador = _pessoa(raiz, "tomador", pessoas)
+    dados.intermediario = _pessoa(raiz, "intermediario", pessoas)
+    dados.destinatario = _pessoa(raiz, "destinatario", pessoas)
     # NT 008, nota 3: destinatário que é o próprio tomador sai só como mensagem. Vale para o
     # `indDest = 0` (o leiaute nem traz `dest`) e para um `dest` com o documento do tomador.
     # Documento vazio (`cNaoNIF`) não identifica ninguém: dois vazios não são a mesma pessoa.
@@ -405,30 +495,23 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         tipo_suspensao=valor("issqn_suspensao"),
         processo_suspensao=valor("issqn_processo_suspensao"),
         beneficio_municipal=valor("issqn_beneficio"),
-        calculo_bm=_moeda(valor("issqn_calculo_bm")),
-        total_deducoes=_moeda(valor("issqn_deducoes")),
+        calculo_bm=moeda(valor("issqn_calculo_bm")),
+        total_deducoes=moeda(_total_de_ajustes(valor)),
         retencao=valor("issqn_ret"),
         aliquota=valor("issqn_aliq"),
-        base_calculo=_moeda(valor("issqn_base")),
-        valor=_moeda(valor("issqn_valor")),
+        base_calculo=moeda(valor("issqn_base")),
+        valor=moeda(valor("issqn_valor")),
         nao_sujeito=trib_issqn == "4",
     )
-    dados.federal = TributacaoFederal(
-        ret_irrf=_moeda(valor("ret_irrf")),
-        ret_cp=_moeda(valor("ret_cp")),
-        ret_csll=_moeda(valor("ret_csll")),
-        pis=_moeda(valor("pis")),
-        cofins=_moeda(valor("cofins")),
-        ret_pis_cofins=valor("ret_pis_cofins"),
-    )
+    dados.federal = _tributacao_federal(valor)
 
     dados.totais = Totais(
-        valor_servico=_moeda(valor("valor_servico")),
-        desconto_incondicionado=_moeda(valor("desconto_incond")),
-        desconto_condicionado=_moeda(valor("desconto_cond")),
-        total_retencoes=_moeda(valor("total_retencoes")),
-        valor_liquido=_moeda(valor("valor_liquido")),
-        valor_liquido_mais_ibs_cbs=_moeda(valor("valor_total_nf")),
+        valor_servico=moeda(valor("valor_servico")),
+        desconto_incondicionado=moeda(valor("desconto_incond")),
+        desconto_condicionado=moeda(valor("desconto_cond")),
+        total_retencoes=moeda(valor("total_retencoes")),
+        valor_liquido=moeda(valor("valor_liquido")),
+        valor_liquido_mais_ibs_cbs=moeda(valor("valor_total_nf")),
     )
 
     localidade = valor("ibs_localidade")
@@ -438,7 +521,7 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         codigo_localidade_incidencia=localidade,
         nome_localidade_incidencia=valor("ibs_localidade_nome"),
         uf_localidade_incidencia=_uf_do_municipio(localidade),
-        base_calculo=_moeda(valor("ibs_base")),
+        base_calculo=moeda(valor("ibs_base")),
         reducao_aliquota_uf=valor("p_red_ibs_uf"),
         reducao_aliquota_mun=valor("p_red_ibs_mun"),
         reducao_aliquota_cbs=valor("p_red_cbs"),
@@ -446,18 +529,18 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         aliquota_ibs_mun=valor("p_ibs_mun"),
         aliquota_efetiva_uf=valor("p_efet_ibs_uf"),
         aliquota_efetiva_mun=valor("p_efet_ibs_mun"),
-        valor_ibs_uf=_moeda(valor("ibs_uf")),
-        valor_ibs_mun=_moeda(valor("ibs_mun")),
-        total_ibs=_moeda(valor("ibs_total")),
+        valor_ibs_uf=moeda(valor("ibs_uf")),
+        valor_ibs_mun=moeda(valor("ibs_mun")),
+        total_ibs=moeda(valor("ibs_total")),
         aliquota_cbs=valor("p_cbs"),
         aliquota_efetiva_cbs=valor("p_efet_cbs"),
-        valor_cbs=_moeda(valor("cbs_valor")),
+        valor_cbs=moeda(valor("cbs_valor")),
     )
 
     dados.informacoes_complementares = [
         f"{rotulo} {', '.join(valores)}"
-        for rotulo, caminho in INFORMACOES_COMPLEMENTARES
-        if (valores := _todos(raiz, caminho))
+        for rotulo, caminhos in INFORMACOES_COMPLEMENTARES
+        if (valores := [valor for caminho in caminhos for valor in _todos(raiz, caminho)])
     ]
     dados.tributos_aproximados = _tributos_aproximados(raiz)
 

@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from tests import bpe_comum as c
 from tests import bpe_variantes as v
+from tests.golden_pdf import faixa_em_toda_folha
 from tests.test_bpe_rotas_v1 import _autorizador as _autorizador_v1
 from tests.test_bpe_variantes_rotas_v1 import _ret
 from tests.verificacao_xmldsig import erros_xsd
@@ -281,7 +282,7 @@ async def test_ta_pdf_dabpe_com_marca_de_simulacao_e_304_e_tm_nao_tem_pdf(client
     pdf = await cliente.get(rota, headers=tenant["cabecalho"])
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     texto = "".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf.content)).pages)
-    assert "SIMULAÇÃO" in texto and "DABPE" in texto
+    assert faixa_em_toda_folha(pdf.content) and "DABPE" in texto
     igual = await cliente.get(
         rota, headers={**tenant["cabecalho"], "If-None-Match": pdf.headers["etag"]}
     )

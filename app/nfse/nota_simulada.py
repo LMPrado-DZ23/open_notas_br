@@ -31,7 +31,7 @@ from lxml import etree
 from app.contrato_v2.tipos import MILHAO, arredonda_par
 from app.core.xml_seguro import XmlComDtd, ler_xml_externo
 from app.danfse.localidades import municipio
-from app.nfse.constants import NS_NFSE, VersaoLeiaute
+from app.nfse.constants import GRUPO_DO_EMITENTE, NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
 from app.rtc import tabelas
 from app.rtc.regras import aliquota_efetiva, valor_da_conta
@@ -281,7 +281,7 @@ def nfse_da_dps(
 ) -> bytes:
     """O `NFSe` do XSD da versão em volta da DPS, com a assinatura dela no lugar da do Sistema Nacional.
 
-    A DPS não leva o nome nem o endereço do prestador (E0121 e E0128): o cadastro da SEFIN os tem, e aqui saem marcados
+    A DPS não leva o nome nem o endereço de quem emite (E0121 e E0128): o cadastro da SEFIN os tem, e aqui saem marcados
     como simulados. DPS ilegível vira a nota sem valores: o dublê não recusa.
     """
     try:
@@ -293,11 +293,12 @@ def nfse_da_dps(
     codigo = dps.texto("cLocEmi")
     nome, uf = municipio(codigo) or ("Município simulado", "")
     prestacao = municipio(dps.texto("serv/locPrest/cLocPrestacao")) or (nome, uf)
-    tag = "CPF" if dps.texto("prest/CPF") else "CNPJ"
+    quem = GRUPO_DO_EMITENTE.get(dps.texto("tpEmit"), "prest")
+    tag = "CPF" if dps.texto(f"{quem}/CPF") else "CNPJ"
     numero = dps.texto("nDPS") or "1"
     emitente = (
-        f"<emit>{_tags(**{tag: dps.texto(f'prest/{tag}')})}"
-        f"<xNome>{escape(dps.texto('prest/xNome') or 'Emitente simulado')}</xNome>"
+        f"<emit>{_tags(**{tag: dps.texto(f'{quem}/{tag}')})}"
+        f"<xNome>{escape(dps.texto(f'{quem}/xNome') or 'Emitente simulado')}</xNome>"
         "<enderNac><xLgr>Endereço simulado</xLgr><nro>S/N</nro><xBairro>Simulado</xBairro>"
         f"{_tags(cMun=codigo, UF=uf)}<CEP>00000000</CEP></enderNac></emit>"
     )

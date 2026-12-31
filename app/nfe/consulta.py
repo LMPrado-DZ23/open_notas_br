@@ -20,13 +20,12 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from app.nfe.veredito import CSTAT_AUTORIZADA, texto_do_protocolo
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO: Final = "4.00"
 
-#: cStat que significam "autorizada" na consulta (mesma regra da autorização).
-CSTAT_AUTORIZADA: Final = frozenset({"100", "150"})
 #: cStat 217 = "NF-e não consta na base de dados da SEFAZ" — resposta válida, não erro.
 CSTAT_NAO_CONSTA: Final = "217"
 #: cStat de processamento: ainda não há veredito.
@@ -49,6 +48,8 @@ class SituacaoNFe:
     chave: str
     cstat: str
     motivo: str | None
+    #: `tpAmb` da resposta: quem pergunta confere que ela é do ambiente consultado.
+    ambiente: str
     protocolo: str | None = None
     #: `protNFe` serializado — é o que permite montar o `procNFe` sem inventar nada.
     protocolo_xml: bytes | None = None
@@ -120,20 +121,21 @@ def interpretar_retorno(xml_fiscal: bytes) -> SituacaoNFe:
     if protocolos:
         protocolo = protocolos[0]
         protocolo_xml = etree.tostring(protocolo, encoding="utf-8")
-        numeros = protocolo.xpath(".//nfe:nProt/text()", namespaces=ns)
-        numero_protocolo = numeros[0] if numeros else None
+        inf_prot = protocolo.find(f"{{{NS}}}infProt")
+        if inf_prot is not None:
+            numero_protocolo = texto_do_protocolo(inf_prot, "nProt") or None
 
     return SituacaoNFe(
         chave=chave,
         cstat=texto("cStat") or "",
         motivo=texto("xMotivo"),
-        protocolo=numero_protocolo.strip() if numero_protocolo else None,
+        ambiente=texto("tpAmb") or "",
+        protocolo=numero_protocolo,
         protocolo_xml=protocolo_xml,
     )
 
 
 __all__ = [
-    "CSTAT_AUTORIZADA",
     "CSTAT_EM_PROCESSAMENTO",
     "CSTAT_NAO_CONSTA",
     "SituacaoNFe",

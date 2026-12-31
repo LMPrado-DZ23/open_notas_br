@@ -63,6 +63,13 @@ class DocumentoV2(Base, MixinId, MixinTimestamps):
             "tenant_id", "modelo", "referencia", name="uq_documentos_v2_tenant_modelo_referencia"
         ),
         Index("ix_documentos_v2_fiscal_document", "fiscal_document_id"),
+        # A cadeia da venda (`app.contrato_v2.venda`).
+        Index(
+            "ix_documentos_v2_tenant_modelo_substitui",
+            "tenant_id",
+            "modelo",
+            "substitui_referencia",
+        ),
     )
 
 
@@ -162,6 +169,9 @@ class EventoV2(Base, MixinId):
     nfe_evento_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("nfe_eventos.id", ondelete="SET NULL")
     )
+    #: SHA-256 do `detEvento` canônico que este pedido mandou: só o evento com este conteúdo o prova. Nulo em pedido de
+    #: antes da coluna.
+    detalhe_sha256: Mapped[str | None] = mapped_column(String(64))
     rejeicao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False

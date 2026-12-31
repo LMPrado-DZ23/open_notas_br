@@ -95,14 +95,18 @@ def res_evento(chave_nfe: str, *, tipo: str = "110111", descricao: str = "Cancel
     return conferir(xml, "nfe-distdfe-1.01", "resEvento_v1.01.xsd")
 
 
-def proc_evento(chave_nfe: str, *, tipo: str = "110110", cstat: str = "135") -> bytes:
+def proc_evento(
+    chave_nfe: str, *, tipo: str = "110110", cstat: str = "135", autorizacao: str = ""
+) -> bytes:
+    """`autorizacao` é o `nProt` que o cancelamento cita no `detEvento`."""
+    citado = f"<nProt>{autorizacao}</nProt>" if autorizacao else ""
     xml = (
         f'<procEventoNFe xmlns="{NS}" versao="1.00"><evento versao="1.00">'
         f'<infEvento Id="ID{tipo}{chave_nfe}01"><cOrgao>52</cOrgao><tpAmb>2</tpAmb>'
         f"<CNPJ>{CNPJ_EMITENTE}</CNPJ><chNFe>{chave_nfe}</chNFe>"
         f"<dhEvento>2026-12-02T11:00:00-03:00</dhEvento><tpEvento>{tipo}</tpEvento>"
         "<nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento>"
-        '<detEvento versao="1.00"><descEvento>Carta de Correcao</descEvento></detEvento>'
+        f'<detEvento versao="1.00"><descEvento>Carta de Correcao</descEvento>{citado}</detEvento>'
         "</infEvento>"
         '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo>'
         '<CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>'

@@ -69,6 +69,7 @@ from app.core.retorno_de_evento import (
     reservar,
     sem_os_de_outra_origem,
     transmitir,
+    travar_linhas_do_evento,
 )
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
@@ -530,13 +531,21 @@ async def enviar_evento(
     url: str,
     assinado: bytes,
 ) -> RespostaSefaz:
-    """Envia o evento assinado pelo circuito do autorizador; cada falha vira o erro de cliente certo."""
-
     async def chamada() -> RespostaSefaz:
         return await construtor.enviar_evento(
             ClienteSefaz(transporte), url=url, evento_assinado=assinado
         )
 
+    return await pelo_circuito(executar, circuito, autorizador, chamada)
+
+
+async def pelo_circuito(
+    executar: Executar,
+    circuito: str,
+    autorizador: str,
+    chamada: Callable[[], Awaitable[RespostaSefaz]],
+) -> RespostaSefaz:
+    """Envia o evento assinado pelo circuito do autorizador; cada falha vira o erro de cliente certo."""
     try:
         return await executar(
             registro_padrao, circuito, chamada, erros_transitorios=(ErroTransporte,)
@@ -714,6 +723,7 @@ async def registrar(
     # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
     duvida = Duvida(pode_estar_registrado(registro))
     recusada: dict[str, Any] | None = None
+    await travar_linhas_do_evento(db, documento_id)
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant_id,
@@ -791,7 +801,9 @@ async def registrar(
             elif not aceito:
                 # O evento desta sequência é de outra origem: o conteúdo dele não é o que este pedido enviou.
                 registro.xml_evento = None
-        if aceito and tipo == construtor.TIPO_CANCELAMENTO:
+        # O 631 não diz qual autorização o cancelamento de lá cita: só o evento registrado agora, ou o que a consulta lista
+        # com o `nProt` desta (`app.transportes.eventos_da_consulta`), cancela o documento.
+        if registrado and tipo == construtor.TIPO_CANCELAMENTO:
             documento.cancelado_em = datetime.now(UTC)
 
         await auditoria.registrar(

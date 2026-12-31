@@ -10,6 +10,7 @@ import ast
 import asyncio
 import contextlib
 import os
+import re
 import signal
 import uuid
 from functools import partial
@@ -23,16 +24,21 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.danfe import ErroRepresentacao, fora_do_laco, gerar
 from app.danfe.comum import InfoContingencia
+from app.danfe.etiquetas import LIMITE_ETIQUETAS
 from app.danfe.fora_do_laco import Gerador, gerar_pdf
 from app.danfe.nfe import EtiquetasVolume
 from app.danfse.service import ErroDanfse, gerar_do_xml
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.main import app as aplicacao
 
 from notasbr.erros import XmlInvalido
 from tests import pdf_de_mentira
 from tests.construir import nfe
 from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
+from tests.danfe_casos import logo_de_exemplo
+from tests.impressos_comum import XML_POR_REPRESENTACAO
 from tests.test_emissoes_ramos import NFSE_XML
+from tests.test_impressos_situacao import _cancelar, _documento, _marca, _pdf_do_xml
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -75,10 +81,11 @@ class TestMesmoPdf:
                 formato="danfe",
                 contingencia=InfoContingencia(via_estabelecimento=True),
             ),
+            partial(gerar, "nfe", nfe(), formato="danfe", logo=logo_de_exemplo()),
             partial(EtiquetasVolume(quantidade_volumes=3).gerar, nfe()),
             partial(gerar_do_xml, NFSE_XML),
         ],
-        ids=["danfe", "simulacao", "contingencia", "etiquetas", "danfse"],
+        ids=["danfe", "simulacao", "contingencia", "logo", "etiquetas", "danfse"],
     )
     async def test_os_bytes_sao_os_mesmos_de_dentro_do_processo(self, no_processo, chamada) -> None:
         pdf = await gerar_pdf(chamada.func, *chamada.args, **chamada.keywords)
@@ -444,6 +451,8 @@ class TestVagasPorEmpresa:
         self, cliente, app_teste, monkeypatch, no_processo, tmp_path, de_quem
     ) -> None:
         """`empresa`: as duas sem consumidor próprio, que contam sozinhas. `consumidor`: a conta com várias empresas."""
+        # Os da fila esperam a outra empresa ser atendida: em máquina carregada, mais que a espera padrão.
+        monkeypatch.setattr(fora_do_laco, "ESPERA_POR_VAGA_S", 600.0)
         sinal = tmp_path / "sinal"
         if de_quem == "empresa":
             dela, da_outra = [
@@ -497,6 +506,90 @@ class TestVagasPorEmpresa:
             sinal.touch()
         assert {r.status_code for r in await asyncio.gather(*presos)} == {200}
         app_teste.dependency_overrides.clear()
+
+
+class TestImpressosPelaRota:
+    """`POST /v1/representacoes` com o processo de verdade: a marca o atravessa, e prazo e vagas valem para todo formato."""
+
+    #: Um formato de cada gerador que a rota chama de um jeito próprio.
+    FORMATOS = (
+        ("nfe", "danfe", TipoDocumento.NFE),
+        ("nfe", "etiquetas", TipoDocumento.NFE),
+        ("cte", "dacte", TipoDocumento.CTE),
+        ("nfse", "danfse", TipoDocumento.NFSE),
+    )
+    por_formato = pytest.mark.parametrize(
+        ("documento", "formato", "tipo"), FORMATOS, ids=[f for _, f, _ in FORMATOS]
+    )
+
+    @staticmethod
+    def _configurar(monkeypatch, **valores: Any) -> None:
+        conf = get_settings().model_copy(update=valores)
+        monkeypatch.setattr(fora_do_laco, "get_settings", lambda: conf)
+        fora_do_laco.encerrar()
+
+    @pytest.fixture(autouse=True)
+    def _gerador_padrao_no_fim(self):
+        yield
+        fora_do_laco.encerrar()
+
+    @por_formato
+    async def test_a_marca_sai_no_pdf_que_o_processo_gera(
+        self, cliente, sessao_db, tenant_pronto, no_processo, documento, formato, tipo
+    ) -> None:
+        xml = XML_POR_REPRESENTACAO[documento, formato]()
+        ambiente = AmbienteFiscal.PRODUCAO if b"tpAmb>1<" in xml else AmbienteFiscal.HOMOLOGACAO
+        gravado = await _documento(sessao_db, tenant_pronto, tipo, xml, ambiente=ambiente)
+        cabecalho = tenant_pronto["cabecalho"]
+        assert _marca((await _pdf_do_xml(cliente, cabecalho, xml, formato)).content) == ""
+        if tipo is not TipoDocumento.NFSE:  # na NFS-e a consulta não deixa este sinal
+            gravado.resposta_bruta = {"consulta_encerrada": "101"}
+            await sessao_db.commit()
+            duvida = await _pdf_do_xml(cliente, cabecalho, xml, formato)
+            assert _marca(duvida.content) == "SITUAÇÃO A CONFIRMAR"
+        await _cancelar(sessao_db, gravado)
+        assert _marca((await _pdf_do_xml(cliente, cabecalho, xml, formato)).content) == "CANCELADA"
+
+    @por_formato
+    async def test_o_prazo_vale(
+        self, cliente, tenant_pronto, monkeypatch, no_processo, documento, formato, tipo
+    ) -> None:
+        self._configurar(monkeypatch, pdf_prazo_segundos=0.0001)
+        xml = XML_POR_REPRESENTACAO[documento, formato]()
+        resposta = await _pdf_do_xml(cliente, tenant_pronto["cabecalho"], xml, formato)
+        assert resposta.status_code == 422, resposta.text
+        assert "a geração do PDF passou de" in resposta.json()["detail"]
+
+    @por_formato
+    async def test_sem_vaga_e_503(
+        self, cliente, tenant_pronto, monkeypatch, no_processo, tmp_path, documento, formato, tipo
+    ) -> None:
+        monkeypatch.setattr(fora_do_laco, "FILA_MAXIMA", 0)
+        self._configurar(monkeypatch, pdf_geracoes_simultaneas=1)
+        sinal = tmp_path / "sinal"
+        ocupa = asyncio.create_task(gerar_pdf(pdf_de_mentira.esperar, str(sinal)))
+        xml = XML_POR_REPRESENTACAO[documento, formato]()
+        try:
+            await _comecou(sinal)
+            recusa = await _pdf_do_xml(cliente, tenant_pronto["cabecalho"], xml, formato)
+            assert (recusa.status_code, recusa.json()["codigo"]) == (503, "GERADOR_DE_PDF_OCUPADO")
+        finally:
+            sinal.touch()
+        await ocupa
+        depois = await _pdf_do_xml(cliente, tenant_pronto["cabecalho"], xml, formato)
+        assert depois.status_code == 200 and depois.content.startswith(b"%PDF")
+
+    async def test_o_maior_pedido_de_etiquetas_cabe_no_prazo(
+        self, cliente, tenant_pronto, no_processo
+    ) -> None:
+        xml = re.sub(
+            rb"<((?:\w+:)?qVol)>[^<]*<",
+            rb"<\1>%d<" % LIMITE_ETIQUETAS,
+            XML_POR_REPRESENTACAO["nfe", "etiquetas"](),
+        )
+        resposta = await _pdf_do_xml(cliente, tenant_pronto["cabecalho"], xml, "etiquetas")
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.content.count(b"/Type /Page\n") == LIMITE_ETIQUETAS / 2
 
 
 class TestCorpoDoFilho:

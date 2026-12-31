@@ -147,6 +147,8 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/nfe/identidade.py", "raiz_cnpj(do_titular) or 'ausente'"): _RAIZ_DA_EMPRESA,
     ("app/nfe/identidade.py", "raiz_cnpj(emitente.documento)"): _RAIZ_DA_EMPRESA,
     ("app/nfe/inutilizacao.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("app/nfe/reconciliacao.py", "str(documento.id)"): _ID_INTERNO,
+    ("app/nfe/reconciliacao.py", "documento.tipo_documento"): _TIPO_DOC,
     ("app/nfse/schemas.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
     ("app/tenants/schemas.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
     ("src/notasbr/cadastros.py", "normalizar_cnpj(valor)"): _SO_COM_LETRA,

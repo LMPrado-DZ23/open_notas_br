@@ -11,7 +11,10 @@
 
 ## Correção
 
-- Índice novo: migração própria, `CREATE INDEX CONCURRENTLY` em produção.
+- Índice novo em tabela com dado: migration própria, com `CREATE INDEX CONCURRENTLY` fora de transação
+  (`autocommit_block`), como na `0064` e na `0098`. Não bloqueia escrita. Se a criação for interrompida fica um índice
+  inválido (`select indexrelid::regclass from pg_index where not indisvalid`): apagar com `DROP INDEX CONCURRENTLY` e criar
+  de novo. A `0098` já faz isso ao rodar outra vez. A regra é a do ADR 0015.
 - N+1: `selectinload`/`joinedload` no ponto de consulta.
 
 ## Verificação

@@ -58,6 +58,7 @@ from app.core.transmissao import (
 from app.danfe import ErroRepresentacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nf3e import gerar_danf3e
+from app.danfe.situacao import e_de_simulacao, situacao_do_documento
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
@@ -428,7 +429,12 @@ async def pdf_nf3e(
     documento = await servico.documento_da_chave(db, tenant_id=tenant.id, chave=chave)
     xml = documento.xml_autorizado or documento.xml_assinado or ""
     try:
-        pdf = await gerar_pdf(gerar_danf3e, xml.encode("utf-8"))
+        pdf = await gerar_pdf(
+            gerar_danf3e,
+            xml.encode("utf-8"),
+            simulacao=await e_de_simulacao(db, documento),
+            situacao=await situacao_do_documento(db, documento),
+        )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o DANF3E: {exc}"
@@ -436,7 +442,7 @@ async def pdf_nf3e(
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"X-Sha256": hashlib.sha256(pdf).hexdigest()},
+        headers={"X-Sha256": hashlib.sha256(pdf).hexdigest(), "Cache-Control": "no-store"},
     )
 
 
@@ -463,7 +469,9 @@ async def consultar_nf3e(
     # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
     limite = await limite_da_ausencia(db)
     try:
-        situacao = await servico.reconsultar(db, documento, transporte=transporte, url=url)
+        situacao = await servico.reconsultar(
+            db, documento, transporte=transporte, url=url, ator=tenant.api_key_prefix
+        )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê e nada muda; repetir é seguro.
         raise consulta_sem_resposta(
@@ -502,7 +510,7 @@ async def consultar_nf3e(
             .distinct()
         )
         for tipo in sorted(pendentes.all()):
-            await travar(db, tenant_id, f"evento:nf3e:{chave}:{tipo}")
+            await travar(db, tenant_id, servico.trava_do_evento(chave, tipo))
         # A NF3e autorizada, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
         await descartar_ausentes_da_consulta(
             db,

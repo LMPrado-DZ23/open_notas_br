@@ -66,9 +66,20 @@ esperam a próxima, sem atrasar os dos demais.
 O corpo é mínimo (`modelo`, `referencia`, `estado`, `sequencia_aviso`, `ocorrido_em`): reconsulte o documento, nunca mude
 estado pelo aviso. `contingencia.entrou` e `contingencia.saiu` acompanham o `documento.estado_alterado` da mudança que leva o
 documento a `em_contingencia` ou o tira dele, uma vez por mudança, venha ela da emissão, da rota de regularização, do worker
-ou da v1. `documento.autorizacao_divergente` sai uma vez quando a chave do documento aparece autorizada para um XML que
+ou da v1. O documento que a consulta encontra já cancelado no Fisco passa de uma vez a `cancelado`: sai um
+`documento.estado_alterado` com `cancelado`, sem o de `autorizado` antes, e, se ele estava em contingência, um
+`contingencia.saiu` também com `cancelado`. Não conte com o aviso de `autorizado` para saber que o documento foi autorizado:
+o protocolo da autorização está na prova do documento. `documento.autorizacao_divergente` sai uma vez quando a chave do documento aparece autorizada para um XML que
 nenhuma tentativa da venda assinou (o `409 AUTORIZACAO_DE_OUTRO_XML` da reconsulta). A lista dos tipos está em
 [`integrations/contrato-v2.md`](integrations/contrato-v2.md).
+
+## Aviso de serviço (`servico.degradado`)
+
+O corpo traz `servico` (o circuito), `estado` (`degradado` ou `normalizado`), `sequencia_aviso` e `ocorrido_em`. Sai no
+máximo uma mudança por tenant e circuito a cada 15 minutos, por isso o último aviso pode estar atrasado por essa janela
+em relação ao serviço; a mudança retida é conferida na primeira chamada ao autorizador depois dela. Vale o aviso de
+**maior `sequencia_aviso`**: uma nova tentativa de um aviso antigo pode chegar depois do mais novo. O estado atual se lê
+em `GET /v1/health/circuitos`.
 
 ## Compatibilidade
 

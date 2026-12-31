@@ -53,6 +53,16 @@ class ErroDeNFe(Exception):
     """Dados insuficientes ou inconsistentes para montar a NF-e."""
 
 
+def tributo_confere(base: Decimal, aliquota: Decimal, valor: Decimal) -> bool:
+    """`valor` = `base` x `aliquota`, com um centavo de tolerância."""
+    return abs(centavos(base * aliquota / 100) - valor) <= Decimal("0.01")
+
+
+def centavos(valor: Decimal) -> Decimal:
+    """O valor como sai no XML: quem soma usa este, e o total fecha com os itens."""
+    return Decimal(_t(valor))
+
+
 def _t(valor: Decimal, casas: int = 2) -> str:
     """Formata decimal com o número de casas que o leiaute exige."""
     return f"{Decimal(valor).quantize(Decimal(1).scaleb(-casas)):.{casas}f}"
@@ -111,6 +121,14 @@ class Destinatario:
     id_estrangeiro: str | None = None
     codigo_pais: str | None = None
     pais: str | None = None
+    complemento: str | None = None
+    fone: str | None = None
+    suframa: str | None = None
+    inscricao_municipal: str | None = None
+    #: `cCIBObra`: cadastro imobiliário da obra.
+    cib_obra: str | None = None
+    #: `gIdentificacaoAdicional`: `CPFAdicional` ou `CNPJAdicional` (NT 2025.002-RTC v1.62).
+    identificacao_adicional: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +142,7 @@ class ConteudoPronto:
     """
 
     #: Campos do `ide` decididos pelo chamador (`tpNF`, `idDest`, `finNFe`, `indFinal`, `indPres`,
-    #: `indIntermed`), a lista `NFref` e o grupo `gCompraGov`.
+    #: `indIntermed`, `tpImp`, datas e município do consumo), a lista `NFref` e o grupo `gCompraGov`.
     ide: Mapping[str, object]
     #: `None` só no modelo 65 (consumidor não identificado, MOC 7.0 Anexo I, regra E01-20 só para o 55).
     destinatario: Destinatario | None
@@ -135,6 +153,19 @@ class ConteudoPronto:
     transp: Mapping[str, object]
     pag: Mapping[str, object]
     infIntermed: Mapping[str, object] | None = None
+    #: Cobrança (grupo Y): fatura e duplicatas.
+    cobr: Mapping[str, object] | None = None
+    #: Vinculação com a transação de pagamento (grupo YC, NT 2026.006 v1.02).
+    gPgtoVinc: Mapping[str, object] | None = None
+    #: Tags do `emit` além das de `Emitente`; `enderEmit` soma `xCpl` e `fone` ao endereço.
+    emit: Mapping[str, object] = field(default_factory=dict)
+    #: `infAdFisco`, `obsCont`, `obsFisco` e `procRef`; o `infCpl` é o de `NotaFiscal.informacoes_adicionais`.
+    infAdic: Mapping[str, object] | None = None
+    agropecuario: Mapping[str, object] | None = None
+
+
+#: `modFrete` contratado pelo remetente (0, CIF) ou com transporte próprio dele (3).
+FRETE_DO_REMETENTE = frozenset({"0", "3"})
 
 
 #: CST de PIS e COFINS sem base, alíquota e valor (grupos `PISNT` e `COFINSNT` do leiaute 4.00).
@@ -174,6 +205,42 @@ class Item:
     cofins: PisCofins | None = None
     #: IBS/CBS do item (reforma tributária). `None` = item sem grupo de reforma, que continua válido no leiaute.
     reforma: TributoReforma | None = None
+    #: `vFrete`, `vSeg` e `vOutro` do item. O total (`ICMSTot`) é a soma deles.
+    frete: Decimal = Decimal("0")
+    seguro: Decimal = Decimal("0")
+    outras_despesas: Decimal = Decimal("0")
+
+    def base_icms(self, modalidade_frete: str | None) -> Decimal:
+        """`vBC` do CST 00. LC 87/1996, art. 13, § 1º, II: integram a base o seguro e as demais importâncias cobradas (a)
+        e o frete, "caso o transporte seja efetuado pelo próprio remetente ou por sua conta e ordem" (b): `modFrete` 0 e
+        3. O `vDesc` sai: a mesma alínea a só inclui o desconto condicionado, e o da nota já reduziu o `vNF`."""
+        frete = self.frete if modalidade_frete in FRETE_DO_REMETENTE else Decimal("0")
+        return self.valor_total - self.desconto + self.seguro + self.outras_despesas + frete
+
+    @property
+    def bases_contribuicao(self) -> tuple[Decimal, ...]:
+        """As duas bases legais do PIS e da COFINS: a receita da operação, com os acréscimos e sem o desconto incondicional
+        (Leis 10.637/2002 e 10.833/2003, art. 1º, § 3º, V, a; Lei 9.718/1998, art. 3º, § 2º, I), e ela sem o "valor do ICMS
+        que tenha incidido sobre a operação" (Lei 10.637, art. 1º, § 3º, XIV; Lei 10.833, art. 1º, § 3º, XIII)."""
+        acrescimos = self.frete + self.seguro + self.outras_despesas
+        receita = self.valor_total - self.desconto + acrescimos
+        icms = self.valor_icms or Decimal("0")
+        return (receita, receita - icms) if 0 < icms < receita else (receita,)
+
+    @property
+    def bases_provadas(self) -> tuple[Decimal, ...]:
+        """As bases legais que explicam o PIS e a COFINS declarados, a mesma para os dois, com um centavo de tolerância em
+        cada um. Valor pequeno cabe nas duas: quem escolhe é a nota (`NotaFiscal.bases_das_contribuicoes`)."""
+        declaradas = [
+            (c.aliquota, c.valor)
+            for c in (self.pis, self.cofins)
+            if c is not None and c.aliquota is not None and c.valor is not None
+        ]
+        return tuple(
+            base
+            for base in self.bases_contribuicao
+            if all(tributo_confere(base, aliquota, valor) for aliquota, valor in declaradas)
+        )
 
 
 @dataclass(slots=True)
@@ -200,7 +267,7 @@ class NotaFiscal:
     forma_pagamento: str | None = None
     #: `tpAmb`: 1=produção, 2=homologação. Sem padrão (só por nome): quem monta a nota decide o ambiente.
     ambiente: str = field(kw_only=True)
-    #: URL pública que compõe o QR Code da UF. Obrigatória somente para modelo 65.
+    #: URL pública que compõe o QR Code da UF. Obrigatória na nota com QR Code (`com_qrcode`).
     url_qrcode: str | None = None
     #: URL pública distinta para consulta da NFC-e pela chave de acesso.
     url_consulta: str | None = None
@@ -220,13 +287,6 @@ class NotaFiscal:
     nome_transportadora: str | None = None
     informacoes_adicionais: str | None = field(default=None)
     dh_emissao: datetime | None = None
-    #: Frete, seguro e outras despesas acessórias. Entram em `ICMSTot` e no `vNF`
-    #: (`vNF = vProd - vDesc + vFrete + vSeg + vOutro`), como o leiaute define. Zero preserva o
-    #: comportamento anterior, e não há rateio por item: o leiaute aceita o valor no total.
-    valor_frete: Decimal = Decimal("0")
-    valor_seguro: Decimal = Decimal("0")
-    outras_despesas: Decimal = Decimal("0")
-
     #: Exige que **todos** os itens tragam os dados da reforma (`Item.reforma`). Ligado, item sem `CST`/
     #: `cClassTrib` recusa a emissão em vez de sair silenciosamente sem o grupo. Desligado (padrão), item sem
     #: reforma continua válido — o leiaute trata o grupo como opcional.
@@ -240,13 +300,35 @@ class NotaFiscal:
     #: Grupo `infRespTec` configurado pelo tenant (NT 2018.005). `None` = tenant sem os dados: o grupo não sai.
     responsavel_tecnico: ResponsavelTecnico | None = None
 
+    def bases_das_contribuicoes(self) -> list[Decimal]:
+        """O `vBC` do PIS e da COFINS de cada item. Item que cabe nas duas bases segue a nota: sai sem o ICMS só quando
+        outro item prova essa base e nenhum prova a receita inteira. Na dúvida, ou sem prova, a receita inteira."""
+        provas = {
+            item.bases_contribuicao.index(item.bases_provadas[0])
+            for item in self.itens
+            if len(item.bases_contribuicao) == 2 and len(item.bases_provadas) == 1
+        }
+        sem_icms = provas == {1}
+        return [
+            (item.bases_provadas or item.bases_contribuicao[:1])[-1 if sem_icms else 0]
+            for item in self.itens
+        ]
+
+    @property
+    def com_qrcode(self) -> bool:
+        """NFC-e, ou NF-e com DANFE Simplificado Tipo 2 (NT 2026.002 v1.11, ZX02-10, 394)."""
+        return self.modelo == "65" or (
+            self.conteudo is not None and self.conteudo.ide.get("tpImp") == "6"
+        )
+
     def validar(self) -> None:
         if self.modelo not in {"55", "65"}:
             raise ErroDeNFe("modelo deve ser '55' (NF-e) ou '65' (NFC-e)")
-        if self.modelo == "65" and not self.url_qrcode:
-            raise ErroDeNFe("NFC-e exige URL pública para o QR Code")
-        if self.modelo == "65" and not self.url_consulta:
-            raise ErroDeNFe("NFC-e exige URL pública de consulta pela chave")
+        nota = "NFC-e" if self.modelo == "65" else "NF-e com tpImp 6"
+        if self.com_qrcode and not self.url_qrcode:
+            raise ErroDeNFe(f"{nota} exige URL pública para o QR Code")
+        if self.com_qrcode and not self.url_consulta:
+            raise ErroDeNFe(f"{nota} exige URL pública de consulta pela chave")
         if self.modelo == "65" and self.tipo_emissao not in {"1", "4", "9"}:
             raise ErroDeNFe(
                 "NFC-e aceita tpEmis 1 (normal), 9 (contingência offline) ou, só em SP, 4 (EPEC)"

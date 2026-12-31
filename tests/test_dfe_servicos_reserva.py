@@ -429,6 +429,7 @@ async def test_duas_consultas_simultaneas_gravam_o_evento_do_fisco_uma_vez(
 async def test_aviso_de_evento_registrado_sai_com_o_documento_cancelado(
     cliente, sessao_db, transporte_falso, monkeypatch, doc
 ) -> None:
+    from app.api.v2 import documentos
     from app.dfe_servicos import v2
 
     tenant = await doc.tenant(cliente, sessao_db)
@@ -445,7 +446,8 @@ async def test_aviso_de_evento_registrado_sai_com_o_documento_cancelado(
         avisos.append((str(extra.get("tipo_evento", "documento.estado_alterado")), registro.estado))
         await original(db, tenant_, registro, **extra)
 
-    monkeypatch.setattr(v2, "avisar", anota)
+    for modulo in (documentos, v2):
+        monkeypatch.setattr(modulo, "avisar", anota)
     doc.autorizador(transporte_falso, evento=lambda corpo: _retorno(doc, corpo))
 
     resposta = await cliente.post(

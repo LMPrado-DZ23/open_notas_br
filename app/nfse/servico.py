@@ -41,6 +41,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.erro_seguro import cnpj_recebido, descrever_erro
 from app.core.fiscal import em_brasilia, hoje_em_brasilia
@@ -74,6 +75,7 @@ from app.nfse.dps import (
     construir_dps,
     dps_para_bytes,
     extrair_id,
+    versao_da_dps,
 )
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.executor import em_thread
@@ -742,6 +744,9 @@ async def emitir(
 ) -> FiscalDocument:
     """Emite a NFS-e da fatura e devolve o documento autorizado.
 
+    A fatura de uma tentativa do `/v2` tem a venda conferida depois do commit que grava o envio e antes da rede
+    (`conferir_venda_da_fatura`), aqui e na retomada, nas duas rotas.
+
     Levanta :class:`ErroDeEmissao` para falha local,
     :class:`~app.nfse.errors.ErroSefin` para recusa/falha do autorizador (SEFIN ou município) e
     :class:`~app.nfse.abrasf204.roteamento.ErroRotaMunicipal` quando a rota é municipal e o município
@@ -832,10 +837,7 @@ async def emitir(
         )
     grupos = grupos_nt009.do_payload(invoice.payload)
     if emissor is not None and grupos.tem_grupos():
-        raise ErroDeEmissao(
-            "rota municipal ABRASF 2.04: ajuste_bc, atividade_evento, imovel, bens_moveis e condominios são "
-            "grupos da DPS nacional (NT 009) e o RPS do município não os tem"
-        )
+        raise ErroDeEmissao(grupos_nt009.SEM_GRUPOS_NO_RPS)
 
     # 1c) cIndOp contra o catálogo do Anexo VII, ANTES de abrir o certificado, reservar número e montar
     # a DPS. Só a rota nacional leva o grupo IBS/CBS; o RPS ABRASF não tem cIndOp.
@@ -1002,6 +1004,7 @@ async def emitir(
             xml=dps_assinada.decode("utf-8"),
             mensagem="intenção gravada antes do envio da DPS à SEFIN",
         )
+        await conferir_venda_da_fatura(sessao, tenant, invoice, evento_id, requisicao)
         return await _transmitir_dps(
             sessao,
             tenant,
@@ -1071,6 +1074,60 @@ async def depois_da_rede(
         and atual.evento_id == evento_id
     )
     return invoice, await documento_autorizado(sessao, invoice), dona
+
+
+async def encerrar_sem_envio(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice_id: uuid.UUID,
+    evento_id: uuid.UUID,
+    mensagem: str,
+    *,
+    requisicao: dict[str, Any],
+) -> None:
+    """Nada saiu: a fatura vai a `ERRO` com o motivo, e a tentativa deixa de reservar a repetição.
+
+    O número não volta ao contador, e o evento da rota municipal diz qual RPS ficou sem uso (`RPS_SEM_USO`).
+
+    Confirma aqui: a tentativa já está no banco, e o `rollback` posterior de quem trata recusa local (venda, lote, integração) a
+    deixaria em voo. Fatura que outra requisição concluiu ou retomou não é tocada.
+    """
+    from app.nfse import emissao_municipal
+
+    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
+    if dona and gravado is None:
+        municipal = requisicao.get("rota") == emissao_municipal.ROTA_ABRASF
+        await _registrar_evento(
+            sessao,
+            invoice,
+            "erro_local",
+            mensagem=f"{mensagem}; {emissao_municipal.RPS_SEM_USO}" if municipal else mensagem,
+            requisicao=requisicao,
+        )
+        invoice.status = StatusFatura.ERRO
+        invoice.erro = mensagem
+    await sessao.commit()
+
+
+async def conferir_venda_da_fatura(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    evento_id: uuid.UUID,
+    requisicao: dict[str, Any],
+) -> None:
+    """Uma venda, uma nota, com o envio já gravado e antes da rede (`app.contrato_v2.venda.conferir_fatura_e_soltar`).
+    Barrada, nada sai, e a fatura termina `ERRO`, sem nota."""
+    from app.contrato_v2.venda import conferir_fatura_e_soltar
+
+    invoice_id = invoice.id
+    try:
+        await conferir_fatura_e_soltar(sessao, tenant, invoice)
+    except ErroDeCliente as exc:
+        await encerrar_sem_envio(
+            sessao, tenant, invoice_id, evento_id, str(exc), requisicao=requisicao
+        )
+        raise
 
 
 async def registrar_sem_desfecho(
@@ -1228,6 +1285,7 @@ async def _retomar(
         if nao_consta and anterior.xml is not None:
             # A consulta abriu transação de leitura: termina aqui, antes do envio.
             await sessao.commit()
+            await conferir_venda_da_fatura(sessao, tenant, invoice, evento_id, requisicao)
             if cliente is None:
                 assert transporte_municipal is not None  # rota municipal: definido acima
                 return await emissao_municipal.reenviar(
@@ -1279,6 +1337,17 @@ def _conferir_previa(previa: DpsInput) -> None:
         raise ErroDeEmissao(str(exc)) from exc
 
 
+def aplicar_grupos(entrada: DpsInput, grupos: GruposNt009In) -> None:
+    """Os grupos do pedido na DPS, conferida inteira: regras da montagem e XSD da versão. A recusa é `ErroDps`."""
+    try:
+        grupos_nt009.aplicar(entrada, grupos)
+    except grupos_nt009.GruposSemIbscbs as exc:
+        raise ConfiguracaoFiscalAusente(str(exc)) from exc
+    fora = pedido_v2.fora_do_xsd(dps_para_bytes(entrada), versao_da_dps(entrada))
+    if fora:
+        raise ErroDps("; ".join(dict.fromkeys(erro["motivo"] for erro in fora)))
+
+
 async def _conferir_grupos(
     sessao: AsyncSession,
     invoice: Invoice,
@@ -1291,7 +1360,7 @@ async def _conferir_grupos(
     d_compet: date,
     regime: regimes.Regime,
 ) -> None:
-    """Monta a DPS com número provisório só para conferir os grupos da NT 009; falha vira `erro_local`."""
+    """Monta a DPS com número provisório só para conferir os grupos do pedido; falha vira `erro_local`."""
     previa = _montar_entrada(
         invoice=invoice,
         config=config,
@@ -1304,10 +1373,7 @@ async def _conferir_grupos(
         regime=regime,
     )
     try:
-        grupos_nt009.aplicar(previa, grupos)
-        construir_dps(previa)
-    except grupos_nt009.GruposSemIbscbs as exc:
-        raise ConfiguracaoFiscalAusente(str(exc)) from exc
+        aplicar_grupos(previa, grupos)
     except ErroDps as exc:
         await _registrar_evento(sessao, invoice, "erro_local", mensagem=str(exc))
         invoice.status = StatusFatura.ERRO

@@ -1,4 +1,4 @@
-"""Operações de plataforma (admin): replay de DLQ.
+"""Operações de plataforma (admin): DLQ, chave e produção do tenant, papéis da DC-e e auditoria.
 
 ADR 0001, opção A. **Desligado por padrão**: `admin_habilitado=False` faz a rota
 responder **404** (não 403) — quem não deve saber que ela existe não descobre pelo

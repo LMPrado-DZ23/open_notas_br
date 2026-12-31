@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """482 rotas públicas do contrato, uma por método."""
+    """488 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -2657,7 +2657,7 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)"""
+        """`GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ"""
         return self._chamar(
             "GET",
             f"/v1/nfce/{_p(chave)}/situacao",
@@ -3058,7 +3058,7 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ (não altera nada)"""
+        """`GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ"""
         return self._chamar(
             "GET",
             f"/v1/nfe/{_p(chave)}/situacao",
@@ -6369,7 +6369,7 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova"""
+        """`GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova"""
         return self._chamar(
             "GET",
             f"/v2/recebidos/{_p(chave)}/eventos",
@@ -6385,7 +6385,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/recebidos/{chave}/eventos` — Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)"""
+        """`POST /v2/recebidos/{chave}/eventos` — Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e"""
         return self._chamar(
             "POST",
             f"/v2/recebidos/{_p(chave)}/eventos",
@@ -6402,7 +6402,7 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)"""
+        """`POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia)"""
         return self._chamar(
             "POST",
             f"/v2/recebidos/{_p(chave)}/eventos/{_p(idempotencia)}/reconsultar",
@@ -6637,7 +6637,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova"""
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o cancelamento dela) com prova"""
         return self._chamar(
             "POST",
             f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/eventos",
@@ -6731,6 +6731,95 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_importacoes(
+        self,
+        modelo: str | int,
+        *,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/importacoes` — Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/importacoes",
+            formulario=formulario,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_importacoes_por_importacao_id(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/importacoes/{importacao_id}` — Progresso da importação: linhas por situação e documentos por estado"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_importacoes_por_importacao_id_cancelar(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/importacoes/{importacao_id}/cancelar` — Cancela as linhas ainda não enviadas, ou descarta a prévia"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/cancelar",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_importacoes_por_importacao_id_confirmar(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/importacoes/{importacao_id}/confirmar` — Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/confirmar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_importacoes_por_importacao_id_linhas(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/importacoes/{importacao_id}/linhas` — Resultado por linha: situação, motivo e documento"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/linhas",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_importacoes_por_importacao_id_recusadas(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/importacoes/{importacao_id}/recusadas` — CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/recusadas",
             cabecalhos=cabecalhos,
         )
 

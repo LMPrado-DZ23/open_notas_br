@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     db_pool_size: int = 10
     db_max_overflow: int = 20
     #: Conexões a mais, por processo, só da trilha à parte (`app/db/trilha.py`). O processo usa no máximo
-    #: `db_pool_size + db_max_overflow + db_trilha_pool_size`, e o `max_connections` do banco tem de comportar a soma.
+    #: `db_pool_size + db_max_overflow + db_trilha_pool_size` mais as 2 dos avisos de serviço, e o `max_connections` do banco tem de comportar a soma.
     db_trilha_pool_size: int = Field(default=5, ge=1)
     db_echo: bool = False
     #: Teto por consulta no servidor (`statement_timeout`). Sem ele, uma consulta patológica
@@ -200,6 +200,24 @@ class Settings(BaseSettings):
     exportacao_trava_segundos: int = 120
     #: Tentativas de processamento antes de o pedido virar `falhou`.
     exportacao_max_tentativas: int = 5
+
+    #: Importação em lote da NFS-e no `/v2`. Linhas por arquivo: a prévia valida todas na própria requisição.
+    importacao_max_linhas: int = 1000
+    #: Prévias vigentes mais importações em emissão, por tenant: limita o conteúdo de linhas guardado.
+    importacao_max_abertas_por_tenant: int = 20
+    #: Horas para confirmar a prévia; depois o conteúdo das linhas é apagado.
+    importacao_previa_validade_horas: int = 24
+    #: Horas em que o CSV das recusadas fica disponível depois de concluída; depois o conteúdo das linhas é apagado.
+    importacao_retencao_horas: int = 168
+    #: Horas que a linha confirmada espera o envio (autoridade fora, cota); depois vira `nao_emitida`, menos a que já tem
+    #: documento.
+    importacao_espera_max_horas: int = Field(default=168, ge=1)
+    #: Prazo da trava de processamento. Maior que o teto do job do worker (300 s): quem a perdeu já parou.
+    importacao_trava_segundos: int = 600
+    #: Espera da importação depois de a autoridade não responder, para uma queda dela não consumir as outras linhas.
+    importacao_pausa_segundos: int = 60
+    #: Falhas internas de uma linha antes de ela virar `nao_emitida`; cota e autoridade fora do ar não contam.
+    importacao_max_tentativas: int = 5
 
     rate_limit_habilitado: bool = False
     rate_limit_por_minuto: int = 60

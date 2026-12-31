@@ -18,7 +18,7 @@ leiaute do município.
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, Field, model_validator
 
@@ -35,7 +35,6 @@ Digitos6 = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
 Percentual = Annotated[int, Field(ge=0, le=MILHAO, multiple_of=100), SO_INTEIRO]
 #: `TSChaveNFSe` do leiaute 1.02 (o código de 4 posições pode ter letra).
 ChaveNfse = Annotated[str, Field(pattern=r"^[0-9A-Z]{50}$")]
-NAO_MONTADO = "não montado: 409 CAPACIDADE_INDISPONIVEL"
 
 
 def _um(modelo: Estrito, *campos: str) -> None:
@@ -122,7 +121,7 @@ class RegTribIn(Estrito):
 
 
 class EmitenteNfseIn(Estrito):
-    """`prest`: o prestador, que é o emitente da DPS (`tpEmit` 1)."""
+    """Quem emite a DPS: o prestador (`tpEmit` 1) ou, na importação de serviço, o tomador (2) ou o intermediário (3)."""
 
     CNPJ: Cnpj
     IM: str | None = Field(
@@ -135,15 +134,37 @@ class EmitenteNfseIn(Estrito):
         default=None,
         min_length=1,
         max_length=300,
-        description="aceito e fora da DPS: o leiaute veda o nome do prestador que é o emitente (E0121)",
+        description="aceito e fora da DPS: o leiaute veda o nome de quem emite (E0121, E0225 e E0295)",
     )
     end: EnderecoNfseIn | None = Field(
         default=None,
-        description="aceito e fora da DPS: o leiaute veda o endereço do prestador que é o emitente (E0128)",
+        description="aceito e fora da DPS: o leiaute veda o endereço de quem emite (E0128, E0236 e E0291)",
     )
     fone: str | None = Field(default=None, pattern=r"^[0-9]{6,20}$")
     email: str | None = Field(default=None, min_length=1, max_length=80)
     regTrib: RegTribIn
+
+
+class PrestadorExteriorIn(Estrito):
+    """`prest` da importação de serviço (`tpEmit` 2 ou 3): o prestador do exterior, com um entre `NIF` e `cNaoNIF`."""
+
+    NIF: str | None = Field(default=None, min_length=1, max_length=40, pattern=r"\S")
+    cNaoNIF: str | None = Field(
+        default=None,
+        pattern=r"^[0-2]$",
+        description="motivo de não ter NIF; 0 não é aceito (E0115)",
+    )
+    xNome: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    end: EnderecoNfseIn = Field(
+        description="com `endExt` (E0142) e país diferente do Brasil (E0146)"
+    )
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{6,20}$")
+    email: str | None = Field(default=None, min_length=1, max_length=80)
+
+    @model_validator(mode="after")
+    def _escolha(self) -> Self:
+        _um(self, "NIF", "cNaoNIF")
+        return self
 
 
 # ------------------------------------------------------------------------------------------- serviço
@@ -226,6 +247,38 @@ class AtvEventoIn(Estrito):
         return self
 
 
+class ObraNfseIn(Estrito):
+    """`obra` (`TCInfoObra`): o código da obra, o CIB **ou** o endereço, com a inscrição imobiliária se houver."""
+
+    inscImobFisc: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=30,
+        description="inscrição imobiliária fiscal, do cadastro da prefeitura",
+    )
+    cObra: str | None = Field(
+        default=None, min_length=1, max_length=30, description="código da obra: CNO ou CEI"
+    )
+    cCIB: str | None = Field(
+        default=None,
+        min_length=8,
+        max_length=8,
+        description="código do Cadastro Imobiliário Brasileiro; o dígito é conferido pela SEFIN (E0373)",
+    )
+    end: EndEventoIn | None = Field(
+        default=None,
+        description=(
+            "`CEP` com `cLocPrestacao` e `endExt` com `cPaisPrestacao` (E0382 a E0386); o CEP no município da "
+            "prestação é conferido pela SEFIN (E0380)"
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _escolha(self) -> Self:
+        _um(self, "cObra", "cCIB", "end")
+        return self
+
+
 class ItemPedIn(Estrito):
     xItemPed: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(
         min_length=1, max_length=99
@@ -244,7 +297,10 @@ class ServIn(Estrito):
     locPrest: LocPrestIn
     cServ: CServIn
     comExt: ComExtIn | None = None
-    obra: Any | None = Field(default=None, description=NAO_MONTADO)
+    obra: ObraNfseIn | None = Field(
+        default=None,
+        description="obrigatório nos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)",
+    )
     atvEvento: AtvEventoIn | None = None
     infoCompl: InfoComplIn | None = None
 
@@ -548,9 +604,19 @@ class InfDpsIn(Estrito):
         description="município emissor: escolhe a configuração fiscal do tenant"
     )
     dCompet: date = Field(description="data da prestação do serviço (AAAA-MM-DD)")
-    tpEmit: Literal["1"] = Field(
+    tpEmit: Literal["1", "2", "3"] = Field(
         default="1",
-        description="só o prestador emite por aqui; DPS do tomador ou do intermediário não é montada",
+        description=(
+            "quem emite: 1 prestador, 2 tomador, 3 intermediário. O tomador e o intermediário só emitem na importação "
+            "de serviço, com `prest` e `cMotivoEmisTI`; quem emite é sempre o `emitente` do pedido"
+        ),
+    )
+    cMotivoEmisTI: Literal["1", "2", "3", "4"] | None = Field(
+        default=None,
+        description="obrigatório com `tpEmit` 2 e 3, e a regra só aceita 1, importação de serviço (E0031)",
+    )
+    prest: PrestadorExteriorIn | None = Field(
+        default=None, description="o prestador do exterior; só com `tpEmit` 2 e 3 (E0112 e E0129)"
     )
     toma: PessoaNfseIn | None = None
     indDest: Literal["0", "1"] | None = Field(

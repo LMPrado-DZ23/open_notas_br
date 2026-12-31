@@ -159,6 +159,16 @@ TRAVADAS: dict[str, tuple[str, str]] = {
             "nfse_municipal_lotes.enviar_lote_nfse_v2",
         )
     },
+    # Importação em lote: a prévia chama `exigir_ambiente` antes de ler o arquivo, e a confirmação só alcança prévia
+    # gravada; a emissão de cada linha é a da rota unitária, com a trava dela.
+    "importacoes.criar_importacao": (
+        "nfse-nacional/nfse-municipal",
+        "tests/test_importacao_previa.py::test_ambiente_e_escopo_iguais_aos_da_emissao",
+    ),
+    "importacoes.confirmar_importacao": (
+        "nfse-nacional/nfse-municipal",
+        "tests/test_importacao_emissao.py::test_producao_nao_passa_pela_confirmacao_nem_pelo_worker",
+    ),
     # NFCom, NFAg e NFGás (núcleo `app.dfe_servicos`): a v1 prova aqui; a v2 pelo mesmo caminho do contrato v2.
     **{
         rota: (slug, AQUI)
@@ -281,7 +291,12 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
 }
 
 #: Rotas travadas que o detector não vê (geram documento de produção sem falar com o autorizador).
-FORA_DO_DETECTOR = {"nfce.gerar_nfce_assinada"}
+FORA_DO_DETECTOR = {
+    "nfce.gerar_nfce_assinada",
+    # A importação em lote não monta transporte: quem fala com a autoridade é o worker (`processar_importacoes`).
+    "importacoes.criar_importacao",
+    "importacoes.confirmar_importacao",
+}
 
 #: Tarefas do worker (`WorkerSettings.functions` e `cron_jobs`) → o que fazem com o autorizador.
 TAREFAS: dict[str, str] = {
@@ -289,9 +304,15 @@ TAREFAS: dict[str, str] = {
     "heartbeat": "sem autorizador",
     "entregar_webhooks": "sem autorizador",
     "avisar_certificados_vencendo": "sem autorizador",
+    "avisar_prazos_de_contingencia": "sem autorizador",
+    "avisar_lacunas_de_numeracao": "sem autorizador",
     "reconciliar_emissao_pendentes": "consulta da NFS-e pendente (sem efeito fiscal)",
     "processar_exportacoes": "sem autorizador: monta o ZIP com o XML já guardado",
     "expirar_exportacoes": "sem autorizador",
+    "processar_importacoes": (
+        "transmite as linhas da importação em lote: `processamento._emitir` chama a emissão unitária do /v2, com "
+        "`exigir_ambiente` (tests/test_importacao_emissao.py)"
+    ),
     "processar_lote": "transmite: `lote_service.processar` → `servico.emitir` (trava; hoje só homologação)",
     "regularizar_nfce_offline": (
         "transmite a NFC-e off-line: `regularizacao_nfce._uma` chama `exigir_producao_habilitada` antes da rede "

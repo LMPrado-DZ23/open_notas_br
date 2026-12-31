@@ -209,9 +209,9 @@ async def test_danfse_da_rota_traz_os_dados_do_documento_gravado(
     compacto = re.sub(r"\s+", "", texto)
     chave = emitida["chave"]
     assert chave in compacto
-    assert "11222333000181" in texto
+    assert "11.222.333/0001-81" in texto
     assert PEDIDO["descricao"] in texto
-    assert "1234,56" in texto
+    assert "1.234,56" in texto
 
     de_b = await cliente.get(
         f"/v1/emissoes/{invoice_id}/danfse", headers=prestadores["b"]["cabecalho"]

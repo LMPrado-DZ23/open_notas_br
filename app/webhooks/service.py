@@ -1032,6 +1032,12 @@ async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant
     )
 
 
+#: O aviso de serviço vai depois dos de documento, mas tem uma vaga a cada `COTA_DO_SERVICO` da rodada: uma fila cheia
+#: de avisos de documento não o deixa sem sair.
+#: Vale para lote (`limite`) de `COTA_DO_SERVICO` ou mais; o worker usa 50.
+COTA_DO_SERVICO = 10
+
+
 async def pendentes_para_entrega(
     sessao: AsyncSession,
     *,
@@ -1039,26 +1045,35 @@ async def pendentes_para_entrega(
     agora: datetime | None = None,
     exceto: Collection[str] = (),
     exceto_tenants: Collection[uuid.UUID] = (),
+    servico_primeiro: bool = False,
 ) -> list[WebhookDelivery]:
     """Entregas vencidas, prontas para nova tentativa, travadas (`SKIP LOCKED`) até o commit de quem chamou.
 
-    `exceto`: destinos que já não responderam nesta rodada ou estão no limite de entregas simultâneas;
+    Primeiro os demais avisos, depois `servico.degradado` (`servico_primeiro` inverte); em cada grupo, por ordem de
+    vencimento. `exceto`: destinos que já não responderam nesta rodada ou estão no limite de entregas simultâneas;
     `exceto_tenants`: tenants nesse limite."""
     momento = agora or _agora()
-    resultado = await sessao.execute(
-        select(WebhookDelivery)
-        .where(
-            WebhookDelivery.status == StatusWebhook.PENDENTE,
-            WebhookDelivery.proxima_tentativa.is_not(None),
-            WebhookDelivery.proxima_tentativa <= momento,
-            WebhookDelivery.url_destino.not_in(exceto),
-            WebhookDelivery.tenant_id.not_in(exceto_tenants),
+    servico = WebhookDelivery.tipo_evento == "servico.degradado"
+    achadas: list[WebhookDelivery] = []
+    for grupo in (servico, ~servico) if servico_primeiro else (~servico, servico):
+        if len(achadas) == limite:
+            break
+        resultado = await sessao.execute(
+            select(WebhookDelivery)
+            .where(
+                WebhookDelivery.status == StatusWebhook.PENDENTE,
+                WebhookDelivery.proxima_tentativa.is_not(None),
+                WebhookDelivery.proxima_tentativa <= momento,
+                WebhookDelivery.url_destino.not_in(exceto),
+                WebhookDelivery.tenant_id.not_in(exceto_tenants),
+                grupo,
+            )
+            .order_by(WebhookDelivery.proxima_tentativa)
+            .limit(limite - len(achadas))
+            .with_for_update(skip_locked=True)
         )
-        .order_by(WebhookDelivery.proxima_tentativa)
-        .limit(limite)
-        .with_for_update(skip_locked=True)
-    )
-    return list(resultado.scalars().all())
+        achadas += resultado.scalars().all()
+    return achadas
 
 
 async def processar_pendentes(
@@ -1078,7 +1093,7 @@ async def processar_pendentes(
     fim = relogio() + DURACAO_DA_RODADA_S
     contagem = {"entregues": 0, "pendentes": 0, "falhas": 0}
     sem_resposta: set[str] = set()
-    for _ in range(limite):
+    for posicao in range(limite):
         if relogio() >= fim:
             break
         cheios = {chave for chave, n in _em_voo.items() if n >= ENTREGAS_SIMULTANEAS}
@@ -1087,6 +1102,7 @@ async def processar_pendentes(
             limite=1,
             exceto=sem_resposta | {c for c in cheios if isinstance(c, str)},
             exceto_tenants=[c for c in cheios if isinstance(c, uuid.UUID)],
+            servico_primeiro=posicao % COTA_DO_SERVICO == COTA_DO_SERVICO - 1,
         )
         if not vencidas:
             break

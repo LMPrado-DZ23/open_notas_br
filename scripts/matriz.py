@@ -123,6 +123,15 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "vinculação de pagamento",
     "substituição e ajuste",
     "evento de tributação do Simples Nacional",
+    "conciliação financeira",
+    "cancelamento da conciliação financeira",
+    "insucesso na entrega",
+    "cancelamento do insucesso na entrega",
+    "ator interessado (transportador)",
+    "comprovante de entrega da NF-e",
+    "cancelamento do comprovante de entrega da NF-e",
+    "prorrogação do ICMS na remessa para industrialização",
+    "cancelamento da prorrogação do ICMS na remessa para industrialização",
 )
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
@@ -354,6 +363,14 @@ def _validar_mapeamento_escopo(celula: Celula) -> list[str]:
 #: Provas de integração pela rota real com PostgreSQL real e transporte falso (nada sai da máquina): geração
 #: conferida campo a campo, XSD oficial carregado pelo teste, assinatura verificada sem `signxml` contra o
 #: certificado de TESTE e armazenamento relido depois de descartar o pool, com isolamento entre tenants.
+_NOTA_SITUACAO_IMPRESSA = (
+    '; documento cancelado ou substituído sai com a marca d\'água, e situação incerta, com "SITUAÇÃO A CONFIRMAR" '
+    "(tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: "
+    "substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; "
+    "tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; "
+    "tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; "
+    "docs/DECISOES.md, 2026-12-26)"
+)
 _EVIDENCIA_INTEGRACAO_NFSE = "tests/test_integracao_nfse_nacional.py"
 _EVIDENCIA_INTEGRACAO_NFE = "tests/test_integracao_nfe_nfce.py"
 _EVIDENCIA_INTEGRACAO_TRANSPORTES = "tests/test_integracao_transportes.py"
@@ -372,8 +389,9 @@ _CELULAS_NFSE_NACIONAL = (
             "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute "
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
-            "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
-            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Rota, "
+            "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) e obra recebidos em /v1/emissoes e na "
+            "substituição, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py "
+            "e tests/test_nfse_obra.py). Rota, "
             "opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime "
             "conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
         ),
@@ -525,8 +543,9 @@ _CELULAS_NFSE_NACIONAL = (
         nota=(
             "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, "
             "descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador "
-            "oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); "
+            "oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03.01); "
             "bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
+            + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _c(
@@ -1000,6 +1019,28 @@ def _celulas_emitente_cpf(documento: str, nt: str) -> tuple[Celula, ...]:
     return tuple(celulas)
 
 
+def _celula_vinculacao_nfe(documento: str) -> Celula:
+    """110300 e o cancelamento dele pelo evento genérico 110001: os mesmos na NF-e e na NFC-e."""
+    slug = "nfe" if documento.startswith("NF-e") else "nfce"
+    return _c(
+        documento,
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_onb_102_vinculacao_evento.py",
+        nota=(
+            f"POST /v2/{slug}/documentos/{{referencia}}/eventos: 110300 (NT 2026.006 v1.02 §4) e cancelamento pelo evento "
+            "genérico 110001 (§5 da mesma NT e NT 2026.011 v1.00 §2.32), com o detEvento nos XSD do PL_010h_v1.03, "
+            "transmitidos à SVRS; P26-10 (1273) e P27-10 (1274) antes da rede; 135/136 só com prova, 573 fica "
+            "situacao_incerta; rejeição, queda, reenvio, SOAP Fault, circuito aberto e repetição durante a rede. O grupo "
+            "gPgtoVinc da emissão (grupo YC) em tests/test_onb_102_103_nfe_conteudo.py. Autorizador falso, sem "
+            "homologação; o PL 010i não lista o 110300 no 110001 (docs/DECISOES.md)"
+        ),
+        escopo=Escopo(operacao="110300 e 110001", vigencia="produção 2026-12-14"),
+    )
+
+
 _CELULAS_NFE = (
     _c(
         "NF-e (55)",
@@ -1022,10 +1063,25 @@ _CELULAS_NFE = (
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
             "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. CFOP pela tabela do "
             "Portal v2.10 (app/tax/data/cfop.json, scripts.extrair_cfop --check): 770 no /v1 e no /v2; 722, 327, 328, "
-            "508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py)"
+            "508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py). Pelo /v2, em "
+            "tests/test_onb_102_103_nfe_conteudo.py: cobrança e duplicatas (grupo Y), gPgtoVinc, finNFe 1 a 4 com NFref, "
+            "transporte e volumes, infCpl, vUnComLiq/vProdLiq/vProdLiqTot (NT 2026.008 v1.02), tpRegimeIBSCBS, cAtivSN e "
+            "gTribSN pela tabela da NT 2026.005 v1.01 §2.3. Também pelo /v2, em tests/test_nfe_campos_comuns.py: GTIN e cBarra "
+            "(NT 2021.003 v1.50), unidade tributável, NVE, nFCI, nRECOPI, infProdEmb, identProd, obsItem, tpCredPresIBSZFM, "
+            "xFant, xCpl, fone, IEST, IM, CNAE, ISUF, cCIBObra, gIdentificacaoAdicional, gContranotaPR, dhSaiEnt, dPrevEntrega, "
+            "retTrib, infAdFisco, obsCont, obsFisco, procRef, agropecuario e tpImp 0, 1, 2, 3 e 6 (NT 2026.002 v1.11, com o "
+            "QR Code da NFC-e). Falta: cana, cIndOp (depende do grupo retirada), infProdNFF, gCred, tpImp 6 off-line e o impresso "
+            "dele, IE do substituto por UF (211, sem roteiro versionado). Prefixo GS1 (882, 884), uTrib por NCM no comércio exterior "
+            "(817) e os avisos do regime especial (941) e do agropecuario (309, 310, 312, 835, 836) pelas tabelas do Portal "
+            "(scripts.extrair_tabelas_nfe --check) em tests/test_nfe_tabelas_portal.py; referências vedadas pela NT 2026.002 "
+            "v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py. Combustíveis (comb, ICMS monofásico pelas "
+            "tabelas do Portal e contas do gIBSCBSMono; NT 2023.001 v1.60) em tests/test_nfe_combustivel.py e "
+            "tests/test_nfe_combustivel_tabelas.py; faltam as alíquotas monofásicas do IBS e da CBS, sem tabela publicada. Aviso do limite do tpImp 6 (780); 1291 a 1302 só na "
+            "etapa 2 (22/02 e 22/03/2027). A 704 depende do relógio da SEFAZ e não é conferida"
         ),
     ),
     *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
+    _celula_vinculacao_nfe("NF-e (55)"),
     _c(
         "NF-e (55)",
         "validação XSD",
@@ -1068,7 +1124,8 @@ _CELULAS_NFE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_nfe_emitir_rota.py",
-        nota="POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real",
+        nota="POST /v1/nfe/emitir devolve protocolo e procNFe; o 120 (autorizada com alerta, NT 2026.002 v1.11 §2) autoriza "
+        "como o 100 e o 150 (tests/test_nfe_autorizada_com_alerta.py); HOMOLOGATED só com protocolo real",
     ),
     _c(
         "NF-e (55)",
@@ -1128,6 +1185,152 @@ _CELULAS_NFE = (
             "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço "
             "oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, "
             "§2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
+        ),
+    ),
+    *(
+        _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            evidencia="tests/test_contrato_v2_econf.py",
+            nota=(
+                f"evento {codigo} da NT 2024.002 v1.00 por POST /v2/{modelo}/documentos/{{referencia}}/eventos ({tipo}); "
+                f"{destino}; {regras}; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, "
+                "SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem "
+                "homologação"
+            ),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento, modelo, destino in (
+            ("NF-e (55)", "nfe", "sempre na SVRS, com cOrgao 92"),
+            (
+                "NFC-e (65)",
+                "nfce",
+                "na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF",
+            ),
+        )
+        for capacidade, codigo, tipo, nome, regras in (
+            (
+                "conciliação financeira",
+                "110750",
+                "tipo=conciliacao_financeira",
+                "conciliação financeira",
+                "1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes "
+                "do envio",
+            ),
+            (
+                "cancelamento da conciliação financeira",
+                "110751",
+                "tipo=cancelamento_conciliacao",
+                "cancelamento da conciliação financeira",
+                "na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio",
+            ),
+        )
+    ),
+    *(
+        _c(
+            "NF-e (55)",
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            evidencia=evidencia,
+            nota=(
+                f"evento {codigo} da {norma} por POST /v2/nfe/documentos/{{referencia}}/eventos (tipo={tipo}); {destino}; "
+                f"{regras}. Transporte falso; sem homologação"
+            ),
+            escopo=Escopo(operacao=f"evento {codigo} ({capacidade})"),
+        )
+        for capacidade, codigo, tipo, norma, destino, regras, evidencia in (
+            (
+                "insucesso na entrega",
+                "110192",
+                "insucesso_entrega",
+                "NT 2023.005 v1.02",
+                "sempre na SVRS, com cOrgao 92",
+                "821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a "
+                "simulação as repete; só o hash da imagem, sem coordenada em log ou trilha",
+                "tests/test_contrato_v2_insucesso_entrega.py",
+            ),
+            (
+                "cancelamento do insucesso na entrega",
+                "110193",
+                "cancelamento_insucesso",
+                "NT 2023.005 v1.02",
+                "sempre na SVRS, com cOrgao 92",
+                "na sequência do insucesso cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
+                "tests/test_contrato_v2_insucesso_entrega.py",
+            ),
+            (
+                "ator interessado (transportador)",
+                "110150",
+                "ator_interessado",
+                "NT 2020.007 v1.10",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio",
+                "tests/test_contrato_v2_ator_interessado.py",
+            ),
+            (
+                "comprovante de entrega da NF-e",
+                "110130",
+                "comprovante_entrega",
+                "NT 2021.001 v1.01",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a "
+                "simulação as repete; só o hash da imagem, sem dado de quem recebeu em log ou trilha",
+                "tests/test_contrato_v2_comprovante_entrega.py",
+            ),
+            (
+                "cancelamento do comprovante de entrega da NF-e",
+                "110131",
+                "cancelamento_comprovante",
+                "NT 2021.001 v1.01",
+                "sempre no Ambiente Nacional, com cOrgao 91",
+                "na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio",
+                "tests/test_contrato_v2_comprovante_entrega.py",
+            ),
+            (
+                "prorrogação do ICMS na remessa para industrialização",
+                "111500 (1º prazo) ou 111501 (2º prazo)",
+                "prorrogacao_1_prazo ou prorrogacao_2_prazo",
+                "NT 2015.001 v1.30",
+                "na recepção de eventos da UF, só em MG e SP, as que adotaram a NT",
+                "item e quantidade da nota, pedido completo em MG, 222, 577 e 579 conferidos antes do envio; o deferimento é do "
+                "Fisco (411500 e 411501), chega pela distribuição de DF-e e aparece em respostas_fisco; até 99 eventos por nota, com os "
+                "cancelamentos",
+                "tests/test_contrato_v2_prorrogacao.py",
+            ),
+            (
+                "cancelamento da prorrogação do ICMS na remessa para industrialização",
+                "111502 (1º prazo) ou 111503 (2º prazo)",
+                "cancelamento_prorrogacao_1 ou cancelamento_prorrogacao_2",
+                "NT 2015.001 v1.30",
+                "na recepção de eventos da UF, só em MG e SP, as que adotaram a NT",
+                "pelo Id e protocolo do pedido, em sequência própria; 640, 636, 222, 577 e 579 conferidas antes do envio; o "
+                "deferimento é do Fisco (411502 e 411503) e aparece em respostas_fisco; um cancelamento por pedido (§7)",
+                "tests/test_contrato_v2_prorrogacao.py",
+            ),
+        )
+    ),
+    _c(
+        "NF-e (55)",
+        "ator interessado (transportador)",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        fonte="NT 2020.007 v1.10, P21 e regras 2P21-10, 2P21-14, P26-10 e P26-20",
+        evidencia="tests/test_contrato_v2_ator_recebido.py",
+        nota=(
+            "evento 110150 em POST /v2/recebidos/{chave}/eventos, pelo destinatário (tpAutor 2) ou pelo transportador (tpAutor 3), "
+            "sobre a nota que receberam; o autor sai da nota e do CNPJ que a recebeu; 323, 325, 421 a 423, 449, 574, 575, 577, "
+            "579, 580, 594, 827 e 828 conferidas antes do envio; 371, 448 e 831 são do autorizador; HOMOLOGATED depende de "
+            "credenciamento (D2)"
+        ),
+        escopo=Escopo(
+            identidade="autor destinatário ou transportador",
+            operacao="evento 110150 (ator interessado (transportador))",
         ),
     ),
     _c(
@@ -1213,7 +1416,8 @@ _CELULAS_NFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios)",
+        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios)"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
         "NF-e (55)",
@@ -1260,10 +1464,13 @@ _CELULAS_NFCE = (
             "RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); "
             "preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da "
             "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido. CFOP pela tabela "
-            "do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py)"
+            "do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py). Pelo /v2, os campos comuns do leiaute que a NFC-e admite "
+            "(GTIN, unidade tributável, emit, dest, retTrib, infAdic, agropecuario, tpImp 4 e 5, cMunFGIBS com indPres 5), o "
+            "CST 61 e o aviso do limite de R$ 200.000,00 (780) em tests/test_nfe_campos_comuns.py; a 704 não é conferida"
         ),
     ),
     *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
+    _celula_vinculacao_nfe("NFC-e (65)"),
     _c(
         "NFC-e (65)",
         "validação XSD",
@@ -1303,7 +1510,9 @@ _CELULAS_NFCE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CERTIFICADO_A1,
         evidencia="tests/test_nfce_emitir_rota.py",
-        nota="protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação",
+        nota="protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; o 120 (autorizada "
+        "com alerta, NT 2026.002 v1.11 §2) autoriza e os alertas chegam ao cliente "
+        "(tests/test_nfe_autorizada_com_alerta.py); sem homologação",
     ),
     _c(
         "NFC-e (65)",
@@ -1448,7 +1657,7 @@ _CELULAS_NFCE = (
             "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da "
             "NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): "
             "fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da "
-            "chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção "
+            "chave antes de reenviar o que ficou sem desfecho, avisos contingencia.prazo_proximo (6 h antes, tests/test_avisos_proativos.py) e contingencia.prazo_vencido, trava de produção "
             "e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item "
             "(tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do "
             "worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md. Também pelo /v2 (tpEmis 9), com estado "
@@ -1487,7 +1696,8 @@ _CELULAS_NFCE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)",
+        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
         "NFC-e (65)",
@@ -2042,7 +2252,8 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
+        nota="golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
         "CT-e (57)",
@@ -2332,7 +2543,8 @@ _CELULAS_MDFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py)",
+        nota="golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py)"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
         "MDF-e (58)",
@@ -2394,7 +2606,7 @@ _CELULAS_NFCOM = (
         nota=(
             "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
             "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
-            "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
+            "somados com o sinal do cClass (§7.7) e do indDevolucao e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
             "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; CFOP vigente "
             "na data de emissão (433, tests/test_cfop_emissao.py); tabelas da "
             "SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento "
@@ -2574,7 +2786,7 @@ _CELULAS_NFCOM = (
             "DANFE-COM pelo MOC NFCom Anexo II v1.00, divisões I a VII (posições não reguladas), golden do texto e "
             "conteúdo conferido divisão a divisão: sinal negativo de cClass de dedução, '(Devolução)', protocolo "
             "com data, chave em 11 blocos, QR Code do XML, marca de homologação e de sem protocolo; GET "
-            "/v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051)"
+            "/v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051)" + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _nfcom(
@@ -2818,7 +3030,7 @@ _CELULAS_NFAG = (
             "identificação com chave em 11 blocos e protocolo, itens com IBS estadual, municipal e CBS e sinal de "
             "dedução, tributos e taxas, leituras, histórico de consumo, qualidade da água, informações "
             "complementares e de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET "
-            "/v1/nfag/{chave}/danfag e /v2 pdf"
+            "/v1/nfag/{chave}/danfag e /v2 pdf" + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _nfag(
@@ -2898,7 +3110,7 @@ _CELULAS_NFGAS = (
             "ICMS previsto também com tpOperGov 4); "
             "finNFGas 3 com gSub (G36-G38, G43; DANFGas com a substituída), tpFat 2 e 3 (G46-G50, G166-G170; agregadora com "
             "gAgregadora), "
-            "PIS, COFINS, retTrib (G140-G147, vNF = vProd - retenções pela G150), indDevolucao (G48, G56; sinal pela "
+            "PIS, COFINS, retTrib (G140-G147, vNF = vProd - retenções pela G150, mais o ICMS ST pela NT 2027.001 §6), indDevolucao (G48, G56; sinal pela "
             "p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos "
             "itens), gFat, gAgencia com gHistCons, "
             "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
@@ -3052,7 +3264,7 @@ _CELULAS_NFGAS = (
             "ICMS, IBS estadual, municipal e CBS e sinal de dedução, tributos e taxa regulatória, leituras por "
             "equipamento, histórico de consumo, avisos, informações de pagamento, QR Code do XML, marca de "
             "homologação e de sem protocolo; GET /v1/nfgas/{chave}/danfgas e /v2 pdf. Pendência: o mascaramento "
-            "do CPF (§2.3, 'a critério do emissor') não é aplicado"
+            "do CPF (§2.3, 'a critério do emissor') não é aplicado" + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _nfgas(
@@ -3166,7 +3378,7 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "todos os seguros, a partilha com a UF de término (fora do anexo, como no DACTE), modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, "
         "protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a "
         "partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos "
-        "quadros (o anexo só tem figura)",
+        "quadros (o anexo só tem figura)" + _NOTA_SITUACAO_IMPRESSA,
     ),
     "armazenamento": (
         Implementacao.IMPLEMENTED,
@@ -3438,6 +3650,7 @@ _CELULAS_BPE = (
             "CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e "
             "contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do "
             "DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
+            + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _bpe(
@@ -3718,6 +3931,7 @@ _CELULAS_BPE_TA = _variante_bpe(
             "DABPE do TA pelo MOC BP-e 1.00b Anexo II (a NT TA §1.1 remete a ele): o que o Anexo II regula e o XML "
             "do TA tem (origem e destino pelo ide, embarque, passageiro, componentes do TA, valores, chave, "
             "protocolo e QR Code), sem rótulo inventado para voo ou aeroporto; GET /v1/bpe-ta/{chave}/dabpe e /v2 pdf"
+            + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
 )
@@ -3751,11 +3965,11 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         Dependencia.NONE,
         _EVIDENCIA_NF3E_V1,
         "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com "
-        "ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC "
+        "ICMS00/40/90 ou indSemCST, indDevolucao, PIS, COFINS, efetivos e IBSCBS, totais com sinal, gFat, gANEEL e infAdic; conferências do MOC "
         "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; CFOP de 5250 a 5258, vigente na data "
         "de emissão (433, tests/test_cfop_emissao.py); chave com DV ASCII-48 "
         "(CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste "
-        "(descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
+        "(descontinuado), retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
@@ -3825,7 +4039,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         "tests/test_nf3e_danf3e.py",
         "DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR "
         "Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e "
-        "X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)",
+        "X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)"
+        + _NOTA_SITUACAO_IMPRESSA,
     ),
     "armazenamento": (
         Implementacao.IMPLEMENTED,
@@ -5872,6 +6087,8 @@ _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
     ),
 }
 VTOTDFE_NA_TRANSICAO = "vTotDFe com IBS e CBS por fora"
+TOTAIS_COM_SINAL = "totais com sinal nas notas-fatura"
+ITEM_DE_AJUSTE = "item de ajuste de valor negativo (cClass 9000101)"
 ALIQUOTAS_NA_TRANSICAO = "alíquotas de 2026 e de 2027 aceitas na transição"
 _CELULAS_ADIAMENTO = (
     _c(
@@ -5887,6 +6104,35 @@ _CELULAS_ADIAMENTO = (
         ),
         fonte="NT 2027.001 v1.00 de cada modelo, p. 3 e rejeição 365",
         escopo=Escopo(vigencia="01/2027 e 02/2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        TOTAIS_COM_SINAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_notas_fatura_totais.py",
+        nota=(
+            "NF3e, NFCom, NFAg e NFGás: cClass de dedução e indDevolucao subtraem em cada campo do total. Desde 11/01/2027 em "
+            "homologação e 18/01/2027 em produção, soma de -0,01 vai como 0,00 e o vNF da NFGás soma o ICMS ST; de 01/01/2027 até a "
+            "véspera, soma negativa de IBS, CBS, Simples, estorno e valor líquido vai como 0,00. Fora: preço final (vItemFinal, "
+            "vProdFinal e os campos de desconto e outras despesas), da mesma nota, com data de 01/03/2027"
+        ),
+        fonte="NT 2027.001 v1.00 de cada modelo: NF3e e NFAg §§4 e 5.4, NFCom §§7 e 8.4, NFGás §§4, 6 e 7.4",
+        escopo=Escopo(vigencia="desde 01/2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        ITEM_DE_AJUSTE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_cclass_ajuste.py",
+        nota=(
+            "NF3e, NFCom, NFAg e NFGás: um por documento, CST 410 e cClassTrib 410999, indSemCST onde o leiaute tem, sem devolução, "
+            "valor líquido nem tributo, quantidade 1, vProd que zera a soma negativa dos demais itens e não passa do IBS mais a CBS do "
+            "vTotDFe; antes de 01/03/2027 esse limite é zero e o item é recusado"
+        ),
+        fonte="NT 2027.001 v1.00 de cada modelo, rejeição 1093 (NF3e e NFAg p. 9, NFCom p. 13, NFGás p. 10)",
+        escopo=Escopo(vigencia="desde 03/2027"),
     ),
     _c(
         _ADIAMENTO,
@@ -6033,10 +6279,47 @@ _CELULAS_CONTRATO_V2 = (
             "Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade, com o total de "
             "2027 (vTotNF) e a simulação que calcula pela competência e passa no XSD "
             "(tests/test_contrato_v2_nfse_conteudo.py e tests/test_nfse_nacional_2027.py). Arredondamento do IBS e da "
-            "CBS pela SEFIN sem fonte, a conferir na produção restrita. Sem motor: grupo obra, DPS do tomador ou do intermediário e rota "
-            "municipal ABRASF"
+            "CBS pela SEFIN sem fonte, a conferir na produção restrita. Obra (serv/obra) por código, CIB ou endereço no Brasil e "
+            "no exterior, com E0370 a E0386, impresso, substituição, cancelamento, reconsulta e exportação "
+            "(tests/test_nfse_obra.py); DPS do tomador e do intermediário na importação de serviço "
+            "(tests/test_nfse_importacao_de_servico.py). Pendentes: DV do CIB (E0373) e CEP no município da prestação (E0380), sem "
+            "fonte em sources/: a SEFIN decide"
         ),
         escopo=Escopo(operacao="contrato v2: NFS-e nacional"),
+    ),
+    _c(
+        "NFS-e nacional",
+        "transmissão",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_importacao_emissao.py",
+        nota=(
+            "POST /v2/nfse-nacional/importacoes, PostgreSQL real e SEFIN falsa: CSV ou TXT com cabeçalho, prévia por linha com as "
+            "funções da emissão unitária (nada emitido, numerado nem enviado), confirmação única pelo hash da prévia, emissão "
+            "no worker pela referência da linha, sem duplicar em reenvio, dois workers ou queda no meio; linha incerta espera a "
+            "reconsulta; cancelamento e prazo de espera só do que não foi enviado; CSV das recusadas para corrigir e reenviar; rodízio "
+            "entre empresas. Sem NF-e, NFC-e e outros modelos, "
+            "obra, exportação, evento, intermediário e dedução (docs/DECISOES.md, 2026-12-26)"
+        ),
+        escopo=Escopo(operacao="importação em lote com prévia"),
+    ),
+    _c(
+        "NFS-e municipal (ABRASF)",
+        "transmissão",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CONTRATO_MUNICIPAL,
+        evidencia="tests/test_importacao_municipal.py",
+        nota=(
+            "POST /v2/nfse-municipal/importacoes, PostgreSQL real e município falso: CSV ou TXT com cabeçalho, prévia por linha com as "
+            "funções da emissão unitária (nada emitido, numerado nem enviado), confirmação única pelo hash da prévia, emissão "
+            "no worker pela referência da linha, sem duplicar em reenvio, dois workers ou queda no meio; linha incerta espera a "
+            "reconsulta; cancelamento e prazo de espera só do que não foi enviado; CSV das recusadas para corrigir e reenviar; rodízio "
+            "entre empresas. Sem NF-e, NFC-e e outros modelos, "
+            "obra, exportação, evento, intermediário e dedução (docs/DECISOES.md, 2026-12-26)"
+        ),
+        escopo=Escopo(operacao="importação em lote com prévia"),
     ),
 )
 
@@ -6218,6 +6501,7 @@ _CELULAS_DCE = (
             "CODE-128C, modalidade do transporte, protocolo ou 'EMITIDA EM CONTINGÊNCIA', remetente e "
             "destinatário com o CPF mascarado (NT 2024.001 §9), grupo D, itens, textos fixos, QR Code e "
             "'EMITIDA EM HOMOLOGAÇÃO'; GET /v1/dce/{chave}/dace e /v2 pdf (ONB-051)"
+            + _NOTA_SITUACAO_IMPRESSA
         ),
     ),
     _dce(
@@ -6325,6 +6609,8 @@ def validar() -> list[str]:
         CBS_DE_2027_CONFERIDA,
         REDUTOR_DE_2027,
         VTOTDFE_NA_TRANSICAO,
+        TOTAIS_COM_SINAL,
+        ITEM_DE_AJUSTE,
         ALIQUOTAS_NA_TRANSICAO,
     )
 

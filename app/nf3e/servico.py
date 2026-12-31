@@ -48,8 +48,8 @@ from __future__ import annotations
 import logging
 import secrets
 import uuid
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -60,6 +60,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1
 from app.contingencia import servico as contingencia
+from app.core import auditoria
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
@@ -70,16 +71,19 @@ from app.core.retorno_de_evento import (
     Duvida,
     RetornoSemProva,
     concluindo,
+    desligar_pedidos,
     detalhe_do_evento,
     exigir_sem_reserva_vigente,
     foto_do_desfecho,
     pode_estar_registrado,
     reservar,
     transmitir,
+    travar_linhas_do_evento,
 )
 from app.core.ufs import sigla_de
 from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.contrato_v2 import EventoV2
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -284,6 +288,7 @@ async def emitir(
     url: str,
     chave_circuito: str,
     ao_persistir: Callable[[FiscalDocument], None],
+    antes_de_enviar: Callable[[FiscalDocument], Awaitable[None]] | None = None,
     reaproveitar: FiscalDocument | None = None,
     invoice_id: uuid.UUID | None = None,
 ) -> FiscalDocument:
@@ -292,7 +297,8 @@ async def emitir(
     Antes de gravar (nada sai, a transação é desfeita): `ErroDeCliente`, `ErroNF3e`, `CircuitoAberto`. Depois do
     commit (o documento fica gravado): `ErroTransporte` (sem resposta, ou `RespostaForaDoLeiaute`) e
     `ErroSefazDefinitivo` (SOAP Fault, documento marcado `FAULT`). `ao_persistir` roda antes do commit, na mesma
-    transação do documento. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
+    transação do documento; `antes_de_enviar`, depois dele, na transação do envio: o que ele levantar impede a
+    transmissão. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
     por `numero_reaproveitavel`, em vez de reservar outro. `invoice_id` é a fatura da `Idempotency-Key` do v1.
     """
     numero = None
@@ -331,6 +337,8 @@ async def emitir(
     async def chamada() -> RespostaSefaz:
         # O número só é consumido quando o envio vai acontecer: circuito aberto não chega aqui.
         await db.commit()
+        if antes_de_enviar is not None:
+            await antes_de_enviar(documento)
         return await transmissao.enviar(transporte, url=url, nf3e_assinada=gerada.xml)
 
     try:
@@ -483,12 +491,14 @@ def _rastrear_sem_prova(documento: FiscalDocument, *, tipo: str | None, campo: s
 
 async def _gravar_eventos(
     db: AsyncSession, documento: FiscalDocument, situacao: consulta_nf3e.Situacao
-) -> None:
+) -> frozenset[uuid.UUID]:
     """Eventos do emitente que a consulta lista **com prova desta nota** (`evento.conferir_prova`) e que ainda não a têm
     aqui. O que não prova não é gravado nem muda a nota: fica o rastro, e a consulta segue com o resto.
 
-    Cancelamento registrado marca o documento `CANCELADA`; a vinculação e o cancelamento dela só ganham a prova.
+    Cancelamento registrado marca o documento `CANCELADA`; a vinculação e o cancelamento dela só ganham a prova. Devolve os
+    pedidos do `/v2` que soltou.
     """
+    soltos: set[uuid.UUID] = set()
     for consultado in situacao.eventos:
         if consultado.tipo not in evento_nf3e.TIPOS_DO_EMITENTE:
             continue
@@ -517,6 +527,7 @@ async def _gravar_eventos(
             )
             .with_for_update()
         )
+        registrado = etree.tostring(evento_xml, encoding="unicode")
         if gravado is None:
             gravado = NfeEvento(
                 tenant_id=documento.tenant_id,
@@ -525,11 +536,14 @@ async def _gravar_eventos(
                 sequencia=consultado.sequencia,
             )
             db.add(gravado)
+        elif gravado.proc_evento is None and not _mesmo_conteudo(gravado, registrado):
+            # O envio daqui era de outro conteúdo, não deste evento.
+            gravado.ultimo_envio_em = None
+            if consultado.tipo != evento_nf3e.TIPO_CANCELAMENTO:
+                soltos |= await desligar_pedidos(
+                    db, gravado.id, duplicidade=evento_nf3e.CSTAT_DUPLICADO
+                )
         if gravado.proc_evento is None:
-            registrado = etree.tostring(evento_xml, encoding="unicode")
-            if detalhe_do_evento(gravado.xml_evento) != detalhe_do_evento(registrado):
-                # O envio daqui era de outro conteúdo, não deste evento.
-                gravado.ultimo_envio_em = None
             gravado.cstat = consultado.cstat
             gravado.motivo = consultado.motivo
             gravado.protocolo_evento = consultado.protocolo
@@ -537,6 +551,11 @@ async def _gravar_eventos(
             gravado.proc_evento = consultado.proc_evento.decode("utf-8")
         if consultado.tipo == evento_nf3e.TIPO_CANCELAMENTO:
             _marcar_cancelada(documento, consultado.motivo)
+    return frozenset(soltos)
+
+
+def _mesmo_conteudo(evento: NfeEvento, xml: str | bytes) -> bool:
+    return detalhe_do_evento(evento.xml_evento) == detalhe_do_evento(xml)
 
 
 def _marcar_cancelada(documento: FiscalDocument, motivo: str | None) -> None:
@@ -551,8 +570,11 @@ async def reconsultar(
     *,
     transporte: TransporteSOAP,
     url: str,
+    ator: str,
 ) -> consulta_nf3e.Situacao:
-    """Consulta a chave e grava o que a resposta prova. Exceções de transporte e de leiaute sobem sem gravar."""
+    """Consulta a chave e grava o que a resposta prova. Exceções de transporte e de leiaute sobem sem gravar.
+
+    `ator`: quem consultou, na trilha dos pedidos do `/v2` que a consulta soltou, gravada no mesmo commit."""
     situacao = await consulta_nf3e.consultar(
         transporte, url=url, chave=documento.chave or "", tp_amb=tp_amb(documento.ambiente)
     )
@@ -587,11 +609,27 @@ async def reconsultar(
     if situacao.ilegiveis:
         _rastrear_sem_prova(documento, tipo=None, campo="leiaute")
     if tem_autorizacao(documento):
-        await _gravar_eventos(db, documento, situacao)
+        situacao = replace(situacao, pedidos_soltos=await _gravar_eventos(db, documento, situacao))
         if situacao.cstat in CSTAT_ENCERRADA and not foi_cancelada(documento):
             documento.codigo_status = situacao.cstat
             documento.mensagem_status = situacao.motivo
     await _fechar_fatura(db, documento)
+    for solto_id in situacao.pedidos_soltos:
+        solto = await db.get_one(EventoV2, solto_id)
+        await auditoria.registrar(
+            db,
+            acao="v2.nf3e.evento.reconsultar",
+            recurso_tipo="evento_v2",
+            ator=ator,
+            tenant_id=documento.tenant_id,
+            recurso_id=documento.chave,
+            resultado=solto.estado,
+            detalhe={
+                "chave": documento.chave,
+                "cstat": situacao.cstat,
+                "idempotency_key": solto.idempotencia,
+            },
+        )
     await db.commit()
     return situacao
 
@@ -663,6 +701,7 @@ async def _transmitir_evento(
         evento.motivo = None
         evento.xml_evento = assinado.decode("utf-8")
     evento.cstat = None
+    await travar_linhas_do_evento(db, documento.id)
     db.add(evento)
     await db.flush()
     if ao_registrar_intencao is not None:
@@ -720,6 +759,15 @@ async def _transmitir_evento(
         await db.refresh(documento)
         if evento.proc_evento is None:
             raise
+        if tipo != evento_nf3e.TIPO_CANCELAMENTO and not _mesmo_conteudo(evento, assinado):
+            # A prova é a do evento que outro sistema registrou nesta sequência, e o pedido já saiu dela (`_gravar_eventos`).
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_SEQUENCIA_EM_USO,
+                detalhe=(
+                    f"a sequência {evento.sequencia} do evento {tipo} é, no autorizador, de um evento de outro conteúdo: o "
+                    "deste pedido NÃO foi registrado; repita o pedido, e ele sai na sequência seguinte"
+                ),
+            ) from exc
         return RegistroEvento(evento=evento, ja_registrado=True)
     # A recusa da repetição fala só dela: a linha segue sem desfecho, com o XML que tinha.
     em_duvida = duvida.existe and proc is None and retorno.cstat != evento_nf3e.CSTAT_DUPLICADO
@@ -750,6 +798,11 @@ def _agora() -> datetime:
     return datetime.now(UTC).astimezone(FUSO_BRASILIA)
 
 
+def trava_do_evento(chave: str | None, tipo: str | None) -> str:
+    """A trava do evento, tomada antes das linhas do documento e do registro (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`)."""
+    return f"evento:nf3e:{chave}:{tipo}"
+
+
 async def cancelar(
     db: AsyncSession,
     documento: FiscalDocument,
@@ -763,7 +816,7 @@ async def cancelar(
 ) -> Cancelamento:
     """Registra o 110111. Recusas locais antes de gravar; intenção gravada e reservada (commit) antes da rede, que
     corre sem trava (ver o topo do módulo)."""
-    trava = f"evento:nf3e:{documento.chave}:{evento_nf3e.TIPO_CANCELAMENTO}"
+    trava = trava_do_evento(documento.chave, evento_nf3e.TIPO_CANCELAMENTO)
     await travar(db, documento.tenant_id, trava)
     existente = await db.scalar(
         select(NfeEvento).where(
@@ -856,9 +909,21 @@ async def registrar_de_pagamento(
     `reaproveitar`: a intenção sem prova de uma tentativa do mesmo pedido que a reconsulta provou não registrada;
     a sequência dela é usada de novo (o autorizador não a guardou).
     """
-    trava = f"evento:nf3e:{documento.chave}:{tipo}"
+    trava = trava_do_evento(documento.chave, tipo)
     await travar(db, documento.tenant_id, trava)
     protocolo = _exigir_autorizada(documento, f"evento {tipo}")
+    if reaproveitar is not None:
+        # Quem chama a leu antes da trava do documento: a consulta pode ter gravado a prova nela, ou tê-la apagado.
+        reaproveitar = await db.scalar(
+            select(NfeEvento)
+            .where(NfeEvento.id == reaproveitar.id)
+            .execution_options(populate_existing=True)
+        )
+        if reaproveitar is not None and reaproveitar.proc_evento is not None:
+            if _mesmo_conteudo(reaproveitar, montar(protocolo, reaproveitar.sequencia, _agora())):
+                return RegistroEvento(evento=reaproveitar, ja_registrado=True)
+            # A sequência é, no autorizador, de um evento de outro conteúdo: este vai à seguinte.
+            reaproveitar = None
     evento = await _intencao_de_sequencia(db, documento, tipo, reaproveitar)
     assinado = montar(protocolo, evento.sequencia, _agora())
     return await _transmitir_evento(
@@ -900,6 +965,7 @@ __all__ = [
     "registrar_de_pagamento",
     "relido",
     "sem_desfecho",
+    "trava_do_evento",
     "uf_da_chave",
     "url_do_servico",
 ]

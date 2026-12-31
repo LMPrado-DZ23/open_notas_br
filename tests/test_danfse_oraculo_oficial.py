@@ -9,8 +9,9 @@ O que se compara são **valores fiscais por campo**, não pixels: cada campo do 
 está em uma das listas abaixo, e um teste garante que nenhum campo fica de fora.
 
 - `CAMPOS`: comparados nos dois leiautes; divergência reprova.
-- `CODIGOS`: o nosso PDF imprime o código do XML, o oficial a descrição da NT 008; compara-se o
-  código decodificado pela tabela da NT, que pega caminho de extração errado.
+- `CODIGOS`: o modelo guarda o código do XML e o oficial traz a descrição; compara-se o código
+  decodificado pela tabela do oficial, que pega caminho de extração errado. No nosso PDF sai a
+  descrição do Anexo I v1.02 (`app.danfse.apresentacao`), que em `REDACAO_DIFERENTE` não é a do oficial.
 - `LIMITACOES_DO_OFICIAL`: o gerador oficial (commit fixado) não lê o campo no leiaute da NT 009;
   o teste exige o valor vazio que ele mostra hoje (a correção dele aparece como falha aqui) e
   compara o valor na fixture do leiaute anterior.
@@ -19,9 +20,10 @@ está em uma das listas abaixo, e um teste garante que nenhum campo fica de fora
 - `COMPARADOS_A_PARTE`: campo composto que tem teste próprio (informações complementares).
 - `_estrutura`: o que é só diagramação (título, visibilidade, marca d'água) ou cópia de outro campo.
 
-Além disso, todo valor comparado tem de sair no texto do **nosso** PDF (não basta o parser ler), e
+Além disso, todo valor comparado tem de sair no texto do **nosso** PDF **no formato do oficial** (data,
+valor, alíquota, CNPJ, CPF, CEP, telefone e códigos), e todo código, com a descrição; e
 três casos que as fixtures não exercitam rodam o oficial sobre uma variante da fixture, para que a
-diferença de regra fique explícita e testada: PIS/COFINS retidos (`tpRetPisCofins = 1`), nota sem
+regra (e a diferença, quando há) fique explícita e testada: PIS/COFINS retidos (`tpRetPisCofins = 1`), nota sem
 valor de tributos aproximados (`indTotTrib`) e destinatário igual ao tomador.
 
 Execução: o teste só é pulado quando `go` não existe na máquina. No CI (`CI=true`) o binário tem
@@ -44,6 +46,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app.danfse import apresentacao as nt
 from app.danfse.model import DanfseData, Pessoa
 from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
@@ -238,7 +241,7 @@ CAMPOS: tuple[Campo, ...] = (
     Campo("Acesso.SerieDPS", lambda d: d.serie_dps, _texto),
     Campo("Acesso.DataHoraEmissaoDPS", lambda d: d.data_emissao_dps, _data),
     Campo("Cabecalho.Municipio", lambda d: d.local_emissao, _texto),
-    Campo("Cabecalho.UF", lambda d: d.prestador.uf, _texto),
+    Campo("Cabecalho.UF", lambda d: d.uf_emissao, _texto),
     *_campos_de_pessoa("Emitente", lambda d: d.prestador),
     *_campos_de_pessoa("Tomador", _tomador),
     *_campos_de_pessoa("Intermediario", _intermediario),
@@ -274,7 +277,7 @@ CAMPOS: tuple[Campo, ...] = (
     ),
     Campo("Tributacoes.Federal.IRRF", lambda d: d.federal.ret_irrf, _numero),
     Campo("Tributacoes.Federal.ContribPrevidRet", lambda d: d.federal.ret_cp, _numero),
-    Campo("Tributacoes.Federal.ContribSocRet", lambda d: d.federal.ret_csll, _numero),
+    Campo("Tributacoes.Federal.ContribSocRet", lambda d: d.federal.contribuicoes_retidas, _numero),
     Campo("Tributacoes.Federal.PISDebito", lambda d: d.federal.pis_debito, _numero),
     Campo("Tributacoes.Federal.COFINSDebito", lambda d: d.federal.cofins_debito, _numero),
     Campo(
@@ -343,7 +346,7 @@ CAMPOS: tuple[Campo, ...] = (
 )
 
 #: Campo oficial -> (código no nosso modelo, tabela da NT 008 com as descrições que as fixtures usam).
-#: `""` -> `"-"`: campo ausente no XML, que o oficial preenche com traço (NT 008, nota 12).
+#: `""` -> `"-"`: campo ausente no XML, que o oficial preenche com traço (NT 008 v1.03.01, nota 14).
 CODIGOS: dict[str, tuple[Callable[[DanfseData], str], dict[str, str]]] = {
     "Acesso.Situacao": (lambda d: d.situacao, {"100": "NFS-e Regular"}),
     "Acesso.TipoEmitente": (lambda d: d.emitente, {"1": "Prestador"}),
@@ -564,24 +567,85 @@ def test_campo_que_o_oficial_le_so_no_leiaute_anterior(execucao: Execucao, campo
 
 
 def test_todo_valor_comparado_sai_no_nosso_pdf(execucao: Execucao) -> None:
-    """Não basta o parser ler: o valor tem de estar impresso no nosso DANFSe."""
+    """Não basta o parser ler: o que o oficial imprime tem de estar no nosso DANFSe, escrito igual."""
     texto = execucao.texto_nosso_pdf
-    valores = [
-        (campo.oficial, campo.nosso(execucao.nosso))
-        for campo in (*CAMPOS, *CAMPOS_SO_NO_LEIAUTE_ANTERIOR)
-    ] + [(caminho, extrair(execucao.nosso)) for caminho, (extrair, _) in CODIGOS.items()]
-    faltando = [
-        (caminho, valor)
-        for caminho, valor in valores
-        if valor and " ".join(valor.split()) not in texto
-    ]
+    valores = []
+    for campo in (*CAMPOS, *CAMPOS_SO_NO_LEIAUTE_ANTERIOR):
+        nosso = campo.nosso(execucao.nosso)
+        oficial = _texto(campo.valor_oficial(execucao.oficial)).removeprefix("R$").strip()
+        # Sem o valor do oficial (limitação dele na NT 009), exige-se o nosso, já comparado no outro leiaute.
+        if nosso:
+            valores.append((campo.oficial, oficial or _formatado(campo, nosso)))
+    assert len(valores) > 60
+    faltando = [(caminho, v) for caminho, v in valores if " ".join(v.split()) not in texto]
     assert faltando == []
+
+
+def _formatado(campo: Campo, valor: str) -> str:
+    folha = campo.oficial.rsplit(".", 1)[-1]
+    if folha == "CNPJCPFNIF":
+        return nt.documento(valor)
+    if folha == "Telefone":
+        return nt.telefone(valor)
+    if folha.startswith("Aliq"):
+        return nt.percentual(valor)
+    return nt.cep(valor) if folha == "CodigoIBGECEP" and campo.parte == 1 else valor
+
+
+#: Campo oficial -> tabela do Anexo I v1.02 que o nosso PDF usa.
+TABELAS: dict[str, dict[str, str]] = {
+    "Acesso.Situacao": nt.SITUACAO,
+    "Acesso.TipoEmitente": nt.EMITENTE,
+    "Cabecalho.AmbienteGerador": nt.AMBIENTE_GERADOR,
+    "Cabecalho.TipoAmbiente": nt.TIPO_AMBIENTE,
+    "Partes.Emitente.SimplesNacional": nt.SIMPLES_NACIONAL,
+    "Partes.Emitente.RegimeApuracaoSN": nt.REGIME_DO_SIMPLES,
+    "Tributacoes.Municipal.TribISSQN": nt.TRIBUTACAO_ISSQN,
+    "Tributacoes.Municipal.RegEspTrib": nt.REGIME_ESPECIAL,
+    "Tributacoes.Municipal.TpImunidade": nt.IMUNIDADE,
+    "Tributacoes.Municipal.SuspensaoExig": nt.SUSPENSAO,
+    "Tributacoes.Municipal.BeneficioMunicipal": nt.BENEFICIO_MUNICIPAL,
+    "Tributacoes.Municipal.RetISSQN": nt.RETENCAO_ISSQN,
+    "Tributacoes.Federal.DescContribRet": nt.RETENCAO_PIS_COFINS,
+}
+
+#: Onde a descrição do gerador oficial não é a do Anexo I v1.02, que é a que a NT 008 (2.4.5) manda usar.
+REDACAO_DIFERENTE = {
+    ("Acesso.Situacao", "100"),
+    ("Cabecalho.AmbienteGerador", "2"),
+    ("Partes.Emitente.SimplesNacional", "1"),
+    ("Partes.Emitente.SimplesNacional", "3"),
+    ("Partes.Emitente.RegimeApuracaoSN", "2"),
+    ("Tributacoes.Municipal.TribISSQN", "1"),
+    ("Tributacoes.Municipal.BeneficioMunicipal", "3"),
+    ("Tributacoes.Federal.DescContribRet", "2"),
+}
+
+
+def test_todo_codigo_sai_com_a_descricao(execucao: Execucao) -> None:
+    assert set(TABELAS) == set(CODIGOS)
+    for caminho, (extrair, _) in CODIGOS.items():
+        codigo = extrair(execucao.nosso)
+        if codigo:
+            assert TABELAS[caminho][codigo] in execucao.texto_nosso_pdf, caminho
+
+
+def test_descricao_so_difere_do_oficial_onde_o_anexo_i_difere() -> None:
+    diferentes = {
+        (caminho, codigo)
+        for caminho, (_, tabela) in CODIGOS.items()
+        for codigo, descricao in tabela.items()
+        if codigo and TABELAS[caminho][codigo] != descricao
+    }
+    assert diferentes == REDACAO_DIFERENTE
 
 
 # --------------------------------------------------------------------------- informações complementares
 
 _ROTULO_ITEM_PEDIDO = "Item Ped.:"
 _ROTULO_ADM_TRIBUTARIA = "Inf. A. T. Mun.:"
+_ROTULO_OBRA = "Inf. Obra - Cód. Obra:"
+_ROTULO_OBRA_DO_OFICIAL = "Cod. Obra:"
 
 
 def _linha_tributos(texto: str) -> tuple[Decimal, Decimal, Decimal]:
@@ -601,11 +665,13 @@ def _tributos_nossos(dados: DanfseData) -> tuple[Decimal, Decimal, Decimal]:
 
 
 def test_informacoes_complementares_item_a_item(execucao: Execucao) -> None:
-    """Mesmos rótulos e mesma ordem da NT 008, com duas limitações do oficial explícitas.
+    """Mesmos rótulos e mesma ordem da NT 008, com três limitações do oficial explícitas.
 
     - `xOutInf`: o XSD põe em `infNFSe/xOutInf`; o oficial procura em `serv/infoCompl` e nunca mostra.
     - `gItemPed/xItemPed` repete até 99 vezes; o oficial lê o grupo como lista de um item e fica com o
       último. O nosso imprime todos, separados por vírgula.
+    - Obra: a NT 008 v1.03.01 (página 23, nota 9) trocou o rótulo "Cod. Obra:" por "Inf. Obra - Cód. Obra:"; o oficial
+      fixado ainda usa o anterior. O valor tem de ser o mesmo.
     """
     oficial = _valor(execucao.oficial, "InformacoesComplementares.Conteudo").split(" | ")
     *itens_oficiais, linha_oficial = oficial
@@ -618,6 +684,9 @@ def test_informacoes_complementares_item_a_item(execucao: Execucao) -> None:
         if item.startswith(_ROTULO_ITEM_PEDIDO):
             ultimo = item.removeprefix(_ROTULO_ITEM_PEDIDO).split(",")[-1].strip()
             esperados.append(f"{_ROTULO_ITEM_PEDIDO} {ultimo}")
+            continue
+        if item.startswith(_ROTULO_OBRA):
+            esperados.append(f"{_ROTULO_OBRA_DO_OFICIAL}{item.removeprefix(_ROTULO_OBRA)}")
             continue
         esperados.append(item)
     assert itens_oficiais == esperados
@@ -646,33 +715,29 @@ def _variante(tmp_path: Path, nome: str, xml: str) -> tuple[dict[str, Any], Danf
     return _rodar_oficial(arquivo), nosso, _texto_pdf(gerar_danfse(nosso))
 
 
-def test_pis_cofins_retidos_o_oficial_soma_o_nosso_imprime_parcelas(tmp_path: Path) -> None:
-    """NT 008 (`tpRetPisCofins = 1`): o oficial zera o débito próprio e soma CSLL + PIS + COFINS.
-
-    O nosso não recalcula: imprime PIS e COFINS como retidos, ao lado da CSLL, e deixa o débito
-    próprio vazio. A soma das parcelas que imprimimos tem de bater com a soma do oficial.
-    """
+def test_pis_cofins_retidos_somam_nas_contribuicoes_como_no_oficial(tmp_path: Path) -> None:
+    """NT 008 v1.03.01 (2.4.5, página 20), `tpRetPisCofins = 1`: CSLL + PIS + COFINS num campo só, e débito próprio zero."""
     xml = FIXTURE_PRE.replace(
         "<tpRetPisCofins>2</tpRetPisCofins>", "<tpRetPisCofins>1</tpRetPisCofins>"
     )
     assert xml != FIXTURE_PRE
     oficial, nosso, texto = _variante(tmp_path, "retidos", xml)
     federal = nosso.federal
-    assert federal.pis_debito == federal.cofins_debito == ""
-    assert (federal.pis_retido, federal.cofins_retido, federal.ret_csll) == ("1,24", "5,70", "1,90")
-    assert _valor(oficial, "Tributacoes.Federal.PISDebito") == "R$ 0,00"
-    assert _valor(oficial, "Tributacoes.Federal.COFINSDebito") == "R$ 0,00"
-    soma = sum(
-        (_numero(v) for v in (federal.ret_csll, federal.pis_retido, federal.cofins_retido)),
-        Decimal(0),
-    )
-    assert _numero(_valor(oficial, "Tributacoes.Federal.ContribSocRet")) == soma
-    assert "PIS retido 1,24" in texto
-    assert "COFINS retido 5,70" in texto
+    assert federal.contribuicoes_retidas == "8,84"  # 1,90 + 1,24 + 5,70
+    assert federal.pis_debito == federal.cofins_debito == "0,00"
+    for campo, valor in (
+        ("ContribSocRet", federal.contribuicoes_retidas),
+        ("PISDebito", federal.pis_debito),
+        ("COFINSDebito", federal.cofins_debito),
+    ):
+        assert _numero(_valor(oficial, f"Tributacoes.Federal.{campo}")) == _numero(valor)
+    assert "Contribuições sociais - retidas 8,84" in texto
+    assert "PIS - débito apuração própria 0,00" in texto
+    assert "COFINS - débito apuração própria 0,00" in texto
 
 
 def test_sem_valor_de_tributos_o_oficial_imprime_zero_o_nosso_traco(tmp_path: Path) -> None:
-    """`indTotTrib = 0` (não informar): o oficial imprime R$ 0,00; o nosso, traço (NT 008, nota 12)."""
+    """`indTotTrib = 0` (não informar): o oficial imprime R$ 0,00; o nosso, traço (NT 008 v1.03.01, nota 14)."""
     xml = re.sub(
         r"<vTotTrib>.*?</vTotTrib>", "<indTotTrib>0</indTotTrib>", FIXTURE_NT009, flags=re.S
     )

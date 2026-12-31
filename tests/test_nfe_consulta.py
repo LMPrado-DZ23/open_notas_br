@@ -26,6 +26,8 @@ from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.validacao import ErroValidacaoNFe
 from sqlalchemy import select
 
+from tests.apoio_origem import ORIGEM
+
 CHAVE = "5" * 44
 PROTOCOLO = "135260000000099"
 
@@ -82,6 +84,12 @@ class TestLeiaute:
         assert situacao.autorizada is True
         assert situacao.protocolo == PROTOCOLO
         assert situacao.protocolo_xml is not None
+
+    def test_protocolo_sem_infprot_nao_da_numero(self) -> None:
+        situacao = interpretar_retorno(
+            resposta_situacao(cstat="100").replace(b"infProt>", b"outro>")
+        )
+        assert situacao.protocolo is None
 
     def test_doctype_e_recusado(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="DOCTYPE"):
@@ -154,6 +162,7 @@ class TestReconciliacao:
                 transporte=transporte,
                 url="https://producao.sefaz.invalida/nfe/ws",
                 ambiente="1",
+                origem=ORIGEM,
             )
 
         assert transporte.chamadas == 0
@@ -182,6 +191,7 @@ class TestReconciliacao:
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
                 ambiente="2",
+                origem=ORIGEM,
             )
 
         assert transporte.chamadas == 0
@@ -202,6 +212,7 @@ class TestReconciliacao:
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
                 ambiente="2",
+                origem=ORIGEM,
             )
 
         atualizado = await sessao_db.get(FiscalDocument, documento.id)
@@ -223,6 +234,7 @@ class TestReconciliacao:
             transporte=transporte,
             url="https://homologacao.sefaz.invalida/nfe/ws",
             ambiente="2",
+            origem=ORIGEM,
         )
 
         assert resultado.autorizada is False
@@ -244,6 +256,7 @@ class TestReconciliacao:
             transporte=transporte,
             url="https://homologacao.sefaz.invalida/nfe/ws",
             ambiente="2",
+            origem=ORIGEM,
         )
 
         assert resultado.autorizada is False
@@ -259,6 +272,7 @@ class TestReconciliacao:
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
                 ambiente="2",
+                origem=ORIGEM,
             )
 
 
@@ -652,10 +666,24 @@ async def test_reconciliar_com_o_autorizador_falhando_nao_e_500(
     assert "não emita de novo" in corpo["proxima_acao"]
 
 
-async def test_situacao_com_soap_fault_e_502_retentavel(
-    cliente, tenant_pronto, app_teste, sessao_db
+@pytest.mark.parametrize(
+    ("transporte", "status", "codigo"),
+    [
+        (_Falha("fault"), 502, "AUTORIZADOR_RECUSOU"),
+        (
+            TransporteResposta(
+                resposta_situacao(cstat="100").replace(b"<tpAmb>2<", b"<tpAmb>1<", 1)
+            ),
+            504,
+            "AUTORIZADOR_INACESSIVEL",
+        ),
+    ],
+    ids=["fault", "outro_ambiente"],
+)
+async def test_situacao_sem_resposta_que_sirva_e_retentavel(
+    cliente, tenant_pronto, app_teste, sessao_db, transporte, status, codigo
 ) -> None:
-    """A `situacao` só lê: o Fault é 502 com `retryable: true`, como nas outras consultas (antes, `false`)."""
+    """A `situacao` só lê: o Fault e a resposta de outro ambiente são retentáveis, como nas outras consultas."""
     from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
     await _documento(sessao_db, uuid.UUID(tenant_pronto["tenant"]["id"]))
@@ -672,7 +700,7 @@ async def test_situacao_com_soap_fault_e_502_retentavel(
     )
     await sessao_db.commit()
     registro_padrao.resetar()
-    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: _Falha("fault")
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: transporte
     try:
         resposta = await cliente.get(
             f"/v1/nfe/{CHAVE}/situacao?uf=GO", headers=tenant_pronto["cabecalho"]
@@ -680,8 +708,5 @@ async def test_situacao_com_soap_fault_e_502_retentavel(
     finally:
         app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
         registro_padrao.resetar()
-    assert resposta.status_code == 502, resposta.text
-    assert (resposta.json()["codigo"], resposta.json()["retryable"]) == (
-        "AUTORIZADOR_RECUSOU",
-        True,
-    )
+    assert resposta.status_code == status, resposta.text
+    assert (resposta.json()["codigo"], resposta.json()["retryable"]) == (codigo, True)

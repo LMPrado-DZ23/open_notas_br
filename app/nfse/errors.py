@@ -424,6 +424,14 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
         "o município de incidência não tem convênio ativo: a DPS de ME/EPP que apura o ISSQN fora do "
         "Simples precisa de `pAliq`.",
     ),
+    # Anexo I v1.02, linha 578.
+    "E0641": (
+        "É obrigatorio o preenchimento do campo pAliq quando ocorrer as condições abaixo simultaneamente: 1) O emitente "
+        "da DPS é o Tomador/Adquirente ou Intermediário do serviço (tpEmit = 2 ou 3); 2) o convênio do município de "
+        'incidência do ISSQN (município de incidência = município Emissor) não está "Ativo" na data de competência '
+        "informada na DPS.",
+        "na importação de serviço, o município sem convênio ativo exige a alíquota do ISSQN: informe `pAliq`.",
+    ),
     # Anexo I v1.02, linha 610.
     "E0859": (
         "Não é permitido informar cIndOp quando houver indicação de não tributação IBS/CBS conforme "
@@ -437,6 +445,33 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
         "consulta à calculadora IBS/CBS.",
         "a classificação tributária informada tem tributação do IBS/CBS: informe o `cIndOp` do Anexo "
         "VII.",
+    ),
+    # Anexo I v1.02, linha 405.
+    "E0373": (
+        "Código CIB inválido.",
+        "o CIB da obra (`cCIB`) tem 7 caracteres e um dígito verificador, e o Sistema Nacional não reconheceu este. "
+        "Confira o código no Cadastro Imobiliário Brasileiro ou identifique a obra pelo `cObra` ou pelo endereço.",
+    ),
+    # Anexo I v1.02, linha 407.
+    "E0380": (
+        "Informe um CEP correspondente ao município do local da prestação do serviço informado nesta DPS para "
+        "indicar corretamente o endereço da obra.",
+        "o CEP da obra é de outro município: confira o CEP e o município da prestação (`cLocPrestacao`).",
+    ),
+    # Anexo I v1.02, linha 428.
+    "E0398": (
+        "Informe um CEP correspondente ao município do local da prestação do serviço informado nesta DPS para "
+        "indicar corretamente o endereço da atividade ou evento. Exceto se o código do município da localidade do "
+        "evento (NFSe/infNFSe/DPS/infDPS/serv/atvEvento/cMun) for informado, então o CEP deve pertencer a este "
+        "município informado no grupo Atividade/Evento.",
+        "o CEP do evento é de outro município: confira o CEP com o município do evento (`atvEvento/cMun`) ou, sem "
+        "ele, com o da prestação (`cLocPrestacao`).",
+    ),
+    # Anexo I v1.02, linha 635.
+    "E0933": (
+        "Código CIB inválido.",
+        "o CIB do imóvel (`cCIB`) tem 7 caracteres e um dígito verificador, e o Sistema Nacional não reconheceu este. "
+        "Confira o código no Cadastro Imobiliário Brasileiro ou informe o endereço da unidade.",
     ),
     # Anexo II v1.02, linha 40.
     "E0840": (

@@ -12,6 +12,9 @@ import ast
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1] / "app"
+#: O motivo de uma linha da importação de arquivo (`app.importacao.colunas.erro`) usa o código do catálogo e não é resposta
+#: 504: não tem o campo, e o texto diz que a autoridade não recebeu o documento.
+MOTIVO_DE_LINHA = ("importacao/servico.py", "erro")
 
 
 def _campo(no: ast.Call) -> ast.expr | None:
@@ -34,7 +37,9 @@ def _chamadas() -> list[tuple[str, int, ast.Call, str]]:
                 for arg in no.args
             ):
                 trecho = ast.get_source_segment(fonte, no) or ""
-                achadas.append((arquivo.relative_to(RAIZ).as_posix(), no.lineno, no, trecho))
+                caminho = arquivo.relative_to(RAIZ).as_posix()
+                if (caminho, ast.unparse(no.func)) != MOTIVO_DE_LINHA:
+                    achadas.append((caminho, no.lineno, no, trecho))
     return achadas
 
 

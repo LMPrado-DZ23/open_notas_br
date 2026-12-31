@@ -41,6 +41,7 @@ from app.core.ambiente import tp_amb
 from app.core.config import get_settings
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import (
+    GRUPO_DO_EMITENTE,
     VersaoLeiaute,
     adn_url,
     enderecos,
@@ -817,7 +818,8 @@ def _evento_105102(
 
     inf = navegar(parse_seguro(dps), "infDPS")
     da_nota = texto_em(inf, "tpAmb") or ambiente
-    autor = texto_em(inf, "prest/CNPJ") or "0" * 14
+    quem = GRUPO_DO_EMITENTE.get(texto_em(inf, "tpEmit") or "1", "prest")
+    autor = texto_em(inf, f"{quem}/CNPJ") or "0" * 14
     descricao = f"<xMotivo>{escape(x_motivo)}</xMotivo>" if x_motivo else ""
     return _evento_registrado(
         antiga,

@@ -79,6 +79,33 @@ async def _emitir(cliente, emissor, corpo: dict):
     )
 
 
+#: `hash_canonico` do pedido-base que a versão 0edb9caf gravava, antes de o item ganhar `indDevolucao` e `indSemCST`.
+HASH_ANTERIOR = "5f67321887943c0838ed34f63851e42daf6ab1fc9da4aeb20571e766f1f25eb7"
+
+
+async def test_onb_021_pedido_gravado_antes_dos_campos_novos_do_item_continua_o_mesmo(
+    cliente, emissor, autorizador, sessao_db
+) -> None:
+    """O registro com o hash da versão anterior responde 200 com a mesma nota; com um campo novo informado, 409."""
+    corpo = _corpo(referencia="a" * 32)
+    primeira = await _emitir(cliente, emissor, corpo)
+    assert primeira.status_code == 201, primeira.text
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == corpo["referencia"])
+        .values(hash_pedido=HASH_ANTERIOR)
+    )
+    await sessao_db.commit()
+
+    repetida = await _emitir(cliente, emissor, corpo)
+    assert repetida.status_code == 200, repetida.text
+    assert repetida.json()["chave"] == primeira.json()["chave"]
+
+    corpo["itens"][0]["indDevolucao"] = "1"
+    outra = await _emitir(cliente, emissor, corpo)
+    assert outra.status_code == 409 and outra.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+
+
 async def _registro(referencia: str) -> DocumentoV2:
     from app.db.session import obter_sessionmaker
 
@@ -285,7 +312,7 @@ class TestEmissao:
             cliente, emissor, _corpo(substitui_referencia=rejeitada["referencia"])
         )
         assert terceira.status_code == 409
-        assert "já foi substituída" in terceira.json()["detail"]
+        assert terceira.json()["referencia"] == nova["referencia"]
         assert (await _emitir(cliente, emissor, _corpo())).json()["numero"] == 2
 
     async def test_onb_021_substituicao_de_autorizada_ou_inexistente(
@@ -947,7 +974,7 @@ class TestEventos:
 
         evento = _evento()
         with monkeypatch.context() as queda:
-            queda.setattr(rota_nf3e, "desfazer_pedido", cai)
+            queda.setattr(rota_nf3e, "desfazer_tentativa", cai)
             await derrubada(self._pedir(cliente, emissor, corpo["referencia"], evento))
         assert "evento" not in autorizador.servicos(), "nada saiu"
 

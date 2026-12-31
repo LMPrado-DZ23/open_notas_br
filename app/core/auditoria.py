@@ -85,6 +85,8 @@ CHAVES_PERMITIDAS = frozenset(
         # Servidor MCP (V7 §10.7): o nome da ferramenta chamada, como `acao`. Nome de catálogo do servidor, não dado de
         # cliente; os argumentos não entram (a chave de idempotência vira resumo em `recurso_id`, o modelo só do catálogo).
         "ferramenta",
+        # Consulta que achou o cancelamento: a rota que perguntou, com o nome dela na trilha. Nome do catálogo do serviço.
+        "rota",
     }
 )
 

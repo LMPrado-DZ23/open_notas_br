@@ -24,6 +24,7 @@ from lxml import etree
 
 from notasbr import Severidade, auditar_bytes
 from notasbr.xmldsig import instante_do_documento
+from tests.apoio_origem import ORIGEM
 from tests.construir import cte, nfe
 from tests.icp_sintetica import PADRAO
 from tests.nfe_comum import NS
@@ -206,6 +207,7 @@ class TestReconciliacao:
             transporte=TransporteResposta(resposta.encode()),
             url="https://homologacao.sefaz.invalida/nfe/ws",
             ambiente="2",
+            origem=ORIGEM,
         )
 
         assert resultado.autorizada is True

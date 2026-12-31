@@ -189,12 +189,14 @@ async def test_mesmo_corpo_duas_vezes_ao_mesmo_tempo(
         if autorizador.chamadas:
             break
         await asyncio.sleep(0.01)
-    segunda = asyncio.create_task(cliente.post(rota.caminho, json=rota.corpo(), headers=cab))
-    await asyncio.sleep(0.3)
+    # A trava não fica presa durante a rede: a segunda responde com a primeira ainda no autorizador, sem enviar; a repetição
+    # seguinte devolve a prova.
+    segunda = await asyncio.wait_for(
+        cliente.post(rota.caminho, json=rota.corpo(), headers=cab), timeout=60
+    )
     solta.set()
-    respostas = [await primeira, await segunda]
+    respostas = [await primeira, segunda]
 
-    # A trava não fica presa durante a rede: a segunda não espera e não envia; a repetição seguinte devolve a prova.
     assert [r.status_code for r in respostas] == [200, 409], [r.text for r in respostas]
     assert respostas[1].json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
     depois = await cliente.post(rota.caminho, json=rota.corpo(), headers=cab)

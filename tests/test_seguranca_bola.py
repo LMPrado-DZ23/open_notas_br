@@ -27,6 +27,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from app.contrato_v2 import processamento
 from sqlalchemy import select
 
 from tests import seguranca_rotas
@@ -248,6 +249,22 @@ class TestAtaque:
             f"{rota}: chamada do tenant B alterou dado do tenant A"
         )
 
+    async def test_prova_estourada_e_duvida_igual_para_alheio_e_inexistente(
+        self, cliente, cenario, monkeypatch
+    ) -> None:
+        """Sem tempo de provar, `pode_ter_sido_processada` é `true` nos dois: a dúvida não revela o recurso."""
+        monkeypatch.setattr(processamento, "PRAZO_DA_PROVA_S", 0.0)
+        rota = "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml"
+        de_a, inexistente = cenario["ids"][CASOS[rota].recurso]
+        respostas = [
+            await _chamar(cliente, rota, CASOS[rota], ident, cenario["cab_b"])
+            for ident in (de_a, inexistente)
+        ]
+        assert [r.status_code for r in respostas] == [404, 404]
+        assert [r.json()["pode_ter_sido_processada"] for r in respostas] == [True, True]
+        alheio, nada = (_normalizar(r.text, de_a, inexistente) for r in respostas)
+        assert alheio == nada
+
     async def test_contraprova_o_dono_enxerga_os_proprios_recursos(self, cliente, cenario) -> None:
         """Sem isto, um 404 geral passaria como isolamento funcionando."""
         ids = cenario["ids"]
@@ -274,6 +291,9 @@ class TestAtaque:
             ("recebido", lambda i: f"/v2/recebidos/{i}/xml"),
             ("exportacao", lambda i: f"/v1/exportacoes/{i}"),
             ("exportacao", lambda i: f"/v1/exportacoes/{i}/arquivo"),
+            ("importacao", lambda i: f"/v2/nfse-nacional/importacoes/{i}"),
+            ("importacao", lambda i: f"/v2/nfse-nacional/importacoes/{i}/linhas"),
+            ("importacao", lambda i: f"/v2/nfse-nacional/importacoes/{i}/recusadas"),
         ]
         for recurso, montar in caminhos:
             resposta = await cliente.get(montar(ids[recurso][0]), headers=cab)

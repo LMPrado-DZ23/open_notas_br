@@ -43,6 +43,7 @@ DO_MOTOR = {
     ("app/contingencia/regularizacao_nfce.py", "worker:regularizacao-nfce"): "tarefa do worker",
     ("app/contingencia/regularizacao_v2.py", "worker:regularizacao-v2"): "tarefa do worker",
     ("app/exportacao/processamento.py", "worker"): "tarefa do worker",
+    ("app/importacao/processamento.py", "worker"): "tarefa do worker",
     (
         "app/recebidos/distribuicao.py",
         "sistema",

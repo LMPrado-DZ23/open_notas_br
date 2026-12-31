@@ -55,6 +55,7 @@ from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.situacao import e_de_simulacao, situacao_do_documento
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -563,12 +564,21 @@ async def dace(
     xml = documento.xml_autorizado or documento.xml_assinado or ""
     formato = "dace" if modelo == "completa" else "dace_resumida"
     try:
-        pdf = await gerar_pdf(gerar_representacao, "dce", xml.encode("utf-8"), formato=formato)
+        pdf = await gerar_pdf(
+            gerar_representacao,
+            "dce",
+            xml.encode("utf-8"),
+            formato=formato,
+            simulacao=await e_de_simulacao(db, documento),
+            situacao=await situacao_do_documento(db, documento),
+        )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc
-    return Response(content=pdf, media_type="application/pdf")
+    return Response(
+        content=pdf, media_type="application/pdf", headers={"Cache-Control": "no-store"}
+    )
 
 
 @router.post(

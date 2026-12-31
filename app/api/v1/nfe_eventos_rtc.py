@@ -31,6 +31,7 @@ from app.core.ufs import sigla_de
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe import svrs
 from app.nfe.eventos_rtc import AMBIENTE_NACIONAL, EVENTOS, ErroEventoRTC
 from app.nfe.eventos_rtc_servico import (
     EventoRTCRecusado,
@@ -52,7 +53,8 @@ TipoEventoRTC = Literal["112110", "112120", "112130", "112140", "112150", "21112
 #: rota estão na lista da seção 2.1: 112110 a 112150 e 211134 vão à SVRS; o 211122 vai ao AN (linha `AN`). O endpoint
 #: da SVRS é a linha de `NFeRecepcaoEvento` (modelo 55) com `autorizador = 'SVRS'`, nunca a UF da chave.
 UF_AMBIENTE_NACIONAL = "AN"
-AUTORIZADOR_SVRS = "SVRS"
+#: Entra na recusa por falta de endereço.
+EVENTOS_NA_SVRS = "os eventos da reforma são autorizados na SVRS (NT 2026.011, 2.1)"
 
 
 class CreditoCbsIn(Estrito):
@@ -175,29 +177,7 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: str) -> str:
 
 
 async def _url_svrs(db: AsyncSession, *, ambiente: str) -> str:
-    """Endpoint de eventos da SVRS (NT 2026.011, 2.1): única URL das linhas com `autorizador = 'SVRS'`.
-
-    Sem linha, ou com URLs diferentes entre as linhas (tabela incoerente), recusa: não escolhe host (A4).
-    """
-    urls = set(
-        await db.scalars(
-            select(WebserviceSefaz.url).where(
-                WebserviceSefaz.modelo == MODELO_NFE,
-                WebserviceSefaz.ambiente == ambiente,
-                WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
-                WebserviceSefaz.autorizador == AUTORIZADOR_SVRS,
-            )
-        )
-    )
-    if len(urls) != 1:
-        raise ErroDeCliente(
-            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
-            detalhe=(
-                f"sem endpoint único de eventos da SVRS no ambiente {ambiente} ({len(urls)} cadastrado(s)): os "
-                "eventos da reforma são autorizados na SVRS (NT 2026.011, 2.1) e o host não é inventado"
-            ),
-        )
-    return urls.pop()
+    return await svrs.url_de_eventos(db, ambiente=ambiente, motivo=EVENTOS_NA_SVRS)
 
 
 def _chave_valida(chave: str) -> str:

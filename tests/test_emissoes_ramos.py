@@ -184,6 +184,9 @@ class SessaoFalsa:
         """Nenhum evento registrado antes: o dublê da SEFIN começa sem memória."""
         return []
 
+    async def get(self, _modelo: object, _id: object) -> None:
+        """A situação do impresso relê a fatura: o dublê não a tem, e a nota sai sem marca."""
+
     async def execute(self, consulta: Any, *_a: Any, **_k: Any) -> ResultadoFalso:
         # A trava de idempotência é respondida à parte: `True` (adquirida), sem consumir a fila de
         # resultados. A fila continua sendo, em cada teste, exatamente a sequência das consultas de dados.
@@ -963,7 +966,7 @@ class TestDanfseHandler:
     async def test_pdf_gerado(self, monkeypatch) -> None:
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice)
-        monkeypatch.setattr(danfse_service, "gerar_do_xml", lambda _xml: b"%PDF-1.4 fake")
+        monkeypatch.setattr(danfse_service, "gerar_do_xml", lambda _xml, **_k: b"%PDF-1.4 fake")
 
         resposta = await emissoes.baixar_danfse(
             invoice.id,
@@ -1000,7 +1003,7 @@ class TestDanfseHandler:
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice, xml_autorizado=None)
 
-        def falhar(_xml):
+        def falhar(_xml, **_k: Any):
             raise ErroDanfse("documento sem XML autorizado")
 
         monkeypatch.setattr(danfse_service, "gerar_do_xml", falhar)
@@ -1023,8 +1026,10 @@ class TestRepresentacaoHandler:
         doc = documento_da(invoice)
         chamadas: list[tuple[Any, ...]] = []
 
-        def gerar(tipo: str, xml: bytes, *, formato: str) -> bytes:
-            chamadas.append((tipo, xml, formato))
+        def gerar(
+            tipo: str, xml: bytes, *, formato: str, situacao: Any, simulacao: bool | None
+        ) -> bytes:
+            chamadas.append((tipo, xml, formato, simulacao))
             return b"%PDF-1.4 repr"
 
         monkeypatch.setattr(emissoes, "gerar_representacao", gerar)
@@ -1037,7 +1042,7 @@ class TestRepresentacaoHandler:
         )
 
         assert resposta.body == b"%PDF-1.4 repr"
-        assert chamadas == [(TipoDocumento.NFSE.value, NFSE_XML.encode("utf-8"), "danfse")]
+        assert chamadas == [(TipoDocumento.NFSE.value, NFSE_XML.encode("utf-8"), "danfse", None)]
         assert resposta.headers["content-disposition"].startswith('inline; filename="danfse-')
 
     async def test_emissao_inexistente_da_404(self) -> None:

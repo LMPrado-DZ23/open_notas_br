@@ -231,6 +231,8 @@ def recusas(pedido: ConteudoNfseV2In) -> list[tuple[str, str]]:
     ]
     municipal = documento.valores.trib.tribMun
     toma = documento.toma
+    if documento.tpEmit != "1":
+        achadas.append(("documento.tpEmit", "o RPS é do prestador do serviço"))
     if documento.indDest == "1":
         achadas.append(("documento.indDest", "o RPS não tem destinatário diferente do tomador"))
     regime = pedido.emitente.regTrib

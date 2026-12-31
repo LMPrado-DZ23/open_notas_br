@@ -6,7 +6,7 @@ DANFCe (cupom) para a NFC-e. Com prova (`autorizado`/`cancelado`) o gerador rece
 marca de "SEM VALOR FISCAL" (`app.danfe.comum.avisos_sem_valor_fiscal`: sem protocolo, homologação, protocolo
 que não é de autorização). Em contingência sem autorização sai o que o manual manda: off-line, FS-DA e EPEC registrado, com
 a expressão de cada um; com o EPEC sem registro não há impresso (MOC 7.0 §3.3.1). Documento do ambiente `simulacao` sai com a marca própria de simulação
-(`app.danfe.comum.TEXTO_SIMULACAO`), distinta da de homologação. Sem XML nenhum (nada foi gerado) → `409 DOCUMENTO_SEM_XML_AUTORIZADO`.
+(a faixa de `app.danfe.marca_dagua`), distinta da de homologação. Sem XML nenhum (nada foi gerado) → `409 DOCUMENTO_SEM_XML_AUTORIZADO`.
 
 Como na rota de XML: `ETag` e `X-Sha256` com o sha256 do PDF. A geração é determinística
 (`app.danfe.deterministico`: data do PDF tirada do próprio documento, sem `/ID` aleatório), então o mesmo XML dá
@@ -31,6 +31,7 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
+from app.danfe.situacao import situacao_do_documento
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 
@@ -86,7 +87,7 @@ async def pdf_documento(
     documento = await _documento(db, registro)
     com_prova = registro.estado in COM_XML and documento is not None and documento.xml_autorizado
     xml = (documento.xml_autorizado if com_prova else documento.xml_assinado) if documento else None
-    if not xml:
+    if documento is None or not xml:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
@@ -106,6 +107,7 @@ async def pdf_documento(
             formato=FORMATOS[codigo][escolhido],
             simulacao=registro.ambiente == "simulacao",
             contingencia=info_do_impresso(linha, via_estabelecimento=via == "estabelecimento"),
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

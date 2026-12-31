@@ -13,7 +13,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; CST, cClassTrib, indicadores e alíquota do ano da NF-e e da NFC-e pelas tabelas da SVRS na data de emissão (app/rtc/nfe.py, NT 2025.002-RTC v1.62 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, tests/test_rtc_documentos_cte_rotas.py; compra governamental (gCompraGov, gTribCompraGov, ICMSPrevistoPagtoAntecip) pelo /v2 em tests/test_nfe_compra_gov.py, com o aviso COMPRA_GOV_FORA_DO_ART_473 na alíquota contrária ao art. 473 da LC 214/2025 que nenhuma regra da NT recusa; NT 2025.002-RTC v1.62 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. CFOP pela tabela do Portal v2.10 (app/tax/data/cfop.json, scripts.extrair_cfop --check): 770 no /v1 e no /v2; 722, 327, 328, 508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py)"
+          "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; CST, cClassTrib, indicadores e alíquota do ano da NF-e e da NFC-e pelas tabelas da SVRS na data de emissão (app/rtc/nfe.py, NT 2025.002-RTC v1.62 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, tests/test_rtc_documentos_cte_rotas.py; compra governamental (gCompraGov, gTribCompraGov, ICMSPrevistoPagtoAntecip) pelo /v2 em tests/test_nfe_compra_gov.py, com o aviso COMPRA_GOV_FORA_DO_ART_473 na alíquota contrária ao art. 473 da LC 214/2025 que nenhuma regra da NT recusa; NT 2025.002-RTC v1.62 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. CFOP pela tabela do Portal v2.10 (app/tax/data/cfop.json, scripts.extrair_cfop --check): 770 no /v1 e no /v2; 722, 327, 328, 508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py). Pelo /v2, em tests/test_onb_102_103_nfe_conteudo.py: cobrança e duplicatas (grupo Y), gPgtoVinc, finNFe 1 a 4 com NFref, transporte e volumes, infCpl, vUnComLiq/vProdLiq/vProdLiqTot (NT 2026.008 v1.02), tpRegimeIBSCBS, cAtivSN e gTribSN pela tabela da NT 2026.005 v1.01 §2.3. Também pelo /v2, em tests/test_nfe_campos_comuns.py: GTIN e cBarra (NT 2021.003 v1.50), unidade tributável, NVE, nFCI, nRECOPI, infProdEmb, identProd, obsItem, tpCredPresIBSZFM, xFant, xCpl, fone, IEST, IM, CNAE, ISUF, cCIBObra, gIdentificacaoAdicional, gContranotaPR, dhSaiEnt, dPrevEntrega, retTrib, infAdFisco, obsCont, obsFisco, procRef, agropecuario e tpImp 0, 1, 2, 3 e 6 (NT 2026.002 v1.11, com o QR Code da NFC-e). Falta: cana, cIndOp (depende do grupo retirada), infProdNFF, gCred, tpImp 6 off-line e o impresso dele, IE do substituto por UF (211, sem roteiro versionado). Prefixo GS1 (882, 884), uTrib por NCM no comércio exterior (817) e os avisos do regime especial (941) e do agropecuario (309, 310, 312, 835, 836) pelas tabelas do Portal (scripts.extrair_tabelas_nfe --check) em tests/test_nfe_tabelas_portal.py; referências vedadas pela NT 2026.002 v1.11 (679, 681, 682, 924 e 375) em tests/test_nfe_referencias_vedadas.py. Combustíveis (comb, ICMS monofásico pelas tabelas do Portal e contas do gIBSCBSMono; NT 2023.001 v1.60) em tests/test_nfe_combustivel.py e tests/test_nfe_combustivel_tabelas.py; faltam as alíquotas monofásicas do IBS e da CBS, sem tabela publicada. Aviso do limite do tpImp 6 (780); 1291 a 1302 só na etapa 2 (22/02 e 22/03/2027). A 704 depende do relógio da SEFAZ e não é conferida"
         },
         {
           "capacidade": "geração",
@@ -127,6 +127,19 @@
           "nota": "eventos da reforma (NT 2026.011 v1.00) com autor CPF: os 7 gerados (112110, 112120, 112130, 112140, 112150, 211122, 211134) aceitam CPF (P10/P11 e regra 'CNPJ/CPF do Autor' de cada seção), validados no XSD; autor = titular do e-CPF, cadastrado no tenant"
         },
         {
+          "capacidade": "vinculação de pagamento",
+          "escopo": {
+            "operacao": "110300 e 110001",
+            "vigencia": "produção 2026-12-14"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_onb_102_vinculacao_evento.py",
+          "fonte": "",
+          "nota": "POST /v2/nfe/documentos/{referencia}/eventos: 110300 (NT 2026.006 v1.02 §4) e cancelamento pelo evento genérico 110001 (§5 da mesma NT e NT 2026.011 v1.00 §2.32), com o detEvento nos XSD do PL_010h_v1.03, transmitidos à SVRS; P26-10 (1273) e P27-10 (1274) antes da rede; 135/136 só com prova, 573 fica situacao_incerta; rejeição, queda, reenvio, SOAP Fault, circuito aberto e repetição durante a rede. O grupo gPgtoVinc da emissão (grupo YC) em tests/test_onb_102_103_nfe_conteudo.py. Autorizador falso, sem homologação; o PL 010i não lista o 110300 no 110001 (docs/DECISOES.md)"
+        },
+        {
           "capacidade": "validação XSD",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
@@ -164,7 +177,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_nfe_emitir_rota.py",
           "fonte": "",
-          "nota": "POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real"
+          "nota": "POST /v1/nfe/emitir devolve protocolo e procNFe; o 120 (autorizada com alerta, NT 2026.002 v1.11 §2) autoriza como o 100 e o 150 (tests/test_nfe_autorizada_com_alerta.py); HOMOLOGATED só com protocolo real"
         },
         {
           "capacidade": "autorização assíncrona",
@@ -217,6 +230,127 @@
           "nota": "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, §2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
         },
         {
+          "capacidade": "conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110750 (conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110750 da NT 2024.002 v1.00 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=conciliacao_financeira); sempre na SVRS, com cOrgao 92; 1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110751 (cancelamento da conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110751 da NT 2024.002 v1.00 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_conciliacao); sempre na SVRS, com cOrgao 92; na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "insucesso na entrega",
+          "escopo": {
+            "operacao": "evento 110192 (insucesso na entrega)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_insucesso_entrega.py",
+          "fonte": "",
+          "nota": "evento 110192 da NT 2023.005 v1.02 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=insucesso_entrega); sempre na SVRS, com cOrgao 92; 821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a simulação as repete; só o hash da imagem, sem coordenada em log ou trilha. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento do insucesso na entrega",
+          "escopo": {
+            "operacao": "evento 110193 (cancelamento do insucesso na entrega)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_insucesso_entrega.py",
+          "fonte": "",
+          "nota": "evento 110193 da NT 2023.005 v1.02 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_insucesso); sempre na SVRS, com cOrgao 92; na sequência do insucesso cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "ator interessado (transportador)",
+          "escopo": {
+            "operacao": "evento 110150 (ator interessado (transportador))"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_ator_interessado.py",
+          "fonte": "",
+          "nota": "evento 110150 da NT 2020.007 v1.10 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=ator_interessado); sempre no Ambiente Nacional, com cOrgao 91; autor emitente (tpAutor 1), até 20 por nota; 323, 325, 421, 422, 423, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "comprovante de entrega da NF-e",
+          "escopo": {
+            "operacao": "evento 110130 (comprovante de entrega da NF-e)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_comprovante_entrega.py",
+          "fonte": "",
+          "nota": "evento 110130 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=comprovante_entrega); sempre no Ambiente Nacional, com cOrgao 91; 821 a 824, 577 e 579 conferidas antes do envio; 825 e 826 (cancelamento da nota) são do autorizador, e a simulação as repete; só o hash da imagem, sem dado de quem recebeu em log ou trilha. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento do comprovante de entrega da NF-e",
+          "escopo": {
+            "operacao": "evento 110131 (cancelamento do comprovante de entrega da NF-e)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_comprovante_entrega.py",
+          "fonte": "",
+          "nota": "evento 110131 da NT 2021.001 v1.01 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_comprovante); sempre no Ambiente Nacional, com cOrgao 91; na sequência do comprovante cancelado; 459, 460, 573, 577 e 579 conferidas antes do envio. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "prorrogação do ICMS na remessa para industrialização",
+          "escopo": {
+            "operacao": "evento 111500 (1º prazo) ou 111501 (2º prazo) (prorrogação do ICMS na remessa para industrialização)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_prorrogacao.py",
+          "fonte": "",
+          "nota": "evento 111500 (1º prazo) ou 111501 (2º prazo) da NT 2015.001 v1.30 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=prorrogacao_1_prazo ou prorrogacao_2_prazo); na recepção de eventos da UF, só em MG e SP, as que adotaram a NT; item e quantidade da nota, pedido completo em MG, 222, 577 e 579 conferidos antes do envio; o deferimento é do Fisco (411500 e 411501), chega pela distribuição de DF-e e aparece em respostas_fisco; até 99 eventos por nota, com os cancelamentos. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da prorrogação do ICMS na remessa para industrialização",
+          "escopo": {
+            "operacao": "evento 111502 (1º prazo) ou 111503 (2º prazo) (cancelamento da prorrogação do ICMS na remessa para industrialização)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_prorrogacao.py",
+          "fonte": "",
+          "nota": "evento 111502 (1º prazo) ou 111503 (2º prazo) da NT 2015.001 v1.30 por POST /v2/nfe/documentos/{referencia}/eventos (tipo=cancelamento_prorrogacao_1 ou cancelamento_prorrogacao_2); na recepção de eventos da UF, só em MG e SP, as que adotaram a NT; pelo Id e protocolo do pedido, em sequência própria; 640, 636, 222, 577 e 579 conferidas antes do envio; o deferimento é do Fisco (411502 e 411503) e aparece em respostas_fisco; um cancelamento por pedido (§7). Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "ator interessado (transportador)",
+          "escopo": {
+            "identidade": "autor destinatário ou transportador",
+            "operacao": "evento 110150 (ator interessado (transportador))"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_ator_recebido.py",
+          "fonte": "NT 2020.007 v1.10, P21 e regras 2P21-10, 2P21-14, P26-10 e P26-20",
+          "nota": "evento 110150 em POST /v2/recebidos/{chave}/eventos, pelo destinatário (tpAutor 2) ou pelo transportador (tpAutor 3), sobre a nota que receberam; o autor sai da nota e do CNPJ que a recebeu; 323, 325, 421 a 423, 449, 574, 575, 577, 579, 580, 594, 827 e 828 conferidas antes do envio; 371, 448 e 831 são do autorizador; HOMOLOGATED depende de credenciamento (D2)"
+        },
+        {
           "capacidade": "inutilização",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
@@ -264,7 +398,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_golden_representacoes.py",
           "fonte": "",
-          "nota": "golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios)"
+          "nota": "golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios); documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -292,6 +426,30 @@
       "nome": "NFC-e (65)",
       "operacoes": [
         {
+          "capacidade": "conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110750 (conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110750 da NT 2024.002 v1.00 por POST /v2/nfce/documentos/{referencia}/eventos (tipo=conciliacao_financeira); na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF; 1 a 100 pagamentos por evento e 1 a 99 eventos por nota; 657, 961, 437, 208, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
+          "capacidade": "cancelamento da conciliação financeira",
+          "escopo": {
+            "operacao": "evento 110751 (cancelamento da conciliação financeira)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_contrato_v2_econf.py",
+          "fonte": "",
+          "nota": "evento 110751 da NT 2024.002 v1.00 por POST /v2/nfce/documentos/{referencia}/eventos (tipo=cancelamento_conciliacao); na recepção de eventos da UF, com cOrgao 92 onde a SVRS atende a UF; na sequência da conciliação cancelada; 459, 460, 573, 577 e 579 conferidas antes do envio; envelope e procEvento no XSD do Evento_Econf_v1.00; sucesso, rejeição, queda, SOAP Fault, 573, repetição que reenvia o mesmo XML, reconsulta e simulação. Transporte falso; sem homologação"
+        },
+        {
           "capacidade": "geração",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
@@ -299,7 +457,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão. QR Code por registry UF -> versão e URL (app/nfe/qrcode_uf.py: v3 em todas as UF pela NT 2025.001 v1.03, v2 sem data de fim e recusado para pessoa física; URL oficial só de SP), v2 com o CSC lido do cofre e CSC_AUSENTE antes de numerar, hash e modelos conferidos contra os exemplos do Manual DANFE NFC-e v6.0 §4.3.6.1, §4.4.1 e §4.4.2 (tests/test_nfce_qrcode_registry.py, tests/test_nfce_qrcode_csc_rota.py); infRespTec também na off-line. URL do QR Code e urlChave das 27 UF pelo Portal Nacional da NFC-e (data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido. CFOP pela tabela do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py)"
+          "nota": "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão. QR Code por registry UF -> versão e URL (app/nfe/qrcode_uf.py: v3 em todas as UF pela NT 2025.001 v1.03, v2 sem data de fim e recusado para pessoa física; URL oficial só de SP), v2 com o CSC lido do cofre e CSC_AUSENTE antes de numerar, hash e modelos conferidos contra os exemplos do Manual DANFE NFC-e v6.0 §4.3.6.1, §4.4.1 e §4.4.2 (tests/test_nfce_qrcode_registry.py, tests/test_nfce_qrcode_csc_rota.py); infRespTec também na off-line. URL do QR Code e urlChave das 27 UF pelo Portal Nacional da NFC-e (data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido. CFOP pela tabela do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py). Pelo /v2, os campos comuns do leiaute que a NFC-e admite (GTIN, unidade tributável, emit, dest, retTrib, infAdic, agropecuario, tpImp 4 e 5, cMunFGIBS com indPres 5), o CST 61 e o aviso do limite de R$ 200.000,00 (780) em tests/test_nfe_campos_comuns.py; a 704 não é conferida"
         },
         {
           "capacidade": "geração",
@@ -336,6 +494,19 @@
           "evidencia": "tests/test_produtor_rural_rotas.py",
           "fonte": "NT 2018.001 v1.10, 6.1: 'O controle de Inutilização de Numeração não será aplicado para o emitente pessoa física' (o leiaute do pedido não prevê CPF); I02a recusa a série 910-969 (266)",
           "nota": "POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO"
+        },
+        {
+          "capacidade": "vinculação de pagamento",
+          "escopo": {
+            "operacao": "110300 e 110001",
+            "vigencia": "produção 2026-12-14"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_onb_102_vinculacao_evento.py",
+          "fonte": "",
+          "nota": "POST /v2/nfce/documentos/{referencia}/eventos: 110300 (NT 2026.006 v1.02 §4) e cancelamento pelo evento genérico 110001 (§5 da mesma NT e NT 2026.011 v1.00 §2.32), com o detEvento nos XSD do PL_010h_v1.03, transmitidos à SVRS; P26-10 (1273) e P27-10 (1274) antes da rede; 135/136 só com prova, 573 fica situacao_incerta; rejeição, queda, reenvio, SOAP Fault, circuito aberto e repetição durante a rede. O grupo gPgtoVinc da emissão (grupo YC) em tests/test_onb_102_103_nfe_conteudo.py. Autorizador falso, sem homologação; o PL 010i não lista o 110300 no 110001 (docs/DECISOES.md)"
         },
         {
           "capacidade": "validação XSD",
@@ -375,7 +546,7 @@
           "dependencia": "CERTIFICADO_A1",
           "evidencia": "tests/test_nfce_emitir_rota.py",
           "fonte": "",
-          "nota": "protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação"
+          "nota": "protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; o 120 (autorizada com alerta, NT 2026.002 v1.11 §2) autoriza e os alertas chegam ao cliente (tests/test_nfe_autorizada_com_alerta.py); sem homologação"
         },
         {
           "capacidade": "autorização assíncrona",
@@ -477,7 +648,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfce.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item (tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md. Também pelo /v2 (tpEmis 9), com estado em_contingencia e avisos contingencia.entrou e contingencia.saiu (tests/test_v2_contingencia_nfe.py)"
+          "nota": "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da chave antes de reenviar o que ficou sem desfecho, avisos contingencia.prazo_proximo (6 h antes, tests/test_avisos_proativos.py) e contingencia.prazo_vencido, trava de produção e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item (tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md. Também pelo /v2 (tpEmis 9), com estado em_contingencia e avisos contingencia.entrou e contingencia.saiu (tests/test_v2_contingencia_nfe.py)"
         },
         {
           "capacidade": "contingência",
@@ -499,7 +670,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_golden_representacoes.py",
           "fonte": "",
-          "nota": "golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)"
+          "nota": "golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa); documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -674,7 +845,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_golden_representacoes.py",
           "fonte": "",
-          "nota": "golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários"
+          "nota": "golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários; documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -1161,7 +1332,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_golden_representacoes.py",
           "fonte": "",
-          "nota": "DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC 4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, todos os seguros, a partilha com a UF de término (fora do anexo, como no DACTE), modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos quadros (o anexo só tem figura)"
+          "nota": "DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC 4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, todos os seguros, a partilha com a UF de término (fora do anexo, como no DACTE), modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos quadros (o anexo só tem figura); documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -1444,7 +1615,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_golden_representacoes.py",
           "fonte": "",
-          "nota": "golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py)"
+          "nota": "golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py); documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -1479,7 +1650,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfcom_rotas_v1.py",
           "fonte": "",
-          "nota": "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 (TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; CFOP vigente na data de emissão (433, tests/test_cfop_emissao.py); tabelas da SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento 409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) (tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py); gRed (cClassTrib 200043 e 200044, 60 %) e gDevTrib por ente, gIBSCBS exigido pelo CST no CRT 3 (006), gEstornoCred e doação pelos indicadores da tabela, com os totais, no XML do /v2 (tests/test_nfcom_ibscbs.py); DV do CNPJ do destinatário (G22, tests/test_dfe_servicos_cnpj_destinatario.py); CNPJ com letras da emissão ao cancelamento, no QR Code e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, ICMSUFDest, retTrib, gCompraGov, ISUFEmit e gDif (nenhum cClassTrib da NFCom o permite). gTribSN e tpRegimeIBSCBS do Simples, com os totais (NT 2026.005 v1.02, 1090, 1091, 1100 a 1106 e 1110 a 1112; tests/test_simples_gtribsn.py); endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
+          "nota": "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais somados com o sinal do cClass (§7.7) e do indDevolucao e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 (TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; CFOP vigente na data de emissão (433, tests/test_cfop_emissao.py); tabelas da SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento 409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) (tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py); gRed (cClassTrib 200043 e 200044, 60 %) e gDevTrib por ente, gIBSCBS exigido pelo CST no CRT 3 (006), gEstornoCred e doação pelos indicadores da tabela, com os totais, no XML do /v2 (tests/test_nfcom_ibscbs.py); DV do CNPJ do destinatário (G22, tests/test_dfe_servicos_cnpj_destinatario.py); CNPJ com letras da emissão ao cancelamento, no QR Code e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, ICMSUFDest, retTrib, gCompraGov, ISUFEmit e gDif (nenhum cClassTrib da NFCom o permite). gTribSN e tpRegimeIBSCBS do Simples, com os totais (NT 2026.005 v1.02, 1090, 1091, 1100 a 1106 e 1110 a 1112; tests/test_simples_gtribsn.py); endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
         },
         {
           "capacidade": "validação XSD",
@@ -1639,7 +1810,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_danfecom.py",
           "fonte": "",
-          "nota": "DANFE-COM pelo MOC NFCom Anexo II v1.00, divisões I a VII (posições não reguladas), golden do texto e conteúdo conferido divisão a divisão: sinal negativo de cClass de dedução, '(Devolução)', protocolo com data, chave em 11 blocos, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051)"
+          "nota": "DANFE-COM pelo MOC NFCom Anexo II v1.00, divisões I a VII (posições não reguladas), golden do texto e conteúdo conferido divisão a divisão: sinal negativo de cClass de dedução, '(Devolução)', protocolo com data, chave em 11 blocos, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051); documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -1840,7 +2011,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_bpe_dabpe.py",
           "fonte": "",
-          "nota": "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
+          "nota": "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051); documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -2215,7 +2386,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_bpe_variantes_dabpe.py",
           "fonte": "",
-          "nota": "DABPE do TA pelo MOC BP-e 1.00b Anexo II (a NT TA §1.1 remete a ele): o que o Anexo II regula e o XML do TA tem (origem e destino pelo ide, embarque, passageiro, componentes do TA, valores, chave, protocolo e QR Code), sem rótulo inventado para voo ou aeroporto; GET /v1/bpe-ta/{chave}/dabpe e /v2 pdf"
+          "nota": "DABPE do TA pelo MOC BP-e 1.00b Anexo II (a NT TA §1.1 remete a ele): o que o Anexo II regula e o XML do TA tem (origem e destino pelo ide, embarque, passageiro, componentes do TA, valores, chave, protocolo e QR Code), sem rótulo inventado para voo ou aeroporto; GET /v1/bpe-ta/{chave}/dabpe e /v2 pdf; documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -2440,7 +2611,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_danfag.py",
           "fonte": "",
-          "nota": "DANFAG pelo MOC NFAg Anexo II v1.02 (posições não reguladas): emitente, destinatário e ligação, identificação com chave em 11 blocos e protocolo, itens com IBS estadual, municipal e CBS e sinal de dedução, tributos e taxas, leituras, histórico de consumo, qualidade da água, informações complementares e de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfag/{chave}/danfag e /v2 pdf"
+          "nota": "DANFAG pelo MOC NFAg Anexo II v1.02 (posições não reguladas): emitente, destinatário e ligação, identificação com chave em 11 blocos e protocolo, itens com IBS estadual, municipal e CBS e sinal de dedução, tributos e taxas, leituras, histórico de consumo, qualidade da água, informações complementares e de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfag/{chave}/danfag e /v2 pdf; documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -2475,7 +2646,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfgas_rotas_v1.py",
           "fonte": "",
-          "nota": "POST /v1/nfgas e /v2/nfgas/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade), chave do MOC §2.1.3 (Id 'NFGas' + chave, cNF de 7, site 0), instalacao, gMed, det/gNormal com gTarif e prod (gMedicao, CFOP, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq), ICMS00, 10, 20, 40/41, 51, 60, 70, 90, gICMSPrevistoPagtoAntecip (tpPagAnt 1 ou 2, NT 2026.004 pp. 5-6) ou indSemCST (vICMS = vBC x pICMS pela G61/G62, p. 11; 51, 60 e ST só pela estrutura do XSD), IBSCBS obrigatório (NT 2026.002) completo pelo módulo comum app.rtc: gDif, gDevTrib e gRed por ente, gALCZFMCBS, gTribRegular, gTribCompraGov e gEstornoCred, cClassTrib na tabela vigente e CST compatível, alíquota do ano (G74, G85, G97 e NT 2026.004 §3), contas G75-G118 e NT 2026.002 §6-§8 (1015, 1021, 1022, 1024, 1040-1045, 1055); tabelas da SVRS (app/tax/data/tabelas_rtc_svrs.json, scripts/extrair_tabelas_rtc.py --check): indicadores do CST e do cClassTrib por data de emissão (G68, G71, G72, G77, G79-G81, G88, G90-G92, G100, G102-G104, G108-G110, 303, 304, 1056, 1057) e do cClass (G57, G59, G60, 1022, 1028, 1029); CRT do emitente (315) com o autorizador; ICMS previsto (1051-1053) desde 01/02/2027 em homologação e 01/03/2027 em produção; gCompraGov (G76/G87/G99, rejeições 398-400, 1004-1008 e 1012; 1009-1011, 1013 e 1014 com o autorizador; ICMS previsto também com tpOperGov 4); finNFGas 3 com gSub (G36-G38, G43; DANFGas com a substituída), tpFat 2 e 3 (G46-G50, G166-G170; agregadora com gAgregadora), PIS, COFINS, retTrib (G140-G147, vNF = vProd - retenções pela G150), indDevolucao (G48, G56; sinal pela p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos itens), gFat, gAgencia com gHistCons, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; CFOP na relação do manual e vigente na data de emissão (433, tests/test_cfop_emissao.py); vTotDFe = vNF em 2026. Fora: nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §9; pgtoVinc, NT 2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as 27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
+          "nota": "POST /v1/nfgas e /v2/nfgas/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade), chave do MOC §2.1.3 (Id 'NFGas' + chave, cNF de 7, site 0), instalacao, gMed, det/gNormal com gTarif e prod (gMedicao, CFOP, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq), ICMS00, 10, 20, 40/41, 51, 60, 70, 90, gICMSPrevistoPagtoAntecip (tpPagAnt 1 ou 2, NT 2026.004 pp. 5-6) ou indSemCST (vICMS = vBC x pICMS pela G61/G62, p. 11; 51, 60 e ST só pela estrutura do XSD), IBSCBS obrigatório (NT 2026.002) completo pelo módulo comum app.rtc: gDif, gDevTrib e gRed por ente, gALCZFMCBS, gTribRegular, gTribCompraGov e gEstornoCred, cClassTrib na tabela vigente e CST compatível, alíquota do ano (G74, G85, G97 e NT 2026.004 §3), contas G75-G118 e NT 2026.002 §6-§8 (1015, 1021, 1022, 1024, 1040-1045, 1055); tabelas da SVRS (app/tax/data/tabelas_rtc_svrs.json, scripts/extrair_tabelas_rtc.py --check): indicadores do CST e do cClassTrib por data de emissão (G68, G71, G72, G77, G79-G81, G88, G90-G92, G100, G102-G104, G108-G110, 303, 304, 1056, 1057) e do cClass (G57, G59, G60, 1022, 1028, 1029); CRT do emitente (315) com o autorizador; ICMS previsto (1051-1053) desde 01/02/2027 em homologação e 01/03/2027 em produção; gCompraGov (G76/G87/G99, rejeições 398-400, 1004-1008 e 1012; 1009-1011, 1013 e 1014 com o autorizador; ICMS previsto também com tpOperGov 4); finNFGas 3 com gSub (G36-G38, G43; DANFGas com a substituída), tpFat 2 e 3 (G46-G50, G166-G170; agregadora com gAgregadora), PIS, COFINS, retTrib (G140-G147, vNF = vProd - retenções pela G150, mais o ICMS ST pela NT 2027.001 §6), indDevolucao (G48, G56; sinal pela p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos itens), gFat, gAgencia com gHistCons, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; CFOP na relação do manual e vigente na data de emissão (433, tests/test_cfop_emissao.py); vTotDFe = vNF em 2026. Fora: nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §9; pgtoVinc, NT 2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as 27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
         },
         {
           "capacidade": "validação XSD",
@@ -2627,7 +2798,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_danfgas.py",
           "fonte": "",
-          "nota": "DANFGas pelo MOC NFGas Anexo II v1.00a (posições não reguladas): emitente com inscrição estadual, destinatário e instalação, identificação com chave em 11 blocos e protocolo, itens com CFOP, tarifa, ICMS, IBS estadual, municipal e CBS e sinal de dedução, tributos e taxa regulatória, leituras por equipamento, histórico de consumo, avisos, informações de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfgas/{chave}/danfgas e /v2 pdf. Pendência: o mascaramento do CPF (§2.3, 'a critério do emissor') não é aplicado"
+          "nota": "DANFGas pelo MOC NFGas Anexo II v1.00a (posições não reguladas): emitente com inscrição estadual, destinatário e instalação, identificação com chave em 11 blocos e protocolo, itens com CFOP, tarifa, ICMS, IBS estadual, municipal e CBS e sinal de dedução, tributos e taxa regulatória, leituras por equipamento, histórico de consumo, avisos, informações de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfgas/{chave}/danfgas e /v2 pdf. Pendência: o mascaramento do CPF (§2.3, 'a critério do emissor') não é aplicado; documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -2662,7 +2833,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nf3e_rotas_v1.py",
           "fonte": "",
-          "nota": "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC (G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; CFOP de 5250 a 5258, vigente na data de emissão (433, tests/test_cfop_emissao.py); chave com DV ASCII-48 (CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste (descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido"
+          "nota": "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com ICMS00/40/90 ou indSemCST, indDevolucao, PIS, COFINS, efetivos e IBSCBS, totais com sinal, gFat, gANEEL e infAdic; conferências do MOC (G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; CFOP de 5250 a 5258, vigente na data de emissão (433, tests/test_cfop_emissao.py); chave com DV ASCII-48 (CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste (descontinuado), retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido"
         },
         {
           "capacidade": "validação XSD",
@@ -2802,7 +2973,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nf3e_danf3e.py",
           "fonte": "",
-          "nota": "DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)"
+          "nota": "DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras); documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -2990,7 +3161,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_dace.py",
           "fonte": "",
-          "nota": "DACE completa e resumida (Anexo II §2.5.1 e §2.5.2): número 999.999.999, chave em 11 blocos e CODE-128C, modalidade do transporte, protocolo ou 'EMITIDA EM CONTINGÊNCIA', remetente e destinatário com o CPF mascarado (NT 2024.001 §9), grupo D, itens, textos fixos, QR Code e 'EMITIDA EM HOMOLOGAÇÃO'; GET /v1/dce/{chave}/dace e /v2 pdf (ONB-051)"
+          "nota": "DACE completa e resumida (Anexo II §2.5.1 e §2.5.2): número 999.999.999, chave em 11 blocos e CODE-128C, modalidade do transporte, protocolo ou 'EMITIDA EM CONTINGÊNCIA', remetente e destinatário com o CPF mascarado (NT 2024.001 §9), grupo D, itens, textos fixos, QR Code e 'EMITIDA EM HOMOLOGAÇÃO'; GET /v1/dce/{chave}/dace e /v2 pdf (ONB-051); documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "armazenamento",
@@ -3025,7 +3196,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Rota, opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
+          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) e obra recebidos em /v1/emissoes e na substituição, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py e tests/test_nfse_obra.py). Rota, opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
         },
         {
           "capacidade": "validação XSD",
@@ -3177,7 +3348,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
+          "nota": "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03.01); bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial; documento cancelado ou substituído sai com a marca d'água, e situação incerta, com \"SITUAÇÃO A CONFIRMAR\" (tests/test_impressos_situacao.py: todo modelo e todo caminho de PDF; tests/test_impressos_substituida.py: substituta emitida pela rota; tests/test_impressos_consulta.py: consulta 101, 102, 151 ou 155; tests/test_impressos_sinal_da_consulta.py: evento listado e confirmação do emitente; tests/test_impressos_consulta_trilha.py: trilha do cancelamento achado e nota sem resposta já cancelada; docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -3307,7 +3478,19 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_nfse.py",
           "fonte": "",
-          "nota": "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do serviço, tributação do ISS, retenções e IBS/CBS no pedido, com as tags do infDPS, conferidos pelas regras do Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade, com o total de 2027 (vTotNF) e a simulação que calcula pela competência e passa no XSD (tests/test_contrato_v2_nfse_conteudo.py e tests/test_nfse_nacional_2027.py). Arredondamento do IBS e da CBS pela SEFIN sem fonte, a conferir na produção restrita. Sem motor: grupo obra, DPS do tomador ou do intermediário e rota municipal ABRASF"
+          "nota": "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do serviço, tributação do ISS, retenções e IBS/CBS no pedido, com as tags do infDPS, conferidos pelas regras do Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade, com o total de 2027 (vTotNF) e a simulação que calcula pela competência e passa no XSD (tests/test_contrato_v2_nfse_conteudo.py e tests/test_nfse_nacional_2027.py). Arredondamento do IBS e da CBS pela SEFIN sem fonte, a conferir na produção restrita. Obra (serv/obra) por código, CIB ou endereço no Brasil e no exterior, com E0370 a E0386, impresso, substituição, cancelamento, reconsulta e exportação (tests/test_nfse_obra.py); DPS do tomador e do intermediário na importação de serviço (tests/test_nfse_importacao_de_servico.py). Pendentes: DV do CIB (E0373) e CEP no município da prestação (E0380), sem fonte em sources/: a SEFIN decide"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "importação em lote com prévia"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_importacao_emissao.py",
+          "fonte": "",
+          "nota": "POST /v2/nfse-nacional/importacoes, PostgreSQL real e SEFIN falsa: CSV ou TXT com cabeçalho, prévia por linha com as funções da emissão unitária (nada emitido, numerado nem enviado), confirmação única pelo hash da prévia, emissão no worker pela referência da linha, sem duplicar em reenvio, dois workers ou queda no meio; linha incerta espera a reconsulta; cancelamento e prazo de espera só do que não foi enviado; CSV das recusadas para corrigir e reenviar; rodízio entre empresas. Sem NF-e, NFC-e e outros modelos, obra, exportação, evento, intermediário e dedução (docs/DECISOES.md, 2026-12-26)"
         }
       ]
     },
@@ -3483,6 +3666,18 @@
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
           "nota": "número do RPS pelo contador da configuração fiscal (UPDATE ... RETURNING), o mesmo da DPS, com concorrência provada em tests/test_concorrencia_numeracao.py"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "importação em lote com prévia"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_importacao_municipal.py",
+          "fonte": "",
+          "nota": "POST /v2/nfse-municipal/importacoes, PostgreSQL real e município falso: CSV ou TXT com cabeçalho, prévia por linha com as funções da emissão unitária (nada emitido, numerado nem enviado), confirmação única pelo hash da prévia, emissão no worker pela referência da linha, sem duplicar em reenvio, dois workers ou queda no meio; linha incerta espera a reconsulta; cancelamento e prazo de espera só do que não foi enviado; CSV das recusadas para corrigir e reenviar; rodízio entre empresas. Sem NF-e, NFC-e e outros modelos, obra, exportação, evento, intermediário e dedução (docs/DECISOES.md, 2026-12-26)"
         },
         {
           "capacidade": "emissão municipal por padrão",

@@ -15,6 +15,7 @@ from app.db.models.tenant import Tenant
 from sqlalchemy import select, update
 
 from tests import nfcom_comum as c
+from tests.golden_pdf import faixa_em_toda_folha
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -126,7 +127,7 @@ class TestEmissaoComProva:
         texto = "".join(
             pagina.extract_text() for pagina in PdfReader(io.BytesIO(pdf.content)).pages
         )
-        assert "SIMULAÇÃO" in texto and "DANFE-COM" in texto
+        assert faixa_em_toda_folha(pdf.content) and "DANFE-COM" in texto
         nao_mudou = await cliente.get(
             rota, headers={**tenant["cabecalho"], "If-None-Match": pdf.headers["etag"]}
         )
@@ -168,11 +169,27 @@ class TestIdempotencia:
         assert autorizada["estado"] == "autorizado" and autorizada["numero"] == saida["numero"]
         assert autorizada["substitui_referencia"] == rejeitada["referencia"]
 
-        # A mesma rejeitada não cede o número duas vezes: a segunda tentativa recebe número novo.
+        # Uma venda, uma nota (lote onb-venda-modelos): a segunda substituta da mesma rejeitada daria a segunda nota.
         terceira = (
             await _emitir(cliente, tenant, pedido(substitui_referencia=rejeitada["referencia"]))
         ).json()
-        assert terceira["numero"] == 2
+        assert (terceira["codigo"], terceira["referencia"]) == (
+            "TENTATIVA_ANTERIOR_NAO_FINAL",
+            nova["referencia"],
+        )
+
+    async def test_onb_022_a_rejeitada_nao_cede_o_numero_duas_vezes(self, cliente, tenant) -> None:
+        """A rejeitada cede o número à primeira substituta; se essa também é rejeitada, a seguinte (da mesma venda) sai
+        com número novo."""
+        rejeitada = pedido(cenario_simulacao="rejeitar")
+        saida = (await _emitir(cliente, tenant, rejeitada)).json()
+        segunda = pedido(cenario_simulacao="rejeitar", substitui_referencia=rejeitada["referencia"])
+        recusada = (await _emitir(cliente, tenant, segunda)).json()
+        assert (recusada["estado"], recusada["numero"]) == ("rejeitado", saida["numero"])
+        terceira = (
+            await _emitir(cliente, tenant, pedido(substitui_referencia=rejeitada["referencia"]))
+        ).json()
+        assert terceira["estado"] == "autorizado" and terceira["numero"] == 2
 
     async def test_onb_021_substituicao_invalida(self, cliente, tenant) -> None:
         autorizada = pedido()

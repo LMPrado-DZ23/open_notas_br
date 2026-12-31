@@ -586,8 +586,13 @@ def test_regime_normal_com_opcao_pendente(regime) -> None:
     corpo["total"]["IBSCBSTot"]["gTribSN"] = {"vIBSSN_cents": 10, "vCBSSN_cents": 900}
     if regime == "4":
         assert "gTribSN" in _codigos(_recusa(corpo, L))
-    else:
-        _aceito(corpo)
+        return
+    if regime == "3":
+        # Excesso de sublimite pendente: o gTribSN leva só o gCBSSN (NT 2026.005 v1.01, 2.3, tabela da p. 6).
+        assert [d["tag"] for d in _recusa(corpo, L)] == ["IBSCBS/gTribSN/gIBSSN"]
+        corpo["itens"][0]["IBSCBS"]["gTribSN"].pop("gIBSSN")
+        corpo["total"]["IBSCBSTot"]["gTribSN"]["vIBSSN_cents"] = 0
+    _aceito(corpo)
 
 
 def test_ONB_R27_04_e_e_06_h_gibscbs_sem_a_opcao_e_recusado() -> None:

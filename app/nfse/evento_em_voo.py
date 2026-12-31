@@ -81,6 +81,20 @@ async def _ultimo(
     return None if linha is None else (linha[0], bool(linha[1]))
 
 
+def _em_duvida(evento: InvoiceEvent, passos: Passos) -> bool:
+    """O passo não diz se o evento foi registrado: pedido sem resposta, ou encerrado sem veredito."""
+    return evento.tipo == passos.iniciado or (
+        evento.tipo == passos.falhou
+        and (evento.resposta or {}).get("tipo") == TipoErroFiscal.AMBIGUO.value
+    )
+
+
+async def sem_desfecho(sessao: AsyncSession, invoice_id: uuid.UUID, passos: Passos) -> bool:
+    """O último pedido da série pode estar registrado no autorizador, e ninguém sabe ainda."""
+    ultimo = await _ultimo(sessao, invoice_id, passos)
+    return ultimo is not None and _em_duvida(ultimo[0], passos)
+
+
 async def travar(sessao: AsyncSession, tenant: Tenant, invoice_id: uuid.UUID) -> Invoice:
     fatura: Invoice = (
         await sessao.scalars(
@@ -135,10 +149,7 @@ async def iniciar(
                     "foi reenviado. Repita o pedido em alguns minutos para ver o desfecho"
                 ),
             )
-        consultar_antes = anterior.tipo == passos.iniciado or (
-            anterior.tipo == passos.falhou
-            and (anterior.resposta or {}).get("tipo") == TipoErroFiscal.AMBIGUO.value
-        )
+        consultar_antes = _em_duvida(anterior, passos)
     ultima = None if passos.cancela else await registrada(sessao, invoice.id, passos)
     sequencia = 1 if ultima is None else ultima.sequencia + 1
     evento = InvoiceEvent(
@@ -444,6 +455,7 @@ __all__ = [
     "pedir_a_sefin",
     "registrada",
     "registrar_falha",
+    "sem_desfecho",
     "texto_do_xml",
     "travar",
 ]

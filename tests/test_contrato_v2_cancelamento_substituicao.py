@@ -35,6 +35,7 @@ from tests.contrato_v2_comum import (
     ret_evento,
     situacao,
 )
+from tests.impressos_comum import ler_paginas, marcas
 from tests.nfe_comum import retorno_evento, tenant_com_escopo
 
 JUSTIFICATIVA = "NFC-e emitida em duplicidade com a de contingencia"
@@ -159,12 +160,20 @@ async def test_sucesso_registra_com_prova_e_cancela_so_a_substituida(
     ref, chave = await _emitida(cliente, tenant_pronto)
     substituta = await _gravar_substituta(sessao_db, chave)
     corpo = _pedido(substituta)
+    antes = await cliente.get(f"/v2/nfce/documentos/{ref}/pdf", headers=cab)
 
     resposta = await _pedir(cliente, tenant_pronto, ref, corpo)
 
     assert resposta.status_code == 201, resposta.text
     evento = resposta.json()
     assert evento["estado"] == "registrado" and evento["sequencia"] == 1
+    depois = await cliente.get(
+        f"/v2/nfce/documentos/{ref}/pdf", headers={**cab, "If-None-Match": antes.headers["ETag"]}
+    )
+    assert [
+        {m.texto for pagina in ler_paginas(pdf.content) for m in marcas(pagina)}
+        for pdf in (antes, depois)
+    ] == [set(), {"CANCELADA"}]
     assert (
         evento["prova_evento"]["cStat"] == "135" and evento["prova_evento"]["tpEvento"] == "110112"
     )

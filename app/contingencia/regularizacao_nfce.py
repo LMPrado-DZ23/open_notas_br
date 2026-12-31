@@ -37,10 +37,12 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores import contexto
 from app.contingencia import desfecho
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import perfil_de
 from app.contrato_v2 import contingencia as contingencia_v2
+from app.contrato_v2.venda import conferir_documento_e_soltar
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -61,6 +63,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import reconciliacao
 from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -108,7 +111,7 @@ async def reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingenc
         .where(
             DocumentoContingencia.modelo == MODELO,
             DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
-            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            contingencia.na_fila(),
             *_fora_da_fila(),
             or_(
                 DocumentoContingencia.proxima_tentativa.is_(None),
@@ -186,6 +189,16 @@ async def _uma(
     tenant_id, chave = linha.tenant_id, linha.chave
     tenant = await sessao.get(Tenant, tenant_id)
     assert tenant is not None  # a linha tem chave estrangeira com CASCADE para o tenant
+    # Relido com trava (linha, depois documento: a ordem da rota): outra transação pode tê-lo autorizado agora.
+    # Antes do prazo e do escopo: com a prova gravada não há o que avisar nem transmitir.
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
+    )
+    assert documento is not None and documento.xml_assinado
+    if await desfecho.sincronizar(
+        sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+    ):
+        return "autorizadas"
     contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
     try:
         # A mesma trava da rota: o worker não transmite o que o tenant não poderia transmitir.
@@ -201,15 +214,6 @@ async def _uma(
         )
         return "bloqueadas"
 
-    # Relido com trava (linha, depois documento: a ordem da rota): outra transação pode tê-lo autorizado agora.
-    documento = await reler_com_trava(
-        sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
-    )
-    assert documento is not None and documento.xml_assinado
-    if await desfecho.sincronizar(
-        sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
-    ):
-        return "autorizadas"
     perfil = perfil_de(MODELO)
     try:
         url = await contingencia.url_do_servico(
@@ -232,10 +236,27 @@ async def _uma(
         linha.proxima_tentativa = agora + ESPERAS[-1]
         await sessao.commit()
         return "bloqueadas"
+    await desfecho.normalizar(sessao, linha, documento)
     sem_desfecho = linha.status == STATUS_SEM_CONFIRMACAO
     uf, ambiente, assinado = linha.uf, linha.ambiente, documento.xml_assinado.encode("utf-8")
     # Reserva gravada: daqui em diante nada fica travado até a resposta.
     await sessao.commit()
+
+    try:
+        resolvida = await desfecho.resolver_anterior(
+            sessao, linha=linha, transporte=transporte, ator=ATOR
+        )
+    except ErroDeCliente as exc:
+        await sessao.rollback()
+        return await _adiar(sessao, tenant_id, chave, agora, f"tentativa anterior: {exc.codigo}")
+    if resolvida:
+        # A chave pode ter voltado à anterior, autorizada, com esta linha.
+        linha, documento = await _reler(sessao, tenant_id, chave)
+        if await desfecho.sincronizar(
+            sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+        ):
+            return "autorizadas"
+        await sessao.commit()
 
     if sem_desfecho:
         # Pode já estar no autorizador: consulta a chave antes de qualquer reenvio.
@@ -248,6 +269,7 @@ async def _uma(
                 url=url_consulta,
                 ambiente=ambiente,
                 modelo_esperado=MODELO,
+                origem=Origem(ATOR, "contingencia.regularizar"),
             )
         except _ERROS_DA_CONSULTA as exc:
             await sessao.rollback()
@@ -274,8 +296,28 @@ async def _uma(
         await sessao.commit()
         return "adiadas"
     reservado = contingencia.reservar_envio(linha, ate=agora + RESERVA)
+    transmitido_antes, documento_id = linha.transmitido_em, documento.id
     linha.transmitido_em = agora
     await sessao.commit()
+
+    async def sem_envio(exc: Exception) -> str:
+        """Nada saiu: a linha volta ao que era, para a próxima tentativa."""
+        linha, _documento = await _reler(sessao, tenant_id, chave)
+        if contingencia.e_dono(linha, reservado.dono):
+            contingencia.desfazer_envio(linha, reservado)
+            linha.transmitido_em = transmitido_antes
+            linha.proxima_tentativa = agora + espera(linha.tentativas + 1)
+        await sessao.commit()
+        logger.info(
+            "regularizacao_nfce_sem_envio", extra={"chave": chave, "erro": type(exc).__name__}
+        )
+        return "adiadas"
+
+    try:
+        # Uma venda, uma nota: a prova de outra tentativa pode ter chegado depois que a nota foi emitida.
+        await conferir_documento_e_soltar(sessao, tenant_id, documento_id)
+    except ErroDeCliente as exc:
+        return await sem_envio(exc)
 
     try:
         resposta = await executar(
@@ -285,17 +327,8 @@ async def _uma(
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:
-        # Nada saiu: o circuito aberto não envia. A linha volta ao que era. O SOAP Fault não prova que a nota ficou de
-        # fora e segue como a queda, abaixo.
-        linha, _documento = await _reler(sessao, tenant_id, chave)
-        if contingencia.e_dono(linha, reservado.dono):
-            contingencia.desfazer_envio(linha, reservado)
-            linha.proxima_tentativa = agora + espera(linha.tentativas + 1)
-        await sessao.commit()
-        logger.info(
-            "regularizacao_nfce_sem_envio", extra={"chave": chave, "erro": type(exc).__name__}
-        )
-        return "adiadas"
+        # O circuito aberto não envia. O SOAP Fault não prova que a nota ficou de fora e segue como a queda, abaixo.
+        return await sem_envio(exc)
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         linha, documento = await _reler(sessao, tenant_id, chave)
         if await desfecho.sincronizar(
@@ -387,7 +420,7 @@ async def regularizar_agora(
             DocumentoContingencia.chave == chave,
             DocumentoContingencia.modelo == MODELO,
             DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
-            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            contingencia.na_fila(),
             *_fora_da_fila(),
             or_(
                 DocumentoContingencia.proxima_tentativa.is_(None),
@@ -453,13 +486,14 @@ async def processar_pendentes(
             break
         chave, linha_id = linha.chave, linha.id
         try:
-            desfecho_item = await _uma(
-                sessao,
-                linha,
-                transporte=transporte_de(sessao, linha.tenant_id),
-                agora=agora,
-                contagem=contagem,
-            )
+            with contexto.usando(contexto.atual(), linha.tenant_id):
+                desfecho_item = await _uma(
+                    sessao,
+                    linha,
+                    transporte=transporte_de(sessao, linha.tenant_id),
+                    agora=agora,
+                    contagem=contagem,
+                )
         except Exception as exc:
             # Isolamento por item: a fila segue. A linha guarda o motivo (visível em GET /v1/contingencia/{chave}) e
             # espera a maior espera; a que ficou em `sem_confirmacao` é consultada antes de qualquer reenvio.

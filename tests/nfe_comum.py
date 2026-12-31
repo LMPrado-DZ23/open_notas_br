@@ -49,13 +49,20 @@ async def autorizar_enviado(*, url: str, corpo: bytes, timeout_s: float) -> byte
     """Autoriza a chave do pedido atual, sem uma emissão extra para descobrir a chave."""
     inf = etree.fromstring(corpo).find(f".//{{{NS}}}infNFe")
     assert inf is not None
-    chave = inf.attrib["Id"][3:]
+    chave, tp_amb = inf.attrib["Id"][3:], inf.findtext(f"{{{NS}}}ide/{{{NS}}}tpAmb")
     return retorno_nfe(
         "<cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
-        f'<protNFe versao="4.00"><infProt><chNFe>{chave}</chNFe>'
+        f'<protNFe versao="4.00"><infProt><tpAmb>{tp_amb}</tpAmb><chNFe>{chave}</chNFe>'
         "<nProt>135260000000001</nProt><cStat>100</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )
+
+
+def digest_enviado(corpo: bytes) -> str:
+    """`DigestValue` da nota do pedido: o `digVal` que o autorizador devolve no protocolo."""
+    digest = etree.fromstring(corpo).findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
+    assert digest is not None
+    return digest
 
 
 def retorno_nfe(conteudo: str) -> bytes:
@@ -125,6 +132,7 @@ def retorno_evento(
     protocolo: str = "135260000000099",
     cstat_lote: str = "128",
     sequencia: int = 1,
+    registrado_em: str = "2026-12-02T12:00:00-03:00",
 ) -> bytes:
     """Envelope SOAP com `retEnvEvento` — o transporte desenvelopa, então a resposta não vai crua."""
     conteudo = (
@@ -133,7 +141,7 @@ def retorno_evento(
         f'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
         f"<cOrgao>52</cOrgao><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>"
         f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{sequencia}</nSeqEvento>"
-        f"<dhRegEvento>2026-12-02T12:00:00-03:00</dhRegEvento>"
+        f"<dhRegEvento>{registrado_em}</dhRegEvento>"
         f"<nProt>{protocolo}</nProt></infEvento></retEvento>"
     )
     return (

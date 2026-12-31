@@ -322,6 +322,7 @@ def gerar(
         if prod_in.vOutro_cents:
             _sub(prod, "vOutro", moeda(prod_in.vOutro_cents))
         _sub(prod, "vProd", moeda(prod_in.vProd_cents))
+        _opcional(prod, "indDevolucao", prod_in.indDevolucao)
         imposto = _sub(det, "imposto")
         _icms(imposto, det_in.imposto)
         _tributo(imposto, "PIS", det_in.imposto.PIS)

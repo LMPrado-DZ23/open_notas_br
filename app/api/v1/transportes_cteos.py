@@ -32,6 +32,7 @@ O tenant vem da API key. Não há `tenant_id` no corpo.
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -303,6 +304,7 @@ async def transmitir_cteos(
     cota: EmissaoCota,
     idem: Idempotencia | None = None,
     simulado: bool = False,
+    antes_de_enviar: Callable[[], Awaitable[None]] | None = None,
 ) -> DocumentoEmitidoOut:
     """Transmite o CT-e OS com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
@@ -330,6 +332,7 @@ async def transmitir_cteos(
         cota=cota,
         idem=idem,
         simulado=simulado,
+        antes_de_enviar=antes_de_enviar,
     )
 
 
@@ -356,7 +359,11 @@ class EventoCTeOSOut(BaseModel):
     )
     comprovado: bool = Field(
         default=False,
-        description="true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+        description=(
+            "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados. Cancelamento aceito sem "
+            "prova (631) não cancela o documento aqui: chame GET /v1/transportes/consulta, que grava o evento com o "
+            "protocolo desta autorização"
+        ),
     )
 
 

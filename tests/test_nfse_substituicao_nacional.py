@@ -37,6 +37,7 @@ from lxml import etree
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError
 
+from tests.impressos_comum import ler_paginas, marcas
 from tests.test_emissoes_ramos import (
     cabecalho,
     configurar,
@@ -54,6 +55,10 @@ CORPO = {
     "codigo_cancelamento": "99",
     "motivo": MOTIVO,
 }
+
+
+def _marcas(pdf: bytes) -> set[str]:
+    return {m.texto for pagina in ler_paginas(pdf) for m in marcas(pagina)}
 
 
 class QuedaDoProcesso(BaseException):
@@ -250,6 +255,9 @@ class TestFluxoCompleto:
         assert pdf.headers["content-type"] == "application/pdf"
         xml = (await _documentos(sessao_db, corpo["invoice_id"]))[0].xml_autorizado
         assert f"NFS-e Subst.: {chave_antiga}" in parse_danfse(xml).informacoes_complementares
+        assert _marcas(pdf.content) == set()
+        antiga = await cliente.get(f"/v1/emissoes/{original}/danfse", headers=cabecalho(tenant))
+        assert _marcas(antiga.content) == {"SUBSTITUÍDA"}
         # O motivo da troca vai em `subst/xMotivo`; a descrição do serviço continua a da DPS enviada.
         descricoes = [no.text for no in etree.fromstring(xml.encode()).iter(f"{N}xDescServ")]
         enviada = etree.fromstring(_dps_enviadas(sefin)[-1]).findtext(f".//{N}xDescServ")

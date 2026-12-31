@@ -6,8 +6,9 @@ Norma: NT 2026.005 v1.01 (`F-MT3-NT-2026-005-V1.01`), itens 2.1 a 2.4, em produ�
 |---|---|---|---|---|
 | 1 ou 2, com opção pelo regime regular | 1 | sim | sim | **não** |
 | 1, sem opção | ausente | sim | **não** | sim |
-| 2, sem opção | ausente | sim | sim, com a CBS zerada | sim |
-| 3, com opção pelo Simples pendente | 2 ou 3 | sim | sim | sim |
+| 2, sem opção | ausente | sim | sim, com a CBS zerada | sim, só com o `gCBSSN` |
+| 3, com opção pelo Simples pendente (CRT 1) | 2 | sim | sim | sim |
+| 3, com opção pelo Simples pendente (CRT 2) | 3 | sim | sim | sim, só com o `gCBSSN` |
 | 3, com opção pendente e regime regular | 4 | sim | sim | **não** |
 | 3, sem pendência | ausente | **não** | sim | **não** |
 | 4 (MEI) | ausente | **não** | **não informa o `IBSCBS`** | **não** |
@@ -36,6 +37,8 @@ if TYPE_CHECKING:
 NT_SIMPLES = "NT 2026.005 v1.01"
 #: Item 2.1: valores de `tpRegimeIBSCBS` por CRT. O MEI (CRT 4) não informa.
 REGIMES_POR_CRT = {"1": ("1",), "2": ("1",), "3": ("2", "3", "4")}
+#: Excesso de sublimite, atual ou pendente, sem o regime regular: o IBS sai pelo gIBSCBS e o gTribSN, só com o gCBSSN.
+SO_CBS_NO_SIMPLES = frozenset({("2", None), ("3", "3")})
 #: CST da tributação monofásica de combustíveis: fora da tabela, com `gIBSCBSMono` e sem `gTribSN` (item 2.3).
 CST_MONOFASICO = "620"
 
@@ -74,6 +77,9 @@ def _vedacoes(ctx: ContextoNfe, ibscbs: Any) -> list[tuple[str, str, object, obj
                 else "gTribSN só no Simples sem o regime regular do IBS e da CBS"
             )
             achadas.append(("IBSCBS/gTribSN", motivo, "ausente", "informado"))
+        elif (ctx.crt, ctx.tp_regime) in SO_CBS_NO_SIMPLES and ibscbs.gTribSN.gIBSSN is not None:
+            motivo = "no excesso de sublimite, o gTribSN leva só o gCBSSN"
+            achadas.append(("IBSCBS/gTribSN/gIBSSN", motivo, "ausente", "informado"))
     g = ibscbs.gIBSCBS
     if g is None or ctx.tp_regime is not None:
         return achadas

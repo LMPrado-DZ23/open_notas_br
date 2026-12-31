@@ -31,6 +31,7 @@ from app.contrato_v2.numeracao import (
     CAMPOS_OPCIONAIS,
     CAMPOS_OPCIONAIS_DO_EMITENTE,
     CAMPOS_OPCIONAIS_DO_ITEM,
+    CAMPOS_OPCIONAIS_DO_TOTAL,
     representacao_canonica,
 )
 from app.contrato_v2.pedido import hash_canonico
@@ -264,20 +265,27 @@ class TestIdempotencia:
     @given(
         _com_opcionais(CAMPOS_OPCIONAIS),
         _com_opcionais(CAMPOS_OPCIONAIS_DO_EMITENTE),
+        _com_opcionais(CAMPOS_OPCIONAIS_DO_TOTAL),
         st.lists(_com_opcionais(CAMPOS_OPCIONAIS_DO_ITEM), max_size=3),
     )
     def test_campo_opcional_ausente_ou_nulo_tem_o_mesmo_hash(
-        self, dados: dict[str, object], emitente: dict[str, object], itens: list[dict[str, object]]
+        self,
+        dados: dict[str, object],
+        emitente: dict[str, object],
+        total: dict[str, object],
+        itens: list[dict[str, object]],
     ) -> None:
         sem = {
             **_sem_nulos(dados, CAMPOS_OPCIONAIS),
             "emitente": _sem_nulos(emitente, CAMPOS_OPCIONAIS_DO_EMITENTE),
+            "total": _sem_nulos(total, CAMPOS_OPCIONAIS_DO_TOTAL),
             "itens": [_sem_nulos(item, CAMPOS_OPCIONAIS_DO_ITEM) for item in itens],
         }
         com_nulos = {
             **dict.fromkeys(CAMPOS_OPCIONAIS),
             **sem,
             "emitente": {**dict.fromkeys(CAMPOS_OPCIONAIS_DO_EMITENTE), **sem["emitente"]},
+            "total": {**dict.fromkeys(CAMPOS_OPCIONAIS_DO_TOTAL), **sem["total"]},
             "itens": [{**dict.fromkeys(CAMPOS_OPCIONAIS_DO_ITEM), **i} for i in sem["itens"]],
         }
         assert hash_canonico(representacao_canonica(com_nulos)) == hash_canonico(

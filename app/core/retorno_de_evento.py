@@ -30,6 +30,8 @@ que antecede a rede; quem apaga, marca ou fecha a tentativa relê esse instante 
 
 from __future__ import annotations
 
+import hashlib
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -40,15 +42,20 @@ from lxml import etree
 from sqlalchemy import delete, func, select
 from sqlalchemy import inspect as inspecionar
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.invoice import FiscalDocument, NfeEvento
 
 MARCA = "retorno do autorizador sem prova (não é aceite): "
 #: `motivo` da linha sem desfecho que a consulta provou não estar no autorizador, quando ela não pode ser apagada (o pedido
 #: do `/v2/recebidos` depende dela). A tentativa seguinte a reaproveita como linha recusada, e limpa a marca.
 AUSENTE = "a consulta ao autorizador provou que este evento não está registrado"
 CSTAT_DUPLICIDADE = "631"
+#: Um só por documento: o que está registrado é o do pedido, seja de quando for e com que texto for. Os outros se repetem.
+EVENTOS_UNICOS = frozenset({"cancelamento", "cancelamento_substituicao", "encerramento"})
 #: O retorno de um evento é pequeno; o teto só impede uma resposta absurda de inchar a linha.
 LIMITE = 64_000
 #: Quanto uma tentativa em mãos fica reservada. O timeout do transporte é de 30 s (`ClienteSefaz`) e a chamada não
@@ -145,6 +152,81 @@ def detalhe_do_evento(evento: str | bytes | etree._Element | None) -> bytes:
     return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
 
 
+def _resumo_do_detalhe(xml: str | None) -> str:
+    return hashlib.sha256(detalhe_do_evento(xml)).hexdigest()
+
+
+def ligar_pedido(pedido: EventoV2, linha: NfeEvento, enviado: str | None = None) -> None:
+    """Na transação que grava a intenção, antes da rede: a linha e o conteúdo dela passam a ser os deste pedido. `enviado` é o
+    XML que vai à rede quando a linha guarda o de outro pedido (dois cancelamentos do mesmo evento dividem a linha)."""
+    pedido.nfe_evento_id = linha.id
+    pedido.detalhe_sha256 = _resumo_do_detalhe(enviado or linha.xml_evento)
+
+
+def conteudo_do_pedido(pedido: EventoV2, linha: NfeEvento) -> bool:
+    """O conteúdo da linha ainda é o que este pedido mandou? Ela pode ter passado a outro: a consulta provou que a sequência é
+    de evento de outro sistema, ou a recusa deste a deixou livre. O evento único cumpre o pedido com qualquer texto. O pedido
+    de antes da coluna não guardou o conteúdo, e vale a ligação."""
+    return (
+        pedido.tipo in EVENTOS_UNICOS
+        or pedido.detalhe_sha256 is None
+        or pedido.detalhe_sha256 == _resumo_do_detalhe(linha.xml_evento)
+    )
+
+
+def soltar_pedido(pedido: EventoV2, duplicidade: str | None) -> None:
+    """O registrado na sequência é de outro pedido, e este não foi registrado: a repetição vai à seguinte."""
+    pedido.nfe_evento_id = None
+    pedido.estado = "nao_registrado"
+    pedido.rejeicao = {
+        "cStat": duplicidade,
+        "xMotivo": "a sequência já tem, no autorizador, evento de outro conteúdo",
+    }
+
+
+def registrar_pedido(pedido: EventoV2, linha: NfeEvento, *, duplicidade: str) -> bool:
+    """A única passagem de um pedido do `/v2` a `registrado`, com a linha que tem a prova. Falso, e o pedido solto, se a prova
+    é de outro conteúdo: não depende de quem chegou primeiro à trava."""
+    registrado = conteudo_do_pedido(pedido, linha)
+    if registrado:
+        pedido.nfe_evento_id = linha.id
+        pedido.estado = "registrado"
+        pedido.rejeicao = None
+    else:
+        soltar_pedido(pedido, duplicidade)
+    # Gravada sempre: outra transação pode ter zerado a ligação depois de este pedido ser lido.
+    flag_modified(pedido, "nfe_evento_id")
+    return registrado
+
+
+async def desligar_pedidos(
+    db: AsyncSession, linha_id: uuid.UUID, *, duplicidade: str
+) -> set[uuid.UUID]:
+    """A consulta provou que a sequência desta linha é, no autorizador, de um evento de outro conteúdo: a linha passa a ser
+    a dele, e a prova dele não registra os pedidos do `/v2` que ela tinha. O que este sistema enviou nessa sequência não foi
+    registrado, nem será: os pedidos sem desfecho ficam `nao_registrado`, e a repetição vai à sequência seguinte.
+
+    Não serve ao evento único (cancelamento, encerramento), que o do outro sistema cumpre; menos no CT-e e no MDF-e, em que a
+    consulta só dá ao pedido o cancelamento que ele enviou. Devolve os pedidos que
+    ficaram `nao_registrado`.
+    """
+    soltos: set[uuid.UUID] = set()
+    pedidos = await db.scalars(
+        select(EventoV2)
+        .where(EventoV2.nfe_evento_id == linha_id)
+        # Quem está gravando o pedido pode esperar o documento, que esta transação tem: ele não espera por ela. O pulado sai
+        # em `registrar_pedido`.
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    for pedido in pedidos.all():
+        if pedido.estado == "situacao_incerta":
+            soltar_pedido(pedido, duplicidade)
+            soltos.add(pedido.id)
+        pedido.nfe_evento_id = None
+    return soltos
+
+
 def recusa_em_duvida(
     cstat: str | None, motivo: str | None, *, consultar: str | None = None
 ) -> ErroDeCliente:
@@ -152,7 +234,7 @@ def recusa_em_duvida(
 
     Uma regra só para a v1, em todo modelo: a dúvida nunca sai com status de sucesso, que quem olha só o status tomaria
     por aceite. `consultar` é a rota que consulta o documento e solta a tentativa ausente; sem ela (a consulta do modelo
-    não lê eventos), a saída é repetir o mesmo pedido."""
+    não a solta), a saída é repetir o mesmo pedido."""
     if consultar is not None:
         acao = (
             f"repita o MESMO pedido ou consulte o documento ({consultar}): a consulta que mostra o documento autorizado "
@@ -277,6 +359,21 @@ def exigir_sem_reserva_vigente(linha: _Linha | None) -> None:
                 "Repita o mesmo pedido em instantes para ver o desfecho"
             ),
         )
+
+
+async def travar_linhas_do_evento(db: AsyncSession, documento_id: uuid.UUID) -> None:
+    """Antes de gravar a intenção, com a trava do evento: o documento fiscal e o registro do `/v2` dele, nessa ordem
+    (`app.contrato_v2.venda.ORDEM_DAS_TRAVAS`). A linha do evento e o pedido pedem as duas pela chave estrangeira, e dois
+    eventos do mesmo documento se esperariam, cada um com uma parte."""
+    await db.execute(
+        select(FiscalDocument.id).where(FiscalDocument.id == documento_id).with_for_update()
+    )
+    await db.execute(
+        select(DocumentoV2.id)
+        .where(DocumentoV2.fiscal_document_id == documento_id)
+        .order_by(DocumentoV2.id)
+        .with_for_update()
+    )
 
 
 def reservar(linha: _Linha) -> datetime:
@@ -457,6 +554,7 @@ async def concluindo(
 __all__ = [
     "AUSENTE",
     "EM_VOO",
+    "EVENTOS_UNICOS",
     "JANELA_DO_ENVIO",
     "RESERVA_DA_EMISSAO",
     "RESERVA_DO_EVENTO",
@@ -464,14 +562,18 @@ __all__ = [
     "RetornoSemProva",
     "agora",
     "concluindo",
+    "conteudo_do_pedido",
+    "desligar_pedidos",
     "detalhe_do_evento",
     "enviado_desde",
     "exigir_sem_reserva_vigente",
     "foto_do_desfecho",
     "guardar",
+    "ligar_pedido",
     "limite_da_ausencia",
     "pode_estar_registrado",
     "recusa_em_duvida",
+    "registrar_pedido",
     "reservar",
     "retomar_e_reler",
     "sem_os_de_outra_origem",

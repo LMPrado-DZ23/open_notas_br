@@ -83,12 +83,19 @@ def _ha(minutos: int) -> str:
     return (datetime.now(UTC) - timedelta(minutes=minutos)).isoformat(timespec="seconds")
 
 
-async def _sem_linha(*, passa_o_tempo: bool = True) -> None:
-    """A intenção do pedido que caiu saiu do banco, e a chave estrangeira zerou a ligação dele."""
+async def _sem_linha(*idempotencias: str, passa_o_tempo: bool = True) -> None:
+    """A intenção do pedido que caiu saiu do banco, e a chave estrangeira zerou a ligação dele. `idempotencias`: todos os
+    pedidos que ficam sem linha, os de antes inclusive. O conteúdo guardado é trocado: outro sistema escreve o mesmo texto com
+    outra descrição do evento (`descEvento` com acento), e sem linha quem reconhece o evento é o texto."""
     await gravar("DELETE FROM nfe_eventos WHERE cstat IS NULL")
+    await gravar(
+        "UPDATE eventos_v2 SET detalhe_sha256 = repeat('0', 64) WHERE nfe_evento_id IS NULL"
+    )
     async with obter_sessionmaker()() as sessao:
-        incertos = await sessao.scalars(select(EventoV2).where(EventoV2.nfe_evento_id.is_(None)))
-        assert {item.estado for item in incertos} == {"situacao_incerta"}
+        sem_linha = await sessao.scalars(select(EventoV2).where(EventoV2.nfe_evento_id.is_(None)))
+        assert sorted((item.idempotencia, item.estado) for item in sem_linha) == [
+            (idempotencia, "situacao_incerta") for idempotencia in sorted(idempotencias)
+        ]
     if passa_o_tempo:
         await envelhecer()
 
@@ -99,6 +106,7 @@ class _Transporte:
     def __init__(self, cliente, tenant, sefaz, modelo: str) -> None:
         self.cliente, self.tenant, self.sefaz, self.modelo = cliente, tenant, sefaz, modelo
         self.doc: dict[str, Any] = {}
+        self.sem_linha: list[str] = []
 
     async def abrir(
         self, tipo: str, dados: dict, idem: str = "evento-0001", *, passa_o_tempo: bool = True
@@ -108,7 +116,8 @@ class _Transporte:
         self.sefaz.cai_no_evento, self.sefaz.processa = True, False
         assert (await self.pedir(tipo, dados, idem)).status_code == 504
         self.sefaz.cai_no_evento, self.sefaz.processa = False, True
-        await _sem_linha(passa_o_tempo=passa_o_tempo)
+        self.sem_linha.append(idem)
+        await _sem_linha(*self.sem_linha, passa_o_tempo=passa_o_tempo)
 
     async def pedir(self, tipo: str, dados: dict, idem: str = "evento-0001"):
         return await pedir(
@@ -342,6 +351,7 @@ async def test_evento_de_fora_gravado_pela_consulta_vale_pela_data_do_registro(
     await gravar("DELETE FROM nfe_eventos")
     documento.registrados_ha(30)
     assert (await documento.reconsultar())["estado"] == "registrado"
+    documento.sem_linha.clear()
 
     await documento.v1("carta_correcao", OUTRA_CARTA)
     await documento.abrir("carta_correcao", CARTA, "evento-0002")
@@ -439,7 +449,7 @@ async def test_573_reposto_nao_esconde_o_reenvio_que_caiu(
     sefaz_65.cair = True
     pedido = nfce._pedido(substituta)
     assert (await nfce._pedir(cliente, tenant_pronto, ref, pedido)).status_code == 504
-    await _sem_linha()
+    await _sem_linha(pedido["idempotencia"])
 
     async def v1():
         return await cliente.post(
@@ -495,6 +505,7 @@ class _NF3e:
     def __init__(self, cliente, tenant, autorizador) -> None:
         self.cliente, self.tenant, self.autorizador = cliente, tenant, autorizador
         self.referencia = ""
+        self.sem_linha: list[str] = []
 
     async def abrir(
         self, tipo: str, idem: str, *, passa_o_tempo: bool = True, **dados: str
@@ -502,7 +513,8 @@ class _NF3e:
         self.autorizador.respostas["evento"] = TimeoutError("caiu")
         assert (await self.pedir(tipo, idem, **dados)).status_code == 504
         del self.autorizador.respostas["evento"]
-        await _sem_linha(passa_o_tempo=passa_o_tempo)
+        self.sem_linha.append(idem)
+        await _sem_linha(*self.sem_linha, passa_o_tempo=passa_o_tempo)
 
     async def pedir(self, tipo: str, idem: str, **dados: str):
         return await nf3e._pedir(self.cliente, self.tenant, self.referencia, tipo, idem, **dados)
@@ -729,7 +741,7 @@ async def test_vinculacao_cancelada_nao_responde_pela_nova(
     caiu = await documento.pedir("vinculacao_pagamento", pagamento, "vincula-0002")
     assert caiu.status_code == 504, caiu.text
     rede.cai = False
-    await _sem_linha()
+    await _sem_linha("vincula-0002")
     await documento.reconsultar()
     async with obter_sessionmaker()() as sessao:
         pedido = await sessao.scalar(
@@ -782,7 +794,7 @@ async def test_nfcom_vinculacao_sem_linha_segue_a_mesma_regra(
     rede.cai = True
     await documento.pedir("vinculacao_pagamento", nf3e.PAGAMENTO, "vincula-0001")
     rede.cai = False
-    await _sem_linha()
+    await _sem_linha("vincula-0001")
     await antes(documento, rede)
     definicao = MODELOS[ModeloV2.NFCOM].evento("vinculacao_pagamento")
     async with obter_sessionmaker()() as sessao:

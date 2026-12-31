@@ -363,11 +363,11 @@ def test_evento_com_cpf_de_autor_invalido_nao_repete_o_cpf() -> None:
     chave = _chave(_xml(920))
     with pytest.raises(ErroValidacaoNFe) as erro:
         evento.cancelamento(
-            chave=chave, cnpj=CPF_INVALIDO, protocolo="1", justificativa="x" * 20, tp_amb="2"
+            chave=chave, cnpj=CPF_INVALIDO, protocolo="1" * 15, justificativa="x" * 20, tp_amb="2"
         )
     assert str(erro.value) == ("CPF do autor do evento inválido (dígito verificador ou formato)")
     valido = evento.cancelamento(
-        chave=chave, cnpj=CPF, protocolo="1", justificativa="x" * 20, tp_amb="2"
+        chave=chave, cnpj=CPF, protocolo="1" * 15, justificativa="x" * 20, tp_amb="2"
     )
     assert f"<CPF>{CPF}</CPF>".encode() in evento.montar_evento(valido)
 

@@ -8,7 +8,7 @@ A ordem importa e é a mesma do leiaute:
 3. **valida no XSD 4.00** — rejeição de leiaute é erro nosso, e cada uma custa numeração;
 4. **persiste o documento como `PROCESSANDO` antes de enviar** — se o timeout acontecer no meio do envio, o
    registro existe e a reconciliação consegue consultar a situação em vez de reenviar às cegas;
-5. **transmite** e, conforme o `cStat`, fecha como autorizada (100/150), em processamento (105) ou rejeitada.
+5. **transmite** e, conforme o `cStat`, fecha como autorizada (100, 120 ou 150), em processamento (105) ou rejeitada.
 
 Autorização só existe com **protocolo** do autorizador; `cStat 107` (serviço em operação) e resposta de mock
 não são autorização (A5). O `procNFe` persistido é o XML de distribuição (NFe + protNFe), que é a prova.
@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
@@ -39,20 +40,27 @@ from app.nfe import numeracao, responsavel_tecnico_servico
 from app.nfe.assinatura import gerar_e_assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.lote import montar_enviNFe
+from app.nfe.nfeproc_verificacao import NfeProcInvalido, conferir_protocolo
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
 from app.nfe.reconciliacao import (
     cstat_gravado,
+    digest_assinado,
     foi_cancelada,
     registrar_autorizacao,
     tem_autorizacao,
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import validar_xsd
+from app.nfe.veredito import (
+    CSTAT_AUTORIZADA,
+    CSTAT_SEM_PROVA,
+    Alerta,
+    ler_alertas,
+    texto_do_protocolo,
+)
 
 NS = f"{{{NS_NFE}}}"
 
-#: Autorização de verdade. `cStat 107` (serviço em operação) **não** entra aqui: A5.
-CSTAT_AUTORIZADA = frozenset({"100", "150"})
 #: Lote aceito e em processamento assíncrono: existe recibo, não existe protocolo ainda.
 CSTAT_EM_PROCESSAMENTO = frozenset({"103", "105"})
 
@@ -73,11 +81,18 @@ class ResultadoEmissao:
     documento_id: uuid.UUID
     #: Autorizada e cancelada por outras requisições durante o envio: não é autorizada nem rejeitada.
     cancelada: bool = False
+    #: Os que vieram com a rejeição; os da autorização estão no `xml_autorizado`.
+    alertas: tuple[Alerta, ...] = ()
+
+    @property
+    def sem_prova(self) -> bool:
+        """O autorizador diz que autorizou ou processou, e a prova não veio: a nota pode valer, e não é rejeitada."""
+        return not (self.autorizada or self.cancelada) and self.cstat in CSTAT_SEM_PROVA
 
 
 def _texto(elemento: etree._Element, tag: str) -> str | None:
     alvo = elemento.find(f".//{NS}{tag}")
-    return alvo.text if alvo is not None and alvo.text else None
+    return ((alvo.text or "").strip() or None) if alvo is not None else None
 
 
 def _protocolo_da_nota(resposta: RespostaSefaz, chave: str) -> etree._Element | None:
@@ -88,9 +103,22 @@ def _protocolo_da_nota(resposta: RespostaSefaz, chave: str) -> etree._Element | 
     informacoes = protocolos[0].findall(f"{NS}infProt")
     if len(informacoes) != 1:
         return None
-    if informacoes[0].findtext(f"{NS}chNFe") != chave:
+    if texto_do_protocolo(informacoes[0], "chNFe") != chave:
         return None
     return protocolos[0]
+
+
+def _e_da_nota(inf_prot: etree._Element, assinada: bytes) -> bool:
+    """O protocolo é do ambiente e do XML enviados? A chave igual não basta: o autorizador pode ter, com ela, outro XML."""
+    try:
+        conferir_protocolo(
+            inf_prot,
+            tp_amb=_texto(etree.fromstring(assinada, parser_endurecido()), "tpAmb") or "",
+            digest=digest_assinado(assinada.decode("utf-8")),
+        )
+    except NfeProcInvalido:
+        return False
+    return True
 
 
 def _montar_procnfe(nota_assinada: bytes, protocolo: etree._Element) -> bytes:
@@ -112,6 +140,8 @@ class RetornoAutorizacao:
     recibo: str | None
     protocolo: str | None
     procnfe: bytes | None
+    #: Os da nota, também na rejeição (NT 2026.002 v1.11, §2.2, p. 5).
+    alertas: tuple[Alerta, ...] = ()
 
 
 def interpretar_autorizacao(
@@ -120,20 +150,24 @@ def interpretar_autorizacao(
     """Lê `retEnviNFe`: lote (`cStat`), protocolo da nota enviada e o `procNFe` quando autorizada.
 
     Usado pela emissão e pela transmissão posterior da contingência (mesma chave, mesmo XML assinado): as duas
-    precisam da mesma regra — autorização só com `protNFe` da chave enviada, `cStat` 100/150 e `nProt` (A5).
+    precisam da mesma regra — autorização só com `protNFe` da chave enviada, `cStat` de autorização (`app.nfe.veredito`),
+    `nProt` (A5) e o ambiente e o `digVal` da nota enviada (`_e_da_nota`). Autorização que não confere não é autorização nem
+    rejeição: o `cStat` que sai é o que já significa "sem prova", e a consulta da chave decide.
     """
-    cstat = resposta.elemento.findtext(f"{NS}cStat") or ""
+    cstat = (resposta.elemento.findtext(f"{NS}cStat") or "").strip()
     motivo = resposta.elemento.findtext(f"{NS}xMotivo")
     recibo = _texto(resposta.elemento, "nRec")
     protocolo_xml = _protocolo_da_nota(resposta, chave)
     protocolo = None
     procnfe = None
+    alertas: tuple[Alerta, ...] = ()
     if protocolo_xml is not None and cstat in CSTAT_AUTORIZADA | {"104"}:
         inf = protocolo_xml.find(f"{NS}infProt")
         assert inf is not None  # garantido por _protocolo_da_nota
-        cstat_nota = inf.findtext(f"{NS}cStat")
-        numero_protocolo = inf.findtext(f"{NS}nProt")
-        if cstat_nota in CSTAT_AUTORIZADA and numero_protocolo and numero_protocolo.strip():
+        cstat_nota = texto_do_protocolo(inf, "cStat")
+        numero_protocolo = texto_do_protocolo(inf, "nProt")
+        alertas = ler_alertas(inf)
+        if cstat_nota in CSTAT_AUTORIZADA and numero_protocolo and _e_da_nota(inf, assinada):
             cstat = cstat_nota
             motivo = inf.findtext(f"{NS}xMotivo")
             protocolo = numero_protocolo
@@ -142,7 +176,12 @@ def interpretar_autorizacao(
             cstat = cstat_nota
             motivo = inf.findtext(f"{NS}xMotivo")
     return RetornoAutorizacao(
-        cstat=cstat, motivo=motivo, recibo=recibo, protocolo=protocolo, procnfe=procnfe
+        cstat=cstat,
+        motivo=motivo,
+        recibo=recibo,
+        protocolo=protocolo,
+        procnfe=procnfe,
+        alertas=alertas,
     )
 
 
@@ -315,6 +354,7 @@ async def emitir(
         motivo=motivo,
         xml_autorizado=None,
         documento_id=documento.id,
+        alertas=retorno.alertas,
     )
 
 
@@ -324,7 +364,6 @@ def valor_total(nota: NotaFiscal) -> Decimal:
 
 
 __all__ = [
-    "CSTAT_AUTORIZADA",
     "CSTAT_EM_PROCESSAMENTO",
     "ResultadoEmissao",
     "RetornoAutorizacao",

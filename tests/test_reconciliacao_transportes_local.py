@@ -11,6 +11,8 @@ from app.transportes.reconciliacao import (
     aplicar_retorno,
 )
 
+from tests.apoio_origem import ORIGEM
+
 
 class SessaoFalsa:
     def __init__(self, documento: FiscalDocument | None) -> None:
@@ -58,9 +60,11 @@ async def test_aplica_cte_autorizado_com_prova_e_preserva_tenant() -> None:
         tenant_id=tenant,
         tipo_documento="cte",
         chave=documento.chave,
+        ambiente="2",
         retorno=retorno(chave=documento.chave),
         montar_proc=lambda assinado, protocolo: assinado + protocolo,
         validar_proc=validado.append,
+        origem=ORIGEM,
     )
 
     assert resultado.autorizada is True
@@ -83,11 +87,13 @@ async def test_aplica_rejeicao_sem_criar_prova_de_autorizacao() -> None:
         tenant_id=tenant,
         tipo_documento="cte",
         chave=documento.chave,
+        ambiente="2",
         retorno=retorno(
             cstat="539", motivo="Rejeitado", autorizada=False, protocolo=None, protocolo_xml=None
         ),
         montar_proc=lambda *_: b"never",
         validar_proc=lambda _: pytest.fail("não valida proc de rejeição"),
+        origem=ORIGEM,
     )
 
     assert resultado.autorizada is False
@@ -112,6 +118,7 @@ async def test_documento_autorizado_nao_pode_ser_rebaixado() -> None:
             tenant_id=tenant,
             tipo_documento="cte",
             chave=documento.chave,
+            ambiente="2",
             retorno=retorno(
                 cstat="539",
                 motivo="Rejeitado",
@@ -121,6 +128,7 @@ async def test_documento_autorizado_nao_pode_ser_rebaixado() -> None:
             ),
             montar_proc=lambda *_: pytest.fail("não remonta prova existente"),
             validar_proc=lambda _: pytest.fail("não valida rejeição"),
+            origem=ORIGEM,
         )
 
     assert documento.codigo_status == "AUTORIZADA"
@@ -143,9 +151,11 @@ async def test_retorno_autorizado_idempotente_preserva_prova() -> None:
         tenant_id=tenant,
         tipo_documento="cte",
         chave=documento.chave,
+        ambiente="2",
         retorno=retorno(chave=documento.chave),
         montar_proc=lambda *_: pytest.fail("não remonta prova existente"),
         validar_proc=lambda _: pytest.fail("não revalida prova existente"),
+        origem=ORIGEM,
     )
 
     assert resultado.autorizada is True
@@ -169,9 +179,11 @@ async def test_protocolo_divergente_nao_substitui_prova_persistida() -> None:
             tenant_id=tenant,
             tipo_documento="cte",
             chave=documento.chave,
+            ambiente="2",
             retorno=retorno(protocolo="999999999999999"),
             montar_proc=lambda *_: pytest.fail("não remonta prova conflitante"),
             validar_proc=lambda _: pytest.fail("não valida prova conflitante"),
+            origem=ORIGEM,
         )
 
     assert documento.protocolo == "135260000000001"
@@ -191,9 +203,11 @@ async def test_autorizacao_sem_prova_e_recusada(campo: str) -> None:
             tenant_id=tenant,
             tipo_documento="cte",
             chave=documento.chave,
+            ambiente="2",
             retorno=retorno(**dados),
             montar_proc=lambda *_: b"never",
             validar_proc=lambda _: None,
+            origem=ORIGEM,
         )
 
 
@@ -208,9 +222,11 @@ async def test_chave_do_retorno_de_outro_documento_e_recusada() -> None:
             tenant_id=tenant,
             tipo_documento="mdfe",
             chave=documento.chave,
+            ambiente="2",
             retorno=retorno(chave="6" * 44),
             montar_proc=lambda *_: b"never",
             validar_proc=lambda _: None,
+            origem=ORIGEM,
         )
 
 
@@ -222,7 +238,9 @@ async def test_tenant_ou_documento_inexistente_nao_e_reconciliado() -> None:
             tenant_id=uuid.uuid4(),
             tipo_documento="mdfe",
             chave="7" * 44,
+            ambiente="2",
             retorno=retorno(autorizada=False, protocolo=None, protocolo_xml=None),
             montar_proc=lambda *_: b"never",
             validar_proc=lambda _: None,
+            origem=ORIGEM,
         )

@@ -67,6 +67,7 @@ from app.core.retorno_de_evento import (
     foto_do_desfecho,
     pode_estar_registrado,
     reservar,
+    travar_linhas_do_evento,
 )
 from app.core.retorno_de_evento import transmitir as transmitir_evento
 from app.core.transmissao import exigir_producao_habilitada
@@ -759,6 +760,7 @@ async def registrar_evento(
     await travar(db, tenant.id, trava)
     # O estado é o de agora, relido com trava: o objeto da rota foi lido antes dela.
     documento = await _reler(db, documento)
+    await travar_linhas_do_evento(db, documento.id)
     try:
         agora = datetime.now(UTC)
         evento.exigir_vigencia(definicao, tp_amb=_ambiente(documento), momento=agora)

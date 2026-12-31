@@ -77,7 +77,8 @@ class DocumentoRecebido(Base, MixinId, MixinTimestamps):
     emitente_nome: Mapped[str | None] = mapped_column(String(60))
     emissao: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     valor: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
-    protocolo: Mapped[str | None] = mapped_column(String(15))
+    #: 15 posições; na NF-e, 15 ou 17 (`TProt`, migration 0089).
+    protocolo: Mapped[str | None] = mapped_column(String(17))
     autorizado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     manifestacao: Mapped[str | None] = mapped_column(String(16))
     manifestacao_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -19,7 +19,8 @@ from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from sqlalchemy import select, update
 
-from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce, sem_campos_comuns
+from tests.venda_comum import referencias_gravadas
 
 
 @pytest.fixture(autouse=True)
@@ -453,17 +454,18 @@ async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
     corpo = pedido(serie=44)
     primeira = await _emitir(cliente, tenant_pronto, corpo)
     assert primeira.status_code == 201
-    antigo = PedidoV2In.model_validate(corpo).model_dump(mode="json")
+    antigo = sem_campos_comuns(PedidoV2In.model_validate(corpo).model_dump(mode="json"))
     for posterior in (
         "tpEmis",
         "dhCont",
         "xJust",
-    ):  # a contingência pelo /v2 é mais nova que o número
+        "gPgtoVinc",
+    ):  # a contingência pelo /v2 e a vinculação de pagamento são mais novas que o número
         del antigo[posterior]
     # Os campos de 2027 também são mais novos.
-    del antigo["emitente"]["tpRegimeIBSCBS"]
+    del antigo["emitente"]["tpRegimeIBSCBS"], antigo["total"]["vProdLiqTot_cents"]
     for item in antigo["itens"]:
-        del item["cAtivSN"], item["ICMSPrevistoPagtoAntecip"]
+        del item["vUnComLiq_dec"], item["cAtivSN"], item["ICMSPrevistoPagtoAntecip"]
     hash_antigo = hash_canonico(antigo)
     await sessao_db.execute(
         update(DocumentoV2)
@@ -725,29 +727,38 @@ async def test_numero_explicito_diferente_na_substituta_nao_tira_a_chave_da_ante
     assert de_novo.status_code == 409 and de_novo.json()["codigo"] == "NUMERO_EM_USO"
 
 
+@pytest.mark.parametrize("serie_da_outra", [20, 21])
 async def test_substitutas_simultaneas_de_pontos_diferentes_da_cadeia(
-    cliente, tenant_pronto, monkeypatch
+    serie_da_outra, cliente, tenant_pronto, monkeypatch
 ):
     """C substitui B e D substitui A, ao mesmo tempo, na mesma venda (A e B rejeitadas). As travas das referências são
-    outras; a da venda é a mesma, e só uma sai."""
-    from app.api.v2 import documentos
+    outras; a da venda é a mesma, e só uma sai. Na mesma série, o contador da numeração também as põe em fila; em séries
+    diferentes, só a trava da venda."""
+    from app.contrato_v2 import venda
 
     a = await _rejeitado(cliente, tenant_pronto, serie=20)
     b = pedido(serie=20, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
     assert (await _emitir(cliente, tenant_pronto, b)).json()["estado"] == "rejeitado"
-    original = documentos.tentativas_da_cadeia
+    original = venda.tentativas_da_cadeia
     barreira = asyncio.Barrier(2)
 
     async def junto(*args, **kwargs):
         lidas = await original(*args, **kwargs)
         # Sem a trava da venda as duas leem a cadeia antes de qualquer uma gravar; com ela, a segunda espera.
-        with contextlib.suppress(TimeoutError):
+        with contextlib.suppress(TimeoutError, asyncio.BrokenBarrierError):
             await asyncio.wait_for(barreira.wait(), 2)
         return lidas
 
-    monkeypatch.setattr(documentos, "tentativas_da_cadeia", junto)
+    monkeypatch.setattr(venda, "tentativas_da_cadeia", junto)
     respostas = await asyncio.gather(
         _emitir(cliente, tenant_pronto, pedido(serie=20, substitui_referencia=b["referencia"])),
-        _emitir(cliente, tenant_pronto, pedido(serie=20, substitui_referencia=a["referencia"])),
+        _emitir(
+            cliente,
+            tenant_pronto,
+            pedido(serie=serie_da_outra, substitui_referencia=a["referencia"]),
+        ),
     )
     assert sorted(r.status_code for r in respostas) == [201, 409], [r.text for r in respostas]
+    # A recusada nem é gravada.
+    saiu = next(r.json()["referencia"] for r in respostas if r.status_code == 201)
+    assert await referencias_gravadas() == {a["referencia"], b["referencia"], saiu}

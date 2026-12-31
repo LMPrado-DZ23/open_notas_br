@@ -173,6 +173,7 @@ FONTES = {
     "F-NFSE-ANEXO-I-V1.02-20261210": "anexo_i-sefin_adn-dps_nfse-snnfse-v1-02-20261210.xlsx",
     "F-NFSE-ANEXO-II-V1.02-20261208": "anexo-ii-sefin-adn-pedregevt-evt-snnfse-v1.02-20261208.xlsx",
     "F-NFSE-NT008-V1.03": "nt-008-se-cgnfse-danfse-v1-03.pdf",
+    "F-NFSE-NT008-V1.03.01": "nt-008-se-cgnfse-danfse-20261215-v-1-03-01.pdf",
 }
 
 
@@ -193,7 +194,9 @@ class TestFontes:
         assert entrada["arquivo"] == caminho.relative_to(RAIZ).as_posix()
         assert entrada["sha256"] == hashlib.sha256(conteudo).hexdigest()
         assert entrada["bytes"] == len(conteudo)
-        assert entrada["data_acesso"] == "2026-12-14"
+        assert entrada["data_acesso"] == (
+            "2026-12-27" if identificador == "F-NFSE-NT008-V1.03.01" else "2026-12-14"
+        )
         assert str(entrada["url_pagina"]).startswith(
             "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/"
         )
@@ -1373,10 +1376,10 @@ class TestDocumentoAutorizado:
 
 
 # ---------------------------------------------------------------------------
-# DANFSe (NT 008 v1.03)
+# DANFSe (NT 008 v1.03.01)
 # ---------------------------------------------------------------------------
 def test_danfse_cabecalho_v21() -> None:
-    """NT 008 v1.03, item 2.4.3: a descrição do cabeçalho passa a ser "DANFSe v2.1"."""
+    """NT 008 v1.03.01, item 2.4.3: a descrição do cabeçalho passa a ser "DANFSe v2.1"."""
     import io
 
     from app.danfse.parser import parse_danfse

@@ -44,7 +44,9 @@ from app.danfe.comum import (
     fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    sem_residuo,
 )
+from app.danfe.formatos import exigir_decimal, numero_da_chave, para_repetir
 from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.xml_util import filhos, local, navegar, parse_seguro, primeiro, texto
@@ -98,7 +100,7 @@ def _substituida(g_sub) -> str:
             f"CNPJ {_cnpj_cpf(_valor(papel, 'CNPJ'))}"
         )
     else:
-        origem = f"NFGás {int(chave[25:34])} chave {chave}"
+        origem = f"NFGás {numero_da_chave(chave)} chave {chave}"
     return f"{origem} motivo {_valor(g_sub, 'motSub')}"
 
 
@@ -110,7 +112,7 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
         return (
             f"NFGás agregada {det.get('chNFGasAnt') or ''}",
             f"cClass {_valor(agregadora, 'cClass')} / {moeda(valor)}",
-        ), Decimal(valor)
+        ), exigir_decimal(valor, "vTotDFe")
     normal = primeiro(det, "gNormal")
     prod = primeiro(normal, "prod")
     imposto = primeiro(normal, "imposto")
@@ -133,7 +135,8 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
     ]
     if icms is not None and _valor(icms, "vICMS"):
         colunas.append(
-            f"ICMS base {moeda(_valor(icms, 'vBC'))} {_aliquota(icms, 'pICMS')} {moeda(_valor(icms, 'vICMS'))}"
+            f"ICMS base {moeda(_valor(icms, 'vBC'), sinal=sinal)} {_aliquota(icms, 'pICMS')} "
+            f"{moeda(_valor(icms, 'vICMS'), sinal=sinal)}"
         )
     if ibscbs is not None:
         for grupo, aliquota, valor in (
@@ -145,7 +148,7 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
             colunas.append(f"{_aliquota(no, aliquota)} {moeda(_valor(no, valor), sinal=sinal)}")
     linha = " / ".join(coluna for coluna in colunas if coluna)
     descricao = _valor(prod, "xProd") + (" (devolução)" if devolucao else "")
-    return (descricao, linha), Decimal(_valor(prod, "vProd")) * sinal
+    return (descricao, linha), exigir_decimal(_valor(prod, "vProd"), "vProd") * sinal
 
 
 def _leituras(inf, dados: DadosDanfgas) -> None:
@@ -238,7 +241,7 @@ def extrair_danfgas(xml: bytes) -> DadosDanfgas:
         linha, valor = _item(det)
         dados.itens.append(linha)
         soma += valor
-    dados.itens.append(("TOTAL", moeda(soma)))
+    dados.itens.append(("TOTAL", moeda(sem_residuo(soma))))
     dados.tributos_e_taxas = [
         (rotulo, moeda(_valor(total, caminho)))
         for rotulo, caminho in (
@@ -358,7 +361,9 @@ def _protocolo(dados: DadosDanfgas) -> list[tuple[str, str]]:
     return [
         (
             "PROTOCOLO DE AUTORIZAÇÃO:",
-            protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "sem protocolo no XML",
+            protocolo_com_data(
+                dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
+            ),
         )
     ]
 
@@ -398,13 +403,15 @@ def _quadros(f: Folhas, dados: DadosDanfgas) -> None:
 
 
 def gerar_danfgas(dados: DadosDanfgas) -> bytes:
+    repetidos = para_repetir(dados)
+
     def desenhar(pdf: canvas.Canvas, total: int) -> int:
         pdf.setTitle(f"DANFGas {dados.chave}")
         folhas = Folhas(
             pdf,
             total=total,
-            cabecalho=lambda f: _cabecalho(f, dados),
-            rodape=lambda f: _rodape(f, dados),
+            cabecalho=lambda f: _cabecalho(f, repetidos),
+            rodape=lambda f: _rodape(f, repetidos),
         )
         _quadros(folhas, dados)
         return folhas.fechar()

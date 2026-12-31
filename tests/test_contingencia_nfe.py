@@ -25,7 +25,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfe import epec as epec_mod
 from app.nfe.validacao import validar_xml, validar_xsd
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from tests.contrato_v2_comum import situacao
 from tests.golden_pdf import colapsar, texto_normalizado
@@ -533,6 +533,74 @@ async def test_epec_sem_resposta_grava_a_nfe_e_manda_repetir(
     )
     assert repetida.status_code == 201 and repetida.json()["ja_existia"] is True
     assert repetida.json()["chave"] == linha.chave
+
+
+async def _epec_por_registrar(cliente, tenant_pronto, roteador, sessao_db, **linha) -> str:
+    """A chave da NF-e tpEmis 4 cujo EPEC ficou sem resposta, com a linha ajustada."""
+    roteador.respostas[URL_AN] = TimeoutError("sem resposta")
+    await cliente.post("/v1/nfe/emitir", json=_pedido("4"), headers=_cab(tenant_pronto, "epec-r"))
+    await sessao_db.execute(update(DocumentoContingencia).values(**linha))
+    chave = await sessao_db.scalar(select(DocumentoContingencia.chave))
+    await sessao_db.commit()
+    registro_padrao.resetar()
+    roteador.enviados.clear()
+    roteador.respostas[URL_NORMAL] = autorizar_com_protocolo_completo
+    return chave
+
+
+@pytest.mark.parametrize(
+    "linha",
+    [{"status": "pendente"}, {"status": "epec_recusado", "epec_cstat": "142"}],
+    ids=["sem-resposta", "recusado"],
+)
+async def test_nota_epec_sem_o_evento_registrado_nao_e_transmitida(
+    cliente, tenant_pronto, endpoints, roteador, sessao_db, linha
+) -> None:
+    chave = await _epec_por_registrar(cliente, tenant_pronto, roteador, sessao_db, **linha)
+    caminho = f"/v1/contingencia/{chave}"
+    recusada = await cliente.post(f"{caminho}/transmitir", headers=tenant_pronto["cabecalho"])
+    assert recusada.status_code == 409, recusada.text
+    assert recusada.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    assert f"{caminho}/epec" in recusada.json()["proxima_acao"]
+    assert roteador.enviados == []
+
+    roteador.respostas[URL_AN] = epec_136()
+    await cliente.post(f"{caminho}/epec", headers=tenant_pronto["cabecalho"])
+    saiu = await cliente.post(f"{caminho}/transmitir", headers=tenant_pronto["cabecalho"])
+    assert saiu.status_code == 200 and saiu.json()["autorizado"] is True, saiu.text
+
+
+async def test_nota_epec_ja_enviada_e_consultada_mas_nao_reenviada_sem_o_evento(
+    cliente, tenant_pronto, endpoints, roteador, sessao_db
+) -> None:
+    chave = await _epec_por_registrar(
+        cliente, tenant_pronto, roteador, sessao_db, status="sem_confirmacao"
+    )
+    roteador.respostas[URL_NORMAL] = situacao(chave, cstat="217")
+    recusada = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+    assert (recusada.status_code, recusada.json()["codigo"]) == (
+        409,
+        "EVENTO_NAO_PERMITIDO_NO_ESTADO",
+    )
+    ((_url, corpo),) = roteador.enviados
+    assert b"consSitNFe" in corpo
+    linha = await sessao_db.scalar(
+        select(DocumentoContingencia).execution_options(populate_existing=True)
+    )
+    assert linha.status == "sem_confirmacao"
+
+
+async def test_nota_com_epec_que_o_autorizador_diz_ja_ter_e_transmitida(
+    cliente, tenant_pronto, endpoints, roteador, sessao_db
+) -> None:
+    """573 sem protocolo: o evento existe no autorizador, que recusa a nota (468) se não existir."""
+    chave = await _epec_por_registrar(cliente, tenant_pronto, roteador, sessao_db, epec_cstat="573")
+    saiu = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+    assert saiu.status_code == 200 and saiu.json()["autorizado"] is True, saiu.text
 
 
 async def test_epec_sem_endpoint_do_an_recusa_antes_de_numerar(

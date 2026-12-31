@@ -362,6 +362,8 @@ NAO_COMPORTA: list[tuple[dict[str, Any], str]] = [
     ({"emitente__regTrib__regEspTrib": "4"}, "emitente.regTrib.regEspTrib"),
     ({"documento__interm": {"CPF": "11144477735"}}, "documento.interm.CPF"),
     ({"documento__indDest": "1"}, "documento.indDest"),
+    ({"documento__tpEmit": "2"}, "documento.tpEmit"),
+    ({"documento__cMotivoEmisTI": "1"}, "documento.cMotivoEmisTI"),
     ({"documento__serv__cServ__cIntContrib": "A1"}, "documento.serv.cServ.cIntContrib"),
     ({"documento__serv__obra": {"cObra": "1"}}, "documento.serv.obra.cObra"),
     (

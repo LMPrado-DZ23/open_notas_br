@@ -201,14 +201,14 @@ o SHA-256. Perdeu a chave, rotaciona.
                        ┌──────────────────────────────────────────┐
    parceiro / ERP ───▶ │  API FastAPI  (app/api)                  │
    X-API-Key           │  ├── /health, /health/live, /version     │
-                       │  └── /v1/tenants, /v1/me/*               │
+                       │  └── /v1/*, /v2/*, /mcp                  │
                        └───────────────┬──────────────────────────┘
                                        │  tenant_id vem SÓ da credencial
                        ┌───────────────▼──────────────────────────┐
                        │  Domínio                                 │
-                       │  tenants · certificates · tax · nfse ·   │
-                       │  danfse · danfe · assessment · batches · │
-                       │  webhooks · integrations/{dz23,brizu}    │
+                       │  um pacote por documento fiscal ·        │
+                       │  contrato_v2 · contingencia · danfe ·    │
+                       │  tenants · certificates · webhooks ...   │
                        └───────────────┬──────────────────────────┘
                                        │
         ┌──────────────────────────────┼──────────────────────────────┐
@@ -227,27 +227,19 @@ Decisões estruturais que sustentam o resto estão em
 
 ```
 open_notas_br/
-├── docker-compose.yml        # api + worker + postgres + redis + migrate
-├── Dockerfile                # python:3.12-slim, usuário não-root
-├── .env.example              # todas as variáveis, nenhum segredo real
-├── alembic/versions/         # migrações (0001 = nove tabelas base)
-├── app/
-│   ├── main.py               # app FastAPI, middleware, lifespan
-│   ├── core/                 # config, crypto (AES-256-GCM), security, logging, redis
-│   ├── db/                   # base, session, models
-│   ├── tenants/              # schemas, repository, service
-│   ├── api/v1/               # health, tenants
-│   ├── worker/               # ARQ (ping + heartbeat) e healthcheck
-│   ├── certificates/         # Fase 2: cofre A1 + XMLDSig
-│   ├── cnpj/  tax/  nfse/    # Fase 3
-│   ├── danfse/ danfe/ assessment/  # Fase 4
-│   ├── batches/ webhooks/    # Fase 5
-│   └── integrations/{dz23,brizu}/  # Fase 6
-├── src/notasbr/              # biblioteca de auditoria de XML (sem dependências)
-├── tests/                    # 2.677 testes
-├── docs/                     # arquitetura, decisões, escopo, referências, roadmap
-└── openapi.json              # contrato gerado do FastAPI
+├── app/            # o serviço: API (/v1, /v2 e /mcp), um pacote por documento fiscal, banco e worker
+├── src/notasbr/    # auditoria de XML, SDK Python e os XSD oficiais
+├── clients/        # SDK TypeScript
+├── alembic/        # migrations
+├── data/           # tabelas e endereços lidos em execução
+├── sources/        # fontes oficiais baixadas, com hash
+├── scripts/        # geradores e gates
+├── tests/          # suíte
+└── docs/           # arquitetura, decisões, operação e o mapa do código
 ```
+
+Onde está cada coisa (módulos, rotas, tabelas, testes e onde mexer por documento fiscal):
+[docs/MAPA.md](docs/MAPA.md), gerado do código e conferido no CI.
 
 `src/notasbr` é a biblioteca de **auditoria** de NF-e/NFC-e/CT-e herdada da
 versão anterior do projeto. Ela continua sem dependências e é usada para conferir
@@ -480,6 +472,17 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `EXPORTACAO_NAO_CONCLUIDA` | 409 | exportação em lote: o ZIP não está pronto (pendente, em processamento, falhou ou foi cancelada) |
 | `EXPORTACAO_EXPIRADA` | 410 | exportação em lote: o ZIP passou do prazo e foi apagado; o XML fiscal continua guardado |
 | `EXPORTACAO_FORA_DA_DELEGACAO` | 403 | exportação em lote: o pedido inclui documento, direção ou período que o tenant não concedeu a este acesso |
+| `IMPORTACAO_NAO_ENCONTRADA` | 404 | importação em lote da NFS-e (`/v2/{modelo}/importacoes`): não há importação com este identificador, neste modelo, para esta credencial |
+| `IMPORTACAO_ARQUIVO_INVALIDO` | 422 | importação em lote: extensão, codificação, separador, cabeçalho, coluna ou quantidade de linhas fora do contrato; nada foi gravado |
+| `IMPORTACAO_LIMITE` | 429 | importação em lote: o tenant já tem o máximo de prévias e importações abertas |
+| `IMPORTACAO_FILA_CHEIA` | 429 | importação em lote: envios de arquivo demais ao mesmo tempo, no processo ou desta empresa; o arquivo não foi lido. Repita depois de `Retry-After` |
+| `IMPORTACAO_ENVIO_LENTO` | 408 | importação em lote: o arquivo não chegou inteiro em 30 s; ele não foi lido e nada foi criado. Envie de novo por uma conexão mais rápida ou divida o arquivo |
+| `IMPORTACAO_ENVIO_ILEGIVEL` | 400 | importação em lote: o corpo não é um `multipart/form-data` legível (`boundary` ausente, `charset` não aceito); nada foi criado. Corrija o `Content-Type` |
+| `IMPORTACAO_EXPIRADA` | 410 | importação em lote: a prévia venceu sem confirmação ou foi descartada, ou o conteúdo das linhas passou do prazo de guarda |
+| `IMPORTACAO_JA_CONFIRMADA` | 409 | importação em lote: a prévia já foi confirmada; a confirmação vale uma vez só |
+| `IMPORTACAO_HASH_DIVERGENTE` | 409 | importação em lote: o `hash_previa` citado não é o da prévia; na linha, o pedido mudou desde a prévia |
+| `IMPORTACAO_SEM_LINHA_VALIDA` | 422 | importação em lote: a prévia não tem linha válida para emitir |
+| `IMPORTACAO_LINHA_NAO_EMITIDA` | 409 | situação da linha, não resposta HTTP: ela não foi emitida depois da confirmação (acesso perdido, falha repetida, cancelamento ou fim do prazo de espera); veja `motivo` |
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:
@@ -572,7 +575,7 @@ consulta, DANFSe e cancelamento aceito.
 | Emissão na SEFIN | ✅ **real, autorizada** em Produção Restrita (§15); mTLS e `GET /dps/{id}` confirmados (§11) |
 | `cStat` do documento | ✅ persistido (`codigo_status = 100`) desde §78 — antes só existia dentro do XML. `protocolo` fica nulo **de propósito**: a NFS-e Nacional não emite número de protocolo |
 | Cancelamento e eventos | ✅ evento aceito pela SEFIN na nota de 25/11 (§15) |
-| DANFSe | ✅ PDF gerado (4.014 bytes) na nota autorizada; leiaute conferido contra NT 008 v1.02; cabeçalho v2.1 da NT 008 v1.03 |
+| DANFSe | ✅ PDF gerado (4.014 bytes) na nota autorizada; leiaute conferido contra NT 008 v1.02; cabeçalho v2.1 da NT 008 v1.03.01 |
 | Produção fiscal | ❌ **nunca**. Produção Restrita é ambiente de teste; não é prova de produção |
 
 > **Produção Restrita ≠ produção.** Uma nota autorizada em homologação prova o contrato e a assinatura,
@@ -600,7 +603,7 @@ etiquetas.
 | NF-e com IBS/CBS | **`BLOCKED`** com código `NFE_REFORMA_SEM_FONTE`: o leiaute permite o grupo (`minOccurs=0`), mas falta o PL oficial de vigência com hash em `sources/` |
 | Emissão de NFC-e | representação (cupom, QR local) pronta; **sem CSC e sem transmissão** |
 | Emissão de CT-e / CT-e OS / MDF-e | **geração, assinatura e validação contra o XSD oficial** (`POST /v1/transportes/cte`, `/cte-os` e `/mdfe`, sem transmitir); **transmissão implementada** (`POST /v1/transportes/cte/emitir`, `/cte-os/emitir` e `/mdfe/emitir`), com consulta por chave (`GET /v1/transportes/consulta`) e eventos (CT-e e CT-e OS: cancelamento e carta de correção; MDF-e: cancelamento, encerramento, inclusão de condutor e de DF-e). Tudo provado só com transporte falso na suíte: **nenhum documento foi transmitido nem homologado** em autorizador real — falta credenciamento (D2) e autorização escrita do dono. Contingência do MDF-e (off-line, tpEmis 2) existe; a do CT-e e do CT-e OS ainda não |
-| Emissão de NF3e (modelo 66) | **geração, assinatura, XSD 1.00 (NT 2026.004 v1.02), transmissão, consulta, cancelamento e DANF3E** por `POST /v1/nf3e/emitir`, `/v1/nf3e/{chave}` (`/xml`, `/pdf`, `/consultar`, `/cancelar`) e pelo contrato `/v2/nf3e/documentos` (inclusive `simulacao`); numeração por tenant + CNPJ + série + ambiente, e `Idempotency-Key` obrigatória no `/v1` (repetida devolve a NF3e gravada). Provado só com transporte falso: **nenhuma NF3e foi transmitida nem homologada**. Produção desligada por tenant; endpoints e QR Code só das UFs publicadas no Portal NF3e (MG, MT e RS emitem; MS e PR sem QR Code publicado). Contingência off-line (`tipo_emissao` 2, regularizada por `/v1/contingencia`) e eventos de vinculação de pagamento (110300/110301, NT 2026.001, pelo `/v2`) também. Fora: ajuste, dedução, retenções e ICMS-ST |
+| Emissão de NF3e (modelo 66) | **geração, assinatura, XSD 1.00 (NT 2026.004 v1.02), transmissão, consulta, cancelamento e DANF3E** por `POST /v1/nf3e/emitir`, `/v1/nf3e/{chave}` (`/xml`, `/pdf`, `/consultar`, `/cancelar`) e pelo contrato `/v2/nf3e/documentos` (inclusive `simulacao`); numeração por tenant + CNPJ + série + ambiente, e `Idempotency-Key` obrigatória no `/v1` (repetida devolve a NF3e gravada). Provado só com transporte falso: **nenhuma NF3e foi transmitida nem homologada**. Produção desligada por tenant; endpoints e QR Code só das UFs publicadas no Portal NF3e (MG, MT e RS emitem; MS e PR sem QR Code publicado). Contingência off-line (`tipo_emissao` 2, regularizada por `/v1/contingencia`) e eventos de vinculação de pagamento (110300/110301, NT 2026.001, pelo `/v2`) também. Fora: NF3e normal com ajuste (descontinuada), retenções, ICMS-ST e valor líquido |
 | NFP-e | **fora de escopo** — não há padrão nacional publicado (ver `docs/DOCUMENTOS-FISCAIS.md`) |
 | Etiquetas de volume por volume | **pronto** (`formato=etiquetas`) |
 | MAN/DNA, DAS e guia municipal reais | provedores são determinísticos, sem integração oficial |
@@ -647,6 +650,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | DANFSe e documentos auxiliares (DANFE, cupom, DACTE, DAMDFE, etiquetas) | **implementado**: `POST /v1/representacoes` |
 | Apuração (SIMPLE/Presumido, guia) | **implementado**: `GET /v1/apuracoes`, `GET /v1/apuracoes/{id}/guia`. IBS/CBS pela tabela oficial do ano; sem ela (hoje, fora de 2026), pela alíquota que o contribuinte grava com o ato que a sustenta em `PUT/GET/DELETE /v1/me/aliquotas-ibscbs/{ano}`; em 2027 sem nada gravado, pela CBS de 10,4% da Tabela de Alíquotas da CBS e pelo IBS de 0,1%; em 01 e 02/2027 a CBS e o IBS são zero — a origem sai em `fonte_aliquota_ibscbs`. Fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada, ou outra recusa do motor) deixa a apuração `pending` com `total_tributos: null` e a causa por fatura em `pendencias`; desconto acima do valor deixa também `total_iss: null`; município sem `aliquota_iss` configurada marca cada fatura com `ALIQUOTA_ISS_AUSENTE` e deixa `total_iss` e `total_tributos` nulos (alíquota configurada como zero calcula e fecha); guia recusada com `APURACAO_PENDENTE` |
 | Avisos na resposta | `avisos` (`codigo`, `mensagem`, `fonte`) nas respostas em JSON de BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg, NFGás, NF-e, NFC-e e NFS-e nacional; nas rotas da v1 que devolvem só o XML gerado, o código sai no cabeçalho `X-Aviso`. `CBS_ZERO_SEM_REGRA` (NFAg e NFGás, de 01/01/2027 em diante) e `SIMPLES_SEM_GTRIBSN` (NFCom e BP-e): o autorizador pode rejeitar o documento. `SIMPLES_REGRA_ADIADA` (NFCom, BP-e e CT-e, em produção até 28/02/2027): o documento sai, mas será rejeitado a partir de 01/03/2027. `TOTAL_COM_CBS_IBS_DE_TESTE` (NF-e, NFC-e e NFS-e nacional, de 01/01 a 28/02/2027): o total soma IBS ou CBS que ainda não são cobrados |
+| Autorização com alerta (`cStat` 120) | **implementado** na NF-e e na NFC-e, `/v1` e `/v2` (NT 2026.002 v1.11, §2): é autorização como o 100 e o 150. No `/v2`, cada alerta da SEFAZ vem em `avisos` como `ALERTA_SEFAZ_<cMsg>`; na `/v1`, no `xml_autorizado`. Nenhuma transmissão real foi feita |
 | Aviso de compra governamental | `COMPRA_GOV_FORA_DO_ART_473` em `avisos` da emissão da NF-e em `/v2`: a alíquota do IBS ou da CBS contraria o art. 473 da LC 214/2025 e nenhuma regra da nota técnica a recusa; a nota é aceita, e o aviso diz qual ente deveria estar zerado |
 | Tributos do item por regime | **implementado**: `POST /v1/tributario/regime/calcular` — Presumido e Real: ICMS, ICMS-ST, FCP (FECOP), DIFAL (base única ou dupla, informada; venda a não contribuinte ou entrada de outra UF), IPI, PIS, COFINS, ISS, IBS e CBS (LC 214/2025: 2026 e IBS de 2027-2028 pela lei, CBS de 2027 pela Tabela de Alíquotas da CBS (Resolução do Senado Federal 61/2026) ou informada, CBS de 2028 informada; até 28/02/2027 é destaque de teste); Simples: ICMS-ST do substituto (Res. CGSN 140/2018, art. 28), FCP-ST, DIFAL da entrada, IBS/CBS (não aplicável até 28/02/2027 sem a opção pelo regime regular); MEI: DIFAL da entrada com FCP do destino. Memória (base, alíquota, redução, valor, fundamento, passos, versão da regra e fontes com sha256) e os grupos do item no formato do `/v2`. Alíquota de UF, MVA, TIPI e alíquota municipal entram pelo pedido; faltando, o tributo volta `pendente` com `fonte_faltante`, nunca zero; o que a lei afasta volta `nao_aplicavel`. IS não aplicável antes de 01/03/2027 e pendente depois (cálculo não implementado; alíquotas e classificação nas tabelas do Imposto Seletivo). Decisões em `docs/DECISOES.md` (ADR-017 e ADR-018) |
 | Lotes assíncronos via CSV | **implementado**: `POST /v1/lotes`, `GET /v1/lotes/{id}` |

@@ -66,6 +66,7 @@ from app.db.models.enums import (
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.ops import TaxAssessment
 from app.db.models.tenant import TenantFiscalConfig
+from app.nfse import pedido_v2
 from app.nfse.servico import CHAVES_DO_CONTRATO_V2
 from app.tax.rtc import (
     BaseCalculoNfse,
@@ -252,6 +253,7 @@ async def consolidar(
     total_iss = Decimal("0.00")
     iss_indeterminado = False
     total_tributos = Decimal("0.00")
+    importacoes = 0
     avisos: list[str] = []
     pendencias: list[dict[str, str]] = []
     if sem_incidencia:
@@ -270,7 +272,12 @@ async def consolidar(
         valor = Decimal(fatura.valor_servico)
         desconto = Decimal(fatura.valor_desconto or 0)
         base = valor - desconto
-        total_servicos += valor
+        quem_emite = pedido_v2.quem_emite(fatura.payload)
+        if quem_emite == "1":
+            total_servicos += valor
+        else:
+            # Importação de serviço: quem emite comprou o serviço, e a nota não é faturamento dele.
+            importacoes += 1
 
         if base < 0:
             # Desconto acima do valor: a base do ISS (e a do IBS/CBS) seria negativa. O ISS da fatura não é
@@ -342,7 +349,9 @@ async def consolidar(
         else:
             iss_fatura = (base * aliquota_iss).quantize(Decimal("0.01"))
         total_iss += iss_fatura
-        if sem_incidencia:
+        # Na importação o contribuinte do IBS e da CBS é o adquirente (LC 214/2025, art. 64, § 5º, V): o tomador, não o
+        # intermediário que emitiu a nota.
+        if sem_incidencia or quem_emite == "3":
             continue
 
         try:
@@ -391,6 +400,13 @@ async def consolidar(
             continue
 
         total_tributos += calculo.valor_total
+
+    if importacoes:
+        avisos.append(
+            f"{importacoes} NFS-e de importação de serviço fora de `total_servicos`: é serviço comprado, não faturamento. "
+            "`total_iss` soma o ISS retido por quem emitiu; `total_tributos` soma o IBS e a CBS só quando quem emitiu é o "
+            "tomador, que é o contribuinte (LC 214/2025, art. 64, § 5º, V)"
+        )
 
     existente = await sessao.execute(
         select(TaxAssessment).where(

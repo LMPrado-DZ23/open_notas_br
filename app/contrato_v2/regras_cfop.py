@@ -5,11 +5,11 @@
 - 327 e 328: `indDevol`; 508: `indRetor` e `indRemes`; 693: `indRetor` e `indAnula`; 694: `indRetor` e `indRemes`; 698:
   `indRetor`.
 
-Só entram as obrigatórias. Fora daqui, porque a UF decide se as aplica: 660 e 362 (`indComb`) e 663 (`indRetor`). A 159
-(`indExcIBSCBS`, NT 2026.007 v1.11) só vale para emitente sem IE, e o pedido exige a IE.
+Só entram as obrigatórias. Fora daqui, porque a UF decide se as aplica: 660 (`indComb`, que vira aviso), 362 (`indComb`) e 663
+(`indRetor`). A 159 (`indExcIBSCBS`, NT 2026.007 v1.11) só vale para emitente sem IE, e o pedido exige a IE.
 
-Exceções que não aparecem no código porque o pedido ainda não monta o grupo e responde 409 antes: `comb`, `veicProd`,
-`entrega`, `retirada` e `gCompraGov`, e as finalidades 5 e 6.
+Exceções que não aparecem no código porque o pedido ainda não monta o grupo e responde 409 antes: `veicProd`, `entrega`,
+`retirada` e `gCompraGov`, e as finalidades 5 e 6.
 """
 
 from __future__ import annotations
@@ -28,12 +28,13 @@ from app.contrato_v2.regras import (
     _icms,
     _regra,
     _texto,
+    derivado_de_petroleo,
 )
 from app.nfe.totais import caminho
 from app.tax import cfop as tabela
 
 NT_CFOP = "NT 2026.009 v1.00"
-NT_RTC = "NT 2025.002-RTC v1.61"
+NT_RTC = "NT 2025.002-RTC v1.62"
 SUL_E_SUDESTE_SEM_ES = frozenset({"PR", "RS", "SC", "MG", "RJ", "SP"})
 CST_NAO_CONTRIBUINTE = frozenset({"00", "20", "40", "41", "60", "61"})
 #: 508, exceção 8: a UF decide se aceita estes CST na operação interna.
@@ -84,7 +85,7 @@ def _finalidade(ctx: Contexto, det: Arvore) -> Recusa | None:
 
 
 def _cst_dispensado(ctx: Contexto, det: Arvore, cst: str) -> bool:
-    """508: exceções 2, 6, 7, 8 e 9 e a observação do Ceará."""
+    """508: exceções 2, 5, 6, 7, 8 e 9 e a observação do Ceará."""
     codigo = _cfop(det)
     interna = ctx.ide["idDest"] == "1"
     if cst in {"50", "51"} and ctx.ide["finNFe"] == "4":
@@ -96,7 +97,9 @@ def _cst_dispensado(ctx: Contexto, det: Arvore, cst: str) -> bool:
             interna and codigo in {"5906", "5907"}
         )
     if cst == "30":
-        return ctx.ide["idDest"] == "2" and caminho(det, "prod", "NCM") == ENERGIA_ELETRICA
+        return ctx.ide["idDest"] == "2" and (
+            caminho(det, "prod", "NCM") == ENERGIA_ELETRICA or derivado_de_petroleo(det)
+        )
     if cst == "90":
         return ctx.uf_emitente == "CE" and codigo in {"5403", "5405"}
     return interna and cst in CST_A_CRITERIO_DA_UF
@@ -159,6 +162,7 @@ def falta_icms_uf_dest(ctx: Contexto, det: Arvore) -> bool:
         or caminho(imposto, "ISSQN") is not None
         or _texto(caminho(icms, "CST")) in CST_SEM_DIFAL
         or _cfop(det) in CFOP_SEM_DIFAL
+        or derivado_de_petroleo(det)
         or _tem(_cfop(det), "indRetor", "indRemes")
         or (ctx.ide["finNFe"] == "4" and _referencia_anterior_a_2016(ctx))
     )

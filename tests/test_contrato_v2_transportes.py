@@ -16,7 +16,7 @@ from app.contrato_v2.modelos import MODELOS as CATALOGO
 from app.contrato_v2.modelos import ModeloV2
 from app.core import resiliencia
 from app.core.cota_emissao import EmissaoCota
-from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, TEXTO_MDFE_CONTINGENCIA, TEXTO_SIMULACAO
+from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, TEXTO_MDFE_CONTINGENCIA
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import ServicoSefaz
@@ -50,7 +50,7 @@ from tests.contrato_v2_transportes_comum import (
     preparar,
     referencia,
 )
-from tests.golden_pdf import colapsar, texto_normalizado
+from tests.golden_pdf import colapsar, faixa_em_toda_folha, texto_normalizado
 from tests.test_contingencia_cte import _linha_ws, ret_status
 
 CANCELAR = {"justificativa": JUSTIFICATIVA}
@@ -609,7 +609,7 @@ async def test_onb_051_070_offline_simulado_do_transporte(
     rota = f"/v2/{modelo}/documentos/{ref}"
     pdf = await ler(cliente, tenant_pronto, f"{rota}/pdf")
     texto = colapsar(texto_normalizado(pdf.content))
-    assert TEXTO_SIMULACAO in texto
+    assert faixa_em_toda_folha(pdf.content)
     assert (TEXTO_MDFE_CONTINGENCIA if modelo == "mdfe" else TEXTO_CTE_CONTINGENCIA) in texto
     assert pedido(modelo)["emitente"]["cnpj"][:2] in texto
     final = await ler(cliente, tenant_pronto, f"{rota}/regularizar", "post")
@@ -1248,7 +1248,8 @@ async def test_onb_040_reconsulta_decide_enquanto_o_envio_espera(
 async def test_onb_031_prova_da_consulta_que_nao_e_deste_evento_nao_vale(
     estraga, cliente, tenant_pronto, sefaz
 ) -> None:
-    """Sequência, tipo, chave, ambiente, cStat, protocolo, conteúdo ou XSD divergente: continua incerto."""
+    """Sequência, tipo, chave, ambiente, cStat, protocolo ou XSD divergente: continua incerto. Conteúdo divergente é outro
+    cancelamento, registrado na sequência deste: o documento está cancelado, e este pedido não foi registrado."""
     doc = await autorizado(cliente, tenant_pronto, "cte")
     sefaz.cai_no_evento = True
     await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
@@ -1269,7 +1270,8 @@ async def test_onb_031_prova_da_consulta_que_nao_e_deste_evento_nao_vale(
         f"/v2/cte/documentos/{doc['referencia']}/eventos/evento-0001/reconsultar",
         "post",
     )
-    assert resposta.json()["estado"] == "situacao_incerta", resposta.text
+    esperado = "nao_registrado" if tag == "xJust" else "situacao_incerta"
+    assert resposta.json()["estado"] == esperado, resposta.text
 
 
 @pytest.mark.parametrize("modelo", MODELOS)
@@ -1296,7 +1298,7 @@ async def test_queda_ao_desfazer_o_pedido_que_nao_saiu_fica_reconsultavel(
 
     with monkeypatch.context() as queda:
         queda.setattr(resiliencia.registro_padrao, "obter", aberto)
-        queda.setattr(transportes, "desfazer_pedido", cai)
+        queda.setattr(transportes, "desfazer_tentativa", cai)
         await derrubada(
             pedir(cliente, tenant_pronto, modelo, doc["referencia"], "cancelamento", CANCELAR)
         )
@@ -1330,7 +1332,15 @@ def test_sem_linha_ligada_qualquer_evento_do_tipo_listado_impede_dizer_que_falta
     )
     doc = SimpleNamespace(leiaute=transportes._CTE)
     listado = EventoConsultado("110111", 2, "135", None, None, b"")
-    nf3e = Situacao("100", None, None, None, None, (listado,))
+    nf3e = Situacao(
+        ambiente="2",
+        cstat="100",
+        motivo=None,
+        protocolo_xml=None,
+        protocolo=None,
+        chave_protocolo=None,
+        eventos=(listado,),
+    )
     for tipo, esperado in (("110111", True), ("110110", False)):
         assert transportes._pode_listar(doc, retorno, tipo, None) is esperado
         assert nf3e.pode_listar(tipo, None) is esperado
@@ -1543,19 +1553,22 @@ async def test_consulta_de_chave_fora_do_leiaute_nao_sai() -> None:
     assert erro.value.codigo is CodigoErro.PEDIDO_INVALIDO
 
 
+@pytest.mark.parametrize("repetido", [True, False])
 async def test_onb_040_a1_que_nao_abre_antes_da_intencao_nao_mexe_no_pedido_decidido(
-    cliente, tenant_pronto, sefaz, monkeypatch
+    cliente, tenant_pronto, sefaz, monkeypatch, repetido
 ) -> None:
     """O pedido foi dado por não registrado (`nao_registrado`) e é repetido; o A1 não abre antes de a intenção nova ser
-    gravada. Nada saiu nem foi gravado: o pedido segue `nao_registrado`, e a repetição seguinte transmite."""
+    gravada. Nada saiu nem foi gravado: o pedido segue `nao_registrado`, e a repetição seguinte transmite. O pedido novo
+    não deixa linha."""
     from app.certificates import service as certificados
     from app.certificates.cofre import ErroCertificado
 
     doc = await autorizado(cliente, tenant_pronto, "cte")
-    sefaz.fault_no_evento = True
-    await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
-    sefaz.fault_no_evento = False
-    await gravar("UPDATE eventos_v2 SET estado = 'nao_registrado'")
+    if repetido:
+        sefaz.fault_no_evento = True
+        await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
+        sefaz.fault_no_evento = False
+        await gravar("UPDATE eventos_v2 SET estado = 'nao_registrado'")
     abrir = certificados.abrir_para_uso
 
     async def nao_abre(*args, **kwargs):
@@ -1564,7 +1577,10 @@ async def test_onb_040_a1_que_nao_abre_antes_da_intencao_nao_mexe_no_pedido_deci
     monkeypatch.setattr(certificados, "abrir_para_uso", nao_abre)
     falhou = await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
     assert falhou.status_code == 422, falhou.text
-    assert (await linha(EventoV2)).estado == "nao_registrado"
+    if repetido:
+        assert (await linha(EventoV2)).estado == "nao_registrado"
+    else:
+        assert await contar(EventoV2) == 0
     monkeypatch.setattr(certificados, "abrir_para_uso", abrir)
     feito = await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
     assert feito.json()["estado"] == "registrado", feito.text

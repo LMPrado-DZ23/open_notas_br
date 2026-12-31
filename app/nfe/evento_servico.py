@@ -1,4 +1,4 @@
-"""Registro de evento de NF-e: cancelamento (110111) e carta de correção (110110).
+"""Registro de evento de NF-e: cancelamento (110111), carta de correção (110110) e os do pacote próprio (`EventoProprio`).
 
 Fluxo, e por que cada passo está nesta ordem:
 
@@ -45,13 +45,18 @@ from app.core import retorno_de_evento, servicos_soap, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
-from app.db.documento_travado import fechar_fatura
-from app.db.models.enums import StatusFatura
+from app.db.documento_travado import fechar_fatura, reler_com_trava
+from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.nfe.consulta import interpretar_retorno as interpretar_situacao
 from app.nfe.evento import (
     TP_CANCELAMENTO,
+    TP_CANCELAMENTO_PRORROGACAO_1,
+    TP_CANCELAMENTO_PRORROGACAO_2,
     TP_CANCELAMENTO_SUBSTITUICAO,
     TP_CARTA_CORRECAO,
+    TP_PRORROGACAO_1,
+    TP_PRORROGACAO_2,
     Evento,
     assinar_evento,
     cancelamento,
@@ -63,9 +68,14 @@ from app.nfe.evento import (
     montar_evento,
     proc_evento_valido,
     validar_env_evento,
-    validar_env_evento_substituicao,
+    validar_env_evento_proprio,
 )
-from app.nfe.reconciliacao import foi_cancelada
+from app.nfe.reconciliacao import (
+    anotar_consulta,
+    autorizacao_vigente,
+    foi_cancelada,
+    protocolo_diverge,
+)
 from app.nfe.transporte import (
     ClienteSefaz,
     ErroSefazDefinitivo,
@@ -73,6 +83,7 @@ from app.nfe.transporte import (
     RespostaSefaz,
     TransporteSOAP,
 )
+from app.nfe.trilha_da_consulta import Origem, cancelado_pela_consulta
 from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -81,9 +92,21 @@ CSTAT_HOMOLOGADO_FORA_DE_PRAZO = "155"
 #: Lote de evento processado: o desfecho de cada evento está no `retEvento`.
 CSTAT_LOTE_PROCESSADO = "128"
 CSTAT_SUCESSO = frozenset({"135"})
+#: No evento próprio o 136 também é registro ("Evento Autorizado, sem vinculação à respectiva NF-e", NT 2024.002 §3.8).
+CSTAT_SUCESSO_PROPRIO = frozenset({"135", "136"})
 CSTAT_JA_REGISTRADO = frozenset({"573"})
 #: Eventos que cancelam a nota. O 573 deles só cancela com a prova da consulta de situação.
 TIPOS_CANCELAMENTO = frozenset({TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO})
+#: Prorrogação da suspensão do ICMS e os cancelamentos dela: até 99 por nota, em conjunto (NT 2015.001 v1.30, §5).
+TIPOS_PRORROGACAO = frozenset(
+    {
+        TP_PRORROGACAO_1,
+        TP_PRORROGACAO_2,
+        TP_CANCELAMENTO_PRORROGACAO_1,
+        TP_CANCELAMENTO_PRORROGACAO_2,
+    }
+)
+MAX_PRORROGACAO = 99
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -128,6 +151,35 @@ class EventoRecusado(Exception):
         return retorno_de_evento.recusa_em_duvida(self.cstat, self.motivo, consultar=consultar)
 
 
+class EventoJaRegistrado(Exception):
+    """Conferido com a trava do evento na mão: a linha deste pedido, ou a da sequência que ele tem de usar, já tem prova."""
+
+    def __init__(self, linha: NfeEvento) -> None:
+        super().__init__(linha.tipo_evento)
+        self.linha = linha
+
+
+class SequenciaDeOutraOrigem(EventoRecusado):
+    """573 no primeiro envio desta sequência: o evento registrado nela não é deste pedido, que não foi registrado."""
+
+
+@dataclass(frozen=True, slots=True)
+class EventoProprio:
+    """Evento com leiaute próprio que a nota pode ter mais de uma vez, com o mesmo conteúdo inclusive (dois pagamentos
+    iguais são dois pagamentos). Por isso a linha pendente só é retomada pelo pedido a que ela pertence."""
+
+    #: Monta o evento com a sequência e o instante dados.
+    montar: Callable[[int, datetime], Evento]
+    #: Como o evento aparece nas mensagens.
+    nome: str
+    #: A linha que este pedido já reservou, na repetição de uma tentativa sem desfecho.
+    linha: uuid.UUID | None = None
+    #: Sequência que o leiaute impõe; `None` = a próxima livre.
+    sequencia: int | None = None
+    #: `idPedidoCancelado`: cada pedido de prorrogação tem um cancelamento só, em qualquer sequência.
+    pedido_cancelado: str | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class ResultadoRegistro:
     chave: str
@@ -165,7 +217,7 @@ async def _prova(
     tp_amb: str,
     aceita: Callable[[reconsulta.EventoConsultado], bool],
 ) -> reconsulta.EventoConsultado | None:
-    """O primeiro evento com prova (protocolo e data do registro) que `aceita` na consulta de situação, se houver.
+    """O primeiro evento que `aceita` na consulta de situação, se houver: quem chama exige a prova (`prova_na_nota`).
 
     Consulta sem endpoint, sem resposta, recusada ou com resposta inválida não prova nada: `None`.
     """
@@ -176,7 +228,7 @@ async def _prova(
     except (ErroTransporte, ErroSefazDefinitivo, ErroValidacaoNFe, reconsulta.RespostaDeOutraChave):
         return None
     return min(
-        (item for item in situacao.eventos if item.com_prova and aceita(item)),
+        (item for item in situacao.eventos if aceita(item)),
         key=lambda item: item.sequencia,
         default=None,
     )
@@ -219,7 +271,7 @@ def _prova_completa(
     return proc_evento_valido(etree.tostring(proc), tipo=tipo)
 
 
-def _reserva_vigente(evento: NfeEvento) -> bool:
+def reserva_vigente(evento: NfeEvento) -> bool:
     return (
         evento.cstat is None
         and evento.reservado_ate is not None
@@ -258,6 +310,102 @@ async def gravar_prova(
     registro.proc_evento = prova.xml_retorno
     registro.reservado_ate = None
     return registro
+
+
+def _cancelamentos(
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+) -> list[reconsulta.EventoConsultado]:
+    return [item for item in eventos if item.tp_evento in TIPOS_CANCELAMENTO]
+
+
+def cancelamento_provado(
+    eventos: tuple[reconsulta.EventoConsultado, ...], protocolo: str | None
+) -> reconsulta.EventoConsultado | None:
+    """O cancelamento listado que prova o da nota autorizada com este `protocolo`; `None` se nenhum prova."""
+    return min(
+        (item for item in _cancelamentos(eventos) if item.prova_na_nota(protocolo)),
+        key=lambda item: item.sequencia,
+        default=None,
+    )
+
+
+async def travar_para_a_consulta(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    chave: str,
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+) -> None:
+    """A trava dos cancelamentos da nota, quando a consulta lista algum. Antes da linha do documento, como em `registrar`.
+    Sem cancelamento a consulta não grava evento e não espera quem está transmitindo um."""
+    if _cancelamentos(eventos):
+        await travar(sessao, tenant_id, trava_do_evento(chave, TP_CANCELAMENTO))
+
+
+async def aplicar_consulta(
+    sessao: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    cstat: str,
+    protocolo: str | None,
+    eventos: tuple[reconsulta.EventoConsultado, ...],
+    origem: Origem,
+) -> bool:
+    """O que uma consulta de situação prova sobre a nota já autorizada aqui: o cancelamento listado (110111 ou 110112) com
+    prova é gravado e cancela a nota, a fatura e o registro do `/v2`; sem ele, o 101 só deixa o sinal (`anotar_consulta`).
+    Resposta com o protocolo de outra autorização não grava nada. O cancelamento gravado deixa uma linha na trilha, com a
+    `origem` da consulta.
+
+    Quem chama tem a trava do cancelamento (`travar_para_a_consulta`) e a do documento, e faz o commit. Responde se a
+    consulta lista algum cancelamento, com prova ou sem.
+    """
+    listados = _cancelamentos(eventos)
+    if not autorizacao_vigente(documento) or protocolo_diverge(documento, protocolo):
+        return bool(listados)
+    prova = cancelamento_provado(eventos, documento.protocolo)
+    if prova is None:
+        anotar_consulta(documento, cstat)
+        return bool(listados)
+    evento = await gravar_prova(
+        sessao, tenant_id=documento.tenant_id, documento=documento, prova=prova
+    )
+    documento.codigo_status = "CANCELADA"
+    # Importado na chamada: o `/v2` depende deste módulo.
+    from app.api.v2.documentos import registro_acompanha_cancelamento
+
+    # Documento, registro do /v2, fatura: a ordem das travas (`fechar_fatura`).
+    await registro_acompanha_cancelamento(sessao, documento)
+    await _cancelar(sessao, documento, motivo=prova.motivo)
+    await cancelado_pela_consulta(sessao, documento, evento, origem)
+    return True
+
+
+async def registrar_consulta(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    ambiente: AmbienteFiscal,
+    resposta: bytes,
+    origem: Origem,
+) -> None:
+    """`aplicar_consulta` no documento do tenant com esta chave e ambiente, se houver, relido depois da rede. Quem chama já
+    conferiu que o `retConsSitNFe` é desta chave e deste ambiente."""
+    situacao = interpretar_situacao(resposta)
+    eventos = reconsulta.eventos_da_resposta(resposta, chave=chave, tp_amb=tp_amb(ambiente))
+    await travar_para_a_consulta(sessao, tenant_id, chave, eventos)
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.chave == chave, FiscalDocument.ambiente == ambiente
+    )
+    if documento is not None:
+        await aplicar_consulta(
+            sessao,
+            documento,
+            cstat=situacao.cstat,
+            protocolo=situacao.protocolo,
+            eventos=eventos,
+            origem=origem,
+        )
+    await sessao.commit()
 
 
 async def cancelamento_com_prova(
@@ -332,6 +480,17 @@ class _Tentativa:
                 setattr(linha, campo, valor)
         await self.sessao.commit()
 
+    async def ocupar(self, cstat: str, motivo: str | None, *, fixa: bool) -> None:
+        """A sequência é de outra origem: a linha fica com o 573, sem XML nosso, e o próximo evento sai na seguinte. A
+        sequência `fixa` não tem seguinte, e a linha some."""
+        linha, dona = await self.retomar()
+        if linha is not None and dona:
+            linha.reservado_ate = None
+            linha.cstat, linha.motivo, linha.xml_evento = cstat, motivo, None
+            if fixa:
+                await self.sessao.delete(linha)
+        await self.sessao.commit()
+
     async def desistir(self, *, veredito: bool = False) -> None:
         """O evento não existe no autorizador: a linha some, ou volta ao que era.
 
@@ -348,8 +507,21 @@ class _Tentativa:
         await self.sessao.commit()
 
 
-def _trava(tipo: str) -> str:
-    return "cancelamento" if tipo in TIPOS_CANCELAMENTO else tipo
+def trava_do_evento(chave: str, tipo: str) -> str:
+    """A trava de quem escolhe a sequência e reserva a linha, a mesma para os tipos que são conferidos em conjunto."""
+    if tipo in TIPOS_CANCELAMENTO:
+        tipo = "cancelamento"
+    elif tipo in TIPOS_PRORROGACAO:
+        tipo = "prorrogacao"
+    return f"evento:{chave}:{tipo}"
+
+
+def _pedido_cancelado(item: NfeEvento) -> str | None:
+    """`idPedidoCancelado` do cancelamento de prorrogação, do evento enviado ou do que a consulta trouxe."""
+    if not item.xml_evento:
+        return None
+    evento = xml_seguro.ler_xml_externo(item.xml_evento.encode("utf-8"))
+    return evento.findtext(f".//{{{NS}}}idPedidoCancelado")
 
 
 def _evento(
@@ -410,7 +582,8 @@ async def registrar(
     tipo_documento: str = "nfe",
     chave_substituta: str | None = None,
     url_consulta: str | None = None,
-    ao_reservar: Callable[[NfeEvento], None] | None = None,
+    ao_reservar: Callable[[NfeEvento, str], None] | None = None,
+    proprio: EventoProprio | None = None,
 ) -> ResultadoRegistro:
     """Registra o evento no autorizador e persiste a prova.
 
@@ -422,9 +595,16 @@ async def registrar(
     busca o evento registrado (o da carta de correção, só se o texto for o deste pedido). Com a prova, a nota é cancelada como no 135; sem ela (ou sem consulta), o 573 fica
     gravado e o resultado diz `cancelamento_a_confirmar`.
 
-    `ao_reservar` recebe a linha da intenção (com `id`) antes do commit que a grava, como no CT-e e no MDF-e.
+    `ao_reservar` recebe a linha da intenção (com `id`) e o XML deste envio, antes do commit que a grava: a linha pendente
+    pode guardar o XML de outro pedido.
+
+    `proprio` é o evento que quem chama já conferiu e sabe montar; `texto` não se aplica a ele.
     """
-    if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO, TP_CANCELAMENTO_SUBSTITUICAO}:
+    if proprio is None and tipo not in {
+        TP_CANCELAMENTO,
+        TP_CARTA_CORRECAO,
+        TP_CANCELAMENTO_SUBSTITUICAO,
+    }:
         raise ValueError(f"tipo de evento não suportado: {tipo}")
 
     documento = (
@@ -445,26 +625,32 @@ async def registrar(
     # evita duplicata, mas o segundo chamador leva 500. Serializa por (chave, tipo) a leitura e a reserva, e o commit
     # da reserva solta a trava antes da rede. Os dois
     # cancelamentos (110111 e 110112) dividem a mesma trava: só um deles pode tirar a nota de circulação.
-    trava = f"evento:{chave}:{_trava(tipo)}"
+    trava = trava_do_evento(chave, tipo)
     await travar(sessao, tenant_id, trava)
-    if tipo in TIPOS_CANCELAMENTO:
+    if tipo in TIPOS_CANCELAMENTO or proprio is not None:
         # A nota é relida com a trava na mão. Cancelada por outro pedido (por qualquer dos dois eventos), nada sai: outro envio seria 573, 594 ou rejeição por nota cancelada.
         await sessao.refresh(documento)
         if foi_cancelada(documento):
             raise DocumentoJaCancelado(chave)
 
     cancela = tipo in TIPOS_CANCELAMENTO
+    em_conjunto = next(
+        (tipos for tipos in (TIPOS_CANCELAMENTO, TIPOS_PRORROGACAO) if tipo in tipos), {tipo}
+    )
+    nome = "a carta de correção" if proprio is None else proprio.nome
     anteriores = list(
         await sessao.scalars(
             select(NfeEvento)
             .where(
                 NfeEvento.fiscal_document_id == documento.id,
-                NfeEvento.tipo_evento.in_(TIPOS_CANCELAMENTO if cancela else {tipo}),
+                NfeEvento.tipo_evento.in_(em_conjunto),
             )
             .order_by(NfeEvento.sequencia)
+            # O que está gravado agora: a sessão pode guardar a linha de antes da trava.
+            .execution_options(populate_existing=True)
         )
     )
-    if cancela and any(_reserva_vigente(item) for item in anteriores):
+    if cancela and any(reserva_vigente(item) for item in anteriores):
         # Qualquer um dos dois cancelamentos na rede impede o outro.
         raise EventoEmAndamento()
     #: Cancelamento anterior sem desfecho, de um tipo ou de outro, ou com o 573 sem prova: a nota já pode estar cancelada
@@ -481,6 +667,8 @@ async def registrar(
     momento = quando or datetime.now(UTC)
 
     def montar(sequencia: int) -> bytes:
+        if proprio is not None:
+            return montar_evento(proprio.montar(sequencia, momento))
         return montar_evento(
             _evento(
                 tipo=tipo,
@@ -494,17 +682,30 @@ async def registrar(
             )
         )
 
-    conteudo = _conteudo(montar(1))
-    do_tipo = [item for item in anteriores if item.tipo_evento == tipo]
-    pendente = next(
-        (
-            item
-            for item in do_tipo
-            if item.cstat is None and (cancela or _conteudo(item.xml_evento) == conteudo)
-        ),
-        None,
+    #: O detalhe inteiro distingue o evento próprio; nos outros, os campos do pedido.
+    ler: Callable[[bytes | str | None], object] = (
+        _conteudo if proprio is None else retorno_de_evento.detalhe_do_evento
     )
-    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+    conteudo = ler(montar(1))
+    do_tipo = [item for item in anteriores if item.tipo_evento == tipo]
+
+    def e_a_tentativa(item: NfeEvento) -> bool:
+        if proprio is not None:
+            if proprio.pedido_cancelado and _pedido_cancelado(item) == proprio.pedido_cancelado:
+                return True
+            return item.id == proprio.linha or item.sequencia == proprio.sequencia
+        return cancela or ler(item.xml_evento) == conteudo
+
+    if proprio is not None:
+        registrada = next(
+            (item for item in do_tipo if item.protocolo_evento and e_a_tentativa(item)), None
+        )
+        if registrada is not None:
+            raise EventoJaRegistrado(registrada)
+    pendente = next((item for item in do_tipo if item.cstat is None and e_a_tentativa(item)), None)
+    if proprio is not None and proprio.sequencia is not None:
+        sequencia = proprio.sequencia
+    elif tipo == TP_CANCELAMENTO_SUBSTITUICAO:
         # NT 2018.004, regra P15-10 (594): o 110112 só existe com nSeqEvento 1, mesmo depois de um 573 gravado.
         sequencia = 1
     elif pendente is not None:
@@ -512,22 +713,32 @@ async def registrar(
     else:
         sequencia = max((item.sequencia for item in do_tipo), default=0) + 1
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
-    if registro is not None and _reserva_vigente(registro):
+    if registro is not None and reserva_vigente(registro):
         raise EventoEmAndamento()
+    if registro is None and tipo in TIPOS_PRORROGACAO and len(anteriores) >= MAX_PRORROGACAO:
+        detalhe = (
+            f"a NF-e já tem {MAX_PRORROGACAO} eventos de prorrogação, somados os pedidos de 1º e de 2º prazo e os "
+            "cancelamentos deles, e esse é o limite"
+        )
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe=f"{detalhe} (NT 2015.001 v1.30, regra §5)",
+            detalhes=[{"regra": "§5", "recebido": detalhe}],
+        )
 
-    if pendente is not None and pendente.xml_evento and _conteudo(pendente.xml_evento) == conteudo:
+    if pendente is not None and pendente.xml_evento and ler(pendente.xml_evento) == conteudo:
         # A repetição de uma tentativa sem desfecho manda o mesmo XML: se ela chegou, o autorizador responde 573.
         assinado = pendente.xml_evento.encode("utf-8")
     else:
         assinado = assinar_evento(montar(sequencia), certificado)
     envelope = montar_env_evento([assinado], id_lote=id_lote)
     validar_env_evento(envelope)
-    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
-        validar_env_evento_substituicao(envelope)
+    validar_env_evento_proprio(envelope, tipo=tipo)
 
     # Intenção antes do envio. A linha pendente não é tocada: o XML dela é o da tentativa que pode estar no autorizador.
     # O 573 sem prova do 110112 (sequência fixa) dá lugar à nova tentativa, e volta se ela não der em nada.
     antes: dict[str, str | None] | None = None
+    await retorno_de_evento.travar_linhas_do_evento(sessao, documento.id)
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant_id,
@@ -547,7 +758,7 @@ async def registrar(
         # Na transação que grava a intenção: quem chamou liga o pedido dele a esta linha antes da rede, e uma queda
         # depois do desfecho não deixa o evento sem dono.
         await sessao.flush()
-        ao_reservar(registro)
+        ao_reservar(registro, assinado.decode("utf-8"))
     await sessao.commit()
     tentativa = _Tentativa(
         sessao=sessao,
@@ -626,8 +837,9 @@ async def registrar(
 
     cstat, motivo, protocolo = desfecho.cstat, desfecho.motivo, desfecho.protocolo
     ja_registrado = cstat in CSTAT_JA_REGISTRADO
+    sucesso = CSTAT_SUCESSO if proprio is None else CSTAT_SUCESSO_PROPRIO
     comprovado = cstat in (
-        reconsulta.CSTAT_CANCELAMENTO_HOMOLOGADO if cancela else CSTAT_SUCESSO
+        reconsulta.CSTAT_CANCELAMENTO_HOMOLOGADO if cancela else sucesso
     ) and _prova_completa(
         assinado,
         desfecho.evento_xml,
@@ -638,7 +850,7 @@ async def registrar(
     )
     #: O autorizador diz que registrou, e o retorno não prova este evento (no cancelamento, também o 136, que não cabe).
     sem_prova = not comprovado and cstat in (
-        reconsulta.CSTAT_EVENTO_REGISTRADO if cancela else CSTAT_SUCESSO
+        reconsulta.CSTAT_EVENTO_REGISTRADO if cancela else sucesso
     )
     recusado = not (ja_registrado or comprovado or sem_prova)
 
@@ -653,7 +865,10 @@ async def registrar(
             chave=chave,
             tp_amb=tp_amb(documento.ambiente),
             aceita=lambda item: (
-                item.tp_evento in tipos and (cancela or _conteudo(item.xml_evento) == conteudo)
+                item.tp_evento in tipos
+                and item.prova_na_nota(documento.protocolo)
+                and (cancela or ler(item.xml_evento) == conteudo)
+                and (proprio is None or item.sequencia == sequencia)
             ),
         )
 
@@ -674,7 +889,7 @@ async def registrar(
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
                 detalhe=(
-                    "o autorizador respondeu que registrou a carta de correção, mas o retorno não prova este evento "
+                    f"o autorizador respondeu que registrou {nome}, mas o retorno não prova este evento "
                     "(chave, tipo, sequência, ambiente ou protocolo), e a consulta da nota também não. Repita o mesmo "
                     "pedido: nada é registrado em dobro"
                 ),
@@ -692,6 +907,11 @@ async def registrar(
             cancelamento_a_confirmar=True,
         )
 
+    if ja_registrado and proprio is not None and prova is None and tentativa.nova:
+        # Um envio só, e esta sequência nunca tinha saído daqui: o evento registrado nela é de outro sistema.
+        await tentativa.ocupar(cstat, motivo, fixa=proprio.sequencia is not None)
+        raise SequenciaDeOutraOrigem(cstat, motivo)
+
     if ja_registrado and not cancela and prova is None:
         # 573 na carta de correção sem a consulta trazer esta carta com este texto: a sequência pode ser de outra carta
         # (de outro sistema, ou de um pedido anterior que a consulta ainda não listava). Não é registro desta.
@@ -699,9 +919,9 @@ async def registrar(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
-                "o autorizador respondeu 573 (sequência já registrada), mas a consulta da nota não traz esta carta "
-                "de correção com este texto: a sequência pode ser de outra carta. Nada foi registrado como desta; "
-                "reconsulte o evento antes de pedir de novo"
+                f"o autorizador respondeu 573 (sequência já registrada), mas a consulta da nota não traz {nome} "
+                "com este conteúdo: a sequência pode ser de outro evento. Nada foi registrado como deste; reconsulte o "
+                "evento antes de pedir de novo"
             ),
             pode_ter_sido_processada=True,
         )
@@ -779,13 +999,16 @@ __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
     "TIPOS_CANCELAMENTO",
+    "TIPOS_PRORROGACAO",
     "DocumentoJaCancelado",
     "DocumentoNaoAutorizado",
     "DocumentoNaoEncontrado",
     "EventoEmAndamento",
+    "EventoJaRegistrado",
     "EventoRecusado",
     "ResultadoRegistro",
     "cancelamento_com_prova",
     "gravar_prova",
     "registrar",
+    "reserva_vigente",
 ]

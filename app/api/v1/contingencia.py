@@ -50,6 +50,7 @@ from app.contrato_v2.simulador_contingencia import (
     autorizador_simulado,
     circuito_simulado,
 )
+from app.contrato_v2.venda import conferir_documento_e_soltar
 from app.core import auditoria, retorno_de_evento
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -68,6 +69,7 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.situacao import situacao_do_documento
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
     STATUS,
@@ -85,6 +87,7 @@ from app.nfe.reconciliacao import (
     tem_autorizacao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.trilha_da_consulta import Origem
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
 
@@ -246,7 +249,7 @@ async def consultar(
         409: {
             "description": (
                 "Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição "
-                "está transmitindo este documento, e nada foi reenviado"
+                "está transmitindo este documento, e nada foi reenviado; ou NF-e em EPEC sem o evento registrado"
             )
         },
         504: {
@@ -272,6 +275,9 @@ async def transmitir_linha(
     exigir_escopo_de_transmissao(tenant)
     # Fotografia do tenant: o `rollback` depois da rede expira o objeto da sessão.
     tenant_id = tenant.id
+    await desfecho.resolver_anterior(
+        db, linha=await _linha(db, tenant, chave), transporte=transporte, ator=ator
+    )
     trava = f"contingencia:{chave}"
     # Serializa a leitura e a marca do envio; o commit a solta **antes** da rede.
     await travar(db, tenant_id, trava)
@@ -290,6 +296,7 @@ async def transmitir_linha(
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
     contingencia.exigir_sem_envio_vigente(linha)
+    contingencia_v2.exigir_nao_denegada(linha)
     await contingencia_v2.exigir_nao_substituida(db, linha)
     # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
     exigir_producao_habilitada(
@@ -315,13 +322,25 @@ async def transmitir_linha(
             rotulo=f"autorização de {perfil.rotulo}",
         )
 
-    # Envio anterior sem desfecho (queda, 204 ou processo que caiu no meio): o documento pode estar autorizado.
+    # Envio anterior sem desfecho (queda, 204, autorização sem prova ou processo que caiu no meio): o documento pode estar
+    # autorizado.
     alvo = (
         await consulta.alvo_da_linha(db, linha, simulada=simulada)
-        if linha.status == STATUS_SEM_CONFIRMACAO
+        if contingencia.status_vigente(linha) == STATUS_SEM_CONFIRMACAO
         else None
     )
-    uf, modelo, tp_emis = linha.uf, linha.modelo, linha.tp_emis
+    falta_o_epec = (
+        ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe="o EPEC desta NF-e não está registrado: a nota só é transmitida depois dele (MOC 7.0 §3.3.1)",
+            proxima_acao=f"envie o EPEC em POST /v1/contingencia/{chave}/epec",
+        )
+        if contingencia_v2.falta_o_epec(linha)
+        else None
+    )
+    if falta_o_epec is not None and alvo is None:
+        raise falta_o_epec
+    uf, modelo, tp_emis, documento_id = linha.uf, linha.modelo, linha.tp_emis, documento.id
     como_consultar = desfecho.como_consultar(linha, documento)
     reservado = contingencia.reservar_envio(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
@@ -353,7 +372,9 @@ async def transmitir_linha(
 
     if alvo is not None:
         try:
-            cstat = await consulta.consultar(db, alvo, transporte)
+            cstat = await consulta.consultar(
+                db, alvo, transporte, origem=Origem(ator, "contingencia.transmitir")
+            )
         except consulta.ConsultaSemDesfecho:
             cstat = None
         except (ErroDeCliente, ErroCertificado) as exc:
@@ -371,12 +392,20 @@ async def transmitir_linha(
                     pode_ter_sido_processada=True,
                 )
             )
+        if falta_o_epec is not None:
+            return await sem_envio(falta_o_epec)
         linha, documento, autorizada = await retomar()
         if autorizada:
             return _ja_autorizada(linha, documento)
         if not contingencia.e_dono(linha, reservado.dono):
             raise _concluida_por_outra()
         await db.commit()
+
+    try:
+        # Uma venda, uma nota: a prova de outra tentativa pode ter chegado depois que o documento foi emitido.
+        await conferir_documento_e_soltar(db, tenant_id, documento_id)
+    except ErroDeCliente as exc:
+        return await sem_envio(exc)
 
     async def chamada():
         return await perfil.enviar(transporte, url, assinado)
@@ -492,6 +521,9 @@ async def enviar_epec_da_linha(
 ) -> contingencia.ContingenciaOut:
     """O registro do EPEC, comum a esta rota, à do `/v2` e ao worker."""
     exigir_escopo_de_transmissao(tenant)
+    linha = await _linha(db, tenant, chave)
+    faltava = contingencia_v2.falta_o_epec(linha)
+    await desfecho.resolver_anterior(db, linha=linha, transporte=transporte, ator=ator)
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
     # O EPEC regrava o estado da linha: com a transmissão da NF-e em voo, apagaria a marca do envio.
@@ -515,6 +547,10 @@ async def enviar_epec_da_linha(
             detalhe="a NF-e já foi autorizada: o EPEC não se registra depois da autorização (MOC 7.0 §5.12.4)",
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
+    if faltava and not contingencia_v2.falta_o_epec(linha):
+        # A consulta que veio antes já trouxe o registro: o evento não sai de novo.
+        await db.commit()
+        return contingencia.para_saida(linha)
     documento = await _documento(db, linha)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
@@ -655,6 +691,7 @@ async def representacao(
             formato=formato,
             simulacao=simulacao,
             contingencia=info,
+            situacao=await situacao_do_documento(db, documento),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

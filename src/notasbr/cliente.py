@@ -177,37 +177,13 @@ class Cliente:
         metodo: str,
         caminho: str,
         *,
-        corpo: dict[str, Any] | None = None,
-        cabecalhos: dict[str, str] | None = None,
-    ) -> Resposta:
-        enviados = {"X-API-Key": self._api_key, "Accept": "application/json"}
-        if corpo is not None:
-            enviados["Content-Type"] = "application/json"
-        enviados.update(cabecalhos or {})
-
-        resposta = self._transporte(
-            metodo,
-            f"{self._base}{caminho}",
-            corpo=json.dumps(corpo).encode("utf-8") if corpo is not None else None,
-            cabecalhos=enviados,
-            timeout=self._timeout,
-        )
-        if resposta.status >= 400:
-            raise self._erro(resposta)
-        return resposta
-
-    def _chamar_rota(
-        self,
-        metodo: str,
-        caminho: str,
-        *,
         consulta: Mapping[str, Any] | None = None,
         corpo: Any = None,
         formulario: Mapping[str, CampoFormulario] | None = None,
         idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
-    ) -> Any:
-        """Executa uma chamada de `rotas` e devolve JSON, `bytes` (PDF, XML, texto) ou `None` (204)."""
+    ) -> Resposta:
+        """Envia o pedido e devolve a resposta crua; status de erro vira `ErroApi`."""
         filtrada = {nome: valor for nome, valor in (consulta or {}).items() if valor is not None}
         sufixo = f"?{urllib.parse.urlencode(filtrada, doseq=True)}" if filtrada else ""
         enviados = {"X-API-Key": self._api_key, "Accept": "application/json"}
@@ -230,10 +206,33 @@ class Cliente:
         )
         if resposta.status >= 400:
             raise self._erro(resposta)
+        return resposta
+
+    def _chamar_rota(
+        self,
+        metodo: str,
+        caminho: str,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        corpo: Any = None,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """Executa uma chamada de `rotas` e devolve JSON, `bytes` (PDF, XML, texto) ou `None` (204)."""
+        resposta = self._pedir(
+            metodo,
+            caminho,
+            consulta=consulta,
+            corpo=corpo,
+            formulario=formulario,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
         if resposta.status == 204 or not resposta.corpo:
             return None
         if "json" in resposta.cabecalhos.get("content-type", ""):
-            return json.loads(resposta.corpo.decode("utf-8"))
+            return self._decodificar(resposta)
         return resposta.corpo
 
     @staticmethod
@@ -241,6 +240,8 @@ class Cliente:
         try:
             problema = json.loads(resposta.corpo.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
+            problema = {}
+        if not isinstance(problema, dict):
             problema = {}
         return ErroApi(
             status=resposta.status,
@@ -1323,7 +1324,10 @@ class Cliente:
     ) -> dict[str, Any]:
         """`POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento...
 
-        Os tipos de cada modelo estão em `GET /v2/capacidades`. Repetir a mesma `idempotencia` não reenvia.
+        Os tipos de cada modelo estão em `GET /v2/capacidades`. Repetir a mesma `idempotencia` não reenvia; a exceção
+        são os eventos de `dados` tipado da NF-e e da NFC-e (conciliação financeira, entrega, ator interessado e os cancelamentos)
+        em `situacao_incerta`: repetir devolve a resposta já gravada ou, sem ela, reenvia o mesmo evento na mesma sequência.
+        Com o mesmo pedido ainda em andamento, a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
         """
         corpo = {"tipo": tipo, "idempotencia": idempotencia, "dados": dados or {}}
         return self._json(
@@ -1699,6 +1703,53 @@ class Cliente:
                 "o ZIP recebido não confere com o SHA-256 declarado (download incompleto?)"
             )
         return resposta.corpo
+
+    # --- importação em lote da NFS-e com prévia (contrato v2) -------------------------------------
+
+    def enviar_importacao(
+        self, modelo: str, nome_arquivo: str, conteudo: bytes, **campos: str
+    ) -> dict[str, Any]:
+        """`POST /v2/{modelo}/importacoes` — a prévia do CSV ou TXT, linha a linha; nada é emitido.
+
+        `modelo`: `nfse-nacional` ou `nfse-municipal`. `campos`: `ambiente`, `emitente_cnpj`, `emitente_municipio`,
+        `emitente_simples`, `emitente_regime_especial` e os opcionais do formulário.
+        """
+        formulario: dict[str, CampoFormulario] = {
+            **campos,
+            "arquivo": (nome_arquivo, conteudo, "text/csv"),
+        }
+        return self._json(self._pedir("POST", f"/v2/{modelo}/importacoes", formulario=formulario))
+
+    def confirmar_importacao(
+        self, modelo: str, importacao_id: str, hash_previa: str
+    ) -> dict[str, Any]:
+        """`POST .../{id}/confirmar` — vale uma vez; as linhas válidas da prévia vão para a emissão."""
+        caminho = f"/v2/{modelo}/importacoes/{importacao_id}/confirmar"
+        return self._json(self._pedir("POST", caminho, corpo={"hash_previa": hash_previa}))
+
+    def cancelar_importacao(self, modelo: str, importacao_id: str) -> dict[str, Any]:
+        """`POST .../{id}/cancelar` — desiste das linhas ainda não enviadas, ou descarta a prévia. Pode ser repetido."""
+        caminho = f"/v2/{modelo}/importacoes/{importacao_id}/cancelar"
+        return self._json(self._pedir("POST", caminho))
+
+    def importacao(self, modelo: str, importacao_id: str) -> dict[str, Any]:
+        """`GET /v2/{modelo}/importacoes/{id}` — linhas por situação e documentos por estado."""
+        return self._json(self._pedir("GET", f"/v2/{modelo}/importacoes/{importacao_id}"))
+
+    def linhas_da_importacao(
+        self, modelo: str, importacao_id: str, **filtros: Any
+    ) -> dict[str, Any]:
+        """`GET .../{id}/linhas` — resultado por linha; `filtros`: `situacao`, `limite`, `deslocamento`."""
+        caminho = f"/v2/{modelo}/importacoes/{importacao_id}/linhas"
+        return self._json(self._pedir("GET", caminho, consulta=filtros))
+
+    def baixar_recusadas(self, modelo: str, importacao_id: str) -> bytes:
+        """`GET .../{id}/recusadas` — CSV das linhas sem nota, com o motivo, para corrigir e reenviar."""
+        return self._pedir(
+            "GET",
+            f"/v2/{modelo}/importacoes/{importacao_id}/recusadas",
+            cabecalhos={"Accept": "text/csv"},
+        ).corpo
 
 
 __all__ = [

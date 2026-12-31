@@ -151,9 +151,9 @@
 | `GET` | `/v2/recebidos/controle` | Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente | `modelo` (query), `ambiente` (query), `interessado` (query) |
 | `POST` | `/v2/recebidos/sincronizar` | Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio | — |
 | `GET` | `/v2/recebidos/{chave}` | Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
-| `GET` | `/v2/recebidos/{chave}/eventos` | Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
-| `POST` | `/v2/recebidos/{chave}/eventos` | Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
-| `POST` | `/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` | Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia) | `chave` (path, obrigatório), `idempotencia` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `GET` | `/v2/recebidos/{chave}/eventos` | Eventos que o tenant registrou sobre o documento recebido (manifestação, ator interessado, desacordo), com prova | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `POST` | `/v2/recebidos/{chave}/eventos` | Evento de quem recebeu o documento, com prova: desacordo (610110) e cancelamento do desacordo (610111) do tomador do CT-e; ator interessado (110150) do destinatário ou do transportador da NF-e | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `POST` | `/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` | Consulta no autorizador o desfecho do evento de quem recebeu o documento e grava a prova (nunca reenvia) | `chave` (path, obrigatório), `idempotencia` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `GET` | `/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256 | `chave` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `POST` | `/v2/recebidos/{chave}/manifestacao` | Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `GET` | `/v2/recebidos/{chave}/pdf` | DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `formato` (query), `If-None-Match` (header) |
@@ -169,13 +169,19 @@
 | `POST` | `/v2/{modelo}/documentos` | Emite o documento: valida, monta, assina, valida no XSD e transmite | `modelo` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}` | Estado do documento com prova, sem ir à autoridade | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
-| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o cancelamento dela) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query), `via` (query), `If-None-Match` (header) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/regularizar` | Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc); em contingência, o assinado | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/importacoes` | Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido | `modelo` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/importacoes/{importacao_id}` | Progresso da importação: linhas por situação e documentos por estado | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/importacoes/{importacao_id}/cancelar` | Cancela as linhas ainda não enviadas, ou descarta a prévia | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/importacoes/{importacao_id}/confirmar` | Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/importacoes/{importacao_id}/linhas` | Resultado por linha: situação, motivo e documento | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório), `situacao` (query), `limite` (query), `deslocamento` (query) |
+| `GET` | `/v2/{modelo}/importacoes/{importacao_id}/recusadas` | CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/inutilizacoes` | Inutiliza uma faixa de numeração, idempotente por referência, com prova | `modelo` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
@@ -1105,6 +1111,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 |---|---|---|
 | `ajuste_bc` | AjusteBCIn ou null | não |
 | `atividade_evento` | AtividadeEventoIn ou null | não |
+| `obra` | ObraIn ou null | não |
 | `imovel` | ImovelIn ou null | não |
 | `bens_moveis` | lista de BemMovelIn ou null | não |
 | `condominios` | CondominiosIn ou null | não |
@@ -1205,6 +1212,15 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `dhSaiEnt` | string ou null | não |
+| `dPrevEntrega` | string ou null | não |
+| `cMunFGIBS` | string ou null | não |
+| `tpImp` | string ou null | não |
+| `infAdFisco` | string ou null | não |
+| `obsCont` | lista de ObservacaoNfeIn ou null | não |
+| `obsFisco` | lista de ObservacaoNfeIn ou null | não |
+| `procRef` | lista de ProcRefNfeIn ou null | não |
+| `agropecuario` | AgropecuarioIn ou null | não |
 | `tpEmis` | `1` \| `4` \| `5` \| `6` \| `7` \| `9` | não |
 | `dhCont` | string ou null | não |
 | `xJust` | string ou null | não |
@@ -1222,7 +1238,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `indPres` | string | sim |
 | `indIntermed` | string ou null | não |
 | `NFref` | lista de NfRefIn ou null | não |
-| `emitente` | app__nfe__pedido__EmitenteIn | sim |
+| `emitente` | EmitenteV2In | sim |
 | `destinatario` | DestinatarioV2In ou null | não |
 | `itens` | lista de ItemV2In | sim |
 | `total` | TotalV2In | sim |
@@ -1231,18 +1247,48 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `infIntermed` | InfIntermedIn ou null | não |
 | `infCpl` | string ou null | não |
 | `nfce` | NfceV2In ou null | não |
-| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `denegar` \| `sem_resposta` ou null | não |
-| `cobr` | objeto ou null | não |
+| `cenario_simulacao` | `autorizar` \| `autorizar_com_alerta` \| `rejeitar` \| `denegar` \| `sem_resposta` ou null | não |
+| `cobr` | CobrIn ou null | não |
+| `gPgtoVinc` | PagamentosVinculadosIn ou null | não |
 | `retirada` | objeto ou null | não |
 | `entrega` | objeto ou null | não |
 | `autXML` | objeto ou null | não |
 | `exporta` | objeto ou null | não |
 | `compra` | objeto ou null | não |
+| `cana` | objeto ou null | não |
+| `cIndOp` | objeto ou null | não |
 | `infRespTec` | objeto ou null | não |
 | `gCompraGov` | CompraGovIn ou null | não |
 | `gPagAntecipado` | objeto ou null | não |
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
+
+### `EventoNfeV2In` — `POST /v2/{modelo}/documentos/{referencia}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | DadosConciliacaoIn ou DadosCancelamentoConciliacaoIn ou DadosInsucessoEntregaIn ou DadosCancelamentoInsucessoIn ou DadosAtorInteressadoIn ou DadosComprovanteEntregaIn ou DadosCancelamentoComprovanteIn ou DadosProrrogacaoIn ou DadosSegundaProrrogacaoIn ou DadosCancelamentoProrrogacaoIn ou DadosCancelamentoSegundaProrrogacaoIn ou object | não |
+
+### `EnvioDaImportacaoIn` — `POST /v2/{modelo}/importacoes`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `arquivo` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `emitente_cnpj` | string | sim |
+| `emitente_municipio` | string | sim |
+| `emitente_simples` | string | sim |
+| `emitente_regime_especial` | string | sim |
+| `emitente_simples_apuracao` | string ou null | não |
+| `emitente_inscricao_municipal` | string ou null | não |
+
+### `ConfirmacaoIn` — `POST /v2/{modelo}/importacoes/{importacao_id}/confirmar`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `hash_previa` | string | sim |
 
 ### `InutilizacaoV2In` — `POST /v2/{modelo}/inutilizacoes`
 
@@ -1257,6 +1303,79 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `justificativa` | string | sim |
 | `ano` | string ou null | não |
 
+## Colunas da importação em lote da NFS-e
+
+CSV (`,` ou `;`) ou TXT delimitado (`;`, tabulação ou `|`), com cabeçalho, em UTF-8, cp1252 ou UTF-16 com BOM (o
+"Texto Unicode" do Excel). Coluna fora desta lista é recusada. `1.234` é ambíguo e recusado: use `1234`, `1234,56` ou `1.234,56`. Cada coluna é o campo do
+pedido unitário ao lado; as regras são as dele.
+
+**Zero à esquerda.** A planilha tira o zero do começo quando a célula é número. CPF, CNPJ, CEP e código de tributação
+encurtados são recusados, porque têm tamanho certo. Campo livre, como `tomador_inscricao_municipal` e
+`codigo_interno`, não tem: `00123` chega como `123` e a nota sai assim. Formate a coluna como texto antes de preencher.
+
+O arquivo tem até 5 MiB, 100 mil caracteres por linha e 10 linhas em branco para cada linha do teto de linhas.
+
+| Coluna | Campo do contrato | Formato | No cabeçalho |
+|---|---|---|---|
+| `referencia` | `referencia` | texto | obrigatória |
+| `substitui_referencia` | `substitui_referencia` | texto | opcional |
+| `data_competencia` | `documento.dCompet` | `AAAA-MM-DD` | obrigatória |
+| `codigo_tributacao_nacional` | `documento.serv.cServ.cTribNac` | texto | obrigatória |
+| `codigo_tributacao_municipal` | `documento.serv.cServ.cTribMun` | texto | opcional |
+| `codigo_nbs` | `documento.serv.cServ.cNBS` | texto | opcional |
+| `codigo_interno` | `documento.serv.cServ.cIntContrib` | texto | opcional |
+| `descricao` | `documento.serv.cServ.xDescServ` | texto | obrigatória |
+| `municipio_prestacao` | `documento.serv.locPrest.cLocPrestacao` | texto | obrigatória |
+| `valor_servico` | `documento.valores.vServPrest.vServ_cents` | reais, com até 2 casas | obrigatória |
+| `desconto_incondicionado` | `documento.valores.vDescCondIncond.vDescIncond_cents` | reais, com até 2 casas | opcional |
+| `desconto_condicionado` | `documento.valores.vDescCondIncond.vDescCond_cents` | reais, com até 2 casas | opcional |
+| `tributacao_issqn` | `documento.valores.trib.tribMun.tribISSQN` | texto | obrigatória |
+| `retencao_issqn` | `documento.valores.trib.tribMun.tpRetISSQN` | texto | obrigatória |
+| `aliquota_issqn` | `documento.valores.trib.tribMun.pAliq_ppm` | percentual (`5` é 5%) | opcional |
+| `municipio_incidencia` | `documento.valores.trib.tribMun.cLocIncid` | texto | opcional, só municipal |
+| `imunidade_tipo` | `documento.valores.trib.tribMun.tpImunidade` | texto | opcional |
+| `suspensao_tipo` | `documento.valores.trib.tribMun.exigSusp.tpSusp` | texto | opcional |
+| `suspensao_processo` | `documento.valores.trib.tribMun.exigSusp.nProcesso` | texto | opcional |
+| `tomador_cnpj` | `documento.toma.CNPJ` | texto | opcional |
+| `tomador_cpf` | `documento.toma.CPF` | texto | opcional |
+| `tomador_nif` | `documento.toma.NIF` | texto | opcional |
+| `tomador_motivo_sem_nif` | `documento.toma.cNaoNIF` | texto | opcional |
+| `tomador_inscricao_municipal` | `documento.toma.IM` | texto | opcional |
+| `tomador_nome` | `documento.toma.xNome` | texto | opcional |
+| `tomador_telefone` | `documento.toma.fone` | texto | opcional |
+| `tomador_email` | `documento.toma.email` | texto | opcional |
+| `tomador_municipio` | `documento.toma.end.endNac.cMun` | texto | opcional |
+| `tomador_cep` | `documento.toma.end.endNac.CEP` | texto | opcional |
+| `tomador_logradouro` | `documento.toma.end.xLgr` | texto | opcional |
+| `tomador_numero` | `documento.toma.end.nro` | texto | opcional |
+| `tomador_complemento` | `documento.toma.end.xCpl` | texto | opcional |
+| `tomador_bairro` | `documento.toma.end.xBairro` | texto | opcional |
+| `retencao_inss` | `documento.valores.trib.tribFed.vRetCP_cents` | reais, com até 2 casas | opcional |
+| `retencao_irrf` | `documento.valores.trib.tribFed.vRetIRRF_cents` | reais, com até 2 casas | opcional |
+| `retencao_contribuicoes` | `documento.valores.trib.tribFed.vRetCSLL_cents` | reais, com até 2 casas | opcional |
+| `pis_cofins_cst` | `documento.valores.trib.tribFed.piscofins.CST` | texto | opcional |
+| `pis_cofins_base` | `documento.valores.trib.tribFed.piscofins.vBCPisCofins_cents` | reais, com até 2 casas | opcional |
+| `pis_aliquota` | `documento.valores.trib.tribFed.piscofins.pAliqPis_ppm` | percentual (`5` é 5%) | opcional |
+| `cofins_aliquota` | `documento.valores.trib.tribFed.piscofins.pAliqCofins_ppm` | percentual (`5` é 5%) | opcional |
+| `pis_valor` | `documento.valores.trib.tribFed.piscofins.vPis_cents` | reais, com até 2 casas | opcional |
+| `cofins_valor` | `documento.valores.trib.tribFed.piscofins.vCofins_cents` | reais, com até 2 casas | opcional |
+| `pis_cofins_retencao` | `documento.valores.trib.tribFed.piscofins.tpRetPisCofins` | texto | opcional |
+| `total_tributos_federal` | `documento.valores.trib.totTrib.vTotTrib.vTotTribFed_cents` | reais, com até 2 casas | opcional |
+| `total_tributos_estadual` | `documento.valores.trib.totTrib.vTotTrib.vTotTribEst_cents` | reais, com até 2 casas | opcional |
+| `total_tributos_municipal` | `documento.valores.trib.totTrib.vTotTrib.vTotTribMun_cents` | reais, com até 2 casas | opcional |
+| `percentual_tributos_federal` | `documento.valores.trib.totTrib.pTotTrib.pTotTribFed_ppm` | percentual (`5` é 5%) | opcional |
+| `percentual_tributos_estadual` | `documento.valores.trib.totTrib.pTotTrib.pTotTribEst_ppm` | percentual (`5` é 5%) | opcional |
+| `percentual_tributos_municipal` | `documento.valores.trib.totTrib.pTotTrib.pTotTribMun_ppm` | percentual (`5` é 5%) | opcional |
+| `percentual_tributos_simples` | `documento.valores.trib.totTrib.pTotTribSN_ppm` | percentual (`5` é 5%) | opcional |
+| `tributos_nao_informados` | `documento.valores.trib.totTrib.indTotTrib` | texto | opcional |
+| `ibscbs_consumidor_final` | `documento.IBSCBS.indFinal` | texto | opcional |
+| `ibscbs_indicador_operacao` | `documento.IBSCBS.cIndOp` | texto | opcional |
+| `ibscbs_cst` | `documento.IBSCBS.valores.trib.CST` | texto | opcional |
+| `ibscbs_classificacao` | `documento.IBSCBS.valores.trib.cClassTrib` | texto | opcional |
+| `pedido_numero` | `documento.serv.infoCompl.xPed` | texto | opcional |
+| `documento_referencia` | `documento.serv.infoCompl.docRef` | texto | opcional |
+| `informacoes_complementares` | `documento.serv.infoCompl.xInfComp` | texto | opcional |
+
 ## Estados
 
 **Documento:** `recebido`, `processando`, `autorizado`, `rejeitado`, `denegado`, `em_contingencia`, `cancelamento_pendente`, `cancelado`, `encerrado`, `situacao_incerta`, `erro_envio`.
@@ -1268,14 +1387,31 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
 
 ## Uma venda, uma nota
 
-- Vale na NF-e e na NFC-e, e só nelas por enquanto. A venda é a cadeia de `substitui_referencia`: se ela já
-  tem tentativa autorizada, sem desfecho ou com a chave autorizada para outro XML, o 409 traz a referência
-  dela. Duas substitutas simultâneas da mesma venda dão uma `201` e uma `409`.
+- Vale em todo modelo que aceita `substitui_referencia` (o lote da NFS-e municipal não aceita). A venda é a cadeia
+  desse campo, no mesmo ambiente: se ela já tem tentativa autorizada, sem desfecho ou com a chave autorizada
+  para outro XML, o 409 traz a referência dela. Duas substitutas simultâneas da mesma venda dão uma `201` e
+  uma `409`.
 - Se o autorizador autorizar duas tentativas da mesma venda (a anterior chegou depois que a substituta já
   tinha saído), a leitura de cada uma traz `outra_nota_da_venda`. Cancele a que não acobertou a operação. O
-  campo só aparece quando as duas estão autorizadas: com a substituta ainda `em_contingencia`, os dois lados
-  vêm nulos, e a reconsulta da anterior mostra se ela foi autorizada. Nos outros modelos o campo é sempre
-  nulo.
+  campo não aparece com a substituta ainda `em_contingencia`: os dois lados vêm nulos, e a reconsulta da
+  anterior mostra se ela foi autorizada. Na NF-e e na NFC-e, com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, só a
+  substituta está autorizada, e a anterior segue sem resposta: reconsulte-a, e cancele-a se vier autorizada.
+- Documento fiscal novo, sem `substitui_referencia` (substituição fiscal, complemento, ajuste, estorno), não é
+  tentativa da venda e sai com a original autorizada. Na NFS-e e na NFC-e, a nota que entrou no lugar da original
+  passa a ser a da venda: ela barra outra tentativa e aparece em `outra_nota_da_venda`.
+- As rotas `/v1` não têm identificador de venda: o documento emitido só por elas não é conferido.
+- Dois pedidos de cancelamento ao mesmo tempo: um evento só vai ao autorizador, e o outro pedido recebe 409, para
+  repetir, ou `ja_existia: true` com o evento já enviado. Nesse caso vale a justificativa registrada, a do evento
+  em `prova_evento`, e não a do segundo pedido.
+- A venda é conferida de novo na hora do envio. Barrada ali, a tentativa termina `erro_envio` e nada vai ao
+  autorizador. O documento já emitido em contingência continua `em_contingencia` e na fila: cancele a outra
+  nota, e ele é transmitido. Já foi entregue, e por isso sai em dois casos: a NFC-e off-line com a NFC-e normal da
+  venda autorizada, que só então pode ser cancelada por substituição; e a NF-e ou NFC-e nas últimas 6 horas do
+  prazo dela, se a anterior continua sem resposta.
+- "Não consta" (217) não é definitivo: `/reconsultar` em `erro_envio` pergunta de novo ao autorizador (menos na NFS-e).
+- Se uma queda deixar duas substitutas da mesma venda sem desfecho, `/regularizar` responde 409 nas duas: cada
+  uma barra a outra. Chame `/reconsultar` em cada uma: a que o autorizador não conhece deixa de barrar, e a
+  outra pode sair.
 - Com a substituta emitida em contingência (`tpEmis` 4, 5 ou 9), foi ela que acobertou: cancele a anterior.
   Na NFC-e, o caminho é o cancelamento por substituição (`tipo: cancelamento_substituicao`, evento 110112),
   referenciando a de contingência, em até 168 horas da autorização, prazo que a UF pode reduzir (MOC 7.0
@@ -1328,8 +1464,15 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
 - `vTotNF` é igual a `vLiq` nas competências de 2026 e soma `vCBS` e `vIBSTot` a partir de 2027 (Anexo I v1.02,
   E1555). `vLiq` já vem sem o ISSQN retido. Até a competência 28/02/2027, o valor a cobrar é o `vLiq`: ver Avisos
   na resposta.
-- `GET /v2/capacidades`, em `conteudo_fiscal` da `nfse-nacional`, diz o que o pedido aceita. `obra`, `gTribSN` e
+- `GET /v2/capacidades`, em `conteudo_fiscal` da `nfse-nacional`, diz o que o pedido aceita. `gTribSN` e
   `opSimpNac` 4 não são aceitos.
+- Construção civil: `documento.serv.obra` é obrigatório nos 13 subitens da E0370 (07.02 a 07.08, 07.17, 07.19 e
+  14.14.03 e 14.14.04), com um entre `cObra` (CNO ou CEI), `cCIB` e `end`. Nos do item 7, `IBSCBS.imovel` não é
+  informado (E0931). Obra no exterior só leva `end.endExt`.
+- Importação de serviço: com `documento.tpEmit` 2 (tomador) ou 3 (intermediário), o `emitente` é quem importa, e
+  `documento.prest` é o prestador do exterior. Exige `cMotivoEmisTI` 1, `cNBS`, `comExt`, `infoCompl.docRef` e o
+  ISSQN tributável e retido por quem emite (`tribISSQN` 1, `tpRetISSQN` igual ao `tpEmit`). Não informe `toma` (2)
+  nem `interm` (3): saem do `emitente`.
 - Na simulação, a nota sai da DPS enviada e as contas são as do Anexo I pela competência. O que a DPS não traz (a
   alíquota do ISSQN que o município parametriza, o redutor da compra governamental) fica fora da nota.
 - Substituição: `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`, com a `referencia` da nota nova
@@ -1338,12 +1481,214 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
   confirma a troca.
 - Competência retroativa: o regime é o da data de competência. `regTrib.opSimpNac` do pedido é conferido com o
   cadastro (`regime_inicio` e `regimes_anteriores` em `PUT /v1/me/config-fiscal`); divergência é 422 E0160.
-- A prova não tem `nProt`: traz `chave` (50 posições, com a inscrição do prestador da DPS), `nNFSe`, `dhProc`
+- A prova não tem `nProt`: traz `chave` (50 posições, com a inscrição de quem emite a DPS), `nNFSe`, `dhProc`
   e `tpAmb`. Município de rota municipal: 422 `MUNICIPIO_NAO_ADERENTE`, que aponta para
   `POST /v2/nfse-municipal/documentos`; sem driver registrado, é lá que sai 422 `MUNICIPIO_SEM_DRIVER`.
 - Evento sem desfecho provado (queda, tempo esgotado ou SOAP Fault do município depois do envio) é `situacao_incerta`, com 504
   `AUTORIZADOR_INACESSIVEL` e `pode_ter_sido_processada`. Só a consulta feita depois do último envio, que não
   acha o evento, o torna `nao_registrado`.
+
+## Pagamento depois da emissão (ECONF)
+
+O pagamento que acontece depois da nota autorizada é informado pelo evento de conciliação financeira (110750, NT
+2024.002 v1.00), na NF-e e na NFC-e, em `POST /v2/{modelo}/documentos/{referencia}/eventos`. A nota não muda.
+
+Exemplo: venda de R$ 300,00 no crediário, com a nota emitida com `tPag` `05` (crédito da loja). O cliente paga a
+primeira parcela, R$ 150,00, por PIX em 10/01/2027. No dia do pagamento, registre:
+
+```json
+{
+  "tipo": "conciliacao_financeira",
+  "idempotencia": "crediario-1001-parcela-1",
+  "dados": {
+    "detPag": [
+      {"indPag": "1", "tPag": "17", "vPag_cents": 15000, "dPag": "2027-01-10"}
+    ]
+  }
+}
+```
+
+A resposta é a dos outros eventos: `estado` `registrado`, `sequencia` e `prova_evento.nProt`, que o cancelamento
+usa. A segunda parcela é outro pedido, com outra `idempotencia`, e sai na sequência seguinte (até 99 por nota).
+Vários pagamentos podem ir juntos: `detPag` leva de 1 a 100.
+
+- `dPag` é a data em que o pagamento se efetivou, `AAAA-MM-DD`, sem hora; futura é recusada (657). Pagamento
+  agendado se informa depois de efetivado.
+- `tPag` é o código da tabela de meios de pagamento do Portal da NF-e; `99` pede `xPag`.
+- `CNPJPag` e `UFPag` são o estabelecimento que recebeu, quando não é o emitente. No XSD oficial, `CNPJIF`, `tBand` e
+  `cAut` só cabem depois deles: para informar a bandeira ou a autorização do cartão, informe também os dois.
+- `CNPJReceb` e `UFReceb` são o beneficiário, quando não é o emitente.
+- CNPJ com letras não cabe neste leiaute: 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.
+
+`prova_evento.cStat` é `135` ou `136`, e nos dois o evento está registrado. O `136` diz que o autorizador do evento ainda
+não tinha a nota na base dele. **Não envie de novo**: com outra `idempotencia`, o pagamento sairia em dobro. Vale para todos
+os eventos desta seção e das seguintes.
+
+Pagamento registrado errado se cancela pelo protocolo e se registra de novo:
+
+```json
+{
+  "tipo": "cancelamento_conciliacao",
+  "idempotencia": "crediario-1001-parcela-1-estorno",
+  "dados": {"nProtEvento": "342270000000001"}
+}
+```
+
+`nSeqEvento` (1 a 99) só é preciso se a conciliação foi registrada por outro sistema.
+
+Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), o evento fica
+`situacao_incerta`. Repita o mesmo pedido, com a mesma `idempotencia`. Se a resposta já foi gravada, ela volta com o
+protocolo, sem novo envio. Se não, sai o mesmo evento, na mesma sequência, e o que já estava registrado volta 573. Com o
+mesmo pedido ainda em andamento, a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`: espere e repita. Não troque a
+`idempotencia`: seria outro pagamento. A reconsulta também fecha o evento quando o autorizador da nota o lista. Na NF-e quem registra é a SVRS e quem responde
+a consulta é a UF; se ela não listar o evento, ele continua `situacao_incerta`.
+`nao_registrado` com `rejeicao.cStat` `573` é a sequência já usada por outro sistema: repita, e sai na próxima.
+
+Pela NT o evento é facultativo, mas norma estadual pode exigi-lo. Em **Goiás**, o pagamento registrado depois da
+emissão é informado por ECONF, nos termos da NT 2024.002 (IN 1.608/2025-GSE, art. 4º, parágrafo único):
+
+- vale para operações com mercadorias em NF-e e NFC-e pagas por meio eletrônico: cartão, PIX e demais do Sistema de
+  Pagamentos Brasileiro (arts. 1º e 2º). O MEI está fora (art. 1º, § 2º);
+- a transmissão não integrada está autorizada até 31/12/2026 (art. 6º-A, da IN 1.640/2026-GSE). Integrado é o
+  sistema de pagamento ligado ao emissor: essa ligação é do seu sistema, não desta API;
+- início, pela receita bruta de 2024 (IN 1.644/2026-GSE): acima de R$ 4,8 milhões, 01/11/2025 para os CNAE listados na
+  norma e 01/06/2026 para os demais; de R$ 360 mil a R$ 4,8 milhões, 01/11/2026; até R$ 360 mil, 01/02/2027.
+
+A API não conhece a receita nem o CNAE da empresa e não confere essa obrigação: não recusa nem exige nada por ela.
+
+## Entrega da NF-e: comprovante e insucesso
+
+O canhoto assinado é informado pelo evento 110130 (NT 2021.001 v1.01), no mesmo caminho e com as mesmas regras de hash, data
+e coordenada do insucesso, abaixo:
+
+```json
+{
+  "tipo": "comprovante_entrega",
+  "idempotencia": "pedido-1001-entrega",
+  "dados": {
+    "dhEntrega": "2027-01-11T10:05:00-03:00",
+    "nDoc": "1234567",
+    "xNome": "Recebedor de Exemplo",
+    "hashComprovante": "qUqP5cyxm6YcTAhz05Hph5gvu9M="
+  }
+}
+```
+
+`nDoc` (2 a 20 caracteres) e `xNome` (2 a 60) são de quem assinou. São dado pessoal: a API só os põe no XML do evento. O
+`cancelamento_comprovante` (110131) usa o protocolo dele. Quem recebe os dois é o Ambiente Nacional.
+
+A tentativa de entrega que falhou é informada pelo evento 110192 (NT 2023.005 v1.02), em
+`POST /v2/{modelo}/documentos/{referencia}/eventos`. Só a NF-e tem, quem gera é o emitente, e é para entrega sem CT-e: com
+transportadora, o evento é o do CT-e. Pela NT é facultativo.
+
+```json
+{
+  "tipo": "insucesso_entrega",
+  "idempotencia": "pedido-1001-tentativa-2",
+  "dados": {
+    "dhTentativaEntrega": "2027-01-10T15:20:00-03:00",
+    "nTentativa": 2,
+    "tpMotivo": "1",
+    "hashTentativaEntrega": "qUqP5cyxm6YcTAhz05Hph5gvu9M="
+  }
+}
+```
+
+- `tpMotivo`: 1 recebedor não encontrado, 2 recusa do recebedor, 3 endereço inexistente, 4 outros. Só o 4 leva
+  `xJustMotivo` (25 a 250 caracteres), e nele ela é obrigatória.
+- `hashTentativaEntrega` é a prova da imagem (foto, assinatura). **A imagem não é enviada nem guardada pela API**: o seu
+  sistema calcula o hash e guarda a imagem. A conta é SHA-1, em Base64, do texto formado pela chave de acesso seguida da
+  imagem em Base64. Em Python:
+  `base64.b64encode(hashlib.sha1((chave + base64.b64encode(imagem).decode()).encode()).digest()).decode()`.
+- `latGPS` e `longGPS` são opcionais, em texto com seis casas (`"-16.686891"`). São dado pessoal: a API só os põe no XML
+  do evento, nunca em log nem na trilha.
+- `dhTentativaEntrega` e `dhHashTentativaEntrega` (opcional) levam fuso, e ficam entre a emissão da nota e agora (821 a
+  824).
+
+Enquanto um insucesso ou um comprovante vale, o autorizador recusa outro igual (825) e **recusa o cancelamento da NF-e (826)**. O
+`cancelamento_insucesso` (110193) usa o protocolo dele, `{"nProtEvento": "..."}`; o próximo insucesso sai na sequência
+seguinte (até 99 por nota).
+
+Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
+mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.
+
+## Transportadora escolhida depois da emissão (ator interessado)
+
+O evento 110150 (NT 2020.007 v1.10) autoriza um transportador a baixar o XML de uma NF-e já autorizada, pela distribuição
+de DF-e do Ambiente Nacional. Só a NF-e tem, e pela NT é facultativo.
+
+```json
+{
+  "tipo": "ator_interessado",
+  "idempotencia": "pedido-1001-transportadora",
+  "dados": {"autXML": {"CNPJ": "11444777000161"}, "tpAutorizacao": "0"}
+}
+```
+
+- `autXML` leva um `CNPJ` ou um `CPF`, um só. Cada transportador é um pedido, até 20 por nota. Não pode ser o emitente
+  (421), o destinatário (422) nem quem já está autorizado (423).
+- `tpAutorizacao` `1` permite que ele autorize subcontratado ou redespachado. **Com `1`, o evento sai com a declaração do
+  emitente que o leiaute exige (`xCondUso`)**; com `0`, não permite.
+- Não existe cancelamento: autorizado, fica autorizado.
+- O CNPJ precisa ser de emitente de CT-e ativo na UF: quem confere é o autorizador (371).
+- Aqui o autor é o emitente da nota.
+
+Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
+mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.
+
+**Sobre nota recebida**, o mesmo evento sai em `POST /v2/recebidos/{chave}/eventos`, com o XML completo já recebido. O autor
+é o CNPJ que a recebeu, e o motor lê da nota se ele é o destinatário ou outro:
+
+- **destinatário**: só com frete por conta dele (`modFrete` 1 ou 4; 449), e com `tpAutorizacao`, como acima;
+- **transportador contratado**, que autoriza o subcontratado ou o redespachado: **sem** `tpAutorizacao` (828) e com `ufAutor`
+  se a nota não traz a UF dele. Quem recebeu a nota sem ser emitente nem destinatário assina como transportador: não use
+  se você a recebeu por outro motivo (contador, por exemplo). O autorizador confere se ele é emitente de CT-e (448) e se quem
+  o autorizou deixou (831).
+
+Repetir o pedido sem resposta reenvia o mesmo evento, na mesma sequência. Se o autorizador responde 573 a essa repetição, o
+evento fica `situacao_incerta`, nada mais é enviado, e a reconsulta o fecha quando a consulta da nota o lista.
+
+## Prorrogação da suspensão do ICMS na remessa para industrialização
+
+A remessa para industrialização por encomenda sai com o ICMS suspenso, e o emitente pode pedir mais 180 dias duas vezes
+(NT 2015.001 v1.30): `prorrogacao_1_prazo` (111500) e `prorrogacao_2_prazo` (111501). Só a NF-e tem, e **só São Paulo e
+Minas Gerais atendem**: nota de outra UF é recusada antes do envio.
+
+```json
+{
+  "tipo": "prorrogacao_1_prazo",
+  "idempotencia": "remessa-2001-prazo-1",
+  "dados": {
+    "itemPedido": [
+      {"numItem": 1, "qtdeItem_dec": "10"},
+      {"numItem": 2, "qtdeItem_dec": "3.5"}
+    ]
+  }
+}
+```
+
+- `numItem` é o número do item na NF-e, e `qtdeItem_dec`, a quantidade dele a prorrogar, até a da nota.
+- Em **Minas Gerais** o pedido leva todos os itens com a quantidade toda; o parcial é recusado antes do envio.
+- O protocolo da NF-e vai sozinho, lido da autorização. Os pedidos se somam: cada um é um evento. O limite é
+  de 99 por nota, contados juntos os pedidos de 1º e de 2º prazo e os cancelamentos.
+
+**Evento registrado não é pedido deferido.** O Fisco responde depois, com um evento que ele assina (411500 a 411503), e a
+última resposta é a que vale. Ela chega pela distribuição de DF-e: sincronize com `POST /v2/recebidos/sincronizar`, e
+`GET /v2/nfe/documentos/{referencia}/eventos` a mostra em `respostas_fisco`, dentro do evento respondido:
+
+- no pedido, `statPrazo` (0 fora do prazo; 1 dentro) e, por item, `statPedido` (1 deferido; 2 indeferido) e `justStatus`;
+- no cancelamento, `statCancPedido` (1 deferido; 2 indeferido) e `justStatus`.
+
+Lista vazia é resposta que ainda não chegou aqui, e não indeferimento. Pedido deferido impede o cancelamento da NF-e (811).
+
+Para desistir, `cancelamento_prorrogacao_1` (111502) ou `cancelamento_prorrogacao_2` (111503), com `{"nProtEvento": "..."}`,
+o protocolo do pedido. Pedido feito por outro sistema leva também `nSeqEvento`. **Cada pedido tem um cancelamento só**: depois
+de registrado, outro para o mesmo pedido é 409, mesmo que o Fisco indefira o primeiro. O do 1º prazo só é deferido depois do
+cancelamento do 2º.
+
+Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`), repita o mesmo pedido com a
+mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.
+Quem recebe é a SEFAZ da nota, e por isso a reconsulta do evento também resolve a dúvida.
 
 ## DC-e e valores inteiros
 
@@ -1351,7 +1696,8 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
   declarados pelo operador em `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`. `null` é não declarado; papel fora
   da lista é `409 CAPACIDADE_INDISPONIVEL` na emissão (ONB-181).
 - `_cents` e `_ppm` são inteiros JSON no corpo da emissão e da venda, em todo modelo; texto ou número com casas é
-  422. Nos eventos é o contrário: `dados` só leva texto, e centavos vão como `"5000"`.
+  422. Nos eventos é o contrário: `dados` só leva texto, e centavos vão como `"5000"`. A exceção são os
+  eventos com `dados` tipado da NF-e e da NFC-e (`vPag_cents` e `nTentativa` são inteiros).
 
 ## Avisos na resposta
 
@@ -1375,6 +1721,30 @@ Em BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás, o `vTotDF
 Nas rotas da v1 que devolvem só o XML gerado (BP-e e variantes, NFCom, NFAg, NFGás, CT-e, CT-e OS e CT-e
 Simplificado), os mesmos códigos vêm no cabeçalho `X-Aviso`, separados por vírgula.
 
+### Alertas da SEFAZ (`cStat` 120)
+
+Desde 05/10/2026 a SEFAZ pode responder 120, "Autorizado o uso da NF-e, com alerta" (NT 2026.002 v1.11, §2). A nota
+está autorizada: o estado é `autorizado`, com `prova.cStat` 120. Não a corrija nem emita de novo. Cada alerta (até 5)
+vem em `avisos`, com `codigo` `ALERTA_SEFAZ_<cMsg>` (`ALERTA_SEFAZ` quando a SEFAZ não manda o código) e o texto da
+SEFAZ em `mensagem`, até 255 caracteres; compare pelo prefixo, porque a lista de códigos é da SEFAZ. Vem na emissão,
+na repetição, na consulta e na reconsulta. A rejeição também pode trazer alertas, e continua rejeição. O aviso de
+webhook tem o corpo mínimo de sempre: leia o documento para ver os alertas. Na `/v1` não há campo novo: `cstat` traz
+120 e os alertas estão no `protNFe` do `xml_autorizado`.
+Autorização que chega sem o protocolo desta nota, de outro ambiente ou de outro XML fica em `situacao_incerta`, nunca
+`rejeitado`: reconsulte.
+NF-e ou NFC-e que uma versão anterior gravou como `rejeitado` com `cStat` 120 aparece agora em `situacao_incerta` e em
+`GET /v2/pendentes`. Chame `/reconsultar`: ela vira `autorizado` com a prova, sem nova emissão. Até lá a venda não
+aceita outra nota (409 `TENTATIVA_ANTERIOR_NAO_FINAL`). Se a venda já tinha sido reemitida com a mesma chave, reconsulte
+qualquer das duas: a autorizada fica com a chave, e a outra termina `rejeitado` com 204. A substituta em contingência que
+ainda não saiu espera a primeira: sem resposta sobre ela, `/regularizar` devolve 504 com a referência e a chave da
+primeira, e nada é transmitido. Quando faltam 6 horas ou menos para o prazo de transmissão da substituta, ou ele já
+venceu, ela sai mesmo assim, com a primeira em `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: reconsulte a
+primeira, e cancele-a se vier autorizada. A EPEC sem o evento registrado, que não tem impresso, continua esperando,
+salvo se o autorizador respondeu 573 ou 485 ao evento (ele já o tem).
+Com a primeira já autorizada, essa EPEC só sai quando a consulta da chave dela traz o registro do evento: até lá,
+504 com a referência da primeira, e ela segue pendente.
+Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
+
 Três avisos falam de rejeição pelo autorizador:
 
 - `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 01/01/2027 em diante com CBS zero (rejeição 326). Com o regime do emitente em
@@ -1384,9 +1754,125 @@ Três avisos falam de rejeição pelo autorizador:
 - `SIMPLES_REGRA_ADIADA`: NFCom, BP-e ou CT-e em produção até 28/02/2027 com `gTribSN` que não corresponde ao
   regime do emitente (rejeições 1101 e 1103 a 1106). O documento sai agora e é recusado a partir de 01/03/2027.
 
+Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
+
+- `LIMITE_DO_VAREJO`: `vNF` acima de R$ 200.000,00 na NFC-e e na NF-e com `tpImp` 6 (rejeição 780). É o valor padrão;
+  a UF pode ter outro, e a SEFAZ pode rejeitar a nota.
+- `DANFE_DIFERE_DO_TPIMP`: o XML leva o `tpImp` pedido, mas o PDF daqui não segue o campo. O `a4` sai sempre em
+  paisagem, e o DANFE Simplificado Tipo 2 (`tpImp` 6) ainda não tem impresso.
+- `DHSAIENT_FORA_DO_ACEITO`: `dhSaiEnt` a mais de 30 dias da emissão, ou saída antes dela (rejeições 504 a 506).
+- `IEST_EM_OPERACAO_INTERNA`: `emitente.IEST` com `idDest` 1 (rejeição 347, com exceção em algumas UFs).
+- `SUFRAMA_SEM_INSCRICAO`: `motDesICMS` 7 sem `destinatario.ISUF` (rejeição 625).
+- `REGIME_ESPECIAL_FORA_DO_PADRAO`: `procRef` com `tpAto` 08 ou 10 e `nProc` fora do padrão da UF do emitente, também
+  na NFC-e (rejeição 941; hoje só o PR publicou o padrão, `NNNNN/AAAA`).
+- `DEFENSIVO_SEM_RECEITUARIO` e `RECEITUARIO_SEM_DEFENSIVO`: item de defensivo agrícola sem o receituário, ou o
+  contrário (rejeições 835 e 309).
+- `ANIMAL_SEM_GUIA`: gado bovino sem guia de trânsito, com emitente na BA, em GO, no MA ou em MT (rejeição 836).
+- `GUIA_ANIMAL_SEM_ANIMAL` e `GUIA_VEGETAL_SEM_VEGETAL`: guia sem o produto dela (rejeições 310 e 312).
+- `GTIN_14_COM_ZERO_A_FRENTE`: `cEAN` ou `cEANTrib` de 14 dígitos que começa com zero, também na NFC-e. A nota sai.
+- `UNIDADE_TRIBUTAVEL_DIVERGENTE`: `vUnTrib` x `qTrib` diferente do `vProd`, também na NFC-e (rejeição 630).
+- `RECOPI_INVALIDO`: `nRECOPI` fora da estrutura ou com dígito errado (rejeição 350).
+- `IDENTPROD_FORA_DO_LEIAUTE`: `identProd` sem `cIdentProd`, ou NCM 85171300 sem o tipo 04 (inclusive sem
+  `identProd` ou sem `tpIdentProd`), também na NFC-e.
+  O leiaute pede, mas nenhuma regra recusa.
+- `TPATO_FORA_DA_SEFAZ`: `procRef` com `tpAto` e `indProc` diferente de 0, também na NFC-e. O leiaute pede, mas nenhuma
+  regra recusa.
+- `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota sem XML autorizado na conta, ou uma `refNFeSig`. Se for
+  NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).
+- `CFOP_DE_COMBUSTIVEL_SEM_COMB`: CFOP de combustível ou lubrificante sem o grupo `comb`, também na NFC-e (rejeição 660).
+- `COMBUSTIVEL_SEM_ENCERRANTE`: produto vendido na bomba, na NFC-e ou na NF-e com `tpImp` 6, sem `comb.encerrante`
+  (rejeição 378).
+- `ALIQUOTA_MONOFASICA_DIFERENTE`: alíquota do ICMS monofásico diferente da tabela do Portal na data da emissão, também na
+  NFC-e. Nenhuma regra recusa; confira se o imposto foi retido em outra vigência.
+- `ICMS_RETIDO_DIVERGENTE`: no CST 61, `vICMSMonoRet` diferente de `qBCMonoRet` x `adRemICMSRet`, também na NFC-e. Nenhuma
+  regra recusa.
+- `CST_NO_SIMPLES_NACIONAL`: emitente com CRT 1 e CST no lugar do CSOSN, também na NFC-e (rejeição 590). Os CST do ICMS
+  monofásico (02, 15, 53 e 61) não avisam. No CRT 4 (MEI) o CST comum é recusado (782), menos com `idDest` 3,
+  em que também só avisa.
+- `ALIQUOTA_IBS_CBS_SEM_TABELA`: desde 2027, item com `gIBSCBSMono`, também na NFC-e. A tabela oficial das alíquotas não foi
+  publicada: confira a alíquota e o valor cobrado antes.
+- `TOTAL_MONOFASICO_DIVERGENTE`: desde 2027, `vTotIBSMonoItem` ou `vTotCBSMonoItem` diferente do valor próprio mais o da
+  retenção, também na NFC-e (rejeições 1070 e 1071, ainda sem data).
+
+## Combustíveis e botijão de gás
+
+`itens[].comb` leva o grupo de combustíveis e lubrificantes na NF-e e na NFC-e. Item de um botijão de 13 kg na NFC-e, com o
+ICMS monofásico cobrado antes (CST 61, que vale também no Simples):
+
+```json
+{
+  "cProd": "P13",
+  "xProd": "BOTIJAO DE GAS 13 KG",
+  "NCM": "27111910",
+  "CEST": "0601100",
+  "CFOP": "5656",
+  "uCom": "UN",
+  "qCom_dec": "1.0000",
+  "vUnCom_dec": "110.00",
+  "vProd_cents": 11000,
+  "uTrib": "KG",
+  "qTrib_dec": "13.0000",
+  "vUnTrib_dec": "8.4615384615",
+  "indTot": "1",
+  "comb": {
+    "cProdANP": "210203001",
+    "descANP": "GLP",
+    "pGLP_ppm": 1000000,
+    "UFCons": "GO"
+  },
+  "ICMS": {
+    "orig": "0",
+    "CST": "61",
+    "qBCMonoRet_dec": "13.0000",
+    "adRemICMSRet_dec": "1.4700",
+    "vICMSMonoRet_cents": 1911
+  },
+  "PIS": {
+    "CST": "04"
+  },
+  "COFINS": {
+    "CST": "04"
+  }
+}
+```
+
+- O botijão é vendido por unidade e tributado em quilogramas: `uTrib` é a da tabela do ICMS monofásico (rejeição 854).
+- No total vão `qBCMonoRet_dec` e `vICMSMonoRet_cents`, a soma dos itens. O valor não entra no `vNF`.
+- A quantidade do item tem até quatro casas. A do total é a soma arredondada para duas, com um centésimo de tolerância; o XML
+  leva a soma do motor.
+- `pGLP_ppm`, `pGNn_ppm` e `pGNi_ppm` somam 1000000 (855). Com gás natural, a NF-e para revenda leva também `origComb` (909).
+- CST 02, 15, 53 ou 61 sem `comb` é recusado (959), e produto da tabela com outro CST também (960). Lubrificante não está nela:
+  use o CST ou o CSOSN dele, com `comb`.
+- As alíquotas monofásicas do IBS e da CBS são as que você informar: a tabela oficial delas ainda não foi publicada.
+
+## O que a NF-e passou a recusar
+
+Recusas com `422 REGRA_LEIAUTE` de pedidos que o motor aceitava e a SEFAZ rejeita. Quem decide a data é o `dhEmi`, em
+Brasília; `simulacao` segue a data de homologação. A repetição de uma referência já gravada devolve a mesma nota.
+
+| Rejeição | O que recusa | Homologação | Produção |
+|---|---|---|---|
+| 681 | `NFref.refNF` (modelos 1 e 2) | 01/09/2026 | 05/10/2026 |
+| 682 | `NFref.refNFP`; a contranota referencia a NF-e do produtor em `refNFe` | 01/09/2026 | 05/10/2026 |
+| 924 | `NFref.refECF` | 01/09/2026 | 05/10/2026 |
+| 679 | NF-e de saída, com `finNFe` 1 ou 3, que referencia NFC-e, CF-e ou NF-e da conta com `tpImp` 6 | 01/09/2026 | 14/12/2026 |
+| 375 | CFOP 5.929 ou 6.929 com `refNFe` de NFC-e | 01/09/2026 | 14/12/2026 |
+| 817 | `uTrib` (ou `uCom`, sem ela) diferente da unidade do NCM na exportação e nos CFOP vinculados a ela | sempre | sempre |
+| 255 | `finNFe` 4 com mais de um `NFref` | sempre | sempre |
+
+Na NFC-e, e na NF-e com `tpImp` 6, também é recusado o `indTot` 0 (774). A 704,
+`dhEmi` mais de 5 minutos antes da recepção, quem confere é a SEFAZ.
+
+Os campos `gIdentificacaoAdicional` e `gContranotaPR` só são conferidos (1291 a 1302) na nota emitida desde 22/02/2027 em
+homologação e 22/03/2027 em produção.
+
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_proximo`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `numeracao.lacuna`, `recebido.novo`, `recebido.nsu_corrigido`, `recebido.nsu_negado`, `recebido.nsu_pulado`, `servico.degradado`.
+
+`servico.degradado` sai no máximo uma mudança por tenant e circuito a cada 15 minutos: o último aviso pode estar
+atrasado por essa janela. Vale o de maior `sequencia_aviso`, porque uma nova tentativa de um aviso antigo pode
+chegar depois do mais novo (ver [`WEBHOOKS.md`](../WEBHOOKS.md)).
 
 ## `pode_ter_sido_processada`
 
@@ -1457,6 +1943,7 @@ com o corpo igual. Confira no autorizador se o documento saiu antes de emitir co
 | `CERTIFICADO_CPF_DIVERGENTE` | 422 | não | ative o e-CPF do produtor em POST /v1/me/certificados |
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | não | aguarde a fonte oficial de contingência por documento; nenhum modo alternativo é ativado por parâmetro |
+| `CORPO_GRANDE_DEMAIS` | 413 | não | reduza o corpo ou divida o pedido; nada foi processado |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
 | `CREDENCIAL_MUNICIPAL_AUSENTE` | 422 | não | cadastre a credencial do tenant no município em POST /v1/credenciais-municipais |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
@@ -1475,6 +1962,7 @@ com o corpo igual. Confira no autorizador se o documento saiu antes de emitir co
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | sim | aguarde e repita a mesma requisição; a chave de idempotência garante um só documento |
+| `IMPORTACAO_ARQUIVO_INVALIDO` | 422 | não | corrija o que `detail` aponta (cabeçalho, separador, codificação, aspas ou tamanho) e envie de novo |
 | `LEIAUTE_INDISPONIVEL_NA_DATA` | 422 | não | transmita a partir de `vigente_desde`, em `detalhes`, com o mesmo pedido; GET /v2/capacidades?data= diz o leiaute de cada dia |
 | `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o autorizador |

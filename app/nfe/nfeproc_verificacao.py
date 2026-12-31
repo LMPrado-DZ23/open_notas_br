@@ -20,6 +20,13 @@ from signxml.exceptions import InvalidCertificate
 
 from app.core.erro_seguro import falha_do_xsd
 from app.nfe.validacao import MAX_XML_BYTES, _base, _parse_xml, _parser_seguro
+from app.nfe.veredito import (
+    CSTAT_AUTORIZADA,
+    aparar_protocolo,
+    sem_espaco,
+    texto_do_protocolo,
+    tirar_alertas,
+)
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 from notasbr.xmldsig import NS_DSIG, algoritmo_fora_do_leiaute, instante_do_documento
 
@@ -94,6 +101,25 @@ def _certificado_embutido(signature: etree._Element) -> str:
     )
 
 
+def inf_prot_de(protocolo_xml: bytes) -> etree._Element:
+    """O `infProt` único de um `protNFe`."""
+    return _filho_unico(
+        _parse_xml(protocolo_xml, contexto="protNFe"), f"{{{NS_NFE}}}infProt", "infProt"
+    )
+
+
+def conferir_protocolo(inf_prot: etree._Element, *, tp_amb: str, digest: str | None) -> None:
+    """O `infProt` é deste ambiente e, se traz o `digVal` (opcional no leiaute), do XML com este `DigestValue`.
+
+    Conferência única do vínculo entre o protocolo e a nota: a da resposta síncrona (`app.nfe.servico`) e a do `nfeProc`
+    trazido por consulta ou recibo (`verificar_nfeproc`)."""
+    if texto_do_protocolo(inf_prot, "tpAmb") != tp_amb:
+        raise _erro("ambiente_divergente", "tpAmb do protocolo diverge do esperado")
+    dig_val = texto_do_protocolo(inf_prot, "digVal")
+    if dig_val is not None and dig_val != digest:
+        raise _erro("digval_divergente", "digVal do protocolo diverge do DigestValue assinado")
+
+
 def verificar_nfeproc(
     xml: bytes,
     *,
@@ -105,7 +131,7 @@ def verificar_nfeproc(
     if len(xml) > MAX_XML_BYTES:
         raise _erro("tamanho", f"XML excede o limite de {MAX_XML_BYTES} bytes")
     try:
-        raiz = _parse_xml(xml, contexto="procNFe")
+        raiz = aparar_protocolo(tirar_alertas(_parse_xml(xml, contexto="procNFe")))
     except Exception as exc:
         if isinstance(exc, NfeProcInvalido):
             raise
@@ -152,16 +178,22 @@ def verificar_nfeproc(
         raise _erro("ambiente_divergente", "tpAmb do infNFe diverge do esperado")
     prot = _filho_unico(raiz, f"{{{NS_NFE}}}protNFe", "protNFe")
     inf_prot = _filho_unico(prot, f"{{{NS_NFE}}}infProt", "infProt")
-    if inf_prot.findtext(f"{{{NS_NFE}}}chNFe") != chave:
+    if texto_do_protocolo(inf_prot, "chNFe") != chave:
         raise _erro("chave_divergente", "chNFe do protocolo diverge do infNFe")
-    if inf_prot.findtext(f"{{{NS_NFE}}}tpAmb") != tp_amb_esperado:
-        raise _erro("ambiente_divergente", "tpAmb do protocolo diverge do esperado")
-    digest = signature.findtext(
-        f"{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}Reference/{{{NS_DSIG}}}DigestValue"
+    digest = sem_espaco(
+        signature.findtext(
+            f"{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}Reference/{{{NS_DSIG}}}DigestValue"
+        )
     )
-    dig_val = inf_prot.findtext(f"{{{NS_NFE}}}digVal")
-    if not digest or dig_val != digest:
+    conferir_protocolo(inf_prot, tp_amb=tp_amb_esperado, digest=digest)
+    if not digest or texto_do_protocolo(inf_prot, "digVal") is None:
         raise _erro("digval_divergente", "digVal do protocolo diverge do DigestValue assinado")
+    protocolo = texto_do_protocolo(inf_prot, "nProt")
+    cstat = texto_do_protocolo(inf_prot, "cStat")
+    if not protocolo or cstat not in CSTAT_AUTORIZADA:
+        raise _erro(
+            "protocolo_nao_autoriza", "infProt sem nProt ou com cStat que não é autorização"
+        )
 
     try:
         XMLVerifier().verify(
@@ -181,8 +213,6 @@ def verificar_nfeproc(
     except Exception as exc:
         raise _erro("assinatura", f"XMLDSig NF-e inválida: {type(exc).__name__}") from exc
 
-    protocolo = inf_prot.findtext(f"{{{NS_NFE}}}nProt") or ""
-    cstat = inf_prot.findtext(f"{{{NS_NFE}}}cStat") or ""
     return NfeProcVerificado(
         chave=chave,
         tp_amb=tp_amb_esperado,
@@ -193,4 +223,4 @@ def verificar_nfeproc(
     )
 
 
-__all__ = ["NfeProcInvalido", "NfeProcVerificado", "verificar_nfeproc"]
+__all__ = ["NfeProcInvalido", "NfeProcVerificado", "conferir_protocolo", "verificar_nfeproc"]

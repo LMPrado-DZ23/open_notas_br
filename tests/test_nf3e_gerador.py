@@ -244,9 +244,11 @@ class TestConferencias:
         detalhe = erro.extras["detalhes"][0]
         assert detalhe["tag"] == "prod/vProd" and "G110 (435)" in detalhe["regra"]
 
-    def test_item_de_deducao_nao_e_montado(self, certificado) -> None:
-        erro = _recusa(certificado, itens=[item(cClass="5000101")])
-        assert erro.codigo == "CAPACIDADE_INDISPONIVEL"
+    def test_so_item_de_deducao_deixa_a_soma_negativa(self, certificado) -> None:
+        erro = _recusa(certificado, itens=[item(cClass="5000101")], vNF_cents=0)
+        assert erro.codigo == "REGRA_LEIAUTE"
+        negativos = {d["tag"] for d in erro.extras["detalhes"] if "soma negativa" in d["regra"]}
+        assert {"total/vProd", "total/ICMSTot/vBC", "total/IBSCBSTot/vBCIBSCBS"} <= negativos
 
     @pytest.mark.parametrize(
         ("grupo", "campo", "tag"),

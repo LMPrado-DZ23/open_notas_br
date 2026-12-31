@@ -121,12 +121,12 @@ def test_crt_3_nao_informa_csosn():
     assert erro.extras["detalhes"][0]["esperado"] == "CST"
 
 
-def test_crt_1_nao_informa_cst():
+def test_crt_1_com_cst_nao_e_recusado():
+    """N12-20 (590) é facultativa da UF: vira o aviso `CST_NO_SIMPLES_NACIONAL`."""
     corpo = pedido()
     corpo["emitente"]["crt"] = "1"
-    erro = _recusa(corpo)
-    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
-    assert erro.extras["detalhes"][0]["esperado"] == "CSOSN"
+    convertido = converter(PedidoV2In.model_validate(corpo), modelo_codigo="55")
+    assert "ICMS00" in convertido.conteudo.det[0]["imposto"]["ICMS"]
 
 
 def test_csosn_inexistente_no_xsd_e_regra_de_leiaute():
@@ -331,6 +331,11 @@ def test_instante_exige_fuso(texto, esperado):
         ("105", False, False, "processando"),
         ("302", False, False, "denegado"),
         ("539", False, False, "situacao_incerta"),
+        # O autorizador diz que autorizou ou processou, e a prova não veio.
+        ("100", False, False, "situacao_incerta"),
+        ("104", False, False, "situacao_incerta"),
+        ("120", False, False, "situacao_incerta"),
+        ("150", False, False, "situacao_incerta"),
         ("225", False, False, "rejeitado"),
     ],
 )

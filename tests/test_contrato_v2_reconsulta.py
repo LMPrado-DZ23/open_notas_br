@@ -134,9 +134,11 @@ async def _envelhecer(sessao_db, idempotencia: str) -> None:
 # ------------------------------------------------------------------ evento incerto (ONB-040)
 
 
+@pytest.mark.parametrize("de_outro_sistema", [False, True])
 async def test_evento_incerto_com_prova_na_consulta_vira_registrado_e_cancela(
-    cliente, tenant_pronto, transporte_falso, sessao_db
+    cliente, tenant_pronto, transporte_falso, sessao_db, de_outro_sistema
 ):
+    """O cancelamento é um só por nota: o registrado por outro sistema, com outra justificativa, também resolve o pedido."""
     await _consulta_cadastrada(sessao_db)
     cab = tenant_pronto["cabecalho"]
     await cliente.post(
@@ -145,6 +147,11 @@ async def test_evento_incerto_com_prova_na_consulta_vira_registrado_e_cancela(
     corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
     ref, chave = corpo["referencia"], doc["chave"]
     pedido_evento, evento_xml = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+    if de_outro_sistema:
+        evento_xml = re.sub(
+            "<xJust>.*</xJust>", "<xJust>Cancelada pelo outro sistema</xJust>", evento_xml
+        )
+        assert "outro sistema" in evento_xml
     digest = await _digest(sessao_db, chave)
     _responder(
         transporte_falso,
@@ -594,6 +601,7 @@ async def _evento_com_queda_depois_do_registro(
             cstat=cstat,
             protocolo="135260000000055",
             sequencia=int(sequencia[1]) if sequencia else 1,
+            registrado_em=datetime.now(UTC).isoformat(timespec="seconds"),
         )
 
     transporte_falso["impl"] = autoridade
@@ -763,6 +771,8 @@ async def test_pedido_de_antes_do_vinculo_na_intencao_acha_o_registro_pelo_texto
         .where(EventoV2.idempotencia.in_([outra["idempotencia"], pedido_evento["idempotencia"]]))
         .values(nfe_evento_id=None)
     )
+    # Naquela versão também não havia o instante do envio: quem data o registro é a prova.
+    await sessao_db.execute(update(NfeEvento).values(ultimo_envio_em=None))
     await sessao_db.commit()
     await _envelhecer(sessao_db, pedido_evento["idempotencia"])
     transporte_falso["impl"] = _proibido()

@@ -14,6 +14,7 @@ from app.core.resiliencia import registro_padrao
 from pypdf import PdfReader
 
 from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+from tests.golden_pdf import faixa_em_toda_folha
 
 
 @pytest.fixture(autouse=True)
@@ -47,8 +48,8 @@ async def test_pdf_da_nfe_autorizada_e_danfe_com_etag(cliente, tenant_pronto):
     assert resposta.headers["X-Sha256"] == resumo and resposta.headers["ETag"] == f'"{resumo}"'
     texto = " ".join(_texto(resposta.content).split())
     assert "DANFE" in texto
-    # Ambiente `simulacao`: marca própria, não a de homologação.
-    assert "SIMULAÇÃO \u2013 NÃO ENVIADO AO AUTORIZADOR \u2013 SEM VALOR FISCAL" in texto
+    # Ambiente `simulacao`: a faixa própria, não o texto de homologação.
+    assert faixa_em_toda_folha(resposta.content)
     assert "AMBIENTE DE HOMOLOGAÇÃO" not in texto
 
 
@@ -170,4 +171,4 @@ async def test_pdf_de_homologacao_tem_a_marca_de_homologacao_e_nao_a_de_simulaca
     )
     texto = " ".join(_texto(resposta.content).split())
     assert "EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO" in texto
-    assert "SIMULAÇÃO" not in texto
+    assert not faixa_em_toda_folha(resposta.content)
