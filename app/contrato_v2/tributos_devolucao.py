@@ -23,6 +23,10 @@ from app.contrato_v2.pedido import (
     _Coletor,
     _conferir_produto,
     _det,
+    _divergencias,
+    _imposto,
+    _modelo,
+    _prod,
     hash_canonico,
 )
 from app.contrato_v2.regras_referencias import modelo_da_chave
@@ -49,6 +53,7 @@ from app.contrato_v2.tributos_venda_schemas import (
     RecusaDaVendaOut,
     Situacao,
 )
+from app.core.ufs import codigo_existe
 from app.nfe import leiaute
 from app.rtc import nfe as rtc_nfe
 from app.tributario import incidencia, regimes
@@ -57,8 +62,18 @@ from notasbr.chave import chave_valida
 
 MOTOR: Final = f"open-notas-br/{regimes.VERSAO_REGRA}/devolucao-v1"
 VALORES_DO_ITEM: Final = ("vFrete_cents", "vSeg_cents", "vOutro_cents", "vTotTrib_cents")
-#: Grupos partidos inteiros. ICMS, PIS, COFINS, IPI e IBSCBS têm tratamento próprio.
-INTEIROS: Final = ("ICMSUFDest", "IS", "comb")
+#: Grupos de tributo do item. Os dois últimos vão inteiros; os outros dependem do código e do regime desta nota.
+TRIBUTOS: Final = (
+    "ICMS",
+    "PIS",
+    "COFINS",
+    "PISST",
+    "COFINSST",
+    "IPI",
+    "IBSCBS",
+    "ICMSUFDest",
+    "IS",
+)
 #: Do item original, o que não vai à devolução: é da operação de origem, ou é refeito aqui.
 SO_DA_ORIGEM: Final = frozenset(
     {
@@ -76,6 +91,12 @@ IBS_CBS_TRATADOS: Final = frozenset(
 )
 CGSN_59: Final = "Resolução CGSN 140/2018, art. 59, § 7º"
 NT_RTC: Final = "NT 2025.002-RTC v1.62"
+#: Documento que a devolução referencia em `refNFe` (MOC 7.0, Anexo I, BA02-34, 679), e onde a chave dele traz série e número.
+DOCUMENTOS: Final = {
+    "55": ("à NF-e", slice(22, 25), slice(25, 34)),
+    "65": ("à NFC-e", slice(22, 25), slice(25, 34)),
+    "59": ("ao CF-e", slice(22, 31), slice(31, 37)),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +130,8 @@ class _Item:
     fora: dict[str, int] = field(default_factory=dict)
     saida: dict[str, Any] = field(default_factory=dict)
     det: dict[str, object] | None = None
+    #: A mesma parte com todos os grupos da nota original: é o que foi cobrado.
+    cobrado: tuple[dict[str, Any], dict[str, object]] | None = None
     pendencias: list[PendenciaDaVendaOut] = field(default_factory=list)
     recusas: list[RecusaDaVendaOut] = field(default_factory=list)
 
@@ -133,6 +156,12 @@ class _Item:
                 campo=f"itens[{self.n}].{campo}", regra=regra, esperado=esperado, recebido=recebido
             )
         )
+
+    def recusa_na_original(self, erros: _Coletor) -> None:
+        self.recusas += [
+            recusa.model_copy(update={"campo": recusa.campo.replace("].", "].original.", 1)})
+            for recusa in recusas_do_item(erros, self.n)
+        ]
 
     def avisa(self, codigo: str, mensagem: str, fonte: str) -> None:
         self.avisos.setdefault(
@@ -181,8 +210,7 @@ def _quantidades(c: _Item) -> PartesDoItem | None:
 
 def _produto(c: _Item, partes: PartesDoItem, original: Mapping[str, Any]) -> dict[str, Any]:
     """Identificação, quantidade e valores. O desconto sai do valor do item, e por isso nunca passa dele."""
-    grupos = {"ICMS", "PIS", "COFINS", "PISST", "COFINSST", "IPI", "IBSCBS", *INTEIROS}
-    saida = {k: v for k, v in original.items() if k not in SO_DA_ORIGEM | grupos}
+    saida = {k: v for k, v in original.items() if k not in {*SO_DA_ORIGEM, *TRIBUTOS, "comb"}}
     saida |= {
         "CFOP": c.pedido.CFOP,
         "qCom_dec": partes.grupo({"qCom_dec": original["qCom_dec"]})["qCom_dec"],
@@ -237,12 +265,12 @@ def _codigo_do_icms(c: _Item, icms: Mapping[str, Any]) -> tuple[str, str] | None
     return None
 
 
-def _icms(c: _Item, partes: PartesDoItem, icms: Mapping[str, Any]) -> None:
+def _icms(c: _Item, icms: Mapping[str, Any]) -> None:
     achado = _codigo_do_icms(c, icms)
     if achado is None:
         return
     campo, codigo = achado
-    valores = partes.grupo({k: v for k, v in icms.items() if k not in {"CST", "CSOSN"}})
+    valores = {k: v for k, v in icms.items() if k not in {"CST", "CSOSN"}}
     if icms.get(campo) == codigo and not (c.compra and campo == "CSOSN"):
         c.saida["ICMS"] = {campo: codigo, **valores}
         return
@@ -276,19 +304,19 @@ def _icms(c: _Item, partes: PartesDoItem, icms: Mapping[str, Any]) -> None:
     c.saida["ICMS"] = {campo: codigo, **levados}
 
 
-def _contribuicoes(c: _Item, partes: PartesDoItem, original: Mapping[str, Any]) -> None:
+def _contribuicoes(c: _Item, grupos: Mapping[str, Any]) -> None:
+    leva = not c.compra or c.nota.destacar_pis_cofins
     for tributo in ("PIS", "COFINS"):
-        grupo = original.get(tributo)
+        st = grupos.get(f"{tributo}ST")
+        if st is not None and leva:
+            c.saida[f"{tributo}ST"] = st
+        elif st is not None:
+            c.deixa_fora({f"v{tributo}ST_cents": st.get(f"v{tributo}_cents")})
+        grupo = grupos.get(tributo)
         if grupo is None:
             continue
-        leva = not c.compra or c.nota.destacar_pis_cofins
         codigo = getattr(c.pedido.codigos, tributo) or (None if c.compra else grupo["CST"])
-        valores = partes.grupo({k: v for k, v in grupo.items() if k != "CST"})
-        st = original.get(f"{tributo}ST")
-        if st is not None and leva:
-            c.saida[f"{tributo}ST"] = partes.grupo(st)
-        elif st is not None:
-            c.deixa_fora(partes.grupo({k: v for k, v in st.items() if k == f"v{tributo}_cents"}))
+        valores = {k: v for k, v in grupo.items() if k != "CST"}
         if codigo is None:
             c.falta(
                 f"codigos.{tributo}",
@@ -304,13 +332,12 @@ def _contribuicoes(c: _Item, partes: PartesDoItem, original: Mapping[str, Any]) 
         c.saida[tributo] = {"CST": codigo, **valores}
 
 
-def _ipi(c: _Item, partes: PartesDoItem, ipi: Mapping[str, Any] | None) -> None:
+def _ipi(c: _Item, partes: PartesDoItem, valores: Mapping[str, Any] | None) -> None:
     codigo = c.pedido.codigos.IPI
-    if ipi is None:
+    if valores is None:
         if codigo is not None:
             c.recusa("codigos.IPI", "a nota original não tem IPI", esperado=None, recebido=codigo)
         return
-    valores = partes.grupo(ipi)
     if codigo is not None:
         c.saida["IPI"] = {**valores, "CST": codigo}
     elif valores.get("vIPI_cents"):
@@ -323,23 +350,39 @@ def _ipi(c: _Item, partes: PartesDoItem, ipi: Mapping[str, Any] | None) -> None:
         }
 
 
-def _ibs_cbs(c: _Item, partes: PartesDoItem, ibscbs: Mapping[str, Any] | None) -> None:
+def _ibs_cbs_da_origem_confere(c: _Item) -> None:
+    """Antes de partir: a divisão lê dentro do grupo, e o `gIBSCBSMono` e o `gCredPresIBSZFM` são árvores livres no pedido."""
+    ibscbs = c.pedido.original.IBSCBS
     if ibscbs is None:
         return
-    estranhos = sorted(set(ibscbs) - IBS_CBS_TRATADOS)
-    if estranhos or "gTribCompraGov" in ibscbs.get("gIBSCBS", {}):
+    erros = _Coletor()
+    arvore = _modelo(ibscbs, f"itens[{c.n}].IBSCBS", erros) or {}
+    alvo = leiaute.elemento("det/imposto/IBSCBS")
+    _divergencias(leiaute.conferir(alvo, arvore, onde="IBSCBS"), erros)
+    c.recusa_na_original(erros)
+    estranhos = sorted(set(ibscbs.model_dump(exclude_none=True)) - IBS_CBS_TRATADOS)
+    if ibscbs.gIBSCBS is not None and ibscbs.gIBSCBS.gTribCompraGov is not None:
+        estranhos.append("gTribCompraGov")
+    if estranhos:
         c.recusa(
             "original.IBSCBS",
             "grupo do IBS e da CBS que esta rota não devolve",
             esperado=sorted(IBS_CBS_TRATADOS),
-            recebido=estranhos or ["gTribCompraGov"],
+            recebido=estranhos,
         )
+
+
+def _mes_da_original(nota: TributosDaDevolucaoIn) -> date:
+    """O `AAMM` da chave, já conferido por `_conferir_chave`."""
+    return date(2000 + int(nota.chave_original[2:4]), int(nota.chave_original[4:6]), 1)
+
+
+def _ibs_cbs(c: _Item, ibscbs: Mapping[str, Any] | None) -> None:
+    if ibscbs is None:
         return
-    chave = c.nota.chave_original
-    ano = 2000 + int(chave[2:4])
-    origem = date(ano, int(chave[4:6]), 1)
+    origem = _mes_da_original(c.nota)
     devido = incidencia.ha_incidencia(c.nota.data_emissao)
-    if devido and ano < 2027:
+    if devido and origem.year < 2027:
         c.avisa(
             "IBS_CBS_DE_TESTE_FORA",
             "a nota original é de antes de 2027, quando o IBS e a CBS eram só informados: a devolução sai sem o grupo",
@@ -347,7 +390,7 @@ def _ibs_cbs(c: _Item, partes: PartesDoItem, ibscbs: Mapping[str, Any] | None) -
         )
         return
     classificacao = {k: v for k, v in ibscbs.items() if k in {"CST", "cClassTrib", "indDoacao"}}
-    valores = {k: v for k, v in ibscbs.items() if k not in classificacao}
+    levados = {k: v for k, v in ibscbs.items() if k not in classificacao}
     if devido and not incidencia.ha_incidencia(origem):
         c.saida["IBSCBS"] = classificacao
         c.avisa(
@@ -356,7 +399,6 @@ def _ibs_cbs(c: _Item, partes: PartesDoItem, ibscbs: Mapping[str, Any] | None) -
             f"{incidencia.DOCUMENTO}; {NT_RTC}, UB13-30, exceção 1",
         )
         return
-    levados = partes.grupo(valores)
     if c.compra and c.crt != "3" and not c.nota.simples_regime_regular:
         if devido and levados:
             _ibs_cbs_fora(c, levados)
@@ -432,6 +474,17 @@ def _conferir(c: _Item) -> None:
     c.det = det
 
 
+def _guardar_o_cobrado(c: _Item, item_v2: dict[str, Any]) -> None:
+    erros = _Coletor()
+    item = ItemV2In(**item_v2)
+    det: dict[str, object] = {
+        "prod": _prod(item, _conferir_produto(item, c.n, erros), erros, c.n),
+        "imposto": _imposto(item, c.n, erros),
+    }
+    c.recusa_na_original(erros)
+    c.cobrado = item_v2, det
+
+
 def _tp_regime(nota: TributosDaDevolucaoIn) -> str | None:
     return "1" if nota.regime.crt in {"1", "2"} and nota.simples_regime_regular else None
 
@@ -456,19 +509,20 @@ def _calcular_item(
         )
     if "ICMS" not in original:
         c.falta("original.ICMS", "Falta o ICMS do item na nota original. Está no XML dela.")
+    _ibs_cbs_da_origem_confere(c)
     partes = _quantidades(c)
     if partes is None or c.recusas or c.pendencias:
         return c
-    c.saida = _produto(c, partes, original)
-    _icms(c, partes, original["ICMS"])
-    _contribuicoes(c, partes, original)
-    _ipi(c, partes, original.get("IPI"))
-    for grupo in ("ICMSUFDest", "IS"):
-        if grupo in original:
-            c.saida[grupo] = partes.grupo(original[grupo])
-    _ibs_cbs(c, partes, original.get("IBSCBS"))
+    produto = _produto(c, partes, original)
+    grupos = partes.grupo({tag: original[tag] for tag in TRIBUTOS if tag in original})
+    c.saida = {**produto, **{tag: grupos[tag] for tag in ("ICMSUFDest", "IS") if tag in grupos}}
+    _icms(c, grupos["ICMS"])
+    _contribuicoes(c, grupos)
+    _ipi(c, partes, grupos.get("IPI"))
+    _ibs_cbs(c, grupos.get("IBSCBS"))
     if not c.pendencias and not c.recusas:
         _conferir(c)
+        _guardar_o_cobrado(c, {**produto, **grupos})
     return c
 
 
@@ -484,6 +538,9 @@ NO_TEXTO: Final = (
     ("vBCST_cents", "base do ICMS-ST"),
     ("vICMSST_cents", "ICMS-ST"),
     ("vFCPST_cents", "FCP-ST"),
+    ("vICMSMonoReten_cents", "ICMS monofásico retido"),
+    ("vPISST_cents", "PIS-ST"),
+    ("vCOFINSST_cents", "COFINS-ST"),
     ("vIBS_cents", "IBS"),
     ("vCBS_cents", "CBS"),
 )
@@ -495,21 +552,18 @@ def _texto(nota: TributosDaDevolucaoIn, fora: Mapping[str, int]) -> str | None:
     if not partes:
         return None
     chave = nota.chave_original
-    numero, serie = int(chave[25:34]), int(chave[22:25])
-    nota_original = "NFC-e" if modelo_da_chave(chave) == "65" else "NF-e"
-    return f"Devolução referente à {nota_original} {numero}, série {serie}, chave {chave}: {'; '.join(partes)}."
-
-
-def _fora_do_total(fora: Mapping[str, int]) -> int:
-    """O que foi cobrado por fora na nota original e não está no total desta."""
-    return sum(
-        fora.get(campo, 0)
-        for campo in ("vICMSST_cents", "vFCPST_cents", "vIBS_cents", "vCBS_cents")
+    documento, serie, numero = DOCUMENTOS[modelo_da_chave(chave)]
+    return (
+        f"Devolução referente {documento} {int(chave[numero])}, série {int(chave[serie])}, chave {chave}: "
+        f"{'; '.join(partes)}."
     )
 
 
 def _avisos_da_nota(
-    nota: TributosDaDevolucaoIn, fora: Mapping[str, int], avisos: dict[str, AvisoDaVendaOut]
+    nota: TributosDaDevolucaoIn,
+    fora: Mapping[str, int],
+    fora_do_total: int,
+    avisos: dict[str, AvisoDaVendaOut],
 ) -> None:
     def avisa(codigo: str, mensagem: str, fonte: str) -> None:
         avisos[codigo] = AvisoDaVendaOut(codigo=codigo, mensagem=mensagem, fonte=fonte)
@@ -531,7 +585,7 @@ def _avisos_da_nota(
             "CSOSN 900 com destacar_icms. Quem confirma é o contador",
             CGSN_59,
         )
-    if fora_do_total := _fora_do_total(fora):
+    if fora_do_total:
         avisa(
             "TOTAL_MENOR_QUE_O_DA_ORIGINAL",
             f"{_reais(fora_do_total)} cobrados por fora na nota original não estão no total desta: combine o acerto com o "
@@ -540,11 +594,26 @@ def _avisos_da_nota(
         )
 
 
+def _conferir_chave(nota: TributosDaDevolucaoIn) -> None:
+    """O que a SEFAZ confere na chave referenciada (MOC 7.0, Anexo I, BA02-10 a BA02-34), e que a venda não é depois da
+    devolução."""
+    chave = nota.chave_original
+    aamm = chave[2:6]
+    regras_da_chave = (
+        (chave_valida(chave), "o dígito não confere (547)"),
+        (codigo_existe(chave[:2]), "o código do Estado não existe (522)"),
+        (
+            "01" <= aamm[2:] <= "12" and "0601" <= aamm <= f"{nota.data_emissao:%y%m}",
+            "o ano e o mês não existem ou são depois da devolução (524)",
+        ),
+        (modelo_da_chave(chave) in DOCUMENTOS, "não é de NF-e, NFC-e nem CF-e (679)"),
+    )
+    if erro := next((texto for confere, texto in regras_da_chave if not confere), None):
+        raise ErroDeEntrada("CHAVE_INVALIDA", f"chave_original: {erro}")
+
+
 def calcular(nota: TributosDaDevolucaoIn) -> DevolucaoCalculada:
-    if not chave_valida(nota.chave_original):
-        raise ErroDeEntrada(
-            "CHAVE_INVALIDA", "chave_original: o dígito da chave de acesso não confere"
-        )
+    _conferir_chave(nota)
     avisos: dict[str, AvisoDaVendaOut] = {}
     itens = [_calcular_item(nota, n, item, avisos) for n, item in enumerate(nota.itens, start=1)]
     abertos = [c for c in itens if c.pendencias or c.recusas]
@@ -552,14 +621,16 @@ def calcular(nota: TributosDaDevolucaoIn) -> DevolucaoCalculada:
     for c in itens:
         for campo, valor in c.fora.items():
             fora[campo] = fora.get(campo, 0) + valor
-    _avisos_da_nota(nota, fora, avisos)
     pronta = None if abertos else _fechar(nota, itens, fora)
+    cobrado = _cobrado(nota, itens) if pronta else None
+    fora_do_total = cobrado - pronta[2] if pronta and cobrado is not None else 0
+    _avisos_da_nota(nota, fora, fora_do_total, avisos)
     return DevolucaoCalculada(
         situacao=situacao_de(bool(abertos), any(c.recusas for c in abertos)),
         crt=nota.regime.crt,
         v2=pronta[0] if pronta else None,
         valor_da_nota_cents=pronta[2] if pronta else None,
-        valor_a_devolver_cents=pronta[2] + _fora_do_total(fora) if pronta else None,
+        valor_a_devolver_cents=cobrado,
         acrescimos=pronta[1] if pronta else None,
         fora_dos_campos=ForaDosCamposOut(**fora),
         itens=tuple(
@@ -574,6 +645,12 @@ def calcular(nota: TributosDaDevolucaoIn) -> DevolucaoCalculada:
         ),
         avisos=tuple(avisos.values()),
     )
+
+
+def _cobrado(nota: TributosDaDevolucaoIn, itens: Sequence[_Item]) -> int:
+    """O dinheiro desta parte: o total que ela teve na nota original, pela soma da emissão na data da original."""
+    _, _, valor = somar([c.cobrado for c in itens if c.cobrado is not None], _mes_da_original(nota))
+    return valor
 
 
 def _fechar(

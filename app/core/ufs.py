@@ -36,6 +36,10 @@ def sigla_de(codigo: str) -> str:
     return achado["sigla"]
 
 
+def codigo_existe(codigo: str) -> bool:
+    return codigo in _tabela()
+
+
 def codigo_de(sigla: str) -> str:
     """`GO` → `52`."""
     alvo = str(sigla).strip().upper()
@@ -49,4 +53,4 @@ def siglas() -> frozenset[str]:
     return frozenset(dados["sigla"] for dados in _tabela().values())
 
 
-__all__ = ["UfDesconhecida", "codigo_de", "sigla_de", "siglas"]
+__all__ = ["UfDesconhecida", "codigo_de", "codigo_existe", "sigla_de", "siglas"]

@@ -43,7 +43,12 @@ COMPRA_900 = {"tipo": "compra", "codigos": {**QUARENTA_E_NOVE, "CSOSN": "900"}}
 
 
 def _original(
-    codigo: str, *, regime: str = "lucro_real", quando: date = DEZEMBRO, **extra: Any
+    codigo: str,
+    *,
+    regime: str = "lucro_real",
+    quando: date = DEZEMBRO,
+    escolhas: dict[str, bool] | None = None,
+    **extra: Any,
 ) -> dict[str, Any]:
     """O pedido `/v2` de uma NF-e a contribuinte: 3 unidades de R$ 33,37, com desconto e frete."""
     normal = regime == "lucro_real"
@@ -63,6 +68,7 @@ def _original(
         indFinal="0",
         indIEDest="1",
         **({"simples_regime_regular": False} if not normal and quando.year > 2026 else {}),
+        **(escolhas or {}),
     )
     pronta = calcular_venda(TributosDaVendaIn(**pedido), tenant=None).model_dump(mode="json")
     assert pronta["situacao"] == "calculado", pronta
@@ -490,7 +496,9 @@ def test_pis_e_cofins_por_substituicao_acompanham_a_nota() -> None:
     assert sum(p["PISST"]["vPIS_cents"] for p in partes) == 16
     compra = _calcular(devolucao(original, **COMPRA_900))
     assert "PISST" not in compra["v2"]["itens"][0]
-    assert compra["fora_dos_campos"]["vCOFINS_cents"] == 76 + linha["COFINS"]["vCOFINS_cents"]
+    fora = compra["fora_dos_campos"]
+    assert (fora["vPISST_cents"], fora["vCOFINSST_cents"]) == (16, 76)
+    assert fora["vCOFINS_cents"] == linha["COFINS"]["vCOFINS_cents"]
 
 
 @pytest.mark.parametrize(
@@ -513,6 +521,7 @@ def test_desonerado_que_saiu_do_preco_nao_troca_de_codigo() -> None:
             "motDesICMS": "9",
             "indDeduzDeson": "1",
         },
+        escolhas={"excluir_desonerado_pis_cofins": True, "excluir_desonerado_ibs_cbs": True},
     )
     mesma = _em_tres(original, regime="lucro_real")
     assert sum(i["ICMS"]["vICMSDeson_cents"] for i in _itens(mesma)) == 100

@@ -23,7 +23,7 @@ from datetime import date
 
 from app.contrato_v2.regras_rtc import Etapa
 from app.core.catalogo_erros import CodigoErro
-from app.core.ufs import UfDesconhecida, sigla_de
+from app.core.ufs import codigo_existe
 from app.nfe.base import SERIES_EMITENTE_CNPJ
 from app.nfe.totais import caminho
 from app.rtc.grupos import CompraGovIn
@@ -124,14 +124,6 @@ def _cpf_na_chave(chave: str) -> bool | None:
     return False if serie in SERIES_CNPJ else None
 
 
-def _uf_existe(codigo: str) -> bool:
-    try:
-        sigla_de(codigo)
-    except UfDesconhecida:
-        return False
-    return True
-
-
 def _chave(registrar: Registrar, indice: int, chave: str, *, emitente: str, ano_atual: int) -> None:
     def recusar(regra: str, rejeicao: str, esperado: object, recebido: object) -> None:
         _regra(
@@ -145,7 +137,7 @@ def _chave(registrar: Registrar, indice: int, chave: str, *, emitente: str, ano_
 
     if not chave_valida(chave):
         recusar("BB05-70", "1204", "chave com dígito verificador válido", chave[43])
-    if not _uf_existe(chave[:2]):
+    if not codigo_existe(chave[:2]):
         recusar("BB05-80", "1205", "código de UF do IBGE", chave[:2])
     ano, mes = int(chave[2:4]), int(chave[4:6])
     if not 6 <= ano <= ano_atual % 100:

@@ -114,6 +114,9 @@ class ForaDosCamposOut(BaseModel):
     vBCST_cents: int = 0
     vICMSST_cents: int = 0
     vFCPST_cents: int = 0
+    vICMSMonoReten_cents: int = 0
+    vPISST_cents: int = 0
+    vCOFINSST_cents: int = 0
     vPIS_cents: int = 0
     vCOFINS_cents: int = 0
     vIBS_cents: int = 0
