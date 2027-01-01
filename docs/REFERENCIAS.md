@@ -1770,3 +1770,11 @@ o `gALCZFMCBS`.
 **Alíquota efetiva do `gTribSN`.** A NT 2026.005 traz os campos, não a conta ("O CGIBS e RFB usarão os mesmos algoritmos").
 Os Anexos XVIII a XXII da LC 214/2025 dão a partilha do mês (`POST /v1/tributario/simples/previa`), não a do item. O valor
 por item é informado por quem emite; o motor não o confere.
+
+## Tributos aproximados ao consumidor (Lei 12.741/2012)
+
+`sources/oficiais/lei-12741/`, baixadas do Planalto em 01/01/2027 (hash em `sources/manifest.yaml`):
+
+- `l12741.htm`: Lei 12.741/2012, art. 1º (a informação no documento fiscal da venda ao consumidor).
+- `d8264.htm`: Decreto 8.264/2014, art. 2º (três resultados, um por ente, em campo próprio ou nas informações
+  complementares), art. 8º (facultativo ao MEI) e art. 9º (a ME/EPP pode informar só a alíquota do Simples).
