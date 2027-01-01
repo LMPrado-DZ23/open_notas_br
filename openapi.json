@@ -40662,7 +40662,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -41850,7 +41850,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -60447,7 +60447,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -61069,7 +61069,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "modelo": {
             "type": "string",
@@ -61254,7 +61254,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "modelo": {
             "type": "string",
@@ -61709,7 +61709,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "modelo": {
             "type": "string",
@@ -62438,6 +62438,14 @@
             "description": "True quando a idempotency_key já tinha sido processada.",
             "default": false
           },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados (Lei 12.741/2012) em 0,00 porque o pedido não os informou"
+          },
           "xml_autorizado": {
             "anyOf": [
               {
@@ -62768,6 +62776,14 @@
             "title": "Ja Existia",
             "description": "True quando a idempotency_key já tinha sido processada.",
             "default": false
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados (Lei 12.741/2012) em 0,00 porque o pedido não os informou"
           }
         },
         "type": "object",
@@ -68115,7 +68131,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -91835,7 +91851,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -92252,7 +92268,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -92507,7 +92523,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -92762,7 +92778,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -97697,6 +97713,17 @@
       },
       "PedidoV2NumeradoIn": {
         "properties": {
+          "vTotTribPorEsfera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VTotTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "federal, estadual e municipal do valor aproximado dos tributos (Lei 12.741/2012; Decreto 8.264/2014, art. 2º), calculados por quem emite. Saem escritos no infCpl; a soma tem de ser igual a total.vTotTrib_cents"
+          },
           "entrega": {
             "anyOf": [
               {
@@ -111831,7 +111858,7 @@
                 "type": "null"
               }
             ],
-            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor) e a do MEI, com `indTotTrib` 0"
+            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor, e a resposta traz o aviso `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`) e a do MEI, com `indTotTrib` 0 (Decreto 8.264/2014, art. 8º)"
           }
         },
         "additionalProperties": false,
@@ -111865,7 +111892,7 @@
                 "type": "null"
               }
             ],
-            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor) e a do MEI, com `indTotTrib` 0"
+            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor, e a resposta traz o aviso `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`) e a do MEI, com `indTotTrib` 0 (Decreto 8.264/2014, art. 8º)"
           }
         },
         "additionalProperties": false,
@@ -112843,7 +112870,8 @@
           "vTotTribEst_cents",
           "vTotTribMun_cents"
         ],
-        "title": "VTotTribIn"
+        "title": "VTotTribIn",
+        "description": "Valor aproximado dos tributos por ente (Lei 12.741/2012): quem calcula é o cliente."
       },
       "ValePedTag": {
         "properties": {

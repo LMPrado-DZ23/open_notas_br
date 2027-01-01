@@ -1212,6 +1212,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `vTotTribPorEsfera` | VTotTribIn ou null | não |
 | `entrega` | LocalEntregaIn ou null | não |
 | `autXML` | lista de AutXmlNfeIn ou null | não |
 | `compra` | CompraIn ou null | não |
