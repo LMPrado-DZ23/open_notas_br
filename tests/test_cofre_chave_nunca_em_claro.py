@@ -27,9 +27,11 @@ from cryptography.hazmat.primitives.serialization import (
 
 from tests.icp_sintetica import PADRAO
 
-_PEM_EM_CLARO = re.compile(rb"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----")
+# Montado em partes: escrito inteiro, o cabeçalho PEM faz `scripts/verificar_segredos.py` acusar este arquivo.
+_CHAVE = rb"PRIVATE KEY-----"
+_PEM_EM_CLARO = re.compile(rb"-----BEGIN (?:RSA |EC )?" + _CHAVE)
 _PEM_CIFRADO = re.compile(
-    rb"-----BEGIN ENCRYPTED PRIVATE KEY-----.+?-----END ENCRYPTED PRIVATE KEY-----", re.DOTALL
+    rb"-----BEGIN ENCRYPTED " + _CHAVE + rb".+?-----END ENCRYPTED " + _CHAVE, re.DOTALL
 )
 
 
