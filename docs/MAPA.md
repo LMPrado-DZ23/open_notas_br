@@ -1212,7 +1212,7 @@ MDF-e (modelo 58): gerador, transmissão, eventos e validação no XSD oficial 3
 
 - Tabelas que usa: `dfe_distribuicao_controle`, `dfe_distribuicao_documentos`, `documentos_recebidos`, `eventos_recebido`, `fiscal_documents`, `nfe_eventos`, `tenants`, `webservices_sefaz`
 - Chamado pelas rotas de: [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_consulta.py](../app/api/v1/transportes_consulta.py), [app/api/v1/transportes_eventos_mdfe.py](../app/api/v1/transportes_eventos_mdfe.py), [app/api/v1/transportes_mdfe_dfe.py](../app/api/v1/transportes_mdfe_dfe.py), [app/api/v1/transportes_mdfe_nao_encerrados.py](../app/api/v1/transportes_mdfe_nao_encerrados.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py)
-- Arquivos de teste que o importam: 32
+- Arquivos de teste que o importam: 33
 
 - [__init__.py](../app/mdfe/__init__.py) — MDF-e (modelo 58): gerador, transmissão, eventos e validação no XSD oficial 3.00, documento **e** modal rodoviário.
 - [autorizacao.py](../app/mdfe/autorizacao.py) — Autorização do MDF-e: lê o `retMDFe` e monta o `mdfeProc`.
