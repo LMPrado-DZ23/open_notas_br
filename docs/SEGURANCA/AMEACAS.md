@@ -33,7 +33,7 @@
 
 | Ameaça | Controle atual | Lacuna | Fase |
 |---|---|---|---|
-| Vazamento de chave privada do PFX | cifra AES-256-GCM com `aad` por tenant; PFX nunca sai do cofre em claro por rota | falta teste "nenhuma rota devolve PFX/chave" | F1 |
+| Vazamento de chave privada do PFX | cifra AES-256-GCM com `aad` por tenant; PFX nunca sai do cofre em claro por rota; no mTLS, a chave passa pelo disco só cifrada com senha de uso único (`tests/test_cofre_chave_nunca_em_claro.py`) | falta teste "nenhuma rota devolve PFX/chave" | F1 |
 | Chave mestra fraca/rotacionável | `scripts/rotacionar_chave_mestra.py` | rotação sem downtime não ensaiada | F7 |
 | Segredo em log | revisão manual; sem teste global | falta teste que varra logs de emissão por padrão de segredo | F1 |
 | Segredo em commit | `scripts/verificar_segredos.py` no gate | — | — |

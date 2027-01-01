@@ -9,12 +9,11 @@ Responsabilidades:
    nunca toque o disco do serviço.
 
 **Compromisso técnico declarado:** o `ssl` da biblioteca padrão só carrega
-certificado de cliente a partir de **arquivo** (`SSLContext.load_cert_chain`). Para
-não guardar o PFX em claro, escrevemos PEM em diretório temporário privado (0700,
-arquivos 0600), carregamos o contexto e apagamos o diretório **antes** da primeira
-requisição — o contexto já tem o certificado em memória. A janela em disco é de
-milissegundos e restrita ao diretório temporário do processo; não há API pública
-em Python que elimine essa janela.
+certificado de cliente a partir de **arquivo** (`SSLContext.load_cert_chain`). A chave
+privada vai a esse arquivo **cifrada** (PKCS#8, PBES2 com AES-256), com uma senha sorteada
+por contexto que só existe na memória. O diretório é privado (0700, arquivos 0600) e some
+**antes** da primeira requisição. Se o processo morrer nesse meio-tempo, o que sobra no
+disco é o certificado, que é público, e uma chave que ninguém abre.
 """
 
 from __future__ import annotations
@@ -22,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
+import secrets
 import ssl
 import tempfile
 from collections.abc import Iterator
@@ -33,6 +33,7 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.serialization import (
+    BestAvailableEncryption,
     Encoding,
     NoEncryption,
     PrivateFormat,
@@ -241,8 +242,8 @@ class CertificadoA1:
     def ssl_context(self) -> ssl.SSLContext:
         """Contexto TLS de mTLS com o certificado de cliente carregado.
 
-        Escreve PEM em diretório temporário privado, carrega no contexto e remove
-        o diretório. O contexto retornado já carrega o certificado em memória.
+        A chave passa pelo disco só cifrada com senha de uso único (ver o topo do módulo).
+        O contexto retornado já carrega o certificado em memória.
         """
         contexto = ssl.create_default_context()
         contexto.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -257,10 +258,28 @@ class CertificadoA1:
             arquivo_cert = pasta / "cert.pem"
             arquivo_chave = pasta / "key.pem"
             _escrever_privado(arquivo_cert, b"".join((self._cert_pem, *self._cadeia_pem)))
-            _escrever_privado(arquivo_chave, self._key_pem)
-            contexto.load_cert_chain(certfile=str(arquivo_cert), keyfile=str(arquivo_chave))
+            chave_cifrada, senha = self._chave_cifrada()
+            _escrever_privado(arquivo_chave, chave_cifrada)
+            contexto.load_cert_chain(
+                certfile=str(arquivo_cert), keyfile=str(arquivo_chave), password=senha
+            )
 
         return contexto
+
+    def _chave_cifrada(self) -> tuple[bytes, bytes]:
+        """A chave em PKCS#8 cifrado e a senha, nova a cada chamada.
+
+        A senha tem 256 bits sorteados: as 2.048 iterações padrão do PBKDF2 bastam, e cifrar e abrir custam menos de
+        3 ms. Revalidar a chave RSA custaria 60 ms (2048 bits) a 500 ms (4096 bits), e `de_pfx` já a validou.
+        """
+        senha = secrets.token_hex(32).encode("ascii")
+        chave = load_pem_private_key(
+            self._key_pem, password=None, unsafe_skip_rsa_key_validation=True
+        )
+        cifrada = chave.private_bytes(
+            Encoding.PEM, PrivateFormat.PKCS8, BestAvailableEncryption(senha)
+        )
+        return cifrada, senha
 
 
 def _atributo(certificado: x509.Certificate, oid: x509.ObjectIdentifier) -> str | None:

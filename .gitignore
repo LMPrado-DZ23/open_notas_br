@@ -149,6 +149,9 @@ tmp*
 # Relatório do ensaio local com certificado real (scripts/ensaio_certificado_real.py)
 ensaio-certificado*.json
 
+# XML, PDF, respostas e relatórios do teste da pessoa dona (scripts/teste_restrita/): têm dados da empresa.
+/teste-restrita-local/
+
 # Papéis de processo interno não são versionados: plano de missão, diário de continuidade, log de lote,
 # handoff entre agentes e saída de ferramenta. O repositório guarda código, testes e a documentação de quem
 # usa ou mantém o motor; o estado medido vive nos geradores com `--check` (docs/ESTADO.md e afins).

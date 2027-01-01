@@ -189,6 +189,10 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Segurança e robustez
 
+* A chave privada do certificado A1 só passa pelo disco cifrada, com senha de uso único, na conexão com o autorizador; antes ia
+  sem cifra a um arquivo temporário apagado em seguida. **Depois de atualizar, apague as pastas `notasbr-tls-*` paradas na
+  pasta temporária do servidor. Se encontrar alguma, trate o certificado como exposto e fale com a certificadora**
+  (`docs/OPERACAO.md`, seção 4.2). `TransporteHTTP` perde `cert_pem` e `key_pem`, que ninguém usava.
 * Webhook: prazo total por entrega (`WEBHOOK_TIMEOUT_SECONDS`, que não tinha efeito), corpo da resposta não lido, tentativa
   gravada antes da rede e no máximo duas entregas simultâneas por empresa e por destino. Consumidor suspenso não recebe
   aviso. Mais faixas IPv6 internas recusadas como destino. `WEBHOOK_MAX_ATTEMPTS`, sem efeito, saiu.

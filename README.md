@@ -635,7 +635,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | `GET /dps/{id}`, `GET /nfse/{chave}` | implementados, 404 = "não existe" |
 | `POST/GET /nfse/{chave}/eventos` | implementados |
 | ADN: distribuição por NSU e eventos | implementados |
-| mTLS com certificado A1 | implementado (`ssl` + PEM temporário privado) |
+| mTLS com certificado A1 | implementado (`ssl`; a chave passa pelo disco só cifrada, com senha de uso único) |
 | Cofre A1: abrir PFX, validade, CNPJ, fingerprint | implementado e testado |
 | Selagem do PFX com AES-256-GCM + `aad` por tenant | implementado e testado |
 | `POST /v1/me/certificados` (upload, listar, ativar, remover, saúde) | implementado |
@@ -780,6 +780,7 @@ Para quem vai integrar agora:
 - [Cliente TypeScript](clients/typescript/) — tipos e métodos **só** das rotas que existem.
 - [Verificação de webhook](examples/webhook_verificacao.py) — HMAC, janela de 300 s, `--self-test`.
 - [Runbook da primeira emissão em produção](docs/runbooks/primeira-emissao-producao.md) — checklist do dono.
+- [Teste da NFS-e nacional 1.02](docs/runbooks/teste-producao-restrita.md) — ensaio com o certificado do dono, sem envio.
 
 
 - [Escopo e limites](docs/ESCOPO.md)
