@@ -12,6 +12,8 @@ tenant (`obter_transporte_municipal`). DANFSe e eventos do leiaute nacional não
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import (
@@ -54,7 +56,7 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfse import cancelamento as cancelamento_service
-from app.nfse import danfse_adn, tentativa
+from app.nfse import danfse_adn, recusa, tentativa
 from app.nfse import eventos as eventos_service
 from app.nfse import servico as emissao_service
 from app.nfse import substituicao as substituicao_service
@@ -133,7 +135,11 @@ def _documento_out(documento: FiscalDocument | None) -> DocumentoOut | None:
 
 
 def _emissao_out(
-    invoice: Invoice, documento: FiscalDocument | None, *, ja_existia: bool
+    invoice: Invoice,
+    documento: FiscalDocument | None,
+    *,
+    ja_existia: bool,
+    recusada_em: datetime | None = None,
 ) -> EmissaoOut:
     return EmissaoOut(
         invoice_id=invoice.id,
@@ -144,6 +150,16 @@ def _emissao_out(
         chave=documento.chave if documento else None,
         erro=invoice.erro,
         ja_existia=ja_existia,
+        recusada_em=recusada_em,
+    )
+
+
+async def _recusas(
+    db: AsyncSession, tenant_id: uuid.UUID, faturas: Sequence[Invoice]
+) -> dict[uuid.UUID, datetime]:
+    """A data da recusa das faturas que estão recusadas; a que voltou a ser enviada não a mostra."""
+    return await recusa.datas_de_recusa(
+        db, tenant_id, [f.id for f in faturas if f.status is StatusFatura.REJEITADA]
     )
 
 
@@ -537,7 +553,8 @@ async def _transmitir(
 async def _detalhe(db: AsyncSession, invoice: Invoice) -> EmissaoDetalheOut:
     """A emissão com o XML autorizado e, se houver, as duas pontas da substituição."""
     documento = await _documento_da_fatura(db, invoice)
-    base = _emissao_out(invoice, documento, ja_existia=False)
+    recusadas = await _recusas(db, invoice.tenant_id, [invoice])
+    base = _emissao_out(invoice, documento, ja_existia=False, recusada_em=recusadas.get(invoice.id))
     vinculo = await substituicao_service.vinculo(db, invoice)
     return EmissaoDetalheOut(
         **base.model_dump(),
@@ -640,9 +657,15 @@ async def listar_emissoes(
     saida: list[EmissaoOut] = []
     faturas = resultado.scalars().all()
     await marca_simulada.anotar(db, tenant.id, faturas=[f.id for f in faturas])
+    recusadas = await _recusas(db, tenant.id, faturas)
     for invoice in faturas:
         saida.append(
-            _emissao_out(invoice, await _documento_da_fatura(db, invoice), ja_existia=False)
+            _emissao_out(
+                invoice,
+                await _documento_da_fatura(db, invoice),
+                ja_existia=False,
+                recusada_em=recusadas.get(invoice.id),
+            )
         )
     return saida
 

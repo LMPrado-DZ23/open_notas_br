@@ -112,6 +112,7 @@ from app.nfse import (
     emissao_municipal,
     evento_em_voo,
     pedido_v2,
+    recusa,
     substituicao,
     tentativa,
 )
@@ -269,6 +270,10 @@ class DocumentoNfseV2Out(DocumentoV2Out):
         ),
     )
     substituicao: VinculoNfseV2Out | None = None
+    recusada_em: datetime | None = Field(
+        default=None,
+        description="quando a autoridade recusou a nota; só no estado `rejeitado`",
+    )
 
 
 class ProvaNfseMunicipalOut(BaseModel):
@@ -502,6 +507,9 @@ async def _saida(
             "apurado_pela_autoridade": _apurado(xml),
             "substituicao": vinculo,
         }
+    if estado == "rejeitado" and fatura is not None:
+        recusadas = await recusa.datas_de_recusa(db, registro.tenant_id, [fatura.id])
+        extras["recusada_em"] = recusadas.get(fatura.id)
     saida = DocumentoNfseMunicipalV2Out if municipal else DocumentoNfseV2Out
     return saida(
         modelo=registro.modelo,

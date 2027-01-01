@@ -375,6 +375,10 @@ class EmissaoOut(SobreDocumento):
     ja_existia: bool = Field(
         default=False, description="True quando a idempotency_key já tinha sido processada."
     )
+    recusada_em: datetime | None = Field(
+        default=None,
+        description="Quando a autoridade recusou a nota; só em `rejected`, na consulta e na listagem.",
+    )
 
 
 class SubstituicaoIn(GruposNt009In):
