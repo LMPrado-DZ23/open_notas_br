@@ -42,7 +42,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from app.contrato_v2.prova import CSTAT_DENEGADA, CSTAT_INCERTA, CSTAT_PROCESSANDO
 from app.core.ambiente import tp_amb
@@ -136,33 +135,37 @@ def _estado_do_documento() -> ColumnElement[str]:
 def _reenvios(tenants: Collection[uuid.UUID]) -> CTE:
     """As faturas enviadas de novo depois de uma falha, com o primeiro envio que veio depois da última delas.
 
-    A retomada de um envio sem desfecho não conta: não há falha antes dela, e a DPS é a mesma.
+    A retomada de um envio sem desfecho não conta: não há falha antes dela, e a DPS é a mesma. Os eventos de cada fatura
+    são lidos numa passada só, em ordem: o custo cresce com o número deles, não com envios vezes falhas.
     """
-    envio, falha = aliased(InvoiceEvent), aliased(InvoiceEvent)
-    pares = (
+    e_falha = InvoiceEvent.tipo.in_(_FALHAS_DA_NFSE)
+    com_falha = select(InvoiceEvent.invoice_id).where(InvoiceEvent.tenant_id.in_(tenants), e_falha)
+    eventos = (
         select(
-            envio.invoice_id,
-            envio.created_at.label("enviada"),
-            func.max(falha.created_at).label("falhou"),
+            InvoiceEvent.invoice_id,
+            InvoiceEvent.tipo,
+            InvoiceEvent.created_at.label("enviada"),
+            # No mesmo instante o envio vem antes da falha: só conta a falha anterior a ele.
+            func.max(case((e_falha, InvoiceEvent.created_at)))
+            .over(
+                partition_by=(InvoiceEvent.tenant_id, InvoiceEvent.invoice_id),
+                order_by=(InvoiceEvent.created_at, e_falha),
+            )
+            .label("falhou"),
         )
-        .join(
-            falha,
-            and_(
-                falha.tenant_id == envio.tenant_id,
-                falha.invoice_id == envio.invoice_id,
-                falha.tipo.in_(_FALHAS_DA_NFSE),
-                falha.created_at < envio.created_at,
-            ),
+        .where(
+            InvoiceEvent.tenant_id.in_(tenants),
+            InvoiceEvent.tipo.in_((ENVIO_INICIADO, *_FALHAS_DA_NFSE)),
+            InvoiceEvent.invoice_id.in_(com_falha),
         )
-        .where(envio.tenant_id.in_(tenants), envio.tipo == ENVIO_INICIADO)
-        .group_by(envio.id)
-        .subquery("envios_apos_falha")
+        .subquery("eventos_de_envio")
     )
     return (
-        select(pares.c.invoice_id, func.min(pares.c.enviada).label("pedida"))
-        .group_by(pares.c.invoice_id, pares.c.falhou)
-        .order_by(pares.c.invoice_id, pares.c.falhou.desc())
-        .ext(distinct_on(pares.c.invoice_id))
+        select(eventos.c.invoice_id, func.min(eventos.c.enviada).label("pedida"))
+        .where(eventos.c.tipo == ENVIO_INICIADO, eventos.c.falhou.is_not(None))
+        .group_by(eventos.c.invoice_id, eventos.c.falhou)
+        .order_by(eventos.c.invoice_id, eventos.c.falhou.desc())
+        .ext(distinct_on(eventos.c.invoice_id))
         .cte("reenvios")
     )
 

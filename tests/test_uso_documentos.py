@@ -676,3 +676,36 @@ async def test_reenvio_depois_de_falha_conta_no_envio_da_ultima_emissao(
     assert await _contar(cliente, empresa, "2026-01", "2026-06") == {
         (*esperado, "autorizada" if autorizada else "em_duvida"): 1
     }
+
+
+@pytest.mark.parametrize(
+    ("envios", "mes"),
+    [
+        # No mesmo instante da falha o envio não veio depois dela: vale o pedido.
+        ((3,), "2026-01"),
+        # O primeiro depois da falha é o de maio, mesmo com outro empatado com ela.
+        ((3, 5), "2026-05"),
+    ],
+)
+async def test_envio_no_mesmo_instante_da_falha_nao_conta_como_depois_dela(
+    cliente, sessao_db, empresa, envios, mes
+) -> None:
+    janeiro, marco = (datetime(2026, m, 15, 12, tzinfo=UTC) for m in (1, 3))
+    fatura = _fatura(empresa, StatusFatura.ERRO, created_at=janeiro)
+    eventos = [
+        InvoiceEvent(
+            tenant_id=fatura.tenant_id,
+            invoice_id=fatura.id,
+            tipo=tipo,
+            created_at=quando,
+        )
+        for tipo, quando in (
+            ("erro_sefin", marco),
+            *(("envio_iniciado", datetime(2026, m, 15, 12, tzinfo=UTC)) for m in envios),
+        )
+    ]
+    await _gravar(sessao_db, fatura, *eventos)
+
+    assert await _contar(cliente, empresa, "2026-01", "2026-06") == {
+        (mes, "nfse", "emitida", "producao", "erro"): 1
+    }
