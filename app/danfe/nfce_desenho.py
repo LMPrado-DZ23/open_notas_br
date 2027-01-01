@@ -44,7 +44,7 @@ from app.danfe.comum import (
 )
 from app.danfe.deterministico import novo_canvas
 from app.danfe.formatos import quebrar
-from app.danfe.marca_dagua import CanvasComMarca, em_simulacao
+from app.danfe.marca_dagua import CanvasComMarca, em_previa, em_simulacao
 from app.danfe.nfce import DadosCupom, ItemCupom
 
 NORMAL = "Helvetica"
@@ -313,7 +313,9 @@ def _identificacao(bobina: _Bobina, dados: DadosCupom, avisos: list[str]) -> Non
         )
         bobina.texto(f"Entrada em contingência: {dados.contingencia_inicio or '—'}")
         bobina.texto(f"Motivo: {dados.contingencia_motivo or '—'}")
-    if dados.protocolo:
+    # No papel de treino não há protocolo, e o campo sai vazio como nos outros impressos; em contingência (`tpEmis` 4
+    # ou 9) ele é suprimido (manual 6.0, item 3.1.7).
+    if dados.protocolo or (em_previa() and dados.tipo_emissao not in ("4", "9")):
         # Na simulação os campos saem vazios: o número do simulador não é protocolo do Fisco.
         protocolo, data = ("", "") if em_simulacao() else (dados.protocolo, dados.data_autorizacao)
         bobina.texto(f"Protocolo de autorização: {protocolo}")

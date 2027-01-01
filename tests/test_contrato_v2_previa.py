@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Any
 
@@ -1269,3 +1270,28 @@ async def test_recusa_do_gerador_do_transporte_e_a_da_emissao(
     corpo = contrato_v2_transportes_comum.pedido("cte")
     texto = await _recusa_igual(cliente, tenant_pronto, "cte", corpo, 422)
     assert codigo in texto
+
+
+@pytest.mark.parametrize("largura", ["58", "80"])
+@pytest.mark.parametrize(("tp_emis", "tem_protocolo"), [("1", True), ("9", False)])
+async def test_cupom_de_treino_leva_o_protocolo_vazio_salvo_em_contingencia(
+    cliente, chave_api, largura, tp_emis, tem_protocolo
+) -> None:
+    """Manual do DANFE NFC-e 6.0, item 3.1.7: o rótulo e a data como no cupom autorizado; em contingência, suprimidos."""
+    agora = datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
+    contingencia = {"tpEmis": "9", "dhCont": agora, "xJust": "SEM CONEXAO COM A SEFAZ DO ESTADO"}
+    extra = {} if tp_emis == "1" else contingencia
+    resposta = await cliente.post(
+        "/v2/nfce/previa",
+        params={"largura": largura},
+        json=contrato_v2_comum.pedido_nfce(ambiente="homologacao", **extra),
+        headers=chave_api,
+    )
+    conferir_papel(resposta)
+    linhas = [
+        linha.strip()
+        for pagina in PdfReader(BytesIO(resposta.content)).pages
+        for linha in pagina.extract_text().splitlines()
+    ]
+    assert ("Protocolo de autorização:" in linhas) is tem_protocolo
+    assert ("Data de autorização" in linhas) is tem_protocolo
