@@ -1454,4 +1454,14 @@ def conferir(ctx: Contexto, registrar: Registrar) -> None:
         _aritmetica_item(ctx, n, det, registrar)
 
 
-__all__ = ["Contexto", "conferir", "conferir_transacao", "da_nfce"]
+def conferir_itens(ctx: Contexto, registrar: Registrar) -> None:
+    """Só as regras que dependem do item e do cabeçalho: servem a quem ainda não tem pagamento nem transporte
+    (`app.contrato_v2.tributos_venda`)."""
+    _crt(ctx, registrar)
+    for n, det in enumerate(ctx.det, start=1):
+        (_nfce_item if ctx.modelo == "65" else _nfe_item)(ctx, n, det, registrar)
+        _icms_regras(ctx, n, det, registrar)
+        _aritmetica_item(ctx, n, det, registrar)
+
+
+__all__ = ["Contexto", "conferir", "conferir_itens", "conferir_transacao", "da_nfce"]
