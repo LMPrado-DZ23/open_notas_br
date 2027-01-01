@@ -73,6 +73,7 @@ from app.nfse.factory import cliente_sefin
 from app.nfse.leiaute import perfil, versao_para_emissao
 from app.nfse.schemas import SubstituicaoIn
 from app.nfse.servico import (
+    CertificadoAusente,
     ErroDeEmissao,
     RepresentacaoNaoAutorizada,
     RotaNaoPermitida,
@@ -495,7 +496,7 @@ async def substituir(
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
-        raise ErroDeEmissao(
+        raise CertificadoAusente(
             "nenhum certificado A1 ativo: a DPS substituta precisa ser assinada por quem responde pela nota"
         )
     certificado = await certificados.abrir_para_uso(

@@ -517,7 +517,11 @@ async def _transmitir(
             c_ind_op=exc.c_ind_op,
             data_referencia=exc.data.isoformat(),
         ) from exc
-    except (ConfiguracaoFiscalAusente, CertificadoAusente, ErroDeEmissao) as exc:
+    except CertificadoAusente as exc:
+        await _encerrar_falha_local(db, confirmar=confirmar_falha_local)
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
+    except (ConfiguracaoFiscalAusente, ErroDeEmissao) as exc:
         await _encerrar_falha_local(db, confirmar=confirmar_falha_local)
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
@@ -615,7 +619,10 @@ async def reconciliar_emissao(
     except emissao_service.ReconciliacaoInvalida as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
-    except (emissao_service.CertificadoAusente, emissao_service.ConfiguracaoFiscalAusente) as exc:
+    except emissao_service.CertificadoAusente as exc:
+        await db.rollback()
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
+    except emissao_service.ConfiguracaoFiscalAusente as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
@@ -899,6 +906,9 @@ async def cancelar_emissao(
     except cancelamento_service.DocumentoNaoAutorizado as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
+    except cancelamento_service.CertificadoAusenteNoCancelamento as exc:
+        await db.rollback()
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
     except cancelamento_service.MotivoInvalido as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc

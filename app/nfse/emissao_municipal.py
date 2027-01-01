@@ -95,6 +95,7 @@ from app.nfse.abrasf204.roteamento import (
 )
 from app.nfse.adapter import RespostaEvento
 from app.nfse.cancelamento import (
+    CertificadoAusenteNoCancelamento,
     ErroDeCancelamento,
     FalhaLocalDeCancelamento,
     MotivoInvalido,
@@ -1154,7 +1155,7 @@ async def cancelar(
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
-        raise ErroDeCancelamento(
+        raise CertificadoAusenteNoCancelamento(
             "nenhum certificado A1 ativo: o pedido de cancelamento precisa ser assinado "
             "por quem responde pela nota"
         )

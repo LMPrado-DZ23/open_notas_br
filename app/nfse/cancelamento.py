@@ -117,6 +117,10 @@ class DocumentoNaoAutorizado(ErroDeCancelamento):
     """Só é possível cancelar NFS-e autorizada."""
 
 
+class CertificadoAusenteNoCancelamento(ErroDeCancelamento):
+    """Sem A1 ativo: nada foi assinado nem enviado. A rota responde `CERTIFICADO_AUSENTE`."""
+
+
 class MotivoInvalido(ErroDeCancelamento):
     """Motivo fora do que o leiaute aceita."""
 
@@ -213,7 +217,7 @@ async def cancelar(
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
-        raise ErroDeCancelamento(
+        raise CertificadoAusenteNoCancelamento(
             "nenhum certificado A1 ativo: o pedido de cancelamento precisa ser "
             "assinado por quem responde pela nota"
         )

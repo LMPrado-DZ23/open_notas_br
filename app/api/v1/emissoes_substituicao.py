@@ -43,6 +43,7 @@ from app.nfse.injecao import UF_NACIONAL, emitir_com_circuito
 from app.nfse.resiliencia import registro_padrao
 from app.nfse.schemas import EmissaoOut, SubstituicaoIn
 from app.nfse.servico import (
+    CertificadoAusente,
     ErroDeEmissao,
     IndicadorOperacaoRecusado,
     RepresentacaoNaoAutorizada,
@@ -187,6 +188,10 @@ async def substituir_nfse(
         await db.rollback()
         detalhe = str(exc) if not exc.pendencia else f"{exc}. Pendência: {exc.pendencia}"
         raise HTTPException(status_code=HTTP_422, detail=detalhe) from exc
+    except CertificadoAusente as exc:
+        await db.rollback()
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
     except ErroDeEmissao as exc:
         await db.rollback()
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")

@@ -140,6 +140,16 @@ async def _conciliar(
     except emissao_service.ReconciliacaoInvalida:
         # Outra requisição concluiu enquanto esta perguntava: vale o que está gravado.
         await db.refresh(invoice)
+    except emissao_service.CertificadoAusente as exc:
+        # A consulta também assina. O desfecho do envio anterior continua desconhecido.
+        invoice_id = str(invoice.id)
+        await db.rollback()
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe=str(exc),
+            invoice_id=invoice_id,
+            pode_ter_sido_processada=True,
+        ) from exc
     await db.commit()
     return invoice
 
