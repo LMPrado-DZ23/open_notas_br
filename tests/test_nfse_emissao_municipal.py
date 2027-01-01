@@ -815,6 +815,8 @@ class TestServico:
     """Ramos que a API não alcança: desconto (o contrato da rota não o recebe) e transporte padrão."""
 
     async def _fatura_pendente(self, sessao, tenant, **campos) -> Invoice:
+        # Competência fixa: sem o início, o regime atual só vale no mês corrente.
+        (await _config(sessao, tenant)).regime_inicio = date(2020, 1, 1)
         fatura = Invoice(
             tenant_id=uuid.UUID(tenant["id"]),
             idempotency_key=f"servico-{uuid.uuid4().hex[:8]}",
