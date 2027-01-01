@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.contrato_v2.pedido import CalculoIn
 from app.contrato_v2.tipos import Centavos, Estrito, Ppm, PpmMva
@@ -167,7 +167,33 @@ class ItemDaVendaIn(Estrito):
     IBSCBS: IbsCbsDaVendaIn | None = None
 
 
-class TributosDaVendaIn(Estrito):
+#: Grupos que o pedido aceita como árvore livre: quem confere os campos deles é o leiaute, em que lista vazia é campo ausente.
+GRUPOS_LIVRES: Final = frozenset({"gIBSCBSMono", "gCredPresIBSZFM"})
+
+
+def sem_vazios(dados: Any, livre: bool = False) -> Any:
+    """O pedido sem os campos nulos, em qualquer nível. A entrada da API já limitou a profundidade dele."""
+    if isinstance(dados, list):
+        return [sem_vazios(valor, livre) for valor in dados]
+    if not isinstance(dados, dict):
+        return dados
+    return {
+        campo: sem_vazios(valor, livre or campo in GRUPOS_LIVRES)
+        for campo, valor in dados.items()
+        if valor is not None and not (livre and valor == [])
+    }
+
+
+class PedidoDeTributos(Estrito):
+    """Campo nulo vale ausente: some antes da conferência, e a conta e o `id` são os mesmos do pedido sem ele."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sem_nulos(cls, dados: Any) -> Any:
+        return sem_vazios(dados)
+
+
+class TributosDaVendaIn(PedidoDeTributos):
     modelo: Literal["55", "65"]
     regime: RegimeDaVenda
     data_emissao: date = Field(

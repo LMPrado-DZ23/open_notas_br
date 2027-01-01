@@ -10,7 +10,13 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.contrato_v2.pedido import CalculoIn, ItemV2In
 from app.contrato_v2.tipos import SO_INTEIRO, Estrito
-from app.contrato_v2.tributos_venda_schemas import Cst, Quantidade, RegimeDaVenda, Uf
+from app.contrato_v2.tributos_venda_schemas import (
+    Cst,
+    PedidoDeTributos,
+    Quantidade,
+    RegimeDaVenda,
+    Uf,
+)
 from app.core.identificadores import ChaveDeAcesso
 
 
@@ -66,7 +72,7 @@ class ItemDaDevolucaoIn(Estrito):
         return Fraction(getattr(self, f"{campo}_dec"))
 
 
-class TributosDaDevolucaoIn(Estrito):
+class TributosDaDevolucaoIn(PedidoDeTributos):
     tipo: Literal["venda", "compra"] = Field(
         description="venda: o cliente devolve, e a nota é de entrada. compra: a loja devolve ao fornecedor, e a nota é de saída"
     )
