@@ -171,13 +171,13 @@ def _mudar_situacao(consumidor: Consumidor, nova: StatusConsumidor, operador: Op
     suspenso = consumidor.status == StatusConsumidor.SUSPENSO
     do_servico = operador.servico_id is not None
     if nova is StatusConsumidor.ATIVO:
-        if do_servico and suspenso and consumidor.suspenso_por != AutorDaSuspensao.SERVICO:
+        if do_servico and suspenso and consumidor.suspenso_por != AutorDaSuspensao.CHAVE_DE_SERVICO:
             raise ErroDeCliente(CodigoErro.SUSPENSO_PELA_PLATAFORMA)
         consumidor.suspenso_por = None
     elif not do_servico:
         consumidor.suspenso_por = AutorDaSuspensao.PLATAFORMA.value
     elif not suspenso:
-        consumidor.suspenso_por = AutorDaSuspensao.SERVICO.value
+        consumidor.suspenso_por = AutorDaSuspensao.CHAVE_DE_SERVICO.value
     consumidor.status = nova.value
 
 

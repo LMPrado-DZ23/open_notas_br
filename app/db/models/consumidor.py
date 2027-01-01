@@ -78,7 +78,7 @@ class StatusConsumidor(enum.StrEnum):
 
 class AutorDaSuspensao(enum.StrEnum):
     PLATAFORMA = "plataforma"
-    SERVICO = "servico"
+    CHAVE_DE_SERVICO = "servico"
 
 
 class Consumidor(Base, MixinId, MixinTimestamps):
