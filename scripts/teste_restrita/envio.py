@@ -374,14 +374,15 @@ class Envio:
 
     async def _baixar(self, api: _Api, nota: dict[str, Any], referencia: str, nome: str) -> bytes:
         xml = await api.arquivo(f"/{referencia}/xml")
-        (self.pasta / f"{nome}.xml").write_bytes(xml)
-        (self.pasta / f"{nome}.pdf").write_bytes(await api.arquivo(f"/{referencia}/pdf"))
         exigir_homologacao(xml)
         # A DPS volta inteira dentro da nota: é a que a SEFIN recebeu.
         enviada = ler_xml_externo(xml).find(".//{*}DPS")
         if enviada is None or enviada.get("versao") != LEIAUTE.value:
             raise Parada(f"a DPS enviada não está no leiaute {LEIAUTE.value}", codigo="LEIAUTE")
         await self._conferir_identidade(xml, nota, referencia)
+        # Só a nota conferida vai para a pasta da pessoa.
+        (self.pasta / f"{nome}.xml").write_bytes(xml)
+        (self.pasta / f"{nome}.pdf").write_bytes(await api.arquivo(f"/{referencia}/pdf"))
         return xml
 
     def _anotar_nota(self, nome: str, nota: dict[str, Any], xml: bytes, *, extra: str = "") -> None:

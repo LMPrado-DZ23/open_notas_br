@@ -317,6 +317,7 @@ async def test_nota_autorizada_em_producao_ou_noutro_leiaute_para(
     with pytest.raises(Parada) as parada:
         await conduzir._baixar(api, {"chave": "1"}, "r", "nota")
     assert parada.value.codigo == codigo
+    assert list(tmp_path.iterdir()) == [], "nota que não é a do teste não fica na pasta"
 
 
 async def test_consulta_que_devolve_outra_nota_para(rodar, sefin, andamento, monkeypatch) -> None:
@@ -826,6 +827,27 @@ async def test_pasta_apagada_com_nota_no_banco_para_antes_de_emitir(comando, sef
         assert BancoFalso.passos[-1] == "parar"
         assert await _certificados() == 0
         await dispose_engine()
+
+
+@pytest.mark.parametrize("processa", [True, False], ids=["processou", "nao-processou"])
+async def test_pasta_apagada_com_nota_sem_desfecho_para_antes_de_emitir(
+    comando, sefin, processa: bool
+) -> None:
+    """O motor não sabe se a nota existe: sem o andamento, ela conta como existente."""
+    _armar(sefin, "Emissão", httpx.ReadTimeout("sem resposta"), processa=processa)
+    sefin.da_consulta = httpx.Response(503, json={})
+    codigo, etapas = await comando("S", "ENVIAR")
+    assert (codigo, etapas["Parou aqui"]["codigo"]) == (1, "SEM_DESFECHO")
+    await dispose_engine()
+    sefin.da_consulta = None
+    sefin.consertar()
+    (relatorios.PASTA / "andamento.json").unlink()
+
+    antes = len(sefin.pedidos)
+    codigo, etapas = await comando("S", "ENVIAR")
+    assert (codigo, etapas["Parou aqui"]["codigo"]) == (1, "SEM_ANDAMENTO")
+    assert len(sefin.pedidos) == antes
+    assert BancoFalso.passos[-1] == "parar"
 
 
 async def test_banco_que_sobrou_de_um_teste_terminado_nao_impede_outro(

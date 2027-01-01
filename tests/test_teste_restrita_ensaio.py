@@ -632,6 +632,8 @@ def test_erro_inesperado_nao_leva_o_texto_para_o_relatorio(pfx, monkeypatch, cap
         "11 222 333 0001 81",
         "11.222.333 / 0001-81",
         "111 444 777 35",
+        "111\u2013444\u2013777\u201335",
+        "11.222.333/0001\u201481",
         "12 ABC 345 01DE 35",
         "12abc34501de35",
         "3518 7012 2112 2233 3000 1810 0000 0000 0012 7010 0001",
@@ -657,6 +659,32 @@ def test_identificador_desconhecido_tambem_e_ocultado(texto: str) -> None:
 def test_mascara_pega_letra_colada_e_nome_escrito_de_outro_jeito(texto: str, restou: str) -> None:
     registro = relatorio.Relatorio("x", "y")
     registro.esconder("José da Conceição & Cia", "&")
+    assert registro.mascarar(texto) == restou
+
+
+@pytest.mark.parametrize(
+    ("texto", "restou"),
+    [
+        ("CEP 13010-000 inválido", "CEP [oculto] inválido"),
+        ("CEP 13.010\u2013000", "CEP [oculto]"),
+        ("inscrição 9876-5X", "inscrição [oculto]"),
+        ("tomador Ana S. Cliente recusado", "tomador [oculto] recusado"),
+        ("tomador A. SILVA.", "tomador [oculto]."),
+        ("tomador Ana S. C.", "tomador [oculto]"),
+        ("tomador A Silva Cliente", "tomador [oculto]"),
+        ("Ana Cliente, ok", "[oculto], ok"),
+        # Sobra de outro nome, palavra solta e começo de frase não são o nome abreviado.
+        ("Analu Cliente", "Analu Cliente"),
+        ("a silva e Ana", "a silva e Ana"),
+        ("as notas A. S. saíram", "as notas A. S. saíram"),
+        ("valor 1301 e 0000", "valor 1301 e 0000"),
+    ],
+)
+def test_mascara_pega_hifen_que_a_pessoa_nao_digitou_e_nome_abreviado(
+    texto: str, restou: str
+) -> None:
+    registro = relatorio.Relatorio("x", "y")
+    registro.esconder("13010000", "98765X", "Ana Silva Cliente")
     assert registro.mascarar(texto) == restou
 
 

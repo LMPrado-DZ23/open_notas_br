@@ -156,6 +156,12 @@ buscar.
 - **0078** recusa a descida se há duas filiais com configuração de NFS-e no mesmo município e ambiente: o comando falha
   inteiro, numa transação só, e o banco fica onde estava, sem perda.
 
+### 4.2 Certificado A1: sobras da versão anterior na pasta temporária
+
+Depois de atualizar todas as instâncias, apague as pastas `notasbr-tls-*` paradas na pasta temporária de cada servidor ou
+contêiner. Se encontrar alguma, trate o certificado como exposto e fale com a certificadora. A partir desta versão, a chave só
+passa por ali cifrada.
+
 ## 5. Chaves
 
 ### 5.1 Chave de API do tenant
