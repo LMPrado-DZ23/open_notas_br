@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import uuid
@@ -21,13 +22,15 @@ from app.consumidores import cota
 from app.core.config import Settings
 from app.core.metrics import registro as metricas
 from app.core.security import hash_api_key
+from app.db.base import Base
 from app.db.models.consumidor import Consumidor
 from app.db.models.servico import ChaveDeServico
 from app.db.models.tenant import Tenant
 from app.servicos import service as servicos
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
+from tests import seguranca_sonda as sonda
 from tests.consumidor_comum import (
     CAB_ADMIN,
     CHAVE_ADMIN,
@@ -241,6 +244,12 @@ class TestInventario:
         for cab in (servico.cab, {"X-API-Key": servico.chave}):
             assert (await cliente.get("/v1/consumidor", headers=cab)).status_code == 401
             assert (await cliente.get("/v1/me", headers=cab)).status_code == 401
+            assert (await cliente.post("/mcp", json={}, headers=cab)).status_code == 401
+        # O contrato publicado é de todos, e a chave não muda a resposta.
+        for caminho in ("/openapi.json", "/docs", "/redoc", "/llms.txt", "/api.md"):
+            com, sem = [await cliente.get(caminho, headers=cab) for cab in (servico.cab, {})]
+            assert com.status_code == 200 and com.content == sem.content
+        assert await eventos("servico.recusa") == []
 
 
 # --------------------------------------------------------------------------------------------- a credencial
@@ -447,7 +456,9 @@ class TestLimiteDeTentativas:
         async with _de(app_teste, "2001:db8::4") as mesma_rede:
             await consumidor_do(mesma_rede, servico)
 
-    async def test_com_o_contador_fora_ninguem_passa(self, cliente, monkeypatch, servico) -> None:
+    async def test_com_o_contador_fora_ninguem_passa_e_o_log_avisa(
+        self, cliente, monkeypatch, caplog, servico
+    ) -> None:
         class Fora:
             async def incrementar(self, chave: str, ttl_s: int) -> int:
                 raise TimeoutError
@@ -456,14 +467,56 @@ class TestLimiteDeTentativas:
         for cab in (servico.cab, {"X-Admin-Key": "nbs_" + "z" * 40}):
             resposta = await cliente.post("/v1/admin/consumidores", json={}, headers=cab)
             assert resposta.status_code == 503 and "Retry-After" in resposta.headers
+        avisos = [r for r in caplog.records if r.getMessage() == "limitador_sem_armazenamento"]
+        assert len(avisos) == 2
+        assert servico.chave not in caplog.text
 
 
 # ------------------------------------------------------------------------------------------------- alcance
+_CREDENCIAL = {"nome": "x", "escopos": ["leitura"]}
+#: O pedido de cada rota aberta que recebe identificador, que dá certo no recurso do próprio serviço.
+PEDIDOS_POR_ID: dict[str, dict[str, Any]] = {
+    "PATCH /v1/admin/consumidores/{consumidor_id}": {"json": {"status": "suspenso"}},
+    "POST /v1/admin/consumidores/{consumidor_id}/credenciais": {"json": _CREDENCIAL},
+    "POST /v1/admin/consumidores/{consumidor_id}/credenciais/substituir": {
+        "json": _CREDENCIAL,
+        "headers": {"Idempotency-Key": "troca-0001"},
+    },
+    "POST /v1/admin/tenants/{tenant_id}/chave": {
+        "json": {"escopos": ["leitura"], "dias_validade": None}
+    },
+    "POST /v1/admin/tenants/{tenant_id}/revogar-chave": {},
+}
+
+
+async def _pedir(cliente, rota: str, id_: str, cab: dict, **troca: Any):
+    metodo, molde = rota.split(" ")
+    pedido = {**PEDIDOS_POR_ID[rota], **troca}
+    pedido["headers"] = {**pedido.get("headers", {}), **cab}
+    return await cliente.request(metodo, re.sub(r"\{[^}]+\}", id_, molde), **pedido)
+
+
+def _sem_a_contagem(resposta, id_: str) -> tuple[int, dict[str, Any], dict[str, str]]:
+    """`_inteira` sem o identificador pedido e sem o quanto resta do limite, que anda a cada pedido."""
+    situacao, corpo, cabecalhos = _inteira(resposta)
+    del cabecalhos["x-ratelimit-remaining"]
+    return situacao, json.loads(json.dumps(corpo).replace(id_, "<ID>")), cabecalhos
+
+
+async def _foto() -> dict[str, list[str]]:
+    """O banco inteiro, menos a trilha e o registro de uso das chaves de serviço."""
+    async with _sessao() as sessao:
+        return {
+            tabela.name: sorted(map(repr, await sessao.execute(select(tabela))))
+            for tabela in Base.metadata.sorted_tables
+            if tabela.name not in {"auditoria_eventos", "auditoria_cadeias", "chaves_servico"}
+        }
+
+
 @pytest.fixture
-async def de_fora(cliente, conta, servico) -> dict[str, Any]:
-    """O que não é do serviço: de outro serviço, da plataforma, e a empresa em que o consumidor dele é só vinculado."""
-    vizinho = await novo_servico("vizinho")
-    do_vizinho = await consumidor_do(cliente, vizinho)
+async def de_fora(cliente, conta, servico) -> dict[str, list[str]]:
+    """O que não é do serviço: de outro serviço, da plataforma (e a empresa em que o consumidor dele é só vinculado) e o inexistente."""
+    do_vizinho = await consumidor_do(cliente, await novo_servico("vizinho"))
     da_plataforma = await criar_consumidor(cliente)
     empresa = await criar_tenant(cliente, da_plataforma)
     await vincular(cliente, empresa, conta["dono"], ["leitura"])
@@ -474,54 +527,129 @@ async def de_fora(cliente, conta, servico) -> dict[str, Any]:
             empresa["id"],
             str(uuid.uuid4()),
         ],
-        "chaves": [empresa["cab"]],
     }
 
 
-class TestAlcance:
-    async def test_consumidor_de_fora_e_como_inexistente(self, cliente, de_fora, servico) -> None:
-        credencial = {"nome": "x", "escopos": ["leitura"]}
-        for metodo, sufixo, corpo, extra in (
-            ("PATCH", "", {"status": "suspenso"}, {}),
-            ("POST", "/credenciais", credencial, {}),
-            ("POST", "/credenciais/substituir", credencial, {"Idempotency-Key": "troca-0001"}),
-        ):
-            vistas = [
-                _sem_o_pedido(
-                    await cliente.request(
-                        metodo,
-                        f"/v1/admin/consumidores/{id_}{sufixo}",
-                        json=corpo,
-                        headers={**servico.cab, **extra},
-                    )
-                )
-                for id_ in de_fora["consumidores"]
-            ]
-            assert vistas == [vistas[0]] * 3
-            assert vistas[0][0] == 404 and vistas[0][1]["detail"] == "consumidor não encontrado"
+@pytest.fixture
+def do_servico(conta) -> dict[str, str]:
+    return {"consumidores": conta["dono"]["id"], "tenants": conta["tenant"]["id"]}
 
-    async def test_empresa_de_fora_ou_so_vinculada_e_como_inexistente(
-        self,
-        cliente,
-        de_fora,
-        servico,
+
+@pytest.mark.parametrize("rota", sorted(PEDIDOS_POR_ID))
+class TestAlcance:
+    async def test_recurso_de_fora_e_como_inexistente(
+        self, cliente, de_fora, do_servico, servico, rota
     ) -> None:
-        for acao in ("chave", "revogar-chave"):
-            vistas = [
-                _sem_o_pedido(
-                    await cliente.post(
-                        f"/v1/admin/tenants/{id_}/{acao}",
-                        json={"escopos": ["leitura"], "dias_validade": None},
-                        headers=servico.cab,
-                    )
-                )
-                for id_ in de_fora["tenants"]
+        tipo = rota.split("/")[3]
+        antes = await _foto()
+        vistas = [
+            _sem_a_contagem(await _pedir(cliente, rota, id_, servico.cab), id_)
+            for id_ in de_fora[tipo]
+        ]
+        assert vistas == [vistas[0]] * 3
+        esperado = {"consumidores": "consumidor", "tenants": "tenant"}[tipo]
+        assert vistas[0][0] == 404 and vistas[0][1]["detail"] == f"{esperado} não encontrado"
+        assert await _foto() == antes
+        assert [e.detalhe["motivo"] for e in await eventos("servico.recusa")] == ["404"] * 3
+        # O mesmo pedido no que é dele dá certo e grava.
+        feito = await _pedir(cliente, rota, do_servico[tipo], servico.cab)
+        assert feito.status_code in (200, 201), feito.text
+        assert await _foto() != antes
+
+    async def test_toda_consulta_pelo_identificador_confere_o_servico(
+        self, cliente, do_servico, servico, rota
+    ) -> None:
+        id_ = do_servico[rota.split("/")[3]]
+        with sonda.ouvindo("consumidores", "tenants", dono=sonda.DO_SERVICO) as escuta:
+            assert (await _pedir(cliente, rota, id_, servico.cab)).is_success
+        pedido = {"caminho": [id_]}
+        assert escuta.escolhem(pedido) == {"caminho"}
+        assert escuta.sem_empresa(pedido) == set()
+
+    async def test_identificador_codificado_duas_vezes(
+        self, cliente, de_fora, do_servico, servico, rota
+    ) -> None:
+        """O caminho é decodificado uma vez só: o que sobra não é identificador nem muda de rota."""
+        tipo = rota.split("/")[3]
+        antes = await _foto()
+
+        def codificado(id_: str) -> list[str]:
+            return [
+                f"%25{ord(id_[0]):02X}{id_[1:]}",
+                f"%2525{ord(id_[0]):02X}{id_[1:]}",
+                f"{id_}%252F",
+                f"{id_}%252Fchaves",
+                f"{id_}%253F",
+                f"{id_}%2500",
+                f"{id_}%250A",
+                f"{id_}%25FF",
+                f"{id_}%25",
+                f"..%252F..%252F{tipo}%252F{id_}",
+                f"%252E%252E%252Fservicos%252F{id_}",
             ]
-            assert vistas == [vistas[0]] * 3
-            assert vistas[0][0] == 404 and vistas[0][1]["detail"] == "tenant não encontrado"
-        assert (await cliente.get("/v1/me", headers=de_fora["chaves"][0])).status_code == 200
-        recusas = await eventos("servico.recusa")
-        assert {e.detalhe["motivo"] for e in recusas} == {"404"} and len(recusas) == 6
+
+        ids = [do_servico[tipo], *de_fora[tipo]]
+        for formas in zip(*map(codificado, ids), strict=True):
+            vistas = []
+            for id_, forma in zip(ids, formas, strict=True):
+                resposta = await _pedir(cliente, rota, forma, servico.cab)
+                situacao, corpo, cabecalhos = _sem_a_contagem(resposta, id_)
+                # O resto do valor recusado também é o que foi pedido.
+                vistas.append((situacao, corpo["type"], sorted(corpo), sorted(cabecalhos)))
+            assert vistas == [vistas[0]] * 4, formas[0]
+            assert vistas[0][0] == 422, formas[0]
+        assert await _foto() == antes
+        assert await eventos("servico.recusa") == []
+
+    async def test_a_ordem_das_camadas(
+        self, cliente, app_teste, de_fora, do_servico, servico, rota
+    ) -> None:
+        """Texto do pedido, credencial e limite respondem antes do alcance: nenhum deles diz de quem é o recurso."""
+        tipo = rota.split("/")[3]
+        ids = [do_servico[tipo], *de_fora[tipo]]
+        antes = await _foto()
+        ruim = {"X-Admin-Key": "nbs_" + "z" * 40}
+        sujo = {"params": {"x": "a\x00b"}}
+        for cab, troca, codigo in (
+            (servico.cab, sujo, 422),
+            (ruim, sujo, 422),
+            (ruim, {}, 401),
+        ):
+            vistas = [_inteira(await _pedir(cliente, rota, id_, cab, **troca))[:2] for id_ in ids]
+            assert vistas == [vistas[0]] * 4
+            assert vistas[0][0] == codigo, vistas[0]
+        # O texto recusado antes da credencial não conta como tentativa.
+        assert len(await eventos("servico.recusa")) == 4
+        configurar(app_teste, admin_servico_por_minuto=1)
+        # A criação da conta já gastou o limite de um por minuto.
+        cheias = [await _pedir(cliente, rota, id_, servico.cab) for id_ in ids]
+        cheias.append(await cliente.get("/v1/admin/servicos", headers=servico.cab))
+        vistas = [_sem_o_pedido(r)[:2] for r in cheias]
+        assert vistas == [vistas[0]] * 5 and vistas[0][0] == 429
+        assert await _foto() == antes
+
+
+class TestEmpresasDeMesmoSlug:
+    async def test_cada_consumidor_tem_a_sua(self, cliente, servico) -> None:
+        """O slug da empresa é de cada consumidor: trocar ou cortar o acesso de uma não alcança a outra."""
+        empresas = []
+        for _ in range(2):
+            dono = await consumidor_do(cliente, servico)
+            criada = await cliente.post(
+                "/v1/consumidor/tenants",
+                json={"slug": "matriz", "nome": "Matriz"},
+                headers=dono["cab"],
+            )
+            assert criada.status_code == 201, criada.text
+            empresas.append(criada.json())
+        uma, outra = empresas
+        troca = await _trocar_principal(cliente, servico.cab, uma["id"])
+        assert troca.status_code == 201 and await _me(cliente, outra["api_key"]) == 200
+        corte = await cliente.post(
+            f"/v1/admin/tenants/{uma['id']}/revogar-chave", headers=servico.cab
+        )
+        assert corte.status_code == 200 and await _me(cliente, outra["api_key"]) == 200
+        assert await _me(cliente, troca.json()["api_key"]) == 401
 
 
 # ------------------------------------------------------------------------------------- limites de cada rota
@@ -606,6 +734,20 @@ class TestCriarConsumidor:
         )
         assert recusada.status_code == 403
         assert (await criar(servico.cab)).json()["credencial"] is None
+
+    async def test_slug_em_uso_e_a_mesma_recusa_de_quem_quer_que_seja(
+        self, cliente, conta, servico
+    ) -> None:
+        do_vizinho = await consumidor_do(cliente, await novo_servico("vizinho"))
+        vistas = []
+        for dono in (conta["dono"], do_vizinho, await criar_consumidor(cliente)):
+            resposta = await cliente.post(
+                "/v1/admin/consumidores",
+                json={"slug": dono["slug"], "nome": "Conta"},
+                headers=servico.cab,
+            )
+            vistas.append(_sem_a_contagem(resposta, dono["slug"]))
+        assert vistas == [vistas[0]] * 3 and vistas[0][0] == 409
 
     async def test_repeticao_de_quem_saiu_do_alcance_e_404(
         self,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from app.core.logging import FormatadorJSON
 from app.core.ratelimit import ArmazenamentoMemoria, Limitador, ResultadoLimite
 
 
@@ -101,6 +102,25 @@ class TestModoAbertoExplicito:
 
         assert (aberto.permitido, aberto.indisponivel) == (True, False)
         assert (fechado.permitido, fechado.indisponivel) == (False, True)
+
+    async def test_storage_fora_do_ar_fica_no_log_com_o_tipo_e_a_pilha(self, caplog) -> None:
+        texto = "redis fora"  # fora da linha do `raise`, que a pilha mostra
+
+        class Quebrado:
+            async def incrementar(self, chave: str, ttl_s: int) -> int:
+                raise ConnectionError(texto)
+
+        await Limitador(Quebrado(), limite=2).verificar("tenant-do-teste")
+
+        (linha,) = caplog.records
+        assert (linha.getMessage(), linha.tipo) == (
+            "limitador_sem_armazenamento",
+            "ConnectionError",
+        )
+        assert linha.exc_info is not None
+        gravado = FormatadorJSON().format(linha)
+        assert "incrementar" in gravado
+        assert texto not in gravado and "tenant-do-teste" not in gravado
 
 
 class TestConfiguracao:

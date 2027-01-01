@@ -5698,6 +5698,48 @@ Toda DPS de homologação saía em 1.01, por erro de leitura da página de ender
 
 Testes: `tests/test_nfse_homologacao_102.py`.
 
+## 2026-12-31 — Isolamento entre empresas: inventário, circuito, slug e autorização de frete
+
+**Inventário.** As rotas e os campos que apontam registro vêm do roteador da aplicação e têm decisão declarada por rota. Recurso de outra empresa e
+recurso inexistente respondem igual: status, corpo e cabeçalhos. O que escolhe registro tem teste entre duas empresas, e a declaração é conferida com
+o que a rota consulta no banco (`tests/seguranca_inventario.py`, `tests/seguranca_campos.json`, `tests/seguranca_sonda.py`). Cada ferramenta do MCP tem a
+sua linha na tabela de isolamento.
+
+**Circuito do autorizador.** São dois: o da empresa, que fala dela, e o comum, que fala do autorizador e só abre com falhas independentes entre si. Quem
+responde por uma falha é definido em `app.core.resiliencia.responsaveis`. A classificação de cada resposta está em `app/nfe/transporte.py`. A NFS-e
+nacional continua fora do circuito, como antes.
+
+**Slug da empresa** é único dentro de cada consumidor (migration 0114). O repetido no mesmo consumidor continua 409.
+
+**Autorização de frete.** O `state` é um pedido gravado, com prazo e de uso único; só o hash fica no banco.
+
+**Contrato servido.** `/openapi.json`, `/llms.txt` e `/api.md` entregam os arquivos versionados, lidos na subida. Sem o arquivo, o processo não sobe. O CI
+confere que eles são iguais ao código. `app.openapi()` fica só para os scripts.
+
+Testes: `tests/test_seguranca_bola.py`, `tests/test_mcp_operacional.py`, `tests/test_resiliencia.py`, `tests/test_circuito_consulta_status.py`,
+`tests/test_consumidores.py`, `tests/test_frete_rotas.py`, `tests/test_documentacao.py` e `tests/test_migration_0114.py`.
+
+## 2027-01-01 — Tributos aproximados da Lei 12.741/2012 (J49)
+
+Fontes: `sources/oficiais/lei-12741/` (Lei 12.741/2012, art. 1º; Decreto 8.264/2014, arts. 2º, 8º e 9º), XSD da DPS 1.01 e
+1.02 (`TCTribTotal`) e Anexo I v1.02 da NFS-e (E0710, E0712 e E0713).
+
+- **Quem calcula é o cliente.** O motor não traz nem estima percentual. Na NF-e e na NFC-e o total é a soma do
+  `vTotTrib` dos itens; as três esferas entram no campo opcional `vTotTribPorEsfera` do pedido, têm de somar
+  `total.vTotTrib_cents` (senão 422 `TOTAL_DIVERGENTE`) e vão escritas no `infCpl` (Decreto, art. 2º, parágrafo único),
+  depois do texto do pedido, dentro dos 5000 caracteres do XSD. Campo ausente não entra no hash de idempotência.
+- **Impressos.** Cupom e DANFE (A4 e simplificado) mostram o total só quando o XML traz `vTotTrib`; no DANFE, só na
+  venda a consumidor final (`indFinal` 1).
+- **NFS-e de ME/EPP e de não optante sem o dado.** Não há forma válida de não informar: `totTrib` é obrigatório, a
+  escolha não tem ramo vazio e o `indTotTrib` é vedado aos dois (E0712 e E0713). A DPS continua saindo com `pTotTrib`
+  0,00 e a resposta (`/v2`, e `/v1/emissoes`) traz `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`. O aviso olha o XML e o pedido
+  gravado: zero informado pelo cliente não avisa. Ele depende do XML do documento: sem resposta da SEFIN, só aparece na
+  consulta que o trouxer. Continua pendente, com o dono, recusar a emissão sem o dado.
+- **MEI.** Sai com `indTotTrib` 0 e sem aviso: o Decreto 8.264/2014, art. 8º, torna a informação facultativa para o MEI, e
+  o Anexo I só lhe veda o `pTotTribSN` (E0710).
+- **`p_tot_trib_sn`** da configuração fiscal vale na emissão pelo `/v1`; no `/v2` o percentual vai no pedido
+  (`pTotTribSN_ppm`). Comportamento anterior, mantido.
+
 ## 2027-01-01 — Chave de serviço: administrar sem pessoa, só o necessário
 
 - **Negação por padrão, antes do roteador** (`app/api/porta_do_servico.py`). Com `nbs_`, só as seis rotas da lista existem; todo o resto de
@@ -5719,5 +5761,7 @@ Testes: `tests/test_nfse_homologacao_102.py`.
 - **Origem** em toda credencial e chave: quem a criou. A troca lista o que as encerradas deixaram (chave, vínculo autorizado, webhook); sem origem gravada, diz `desconhecida` e não
   corta sozinha. A principal também só é listada: cortá-la pararia a empresa.
 - **Resposta perdida** repõe a credencial só enquanto ninguém a usou (`primeiro_uso_em`, marcado antes da cota e do escopo).
+- **No inventário do isolamento**, as rotas dela têm classe, campos decididos e ataque entre serviços; toda consulta pelo identificador do pedido
+  confere o `servico_id`. A rota que atende a qualquer método também entra no inventário.
 
 Testes: `tests/test_chave_servico.py`, `tests/test_chave_servico_alcance_total.py`, `tests/test_encerramento_credenciais.py`, `tests/test_servicos_admin.py`, `tests/test_migration_0115.py`.

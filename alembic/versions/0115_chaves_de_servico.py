@@ -1,7 +1,7 @@
 """serviços e chaves de serviço, origem das credenciais e troca de todas as credenciais de um consumidor
 
 Revision ID: 0115
-Revises: 0106
+Revises: 0114
 Create Date: 2027-01-01
 
 Três tabelas novas e vazias e colunas anuláveis, sem valor presumido: credencial e chave que já existiam ficam com a origem nula
@@ -20,7 +20,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0115"
-down_revision: str | None = "0106"
+down_revision: str | None = "0114"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

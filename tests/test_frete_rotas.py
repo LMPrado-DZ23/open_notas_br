@@ -6,14 +6,22 @@ token de outro tenant (o `aad` do cofre) e autorização ausente.
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
+from app.db.models.tenant import Tenant
 from app.frete import service as frete_service
+from sqlalchemy import update
+
+from tests.consumidor_comum import criar_tenant
+from tests.nfe_comum import tenant_com_escopo
+from tests.servico_comum import consumidor_do, fixture_contagem, novo_servico  # noqa: F401
 
 CONF = Settings(
     environment="test",
@@ -80,6 +88,106 @@ async def tenant_db(sessao_db):
     sessao_db.add(t)
     await sessao_db.flush()
     return t.id
+
+
+class TestPedidoDeAutorizacao:
+    """O `state` vale uma vez, para a empresa e a chave que o pediram, e só o último pedido vale."""
+
+    @pytest.fixture(autouse=True)
+    def provedor(self, app_teste, monkeypatch) -> list[str]:
+        app_teste.dependency_overrides[get_settings] = lambda: CONF
+        trocados: list[str] = []
+
+        def trocar(code: str, *_: object) -> frete_service.TokenOAuth:
+            trocados.append(code)
+            return frete_service.TokenOAuth("acesso", "renovacao", None, "shipping-calculate")
+
+        monkeypatch.setattr(frete_service, "trocar_codigo_por_token", trocar)
+        return trocados
+
+    async def pedir(self, cliente, tenant: dict) -> str:
+        resposta = await cliente.get("/v1/fretes/oauth/iniciar", headers=tenant["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        return parse_qs(urlsplit(resposta.json()["url"]).query)["state"][0]
+
+    async def retornar(self, cliente, state: str, code: str = "codigo") -> int:
+        parametros = {"code": code, "state": state}
+        return (await cliente.get("/v1/fretes/oauth/callback", params=parametros)).status_code
+
+    async def autorizado(self, cliente, tenant: dict) -> bool:
+        resposta = await cliente.get("/v1/fretes/status", headers=tenant["cabecalho"])
+        return resposta.json()["autorizado"]
+
+    async def test_o_pedido_e_de_uso_unico(self, cliente, provedor) -> None:
+        tenant, outro = await tenant_com_escopo(cliente), await tenant_com_escopo(cliente)
+        state = await self.pedir(cliente, tenant)
+        assert await self.retornar(cliente, state, "primeiro") == 200
+        assert await self.retornar(cliente, state, "segundo") == 400
+        assert provedor == ["primeiro"]
+        assert await self.autorizado(cliente, tenant)
+        assert not await self.autorizado(cliente, outro)
+
+    async def test_retornos_simultaneos_so_um_vale(self, cliente, provedor) -> None:
+        state = await self.pedir(cliente, await tenant_com_escopo(cliente))
+        respostas = await asyncio.gather(*(self.retornar(cliente, state, c) for c in "abc"))
+        assert sorted(respostas) == [200, 400, 400]
+        assert len(provedor) == 1
+
+    async def test_pedido_novo_encerra_o_anterior(self, cliente, provedor, monkeypatch) -> None:
+        tenant = await tenant_com_escopo(cliente)
+        antigo = await self.pedir(cliente, tenant)
+        agora = time.time()
+        monkeypatch.setattr(frete_service.time, "time", lambda: agora + 2)
+        novo = await self.pedir(cliente, tenant)
+        assert await self.retornar(cliente, antigo) == 400
+        assert await self.retornar(cliente, novo) == 200
+
+    async def test_state_assinado_sem_pedido_gravado_nao_vale(self, cliente, provedor) -> None:
+        tenant = await tenant_com_escopo(cliente)
+        assert (
+            await self.retornar(
+                cliente, frete_service.gerar_estado(uuid.UUID(tenant["tenant"]["id"]), CONF)
+            )
+            == 400
+        )
+        assert provedor == []
+
+    async def test_chave_trocada_encerra_o_pedido(self, cliente, provedor) -> None:
+        tenant = await tenant_com_escopo(cliente)
+        state = await self.pedir(cliente, tenant)
+        troca = await cliente.post("/v1/me/rotacionar-chave", json={}, headers=tenant["cabecalho"])
+        assert troca.status_code == 200, troca.text
+        assert await self.retornar(cliente, state) == 400
+        nova = {"cabecalho": {"X-API-Key": troca.json()["api_key"]}}
+        assert not await self.autorizado(cliente, nova)
+
+    @pytest.mark.parametrize("acao", ["chave", "revogar-chave"])
+    async def test_chave_trocada_ou_cortada_pelo_servico_encerra_o_pedido(
+        self, cliente, app_teste, provedor, contagem, acao
+    ) -> None:
+        conf = CONF.model_copy(update={"admin_habilitado": True})
+        app_teste.dependency_overrides[get_settings] = lambda: conf
+        servico = await novo_servico()
+        empresa = await criar_tenant(cliente, await consumidor_do(cliente, servico))
+        state = await self.pedir(cliente, {"cabecalho": empresa["cab"]})
+        feito = await cliente.post(
+            f"/v1/admin/tenants/{empresa['id']}/{acao}",
+            json={"escopos": ["leitura"], "dias_validade": None},
+            headers=servico.cab,
+        )
+        assert feito.is_success, feito.text
+        assert await self.retornar(cliente, state) == 400
+
+    async def test_chave_vencida_encerra_o_pedido(self, cliente, sessao_db, provedor) -> None:
+        tenant = await tenant_com_escopo(cliente)
+        state = await self.pedir(cliente, tenant)
+        await sessao_db.execute(
+            update(Tenant)
+            .where(Tenant.id == uuid.UUID(tenant["tenant"]["id"]))
+            .values(api_key_expira_em=datetime.now(UTC) - timedelta(seconds=1))
+        )
+        await sessao_db.commit()
+        assert await self.retornar(cliente, state) == 400
 
 
 class TestCofreDoToken:

@@ -799,7 +799,7 @@ async def status_servico(
         cStat=resposta.texto("cStat"),
         xMotivo=resposta.texto("xMotivo"),
         dhRecbto=resposta.texto("dhRecbto"),
-        circuito=str(registro_padrao.obter(circuito).estado),
+        circuito=registro_padrao.estado(circuito, tenant.id),
     )
 
 

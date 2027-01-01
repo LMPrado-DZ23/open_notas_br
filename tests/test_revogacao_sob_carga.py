@@ -881,13 +881,26 @@ class TestCorteDuranteOPedido:
             rota = "/v1/fretes/oauth/callback"
             return (await cliente.get(rota, params={"code": "c", "state": state})).status_code
 
-        antes = frete.gerar_estado(_id(cenario))
+        async def pedir() -> str:
+            tenant = await sessao_db.get_one(Tenant, _id(cenario), populate_existing=True)
+            state = await frete.abrir_pedido(sessao_db, tenant)
+            await sessao_db.commit()
+            return state
+
+        antes = await pedir()
         await _so_cortar(cenario)
         assert await retornar(antes) == 400
         assert await sessao_db.scalar(text("select count(*) from frete_credenciais")) == 0
         agora = time.time()
         monkeypatch.setattr(frete.time, "time", lambda: agora + 2)
-        assert await retornar(frete.gerar_estado(_id(cenario))) == 200
+        assert await retornar(await pedir()) == 400, "a chave cortada não pede mais nada"
+        nova = await cliente.post(
+            f"/v1/consumidor/tenants/{cenario['tenant']['id']}/rotacionar-chave",
+            json={},
+            headers=cenario["dono"]["cab"],
+        )
+        assert nova.status_code == 200, nova.text
+        assert await retornar(await pedir()) == 200
 
     @pytest.mark.parametrize("o_que", ["criar", "trocar"])
     async def test_chave_pedida_pelo_dono_cai_com_o_corte(

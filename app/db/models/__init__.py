@@ -44,7 +44,7 @@ from app.db.models.enums import (
     TipoDocumento,
 )
 from app.db.models.exportacao import Exportacao, ExportacaoItem, ExportacaoParte
-from app.db.models.frete import FreteCredencial
+from app.db.models.frete import FreteAutorizacao, FreteCredencial
 from app.db.models.importacao import Importacao, ImportacaoLinha
 from app.db.models.integra_contador import (
     CredencialIntegraContador,
@@ -114,6 +114,7 @@ __all__ = [
     "ExportacaoItem",
     "ExportacaoParte",
     "FiscalDocument",
+    "FreteAutorizacao",
     "FreteCredencial",
     "Importacao",
     "ImportacaoLinha",
