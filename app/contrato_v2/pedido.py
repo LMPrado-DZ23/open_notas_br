@@ -17,7 +17,7 @@ Conferências, cada uma com código próprio, todas juntas antes de recusar:
    alíquota do IBS/CBS pelas tabelas oficiais na data da emissão (`app.rtc.nfe`);
 4. `TRIBUTO_INCONSISTENTE` — `v == arredonda_par(base x alíquota)` onde o leiaute define essa fórmula
    (ABNT NBR 5891, empate para o par, identificador `nbr5891-half-even-v1`); na devolução, o IPI do item
-   aceita até 5 centavos de diferença (ADR-028);
+   aceita até 5 centavos de diferença (ADR-028), e o PIS, a COFINS, o ICMS do CST 51 e o FCP do DIFAL, 1 (ADR-029);
 5. `TOTAL_DIVERGENTE` — cada total informado é a soma calculada pelo motor; total aplicável não informado
    também diverge (ausência não vira zero);
 6. XSD oficial, depois de montar (em `app.nfe.servico`).

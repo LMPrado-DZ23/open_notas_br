@@ -5740,3 +5740,43 @@ código pede), `tributos_venda_schemas.py`, `app/api/v1/tributario_venda.py`. Te
 - **Nota que não cobra.** O CFOP (indicadores de remessa e retorno da Tabela CFOP, e a lista `CFOP_SEM_COBRANCA`) leva a `tPag` 90 na NF-e. A loja pode
   dizer o contrário. A NFC-e não aceita `tPag` 90 (899).
 - **Fora.** Diferimento e crédito presumido do IBS e da CBS, ST por pauta, importação e Imposto Seletivo.
+
+## ADR-029 — Devolução aceita 1 centavo na conta do PIS, da COFINS, do ICMS diferido e do FCP do DIFAL (2027-01-01)
+
+Status: aceita. Código: `app/contrato_v2/regras.py` (`TOLERANCIA_DEVOLUCAO`). Testes: `tests/test_contrato_v2_regras.py`.
+Fonte: MOC 7.0, Anexo I. Estende a ADR-028, que continua valendo para o IPI (5 centavos).
+
+### Contexto
+
+Devolvendo em partes uma venda de 3 x R$ 10,00 com PIS de 1,65% (R$ 0,50), as partes que fecham a nota original são 0,16, 0,17
+e 0,17. A `/v2` recusava as de 0,17, porque 10,00 x 1,65% arredonda para 0,16. O que o MOC confere em cada item, e o que a
+`/v2` fazia na devolução:
+
+| Conta do item | Regra do MOC | `/v2` na devolução | Mudou |
+|---|---|---|---|
+| ICMS dos CST 00, 10, 20 e 70 | 528 (p. 111), só `finNFe` 1, 1 centavo | não confere | não |
+| ICMS do CST 90, ICMS-ST, `vCredICMSSN` | nenhuma | não confere | não |
+| ICMS da operação e diferido, CST 51 | 351 e 352 (p. 110), toda finalidade, 1 centavo | exata | **1 centavo** |
+| ICMS do CST 51 = operação - diferido | 353 (p. 110), sem tolerância | exata | não |
+| FCP e FCP-ST | 860 (p. 111 e 112), só `finNFe` 1, 1 centavo | não confere | não |
+| FCP do DIFAL | 793 (p. 117), toda finalidade, 1 centavo | exata | **1 centavo** |
+| ICMS do DIFAL | 815 e 816 (p. 117), implementação futura | não confere | não |
+| ICMS monofásico | 962 e 964 (NT 2023.001), só `finNFe` 1, 1 centavo | não confere | não |
+| PIS, COFINS e as ST deles | nenhuma (p. 118 e 119) | exata | **1 centavo** |
+| IPI | nenhuma (p. 118) | 5 centavos (ADR-028) | não |
+| ISSQN | nenhuma (p. 119) | exata | não: serviço não se devolve por nota de mercadoria |
+| IBS e CBS, monofásicos inclusive | NT 2025.002-RTC, 1 centavo | 1 centavo | não |
+| `vIBS` = UF + município | 1150, sem tolerância | exata | não |
+
+### Decisão
+
+1. Só com `finNFe` 4, o PIS, a COFINS, o ICMS da operação e o diferido do CST 51 e o FCP do DIFAL aceitam 1 centavo de diferença
+   na conta do item, para mais ou para menos. Acima disso, `TRIBUTO_INCONSISTENTE`, como antes.
+2. As somas e os totais da nota continuam exatos, e as outras finalidades não mudam.
+
+### Consequências
+
+- Um centavo basta quando cada parte é o acumulado até ela menos o acumulado até a anterior, com o imposto acumulado tirado da base
+  acumulada: a diferença para a conta refeita fica abaixo de 1,5 centavo, e em centavos inteiros isso é no máximo 1.
+- Na venda normal, as regras 351, 352 e 793 também dão 1 centavo, e a `/v2` segue exata: é mais rígida que o MOC, por escolha.
+- Não confirmado na SEFAZ.
