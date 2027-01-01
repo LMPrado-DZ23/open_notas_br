@@ -130,7 +130,7 @@ falta de qualquer uma recusa antes de abrir o certificado, reservar número ou c
 ### 3.1 Saída segura: dar à integração uma chave própria
 
 Chave adicional não é afetada pela troca da principal. Crie uma com os escopos que a integração usa hoje, grave-a na
-integração e confirme que ela responde **antes** do passo 3.4.
+integração e confirme que ela responde **antes** do passo 3.4, com o último pedido abaixo.
 
 ```http
 GET /v1/admin/tenants/{tenant_id}/chaves
@@ -139,6 +139,14 @@ GET /v1/admin/tenants/{tenant_id}/chaves
 ```http
 POST /v1/admin/tenants/{tenant_id}/chaves
 {"nome": "integracao", "escopos": ["leitura", "emissao", "eventos"], "dias_validade": 365}
+```
+
+Confirme com a própria chave adicional, pela lista de emissões. O `200` basta; não use a rota dos dados da conta
+(`GET /v1/me`), que responde `403` a toda chave adicional.
+
+```http
+GET /v1/emissoes?limite=1
+X-API-Key: <CHAVE_DA_INTEGRACAO>
 ```
 
 Os dois campos `escopos` e `dias_validade` são obrigatórios. Chave adicional **não** recebe `producao` e não administra

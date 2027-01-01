@@ -107,6 +107,24 @@ class TestSistemaProprio:
         assert "não há como testar em homologação" in corpo["motivo"]
         assert "Em produção ainda não" not in corpo["motivo"]
 
+    @pytest.mark.parametrize("homologado", [True, False])
+    async def test_so_producao_com_credencial_diz_o_motivo_da_credencial(
+        self, cliente, sessao_db, homologado
+    ) -> None:
+        await _registrar(
+            sessao_db,
+            PROPRIA,
+            ProvedorNFSe.ABRASF_2_04,
+            url_producao="https://nfse.exemplo.com.br/ws",
+            homologado=homologado,
+            exige_credencial_municipal=True,
+        )
+
+        corpo = await _obter(cliente, PROPRIA)
+
+        assert corpo["emissao"] == "nao_atendida"
+        assert "exige usuário e senha" in corpo["motivo"]
+
     async def test_habilitada_em_producao_nao_avisa(self, cliente, sessao_db) -> None:
         await _registrar(
             sessao_db,

@@ -97,6 +97,7 @@ async def test_os_passos_do_runbook_chegam_a_nota_consulta_e_cancelamento(
     ).json()
     principal, integracao, invoice_id = criado["api_key"], None, ""
     situacoes: list[str] = []
+    confirmada = False
 
     for metodo, rota, campos, corpo in _passos():
         url = (
@@ -111,6 +112,9 @@ async def test_os_passos_do_runbook_chegam_a_nota_consulta_e_cancelamento(
             pedido["data"] = {"senha": SENHA.decode(), "apelido": campos["apelido"]}
         else:
             cabecalhos |= campos
+        if campos.get("X-API-Key") == "<CHAVE_DA_INTEGRACAO>":
+            cabecalhos["X-API-Key"] = integracao
+            confirmada = True
         if corpo:
             pedido["json"] = json.loads(corpo)
 
@@ -138,6 +142,7 @@ async def test_os_passos_do_runbook_chegam_a_nota_consulta_e_cancelamento(
         if passo == "PUT /v1/me/config-fiscal" and pedido["json"]["ambiente"] == "producao":
             await _conferir_parametro(sessao_db)
 
+    assert confirmada, "o passo 3.1 não confirma a chave adicional"
     assert len(ambientes) == 2
     assert situacoes[0] == situacoes[1] != situacoes[2], situacoes
     # O aviso e a saída segura do passo 3.1: a principal antiga cai, a chave da integração segue.

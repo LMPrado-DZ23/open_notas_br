@@ -16,7 +16,8 @@ from typing import Any, Final, Literal
 from app.core.catalogo_erros import CodigoErro
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.municipio import MunicipioNFSe
-from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
+from app.nfse import emissao_municipal
+from app.nfse.abrasf204.roteamento import ErroRotaMunicipal, conferir_mecanismo_de_credencial
 from app.nfse.atendimento import (
     DATA_ADESAO,
     FONTE_ADESAO,
@@ -70,6 +71,17 @@ def comprovacao(codigo_ibge: str, emissao: str, padrao: str) -> dict[str, str | 
     return {"nivel": nivel, "detalhe": _SEM_PROVA[nivel], "fonte": teste, "data": None}
 
 
+def _falta_credencial(registro: MunicipioNFSe) -> bool:
+    """A cidade exige credencial que o motor não envia, qualquer que seja o ambiente já cadastrado."""
+    try:
+        conferir_mecanismo_de_credencial(
+            registro, credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA
+        )
+    except ErroRotaMunicipal:
+        return True
+    return False
+
+
 def _motivo(caso: Atendimento, emissao: Emissao, registro: MunicipioNFSe | None) -> str:
     if emissao == "nacional":
         return (
@@ -86,10 +98,10 @@ def _motivo(caso: Atendimento, emissao: Emissao, registro: MunicipioNFSe | None)
             except ErroRotaMunicipal:
                 return f"{motivo} {aviso}"
         return motivo
-    if caso.codigo is CodigoErro.NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO:
-        causa = "ela exige usuário e senha no webservice, e o motor não tem como enviá-los"
-    elif caso.codigo is CodigoErro.MUNICIPIO_SEM_DRIVER:
+    if caso.codigo is CodigoErro.MUNICIPIO_SEM_DRIVER:
         causa = "o motor não tem driver do sistema dela"
+    elif registro is not None and _falta_credencial(registro):
+        causa = "ela exige usuário e senha no webservice, e o motor não tem como enviá-los"
     else:
         causa = "o cadastro do sistema dela no motor está incompleto"
     return f"A cidade usa o sistema da própria prefeitura e {causa}."
