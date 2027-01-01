@@ -2192,7 +2192,7 @@
                 "substituir"
               ]
             },
-            "description": "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido com credencial encerrada é aceito, e o que ela criou aparece em `chaves`. Nenhuma chave de empresa cai sem `revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`.",
+            "description": "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido com credencial encerrada é aceito, e o que ela deixou aparece em `chaves`, `vinculos_deixados` e `webhooks_deixados`. Nenhuma chave de empresa cai sem `revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0,\n  \"poupar_integracao\": false,\n  \"revogar_chaves_criadas\": false\n}",

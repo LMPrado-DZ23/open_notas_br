@@ -6512,7 +6512,7 @@
           "consumidores"
         ],
         "summary": "Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)",
-        "description": "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido com credencial encerrada é aceito, e o que ela criou aparece em `chaves`. Nenhuma chave de empresa cai sem `revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`.",
+        "description": "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido com credencial encerrada é aceito, e o que ela deixou aparece em `chaves`, `vinculos_deixados` e `webhooks_deixados`. Nenhuma chave de empresa cai sem `revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`.",
         "operationId": "substituir_credenciais_v1_admin_consumidores__consumidor_id__credenciais_substituir_post",
         "parameters": [
           {
@@ -49702,7 +49702,7 @@
               "desconhecida"
             ],
             "title": "Origem",
-            "description": "`desconhecida`: anterior ao registro de origem"
+            "description": "`credencial_encerrada`: veio de credencial já encerrada, ou de chave que ela emitiu. `desconhecida`: anterior ao registro de origem"
           },
           "revogada": {
             "type": "boolean",
@@ -55354,6 +55354,30 @@
             },
             "type": "array",
             "title": "Chaves"
+          },
+          "vinculos_deixados": {
+            "items": {
+              "$ref": "#/components/schemas/VinculoDeixadoOut"
+            },
+            "type": "array",
+            "title": "Vinculos Deixados",
+            "description": "Seguem valendo: confira e revogue em `DELETE /v1/me/vinculos/{vinculo_id}`, com a chave da empresa"
+          },
+          "total_vinculos_deixados": {
+            "type": "integer",
+            "title": "Total Vinculos Deixados"
+          },
+          "webhooks_deixados": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookDeixadoOut"
+            },
+            "type": "array",
+            "title": "Webhooks Deixados",
+            "description": "Seguem recebendo avisos: confira o endereço e configure de novo, com `rotacionar_segredo`"
+          },
+          "total_webhooks_deixados": {
+            "type": "integer",
+            "title": "Total Webhooks Deixados"
           }
         },
         "type": "object",
@@ -55363,7 +55387,11 @@
           "credencial",
           "credenciais_encerradas",
           "credenciais_poupadas",
-          "chaves"
+          "chaves",
+          "vinculos_deixados",
+          "total_vinculos_deixados",
+          "webhooks_deixados",
+          "total_webhooks_deixados"
         ],
         "title": "CredenciaisSubstituidasOut"
       },
@@ -115548,6 +115576,37 @@
         ],
         "title": "VinculoCredencialOut"
       },
+      "VinculoDeixadoOut": {
+        "properties": {
+          "vinculo_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Vinculo Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "credencial_encerrada",
+              "desconhecida"
+            ],
+            "title": "Origem",
+            "description": "`credencial_encerrada`: veio de credencial já encerrada, ou de chave que ela emitiu. `desconhecida`: anterior ao registro de origem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "tenant_id",
+          "origem"
+        ],
+        "title": "VinculoDeixadoOut",
+        "description": "Autorização a outro consumidor, ainda de pé, em empresa deste."
+      },
       "VinculoIn": {
         "properties": {
           "consumidor": {
@@ -116125,6 +116184,48 @@
           "tem_segredo"
         ],
         "title": "WebhookConfigOut"
+      },
+      "WebhookDeixadoOut": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "consumidor",
+              "empresa"
+            ],
+            "title": "Tipo"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id",
+            "description": "Nulo no do consumidor"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "credencial_encerrada",
+              "desconhecida"
+            ],
+            "title": "Origem",
+            "description": "`credencial_encerrada`: veio de credencial já encerrada, ou de chave que ela emitiu. `desconhecida`: anterior ao registro de origem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "tenant_id",
+          "origem"
+        ],
+        "title": "WebhookDeixadoOut",
+        "description": "Webhook configurado, sem o endereço nem o segredo."
       },
       "app__api__v1__emissoes__CancelamentoIn": {
         "properties": {

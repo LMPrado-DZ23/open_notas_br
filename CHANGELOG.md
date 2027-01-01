@@ -14,8 +14,11 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 * **Chave de serviço (`nbs_`, em `X-Admin-Key`)**, para o sistema que administra os próprios consumidores, também em produção. Alcança só os
   consumidores do serviço e só seis rotas; criar e revogar é de `SUPER_ADMIN` com MFA, em `/v1/admin/servicos`.
-* **`POST /v1/admin/consumidores/{id}/credenciais/substituir`** encerra todas as credenciais do consumidor e emite uma nova, num ato só.
+* **`POST /v1/admin/consumidores/{id}/credenciais/substituir`** encerra todas as credenciais do consumidor e emite uma nova, num ato só,
+  e lista as chaves, os vínculos e os webhooks que elas deixaram.
 * `POST /v1/admin/tenants/{id}/chave` e `.../revogar-chave` devolvem `producao_retirada`.
+* Toda rota de `/v1/consumidor` que grava confere a credencial de novo antes de gravar.
+* O limite por endereço conta IPv6 pela rede /64.
 * `python -m scripts.criar_servico_local` cria serviço e chave no banco desta máquina.
 
 ### Mudança de contrato

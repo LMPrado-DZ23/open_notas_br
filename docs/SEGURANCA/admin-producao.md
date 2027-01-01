@@ -48,23 +48,25 @@ produção e abre **só** estas rotas:
 
 | Rota | Limite |
 |---|---|
-| `POST /v1/admin/consumidores` | escopos `leitura`, `tenants`, `vinculos`, `credenciais` e, se pedido, `chaves` |
+| `POST /v1/admin/consumidores` | escopos `leitura`, `tenants`, `vinculos`, `credenciais` |
 | `PATCH /v1/admin/consumidores/{id}` | só `status`; não reativa o que a plataforma suspendeu (`409 SUSPENSO_PELA_PLATAFORMA`) |
 | `POST /v1/admin/consumidores/{id}/credenciais` | os mesmos escopos |
-| `POST /v1/admin/consumidores/{id}/credenciais/substituir` | os mesmos escopos; encerra todas e emite uma, num ato só |
+| `POST /v1/admin/consumidores/{id}/credenciais/substituir` | os mesmos escopos; encerra todas, emite uma e lista as chaves, os vínculos e os webhooks que elas deixaram |
 | `POST /v1/admin/tenants/{id}/chave` | nunca `producao`; tirar `producao` em vigor pede `confirmar_perda_de_producao` |
 | `POST /v1/admin/tenants/{id}/revogar-chave` | |
 
 - **Alcance:** os consumidores do serviço e as empresas deles. De outro serviço, da plataforma, só vinculado ou inexistente: o mesmo 404.
-  Qualquer outra rota `/v1/admin/...` responde como caminho que não existe.
+  Qualquer outra rota `/v1/admin/...`, com qualquer método e corpo, responde como caminho que não existe.
 - **Quem cria:** `SUPER_ADMIN` com MFA recente, em `/v1/admin/servicos`. A chave estática não cria. Consumidores que já existiam entram
   no alcance por `POST /v1/admin/servicos/{id}/consumidores`.
 - **Troca sem parar:** até 2 chaves em vigor por serviço. Emita a nova, troque no sistema, revogue a antiga.
-- **Limites:** `ADMIN_SERVICO_POR_MINUTO` por chave; `ADMIN_SERVICO_RECUSAS_POR_MINUTO` por endereço; `ADMIN_SERVICO_ORIGENS` restringe
-  os endereços aceitos. Sem o contador (Redis), a chave de serviço responde 503.
-- **Trilha:** `servico.recusa` a cada recusa, com o prefixo da chave, a rota e o motivo, sem o valor.
+- **Limites:** `ADMIN_SERVICO_POR_MINUTO` por chave; `ADMIN_SERVICO_RECUSAS_POR_MINUTO` por endereço (IPv6, pela rede /64); `ADMIN_SERVICO_ORIGENS` restringe
+  os endereços aceitos. Sem o contador (Redis), a chave de serviço responde 503, salvo com `RATE_LIMIT_FAIL_CLOSED=false`.
+- **Trilha:** `servico.recusa`, com o prefixo da chave, a rota e o motivo, sem o valor. As de credencial entram até
+  `ADMIN_SERVICO_RECUSAS_NA_TRILHA_POR_MINUTO`, somados os endereços (um teto para as desconhecidas, outro por chave reconhecida); a última leva
+  `teto_da_trilha`. `opennotas_servico_recusas_total{motivo}` conta todas: crie o alerta nela.
 
-Testes: `tests/test_chave_servico.py`, `tests/test_servicos_admin.py`, `tests/test_encerramento_credenciais.py`.
+Testes: `tests/test_chave_servico.py`, `tests/test_chave_servico_alcance_total.py`, `tests/test_servicos_admin.py`, `tests/test_encerramento_credenciais.py`.
 
 ## Desenvolvimento e teste
 

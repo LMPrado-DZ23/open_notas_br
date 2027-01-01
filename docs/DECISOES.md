@@ -5700,8 +5700,13 @@ Testes: `tests/test_nfse_homologacao_102.py`.
 
 ## 2027-01-01 — Chave de serviço: administrar sem pessoa, só o necessário
 
-- **Negação por padrão.** O portão das rotas de plataforma recusa `nbs_`; só as seis rotas da lista usam o portão que a aceita. Rota nova nasce
-  fechada, e um inventário reprova a que abrir sem decisão (`docs/SEGURANCA/admin-producao.md`).
+- **Negação por padrão, antes do roteador** (`app/api/porta_do_servico.py`). Com `nbs_`, só as seis rotas da lista existem; todo o resto de
+  `/v1/admin` cai na mesma resposta do caminho que não existe. Rota nova nasce fechada, e um inventário reprova a que abrir sem decisão
+  (`docs/SEGURANCA/admin-producao.md`).
+- **Escopos que ela dá ao consumidor:** `leitura`, `tenants`, `vinculos` e `credenciais`. `chaves` e `webhooks` são da plataforma. Todo escopo novo
+  precisa de decisão, e um teste percorre tudo o que se alcança a partir dela.
+- **A trilha de recusas tem teto por minuto**, somados os endereços, porque ela não se apaga. O teto não barra pedido: a contagem completa fica na
+  métrica, e a chave boa segue valendo.
 - **O alcance é do serviço, não da chave** (`consumidores.servico_id`): trocar a chave não muda o que ela alcança. Empresa só vinculada fica
   fora, porque o dono dela é outro.
 - **`producao` nunca**, nem por escopo nulo, que seria a chave completa. Tirar a que está em vigor, mesmo da principal em sobreposição, pede
@@ -5711,8 +5716,8 @@ Testes: `tests/test_nfse_homologacao_102.py`.
 - **Encerrar credenciais é um ato só.** Encerrar e emitir em dois pedidos deixava a vazada criar outra entre um e outro. Toda emissão de
   credencial trava o consumidor, e quem usa a credencial para deixar acesso trava o consumidor e depois ela. A ordem completa das travas está
   em `app/db/empresa_travada.py`.
-- **Origem** em toda credencial e chave: quem a criou. A troca lista o que as encerradas deixaram; sem origem gravada, diz `desconhecida` e não
+- **Origem** em toda credencial e chave: quem a criou. A troca lista o que as encerradas deixaram (chave, vínculo autorizado, webhook); sem origem gravada, diz `desconhecida` e não
   corta sozinha. A principal também só é listada: cortá-la pararia a empresa.
 - **Resposta perdida** repõe a credencial só enquanto ninguém a usou (`primeiro_uso_em`, marcado antes da cota e do escopo).
 
-Testes: `tests/test_chave_servico.py`, `tests/test_encerramento_credenciais.py`, `tests/test_servicos_admin.py`, `tests/test_migration_0115.py`.
+Testes: `tests/test_chave_servico.py`, `tests/test_chave_servico_alcance_total.py`, `tests/test_encerramento_credenciais.py`, `tests/test_servicos_admin.py`, `tests/test_migration_0115.py`.
