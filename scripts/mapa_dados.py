@@ -103,6 +103,7 @@ DESCRICOES = {
     "docs/postman_collection.json": "coleção Postman (gerada)",
     "docs/carga/*.json": "medição de carga (a data está no nome)",
     "docs/mutacao/*.json": "medição do teste de mutação",
+    "scripts/teste-restrita.cmd": "comando único da pessoa dona para `scripts/teste_restrita/`, no Windows",
 }
 
 _V1_CONTINGENCIA = "app/contingencia/servico.py"

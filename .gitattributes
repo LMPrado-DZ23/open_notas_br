@@ -8,6 +8,8 @@
 # Decisão: `.xsd` fica `-text` (sem normalização). Assim o byte do repositório é o byte publicado, e o
 # hash confere em qualquer sistema. O manifesto também é `-text` pelo mesmo motivo.
 * text=auto
+# O interpretador de comandos do Windows lê o `.cmd` com CRLF.
+*.cmd text eol=crlf
 data/xsd_manifest.json -text
 *.xsd -text
 # Proveniência dos schemas (`ORIGEM.md`) entra no manifesto SHA-256: também precisa ser `-text`.
