@@ -1,11 +1,15 @@
 # Runbook — Autorizador indisponível / circuito aberto
 
-**Alerta:** `CircuitoDoAutorizadorAberto` (critical) — `opennotas_circuito_estado == 2`.
+**Alerta:** `CircuitoDoAutorizadorAberto` (critical) — `opennotas_circuito_estado == 2`;
+`EmpresaSemAutorizador` (warning) — `opennotas_circuito_empresas_paradas > 0`.
 
 ## O que acontece
 
 O circuito abre após falhas consecutivas. A API responde **503 com `Retry-After`** nas rotas de
 emissão — isso é o comportamento correto, não um defeito.
+
+São dois circuitos por serviço. O **comum** fala do autorizador e para todos. O **da empresa** abre com as falhas dela e
+para só ela: certificado recusado, pedido que o serviço não aceita, ou o autorizador fora do ar visto só por ela.
 
 ## Diagnóstico
 

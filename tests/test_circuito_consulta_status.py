@@ -15,7 +15,9 @@ import pytest
 from app.core.resiliencia import chave_municipio, chave_sefaz, registro_padrao
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
-from app.nfe.transporte import ErroTransporte
+from app.nfe.transporte import ErroTransporte, ErroTransporteDaEmpresa
+
+from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -138,6 +140,111 @@ async def test_homologacao_fora_nao_para_a_producao_nem_a_nfce(
         registro_padrao.resetar()
 
 
+class _Autorizador:
+    """Responde o que a empresa da vez provoca; conta quem chegou até ele."""
+
+    def __init__(self) -> None:
+        self.resposta: bytes | Exception = b""
+        self.chamadas = 0
+
+    async def enviar(self, **_: object) -> bytes:
+        self.chamadas += 1
+        if isinstance(self.resposta, Exception):
+            raise self.resposta
+        return self.resposta
+
+
+async def _duas_empresas(cliente, app_teste, sessao_db) -> tuple[dict, dict, _Autorizador]:
+    """Uma empresa de cada consumidor, com o mesmo endereço de status."""
+    from app.api.v1 import nfe_emissao
+
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="GO",
+            modelo="55",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_STATUS,
+            url="https://55-2.invalido/ws",
+            versao_soap="1.2",
+            fonte_url="https://fonte.invalida",
+        )
+    )
+    await sessao_db.commit()
+    ligar_admin(app_teste)
+    empresas = [
+        await criar_tenant(cliente, await criar_consumidor(cliente), escopos=["leitura", "emissao"])
+        for _ in range(2)
+    ]
+    autorizador = _Autorizador()
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: autorizador
+    return empresas[0], empresas[1], autorizador
+
+
+async def _status(cliente, empresa: dict) -> str:
+    resposta = await cliente.get(
+        "/v1/nfe/status", params={"uf": "GO", "ambiente": "2"}, headers=empresa["cab"]
+    )
+    assert resposta.status_code == 504, resposta.text
+    return resposta.json()["detail"]
+
+
+@pytest.fixture
+def circuitos_limpos():
+    registro_padrao.resetar()
+    yield
+    registro_padrao.resetar()
+
+
+@pytest.mark.parametrize(
+    "resposta",
+    [
+        b"<html><body>manutencao</body></html>",
+        ErroTransporteDaEmpresa("HTTP 403"),
+        ErroTransporte("HTTP 503"),
+        TimeoutError("sem resposta"),
+    ],
+    ids=["pagina-com-200", "recusa", "5xx", "tempo-esgotado"],
+)
+async def test_o_circuito_da_empresa_e_so_dela(
+    cliente, app_teste, sessao_db, circuitos_limpos, resposta
+) -> None:
+    """Pela rota: cada empresa encontra o próprio circuito."""
+    falha, atende, autorizador = await _duas_empresas(cliente, app_teste, sessao_db)
+    autorizador.resposta = resposta
+    detalhes = [await _status(cliente, falha) for _ in range(7)]
+    limite = registro_padrao.obter(chave_sefaz("GO", "status", ambiente="2", modelo="55"))
+    assert ["circuito aberto" in d for d in detalhes] == [False] * limite.limite_falhas + [True] * 2
+
+    autorizador.chamadas = 0
+    assert "circuito aberto" not in await _status(cliente, atende)
+    assert autorizador.chamadas >= 1
+
+
+@pytest.mark.parametrize(
+    ("resposta", "para_todas"),
+    [
+        (TimeoutError("sem resposta"), True),
+        (b"<html><body>manutencao</body></html>", True),
+        (ErroTransporteDaEmpresa("HTTP 403"), False),
+    ],
+    ids=["tempo-esgotado", "pagina-com-200", "recusa"],
+)
+async def test_o_circuito_comum_fala_do_autorizador(
+    cliente, app_teste, sessao_db, circuitos_limpos, resposta, para_todas
+) -> None:
+    """A recusa fala de quem chamou; a página no lugar do serviço, para todos, fala dele."""
+    uma, outra, autorizador = await _duas_empresas(cliente, app_teste, sessao_db)
+    terceira = await criar_tenant(
+        cliente, await criar_consumidor(cliente), escopos=["leitura", "emissao"]
+    )
+    autorizador.resposta = resposta
+    for empresa in (uma, uma, uma, outra, outra):
+        assert "circuito aberto" not in await _status(cliente, empresa)
+    autorizador.chamadas = 0
+    assert ("circuito aberto" in await _status(cliente, terceira)) is para_todas
+    assert (autorizador.chamadas == 0) is para_todas
+
+
 async def test_status_da_v1_com_soap_fault_e_502_e_repetir_e_seguro(
     cliente, app_teste, tenant_pronto, sessao_db
 ) -> None:
@@ -169,3 +276,28 @@ async def test_status_da_v1_com_soap_fault_e_502_e_repetir_e_seguro(
         "AUTORIZADOR_RECUSOU",
         True,
     )
+
+
+async def test_circuito_de_empresas_com_vinculo(
+    cliente, app_teste, sessao_db, circuitos_limpos
+) -> None:
+    """Pela rota: o dono e o vinculado, cada um na sua empresa."""
+    dele, de_outro, autorizador = await _duas_empresas(cliente, app_teste, sessao_db)
+    escritorio = await criar_consumidor(cliente)
+    propria = await criar_tenant(cliente, escritorio, escopos=["leitura", "emissao"])
+    vinculos = [
+        await vincular(cliente, empresa, escritorio, ["leitura"]) for empresa in (dele, de_outro)
+    ]
+    autorizador.resposta = TimeoutError("sem resposta")
+    for credencial in (propria, *vinculos) * 5:
+        await _status(cliente, credencial)
+    chave = chave_sefaz("GO", "status", ambiente="2", modelo="55")
+    assert registro_padrao.estados()[chave] == "fechado"
+    assert registro_padrao.empresas_paradas()[chave] == 3
+
+    terceira = await criar_tenant(
+        cliente, await criar_consumidor(cliente), escopos=["leitura", "emissao"]
+    )
+    autorizador.chamadas = 0
+    assert "circuito aberto" not in await _status(cliente, terceira)
+    assert autorizador.chamadas >= 1

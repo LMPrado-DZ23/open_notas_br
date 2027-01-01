@@ -202,13 +202,11 @@ class TestEmissaoNaSvc:
             _url_svc(svc, "2", "NFeAutorizacaoSVC"),
         ]
         assert (
-            registro_padrao.obter(
-                chave_sefaz(svc, "autorizacao", ambiente="2", modelo="55")
-            )._falhas
+            registro_padrao.obter(chave_sefaz(svc, "autorizacao", ambiente="2", modelo="55")).falhas
             == 1
         )
         assert (
-            registro_padrao.obter(chave_sefaz(uf, "autorizacao", ambiente="2", modelo="55"))._falhas
+            registro_padrao.obter(chave_sefaz(uf, "autorizacao", ambiente="2", modelo="55")).falhas
             == 0
         )
 
@@ -296,7 +294,7 @@ class TestConsultaNaSvc:
         assert sefaz.enviados == [("consulta", _url_svc(svc, "2", "NFeConsultaProtocoloSVC"))]
         assert _url_normal(uf, "2", "consulta") not in sefaz.urls()
         assert (
-            registro_padrao.obter(chave_sefaz(svc, "consulta", ambiente="2", modelo="55"))._falhas
+            registro_padrao.obter(chave_sefaz(svc, "consulta", ambiente="2", modelo="55")).falhas
             == 0
         )
         # o circuito da UF nem foi criado para esta consulta
@@ -367,7 +365,7 @@ class TestConsultaNaSvc:
         assert consulta.status_code == 200
         assert sefaz.enviados == [("consulta", _url_normal("GO", "2", "consulta"))]
         assert (
-            registro_padrao.obter(chave_sefaz("GO", "consulta", ambiente="2", modelo="55"))._falhas
+            registro_padrao.obter(chave_sefaz("GO", "consulta", ambiente="2", modelo="55")).falhas
             == 0
         )
 

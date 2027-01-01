@@ -23,7 +23,7 @@ from typing import Annotated, Literal, Self
 from pydantic import AwareDatetime, Field, model_validator
 
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn
-from app.contrato_v2.tipos import MILHAO, SO_INTEIRO, Centavos, Estrito
+from app.contrato_v2.tipos import MILHAO, SO_INTEIRO, Centavos, Estrito, VTotTribIn
 from app.core.identificadores import Cnpj
 
 MunicipioIbge = Annotated[str, Field(pattern=r"^[0-9]{7}$", description="código IBGE, 7 dígitos")]
@@ -425,12 +425,6 @@ class TribFedIn(Estrito):
     )
 
 
-class VTotTribIn(Estrito):
-    vTotTribFed_cents: Centavos
-    vTotTribEst_cents: Centavos
-    vTotTribMun_cents: Centavos
-
-
 class PTotTribIn(Estrito):
     pTotTribFed_ppm: Percentual
     pTotTribEst_ppm: Percentual
@@ -463,7 +457,8 @@ class TribNfseIn(Estrito):
         default=None,
         description=(
             "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por "
-            "esfera em 0,00 (a nota informa carga tributária zero ao consumidor) e a do MEI, com `indTotTrib` 0"
+            "esfera em 0,00 (a nota informa carga tributária zero ao consumidor, e a resposta traz o aviso "
+            "`TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`) e a do MEI, com `indTotTrib` 0 (Decreto 8.264/2014, art. 8º)"
         ),
     )
 

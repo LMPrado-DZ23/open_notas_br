@@ -9,17 +9,23 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from app.core.config import get_settings
+from app.db.models.tenant import Tenant
 from app.frete import service as frete_service
 
 
-async def test_callback_troca_codigo_fora_do_loop(cliente, tenant_pronto, monkeypatch) -> None:
+async def test_callback_troca_codigo_fora_do_loop(
+    cliente, sessao_db, tenant_pronto, monkeypatch
+) -> None:
     import asyncio
 
     settings = get_settings()
-    state = frete_service.gerar_estado(tenant_pronto["tenant"]["id"], settings)
+    tenant = await sessao_db.get_one(Tenant, uuid.UUID(tenant_pronto["tenant"]["id"]))
+    state = await frete_service.abrir_pedido(sessao_db, tenant, settings)
+    await sessao_db.commit()
     registro: dict[str, int] = {}
 
     def trocar_lento(code: str, sandbox: bool, settings=None):

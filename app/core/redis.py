@@ -20,6 +20,9 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
+#: Prazo para conectar e para cada resposta do Redis.
+PRAZO_S = 3.0
+
 _redis: Redis | None = None
 _loop: asyncio.AbstractEventLoop | None = None
 
@@ -34,8 +37,8 @@ def obter_redis() -> Redis:
             get_settings().redis_url,
             encoding="utf-8",
             decode_responses=True,
-            socket_connect_timeout=3,
-            socket_timeout=3,
+            socket_connect_timeout=PRAZO_S,
+            socket_timeout=PRAZO_S,
         )
         _loop = loop_atual
     return _redis

@@ -22,6 +22,7 @@ import hashlib
 import json
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -34,23 +35,47 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import UsoConsumidor
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.tenant import Tenant
 from app.mcp import servidor
 from app.mcp.contrato import VERSAO_CONTRATO, contrato
-from app.mcp.ferramentas import FERRAMENTAS, POR_NOME
+from app.mcp.ferramentas import FERRAMENTAS, POR_NOME, Ferramenta
 from app.tenants.service import CredencialRevogada
 from app.versao import APP_VERSION
 from redis.exceptions import RedisError
 from scripts import gerar_contrato_mcp
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
+from tests import seguranca_inventario as inventario
+from tests import seguranca_sonda as sonda
 from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
 from tests.contrato_v2_comum import pedido, referencia
 from tests.recebidos_comum import chave
+from tests.seguranca_rotas import cenario
+from tests.test_apuracao import COMPETENCIA, preparar
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.test_seguranca_bola import (
+    ROTAS_PUBLICAS,
+    TABELAS_DA_CREDENCIAL,
+    _foto_de_a,
+    _normalizar,
+    _pedido_v2,
+)
+
+__all__ = ["cenario"]
 
 #: Escritas cuja rota não tem chave de idempotência (a reconsulta só pergunta; as de recebidos, ver o relatório).
 SEM_CHAVE_NA_ROTA = {"reconsultar_documento", "sincronizar_recebidos", "manifestar_recebido"}
 JUSTIFICATIVA = "Numeracao pulada por falha no sistema do emissor"
+_SIMULACAO = {
+    "itens": [{"descricao": "Produto", "quantidade": "2", "valor_unitario": "50.00"}],
+    "tributos": [{"tributo": "ICMS", "aliquota": "18"}],
+}
+_IBS_CBS = {
+    "valor_servico": "1000.00",
+    "ano_fato_gerador": 2027,
+    "aliquota_cbs": "0.088",
+    "aliquota_ibs": "0.001",
+}
 LEITURA = {f.nome for f in FERRAMENTAS if f.metodo == "GET"}
 EVENTOS = {"cancelar_documento", "corrigir_documento", "registrar_evento"}
 
@@ -316,21 +341,11 @@ class TestOperacaoPeloMcp:
     async def test_previas_calculam_sem_confirmacao_e_sem_trilha(
         self, cliente, sessao_db, mundo
     ) -> None:
-        simulacao = {
-            "itens": [{"descricao": "Produto", "quantidade": "2", "valor_unitario": "50.00"}],
-            "tributos": [{"tributo": "ICMS", "aliquota": "18"}],
-        }
-        erro, previa = await _chamar(cliente, mundo["a"], "previa_tributos", pedido=simulacao)
-        direto = await cliente.post("/v1/tributario/simular", json=simulacao, headers=mundo["a"])
+        erro, previa = await _chamar(cliente, mundo["a"], "previa_tributos", pedido=_SIMULACAO)
+        direto = await cliente.post("/v1/tributario/simular", json=_SIMULACAO, headers=mundo["a"])
         assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
-        ibs_cbs = {
-            "valor_servico": "1000.00",
-            "ano_fato_gerador": 2027,
-            "aliquota_cbs": "0.088",
-            "aliquota_ibs": "0.001",
-        }
-        erro, previa = await _chamar(cliente, mundo["a"], "previa_ibs_cbs_nfse", pedido=ibs_cbs)
-        direto = await cliente.post("/v1/tax/simular", json=ibs_cbs, headers=mundo["a"])
+        erro, previa = await _chamar(cliente, mundo["a"], "previa_ibs_cbs_nfse", pedido=_IBS_CBS)
+        direto = await cliente.post("/v1/tax/simular", json=_IBS_CBS, headers=mundo["a"])
         assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
         assert await _trilha(sessao_db) == []
 
@@ -711,6 +726,269 @@ class TestIsolamento:
             referencia=corpo["referencia"],
         )
         assert andamento["estado"] == "autorizado", "o leitor lê o tenant ao qual foi ligado"
+
+
+@dataclass(frozen=True, slots=True)
+class DeUmRecurso:
+    """A ferramenta recebe o identificador: para B, o de A responde como o que não existe."""
+
+    recurso: str
+    argumento: str
+    fixos: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class Lista:
+    """A ferramenta lista: o que é de A está na lista dele e não está na de B."""
+
+    recurso: str
+    fixos: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class Emite:
+    """A ferramenta emite pelo modelo: a tentativa de A não é substituída por B, nem revelada a ele."""
+
+    modelo: str
+    recurso: str
+
+
+@dataclass(frozen=True, slots=True)
+class Catalogo:
+    """Tabela pública ou cálculo sobre o próprio pedido: a chamada não consulta tabela de empresa."""
+
+    argumentos: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class NoTeste:
+    """A prova não cabe na tabela: está no teste de mesmo nome, nesta classe."""
+
+    teste: str
+
+
+Linha = Catalogo | DeUmRecurso | Lista | Emite | NoTeste
+_CANCELAR = {"dados": {"justificativa": "Cancelamento por erro de digitacao no pedido"}}
+_EVENTO = {"idempotencia": "mcp-isolamento-1"}
+#: Toda ferramenta tem a sua linha: a nova sem linha reprova.
+ISOLAMENTO: dict[str, Linha] = {
+    "consultar_capacidades": Catalogo({}),
+    "listar_rejeicoes": Catalogo({"modelo": "55"}),
+    "consultar_rejeicao": Catalogo({"modelo": "55", "codigo": "204"}),
+    "previa_tributos": Catalogo({"pedido": _SIMULACAO}),
+    "previa_ibs_cbs_nfse": Catalogo({"pedido": _IBS_CBS}),
+    "listar_recebidos": Lista("recebido", {"modelo": "nfe", "ambiente": "homologacao"}),
+    "listar_contingencia": Lista("nfce", {}),
+    "listar_pendentes": Lista("referencia_pendente", {}),
+    "listar_lotes": Lista("lote", {}),
+    "consultar_recebido": DeUmRecurso("recebido", "chave", {}),
+    "consultar_contingencia": DeUmRecurso("nfce", "chave", {}),
+    "consultar_lote": DeUmRecurso("lote", "lote_id", {}),
+    "consultar_documento": DeUmRecurso("referencia_v2", "referencia", {"modelo": "nfe"}),
+    "listar_eventos_documento": DeUmRecurso("referencia_v2", "referencia", {"modelo": "nfe"}),
+    "gerar_representacao": DeUmRecurso(
+        "referencia_nfse-nacional", "referencia", {"modelo": "nfse-nacional"}
+    ),
+    "manifestar_recebido": DeUmRecurso("recebido", "chave", {"tipo": "ciencia"}),
+    "reconsultar_documento": DeUmRecurso("referencia_v2", "referencia", {"modelo": "nfe"}),
+    "cancelar_documento": DeUmRecurso(
+        "referencia_v2", "referencia", {"modelo": "nfe", **_EVENTO, **_CANCELAR}
+    ),
+    "corrigir_documento": DeUmRecurso(
+        "referencia_v2",
+        "referencia",
+        {"modelo": "nfe", **_EVENTO, "dados": {"correcao": "Corrigir o endereco do destinatario"}},
+    ),
+    "registrar_evento": DeUmRecurso(
+        "referencia_mdfe",
+        "referencia",
+        {
+            "modelo": "mdfe",
+            "tipo": "encerramento",
+            **_EVENTO,
+            "dados": {"municipio_ibge": "5208707"},
+        },
+    ),
+    "emitir_nfe": Emite("nfe", "referencia_v2"),
+    "emitir_nfce": Emite("nfce", "referencia_nfce"),
+    "emitir_nfse": Emite("nfse-nacional", "referencia_nfse-nacional"),
+    "emitir_cte": Emite("cte", "referencia_cte"),
+    "emitir_cteos": Emite("cteos", "referencia_cteos"),
+    "emitir_cte_simplificado": Emite("cte-simplificado", "referencia_cte-simplificado"),
+    "emitir_mdfe": Emite("mdfe", "referencia_mdfe"),
+    "emitir_nfse_municipal": NoTeste("test_chave_de_idempotencia_de_a_e_nova_para_b"),
+    "inutilizar_numeracao": NoTeste("test_chave_de_idempotencia_de_a_e_nova_para_b"),
+    "sincronizar_recebidos": NoTeste("test_sincronizar_grava_so_na_empresa_da_credencial"),
+}
+_COM_ATAQUE = sorted(
+    nome for nome, linha in ISOLAMENTO.items() if not isinstance(linha, Catalogo | NoTeste)
+)
+_CATALOGOS = sorted(nome for nome, linha in ISOLAMENTO.items() if isinstance(linha, Catalogo))
+
+
+def _sem_prova(ferramenta: Ferramenta, linha: Linha | None) -> list[str]:
+    """O que falta para a ferramenta: a rota no inventário, a linha na tabela e a linha certa para o que ela recebe."""
+    nome, rota = ferramenta.nome, f"{ferramenta.metodo} {ferramenta.caminho}"
+    if rota not in inventario.DECLARADAS:
+        return [f"{nome}: a rota {rota} está fora do inventário"]
+    if not isinstance(linha, Linha):
+        return [f"{nome}: sem linha na tabela de isolamento"]
+    if isinstance(linha, NoTeste) and not hasattr(TestTabelaDeIsolamento, linha.teste):
+        return [f"{nome}: {linha.teste} não existe"]
+    escolhem = {
+        argumento
+        for argumento in ferramenta.propriedades
+        if argumento in set(ferramenta.no_caminho) - {"modelo"}
+        or any(d.startswith("recurso: ") for d in inventario.decisoes(rota, argumento))
+    }
+    if (
+        isinstance(linha, Catalogo)
+        and rota not in ROTAS_PUBLICAS
+        and (ferramenta.escrita or escolhem)
+    ):
+        return [f"{nome}: grava ou escolhe recurso ({sorted(escolhem)}), e a linha diz catálogo"]
+    if isinstance(linha, DeUmRecurso) and linha.argumento not in escolhem:
+        return [f"{nome}: `{linha.argumento}` não escolhe recurso em {rota}"]
+    return []
+
+
+class TestTabelaDeIsolamento:
+    """Cada ferramenta, atacada pelo tenant de outro consumidor."""
+
+    @pytest.fixture
+    async def cenario(self, cliente, sessao_db, app_teste, cenario):
+        ligar_admin(app_teste)
+        for quem in ("tenant_a", "tenant_b"):
+            dono = await criar_consumidor(cliente)
+            await sessao_db.execute(
+                update(Tenant)
+                .where(Tenant.id == cenario[quem])
+                .values(consumidor_id=uuid.UUID(dono["id"]))
+            )
+        await sessao_db.commit()
+        return cenario
+
+    def test_toda_ferramenta_tem_a_sua_linha(self) -> None:
+        assert set(ISOLAMENTO) == {f.nome for f in FERRAMENTAS}
+        assert [f for x in FERRAMENTAS for f in _sem_prova(x, ISOLAMENTO[x.nome])] == []
+
+    def test_ferramenta_nova_com_documento_e_acusada(self, monkeypatch) -> None:
+        """A consulta por documento não passa sem rota declarada, sem linha, nem com a linha de catálogo."""
+        nova = Ferramenta("achar_nota", "", "GET", "/v1/notas", {"documento": {"type": "string"}})
+        catalogo = Catalogo({"documento": "52998224725"})
+        assert "fora do inventário" in _sem_prova(nova, catalogo)[0]
+        monkeypatch.setitem(inventario.DECLARADAS, "GET /v1/notas", inventario.EMPRESA)
+        monkeypatch.setitem(inventario.QUERY, "GET /v1/notas", {"documento": "recurso: filtro"})
+        assert "sem linha" in _sem_prova(nova, None)[0]
+        assert "sem linha" in _sem_prova(nova, "catálogo")[0]
+        assert "a linha diz catálogo" in _sem_prova(nova, catalogo)[0]
+        assert "não existe" in _sem_prova(nova, NoTeste("test_que_ninguem_escreveu"))[0]
+        assert _sem_prova(nova, DeUmRecurso("invoice", "documento", {})) == []
+
+    @pytest.mark.parametrize("nome", _CATALOGOS)
+    async def test_catalogo_nao_consulta_tabela_de_empresa(
+        self, cliente, cenario, nome: str
+    ) -> None:
+        linha = ISOLAMENTO[nome]
+        assert isinstance(linha, Catalogo)
+        with sonda.ouvindo() as escuta:
+            resposta = await self._pedir(cliente, cenario["cab_b"], nome, **linha.argumentos)
+        assert not resposta["isError"], resposta
+        assert escuta.lidas - TABELAS_DA_CREDENCIAL == set()
+
+    async def test_linha_de_catalogo_falsa_aparece_no_banco(self, cliente, cenario) -> None:
+        with sonda.ouvindo() as escuta:
+            await self._pedir(cliente, cenario["cab_b"], "listar_lotes")
+        assert escuta.lidas - TABELAS_DA_CREDENCIAL == {"batch_jobs"}
+
+    @staticmethod
+    async def _pedir(cliente, cab, nome: str, **argumentos) -> dict:
+        """O resultado da ferramenta; a escrita vai com o token da primeira chamada."""
+        if POR_NOME[nome].escrita:
+            argumentos["confirmacao"] = await _token(cliente, cab, nome, **argumentos)
+        return await _resultado(cliente, cab, nome, **argumentos)
+
+    @pytest.mark.parametrize("nome", _COM_ATAQUE)
+    async def test_o_que_e_de_a_nao_existe_para_b(
+        self, cliente, sessao_db, cenario, nome: str
+    ) -> None:
+        linha = ISOLAMENTO[nome]
+        assert isinstance(linha, DeUmRecurso | Lista | Emite)
+        de_a, inexistente = cenario["ids"][linha.recurso]
+
+        async def pedir(cab, identificador: str) -> dict:
+            if isinstance(linha, Lista):
+                argumentos = linha.fixos
+            elif isinstance(linha, Emite):
+                campos = {"ambiente": "homologacao", "substitui_referencia": identificador}
+                argumentos = {"pedido": _pedido_v2(linha.modelo, **campos)}
+            else:
+                argumentos = {**linha.fixos, linha.argumento: identificador}
+            return await self._pedir(cliente, cab, nome, **argumentos)
+
+        if nome == "emitir_nfse":
+            await preparar(cliente, {"api_key": cenario["cab_b"]["X-API-Key"]})
+        antes = await _foto_de_a(sessao_db, cenario["tenant_a"])
+        alheio, nada = [await pedir(cenario["cab_b"], i) for i in (de_a, inexistente)]
+        assert await _foto_de_a(sessao_db, cenario["tenant_a"]) == antes
+        do_dono = await pedir(cenario["cab_a"], de_a)
+
+        def texto(resultado: dict) -> Any:
+            return _normalizar(resultado["content"][0]["text"], de_a, inexistente)
+
+        if isinstance(linha, Lista):
+            assert not alheio["isError"] and de_a not in json.dumps(alheio)
+            assert de_a in json.dumps(do_dono)
+        else:
+            assert alheio["isError"] and nada["isError"], alheio
+            assert len(alheio["content"]) == len(nada["content"]) == 1
+            assert texto(do_dono) != texto(alheio), do_dono
+        assert texto(alheio) == texto(nada)
+
+    async def test_chave_de_idempotencia_de_a_e_nova_para_b(self, cliente, cenario) -> None:
+        cab_a, cab_b = cenario["cab_a"], cenario["cab_b"]
+        faixa = {
+            "modelo": "nfe",
+            "referencia": uuid.uuid4().hex,
+            "ambiente": "simulacao",
+            "uf": "GO",
+            "serie": 7,
+            "numero_inicial": 1,
+            "numero_final": 2,
+            "justificativa": JUSTIFICATIVA,
+        }
+        for cab in (cab_a, cab_b):
+            erro, resposta = await _confirmado(cliente, cab, "inutilizar_numeracao", **faixa)
+            assert not erro and resposta["ja_existia"] is False, resposta
+
+        await preparar(cliente, {"api_key": cab_b["X-API-Key"]})
+        emissao = {
+            "idempotency_key": "bola-0001",
+            "valor": "10.00",
+            "descricao": "Servico de teste",
+            "competencia": COMPETENCIA,
+            "data_competencia": f"{COMPETENCIA}-28",
+        }
+        notas = []
+        for cab in (cab_a, cab_b):
+            erro, nota = await _confirmado(cliente, cab, "emitir_nfse_municipal", pedido=emissao)
+            assert not erro, nota
+            notas.append(nota["invoice_id"])
+        assert notas[0] == cenario["ids"]["invoice"][0] != notas[1]
+
+    async def test_sincronizar_grava_so_na_empresa_da_credencial(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        antes = await _foto_de_a(sessao_db, cenario["tenant_a"])
+        resultado = await self._pedir(
+            cliente,
+            cenario["cab_b"],
+            "sincronizar_recebidos",
+            modelo="nfe",
+            ambiente="homologacao",
+        )
+        assert cenario["ids"]["recebido"][0] not in json.dumps(resultado)
+        assert await _foto_de_a(sessao_db, cenario["tenant_a"]) == antes
 
 
 class TestTrilha:
