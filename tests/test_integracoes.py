@@ -15,6 +15,8 @@ from app.db.models.invoice import Invoice
 from app.integrations.base import ErroDeIntegracao, para_decimal
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
+from app.nfse.adapter import SefinMockAdapter
+from app.nfse.errors import ErroSefin, TipoErroFiscal
 from sqlalchemy import select
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -234,6 +236,41 @@ class TestEndpointBrizu:
         )
         assert segunda.status_code == 200
         assert segunda.json()["ja_existia"] is True
+
+
+class TestDesfechoDesconhecido:
+    """Queda depois do envio: a mensagem diz o que fazer, e não deixa o parceiro emitir outra nota."""
+
+    async def test_a_mensagem_manda_reconciliar_a_mesma_emissao(
+        self, cliente, pronto, monkeypatch
+    ) -> None:
+        duble = SefinMockAdapter(falhar_timeout=True)
+        monkeypatch.setattr("app.nfse.factory.SefinMockAdapter", lambda *_a, **_k: duble)
+        resposta = await cliente.post(
+            "/v1/integracoes/brizu/atendimentos",
+            json={"evento_id": "bz-queda-1", "valor": 40.0, "servico": "Corte"},
+            headers=cabecalho(pronto),
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["motivo"] == "ambiguo"
+        mensagem = resposta.json()["mensagem"]
+        assert "Não emita outra nota" in mensagem
+        assert "brizu:bz-queda-1" in mensagem and "/reconciliar" in mensagem
+
+    async def test_rejeicao_nao_recebe_o_aviso_de_desfecho_desconhecido(
+        self, cliente, pronto, monkeypatch
+    ) -> None:
+        duble = SefinMockAdapter(falhar_emissao=ErroSefin(TipoErroFiscal.REJEICAO, "recusada"))
+        monkeypatch.setattr("app.nfse.factory.SefinMockAdapter", lambda *_a, **_k: duble)
+        resposta = await cliente.post(
+            "/v1/integracoes/brizu/atendimentos",
+            json={"evento_id": "bz-recusa-1", "valor": 40.0, "servico": "Corte"},
+            headers=cabecalho(pronto),
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["mensagem"] == "recusada"
 
 
 class TestIsolamento:

@@ -1184,7 +1184,11 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     erros = _Coletor()
     eh_nfce = modelo_codigo == "65"
     if eh_nfce and pedido.nfce is None:
-        erros.add(CodigoErro.PEDIDO_INVALIDO, campo="nfce", esperado="obrigatório no modelo 65")
+        erros.add(
+            CodigoErro.PEDIDO_INVALIDO,
+            campo="nfce",
+            esperado="obrigatório no modelo 65 (`{}` usa as URLs oficiais da UF)",
+        )
     if not eh_nfce and pedido.nfce is not None and pedido.tpImp != "6":
         erros.add(CodigoErro.PEDIDO_INVALIDO, campo="nfce", esperado="ausente no modelo 55")
     if pedido.cenario_simulacao is not None and pedido.ambiente != "simulacao":

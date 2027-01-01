@@ -241,6 +241,19 @@ async def test_nfce_em_simulacao_autoriza_com_modelo_65_na_chave(cliente, tenant
     assert doc["estado"] == "autorizado" and doc["chave"][20:22] == "65"
 
 
+async def test_nfce_sem_o_grupo_nfce_diz_que_ele_pode_ser_vazio(cliente, tenant_pronto):
+    corpo = pedido_nfce()
+    del corpo["nfce"]
+    recusada = await _emitir(cliente, tenant_pronto, corpo, modelo="nfce")
+
+    assert recusada.status_code == 422, recusada.text
+    assert recusada.json()["detalhes"] == [
+        {"campo": "nfce", "esperado": "obrigatório no modelo 65 (`{}` usa as URLs oficiais da UF)"}
+    ]
+    aceita = await _emitir(cliente, tenant_pronto, {**corpo, "nfce": {}}, modelo="nfce")
+    assert aceita.status_code == 201, aceita.text
+
+
 @pytest.mark.parametrize(
     ("cenario", "estado", "cstat", "classe"),
     [

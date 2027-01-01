@@ -203,9 +203,16 @@ async def _processar(
         # O documento saiu: a fatura, o número e o desfecho (recusa ou dúvida) ficam gravados. Na dúvida, o mesmo
         # evento reenviado pelo parceiro consulta antes de transmitir de novo.
         await db.commit()
+        mensagem = str(exc)
+        if exc.pode_ter_sido_processada:
+            mensagem += (
+                ". O desfecho é desconhecido e a nota pode existir. Não emita outra nota: localize em "
+                f"GET /v1/emissoes a de idempotency_key {pedido.idempotency_key} e chame "
+                "POST /v1/emissoes/{invoice_id}/reconciliar"
+            )
         raise HTTPException(
             status_code=HTTP_422,
-            detail={"motivo": exc.tipo.value, "mensagem": str(exc)},
+            detail={"motivo": exc.tipo.value, "mensagem": mensagem},
         ) from exc
     await db.commit()
 
