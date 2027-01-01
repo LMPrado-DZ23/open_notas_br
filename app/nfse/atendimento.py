@@ -187,16 +187,14 @@ def _municipal(
 
 def _montar(
     codigo_ibge: str,
+    nome: str,
+    uf: str,
     emissao: Emissao,
     base: str,
     fonte: str | None = None,
     pendencia: str | None = None,
     codigo: CodigoErro | None = None,
-) -> Atendimento | None:
-    localidade = localidades.municipio(codigo_ibge)
-    if localidade is None:
-        return None
-    nome, uf = localidade
+) -> Atendimento:
     return Atendimento(codigo_ibge, nome, uf, emissao, base, fonte, pendencia, codigo)
 
 
@@ -211,9 +209,10 @@ def pela_adesao(
 
     `None` quando o código não existe na tabela do IBGE.
     """
-    if localidades.municipio(codigo_ibge) is None:
+    localidade = localidades.municipio(codigo_ibge)
+    if localidade is None:
         return None
-    saida = partial(_montar, codigo_ibge)
+    saida = partial(_montar, codigo_ibge, *localidade)
 
     # Sem par confirmado, só a produção recusa a emissão por isso; fora dela o nacional segue (`decidir_rota`).
     indefinida = CodigoErro.NFSE_ROTA_INDEFINIDA if ambiente is AmbienteFiscal.PRODUCAO else None
@@ -274,10 +273,11 @@ async def atendimento(
     config: TenantFiscalConfig | None,
 ) -> Atendimento | None:
     """`None` quando o código não existe na tabela do IBGE."""
-    if localidades.municipio(codigo_ibge) is None:
+    localidade = localidades.municipio(codigo_ibge)
+    if localidade is None:
         return None
     registro = await sessao.get(MunicipioNFSe, codigo_ibge, populate_existing=True)
-    saida = partial(_montar, codigo_ibge)
+    saida = partial(_montar, codigo_ibge, *localidade)
 
     if config is not None:
         # O regime declarado para a data; sem declaração, o atual, como o preflight: é informação, não emissão, e a
