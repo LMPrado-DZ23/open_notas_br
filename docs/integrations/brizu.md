@@ -907,7 +907,10 @@ são as rotas `/v1/emissoes`, pelo `invoice_id` da resposta. Use um caminho só 
 | `agendamento_id` | não | referência do agendamento |
 | `ambiente` | não | `homologacao` (padrão) ou `producao`; o mesmo `evento_id` não muda de ambiente |
 
-<!-- exemplo: status=201 espera=parceiro:brizu espera=status:authorized -->
+A resposta traz `ambiente`: aquele em que a nota saiu. Só `producao` tem efeito fiscal; num evento antigo, o valor pode
+ser diferente do que o pedido diz.
+
+<!-- exemplo: status=201 espera=parceiro:brizu espera=status:authorized espera=ambiente:homologacao -->
 ```http
 POST /v1/integracoes/brizu/atendimentos
 
@@ -956,11 +959,13 @@ POST /v1/integracoes/brizu/atendimentos
 A queda aqui responde **`504`** (`AUTORIZADOR_TIMEOUT`), com o `invoice_id` e `pode_ter_sido_processada: true`. Recusa
 certa é `422`, também com o `invoice_id` quando a nota ficou registrada. **Reenvie o mesmo `evento_id`**: o motor
 pergunta pela nota antes de qualquer reenvio e nunca emite outra. Enquanto o primeiro envio ainda espera a resposta,
-é `409 IDEMPOTENCIA_EM_ANDAMENTO`.
+ou quando não dá para consultar, é `409 IDEMPOTENCIA_EM_ANDAMENTO`.
 
 Se a repetição esbarrar em outro problema (certificado vencido, cadastro alterado, chave sem permissão, falha do motor),
 a resposta continua trazendo `invoice_id` e `pode_ter_sido_processada: true`: **corrija o que ela apontar e repita o
-mesmo `evento_id`; não emita outra.** Só um `422` sem `pode_ter_sido_processada` garante que não há nota.
+mesmo `evento_id`; não emita outra.** Para um pedido bem formado
+(um objeto JSON), só um `422` sem `pode_ter_sido_processada` garante que não há nota. **O sinal confiável é essa marca,
+não o `codigo`**: a dúvida também chega com outro código, ou sem nenhum.
 
 <!-- exemplo: status=504 queda=rede guarda=do_atalho:invoice_id espera=pode_ter_sido_processada:true -->
 ```http

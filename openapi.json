@@ -69249,6 +69249,11 @@
               }
             ],
             "title": "Chave"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente",
+            "description": "em que a nota saiu: `homologacao` (sem efeito fiscal) ou `producao`"
           }
         },
         "type": "object",
@@ -69258,7 +69263,8 @@
           "idempotency_key",
           "status",
           "ja_existia",
-          "invoice_id"
+          "invoice_id",
+          "ambiente"
         ],
         "title": "EventoParceiroOut",
         "description": "Resultado da integração."

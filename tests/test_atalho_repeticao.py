@@ -154,7 +154,7 @@ async def test_causas_reais_da_repeticao(
     # Evento que deixou de passar na conferência do atalho: 422 num evento novo, nunca neste.
     _marcada(await repetir(valor=0), invoice_id, 504)
     _marcada(await repetir(ambiente="outro"), invoice_id, 504)
-    _marcada(await repetir(_dps_v2={}), invoice_id, 504)
+    _marcada(await repetir(dps={}), invoice_id, 504)
     invalido = await _enviar(cliente, tenant, parceiro, _evento(parceiro, "novo-1", valor=0))
     assert invalido.status_code == 422 and "invoice_id" not in invalido.json()
 
@@ -192,6 +192,24 @@ async def test_nota_ja_existente_nunca_responde_422(cliente, tenant, sessao_db, 
     assert corpo["status"] == 409 and corpo["invoice_id"] == emitida.json()["invoice_id"]
     assert "já existe" in corpo["proxima_acao"]
 
+    # Conteúdo diferente: conflito sem o número da outra nota, e sem mandar usar chave nova para a mesma venda.
+    conflito = (await _enviar(cliente, tenant, "brizu", _evento("brizu", valor=99))).json()
+    assert conflito["codigo"] == "IDEMPOTENCIA_CONFLITO" and "invoice_id" not in conflito
+    assert conflito["proxima_acao"] == integracoes.CONFLITO_COM_NOTA
+
+
+async def test_falha_que_nao_nega_a_nota_sai_como_sempre(cliente, tenant, monkeypatch) -> None:
+    assert (await _enviar(cliente, tenant, "brizu", _evento("brizu"))).status_code == 201
+
+    async def aberto(*_a: Any, **_k: Any) -> Any:
+        raise CircuitoAberto(30.0)
+
+    monkeypatch.setattr(integracoes, "travar", aberto)
+    resposta = await _enviar(cliente, tenant, "brizu", _evento("brizu"))
+
+    assert resposta.status_code == 503 and "invoice_id" not in resposta.json()
+    assert resposta.headers["retry-after"] == "30"
+
 
 async def test_sem_banco_para_conferir_vale_o_que_ja_tinha_sido_visto(
     cliente, tenant, sefin, monkeypatch
@@ -225,6 +243,7 @@ async def test_evento_de_antes_do_ambiente_devolve_a_nota_que_existe(
 
     assert reenvio.status_code == 200, reenvio.text
     assert reenvio.json()["invoice_id"] == emitida.json()["invoice_id"]
+    assert reenvio.json()["ambiente"] == "homologacao", "o pedido diz produção; a nota é de teste"
 
 
 async def test_mesmo_evento_que_trocou_para_producao_continua_conflito(cliente, tenant) -> None:

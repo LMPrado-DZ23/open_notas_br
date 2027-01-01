@@ -110,7 +110,7 @@ def para_decimal(valor: Any, campo: str) -> Decimal:
     """Converte valor monetário aceitando número ou string com vírgula."""
     if isinstance(valor, Decimal):
         return valor
-    if isinstance(valor, int | float):
+    if isinstance(valor, int | float) and not isinstance(valor, bool):
         return Decimal(str(valor))
     if isinstance(valor, str):
         texto = valor.strip().replace("R$", "").replace(" ", "")

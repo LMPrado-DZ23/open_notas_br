@@ -147,6 +147,10 @@ LEEM_O_PEDIDO: Final = {
         ),
         "a credencial, conferida de novo antes de gravar",
     ),
+    **dict.fromkeys(
+        ("POST /v1/integracoes/brizu/atendimentos", "POST /v1/integracoes/dz23/vendas"),
+        "os tratadores de erro do app e o endereço, para dar à falha a resposta de sempre; nada do pedido escolhe registro",
+    ),
     "POST /v1/emissoes/{invoice_id}/substituicao": "a `Idempotency-Key`, que a rota também declara",
     "PUT /v1/me/config-fiscal": "o tipo da credencial já autenticada",
     "POST /mcp": "o corpo JSON-RPC, conferido pelo `inputSchema` de cada ferramenta",

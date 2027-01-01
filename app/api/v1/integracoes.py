@@ -17,6 +17,8 @@ Respostas:
 - ``504`` desfecho desconhecido: o pedido saiu e a nota pode existir (``AUTORIZADOR_TIMEOUT``, ``invoice_id``,
   ``pode_ter_sido_processada``). O mesmo ``evento_id`` concilia e nunca emite outra.
 
+A resposta de sucesso diz o ``ambiente`` em que a nota saiu, que num evento antigo pode não ser o do pedido.
+
 Com a nota do evento em dúvida, **toda** falha sai marcada (`_falha_com_nota`): ``invoice_id``,
 ``pode_ter_sido_processada`` e a ação de repetir o mesmo evento; o que seria ``422`` ou ``500`` vira ``504``. Com a nota
 já gravada, o que seria ``422`` ou ``500`` vira ``409``, marcado; o resto sai como sempre. Código e motivo são os da falha.
@@ -31,6 +33,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -72,6 +75,9 @@ HTTP_504 = 504
 logger = logging.getLogger(__name__)
 
 NAO_EMITA_OUTRA = "repita o mesmo `evento_id`; não emita outra"
+
+# O catálogo manda usar chave nova; com a nota já gravada isso pediria uma segunda nota da mesma venda.
+CONFLITO_COM_NOTA = "a nota deste evento já existe: repita o conteúdo do primeiro envio; `evento_id` novo só se for outra venda"
 
 RESPOSTAS: dict[int | str, dict[str, Any]] = {
     200: {"description": "Evento já processado (idempotente)"},
@@ -117,6 +123,9 @@ class EventoParceiroOut(SobreDocumento):
     ja_existia: bool
     invoice_id: str
     chave: str | None = None
+    ambiente: str = Field(
+        description="em que a nota saiu: `homologacao` (sem efeito fiscal) ou `producao`"
+    )
 
 
 def _recusa(motivo: str, mensagem: str, invoice_id: str | None) -> HTTPException:
@@ -200,6 +209,8 @@ async def _processar(
             status_code=HTTP_422,
             detail=f"campo reservado do contrato v2 no evento do parceiro: {', '.join(reservadas)}",
         )
+    if len(pedido.idempotency_key) > Invoice.idempotency_key.type.length:
+        raise HTTPException(status_code=HTTP_422, detail="campo evento_id longo demais")
 
     # Trava por (tenant, chave) antes de consultar: sem isto, dois clientes simultâneos com o mesmo
     # `evento_id` passavam os dois pela consulta e o segundo morria na constraint única (erro para o
@@ -213,6 +224,17 @@ async def _processar(
         )
     )
     anterior = existente.scalars().first()
+    # Só no evento novo: com fatura, o conteúdo diferente já é conflito, como sempre.
+    textos = (
+        pedido.tomador_nome,
+        pedido.tomador_documento,
+        pedido.tomador_email,
+        pedido.referencia_externa,
+    )
+    if anterior is None and not all(isinstance(texto, str | None) for texto in textos):
+        raise HTTPException(
+            status_code=HTTP_422, detail="dados do cliente e referência do pedido devem ser texto"
+        )
     if anterior is not None and anterior.status in _PODE_HAVER_NOTA:
         nota_possivel.update(invoice_id=str(anterior.id), status=anterior.status)
     if anterior is not None:
@@ -249,6 +271,7 @@ async def _processar(
                 ja_existia=True,
                 invoice_id=str(anterior.id),
                 chave=None,
+                ambiente=anterior.ambiente,
             ),
             HTTP_200,
         )
@@ -291,6 +314,7 @@ async def _processar(
                     ja_existia=True,
                     invoice_id=str(conciliada.id),
                     chave=documento.chave,
+                    ambiente=conciliada.ambiente,
                 ),
                 HTTP_200,
             )
@@ -369,6 +393,7 @@ async def _processar(
             ja_existia=retomada,
             invoice_id=str(invoice.id),
             chave=documento.chave,
+            ambiente=invoice.ambiente,
         ),
         HTTP_200 if retomada else HTTP_201,
     )
@@ -408,9 +433,14 @@ async def _falha_com_nota(request: Request, exc: Exception, nota: dict[str, str]
     existe = nota["status"] in FATURA_ENCERRADA
     status = resposta.status_code
     if existe and status not in (HTTP_422, HTTP_500):
-        return resposta  # a nota está gravada e a resposta não a nega (o conflito de conteúdo, como sempre)
+        # A nota está gravada e a resposta não a nega. O conflito de conteúdo só troca a ação, sem `invoice_id`.
+        if corpo.get("codigo") != CodigoErro.IDEMPOTENCIA_CONFLITO:
+            return resposta
+        corpo["proxima_acao"] = CONFLITO_COM_NOTA
+        return _reescrita(resposta, corpo, status)
     if status in (HTTP_422, HTTP_500):
         status = HTTP_409 if existe else HTTP_504
+        corpo["title"] = "A nota deste evento já existe" if existe else "Desfecho desconhecido"
         logger.warning("atalho_falha_com_nota", extra={"erro": descrever_erro(exc, limite=200)})
     acao = (
         f"a nota já existe: consulte GET /v1/emissoes/{nota['invoice_id']}; não emita outra"
@@ -430,7 +460,12 @@ async def _falha_com_nota(request: Request, exc: Exception, nota: dict[str, str]
         invoice_id=nota["invoice_id"],
         pode_ter_sido_processada=True,
         proxima_acao=acao,
+        retryable=not existe,
     )
+    return _reescrita(resposta, corpo, status)
+
+
+def _reescrita(resposta: Response, corpo: dict[str, Any], status: int) -> Response:
     cabecalhos = {
         nome: valor
         for nome, valor in resposta.headers.items()
