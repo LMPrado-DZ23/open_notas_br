@@ -53,6 +53,9 @@ COPY sources/oficiais/simples-completo-2026-12-17/simples-*.json ./sources/ofici
 # Pacote oficial das ACs da ICP-Brasil (AC Raiz/ITI): âncoras da conferência do A1 no cofre (ADR 0040). O SHA-512
 # é conferido em runtime contra CERTIFICADO_ICP_PACOTE_SHA512; sem o arquivo, envio e uso de certificado falham.
 COPY sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/ACcompactado.zip ./sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/
+# O contrato publicado, que a API lê na partida e entrega em `/openapi.json`, `/llms.txt` e `/api.md`.
+COPY openapi.json llms.txt ./
+COPY docs/API.md ./docs/
 # Comandos operacionais: `python -m scripts.importar_catalogo`, `scripts.seed_municipios` e a verificação
 # de dados da imagem (`scripts.verificar_dados_imagem`, usada pelo CI).
 COPY scripts ./scripts

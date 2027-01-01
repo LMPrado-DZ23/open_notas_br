@@ -210,6 +210,10 @@ CARGAS: tuple[tuple[str, Callable[[], object]], ...] = (
     ("códigos fiscais (data/codigos_fiscais.json)", _carga("app.tributario.codigos", "tags")),
     ("tabelas NCM/NBS/CEST/cClassTrib (app/tax/data)", _tabelas_de_tax),
     ("XSD da NFS-e ABRASF 2.04 (validador)", _carga("app.nfse.abrasf204.esquema", "validador")),
+    (
+        "contrato publicado (openapi.json, llms.txt, docs/API.md)",
+        _carga("app.documentacao", "carregar"),
+    ),
     ("integridade dos XSD (data/xsd_manifest.json)", _integridade_dos_xsd),
     ("boot: conferência de integridade", _boot_da_aplicacao),
 )
