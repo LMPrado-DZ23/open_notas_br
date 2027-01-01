@@ -5836,10 +5836,12 @@ Uma venda ou devolução de 990 itens é conta em Python puro. Na thread da rota
   conta que passa de 60 s é interrompida com a mesma recusa. Cada filho ocupa perto de 120 MB e nasce no primeiro pedido grande.
 - **Validar o pedido e escrever a resposta vão junto.** Com só a conta fora, 12 pedidos ainda seguravam o laço por 2,6 a 3,7 s: 0,1 s de Pydantic por pedido.
   A rota recebe o corpo como veio, e o OpenAPI continua mostrando o modelo. A conferência de texto do XML 1.0 de toda a API
-  (`app/core/texto_limpo.py`) olha todos os textos de uma vez, e só monta o caminho quando há erro: de 76 para 22 ms em 990 itens.
+  (`app/core/texto_limpo.py`) olha todos os textos de uma vez, e só monta o caminho quando há erro: de 76 para cerca de 15 ms em 990 itens.
 - **Mais de 20 itens vão ao processo.** Com o filho pronto, thread e processo levam o mesmo tempo em todo tamanho (1 item, 5 ms nos dois; 20 itens, 57 e
   59 ms; 100 itens, 302 e 330 ms). O limite vem da fila: o pedido que vai ao processo pode esperar outro da mesma empresa, e o pequeno não espera
   nenhum. Vinte itens são cerca de 60 ms, o tempo de uma requisição comum.
+- **Medida depois**, no servidor de verdade e com a máquina a 100%: 12 devoluções de 990 itens juntas deixam o `/health` em 26 ms, com pior caso de 0,53 s, e a
+  venda de 1 item de outra empresa em 38 ms, com pior caso de 0,52 s. Doze vendas de 20 itens, na thread, chegam perto de 1 s por um instante.
 - **Nulo vale ausente no pedido inteiro.** O campo nulo some antes da validação, e a lista vazia também, dentro dos grupos de árvore livre: a conta e o
   `calculo.id` são os do pedido sem o campo.
 - **A emissão da `/v2` com 990 itens continua na API.** Tem o mesmo mal, anterior a esta rota, e fica para lote próprio.

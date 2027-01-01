@@ -81,13 +81,15 @@ def _limpo(valor: Any) -> bool:
     for _ in range(PROFUNDIDADE_MAXIMA + 1):
         seguinte: list[Any] = []
         for atual in nivel:
-            if isinstance(atual, dict):
+            if type(atual) is dict:
                 textos.extend(atual)
                 atual = atual.values()
             for filho in atual:
-                if isinstance(filho, str):
+                # `type`, e não `isinstance`: o JSON só dá os tipos exatos, e são dezenas de milhares de perguntas.
+                tipo = type(filho)
+                if tipo is str:
                     textos.append(filho)
-                elif isinstance(filho, dict | list):
+                elif tipo is dict or tipo is list:
                     seguinte.append(filho)
         if not seguinte:
             return not texto_invalido("".join(textos))
