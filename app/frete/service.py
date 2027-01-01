@@ -22,6 +22,7 @@ import base64
 import hashlib
 import hmac
 import logging
+import secrets
 import time
 import uuid
 from datetime import UTC, datetime
@@ -77,9 +78,9 @@ def _assinar(payload: str, settings: Settings) -> str:
 
 
 def gerar_estado(tenant_id: uuid.UUID, settings: Settings | None = None) -> str:
-    """`state` assinado: `<tenant>.<timestamp>.<assinatura>`."""
+    """`state` assinado: `<tenant>.<timestamp>.<sorteio>.<assinatura>`. O sorteio separa dois pedidos do mesmo segundo."""
     conf = settings or get_settings()
-    payload = f"{tenant_id}.{int(time.time())}"
+    payload = f"{tenant_id}.{int(time.time())}.{secrets.token_urlsafe(16)}"
     return f"{payload}.{_assinar(payload, conf)}"
 
 
@@ -87,11 +88,11 @@ def ler_estado(state: str, settings: Settings | None = None) -> uuid.UUID:
     """Valida o `state` e devolve o tenant. Levanta se algo não confere."""
     conf = settings or get_settings()
     partes = (state or "").split(".")
-    if len(partes) != 3:
+    if len(partes) != 4:
         raise EstadoInvalido("state malformado")
-    tenant_bruto, carimbo, assinatura = partes
+    tenant_bruto, carimbo, sorteio, assinatura = partes
 
-    esperado = _assinar(f"{tenant_bruto}.{carimbo}", conf)
+    esperado = _assinar(f"{tenant_bruto}.{carimbo}.{sorteio}", conf)
     if not hmac.compare_digest(assinatura, esperado):
         raise EstadoInvalido("state com assinatura inválida")
 
