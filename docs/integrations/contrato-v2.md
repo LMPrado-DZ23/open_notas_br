@@ -1457,6 +1457,15 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   (rejeição 914, regra 5P31-20; NT 2018.004 §2.7). Fora disso, e na NF-e, use o cancelamento comum (110111).
 - Com as duas emitidas na hora (`tpEmis` 1, 6 ou 7), cancele a que não foi entregue ao destinatário.
 
+## Papel de treino
+
+- `POST /v2/{modelo}/previa` (e as rotas `previa` da NFS-e nacional e dos transportes) devolve o PDF do documento
+  a partir do pedido da emissão, com a faixa SEM VALOR FISCAL em cada folha. Nada é transmitido, numerado nem
+  gravado.
+- A chave impressa leva o mês `00`, de propósito: a chave de um documento real leva o ano e o mês da emissão, e
+  não existe mês 00. Assim ela nunca coincide com a de uma nota de verdade. O dígito verificador é o certo, o
+  protocolo sai vazio e o QR Code aponta para um endereço `.invalid`, que não existe.
+
 ## Transportes
 
 - RNTRC (CT-e, Simplificado e MDF-e de prestador) e TAF ou registro estadual (CT-e OS) podem faltar no pedido:
