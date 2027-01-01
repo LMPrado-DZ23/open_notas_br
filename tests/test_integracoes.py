@@ -13,6 +13,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from app.certificates.service import ErroDeCertificadoDeTenant
 from app.core.config import Settings, get_settings
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
@@ -379,6 +380,32 @@ class TestDesfechoDesconhecido:
         assert codigos.count(201) == 1 and set(codigos) <= {200, 201, 409}, codigos
         assert _envios(duble) == 1
         assert (await _fatura(sessao_db, "junto-1")).status is StatusFatura.AUTORIZADA
+
+
+class TestRecusaLocal:
+    """O que falta no cadastro volta como recusa certa: nada gravado, e sem `invoice_id`."""
+
+    @pytest.mark.parametrize(
+        ("erro", "motivo"),
+        [
+            (servico.ConfiguracaoFiscalAusente, "tenant_sem_pre_requisito"),
+            (ErroDeCertificadoDeTenant, "certificado_invalido"),
+            (servico.ErroDeEmissao, "pedido_recusado"),
+        ],
+    )
+    async def test_motivo_e_nada_gravado(
+        self, cliente, pronto, monkeypatch, sessao_db, erro, motivo
+    ) -> None:
+        async def recusar(*_a: Any, **_k: Any) -> Any:
+            raise erro("falta no cadastro")
+
+        monkeypatch.setattr(servico, "emitir", recusar)
+
+        resposta = await _atender(cliente, pronto, "falta-1")
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["motivo"] == motivo and "invoice_id" not in resposta.json()
+        assert (await sessao_db.scalars(select(Invoice))).all() == []
 
 
 class TestProducao:
