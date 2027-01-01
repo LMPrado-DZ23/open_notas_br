@@ -4362,7 +4362,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 495 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 497 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -4667,6 +4667,11 @@ export class Rotas {
   /** `GET /v1/consumidor/uso` — Requisições autenticadas por dia, tenant e operação (leitura/escrita) */
   getV1ConsumidorUso(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/consumidor/uso`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/uso/documentos` — Documentos por mês das empresas do consumidor (dono ou vinculado com leitura) */
+  getV1ConsumidorUsoDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/uso/documentos`, opcoes);
   }
 
   /** `GET /v1/consumidor/vinculos` — Vínculos que tenants autorizaram para este consumidor */
@@ -5162,6 +5167,11 @@ export class Rotas {
   /** `POST /v1/me/rotacionar-chave` — Gera nova API key e invalida a anterior */
   postV1MeRotacionarChave(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/me/rotacionar-chave`, opcoes);
+  }
+
+  /** `GET /v1/me/uso/documentos` — Documentos da empresa por mês, modelo, direção, ambiente e estado */
+  getV1MeUsoDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/uso/documentos`, opcoes);
   }
 
   /** `GET /v1/me/vinculos` — Vínculos deste tenant */
