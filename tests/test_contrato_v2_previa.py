@@ -742,6 +742,37 @@ async def test_nfse_sem_nome_nem_endereco_diz_o_que_falta(
     nada_mudou(antes, await retrato(sessao_db))
 
 
+@pytest.mark.parametrize("campo", ["xNome", "xLgr", "nro", "xBairro"])
+async def test_nfse_so_com_espacos_e_o_mesmo_que_sem(cliente, com_config, campo) -> None:
+    troca = (
+        {"emitente__xNome": "   "}
+        if campo == "xNome"
+        else {"emitente__end": {**ENDERECO, campo: "   "}}
+    )
+    resposta = await cliente.post(
+        "/v2/nfse-nacional/previa", json=nota(**troca), headers=com_config
+    )
+    assert resposta.status_code == 422, resposta.text
+    sufixo = campo if campo == "xNome" else f"end.{campo}"
+    assert resposta.json()["campo"] == f"emitente.{sufixo}"
+
+
+@pytest.mark.parametrize("modelo", ["nfe", *TRANSPORTES])
+async def test_nome_so_com_espacos_e_recusado_nos_outros_modelos(
+    cliente, chave_api, modelo
+) -> None:
+    """Neles o nome vai no XML: o XSD já não aceita."""
+    if modelo == "nfe":
+        corpo = pedido_nfe()
+        corpo["emitente"]["nome"] = "   "
+    else:
+        corpo = contrato_v2_transportes_comum.pedido(modelo)
+        emitente = corpo.get("emitente") or corpo["emit"]
+        emitente["xNome"] = "   "
+    resposta = await cliente.post(f"/v2/{modelo}/previa", json=corpo, headers=chave_api)
+    assert resposta.status_code == 422, resposta.text
+
+
 async def test_nfse_so_sem_endereco(cliente, com_config) -> None:
     resposta = await cliente.post(
         "/v2/nfse-nacional/previa", json=contrato_v2_nfse_comum.corpo(), headers=com_config

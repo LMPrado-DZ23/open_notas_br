@@ -122,7 +122,7 @@ def _completo(raiz: ET.Element) -> None:
 def test_campos_do_xml_saem_no_papel() -> None:
     corpo = _corpo(_pdf(transformar(g.cteos_dacte_os(), _completo)))
     for trecho in (
-        "70000000",
+        "70000-000",
         "Brasil",
         "VALOR TOTAL DOS TRIBUTOS 12,34",
         "ICMS DESONERADO 5,00 (cBenef DF810001)",

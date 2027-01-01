@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-from io import BytesIO
-
 import pytest
 from app.danfe import gerar
 from app.danfe.formatos import cep
-from pypdf import PdfReader
-from pypdf.generic import ContentStream
 
 from tests import golden_documentos as g
 from tests.impressos_comum import MM, XML_POR_REPRESENTACAO, ler_codigos_de_barras, ler_paginas
@@ -16,37 +12,21 @@ from tests.impressos_comum import MM, XML_POR_REPRESENTACAO, ler_codigos_de_barr
 COM_QUADRO_CINZA = [("nfe", "danfe_simplificado"), ("nfse", "danfse")]
 
 
-def cinzas_preenchidos(pdf: bytes) -> list[str]:
-    """O modo de mistura em vigor em cada preenchimento cinza claro do arquivo."""
-    leitor = PdfReader(BytesIO(pdf))
-    achados = []
-    for pagina in leitor.pages:
-        estados = pagina["/Resources"].get("/ExtGState", {})
-        pilha: list[tuple[str, bool]] = []
-        modo, cinza = "/Normal", False
-        for operandos, operador in ContentStream(pagina.get_contents(), leitor).operations:
-            if operador == b"q":
-                pilha.append((modo, cinza))
-            elif operador == b"Q":
-                modo, cinza = pilha.pop()
-            elif operador == b"gs":
-                modo = estados[operandos[0]].get("/BM", modo)
-            elif operador == b"rg":
-                cores = [float(c) for c in operandos]
-                cinza = min(cores) > 0.85 and max(cores) < 0.99
-            elif operador in (b"f", b"f*", b"B", b"B*") and cinza:
-                achados.append(str(modo))
-    return achados
+def cinzas_escurecem(pdf: bytes) -> set[bool]:
+    return {
+        r.escurece
+        for pagina in ler_paginas(pdf)
+        for r in pagina.retangulos
+        if r.cor and r.cor[0] == "rg" and all(0.85 < c < 0.99 for c in r.cor[1])
+    }
 
 
 @pytest.mark.parametrize(("documento", "formato"), COM_QUADRO_CINZA)
 def test_quadro_cinza_nao_cobre_a_faixa(documento, formato) -> None:
     """`Darken` só escurece: o que a faixa desenhou por baixo continua mais escuro que o cinza do quadro."""
     xml = XML_POR_REPRESENTACAO[documento, formato]()
-    marcados = cinzas_preenchidos(gerar(documento, xml, formato=formato, simulacao=True))
-    assert marcados and set(marcados) == {"/Darken"}
-    limpos = cinzas_preenchidos(gerar(documento, xml, formato=formato, simulacao=False))
-    assert limpos and "/Darken" not in limpos
+    assert cinzas_escurecem(gerar(documento, xml, formato=formato, simulacao=True)) == {True}
+    assert cinzas_escurecem(gerar(documento, xml, formato=formato, simulacao=False)) == {False}
 
 
 def test_cep_sai_com_hifen_e_o_que_nao_e_cep_fica_como_veio() -> None:
