@@ -20,7 +20,19 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * **Mudança de comportamento:** nos atalhos, com a nota do evento em dúvida, toda falha (certificado, cadastro,
   município, permissão, banco) sai com `invoice_id`, `pode_ter_sido_processada` e a ação de repetir o mesmo evento; o
   que seria `422` ou `500` passa a `504`. Com a nota já gravada, o que seria `422` ou `500` passa a `409`, com a mesma
-  marca. Código e motivo são os mesmos.
+  marca. Código e motivo são os da falha. **O sinal confiável é `pode_ter_sido_processada`, não o status nem o `codigo`.**
+* **Mudança de comportamento:** com a nota em dúvida, repetir nos primeiros 10 minutos deixa de ser sempre `409
+  IDEMPOTENCIA_EM_ANDAMENTO`: a consulta pode devolver `200` com a nota ou `504`. Os `409` (`EM_ANDAMENTO` e `CONFLITO`)
+  ganham `invoice_id`, a marca e outra `proxima_acao`.
+* **Mudança de comportamento:** com a nota já autorizada, repetir o evento com campo inválido responde `409` marcado (era
+  `422`, `500` ou, no `ambiente`, `200`); o conflito de conteúdo só troca a `proxima_acao`.
+* **Mudança de comportamento:** o mesmo `evento_id` com outro `ambiente` é `409 IDEMPOTENCIA_CONFLITO` (era `200`).
+  `producao` em empresa sem cadastro fiscal de produção é `422 tenant_sem_pre_requisito`; o `403` vem depois do cadastro.
+* A resposta de sucesso dos atalhos traz `ambiente`, aquele em que a nota saiu. `evento_id` longo demais, `valor`
+  booleano e número no lugar de texto passam de `500` a `422`.
+* `tests/test_contrato_atalho.py` congela as respostas dos atalhos, situação por situação; mudança não declarada reprova.
+* `scripts/demo_e2e.py` termina sem falha na simulação: o aviso é conferido na fila de entregas, porque o motor recusa
+  webhook para endereço interno; com `DEMO_WEBHOOK_URL` público, a assinatura também é conferida.
 * **Mudança de comportamento, atenção:** os atalhos passam a ler `ambiente`. **Quem já mandava
   `"ambiente": "producao"` e recebia nota de teste passa a emitir nota de verdade**, se a empresa tiver a produção
   habilitada e a chave o escopo `producao` (sem isso, `403`). Sem o campo é homologação; outro texto é `422`. O reenvio
