@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import re
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from typing import Any
 
 import pytest
 import redis.asyncio as redis_asyncio
 from app.api.v1 import nfe_emissao
+from app.contingencia import regras
 from app.contrato_v2 import exemplos_transporte
 from app.contrato_v2.previa import (
     URL_QR_PREVIA,
@@ -18,11 +23,15 @@ from app.contrato_v2.previa import (
     chave_de_previa,
     para_impresso,
 )
+from app.core.cache_por_thread import CachePorThread
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.db.base import Base
 from app.db.models.consumidor import Empresa, Estabelecimento
 from app.db.models.tenant import TenantFiscalConfig
+from app.db.session import obter_engine, obter_sessionmaker
 from app.nfe.transporte import ClienteSefaz
 from app.nfe.validacao import ErroValidacaoNFe
 from app.nfse import factory
@@ -30,12 +39,13 @@ from pypdf import PdfReader
 from sqlalchemy import select, text, update
 
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
-from notasbr.chave import ChaveAcesso
+from notasbr.chave import ChaveAcesso, dv_modulo11
 from tests import contrato_v2_comum, contrato_v2_nfse_comum, contrato_v2_transportes_comum
 from tests.impressos_comum import ler_paginas, marcas
-from tests.nfe_comum import tenant_com_escopo
+from tests.nfe_comum import autorizar_enviado, tenant_com_escopo
 from tests.test_emissoes_grupos_nt009 import GRUPOS
 from tests.test_emissoes_ramos import EXTRA_IBS_CBS
+from tests.test_produtor_rural_rotas import CPF, IE, SERIE, _subir_certificado, pfx_e_cpf
 
 FAIXA = "SEM VALOR FISCAL"
 #: O tipo do documento e o caminho da prévia.
@@ -476,7 +486,7 @@ def test_certificado_descartavel_e_um_so_por_processo() -> None:
     assert certificado.emissor == certificado.razao_social or "SEM VALOR" in certificado.emissor
 
 
-async def test_nfse_em_producao_nao_exige_habilitacao(cliente, sessao_db, com_config) -> None:
+async def _em_producao(cliente, sessao_db, com_config) -> None:
     producao = await cliente.put(
         "/v1/me/config-fiscal",
         json={
@@ -508,6 +518,10 @@ async def test_nfse_em_producao_nao_exige_habilitacao(cliente, sessao_db, com_co
         )
     )
     await sessao_db.commit()
+
+
+async def test_nfse_em_producao_nao_exige_habilitacao(cliente, sessao_db, com_config) -> None:
+    await _em_producao(cliente, sessao_db, com_config)
     antes = await retrato(sessao_db)
     resposta = await cliente.post(
         "/v2/nfse-nacional/previa",
@@ -528,39 +542,6 @@ async def test_impresso_que_nao_sai_e_409(cliente, chave_api, monkeypatch) -> No
     resposta = await cliente.post("/v2/nfe/previa", json=pedido_nfe(), headers=chave_api)
     assert resposta.status_code == 409, resposta.text
     assert resposta.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
-
-
-@pytest.mark.parametrize("tp_emis", ["4", "7"])
-async def test_nfe_em_contingencia_confere_como_a_emissao(cliente, tenant_pronto, tp_emis) -> None:
-    corpo = pedido_nfe(
-        tpEmis=tp_emis,
-        dhCont=contrato_v2_comum.DH,
-        xJust="Autorizador da UF fora do ar desde cedo",
-    )
-    previa = await cliente.post("/v2/nfe/previa", json=corpo, headers=tenant_pronto["cabecalho"])
-    if previa.status_code == 200:
-        conferir_papel(previa)
-        return
-    emissao = await cliente.post(
-        "/v2/nfe/documentos",
-        json=corpo,
-        headers=contrato_v2_comum.cabecalho(tenant_pronto["cabecalho"], corpo),
-    )
-    mesmo_erro(previa, emissao)
-
-
-@pytest.mark.parametrize("tp_emis", ["7", "8"])
-async def test_transporte_em_svc(cliente, chave_api, tp_emis) -> None:
-    corpo = contrato_v2_transportes_comum.pedido(
-        "cte",
-        tipo_emissao=tp_emis,
-        contingencia={
-            "data_hora": contrato_v2_comum.DH,
-            "justificativa": "Autorizador da UF fora do ar desde cedo",
-        },
-    )
-    resposta = await cliente.post("/v2/cte/previa", json=corpo, headers=chave_api)
-    assert resposta.status_code in (200, 422), resposta.text
 
 
 @pytest.mark.parametrize("modelo", ["nfe", "cte"])
@@ -815,3 +796,382 @@ async def test_nfse_nome_nunca_vem_do_cadastro_de_outra_conta(
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["campo"] == "emitente.xNome"
     assert "Alheia" not in resposta.text
+
+
+# ------------------------------------------------- nada da emissão espera pela prévia
+
+
+def _emitente_cpf() -> dict[str, Any]:
+    emitente = {k: v for k, v in contrato_v2_comum.EMITENTE.items() if k != "cnpj"}
+    return {**emitente, "cpf": CPF, "ie": IE}
+
+
+def pedido_cpf() -> dict[str, Any]:
+    return pedido_nfe(emitente=_emitente_cpf(), serie=SERIE)
+
+
+async def _presos() -> dict[str, int]:
+    """O que o banco e o pool têm preso neste instante, visto de outra sessão."""
+    async with obter_sessionmaker()() as outra:
+        linha = (
+            await outra.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = "
+                    "(SELECT oid FROM pg_database WHERE datname = current_database())), "
+                    "(SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%')"
+                )
+            )
+        ).one()
+        presas = obter_engine().pool.checkedout() - 1
+    return {"travas": linha[0], "transacoes": linha[1], "conexoes": presas}
+
+
+NADA_PRESO = {"travas": 0, "transacoes": 0, "conexoes": 0}
+
+
+def _durante(monkeypatch, agir) -> list[str]:
+    """Chama `agir` dentro da montagem e dentro do desenho da prévia; devolve as etapas vistas."""
+    from app.api.v2 import previa
+    from app.danfe import fora_do_laco
+
+    etapas: list[str] = []
+    montar, desenhar = previa._montar, fora_do_laco.executar
+
+    async def _montando(funcao):
+        etapas.append("montagem")
+        await agir()
+        return await montar(funcao)
+
+    async def _desenhando(*args: Any, **kwargs: Any) -> bytes:
+        etapas.append("desenho")
+        await agir()
+        return await desenhar(*args, **kwargs)
+
+    monkeypatch.setattr(previa, "_montar", _montando)
+    monkeypatch.setattr(fora_do_laco, "executar", _desenhando)
+    return etapas
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce", *TRANSPORTES, "nfse-nacional", "nfe-cpf"])
+async def test_nada_preso_enquanto_monta_e_desenha(
+    cliente, sessao_db, com_config, monkeypatch, modelo
+) -> None:
+    if modelo == "nfe-cpf":
+        cadastro = await cliente.put(
+            f"/v1/me/produtores-rurais/{SERIE}",
+            json={"cpf": CPF, "uf": "GO", "ie": IE},
+            headers=com_config,
+        )
+        assert cadastro.status_code == 200, cadastro.text
+        caminho, corpo = "nfe", pedido_cpf()
+    elif modelo == "nfce":
+        caminho, corpo = modelo, contrato_v2_comum.pedido_nfce(ambiente="homologacao")
+    elif modelo == "nfe":
+        caminho, corpo = modelo, pedido_nfe()
+    elif modelo == "nfse-nacional":
+        caminho, corpo = modelo, nota()
+    else:
+        caminho, corpo = modelo, contrato_v2_transportes_comum.pedido(modelo)
+    vistos: list[dict[str, int]] = []
+
+    async def _olhar() -> None:
+        vistos.append(await _presos())
+
+    await sessao_db.rollback()
+    etapas = _durante(monkeypatch, _olhar)
+    resposta = await cliente.post(f"/v2/{caminho}/previa", json=corpo, headers=com_config)
+    assert resposta.status_code == 200, resposta.text
+    assert etapas == (["desenho"] if caminho == "nfse-nacional" else ["montagem", "desenho"])
+    assert vistos == [NADA_PRESO] * len(etapas)
+
+
+async def test_emissao_e_cadastro_da_serie_respondem_durante_a_previa(
+    cliente, tenant_pronto, transporte_falso, monkeypatch
+) -> None:
+    dono = tenant_pronto["cabecalho"]
+    await _subir_certificado(cliente, dono, pfx_e_cpf())
+    cadastro = {"cpf": CPF, "uf": "GO", "ie": IE}
+    rota = f"/v1/me/produtores-rurais/{SERIE}"
+    assert (await cliente.put(rota, json=cadastro, headers=dono)).status_code == 200
+    transporte_falso["impl"] = autorizar_enviado
+    respostas: list[int] = []
+
+    async def _emitir_e_cadastrar() -> None:
+        corpo = pedido_cpf()
+        corpo["ambiente"] = "homologacao"
+        emitida = await cliente.post(
+            "/v2/nfe/documentos", json=corpo, headers=contrato_v2_comum.cabecalho(dono, corpo)
+        )
+        assert emitida.status_code == 201, emitida.text
+        refeito = await cliente.put(rota, json=cadastro, headers=dono)
+        respostas.append(refeito.status_code)
+
+    etapas: list[str] = []
+    from app.danfe import fora_do_laco
+
+    desenhar = fora_do_laco.executar
+
+    async def _desenhando(*args: Any, **kwargs: Any) -> bytes:
+        etapas.append("desenho")
+        await _emitir_e_cadastrar()
+        return await desenhar(*args, **kwargs)
+
+    monkeypatch.setattr(fora_do_laco, "executar", _desenhando)
+    resposta = await cliente.post("/v2/nfe/previa", json=pedido_cpf(), headers=dono)
+    assert resposta.status_code == 200, resposta.text
+    assert (etapas, respostas) == (["desenho"], [200])
+
+
+# ------------------------------------------------- montagem: fora do laço, com vaga própria
+
+
+async def test_montagem_em_thread_com_vagas_proprias(cliente, chave_api, monkeypatch) -> None:
+    from app.api.v2 import previa
+    from app.danfe import fora_do_laco
+
+    assert previa._montagens() is not fora_do_laco._gerador()
+    montar = previa.montar_nota
+    juntas, maximo, threads = [], [0], set()
+
+    def _devagar(*args: Any, **kwargs: Any):
+        threads.add(threading.get_ident())
+        juntas.append(1)
+        maximo[0] = max(maximo[0], len(juntas))
+        time.sleep(0.3)
+        juntas.pop()
+        return montar(*args, **kwargs)
+
+    monkeypatch.setattr(previa, "montar_nota", _devagar)
+    antes = await cliente.get("/health/live")
+    respostas = await asyncio.gather(
+        *[cliente.post("/v2/nfe/previa", json=pedido_nfe(), headers=chave_api) for _ in range(3)]
+    )
+    assert antes.status_code == 200
+    assert [r.status_code for r in respostas] == [200, 200, 200]
+    assert threading.get_ident() not in threads
+    assert maximo[0] == get_settings().pdf_geracoes_por_empresa
+
+
+async def test_montagem_sem_vaga_e_503(cliente, chave_api, monkeypatch) -> None:
+    from app.api.v2 import previa
+
+    async def _cheia(funcao):
+        raise ErroDeCliente(CodigoErro.GERADOR_DE_PDF_OCUPADO, retry_after=5)
+
+    monkeypatch.setattr(previa, "_montar", _cheia)
+    for caminho, corpo in (
+        ("nfe", pedido_nfe()),
+        ("cte", contrato_v2_transportes_comum.pedido("cte")),
+    ):
+        resposta = await cliente.post(f"/v2/{caminho}/previa", json=corpo, headers=chave_api)
+        assert resposta.status_code == 503, resposta.text
+
+
+# ------------------------------------------------- cada proteção, com a recusa da emissão
+
+
+async def _recusa_igual(cliente, tenant_pronto, modelo: str, corpo: dict, status: int) -> str:
+    emissao = await cliente.post(
+        f"/v2/{modelo}/documentos",
+        json=corpo,
+        headers=contrato_v2_comum.cabecalho(tenant_pronto["cabecalho"], corpo),
+    )
+    previa = await cliente.post(
+        f"/v2/{modelo}/previa", json=corpo, headers=tenant_pronto["cabecalho"]
+    )
+    assert previa.status_code == status, previa.text
+    mesmo_erro(previa, emissao)
+    return previa.text
+
+
+async def test_recusa_cpf_sem_serie_cadastrada(cliente, tenant_pronto) -> None:
+    await _subir_certificado(cliente, tenant_pronto["cabecalho"], pfx_e_cpf())
+    texto = await _recusa_igual(cliente, tenant_pronto, "nfe", pedido_cpf(), 422)
+    assert "EMITENTE_CPF_NAO_CADASTRADO" in texto
+
+
+async def test_recusa_epec_sem_servico(cliente, tenant_pronto) -> None:
+    corpo = pedido_nfe(
+        "homologacao",
+        tpEmis="4",
+        dhCont=contrato_v2_comum.DH,
+        xJust="Autorizador da UF fora do ar desde cedo",
+    )
+    await _recusa_igual(cliente, tenant_pronto, "nfe", corpo, 501)
+
+
+async def test_recusa_svc_da_uf_sem_endereco(cliente, tenant_pronto) -> None:
+    """Goiás usa a SVC-RS (tpEmis 7): sem o endereço dela, a recusa é a da emissão, e não um papel que não sairia."""
+    corpo = pedido_nfe(
+        "homologacao",
+        tpEmis="7",
+        dhCont=contrato_v2_comum.DH,
+        xJust="Autorizador da UF fora do ar desde cedo",
+    )
+    assert "SVC-RS" in await _recusa_igual(cliente, tenant_pronto, "nfe", corpo, 501)
+
+
+async def test_recusa_svc_de_outra_uf_na_nfe(cliente, tenant_pronto) -> None:
+    # Goiás usa a SVC-RS (tpEmis 7); a SVC-AN (6) não é a da UF.
+    corpo = pedido_nfe(
+        "homologacao",
+        tpEmis="6",
+        dhCont=contrato_v2_comum.DH,
+        xJust="Autorizador da UF fora do ar desde cedo",
+    )
+    await _recusa_igual(cliente, tenant_pronto, "nfe", corpo, 422)
+
+
+@pytest.mark.parametrize("tp_emis", ["7", "8"])
+async def test_transporte_em_svc_da_uf_e_de_outra(cliente, tenant_pronto, tp_emis) -> None:
+    corpo = contrato_v2_transportes_comum.pedido("cte", tipo_emissao=tp_emis)
+    try:
+        regras.conferir_svc("57", corpo["emitente"]["endereco"]["uf"], tp_emis)
+        da_uf = True
+    except regras.ContingenciaInvalida:
+        da_uf = False
+    if da_uf:
+        previa = await cliente.post(
+            "/v2/cte/previa", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+        conferir_papel(previa)
+    else:
+        assert "SVC" in await _recusa_igual(cliente, tenant_pronto, "cte", corpo, 422)
+
+
+@pytest.mark.parametrize("modelo", ["cte", "cteos", "cte-simplificado"])
+async def test_recusa_do_conferir_do_transporte(cliente, tenant_pronto, modelo) -> None:
+    corpo = contrato_v2_transportes_comum.pedido(modelo)
+    alvo = corpo["entregas"][0] if modelo == "cte-simplificado" else corpo
+    alvo["ibscbs"] = {"cst": "999", "c_class_trib": "999999"}
+    texto = await _recusa_igual(cliente, tenant_pronto, modelo, corpo, 422)
+    assert "cClassTrib" in texto or "999999" in texto
+
+
+async def test_recusa_da_regra_da_dps(cliente, tenant_pronto) -> None:
+    """E0202: o tomador não pode ser o próprio prestador. Quem pega é a conferência da DPS antes de assinar."""
+    dono = tenant_pronto["cabecalho"]
+    configurado = await cliente.put(
+        "/v1/me/config-fiscal",
+        json={
+            "simples_nacional": False,
+            "regime_tributario": 3,
+            "municipio_ibge": contrato_v2_nfse_comum.MUNICIPIO,
+            "regime_inicio": "2020-01-01",
+            "uf": "SP",
+            "ambiente": "homologacao",
+            "codigo_tributacao_nacional": "010701",
+            "serie_dps": "1",
+            "aliquota_iss": 0.05,
+            "cnpj_prestador": contrato_v2_nfse_comum.CNPJ,
+        },
+        headers=dono,
+    )
+    assert configurado.status_code == 200, configurado.text
+    corpo = {**antigo(), **PAPEL, "tomador_documento": contrato_v2_nfse_comum.CNPJ}
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=dono)
+    assert resposta.status_code == 422, resposta.text
+    assert "E0202" in resposta.text
+
+
+def test_para_impresso_refaz_o_cdv() -> None:
+    chave = "52261211222333000181550010000000011000000017"
+    nova = chave_de_previa(chave)
+    errado = str((int(nova[-1]) + 1) % 10)
+    xml = f'<NFe><infNFe Id="NFe{chave}"><ide><cDV>{errado}</cDV></ide></infNFe></NFe>'
+    assert f"<cDV>{nova[-1]}</cDV>".encode() in para_impresso(xml.encode())
+
+
+# ------------------------------------------------- métrica de emissão
+
+
+async def test_previa_nao_conta_na_metrica_de_emissao(cliente, com_config, monkeypatch) -> None:
+    contadas: list[str] = []
+    monkeypatch.setattr(
+        registro, "registrar_emissao", lambda **kwargs: contadas.append(kwargs["resultado"])
+    )
+    corpo = {**antigo(), "competencia": "2020-01"}
+    previa = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=com_config)
+    assert previa.status_code == 422 and contadas == []
+    await cliente.post(
+        "/v2/nfse-nacional/documentos",
+        json=corpo,
+        headers={**com_config, "Idempotency-Key": corpo["referencia"]},
+    )
+    assert contadas == ["local"]
+
+
+# ------------------------------------------------- a faixa em todo modelo, formato e folha
+
+
+def _chaves(quantas: int) -> list[str]:
+    bases = [f"5226111122233300018155001{n:09d}1{n:08d}"[:43] for n in range(1, quantas + 1)]
+    return [base + dv_modulo11(base) for base in bases]
+
+
+def _muitos(modelo: str) -> tuple[str, dict[str, str], dict[str, Any]]:
+    """Caminho, parâmetros e um pedido longo, em produção: sem o aviso de homologação, só a faixa diz que não vale."""
+    itens = [contrato_v2_comum.item(cProd=f"SKU{n}") for n in range(120)]
+    if modelo.startswith("nfe"):
+        formato = {"formato": modelo.split("-")[1]}
+        return "nfe", formato, pedido_nfe("producao", itens=itens)
+    if modelo.startswith("nfce"):
+        corpo = contrato_v2_comum.pedido(ambiente="producao", itens=itens, nfce={})
+        return "nfce", {"largura": modelo.split("-")[1]}, corpo
+    if modelo == "nfse-nacional":
+        return modelo, {}, nota(ambiente="producao")
+    corpo = contrato_v2_transportes_comum.pedido(modelo, ambiente="producao")
+    return modelo, {}, corpo
+
+
+def _com_muitos_documentos(modelo: str, corpo: dict[str, Any]) -> None:
+    if modelo == "cte":
+        corpo["chaves_documentos"] = _chaves(200)
+    elif modelo == "mdfe":
+        (descarga,) = corpo["descargas"]
+        descarga["chaves_nfe"] = _chaves(300)
+
+
+FOLHAS = [
+    "nfe-a4",
+    "nfe-simplificado",
+    "nfce-58",
+    "nfce-80",
+    "cte",
+    "cteos",
+    "cte-simplificado",
+    "mdfe",
+    "nfse-nacional",
+]
+
+
+@pytest.mark.parametrize("modelo", FOLHAS)
+async def test_faixa_em_toda_folha_de_todo_modelo_em_producao(
+    cliente, sessao_db, com_config, modelo
+) -> None:
+    caminho, parametros, corpo = _muitos(modelo)
+    if caminho == "nfse-nacional":
+        await _em_producao(cliente, sessao_db, com_config)
+    elif caminho in TRANSPORTES:
+        _com_muitos_documentos(caminho, corpo)
+    resposta = await cliente.post(
+        f"/v2/{caminho}/previa", params=parametros, json=corpo, headers=com_config
+    )
+    conferir_papel(resposta)
+    paginas = ler_paginas(resposta.content)
+    if modelo in ("nfe-a4", "cte", "mdfe"):
+        assert len(paginas) > 1
+    # A bobina repete a faixa ao longo da folha comprida.
+    assert [{m.texto for m in marcas(pagina)} for pagina in paginas] == [{FAIXA}] * len(paginas)
+
+
+def test_schema_em_cache_e_um_por_thread() -> None:
+    """O `XMLSchema` guarda o erro no próprio objeto: a thread da prévia não divide o da emissão."""
+    criado = CachePorThread(lambda nome: object())
+    daqui = criado("x")
+    assert criado("x") is daqui
+    with ThreadPoolExecutor(1) as outra:
+        assert outra.submit(criado, "x").result() is not daqui
+    criado.cache_clear()
+    assert criado("x") is not daqui

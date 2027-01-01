@@ -373,7 +373,11 @@ async def emitir_nfse(
             status_code=200, content=saida.model_dump(mode="json")
         )
 
-    invoice = fatura_da_emissao(dados, chave, tenant.id)
+    try:
+        invoice = fatura_da_emissao(dados, chave, tenant.id)
+    except ErroDeCliente:
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        raise
     db.add(invoice)
     try:
         await db.flush()
@@ -415,7 +419,6 @@ def fatura_da_emissao(dados: EmissaoIn, chave: str, tenant_id: uuid.UUID) -> Inv
         # Antes de criar a fatura: a chave continua livre para o mesmo pedido com a data.
         data_da_nota(dados.competencia, dados.data_competencia, hoje)
     except ErroCompetencia as exc:
-        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc), campo=CAMPO) from exc
 
     return Invoice(

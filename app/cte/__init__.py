@@ -16,11 +16,11 @@ from __future__ import annotations
 
 import enum
 from datetime import datetime
-from functools import lru_cache
 from pathlib import Path
 
 from lxml import etree
 
+from app.core.cache_por_thread import CachePorThread
 from app.core.erro_seguro import falha_do_xsd
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.schemas import raiz_schemas
@@ -121,11 +121,11 @@ def conferir_dhcont_xjust(
         )
 
 
-@lru_cache(maxsize=16)
+@CachePorThread
 def _validador(caminho: Path | None = None) -> etree.XMLSchema:
-    """Carrega o schema uma vez por processo; sem argumento, o do documento (`SCHEMA_PRINCIPAL`).
+    """Carrega o schema uma vez por thread; sem argumento, o do documento (`SCHEMA_PRINCIPAL`).
 
-    `lru_cache` porque compilar XSD é caro e o resultado é imutável. Se o arquivo mudar, o
+    Em cache porque compilar XSD é caro e o resultado é imutável. Se o arquivo mudar, o
     processo precisa reiniciar — o que é o comportamento certo: schema trocado em runtime é
     evento de deploy, não de requisição.
     """

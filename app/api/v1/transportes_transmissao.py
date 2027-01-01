@@ -365,6 +365,19 @@ async def assinar_pedido(
     """O XML do pedido, assinado e validado no XSD; o que o leiaute ou o gerador recusa sai como erro do pedido."""
     # Normal, SVC e off-line passam aqui: o documento da contingência também leva o registro e o `infRespTec`.
     para_dominio = await com_dados_do_tenant(para_dominio, sessao=db, tenant=tenant)
+    return assinar_com_recusas(
+        perfil=perfil, assinar=assinar, para_dominio=para_dominio, certificado=certificado
+    )
+
+
+def assinar_com_recusas(
+    *,
+    perfil: _Perfil,
+    assinar: Callable[[Any, Any], bytes],
+    para_dominio: Any,
+    certificado: Any,
+) -> bytes:
+    """A parte de `assinar_pedido` que não usa o banco: só CPU, e a prévia a roda fora do laço de eventos."""
     try:
         return assinar(para_dominio, certificado)
     except perfil.erros_de_leiaute as exc:

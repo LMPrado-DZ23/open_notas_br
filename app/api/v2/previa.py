@@ -5,11 +5,17 @@ campos, regras, totais, montagem e XSD. Nada é transmitido, numerado, gravado, 
 aberto (`app.contrato_v2.previa`). O que depende de outro documento da casa (`referencia` já usada,
 `substitui_referencia`) e da habilitação de produção não é olhado: é da emissão.
 
+Antes de montar, assinar e desenhar, a rota encerra a transação e devolve a conexão: a prévia não faz a emissão nem o
+cadastro esperarem. Montar e assinar NF-e, NFC-e, CT-e e MDF-e roda fora do laço de eventos, em vagas próprias, com os
+mesmos limites por empresa e por consumidor dos PDFs (`PDF_GERACOES_*`).
+
 O PDF é o do gerador da emissão, com a faixa "SEM VALOR FISCAL" em cada folha, o protocolo vazio, o número do pedido
 (sem ele, 1), a chave com o mês 00 e o QR Code que não leva a consulta nenhuma.
 """
 
 from collections.abc import Callable
+from contextvars import copy_context
+from functools import lru_cache, partial
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -19,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1 import emissoes, nfe_emissao, transportes_transmissao
 from app.api.v1.contingencia import xml_do_impresso
-from app.api.v1.transportes import recusa_de_leiaute
+from app.api.v1.transportes import com_dados_do_tenant, recusa_de_leiaute
 from app.api.v2 import nfse, transportes
 from app.api.v2.documentos import _modelo_com_motor, preparar_pedido
 from app.api.v2.previa_nfse import NfseNacionalPreviaV2In, emitente_impresso
@@ -37,7 +43,7 @@ from app.core.transmissao import exigir_escopo_de_emissao
 from app.core.xml_seguro import ler_xml_externo
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
-from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.fora_do_laco import EmThread, gerar_pdf
 from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.danfse.service import ErroDanfse, gerar_do_xml
@@ -67,8 +73,31 @@ RESPOSTAS: dict[int | str, dict[str, Any]] = {
 }
 
 
-async def _pdf(funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) -> Response:
-    """O PDF pelas mesmas vagas dos impressos, sem cache: a prévia não é um documento que se possa buscar de novo."""
+@lru_cache(maxsize=1)
+def _montagens() -> EmThread:
+    """As vagas de montagem e assinatura: separadas das do PDF, com os mesmos números."""
+    conf = get_settings()
+    return EmThread(
+        conf.pdf_geracoes_simultaneas,
+        0,
+        por_empresa=conf.pdf_geracoes_por_empresa,
+        por_consumidor=conf.pdf_geracoes_por_consumidor,
+    )
+
+
+async def _montar[T](funcao: Callable[[], T]) -> T:
+    """`funcao()` numa thread, com o contexto da requisição."""
+    return await _montagens().rodar(copy_context().run, funcao)
+
+
+async def _pdf(
+    db: AsyncSession, funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any
+) -> Response:
+    """O PDF pelas mesmas vagas dos impressos, sem cache: a prévia não é um documento que se possa buscar de novo.
+
+    A sessão é encerrada antes: o desenho não segura transação, trava nem conexão.
+    """
+    await db.close()
     try:
         pdf = await gerar_pdf(funcao, *args, **kwargs)
     except (ErroRepresentacao, ErroDanfse) as exc:
@@ -160,12 +189,14 @@ async def previa_nfse(
         db, tenant.id, informado, cnpj=_cnpj_do_emitente(dps), grupo=grupo
     )
     xml = nfse_da_dps(dps, chave, versao, emitente_do_papel=emitente).decode()
+    logo = await logo_do_emitente(db, tenant.id, xml)
     return await _pdf(
+        db,
         gerar_do_xml,
         xml,
         simulacao=True,
         previa=True,
-        logo=await logo_do_emitente(db, tenant.id, xml),
+        logo=logo,
     )
 
 
@@ -195,25 +226,28 @@ def _rota_de_transporte(doc: transportes._Doc) -> None:
         transportes_transmissao._svc_da_uf(perfil, uf=montagem["uf"], tp_emis=tp_emis, regra=regra)
         if (conferir := montagem["conferir"]) is not None:
             conferir()
-        assinado = await transportes_transmissao.assinar_pedido(
-            db,
-            tenant,
+        para_dominio = await com_dados_do_tenant(montagem["para_dominio"], sessao=db, tenant=tenant)
+        await db.close()
+        assinar = partial(
+            transportes_transmissao.assinar_com_recusas,
             perfil=perfil,
             assinar=montagem["assinar"],
-            para_dominio=montagem["para_dominio"],
+            para_dominio=para_dominio,
             certificado=certificado_descartavel(),
         )
-        impresso = para_impresso(assinado)
+        impresso = await _montar(lambda: para_impresso(assinar()))
         registrar_representacoes()
         tipo, formato = doc.representacao
+        logo = await logo_do_emitente(db, tenant.id, impresso)
         return await _pdf(
+            db,
             gerar_representacao,
             tipo,
             xml_do_impresso(doc.codigo, impresso),
             formato=formato,
             simulacao=True,
             previa=True,
-            logo=await logo_do_emitente(db, tenant.id, impresso),
+            logo=logo,
         )
 
 
@@ -266,25 +300,34 @@ async def previa_nfe(
         serie=pedido.serie,
         tipo_emissao=pedido.tpEmis,
         modelo=int(codigo),
+        travar=False,
     )
-    nota = montar_nota(
-        convertido.pedido,
-        numero=pedido.numero or 1,
-        serie=pedido.serie,
-        permitir_nfce=codigo == "65",
-    )
-    nota.ambiente = tp_amb_do_contrato_v2(pedido.ambiente)
     # Sem o CSRT, que fica no cofre e não aparece no impresso.
-    nota.responsavel_tecnico = await sem_csrt(db, tenant.id)
-    nota.dh_emissao = convertido.dh_emissao
-    try:
-        assinada = gerar_e_assinar_nfe(nota, certificado_descartavel())
-        validar_xsd(assinada)
-    except ErroValidacaoNFe as exc:
-        raise recusa_de_leiaute(exc, regra="XSD oficial do leiaute 4.00") from exc
-    impresso = para_impresso(assinada)
+    responsavel = await sem_csrt(db, tenant.id)
+    await db.close()
+
+    def _documento() -> bytes:
+        nota = montar_nota(
+            convertido.pedido,
+            numero=pedido.numero or 1,
+            serie=pedido.serie,
+            permitir_nfce=codigo == "65",
+        )
+        nota.ambiente = tp_amb_do_contrato_v2(pedido.ambiente)
+        nota.responsavel_tecnico = responsavel
+        nota.dh_emissao = convertido.dh_emissao
+        try:
+            assinada = gerar_e_assinar_nfe(nota, certificado_descartavel())
+            validar_xsd(assinada)
+        except ErroValidacaoNFe as exc:
+            raise recusa_de_leiaute(exc, regra="XSD oficial do leiaute 4.00") from exc
+        return para_impresso(assinada)
+
+    impresso = await _montar(_documento)
     registrar_representacoes()
+    logo = await logo_do_emitente(db, tenant.id, impresso)
     return await _pdf(
+        db,
         gerar_representacao,
         "nfce" if codigo == "65" else "nfe",
         xml_do_impresso(codigo, impresso),
@@ -292,7 +335,7 @@ async def previa_nfe(
         simulacao=True,
         previa=True,
         largura_mm=int(largura or 80),
-        logo=await logo_do_emitente(db, tenant.id, impresso),
+        logo=logo,
     )
 
 
