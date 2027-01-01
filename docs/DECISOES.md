@@ -5697,3 +5697,22 @@ Toda DPS de homologação saía em 1.01, por erro de leitura da página de ender
 - O motivo `leiaute-sem-endpoint` do `X-DANFSe-Reserva` saiu: nenhum par atendido fica sem endpoint.
 
 Testes: `tests/test_nfse_homologacao_102.py`.
+
+## 2027-01-01 — Chave de serviço: administrar sem pessoa, só o necessário
+
+- **Negação por padrão.** O portão das rotas de plataforma recusa `nbs_`; só as seis rotas da lista usam o portão que a aceita. Rota nova nasce
+  fechada, e um inventário reprova a que abrir sem decisão (`docs/SEGURANCA/admin-producao.md`).
+- **O alcance é do serviço, não da chave** (`consumidores.servico_id`): trocar a chave não muda o que ela alcança. Empresa só vinculada fica
+  fora, porque o dono dela é outro.
+- **`producao` nunca**, nem por escopo nulo, que seria a chave completa. Tirar a que está em vigor, mesmo da principal em sobreposição, pede
+  confirmação, conferida com a empresa travada.
+- **Suspensão tem autor.** A chave de serviço só reativa o que ela suspendeu; sem autor gravado, conta como da plataforma.
+- **A chave é conferida de novo com o alvo travado**, e o alcance também. Revogada no meio, `401` sem gravar nada.
+- **Encerrar credenciais é um ato só.** Encerrar e emitir em dois pedidos deixava a vazada criar outra entre um e outro. Toda emissão de
+  credencial trava o consumidor, e quem usa a credencial para deixar acesso trava o consumidor e depois ela. A ordem completa das travas está
+  em `app/db/empresa_travada.py`.
+- **Origem** em toda credencial e chave: quem a criou. A troca lista o que as encerradas deixaram; sem origem gravada, diz `desconhecida` e não
+  corta sozinha. A principal também só é listada: cortá-la pararia a empresa.
+- **Resposta perdida** repõe a credencial só enquanto ninguém a usou (`primeiro_uso_em`, marcado antes da cota e do escopo).
+
+Testes: `tests/test_chave_servico.py`, `tests/test_encerramento_credenciais.py`, `tests/test_servicos_admin.py`, `tests/test_migration_0115.py`.

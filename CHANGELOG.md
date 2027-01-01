@@ -10,6 +10,14 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * `Cliente.pdf_v2(..., largura="58")` (Python), `pdfV2` e `representacaoContingencia` (TypeScript) aceitam a largura da
   bobina; sem ela continua 80 mm. `app.danfe.gerar` recusa largura diferente de 80 e 58 (manual 6.0, item 3.3).
 
+### Chave de serviço e troca de todas as credenciais
+
+* **Chave de serviço (`nbs_`, em `X-Admin-Key`)**, para o sistema que administra os próprios consumidores, também em produção. Alcança só os
+  consumidores do serviço e só seis rotas; criar e revogar é de `SUPER_ADMIN` com MFA, em `/v1/admin/servicos`.
+* **`POST /v1/admin/consumidores/{id}/credenciais/substituir`** encerra todas as credenciais do consumidor e emite uma nova, num ato só.
+* `POST /v1/admin/tenants/{id}/chave` e `.../revogar-chave` devolvem `producao_retirada`.
+* `python -m scripts.criar_servico_local` cria serviço e chave no banco desta máquina.
+
 ### Mudança de contrato
 
 * **`substitui_referencia` entre `simulacao` e `homologacao` recebe 422 `PEDIDO_INVALIDO`**, nos dois sentidos e em todos os modelos. Antes a nota

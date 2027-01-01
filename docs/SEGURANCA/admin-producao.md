@@ -41,7 +41,36 @@ Código: `app/core/config.py::validar_ambiente_de_execucao` (arranque), `app/api
 5. Com o `SUPER_ADMIN` funcionando, o `ADMIN_API_TOKEN` pode ser apagado do ambiente: `/v1/tenants` passa a aceitar
    só o token de identidade.
 
+## Chave de serviço (`nbs_`)
+
+Um sistema que administra os próprios clientes, como o painel, não tem pessoa nem MFA. Ele usa `X-Admin-Key: nbs_...`, que vale em
+produção e abre **só** estas rotas:
+
+| Rota | Limite |
+|---|---|
+| `POST /v1/admin/consumidores` | escopos `leitura`, `tenants`, `vinculos`, `credenciais` e, se pedido, `chaves` |
+| `PATCH /v1/admin/consumidores/{id}` | só `status`; não reativa o que a plataforma suspendeu (`409 SUSPENSO_PELA_PLATAFORMA`) |
+| `POST /v1/admin/consumidores/{id}/credenciais` | os mesmos escopos |
+| `POST /v1/admin/consumidores/{id}/credenciais/substituir` | os mesmos escopos; encerra todas e emite uma, num ato só |
+| `POST /v1/admin/tenants/{id}/chave` | nunca `producao`; tirar `producao` em vigor pede `confirmar_perda_de_producao` |
+| `POST /v1/admin/tenants/{id}/revogar-chave` | |
+
+- **Alcance:** os consumidores do serviço e as empresas deles. De outro serviço, da plataforma, só vinculado ou inexistente: o mesmo 404.
+  Qualquer outra rota `/v1/admin/...` responde como caminho que não existe.
+- **Quem cria:** `SUPER_ADMIN` com MFA recente, em `/v1/admin/servicos`. A chave estática não cria. Consumidores que já existiam entram
+  no alcance por `POST /v1/admin/servicos/{id}/consumidores`.
+- **Troca sem parar:** até 2 chaves em vigor por serviço. Emita a nova, troque no sistema, revogue a antiga.
+- **Limites:** `ADMIN_SERVICO_POR_MINUTO` por chave; `ADMIN_SERVICO_RECUSAS_POR_MINUTO` por endereço; `ADMIN_SERVICO_ORIGENS` restringe
+  os endereços aceitos. Sem o contador (Redis), a chave de serviço responde 503.
+- **Trilha:** `servico.recusa` a cada recusa, com o prefixo da chave, a rota e o motivo, sem o valor.
+
+Testes: `tests/test_chave_servico.py`, `tests/test_servicos_admin.py`, `tests/test_encerramento_credenciais.py`.
+
 ## Desenvolvimento e teste
+
+Para ter uma chave de serviço no banco desta máquina, sem provedor de identidade:
+`python -m scripts.criar_servico_local --nome painel --dias-validade 30`. O comando só roda com `ENVIRONMENT` `development` ou `test` e
+banco em endereço local, e registra na trilha.
 
 Nada muda fora de produção: `X-Admin-Key` com `ADMIN_HABILITADO=true` e `ADMIN_API_KEY`, e
 `ADMIN_BOOTSTRAP_ABERTO=true` (o `tests/conftest.py` liga a flag) continuam valendo. O `SUPER_ADMIN` pelo token
