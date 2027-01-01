@@ -265,6 +265,7 @@ class CodigoErro(StrEnum):
     PRODUCAO_SERIA_PERDIDA = "PRODUCAO_SERIA_PERDIDA"
     SUSPENSO_PELA_PLATAFORMA = "SUSPENSO_PELA_PLATAFORMA"
     CREDENCIAL_JA_EM_USO = "CREDENCIAL_JA_EM_USO"
+    CONSUMIDOR_NAO_ADOTAVEL = "CONSUMIDOR_NAO_ADOTAVEL"
 
 
 @dataclass(frozen=True, slots=True)
@@ -953,6 +954,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Suspenso pela plataforma",
         mensagem="a plataforma suspendeu este consumidor, e só ela o reativa; nada mudou",
         proxima_acao="fale com a administração da plataforma",
+    ),
+    CodigoErro.CONSUMIDOR_NAO_ADOTAVEL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Consumidor que o serviço não pode adotar",
+        mensagem="há na lista consumidor de outro serviço, ou o padrão do motor; nenhum foi adotado",
+        proxima_acao="tire da lista os ids de `recusados`, ou tire cada um do outro serviço antes",
     ),
     CodigoErro.CREDENCIAL_JA_EM_USO: Definicao(
         origem=OrigemErro.VALIDACAO,

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_operador_da_plataforma
 from app.api.deps import resposta_com_segredo
+from app.consumidores.origem import PLATAFORMA
 from app.consumidores.schemas import (
     ChaveAdicionalCriadaOut,
     ChaveAdicionalIn,
@@ -54,6 +55,7 @@ async def criar(
     *,
     ator: str,
     expira_da_credencial: datetime | None,
+    origem: str,
     reconferir: Reconferir | None = None,
 ) -> ChaveAdicionalCriadaOut:
     pedido = (
@@ -66,6 +68,7 @@ async def criar(
         escopos=dados.escopos,
         expira_em=limitar_a_credencial(None, expira_da_credencial, escopos=(), expira_em=pedido),
         ator=ator,
+        origem=origem,
         reconferir=reconferir,
     )
     await db.commit()
@@ -118,7 +121,7 @@ async def criar_pela_plataforma(
     tenant: Tenant = Depends(_qualquer_tenant),
     db: AsyncSession = Depends(get_session),
 ) -> ChaveAdicionalCriadaOut:
-    return await criar(db, tenant, dados, ator=ator, expira_da_credencial=None)
+    return await criar(db, tenant, dados, ator=ator, expira_da_credencial=None, origem=PLATAFORMA)
 
 
 @router.delete(

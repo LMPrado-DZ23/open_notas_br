@@ -98,6 +98,10 @@ TAGS_METADATA = [
             "consumidor, vínculos autorizados pelo tenant, relatório de uso e trilha por consumidor."
         ),
     },
+    {
+        "name": "servicos",
+        "description": "Chaves de serviço (`nbs_`): sistema que administra consumidores pela plataforma.",
+    },
 ]
 
 HTTP_500 = 500

@@ -134,6 +134,50 @@ class ConsumidorCriadoOut(ConsumidorOut):
     )
 
 
+class SubstituirCredenciaisIn(CredencialConsumidorIn):
+    """A credencial nova e o que fazer com o resto."""
+
+    poupar_integracao: bool = Field(
+        default=False,
+        description=(
+            "Mantém a credencial que não tem `credenciais` **e** foi emitida pela plataforma ou por chave de serviço. A emitida "
+            "por outra credencial do consumidor cai sempre, e a de origem desconhecida também"
+        ),
+    )
+    revogar_chaves_criadas: bool = Field(
+        default=False,
+        description=(
+            "Corta também as chaves de empresa de `origem: credencial_encerrada`, menos a principal. Sem ele, elas só aparecem"
+        ),
+    )
+
+
+class ChaveDeixadaOut(BaseModel):
+    """Chave de empresa que valia quando as credenciais foram encerradas."""
+
+    tenant_id: uuid.UUID
+    tipo: Literal["principal", "adicional", "anterior", "vinculo"] = Field(
+        description="`anterior`: principal trocada, em sobreposição. `vinculo`: a chave do consumidor em empresa de outro dono"
+    )
+    chave_id: uuid.UUID | None = Field(description="Nulo na principal; no vínculo, o id do vínculo")
+    prefixo: str
+    origem: Literal["credencial_encerrada", "desconhecida"] = Field(
+        description="`desconhecida`: anterior ao registro de origem"
+    )
+    revogada: bool = Field(description="Cortada por este pedido")
+
+
+class CredenciaisSubstituidasOut(BaseModel):
+    consumidor_id: uuid.UUID
+    ja_existia: bool = Field(
+        description="Repetição: outra credencial no lugar da que ninguém usou. As listas são as da primeira vez"
+    )
+    credencial: CredencialConsumidorEmitidaOut
+    credenciais_encerradas: list[uuid.UUID]
+    credenciais_poupadas: list[uuid.UUID]
+    chaves: list[ChaveDeixadaOut]
+
+
 class TenantDoConsumidorOut(BaseModel):
     """O tenant como o consumidor o enxerga: `relacao` diz se ele é dono ou vinculado."""
 
@@ -449,6 +493,9 @@ class AcessoRevogadoOut(BaseModel):
     )
     lotes_interrompidos: int = Field(
         description="Lotes pedidos pelo acesso cortado que estavam na fila ou em curso: as linhas ainda não emitidas não serão"
+    )
+    producao_retirada: bool = Field(
+        description="Caiu chave que valia e tinha `producao`: a empresa parou de emitir em produção"
     )
     registro_pendente: bool = Field(
         description=(

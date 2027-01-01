@@ -40,6 +40,7 @@ async def criar(
     expira_em: datetime | None,
     ator: str,
     reconferir: Reconferir | None = None,
+    origem: str | None = None,
 ) -> tuple[ChaveDeTenant, str]:
     """Chave nova, sem tocar em nenhuma outra. Em claro, só no retorno. Com a empresa no teto, `CHAVES_LIMITE`."""
     # A empresa travada põe em fila a criação simultânea (o teto não é furado) e a revogação do acesso.
@@ -53,6 +54,7 @@ async def criar(
         chave_hash=chave_hash,
         escopos=list(dict.fromkeys(escopos)),
         expira_em=expira_em,
+        origem=origem,
     )
     sessao.add(chave)
     await sessao.flush()
@@ -89,7 +91,8 @@ async def listar(sessao: AsyncSession, tenant_id: uuid.UUID) -> Sequence[ChaveDe
     ).all()
 
 
-def _revogar(chave: ChaveDeTenant) -> None:
+def anular(chave: ChaveDeTenant) -> None:
+    """Com a linha travada. O registro na trilha é de quem chama."""
     chave.revogada_em = datetime.now(UTC)
     chave.chave_hash = hash_api_key(uuid.uuid4().hex + uuid.uuid4().hex)
 
@@ -110,12 +113,16 @@ async def revogar(
     if chave is None:
         raise ChaveNaoEncontrada
     if chave.revogada_em is None:
-        _revogar(chave)
+        anular(chave)
         await sessao.flush()
-        await _na_trilha(sessao, chave, acao=ACAO_REVOGAR, antes="ativa", ator=ator)
+        await revogacao_na_trilha(sessao, chave, ator=ator)
     elif chave.principal_anterior and not await revogada_a_pedido(sessao, chave):
         await _na_trilha(sessao, chave, acao=ACAO_REVOGAR, antes="revogada", ator=ator)
     return chave
+
+
+async def revogacao_na_trilha(sessao: AsyncSession, chave: ChaveDeTenant, *, ator: str) -> None:
+    await _na_trilha(sessao, chave, acao=ACAO_REVOGAR, antes="ativa", ator=ator)
 
 
 async def _na_trilha(
@@ -172,6 +179,19 @@ def principal_em_vigor(tenant: Tenant) -> bool:
     return tenant.api_key_revogada_em is None and (prazo is None or prazo > datetime.now(UTC))
 
 
+async def producao_em_vigor(sessao: AsyncSession, tenant: Tenant) -> bool:
+    """Alguma chave da empresa que vale agora tem `producao`: a principal ou a anterior, em sobreposição. Com a empresa travada."""
+    if principal_em_vigor(tenant) and "producao" in (tenant.api_key_escopos or ()):
+        return True
+    return bool(
+        await sessao.scalar(
+            select(
+                exists().where(_em_vigor(tenant.id), ChaveDeTenant.escopos.contains(["producao"]))
+            )
+        )
+    )
+
+
 async def revogada_a_pedido(sessao: AsyncSession, chave: ChaveDeTenant) -> bool:
     """Alguém mandou revogar esta chave? A principal anterior também cai no fim da sobreposição (`encerrar_anteriores`), e a
     linha fica igual: só a revogação pedida passa pela trilha, na mesma transação."""
@@ -194,7 +214,7 @@ async def encerrar_anteriores(sessao: AsyncSession, tenant_id: uuid.UUID) -> Non
         select(ChaveDeTenant).where(_em_vigor(tenant_id), ChaveDeTenant.principal_anterior)
     )
     for anterior in anteriores:
-        _revogar(anterior)
+        anular(anterior)
     await sessao.flush()
 
 
@@ -202,7 +222,7 @@ async def encerrar_todas(sessao: AsyncSession, tenant: Tenant, *, ator: str) -> 
     """Revoga toda chave em vigor da empresa além da principal, adicionais e anteriores, cada uma anotada para a trilha."""
     vivas = (await sessao.scalars(select(ChaveDeTenant).where(_em_vigor(tenant.id)))).all()
     for chave in vivas:
-        _revogar(chave)
+        anular(chave)
         revogacao.anotar(
             tenant,
             acao=ACAO_REVOGAR,
@@ -237,6 +257,7 @@ async def manter_anterior(
             escopos=tenant.api_key_escopos,
             expira_em=ate,
             principal_anterior=True,
+            origem=tenant.api_key_origem,
         )
     )
     return ate
@@ -263,6 +284,7 @@ async def exigir_emissao_da_empresa(sessao: AsyncSession, tenant: Tenant) -> Non
 __all__ = [
     "ChaveNaoEncontrada",
     "adicional_em_vigor",
+    "anular",
     "criar",
     "encerrar_anteriores",
     "encerrar_todas",
@@ -271,6 +293,8 @@ __all__ = [
     "manter_anterior",
     "por_hash",
     "principal_em_vigor",
+    "producao_em_vigor",
+    "revogacao_na_trilha",
     "revogada_a_pedido",
     "revogar",
 ]

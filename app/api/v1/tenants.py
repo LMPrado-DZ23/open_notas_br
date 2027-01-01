@@ -25,6 +25,7 @@ from app.api.deps import (
     tenant_atual,
     tenant_reconferido,
 )
+from app.consumidores.origem import PLATAFORMA
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import AmbienteFiscal
@@ -62,7 +63,7 @@ async def criar_tenant(
     db: AsyncSession = Depends(get_session),
 ) -> TenantCriadoOut:
     try:
-        tenant, api_key, webhook_secret = await service.criar_tenant(db, dados)
+        tenant, api_key, webhook_secret = await service.criar_tenant(db, dados, origem=PLATAFORMA)
         # Provisionar tenant é ato de plataforma: a trilha guarda o id criado, sem a API key.
         await auditoria.registrar(
             db,
