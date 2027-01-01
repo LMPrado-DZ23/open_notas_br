@@ -52,11 +52,11 @@ async def fora_da_lista(
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> None:
-    """A resposta do roteador para caminho que não existe, também nos cabeçalhos. A tentativa com chave válida vai para a trilha."""
+    """A resposta do roteador para caminho que não existe, sem os cabeçalhos do limite da chave. A tentativa com chave válida vai para a trilha."""
     if settings.admin_habilitado:
         chave = await autenticar_servico(request, db, settings, request.headers["X-Admin-Key"])
         await registrar_recusa(request, db, chave, "rota")
-        del request.state.servico_id, request.state.cabecalhos_limite
+        del request.state.cabecalhos_limite
     raise HTTPException(status_code=404)
 
 

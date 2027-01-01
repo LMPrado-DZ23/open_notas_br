@@ -221,7 +221,7 @@ class Registro:
             )
 
         linhas.append(
-            "# HELP opennotas_servico_recusas_total Chaves de serviço recusadas por motivo."
+            "# HELP opennotas_servico_recusas_total Credenciais de serviço recusadas por motivo."
         )
         linhas.append("# TYPE opennotas_servico_recusas_total counter")
         with self._lock:

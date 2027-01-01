@@ -158,8 +158,9 @@ class TestInventario:
             for arquivo in raiz.rglob("*.py")
             if "include_in_schema=False" in arquivo.read_text(encoding="utf-8")
         ]
-        assert not escondidas, "rota de API fora do esquema escapa do inventário: " + ", ".join(
-            escondidas
+        # A única responde 404 a tudo, e não traz recurso nenhum (`tests/test_chave_servico.py`).
+        assert escondidas == ["porta_do_servico.py"], (
+            "rota de API fora do esquema escapa do inventário: " + ", ".join(escondidas)
         )
 
     def test_as_classes_sao_disjuntas(self) -> None:
