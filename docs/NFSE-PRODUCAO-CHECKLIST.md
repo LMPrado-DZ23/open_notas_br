@@ -12,7 +12,7 @@ documento.
       assina não é o prestador, **procuração eletrônica** vigente (ADR-016), registrada pelo operador; não há rota
       pública para cadastrá-la.
 - [ ] **Uma emissão real em Produção Restrita** (`ambiente: "homologacao"`) com `cStat` 100 guardado, como manda o
-      runbook `docs/runbooks/teste-producao-restrita.md`.
+      seção 2 de `docs/runbooks/primeira-emissao-producao.md`.
 - [ ] **Parâmetro do município conferido em fonte oficial** (Painel Municipal): aderente ou não ao Emissor
       Nacional. O operador registra a data e a fonte da conferência na configuração fiscal; sem isso, em produção
       a emissão é recusada (`NFSE_ROTA_INDEFINIDA`).

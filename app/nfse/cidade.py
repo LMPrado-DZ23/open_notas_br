@@ -40,6 +40,14 @@ REGRA_POR_EMPRESA: Final = (
     "ao Emissor Nacional mesmo em cidade com sistema próprio. A palavra final por empresa é GET /v2/capacidades e "
     "GET /v2/preflight."
 )
+#: Cidade com sistema próprio em que falta um dos ambientes: o que o `motivo` acrescenta.
+_FALTA_AMBIENTE: Final = (
+    (AmbienteFiscal.PRODUCAO, "Em produção ainda não: só em homologação."),
+    (
+        AmbienteFiscal.HOMOLOGACAO,
+        "Só há endereço de produção: não há como testar em homologação.",
+    ),
+)
 _SEM_PROVA: Final = {
     "simulador": "Provado só em simulação, sem prefeitura nem autorizador de verdade.",
     None: "Nada foi provado nesta cidade.",
@@ -64,15 +72,19 @@ def comprovacao(codigo_ibge: str, emissao: str, padrao: str) -> dict[str, str | 
 
 def _motivo(caso: Atendimento, emissao: Emissao, registro: MunicipioNFSe | None) -> str:
     if emissao == "nacional":
-        return "A cidade aderiu ao Emissor Nacional: a NFS-e sai pelo sistema nacional."
+        return (
+            "A cidade aderiu ao Emissor Nacional: a NFS-e sai pelo sistema nacional. Em produção, o operador ainda "
+            "precisa conferir esse parâmetro em fonte oficial na configuração da empresa."
+        )
     if emissao == "indefinida":
         return f"{caso.base[0].upper()}{caso.base[1:]}."
     if emissao == "municipal":
         motivo = "A cidade usa o sistema da própria prefeitura, e o motor tem por onde emitir nele."
-        try:
-            conferir_registro(caso.codigo_ibge, registro, AmbienteFiscal.PRODUCAO)
-        except ErroRotaMunicipal:
-            return f"{motivo} Em produção ainda não: só em homologação."
+        for ambiente, aviso in _FALTA_AMBIENTE:
+            try:
+                conferir_registro(caso.codigo_ibge, registro, ambiente)
+            except ErroRotaMunicipal:
+                return f"{motivo} {aviso}"
         return motivo
     if caso.codigo is CodigoErro.NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO:
         causa = "ela exige usuário e senha no webservice, e o motor não tem como enviá-los"
@@ -86,6 +98,11 @@ def _motivo(caso: Atendimento, emissao: Emissao, registro: MunicipioNFSe | None)
 def situacao(codigo_ibge: str, registro: MunicipioNFSe | None, hoje: date) -> dict[str, Any]:
     """Os campos `emissao`, `motivo`, `fonte`, `comprovacao` e `regra_por_empresa` da cidade em `hoje`."""
     caso = pela_adesao(codigo_ibge, registro, ambiente=AmbienteFiscal.HOMOLOGACAO, quando=hoje)
+    if caso is not None and caso.emissao == "municipal_sem_driver":
+        # Registro só com endereço de produção: `/v2/capacidades` em produção o atende, e a consulta não pode negar.
+        producao = pela_adesao(codigo_ibge, registro, ambiente=AmbienteFiscal.PRODUCAO, quando=hoje)
+        if producao is not None and producao.emissao == "municipal_com_driver":
+            caso = producao
     emissao: Emissao = "indefinida" if caso is None else _EMISSAO[caso.emissao]
     motivo = (
         "O código do registro não está na tabela do IBGE."

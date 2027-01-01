@@ -30,6 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Deslocamento
 from app.cadastro.logos import logo_do_emitente
 from app.certificates.service import CertificadoAmbiguo
 from app.contrato_v2 import marca_simulada
@@ -628,7 +629,7 @@ async def reconciliar_emissao(
 )
 async def listar_emissoes(
     limite: int = Query(default=50, ge=1, le=200),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[EmissaoOut]:

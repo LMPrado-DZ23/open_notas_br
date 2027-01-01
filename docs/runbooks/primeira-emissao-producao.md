@@ -4,6 +4,16 @@
 de agente ou automação: exigem certificado, credenciamento e decisão de negócio. Nota autorizada em produção é ato fiscal:
 não se apaga, só se cancela ou corrige dentro das regras.
 
+## Como ler
+
+Os blocos `http` são os pedidos, na ordem: primeira linha com método e rota, depois os cabeçalhos ou campos do
+formulário e o corpo JSON. Troque o que está entre `<...>` e `{...}` e os dados de exemplo (o município é Goiânia,
+5208707). O teste `tests/test_runbook_producao.py` executa todos esses blocos contra o motor com o autorizador de
+dublê. O que está marcado **(sem execução no teste)** não foi exercitado por ele.
+
+A chave vai no cabeçalho `X-API-Key`; nas rotas `/v1/admin/`, a credencial do operador da plataforma (com
+`ENVIRONMENT=production`, token de identidade com o papel `SUPER_ADMIN`: `docs/SEGURANCA/admin-producao.md`).
+
 ## 0. O que foi e o que não foi provado
 
 Leia antes. `docs/ESTADO.md` e `docs/MATRIZ-CAPACIDADES.md` são a fonte de verdade.
@@ -15,95 +25,236 @@ Leia antes. `docs/ESTADO.md` e `docs/MATRIZ-CAPACIDADES.md` são a fonte de verd
   pela `/v2`; os testes usam transporte simulado. Nenhuma SEFAZ autorizou nada deste motor.
 - O `/v2` **não emite em produção**: com `ambiente: "producao"` responde `409 CAPACIDADE_INDISPONIVEL` até a homologação
   real. Produção sai pelas rotas `/v1`.
-- Antes da produção, faça o teste em ambiente oficial de homologação: `docs/runbooks/teste-producao-restrita.md`
-  (Produção Restrita da NFS-e) e, na SEFAZ, o ambiente de homologação da UF.
 
 ## 1. O que a empresa precisa ter
 
 | Item | Onde |
 |---|---|
-| Certificado A1 ICP-Brasil do emitente, na validade | `POST /v1/me/certificados`; conferir `GET /v1/me/certificados/saude` |
+| Certificado A1 ICP-Brasil do emitente, na validade | passo 2.2 |
 | Credenciamento na SEFAZ da UF, por documento | portal da SEFAZ; `GET /v1/cadastro/credenciamento/{uf}` mostra o roteiro |
 | Inscrição Estadual coerente com o CNPJ | cadastro estadual |
-| NFS-e: situação do município | `GET /v1/municipios/{codigo_ibge}` (a palavra final por empresa é o preflight) |
+| NFS-e: situação do município | passo 2.1 (a palavra final por empresa é o preflight) |
 | NFC-e: CSC da UF, para o QR Code da versão 2 (a versão 3 não usa CSC) | portal da SEFAZ da UF |
 | Endereços oficiais carregados na instalação | `python -m scripts.importar_catalogo` (`docs/CATALOGO-FISCAL.md`) |
 | Série e numeração | decisão fiscal da empresa; quem vem de outro sistema continua a sequência |
 
 Sem endereço oficial para a UF e o ambiente, a resposta é `501 TRANSMISSAO_NAO_DISPONIVEL`; nada é enviado.
 
-## 2. Ligar a produção
+## 2. Teste prévio em homologação (NFS-e na Produção Restrita)
 
-São **duas travas**, e as duas precisam estar abertas. A falta de qualquer uma recusa antes de abrir o certificado,
-reservar número ou conectar.
+Faça antes de ligar qualquer produção. Só prova algo com o autorizador de verdade: `NFSE_ADAPTER=sefin` (o padrão). Com
+`mock` é simulação. Na SEFAZ (NF-e e os demais), o teste prévio é o ambiente de homologação da UF **(sem execução no
+teste)**.
 
-1. **Modelo habilitado na empresa.** O operador da plataforma chama `PUT /v1/admin/tenants/{tenant_id}/producao` com
-   `{"modelos": ["nfe"]}` (a lista substitui a anterior). Modelos: `nfe`, `nfce`, `cte`, `cteos`, `mdfe`, `bpe`, `bpe-tm`,
-   `bpe-ta`, `nf3e`, `nfcom`, `nfag`, `nfgas`, `dce`, `nfse-nacional`, `nfse-municipal`, `integra-contador`. Sem isso:
-   `AMBIENTE_PRODUCAO_NAO_HABILITADO`.
-2. **Escopo `producao` na chave de API.** Só a plataforma concede: `POST /v1/admin/tenants/{tenant_id}/chave` com
-   `escopos` contendo `producao` e `emissao`. Sem isso: `ESCOPO_INSUFICIENTE`.
+### 2.1 A cidade
 
-Com `ENVIRONMENT=production`, a administração é por token de identidade com o papel `SUPER_ADMIN`
-(`docs/SEGURANCA/admin-producao.md`).
+```http
+GET /v1/municipios/5208707
+```
 
-Habilite só o modelo que vai emitir agora.
+`emissao` tem de ser `nacional`. Município fora do Emissor Nacional segue `docs/NFSE-MUNICIPAL-ABRASF.md`.
 
-## 3. Preflight
+### 2.2 Certificado
 
-`GET /v2/preflight?modelo=<modelo>&ambiente=<ambiente>&cnpj=<cnpj>` (com `uf` na NF-e e NFC-e, `municipio` na NFS-e). Só
-lê: não reserva número, não abre o cofre, não envia nada. `GET /v2/capacidades` diz o que a instalação faz.
+```http
+POST /v1/me/certificados
+arquivo: @certificado.pfx
+senha: <SENHA_DO_CERTIFICADO>
+apelido: a1
+```
 
-- **NFS-e:** use `modelo=nfse&ambiente=producao`. Ele confere as duas travas e a rota da emissão.
-- **Demais modelos:** o preflight é do `/v2`, que não emite em produção; com `ambiente=producao` o item `ambiente` sempre
-  falta. Use `ambiente=homologacao` para conferir certificado, credencial, série e cadastro, e confira as duas travas pelo
-  passo 2.
+```http
+GET /v1/me/certificados/saude
+```
+
+### 2.3 Configuração em homologação
+
+`municipio_ibge`, `regime_tributario` e `simples_nacional` são obrigatórios; os demais são o que esta nota precisa.
+Declare o regime real da empresa.
+
+```http
+PUT /v1/me/config-fiscal
+{
+  "municipio_ibge": "5208707",
+  "uf": "GO",
+  "ambiente": "homologacao",
+  "aderente_emissor_nacional": true,
+  "regime_tributario": 3,
+  "simples_nacional": false,
+  "codigo_tributacao_nacional": "010701",
+  "serie_dps": "1",
+  "aliquota_iss": 0.05
+}
+```
+
+### 2.4 Preflight, emissão e conferência
+
+Em homologação o preflight confere a série (e, na NFC-e, o CSC da versão 2) **de homologação**, não os de produção.
+
+```http
+GET /v2/preflight?modelo=nfse&ambiente=homologacao&cnpj=<CNPJ_DO_EMITENTE>&municipio=5208707
+```
+
+```http
+POST /v1/emissoes
+Idempotency-Key: teste-homologacao-0001
+{"valor": "1.00", "descricao": "<descrição do serviço>", "ambiente": "homologacao"}
+```
+
+```http
+GET /v1/emissoes/{invoice_id}
+```
+
+```http
+GET /v1/emissoes/{invoice_id}/representacao?formato=danfse
+```
+
+Guarde o `cStat` e a chave: sem eles, "passou" é opinião. Depois cancele a nota de teste:
+
+```http
+POST /v1/emissoes/{invoice_id}/cancelamento
+{"c_motivo": "1", "x_motivo": "Nota de teste da homologação"}
+```
+
+Se algo falhar, **pare**. Não ajuste alíquota ou código para a nota passar: o erro está no cadastro.
+
+## 3. Ligar a produção
+
+São **duas travas**, e as duas precisam estar abertas: o modelo habilitado na empresa e o escopo `producao` na chave. A
+falta de qualquer uma recusa antes de abrir o certificado, reservar número ou conectar.
+
+> **ATENÇÃO: trocar a chave principal derruba a anterior NA HORA.** `POST /v1/admin/tenants/{tenant_id}/chave` (passo
+> 3.4) e `POST /v1/me/rotacionar-chave` não têm sobreposição. Toda integração que usa a chave antiga (o Brizu, o ERP, o
+> painel) para de responder no mesmo instante. Faça o passo 3.1 antes.
+
+### 3.1 Saída segura: dar à integração uma chave própria
+
+Chave adicional não é afetada pela troca da principal. Crie uma com os escopos que a integração usa hoje, grave-a na
+integração e confirme que ela responde **antes** do passo 3.4.
+
+```http
+GET /v1/admin/tenants/{tenant_id}/chaves
+```
+
+```http
+POST /v1/admin/tenants/{tenant_id}/chaves
+{"nome": "integracao", "escopos": ["leitura", "emissao", "eventos"], "dias_validade": 365}
+```
+
+Os dois campos `escopos` e `dias_validade` são obrigatórios. Chave adicional **não** recebe `producao` e não administra
+certificado, CSC nem webhook (este só com o escopo `webhook`): integração que precisa disso, ou que já emite em
+produção, usa a principal, e a troca dela tem de ser combinada com hora marcada.
+
+### 3.2 Habilitar o modelo
+
+A lista substitui a anterior. Habilite só o que vai emitir agora. Modelos: `nfe`, `nfce`, `cte`, `cteos`, `mdfe`, `bpe`,
+`bpe-tm`, `bpe-ta`, `nf3e`, `nfcom`, `nfag`, `nfgas`, `dce`, `nfse-nacional`, `nfse-municipal`, `integra-contador`.
+
+```http
+PUT /v1/admin/tenants/{tenant_id}/producao
+{"modelos": ["nfse-nacional"]}
+```
+
+### 3.3 Configuração de produção
+
+Os mesmos campos do passo 2.3, com `ambiente: "producao"`. `aderente_emissor_nacional` tem de ser `true` para a nota
+sair pelo Emissor Nacional: omitido, vale `false` e a emissão é procurada na rota municipal. Para a numeração, use
+`serie_dps` e, vindo de outro sistema, `proximo_numero_dps`.
+
+```http
+PUT /v1/me/config-fiscal
+{
+  "municipio_ibge": "5208707",
+  "uf": "GO",
+  "ambiente": "producao",
+  "aderente_emissor_nacional": true,
+  "regime_tributario": 3,
+  "simples_nacional": false,
+  "codigo_tributacao_nacional": "010701",
+  "serie_dps": "1",
+  "aliquota_iss": 0.05
+}
+```
+
+Em produção o parâmetro do município precisa estar **conferido em fonte oficial**: o operador grava
+`aderente_confirmado_em` e `aderente_fonte` na configuração. **Não há rota para isso (sem execução no teste).** Sem
+isso, `NFSE_ROTA_INDEFINIDA`. MEI e ME/EPP do Simples (competência a partir de 2026-11) vão pelo Emissor Nacional sem
+depender disso.
+
+### 3.4 Chave principal com `producao`
+
+Só a plataforma concede. Leia o aviso do começo desta seção. Os dois campos são obrigatórios. `leitura` é o que permite
+o preflight, a consulta e o impresso; inclua também os escopos que a principal tinha e você ainda usa.
+
+```http
+POST /v1/admin/tenants/{tenant_id}/chave
+{"escopos": ["leitura", "emissao", "producao"], "dias_validade": 90}
+```
+
+A resposta mostra a chave uma única vez. Guarde-a no cofre de segredos.
+
+## 4. Preflight de produção
+
+```http
+GET /v2/preflight?modelo=nfse&ambiente=producao&cnpj=<CNPJ_DO_EMITENTE>&municipio=5208707
+```
 
 Nenhum item em `falta` ou `pendente_confirmacao_oficial` deve sobrar. `acao_externa` é com a empresa (o motor não a vê).
+Só lê: não reserva número, não abre o cofre, não envia nada.
 
-## 4. Emitir a primeira nota
+Nos demais modelos o preflight é do `/v2`, que não emite em produção: com `ambiente=producao` o item `ambiente` sempre
+falta. Confira-os com `ambiente=homologacao` e as duas travas pela seção 3 **(sem execução no teste)**.
 
-Use sempre `Idempotency-Key`. Comece por **uma** nota, de operação real e valor baixo.
+## 4.1 A primeira nota: NFS-e
 
-### 4.1 NFS-e
+Use sempre `Idempotency-Key`. Comece por **uma** nota, de operação real, com o valor e o serviço reais.
 
-- Configure `PUT /v1/me/config-fiscal` com `ambiente: "producao"`, o município, a série (`serie_dps`) e, se for o caso,
-  `proximo_numero_dps`.
-- Em produção, o parâmetro do município (aderente ou não ao Emissor Nacional) precisa estar **conferido em fonte
-  oficial**; o operador registra data e fonte na configuração (não há rota). Sem isso, `NFSE_ROTA_INDEFINIDA`. MEI e
-  ME/EPP do Simples (competência a partir de 2026-11) vão pelo Emissor Nacional sem depender disso.
-- Emita por `POST /v1/emissoes` e confira por `GET /v1/emissoes/{invoice_id}`.
+```http
+POST /v1/emissoes
+Idempotency-Key: producao-primeira-nota-0001
+{"valor": "1.00", "descricao": "<descrição do serviço>", "ambiente": "producao"}
+```
+
+```http
+GET /v1/emissoes/{invoice_id}
+```
+
+```http
+GET /v1/emissoes/{invoice_id}/representacao?formato=danfse
+```
+
+Cancelar a nota de produção é ato fiscal: só com motivo real, dentro do prazo do município.
+
+```http
+POST /v1/emissoes/{invoice_id}/cancelamento
+{"c_motivo": "1", "x_motivo": "<motivo real do cancelamento>"}
+```
+
+```http
+GET /v1/emissoes/{invoice_id}
+```
+
 - **Leiaute 1.02:** a DPS de produção sai em 1.02 nos endereços `/v2` do Emissor Nacional (padrão de
   `NFSE_VERSAO_LEIAUTE_PRODUCAO`; `1.01` é escolha explícita). Nunca foi exercitado em produção (ADR 0017).
 - Município com sistema próprio: só com cadastro em `municipios_nfse` marcado `homologado`. Hoje nenhuma prefeitura está
   cadastrada (`docs/NFSE-MUNICIPAL-ABRASF.md`).
 - Os passos e a volta atrás da NFS-e nacional estão em `docs/NFSE-PRODUCAO-CHECKLIST.md`.
 
-### 4.2 NF-e
+## 4.2 Os outros documentos (sem execução no teste)
 
-`POST /v1/nfe/emitir` com `ambiente: "1"` (produção; `"2"` é homologação). Confira `GET /v1/nfe/{chave}/situacao`.
+| Documento | Emitir | Observação |
+|---|---|---|
+| NF-e | `POST /v1/nfe/emitir` com `ambiente: "1"` (`"2"` é homologação) | conferir `GET /v1/nfe/{chave}/situacao` |
+| NFC-e | `POST /v1/nfce/emitir` com `ambiente: "1"` | `POST /v1/nfce/gerar` só gera e assina |
+| CT-e, CT-e OS, CT-e Simplificado, MDF-e | `POST /v1/transportes/cte/emitir`, `POST /v1/transportes/cte-os/emitir`, `POST /v1/transportes/cte-simplificado/emitir`, `POST /v1/transportes/mdfe/emitir` | as rotas sem `/emitir` só geram, em homologação |
+| BP-e, NF3e, NFCom, NFAg, NFGás, DC-e | `POST /v1/bpe/emitir`, `POST /v1/nf3e/emitir`, `POST /v1/nfcom/emitir`, `POST /v1/nfag/emitir`, `POST /v1/nfgas/emitir`, `POST /v1/dce/emitir` | |
 
-### 4.3 NFC-e
-
-`POST /v1/nfce/emitir` com `ambiente: "1"`. `POST /v1/nfce/gerar` só gera e assina, sem transmitir.
-
-### 4.4 CT-e, CT-e OS, CT-e Simplificado e MDF-e
-
-`POST /v1/transportes/cte/emitir`, `POST /v1/transportes/cte-os/emitir`, `POST /v1/transportes/cte-simplificado/emitir`,
-`POST /v1/transportes/mdfe/emitir`. As rotas sem `/emitir` (`POST /v1/transportes/cte`, `POST /v1/transportes/mdfe`) só
-geram, em homologação.
-
-### 4.5 Demais modelos
-
-`POST /v1/bpe/emitir`, `POST /v1/nf3e/emitir`, `POST /v1/nfcom/emitir`, `POST /v1/nfag/emitir`, `POST /v1/nfgas/emitir`,
-`POST /v1/dce/emitir`.
-
-### 4.6 Se não houver resposta
+## 4.3 Se não houver resposta (sem execução no teste)
 
 Não emita de novo com outra chave. Consulte antes: `POST /v1/emissoes/{invoice_id}/reconciliar` (NFS-e),
 `POST /v1/nfe/{chave}/reconciliar`, `POST /v1/nfce/{chave}/reconciliar`, e ver `docs/runbooks/emissao-travada.md`.
 
-## 5. Contingência
+## 5. Contingência (sem execução no teste)
 
 Só com o motivo real (autorizador fora do ar): `docs/runbooks/autorizador-indisponivel.md`. NF-e (SVC e EPEC), NFC-e
 (off-line), CT-e (SVC e off-line), MDF-e (off-line). A NFS-e não tem contingência neste motor.
@@ -115,7 +266,7 @@ Só com o motivo real (autorizador fora do ar): `docs/runbooks/autorizador-indis
 
 Nenhuma contingência foi homologada com autorizador real.
 
-## 6. Cancelar
+## 6. Cancelar (a tabela não é executada pelo teste)
 
 Cancele no mesmo ambiente em que emitiu. O prazo é do autorizador, que decide; a coluna diz o que o motor sabe.
 
@@ -133,11 +284,12 @@ Cancele no mesmo ambiente em que emitiu. O prazo é do autorizador, que decide; 
 
 Numeração de NF-e que não virou documento se inutiliza: `POST /v1/nfe/inutilizacao`.
 
-## 7. Como parar
+## 7. Como parar (sem execução no teste)
 
 1. **Desligar a produção da empresa:** o operador chama `PUT /v1/admin/tenants/{tenant_id}/producao` com
    `{"modelos": []}`. Vale para toda transmissão nova; a homologação continua.
-2. **Tirar o escopo da chave:** `POST /v1/me/rotacionar-chave` com `escopos` sem `producao`.
+2. **Tirar o escopo da chave:** `POST /v1/me/rotacionar-chave` com `escopos` sem `producao`. A chave atual cai na hora
+   (aviso da seção 3).
 3. **Suspeita de vazamento:** o operador chama `POST /v1/admin/tenants/{tenant_id}/revogar-chave` (com
    `encerrar_vinculos=true`, também as autorizações a outros consumidores).
 4. **Parar a instalação:** `docker compose stop api worker`.
@@ -157,7 +309,7 @@ O que já foi autorizado não volta: só cancelamento ou correção, dentro dos 
 
 1. `GET /v1/me/certificados/saude` com o A1 válido na data.
 2. A consulta do documento com a situação autorizada, o protocolo e a chave.
-3. O impresso conferido (NFS-e: `GET /v1/emissoes/{invoice_id}/representacao`).
+3. O impresso conferido (NFS-e: passo 4.1, com `formato=danfse`).
 4. Data, UF, município, série e número no controle da empresa.
 
 Sem os quatro, o estado é "tentou", não "emitiu".

@@ -45,6 +45,7 @@ class TestSemRegistro:
 
         assert (corpo["nome"], corpo["uf"], corpo["emissao"]) == ("Goiânia", "GO", "nacional")
         assert corpo["registrado"] is False
+        assert "Em produção, o operador ainda precisa conferir" in corpo["motivo"]
         for campo in ("provedor", "exige_credencial_municipal", "fonte_url", "encoding"):
             assert corpo[campo] is None, campo
         assert corpo["homologado"] is False
@@ -89,6 +90,22 @@ class TestSistemaProprio:
         assert corpo["registrado"] is True
         assert "Em produção ainda não" in corpo["motivo"]
         assert corpo["comprovacao"]["nivel"] == "simulador"
+
+    async def test_so_endereco_de_producao_e_municipal_e_avisa(self, cliente, sessao_db) -> None:
+        """`/v2/capacidades` em produção atende este registro: a consulta não pode dizer que não."""
+        await _registrar(
+            sessao_db,
+            PROPRIA,
+            ProvedorNFSe.ABRASF_2_04,
+            url_producao="https://nfse.exemplo.com.br/ws",
+            homologado=True,
+        )
+
+        corpo = await _obter(cliente, PROPRIA)
+
+        assert corpo["emissao"] == "municipal"
+        assert "não há como testar em homologação" in corpo["motivo"]
+        assert "Em produção ainda não" not in corpo["motivo"]
 
     async def test_habilitada_em_producao_nao_avisa(self, cliente, sessao_db) -> None:
         await _registrar(

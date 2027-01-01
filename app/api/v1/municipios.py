@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.limites import Deslocamento
 from app.consumidores.cota import recusar_se_ip_esgotado
 from app.core.fiscal import hoje_em_brasilia
 from app.danfse import localidades
@@ -79,7 +80,7 @@ async def listar(
     homologado: bool | None = None,
     emissao: cidade.Emissao | None = None,
     limite: int = Query(default=50, ge=1, le=200),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     abrangencia: Abrangencia = Query(default="registradas"),
     db: AsyncSession = Depends(get_session),
 ) -> dict:

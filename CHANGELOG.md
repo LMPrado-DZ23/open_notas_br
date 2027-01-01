@@ -13,6 +13,9 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   `GET /v2/capacidades` e `GET /v2/preflight`.
 * A listagem aceita `abrangencia=registradas|todas` (padrão `registradas`); `todas` traz todas as cidades do IBGE, e a
   resposta diz qual conjunto foi usado.
+* **Mudança de contrato:** todo parâmetro inteiro de caminho e de consulta ganhou mínimo e máximo; número fora da faixa
+  responde `422` (antes, os muito grandes davam `500`). `deslocamento` vai até 1.000.000.000.
+* A consulta mostra `municipal` também para cidade cadastrada só com endereço de produção, e o `motivo` diz o que falta.
 * **Mudança na emissão:** 16 municípios grafados de outro jeito na planilha de adesão passam a ter par
   (`data/nfse-municipios-equivalencia.json`). Os 9 aderentes saem de `indefinida` para `nacional`; os 7 fora do Emissor
   Nacional passam à rota municipal, e a emissão por `nfse-nacional` os recusa (`MUNICIPIO_NAO_ADERENTE`).

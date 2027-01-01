@@ -2364,6 +2364,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -4142,6 +4143,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -5130,6 +5132,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -6391,6 +6394,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -7850,6 +7854,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -8774,6 +8779,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 999999999999999,
                   "minimum": 1
                 },
                 {
@@ -8989,6 +8995,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 999999999999999,
                   "minimum": 1
                 },
                 {
@@ -9165,6 +9172,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999999999,
               "minimum": 1,
               "title": "Numero Inicial"
             }
@@ -9175,6 +9183,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999999999,
               "minimum": 1,
               "title": "Numero Final"
             }
@@ -9455,6 +9464,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9999,
+              "minimum": 1,
               "title": "Ano"
             }
           },
@@ -16963,6 +16974,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -17229,6 +17241,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -23692,6 +23705,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -24446,6 +24460,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -24918,6 +24934,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -25554,6 +25572,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -26163,6 +26183,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -26797,6 +26819,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -27428,6 +27452,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -28059,6 +28085,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -28690,6 +28718,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -29536,6 +29566,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -30134,6 +30166,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -31646,6 +31680,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -32365,6 +32401,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -33084,6 +33122,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -33735,6 +33775,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -34489,6 +34531,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -37000,6 +37044,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -37494,6 +37540,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"

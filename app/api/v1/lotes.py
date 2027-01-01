@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import reconferir_credencial, resposta_com_segredo, tenant_atual
+from app.api.limites import Deslocamento
 from app.batches import service as lote_service
 from app.batches.csv import CsvInvalido
 from app.core.config import Settings, get_settings
@@ -128,7 +129,7 @@ async def criar_lote(
 @router.get("/lotes", response_model=list[LoteOut], summary="Lista os lotes do tenant")
 async def listar_lotes(
     limite: int = Query(default=50, ge=1, le=200),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[LoteOut]:

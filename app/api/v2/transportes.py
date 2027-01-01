@@ -40,6 +40,7 @@ from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Sequencia
 from app.api.v1 import (
     nfe_emissao,
     transportes_consulta,
@@ -1825,7 +1826,7 @@ def _rotas(doc: _Doc) -> APIRouter:
     async def xml_evento(
         referencia: str,
         tipo: str,
-        sequencia: int,
+        sequencia: Sequencia,
         tenant: Tenant = Depends(tenant_atual),
         db: AsyncSession = Depends(get_session),
     ) -> Response:
