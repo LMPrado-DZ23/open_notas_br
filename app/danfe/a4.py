@@ -29,7 +29,7 @@ from app.danfe.comum import (
     observacao_do_monofasico,
 )
 from app.danfe.formatos import como_veio, decimal_do_xml, exigir_decimal, mesmo_valor, moeda
-from app.danfe.marca_dagua import em_simulacao
+from app.danfe.marca_dagua import campos_ausentes, em_simulacao
 from app.danfe.nfce import FORMAS_PAGAMENTO
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import dv_modulo11
@@ -580,5 +580,5 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         or ("EPEC" if epec_registrado("nfe", nota.tipo_emissao, nota.protocolo) else "")
         or nota.dados_da_nfe,
     }
-    nota.ausentes = [campo for campo, valor in obrigatorios.items() if not valor]
+    nota.ausentes = campos_ausentes(obrigatorios)
     return nota

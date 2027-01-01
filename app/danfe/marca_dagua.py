@@ -15,7 +15,7 @@ barras ou QR Code põe antes um fundo branco com a margem de silêncio (`app.dan
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -115,6 +115,15 @@ def marca_de_previa(ativa: bool) -> Iterator[None]:
 
 def em_previa() -> bool:
     return _previa.get()
+
+
+def campos_ausentes(obrigatorios: Mapping[str, object]) -> list[str]:
+    """O que o impresso lista como não achado no XML. Na prévia o protocolo não falta: não existe, e o quadro sai vazio."""
+    return [
+        campo
+        for campo, valor in obrigatorios.items()
+        if not valor and not (campo == "protocolo" and em_previa())
+    ]
 
 
 def xml_do_simulador(xml: bytes) -> bool:

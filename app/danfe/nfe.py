@@ -40,7 +40,7 @@ from app.danfe.comum import (
 )
 from app.danfe.deterministico import novo_canvas
 from app.danfe.formatos import exigir_documento, moeda, quebrar
-from app.danfe.marca_dagua import em_previa
+from app.danfe.marca_dagua import campos_ausentes
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import ChaveAcesso, chave_valida
 from notasbr.xml_util import local, parse_seguro, texto
@@ -167,12 +167,7 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
         "valor_total": dados_nfe.valor_total,
         "protocolo": dados_nfe.protocolo,
     }
-    # Na prévia o protocolo não falta: ele não existe, e o quadro sai vazio.
-    dados_nfe.ausentes = [
-        campo
-        for campo, valor in obrigatorios.items()
-        if not valor and not (campo == "protocolo" and em_previa())
-    ]
+    dados_nfe.ausentes = campos_ausentes(obrigatorios)
     return dados_nfe
 
 

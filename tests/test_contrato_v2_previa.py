@@ -18,16 +18,21 @@ from app.contrato_v2.previa import (
     para_impresso,
 )
 from app.core.config import Settings, get_settings
+from app.danfe import ErroRepresentacao
 from app.db.base import Base
+from app.db.models.tenant import TenantFiscalConfig
 from app.nfe.transporte import ClienteSefaz
+from app.nfe.validacao import ErroValidacaoNFe
 from app.nfse import factory
 from pypdf import PdfReader
-from sqlalchemy import text
+from sqlalchemy import text, update
 
 from notasbr.chave import ChaveAcesso
 from tests import contrato_v2_comum, contrato_v2_nfse_comum, contrato_v2_transportes_comum
 from tests.impressos_comum import ler_paginas, marcas
 from tests.nfe_comum import tenant_com_escopo
+from tests.test_emissoes_grupos_nt009 import GRUPOS
+from tests.test_emissoes_ramos import EXTRA_IBS_CBS
 
 FAIXA = "SEM VALOR FISCAL"
 #: O tipo do documento e o caminho da prévia.
@@ -153,7 +158,10 @@ async def test_nfe_nos_formatos_do_impresso(cliente, chave_api, formato) -> None
     resposta = await cliente.post(
         "/v2/nfe/previa", params={"formato": formato}, json=pedido_nfe(), headers=chave_api
     )
-    conferir_chave(conferir_papel(resposta), "55")
+    escrito = conferir_papel(resposta)
+    conferir_chave(escrito, "55")
+    # Sem número no pedido, o papel leva o 1: nenhum é reservado.
+    assert {int(ChaveAcesso.parse(c).numero) for c in chaves_impressas(escrito)} == {1}
 
 
 @pytest.mark.parametrize("largura", [58, 80])
@@ -447,3 +455,215 @@ def test_certificado_descartavel_e_um_so_por_processo() -> None:
     certificado = certificado_descartavel()
     assert certificado is certificado_descartavel()
     assert certificado.emissor == certificado.razao_social or "SEM VALOR" in certificado.emissor
+
+
+async def test_nfse_em_producao_nao_exige_habilitacao(cliente, sessao_db, com_config) -> None:
+    producao = await cliente.put(
+        "/v1/me/config-fiscal",
+        json={
+            "simples_nacional": False,
+            "regime_tributario": 3,
+            "municipio_ibge": contrato_v2_nfse_comum.MUNICIPIO,
+            "regime_inicio": "2020-01-01",
+            "uf": "SP",
+            "ambiente": "producao",
+            "codigo_tributacao_nacional": "010701",
+            "serie_dps": "1",
+            "aliquota_iss": 0.05,
+            "cnpj_prestador": contrato_v2_nfse_comum.CNPJ,
+        },
+        headers=com_config,
+    )
+    assert producao.status_code == 200, producao.text
+    # A rota do município conferida em fonte oficial é do cadastro, e a emissão em produção também a exige.
+    sem_rota = await cliente.post(
+        "/v2/nfse-nacional/previa",
+        json=contrato_v2_nfse_comum.corpo(ambiente="producao"),
+        headers=com_config,
+    )
+    assert sem_rota.json()["codigo"] == "NFSE_ROTA_INDEFINIDA", sem_rota.text
+    await sessao_db.execute(
+        text(
+            "UPDATE tenant_fiscal_configs SET aderente_emissor_nacional = true, "
+            "aderente_confirmado_em = now()"
+        )
+    )
+    await sessao_db.commit()
+    antes = await retrato(sessao_db)
+    resposta = await cliente.post(
+        "/v2/nfse-nacional/previa",
+        json=contrato_v2_nfse_comum.corpo(ambiente="producao"),
+        headers=com_config,
+    )
+    conferir_papel(resposta)
+    nada_mudou(antes, await retrato(sessao_db))
+
+
+async def test_impresso_que_nao_sai_e_409(cliente, chave_api, monkeypatch) -> None:
+    from app.api.v2 import previa
+
+    def _quebrado(*args: Any, **kwargs: Any) -> bytes:
+        raise ErroRepresentacao("dado que o impresso exige")
+
+    monkeypatch.setattr(previa, "gerar_representacao", _quebrado)
+    resposta = await cliente.post("/v2/nfe/previa", json=pedido_nfe(), headers=chave_api)
+    assert resposta.status_code == 409, resposta.text
+    assert resposta.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
+
+
+@pytest.mark.parametrize("tp_emis", ["4", "7"])
+async def test_nfe_em_contingencia_confere_como_a_emissao(cliente, tenant_pronto, tp_emis) -> None:
+    corpo = pedido_nfe(
+        tpEmis=tp_emis,
+        dhCont=contrato_v2_comum.DH,
+        xJust="Autorizador da UF fora do ar desde cedo",
+    )
+    previa = await cliente.post("/v2/nfe/previa", json=corpo, headers=tenant_pronto["cabecalho"])
+    if previa.status_code == 200:
+        conferir_papel(previa)
+        return
+    emissao = await cliente.post(
+        "/v2/nfe/documentos",
+        json=corpo,
+        headers=contrato_v2_comum.cabecalho(tenant_pronto["cabecalho"], corpo),
+    )
+    mesmo_erro(previa, emissao)
+
+
+@pytest.mark.parametrize("tp_emis", ["7", "8"])
+async def test_transporte_em_svc(cliente, chave_api, tp_emis) -> None:
+    corpo = contrato_v2_transportes_comum.pedido(
+        "cte",
+        tipo_emissao=tp_emis,
+        contingencia={
+            "data_hora": contrato_v2_comum.DH,
+            "justificativa": "Autorizador da UF fora do ar desde cedo",
+        },
+    )
+    resposta = await cliente.post("/v2/cte/previa", json=corpo, headers=chave_api)
+    assert resposta.status_code in (200, 422), resposta.text
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "cte"])
+async def test_instalacao_em_producao(cliente, chave_api, monkeypatch, modelo) -> None:
+    """A simulação é recusada na instalação em produção sem a trava ligada; a prévia não é simulação."""
+    monkeypatch.setattr(get_settings(), "environment", "production")
+    monkeypatch.setattr(get_settings(), "simulacao_fiscal_habilitada", False)
+    corpo = (
+        pedido_nfe("producao")
+        if modelo == "nfe"
+        else contrato_v2_transportes_comum.pedido("cte", ambiente="producao")
+    )
+    resposta = await cliente.post(f"/v2/{modelo}/previa", json=corpo, headers=chave_api)
+    conferir_papel(resposta)
+
+
+async def _extra(sessao, extra: dict[str, str]) -> None:
+    await sessao.execute(update(TenantFiscalConfig).values(extra=extra))
+    await sessao.commit()
+
+
+@pytest.mark.parametrize("valor", ["300.00", "299.00"])
+async def test_nfse_confere_os_grupos_como_a_emissao(cliente, sessao_db, com_config, valor) -> None:
+    await cliente.put(
+        "/v1/me/config-fiscal",
+        json={
+            "simples_nacional": False,
+            "regime_tributario": 3,
+            "municipio_ibge": contrato_v2_nfse_comum.MUNICIPIO,
+            "regime_inicio": "2020-01-01",
+            "uf": "SP",
+            "ambiente": "homologacao",
+            "codigo_tributacao_nacional": "990501",
+            "serie_dps": "1",
+            "cnpj_prestador": contrato_v2_nfse_comum.CNPJ,
+        },
+        headers=com_config,
+    )
+    await _extra(sessao_db, EXTRA_IBS_CBS)
+    corpo = {**antigo(), **GRUPOS, "valor": valor}
+    antes = await retrato(sessao_db)
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=com_config)
+    if valor == "300.00":
+        conferir_papel(resposta)
+    else:
+        assert resposta.status_code == 422, resposta.text
+        assert "99.05" in resposta.text
+    nada_mudou(antes, await retrato(sessao_db))
+
+
+async def test_nfse_indicador_de_operacao_recusado(cliente, sessao_db, com_config) -> None:
+    await _extra(sessao_db, {**EXTRA_IBS_CBS, "c_ind_op": "999999"})
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=antigo(), headers=com_config)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "NFSE_CINDOP_INVALIDO"
+
+
+async def test_xml_recusado_no_xsd_sai_como_na_emissao(cliente, chave_api, monkeypatch) -> None:
+    from app.api.v2 import previa
+
+    def _fora(xml: bytes) -> None:
+        raise ErroValidacaoNFe("elemento fora do leiaute")
+
+    monkeypatch.setattr(previa, "validar_xsd", _fora)
+    resposta = await cliente.post("/v2/nfe/previa", json=pedido_nfe(), headers=chave_api)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+
+
+async def test_nfse_prestador_que_nao_e_o_do_certificado(cliente, tenant_pronto) -> None:
+    """Configuração sem `cnpj_prestador` vale para o titular do A1, na prévia como na emissão."""
+    dono = tenant_pronto["cabecalho"]
+    await cliente.put(
+        "/v1/me/config-fiscal",
+        json={
+            "simples_nacional": False,
+            "regime_tributario": 3,
+            "municipio_ibge": contrato_v2_nfse_comum.MUNICIPIO,
+            "regime_inicio": "2020-01-01",
+            "uf": "SP",
+            "ambiente": "homologacao",
+            "codigo_tributacao_nacional": "010701",
+            "serie_dps": "1",
+            "aliquota_iss": 0.05,
+        },
+        headers=dono,
+    )
+    corpo = contrato_v2_nfse_comum.corpo(emitente__CNPJ="11444777000161")
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=dono)
+    assert resposta.status_code == 422, resposta.text
+    assert "não é o prestador pedido" in resposta.json()["detail"]
+
+
+async def test_nfse_competencia_sem_o_dia_e_o_mesmo_erro(cliente, com_config) -> None:
+    corpo = {**antigo(), "competencia": "2020-01"}
+    emissao = await cliente.post(
+        "/v2/nfse-nacional/documentos",
+        json=corpo,
+        headers={**com_config, "Idempotency-Key": corpo["referencia"]},
+    )
+    previa = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=com_config)
+    mesmo_erro(previa, emissao)
+
+
+async def test_qr_code_fora_da_fonte_e_o_mesmo_erro(cliente, tenant_pronto) -> None:
+    corpo = contrato_v2_comum.pedido(
+        ambiente="homologacao", nfce={"url_qrcode": "https://exemplo.invalid/qr"}
+    )
+    emissao = await cliente.post(
+        "/v2/nfce/documentos",
+        json=corpo,
+        headers=contrato_v2_comum.cabecalho(tenant_pronto["cabecalho"], corpo),
+    )
+    previa = await cliente.post("/v2/nfce/previa", json=corpo, headers=tenant_pronto["cabecalho"])
+    mesmo_erro(previa, emissao)
+
+
+async def test_transporte_com_cnpj_alfanumerico(cliente, chave_api) -> None:
+    """Letra no CNPJ: o papel sai quando o leiaute aceita, e a recusa é a de leiaute quando não aceita."""
+    corpo = contrato_v2_transportes_comum.pedido("cte")
+    corpo["emitente"]["cnpj"] = "12ABC34501DE35"
+    resposta = await cliente.post("/v2/cte/previa", json=corpo, headers=chave_api)
+    assert resposta.status_code in (200, 422), resposta.text
+    if resposta.status_code == 422:
+        assert resposta.json()["codigo"] in ("REGRA_LEIAUTE", "PEDIDO_INVALIDO")
