@@ -670,11 +670,15 @@ async def test_reenvio_depois_de_falha_conta_no_envio_da_ultima_emissao(
             created_at=junho,
         )
     ]
+    # A falha de outra fatura, entre o envio de maio e a retomada, não vale para a primeira.
+    outra = _fatura(empresa, StatusFatura.REJEITADA, created_at=datetime(2026, 4, 15, tzinfo=UTC))
     await _gravar(sessao_db, fatura, *eventos, *(nota if autorizada else []))
+    await _gravar(sessao_db, outra, _recusa(outra, maio + timedelta(minutes=2)))
 
     esperado = ("2026-05", "nfse", "emitida", "producao")
     assert await _contar(cliente, empresa, "2026-01", "2026-06") == {
-        (*esperado, "autorizada" if autorizada else "em_duvida"): 1
+        (*esperado, "autorizada" if autorizada else "em_duvida"): 1,
+        ("2026-04", "nfse", "emitida", "producao", "rejeitada"): 1,
     }
 
 
