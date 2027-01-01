@@ -1743,6 +1743,7 @@ Catálogo de regras.
 
 **docs/runbooks/**
 
+- [admin-producao.md](runbooks/admin-producao.md) — Runbook — Chave de serviço (`nbs_`) vazada
 - [autorizador-indisponivel.md](runbooks/autorizador-indisponivel.md) — Runbook — Autorizador indisponível / circuito aberto
 - [dlq-replay.md](runbooks/dlq-replay.md) — Runbook — Replay da fila morta (DLQ)
 - [emissao-travada.md](runbooks/emissao-travada.md) — Runbook — Emissão travada / sem autorizada
