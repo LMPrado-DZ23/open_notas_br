@@ -412,6 +412,15 @@ def test_sem_zero_nas_tres_esferas_nao_ha_aviso(xml, payload):
     assert aviso_sem_tributos(xml, payload) == []
 
 
+@pytest.mark.parametrize("com_valor", ["Fed", "Est", "Mun"])
+def test_uma_esfera_com_valor_ja_nao_e_falta_do_dado(com_valor):
+    xml = "".join(
+        f"<pTotTrib{ente}>{'1.00' if ente == com_valor else '0.00'}</pTotTrib{ente}>"
+        for ente in ESFERAS
+    )
+    assert aviso_sem_tributos(f"<pTotTrib>{xml}</pTotTrib>", None) == []
+
+
 def test_as_esferas_lidas_do_infcpl_sao_as_ultimas_que_o_motor_escreveu():
     do_pedido = frase_das_esferas("9,00", "9,00", "9,00")
     do_motor = frase_das_esferas("1.234,56", "0,00", "0,10")
