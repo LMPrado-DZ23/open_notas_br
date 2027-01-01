@@ -6516,7 +6516,7 @@ Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `limite` | query | não | integer | Empresas por página |
-| `deslocamento` | query | não | integer |  |
+| `cursor` | query | não | string | `proximo_cursor` da página anterior |
 | `de` | query | não | string | Primeiro mês, AAAA-MM; padrão: o mesmo de `ate` |
 | `ate` | query | não | string | Último mês, inclusive; padrão: o mês corrente em Brasília |
 

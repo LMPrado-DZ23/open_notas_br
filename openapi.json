@@ -6953,16 +6953,22 @@
             "description": "Empresas por página"
           },
           {
-            "name": "deslocamento",
+            "name": "cursor",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "maximum": 1000000,
-              "minimum": 0,
-              "default": 0,
-              "title": "Deslocamento"
-            }
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`proximo_cursor` da página anterior",
+              "title": "Cursor"
+            },
+            "description": "`proximo_cursor` da página anterior"
           },
           {
             "name": "de",
@@ -64997,6 +65003,19 @@
             },
             "type": "array",
             "title": "Itens"
+          },
+          "ultimo_emitido_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Emitido Em",
+            "description": "Emissão do último documento de produção autorizado ou cancelado, de qualquer período"
           }
         },
         "type": "object",
@@ -65004,7 +65023,8 @@
           "tenant_id",
           "nome",
           "relacao",
-          "itens"
+          "itens",
+          "ultimo_emitido_em"
         ],
         "title": "EmpresaComUsoOut"
       },
@@ -113118,13 +113138,27 @@
             },
             "type": "array",
             "title": "Itens"
+          },
+          "ultimo_emitido_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Emitido Em",
+            "description": "Emissão do último documento de produção autorizado ou cancelado, de qualquer período"
           }
         },
         "type": "object",
         "required": [
           "de",
           "ate",
-          "itens"
+          "itens",
+          "ultimo_emitido_em"
         ],
         "title": "UsoDaEmpresaOut"
       },
@@ -113150,17 +113184,17 @@
             "type": "array",
             "title": "Empresas"
           },
-          "proximo_deslocamento": {
+          "proximo_cursor": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Proximo Deslocamento",
-            "description": "presente enquanto há mais empresas"
+            "title": "Proximo Cursor",
+            "description": "cursor opaco; ausente quando não há mais empresas"
           }
         },
         "type": "object",
