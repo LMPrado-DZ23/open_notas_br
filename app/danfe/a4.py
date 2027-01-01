@@ -25,6 +25,7 @@ from app.danfe.comum import (
     TIPO_EMISSAO_FSDA,
     data_hora_completa,
     epec_registrado,
+    frase_dos_tributos,
     fsda_em_contingencia,
     observacao_do_monofasico,
 )
@@ -406,6 +407,14 @@ def _fora_do_leiaute(raiz) -> list[str]:
     return partes
 
 
+def _tributos_ao_consumidor(raiz) -> str:
+    """A linha da Lei 12.741/2012 na venda a consumidor final (`indFinal` 1), só quando o XML traz o `vTotTrib`."""
+    valor = _procurar(raiz, "NFe/infNFe/total/ICMSTot/vTotTrib")
+    if not valor or _procurar(raiz, "NFe/infNFe/ide/indFinal") != "1":
+        return ""
+    return frase_dos_tributos(moeda(valor))
+
+
 def _informacoes_complementares(raiz) -> str:
     """`infAdFisco` e `infCpl` (item 3.1.8), o ICMS monofásico e o desonerado, que o item 3.10.5 manda copiar, e a frase
     da homologação, que o item 3 manda pôr neste quadro."""
@@ -417,6 +426,7 @@ def _informacoes_complementares(raiz) -> str:
         _procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
         _procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
         observacao_do_monofasico(raiz),
+        _tributos_ao_consumidor(raiz),
     ]
     desonerado = _procurar(raiz, "NFe/infNFe/total/ICMSTot/vICMSDeson")
     if (decimal_do_xml(desonerado) or 0) > 0:

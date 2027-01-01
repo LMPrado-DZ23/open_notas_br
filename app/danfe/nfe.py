@@ -36,6 +36,7 @@ from app.danfe.comum import (
     avisos_sem_valor_fiscal,
     desenhar_avisos,
     desenhar_codigo_da_chave,
+    frase_dos_tributos,
     protocolo_com_data,
 )
 from app.danfe.deterministico import novo_canvas
@@ -76,6 +77,8 @@ class DadosNfe:
     destinatario_endereco: str = ""
     destinatario_uf: str = ""
     valor_total: str = ""
+    #: `ICMSTot/vTotTrib` da venda a consumidor final (Lei 12.741/2012); vazio sem ele.
+    valor_tributos: str = ""
     ausentes: list[str] | None = None
 
 
@@ -157,6 +160,9 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
         valor_total=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF") or ""),
         ausentes=[],
     )
+    tributos = _procurar(raiz, "NFe/infNFe/total/ICMSTot/vTotTrib")
+    if tributos and _procurar(raiz, "NFe/infNFe/ide/indFinal") == "1":
+        dados_nfe.valor_tributos = moeda(tributos)
 
     obrigatorios = {
         "chave": dados_nfe.chave,
@@ -310,6 +316,9 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     pdf.setFont("Times-Bold", 11)
     pdf.drawRightString(LARGURA - MARGEM - 2 * mm, y - 4.5 * mm, f"R$ {dados.valor_total}")
     y -= 12 * mm
+    if dados.valor_tributos:
+        pdf.setFont("Times-Roman", 7.5)
+        pdf.drawString(MARGEM, y, frase_dos_tributos(dados.valor_tributos))
 
     pdf.setFont("Times-Roman", 6)
     pdf.setFillColor(colors.HexColor("#666666"))

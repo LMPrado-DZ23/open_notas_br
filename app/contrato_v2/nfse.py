@@ -23,7 +23,7 @@ from typing import Annotated, Literal, Self
 from pydantic import AwareDatetime, Field, model_validator
 
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn
-from app.contrato_v2.tipos import MILHAO, SO_INTEIRO, Centavos, Estrito
+from app.contrato_v2.tipos import MILHAO, SO_INTEIRO, Centavos, Estrito, VTotTribIn
 from app.core.identificadores import Cnpj
 
 MunicipioIbge = Annotated[str, Field(pattern=r"^[0-9]{7}$", description="código IBGE, 7 dígitos")]
@@ -423,12 +423,6 @@ class TribFedIn(Estrito):
             "linha 355); obrigatório em todo `tpRetPisCofins` diferente de 0 e 2 (E0724)"
         ),
     )
-
-
-class VTotTribIn(Estrito):
-    vTotTribFed_cents: Centavos
-    vTotTribEst_cents: Centavos
-    vTotTribMun_cents: Centavos
 
 
 class PTotTribIn(Estrito):
