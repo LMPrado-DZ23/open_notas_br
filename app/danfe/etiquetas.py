@@ -34,6 +34,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 
+from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
     MODULO,
@@ -42,6 +43,7 @@ from app.danfe.comum import (
     desenhar_codigo_de_barras,
 )
 from app.danfe.deterministico import novo_canvas
+from app.danfe.formatos import cep as formatar_cep
 from app.danfe.formatos import como_veio, decimal_do_xml, para_repetir, quebrar
 from app.danfe.marca_dagua import CanvasComMarca
 from notasbr.xml_util import local, parse_seguro, texto
@@ -111,13 +113,6 @@ def _procurar(raiz, *caminhos: str) -> str:
             if valor:
                 return valor
     return ""
-
-
-def _formatar_cep(valor: str) -> str:
-    digitos = re.sub(r"[^0-9]", "", valor)
-    if len(digitos) == 8:
-        return f"{digitos[:5]}-{digitos[5:]}"
-    return valor
 
 
 def _formatar_endereco(raiz, prefixo: str) -> str:
@@ -252,10 +247,10 @@ def extrair_etiquetas(
         ),
         emitente_nome=_procurar(raiz, "NFe/infNFe/emit/xNome"),
         emitente_endereco=_formatar_endereco(raiz, "NFe/infNFe/emit/enderEmit"),
-        emitente_cep=_formatar_cep(_procurar(raiz, "NFe/infNFe/emit/enderEmit/CEP")),
+        emitente_cep=formatar_cep(_procurar(raiz, "NFe/infNFe/emit/enderEmit/CEP")),
         destinatario_nome=_procurar(raiz, "NFe/infNFe/dest/xNome"),
         destinatario_endereco=_formatar_endereco(raiz, "NFe/infNFe/dest/enderDest"),
-        destinatario_cep=_formatar_cep(_procurar(raiz, "NFe/infNFe/dest/enderDest/CEP")),
+        destinatario_cep=formatar_cep(_procurar(raiz, "NFe/infNFe/dest/enderDest/CEP")),
     )
 
     nota.volumes = _volumes_do_pedido(
@@ -407,8 +402,8 @@ def _desenhar_etiqueta(
     pdf.drawString(
         MARGEM + 4 * mm,
         base + 2 * mm,
-        "Coleta = data de saída/emissão da NF-e. Peso = total do grupo de volumes "
-        "no XML, não o peso desta caixa.",
+        "Coleta = data de saída/emissão da NF-e. Peso = total do grupo de volumes, "
+        "não o peso desta caixa.",
     )
 
 
@@ -427,15 +422,7 @@ def gerar_etiquetas(dados: DadosEtiqueta) -> bytes:
         _desenhar_etiqueta(pdf, dados, volume, topo)
         topo -= ALTURA_ETIQUETA + 4 * mm
 
-    if dados.ausentes:
-        pdf.setFont("Helvetica", 6)
-        pdf.setFillColor(colors.HexColor("#aa0000"))
-        pdf.drawString(
-            MARGEM,
-            MARGEM,
-            f"Campos não encontrados no XML: {', '.join(dados.ausentes)}",
-        )
-
+    registrar_ausentes(dados.ausentes)
     pdf.showPage()
     pdf.save()
     return buffer.getvalue()
