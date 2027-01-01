@@ -6,7 +6,7 @@ existe); a rota é confirmada direto no banco para o preflight deixar seguir.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from app.core.config import Settings, get_settings
@@ -68,6 +68,8 @@ async def producao(cliente, app_teste, sessao_db):
             select(TenantFiscalConfig).where(TenantFiscalConfig.tenant_id == tenant.id)
         )
     ).scalar_one()
+    # As faturas destes testes têm competência fixa: sem o início, o regime atual só vale no mês corrente.
+    config.regime_inicio = date(2020, 1, 1)
     config.aderente_emissor_nacional = True
     config.aderente_confirmado_em = datetime.now(UTC)
     config.aderente_fonte = "teste"
