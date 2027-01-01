@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from app.cadastro.municipios import por_ibge, ufs
 from app.contrato_v2.nfse import ConteudoNfseV2In
@@ -68,16 +69,24 @@ class Respostas:
         return f"{nome}/{uf}"
 
     def gravar(self, arquivo: Path) -> None:
-        arquivo.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
+        arquivo.write_text(
+            json.dumps(self.como_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    def como_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def de_dict(cls, dados: dict[str, Any]) -> Respostas:
+        tomador = dados["tomador"]
+        return cls(**{**dados, "tomador": Tomador(**tomador) if tomador else None})
 
     @classmethod
     def ler(cls, arquivo: Path) -> Respostas | None:
         """`None` quando não há respostas guardadas ou elas são de outra versão do roteiro."""
         try:
-            bruto = json.loads(arquivo.read_text(encoding="utf-8"))
-            tomador = bruto.pop("tomador")
-            return cls(**bruto, tomador=Tomador(**tomador) if tomador else None)
-        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return cls.de_dict(json.loads(arquivo.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError, KeyError):
             return None
 
 

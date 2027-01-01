@@ -1,29 +1,40 @@
-"""Entrada do roteiro: `python -m scripts.teste_restrita` ensaia com o certificado da pessoa, sem enviar nada."""
+"""Entrada do roteiro: `python -m scripts.teste_restrita` ensaia com o certificado da pessoa, sem enviar nada.
+
+Com `--enviar`, depois do mesmo ensaio e da palavra de confirmação, faz o teste na Produção Restrita.
+"""
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from app.certificates.cofre import ErroCertificado
+from app.certificates import conferencia
+from app.certificates.cofre import CertificadoA1, ErroCertificado
+from app.certificates.revogacao import SituacaoRevogacao
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings
+from app.db.session import obter_sessionmaker
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import ErroRegraDps
 from app.nfse.servico import RegraDpsRecusada
 
 from scripts.teste_restrita import certificado as certificados
+from scripts.teste_restrita import motor_local
 from scripts.teste_restrita import relatorio as relatorios
-from scripts.teste_restrita.conversa import Parada, dizer, sim_ou_nao
+from scripts.teste_restrita.banco_local import BancoLocal
+from scripts.teste_restrita.conversa import Parada, dizer, perguntar, sim_ou_nao
 from scripts.teste_restrita.dados import REGIMES, Respostas, coletar
 from scripts.teste_restrita.ensaio import ensaiar
-from scripts.teste_restrita.rede_fechada import RedeFechada, rede_fechada
+from scripts.teste_restrita.envio import Andamento, Envio, apagar_certificados, preparar
+from scripts.teste_restrita.rede_fechada import RedeFechada, rede_fechada, sem_producao
 from scripts.teste_restrita.relatorio import Relatorio
 
+PALAVRA = "ENVIAR"
 PRECISA_TER = """Antes de começar, tenha em mãos:
   - o e-CNPJ A1 da empresa: instalado neste Windows ou o arquivo .pfx com a senha;
   - a cidade e o regime da empresa (Simples, MEI ou não optante);
@@ -70,8 +81,7 @@ def _respostas(arquivo: Path, hoje: datetime) -> Respostas:
     return respostas
 
 
-def ensaio(relatorio: Relatorio, pasta: Path) -> None:
-    conf = configuracao_do_motor()
+def _certificado(relatorio: Relatorio, conf: Settings) -> CertificadoA1:
     certificado = certificados.obter(conf)
     relatorio.esconder(
         certificado.cnpj,
@@ -81,34 +91,136 @@ def ensaio(relatorio: Relatorio, pasta: Path) -> None:
     )
     if aviso := certificados.aviso_de_vencimento(certificado):
         dizer(f"\n*** {aviso} ***\n")
-    respostas = _respostas(relatorios.PASTA / "respostas.json", datetime.now(FUSO_BR))
+    return certificado
+
+
+def _esconder_respostas(relatorio: Relatorio, respostas: Respostas) -> None:
     relatorio.esconder(respostas.inscricao_municipal)
     if tomador := respostas.tomador:
         relatorio.esconder(
             tomador.documento, tomador.nome, tomador.logradouro, tomador.bairro, tomador.cep
         )
-    dizer(
-        f"\nEnsaio: {respostas.cidade}, {REGIMES[respostas.regime]}, serviço {respostas.c_trib_nac}, "
-        f"R$ {respostas.valor.replace('.', ',')}. Nada será enviado.\n"
+
+
+def _resumo(respostas: Respostas) -> str:
+    return (
+        f"{respostas.cidade}, {REGIMES[respostas.regime]}, serviço {respostas.c_trib_nac}, "
+        f"R$ {respostas.valor.replace('.', ',')}"
     )
-    ensaiar(respostas, certificado, conf, relatorio, pasta)
+
+
+def ensaio(relatorio: Relatorio, pasta: Path) -> None:
+    conf = configuracao_do_motor()
+    with rede_fechada():
+        certificado = _certificado(relatorio, conf)
+        respostas = _respostas(relatorios.PASTA / "respostas.json", datetime.now(FUSO_BR))
+        _esconder_respostas(relatorio, respostas)
+        dizer(f"\nEnsaio: {_resumo(respostas)}. Nada será enviado.\n")
+        ensaiar(respostas, certificado, conf, relatorio, pasta)
+    relatorio.anotar("Rede fechada", "PASSOU", detalhe="nenhuma conexão foi tentada")
+
+
+def envio(relatorio: Relatorio, pasta: Path) -> None:
+    banco = BancoLocal()
+    banco.conferir()
+    conf = configuracao_do_motor()
+    arquivo = relatorios.PASTA / "andamento.json"
+    andamento = Andamento.ler(arquivo)
+    antes = pasta / "conferencia-antes-do-envio"
+    antes.mkdir()
+    with rede_fechada():
+        certificado = _certificado(relatorio, conf)
+        if andamento is not None:
+            respostas = andamento.as_respostas()
+        else:
+            respostas = _respostas(relatorios.PASTA / "respostas.json", datetime.now(FUSO_BR))
+        _esconder_respostas(relatorio, respostas)
+        ensaiar(respostas, certificado, conf, Relatorio("conferência", ""), antes)
+    relatorio.anotar("Conferência antes do envio", "PASSOU", detalhe="o ensaio inteiro, sem rede")
+    cnpj = str(certificado.cnpj)
+    if andamento is None:
+        hoje = datetime.now(FUSO_BR).date().isoformat()
+        andamento = Andamento(arquivo, cnpj, hoje, respostas.como_dict())
+    elif andamento.cnpj != cnpj:
+        raise Parada("o teste em andamento é de outra empresa: use o mesmo e-CNPJ", codigo="CNPJ")
+    else:
+        dizer("\nHá um teste começado: ele continua de onde parou, sem repetir nota.")
+    dizer(
+        f"\nAmbiente: PRODUÇÃO RESTRITA (homologação, sem valor fiscal)\nNota: {_resumo(respostas)}\n"
+        "O que será feito: emitir, consultar, baixar XML e PDF, substituir e cancelar."
+    )
+    if perguntar(f"Para enviar, digite {PALAVRA}", str) != PALAVRA:
+        raise Parada(
+            "sem a palavra de confirmação, nada foi enviado agora", codigo="NAO_CONFIRMADO"
+        )
+    _transmitir(banco, andamento, certificado, relatorio, pasta)
+
+
+def _transmitir(
+    banco: BancoLocal,
+    andamento: Andamento,
+    certificado: CertificadoA1,
+    relatorio: Relatorio,
+    pasta: Path,
+) -> None:
+    async def conversar(motor: Settings) -> None:
+        pfx, senha = motor_local.pfx_em_memoria(certificado)
+        async with motor_local.rotas() as cliente:
+            sessoes = obter_sessionmaker()
+            try:
+                chave = await preparar(sessoes, andamento, pfx, senha)
+                # A conferência que o cofre acabou de fazer; revogado, ela já teria parado o roteiro.
+                conferido, _ = await conferencia.conferir(certificado, conf=motor)
+                boa = conferido.revogacao is SituacaoRevogacao.BOA
+                relatorio.anotar(
+                    "Revogação do certificado",
+                    "PASSOU" if boa else "NÃO CONFERIDA",
+                    detalhe="fora das listas de revogados"
+                    if boa
+                    else f"a lista do emissor não respondeu ({conferido.motivo}); o teste continua",
+                )
+                consultar = motor_local.consulta_na_sefin(certificado, motor)
+                await Envio(cliente, chave, andamento, relatorio, pasta, consultar).executar()
+            finally:
+                await apagar_certificados(sessoes)
+
+    terminou = False
+    dizer("Preparando o banco do teste (na primeira vez, o Docker baixa o PostgreSQL)...")
+    try:
+        with motor_local.configurado(banco.ligar()) as motor, sem_producao():
+            motor_local.criar_tabelas()
+            asyncio.run(conversar(motor))
+        # O andamento sai antes do banco: ao contrário, uma queda aqui deixaria um andamento sem banco.
+        andamento.arquivo.unlink()
+        terminou = True
+    finally:
+        banco.desligar(apagar=terminou)
 
 
 def main(argumentos: list[str] | None = None) -> int:
-    argparse.ArgumentParser(
+    leitor = argparse.ArgumentParser(
         prog="teste-restrita",
         description="Ensaio da NFS-e nacional 1.02 com o seu certificado, sem enviar nada.",
-    ).parse_args(argumentos)
-    dizer("ENSAIO DA NFS-e NACIONAL 1.02: usa o seu certificado e NÃO envia nada a ninguém.\n")
+        allow_abbrev=False,
+    )
+    leitor.add_argument(
+        "--enviar",
+        action="store_true",
+        help="depois do ensaio e da sua confirmação, envia à Produção Restrita (homologação)",
+    )
+    enviar = leitor.parse_args(argumentos).enviar
+    if enviar:
+        dizer("TESTE NA PRODUÇÃO RESTRITA: nada sai antes de você digitar a confirmação.\n")
+    else:
+        dizer("ENSAIO DA NFS-e NACIONAL 1.02: usa o seu certificado e NÃO envia nada a ninguém.\n")
     dizer(PRECISA_TER + "\n")
-    relatorio = Relatorio("ensaio, sem envio", relatorios.versao_do_motor())
-    pasta = relatorios.nova_pasta("ensaio")
+    modo = "envio à Produção Restrita" if enviar else "ensaio, sem envio"
+    relatorio = Relatorio(modo, relatorios.versao_do_motor())
+    pasta = relatorios.nova_pasta("envio" if enviar else "ensaio")
     # A biblioteca de assinatura registra o XML em nível de depuração: o roteiro não escreve log nenhum.
     logging.disable(logging.CRITICAL)
     try:
-        with rede_fechada():
-            ensaio(relatorio, pasta)
-        relatorio.anotar("Rede fechada", "PASSOU", detalhe="nenhuma conexão foi tentada")
+        (envio if enviar else ensaio)(relatorio, pasta)
     except (KeyboardInterrupt, EOFError):
         relatorio.anotar(
             "Roteiro", "FALHOU", codigo="CANCELADO", detalhe="interrompido pela pessoa"
@@ -121,7 +233,8 @@ def main(argumentos: list[str] | None = None) -> int:
     for etapa in relatorio.etapas:
         dizer(f"  {etapa.resultado:<14}{etapa.nome}: {etapa.codigo} {etapa.detalhe}".rstrip())
     destino = relatorio.gravar(pasta)
-    dizer(f"\n{relatorio.resultado}. Nada foi enviado. Relatório que pode ser mostrado: {destino}")
+    fim = "" if enviar else " Nada foi enviado."
+    dizer(f"\n{relatorio.resultado}.{fim} Relatório que pode ser mostrado: {destino}")
     dizer(
         "Os XMLs, o PDF e as respostas da mesma pasta têm dados da empresa: não publique nem mande a estranhos."
     )

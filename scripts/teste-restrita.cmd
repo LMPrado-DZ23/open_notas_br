@@ -1,5 +1,6 @@
 @echo off
-rem Ensaio da NFS-e nacional 1.02 com o certificado da pessoa, sem enviar nada (docs/runbooks/teste-producao-restrita.md).
+rem Ensaio da NFS-e nacional 1.02 com o certificado da pessoa, sem enviar nada. Com --enviar, testa na Producao Restrita.
+rem Manual: docs/runbooks/teste-producao-restrita.md
 chcp 65001 >nul
 set PYTHONUTF8=1
 cd /d "%~dp0.."

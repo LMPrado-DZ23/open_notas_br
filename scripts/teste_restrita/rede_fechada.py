@@ -34,6 +34,11 @@ EVENTOS = frozenset(
 )
 
 
+_RESOLVE_NOME = frozenset({"socket.getaddrinfo", "socket.gethostbyname"})
+_SISTEMA_NACIONAL = "nfse.gov.br"
+_RESTRITA = f"producaorestrita.{_SISTEMA_NACIONAL}"
+
+
 class RedeFechada(RuntimeError):
     """Algo tentou sair do processo durante o ensaio."""
 
@@ -41,6 +46,7 @@ class RedeFechada(RuntimeError):
 @dataclass(slots=True)
 class _Estado:
     fechada: bool = False
+    sem_producao: bool = False
     instalada: bool = False
     tentativas: list[str] = field(default_factory=list)
 
@@ -48,18 +54,41 @@ class _Estado:
 _trava = _Estado()
 
 
-def _gancho(evento: str, _argumentos: tuple[Any, ...]) -> None:
+def _gancho(evento: str, argumentos: tuple[Any, ...]) -> None:
+    if _trava.sem_producao and evento in _RESOLVE_NOME and _de_producao(argumentos[0]):
+        raise RedeFechada("o teste só fala com a Produção Restrita; este endereço é de produção")
     if _trava.fechada and evento in EVENTOS:
         _trava.tentativas.append(evento)
         raise RedeFechada(f"o ensaio não sai deste computador ({evento})")
 
 
-@contextmanager
-def rede_fechada() -> Iterator[None]:
-    """Fecha a rede no bloco. Tentativa engolida por quem a fez ainda reprova, na saída do bloco."""
+def _de_producao(host: object) -> bool:
+    nome = host.decode("ascii", "replace") if isinstance(host, bytes) else str(host)
+    nome = "." + nome.lower().rstrip(".")
+    return nome.endswith(f".{_SISTEMA_NACIONAL}") and not nome.endswith(f".{_RESTRITA}")
+
+
+def _instalar() -> None:
     if not _trava.instalada:
         sys.addaudithook(_gancho)
         _trava.instalada = True
+
+
+@contextmanager
+def sem_producao() -> Iterator[None]:
+    """No envio, nenhum endereço de produção do sistema nacional chega a ser resolvido."""
+    _instalar()
+    _trava.sem_producao = True
+    try:
+        yield
+    finally:
+        _trava.sem_producao = False
+
+
+@contextmanager
+def rede_fechada() -> Iterator[None]:
+    """Fecha a rede no bloco. Tentativa engolida por quem a fez ainda reprova, na saída do bloco."""
+    _instalar()
     _trava.tentativas = []
     _trava.fechada = True
     try:
