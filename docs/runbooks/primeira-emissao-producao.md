@@ -1,122 +1,163 @@
-# Primeira emissão em produção — checklist do dono
+# Runbook — primeira emissão em produção
 
-Este runbook é do **dono do negócio**, não do agente. Nenhum passo aqui é executável por automação: cada um
-exige certificado, credencial estadual ou decisão de negócio. O agente prepara e verifica; o dono faz.
+**Ligar a produção é ato da pessoa dona, por empresa e por modelo.** O motor nunca a liga sozinho, e nenhum passo daqui é
+de agente ou automação: exigem certificado, credenciamento e decisão de negócio. Nota autorizada em produção é ato fiscal:
+não se apaga, só se cancela ou corrige dentro das regras.
 
-> **Estado do software:** `docs/ESTADO.md` é a fonte de verdade. NFS-e nacional está `PASS` para geração,
-> assinatura, consulta e cancelamento, com **uma** autorização real em Produção Restrita. NF-e, CT-e e MDF-e
-> geram e **assinam**, e **não transmitem** — não há rota de transmissão. NFC-e, contingência e representação
-> por procuração estão `BLOCKED` com código de erro estável.
+## 0. O que foi e o que não foi provado
 
-## 0. Antes de começar: o que precisa existir
+Leia antes. `docs/ESTADO.md` e `docs/MATRIZ-CAPACIDADES.md` são a fonte de verdade.
 
-| Item | Onde obter | Por que é do dono |
+- **Nenhum documento foi autorizado em produção (`tpAmb=1`).**
+- O único retorno real de um autorizador é de uma NFS-e nacional em **Produção Restrita**, leiaute 1.01
+  (`docs/REFERENCIAS.md` §15). O leiaute 1.02 não foi provado lá.
+- NF-e, NFC-e, CT-e, CT-e OS, MDF-e e os demais modelos **transmitem e cancelam** pela `/v1` e, em simulação e homologação,
+  pela `/v2`; os testes usam transporte simulado. Nenhuma SEFAZ autorizou nada deste motor.
+- O `/v2` **não emite em produção**: com `ambiente: "producao"` responde `409 CAPACIDADE_INDISPONIVEL` até a homologação
+  real. Produção sai pelas rotas `/v1`.
+- Antes da produção, faça o teste em ambiente oficial de homologação: `docs/runbooks/teste-producao-restrita.md`
+  (Produção Restrita da NFS-e) e, na SEFAZ, o ambiente de homologação da UF.
+
+## 1. O que a empresa precisa ter
+
+| Item | Onde |
+|---|---|
+| Certificado A1 ICP-Brasil do emitente, na validade | `POST /v1/me/certificados`; conferir `GET /v1/me/certificados/saude` |
+| Credenciamento na SEFAZ da UF, por documento | portal da SEFAZ; `GET /v1/cadastro/credenciamento/{uf}` mostra o roteiro |
+| Inscrição Estadual coerente com o CNPJ | cadastro estadual |
+| NFS-e: situação do município | `GET /v1/municipios/{codigo_ibge}` (a palavra final por empresa é o preflight) |
+| NFC-e: CSC da UF, para o QR Code da versão 2 (a versão 3 não usa CSC) | portal da SEFAZ da UF |
+| Endereços oficiais carregados na instalação | `python -m scripts.importar_catalogo` (`docs/CATALOGO-FISCAL.md`) |
+| Série e numeração | decisão fiscal da empresa; quem vem de outro sistema continua a sequência |
+
+Sem endereço oficial para a UF e o ambiente, a resposta é `501 TRANSMISSAO_NAO_DISPONIVEL`; nada é enviado.
+
+## 2. Ligar a produção
+
+São **duas travas**, e as duas precisam estar abertas. A falta de qualquer uma recusa antes de abrir o certificado,
+reservar número ou conectar.
+
+1. **Modelo habilitado na empresa.** O operador da plataforma chama `PUT /v1/admin/tenants/{tenant_id}/producao` com
+   `{"modelos": ["nfe"]}` (a lista substitui a anterior). Modelos: `nfe`, `nfce`, `cte`, `cteos`, `mdfe`, `bpe`, `bpe-tm`,
+   `bpe-ta`, `nf3e`, `nfcom`, `nfag`, `nfgas`, `dce`, `nfse-nacional`, `nfse-municipal`, `integra-contador`. Sem isso:
+   `AMBIENTE_PRODUCAO_NAO_HABILITADO`.
+2. **Escopo `producao` na chave de API.** Só a plataforma concede: `POST /v1/admin/tenants/{tenant_id}/chave` com
+   `escopos` contendo `producao` e `emissao`. Sem isso: `ESCOPO_INSUFICIENTE`.
+
+Com `ENVIRONMENT=production`, a administração é por token de identidade com o papel `SUPER_ADMIN`
+(`docs/SEGURANCA/admin-producao.md`).
+
+Habilite só o modelo que vai emitir agora.
+
+## 3. Preflight
+
+`GET /v2/preflight?modelo=<modelo>&ambiente=<ambiente>&cnpj=<cnpj>` (com `uf` na NF-e e NFC-e, `municipio` na NFS-e). Só
+lê: não reserva número, não abre o cofre, não envia nada. `GET /v2/capacidades` diz o que a instalação faz.
+
+- **NFS-e:** use `modelo=nfse&ambiente=producao`. Ele confere as duas travas e a rota da emissão.
+- **Demais modelos:** o preflight é do `/v2`, que não emite em produção; com `ambiente=producao` o item `ambiente` sempre
+  falta. Use `ambiente=homologacao` para conferir certificado, credencial, série e cadastro, e confira as duas travas pelo
+  passo 2.
+
+Nenhum item em `falta` ou `pendente_confirmacao_oficial` deve sobrar. `acao_externa` é com a empresa (o motor não a vê).
+
+## 4. Emitir a primeira nota
+
+Use sempre `Idempotency-Key`. Comece por **uma** nota, de operação real e valor baixo.
+
+### 4.1 NFS-e
+
+- Configure `PUT /v1/me/config-fiscal` com `ambiente: "producao"`, o município, a série (`serie_dps`) e, se for o caso,
+  `proximo_numero_dps`.
+- Em produção, o parâmetro do município (aderente ou não ao Emissor Nacional) precisa estar **conferido em fonte
+  oficial**; o operador registra data e fonte na configuração (não há rota). Sem isso, `NFSE_ROTA_INDEFINIDA`. MEI e
+  ME/EPP do Simples (competência a partir de 2026-11) vão pelo Emissor Nacional sem depender disso.
+- Emita por `POST /v1/emissoes` e confira por `GET /v1/emissoes/{invoice_id}`.
+- **Leiaute 1.02:** a DPS de produção sai em 1.02 nos endereços `/v2` do Emissor Nacional (padrão de
+  `NFSE_VERSAO_LEIAUTE_PRODUCAO`; `1.01` é escolha explícita). Nunca foi exercitado em produção (ADR 0017).
+- Município com sistema próprio: só com cadastro em `municipios_nfse` marcado `homologado`. Hoje nenhuma prefeitura está
+  cadastrada (`docs/NFSE-MUNICIPAL-ABRASF.md`).
+- Os passos e a volta atrás da NFS-e nacional estão em `docs/NFSE-PRODUCAO-CHECKLIST.md`.
+
+### 4.2 NF-e
+
+`POST /v1/nfe/emitir` com `ambiente: "1"` (produção; `"2"` é homologação). Confira `GET /v1/nfe/{chave}/situacao`.
+
+### 4.3 NFC-e
+
+`POST /v1/nfce/emitir` com `ambiente: "1"`. `POST /v1/nfce/gerar` só gera e assina, sem transmitir.
+
+### 4.4 CT-e, CT-e OS, CT-e Simplificado e MDF-e
+
+`POST /v1/transportes/cte/emitir`, `POST /v1/transportes/cte-os/emitir`, `POST /v1/transportes/cte-simplificado/emitir`,
+`POST /v1/transportes/mdfe/emitir`. As rotas sem `/emitir` (`POST /v1/transportes/cte`, `POST /v1/transportes/mdfe`) só
+geram, em homologação.
+
+### 4.5 Demais modelos
+
+`POST /v1/bpe/emitir`, `POST /v1/nf3e/emitir`, `POST /v1/nfcom/emitir`, `POST /v1/nfag/emitir`, `POST /v1/nfgas/emitir`,
+`POST /v1/dce/emitir`.
+
+### 4.6 Se não houver resposta
+
+Não emita de novo com outra chave. Consulte antes: `POST /v1/emissoes/{invoice_id}/reconciliar` (NFS-e),
+`POST /v1/nfe/{chave}/reconciliar`, `POST /v1/nfce/{chave}/reconciliar`, e ver `docs/runbooks/emissao-travada.md`.
+
+## 5. Contingência
+
+Só com o motivo real (autorizador fora do ar): `docs/runbooks/autorizador-indisponivel.md`. NF-e (SVC e EPEC), NFC-e
+(off-line), CT-e (SVC e off-line), MDF-e (off-line). A NFS-e não tem contingência neste motor.
+
+- `GET /v1/contingencia` mostra o que está pendente e o prazo de cada um.
+- `POST /v1/contingencia/{chave}/transmitir` envia o documento guardado, com a mesma chave; `POST /v1/contingencia/{chave}/epec`
+  reenvia o EPEC da NF-e. Documento autorizado na SVC não se retransmite.
+- NFC-e off-line: transmitir até o fim do primeiro dia útil seguinte.
+
+Nenhuma contingência foi homologada com autorizador real.
+
+## 6. Cancelar
+
+Cancele no mesmo ambiente em que emitiu. O prazo é do autorizador, que decide; a coluna diz o que o motor sabe.
+
+| Documento | Rota | Prazo e fonte |
 |---|---|---|
-| Certificado A1 (ICP-Brasil) do emitente | Autoridade Certificadora | é a identidade jurídica da empresa; o segredo não passa por agente |
-| Credenciamento na SEFAZ da UF | Portal da SEFAZ do estado | ato do contribuinte; o software não credencia ninguém |
-| Inscrição Estadual ativa e coerente com o CNPJ | SEFAZ / cadastro estadual | dado cadastral do contribuinte |
-| Habilitação no padrão nacional da NFS-e | Portal Nacional da NFS-e | depende do município ser aderente |
-| CSC e `idToken` (**só NFC-e**) | Portal da SEFAZ da UF | hoje fora do escopo: NFC-e é `BLOCKED` |
-| Série e numeração de DPS | decisão fiscal interna | o software reserva número no banco, mas a série é escolha do emitente |
+| NFS-e | `POST /v1/emissoes/{invoice_id}/cancelamento` (motivos em `GET /v1/emissoes/cancelamento/motivos`) | do município (regra E0822 do Emissor Nacional); o motor não o conhece |
+| NF-e | `POST /v1/nfe/{chave}/cancelar` | 24 h (Ajuste SINIEF 07/05, cláusula 12). O `/v2` recusa fora do prazo; a `/v1` envia e a SEFAZ decide |
+| NFC-e | `POST /v1/nfce/{chave}/cancelamento` | conferido pela SEFAZ da UF; o motor não guarda o número |
+| NFC-e por substituição | `POST /v1/nfce/{chave}/cancelamento-substituicao` | 168 h (NT 2018.004, regra 2P12-18; a UF pode reduzir). O motor recusa fora |
+| CT-e, CT-e OS, CT-e Simplificado | `POST /v1/transportes/cte/{chave}/cancelar`, `POST /v1/transportes/cte-os/{chave}/cancelar` | 168 h (Ajuste SINIEF 09/2007, cláusula 14ª; MOC CT-e 4.00 §6.2.1). O motor avisa e envia |
+| MDF-e | `POST /v1/transportes/mdfe/{chave}/cancelar` | 24 h, sem encerramento nem circulação registrada (MOC MDF-e 3.00b), conferido pela SEFAZ. Viagem feita se **encerra**: `POST /v1/transportes/mdfe/{chave}/encerrar` |
+| DC-e | `POST /v1/dce/{chave}/cancelar` | 24 h (Manual DC-e); o autorizador pode aceitar fora (155) |
+| BP-e | `POST /v1/bpe/{chave}/eventos` | conferido pelo autorizador |
+| NF3e, NFCom, NFAg, NFGás | `POST /v1/nf3e/{chave}/cancelar`, `POST /v1/nfcom/{chave}/cancelar`, `POST /v1/nfag/{chave}/cancelar`, `POST /v1/nfgas/{chave}/cancelar` | conferido pelo autorizador |
 
-Fontes oficiais usadas para esta lista (acesso em 2026-12-02):
+Numeração de NF-e que não virou documento se inutiliza: `POST /v1/nfe/inutilizacao`.
 
-- Portal Nacional da NF-e — <https://www.nfe.fazenda.gov.br/portal/principal.aspx> (manuais e XSD oficiais;
-  é de lá que saem os pacotes versionados em `sources/`).
-- Secretaria da Economia de Goiás, serviços de NF-e/CT-e —
-  <https://goias.gov.br/economia/lista-de-servicos-da-receita-estadual-nota-fiscal-eletronica-nf-e-conhecimento-de-transporte-eletronico-ct-e/>
-  (ponto de entrada do credenciamento no estado; o ato acontece no portal de documentos fiscais da SEFAZ-GO).
+## 7. Como parar
 
-Se a UF não for Goiás, troque a referência acima pelo portal da SEFAZ correspondente. **Não** use este
-documento como fonte de regra de outra UF.
+1. **Desligar a produção da empresa:** o operador chama `PUT /v1/admin/tenants/{tenant_id}/producao` com
+   `{"modelos": []}`. Vale para toda transmissão nova; a homologação continua.
+2. **Tirar o escopo da chave:** `POST /v1/me/rotacionar-chave` com `escopos` sem `producao`.
+3. **Suspeita de vazamento:** o operador chama `POST /v1/admin/tenants/{tenant_id}/revogar-chave` (com
+   `encerrar_vinculos=true`, também as autorizações a outros consumidores).
+4. **Parar a instalação:** `docker compose stop api worker`.
 
-## 1. NFS-e nacional — ambiente de Produção Restrita (homologação)
+O que já foi autorizado não volta: só cancelamento ou correção, dentro dos prazos.
 
-Este é o caminho que já tem prova real no repositório (`docs/REFERENCIAS.md` §15).
+## 8. O que nunca fazer
 
-- [ ] **1.1** Confirmar que o município do emitente está no padrão nacional. Consulta local:
-      `GET /v1/municipios/{codigo_ibge}`. Município fora do padrão → `MUNICIPIO_NAO_ADERENTE`.
-- [ ] **1.2** Enviar o A1: `POST /v1/me/certificados` (multipart, campo `arquivo`, `senha`, `apelido`).
-      Conferir `GET /v1/me/certificados/saude` — validade e dias restantes.
-- [ ] **1.3** Configurar `PUT /v1/me/config-fiscal` com `ambiente: "homologacao"`,
-      `municipio_ibge`, `uf`, `codigo_tributacao_nacional`, `serie_dps`, `aliquota_iss`.
-- [ ] **1.4** Emitir **uma** nota de teste com valor baixo, pelo caminho real (sem mock):
-      `POST /v1/emissoes` com `Idempotency-Key`.
-- [ ] **1.5** Conferir a resposta: `status`, `chave`, e `GET /v1/emissoes/{id}` com `codigo_status`.
-- [ ] **1.6** Guardar a evidência do `cStat` e da chave. Sem isso, "passou" é opinião.
-- [ ] **1.7** Baixar a representação: `GET /v1/emissoes/{id}/representacao` (DANFSe) e conferir os dados.
+- Ligar a produção "para ver se funciona": para isso existe a homologação.
+- Emitir em produção nota de teste, com tomador, valor ou serviço inventado.
+- Repetir a emissão com outra `Idempotency-Key` para "resolver" erro ou silêncio: cria outro documento.
+- Editar XML assinado.
+- Ajustar alíquota ou código para a nota passar: o erro está no cadastro.
+- Colocar certificado, senha, CSC ou chave de API em documento, log ou conversa.
 
-Se qualquer passo falhar, **pare**. Não "ajuste" alíquota ou código de tributação para a nota passar: o erro
-está no cadastro, e o software recusa em vez de inventar.
+## 9. Evidência da primeira emissão
 
-## 2. NFS-e nacional — produção (`tpAmb=1`)
+1. `GET /v1/me/certificados/saude` com o A1 válido na data.
+2. A consulta do documento com a situação autorizada, o protocolo e a chave.
+3. O impresso conferido (NFS-e: `GET /v1/emissoes/{invoice_id}/representacao`).
+4. Data, UF, município, série e número no controle da empresa.
 
-Só depois de 1.1–1.7 estarem verdes **e** com o hábito de conferir `codigo_status`.
-
-- [ ] **2.1** Repetir 1.1–1.3 apontando `ambiente: "producao"`.
-- [ ] **2.2** Emitir uma nota real de valor mínimo, com serviço real e tomador real.
-- [ ] **2.3** Conferir a autorização e **não** cancelar por esporte: o cancelamento em produção é ato fiscal.
-- [ ] **2.4** Registrar a data da virada e a primeira chave autorizada em produção.
-
-## 3. NF-e (modelo 55)
-
-Hoje o software **gera e assina**; **não transmite**. A transmissão é do dono, pelo meio que ele já usa.
-
-- [ ] **3.1** Credenciar o emitente na SEFAZ da UF (passo do dono, no portal do estado).
-- [ ] **3.2** Ter A1 ativo no tenant (mesmo passo 1.2).
-- [ ] **3.3** Gerar o XML: `POST /v1/nfe/gerar`. Guardar `chave` e `xml`.
-- [ ] **3.4** Validar o XML no validador da SEFAZ **antes** de transmitir.
-- [ ] **3.5** Transmitir pelo canal do dono. Este software não tem rota para isso e não vai ganhar uma por
-      conveniência: transmissão exige credenciamento e responsabilidade do emitente.
-
-O pedido de NF-e **não** aceita hoje (código de erro no contrato): IBS/CBS (`NFE_REFORMA_SEM_FONTE`),
-modelo 65 (`NFCE_NAO_SUPORTADA` nessa rota), CSOSN/ST/IPI/PIS/COFINS/DIFAL (sem campo no gerador — fora do
-contrato). Para geração local de NFC-e, use `POST /v1/nfce/gerar`; não há autorização ou transmissão.
-Frete, seguro e outras despesas **entram** no total; frete > 0 exige modalidade diferente
-de 9 ("sem ocorrência de transporte").
-
-## 4. CT-e e MDF-e
-
-- [ ] **4.1** Credenciamento específico do transportador na UF.
-- [ ] **4.2** Gerar e assinar por `POST /v1/transportes/cte` e `/v1/transportes/mdfe` (devolvem XML, não
-      transmitem).
-- [ ] **4.3** Transmitir pelo canal do dono.
-
-## 5. Como parar
-
-- **Parar tudo:** `docker compose stop api worker` (o banco e o Redis podem ficar de pé).
-- **Parar só a emissão:** `NFSE_ADAPTER=mock` (não emite) ou revogar a chave do tenant
-  (`POST /v1/admin/tenants/{tenant_id}/revogar-chave`, quando `ADMIN_API_TOKEN` estiver configurado).
-- **Parar um tenant específico:** a mesma rota, com `encerrar_vinculos=true`, encerra todas as chaves dele e as autorizações a
-  outros consumidores. As chaves dos outros tenants seguem válidas.
-- **Rollback de release:** voltar a imagem anterior no `docker compose` e rodar
-  `python -m alembic downgrade -1` **só** se a migration nova for a causa (toda migration deste repositório
-  tem teste upgrade → downgrade → upgrade).
-
-## 6. Cancelamento — onde é permitido
-
-| Documento | Cancelamento | Observação |
-|---|---|---|
-| NFS-e nacional | **permitido** (`POST /v1/emissoes/{id}/cancelamento`, `c_motivo` + `x_motivo`) | exige janela e motivo válidos; conferir `GET /v1/emissoes/cancelamento/motivos` |
-| NF-e | **não há rota** | evento depende de transmissão, que não existe aqui |
-| CT-e / MDF-e | **não há rota** | idem |
-
-Cancelar é ato fiscal: faça no ambiente em que a emissão aconteceu. Cancelar em produção uma nota emitida
-em homologação (ou o contrário) não existe.
-
-## 7. O que **não** fazer
-
-- Não ligar `ambiente: "producao"` para "ver se funciona". Produção Restrita existe para isso.
-- Não editar XML assinado à mão: qualquer alteração invalida a assinatura.
-- Não transmitir com certificado de terceiro ou procuração: bloqueado pelo ADR 0005.
-- Não transmitir NFC-e: a rota `/v1/nfce/gerar` só gera/assina localmente e devolve `transmitido=false`.
-- Não repetir emissão trocando a `Idempotency-Key` para "resolver" erro: isso cria documento novo.
-
-## 8. Evidência mínima para considerar "primeira emissão feita"
-
-1. `GET /v1/me/certificados/saude` mostrando A1 válido na data.
-2. `GET /v1/emissoes/{id}` com `codigo_status` de autorização e a `chave`.
-3. Representação em PDF conferida.
-4. Data, UF, município, série e número registrados no controle interno do dono.
-
-Sem esses quatro, o estado é "tentou", não "emitiu".
+Sem os quatro, o estado é "tentou", não "emitiu".
