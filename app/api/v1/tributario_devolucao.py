@@ -5,13 +5,14 @@ Só calcula: nada é gravado, e nada sai para a rede. O motor está em `app.cont
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import tenant_atual
-from app.contrato_v2 import tributos_devolucao
+from app.contrato_v2 import calculo_fora_do_laco, tributos_devolucao
+from app.contrato_v2.calculo_fora_do_laco import ComoVeio
 from app.contrato_v2.tributos_devolucao_schemas import (
     ForaDosCamposOut,
     ProntoParaDevolverOut,
@@ -24,9 +25,7 @@ from app.contrato_v2.tributos_venda_schemas import (
     RecusaDaVendaOut,
     Situacao,
 )
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
-from app.tributario.regimes import ErroDeEntrada
 
 router = APIRouter(prefix="/tributario", tags=["tributario"])
 
@@ -66,16 +65,25 @@ class TributosDaDevolucaoOut(BaseModel):
     "/devolucao/calcular",
     response_model=TributosDaDevolucaoOut,
     summary="Tributos da devolução, total ou em partes, pelos valores da nota original",
-    responses={422: {"description": "PEDIDO_INVALIDO: formato ou chave de acesso inválida"}},
+    responses={
+        422: {"description": "PEDIDO_INVALIDO: formato ou chave de acesso inválida"},
+        503: {
+            "description": "CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`"
+        },
+    },
 )
-def calcular_devolucao(
-    pedido: TributosDaDevolucaoIn, tenant: Tenant = Depends(tenant_atual)
-) -> TributosDaDevolucaoOut:
-    """Síncrona de propósito, como a da venda: é só conta, e roda fora do laço de eventos."""
-    try:
-        calculada = tributos_devolucao.calcular(pedido)
-    except ErroDeEntrada as exc:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc), motivo=exc.motivo
-        ) from exc
-    return TributosDaDevolucaoOut.model_validate(calculada)
+async def calcular_devolucao(
+    request: Request,
+    pedido: Annotated[Any, Body(), ComoVeio(TributosDaDevolucaoIn)],
+    tenant: Tenant = Depends(tenant_atual),
+) -> Response:
+    return await calculo_fora_do_laco.responder(devolucao_em_json, request, pedido)
+
+
+def devolucao_em_json(corpo: bytes) -> bytes:
+    pedido = calculo_fora_do_laco.ler(TributosDaDevolucaoIn, corpo)
+    return tributos_da_devolucao(pedido).model_dump_json().encode()
+
+
+def tributos_da_devolucao(pedido: TributosDaDevolucaoIn) -> TributosDaDevolucaoOut:
+    return TributosDaDevolucaoOut.model_validate(tributos_devolucao.calcular(pedido))

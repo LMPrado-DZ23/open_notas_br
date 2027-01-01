@@ -294,13 +294,16 @@ def cliente_real_com_rede_trocada(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def pdf_em_thread(monkeypatch):
-    """O PDF sai numa thread deste processo: o dublê do gerador vale e a cobertura enxerga o desenho.
+    """O PDF e o cálculo grande saem numa thread deste processo: o dublê vale e a cobertura enxerga o que roda.
 
-    O processo à parte da produção é conferido em `tests/test_pdf_fora_do_laco.py`, que devolve o original.
+    O processo à parte da produção é conferido em `tests/test_pdf_fora_do_laco.py` e `tests/test_tributos_processo.py`, que
+    devolvem o original.
     """
+    from app.contrato_v2 import calculo_fora_do_laco
     from app.danfe import fora_do_laco
 
     monkeypatch.setattr(fora_do_laco, "executar", asyncio.to_thread)
+    monkeypatch.setattr(calculo_fora_do_laco, "executar", asyncio.to_thread)
 
 
 @pytest.fixture(autouse=True)

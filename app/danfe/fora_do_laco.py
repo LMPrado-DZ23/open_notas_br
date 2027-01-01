@@ -21,7 +21,7 @@ import os
 import pickle
 import signal
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass
@@ -38,6 +38,9 @@ from app.danfe import avisos_do_impresso
 from app.danfe.base import ErroRepresentacao
 from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
 
+#: O que o filho que desenha importa, e como o erro chama o trabalho dele.
+GERADORES = ("app.danfe", "app.danfse.service")
+GERACAO_DO_PDF = "a geração do PDF"
 #: Quanto a importação dos geradores pode levar num filho novo.
 PRAZO_DE_PARTIDA_S = 60.0
 #: Quanto um pedido espera por vaga, e quantos esperam, antes de a API responder que está ocupada. Quem espera segura uma
@@ -57,24 +60,26 @@ class _FilhoParado(Exception):
     """O processo filho não partiu ou terminou sem responder (falta de memória, por exemplo)."""
 
 
-def _enviavel(exc: Exception) -> Exception:
+def _enviavel(exc: Exception, trabalho: str) -> Exception:
     """A própria exceção, se ela atravessa o cano; senão, uma que atravessa, com o tipo no texto."""
     if isinstance(exc, etree.XMLSyntaxError):
         return ErroRepresentacao(str(exc))
     try:
         pickle.loads(pickle.dumps(exc))  # nosec B301 - o que este processo acabou de serializar
     except Exception:
-        return RuntimeError(f"a geração do PDF falhou: {type(exc).__name__}")
+        return RuntimeError(f"{trabalho} falhou: {type(exc).__name__}")
     return exc
 
 
-def _atender(cano: Connection) -> None:
+def _atender(
+    cano: Connection, modulos: Sequence[str] = GERADORES, trabalho: str = GERACAO_DO_PDF
+) -> None:
     """Corpo do filho: um pedido por vez, até o cano fechar."""
-    os.environ.clear()  # o gerador só desenha: chave-mestra, senha do banco e tokens não são dele
+    os.environ.clear()  # só desenha ou calcula: chave-mestra, senha do banco e tokens não são dele
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C é da API, que fecha o cano
     # Antes do primeiro pedido, para a importação não contar no prazo dele.
-    importlib.import_module("app.danfe")
-    importlib.import_module("app.danfse.service")
+    for modulo in modulos:
+        importlib.import_module(modulo)
     cano.send(None)
     while True:
         try:
@@ -87,16 +92,16 @@ def _atender(cano: Connection) -> None:
             with avisos_do_impresso.coletar() as ausentes:
                 resposta = (True, (funcao(*args, **kwargs), ausentes))
         except Exception as exc:
-            resposta = (False, _enviavel(exc))
+            resposta = (False, _enviavel(exc, trabalho))
         cano.send(resposta)
 
 
 class _Filho:
-    def __init__(self) -> None:
+    def __init__(self, modulos: Sequence[str], trabalho: str) -> None:
         contexto = multiprocessing.get_context("spawn")
         self._cano, do_filho = contexto.Pipe()
         self.processo = contexto.Process(
-            target=_atender, args=(do_filho,), name="gerador-de-pdf", daemon=True
+            target=_atender, args=(do_filho, modulos, trabalho), name=trabalho, daemon=True
         )
         self.processo.start()
         do_filho.close()
@@ -143,6 +148,10 @@ class Gerador:
     própria fila: a vaga que sobra atende os outros.
     """
 
+    #: O que o filho importa antes do primeiro pedido, e como o erro chama o trabalho dele.
+    modulos: Sequence[str] = GERADORES
+    trabalho = GERACAO_DO_PDF
+
     def __init__(
         self,
         vagas: int,
@@ -168,7 +177,7 @@ class Gerador:
             while not (filho := self._livres.pop()).processo.is_alive():
                 filho.encerrar()
             return filho
-        return _Filho()
+        return _Filho(self.modulos, self.trabalho)
 
     def _no_filho(self, pedido: tuple[Any, ...]) -> tuple[bool, Any]:
         filho = self._filho()
@@ -204,7 +213,7 @@ class Gerador:
             chave in self._cotas and self._cotas[chave].pedidos >= vagas + fila
             for chave, (vagas, fila) in limites.items()
         ):
-            raise _ocupado(self._codigo_ocupado)
+            raise self._sem_vaga()
         self._pedidos += 1
         cotas = [
             self._cotas.setdefault(chave, _Cota(asyncio.Semaphore(vagas)))
@@ -234,7 +243,7 @@ class Gerador:
             pedido = self._threads.submit(self._no_filho, (funcao, args, kwargs))
         except TimeoutError as exc:
             soltar()
-            raise _ocupado(self._codigo_ocupado) from exc
+            raise self._sem_vaga() from exc
         except BaseException:
             soltar()
             raise
@@ -253,14 +262,12 @@ class Gerador:
             na_fila = pedido.cancel()
             await asyncio.wait({fim})
             if na_fila:
-                raise _ocupado(self._codigo_ocupado)
+                raise self._sem_vaga()
             deu_certo, valor = fim.result()
         except TimeoutError as exc:
-            raise ErroRepresentacao(
-                f"a geração do PDF passou de {self._prazo_s:g} s e foi interrompida"
-            ) from exc
+            raise self._passou_do_prazo() from exc
         except _FilhoParado as exc:
-            raise _ocupado(self._codigo_ocupado) from exc
+            raise self._sem_vaga() from exc
         finally:
             pedido.cancel()
         if not deu_certo:
@@ -268,6 +275,14 @@ class Gerador:
         pdf, ausentes = valor
         avisos_do_impresso.registrar_ausentes(ausentes)
         return pdf
+
+    def _sem_vaga(self) -> ErroDeCliente:
+        return _ocupado(self._codigo_ocupado)
+
+    def _passou_do_prazo(self) -> Exception:
+        return ErroRepresentacao(
+            f"{self.trabalho} passou de {self._prazo_s:g} s e foi interrompida"
+        )
 
     def encerrar(self) -> None:
         self._threads.shutdown(cancel_futures=True)

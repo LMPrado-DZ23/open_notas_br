@@ -67,6 +67,8 @@ class CodigoErro(StrEnum):
     GERADOR_DE_PDF_OCUPADO = "GERADOR_DE_PDF_OCUPADO"
     #: As vagas de decodificação de logotipo estão tomadas (`app.api.v1.logos`). Nada muda.
     LOGO_OCUPADO = "LOGO_OCUPADO"
+    #: As vagas do cálculo de pedido grande estão tomadas (`app.contrato_v2.calculo_fora_do_laco`).
+    CALCULO_OCUPADO = "CALCULO_OCUPADO"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
@@ -553,6 +555,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Logotipos demais sendo processados",
         mensagem="há logotipos demais sendo processados agora; nada foi alterado",
         proxima_acao="repita depois do tempo de `Retry-After`",
+    ),
+    CodigoErro.CALCULO_OCUPADO: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Cálculos grandes demais em andamento",
+        mensagem="há cálculos de muitos itens em andamento agora; nada foi calculado nem gravado",
+        proxima_acao="repita o mesmo pedido depois do tempo de `Retry-After`; um cálculo grande por vez não é recusado",
     ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,

@@ -6,24 +6,27 @@ Percorre o modelo do Pydantic e, onde ele aceita árvore livre, o leiaute oficia
 from __future__ import annotations
 
 import copy
+import json
 import types
 from collections.abc import Iterator
 from typing import Annotated, Any, Union, get_args, get_origin
 
 import pytest
-from app.api.v1.tributario_devolucao import calcular_devolucao
-from app.api.v1.tributario_venda import calcular_venda
+from app.api.v1.tributario_devolucao import devolucao_em_json
+from app.api.v1.tributario_venda import venda_em_json
+from app.contrato_v2.calculo_fora_do_laco import CorpoInvalido
 from app.contrato_v2.tributos_devolucao_schemas import TributosDaDevolucaoIn
 from app.contrato_v2.tributos_venda_schemas import TributosDaVendaIn
-from app.core.catalogo_erros import ErroDeCliente
 from app.nfe import leiaute
-from pydantic import BaseModel, ValidationError
+from app.tributario.regimes import ErroDeEntrada
+from pydantic import BaseModel
 
 from tests.test_tributos_devolucao import MONO, _original
 from tests.tributos_devolucao_comum import devolucao
 from tests.tributos_venda_comum import CUMULATIVO, INTEGRAL, MAIO, icms, item, venda
 
 Caminho = tuple[str, ...]
+ROTAS = {"venda": venda_em_json, "devolucao": devolucao_em_json}
 SEM_CONTRIBUICAO = {"PIS": None, "COFINS": None}
 
 
@@ -77,15 +80,11 @@ def _posto(pedido: dict[str, Any], caminho: Caminho, *valor: Any) -> dict[str, A
 def _pela_rota(rota: str, pedido: dict[str, Any]) -> Any:
     """A resposta, ou onde o pedido foi recusado. Qualquer outra exceção é o 500 que este arquivo procura."""
     try:
-        if rota == "venda":
-            return calcular_venda(TributosDaVendaIn(**pedido), tenant=None).model_dump(mode="json")
-        return calcular_devolucao(TributosDaDevolucaoIn(**pedido), tenant=None).model_dump(
-            mode="json"
-        )
-    except ValidationError as exc:
-        return [(erro["type"], erro["loc"]) for erro in exc.errors()]
-    except ErroDeCliente as exc:
-        return exc.extras, exc.detalhe
+        return json.loads(ROTAS[rota](json.dumps(pedido).encode()))
+    except CorpoInvalido as exc:
+        return [(erro["type"], erro["loc"]) for erro in exc.erros]
+    except ErroDeEntrada as exc:
+        return exc.motivo, str(exc)
 
 
 def _bases(rota: str) -> list[dict[str, Any]]:

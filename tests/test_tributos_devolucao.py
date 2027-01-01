@@ -13,8 +13,8 @@ from fractions import Fraction
 from typing import Any
 
 import pytest
-from app.api.v1.tributario_devolucao import calcular_devolucao
-from app.api.v1.tributario_venda import calcular_venda
+from app.api.v1.tributario_devolucao import tributos_da_devolucao
+from app.api.v1.tributario_venda import tributos_da_venda
 from app.contrato_v2.pedido import PedidoV2In, converter
 from app.contrato_v2.tributos_devolucao_schemas import TributosDaDevolucaoIn
 from app.contrato_v2.tributos_venda_schemas import TributosDaVendaIn
@@ -70,13 +70,13 @@ def _original(
         **({"simples_regime_regular": False} if not normal and quando.year > 2026 else {}),
         **(escolhas or {}),
     )
-    pronta = calcular_venda(TributosDaVendaIn(**pedido), tenant=None).model_dump(mode="json")
+    pronta = tributos_da_venda(TributosDaVendaIn(**pedido)).model_dump(mode="json")
     assert pronta["situacao"] == "calculado", pronta
     return pedido_v2(pedido, pronta)
 
 
 def _calcular(pedido: dict[str, Any]) -> dict[str, Any]:
-    return calcular_devolucao(TributosDaDevolucaoIn(**pedido), tenant=None).model_dump(mode="json")
+    return tributos_da_devolucao(TributosDaDevolucaoIn(**pedido)).model_dump(mode="json")
 
 
 def _aceita(pedido: dict[str, Any], resposta: dict[str, Any]) -> None:
@@ -795,9 +795,7 @@ async def test_cupom_devolvido_por_nota_de_entrada(cliente, tenant_pronto, quem,
         data_emissao=quando.isoformat(),
         **extra,
     )
-    pronta = calcular_venda(TributosDaVendaIn(**pedido_da_venda), tenant=None).model_dump(
-        mode="json"
-    )
+    pronta = tributos_da_venda(TributosDaVendaIn(**pedido_da_venda)).model_dump(mode="json")
     original = pedido_v2(pedido_da_venda, pronta)
     for antes, agora in em_partes("3.0000", 2):
         pedido = devolucao(original, antes=[antes], agora=[agora], modelo="65")

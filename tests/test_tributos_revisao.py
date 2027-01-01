@@ -12,12 +12,12 @@ from datetime import date
 from typing import Any
 
 import pytest
-from app.api.v1.tributario_devolucao import calcular_devolucao
-from app.api.v1.tributario_venda import calcular_venda
+from app.api.v1.tributario_devolucao import tributos_da_devolucao
+from app.api.v1.tributario_venda import tributos_da_venda
 from app.contrato_v2.pedido import PedidoV2In, converter
 from app.contrato_v2.tributos_devolucao_schemas import TributosDaDevolucaoIn
 from app.contrato_v2.tributos_venda_schemas import TributosDaVendaIn
-from app.core.catalogo_erros import ErroDeCliente
+from app.tributario.regimes import ErroDeEntrada
 from pydantic import ValidationError
 
 from notasbr.chave import montar_chave
@@ -40,11 +40,11 @@ SEM_CONTRIBUICAO = {"PIS": None, "COFINS": None}
 
 
 def _vender(pedido: dict[str, Any]) -> dict[str, Any]:
-    return calcular_venda(TributosDaVendaIn(**pedido), tenant=None).model_dump(mode="json")
+    return tributos_da_venda(TributosDaVendaIn(**pedido)).model_dump(mode="json")
 
 
 def _devolver(pedido: dict[str, Any]) -> dict[str, Any]:
-    return calcular_devolucao(TributosDaDevolucaoIn(**pedido), tenant=None).model_dump(mode="json")
+    return tributos_da_devolucao(TributosDaDevolucaoIn(**pedido)).model_dump(mode="json")
 
 
 # ------------------------------------------------------------------ ICMS desonerado deduzido do preço
@@ -320,9 +320,9 @@ def test_chave_impossivel_e_erro_do_pedido(chave, regra, com_ibs) -> None:
     if not com_ibs:
         del original["itens"][0]["IBSCBS"]
     pedido = devolucao(original, regime="lucro_real") | {"chave_original": chave}
-    with pytest.raises(ErroDeCliente) as erro:
+    with pytest.raises(ErroDeEntrada) as erro:
         _devolver(pedido)
-    assert erro.value.extras["motivo"] == "CHAVE_INVALIDA" and regra in str(erro.value)
+    assert erro.value.motivo == "CHAVE_INVALIDA" and regra in str(erro.value)
 
 
 @pytest.mark.parametrize("aamm", ["0601", "2601", "2612"])
@@ -460,7 +460,7 @@ def test_corpo_da_venda_malformado_nunca_quebra() -> None:
     for pedido, caminho in pedidos:
         try:
             resposta = _vender(pedido)
-        except (ValidationError, ErroDeCliente):  # os dois são 422
+        except (ValidationError, ErroDeEntrada):  # os dois são 422
             continue
         assert resposta["situacao"] in {"recusado", "pendente", "calculado"}, caminho
 

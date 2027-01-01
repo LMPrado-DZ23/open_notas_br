@@ -576,7 +576,8 @@ export type CodigoErro =
   | "LOGO_GRANDE_DEMAIS"
   | "LOGO_PIXELS_DEMAIS"
   | "LOGO_ILEGIVEL"
-  | "LOGO_OCUPADO";
+  | "LOGO_OCUPADO"
+  | "CALCULO_OCUPADO";
 
 /** Integra Contador (ADR 0042): ambiente do simulador em processo ou do gateway do Serpro. */
 export type AmbienteIntegra = "simulacao" | "producao";

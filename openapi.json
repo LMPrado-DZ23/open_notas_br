@@ -16391,7 +16391,6 @@
           "tributario"
         ],
         "summary": "Tributos da venda inteira, prontos para o pedido /v2 da NF-e e da NFC-e",
-        "description": "Síncrona de propósito: uma venda grande é só conta, e roda fora do laço de eventos.",
         "operationId": "calcular_venda_v1_tributario_venda_calcular_post",
         "parameters": [
           {
@@ -16437,6 +16436,9 @@
           "422": {
             "description": "PEDIDO_INVALIDO: formato, desconto maior que a venda, frete sem mercadoria, item sem valor ou total que não cabe no leiaute (com `motivo`)"
           },
+          "503": {
+            "description": "CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`"
+          },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
@@ -16449,7 +16451,6 @@
           "tributario"
         ],
         "summary": "Tributos da devolução, total ou em partes, pelos valores da nota original",
-        "description": "Síncrona de propósito, como a da venda: é só conta, e roda fora do laço de eventos.",
         "operationId": "calcular_devolucao_v1_tributario_devolucao_calcular_post",
         "parameters": [
           {
@@ -16494,6 +16495,9 @@
           },
           "422": {
             "description": "PEDIDO_INVALIDO: formato ou chave de acesso inválida"
+          },
+          "503": {
+            "description": "CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"

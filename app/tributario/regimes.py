@@ -286,6 +286,10 @@ class ErroDeEntrada(ValueError):
         super().__init__(detalhe)
         self.motivo = motivo
 
+    def __reduce__(self) -> tuple[type[ErroDeEntrada], tuple[str, str]]:
+        """Volta inteira do processo à parte: o `pickle` recriaria a exceção só com o `detalhe`."""
+        return type(self), (self.motivo, str(self))
+
 
 class RegimeNaoSuportado(Exception):
     """Regime que este cálculo não cobre, com o caminho que existe e a fonte que falta."""

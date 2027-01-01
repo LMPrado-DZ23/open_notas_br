@@ -13,13 +13,13 @@ from fractions import Fraction
 from typing import Any
 
 import pytest
-from app.api.v1.tributario_venda import calcular_venda
+from app.api.v1.tributario_venda import tributos_da_venda
 from app.contrato_v2.pedido import PedidoV2In, converter
 from app.contrato_v2.tributos_venda import ratear
 from app.contrato_v2.tributos_venda_campos import CAMPOS_DO_ICMS
 from app.contrato_v2.tributos_venda_schemas import TributosDaVendaIn
-from app.core.catalogo_erros import ErroDeCliente
 from app.rtc.tabelas import _dados as tabela_de_classificacao
+from app.tributario.regimes import ErroDeEntrada
 
 from tests.contrato_v2_comum import DESTINATARIO
 from tests.test_tributos_venda_tabela import NS, ROTA, calcular, emitir
@@ -55,7 +55,7 @@ DE_FORA = {
 
 
 def _calcular(pedido: dict[str, Any]) -> dict[str, Any]:
-    return calcular_venda(TributosDaVendaIn(**pedido), tenant=None).model_dump(mode="json")
+    return tributos_da_venda(TributosDaVendaIn(**pedido)).model_dump(mode="json")
 
 
 def _aceita(pedido: dict[str, Any], **extra: Any) -> dict[str, Any]:
@@ -83,9 +83,9 @@ def _recusas(pedido: dict[str, Any]) -> dict[str, str]:
 
 
 def _motivo(pedido: dict[str, Any]) -> str:
-    with pytest.raises(ErroDeCliente) as exc:
+    with pytest.raises(ErroDeEntrada) as exc:
         _calcular(pedido)
-    return exc.value.extras["motivo"]
+    return exc.value.motivo
 
 
 def _real(*itens: dict[str, Any], **extra: Any) -> dict[str, Any]:

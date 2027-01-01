@@ -5,14 +5,15 @@ Só calcula: nada é gravado, e nada sai para a rede. O motor está em `app.cont
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from app.api.deps import tenant_atual
 from app.api.v1.tributario import MemoriaRegimeOut, memoria_out
-from app.contrato_v2 import tributos_venda
+from app.contrato_v2 import calculo_fora_do_laco, tributos_venda
+from app.contrato_v2.calculo_fora_do_laco import ComoVeio
 from app.contrato_v2.tributos_venda_schemas import (
     AcrescimosOut,
     AvisoDaVendaOut,
@@ -22,9 +23,7 @@ from app.contrato_v2.tributos_venda_schemas import (
     Situacao,
     TributosDaVendaIn,
 )
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
-from app.tributario.regimes import ErroDeEntrada
 
 router = APIRouter(prefix="/tributario", tags=["tributario"])
 
@@ -65,19 +64,30 @@ class TributosDaVendaOut(BaseModel):
     responses={
         422: {
             "description": "PEDIDO_INVALIDO: formato, desconto maior que a venda, frete sem mercadoria, item sem valor ou total que não cabe no leiaute (com `motivo`)"
-        }
+        },
+        503: {
+            "description": "CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`"
+        },
     },
 )
-def calcular_venda(
-    pedido: TributosDaVendaIn, tenant: Tenant = Depends(tenant_atual)
-) -> TributosDaVendaOut:
-    """Síncrona de propósito: uma venda grande é só conta, e roda fora do laço de eventos."""
-    try:
-        venda = tributos_venda.calcular(pedido)
-    except ErroDeEntrada as exc:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc), motivo=exc.motivo
-        ) from exc
+async def calcular_venda(
+    request: Request,
+    pedido: Annotated[Any, Body(), ComoVeio(TributosDaVendaIn)],
+    tenant: Tenant = Depends(tenant_atual),
+) -> Response:
+    return await calculo_fora_do_laco.responder(venda_em_json, request, pedido)
+
+
+def venda_em_json(corpo: bytes) -> bytes:
+    return (
+        tributos_da_venda(calculo_fora_do_laco.ler(TributosDaVendaIn, corpo))
+        .model_dump_json()
+        .encode()
+    )
+
+
+def tributos_da_venda(pedido: TributosDaVendaIn) -> TributosDaVendaOut:
+    venda = tributos_venda.calcular(pedido)
     return TributosDaVendaOut(
         situacao=venda.situacao,
         crt=venda.crt,
