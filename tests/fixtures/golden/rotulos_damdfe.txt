@@ -32,7 +32,7 @@ Protocolo de autorização
 Chave de Acesso
 Protocolo de autorização = 005350000000003 21/01/2025 08:05:00
 Chave de Acesso = 3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212
-3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212 = Consulte em https://www.exemplo.fazenda.gov.br/mdfe/qrcode
+3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212 = Consulte em https://dfe-portal.svrs.rs.gov.br/MDFe/consulta
 Veículo
 Condutor
 Veículo = Placa
