@@ -5,6 +5,20 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## Não lançado
 
+### O que a integração de um parceiro precisava
+
+* **Mudança de comportamento:** nos atalhos `/v1/integracoes/*`, desfecho desconhecido passa de `422` para `504`
+  (`AUTORIZADOR_TIMEOUT`, com `invoice_id` e `pode_ter_sido_processada`). Recusa certa continua `422`, agora com o
+  `invoice_id` quando a fatura existe. O mesmo `evento_id` concilia e nunca emite outra nota.
+* Os atalhos aceitam `ambiente`; sem ele é homologação. `producao` passa pela mesma trava de `/v1/emissoes` (modelo
+  habilitado e escopo `producao`). Quem já mandava esse campo passa a ser atendido por ele; outro texto é `422`.
+* Webhooks novos `nfse.cancelada` e `nfse.rejeitada`; `nfse.substituida` também na substituição municipal. Um aviso por
+  fato, na transação do desfecho.
+* **Mudança de comportamento:** a substituição de nota emitida pelo `/v2` avisa só `documento.estado_alterado`, sem o
+  `nfse.substituida` a mais.
+* `/v2/vendas` devolve o `invoice_id` da NFS-e, e o `409` de chave reutilizada em `/v1/emissoes` traz
+  `codigo: IDEMPOTENCIA_CONFLITO`.
+
 ### Guia do Brizu: nota de serviço e de produto
 
 * `docs/integrations/brizu.md` cobre NFS-e, NFC-e, NF-e, o atendimento com os dois (duas notas), consulta, cancelamento,

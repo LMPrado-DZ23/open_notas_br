@@ -89,6 +89,7 @@ from app.nfse.servico import (
     _reservar_numero_dps_no_banco,
     _tentar_recuperar,
     aplicar_grupos,
+    avisar_desfecho,
     como_ambiguo,
     decidir_rota_da_emissao,
     documento_autorizado,
@@ -859,22 +860,8 @@ async def _cancelar_substituida(
 async def _notificar_substituida(
     sessao: AsyncSession, tenant: Tenant, original: Invoice, vinculo: dict[str, str]
 ) -> None:
-    """Webhook `nfse.substituida` da nota antiga. Notificação não desfaz a troca: falha vai para o log."""
-    from app.webhooks import service as webhook_service
-
-    try:
-        await webhook_service.enfileirar(
-            sessao,
-            tenant,
-            tipo_evento="nfse.substituida",
-            payload={"invoice_id": str(original.id), **vinculo},
-            consumidor_origem=original.consumidor_id,
-        )
-    except Exception as exc:
-        logger.warning(
-            "webhook_nao_enfileirado",
-            extra={"invoice_id": str(original.id), "erro": str(exc)[:200]},
-        )
+    """Webhook `nfse.substituida` da nota antiga; no `/v2`, o `documento.estado_alterado` dela."""
+    await avisar_desfecho(sessao, tenant, original, "nfse.substituida", dict(vinculo))
 
 
 def _situacao(substituta: Invoice, eventos: Sequence[InvoiceEvent]) -> str:

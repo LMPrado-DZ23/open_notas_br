@@ -329,7 +329,11 @@ async def reconsultar(
     Serve ao cancelamento e aos eventos do catálogo. Só pergunta, nunca reenvia, e nenhuma trava atravessa a rede. Quem
     chama confirma a transação. `ErroSefin` quando a consulta não é conclusiva.
     """
-    from app.nfse.servico import CertificadoAusente, _cliente_da_reconciliacao
+    from app.nfse.servico import (
+        CertificadoAusente,
+        _cliente_da_reconciliacao,
+        avisar_cancelamento,
+    )
 
     requisicao = dict(iniciado.requisicao or {})
     sequencia = iniciado.sequencia
@@ -387,6 +391,7 @@ async def reconsultar(
                 resposta=RespostaEvento(evento_xml=xml),
             )
             await sessao.flush()
+            await avisar_cancelamento(sessao, tenant, invoice, documento)
         return gravado
     if gravado is None and xml is None:
         return None

@@ -109,8 +109,11 @@ from app.nfse.servico import (
     _notificar_autorizacao,
     _registrar_evento,
     _registrar_falha,
+    avisar_cancelamento,
+    avisar_desfecho,
     conferir_venda_da_fatura,
     depois_da_rede,
+    documento_autorizado,
     encerrar_sem_envio,
     registrar_sem_desfecho,
 )
@@ -590,6 +593,7 @@ async def _persistir(
             resposta={"chave": documento.chave, "numero_nfse": nfse.numero},
             fiscal_document_id=documento.id,
         )
+        await avisar_cancelamento(sessao, tenant, invoice, documento)
         return documento
     invoice.status = StatusFatura.AUTORIZADA
     await sessao.flush()
@@ -947,6 +951,18 @@ async def cancelar_substituida(
         )
     )
     await sessao.flush()
+    substituta = await documento_autorizado(sessao, nova)
+    await avisar_desfecho(
+        sessao,
+        tenant,
+        original,
+        "nfse.substituida",
+        {
+            "chave": documento.chave,
+            "substituta_invoice_id": str(nova.id),
+            "chave_substituta": None if substituta is None else substituta.chave,
+        },
+    )
 
 
 async def _nota_substituida(
@@ -1245,6 +1261,7 @@ async def cancelar(
         confirmacao=confirmacao,
     )
     await sessao.flush()
+    await avisar_cancelamento(sessao, tenant, invoice, documento)
     logger.info(
         "nfse_municipal_cancelada", extra={"invoice_id": str(invoice.id), "numero_nfse": numero}
     )
@@ -1301,6 +1318,7 @@ async def reconsultar_cancelamento(
             confirmacao="ConsultarNfsePorRps",
         )
         await sessao.flush()
+        await avisar_cancelamento(sessao, tenant, invoice, documento)
     return gravado, False
 
 

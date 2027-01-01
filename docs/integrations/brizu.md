@@ -159,7 +159,7 @@ Idempotency-Key: brizu:ag-9876
 ```
 
 O mesmo pedido de novo não gera segunda nota: devolve a primeira, com `200` e `ja_existia: true`. A mesma chave com
-outro conteúdo é `409`.
+outro conteúdo é `409`, com `codigo: "IDEMPOTENCIA_CONFLITO"`.
 
 <!-- exemplo: status=200 espera=ja_existia:true espera=invoice_id:{invoice_id} -->
 ```http
@@ -176,7 +176,7 @@ Idempotency-Key: brizu:ag-9876
 }
 ```
 
-<!-- exemplo: status=409 -->
+<!-- exemplo: status=409 espera=codigo:IDEMPOTENCIA_CONFLITO -->
 ```http
 POST /v1/emissoes
 Idempotency-Key: brizu:ag-9876
@@ -803,6 +803,24 @@ POST /v1/emissoes/{presa}/reconciliar
 POST /v1/emissoes/{presa}/reconciliar
 ```
 
+Recusa certa não é queda: o município ou a SEFIN disseram não, a resposta é `502` **sem**
+`pode_ter_sido_processada`, e sai o aviso `nfse.rejeitada`. Corrija o dado e emita com outra chave.
+
+<!-- exemplo: status=502 queda=recusa -->
+```http
+POST /v1/emissoes
+Idempotency-Key: brizu:ag-9890
+
+{
+  "valor": "90.00",
+  "descricao": "Corte feminino",
+  "ambiente": "homologacao",
+  "tomador_documento": "11144477735",
+  "tomador_nome": "Cliente Exemplo",
+  "referencia_externa": "ag-9890"
+}
+```
+
 ### 7.2 Produto
 
 Na simulação, `cenario_simulacao: "sem_resposta"` reproduz a queda. A resposta é `504`. Abaixo, "corpo de 2.2" é o
@@ -967,12 +985,13 @@ reenviados por até 72 horas, e outro `4xx` encerra a entrega. O mesmo aviso pod
 | `webhook-event` | Quando | Campos para achar a nota |
 |---|---|---|
 | `nfse.autorizada` | NFS-e autorizada, inclusive a substituta | `invoice_id`, `idempotency_key` |
-| `nfse.substituida` | a NFS-e antiga foi substituída | `invoice_id` |
+| `nfse.substituida` | a NFS-e antiga foi substituída (não sai `nfse.cancelada` para ela) | `invoice_id` |
+| `nfse.cancelada` | a NFS-e foi cancelada | `invoice_id`, `idempotency_key` |
+| `nfse.rejeitada` | o município ou a SEFIN recusou a NFS-e | `invoice_id`, `idempotency_key`, `codigos` |
 | `documento.estado_alterado` | NFC-e ou NF-e mudou de estado | `modelo`, `referencia`, `estado` |
 | `evento.registrado` | evento (cancelamento) registrado | `modelo`, `referencia`, `evento` |
 
-**Não há aviso de NFS-e cancelada nem rejeitada** nestas rotas: o desfecho vem na resposta da própria chamada, ou na
-consulta.
+Cada fato avisa uma vez, venha o desfecho da chamada, da reconciliação ou da varredura do motor.
 
 A assinatura segue o Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`). Atenção: o `segredo`
 devolvido por `/v1/me/webhook` é um texto sem o prefixo `whsec_`; a chave do HMAC são os bytes desse texto. Numa
@@ -1026,5 +1045,5 @@ Detalhes, rotação de segredo e reenvio: [`../WEBHOOKS.md`](../WEBHOOKS.md).
 
 `POST /v2/vendas` registra a venda e deixa uma regra da empresa decidir o documento e a hora (no registro ou no
 pagamento confirmado). Cada venda tem uma natureza só, então serviço e produto continuam sendo duas vendas. Para o
-serviço, a resposta não traz o `invoice_id` (traz a chave `venda:{referencia}`), necessário para PDF, substituição e
-cancelamento: ache-o em `GET /v1/emissoes`. Por isso este guia usa as rotas diretas.
+serviço, o documento da resposta traz o `invoice_id` (além da chave `venda:{referencia}`), que é o das rotas de PDF,
+substituição e cancelamento. Este guia usa as rotas diretas.

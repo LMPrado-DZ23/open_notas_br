@@ -74,6 +74,19 @@ o protocolo da autorização está na prova do documento. `documento.autorizacao
 nenhuma tentativa da venda assinou (o `409 AUTORIZACAO_DE_OUTRO_XML` da reconsulta). A lista dos tipos está em
 [`integrations/contrato-v2.md`](integrations/contrato-v2.md).
 
+## Avisos da NFS-e (`/v1`)
+
+| `webhook-event` | Fato | Campos |
+|---|---|---|
+| `nfse.autorizada` | nota autorizada, inclusive a substituta (com `substitui`) | `invoice_id`, `idempotency_key`, `chave`, `valor`, `competencia`, `tipo_documento` |
+| `nfse.cancelada` | nota cancelada | `invoice_id`, `idempotency_key`, `chave`, `tipo_documento` |
+| `nfse.substituida` | a nota antiga foi substituída; não sai `nfse.cancelada` para ela | `invoice_id` e o vínculo com a substituta |
+| `nfse.rejeitada` | recusa do município ou da SEFIN | `invoice_id`, `idempotency_key`, `tipo_documento`, `codigos` |
+
+Nacional e municipal. Cada fato avisa uma vez, na mesma transação que grava o desfecho, também quando ele vem da
+reconciliação ou da varredura. A nota emitida pelo `/v2` não repete estes avisos: avisa o `documento.estado_alterado` dela,
+mesmo cancelada pela `/v1`.
+
 ## Aviso de serviço (`servico.degradado`)
 
 O corpo traz `servico` (o circuito), `estado` (`degradado` ou `normalizado`), `sequencia_aviso` e `ocorrido_em`. Sai no

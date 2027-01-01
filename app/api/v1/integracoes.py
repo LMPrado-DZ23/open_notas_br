@@ -57,7 +57,7 @@ HTTP_200 = 200
 HTTP_201 = 201
 HTTP_422 = 422
 
-RESPOSTAS = {
+RESPOSTAS: dict[int | str, dict[str, Any]] = {
     200: {"description": "Evento já processado (idempotente)"},
     403: {
         "description": (

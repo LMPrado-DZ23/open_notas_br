@@ -13,7 +13,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from app.db.models.enums import AmbienteFiscal, StatusFatura
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import Invoice
 from app.nfse import cancelamento as servico
 from app.nfse.adapter import RespostaEvento
@@ -38,6 +38,7 @@ class SessaoFalsa:
         self._documento = documento
         self.adicionados: list = []
         self.flushes = 0
+        self.info: dict = {}
 
     def add(self, objeto: object) -> None:
         self.adicionados.append(objeto)
@@ -79,6 +80,7 @@ def _documento(ambiente: str = "homologacao") -> SimpleNamespace:
         id=uuid.uuid4(),
         chave="5200258" + "1" * 43,
         ambiente=AmbienteFiscal(ambiente),
+        tipo_documento=TipoDocumento.NFSE,
         cancelado_em=None,
         # Nota do Emissor Nacional: sem a marca da rota municipal ABRASF.
         resposta_bruta=None,

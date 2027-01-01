@@ -55,6 +55,7 @@ from app.nfse.evento import (
     id_pedido_evento,
 )
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo, conferir_no_xsd
+from app.nfse.servico import avisar_cancelamento
 from app.nfse.simulada import adapter_da_nota, transporte_da_nota
 
 logger = logging.getLogger(__name__)
@@ -294,6 +295,7 @@ async def cancelar(
         sessao, invoice, documento, requisicao=requisicao, resposta=resposta
     )
     await sessao.flush()
+    await avisar_cancelamento(sessao, tenant, invoice, documento)
     logger.info(
         "nfse_cancelada",
         extra={"invoice_id": str(invoice.id), "chave": chave},

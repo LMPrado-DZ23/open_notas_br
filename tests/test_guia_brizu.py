@@ -95,7 +95,9 @@ def sefin(monkeypatch) -> SefinMockAdapter:
 
 
 def _derrubar(sefin: SefinMockAdapter, monkeypatch, queda: str) -> None:
-    """Só o próximo envio: a SEFIN gera a nota e a resposta não chega. Em `rede`, a consulta seguinte também não."""
+    """Só o próximo envio: a SEFIN gera a nota e a resposta não chega. Em `rede`, a consulta seguinte também não.
+
+    Em `recusa`, a SEFIN responde que não: nada é gerado."""
 
     def uma_vez(nome: str, antes: bool) -> None:
         original = getattr(sefin, nome)
@@ -108,6 +110,19 @@ def _derrubar(sefin: SefinMockAdapter, monkeypatch, queda: str) -> None:
 
         monkeypatch.setattr(sefin, nome, falhar)
 
+    if queda == "recusa":
+        sefin.falhar_emissao = ErroSefin(TipoErroFiscal.REJEICAO, "recusada")
+        emitir = sefin.emitir
+
+        def recusar(dps: bytes) -> Any:
+            monkeypatch.setattr(sefin, "emitir", emitir)
+            try:
+                return emitir(dps)
+            finally:
+                sefin.falhar_emissao = None
+
+        monkeypatch.setattr(sefin, "emitir", recusar)
+        return
     uma_vez("emitir", antes=True)
     if queda == "rede":
         uma_vez("consultar_dps", antes=False)
