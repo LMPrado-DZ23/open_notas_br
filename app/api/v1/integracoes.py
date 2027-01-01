@@ -421,6 +421,8 @@ async def _falha_com_nota(request: Request, exc: Exception, nota: dict[str, str]
         acao = f"{acao}. Para a repetição passar: {corpo['proxima_acao']}"
     elif codigo == CodigoErro.IDEMPOTENCIA_CONFLITO and not existe:
         acao = f"{acao}. Envie o mesmo conteúdo do primeiro envio"
+    elif "não emita outra" in corpo.get("proxima_acao", ""):
+        acao = corpo["proxima_acao"]  # a do próprio atalho, que cita a reconciliação
     corpo.update(
         status=status,
         invoice_id=nota["invoice_id"],

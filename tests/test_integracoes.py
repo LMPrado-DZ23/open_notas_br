@@ -21,7 +21,7 @@ from app.db.models.tenant import Tenant
 from app.integrations.base import ErroDeIntegracao, para_decimal
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
-from app.nfse import servico, tentativa
+from app.nfse import servico
 from app.nfse.adapter import SefinMockAdapter
 from app.nfse.emissao_municipal import ROTA_ABRASF
 from app.nfse.errors import ErroSefin, TipoErroFiscal
@@ -519,12 +519,10 @@ class TestProducao:
             cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
         )
         assert (await _atender(cliente, pronto, "prod-5", ambiente="producao")).status_code == 504
-        enviado = (
-            await sessao_db.scalars(
-                select(InvoiceEvent).where(InvoiceEvent.tipo == tentativa.ENVIO_INICIADO)
-            )
-        ).one()
-        enviado.requisicao = {**enviado.requisicao, "rota": ROTA_ABRASF}
+        # A última tentativa é o evento do desfecho, que repete a `requisicao` do envio: os dois mudam.
+        for evento in await sessao_db.scalars(select(InvoiceEvent)):
+            if evento.requisicao:
+                evento.requisicao = {**evento.requisicao, "rota": ROTA_ABRASF}
         await sessao_db.commit()
         antes = len(duble.chamadas)
 
