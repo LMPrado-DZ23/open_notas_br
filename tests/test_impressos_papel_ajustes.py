@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 from app.danfe import gerar
 from app.danfe.formatos import cep
+from lxml import etree
 
 from tests import golden_documentos as g
-from tests.impressos_comum import MM, XML_POR_REPRESENTACAO, ler_codigos_de_barras, ler_paginas
+from tests.impressos_comum import (
+    MM,
+    VARIANTES,
+    XML_POR_REPRESENTACAO,
+    ler_codigos_de_barras,
+    ler_paginas,
+)
 
 COM_QUADRO_CINZA = [("nfe", "danfe_simplificado"), ("nfse", "danfse")]
 
@@ -66,3 +75,53 @@ def test_coluna_do_tipo_nao_tem_vao_ate_o_cfop(documento, formato, xml) -> None:
         assert globalizado.topo == pytest.approx(tipo.y, abs=0.2)
         embaixo = [globalizado.y]
     assert cfop.topo == pytest.approx(embaixo[0], abs=0.2)
+
+
+def _simplificado(entregas: int, componentes: int) -> bytes:
+    """O CT-e Simplificado de exemplo com `entregas` cópias da primeira entrega, cada uma com `componentes` componentes."""
+    raiz = etree.fromstring(VARIANTES["cte", "dacte"]())
+    ns = "{http://www.portalfiscal.inf.br/cte}"
+    modelo = raiz.find(f".//{ns}det")
+    pai = modelo.getparent()
+    for antiga in pai.findall(f"{ns}det"):
+        pai.remove(antiga)
+    for antigo in modelo.findall(f"{ns}Comp"):
+        modelo.remove(antigo)
+    for n in range(componentes):
+        comp = etree.SubElement(modelo, f"{ns}Comp")
+        etree.SubElement(comp, f"{ns}xNome").text = f"TAXA {n}"
+        etree.SubElement(comp, f"{ns}vComp").text = "1.00"
+    for n in range(entregas):
+        det = copy.deepcopy(modelo)
+        det.set("nItem", str(n + 1))
+        pai.insert(n, det)
+    return etree.tostring(raiz)
+
+
+def _linhas_por_entrega(pdf: bytes) -> dict[str, set[int]]:
+    """Número da entrega → folhas em que há linha dela, pelos rótulos que abrem cada fila."""
+    folhas: dict[str, set[int]] = {}
+    atual = ""
+    for indice, pagina in enumerate(ler_paginas(pdf)):
+        for texto in pagina.textos:
+            if texto.texto.startswith("ENTREGA "):
+                atual = texto.texto
+            elif atual and texto.texto.startswith(("INÍCIO DA PRESTAÇÃO", "TP DOC", "IBS/CBS")):
+                if texto.texto == "INÍCIO DA PRESTAÇÃO - DATA/HORA":
+                    continue
+                folhas.setdefault(atual, set()).add(indice)
+    return folhas
+
+
+@pytest.mark.parametrize("componentes", [0, 4, 8, 12])
+def test_entrega_que_cabe_numa_folha_nao_se_parte(componentes) -> None:
+    pdf = gerar("cte", _simplificado(12, componentes), formato="dacte")
+    folhas = _linhas_por_entrega(pdf)
+    assert len(folhas) == 12
+    assert len(ler_paginas(pdf)) > 1
+    assert all(len(onde) == 1 for onde in folhas.values()), folhas
+
+
+def test_entrega_maior_que_uma_folha_se_parte() -> None:
+    pdf = gerar("cte", _simplificado(1, 400), formato="dacte")
+    assert len(_linhas_por_entrega(pdf)["ENTREGA 1"]) > 1
