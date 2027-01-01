@@ -26,8 +26,8 @@ from __future__ import annotations
 
 import base64
 import re
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -87,6 +87,17 @@ class Grupo:
     minimo: int
     maximo: int | None
     itens: tuple[Elemento | Grupo, ...]
+    #: Elementos filhos diretos, atravessando sequências e escolhas aninhadas, e os nomes deles. Guardados aqui porque a
+    #: conferência os lê a cada item da nota, e o leiaute não muda.
+    elementos: tuple[Elemento, ...] = field(init=False, repr=False, compare=False)
+    nomes: frozenset[str] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        elementos: list[Elemento] = []
+        for item in self.itens:
+            elementos.extend((item,) if isinstance(item, Elemento) else item.elementos)
+        object.__setattr__(self, "elementos", tuple(elementos))
+        object.__setattr__(self, "nomes", frozenset(e.nome for e in elementos))
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,15 +265,12 @@ def _inf_nfe() -> Elemento:
     return leitor.elemento(inf)
 
 
-def filhos(grupo: Grupo | None) -> Iterator[Elemento]:
+def filhos(grupo: Grupo | None) -> tuple[Elemento, ...]:
     """Elementos filhos diretos, atravessando sequências e escolhas aninhadas."""
-    for item in grupo.itens if grupo is not None else ():
-        if isinstance(item, Elemento):
-            yield item
-        else:
-            yield from filhos(item)
+    return grupo.elementos if grupo is not None else ()
 
 
+@lru_cache(maxsize=512)
 def elemento(caminho: str) -> Elemento:
     """Nó do leiaute a partir de `infNFe` (`"det/imposto/ICMS"`). `KeyError` se o caminho não existe."""
     atual = _inf_nfe()
@@ -307,7 +315,7 @@ def formatar(valor: object, tipo: TipoSimples) -> str | None:
 def _presente(particula: Particula, dados: Mapping[str, object]) -> bool:
     if isinstance(particula, Elemento):
         return particula.nome in dados
-    return any(_presente(item, dados) for item in particula.itens)
+    return not particula.nomes.isdisjoint(dados)
 
 
 def _pode_ficar_vazio(particula: Particula) -> bool:
@@ -320,16 +328,16 @@ def _pode_ficar_vazio(particula: Particula) -> bool:
     return all(_pode_ficar_vazio(item) for item in particula.itens)
 
 
-def _nomes(particula: Particula) -> Iterator[str]:
+def _nomes(particula: Particula | None) -> frozenset[str]:
     if isinstance(particula, Elemento):
-        yield particula.nome
-    else:
-        for item in particula.itens:
-            yield from _nomes(item)
+        return frozenset((particula.nome,))
+    return particula.nomes if particula is not None else frozenset()
 
 
 def _rotulo(particula: Particula) -> str:
-    return " | ".join(_nomes(particula))
+    if isinstance(particula, Elemento):
+        return particula.nome
+    return " | ".join(e.nome for e in particula.elementos)
 
 
 def _lista(valor: object) -> list[object]:
@@ -344,7 +352,7 @@ def _alternativas(escolha: Grupo, dados: Mapping[str, object]) -> list[Particula
     if len(presentes) <= 1:
         return presentes
     usadas = {nome for item in presentes for nome in _nomes(item) if nome in dados}
-    cobrem = [item for item in presentes if usadas <= set(_nomes(item))]
+    cobrem = [item for item in presentes if usadas <= _nomes(item)]
     return cobrem[:1] or presentes
 
 
@@ -423,7 +431,7 @@ def _verificar(
 def conferir(alvo: Elemento, dados: Mapping[str, object], *, onde: str = "") -> list[Divergencia]:
     """Divergências entre `dados` e o conteúdo de `alvo` (vazia = cabe no leiaute)."""
     erros: list[Divergencia] = []
-    conhecidos = set(_nomes(alvo.conteudo)) if alvo.conteudo is not None else set()
+    conhecidos = _nomes(alvo.conteudo)
     for chave in dados:
         if chave.startswith("@"):
             if chave[1:] not in alvo.atributos:
@@ -477,6 +485,16 @@ def montar(
     return no
 
 
+@lru_cache(maxsize=32)
+def _codigos_por_grupo(pai: str, campo: str) -> tuple[tuple[str, frozenset[str]], ...]:
+    """Cada grupo filho de `pai` que tem `campo`, na ordem do XSD, com os códigos que o campo aceita."""
+    return tuple(
+        (f.nome, enumeracao(f"{pai}/{f.nome}/{campo}"))
+        for f in filhos(elemento(pai).conteudo)
+        if campo in _nomes(f.conteudo)
+    )
+
+
 def escolher_grupo(
     pai: str, campo: str, codigo: str, tags: Sequence[str]
 ) -> tuple[str | None, tuple[str, ...]]:
@@ -488,17 +506,12 @@ def escolher_grupo(
     nenhum grupo aceita o código.
     """
     candidatos = tuple(
-        f.nome
-        for f in filhos(elemento(pai).conteudo)
-        if any(
-            g.nome == campo and codigo in enumeracao(f"{pai}/{f.nome}/{campo}")
-            for g in filhos(f.conteudo)
-        )
+        nome for nome, codigos in _codigos_por_grupo(pai, campo) if codigo in codigos
     )
     if not candidatos:
         return None, candidatos
     for nome in candidatos:
-        if set(tags) <= set(_nomes(elemento(f"{pai}/{nome}").conteudo or Grupo(False, 0, 1, ()))):
+        if set(tags) <= _nomes(elemento(f"{pai}/{nome}").conteudo):
             return nome, candidatos
     return candidatos[0], candidatos
 
