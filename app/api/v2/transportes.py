@@ -304,6 +304,8 @@ class _Doc:
     pedido: type[BaseModel]
     pedido_v1: type[BaseModel]
     emitir: Callable[..., Awaitable[transportes_transmissao.DocumentoEmitidoOut]]
+    #: Do pedido da v1 ao XML, como a transmissão o faz (`transportes_transmissao.Montagem`).
+    montagem: Callable[[Any, Any], transportes_transmissao.Montagem]
     #: Nome do documento na consulta da v1.
     consulta: Literal["cte", "cteos", "mdfe"]
     #: (documento, formato) do gerador de representações.
@@ -338,6 +340,7 @@ DOCUMENTOS = (
         pedido=CTeV2In,
         pedido_v1=transportes_transmissao.CTeTransmissaoIn,
         emitir=transportes_transmissao.transmitir_cte,
+        montagem=transportes_transmissao.montagem_cte,
         consulta="cte",
         representacao=("cte", "dacte"),
         eventos=_EVENTOS_CTE,
@@ -353,6 +356,7 @@ DOCUMENTOS = (
         pedido=CTeOSV2In,
         pedido_v1=transportes_cteos.CTeOSTransmissaoIn,
         emitir=transportes_cteos.transmitir_cteos,
+        montagem=transportes_cteos.montagem_cteos,
         consulta="cteos",
         representacao=("cteos", "dacte_os"),
         eventos={
@@ -372,6 +376,7 @@ DOCUMENTOS = (
         pedido=CTeSimplificadoV2In,
         pedido_v1=transportes_ctesimp.CTeSimplificadoTransmissaoIn,
         emitir=transportes_ctesimp.transmitir_cte_simplificado,
+        montagem=transportes_ctesimp.montagem_ctesimp,
         consulta="cte",
         representacao=("cte", "dacte"),
         eventos=_EVENTOS_CTE,
@@ -387,6 +392,7 @@ DOCUMENTOS = (
         pedido=MDFeV2In,
         pedido_v1=transportes_transmissao.MDFeTransmissaoIn,
         emitir=transportes_transmissao.transmitir_mdfe,
+        montagem=transportes_transmissao.montagem_mdfe,
         consulta="mdfe",
         representacao=("mdfe", "damdfe"),
         eventos={
@@ -688,6 +694,46 @@ async def _tentativa_anterior(
     return int(documento.numero or 0)
 
 
+def conferir_simulacao(pedido: Any) -> None:
+    if pedido.ambiente == "simulacao" and pedido.tipo_emissao not in ("1", "2"):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe="a simulação não tem SVC: use tipo_emissao 1 ou 2"
+        )
+
+
+def _chave_nova(doc: _Doc, pedido: Any, numero: int) -> str:
+    return montar_chave(
+        c_uf=codigo_uf(pedido.emitente.uf),
+        aamm=em_brasilia(pedido.data_emissao).strftime("%y%m"),
+        cnpj=pedido.emitente.cnpj,
+        modelo=doc.codigo,
+        serie=pedido.serie,
+        numero=numero,
+        tp_emis=pedido.tipo_emissao,
+        c_nf=f"{secrets.randbelow(100_000_000):08d}",
+    )
+
+
+def _pedido_v1(doc: _Doc, pedido: Any, *, numero: int, chave: str) -> Any:
+    """O pedido do v2 na forma da rota v1, com o número e a chave já decididos."""
+    return doc.pedido_v1.model_validate(
+        {
+            **pedido.model_dump(exclude=ENVELOPE | {"numero", "chave"}),
+            "numero": numero,
+            "chave": chave,
+            "ambiente": ambiente_do_contrato_v2(pedido.ambiente).value,
+        }
+    )
+
+
+def pedido_de_previa(doc: _Doc, pedido: Any) -> Any:
+    """O pedido da prévia, convertido como na emissão, com o número 1: nenhum é reservado."""
+    conferir_simulacao(pedido)
+    if isinstance(pedido, PedidoEmTags):
+        pedido = pedido.converter(doc.pedido)
+    return _pedido_v1(doc, pedido, numero=1, chave=_chave_nova(doc, pedido, 1))
+
+
 async def _emitir(
     doc: _Doc,
     pedido: Any,
@@ -705,10 +751,7 @@ async def _emitir(
     exigir_ambiente(pedido.ambiente, settings, tenant, doc.modelo)
     exigir_escopo_de_transmissao(tenant)
     simulado = pedido.ambiente == "simulacao"
-    if simulado and pedido.tipo_emissao not in ("1", "2"):
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe="a simulação não tem SVC: use tipo_emissao 1 ou 2"
-        )
+    conferir_simulacao(pedido)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
     tenant_id = tenant.id
     await travar(db, tenant_id, f"v2:{doc.modelo}:{pedido.referencia}")
@@ -738,16 +781,7 @@ async def _emitir(
             serie=pedido.serie,
             modelo=int(doc.codigo),
         )
-    chave = montar_chave(
-        c_uf=codigo_uf(pedido.emitente.uf),
-        aamm=em_brasilia(pedido.data_emissao).strftime("%y%m"),
-        cnpj=pedido.emitente.cnpj,
-        modelo=doc.codigo,
-        serie=pedido.serie,
-        numero=numero,
-        tp_emis=pedido.tipo_emissao,
-        c_nf=f"{secrets.randbelow(100_000_000):08d}",
-    )
+    chave = _chave_nova(doc, pedido, numero)
     ambiente = ambiente_do_contrato_v2(pedido.ambiente)
     # A linha nasce como a das rotas que só geram: `_fluxo` a transforma na reserva do envio e, se nada sair (SOAP
     # Fault, circuito aberto), ela volta a ser o que era, com o número pronto para a tentativa que a substituir.
@@ -776,14 +810,7 @@ async def _emitir(
     )
     db.add(nascente)
     await db.flush()
-    pedido_v1 = doc.pedido_v1.model_validate(
-        {
-            **pedido.model_dump(exclude=ENVELOPE | {"numero", "chave"}),
-            "numero": numero,
-            "chave": chave,
-            "ambiente": ambiente.value,
-        }
-    )
+    pedido_v1 = _pedido_v1(doc, pedido, numero=numero, chave=chave)
     falha: ErroDeCliente | None = None
     try:
         # A cota é contada dentro do fluxo: depois da repetição e antes do certificado e da rede. O número reservado

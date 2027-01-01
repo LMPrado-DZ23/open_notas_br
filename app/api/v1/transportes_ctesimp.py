@@ -43,6 +43,7 @@ from app.api.v1.transportes import (
 from app.api.v1.transportes_idempotencia import ChaveObrigatoria, Idempotencia
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
+    Montagem,
     _ambiente,
     _fluxo,
     _Perfil,
@@ -233,6 +234,19 @@ async def emitir_cte_simplificado(
     )
 
 
+def montagem_ctesimp(pedido: CTeSimplificadoTransmissaoIn, ambiente: AmbienteFiscal) -> Montagem:
+    return Montagem(
+        perfil=PERFIL_CTE_SIMPLIFICADO,
+        uf=pedido.emitente.uf,
+        tp_emis=pedido.tipo_emissao,
+        assinar=gerar_assinado,
+        conferir=lambda: _conferir_ibscbs(pedido, ambiente),
+        para_dominio=com_contingencia(
+            pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
+        ),
+    )
+
+
 async def transmitir_cte_simplificado(
     pedido: CTeSimplificadoTransmissaoIn,
     *,
@@ -246,22 +260,16 @@ async def transmitir_cte_simplificado(
 ) -> DocumentoEmitidoOut:
     """Transmite o CT-e Simplificado com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
-    dados = pedido.para_dominio(ambiente=tp_amb(ambiente))
     return await _fluxo(
         db=db,
         tenant=tenant,
         transporte=transporte,
-        perfil=PERFIL_CTE_SIMPLIFICADO,
+        **montagem_ctesimp(pedido, ambiente),
         chave=pedido.chave,
         cnpj_emitente=pedido.emitente.cnpj,
         numero=pedido.numero,
         serie=pedido.serie,
-        uf=pedido.emitente.uf,
         ambiente=ambiente,
-        assinar=gerar_assinado,
-        conferir=lambda: _conferir_ibscbs(pedido, ambiente),
-        para_dominio=com_contingencia(dados, pedido.tipo_emissao, pedido.contingencia),
-        tp_emis=pedido.tipo_emissao,
         transmitir=lambda assinado, url: enviar(transporte, url=url, ctesimp_assinado=assinado),
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),

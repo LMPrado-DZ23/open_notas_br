@@ -47,6 +47,26 @@ FORMATOS: dict[str, dict[str, str]] = {
 PADRAO = {"55": "a4", "65": "cupom"}
 
 
+def escolher_formato(
+    modelo: ModeloV2, codigo: str, formato: str | None, largura: LarguraDaBobina | None
+) -> str:
+    """A representação registrada em `app.danfe` para o formato pedido; formato e largura que não cabem são recusados."""
+    escolhido = formato or PADRAO[codigo]
+    if escolhido not in FORMATOS[codigo]:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"formato {escolhido} não existe para {modelo}",
+            detalhes=[
+                {"campo": "formato", "esperado": sorted(FORMATOS[codigo]), "recebido": escolhido}
+            ],
+        )
+    if largura and escolhido != "cupom":
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe="`largura` é só do cupom da NFC-e (formato=cupom)"
+        )
+    return FORMATOS[codigo][escolhido]
+
+
 @router.get(
     "/{modelo}/documentos/{referencia}/pdf",
     summary="Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal",
@@ -77,19 +97,7 @@ async def pdf_documento(
 ) -> Response:
     cfg = _modelo_com_motor(modelo)
     codigo = str(cfg.codigo)
-    escolhido = formato or PADRAO[codigo]
-    if escolhido not in FORMATOS[codigo]:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"formato {escolhido} não existe para {modelo}",
-            detalhes=[
-                {"campo": "formato", "esperado": sorted(FORMATOS[codigo]), "recebido": escolhido}
-            ],
-        )
-    if largura and escolhido != "cupom":
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe="`largura` é só do cupom da NFC-e (formato=cupom)"
-        )
+    representacao = escolher_formato(modelo, codigo, formato, largura)
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
     com_prova = registro.estado in COM_XML and documento is not None and documento.xml_autorizado
@@ -111,7 +119,7 @@ async def pdf_documento(
             gerar_representacao,
             "nfce" if codigo == "65" else "nfe",
             xml.encode("utf-8") if com_prova else xml_do_impresso(codigo, xml.encode("utf-8")),
-            formato=FORMATOS[codigo][escolhido],
+            formato=representacao,
             simulacao=registro.ambiente == "simulacao",
             contingencia=info_do_impresso(linha, via_estabelecimento=via == "estabelecimento"),
             situacao=await situacao_do_documento(db, documento),
