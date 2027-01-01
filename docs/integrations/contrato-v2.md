@@ -4122,6 +4122,7 @@ com o corpo igual. Confira no autorizador se o documento saiu antes de emitir co
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | `pode_ter_sido_processada` fala da operação fiscal da nota e só é false com prova de que nada foi enviado (recusa do motor antes de qualquer envio): então repita a MESMA requisição, com a mesma Idempotency-Key. Numa consulta sem resposta ele é true: a consulta só lê e pode ser repetida; não emita de novo até ela responder. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação antes de reenviar |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
+| `CALCULO_OCUPADO` | 503 | sim | repita o mesmo pedido depois do tempo de `Retry-After`; um cálculo grande por vez não é recusado |
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
 | `CERTIFICADO_AUSENTE` | 422 | não | envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
