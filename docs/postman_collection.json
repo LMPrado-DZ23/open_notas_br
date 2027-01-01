@@ -11977,7 +11977,7 @@
                 "municipios"
               ]
             },
-            "description": "Lista paginada com filtros. `total` é o total do filtro, não da página."
+            "description": "Cidades registradas, paginadas e com filtros. `total` é o total do filtro, não da página.\n\n`emissao` filtra pela situação de hoje, sem olhar a empresa: a palavra final por empresa é `GET /v2/capacidades` e\n`GET /v2/preflight`."
           }
         },
         {
@@ -12006,7 +12006,7 @@
                 "{codigo_ibge}"
               ]
             },
-            "description": "Requisitos de emissão do município, para o cliente se preparar."
+            "description": "Por onde a cidade emite, o que foi provado nela e o que exige, para o cliente se preparar.\n\n`emissao` é `nacional`, `municipal`, `nao_atendida` ou `indefinida`, sem olhar a empresa: a palavra final por empresa\né `GET /v2/capacidades` e `GET /v2/preflight`."
           }
         }
       ]
