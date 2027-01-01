@@ -103,7 +103,7 @@ class TestTenantServicoRamos:
         await tenants.criar_tenant(sessao_db, TenantCreate(slug="corrida", nome="Corrida LTDA"))
         await sessao_db.commit()
 
-        async def sem_checagem(sessao, slug):
+        async def sem_checagem(sessao, consumidor_id, slug):
             return None
 
         monkeypatch.setattr(tenant_repo, "por_slug", sem_checagem)

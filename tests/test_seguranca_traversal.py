@@ -50,6 +50,14 @@ SEGMENTO_DE_PONTO_RESOLVIDO = {
 }
 
 
+#: Rota que descarta, antes do banco, o parâmetro sem forma de CNPJ ou CPF e responde o mesmo que ao documento sem
+#: cadastro (`app/api/v1/logos.py`): status e corpo exatos.
+SEM_CADASTRO = {
+    ("GET", "/v1/me/logos/{documento}"): (200, '{"tem_logo":false}'),
+    ("DELETE", "/v1/me/logos/{documento}"): (204, ""),
+}
+
+
 def _rotas_com_parametro() -> list[tuple[str, str]]:
     from app.main import criar_app
 
@@ -92,6 +100,8 @@ async def test_parametro_de_caminho_nao_vira_caminho_de_arquivo(
         if referencia is not None and resposta.status_code == 200:
             comum = await cliente.get(referencia, headers=tenant["cabecalho"])
             assert {**resposta.json(), "uf": "ZZ"} == comum.json(), caminho
+            continue
+        if SEM_CADASTRO.get((metodo, molde)) == (resposta.status_code, resposta.text):
             continue
         assert 400 <= resposta.status_code < 500, (
             metodo,

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cache
@@ -35,7 +36,14 @@ from app.db.models.enums import (
 from app.db.models.exportacao import Exportacao, ExportacaoParte
 from app.db.models.importacao import Importacao
 from app.db.models.integra_contador import OperacaoIntegraContador
-from app.db.models.invoice import DfeDocumento, FiscalDocument, Invoice, NfeEvento
+from app.db.models.invoice import (
+    DfeDocumento,
+    FiscalDocument,
+    Invoice,
+    NfeEvento,
+    NfeEventoRTC,
+    NfeManifestacao,
+)
 from app.db.models.logo_emitente import LogoEmitente
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
@@ -52,8 +60,10 @@ from sqlalchemy import select
 
 from notasbr.chave import montar_chave
 from tests import dce_comum
+from tests.contrato_v2_comum import situacao
 from tests.contrato_v2_nfse_comum import corpo as corpo_da_nfse
-from tests.nfe_comum import retorno_nfe, tenant_com_escopo
+from tests.cteos_comum import ret_cons_sit
+from tests.nfe_comum import ecoar, retorno_evento, retorno_nfe, tenant_com_escopo
 from tests.test_apuracao import COMPETENCIA, preparar
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_lotes import csv_de
@@ -95,6 +105,10 @@ class Caso:
     fixos: dict[str, str] = field(default_factory=dict)
     #: Cabeçalhos próprios do caso (o `Idempotency-Key` que a rota exige antes de olhar o recurso).
     cabecalhos: dict[str, str] = field(default_factory=dict)
+    #: O que o autorizador simulado responde: recebe o identificador e o corpo enviado.
+    autorizador: Callable[[str, bytes], bytes] | None = None
+    #: A resposta é igual para o dono e para quem não é: o que o prova é esta tabela de A, que só a chamada dele muda.
+    efeito: str | None = None
 
 
 _PNG_1X1 = (
@@ -115,6 +129,19 @@ _SUBSTITUTA_NFSE = {
     "cMotivo": "99",
     "xMotivo": _JUSTIFICATIVA,
 }
+
+
+def _encerrada(chave: str, _enviado: bytes) -> bytes:
+    """A consulta diz a nota encerrada, sem o evento: só o documento do dono ganha a marca."""
+    return situacao(chave, cstat="101")
+
+
+def _cte_encerrado(_chave: str, _enviado: bytes) -> bytes:
+    return ret_cons_sit("101", com_protocolo=False, motivo="Cancelamento homologado")
+
+
+def _evento_registrado(chave: str, enviado: bytes) -> bytes:
+    return ecoar(retorno_evento(chave=chave), enviado)
 
 
 def _substituta() -> dict[str, Any]:
@@ -164,13 +191,12 @@ CASOS: dict[str, Caso] = {
     # municipal). GET e DELETE de B com o ano de A dão o mesmo 404 do ano inexistente.
     "GET /v1/me/aliquotas-ibscbs/{ano}": Caso("aliquota_ano"),
     "DELETE /v1/me/aliquotas-ibscbs/{ano}": Caso("aliquota_ano"),
-    # PUT com corpo válido grava no espaço do próprio B (2027 de B não é 2027 de A) e devolve datas próprias;
-    # aqui o corpo é recusado para comparar as respostas, e a foto do banco prova A intocado. A gravação
-    # válida e independente por tenant está em `tests/test_aliquotas_ibscbs.py::test_cada_tenant_tem_o_seu`.
+    # O PUT grava no espaço de quem chama: 2027 de B não é 2027 de A.
     "PUT /v1/me/aliquotas-ibscbs/{ano}": Caso(
         "aliquota_ano",
         espera_404=False,
-        json={"aliquota_cbs": "2", "aliquota_ibs": "0.001", "fonte_ato": "ato"},
+        json={"aliquota_cbs": "0.09", "aliquota_ibs": "0.001", "fonte_ato": "LC 214/2025"},
+        efeito="tenant_aliquotas_ibscbs",
     ),
     # Apuração, lote, laudo
     "GET /v1/apuracoes/{apuracao_id}": Caso("apuracao"),
@@ -180,13 +206,22 @@ CASOS: dict[str, Caso] = {
     "GET /v1/tax/audit/{registro_id}/integridade": Caso("laudo"),
     "GET /v1/tax/audit": Caso("trace", espera_404=False, na_query="trace_id"),
     # NF-e
-    "GET /v1/nfe/{chave}/situacao": Caso("nfe", espera_404=False, params={"uf": "GO"}),
+    "GET /v1/nfe/{chave}/situacao": Caso(
+        "nfe",
+        espera_404=False,
+        params={"uf": "GO"},
+        autorizador=_encerrada,
+        efeito="fiscal_documents",
+    ),
     "POST /v1/nfe/{chave}/reconciliar": Caso("nfe", params={"uf": "GO"}),
     "GET /v1/nfe/{chave}/danfe": Caso("nfe"),
     "POST /v1/nfe/{chave}/manifestar": Caso("nfe", espera_404=False, json={"tipo": "210210"}),
     "GET /v1/nfe/{chave}/manifestacoes": Caso("nfe", espera_404=False),
     "POST /v1/nfe/{chave}/eventos-rtc": Caso(
-        "nfe", espera_404=False, json={"tipo": "112110", "ind_quitacao": "1"}
+        "nfe",
+        espera_404=False,
+        json={"tipo": "112110", "ind_quitacao": "1"},
+        autorizador=_evento_registrado,
     ),
     "GET /v1/nfe/{chave}/eventos-rtc": Caso("nfe", espera_404=False),
     "POST /v1/nfe/{chave}/cancelar": Caso("nfe", json={"justificativa": _JUSTIFICATIVA}),
@@ -214,7 +249,13 @@ CASOS: dict[str, Caso] = {
     "POST /v1/nfce/{chave}/recibo": Caso("nfce", json={"recibo": "521234567890123"}),
     "GET /v1/nfce/{chave}/recibo": Caso("nfce"),
     "POST /v1/nfce/{chave}/recibo/simular": Caso("nfce", json=_SIMULADO),
-    "GET /v1/nfce/{chave}/situacao": Caso("nfce", espera_404=False, params={"uf": "GO"}),
+    "GET /v1/nfce/{chave}/situacao": Caso(
+        "nfce",
+        espera_404=False,
+        params={"uf": "GO"},
+        autorizador=_encerrada,
+        efeito="fiscal_documents",
+    ),
     # Contingência: a linha de A (NFC-e off-line) é buscada por tenant + chave.
     "GET /v1/contingencia/{chave}": Caso("nfce"),
     "POST /v1/contingencia/{chave}/transmitir": Caso("nfce"),
@@ -253,9 +294,9 @@ CASOS: dict[str, Caso] = {
     ),
     "GET /v1/transportes/consulta": Caso(
         "cte",
-        espera_404=False,
         na_query="chave",
         params={"documento": "cte", "uf": "GO", "ambiente": "2"},
+        autorizador=_cte_encerrado,
     ),
     # CT-e OS
     "POST /v1/transportes/cte-os/{chave}/cancelar": Caso(
@@ -364,7 +405,7 @@ CASOS.update(
         ),
         "GET /v2/{modelo}/documentos/{referencia}/eventos": Caso("referencia_v2", fixos=_NFE_V2),
         # A série é do tenant: B vê a própria numeração (vazia) para a série de A e para uma inexistente.
-        "GET /v2/{modelo}/series/{serie}": Caso("serie_v2", espera_404=False, fixos=_NFE_V2),
+        "GET /v2/{modelo}/series/{serie}": Caso("serie_nfe", espera_404=False, fixos=_NFE_V2),
         "POST /v2/webhooks/entregas/{entrega_id}/reprocessar": Caso("entrega_v2"),
         "POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
             "referencia_v2", fixos={**_NFE_V2, "idempotencia": "evento-de-a-0001"}
@@ -443,8 +484,8 @@ CASOS.update(
             "importacao", fixos={"modelo": "nfse-nacional"}, json={"hash_previa": "0" * 64}
         ),
         # A série é a da configuração fiscal do tenant: B não vê a de A.
-        "GET /v2/nfse-nacional/series/{serie}": Caso("serie_v2", espera_404=False),
-        "GET /v2/nfse-municipal/series/{serie}": Caso("serie_v2", espera_404=False),
+        "GET /v2/nfse-nacional/series/{serie}": Caso("serie_nfse", espera_404=False),
+        "GET /v2/nfse-municipal/series/{serie}": Caso("serie_nfse", espera_404=False),
         # Recebidos: a chave identifica a nota recebida pelo tenant; a de outro tenant é igual a inexistente.
         "GET /v2/recebidos/{chave}": Caso("recebido"),
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
@@ -654,7 +695,7 @@ CASOS.update(
         "DELETE /v1/exportacoes/{exportacao_id}": Caso("exportacao"),
         "GET /v1/exportacoes/{exportacao_id}/arquivo": Caso("exportacao"),
         "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
-            "csrt", espera_404=False, fixos={"uf": "PR"}
+            "csrt", espera_404=False, fixos={"uf": "PR"}, efeito="csrt_tenant"
         ),
         # Integra Contador (ADR 0042): a operação (declaração ou guia) é do tenant; a de A é igual a inexistente.
         "GET /v1/integra-contador/operacoes/{operacao_id}": Caso("operacao_integra"),
@@ -679,29 +720,34 @@ CASOS.update(
             espera_404=False,
             json={"cpf": "11144477735", "uf": "GO", "ie": "987654321"},
             fixos={"serie": "920"},
+            efeito="produtores_rurais",
         ),
         "DELETE /v1/me/produtores-rurais/{serie}": Caso(
-            "produtor", espera_404=False, fixos={"serie": "920"}
+            "produtor", espera_404=False, fixos={"serie": "920"}, efeito="produtores_rurais"
         ),
         # Logotipo do emitente (`/v1/me`): o documento é endereço dentro do tenant de quem chama. O mesmo CNPJ de A,
         # no espaço de B, é cadastro próprio de B; a foto prova que a logo de A não muda.
         "PUT /v1/me/logos/{documento}": Caso(
-            "logo", espera_404=False, json={"imagem_base64": _PNG_1X1}
+            "logo", espera_404=False, json={"imagem_base64": _PNG_1X1}, efeito="logos_emitente"
         ),
         "GET /v1/me/logos/{documento}": Caso("logo", espera_404=False),
-        "DELETE /v1/me/logos/{documento}": Caso("logo", espera_404=False),
+        "DELETE /v1/me/logos/{documento}": Caso("logo", espera_404=False, efeito="logos_emitente"),
     }
 )
 
 
 class _Duble:
-    """Transporte SOAP sem rede: toda chamada recebe a mesma resposta, para A e para B."""
+    """Transporte SOAP sem rede: a mesma resposta para A e para B, salvo a que o caso declara."""
+
+    responder: Callable[[bytes], bytes] | None = None
 
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        if self.responder is not None:
+            return self.responder(corpo)
         return retorno_nfe("<cStat>999</cStat><xMotivo>sonda</xMotivo>")
 
 
-def _sobrescrever_transportes(app) -> None:
+def _sobrescrever_transportes(app) -> _Duble:
     """Toda dependência `obter_transporte*` das rotas v1 e v2 vira dublê: nenhum teste sai para a rede."""
     import importlib
     import pkgutil
@@ -709,12 +755,14 @@ def _sobrescrever_transportes(app) -> None:
     import app.api.v1 as v1
     import app.api.v2 as v2
 
+    duble = _Duble()
     for pacote in (v1, v2):
         for info in pkgutil.iter_modules(pacote.__path__):
             modulo = importlib.import_module(f"{pacote.__name__}.{info.name}")
             for nome in dir(modulo):
                 if nome.startswith("obter_transporte"):
-                    app.dependency_overrides[getattr(modulo, nome)] = lambda: _Duble()
+                    app.dependency_overrides[getattr(modulo, nome)] = lambda: duble
+    return duble
 
 
 def _documento(
@@ -738,37 +786,6 @@ def _documento(
         xml_assinado=xml,
         xml_autorizado=autorizado,
     )
-
-
-@cache
-def _processados() -> dict[TipoDocumento, tuple[str, str]]:
-    """Chave e XML autorizado de verdade, montados pelo gerador de cada documento (os dos testes do auxiliar): com eles
-    a rota do PDF responde o PDF, e não o mesmo erro para o dono e para quem tem vínculo."""
-    from app.certificates.cofre import CertificadoA1
-
-    from tests import test_danfag, test_danfecom, test_danfgas, test_nf3e_danf3e
-
-    nf3e = test_nf3e_danf3e._proc(CertificadoA1.de_pfx(gerar_pfx(), SENHA))[1]
-    achados = {
-        TipoDocumento.NFCOM: test_danfecom._xml(),
-        TipoDocumento.NFAG: test_danfag._xml(protocolo=True),
-        TipoDocumento.NFGAS: test_danfgas._xml(protocolo=True),
-        TipoDocumento.NF3E: nf3e,
-    }
-    saida = {}
-    for tipo, xml in achados.items():
-        chave = re.search(rb'Id="[A-Za-z0-9]*?([0-9]{44})"', xml)
-        assert chave is not None, tipo
-        saida[tipo] = (chave[1].decode(), xml.decode("utf-8"))
-    return saida
-
-
-def _documento_real(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalDocument:
-    """O documento do cenário com o XML real, na chave do cenário (a UF dela é a dos endpoints cadastrados)."""
-    documento = _documento(tenant_id, tipo, chave)
-    propria, xml = _processados()[tipo]
-    documento.xml_assinado = documento.xml_autorizado = xml.replace(propria, chave)
-    return documento
 
 
 def _com_prova(assinado: bytes, raiz_proc: str | None) -> str:
@@ -860,6 +877,9 @@ def _documento_real(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> Fi
     documento = _documento(tenant_id, tipo, chave)
     propria, xml = _processados()[tipo]
     documento.xml_assinado = documento.xml_autorizado = xml.replace(propria, chave)
+    protocolo = re.search("<nProt>([0-9]+)</nProt>", xml)
+    assert protocolo is not None, tipo
+    documento.protocolo = protocolo[1]
     return documento
 
 
@@ -870,7 +890,7 @@ async def cenario(cliente, app_teste, sessao_db):
     # Circuito por UF é estado de processo: sem zerar, a falha de um teste abre o circuito e o
     # seguinte nem chega ao autorizador.
     registro_padrao.resetar()
-    _sobrescrever_transportes(app_teste)
+    duble = _sobrescrever_transportes(app_teste)
     for modelo in ("55", "65", "57", "58", "67", "62", "63"):
         for servico in ServicoSefaz:
             sessao_db.add(
@@ -1064,6 +1084,29 @@ async def cenario(cliente, app_teste, sessao_db):
         ambiente="homologacao",
         estado="autorizado",
         fiscal_document_id=nfe.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
+    referencia_nfce = uuid.uuid4().hex
+    nfce_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nfce",
+        referencia=referencia_nfce,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="em_contingencia",
+        fiscal_document_id=nfce.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
+    referencia_pendente = uuid.uuid4().hex
+    pendente_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nfce",
+        referencia=referencia_pendente,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="recebido",
         calculo={},
         sequencia_aviso=0,
     )
@@ -1403,6 +1446,8 @@ async def cenario(cliente, app_teste, sessao_db):
     sessao_db.add_all(
         [
             documento_v2,
+            nfce_v2,
+            pendente_v2,
             bpe_v2,
             nfcom_v2,
             nfag_v2,
@@ -1418,6 +1463,22 @@ async def cenario(cliente, app_teste, sessao_db):
             csrt_a,
             lote_rps_a,
             lote_nfse_v2,
+            NfeManifestacao(
+                tenant_id=tenant_a,
+                chave=chave_nfe,
+                tipo_evento="210210",
+                cstat="135",
+                protocolo="135260000000003",
+                xml_evento="<envEvento/>",
+            ),
+            NfeEventoRTC(
+                tenant_id=tenant_a,
+                chave=chave_nfe,
+                tipo_evento="112110",
+                cstat="135",
+                protocolo="135260000000004",
+                xml_evento="<envEvento/>",
+            ),
             exportacao_a,
             importacao_a,
             operacao_a,
@@ -1457,8 +1518,10 @@ async def cenario(cliente, app_teste, sessao_db):
 
     yield {
         "tenant_a": tenant_a,
+        "tenant_b": uuid.UUID(b["tenant"]["id"]),
         "cab_a": cab_a,
         "cab_b": cab_b,
+        "autorizador": duble,
         #: recurso -> (identificador de A, identificador que não existe em lugar nenhum)
         "ids": {
             "invoice": (invoice_id, str(uuid.uuid4())),
@@ -1497,7 +1560,10 @@ async def cenario(cliente, app_teste, sessao_db):
             "referencia_dce": (referencia_dce, uuid.uuid4().hex),
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
-            "serie_v2": ("41", "998"),
+            "referencia_nfce": (referencia_nfce, uuid.uuid4().hex),
+            "referencia_pendente": (referencia_pendente, uuid.uuid4().hex),
+            "serie_nfe": ("1", "998"),
+            "serie_nfse": ("1", "998"),
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
             "aliquota_ano": ("2027", "2028"),
             "recebido": (chave_recebida, _chave("55", 96)),
