@@ -11,12 +11,12 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `4b67818` (4b6781827fd503d0fc389f07fa9d4b855bb251d3) |
+| Commit | `0bfeb2e` (0bfeb2e2796a468fe6d7efeb8c8624b1fb37760b) |
 | Data da medição | 2027-01-01 |
-| Testes coletados | 35566 |
-| Rotas na API | 460 |
-| Tabelas ORM | 76 |
-| Migrations | 84 (head `0114`) |
+| Testes coletados | 35996 |
+| Rotas na API | 466 |
+| Tabelas ORM | 79 |
+| Migrations | 85 (head `0115`) |
 | Escopo fiscal universal V7 | 87.83%; 554 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 404/460, 94 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
