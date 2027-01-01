@@ -867,7 +867,7 @@ CT-e (modelo 57): gerador, transmissão, eventos e validação no XSD oficial 4.
 
 - Tabelas que usa: `documentos_recebidos`, `documentos_v2`, `eventos_recebido`, `fiscal_documents`, `nfe_eventos`, `tenants`, `webservices_sefaz`
 - Chamado pelas rotas de: [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_consulta.py](../app/api/v1/transportes_consulta.py), [app/api/v1/transportes_cteos.py](../app/api/v1/transportes_cteos.py), [app/api/v1/transportes_ctesimp.py](../app/api/v1/transportes_ctesimp.py), [app/api/v1/transportes_eventos.py](../app/api/v1/transportes_eventos.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v1/transportes_tomador.py](../app/api/v1/transportes_tomador.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v2/recebidos_eventos.py](../app/api/v2/recebidos_eventos.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py)
-- Arquivos de teste que o importam: 47
+- Arquivos de teste que o importam: 48
 
 - [__init__.py](../app/cte/__init__.py) — CT-e (modelo 57): gerador, transmissão, eventos e validação no XSD oficial 4.00.
 - [autorizacao.py](../app/cte/autorizacao.py) — Autorização do CT-e: lê o `retCTe` e monta o `cteProc` (documento autorizado).
