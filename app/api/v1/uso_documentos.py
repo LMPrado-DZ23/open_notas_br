@@ -9,7 +9,7 @@ que é dono ou a que está vinculado com leitura.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -21,6 +21,7 @@ from app.consumidores import service
 from app.consumidores.deps import exigir_escopo_consumidor
 from app.consumidores.service import AcessoConsumidor, Relacao
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.cursor import codificar, decodificar
 from app.core.fiscal import FUSO_BRASILIA, hoje_em_brasilia
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -55,8 +56,12 @@ class PeriodoOut(BaseModel):
     fuso: str = FUSO_BRASILIA.key
 
 
+_ULTIMO = "Emissão do último documento de produção autorizado ou cancelado, de qualquer período"
+
+
 class UsoDaEmpresaOut(PeriodoOut):
     itens: list[ContagemOut]
+    ultimo_emitido_em: datetime | None = Field(description=_ULTIMO)
 
 
 class EmpresaComUsoOut(BaseModel):
@@ -64,12 +69,13 @@ class EmpresaComUsoOut(BaseModel):
     nome: str
     relacao: Relacao
     itens: list[ContagemOut]
+    ultimo_emitido_em: datetime | None = Field(description=_ULTIMO)
 
 
 class UsoDasEmpresasOut(PeriodoOut):
     empresas: list[EmpresaComUsoOut]
-    proximo_deslocamento: int | None = Field(
-        default=None, description="presente enquanto há mais empresas"
+    proximo_cursor: str | None = Field(
+        default=None, description="cursor opaco; ausente quando não há mais empresas"
     )
 
 
@@ -103,6 +109,7 @@ async def _uso_de(
         de=f"{de:%Y-%m}",
         ate=f"{ate:%Y-%m}",
         itens=[ContagemOut.model_validate(linha) for linha in linhas],
+        ultimo_emitido_em=(await uso_documentos.ultimas_emissoes(db, [tenant_id])).get(tenant_id),
     )
 
 
@@ -127,29 +134,42 @@ async def uso_da_empresa(
 async def uso_das_empresas(
     periodo: tuple[date, date] = Depends(_periodo),
     limite: int = Query(default=50, ge=1, le=100, description="Empresas por página"),
-    deslocamento: int = Query(default=0, ge=0, le=1_000_000),
+    cursor: str | None = Query(default=None, description="`proximo_cursor` da página anterior"),
     acesso: AcessoConsumidor = Depends(_leitura),
     db: AsyncSession = Depends(get_session),
 ) -> UsoDasEmpresasOut:
     de, ate = periodo
+    try:
+        depois_de = None if cursor is None else decodificar(cursor)
+    except ValueError:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe="cursor de paginação inválido"
+        ) from None
     # Uma a mais, para saber se há próxima página.
     empresas = await service.tenants_com_leitura(
-        db, acesso.consumidor.id, limite=limite + 1, deslocamento=deslocamento
+        db, acesso.consumidor.id, limite=limite + 1, depois_de=depois_de
     )
     pagina = empresas[:limite]
     itens: dict[uuid.UUID, list[ContagemOut]] = {tenant.id: [] for tenant, _ in pagina}
     for linha in await uso_documentos.contar(db, list(itens), de=de, ate=ate):
         itens[linha.tenant_id].append(ContagemOut.model_validate(linha))
+    ultimas = await uso_documentos.ultimas_emissoes(db, list(itens))
     return UsoDasEmpresasOut(
         de=f"{de:%Y-%m}",
         ate=f"{ate:%Y-%m}",
         empresas=[
             EmpresaComUsoOut(
-                tenant_id=tenant.id, nome=tenant.nome, relacao=relacao, itens=itens[tenant.id]
+                tenant_id=tenant.id,
+                nome=tenant.nome,
+                relacao=relacao,
+                itens=itens[tenant.id],
+                ultimo_emitido_em=ultimas.get(tenant.id),
             )
             for tenant, relacao in pagina
         ],
-        proximo_deslocamento=deslocamento + limite if len(empresas) > limite else None,
+        proximo_cursor=codificar(pagina[-1][0].created_at, pagina[-1][0].id)
+        if len(empresas) > limite
+        else None,
     )
 
 

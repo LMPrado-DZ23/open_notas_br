@@ -163,6 +163,15 @@ async def _recusas(
     )
 
 
+async def _ja_existente(
+    db: AsyncSession, fatura: Invoice, documento: FiscalDocument | None
+) -> JSONResponse:
+    """A resposta do POST repetido: 200, no mesmo formato da consulta."""
+    recusadas = await _recusas(db, fatura.tenant_id, [fatura])
+    corpo = _emissao_out(fatura, documento, ja_existia=True, recusada_em=recusadas.get(fatura.id))
+    return JSONResponse(status_code=200, content=corpo.model_dump(mode="json"))
+
+
 def _payload_comparavel(payload: dict) -> dict:
     """Payload sem a chave de idempotência e sem campo nulo.
 
@@ -362,17 +371,11 @@ async def emitir_nfse(
     if existente is not None and (anterior is None or anterior.recente):
         documento = await _documento_da_fatura(db, existente)
         if existente.status is StatusFatura.AUTORIZADA and documento is not None:
-            corpo = _emissao_out(existente, documento, ja_existia=True)
-            return JSONResponse(  # type: ignore[return-value]
-                status_code=200, content=corpo.model_dump(mode="json")
-            )
+            return await _ja_existente(db, existente, documento)  # type: ignore[return-value]
         # Fatura existe mas não está autorizada: reprocessar seria duplicar tentativa sem o
         # parceiro saber. Devolve o estado atual — com **200**, porque nada foi criado agora
         # (herdar o 201 da rota anunciava "criado" para uma fatura que já existia).
-        return JSONResponse(  # type: ignore[return-value]
-            status_code=200,
-            content=_emissao_out(existente, documento, ja_existia=True).model_dump(mode="json"),
-        )
+        return await _ja_existente(db, existente, documento)  # type: ignore[return-value]
     if existente is not None:
         # Tentativa vencida sem desfecho: o serviço consulta e só reenvia o que o autorizador não conhece.
         saida = await _transmitir(
@@ -427,12 +430,7 @@ async def emitir_nfse(
             raise HTTPException(
                 status_code=HTTP_409, detail="conflito de idempotência ao criar a fatura"
             ) from None
-        return JSONResponse(  # type: ignore[return-value]
-            status_code=200,
-            content=_emissao_out(
-                existente, await _documento_da_fatura(db, existente), ja_existia=True
-            ).model_dump(mode="json"),
-        )
+        return await _ja_existente(db, existente, await _documento_da_fatura(db, existente))  # type: ignore[return-value]
 
     # Laudo do cálculo na MESMA transação da fatura. Commitado à parte, uma emissão
     # que falhasse depois deixaria laudo de um cálculo que nunca virou nota — prova

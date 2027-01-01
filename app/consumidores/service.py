@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -324,7 +324,7 @@ async def tenants_com_leitura(
     *,
     tenant_id: uuid.UUID | None = None,
     limite: int,
-    deslocamento: int = 0,
+    depois_de: tuple[datetime, uuid.UUID] | None = None,
 ) -> list[tuple[Tenant, Relacao]]:
     """Os tenants que o consumidor é dono ou a que está vinculado **com leitura**. O acesso delegado (o do contador)
     fica de fora: ele só alcança a exportação, recortada por documento, direção e período.
@@ -338,7 +338,10 @@ async def tenants_com_leitura(
     ).order_by(Tenant.created_at, Tenant.id)
     if tenant_id is not None:
         consulta = consulta.where(Tenant.id == tenant_id)
-    linhas = (await sessao.execute(consulta.limit(limite).offset(deslocamento))).all()
+    if depois_de is not None:
+        # Por posição, não por contagem: a empresa que sai entre duas páginas não faz outra ser pulada.
+        consulta = consulta.where(tuple_(Tenant.created_at, Tenant.id) > depois_de)
+    linhas = (await sessao.execute(consulta.limit(limite))).all()
     if tenant_id is not None and not linhas:
         raise RecursoNaoEncontrado("tenant não encontrado")
     return [(tenant, Relacao.DONO if dono else Relacao.VINCULADO) for tenant, dono in linhas]

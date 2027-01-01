@@ -15,8 +15,9 @@ from app.api.v1 import uso_documentos as rotas
 from app.db.models.consumidor import VinculoConsumidor
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.documento_recebido import DocumentoRecebido
-from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
+from app.db.models.enums import AmbienteFiscal, StatusFatura, StatusTenant, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.tenant import Tenant
 from sqlalchemy import update
 
 from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
@@ -168,7 +169,8 @@ SEM_PROVA = (
     ("999", "rejeitada"),
     ("CANCELADA", "cancelada"),
     ("101", "cancelada"),
-    ("102", "cancelada"),
+    # Inutilização de numeração não é cancelamento.
+    ("102", "rejeitada"),
     ("110", "denegada"),
     ("302", "denegada"),
 )
@@ -278,6 +280,8 @@ async def test_simulacao_separada_de_homologacao_e_producao(cliente, sessao_db, 
     await _gravar(
         sessao_db,
         simulada,
+        # Dois registros de simulação do mesmo documento não o contam duas vezes.
+        _registro(empresa, "nfe", fiscal_document_id=simulada.id),
         _registro(empresa, "nfe", fiscal_document_id=simulada.id),
         # O registro do `/v2` em homologação não é simulação.
         homologada,
@@ -321,20 +325,16 @@ VIRADAS = [
 async def test_virada_de_mes_a_meia_noite_de_brasilia(
     cliente, sessao_db, empresa, instante, mes
 ) -> None:
-    recusada = _fatura(empresa, StatusFatura.REJEITADA, created_at=datetime(2026, 1, 5, tzinfo=UTC))
     await _gravar(
         sessao_db,
-        _documento(empresa, emitido_em=instante, created_at=datetime(2026, 1, 5, tzinfo=UTC)),
+        _documento(empresa, emitido_em=instante, created_at=instante),
         _documento(
             empresa, tipo_documento=TipoDocumento.NFCE, emitido_em=None, created_at=instante
         ),
         _recebido(empresa, emissao=instante),
         _recebido(empresa, modelo="cte", emissao=None, created_at=instante),
         _fatura(empresa, StatusFatura.ERRO, created_at=instante),
-        recusada,
-        # Vale a última recusa.
-        _recusa(recusada, datetime(2026, 1, 6, tzinfo=UTC)),
-        _recusa(recusada, instante),
+        _fatura(empresa, StatusFatura.REJEITADA, created_at=instante),
     )
     esperado = {
         (mes, "nfe", "emitida", "producao", "autorizada"): 1,
@@ -352,8 +352,36 @@ async def test_virada_de_mes_a_meia_noite_de_brasilia(
     assert await _contar(cliente, empresa, vizinho, vizinho) == {}
 
 
+@pytest.mark.parametrize(
+    ("emitido_em", "criado_em", "fatura_em"),
+    [
+        # O envio síncrono de NF-e regravou `emitido_em` com a hora da autorização.
+        (ABRIL, MARCO, None),
+        # Emitido antes de gravado (contingência, importação): vale a emissão.
+        (MARCO, ABRIL, None),
+        # A NFS-e ganha documento só na autorização: vale o pedido.
+        (ABRIL, ABRIL, MARCO),
+        (None, MARCO, None),
+    ],
+)
+async def test_o_mes_e_o_da_emissao_nao_o_da_autorizacao(
+    cliente, sessao_db, empresa, emitido_em, criado_em, fatura_em
+) -> None:
+    campos: dict[str, Any] = {"emitido_em": emitido_em, "created_at": criado_em}
+    if fatura_em is not None:
+        fatura = _fatura(empresa, StatusFatura.AUTORIZADA, created_at=fatura_em)
+        campos |= {"tipo_documento": TipoDocumento.NFSE, "invoice_id": fatura.id}
+        await _gravar(sessao_db, fatura)
+    await _gravar(sessao_db, _documento(empresa, **campos))
+    assert [chave[0] for chave in await _contar(cliente, empresa, "2026-03", "2026-04")] == [
+        "2026-03"
+    ]
+
+
 async def test_varios_meses_numa_resposta(cliente, sessao_db, empresa) -> None:
-    await _gravar(sessao_db, _documento(empresa), _documento(empresa, emitido_em=ABRIL))
+    await _gravar(
+        sessao_db, _documento(empresa), _documento(empresa, emitido_em=ABRIL, created_at=ABRIL)
+    )
     assert await _contar(cliente, empresa, "2026-03", "2026-04") == {
         ("2026-03", "nfe", "emitida", "producao", "autorizada"): 1,
         ("2026-04", "nfe", "emitida", "producao", "autorizada"): 1,
@@ -379,7 +407,9 @@ async def test_sem_periodo_vale_o_mes_corrente_de_brasilia(
     cliente, sessao_db, empresa, monkeypatch
 ) -> None:
     monkeypatch.setattr(rotas, "hoje_em_brasilia", lambda: date(2026, 4, 30))
-    await _gravar(sessao_db, _documento(empresa), _documento(empresa, emitido_em=ABRIL))
+    await _gravar(
+        sessao_db, _documento(empresa), _documento(empresa, emitido_em=ABRIL, created_at=ABRIL)
+    )
     resposta = await cliente.get("/v1/me/uso/documentos", headers=empresa["cab"])
     assert (resposta.json()["de"], resposta.json()["ate"]) == ("2026-04", "2026-04")
     assert [i["mes"] for i in resposta.json()["itens"]] == ["2026-04"]
@@ -481,16 +511,90 @@ async def test_vinculado_so_ve_com_leitura_e_sem_delegacao(
 async def test_paginacao_por_empresa(cliente, dono, empresa) -> None:
     outras = [await criar_tenant(cliente, dono) for _ in range(2)]
     primeira = await _das_empresas(cliente, dono["cab"], limite=2)
-    assert primeira.json()["proximo_deslocamento"] == 2
-    segunda = await _das_empresas(cliente, dono["cab"], limite=2, deslocamento=2)
-    assert segunda.json()["proximo_deslocamento"] is None
+    segunda = await _das_empresas(
+        cliente, dono["cab"], limite=2, cursor=primeira.json()["proximo_cursor"]
+    )
+    assert segunda.json()["proximo_cursor"] is None
     assert [*_por_empresa(primeira), *_por_empresa(segunda)] == [
         t["id"] for t in (empresa, *outras)
     ]
     exata = await _das_empresas(cliente, dono["cab"], limite=3)
-    assert exata.json()["proximo_deslocamento"] is None
-    alem = await _das_empresas(cliente, dono["cab"], deslocamento=9)
-    assert alem.status_code == 200 and alem.json()["empresas"] == []
+    assert exata.json()["proximo_cursor"] is None
+    ruim = await _das_empresas(cliente, dono["cab"], cursor="forjado")
+    assert ruim.status_code == 422, ruim.text
+
+
+async def test_vinculo_que_cai_entre_duas_paginas_nao_faz_pular_empresa(
+    cliente, sessao_db, dono
+) -> None:
+    leitor = await criar_consumidor(cliente)
+    tenants = [await criar_tenant(cliente, dono) for _ in range(4)]
+    vinculos = [await vincular(cliente, t, leitor, ["leitura"]) for t in tenants]
+    primeira = await _das_empresas(cliente, leitor["cab"], limite=2)
+    assert list(_por_empresa(primeira)) == [t["id"] for t in tenants[:2]]
+    await sessao_db.execute(
+        update(VinculoConsumidor)
+        .where(VinculoConsumidor.id == uuid.UUID(vinculos[0]["id"]))
+        .values(revogado_em=MARCO)
+    )
+    await sessao_db.commit()
+    segunda = await _das_empresas(
+        cliente, leitor["cab"], limite=2, cursor=primeira.json()["proximo_cursor"]
+    )
+    assert list(_por_empresa(segunda)) == [t["id"] for t in tenants[2:]]
+
+
+async def test_empresa_suspensa_continua_para_o_dono(cliente, sessao_db, dono, empresa) -> None:
+    leitor = await criar_consumidor(cliente)
+    await vincular(cliente, empresa, leitor, ["leitura"])
+    await _gravar(sessao_db, _documento(empresa))
+    # Encerrar é suspender e revogar os vínculos, sem apagar a empresa nem os documentos.
+    await sessao_db.execute(
+        update(Tenant)
+        .where(Tenant.id == uuid.UUID(empresa["id"]))
+        .values(status=StatusTenant.SUSPENSO)
+    )
+    await sessao_db.execute(update(VinculoConsumidor).values(revogado_em=MARCO))
+    await sessao_db.commit()
+    assert _por_empresa(await _das_empresas(cliente, dono["cab"])) == {empresa["id"]: ("dono", 1)}
+    assert _total(await _de_uma(cliente, dono["cab"], empresa["id"])) == 1
+    assert _por_empresa(await _das_empresas(cliente, leitor["cab"])) == {}
+    assert (await _de_uma(cliente, leitor["cab"], empresa["id"])).status_code == 404
+
+
+async def test_ultimo_emitido_em_e_so_de_producao_autorizada_ou_cancelada(
+    cliente, sessao_db, dono, empresa
+) -> None:
+    sem_producao = await criar_tenant(cliente, dono)
+    nfse = _fatura(empresa, StatusFatura.AUTORIZADA, created_at=ABRIL)
+    depois = datetime(2026, 5, 20, tzinfo=UTC)
+    await _gravar(
+        sessao_db,
+        _documento(empresa),
+        nfse,
+        # Vale a data de emissão (o pedido, em abril), não a da autorização.
+        _documento(
+            empresa,
+            tipo_documento=TipoDocumento.NFSE,
+            invoice_id=nfse.id,
+            cancelado_em=depois,
+            emitido_em=depois,
+            created_at=depois,
+        ),
+        _documento(empresa, ambiente=AmbienteFiscal.HOMOLOGACAO, emitido_em=depois),
+        _sem_prova(empresa, "225", emitido_em=depois, created_at=depois),
+        _recebido(empresa, emissao=depois),
+        _documento(sem_producao, ambiente=AmbienteFiscal.HOMOLOGACAO),
+    )
+    resposta = await _das_empresas(cliente, dono["cab"])
+    ultimas = {e["tenant_id"]: e["ultimo_emitido_em"] for e in resposta.json()["empresas"]}
+    assert datetime.fromisoformat(ultimas[empresa["id"]]) == ABRIL
+    assert ultimas[sem_producao["id"]] is None
+    # Não depende do período pedido.
+    pela_chave = await cliente.get(
+        "/v1/me/uso/documentos", params={"de": "2020-01", "ate": "2020-01"}, headers=empresa["cab"]
+    )
+    assert datetime.fromisoformat(pela_chave.json()["ultimo_emitido_em"]) == ABRIL
 
 
 async def test_credencial_sem_leitura_nao_conta(cliente, dono) -> None:
@@ -520,11 +624,8 @@ async def test_data_da_recusa_na_listagem_e_na_consulta(cliente, sessao_db, empr
     assert datetime.fromisoformat(uma.json()["recusada_em"]) == ABRIL
     outra = await cliente.get(f"/v1/emissoes/{reenviada.id}", headers=empresa["cab"])
     assert outra.json()["recusada_em"] is None
-    # Recusa sem trilha conta no mês da criação.
-    assert await _contar(cliente, empresa) == {
+    # A contagem é pela emissão: as três são de março, e a recusa de abril não leva a nota para lá.
+    assert await _contar(cliente, empresa, "2026-03", "2026-04") == {
         ("2026-03", "nfse", "emitida", "producao", "em_duvida"): 1,
-        ("2026-03", "nfse", "emitida", "producao", "rejeitada"): 1,
-    }
-    assert await _contar(cliente, empresa, "2026-04", "2026-04") == {
-        ("2026-04", "nfse", "emitida", "producao", "rejeitada"): 1
+        ("2026-03", "nfse", "emitida", "producao", "rejeitada"): 2,
     }

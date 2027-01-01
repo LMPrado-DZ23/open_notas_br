@@ -1,5 +1,9 @@
 """Contagem mensal de documentos por empresa, modelo, direção, ambiente e estado, somada no banco.
 
+**O mês é sempre o da emissão**, nunca o da autorização: a autorização atrasada (consulta, varredor, lote) entra no mês
+antigo. No documento gravado é a menor entre `emitido_em`, a criação do registro e, na NFS-e, a criação da fatura (a
+NFS-e só ganha documento na autorização, e o envio síncrono de NF-e regrava `emitido_em` com a hora dela).
+
 Três fontes, e nenhuma nota entra duas vezes:
 
 1. **emitidos** — `fiscal_documents`: uma linha por documento gravado, de qualquer modelo;
@@ -40,17 +44,18 @@ from app.contrato_v2.prova import CSTAT_DENEGADA, CSTAT_INCERTA, CSTAT_PROCESSAN
 from app.core.fiscal import FUSO_BRASILIA
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.documento_recebido import DocumentoRecebido
-from app.db.models.enums import StatusFatura, TipoDocumento
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.nfe.reconciliacao import CSTAT_ENCERRADO, TIPOS_TRANSPORTE
 from app.nfe.veredito import CSTAT_SEM_PROVA
-from app.nfse.recusa import data_da_recusa
 
 #: Códigos que não são veredito: a autoridade pode ter o documento (ou ainda o processa).
 _EM_DUVIDA = sorted(
     CSTAT_INCERTA | CSTAT_PROCESSANDO | CSTAT_SEM_PROVA | {"SEM_CONF", "FAULT", "AUTORIZADA"}
 )
 _NAO_CONSTA = ("NAO_CONSTA", "217")
+#: 102 é inutilização de numeração: não houve documento a cancelar.
+_CANCELADA = ["CANCELADA", *sorted(CSTAT_ENCERRADO - {"102"})]
 _MODELOS_COM_DENEGACAO = (TipoDocumento.NFE, TipoDocumento.NFCE)
 _MODELOS_NFSE_DO_V2 = ("nfse-nacional", "nfse-municipal")
 
@@ -100,7 +105,7 @@ def _estado_do_documento() -> ColumnElement[str]:
         (
             or_(
                 FiscalDocument.cancelado_em.is_not(None),
-                codigo.in_(["CANCELADA", *sorted(CSTAT_ENCERRADO)]),
+                codigo.in_(_CANCELADA),
             ),
             "cancelada",
         ),
@@ -117,6 +122,19 @@ def _estado_do_documento() -> ColumnElement[str]:
         (codigo.in_(_EM_DUVIDA), "em_duvida"),
         (codigo.regexp_match("^[0-9]+$"), "rejeitada"),
         else_="em_duvida",
+    )
+
+
+def _data_de_emissao() -> ColumnElement[datetime]:
+    """Pede o `outerjoin` de `_fatura_da_nfse`. O `LEAST` do PostgreSQL ignora os nulos."""
+    return func.least(Invoice.created_at, FiscalDocument.emitido_em, FiscalDocument.created_at)
+
+
+def _fatura_da_nfse() -> ColumnElement[bool]:
+    return and_(
+        Invoice.id == FiscalDocument.invoice_id,
+        Invoice.tenant_id == FiscalDocument.tenant_id,
+        FiscalDocument.tipo_documento == TipoDocumento.NFSE,
     )
 
 
@@ -144,7 +162,7 @@ def _simulacoes(tenants: Collection[uuid.UUID]) -> tuple[CTE, CTE]:
 def _emitidos(
     tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime, simulados: CTE, faturas: CTE
 ) -> Select:
-    data = func.coalesce(FiscalDocument.emitido_em, FiscalDocument.created_at)
+    data = _data_de_emissao()
     de_simulacao = or_(simulados.c.fiscal_document_id.is_not(None), faturas.c.chave.is_not(None))
     return (
         select(
@@ -164,13 +182,7 @@ def _emitidos(
                 simulados.c.fiscal_document_id == FiscalDocument.id,
             ),
         )
-        .outerjoin(
-            Invoice,
-            and_(
-                Invoice.id == FiscalDocument.invoice_id,
-                FiscalDocument.tipo_documento == TipoDocumento.NFSE,
-            ),
-        )
+        .outerjoin(Invoice, _fatura_da_nfse())
         .outerjoin(
             faturas,
             and_(
@@ -180,14 +192,9 @@ def _emitidos(
         )
         .where(
             FiscalDocument.tenant_id.in_(tenants),
-            # Escrito sem o `coalesce` para o índice `(tenant_id, emitido_em)` servir.
-            or_(
-                _no_periodo(FiscalDocument.emitido_em, de, antes_de),
-                and_(
-                    FiscalDocument.emitido_em.is_(None),
-                    _no_periodo(FiscalDocument.created_at, de, antes_de),
-                ),
-            ),
+            # A data de emissão nunca passa de `emitido_em`: este corte usa o índice `(tenant_id, emitido_em)`.
+            or_(FiscalDocument.emitido_em >= de, FiscalDocument.emitido_em.is_(None)),
+            _no_periodo(data, de, antes_de),
         )
     )
 
@@ -195,13 +202,6 @@ def _emitidos(
 def _nfse_sem_documento(
     tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime, faturas: CTE
 ) -> Select:
-    data = case(
-        (
-            Invoice.status == StatusFatura.REJEITADA,
-            func.coalesce(data_da_recusa(), Invoice.created_at),
-        ),
-        else_=Invoice.created_at,
-    )
     estado = case(
         (Invoice.status == StatusFatura.REJEITADA, "rejeitada"),
         (Invoice.status == StatusFatura.CANCELADA, "cancelada"),
@@ -220,7 +220,7 @@ def _nfse_sem_documento(
     return (
         select(
             Invoice.tenant_id.label("tenant_id"),
-            _mes_em_brasilia(data).label("mes"),
+            _mes_em_brasilia(Invoice.created_at).label("mes"),
             cast(Invoice.tipo_documento, String).label("modelo"),
             literal("emitida").label("direcao"),
             case(
@@ -239,9 +239,7 @@ def _nfse_sem_documento(
             Invoice.tenant_id.in_(tenants),
             Invoice.tipo_documento == TipoDocumento.NFSE,
             ~com_documento,
-            # A recusa é posterior à criação: a fatura criada depois do período não entra nele.
-            Invoice.created_at < antes_de,
-            _no_periodo(data, de, antes_de),
+            _no_periodo(Invoice.created_at, de, antes_de),
         )
     )
 
@@ -323,4 +321,25 @@ async def contar(
     return [Linha(*linha) for linha in linhas]
 
 
-__all__ = ["Linha", "contar", "inicio_do_mes", "mes_seguinte"]
+async def ultimas_emissoes(
+    sessao: AsyncSession, tenants: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, datetime]:
+    """A data de emissão do último documento emitido em **produção**, autorizado ou cancelado, de cada empresa que tem
+    um. Vale o histórico inteiro, não o período pedido. Simulação e homologação são teste, e não dizem que a empresa usa.
+    """
+    if not tenants:
+        return {}
+    linhas = await sessao.execute(
+        select(FiscalDocument.tenant_id, func.max(_data_de_emissao()))
+        .outerjoin(Invoice, _fatura_da_nfse())
+        .where(
+            FiscalDocument.tenant_id.in_(tenants),
+            FiscalDocument.ambiente == AmbienteFiscal.PRODUCAO,
+            _estado_do_documento().in_(["autorizada", "cancelada"]),
+        )
+        .group_by(FiscalDocument.tenant_id)
+    )
+    return {tenant: quando for tenant, quando in linhas}
+
+
+__all__ = ["Linha", "contar", "inicio_do_mes", "mes_seguinte", "ultimas_emissoes"]
