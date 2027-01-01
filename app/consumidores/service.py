@@ -247,14 +247,20 @@ def vinculo_vigente() -> ColumnElement[bool]:
     )
 
 
-def _alcancaveis(consumidor_id: uuid.UUID) -> Select[Tenant, bool]:
-    """Tenants que o consumidor alcança, com `True` quando é o dono. O filtro de consumidor está **no SQL**."""
+def _alcancaveis(
+    consumidor_id: uuid.UUID, *do_vinculo: ColumnElement[bool]
+) -> Select[Tenant, bool]:
+    """Tenants que o consumidor alcança, com `True` quando é o dono. O filtro de consumidor está **no SQL**.
+
+    `do_vinculo`: o que mais o vínculo precisa ter para valer.
+    """
     vinculo_ativo = (
         select(VinculoConsumidor.id)
         .where(
             VinculoConsumidor.tenant_id == Tenant.id,
             VinculoConsumidor.consumidor_id == consumidor_id,
             vinculo_vigente(),
+            *do_vinculo,
         )
         .exists()
     )
@@ -310,6 +316,32 @@ async def tenant_acessivel(
         raise RecursoNaoEncontrado("tenant não encontrado")
     tenant, dono = linha
     return tenant, Relacao.DONO if dono else Relacao.VINCULADO
+
+
+async def tenants_com_leitura(
+    sessao: AsyncSession,
+    consumidor_id: uuid.UUID,
+    *,
+    tenant_id: uuid.UUID | None = None,
+    limite: int,
+    deslocamento: int = 0,
+) -> list[tuple[Tenant, Relacao]]:
+    """Os tenants que o consumidor é dono ou a que está vinculado **com leitura**. O acesso delegado (o do contador)
+    fica de fora: ele só alcança a exportação, recortada por documento, direção e período.
+
+    `tenant_id` que não está entre eles é `RecursoNaoEncontrado`, igual para o alheio e o inexistente.
+    """
+    consulta = _alcancaveis(
+        consumidor_id,
+        VinculoConsumidor.escopos.contains(["leitura"]),
+        VinculoConsumidor.delegacao.is_(None),
+    ).order_by(Tenant.created_at, Tenant.id)
+    if tenant_id is not None:
+        consulta = consulta.where(Tenant.id == tenant_id)
+    linhas = (await sessao.execute(consulta.limit(limite).offset(deslocamento))).all()
+    if tenant_id is not None and not linhas and not deslocamento:
+        raise RecursoNaoEncontrado("tenant não encontrado")
+    return [(tenant, Relacao.DONO if dono else Relacao.VINCULADO) for tenant, dono in linhas]
 
 
 async def empresa_do_dono(

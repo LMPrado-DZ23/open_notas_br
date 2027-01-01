@@ -1,0 +1,326 @@
+"""Contagem mensal de documentos por empresa, modelo, direção, ambiente e estado, somada no banco.
+
+Três fontes, e nenhuma nota entra duas vezes:
+
+1. **emitidos** — `fiscal_documents`: uma linha por documento gravado, de qualquer modelo;
+2. **NFS-e sem documento** — a NFS-e só ganha documento quando é autorizada: a recusada, a com erro e a pendente vivem só
+   na fatura (`invoices`). Nos outros modelos o documento é gravado antes do envio, e a fatura sem ele não gerou nota;
+3. **recebidos** — `documentos_recebidos`, uma vez por chave (a mesma nota chega para mais de um CNPJ da empresa). A que
+   a própria empresa emitiu por aqui conta só como emitida.
+
+O registro do `/v2` (`documentos_v2`) não é contado: ele diz só se o documento é de simulação.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import (
+    CTE,
+    ColumnElement,
+    Select,
+    SQLColumnExpression,
+    String,
+    and_,
+    case,
+    cast,
+    func,
+    literal,
+    or_,
+    select,
+    union_all,
+)
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.contrato_v2.prova import CSTAT_DENEGADA, CSTAT_INCERTA, CSTAT_PROCESSANDO
+from app.core.fiscal import FUSO_BRASILIA
+from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.documento_recebido import DocumentoRecebido
+from app.db.models.enums import StatusFatura, TipoDocumento
+from app.db.models.invoice import FiscalDocument, Invoice
+from app.nfe.reconciliacao import CSTAT_ENCERRADO, TIPOS_TRANSPORTE
+from app.nfe.veredito import CSTAT_SEM_PROVA
+from app.nfse.recusa import data_da_recusa
+
+#: Códigos que não são veredito: a autoridade pode ter o documento (ou ainda o processa).
+_EM_DUVIDA = sorted(
+    CSTAT_INCERTA | CSTAT_PROCESSANDO | CSTAT_SEM_PROVA | {"SEM_CONF", "FAULT", "AUTORIZADA"}
+)
+_NAO_CONSTA = ("NAO_CONSTA", "217")
+_MODELOS_COM_DENEGACAO = (TipoDocumento.NFE, TipoDocumento.NFCE)
+_MODELOS_NFSE_DO_V2 = ("nfse-nacional", "nfse-municipal")
+
+
+@dataclass(frozen=True, slots=True)
+class Linha:
+    tenant_id: uuid.UUID
+    mes: str
+    modelo: str
+    direcao: str
+    ambiente: str
+    estado: str
+    total: int
+
+
+def inicio_do_mes(mes: date) -> datetime:
+    """Meia-noite de Brasília do primeiro dia do mês."""
+    return datetime(mes.year, mes.month, 1, tzinfo=FUSO_BRASILIA)
+
+
+def mes_seguinte(mes: date) -> date:
+    return date(mes.year + mes.month // 12, mes.month % 12 + 1, 1)
+
+
+def _mes_em_brasilia(coluna: SQLColumnExpression[Any]) -> ColumnElement[str]:
+    return func.to_char(func.timezone(FUSO_BRASILIA.key, coluna), "YYYY-MM")
+
+
+def _no_periodo(
+    coluna: SQLColumnExpression[Any], de: datetime, antes_de: datetime
+) -> ColumnElement[bool]:
+    return and_(coluna >= de, coluna < antes_de)
+
+
+def _estado_do_documento() -> ColumnElement[str]:
+    """O estado pelas colunas gravadas, na mesma ordem das leituras do motor: cancelamento, denegação, prova."""
+    codigo = FiscalDocument.codigo_status
+    com_prova = or_(
+        FiscalDocument.xml_autorizado.is_not(None),
+        # No transporte só o XML é prova: há linha antiga rejeitada com o `nProt` da rejeição em `protocolo`.
+        and_(
+            FiscalDocument.protocolo.is_not(None),
+            FiscalDocument.tipo_documento.not_in(sorted(TIPOS_TRANSPORTE)),
+        ),
+    )
+    return case(
+        (
+            or_(
+                FiscalDocument.cancelado_em.is_not(None),
+                codigo.in_(["CANCELADA", *sorted(CSTAT_ENCERRADO)]),
+            ),
+            "cancelada",
+        ),
+        (
+            and_(
+                FiscalDocument.tipo_documento.in_(_MODELOS_COM_DENEGACAO),
+                codigo.in_(sorted(CSTAT_DENEGADA)),
+            ),
+            "denegada",
+        ),
+        (com_prova, "autorizada"),
+        (codigo.is_(None), "pendente"),
+        (codigo.in_(_NAO_CONSTA), "erro"),
+        (codigo.in_(_EM_DUVIDA), "em_duvida"),
+        (codigo.regexp_match("^[0-9]+$"), "rejeitada"),
+        else_="em_duvida",
+    )
+
+
+def _simulacoes(tenants: Collection[uuid.UUID]) -> tuple[CTE, CTE]:
+    """Os documentos e as faturas de NFS-e que o registro do `/v2` diz serem de simulação."""
+    do_v2 = (DocumentoV2.tenant_id.in_(tenants), DocumentoV2.ambiente == "simulacao")
+    documentos = (
+        select(DocumentoV2.tenant_id, DocumentoV2.fiscal_document_id)
+        .where(*do_v2, DocumentoV2.fiscal_document_id.is_not(None))
+        .distinct()
+        .cte("simulados")
+    )
+    # A chave de idempotência da fatura do `/v2` (`app.api.v2.nfse.chave_da_fatura`): existe antes do documento.
+    faturas = (
+        select(
+            DocumentoV2.tenant_id,
+            (literal("v2:") + DocumentoV2.modelo + ":" + DocumentoV2.referencia).label("chave"),
+        )
+        .where(*do_v2, DocumentoV2.modelo.in_(_MODELOS_NFSE_DO_V2))
+        .cte("faturas_simuladas")
+    )
+    return documentos, faturas
+
+
+def _emitidos(
+    tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime, simulados: CTE, faturas: CTE
+) -> Select:
+    data = func.coalesce(FiscalDocument.emitido_em, FiscalDocument.created_at)
+    de_simulacao = or_(simulados.c.fiscal_document_id.is_not(None), faturas.c.chave.is_not(None))
+    return (
+        select(
+            FiscalDocument.tenant_id.label("tenant_id"),
+            _mes_em_brasilia(data).label("mes"),
+            cast(FiscalDocument.tipo_documento, String).label("modelo"),
+            literal("emitida").label("direcao"),
+            case((de_simulacao, "simulacao"), else_=cast(FiscalDocument.ambiente, String)).label(
+                "ambiente"
+            ),
+            _estado_do_documento().label("estado"),
+        )
+        .outerjoin(
+            simulados,
+            and_(
+                simulados.c.tenant_id == FiscalDocument.tenant_id,
+                simulados.c.fiscal_document_id == FiscalDocument.id,
+            ),
+        )
+        .outerjoin(
+            Invoice,
+            and_(
+                Invoice.id == FiscalDocument.invoice_id,
+                FiscalDocument.tipo_documento == TipoDocumento.NFSE,
+            ),
+        )
+        .outerjoin(
+            faturas,
+            and_(
+                faturas.c.tenant_id == Invoice.tenant_id,
+                faturas.c.chave == Invoice.idempotency_key,
+            ),
+        )
+        .where(
+            FiscalDocument.tenant_id.in_(tenants),
+            # Escrito sem o `coalesce` para o índice `(tenant_id, emitido_em)` servir.
+            or_(
+                _no_periodo(FiscalDocument.emitido_em, de, antes_de),
+                and_(
+                    FiscalDocument.emitido_em.is_(None),
+                    _no_periodo(FiscalDocument.created_at, de, antes_de),
+                ),
+            ),
+        )
+    )
+
+
+def _nfse_sem_documento(
+    tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime, faturas: CTE
+) -> Select:
+    data = case(
+        (
+            Invoice.status == StatusFatura.REJEITADA,
+            func.coalesce(data_da_recusa(), Invoice.created_at),
+        ),
+        else_=Invoice.created_at,
+    )
+    estado = case(
+        (Invoice.status == StatusFatura.REJEITADA, "rejeitada"),
+        (Invoice.status == StatusFatura.CANCELADA, "cancelada"),
+        (Invoice.status == StatusFatura.ERRO, "erro"),
+        (Invoice.status == StatusFatura.PENDENTE, "pendente"),
+        else_="em_duvida",
+    )
+    com_documento = (
+        select(FiscalDocument.id)
+        .where(
+            FiscalDocument.invoice_id == Invoice.id, FiscalDocument.tenant_id == Invoice.tenant_id
+        )
+        .correlate(Invoice)
+        .exists()
+    )
+    return (
+        select(
+            Invoice.tenant_id.label("tenant_id"),
+            _mes_em_brasilia(data).label("mes"),
+            cast(Invoice.tipo_documento, String).label("modelo"),
+            literal("emitida").label("direcao"),
+            case(
+                (faturas.c.chave.is_not(None), "simulacao"), else_=cast(Invoice.ambiente, String)
+            ).label("ambiente"),
+            estado.label("estado"),
+        )
+        .outerjoin(
+            faturas,
+            and_(
+                faturas.c.tenant_id == Invoice.tenant_id,
+                faturas.c.chave == Invoice.idempotency_key,
+            ),
+        )
+        .where(
+            Invoice.tenant_id.in_(tenants),
+            Invoice.tipo_documento == TipoDocumento.NFSE,
+            ~com_documento,
+            # A recusa é posterior à criação: a fatura criada depois do período não entra nele.
+            Invoice.created_at < antes_de,
+            _no_periodo(data, de, antes_de),
+        )
+    )
+
+
+def _recebidos(tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime) -> Select:
+    emitido_aqui = (
+        select(FiscalDocument.id)
+        .where(
+            FiscalDocument.tenant_id == DocumentoRecebido.tenant_id,
+            FiscalDocument.chave == DocumentoRecebido.chave,
+        )
+        .exists()
+    )
+    # Uma linha por chave: o estado mais grave entre as cópias vale (o evento pode ter chegado a um só CNPJ).
+    por_chave = (
+        select(
+            DocumentoRecebido.tenant_id,
+            DocumentoRecebido.modelo,
+            DocumentoRecebido.ambiente,
+            func.min(func.coalesce(DocumentoRecebido.emissao, DocumentoRecebido.created_at)).label(
+                "data"
+            ),
+            func.max(
+                case(
+                    (DocumentoRecebido.situacao == "cancelada", 3),
+                    (DocumentoRecebido.situacao == "denegada", 2),
+                    else_=1,
+                )
+            ).label("peso"),
+        )
+        .where(DocumentoRecebido.tenant_id.in_(tenants), ~emitido_aqui)
+        .group_by(
+            DocumentoRecebido.tenant_id,
+            DocumentoRecebido.modelo,
+            DocumentoRecebido.ambiente,
+            DocumentoRecebido.chave,
+        )
+        .subquery("por_chave")
+    )
+    return select(
+        por_chave.c.tenant_id.label("tenant_id"),
+        _mes_em_brasilia(por_chave.c.data).label("mes"),
+        cast(por_chave.c.modelo, String).label("modelo"),
+        literal("recebida").label("direcao"),
+        case((por_chave.c.ambiente == "1", "producao"), else_="homologacao").label("ambiente"),
+        case(
+            (por_chave.c.peso == 3, "cancelada"),
+            (por_chave.c.peso == 2, "denegada"),
+            else_="autorizada",
+        ).label("estado"),
+    ).where(_no_periodo(por_chave.c.data, de, antes_de))
+
+
+async def contar(
+    sessao: AsyncSession, tenants: Sequence[uuid.UUID], *, de: date, ate: date
+) -> list[Linha]:
+    """As contagens das empresas dadas, dos meses `de` a `ate` (o primeiro dia de cada um), inclusive.
+
+    Quem chama já decidiu quais empresas a credencial alcança: aqui só entram as que vierem em `tenants`.
+    """
+    if not tenants:
+        return []
+    inicio, fim = inicio_do_mes(de), inicio_do_mes(mes_seguinte(ate))
+    simulados, faturas = _simulacoes(tenants)
+    documentos = union_all(
+        _emitidos(tenants, inicio, fim, simulados, faturas),
+        _nfse_sem_documento(tenants, inicio, fim, faturas),
+        _recebidos(tenants, inicio, fim),
+    ).subquery("documentos")
+    grupos = (
+        documentos.c.tenant_id,
+        documentos.c.mes,
+        documentos.c.modelo,
+        documentos.c.direcao,
+        documentos.c.ambiente,
+        documentos.c.estado,
+    )
+    linhas = await sessao.execute(select(*grupos, func.count()).group_by(*grupos).order_by(*grupos))
+    return [Linha(*linha) for linha in linhas]
+
+
+__all__ = ["Linha", "contar", "inicio_do_mes", "mes_seguinte"]
