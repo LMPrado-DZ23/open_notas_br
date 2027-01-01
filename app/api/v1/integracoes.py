@@ -13,16 +13,24 @@ Respostas:
 - ``201`` nota autorizada (primeira vez do evento).
 - ``200`` evento já processado — devolve a nota existente. Webhook repetido do
   parceiro é normal, não é erro, e não pode virar segunda nota.
-- ``422`` payload inválido ou recusa certa; com ``invoice_id`` quando a fatura existe.
+- ``422`` payload inválido ou recusa certa: nenhuma nota existe. Com ``invoice_id`` quando a fatura ficou gravada.
 - ``504`` desfecho desconhecido: o pedido saiu e a nota pode existir (``AUTORIZADOR_TIMEOUT``, ``invoice_id``,
   ``pode_ter_sido_processada``). O mesmo ``evento_id`` concilia e nunca emite outra.
+
+Quando a fatura do evento já existe e pode haver nota, **toda** falha sai marcada (`_falha_com_nota`): ``invoice_id``,
+``pode_ter_sido_processada`` e a ação de repetir o mesmo evento. O que seria ``422`` ou ``500`` vira ``504`` (desfecho
+desconhecido) ou ``409`` (a nota já existe); código e motivo da falha são conservados.
 """
 
 from __future__ import annotations
 
+import json
+import logging
+import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +39,7 @@ from app.certificates.service import ErroDeCertificadoDeTenant
 from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.erro_seguro import descrever_erro
 from app.core.idempotencia import travar
 from app.core.marca_simulada import SobreDocumento
 from app.core.transmissao import (
@@ -42,7 +51,7 @@ from app.db.models.enums import FATURA_ENCERRADA, AmbienteFiscal, StatusFatura, 
 from app.db.models.invoice import Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.integrations.base import ErroDeIntegracao, PedidoEmissao
+from app.integrations.base import ErroDeIntegracao, PedidoEmissao, chave_do_evento
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
 from app.nfse import servico as emissao_service
@@ -55,7 +64,14 @@ from app.nfse.factory import montar_adapter
 
 HTTP_200 = 200
 HTTP_201 = 201
+HTTP_409 = 409
 HTTP_422 = 422
+HTTP_500 = 500
+HTTP_504 = 504
+
+logger = logging.getLogger(__name__)
+
+NAO_EMITA_OUTRA = "repita o mesmo `evento_id`; não emita outra"
 
 RESPOSTAS: dict[int | str, dict[str, Any]] = {
     200: {"description": "Evento já processado (idempotente)"},
@@ -67,17 +83,18 @@ RESPOSTAS: dict[int | str, dict[str, Any]] = {
     },
     409: {
         "description": (
-            "`IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento) ou "
-            "`IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado)"
+            "`IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), "
+            "`IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha "
+            "num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`"
         )
     },
     422: {
-        "description": "Payload inválido ou recusa certa, com `invoice_id` quando a fatura existe"
+        "description": "Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe"
     },
     504: {
         "description": (
-            "`AUTORIZADOR_TIMEOUT`: desfecho desconhecido, com `invoice_id` e `pode_ter_sido_processada`; reenvie o "
-            "mesmo `evento_id` ou reconcilie, nunca emita outra nota"
+            "Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com "
+            "`invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota"
         )
     },
 }
@@ -140,15 +157,13 @@ async def _conciliar(
     except emissao_service.ReconciliacaoInvalida:
         # Outra requisição concluiu enquanto esta perguntava: vale o que está gravado.
         await db.refresh(invoice)
-    except emissao_service.CertificadoAusente as exc:
-        # A consulta também assina. O desfecho do envio anterior continua desconhecido.
-        invoice_id = str(invoice.id)
+    except Exception as exc:
+        # A consulta não saiu (certificado, rota municipal...) e a tentativa está na reserva: a resposta é a de quem
+        # repete enquanto o envio espera.
         await db.rollback()
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_AUSENTE,
-            detalhe=str(exc),
-            invoice_id=invoice_id,
-            pode_ter_sido_processada=True,
+        logger.warning("atalho_conciliacao_falhou", extra={"erro": descrever_erro(exc, limite=200)})
+        raise tentativa.em_andamento(
+            "o envio deste evento ainda não tem desfecho e não foi possível consultá-lo agora; nada foi reenviado"
         ) from exc
     await db.commit()
     return invoice
@@ -169,7 +184,9 @@ async def _processar(
     tenant: Tenant,
     db: AsyncSession,
     settings: Settings,
+    nota_possivel: dict[str, str],
 ) -> tuple[EventoParceiroOut, int]:
+    """`nota_possivel` recebe a fatura que já pode ter nota, para o caso de o banco falhar depois."""
     conector = CONECTORES[parceiro]
     try:
         pedido: PedidoEmissao = conector.interpretar(payload)
@@ -196,11 +213,19 @@ async def _processar(
         )
     )
     anterior = existente.scalars().first()
+    if anterior is not None and anterior.status in _PODE_HAVER_NOTA:
+        nota_possivel.update(invoice_id=str(anterior.id), status=anterior.status)
     if anterior is not None:
         # O mesmo `evento_id` com outro conteúdo (ou uma chave de outro tipo de documento) não é reenvio: é outro
         # pedido, e devolver a nota antiga o deixaria sem nota.
+        # Antes de o atalho ler `ambiente`, o evento que pedia produção saía em homologação: o reenvio dele devolve
+        # a nota que já existe, em vez de conflito.
+        anterior_ao_ambiente = (
+            anterior.ambiente == AmbienteFiscal.HOMOLOGACAO
+            and (anterior.payload or {}).get("ambiente") == AmbienteFiscal.PRODUCAO
+        )
         campos: dict[str, Any] = {
-            "ambiente": pedido.ambiente,
+            "ambiente": anterior.ambiente if anterior_ao_ambiente else pedido.ambiente,
             "valor_servico": pedido.valor,
             "descricao_servico": pedido.descricao,
             "tomador_nome": pedido.tomador_nome,
@@ -296,6 +321,7 @@ async def _processar(
         await db.flush()
     invoice_id = str(invoice.id)
 
+    nota_possivel.update(invoice_id=invoice_id, status=StatusFatura.PROCESSANDO)
     # Erro de pré-requisito do tenant (sem config fiscal, sem certificado) precisa
     # chegar ao parceiro como 4xx com o motivo. Virar 500 faria o parceiro
     # retentar para sempre algo que só o dono do tenant resolve.
@@ -348,6 +374,98 @@ async def _processar(
     )
 
 
+#: Fatura nestes estados: a nota existe ou pode existir.
+_PODE_HAVER_NOTA = FATURA_ENCERRADA | {StatusFatura.PROCESSANDO}
+
+
+async def _nota_do_evento(
+    db: AsyncSession, tenant_id: uuid.UUID, parceiro: str, payload: dict[str, Any]
+) -> dict[str, str] | None:
+    """A fatura deste evento que tem ou pode ter nota. Só da própria empresa, lida do que está gravado."""
+    evento_id = payload.get("evento_id")
+    if not isinstance(evento_id, str) or not evento_id:
+        return None
+    linha = (
+        await db.execute(
+            select(Invoice.id, Invoice.status).where(
+                Invoice.tenant_id == tenant_id,
+                Invoice.idempotency_key == chave_do_evento(parceiro, evento_id),
+                Invoice.tipo_documento == TipoDocumento.NFSE,
+            )
+        )
+    ).first()
+    if linha is None or linha[1] not in _PODE_HAVER_NOTA:
+        return None
+    return {"invoice_id": str(linha[0]), "status": linha[1]}
+
+
+async def _falha_com_nota(request: Request, exc: Exception, nota: dict[str, str]) -> Response:
+    """A falha como o app a responderia, marcada: existe (ou pode existir) nota para este evento."""
+    tratadores = request.app.exception_handlers
+    tratar = next(tratadores[tipo] for tipo in type(exc).__mro__ if tipo in tratadores)
+    resposta = await tratar(request, exc)
+    corpo = json.loads(resposta.body)
+    existe = nota["status"] in FATURA_ENCERRADA
+    status = resposta.status_code
+    if status in (HTTP_422, HTTP_500):
+        status = HTTP_409 if existe else HTTP_504
+        logger.warning("atalho_falha_com_nota", extra={"erro": descrever_erro(exc, limite=200)})
+    acao = (
+        f"a nota já existe: consulte GET /v1/emissoes/{nota['invoice_id']}; não emita outra"
+        if existe
+        else NAO_EMITA_OUTRA
+    )
+    codigo = corpo.get("codigo", "")
+    # Só o remédio de pré-requisito local acompanha: os outros mandam gerar referência nova ou trocar de ambiente.
+    if codigo.startswith(("CERTIFICADO_", "NFSE_MUNICIPIO_")):
+        acao = f"{acao}. Para a repetição passar: {corpo['proxima_acao']}"
+    elif codigo == CodigoErro.IDEMPOTENCIA_CONFLITO and not existe:
+        acao = f"{acao}. Envie o mesmo conteúdo do primeiro envio"
+    corpo.update(
+        status=status,
+        invoice_id=nota["invoice_id"],
+        pode_ter_sido_processada=True,
+        proxima_acao=acao,
+    )
+    cabecalhos = {
+        nome: valor
+        for nome, valor in resposta.headers.items()
+        if nome.lower() not in ("content-length", "content-type")
+    }
+    return JSONResponse(
+        corpo, status_code=status, headers=cabecalhos, media_type=resposta.media_type
+    )
+
+
+async def _atender(
+    parceiro: str,
+    request: Request,
+    payload: dict[str, Any],
+    tenant: Tenant,
+    db: AsyncSession,
+    settings: Settings,
+) -> Response:
+    """O ponto único dos atalhos: toda falha passa por aqui antes de virar resposta."""
+    tenant_id = tenant.id
+    vista: dict[str, str] = {}
+    try:
+        saida, codigo = await _processar(parceiro, payload, tenant, db, settings, vista)
+    except Exception as exc:
+        try:
+            await db.rollback()
+            nota = await _nota_do_evento(db, tenant_id, parceiro, payload)
+        except Exception:
+            # Sem banco para conferir: vale o que foi visto antes da falha.
+            logger.warning("atalho_sem_conferir_a_fatura")
+            nota = vista or None
+        if nota is None:
+            raise
+        return await _falha_com_nota(request, exc, nota)
+    return Response(
+        content=saida.model_dump_json(), status_code=codigo, media_type="application/json"
+    )
+
+
 @router.post(
     "/integracoes/dz23/vendas",
     response_model=EventoParceiroOut,
@@ -356,17 +474,13 @@ async def _processar(
     responses=RESPOSTAS,
 )
 async def dz23_venda(
+    request: Request,
     payload: dict[str, Any],
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ):
-    from fastapi import Response
-
-    saida, codigo = await _processar("dz23", payload, tenant, db, settings)
-    return Response(
-        content=saida.model_dump_json(), status_code=codigo, media_type="application/json"
-    )
+    return await _atender("dz23", request, payload, tenant, db, settings)
 
 
 @router.post(
@@ -377,14 +491,10 @@ async def dz23_venda(
     responses=RESPOSTAS,
 )
 async def brizu_atendimento(
+    request: Request,
     payload: dict[str, Any],
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ):
-    from fastapi import Response
-
-    saida, codigo = await _processar("brizu", payload, tenant, db, settings)
-    return Response(
-        content=saida.model_dump_json(), status_code=codigo, media_type="application/json"
-    )
+    return await _atender("brizu", request, payload, tenant, db, settings)

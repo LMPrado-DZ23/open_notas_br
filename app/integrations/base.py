@@ -56,6 +56,11 @@ class ConectorDeParceiro(Protocol):
     def interpretar(self, payload: dict[str, Any]) -> PedidoEmissao: ...
 
 
+def chave_do_evento(parceiro: str, evento_id: str) -> str:
+    """A chave de idempotência do evento no parceiro."""
+    return f"{parceiro}:{evento_id}"
+
+
 def exigir(payload: dict[str, Any], campo: str, *, tipo: type | None = None) -> Any:
     """Lê um campo obrigatório, com mensagem que diz qual parceiro e qual campo."""
     if campo not in payload or payload[campo] in (None, ""):

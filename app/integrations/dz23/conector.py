@@ -25,6 +25,7 @@ from app.integrations.base import (
     ErroDeIntegracao,
     PedidoEmissao,
     ambiente_opcional,
+    chave_do_evento,
     competencia_opcional,
     data_competencia_opcional,
     exigir,
@@ -50,7 +51,7 @@ class ConectorDz23:
 
         return PedidoEmissao(
             parceiro=self.nome,
-            idempotency_key=f"dz23:{evento_id}",
+            idempotency_key=chave_do_evento(self.nome, evento_id),
             valor=valor,
             descricao=descricao,
             competencia=competencia_opcional(payload),

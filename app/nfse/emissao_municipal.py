@@ -1319,7 +1319,6 @@ async def reconsultar_cancelamento(
             confirmacao="ConsultarNfsePorRps",
         )
         await sessao.flush()
-        await avisar_cancelamento(sessao, tenant, invoice, documento)
     return gravado, False
 
 

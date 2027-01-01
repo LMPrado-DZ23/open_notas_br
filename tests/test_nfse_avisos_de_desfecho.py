@@ -11,7 +11,9 @@ import uuid
 from typing import Any
 
 import pytest
+from app.core.config import Settings
 from app.db.models.tenant import TenantFiscalConfig
+from app.nfse import servico
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.webhooks import service as webhooks
 from sqlalchemy import update
@@ -247,3 +249,31 @@ async def test_v2_substituida_avisa_so_o_estado_das_duas(
     assert sorted(_do_v2(avisos)) == sorted(
         [(antiga, "cancelado"), (pedido["referencia"], "autorizado")]
     )
+
+
+# ------------------------------------------------------------------------------------------- varredor
+
+
+async def test_varredor_avisa_a_substituicao_que_concluiu_uma_vez(
+    cliente, tenant, sessao_db, sefin, avisos, monkeypatch
+) -> None:
+    """A resposta do envio se perdeu: quem conclui é o varredor, e os dois avisos saem dele, sem repetir."""
+    invoice_id = await _original(cliente, tenant)
+    emitir_real, consultar_real = sefin.emitir, sefin.consultar_dps
+
+    def processa_e_cai(dps: bytes):
+        emitir_real(dps)
+        raise ErroSefin(TipoErroFiscal.AMBIGUO, "a conexão caiu antes da resposta")
+
+    monkeypatch.setattr(sefin, "emitir", processa_e_cai)
+    monkeypatch.setattr(sefin, "consultar_dps", lambda _id: None)
+    assert (await _substituir(cliente, tenant, invoice_id)).status_code == 502
+    monkeypatch.setattr(sefin, "consultar_dps", consultar_real)
+    avisos.clear()
+    conf = Settings(environment="test", nfse_adapter="mock")
+
+    for _volta in range(2):
+        await servico.reconciliar_pendentes(sessao_db, adapter=sefin, settings=conf, idade_min=0)
+
+    assert _tipos(avisos) == ["nfse.autorizada", "nfse.substituida"]
+    assert avisos[1][1]["invoice_id"] == invoice_id

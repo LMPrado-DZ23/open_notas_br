@@ -21,8 +21,9 @@ from app.db.models.tenant import Tenant
 from app.integrations.base import ErroDeIntegracao, para_decimal
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
-from app.nfse import servico
+from app.nfse import servico, tentativa
 from app.nfse.adapter import SefinMockAdapter
+from app.nfse.emissao_municipal import ROTA_ABRASF
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from sqlalchemy import select, update
 
@@ -507,6 +508,30 @@ class TestProducao:
         resposta = await _atender(cliente, pronto, "prod-3", ambiente="producao")
 
         assert resposta.status_code == 403, resposta.text
+        assert len(duble.chamadas) == antes
+
+    async def test_conciliar_nota_municipal_exige_o_modelo_municipal(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        """A trava é a do modelo por onde o envio saiu: habilitar só o nacional não libera a consulta municipal."""
+        duble = _duble(monkeypatch, falhar_timeout=True)
+        await self._preparar(
+            cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
+        )
+        assert (await _atender(cliente, pronto, "prod-5", ambiente="producao")).status_code == 504
+        enviado = (
+            await sessao_db.scalars(
+                select(InvoiceEvent).where(InvoiceEvent.tipo == tentativa.ENVIO_INICIADO)
+            )
+        ).one()
+        enviado.requisicao = {**enviado.requisicao, "rota": ROTA_ABRASF}
+        await sessao_db.commit()
+        antes = len(duble.chamadas)
+
+        resposta = await _atender(cliente, pronto, "prod-5", ambiente="producao")
+
+        assert resposta.status_code == 403, resposta.text
+        assert "nfse-municipal" in resposta.json()["detail"]
         assert len(duble.chamadas) == antes
 
     async def test_ambiente_desconhecido_e_recusado(self, cliente, pronto) -> None:

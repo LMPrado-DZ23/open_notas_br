@@ -332,7 +332,6 @@ async def reconsultar(
     from app.nfse.servico import (
         CertificadoAusente,
         _cliente_da_reconciliacao,
-        avisar_cancelamento,
     )
 
     requisicao = dict(iniciado.requisicao or {})
@@ -391,7 +390,6 @@ async def reconsultar(
                 resposta=RespostaEvento(evento_xml=xml),
             )
             await sessao.flush()
-            await avisar_cancelamento(sessao, tenant, invoice, documento)
         return gravado
     if gravado is None and xml is None:
         return None
