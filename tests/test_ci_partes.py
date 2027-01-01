@@ -8,6 +8,7 @@ qualquer parte falha.
 
 from __future__ import annotations
 
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -214,6 +215,29 @@ class TestWorkflow:
         assert "postgresql-client-16" in comandos
         assert "npm ci --prefix clients/typescript" in comandos
         assert {"postgres", "redis"} <= set(job["services"])
+
+    def test_parte_que_falha_guarda_o_junit_sem_entrar_na_soma(self, workflow: dict) -> None:
+        passos = workflow["jobs"]["testes"]["steps"]
+        nomes = [p.get("name") for p in passos]
+        normal = passos[nomes.index("Guardar cobertura e JUnit da parte")]
+        falha = passos[nomes.index("Guardar o JUnit da parte que falhou")]
+        assert nomes.index("Testes da parte (com cobertura de linha e ramo)") < passos.index(falha)
+        assert "if" not in normal and falha["if"] == "failure()"
+        assert falha["uses"] == normal["uses"]
+        assert falha["with"] == {
+            "name": "junit-falha-${{ matrix.parte }}-${{ github.run_attempt }}",
+            "path": "junit-parte-${{ matrix.parte }}.xml",
+            "if-no-files-found": "ignore",
+            "retention-days": 7,
+        }
+        final = _comandos(workflow["jobs"]["testes-e-lint"])
+        assert '--pattern "parte-*"' in final
+        assert not fnmatch(falha["with"]["name"], "parte-*")
+
+    def test_job_dos_testes_nao_recebe_segredo(self, workflow: dict) -> None:
+        """O JUnit guarda o log e os valores do teste que falhou, e o artefato não passa pela máscara do log do GitHub."""
+        job = str(workflow["jobs"]["testes"]) + str(workflow["env"])
+        assert "secrets." not in job and "secrets[" not in job and "github.token" not in job
 
     def test_job_final_e_o_check_exigido_e_reprova_parte_que_falhou(self, workflow: dict) -> None:
         job = workflow["jobs"]["testes-e-lint"]
