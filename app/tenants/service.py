@@ -97,6 +97,7 @@ async def criar_tenant(
         api_key_expira_em=expira_em,
         api_key_origem=origem,
         webhook_url=dados.webhook_url,
+        webhook_origem=origem if dados.webhook_url else None,
     )
 
     try:

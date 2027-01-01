@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import UTC, date, datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -152,6 +152,15 @@ class SubstituirCredenciaisIn(CredencialConsumidorIn):
     )
 
 
+OrigemDoDeixado = Annotated[
+    Literal["credencial_encerrada", "desconhecida"],
+    Field(
+        description="`credencial_encerrada`: veio de credencial já encerrada, ou de chave que ela emitiu. `desconhecida`: anterior ao "
+        "registro de origem"
+    ),
+]
+
+
 class ChaveDeixadaOut(BaseModel):
     """Chave de empresa que valia quando as credenciais foram encerradas."""
 
@@ -161,10 +170,24 @@ class ChaveDeixadaOut(BaseModel):
     )
     chave_id: uuid.UUID | None = Field(description="Nulo na principal; no vínculo, o id do vínculo")
     prefixo: str
-    origem: Literal["credencial_encerrada", "desconhecida"] = Field(
-        description="`desconhecida`: anterior ao registro de origem"
-    )
+    origem: OrigemDoDeixado
     revogada: bool = Field(description="Cortada por este pedido")
+
+
+class VinculoDeixadoOut(BaseModel):
+    """Autorização a outro consumidor, ainda de pé, em empresa deste."""
+
+    vinculo_id: uuid.UUID
+    tenant_id: uuid.UUID
+    origem: OrigemDoDeixado
+
+
+class WebhookDeixadoOut(BaseModel):
+    """Webhook configurado, sem o endereço nem o segredo."""
+
+    tipo: Literal["consumidor", "empresa"]
+    tenant_id: uuid.UUID | None = Field(description="Nulo no do consumidor")
+    origem: OrigemDoDeixado
 
 
 class CredenciaisSubstituidasOut(BaseModel):
@@ -176,6 +199,14 @@ class CredenciaisSubstituidasOut(BaseModel):
     credenciais_encerradas: list[uuid.UUID]
     credenciais_poupadas: list[uuid.UUID]
     chaves: list[ChaveDeixadaOut]
+    vinculos_deixados: list[VinculoDeixadoOut] = Field(
+        description="Seguem valendo: confira e revogue em `DELETE /v1/me/vinculos/{vinculo_id}`, com a chave da empresa"
+    )
+    total_vinculos_deixados: int
+    webhooks_deixados: list[WebhookDeixadoOut] = Field(
+        description="Seguem recebendo avisos: confira o endereço e configure de novo, com `rotacionar_segredo`"
+    )
+    total_webhooks_deixados: int
 
 
 class TenantDoConsumidorOut(BaseModel):

@@ -581,6 +581,7 @@ async def autorizar_vinculo(
         tenant_id=tenant.id,
         escopos=list(escopos),
         autorizado_por=autorizado_por,
+        autorizacao_origem=tenant.api_key_origem,
         expira_em=expira_em,
         delegacao=delegacao,
     )

@@ -1,7 +1,8 @@
 """Encerrar todas as credenciais do consumidor e emitir a que as substitui, num ato só (`Idempotency-Key` obrigatória).
 
 Para a conta cuja credencial vazou. Com o consumidor travado, a emissão em curso com a credencial vazada ou já gravou, e é encerrada
-aqui, ou espera e é recusada (`deps.reconferencia_do_consumidor`): nada que ela criou fica fora da resposta.
+aqui, ou espera e é recusada (`deps.reconferencia_do_consumidor`): nada que ela deixou (chave, vínculo autorizado, webhook) fica fora da
+resposta.
 
 **Chave de empresa não cai por padrão**, só aparece: cortá-la para a emissão de quem usa. A de origem desconhecida, anterior ao
 registro de origem, nunca cai aqui.
@@ -11,7 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final, cast
@@ -27,6 +28,7 @@ from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia_corpo import conflito, impressao
 from app.db.models.consumidor import (
+    Consumidor,
     CredencialConsumidor,
     EncerramentoDeCredenciais,
     VinculoConsumidor,
@@ -65,9 +67,13 @@ class _Achada:
             "tipo": self.tipo,
             "chave_id": str(self.chave_id) if self.chave_id else None,
             "prefixo": self.prefixo,
-            "origem": "desconhecida" if self.origem is None else "credencial_encerrada",
+            "origem": _origem_na_saida(self.origem),
             "revogada": revogada,
         }
+
+
+def _origem_na_saida(origem: str | None) -> str:
+    return "desconhecida" if origem is None else "credencial_encerrada"
 
 
 async def substituir(
@@ -111,9 +117,12 @@ async def substituir(
     for credencial in encerradas:
         service.anular(credencial)
     nova, valor = await _emitir(sessao, consumidor_id, pedido, origem=origem)
+    deixada = _filtro_do_deixado(poupadas)
     achadas = await _chaves_deixadas(
-        sessao, consumidor_id, poupadas, travar=pedido.revogar_chaves_criadas
+        sessao, consumidor_id, deixada, travar=pedido.revogar_chaves_criadas
     )
+    vinculos = await _vinculos_deixados(sessao, consumidor_id, deixada)
+    webhooks = await _webhooks_deixados(sessao, consumidor_id, deixada)
     cortadas = [a for a in achadas if pedido.revogar_chaves_criadas and a.cai()]
     for achada in cortadas:
         _cortar(achada)
@@ -121,6 +130,10 @@ async def substituir(
         "credenciais_encerradas": [str(c.id) for c in encerradas],
         "credenciais_poupadas": [str(c.id) for c in poupadas],
         "chaves": [a.saida(revogada=a in cortadas) for a in achadas],
+        "vinculos_deixados": vinculos,
+        "total_vinculos_deixados": len(vinculos),
+        "webhooks_deixados": webhooks,
+        "total_webhooks_deixados": len(webhooks),
     }
     sessao.add(
         EncerramentoDeCredenciais(
@@ -214,15 +227,11 @@ async def _repetir(
     return Troca(True, nova, valor, feito.resultado)
 
 
-async def _chaves_deixadas(
-    sessao: AsyncSession,
-    consumidor_id: uuid.UUID,
-    poupadas: Sequence[CredencialConsumidor],
-    *,
-    travar: bool,
-) -> list[_Achada]:
-    """Chaves de empresa em vigor que uma credencial já encerrada emitiu, ou de origem desconhecida. `travar`: para cortar; a empresa
-    não precisa estar travada, porque criar chave com credencial do consumidor espera por ele."""
+FiltroDoDeixado = Callable[[InstrumentedAttribute[str | None]], ColumnElement[bool]]
+
+
+def _filtro_do_deixado(poupadas: Sequence[CredencialConsumidor]) -> FiltroDoDeixado:
+    """Pela coluna de origem: o que veio de credencial já encerrada, ou de antes do registro."""
     que_ficam = [origens.da_credencial(c.id) for c in poupadas]
 
     def deixada(coluna: InstrumentedAttribute[str | None]) -> ColumnElement[bool]:
@@ -230,6 +239,69 @@ async def _chaves_deixadas(
             coluna.is_(None), and_(coluna.like(origens.DE_CREDENCIAL), coluna.not_in(que_ficam))
         )
 
+    return deixada
+
+
+async def _vinculos_deixados(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, deixada: FiltroDoDeixado
+) -> list[dict[str, Any]]:
+    """Autorizações a outro consumidor nas empresas deste, dadas com chave que a credencial encerrada emitiu."""
+    linhas = await sessao.execute(
+        select(
+            VinculoConsumidor.id, VinculoConsumidor.tenant_id, VinculoConsumidor.autorizacao_origem
+        )
+        .join(Tenant, Tenant.id == VinculoConsumidor.tenant_id)
+        .where(
+            Tenant.consumidor_id == consumidor_id,
+            service.vinculo_vigente(),
+            deixada(VinculoConsumidor.autorizacao_origem),
+        )
+        .order_by(VinculoConsumidor.id)
+    )
+    return [
+        {"vinculo_id": str(id_), "tenant_id": str(tenant_id), "origem": _origem_na_saida(origem)}
+        for id_, tenant_id, origem in linhas
+    ]
+
+
+async def _webhooks_deixados(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, deixada: FiltroDoDeixado
+) -> list[dict[str, Any]]:
+    """O webhook do consumidor e os das empresas dele."""
+    do_consumidor = await sessao.execute(
+        select(Consumidor.webhook_origem).where(
+            Consumidor.id == consumidor_id,
+            Consumidor.webhook_url.is_not(None),
+            deixada(Consumidor.webhook_origem),
+        )
+    )
+    das_empresas = await sessao.execute(
+        select(Tenant.webhook_origem, Tenant.id)
+        .where(
+            Tenant.consumidor_id == consumidor_id,
+            Tenant.webhook_url.is_not(None),
+            deixada(Tenant.webhook_origem),
+        )
+        .order_by(Tenant.id)
+    )
+    return [
+        {"tipo": "consumidor", "tenant_id": None, "origem": _origem_na_saida(origem)}
+        for (origem,) in do_consumidor
+    ] + [
+        {"tipo": "empresa", "tenant_id": str(tenant_id), "origem": _origem_na_saida(origem)}
+        for origem, tenant_id in das_empresas
+    ]
+
+
+async def _chaves_deixadas(
+    sessao: AsyncSession,
+    consumidor_id: uuid.UUID,
+    deixada: FiltroDoDeixado,
+    *,
+    travar: bool,
+) -> list[_Achada]:
+    """Chaves de empresa em vigor que uma credencial já encerrada emitiu, ou de origem desconhecida. `travar`: para cortar; a empresa
+    não precisa estar travada, porque criar chave com credencial do consumidor espera por ele."""
     principais = select(Tenant).where(
         Tenant.consumidor_id == consumidor_id, deixada(Tenant.api_key_origem)
     )

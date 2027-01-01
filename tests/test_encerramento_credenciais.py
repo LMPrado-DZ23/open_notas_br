@@ -9,14 +9,17 @@ from typing import Any
 import pytest
 from app.consumidores import encerramento, service
 from app.consumidores import origem as origens
+from app.consumidores.deps import reconferencia_do_consumidor
 from app.consumidores.schemas import SubstituirCredenciaisIn
 from app.core import auditoria
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import (
     Consumidor,
     CredencialConsumidor,
     Empresa,
     EncerramentoDeCredenciais,
     Estabelecimento,
+    VinculoConsumidor,
 )
 from app.db.models.tenant import ChaveDeTenant, Tenant
 from app.db.session import obter_sessionmaker
@@ -24,6 +27,7 @@ from sqlalchemy import func, select, update
 
 from tests.consumidor_comum import CAB_ADMIN, criar_consumidor, criar_tenant, vincular
 from tests.servico_comum import (
+    OPERACIONAIS,
     Servico,
     ate_esperar_por,
     consumidor_do,
@@ -33,8 +37,9 @@ from tests.servico_comum import (
     fixture_servico,  # noqa: F401
     novo_servico,
 )
+from tests.test_transporte_inventario import _dependencias, _rotas_do_app
 
-TODOS = ["leitura", "tenants", "vinculos", "credenciais", "chaves"]
+TODOS = ["leitura", "tenants", "vinculos", "credenciais", "chaves", "webhooks"]
 NOVA = {"nome": "painel", "escopos": ["leitura", "tenants"]}
 
 
@@ -58,11 +63,13 @@ def _cab(resposta) -> dict[str, str]:
     return {"X-API-Key": resposta.json()["credencial"]["chave"]}
 
 
-async def _adicional(cliente, cab: dict, tenant: dict, nome: str = "ia") -> dict[str, Any]:
+async def _adicional(
+    cliente, cab: dict, tenant: dict, nome: str = "ia", escopos: list[str] | None = None
+) -> dict[str, Any]:
     rota = "consumidor" if "X-API-Key" in cab else "admin"
     resposta = await cliente.post(
         f"/v1/{rota}/tenants/{tenant['id']}/chaves",
-        json={"nome": nome, "escopos": ["leitura"], "dias_validade": None},
+        json={"nome": nome, "escopos": escopos or ["leitura"], "dias_validade": None},
         headers=cab,
     )
     assert resposta.status_code == 201, resposta.text
@@ -83,8 +90,11 @@ async def _contar(modelo: Any) -> int:
 
 @pytest.fixture
 async def conta(cliente, servico: Servico) -> dict[str, Any]:
-    """Consumidor do serviço com credencial que pode tudo, a que vazou."""
-    dono = await consumidor_do(cliente, servico, TODOS)
+    """Consumidor do serviço com credencial que pode tudo, a que vazou. A plataforma dá o que o serviço não dá."""
+    dono = await consumidor_do(cliente, servico)
+    dada = await emitir(cliente, CAB_ADMIN, dono, TODOS)
+    await cliente.delete(f"/v1/consumidor/credenciais/{dono['credencial_id']}", headers=dada["cab"])
+    dono = {**dono, "chave": dada["chave"], "credencial_id": dada["id"], "cab": dada["cab"]}
     return {"dono": dono, "tenant": await criar_tenant(cliente, dono)}
 
 
@@ -147,7 +157,7 @@ class TestTroca:
 
     async def test_lista_as_chaves_que_ela_deixou_sem_cortar(self, cliente, conta, servico) -> None:
         dono, tenant = conta["dono"], conta["tenant"]
-        poupada = await emitir(cliente, servico, dono, ["tenants", "chaves"])
+        poupada = await emitir(cliente, CAB_ADMIN, dono, ["tenants", "chaves"])
         pela_poupada = await _adicional(cliente, poupada["cab"], tenant, "da poupada")
         da_plataforma = await _adicional(cliente, CAB_ADMIN, tenant, "da plataforma")
         da_vazada = await _adicional(cliente, dono["cab"], tenant)
@@ -259,6 +269,125 @@ class TestTroca:
         assert await _contar(EncerramentoDeCredenciais) == 0
 
 
+WEBHOOK = {"url": "https://destino.exemplo.com/hook"}
+
+
+class TestVinculosEWebhooksDeixados:
+    async def _autorizar(self, cliente, chave: dict, parceiro: dict) -> str:
+        resposta = await cliente.post(
+            "/v1/me/vinculos",
+            json={"consumidor": parceiro["slug"], "escopos": ["leitura"]},
+            headers=chave,
+        )
+        assert resposta.status_code == 201, resposta.text
+        return resposta.json()["id"]
+
+    async def _webhook(self, cliente, rota: str, cab: dict) -> str:
+        resposta = await cliente.post(f"/v1/{rota}", json=WEBHOOK, headers=cab)
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()["segredo"]
+
+    async def test_lista_o_que_ela_deixou_e_nao_corta(self, cliente, conta, servico) -> None:
+        dono, da_vazada = conta["dono"], conta["tenant"]
+        parceiros = [await consumidor_do(cliente, servico) for _ in range(3)]
+        poupada = await emitir(cliente, servico, dono, ["tenants"])
+        da_poupada = await criar_tenant(cliente, poupada)
+        da_plataforma = await criar_tenant(cliente, dono)
+        dada = await cliente.post(
+            f"/v1/admin/tenants/{da_plataforma['id']}/chave",
+            json={"escopos": OPERACIONAIS, "dias_validade": None},
+            headers=CAB_ADMIN,
+        )
+        do_servico = {"X-API-Key": dada.json()["api_key"]}
+        vinculos = [
+            await self._autorizar(cliente, da_vazada["cab"], parceiro) for parceiro in parceiros
+        ]
+        for cab in (da_poupada["cab"], do_servico):
+            await self._autorizar(cliente, cab, parceiros[0])
+        revogado = await cliente.delete(f"/v1/me/vinculos/{vinculos[2]}", headers=da_vazada["cab"])
+        assert revogado.status_code == 200
+        segredos = [
+            await self._webhook(cliente, "consumidor/webhook", dono["cab"]),
+            await self._webhook(cliente, "me/webhook", da_vazada["cab"]),
+            await self._webhook(cliente, "me/webhook", da_poupada["cab"]),
+            await self._webhook(cliente, "me/webhook", do_servico),
+        ]
+        # A adicional que ela criou também configura, e a origem é a da chave usada, não a da principal.
+        com_adicional = await criar_tenant(cliente, poupada)
+        adicional = await _adicional(cliente, dono["cab"], com_adicional, escopos=["webhook"])
+        segredos.append(
+            await self._webhook(cliente, "me/webhook", {"X-API-Key": adicional["api_key"]})
+        )
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(VinculoConsumidor)
+                .where(VinculoConsumidor.id == uuid.UUID(vinculos[1]))
+                .values(autorizacao_origem=None)
+            )
+            await sessao.commit()
+        resposta = await _substituir(
+            cliente, servico.cab, dono, poupar_integracao=True, revogar_chaves_criadas=True
+        )
+        corpo = resposta.json()
+        assert corpo["credenciais_poupadas"] == [poupada["id"]]
+        da_empresa = {"tenant_id": da_vazada["id"]}
+        assert corpo["vinculos_deixados"] == sorted(
+            [
+                {"vinculo_id": vinculos[0], **da_empresa, "origem": "credencial_encerrada"},
+                {"vinculo_id": vinculos[1], **da_empresa, "origem": "desconhecida"},
+            ],
+            key=lambda v: uuid.UUID(v["vinculo_id"]),
+        )
+        da_encerrada = {"origem": "credencial_encerrada"}
+        assert corpo["webhooks_deixados"] == [
+            {"tipo": "consumidor", "tenant_id": None, **da_encerrada},
+            *(
+                {"tipo": "empresa", "tenant_id": id_, **da_encerrada}
+                for id_ in sorted([da_vazada["id"], com_adicional["id"]], key=uuid.UUID)
+            ),
+        ]
+        assert (corpo["total_vinculos_deixados"], corpo["total_webhooks_deixados"]) == (2, 3)
+        assert WEBHOOK["url"] not in resposta.text
+        assert not any(segredo in resposta.text for segredo in segredos)
+        ativos = await cliente.get("/v1/me/vinculos", headers=da_vazada["cab"])
+        assert {v["id"] for v in ativos.json() if v["revogado_em"] is None} == set(vinculos[:2])
+        assert (await cliente.get("/v1/me/webhook", headers=da_vazada["cab"])).json()["url"]
+
+    async def test_configurar_de_novo_com_a_nova_tira_da_lista(
+        self, cliente, conta, servico
+    ) -> None:
+        dono, tenant = conta["dono"], conta["tenant"]
+        adicional = await _adicional(cliente, dono["cab"], tenant)
+        await self._webhook(cliente, "consumidor/webhook", dono["cab"])
+        primeira = await _substituir(cliente, CAB_ADMIN, dono, escopos=TODOS)
+        assert primeira.json()["webhooks_deixados"][0]["tipo"] == "consumidor"
+        assert adicional["prefixo"] in {c["prefixo"] for c in primeira.json()["chaves"]}
+        assert (
+            await cliente.post("/v1/consumidor/webhook", json=WEBHOOK, headers=_cab(primeira))
+        ).status_code == 200
+        async with obter_sessionmaker()() as sessao:
+            consumidor = await sessao.get_one(Consumidor, uuid.UUID(dono["id"]))
+            nova = primeira.json()["credencial"]["id"]
+            assert consumidor.webhook_origem == f"credencial:{nova}"
+
+    async def test_empresa_criada_com_webhook_tambem_entra(self, cliente, conta, servico) -> None:
+        criada = await cliente.post(
+            "/v1/consumidor/tenants",
+            json={"slug": "com-aviso", "nome": "Empresa", "webhook_url": WEBHOOK["url"]},
+            headers=conta["dono"]["cab"],
+        )
+        assert criada.status_code == 201, criada.text
+        resposta = await _substituir(cliente, servico.cab, conta["dono"])
+        assert resposta.json()["webhooks_deixados"] == [
+            {
+                "tipo": "empresa",
+                "tenant_id": criada.json()["id"],
+                "origem": "credencial_encerrada",
+            }
+        ]
+        assert resposta.json()["vinculos_deixados"] == []
+
+
 class TestRepeticao:
     async def test_resposta_perdida_traz_outra_e_a_perdida_morre(
         self, cliente, conta, servico
@@ -267,7 +396,13 @@ class TestRepeticao:
         segunda = await _substituir(cliente, servico.cab, conta["dono"])
         assert segunda.status_code == 200 and segunda.json()["ja_existia"] is True
         assert segunda.json()["credencial"]["id"] != primeira.json()["credencial"]["id"]
-        for campo in ("credenciais_encerradas", "credenciais_poupadas", "chaves"):
+        for campo in (
+            "credenciais_encerradas",
+            "credenciais_poupadas",
+            "chaves",
+            "vinculos_deixados",
+            "webhooks_deixados",
+        ):
             assert segunda.json()[campo] == primeira.json()[campo]
         assert not await _vale(cliente, _cab(primeira)) and await _vale(cliente, _cab(segunda))
         assert len(await eventos("consumidor.credenciais.substituir")) == 1
@@ -393,6 +528,75 @@ class TestCorridas:
         assert [await _contar(m) for m in modelos] == [antes[0] + 1, *antes[1:]]
         assert await _empresa_vale(cliente, conta["tenant"]["cab"]["X-API-Key"])
         assert await _empresa_vale(cliente, vinculo["cab"]["X-API-Key"])
+
+    async def _gravando(self, cliente, conta) -> dict[str, tuple[str, str]]:
+        """O que a credencial pode desfazer: cada rota com o alvo pronto."""
+        dono, tenant = conta["dono"], conta["tenant"]
+        outra = await emitir(cliente, CAB_ADMIN, dono, ["leitura"])
+        adicional = await _adicional(cliente, dono["cab"], tenant)
+        for corpo in (WEBHOOK, {**WEBHOOK, "rotacionar_segredo": True}):
+            girado = await cliente.post("/v1/consumidor/webhook", json=corpo, headers=dono["cab"])
+            assert girado.status_code == 200
+        return {
+            "credencial": ("DELETE", f"credenciais/{outra['id']}"),
+            "chave": ("DELETE", f"tenants/{tenant['id']}/chaves/{adicional['id']}"),
+            "webhook": ("POST", "webhook/confirmar-rotacao"),
+        }
+
+    async def _foto(self) -> tuple[Any, ...]:
+        """O que as rotas de `_gravando` mudam, e a trilha."""
+        async with obter_sessionmaker()() as sessao:
+            return (
+                await sessao.scalar(
+                    select(func.count()).where(CredencialConsumidor.revogada_em.is_not(None))
+                ),
+                await sessao.scalar(
+                    select(func.count()).where(ChaveDeTenant.revogada_em.is_not(None))
+                ),
+                await sessao.scalar(
+                    select(func.count()).where(
+                        Consumidor.webhook_secret_anterior_selado.is_not(None)
+                    )
+                ),
+                await sessao.scalar(select(func.count()).select_from(AuditoriaEvento)),
+            )
+
+    @pytest.mark.parametrize("qual", ["credencial", "chave", "webhook"])
+    async def test_a_vazada_desfazendo_durante_o_encerramento_e_recusada_sem_gravar(
+        self, cliente, conta, servico, qual
+    ) -> None:
+        metodo, caminho = (await self._gravando(cliente, conta))[qual]
+        async with obter_sessionmaker()() as sessao:
+            await _encerrar_em(sessao, conta, servico)
+            desfazer = asyncio.create_task(
+                cliente.request(metodo, f"/v1/consumidor/{caminho}", headers=conta["dono"]["cab"])
+            )
+            await ate_esperar_por(sessao, desfazer)
+            await sessao.commit()
+            depois_da_troca = await self._foto()
+        resposta = await desfazer
+        assert resposta.status_code == 401, resposta.text
+        assert await self._foto() == depois_da_troca
+
+    @pytest.mark.parametrize("qual", ["credencial", "chave", "webhook"])
+    async def test_sem_encerramento_a_mesma_rota_grava(self, cliente, conta, qual) -> None:
+        metodo, caminho = (await self._gravando(cliente, conta))[qual]
+        antes = await self._foto()
+        resposta = await cliente.request(
+            metodo, f"/v1/consumidor/{caminho}", headers=conta["dono"]["cab"]
+        )
+        assert resposta.status_code == 200, resposta.text
+        assert await self._foto() != antes
+
+    def test_toda_rota_do_consumidor_que_grava_reconfere_a_credencial(self) -> None:
+        sem = [
+            (sorted(rota.methods), rota.path)
+            for rota in _rotas_do_app()
+            if rota.path.startswith("/consumidor")
+            and "GET" not in rota.methods
+            and reconferencia_do_consumidor not in _dependencias(rota.dependant)
+        ]
+        assert sem == []
 
     async def test_o_que_a_vazada_gravou_antes_esta_na_resposta(
         self, cliente, conta, servico

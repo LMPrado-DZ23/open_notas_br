@@ -318,13 +318,19 @@ def proxima_tentativa(tentativas: int, *, agora: datetime | None = None) -> date
 
 
 async def configurar_endpoint(
-    sessao: AsyncSession, tenant: Titular, url: str, *, rotacionar: bool = False
+    sessao: AsyncSession,
+    tenant: Titular,
+    url: str,
+    *,
+    origem: str | None = None,
+    rotacionar: bool = False,
 ) -> str | None:
     """Define a URL de webhook e, se necessário, gera o segredo.
 
     O segredo é **selado** com AES-256-GCM antes de tocar o banco e só é devolvido
     em claro nesta chamada — depois disso, nem a API o mostra de novo. Perder o
-    segredo exige rotacionar, que é justamente o caminho oferecido.
+    segredo exige rotacionar, que é justamente o caminho oferecido. `origem`: a da credencial que pede
+    (`app.consumidores.origem`).
     """
     if not url.startswith(("https://", "http://")):
         raise ErroWebhook("URL de webhook deve começar com http:// ou https://")
@@ -332,6 +338,7 @@ async def configurar_endpoint(
 
     cofre = _cofre()
     tenant.webhook_url = url
+    tenant.webhook_origem = origem
 
     segredo_novo: str | None = None
     if tenant.webhook_secret_selado is None or rotacionar:

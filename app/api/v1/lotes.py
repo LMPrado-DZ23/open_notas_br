@@ -22,7 +22,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import reconferir_credencial, resposta_com_segredo, tenant_atual
+from app.api.deps import (
+    chave_adicional_da_requisicao,
+    reconferir_credencial,
+    resposta_com_segredo,
+    tenant_atual,
+)
 from app.batches import service as lote_service
 from app.batches.csv import CsvInvalido
 from app.core.config import Settings, get_settings
@@ -165,9 +170,14 @@ async def configurar_webhook(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> WebhookConfigOut:
+    adicional = chave_adicional_da_requisicao(request)
     try:
         segredo = await webhook_service.configurar_endpoint(
-            db, tenant, dados.url, rotacionar=dados.rotacionar_segredo
+            db,
+            tenant,
+            dados.url,
+            origem=adicional.origem if adicional else tenant.api_key_origem,
+            rotacionar=dados.rotacionar_segredo,
         )
         await reconferir_credencial(request, db)
         await db.commit()

@@ -29,7 +29,7 @@ from app.api.v1 import chaves_da_empresa as saida_de_chaves
 from app.batches import service as lotes
 from app.consumidores import criacao, encerramento, origem, service
 from app.consumidores.deps import exigir_escopo_consumidor, reconferencia_do_consumidor
-from app.consumidores.escopos import ESCOPOS_DO_SERVICO_PADRAO, ESCOPOS_QUE_O_SERVICO_DA
+from app.consumidores.escopos import ESCOPOS_QUE_O_SERVICO_DA
 from app.consumidores.schemas import (
     ChaveAdicionalCriadaOut,
     ChaveAdicionalIn,
@@ -202,7 +202,7 @@ async def criar_consumidor(
     escopos = dados.escopos
     if operador.servico_id is not None:
         if "escopos" not in dados.model_fields_set:
-            escopos = list(ESCOPOS_DO_SERVICO_PADRAO)
+            escopos = list(ESCOPOS_QUE_O_SERVICO_DA)
         servicos.exigir_escopos(escopos, ESCOPOS_QUE_O_SERVICO_DA)
     pedido = (
         criacao.Pedido.de(
@@ -339,7 +339,7 @@ async def emitir_credencial_admin(
     summary="Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)",
     description=(
         "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido "
-        "com credencial encerrada é aceito, e o que ela criou aparece em `chaves`. Nenhuma chave de empresa cai sem "
+        "com credencial encerrada é aceito, e o que ela deixou aparece em `chaves`, `vinculos_deixados` e `webhooks_deixados`. Nenhuma chave de empresa cai sem "
         "`revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. "
         "Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi "
         "usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`."
@@ -518,8 +518,10 @@ async def emitir_credencial(
 async def revogar_credencial(
     credencial_id: uuid.UUID,
     acesso: AcessoConsumidor = Depends(_credenciais),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorOut:
+    await reconferir()
     try:
         credencial = await service.revogar_credencial(db, acesso.consumidor.id, credencial_id)
     except service.ErroConsumidor as exc:
@@ -569,7 +571,11 @@ async def configurar_webhook(
 ) -> WebhookConfigOut:
     try:
         segredo = await webhook_service.configurar_endpoint(
-            db, acesso.consumidor, dados.url, rotacionar=dados.rotacionar_segredo
+            db,
+            acesso.consumidor,
+            dados.url,
+            origem=origem.da_credencial(acesso.credencial.id),
+            rotacionar=dados.rotacionar_segredo,
         )
     except webhook_service.ErroWebhook as exc:
         await db.rollback()
@@ -609,8 +615,11 @@ async def ver_webhook(acesso: AcessoConsumidor = Depends(_leitura)) -> WebhookCo
     summary="Confirma que o receptor já usa o segredo novo: o anterior deixa de valer",
 )
 async def confirmar_rotacao_webhook(
-    acesso: AcessoConsumidor = Depends(_webhooks), db: AsyncSession = Depends(get_session)
+    acesso: AcessoConsumidor = Depends(_webhooks),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
+    db: AsyncSession = Depends(get_session),
 ) -> WebhookConfigOut:
+    await reconferir()
     confirmada = webhook_service.confirmar_rotacao(acesso.consumidor)
     # Descartar o segredo anterior encerra a janela de rotação antes das 72 h: ato sobre credencial, vai para a trilha.
     await auditoria.registrar(
@@ -847,10 +856,13 @@ async def revogar_chave_da_empresa(
     tenant_id: uuid.UUID,
     chave_id: uuid.UUID,
     acesso: AcessoConsumidor = Depends(_chaves),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> ChaveAdicionalOut:
     tenant = await _empresa_do_dono(db, acesso, tenant_id)
-    return await saida_de_chaves.revogar(db, tenant, chave_id, ator=acesso.credencial.prefixo)
+    return await saida_de_chaves.revogar(
+        db, tenant, chave_id, ator=acesso.credencial.prefixo, reconferir=reconferir
+    )
 
 
 @router.post(

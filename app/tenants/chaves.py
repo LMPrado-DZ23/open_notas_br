@@ -98,13 +98,20 @@ def anular(chave: ChaveDeTenant) -> None:
 
 
 async def revogar(
-    sessao: AsyncSession, tenant_id: uuid.UUID, chave_id: uuid.UUID, *, ator: str
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    chave_id: uuid.UUID,
+    *,
+    ator: str,
+    reconferir: Reconferir | None = None,
 ) -> ChaveDeTenant:
     """Revoga só esta. O hash vira aleatório: ela deixa de casar em qualquer busca. Repetir não muda nada.
 
     A principal anterior que outra troca já encerrou ganha só a trilha do pedido, que para o que ela confirmou
-    (`revogada_a_pedido`)."""
+    (`revogada_a_pedido`). `reconferir` é de quem pede com credencial do consumidor."""
     await travar_empresa(sessao, tenant_id)
+    if reconferir is not None:
+        await reconferir()
     chave = await sessao.scalar(
         select(ChaveDeTenant)
         .where(ChaveDeTenant.id == chave_id, ChaveDeTenant.tenant_id == tenant_id)

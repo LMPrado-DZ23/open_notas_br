@@ -36,16 +36,9 @@ ESCOPOS_CONSUMIDOR_PADRAO: tuple[EscopoConsumidor, ...] = (
     "webhooks",
 )
 
-#: O que a chave de serviço (`nbs_`) pode dar a um consumidor. O padrão dela é a mesma lista sem `chaves`. Escopo novo de consumidor
-#: não entra sozinho: `certificados` entra aqui, só no primeiro, quando existir.
+#: O que a chave de serviço (`nbs_`) pode dar a um consumidor, e também o padrão dela. Escopo novo de consumidor não entra sozinho.
+#: `certificados`, quando existir, entra aqui e sai do padrão.
 ESCOPOS_QUE_O_SERVICO_DA: tuple[EscopoConsumidor, ...] = (
-    "leitura",
-    "tenants",
-    "vinculos",
-    "credenciais",
-    "chaves",
-)
-ESCOPOS_DO_SERVICO_PADRAO: tuple[EscopoConsumidor, ...] = (
     "leitura",
     "tenants",
     "vinculos",
@@ -74,7 +67,6 @@ __all__ = [
     "ESCOPOS_CONSUMIDOR_PADRAO",
     "ESCOPOS_DA_EMPRESA",
     "ESCOPOS_DELEGADOS",
-    "ESCOPOS_DO_SERVICO_PADRAO",
     "ESCOPOS_QUE_O_SERVICO_DA",
     "ESCOPOS_VINCULO",
     "EscopoConsumidor",

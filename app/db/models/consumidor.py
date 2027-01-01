@@ -105,6 +105,8 @@ class Consumidor(Base, MixinId, MixinTimestamps):
     #: do tenant continua recebendo tudo no webhook do tenant. Segredo selado como o do tenant (AES-256-GCM, AAD
     #: `consumidor:<id>:webhook`), com o anterior valendo na janela de rotação.
     webhook_url: Mapped[str | None] = mapped_column(String(500))
+    #: A credencial que o configurou por último (`app/consumidores/origem.py`).
+    webhook_origem: Mapped[str | None] = mapped_column(String(60))
     webhook_secret_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
     webhook_secret_anterior_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
     webhook_secret_rotacionado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -217,6 +219,8 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
     escopos: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     #: Prefixo da credencial do tenant que autorizou (quem consentiu), para a trilha.
     autorizado_por: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: O que emitiu a chave que autorizou (`app/consumidores/origem.py`).
+    autorizacao_origem: Mapped[str | None] = mapped_column(String(60))
     revogado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     chave_prefixo: Mapped[str | None] = mapped_column(String(16))
     chave_hash: Mapped[str | None] = mapped_column(String(64))

@@ -76,7 +76,8 @@ def test_ida_e_volta_com_credencial_e_consumidor_suspenso(na_anterior) -> None:
     assert conferencia.returncode == 0, conferencia.stdout + conferencia.stderr
     assert _sql(TABELAS) == 3 and _sql(FOTO, CONSUMIDOR) == antes
     presumidos = (
-        "select num_nonnulls(c.suspenso_por, c.servico_id, k.origem, k.primeiro_uso_em, t.api_key_origem) "
+        "select num_nonnulls(c.suspenso_por, c.servico_id, c.webhook_origem, k.origem, k.primeiro_uso_em, t.api_key_origem, "
+        "t.webhook_origem) "
         "from consumidores c join credenciais_consumidor k on k.consumidor_id = c.id "
         "join tenants t on t.consumidor_id = c.id where c.id = $1"
     )

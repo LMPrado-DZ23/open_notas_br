@@ -78,10 +78,15 @@ async def criar(
 
 
 async def revogar(
-    db: AsyncSession, tenant: Tenant, chave_id: uuid.UUID, *, ator: str
+    db: AsyncSession,
+    tenant: Tenant,
+    chave_id: uuid.UUID,
+    *,
+    ator: str,
+    reconferir: Reconferir | None = None,
 ) -> ChaveAdicionalOut:
     try:
-        chave = await chaves.revogar(db, tenant.id, chave_id, ator=ator)
+        chave = await chaves.revogar(db, tenant.id, chave_id, ator=ator, reconferir=reconferir)
     except chaves.ChaveNaoEncontrada as exc:
         raise HTTPException(status_code=404, detail="chave não encontrada") from exc
     await db.commit()

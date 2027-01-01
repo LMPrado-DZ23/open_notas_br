@@ -34,6 +34,9 @@ ORIGENS = (
     ("tenants", "api_key_origem"),
     ("chaves_tenant", "origem"),
     ("vinculos_consumidor", "chave_origem"),
+    ("vinculos_consumidor", "autorizacao_origem"),
+    (CONSUMIDORES, "webhook_origem"),
+    ("tenants", "webhook_origem"),
 )
 
 
