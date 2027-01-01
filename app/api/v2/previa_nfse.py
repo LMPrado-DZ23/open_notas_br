@@ -54,10 +54,10 @@ async def emitente_impresso(
     cnpj: str,
     grupo: str,
 ) -> EmitenteImpresso:
-    """`grupo` é o nome do objeto no corpo, para a recusa dizer onde informar."""
-    nome = informado.xNome if informado else None
+    """`grupo` é o nome do objeto no corpo, para a recusa dizer onde informar. Só espaços é o mesmo que nada."""
+    nome = (informado.xNome or "").strip() if informado else ""
     if not nome and cnpj:
-        nome = await _nome_cadastrado(db, tenant_id, cnpj)
+        nome = (await _nome_cadastrado(db, tenant_id, cnpj) or "").strip()
     endereco = informado.end if informado else None
     nacional = endereco.endNac if endereco else None
     local = municipio(nacional.cMun) if nacional else None
@@ -72,8 +72,15 @@ async def emitente_impresso(
             f"informe `{grupo}.end` com `xLgr`, `nro`, `xBairro` e `endNac` (`cMun` e `CEP`): o cadastro não guarda "
             "endereço"
         )
-    elif local is None:
-        faltas[f"{grupo}.end.endNac.cMun"] = f"`{grupo}.end.endNac.cMun` não é um município do IBGE"
+    else:
+        assert endereco
+        for campo in ("xLgr", "nro", "xBairro"):
+            if not getattr(endereco, campo).strip():
+                faltas[f"{grupo}.end.{campo}"] = f"informe `{grupo}.end.{campo}`"
+        if local is None:
+            faltas[f"{grupo}.end.endNac.cMun"] = (
+                f"`{grupo}.end.endNac.cMun` não é um município do IBGE"
+            )
     if faltas:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
