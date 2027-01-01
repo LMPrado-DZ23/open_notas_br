@@ -177,10 +177,13 @@ def _recusar_payload_divergente(existente: Invoice, dados: BaseModel) -> None:
         return
     raise HTTPException(
         status_code=HTTP_409,
-        detail=(
-            "esta `Idempotency-Key` já foi usada com um corpo diferente. "
-            "Reenvio idêntico devolve a emissão original; para um documento novo, use outra chave."
-        ),
+        detail={
+            "codigo": CodigoErro.IDEMPOTENCIA_CONFLITO.value,
+            "mensagem": (
+                "esta `Idempotency-Key` já foi usada com um corpo diferente. "
+                "Reenvio idêntico devolve a emissão original; para um documento novo, use outra chave."
+            ),
+        },
     )
 
 

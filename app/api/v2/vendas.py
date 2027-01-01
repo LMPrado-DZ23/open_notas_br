@@ -79,6 +79,10 @@ class DocumentoDaVendaOut(BaseModel):
     chave: str | None = None
     numero: int | None = None
     serie: int | None = None
+    invoice_id: str | None = Field(
+        default=None,
+        description="só na NFS-e: o id das rotas `/v1/emissoes/{invoice_id}` (PDF, substituição, cancelamento)",
+    )
 
 
 class VendaOut(BaseModel):
@@ -246,6 +250,7 @@ async def _venda(db: AsyncSession, tenant: Tenant, referencia: str) -> Venda | N
 async def _documento(db: AsyncSession, tenant: Tenant, venda: Venda) -> DocumentoDaVendaOut | None:
     if venda.modelo is None:
         return None
+    invoice_id: str | None = None
     if venda.modelo == "nfse":
         invoice = (
             await db.scalars(
@@ -258,6 +263,7 @@ async def _documento(db: AsyncSession, tenant: Tenant, venda: Venda) -> Document
         fiscal = await emissoes._documento_da_fatura(db, invoice)
         estado: str = invoice.status.value
         referencia = invoice.idempotency_key
+        invoice_id = str(invoice.id)
     else:
         registro = (
             await db.scalars(
@@ -278,6 +284,7 @@ async def _documento(db: AsyncSession, tenant: Tenant, venda: Venda) -> Document
         chave=fiscal.chave if fiscal else None,
         numero=int(fiscal.numero) if fiscal and fiscal.numero else None,
         serie=int(fiscal.serie) if fiscal and fiscal.serie else None,
+        invoice_id=invoice_id,
     )
 
 

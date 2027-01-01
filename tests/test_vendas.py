@@ -333,6 +333,9 @@ class TestDecisao:
         assert documento["modelo"] == "nfse"
         assert documento["referencia"] == f"venda:{corpo['referencia']}"
         assert documento["estado"] == StatusFatura.AUTORIZADA.value and documento["chave"]
+        # O id das rotas /v1/emissoes: sem ele, PDF e cancelamento exigiriam procurar na listagem.
+        consultada = await cliente.get(f"/v1/emissoes/{documento['invoice_id']}", headers=cab)
+        assert consultada.json()["idempotency_key"] == documento["referencia"]
         de_novo = await _pagar(cliente, cab, corpo["referencia"])
         assert de_novo.json()["ja_existia"] is True and de_novo.json()["documento"] == documento
         tenant_id = uuid.UUID(dados["tenant"]["id"])
