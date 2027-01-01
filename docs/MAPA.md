@@ -1492,7 +1492,7 @@ Serviços da plataforma: quem administra consumidores com chave própria (`nbs_`
 
 - Tabelas que usa: `chaves_servico`, `consumidores`, `servicos`
 - Chamado pelas rotas de: [app/api/admin_operador.py](../app/api/admin_operador.py), [app/api/v1/admin.py](../app/api/v1/admin.py), [app/api/v1/consumidores.py](../app/api/v1/consumidores.py), [app/api/v1/servicos.py](../app/api/v1/servicos.py)
-- Arquivos de teste que o importam: 2
+- Arquivos de teste que o importam: 3
 
 - [__init__.py](../app/servicos/__init__.py) — Serviços da plataforma: quem administra consumidores com chave própria (`nbs_`), sem ser pessoa.
 - [schemas.py](../app/servicos/schemas.py) — Contratos da administração de serviços. A chave em claro só aparece em `ChaveDeServicoEmitidaOut`.
