@@ -621,3 +621,16 @@ def test_percentual_devolvido_do_ipi_no_centesimo_mais_proximo(fracao, percentua
     }
     devolvido = _devolver(pedido)["v2"]["itens"][0]["impostoDevol"]
     assert devolvido["pDevol_ppm"] == percentual
+
+
+def test_venda_da_transicao_devolvida_depois_devolve_o_que_foi_cobrado() -> None:
+    """Em fevereiro de 2027 o IBS e a CBS iam na nota sem somar ao preço: devolver em maio não os soma ao dinheiro."""
+    original = _original("00", quando=date(2027, 2, 15))
+    assert original["itens"][0]["IBSCBS"]["gIBSCBS"]["vIBS_cents"] > 0
+    cobrado = original["total"]["vNF_cents"]
+    for quando in (date(2027, 2, 28), date(2027, 3, 1), MAIO):
+        resposta = _devolver(
+            devolucao(original, regime="lucro_real", data_emissao=quando.isoformat())
+        )
+        assert resposta["situacao"] == "calculado", resposta
+        assert resposta["valor_a_devolver_cents"] == cobrado, quando
