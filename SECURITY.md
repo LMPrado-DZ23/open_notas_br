@@ -52,7 +52,7 @@ sistema de terceiro e dar um prazo razoável antes de divulgar.
 
 | Área | Compromisso |
 |---|---|
-| Certificado A1 | Cifrado em repouso com AES-256-GCM; descriptografado só em memória; nunca logado |
+| Certificado A1 | Cifrado em repouso com AES-256-GCM; descriptografado só em memória; nunca logado. No mTLS, a chave passa por arquivo temporário cifrada com senha de uso único |
 | Segregação de certificado | Envelope selado por tenant (`aad`); certificado de um tenant não abre em outro |
 | Chave-mestra | Fora do repositório; em produção a ausência é erro, não aviso |
 | API Key | Guardada apenas como hash SHA-256; nunca recuperável; expiração e revogação por carimbo |

@@ -13,8 +13,8 @@ Regras que este módulo garante:
 - **uso registrado e durável**: a abertura passa por `certificados.abrir_para_uso`, que grava a linha em
   `certificado_usos` com a operação nomeada (inclusive quando falha), numa transação própria commitada na hora:
   o registro sobrevive a rota de leitura sem commit e a rollback da rota, e não leva junto nada da requisição;
-- **chave privada só em memória**: o contexto TLS vem de `CertificadoA1.ssl_context()`, que escreve o PEM em
-  diretório privado temporário e o apaga ao sair — também em erro. Nada aqui loga ou devolve o certificado;
+- **chave privada em claro só na memória**: o contexto TLS vem de `CertificadoA1.ssl_context()`, que passa a chave
+  pelo disco cifrada com senha de uso único e apaga o arquivo ao sair, também em erro. Nada aqui loga ou devolve o certificado;
 - **verificação do servidor ligada**: o contexto é o padrão do Python com as raízes do sistema (ICP-Brasil no
   Windows), sem `CERT_NONE` nem `check_hostname=False`.
 
