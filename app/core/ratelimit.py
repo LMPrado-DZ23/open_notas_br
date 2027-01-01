@@ -26,12 +26,15 @@ rotas e exige rodar a suíte inteira para provar regressão zero.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
 from redis.exceptions import RedisError
+
+logger = logging.getLogger(__name__)
 
 JANELA_PADRAO_S = 60
 #: Falhas de **armazenamento** que a política fail-open/fail-closed trata: Redis fora, conexão recusada ou
@@ -137,8 +140,8 @@ class Limitador:
             total = 0
             for _ in range(custo):
                 total = await self._armazenamento.incrementar(chave, self._janela_s)
-        except ERROS_DE_ARMAZENAMENTO:
-            return self._sem_armazenamento()
+        except ERROS_DE_ARMAZENAMENTO as exc:
+            return self._sem_armazenamento(exc)
 
         return self._decidir(total)
 
@@ -150,11 +153,17 @@ class Limitador:
         """
         try:
             total = await self._armazenamento.consultar(f"{self._prefixo}{tenant_id}")
-        except ERROS_DE_ARMAZENAMENTO:
-            return self._sem_armazenamento()
+        except ERROS_DE_ARMAZENAMENTO as exc:
+            return self._sem_armazenamento(exc)
         return self._decidir(total + 1)
 
-    def _sem_armazenamento(self) -> ResultadoLimite:
+    def _sem_armazenamento(self, exc: BaseException) -> ResultadoLimite:
+        # Sem esta linha, a recusa por falha do Redis não deixava rastro nenhum do lado do servidor.
+        logger.warning(
+            "limitador_sem_armazenamento",
+            extra={"tipo": type(exc).__name__, "falha_fechada": self._falha_fechada},
+            exc_info=exc,
+        )
         if self._falha_fechada:
             return ResultadoLimite(
                 permitido=False,
