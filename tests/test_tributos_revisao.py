@@ -303,6 +303,7 @@ def _chave(aamm: str = "2612", uf: str = "52", modelo: str = "55") -> str:
     ("chave", "regra"),
     [
         (_chave("2613"), "524"),
+        (_chave("2513"), "524"),
         (_chave("2600"), "524"),
         (_chave("2699"), "524"),
         (_chave("0512"), "524"),
@@ -568,7 +569,13 @@ def test_seguro_da_venda_so_entre_mercadorias() -> None:
 
 @pytest.mark.parametrize(
     ("ind_ie", "ind_final", "base"),
-    [("1", "0", 10_000), ("1", "1", 10_500), ("9", "1", 10_500), ("2", "1", 10_500)],
+    [
+        ("1", "0", 10_000),
+        ("1", "1", 10_500),
+        ("9", "1", 10_500),
+        ("2", "1", 10_500),
+        ("2", "0", 10_500),
+    ],
 )
 def test_ipi_na_base_do_icms_so_sai_entre_contribuintes_para_revenda(
     ind_ie, ind_final, base

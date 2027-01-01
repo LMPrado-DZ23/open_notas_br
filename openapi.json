@@ -72101,6 +72101,21 @@
             "title": "Vfcpst Cents",
             "default": 0
           },
+          "vICMSMonoReten_cents": {
+            "type": "integer",
+            "title": "Vicmsmonoreten Cents",
+            "default": 0
+          },
+          "vPISST_cents": {
+            "type": "integer",
+            "title": "Vpisst Cents",
+            "default": 0
+          },
+          "vCOFINSST_cents": {
+            "type": "integer",
+            "title": "Vcofinsst Cents",
+            "default": 0
+          },
           "vPIS_cents": {
             "type": "integer",
             "title": "Vpis Cents",
@@ -114416,6 +114431,30 @@
             ],
             "title": "Excluir Icms Pis Cofins",
             "description": "Lucro Presumido"
+          },
+          "excluir_desonerado_pis_cofins": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluir Desonerado Pis Cofins",
+            "description": "com `indDeduzDeson` 1: o ICMS desonerado que saiu do preço sai também da base do PIS e da COFINS?"
+          },
+          "excluir_desonerado_ibs_cbs": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluir Desonerado Ibs Cbs",
+            "description": "a mesma pergunta, para a base do IBS e da CBS"
           },
           "aliquota_cbs_ppm": {
             "anyOf": [

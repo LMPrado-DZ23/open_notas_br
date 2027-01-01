@@ -17779,7 +17779,7 @@
             "description": "Síncrona de propósito: uma venda grande é só conta, e roda fora do laço de eventos.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"modelo\": \"\",\n  \"regime\": {},\n  \"data_emissao\": \"\",\n  \"uf_emitente\": \"\",\n  \"uf_destino\": \"\",\n  \"indFinal\": \"\",\n  \"indIEDest\": \"\",\n  \"sem_pagamento\": false,\n  \"vFrete_cents\": 0,\n  \"vSeg_cents\": 0,\n  \"vOutro_cents\": 0,\n  \"vDesc_cents\": 0,\n  \"simples_regime_regular\": false,\n  \"excluir_icms_pis_cofins\": false,\n  \"aliquota_cbs_ppm\": 0,\n  \"itens\": [\n    {}\n  ]\n}",
+              "raw": "{\n  \"modelo\": \"\",\n  \"regime\": {},\n  \"data_emissao\": \"\",\n  \"uf_emitente\": \"\",\n  \"uf_destino\": \"\",\n  \"indFinal\": \"\",\n  \"indIEDest\": \"\",\n  \"sem_pagamento\": false,\n  \"vFrete_cents\": 0,\n  \"vSeg_cents\": 0,\n  \"vOutro_cents\": 0,\n  \"vDesc_cents\": 0,\n  \"simples_regime_regular\": false,\n  \"excluir_icms_pis_cofins\": false,\n  \"excluir_desonerado_pis_cofins\": false,\n  \"excluir_desonerado_ibs_cbs\": false,\n  \"aliquota_cbs_ppm\": 0,\n  \"itens\": [\n    {}\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"

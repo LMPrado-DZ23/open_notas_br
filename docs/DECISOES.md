@@ -5719,7 +5719,7 @@ Geral (`MOC7_Visao_Geral.pdf`, p. 127) repete a regra, e nenhuma nota técnica v
 
 Rota `POST /v1/tributario/venda/calcular`. Código: `app/contrato_v2/tributos_venda.py` (contas e conferência), `tributos_venda_campos.py` (o que cada
 código pede), `tributos_venda_schemas.py`, `app/api/v1/tributario_venda.py`. Testes: `tests/test_tributos_venda.py` (contas) e
-`tests/test_tributos_venda_tabela.py` (cada código emitido no simulador e validado no XSD). Sem migration.
+`tests/test_tributos_venda_tabela.py` (cada código emitido no simulador e validado no XSD); `tests/test_tributos_revisao.py`, as duas rotas. Sem migration.
 
 - **O problema.** `regime/calcular` faz um item por vez e escolhe o CST. A loja tem a venda inteira e o código de cada produto, e dois projetos
   refariam rateio, totais e grupos fora do motor.
@@ -5739,6 +5739,15 @@ código pede), `tributos_venda_schemas.py`, `app/api/v1/tributario_venda.py`. Te
   primeiro item.
 - **Nota que não cobra.** O CFOP (indicadores de remessa e retorno da Tabela CFOP, e a lista `CFOP_SEM_COBRANCA`) leva a `tPag` 90 na NF-e. A loja pode
   dizer o contrário. A NFC-e não aceita `tPag` 90 (899).
+- **ICMS desonerado deduzido do preço (`indDeduzDeson` 1) nas bases do PIS, da COFINS, do IBS e da CBS: sem fonte.** As leis do PIS e da COFINS
+  (10.637/2002 e 10.833/2003, art. 1º, §3º, V, a; 9.718/1998, art. 3º, §2º, I) excluem o desconto incondicional, e a NT 2023.004 v1.20 (§2.2.1, N28b) diz só
+  que o desonerado deduz do valor do item. A LC 214/2025, art. 12, §3º, define o desconto incondicional por características que o desonerado pode ter; a única
+  fórmula oficial da base (NT 2025.002 v1.53, UB16-10, p. 43) não o subtraía, estava "aguardando orientação normativa" e saiu sem substituta na v1.60. A mesma
+  NT o subtrai do `vItem` (VB01-10), que é total, não base. As linhas ficam `pendente` (`ICMS_DESONERADO_NA_BASE_SEM_FONTE`) até a loja informar
+  `excluir_desonerado_pis_cofins` e `excluir_desonerado_ibs_cbs`. A `/v2` não mudou: aceita a nota com a base que vier.
+- **CFOP 5501, 5502, 6501 e 6502 cobram.** A Tabela CFOP os marca como remessa, e a Lei 10.637/2002, art. 5º, III, os trata por venda a comercial exportadora.
+- **ISS retido** não passa do ISS do item. **Avisos** quando a alíquota por unidade do monofásico não é a da tabela nacional e quando `aliquota_cbs_ppm` não
+  entra em conta nenhuma.
 - **Fora.** Diferimento e crédito presumido do IBS e da CBS, ST por pauta, importação e Imposto Seletivo.
 
 ## ADR-029 — Devolução aceita 1 centavo na conta do PIS, da COFINS, do ICMS diferido e do FCP do DIFAL (2027-01-01)
@@ -5795,6 +5804,11 @@ conferência), `tributos_devolucao_schemas.py`, `app/api/v1/tributario_devolucao
   última parte.
 - **Cupom devolvido.** `refNFe` aceita a chave de modelo 65 (BA02; a BA02-35 da NT 2026.002 v1.11 poupa a devolução). Sem CPF, a NF-e ainda exige
   destinatário (E01-20, 719). A E02-20 (220), que veda o CNPJ do emitente, é só do modelo 65. Nenhuma fonte versionada manda usá-lo: o contador confirma.
+- **O dinheiro é o total da parte na nota original.** `valor_a_devolver_cents` sai da soma da emissão (`somar`) sobre a mesma parte com todos os grupos da
+  original, na data dela. Não há lista de campos: parcela que entra no total da nota entra aqui. O que passa do total desta nota vira aviso.
+- **Chave impossível é `CHAVE_INVALIDA` (422).** Dígito (547), UF (522), ano antes de 2006, mês fora de 01 a 12 ou depois da devolução (524) e modelo que não
+  seja 55, 65 ou 59 (679), todas do MOC 7.0, Anexo I, BA02. Na chave do CF-e a série é o número do SAT e o número tem 6 dígitos.
+- **Árvore livre é conferida antes da conta.** `gIBSCBSMono` e `gCredPresIBSZFM` chegam sem forma no pedido; o leiaute os confere antes de a divisão ler dentro.
 - **O que já voltou é de quem chama.** A rota não grava nada. Passou da quantidade da nota: `recusado`.
 - **Códigos.** Na devolução de venda, o que a loja não informa é o da nota original, com aviso no PIS e na COFINS. Na de compra, PIS, COFINS e o código
   de ICMS de outro regime são pedidos: o do fornecedor não serve.
