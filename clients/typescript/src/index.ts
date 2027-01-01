@@ -275,6 +275,44 @@ export interface CalculoPorRegime {
   avisos: string[];
 }
 
+/** Resposta de `POST /v1/tributario/venda/calcular`: dinheiro em centavos; itens contados a partir de 1. */
+export interface TributosDaVenda {
+  situacao: "calculado" | "pendente" | "recusado";
+  crt: string;
+  /** Para juntar ao pedido da `/v2`; `null` enquanto houver pendência ou recusa. */
+  v2: {
+    emitente: Record<string, string>;
+    itens: Array<Record<string, unknown>>;
+    total: Record<string, unknown>;
+    calculo: { id: string; motor: string; arredondamento: string };
+  } | null;
+  valor_das_mercadorias_cents: number;
+  /** O que os tributos somam ao preço. */
+  acrescimos: {
+    vST_cents: number;
+    vFCPST_cents: number;
+    vICMSMonoReten_cents: number;
+    vIPI_cents: number;
+    vIBS_cents: number;
+    vCBS_cents: number;
+    soma_cents: number;
+  } | null;
+  valor_da_nota_cents: number | null;
+  /** O que `pag.detPag` tem de fechar; 0 quando a nota não cobra nada, e `razao_do_total` diz por quê. */
+  total_a_pagar_cents: number | null;
+  razao_do_total: string | null;
+  itens: Array<{
+    item: number;
+    situacao: "calculado" | "pendente" | "recusado";
+    v2: Record<string, unknown> | null;
+    memoria: CalculoPorRegime["tributos"];
+    pendencias: Array<{ campo: string; motivo: string; detalhe: string }>;
+    recusas: Array<{ campo: string; regra: string; esperado: unknown; recebido: unknown }>;
+  }>;
+  pendencias: Array<{ campo: string; motivo: string; detalhe: string }>;
+  avisos: Array<{ codigo: string; mensagem: string; fonte: string; item: number | null }>;
+}
+
 export interface SimulacaoDocumento {
   itens: Array<{
     descricao: string | null;
@@ -3655,6 +3693,20 @@ export class ClienteNotas {
     });
   }
 
+  /**
+   * `POST /v1/tributario/venda/calcular` — tributos da venda inteira, prontos para o pedido da `/v2`.
+   *
+   * Vai a venda com a classificação que a loja já tem (NCM, CFOP, CSOSN ou CST). O que volta em `v2` é juntado ao
+   * pedido sem retoque. Dado que falta deixa a `situacao` em `pendente`, com o campo exato e `v2` nulo.
+   */
+  tributosDaVenda(pedido: Record<string, unknown>): Promise<TributosDaVenda> {
+    return this.pedir<TributosDaVenda>("/v1/tributario/venda/calcular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
   /** `POST /v1/tributario/calcular` — aritmética com memória de cálculo.
    *
    * `aliquota` é **percentual**: `18` = 18%. A resposta traz `modo` e `fonte_*`.
@@ -4362,7 +4414,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 495 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 496 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5947,6 +5999,11 @@ export class Rotas {
   /** `POST /v1/tributario/simular` — Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir */
   postV1TributarioSimular(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/tributario/simular`, opcoes);
+  }
+
+  /** `POST /v1/tributario/venda/calcular` — Tributos da venda inteira, prontos para o pedido /v2 da NF-e e da NFC-e */
+  postV1TributarioVendaCalcular(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/venda/calcular`, opcoes);
   }
 
   /** `GET /v1/version` — Versão do serviço e do contrato */

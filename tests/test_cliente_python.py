@@ -387,6 +387,13 @@ class TestRotas:
         assert transporte.ultima["url"].endswith("/v1/tributario/regime/calcular")
         assert b'"tributos": ["PIS"]' in transporte.ultima["corpo"]
 
+    def test_tributos_da_venda(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "calculado", "total_a_pagar_cents": 100})
+        resposta = _cliente(transporte).tributos_da_venda({"modelo": "65", "itens": []})
+        assert resposta["total_a_pagar_cents"] == 100
+        assert transporte.ultima["url"].endswith("/v1/tributario/venda/calcular")
+        assert b'"modelo": "65"' in transporte.ultima["corpo"]
+
     def test_grupos_fiscais_devolve_lista(self) -> None:
         """A rota devolve lista, não objeto: `_json` exige dicionário, então este caminho é próprio."""
         transporte = TransporteFalso(corpo=b'["ICMS00", "ICMS40"]')

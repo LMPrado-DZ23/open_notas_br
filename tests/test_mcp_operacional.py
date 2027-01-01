@@ -47,6 +47,7 @@ from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, 
 from tests.contrato_v2_comum import pedido, referencia
 from tests.recebidos_comum import chave
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.tributos_venda_comum import venda
 
 #: Escritas cuja rota não tem chave de idempotência (a reconsulta só pergunta; as de recebidos, ver o relatório).
 SEM_CHAVE_NA_ROTA = {"reconsultar_documento", "sincronizar_recebidos", "manifestar_recebido"}
@@ -332,6 +333,15 @@ class TestOperacaoPeloMcp:
         erro, previa = await _chamar(cliente, mundo["a"], "previa_ibs_cbs_nfse", pedido=ibs_cbs)
         direto = await cliente.post("/v1/tax/simular", json=ibs_cbs, headers=mundo["a"])
         assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
+        da_loja = venda()
+        erro, previa = await _chamar(
+            cliente, mundo["a"], "calcular_tributos_da_venda", pedido=da_loja
+        )
+        direto = await cliente.post(
+            "/v1/tributario/venda/calcular", json=da_loja, headers=mundo["a"]
+        )
+        assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
+        assert previa["situacao"] == "calculado"
         assert await _trilha(sessao_db) == []
 
     @pytest.mark.parametrize(

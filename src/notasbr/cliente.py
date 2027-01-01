@@ -477,6 +477,15 @@ class Cliente:
         """
         return self._json(self._pedir("POST", "/v1/tributario/regime/calcular", corpo=pedido))
 
+    def tributos_da_venda(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/tributario/venda/calcular` — tributos da venda inteira, prontos para o pedido da `/v2`.
+
+        Vai a venda com a classificação que a loja já tem (NCM, CFOP, CSOSN ou CST). Em `v2` voltam `emitente`, `itens`,
+        `total` e `calculo` para juntar ao pedido, e `total_a_pagar_cents` diz quanto o pagamento tem de fechar. Dado que
+        falta deixa a `situacao` em `pendente`, com o campo exato e `v2` nulo, nunca zero no lugar.
+        """
+        return self._json(self._pedir("POST", "/v1/tributario/venda/calcular", corpo=pedido))
+
     def codigos_fiscais(self, grupo: str, tag: str = "CST") -> dict[str, Any]:
         """`GET /v1/tributario/codigos/{grupo}` — códigos oficiais daquele grupo."""
         return self._json(self._pedir("GET", f"/v1/tributario/codigos/{grupo}?tag={tag}"))

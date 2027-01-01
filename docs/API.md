@@ -6495,6 +6495,16 @@ Lista os grupos de código disponíveis para uma tag
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/tributario/venda/calcular`
+
+Tributos da venda inteira, prontos para o pedido /v2 da NF-e e da NFC-e
+
+Corpo: `application/json`: TributosDaVendaIn
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO: formato, desconto maior que a venda frete sem mercadoria, item sem valor ou total que não cabe no leiaute (com `motivo`)
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ## vendas
 
 ### `PUT /v1/me/regras-documento`
