@@ -97,6 +97,8 @@ CHAVES_PERMITIDAS = frozenset(
         "chaves_revogadas",
         "consumidores",
         "servico",
+        # Recusa de chave de serviço: a última que entra na trilha neste minuto.
+        "teto_da_trilha",
         # Servidor MCP (V7 §10.7): o nome da ferramenta chamada, como `acao`. Nome de catálogo do servidor, não dado de
         # cliente; os argumentos não entram (a chave de idempotência vira resumo em `recurso_id`, o modelo só do catálogo).
         "ferramenta",

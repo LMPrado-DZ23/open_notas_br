@@ -12,7 +12,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.api.admin_operador import esconder_do_servico
 from app.rbac.autorizacao import pode
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
 from app.rbac.permissoes import PAPEIS, Permissao
@@ -71,7 +70,6 @@ async def quem_sou_eu(sujeito: Sujeito = Depends(sujeito_atual)) -> IdentidadeOu
 
 @router.get(
     "/admin/permissoes",
-    dependencies=[Depends(esconder_do_servico)],
     response_model=CatalogoOut,
     summary="Catálogo de permissões e papéis (para os painéis master)",
 )
@@ -95,7 +93,6 @@ async def catalogo(
 
 @router.get(
     "/admin/tenants-alvo",
-    dependencies=[Depends(esconder_do_servico)],
     summary="Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)",
 )
 async def tenants_alvo(

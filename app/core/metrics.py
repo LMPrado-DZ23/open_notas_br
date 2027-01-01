@@ -129,6 +129,7 @@ class Registro:
         self._series: dict[tuple[str, str, str], _Serie] = defaultdict(_Serie)
         self._eventos: dict[tuple[str, str], int] = defaultdict(int)
         self._emissoes: dict[tuple[str, str], int] = defaultdict(int)
+        self._recusas_de_servico: dict[str, int] = defaultdict(int)
 
     def observar(self, *, metodo: str, rota: str, status: int, segundos: float) -> None:
         chave = (metodo.upper(), rota or ROTA_DESCONHECIDA, str(status))
@@ -145,6 +146,11 @@ class Registro:
         chave = (autorizador or "desconhecido", resultado or "desconhecido")
         with self._lock:
             self._emissoes[chave] += 1
+
+    def registrar_recusa_de_servico(self, *, motivo: str) -> None:
+        """Toda credencial de serviço recusada, inclusive a que não entrou na trilha. `motivo`: conjunto fechado (`ChaveRecusada`)."""
+        with self._lock:
+            self._recusas_de_servico[motivo] += 1
 
     def registrar_evento(self, *, tipo: str, cstat: str) -> None:
         """Conta eventos de NF-e por tipo e `cStat`.
@@ -169,6 +175,7 @@ class Registro:
         with self._lock:
             self._series.clear()
             self._emissoes.clear()
+            self._recusas_de_servico.clear()
 
     def series(self) -> dict[tuple[str, str, str], _Serie]:
         with self._lock:
@@ -212,6 +219,15 @@ class Registro:
             linhas.append(
                 f'opennotas_emissao_total{{autorizador="{autorizador}",resultado="{resultado}"}} {valor}'
             )
+
+        linhas.append(
+            "# HELP opennotas_servico_recusas_total Chaves de serviço recusadas por motivo."
+        )
+        linhas.append("# TYPE opennotas_servico_recusas_total counter")
+        with self._lock:
+            recusas = sorted(self._recusas_de_servico.items())
+        for motivo, valor in recusas:
+            linhas.append(f'opennotas_servico_recusas_total{{motivo="{motivo}"}} {valor}')
 
         return "\n".join(linhas) + "\n"
 

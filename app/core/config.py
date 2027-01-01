@@ -180,6 +180,9 @@ class Settings(BaseSettings):
     admin_servico_por_minuto: int = Field(default=120, ge=1)
     #: Recusas de credencial por minuto e por endereço, antes de responder 429. Não barra a chave válida.
     admin_servico_recusas_por_minuto: int = Field(default=10, ge=1)
+    #: Recusas de credencial por minuto que entram na trilha, somados todos os endereços: um teto para as desconhecidas, outro para cada chave
+    #: reconhecida. O que passa fica no log e na métrica.
+    admin_servico_recusas_na_trilha_por_minuto: int = Field(default=60, ge=1)
 
     #: Diretório dos XSD usados em tempo de execução para validar antes de transmitir.
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.

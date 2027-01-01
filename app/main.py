@@ -33,7 +33,7 @@ from opentelemetry.trace import Span
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api import documentacao, mcp
+from app.api import documentacao, mcp, porta_do_servico
 from app.api.v1 import bpe as bpe_v1
 from app.api.v1 import bpe_variantes as bpe_variantes_v1
 from app.api.v1 import capacidades, health, rejeicoes
@@ -345,6 +345,8 @@ def criar_app() -> FastAPI:
         expose_headers=["X-Request-ID", avisos_do_impresso.CABECALHO],
     )
 
+    # Antes de qualquer rota de `/v1/admin`.
+    porta_do_servico.instalar(app)
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
     # BP-e antes do agregado do v1: rota genérica de lá nunca captura `/v1/bpe/...`.

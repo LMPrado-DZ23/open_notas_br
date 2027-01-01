@@ -12,7 +12,7 @@ Os portões, todos dependências de rota:
 
 - :func:`exigir_operador_ou_servico` — as poucas rotas que a chave de serviço (`nbs_...` em `X-Admin-Key`, `app.servicos`)
   também abre, em qualquer ambiente e sem MFA. Devolve :class:`Operador`, e a rota limita o que ela pode pelo `servico_id`.
-  **Em todo outro portão ela é recusada como rota inexistente:** rota nova de plataforma nasce fechada para ela.
+  Para ela, toda outra rota de `/v1/admin` é caminho inexistente (`app.api.porta_do_servico`).
 - :func:`exigir_super_admin` — administração das próprias chaves de serviço: só pessoa, nem a chave estática passa.
 
 `admin_habilitado=false` continua escondendo as rotas de plataforma (404) — inclusive para o `SUPER_ADMIN`, também
@@ -41,8 +41,9 @@ from app.consumidores import cota, origem
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.metrics import registro as metricas
 from app.core.middleware_ratelimit import chave_do_ip
-from app.core.ratelimit import Limitador
+from app.core.ratelimit import Limitador, ResultadoLimite
 from app.core.security import PREFIXO_CHAVE_SERVICO
 from app.db.empresa_travada import Reconferir
 from app.db.models.servico import ChaveDeServico
@@ -61,8 +62,6 @@ ATOR_SEM_PESSOA = "admin"
 
 #: O ator na trilha de chave de serviço que não se reconhece. O que foi digitado não vai para lá: pode ser outro segredo.
 SERVICO_DESCONHECIDO = "servico"
-#: A resposta de caminho que não existe, igual à do roteador.
-CAMINHO_INEXISTENTE = "Not Found"
 
 
 async def _nada_a_reconferir() -> None:
@@ -82,7 +81,7 @@ class Operador:
     reconferir: Reconferir = _nada_a_reconferir
 
 
-def _traz_chave_de_servico(authorization: str | None, x_admin_key: str | None) -> bool:
+def traz_chave_de_servico(authorization: str | None, x_admin_key: str | None) -> bool:
     """Com token de pessoa no pedido, é a pessoa que pede."""
     return (
         x_admin_key is not None
@@ -91,10 +90,15 @@ def _traz_chave_de_servico(authorization: str | None, x_admin_key: str | None) -
     )
 
 
-async def _registrar_recusa(
-    request: Request, db: AsyncSession, chave: ChaveDeServico | None, motivo: str
+async def registrar_recusa(
+    request: Request,
+    db: AsyncSession,
+    chave: ChaveDeServico | None,
+    motivo: str,
+    *,
+    teto_da_trilha: bool = False,
 ) -> None:
-    """Em transação própria: a do pedido é desfeita, e a recusa fica."""
+    """Em transação própria: a do pedido é desfeita, e a recusa fica. `teto_da_trilha`: é a última deste minuto."""
     await db.rollback()
     await auditoria.registrar_a_parte(
         db,
@@ -107,6 +111,7 @@ async def _registrar_recusa(
             "motivo": motivo,
             "rota": request.scope["endpoint"].__name__,
             "servico": str(chave.servico_id) if chave else None,
+            **({"teto_da_trilha": "atingido"} if teto_da_trilha else {}),
         },
     )
 
@@ -119,25 +124,47 @@ def _credencial_invalida() -> HTTPException:
     )
 
 
+async def _contar(settings: Settings, prefixo: str, chave: str, limite: int) -> ResultadoLimite:
+    return await Limitador(
+        cota.ARMAZENAMENTO,
+        limite=limite,
+        janela_s=cota.JANELA_S,
+        prefixo=prefixo,
+        falha_fechada=settings.rate_limit_fail_closed,
+    ).verificar(chave)
+
+
 async def _recusar_credencial(
     request: Request, db: AsyncSession, settings: Settings, exc: servicos.ChaveRecusada
 ) -> NoReturn:
-    """Mesma resposta para todo motivo. Passado o limite do endereço, 429 e nenhuma linha na trilha."""
+    """Mesma resposta para todo motivo. Passado o limite do endereço, 429 e nenhuma linha na trilha.
+
+    A trilha não se apaga, e quem recusa não sabe quem pede: somados todos os endereços, a mesma chave (ou o conjunto das desconhecidas)
+    entra nela até um teto por minuto. O que passa dele fica no log e na métrica, que contam toda recusa.
+    """
     logger.warning("chave_servico_recusada motivo=%s", exc.motivo)
-    resultado = await Limitador(
-        cota.ARMAZENAMENTO,
-        limite=settings.admin_servico_recusas_por_minuto,
-        janela_s=cota.JANELA_S,
-        prefixo="servico-recusa:",
-        falha_fechada=settings.rate_limit_fail_closed,
-    ).verificar(chave_do_ip(request))
-    if not resultado.permitido:
-        raise cota.LimiteDoConsumidor(resultado, alcance="endereço com chave de serviço recusada")
-    await _registrar_recusa(request, db, exc.chave, exc.motivo)
+    metricas.registrar_recusa_de_servico(motivo=exc.motivo)
+    por_endereco = await _contar(
+        settings, "servico-recusa:", chave_do_ip(request), settings.admin_servico_recusas_por_minuto
+    )
+    if not por_endereco.permitido:
+        raise cota.LimiteDoConsumidor(
+            por_endereco, alcance="endereço com chave de serviço recusada"
+        )
+    na_trilha = await _contar(
+        settings,
+        "servico-recusa-trilha:",
+        str(exc.chave.id) if exc.chave else "desconhecida",
+        settings.admin_servico_recusas_na_trilha_por_minuto,
+    )
+    if na_trilha.permitido:
+        await registrar_recusa(
+            request, db, exc.chave, exc.motivo, teto_da_trilha=na_trilha.restante == 0
+        )
     raise _credencial_invalida() from exc
 
 
-async def _autenticar_servico(
+async def autenticar_servico(
     request: Request, db: AsyncSession, settings: Settings, valor: str
 ) -> ChaveDeServico:
     try:
@@ -147,13 +174,9 @@ async def _autenticar_servico(
     except servicos.ChaveRecusada as exc:
         await _recusar_credencial(request, db, settings, exc)
     request.state.servico_id = chave.servico_id
-    resultado = await Limitador(
-        cota.ARMAZENAMENTO,
-        limite=settings.admin_servico_por_minuto,
-        janela_s=cota.JANELA_S,
-        prefixo="servico:",
-        falha_fechada=settings.rate_limit_fail_closed,
-    ).verificar(str(chave.id))
+    resultado = await _contar(
+        settings, "servico:", str(chave.id), settings.admin_servico_por_minuto
+    )
     request.state.cabecalhos_limite = resultado.cabecalhos()
     if not resultado.permitido:
         logger.warning("chave_servico_no_limite chave=%s", chave.prefixo)
@@ -185,22 +208,6 @@ async def _exigir_super_admin(
     return sujeito.ator
 
 
-async def esconder_do_servico(
-    request: Request,
-    db: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
-) -> None:
-    """Para a chave de serviço, a rota não existe. Os demais portões chamam; rota `/v1/admin` sem nenhum deles a declara."""
-    valor = request.headers.get("X-Admin-Key")
-    if valor is None or not _traz_chave_de_servico(request.headers.get("Authorization"), valor):
-        return
-    if not settings.admin_habilitado:
-        raise NAO_ENCONTRADO
-    chave = await _autenticar_servico(request, db, settings, valor)
-    await _registrar_recusa(request, db, chave, "rota")
-    raise HTTPException(status_code=404, detail=CAMINHO_INEXISTENTE)
-
-
 async def exigir_operador_da_plataforma(
     request: Request,
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
@@ -210,12 +217,10 @@ async def exigir_operador_da_plataforma(
 ) -> str:
     """Operação de plataforma: `SUPER_ADMIN` pelo token; a chave estática só fora de produção.
 
-    Devolve o ator para a trilha: `usuario:<id>` da pessoa, ou `ATOR_SEM_PESSOA` com a chave estática. A chave de serviço não
-    passa daqui: o que ela abre pede `exigir_operador_ou_servico`.
+    Devolve o ator para a trilha: `usuario:<id>` da pessoa, ou `ATOR_SEM_PESSOA` com a chave estática.
     """
     if not settings.admin_habilitado:
         raise NAO_ENCONTRADO
-    await esconder_do_servico(request, db, settings)
     if authorization is not None and authorization.lower().startswith("bearer "):
         return await _exigir_super_admin(request, authorization, db, settings)
     if settings.is_production:
@@ -236,7 +241,7 @@ async def exigir_operador_ou_servico(
     if (
         not settings.admin_habilitado
         or x_admin_key is None
-        or not _traz_chave_de_servico(authorization, x_admin_key)
+        or not traz_chave_de_servico(authorization, x_admin_key)
     ):
         ator = await exigir_operador_da_plataforma(
             request, authorization=authorization, x_admin_key=x_admin_key, db=db, settings=settings
@@ -245,7 +250,7 @@ async def exigir_operador_ou_servico(
         return
 
     valor = x_admin_key
-    chave = await _autenticar_servico(request, db, settings, valor)
+    chave = await autenticar_servico(request, db, settings, valor)
 
     async def reconferir() -> None:
         try:
@@ -263,10 +268,10 @@ async def exigir_operador_ou_servico(
             reconferir=reconferir,
         )
     except ErroDeCliente as exc:
-        await _registrar_recusa(request, db, chave, exc.codigo.value)
+        await registrar_recusa(request, db, chave, exc.codigo.value)
         raise
     except HTTPException as exc:
-        await _registrar_recusa(request, db, chave, str(exc.status_code))
+        await registrar_recusa(request, db, chave, str(exc.status_code))
         raise
 
 
@@ -314,9 +319,11 @@ __all__ = [
     "ATOR_SEM_PESSOA",
     "CAMINHO_RBAC",
     "Operador",
-    "esconder_do_servico",
+    "autenticar_servico",
     "exigir_bootstrap_ou_operador",
     "exigir_operador_da_plataforma",
     "exigir_operador_ou_servico",
     "exigir_super_admin",
+    "registrar_recusa",
+    "traz_chave_de_servico",
 ]

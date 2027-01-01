@@ -10,19 +10,21 @@ from typing import Any
 
 import pytest
 from app.api.admin_operador import (
-    esconder_do_servico,
     exigir_bootstrap_ou_operador,
     exigir_operador_da_plataforma,
     exigir_operador_ou_servico,
     exigir_super_admin,
 )
+from app.api.porta_do_servico import ROTAS_ABERTAS
 from app.consumidores import cota
 from app.core.config import Settings
+from app.core.metrics import registro as metricas
 from app.core.security import hash_api_key
 from app.db.models.consumidor import Consumidor
 from app.db.models.servico import ChaveDeServico
 from app.db.models.tenant import Tenant
 from app.servicos import service as servicos
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import update
 
 from tests.consumidor_comum import (
@@ -49,7 +51,7 @@ from tests.servico_comum import (
 )
 from tests.test_transporte_inventario import _dependencias, _rotas_do_app
 
-#: Tudo o que a chave de serviço abre. Rota nova entra aqui só por decisão, com o limite dela testado neste arquivo.
+#: Tudo o que a chave de serviço abre. Rota nova entra aqui e em `ROTAS_ABERTAS` só por decisão, com o limite dela testado neste arquivo.
 ABERTAS = {
     ("POST", "/admin/consumidores"),
     ("PATCH", "/admin/consumidores/{consumidor_id}"),
@@ -59,7 +61,6 @@ ABERTAS = {
     ("POST", "/admin/tenants/{tenant_id}/revogar-chave"),
 }
 PORTOES = {
-    esconder_do_servico,
     exigir_operador_da_plataforma,
     exigir_operador_ou_servico,
     exigir_super_admin,
@@ -88,6 +89,13 @@ def _sem_o_pedido(resposta) -> tuple[int, dict[str, Any], str | None]:
     return resposta.status_code, corpo, resposta.headers.get("WWW-Authenticate")
 
 
+def _inteira(resposta) -> tuple[int, dict[str, Any], dict[str, str]]:
+    """Situação, corpo e todos os cabeçalhos, menos os que identificam o pedido."""
+    situacao, corpo, _ = _sem_o_pedido(resposta)
+    do_pedido = {"x-request-id", "traceparent"}
+    return situacao, corpo, {k: v for k, v in resposta.headers.items() if k not in do_pedido}
+
+
 async def _trocar_principal(cliente, cab: dict, tenant_id: str, **corpo: Any):
     return await cliente.post(
         f"/v1/admin/tenants/{tenant_id}/chave",
@@ -112,10 +120,15 @@ class TestInventario:
     def test_toda_rota_administrativa_tem_portao_e_so_as_da_lista_abrem_para_o_servico(
         self,
     ) -> None:
-        """Rota nova em `/v1/admin` sem portão, ou aberta ao serviço sem estar na lista, reprova aqui."""
+        """Rota aberta ao serviço sem estar na lista reprova aqui; sem estar nela, para ele não existe."""
         portoes = _administrativas()
         assert len(portoes) > 20
-        assert [r for r, achados in portoes.items() if not achados] == []
+        # As sem eles exigem pessoa identificada (`app/api/v1/identidade.py`).
+        assert {r for r, achados in portoes.items() if not achados} == {
+            ("GET", "/admin/permissoes"),
+            ("GET", "/admin/tenants-alvo"),
+        }
+        assert {(metodo, f"/v1{molde}") for metodo, molde in ABERTAS} == ROTAS_ABERTAS
         assert {r for r, a in portoes.items() if exigir_operador_ou_servico in a} == ABERTAS
 
     def test_o_servico_nao_entra_por_rota_fora_de_admin(self) -> None:
@@ -138,19 +151,50 @@ class TestInventario:
         # O limite por chave é menor que o inventário.
         extra = PRODUCAO if ambiente == "producao" else {}
         configurar(app_teste, **extra, admin_servico_por_minuto=10_000)
-        inexistente = _sem_o_pedido(
-            await cliente.get("/v1/admin/nao-existe-mesmo", headers=servico.cab)
-        )
+        # Fora de `/v1/admin`, para comparar com o que o roteador responde sozinho.
+        inexistente = _inteira(await cliente.get("/v1/nao-existe-mesmo", headers=servico.cab))
         assert inexistente[0] == 404
+        fechadas = sorted(set(_administrativas()) - ABERTAS)
+        pedidos = [(metodo, _caminho(molde), b"{}") for metodo, molde in fechadas]
+        pedidos += [
+            ("GET", "/v1/admin/nao-existe-mesmo", b""),
+            ("POST", "/v1/admin/servicos", b"{malformado"),
+            ("DELETE", "/v1/admin/servicos", b""),
+            ("OPTIONS", "/v1/admin/servicos", b""),
+            ("GET", "/v1/admin/servicos/", b""),
+            ("GET", "/v1/admin", b""),
+            ("POST", "/v1/admin/consumidores/", b"{}"),
+            ("DELETE", "/v1/admin/consumidores", b""),
+            ("POST", _caminho("/admin/consumidores/{consumidor_id}"), b"{malformado"),
+        ]
         vistas = {}
-        for metodo, molde in sorted(set(_administrativas()) - ABERTAS):
-            resposta = await cliente.request(metodo, _caminho(molde), json={}, headers=servico.cab)
-            vistas[f"{metodo} {molde}"] = _sem_o_pedido(resposta)
+        for metodo, caminho, corpo in pedidos:
+            resposta = await cliente.request(
+                metodo,
+                caminho,
+                content=corpo,
+                headers={**servico.cab, "Content-Type": "application/json"},
+            )
+            vistas[f"{metodo} {caminho} {corpo!r}"] = _inteira(resposta)
         assert {r: v for r, v in vistas.items() if v != inexistente} == {}
         recusas = await eventos("servico.recusa")
         assert len(recusas) == len(vistas)
         assert {(e.ator, e.detalhe["motivo"]) for e in recusas} == {(servico.prefixo, "rota")}
-        assert all(e.detalhe["rota"] for e in recusas)
+
+    async def test_a_recusa_de_credencial_e_a_mesma_na_fechada_e_na_inexistente(
+        self, cliente, servico
+    ) -> None:
+        ruim = {"X-Admin-Key": "nbs_" + "z" * 40}
+        fechada = await cliente.post("/v1/admin/servicos", content=b"{malformado", headers=ruim)
+        inventada = await cliente.get("/v1/admin/nao-existe-mesmo", headers=ruim)
+        assert _inteira(fechada) == _inteira(inventada)
+        assert fechada.status_code == 401
+
+    async def test_para_os_outros_as_rotas_seguem_como_eram(self, cliente, servico) -> None:
+        assert (await cliente.get("/v1/admin/consumidores", headers=CAB_ADMIN)).status_code == 200
+        metodo = await cliente.delete("/v1/admin/consumidores", headers=CAB_ADMIN)
+        assert metodo.status_code == 405
+        assert await eventos("servico.recusa") == []
 
     async def test_nao_abre_rota_de_consumidor_nem_de_empresa(self, cliente, servico) -> None:
         for cab in (servico.cab, {"X-API-Key": servico.chave}):
@@ -280,6 +324,12 @@ class TestCredencial:
 
 
 # -------------------------------------------------------------------------------------------------- limites
+def _de(app_teste, endereco: str) -> AsyncClient:
+    """Cliente que conecta de `endereco`."""
+    transporte = ASGITransport(app=app_teste, client=(endereco, 1))
+    return AsyncClient(transport=transporte, base_url="http://t")
+
+
 class TestLimiteDeTentativas:
     async def test_recusas_do_endereco_viram_429_sem_trilha_e_a_boa_continua(
         self,
@@ -305,9 +355,56 @@ class TestLimiteDeTentativas:
         ]
         assert [r.status_code for r in respostas] == [404, 404, 429]
         assert int(respostas[2].headers["Retry-After"]) > 0
-        assert respostas[0].headers["X-RateLimit-Limit"] == "2"
         # A contagem é de cada chave.
         assert (await cliente.get("/v1/admin/consumidores", headers=nova.cab)).status_code == 404
+
+    async def test_a_resposta_da_rota_aberta_traz_o_limite_da_chave(
+        self, cliente, app_teste, servico
+    ) -> None:
+        configurar(app_teste, admin_servico_por_minuto=2)
+        resposta = await cliente.post("/v1/admin/consumidores", json={}, headers=servico.cab)
+        assert resposta.headers["X-RateLimit-Limit"] == "2"
+
+    async def test_recusas_de_muitos_enderecos_tem_teto_na_trilha_e_todas_contam(
+        self, app_teste, sessao_db, servico
+    ) -> None:
+        configurar(app_teste, admin_servico_recusas_na_trilha_por_minuto=3)
+        metricas.limpar()
+        revogada = await outra_chave(servico)
+        await servicos.revogar_chave(sessao_db, servico.id, revogada.chave_id, ator="teste")
+        await sessao_db.commit()
+        ruim = {"X-Admin-Key": "nbs_" + "z" * 40}
+        for n in range(5):
+            async with _de(app_teste, f"2001:db8:0:{n:x}::1") as outro:
+                for cab in (ruim, revogada.cab):
+                    recusa = await outro.post("/v1/admin/consumidores", json={}, headers=cab)
+                    assert recusa.status_code == 401
+        recusas = await eventos("servico.recusa")
+        # As desconhecidas não gastam o teto da chave reconhecida.
+        for ator in ("servico", revogada.prefixo):
+            desta = [e.detalhe.get("teto_da_trilha") for e in recusas if e.ator == ator]
+            assert desta == [None, None, "atingido"]
+        contadas = metricas.renderizar()
+        for motivo in ("desconhecida", "revogada"):
+            assert f'opennotas_servico_recusas_total{{motivo="{motivo}"}} 5' in contadas
+        async with _de(app_teste, "2001:db8:0:1::1") as mesmo_endereco:
+            await consumidor_do(mesmo_endereco, servico)
+
+    async def test_ipv6_conta_pela_rede(self, app_teste, servico) -> None:
+        configurar(app_teste, admin_servico_recusas_por_minuto=2)
+        metricas.limpar()
+        ruim = {"X-Admin-Key": "nbs_" + "z" * 40}
+        enderecos = ["2001:db8::1", "2001:db8::ffff:2", "2001:db8::3", "2001:db8:0:1::1"]
+        enderecos += ["::ffff:203.0.113.9", "203.0.113.9", "203.0.113.9", "painel"]
+        codigos = []
+        for endereco in enderecos:
+            async with _de(app_teste, endereco) as outro:
+                recusa = await outro.post("/v1/admin/consumidores", json={}, headers=ruim)
+                codigos.append(recusa.status_code)
+        assert codigos == [401, 401, 429, 401, 401, 401, 429, 401]
+        assert 'motivo="desconhecida"} 8' in metricas.renderizar(), "a barrada também conta"
+        async with _de(app_teste, "2001:db8::4") as mesma_rede:
+            await consumidor_do(mesma_rede, servico)
 
     async def test_com_o_contador_fora_ninguem_passa(self, cliente, monkeypatch, servico) -> None:
         class Fora:
@@ -410,8 +507,7 @@ class TestCriarConsumidor:
         [evento] = await eventos("consumidor.criar")
         assert evento.ator == servico.prefixo
 
-    async def test_chaves_so_quando_pedido_e_webhooks_nunca(self, cliente, servico) -> None:
-        await consumidor_do(cliente, servico, ["leitura", "chaves"])
+    async def test_escopo_fora_da_lista_nunca(self, cliente, servico) -> None:
         for rota, corpo in (
             ("/v1/admin/consumidores", {"slug": "conta-2", "nome": "Conta"}),
             ("/v1/admin/consumidores", {"slug": "conta-3", "nome": "Conta"}),
@@ -574,14 +670,17 @@ class TestSuspender:
 
 class TestCredencialDoConsumidor:
     async def test_escopos_que_ela_da(self, cliente, conta, servico) -> None:
-        todos = ["leitura", "tenants", "vinculos", "credenciais", "chaves"]
+        todos = ["leitura", "tenants", "vinculos", "credenciais"]
         assert (await emitir(cliente, servico, conta["dono"], todos))["escopos"] == todos
-        resposta = await cliente.post(
-            f"/v1/admin/consumidores/{conta['dono']['id']}/credenciais",
-            json={"nome": "x", "escopos": ["webhooks"]},
-            headers=servico.cab,
-        )
-        assert resposta.status_code == 403 and resposta.json()["escopos_a_mais"] == ["webhooks"]
+        for caminho in ("credenciais", "credenciais/substituir"):
+            for escopo in ("webhooks", "chaves"):
+                resposta = await cliente.post(
+                    f"/v1/admin/consumidores/{conta['dono']['id']}/{caminho}",
+                    json={"nome": "x", "escopos": ["leitura", escopo]},
+                    headers={**servico.cab, "Idempotency-Key": "troca-0001"},
+                )
+                assert resposta.status_code == 403
+                assert resposta.json()["escopos_a_mais"] == [escopo]
 
 
 class TestChaveDaEmpresa:
@@ -645,7 +744,7 @@ class TestChaveDaEmpresa:
         servico,
     ) -> None:
         anterior = await self._com_producao(cliente, conta)
-        dona = await emitir(cliente, servico, conta["dono"], ["chaves"])
+        dona = await emitir(cliente, CAB_ADMIN, conta["dono"], ["chaves"])
         troca = await cliente.post(
             f"/v1/consumidor/tenants/{conta['tenant']['id']}/rotacionar-chave",
             json={"escopos": OPERACIONAIS, "sobreposicao_segundos": 600},

@@ -34,6 +34,7 @@ diz que o limitador está indisponível — não que a cota estourou.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 from typing import Any
 
 from fastapi import Request, Response
@@ -56,9 +57,20 @@ ISENTAS = ("/health", "/ready", "/docs", "/openapi.json", "/redoc")
 
 
 def chave_do_ip(request: Request) -> str:
-    """Hash do IP de quem chama: o endereço em claro não precisa ficar no armazenamento do limitador."""
-    host = request.client.host if request.client else "desconhecido"
+    """Hash do IP de quem chama: o endereço em claro não precisa ficar no armazenamento do limitador. IPv6 conta pela rede /64, que é o
+    que se entrega a um assinante."""
+    host = _rede(request.client.host) if request.client else "desconhecido"
     return f"ip:{hashlib.sha256(host.encode()).hexdigest()[:16]}"
+
+
+def _rede(host: str) -> str:
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if isinstance(ip, ipaddress.IPv4Address):
+        return host
+    return str(ip.ipv4_mapped or f"{int(ip) >> 64:x}/64")
 
 
 def problema_de_limite(resultado: ResultadoLimite, *, alcance: str) -> dict[str, Any]:
