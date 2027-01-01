@@ -9,7 +9,9 @@ Respostas:
 - ``201`` nota autorizada (primeira vez do evento).
 - ``200`` evento já processado — devolve a nota existente. Webhook repetido do
   parceiro é normal, não é erro, e não pode virar segunda nota.
-- ``422`` payload inválido, com o campo que faltou.
+- ``422`` payload inválido ou recusa certa; com ``invoice_id`` quando a fatura existe.
+- ``504`` desfecho desconhecido: o pedido saiu e a nota pode existir (``AUTORIZADOR_TIMEOUT``, ``invoice_id``,
+  ``pode_ter_sido_processada``). O mesmo ``evento_id`` concilia e nunca emite outra.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from app.integrations.base import ErroDeIntegracao, PedidoEmissao
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
 from app.nfse import servico as emissao_service
+from app.nfse import tentativa
 from app.nfse.adapter import SefinAdapter
 from app.nfse.competencia import CAMPO, conferir_ou_completar, mes
 from app.nfse.errors import ErroSefin
@@ -43,6 +46,25 @@ from app.nfse.factory import montar_adapter
 HTTP_200 = 200
 HTTP_201 = 201
 HTTP_422 = 422
+
+RESPOSTAS = {
+    200: {"description": "Evento já processado (idempotente)"},
+    409: {
+        "description": (
+            "`IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento) ou "
+            "`IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado)"
+        )
+    },
+    422: {
+        "description": "Payload inválido ou recusa certa, com `invoice_id` quando a fatura existe"
+    },
+    504: {
+        "description": (
+            "`AUTORIZADOR_TIMEOUT`: desfecho desconhecido, com `invoice_id` e `pode_ter_sido_processada`; reenvie o "
+            "mesmo `evento_id` ou reconcilie, nunca emita outra nota"
+        )
+    },
+}
 
 router = APIRouter(tags=["integracoes"])
 
@@ -62,6 +84,48 @@ class EventoParceiroOut(SobreDocumento):
     ja_existia: bool
     invoice_id: str
     chave: str | None = None
+
+
+def _recusa(motivo: str, mensagem: str, invoice_id: str | None) -> HTTPException:
+    """422 de recusa certa: nada ficou em dúvida. `invoice_id` só quando a fatura ficou gravada."""
+    detalhe = {"motivo": motivo, "mensagem": mensagem}
+    if invoice_id is not None:
+        detalhe["invoice_id"] = invoice_id
+    return HTTPException(status_code=HTTP_422, detail=detalhe)
+
+
+def _desconhecido(motivo: str, invoice_id: str) -> ErroDeCliente:
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_TIMEOUT,
+        detalhe=motivo,
+        motivo="ambiguo",
+        mensagem=motivo,
+        invoice_id=invoice_id,
+        pode_ter_sido_processada=True,
+        proxima_acao=(
+            "não emita outra nota: reenvie o mesmo `evento_id` (consulta e, só vencida a reserva de 10 minutos, repete "
+            f"o mesmo documento) ou chame POST /v1/emissoes/{invoice_id}/reconciliar"
+        ),
+    )
+
+
+async def _conciliar(
+    db: AsyncSession, tenant: Tenant, invoice: Invoice, settings: Settings
+) -> Invoice:
+    """O reenvio dentro da reserva: só pergunta pela nota da tentativa anterior, sem transmitir nada."""
+    try:
+        invoice = await emissao_service.reconciliar_emissao(
+            db,
+            tenant=tenant,
+            invoice_id=invoice.id,
+            adapter=_montar_adapter(settings),
+            settings=settings,
+        )
+    except emissao_service.ReconciliacaoInvalida:
+        # Outra requisição concluiu enquanto esta perguntava: vale o que está gravado.
+        await db.refresh(invoice)
+    await db.commit()
+    return invoice
 
 
 def _montar_adapter(settings: Settings) -> SefinAdapter | None:
@@ -137,6 +201,40 @@ async def _processar(
             HTTP_200,
         )
 
+    anterior_id = None if anterior is None else str(anterior.id)
+    if anterior is not None and anterior.status is StatusFatura.PROCESSANDO:
+        ultima = await tentativa.ultima(db, anterior.id)
+        if ultima is not None and ultima.recente:
+            if ultima.em_voo:
+                tentativa.exigir_vencida(ultima)
+            # Solta a trava da chave antes da rede.
+            await db.commit()
+            conciliada = await _conciliar(db, tenant, anterior, settings)
+            if conciliada.status is StatusFatura.PROCESSANDO:
+                raise _desconhecido(
+                    "a tentativa anterior deste evento ainda não tem desfecho; nada foi reenviado",
+                    str(conciliada.id),
+                )
+            documento = await emissao_service.documento_autorizado(db, conciliada)
+            if documento is None:
+                raise _recusa(
+                    "pedido_recusado",
+                    conciliada.erro or "a nota não foi gerada",
+                    str(conciliada.id),
+                )
+            return (
+                EventoParceiroOut(
+                    parceiro=parceiro,
+                    evento_id=str(payload.get("evento_id")),
+                    idempotency_key=pedido.idempotency_key,
+                    status=conciliada.status.value,
+                    ja_existia=True,
+                    invoice_id=str(conciliada.id),
+                    chave=documento.chave,
+                ),
+                HTTP_200,
+            )
+
     invoice = anterior or Invoice(
         tenant_id=tenant.id,
         idempotency_key=pedido.idempotency_key,
@@ -160,6 +258,7 @@ async def _processar(
     if anterior is None:
         db.add(invoice)
         await db.flush()
+    invoice_id = str(invoice.id)
 
     # Erro de pré-requisito do tenant (sem config fiscal, sem certificado) precisa
     # chegar ao parceiro como 4xx com o motivo. Virar 500 faria o parceiro
@@ -182,38 +281,21 @@ async def _processar(
         ) from exc
     except emissao_service.ConfiguracaoFiscalAusente as exc:
         await db.rollback()
-        raise HTTPException(
-            status_code=HTTP_422,
-            detail={"motivo": "tenant_sem_pre_requisito", "mensagem": str(exc)},
-        ) from exc
+        raise _recusa("tenant_sem_pre_requisito", str(exc), anterior_id) from exc
     except ErroDeCertificadoDeTenant as exc:
         await db.rollback()
-        raise HTTPException(
-            status_code=HTTP_422,
-            detail={"motivo": "certificado_invalido", "mensagem": str(exc)},
-        ) from exc
+        raise _recusa("certificado_invalido", str(exc), anterior_id) from exc
     except emissao_service.ErroDeEmissao as exc:
         # Recusa local (rota, competência, regra da DPS): nada foi gravado, e o evento pode voltar corrigido.
         await db.rollback()
-        raise HTTPException(
-            status_code=HTTP_422,
-            detail={"motivo": "pedido_recusado", "mensagem": str(exc)},
-        ) from exc
+        raise _recusa("pedido_recusado", str(exc), anterior_id) from exc
     except ErroSefin as exc:
         # O documento saiu: a fatura, o número e o desfecho (recusa ou dúvida) ficam gravados. Na dúvida, o mesmo
         # evento reenviado pelo parceiro consulta antes de transmitir de novo.
         await db.commit()
-        mensagem = str(exc)
         if exc.pode_ter_sido_processada:
-            mensagem += (
-                ". O desfecho é desconhecido e a nota pode existir. Não emita outra nota: localize em "
-                f"GET /v1/emissoes a de idempotency_key {pedido.idempotency_key} e chame "
-                "POST /v1/emissoes/{invoice_id}/reconciliar"
-            )
-        raise HTTPException(
-            status_code=HTTP_422,
-            detail={"motivo": exc.tipo.value, "mensagem": mensagem},
-        ) from exc
+            raise _desconhecido(str(exc), invoice_id) from exc
+        raise _recusa(exc.tipo.value, str(exc), invoice_id) from exc
     await db.commit()
 
     return (
@@ -235,13 +317,7 @@ async def _processar(
     response_model=EventoParceiroOut,
     status_code=HTTP_201,
     summary="DZ23: venda/fatura paga vira NFS-e",
-    responses={
-        200: {"description": "Evento já processado (idempotente)"},
-        409: {
-            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
-        },
-        422: {"description": "Payload inválido"},
-    },
+    responses=RESPOSTAS,
 )
 async def dz23_venda(
     payload: dict[str, Any],
@@ -262,13 +338,7 @@ async def dz23_venda(
     response_model=EventoParceiroOut,
     status_code=HTTP_201,
     summary="Brizu: atendimento pago vira NFS-e",
-    responses={
-        200: {"description": "Evento já processado (idempotente)"},
-        409: {
-            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
-        },
-        422: {"description": "Payload inválido"},
-    },
+    responses=RESPOSTAS,
 )
 async def brizu_atendimento(
     payload: dict[str, Any],

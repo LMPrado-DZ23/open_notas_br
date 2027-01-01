@@ -7,17 +7,22 @@ devolver erro 500, porque o parceiro vai continuar tentando.
 
 from __future__ import annotations
 
+import asyncio
+import time
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from app.core.config import Settings, get_settings
-from app.db.models.invoice import Invoice
+from app.db.models.enums import StatusFatura
+from app.db.models.invoice import Invoice, InvoiceEvent
 from app.integrations.base import ErroDeIntegracao, para_decimal
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
+from app.nfse import servico
 from app.nfse.adapter import SefinMockAdapter
 from app.nfse.errors import ErroSefin, TipoErroFiscal
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -238,39 +243,141 @@ class TestEndpointBrizu:
         assert segunda.json()["ja_existia"] is True
 
 
-class TestDesfechoDesconhecido:
-    """Queda depois do envio: a mensagem diz o que fazer, e não deixa o parceiro emitir outra nota."""
+def _duble(monkeypatch, **opcoes) -> SefinMockAdapter:
+    duble = SefinMockAdapter(**opcoes)
+    monkeypatch.setattr("app.nfse.factory.SefinMockAdapter", lambda *_a, **_k: duble)
+    return duble
 
-    async def test_a_mensagem_manda_reconciliar_a_mesma_emissao(
-        self, cliente, pronto, monkeypatch
+
+def _envios(duble: SefinMockAdapter) -> int:
+    return [nome for nome, _ in duble.chamadas].count("emitir")
+
+
+async def _atender(cliente, pronto, evento: str, rota: str = "brizu/atendimentos", **campos):
+    corpo = {"evento_id": evento, "valor": 40.0, "servico": "Corte", "descricao": "Corte", **campos}
+    return await cliente.post(f"/v1/integracoes/{rota}", json=corpo, headers=cabecalho(pronto))
+
+
+async def _fatura(sessao_db, evento: str, parceiro: str = "brizu") -> Invoice:
+    consulta = select(Invoice).where(Invoice.idempotency_key == f"{parceiro}:{evento}")
+    return (await sessao_db.scalars(consulta.execution_options(populate_existing=True))).one()
+
+
+async def _vencer_a_reserva(sessao_db) -> None:
+    await sessao_db.execute(
+        update(InvoiceEvent).values(created_at=InvoiceEvent.created_at - timedelta(minutes=11))
+    )
+    await sessao_db.commit()
+
+
+class TestDesfechoDesconhecido:
+    """Queda depois do envio: 504 com o `invoice_id`, e o mesmo evento nunca emite outra nota."""
+
+    @pytest.mark.parametrize(
+        ("rota", "parceiro"), [("brizu/atendimentos", "brizu"), ("dz23/vendas", "dz23")]
+    )
+    async def test_504_com_o_invoice_id(
+        self, cliente, pronto, monkeypatch, sessao_db, rota, parceiro
     ) -> None:
-        duble = SefinMockAdapter(falhar_timeout=True)
-        monkeypatch.setattr("app.nfse.factory.SefinMockAdapter", lambda *_a, **_k: duble)
-        resposta = await cliente.post(
-            "/v1/integracoes/brizu/atendimentos",
-            json={"evento_id": "bz-queda-1", "valor": 40.0, "servico": "Corte"},
-            headers=cabecalho(pronto),
-        )
+        _duble(monkeypatch, falhar_timeout=True)
+        resposta = await _atender(cliente, pronto, "queda-1", rota)
+
+        assert resposta.status_code == 504, resposta.text
+        corpo = resposta.json()
+        fatura = await _fatura(sessao_db, "queda-1", parceiro)
+        assert corpo["codigo"] == "AUTORIZADOR_TIMEOUT" and corpo["motivo"] == "ambiguo"
+        assert corpo["invoice_id"] == str(fatura.id) and corpo["pode_ter_sido_processada"] is True
+        assert f"/v1/emissoes/{fatura.id}/reconciliar" in corpo["proxima_acao"]
+        assert fatura.status is StatusFatura.PROCESSANDO
+
+    async def test_reenvio_concilia_sem_transmitir_de_novo(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        duble = _duble(monkeypatch)
+        emitir, consultar = duble.emitir, duble.consultar_dps
+
+        def emitir_e_cair(dps: bytes):
+            emitir(dps)
+            raise ErroSefin(TipoErroFiscal.AMBIGUO, "caiu")
+
+        def sem_consulta(_id: str):
+            raise ErroSefin(TipoErroFiscal.INDISPONIVEL, "fora")
+
+        monkeypatch.setattr(duble, "emitir", emitir_e_cair)
+        monkeypatch.setattr(duble, "consultar_dps", sem_consulta)
+        assert (await _atender(cliente, pronto, "queda-2")).status_code == 504
+
+        # Ainda sem consulta: continua desconhecido, sem novo envio.
+        repetida = await _atender(cliente, pronto, "queda-2")
+        assert repetida.status_code == 504, repetida.text
+        assert "nada foi reenviado" in repetida.json()["detail"]
+
+        monkeypatch.setattr(duble, "consultar_dps", consultar)
+        conciliada = await _atender(cliente, pronto, "queda-2")
+        assert conciliada.status_code == 200, conciliada.text
+        assert conciliada.json()["ja_existia"] is True and conciliada.json()["chave"]
+        assert conciliada.json()["status"] == "authorized"
+        assert _envios(duble) == 1
+
+    async def test_reserva_vencida_reenvia_o_mesmo_documento(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        duble = _duble(monkeypatch, falhar_timeout=True)
+        assert (await _atender(cliente, pronto, "queda-3")).status_code == 504
+        await _vencer_a_reserva(sessao_db)
+        duble.falhar_timeout = False
+
+        resposta = await _atender(cliente, pronto, "queda-3")
+
+        assert resposta.status_code == 200, resposta.text
+        enviados = [dps for nome, dps in duble.chamadas if nome == "emitir"]
+        assert len(enviados) == 2 and enviados[0] == enviados[1]
+
+    async def test_concluida_por_outra_durante_a_conciliacao(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        _duble(monkeypatch, falhar_timeout=True)
+        assert (await _atender(cliente, pronto, "queda-4")).status_code == 504
+        real = servico.reconciliar_emissao
+
+        async def outra_concluiu(db, **kwargs):
+            await db.execute(update(Invoice).values(status=StatusFatura.ERRO, erro="sem nota"))
+            await db.commit()
+            return await real(db, **kwargs)
+
+        monkeypatch.setattr(servico, "reconciliar_emissao", outra_concluiu)
+        resposta = await _atender(cliente, pronto, "queda-4")
 
         assert resposta.status_code == 422, resposta.text
-        assert resposta.json()["motivo"] == "ambiguo"
-        mensagem = resposta.json()["mensagem"]
-        assert "Não emita outra nota" in mensagem
-        assert "brizu:bz-queda-1" in mensagem and "/reconciliar" in mensagem
+        assert resposta.json()["mensagem"] == "sem nota" and resposta.json()["invoice_id"]
 
-    async def test_rejeicao_nao_recebe_o_aviso_de_desfecho_desconhecido(
-        self, cliente, pronto, monkeypatch
+    async def test_recusa_certa_e_422_com_invoice_id(
+        self, cliente, pronto, monkeypatch, sessao_db
     ) -> None:
-        duble = SefinMockAdapter(falhar_emissao=ErroSefin(TipoErroFiscal.REJEICAO, "recusada"))
-        monkeypatch.setattr("app.nfse.factory.SefinMockAdapter", lambda *_a, **_k: duble)
-        resposta = await cliente.post(
-            "/v1/integracoes/brizu/atendimentos",
-            json={"evento_id": "bz-recusa-1", "valor": 40.0, "servico": "Corte"},
-            headers=cabecalho(pronto),
-        )
+        _duble(monkeypatch, falhar_emissao=ErroSefin(TipoErroFiscal.REJEICAO, "recusada"))
+        resposta = await _atender(cliente, pronto, "recusa-1")
 
         assert resposta.status_code == 422, resposta.text
         assert resposta.json()["mensagem"] == "recusada"
+        assert resposta.json()["invoice_id"] == str((await _fatura(sessao_db, "recusa-1")).id)
+
+    async def test_eventos_simultaneos_transmitem_uma_vez(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        duble = _duble(monkeypatch)
+        emitir = duble.emitir
+
+        def devagar(dps: bytes):
+            time.sleep(0.5)  # roda em thread: dá tempo de os outros chegarem com o envio em voo
+            return emitir(dps)
+
+        monkeypatch.setattr(duble, "emitir", devagar)
+        respostas = await asyncio.gather(*[_atender(cliente, pronto, "junto-1") for _ in range(4)])
+
+        codigos = sorted(r.status_code for r in respostas)
+        assert codigos.count(201) == 1 and set(codigos) <= {200, 201, 409}, codigos
+        assert _envios(duble) == 1
+        assert (await _fatura(sessao_db, "junto-1")).status is StatusFatura.AUTORIZADA
 
 
 class TestIsolamento:

@@ -902,10 +902,12 @@ POST /v1/integracoes/brizu/atendimentos
 }
 ```
 
-A queda aqui responde **`422`** com `motivo: "ambiguo"`, e não `502`: **não trate esse `422` como pedido inválido**.
-A `mensagem` diz o que fazer. Reenviar o evento antes de 10 minutos é `409 IDEMPOTENCIA_EM_ANDAMENTO`.
+A queda aqui responde **`504`** (`AUTORIZADOR_TIMEOUT`), com o `invoice_id` e `pode_ter_sido_processada: true`. Recusa
+certa é `422`, também com o `invoice_id` quando a nota ficou registrada. **Reenvie o mesmo `evento_id`**: o motor
+pergunta pela nota antes de qualquer reenvio e nunca emite outra. Enquanto o primeiro envio ainda espera a resposta,
+é `409 IDEMPOTENCIA_EM_ANDAMENTO`.
 
-<!-- exemplo: status=422 queda=rede espera=motivo:ambiguo -->
+<!-- exemplo: status=504 queda=rede guarda=do_atalho:invoice_id espera=pode_ter_sido_processada:true -->
 ```http
 POST /v1/integracoes/brizu/atendimentos
 
@@ -921,7 +923,9 @@ POST /v1/integracoes/brizu/atendimentos
 }
 ```
 
-<!-- exemplo: status=409 espera=codigo:IDEMPOTENCIA_EM_ANDAMENTO -->
+Minutos depois, o mesmo evento traz a nota:
+
+<!-- exemplo: status=200 espera=status:authorized espera=invoice_id:{do_atalho} espera=ja_existia:true -->
 ```http
 POST /v1/integracoes/brizu/atendimentos
 
@@ -935,16 +939,6 @@ POST /v1/integracoes/brizu/atendimentos
   },
   "agendamento_id": "AG-1"
 }
-```
-
-<!-- exemplo: status=200 guarda=do_atalho:0.invoice_id espera=0.idempotency_key:brizu:ag-9880 espera=0.status:processing -->
-```http
-GET /v1/emissoes?limite=50
-```
-
-<!-- exemplo: status=200 espera=status:authorized -->
-```http
-POST /v1/emissoes/{do_atalho}/reconciliar
 ```
 
 ## 9. Webhooks
@@ -1006,7 +1000,7 @@ Detalhes, rotação de segredo e reenvio: [`../WEBHOOKS.md`](../WEBHOOKS.md).
 | `409 TENTATIVA_ANTERIOR_NAO_FINAL` | a anterior ainda pode existir: reconsulte antes |
 | `409` que diz que a chave já foi usada (`IDEMPOTENCIA_CONFLITO` no `/v2`) | a mesma chave ou referência com outro conteúdo |
 | `504` (produto) ou `502` (serviço) com `pode_ter_sido_processada` | seção 7: não emita outra |
-| `422` com `motivo: "ambiguo"` no atalho | o mesmo: desfecho desconhecido |
+| `504` no atalho | o mesmo: desfecho desconhecido; reenvie o mesmo `evento_id` |
 | `422` no atalho pedindo `servico` | mandou `descricao` |
 | `403 ESCOPO_INSUFICIENTE` | chave sem `emissao` |
 | `403 AMBIENTE_PRODUCAO_NAO_HABILITADO` | a operação ainda não habilitou a produção |
