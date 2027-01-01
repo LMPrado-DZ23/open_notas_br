@@ -149,7 +149,7 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                     resposta = await call_next(request)
                 if ausentes:
                     resposta.headers[avisos_do_impresso.CABECALHO] = (
-                        f"campos ausentes no XML: {', '.join(ausentes)}"
+                        avisos_do_impresso.valor_do_cabecalho(ausentes)
                     )
             except Exception:
                 duracao = (time.perf_counter() - inicio) * 1000

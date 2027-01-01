@@ -6,12 +6,15 @@ que o XML não trouxe, e a API os devolve no cabeçalho `X-Representacao-Avisos`
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
 CABECALHO = "X-Representacao-Avisos"
+#: Teto do valor do cabeçalho, em caracteres: cabeçalho grande é recusado por proxy comum.
+TETO = 1000
 
 #: A lista é a mesma nas cópias do contexto (tarefa do middleware, thread que desenha), então o que elas anotam chega.
 _AUSENTES: ContextVar[list[str] | None] = ContextVar("impresso_ausentes", default=None)
@@ -32,6 +35,15 @@ def registrar_ausentes(campos: Iterable[str]) -> None:
     ausentes = _AUSENTES.get()
     if ausentes is not None:
         ausentes.extend(c for c in campos if c not in ausentes)
+
+
+def valor_do_cabecalho(ausentes: Iterable[str]) -> str:
+    """O valor do cabeçalho: só ASCII imprimível, no máximo `TETO` caracteres, cortado entre um nome e outro."""
+    texto = unicodedata.normalize("NFKD", ", ".join(ausentes)).encode("ascii", "ignore").decode()
+    valor = "campos ausentes no XML: " + "".join(c for c in texto if c.isprintable())
+    if len(valor) <= TETO:
+        return valor
+    return valor[: TETO - len(", ...")].rsplit(", ", 1)[0] + ", ..."
 
 
 def declarar_no_openapi(esquema: dict[str, Any]) -> dict[str, Any]:

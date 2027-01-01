@@ -140,6 +140,10 @@ def _formatar_peso(valor: str) -> str:
     return como_veio(valor) if numero is None else f"{numero:.3f}".replace(".", ",")
 
 
+#: O recado não leva o valor do XML: ele vai num cabeçalho da resposta.
+QVOL_ILEGIVEL = "transp/vol/qVol ilegível: 1 etiqueta por grupo"
+
+
 def _grupos_declarados(raiz, ausentes: list[str]) -> list[tuple[int, Volume]]:
     """Quantos volumes cada `transp/vol` declara, e o que a etiqueta de cada um imprime.
 
@@ -157,9 +161,8 @@ def _grupos_declarados(raiz, ausentes: list[str]) -> list[tuple[int, Volume]]:
             # `qVol` ilegível não pode virar 1 etiqueta em silêncio: menos etiquetas que caixas faz o volume viajar
             # sem identificação. A ausência avisa o operador, que informa a quantidade no pedido.
             quantidade = 1
-            ausentes.append(
-                f"transp/vol/qVol ilegível ({como_veio(declarado)!r}): 1 etiqueta por grupo"
-            )
+            if QVOL_ILEGIVEL not in ausentes:
+                ausentes.append(QVOL_ILEGIVEL)
         dados = Volume(
             indice=0,
             total=0,
