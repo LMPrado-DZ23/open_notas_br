@@ -11,6 +11,7 @@ import typing
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -34,6 +35,7 @@ from fastapi import Request
 from pydantic import BaseModel
 from sqlalchemy import delete, event, select, text, update
 
+from notasbr.chave import calcular_dv
 from tests.contingencia_v2_comum import ENTRADA
 from tests.documentos_simulados import (
     Emitido,
@@ -44,6 +46,7 @@ from tests.documentos_simulados import (
 from tests.nfe_comum import tenant_com_escopo
 from tests.seguranca_rotas import CASOS
 from tests.test_documento_simulado import NFE_CITADA, ROTAS, SIMULADO, _chamar, _registro_diz
+from tests.test_seguranca_bola import _iguais
 from tests.test_transporte_inventario import _rotas_do_app
 
 IDENTIFICADORES = {"chave", "invoice_id"}
@@ -184,6 +187,32 @@ async def test_onb_070_a_leitura_do_documento_diz_se_e_simulacao(
         for item in dados if isinstance(dados, list) else [dados]:
             assert item.get("simulada", False) is (ambiente == "simulacao"), (rota.path, item)
     assert lidas > 10
+
+
+async def test_a_simulacao_de_outra_empresa_responde_como_chave_inexistente(
+    cliente, sessao_db, tenant_pronto
+) -> None:
+    """Pelas rotas de leitura: nem o documento nem a marca dele aparecem, no corpo de erro inclusive."""
+    doc = await emitir_simulado("nfe", cliente, sessao_db, tenant_pronto)
+    estranho = (await tenant_com_escopo(cliente))["cabecalho"]
+    base = doc.chave[:35] + f"{(int(doc.chave[35:43]) + 1) % 10**8:08d}"
+    inexistente = base + calcular_dv(base)
+    lidas = 0
+    for rota in _rotas_do_app():
+        if (
+            "GET" not in rota.methods
+            or "{chave}" not in rota.path
+            or rota.endpoint.__module__.startswith("app.api.v2")
+        ):
+            continue
+        alheia, nenhuma = [
+            await _ler(cliente, replace(doc, chave=chave, cabecalho=estranho), rota.path)
+            for chave in (doc.chave, inexistente)
+        ]
+        _iguais(alheia, nenhuma, doc.chave, inexistente)
+        assert "simulada" not in alheia.text, rota.path
+        lidas += 1
+    assert lidas > 20
 
 
 async def _ler(cliente: Any, doc: Emitido, caminho: str) -> Any:
