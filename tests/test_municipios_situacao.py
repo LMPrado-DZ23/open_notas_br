@@ -193,6 +193,67 @@ class TestListagem:
         assert "IBGE" in corpo["motivo"]
 
 
+class TestTodasAsCidades:
+    async def _listar(self, cliente, **params) -> dict:
+        resposta = await cliente.get("/v1/municipios", params={"abrangencia": "todas", **params})
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()
+
+    async def test_traz_as_cidades_do_ibge_sem_registro(self, cliente) -> None:
+        corpo = await self._listar(cliente, uf="go", nome="goiân")
+
+        assert corpo["abrangencia"] == "todas"
+        por_codigo = {item["codigo_ibge"]: item for item in corpo["itens"]}
+        assert por_codigo[ADERENTE] == await _obter(cliente, ADERENTE)
+        assert corpo["total"] == len(corpo["itens"])
+        assert all(item["uf"] == "GO" for item in corpo["itens"])
+
+    async def test_o_padrao_segue_so_as_registradas(self, cliente, sessao_db) -> None:
+        await _registrar(sessao_db, PROPRIA, ProvedorNFSe.ABRASF_2_04)
+
+        corpo = (await cliente.get("/v1/municipios?uf=ac")).json()
+
+        assert corpo["abrangencia"] == "registradas"
+        assert [item["codigo_ibge"] for item in corpo["itens"]] == [PROPRIA]
+        assert (await self._listar(cliente, uf="ac"))["total"] == 22
+
+    async def test_paginacao_estavel_e_sem_repeticao(self, cliente) -> None:
+        paginas = [
+            await self._listar(cliente, uf="ac", limite=10, deslocamento=salto)
+            for salto in (0, 10, 20)
+        ]
+        codigos = [item["codigo_ibge"] for pagina in paginas for item in pagina["itens"]]
+
+        assert len(codigos) == len(set(codigos)) == paginas[0]["total"] == 22
+        nomes = [item["nome"] for item in paginas[0]["itens"]]
+        assert nomes[:2] == ["Acrelândia", "Assis Brasil"]
+
+    async def test_filtra_por_emissao_antes_de_paginar(self, cliente) -> None:
+        nacional = await self._listar(cliente, uf="ac", emissao="nacional", limite=1)
+        fora = await self._listar(cliente, uf="ac", emissao="nao_atendida", limite=1)
+
+        assert (nacional["itens"][0]["emissao"], fora["itens"][0]["emissao"]) == (
+            "nacional",
+            "nao_atendida",
+        )
+        assert nacional["total"] + fora["total"] == 22
+
+    async def test_filtros_do_registro(self, cliente, sessao_db) -> None:
+        await _registrar(sessao_db, PROPRIA, ProvedorNFSe.ABRASF_2_04, homologado=False)
+        await _registrar(sessao_db, ADERENTE, ProvedorNFSe.NACIONAL_REST, homologado=True)
+
+        por_provedor = await self._listar(cliente, provedor="abrasf_2_04")
+        homologadas = await self._listar(cliente, homologado=True)
+        demais = await self._listar(cliente, homologado=False, uf="ac")
+
+        assert [i["codigo_ibge"] for i in por_provedor["itens"]] == [PROPRIA]
+        assert [i["codigo_ibge"] for i in homologadas["itens"]] == [ADERENTE]
+        assert demais["total"] == 22
+
+    async def test_abrangencia_desconhecida_da_422(self, cliente) -> None:
+        assert (await cliente.get("/v1/municipios?abrangencia=tudo")).status_code == 422
+
+
 def test_arquivo_de_comprovacao_e_json_com_as_regras() -> None:
     bruto = json.loads(cidade.ARQUIVO.read_text(encoding="utf-8"))
 

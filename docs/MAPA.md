@@ -652,7 +652,7 @@ Cadastro: credenciamento por UF e cobertura municipal da NFS-e.
 
 - Tabelas que usa: `logos_emitente`
 - Chamado pelas rotas de: [app/api/v1/bpe.py](../app/api/v1/bpe.py), [app/api/v1/bpe_variantes.py](../app/api/v1/bpe_variantes.py), [app/api/v1/cadastro.py](../app/api/v1/cadastro.py), [app/api/v1/capacidades.py](../app/api/v1/capacidades.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/dce.py](../app/api/v1/dce.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v1/nfe_danfe.py](../app/api/v1/nfe_danfe.py), [app/api/v1/representacoes.py](../app/api/v1/representacoes.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/representacao.py](../app/api/v2/representacao.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py)
-- Arquivos de teste que o importam: 5
+- Arquivos de teste que o importam: 6
 
 - [__init__.py](../app/cadastro/__init__.py) — Cadastro: credenciamento por UF e cobertura municipal da NFS-e.
 - [credenciamento.py](../app/cadastro/credenciamento.py) — Credenciamento por UF: o passo a passo que o onboarding mostra ao cliente.
@@ -969,7 +969,7 @@ Geração local do DANFSe (PDF) a partir do XML autorizado.
 
 - Tabelas que usa: `fiscal_documents`
 - Chamado pelas rotas de: [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/municipios.py](../app/api/v1/municipios.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py)
-- Arquivos de teste que o importam: 18
+- Arquivos de teste que o importam: 19
 
 - [__init__.py](../app/danfse/__init__.py) — Geração local do DANFSe (PDF) a partir do XML autorizado.
 - [apresentacao.py](../app/danfse/apresentacao.py) — Como o DANFSe escreve o que está no XML: descrição no lugar do código e máscaras brasileiras (NT 008 v1.03.01, 2.4.5).

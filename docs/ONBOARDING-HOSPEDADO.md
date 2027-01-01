@@ -46,7 +46,8 @@ anterior é recusada.
 
 - A configuração fiscal é uma por município, ambiente e CNPJ do prestador. Empresas e estabelecimentos do cliente de uma
   plataforma têm cadastro próprio em `/v1/consumidor/tenants/{tenant_id}/empresas`.
-- Antes de configurar, `GET /v1/municipios/{codigo_ibge}` diz por onde a NFS-e da cidade sai e o que já foi provado nela.
+- Antes de configurar, `GET /v1/municipios/{codigo_ibge}` diz por onde a NFS-e da cidade sai e o que já foi provado nela;
+  `GET /v1/municipios?abrangencia=todas` lista todas as cidades do IBGE.
 
 ## 4. Certificado e credenciais fiscais
 

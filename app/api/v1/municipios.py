@@ -14,7 +14,7 @@ tenant inventar município permitiria apontar emissão para código inexistente.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -26,6 +26,8 @@ from app.danfse import localidades
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.session import get_session
 from app.nfse import cidade
+
+Abrangencia = Literal["registradas", "todas"]
 
 #: Rota pública que faz trabalho (provedor externo ou banco): chave falsa no cabeçalho não pode furar a cota do IP.
 router = APIRouter(
@@ -60,6 +62,15 @@ def _serializar(
     }
 
 
+def _atende(
+    registro: MunicipioNFSe | None, provedor: ProvedorNFSe | None, homologado: bool | None
+) -> bool:
+    """Os filtros do registro aplicados a uma cidade que pode não ter registro."""
+    if provedor is not None and (registro is None or registro.provedor != provedor):
+        return False
+    return homologado is None or bool(registro and registro.homologado) == homologado
+
+
 @router.get("")
 async def listar(
     uf: str | None = Query(default=None, min_length=2, max_length=2),
@@ -69,47 +80,72 @@ async def listar(
     emissao: cidade.Emissao | None = None,
     limite: int = Query(default=50, ge=1, le=200),
     deslocamento: int = Query(default=0, ge=0),
+    abrangencia: Abrangencia = Query(default="registradas"),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Cidades registradas, paginadas e com filtros. `total` é o total do filtro, não da página.
+    """Cidades paginadas e com filtros. `total` é o total do filtro, não da página.
 
-    `emissao` filtra pela situação de hoje, sem olhar a empresa: a palavra final por empresa é `GET /v2/capacidades` e
-    `GET /v2/preflight`.
+    `abrangencia=registradas` (padrão) traz as cidades registradas na instalação; `todas`, todas as da tabela do IBGE,
+    com os campos do registro vazios onde não há. `emissao` filtra pela situação de hoje, sem olhar a empresa: a palavra
+    final por empresa é `GET /v2/capacidades` e `GET /v2/preflight`.
     """
     filtros = []
     if uf:
         filtros.append(MunicipioNFSe.uf == uf.upper())
-    if nome:
-        # `ilike` sem acento não resolve "goiania" -> "Goiânia"; quem busca com acento
-        # encontra. Documentado como limitação, não fingido como busca fuzzy.
-        filtros.append(MunicipioNFSe.nome.ilike(f"{nome}%"))
-    if provedor is not None:
-        filtros.append(MunicipioNFSe.provedor == provedor)
-    if homologado is not None:
-        filtros.append(MunicipioNFSe.homologado == homologado)
+    # Em `todas`, os filtros do registro valem sobre a tabela do IBGE e são aplicados adiante.
+    if abrangencia == "registradas":
+        if nome:
+            # `ilike` sem acento não resolve "goiania" -> "Goiânia"; quem busca com acento
+            # encontra. Documentado como limitação, não fingido como busca fuzzy.
+            filtros.append(MunicipioNFSe.nome.ilike(f"{nome}%"))
+        if provedor is not None:
+            filtros.append(MunicipioNFSe.provedor == provedor)
+        if homologado is not None:
+            filtros.append(MunicipioNFSe.homologado == homologado)
 
     hoje = hoje_em_brasilia()
-    consulta = select(MunicipioNFSe).where(*filtros).order_by(MunicipioNFSe.uf, MunicipioNFSe.nome)
-    if emissao is None:
+    consulta = (
+        select(MunicipioNFSe)
+        .where(*filtros)
+        .order_by(MunicipioNFSe.uf, MunicipioNFSe.nome, MunicipioNFSe.codigo_ibge)
+    )
+    if abrangencia == "registradas" and emissao is None:
         total = (
             await db.execute(select(func.count()).select_from(MunicipioNFSe).where(*filtros))
         ).scalar_one()
         pagina = (await db.execute(consulta.limit(limite).offset(deslocamento))).scalars()
-        itens = [(m, cidade.situacao(m.codigo_ibge, m, hoje)) for m in pagina]
+        itens = [(m.codigo_ibge, m, cidade.situacao(m.codigo_ibge, m, hoje)) for m in pagina]
     else:
+        linhas = (await db.execute(consulta)).scalars()
+        if abrangencia == "todas":
+            registros = {m.codigo_ibge: m for m in linhas}
+            do_ibge = [
+                (codigo, registros.get(codigo))
+                for codigo, nome_ibge, uf_ibge in localidades.todos()
+                if (not uf or uf_ibge == uf.upper())
+                and (not nome or nome_ibge.casefold().startswith(nome.casefold()))
+            ]
+            cidades = [(c, r) for c, r in do_ibge if _atende(r, provedor, homologado)]
+        else:
+            cidades = [(m.codigo_ibge, m) for m in linhas]
         # `emissao` é calculada, não é coluna: filtra-se antes de paginar.
-        achados = [
-            (m, situacao)
-            for m in (await db.execute(consulta)).scalars()
-            if (situacao := cidade.situacao(m.codigo_ibge, m, hoje))["emissao"] == emissao
+        if emissao is not None:
+            cidades = [
+                (codigo, registro)
+                for codigo, registro in cidades
+                if cidade.situacao(codigo, registro, hoje)["emissao"] == emissao
+            ]
+        total = len(cidades)
+        itens = [
+            (codigo, registro, cidade.situacao(codigo, registro, hoje))
+            for codigo, registro in cidades[deslocamento : deslocamento + limite]
         ]
-        total = len(achados)
-        itens = achados[deslocamento : deslocamento + limite]
     return {
-        "itens": [_serializar(m.codigo_ibge, m, situacao) for m, situacao in itens],
+        "itens": [_serializar(*item) for item in itens],
         "total": total,
         "limite": limite,
         "deslocamento": deslocamento,
+        "abrangencia": abrangencia,
     }
 
 
