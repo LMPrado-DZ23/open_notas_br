@@ -19,6 +19,7 @@ from functools import lru_cache, partial
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
+from lxml import etree
 from pydantic import Discriminator, Tag
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -109,6 +110,27 @@ async def _desenhar(
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc
+
+
+#: Os campos do emitente que o papel mostra e que o XSD deixa passar só com espaço não separável (U+00A0).
+CAMPOS_DO_EMITENTE = ("xNome", "xLgr", "nro", "xBairro", "xMun")
+
+
+def _exigir_emitente_legivel(xml: bytes) -> None:
+    """Campo só com espaços, de qualquer tipo, é campo em branco no papel: 422, como o vazio."""
+    emit = ler_xml_externo(xml).find(".//{*}emit")
+    assert emit is not None
+    em_branco = [
+        etree.QName(e).localname
+        for e in emit.iter()
+        if etree.QName(e).localname in CAMPOS_DO_EMITENTE and not (e.text or "").strip()
+    ]
+    if em_branco:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"nome e endereço do emitente não podem ficar em branco: revise `emitente` ({', '.join(em_branco)})",
+            campo="emitente",
+        )
 
 
 # ---------------------------------------------------------------------------- NFS-e nacional
@@ -239,6 +261,7 @@ def _rota_de_transporte(doc: transportes._Doc) -> None:
             certificado=certificado_descartavel(),
         )
         impresso = await _montar(lambda: para_impresso(assinar()))
+        _exigir_emitente_legivel(impresso)
         registrar_representacoes()
         tipo, formato = doc.representacao
         pdf = await _desenhar(
@@ -328,6 +351,7 @@ async def previa_nfe(
         return para_impresso(assinada)
 
     impresso = await _montar(_documento)
+    _exigir_emitente_legivel(impresso)
     registrar_representacoes()
     pdf = await _desenhar(
         db,

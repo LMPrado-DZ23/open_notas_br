@@ -313,7 +313,7 @@ async def test_transporte_com_campos_nas_tags(cliente, chave_api, modelo) -> Non
     conferir_chave(escrito, contrato_v2_transportes_comum.CODIGO[modelo])
     if modelo == "mdfe":
         # O texto é o do documento real; só o conteúdo do QR Code é o da prévia.
-        assert "Consulte em https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode" in escrito
+        assert "Consulte em https://dfe-portal.svrs.rs.gov.br/MDFe/consulta" in escrito
         assert "previa.invalid" not in escrito
 
 
@@ -1295,3 +1295,39 @@ async def test_cupom_de_treino_leva_o_protocolo_vazio_salvo_em_contingencia(
     ]
     assert ("Protocolo de autorização:" in linhas) is tem_protocolo
     assert ("Data de autorização" in linhas) is tem_protocolo
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+@pytest.mark.parametrize("campo", ["nome", "logradouro", "numero", "bairro"])
+async def test_emitente_so_com_espaco_nao_separavel_da_venda(
+    cliente, chave_api, modelo, campo
+) -> None:
+    pedido = contrato_v2_comum.pedido_nfce if modelo == "nfce" else contrato_v2_comum.pedido
+    corpo = pedido(ambiente="homologacao")
+    corpo["emitente"][campo] = "\u00a0\u00a0"
+    resposta = await cliente.post(f"/v2/{modelo}/previa", json=corpo, headers=chave_api)
+    assert resposta.status_code == 422, resposta.text[:300]
+    assert resposta.json()["errors"][0]["campo"].startswith("emitente")
+
+
+@pytest.mark.parametrize("modelo", sorted(TRANSPORTES))
+@pytest.mark.parametrize("campo", ["xNome", "xLgr", "nro", "xBairro"])
+async def test_emitente_so_com_espaco_nao_separavel_do_transporte(
+    cliente, chave_api, modelo, campo
+) -> None:
+    exemplo = {
+        "cte": exemplos_transporte.CTE,
+        "cteos": exemplos_transporte.CTEOS,
+        "cte-simplificado": exemplos_transporte.CTE_SIMPLIFICADO,
+        "mdfe": exemplos_transporte.MDFE,
+    }[modelo]
+    corpo = {
+        **copy.deepcopy(exemplo),
+        "referencia": contrato_v2_transportes_comum.referencia(),
+        "ambiente": "homologacao",
+    }
+    alvo = corpo["emitente"] if campo == "xNome" else corpo["emitente"]["enderEmit"]
+    alvo[campo] = "\u00a0\u00a0"
+    resposta = await cliente.post(f"/v2/{modelo}/previa", json=corpo, headers=chave_api)
+    assert resposta.status_code == 422, resposta.text[:300]
+    assert campo in resposta.text
