@@ -27,6 +27,7 @@ from app.core.cache_por_thread import CachePorThread
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.metrics import registro
+from app.cte import ErroCTe
 from app.danfe import ErroRepresentacao
 from app.db.base import Base
 from app.db.models.consumidor import Empresa, Estabelecimento
@@ -1193,3 +1194,22 @@ def test_schema_em_cache_e_um_por_thread() -> None:
         assert outra.submit(criado, "x").result() is not daqui
     criado.cache_clear()
     assert criado("x") is not daqui
+
+
+@pytest.mark.parametrize(
+    ("erro", "codigo"),
+    [(ErroCTe, "REGRA_LEIAUTE"), (ValueError, "PEDIDO_INVALIDO")],
+    ids=["leiaute", "geracao"],
+)
+async def test_recusa_do_gerador_do_transporte_e_a_da_emissao(
+    cliente, tenant_pronto, monkeypatch, erro, codigo
+) -> None:
+    from app.api.v1 import transportes_transmissao
+
+    def _recusa(*_a: Any, **_k: Any) -> bytes:
+        raise erro("o gerador não aceita este pedido")
+
+    monkeypatch.setattr(transportes_transmissao, "gerar_cte", _recusa)
+    corpo = contrato_v2_transportes_comum.pedido("cte")
+    texto = await _recusa_igual(cliente, tenant_pronto, "cte", corpo, 422)
+    assert codigo in texto
