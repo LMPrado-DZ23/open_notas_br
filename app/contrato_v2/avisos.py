@@ -36,6 +36,7 @@ from app.contrato_v2.regras_combustivel import NT_MONOFASICO
 from app.contrato_v2.regras_complementos import NT_AGRO, recopi_valido
 from app.contrato_v2.regras_dfe_item import emitente_de_fora
 from app.contrato_v2.regras_rtc import ETAPA_2, ETAPA_3, NT
+from app.contrato_v2.tipos import produto_confere
 from app.core.fiscal import FUSO_BRASILIA
 from app.nfe.totais import caminho
 from app.nfe.veredito import Alerta, alertas_do_xml
@@ -199,12 +200,13 @@ def _do_limite_do_varejo(pedido: PedidoV2In) -> list[AvisoV2Out]:
 
 
 def _da_unidade_tributavel(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, str, str]]:
-    """I11-20 (630), facultativa e só na NF-e normal; o produto é arredondado e a folga é de 0,01 (nota *4 do Anexo I)."""
+    """I11-20 (630), facultativa e só na NF-e normal; o produto é arredondado e a folga é de 0,01 (nota *4 do Anexo I),
+    pela mesma conta do `vProd` comercial (`produto_confere`)."""
     if pedido.finNFe != "1" or item.qTrib_dec is None or item.vUnTrib_dec is None:
         return []
     produto = Decimal(item.qTrib_dec) * Decimal(item.vUnTrib_dec)
     calculado = produto.quantize(CENTAVO, rounding=ROUND_HALF_EVEN)
-    if abs(Decimal(item.vProd_cents).scaleb(-2) - calculado) <= CENTAVO:
+    if produto_confere(item.vProd_cents, produto * 100):
         return []
     return [
         (

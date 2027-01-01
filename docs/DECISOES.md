@@ -5697,3 +5697,20 @@ Toda DPS de homologação saía em 1.01, por erro de leitura da página de ender
 - O motivo `leiaute-sem-endpoint` do `X-DANFSe-Reserva` saiu: nenhum par atendido fica sem endpoint.
 
 Testes: `tests/test_nfse_homologacao_102.py`.
+
+## 2027-01-01 — `vProd` a até 1 centavo de quantidade x preço
+
+Código: `app/contrato_v2/tipos.py` (`produto_confere`), `app/contrato_v2/pedido.py`, `app/contrato_v2/avisos.py`. Testes:
+`tests/test_contrato_v2_pedido.py`. Fonte: `sources/oficiais/insumos-2026-12-03/nfe/manuais/Anexo-I-Leiaute-e-Regra-de-Validao-NF-e-e-NFC-e.pdf`,
+p. 93, I11-10 (629) e I11-20 (630), com a nota (*4) da p. 140: "Considerar uma tolerância de R$ 0,01 para mais ou para menos". A Visão
+Geral (`MOC7_Visao_Geral.pdf`, p. 127) repete a regra, e nenhuma nota técnica versionada a mudou. Sem migration.
+
+- **O problema.** A `/v2` só aceitava o centavo par no meio exato. O caixa e a etiqueta da balança arredondam o meio para cima, e a nota de uma
+  venda já cobrada era recusada: 0,5 x 29,97 = 14,985, etiqueta 14,99, motor 14,98.
+- **A regra.** O `vProd` informado passa quando está a até 1 centavo da conta arredondada. O MOC não diz se o meio sobe ou vai ao par, então vale
+  só o que cabe nos dois modos: 14,98 e 14,99, não 14,97 nem 15,00. Vai ao XML como veio.
+- **Em toda finalidade.** A 629 só existe na NF-e normal. Nas outras a `/v2` já conferia a conta, e continua, com a mesma folga.
+- **Unidade tributável (630).** Já era aviso, não recusa, e com folga. Passou a usar a mesma função.
+- **Totais exatos.** W07-10 (564) e W16-10 (610) somam o `vProd` informado, sem tolerância.
+- **`/v1`.** A emissão calcula o `vProd`; não há valor informado para recusar.
+- O arredondamento dos tributos não mudou.

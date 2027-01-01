@@ -85,15 +85,52 @@ def test_quantidade_zero_e_recusada():
 
 
 def test_vprod_diferente_de_quantidade_vezes_unitario():
-    erro = _recusa(_com_item(vProd_cents=10001))
+    erro = _recusa(_com_item(vProd_cents=10002))
     assert erro.codigo == CodigoErro.REGRA_LEIAUTE
     assert erro.extras["detalhes"][0] == {
         "item": 1,
         "tag": "vProd",
-        "regra": "vProd = qCom x vUnCom (MOC 7.0, Anexo I)",
+        "regra": "vProd = qCom x vUnCom, com tolerância de 1 centavo (MOC 7.0, Anexo I, I11-10 (629), nota *4)",
         "esperado": 10000,
-        "recebido": 10001,
+        "recebido": 10002,
     }
+
+
+@pytest.mark.parametrize(
+    ("quantidade", "preco", "aceitos"),
+    [
+        # Empate exato: 14,985 e 0,125. Passam o centavo par e o de cima, e mais nenhum.
+        ("0.5", 2997, {1498, 1499}),
+        ("0.5", 25, {12, 13}),
+        ("0.250", 2994, {748, 749}),
+        # Sem empate (10,3155): um centavo para cada lado.
+        ("0.345", 2990, {1031, 1032, 1033}),
+        ("2", 5000, {9999, 10000, 10001}),
+    ],
+)
+def test_vprod_dentro_da_tolerancia_do_moc(quantidade, preco, aceitos):
+    """MOC 7.0, Anexo I, I11-10 (629), nota (*4): R$ 0,01 para mais ou para menos. O total segue a soma exata do informado."""
+    for valor in range(min(aceitos) - 3, max(aceitos) + 4):
+        corpo = pedido_nfce()
+        linha = corpo["itens"][0]
+        linha |= {"qCom_dec": quantidade, "vUnCom_cents": preco, "vProd_cents": valor}
+        linha |= {"ICMS": {"orig": "0", "CST": "41"}}
+        for tributo in ("PIS", "COFINS"):
+            linha[tributo] = {"CST": "07"}
+        corpo["itens"] = [linha]
+        corpo["total"] = dict.fromkeys(
+            ("vBC_cents", "vICMS_cents", "vDesc_cents", "vPIS_cents", "vCOFINS_cents"), 0
+        ) | {"vProd_cents": valor, "vNF_cents": valor}
+        corpo["pag"] = {"detPag": [{"tPag": "01", "vPag_cents": valor}]}
+        if valor in aceitos:
+            convertido = converter(PedidoV2In.model_validate(corpo), modelo_codigo="65")
+            assert convertido.conteudo.det[0]["prod"]["vProd"] == Decimal(valor) / 100
+            # O total não tem tolerância (W07-10 e W16-10): o da conta, quando é outro, é recusado.
+            corpo["total"]["vProd_cents"] = valor + 1
+            assert _recusa(corpo, "65").codigo == CodigoErro.TOTAL_DIVERGENTE
+        else:
+            detalhe = _recusa(corpo, "65").extras["detalhes"][0]
+            assert (detalhe["tag"], detalhe["recebido"]) == ("vProd", valor)
 
 
 def test_desconto_maior_que_o_produto():

@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidatorFunctionWrapHandler, WrapValidator
@@ -75,6 +75,22 @@ class Estrito(BaseModel):
 def arredonda_par(valor: Decimal) -> int:
     """ABNT NBR 5891: arredondamento para o inteiro mais próximo, empate para o par."""
     return int(valor.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+
+
+#: Diferença aceita entre `vProd` e `qCom x vUnCom`: MOC 7.0, Anexo I, I11-10 (629), p. 93, nota (*4), p. 140.
+TOLERANCIA_DO_PRODUTO = 1
+
+
+def produto_confere(informado: int, exato: Decimal) -> bool:
+    """`informado` (centavos) está a até 1 centavo de `exato` arredondado a 2 casas.
+
+    O MOC não diz se o meio centavo sobe ou vai ao par. Só passa o que fica na tolerância dos dois modos: de 14,985 passam
+    14,98 e 14,99, e não 14,97 (longe de 14,99) nem 15,00 (longe de 14,98).
+    """
+    return all(
+        abs(informado - int(exato.quantize(Decimal(1), rounding=modo))) <= TOLERANCIA_DO_PRODUTO
+        for modo in (ROUND_HALF_EVEN, ROUND_HALF_UP)
+    )
 
 
 __all__ = [
