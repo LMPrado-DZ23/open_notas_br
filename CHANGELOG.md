@@ -5,6 +5,18 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## Não lançado
 
+### Situação da cidade na consulta de municípios
+
+* `GET /v1/municipios` e `/v1/municipios/{codigo_ibge}` dizem por onde a cidade emite (`emissao`: `nacional`, `municipal`,
+  `nao_atendida` ou `indefinida`), o `motivo`, a `fonte` com data, o que foi provado nela (`comprovacao`) e a
+  `regra_por_empresa`. A listagem ganhou o filtro `emissao`. É a resposta pela cidade: por empresa, vale
+  `GET /v2/capacidades` e `GET /v2/preflight`.
+* **Mudança de contrato:** cidade do IBGE sem registro responde `200` (antes `404`), com `registrado: false` e os campos do
+  registro nulos (`homologado: false`). Código fora do IBGE segue `404`.
+* `docs/NFSE-MUNICIPAL-ABRASF.md` lista, do dado versionado, as prefeituras com sistema próprio atendidas (hoje nenhuma),
+  separando construído, simulador e prefeitura.
+* Runbook da primeira emissão em produção reescrito e `docs/ONBOARDING-HOSPEDADO.md` corrigido.
+
 ### Cupom da NFC-e em 58 mm
 
 * `Cliente.pdf_v2(..., largura="58")` (Python), `pdfV2` e `representacaoContingencia` (TypeScript) aceitam a largura da
