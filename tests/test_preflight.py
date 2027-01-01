@@ -79,7 +79,8 @@ class TestDadosVersionados:
         assert credenciamento.csrt_exigido("PR", "65") is None
         assert credenciamento.csrt_exigido("GO", "55") is None
 
-    def test_municipio_por_ibge_casa_sem_acento_e_nao_adivinha(self) -> None:
+    def test_municipio_por_ibge_casa_sem_acento_e_nao_adivinha(self, monkeypatch) -> None:
+        monkeypatch.setattr(municipios, "_equivalencias", dict)
         assert municipios.por_ibge(GOIANIA).nome == "GOIANIA"
         assert municipios.por_ibge(SEM_PAR) is None, "grafia divergente na planilha: sem par seguro"
         assert municipios.por_ibge("0000000") is None
@@ -386,8 +387,9 @@ class TestMunicipio:
         assert depois["pronto"] is True
 
     async def test_municipio_sem_emissor_nacional_e_sem_par_na_planilha(
-        self, cliente, tenant_pronto
+        self, cliente, tenant_pronto, monkeypatch
     ) -> None:
+        monkeypatch.setattr(municipios, "_equivalencias", dict)
         cab = tenant_pronto["cabecalho"]
         fortaleza = await _preflight(
             cliente, cab, modelo="nfse", ambiente="homologacao", municipio=FORTALEZA

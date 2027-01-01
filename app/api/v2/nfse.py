@@ -39,6 +39,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Sequencia
 from app.api.v1 import emissoes, emissoes_substituicao, nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
@@ -1767,7 +1768,7 @@ async def listar_eventos(db: AsyncSession, registro: DocumentoV2) -> list[Evento
 async def xml_evento_nfse_v2(
     referencia: str,
     tipo: str,
-    sequencia: int,
+    sequencia: Sequencia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:

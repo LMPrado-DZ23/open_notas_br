@@ -182,3 +182,22 @@ do worker não cobre o lote (fora deste lote de trabalho). O limite de 50 itens 
 
 Não exercitado: nenhuma prefeitura, nem em homologação. Transmissão oficial exige autorização do dono e
 o contrato/credencial municipal (`docs/DEPENDENCIAS-DO-DONO.md`, D4).
+
+## Prefeituras com sistema próprio
+
+Três coisas diferentes: o driver existir (**construído**), passar em teste sem prefeitura (**simulador**) e uma prefeitura de
+verdade ter autorizado (**provado**). A situação de cada cidade do IBGE está em `GET /v1/municipios/{codigo_ibge}`.
+
+<!-- prefeituras: gerado por scripts/gerar_prefeituras.py -->
+
+Padrões com driver:
+
+| Padrão | Construído | Testado no simulador | Provado na prefeitura |
+|---|---|---|---|
+| `abrasf_2_04` | sim | sim (`tests/test_nfse_emissao_municipal.py`) | não |
+
+Prefeituras com sistema próprio que o motor atende:
+
+Nenhuma prefeitura cadastrada em `data/nfse-municipios-abrasf.json`: o motor não atende, hoje, nenhuma cidade com sistema próprio.
+
+<!-- /prefeituras -->

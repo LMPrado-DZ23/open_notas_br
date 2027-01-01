@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import json
 import pkgutil
 from collections.abc import Iterator
 from typing import Annotated
 
 import app
+from app.main import criar_app
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 SUFIXOS = ("_cents", "_ppm")
@@ -68,3 +70,39 @@ def test_o_inventario_acusa_o_inteiro_puro() -> None:
         vServ_cents: int
 
     assert len(_frouxos(Frouxo)) == len(QUE_NAO_SAO_INTEIRO)
+
+
+def _sem_teto(contrato: dict) -> list[str]:
+    """Parâmetro inteiro de caminho ou consulta sem mínimo ou sem máximo: um número enorme vira erro 500 no banco."""
+    achados = []
+    for caminho, operacoes in contrato["paths"].items():
+        for metodo, operacao in operacoes.items():
+            for parametro in operacao.get("parameters", []):
+                esquema = parametro["schema"]
+                achados += [
+                    f"{metodo.upper()} {caminho}: {parametro['name']}"
+                    for parte in esquema.get("anyOf", [esquema])
+                    if parte.get("type") == "integer"
+                    and "enum" not in parte
+                    and not {"minimum", "maximum"} <= parte.keys()
+                ]
+    return achados
+
+
+def test_todo_parametro_inteiro_tem_piso_e_teto() -> None:
+    contrato = criar_app().openapi()
+    assert "deslocamento" in json.dumps(contrato), "a varredura deixou de achar a paginação"
+    assert _sem_teto(contrato) == []
+
+
+def test_o_inventario_acusa_o_parametro_sem_teto() -> None:
+    parametro = {"name": "pagina", "schema": {"type": "integer", "minimum": 0}}
+    contrato = {"paths": {"/x": {"get": {"parameters": [parametro]}}}}
+
+    assert _sem_teto(contrato) == ["GET /x: pagina"]
+
+
+async def test_deslocamento_enorme_e_pedido_invalido(cliente) -> None:
+    for sufixo in ("", "&abrangencia=todas", "&emissao=nacional"):
+        resposta = await cliente.get(f"/v1/municipios?deslocamento={10**20}{sufixo}")
+        assert resposta.status_code == 422, sufixo

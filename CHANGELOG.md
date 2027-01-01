@@ -5,6 +5,26 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## Não lançado
 
+### Situação da cidade na consulta de municípios
+
+* `GET /v1/municipios` e `/v1/municipios/{codigo_ibge}` dizem por onde a cidade emite (`emissao`: `nacional`, `municipal`,
+  `nao_atendida` ou `indefinida`), o `motivo`, a `fonte` com data, o que foi provado nela (`comprovacao`) e a
+  `regra_por_empresa`. A listagem ganhou o filtro `emissao`. É a resposta pela cidade: por empresa, vale
+  `GET /v2/capacidades` e `GET /v2/preflight`.
+* A listagem aceita `abrangencia=registradas|todas` (padrão `registradas`); `todas` traz todas as cidades do IBGE, e a
+  resposta diz qual conjunto foi usado.
+* **Mudança de contrato:** todo parâmetro inteiro de caminho e de consulta ganhou mínimo e máximo; número fora da faixa
+  responde `422` (antes, os muito grandes davam `500`). `deslocamento` vai até 1.000.000.000.
+* A consulta mostra `municipal` também para cidade cadastrada só com endereço de produção, e o `motivo` diz o que falta.
+* **Mudança na emissão:** 16 municípios grafados de outro jeito na planilha de adesão passam a ter par
+  (`data/nfse-municipios-equivalencia.json`). Os 9 aderentes saem de `indefinida` para `nacional`; os 7 fora do Emissor
+  Nacional passam à rota municipal, e a emissão por `nfse-nacional` os recusa (`MUNICIPIO_NAO_ADERENTE`).
+* **Mudança de contrato:** cidade do IBGE sem registro responde `200` (antes `404`), com `registrado: false` e os campos do
+  registro nulos (`homologado: false`). Código fora do IBGE segue `404`.
+* `docs/NFSE-MUNICIPAL-ABRASF.md` lista, do dado versionado, as prefeituras com sistema próprio atendidas (hoje nenhuma),
+  separando construído, simulador e prefeitura.
+* Runbook da primeira emissão em produção reescrito e `docs/ONBOARDING-HOSPEDADO.md` corrigido.
+
 ### Cupom da NFC-e em 58 mm
 
 * `Cliente.pdf_v2(..., largura="58")` (Python), `pdfV2` e `representacaoContingencia` (TypeScript) aceitam a largura da

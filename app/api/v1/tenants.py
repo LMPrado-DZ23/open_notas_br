@@ -25,6 +25,7 @@ from app.api.deps import (
     tenant_atual,
     tenant_reconferido,
 )
+from app.api.limites import Deslocamento
 from app.consumidores.origem import PLATAFORMA
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -101,7 +102,7 @@ async def criar_tenant(
 )
 async def listar_tenants(
     limite: int = Query(default=50, ge=1, le=200),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     db: AsyncSession = Depends(get_session),
 ) -> PaginaTenants:
     itens = await repo.listar(db, limite=limite, deslocamento=deslocamento)

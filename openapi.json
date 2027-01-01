@@ -2253,7 +2253,7 @@
           "municipios"
         ],
         "summary": "Listar",
-        "description": "Lista paginada com filtros. `total` é o total do filtro, não da página.",
+        "description": "Cidades paginadas e com filtros. `total` é o total do filtro, não da página.\n\n`abrangencia=registradas` (padrão) traz as cidades registradas na instalação; `todas`, todas as da tabela do IBGE,\ncom os campos do registro vazios onde não há. `emissao` filtra pela situação de hoje, sem olhar a empresa: a palavra\nfinal por empresa é `GET /v2/capacidades` e `GET /v2/preflight`.",
         "operationId": "listar_v1_municipios_get",
         "parameters": [
           {
@@ -2325,6 +2325,28 @@
             }
           },
           {
+            "name": "emissao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "nacional",
+                    "municipal",
+                    "nao_atendida",
+                    "indefinida"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao"
+            }
+          },
+          {
             "name": "limite",
             "in": "query",
             "required": false,
@@ -2342,9 +2364,24 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "abrangencia",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "registradas",
+                "todas"
+              ],
+              "type": "string",
+              "default": "registradas",
+              "title": "Abrangencia"
             }
           }
         ],
@@ -2380,7 +2417,7 @@
           "municipios"
         ],
         "summary": "Obter",
-        "description": "Requisitos de emissão do município, para o cliente se preparar.",
+        "description": "Por onde a cidade emite, o que foi provado nela e o que exige, para o cliente se preparar.\n\n`emissao` é `nacional`, `municipal`, `nao_atendida` ou `indefinida`, sem olhar a empresa: a palavra final por empresa\né `GET /v2/capacidades` e `GET /v2/preflight`.",
         "operationId": "obter_v1_municipios__codigo_ibge__get",
         "parameters": [
           {
@@ -4106,6 +4143,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -5094,6 +5132,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -6355,6 +6394,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -8123,6 +8163,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -9047,6 +9088,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 999999999999999,
                   "minimum": 1
                 },
                 {
@@ -9262,6 +9304,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 999999999999999,
                   "minimum": 1
                 },
                 {
@@ -9438,6 +9481,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999999999,
               "minimum": 1,
               "title": "Numero Inicial"
             }
@@ -9448,6 +9492,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999999999,
               "minimum": 1,
               "title": "Numero Final"
             }
@@ -9728,6 +9773,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9999,
+              "minimum": 1,
               "title": "Ano"
             }
           },
@@ -17236,6 +17283,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -17502,6 +17550,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -23965,6 +24014,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -24719,6 +24769,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -25191,6 +25243,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -25827,6 +25881,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -26436,6 +26492,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -27070,6 +27128,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -27701,6 +27761,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -28332,6 +28394,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -28963,6 +29027,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -29809,6 +29875,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -30407,6 +30475,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -31919,6 +31989,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -32638,6 +32710,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -33357,6 +33431,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -34008,6 +34084,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -34762,6 +34840,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -37273,6 +37353,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -37767,6 +37849,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"

@@ -12,6 +12,7 @@ fora da tabela devolve `None` e o PDF fica só com o código, sem nome inventado
 from __future__ import annotations
 
 import json
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -30,4 +31,15 @@ def municipio(codigo: str) -> tuple[str, str] | None:
     return _tabela().get(codigo.strip())
 
 
-__all__ = ["municipio"]
+def _ordem(item: tuple[str, tuple[str, str]]) -> tuple[str, bytes, str]:
+    codigo, (nome, uf) = item
+    return uf, unicodedata.normalize("NFKD", nome.casefold()).encode("ascii", "ignore"), codigo
+
+
+@lru_cache(maxsize=1)
+def todos() -> tuple[tuple[str, str, str], ...]:
+    """`(código, nome, UF)` dos municípios da tabela, por UF e nome (sem acento na ordenação)."""
+    return tuple((codigo, *dados) for codigo, dados in sorted(_tabela().items(), key=_ordem))
+
+
+__all__ = ["municipio", "todos"]

@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.deps import tenant_atual
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -168,7 +169,7 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
     response_model=AliquotaOut,
     summary="Alíquota de referência de um ano específico",
 )
-async def aliquota_do_ano(ano: int) -> AliquotaOut:
+async def aliquota_do_ano(ano: Annotated[int, Path(ge=1, le=9999)]) -> AliquotaOut:
     referencia = aliquotas_do_ano(ano)
     if referencia is None:
         raise HTTPException(

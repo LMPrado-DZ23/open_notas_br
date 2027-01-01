@@ -54,6 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
 from app.api.deps import tenant_atual
+from app.api.limites import Sequencia
 from app.api.v1 import nfe_emissao
 from app.api.v1.capacidades import servicos_da_uf
 from app.certificates import service as certificados
@@ -3923,7 +3924,7 @@ async def xml_evento(
     modelo: ModeloV2,
     referencia: str,
     tipo: str,
-    sequencia: int,
+    sequencia: Sequencia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:

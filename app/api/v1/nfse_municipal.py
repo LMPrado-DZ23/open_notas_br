@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import NumeroNfse
 from app.api.v1.emissoes import (
     _documento_da_fatura,
     _emissao_out,
@@ -222,7 +223,7 @@ def _filtro(
 async def consultar_prestadas(
     ambiente: Ambiente,
     municipio_ibge: MunicipioIbge = None,
-    numero_nfse: Annotated[int | None, Query(ge=1)] = None,
+    numero_nfse: NumeroNfse | None = None,
     emissao_de: date | None = None,
     emissao_ate: date | None = None,
     competencia_de: date | None = None,
@@ -264,7 +265,7 @@ async def consultar_prestadas(
 async def consultar_tomadas(
     ambiente: Ambiente,
     municipio_ibge: MunicipioIbge = None,
-    numero_nfse: Annotated[int | None, Query(ge=1)] = None,
+    numero_nfse: NumeroNfse | None = None,
     emissao_de: date | None = None,
     emissao_ate: date | None = None,
     competencia_de: date | None = None,
@@ -307,8 +308,8 @@ async def consultar_tomadas(
 )
 async def consultar_faixa(
     ambiente: Ambiente,
-    numero_inicial: Annotated[int, Query(ge=1)],
-    numero_final: Annotated[int, Query(ge=1)],
+    numero_inicial: NumeroNfse,
+    numero_final: NumeroNfse,
     municipio_ibge: MunicipioIbge = None,
     pagina: Pagina = 1,
     tenant: Tenant = Depends(tenant_atual),

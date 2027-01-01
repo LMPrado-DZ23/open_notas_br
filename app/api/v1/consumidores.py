@@ -25,6 +25,7 @@ from app.api.admin_operador import (
     exigir_operador_ou_servico,
 )
 from app.api.deps import resposta_com_segredo
+from app.api.limites import Deslocamento
 from app.api.v1 import chaves_da_empresa as saida_de_chaves
 from app.batches import service as lotes
 from app.consumidores import criacao, encerramento, origem, service
@@ -276,7 +277,7 @@ async def criar_consumidor(
 async def listar_consumidores(
     slug: str | None = Query(default=None, min_length=2, max_length=64),
     limite: int = Query(default=50, ge=1, le=LIMITE_PAGINA),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     _ator: str = Depends(exigir_operador_da_plataforma),
     db: AsyncSession = Depends(get_session),
 ) -> PaginaConsumidores:
@@ -766,7 +767,7 @@ async def listar_tenants(
     limite: int | None = Query(
         default=None, ge=1, le=LIMITE_PAGINA, description="Sem o campo, todos"
     ),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     acesso: AcessoConsumidor = Depends(_leitura),
     db: AsyncSession = Depends(get_session),
 ) -> list[TenantDoConsumidorOut]:

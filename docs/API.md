@@ -4367,8 +4367,10 @@ Listar
 | `nome` | query | não | string |  |
 | `provedor` | query | não | ProvedorNFSe |  |
 | `homologado` | query | não | boolean |  |
+| `emissao` | query | não | nacional\|municipal\|nao_atendida\|indefinida |  |
 | `limite` | query | não | integer |  |
 | `deslocamento` | query | não | integer |  |
+| `abrangencia` | query | não | registradas\|todas |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
