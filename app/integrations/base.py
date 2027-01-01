@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 
 from app.core.competencia import competencia_valida
+from app.db.models.enums import AmbienteFiscal
 from app.nfse.competencia import CAMPO, ErroCompetencia, conferir_mes, ler_data
 
 
@@ -40,6 +41,8 @@ class PedidoEmissao:
     tomador_documento: str | None = None
     tomador_email: str | None = None
     referencia_externa: str | None = None
+    #: Produção só quando o evento a pede por extenso.
+    ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO
     #: Payload original, guardado para auditoria e para reprocessamento.
     origem_payload: dict[str, Any] = field(default_factory=dict)
 
@@ -63,6 +66,16 @@ def exigir(payload: dict[str, Any], campo: str, *, tipo: type | None = None) -> 
             f"campo {campo} deveria ser {tipo.__name__}; recebeu {type(valor).__name__}"
         )
     return valor
+
+
+def ambiente_opcional(payload: dict[str, Any]) -> AmbienteFiscal:
+    """`ambiente` do parceiro: ausente ou vazio é homologação, o que não tem efeito fiscal. Outro texto é recusa."""
+    valor = payload.get("ambiente")
+    if valor in (None, ""):
+        return AmbienteFiscal.HOMOLOGACAO
+    if valor not in (AmbienteFiscal.HOMOLOGACAO, AmbienteFiscal.PRODUCAO):
+        raise ErroDeIntegracao("campo ambiente deve ser `homologacao` ou `producao`")
+    return AmbienteFiscal(valor)
 
 
 def competencia_opcional(payload: dict[str, Any]) -> str | None:

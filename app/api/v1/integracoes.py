@@ -4,6 +4,10 @@ Uma rota por parceiro, com o mesmo comportamento de emissão. O parceiro envia o
 payload dele; o conector traduz; o serviço fiscal emite com a idempotência
 derivada do `evento_id`.
 
+Ambiente: sem `ambiente` no evento é homologação, sem efeito fiscal. `producao` só por extenso, e passa pela mesma
+trava de `/v1/emissoes` (modelo habilitado pela operação e escopo `producao` na chave). O mesmo `evento_id` não muda
+de ambiente.
+
 Respostas:
 
 - ``201`` nota autorizada (primeira vez do evento).
@@ -29,7 +33,12 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
 from app.core.marca_simulada import SobreDocumento
-from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, TipoDocumento
+from app.core.transmissao import (
+    MODELO_NFSE_MUNICIPAL,
+    MODELO_NFSE_NACIONAL,
+    exigir_producao_habilitada,
+)
+from app.db.models.enums import FATURA_ENCERRADA, AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -40,6 +49,7 @@ from app.nfse import servico as emissao_service
 from app.nfse import tentativa
 from app.nfse.adapter import SefinAdapter
 from app.nfse.competencia import CAMPO, conferir_ou_completar, mes
+from app.nfse.emissao_municipal import ROTA_ABRASF
 from app.nfse.errors import ErroSefin
 from app.nfse.factory import montar_adapter
 
@@ -49,6 +59,12 @@ HTTP_422 = 422
 
 RESPOSTAS = {
     200: {"description": "Evento já processado (idempotente)"},
+    403: {
+        "description": (
+            "Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem "
+            "`producao`); recusado antes de qualquer envio"
+        )
+    },
     409: {
         "description": (
             "`IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento) ou "
@@ -118,7 +134,7 @@ async def _conciliar(
             db,
             tenant=tenant,
             invoice_id=invoice.id,
-            adapter=_montar_adapter(settings),
+            adapter=_montar_adapter(settings, invoice.ambiente),
             settings=settings,
         )
     except emissao_service.ReconciliacaoInvalida:
@@ -128,13 +144,13 @@ async def _conciliar(
     return invoice
 
 
-def _montar_adapter(settings: Settings) -> SefinAdapter | None:
+def _montar_adapter(settings: Settings, ambiente: AmbienteFiscal) -> SefinAdapter | None:
     """Dublê quando configurado, `None` para o serviço montar o cliente real.
 
     Ver `app/nfse/factory.py`: montar o cliente aqui com `Settings` mandava a emissão
     para a SEFIN de **homologação** e sem certificado de cliente.
     """
-    return montar_adapter(settings)
+    return montar_adapter(settings, ambiente)
 
 
 async def _processar(
@@ -174,6 +190,7 @@ async def _processar(
         # O mesmo `evento_id` com outro conteúdo (ou uma chave de outro tipo de documento) não é reenvio: é outro
         # pedido, e devolver a nota antiga o deixaria sem nota.
         campos: dict[str, Any] = {
+            "ambiente": pedido.ambiente,
             "valor_servico": pedido.valor,
             "descricao_servico": pedido.descricao,
             "tomador_nome": pedido.tomador_nome,
@@ -207,6 +224,14 @@ async def _processar(
         if ultima is not None and ultima.recente:
             if ultima.em_voo:
                 tentativa.exigir_vencida(ultima)
+            # A consulta em produção usa o certificado contra o autorizador real: a mesma trava do envio.
+            exigir_producao_habilitada(
+                tenant,
+                modelo=MODELO_NFSE_MUNICIPAL
+                if ultima.requisicao.get("rota") == ROTA_ABRASF
+                else MODELO_NFSE_NACIONAL,
+                ambiente=anterior.ambiente,
+            )
             # Solta a trava da chave antes da rede.
             await db.commit()
             conciliada = await _conciliar(db, tenant, anterior, settings)
@@ -239,6 +264,7 @@ async def _processar(
         tenant_id=tenant.id,
         idempotency_key=pedido.idempotency_key,
         status=StatusFatura.PENDENTE,
+        ambiente=pedido.ambiente,
         valor_servico=str(pedido.valor),
         descricao_servico=pedido.descricao,
         # Vazia, a emissão grava o mês da competência com que a nota sai.
@@ -265,7 +291,7 @@ async def _processar(
     # retentar para sempre algo que só o dono do tenant resolve.
     try:
         documento = await emissao_service.emitir(
-            db, tenant, invoice, adapter=_montar_adapter(settings)
+            db, tenant, invoice, adapter=_montar_adapter(settings, invoice.ambiente)
         )
     except emissao_service.CertificadoAusente as exc:
         await db.rollback()

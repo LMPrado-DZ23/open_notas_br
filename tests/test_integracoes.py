@@ -14,8 +14,9 @@ from typing import Any
 
 import pytest
 from app.core.config import Settings, get_settings
-from app.db.models.enums import StatusFatura
-from app.db.models.invoice import Invoice, InvoiceEvent
+from app.db.models.enums import AmbienteFiscal, StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.tenant import Tenant
 from app.integrations.base import ErroDeIntegracao, para_decimal
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
@@ -378,6 +379,114 @@ class TestDesfechoDesconhecido:
         assert codigos.count(201) == 1 and set(codigos) <= {200, 201, 409}, codigos
         assert _envios(duble) == 1
         assert (await _fatura(sessao_db, "junto-1")).status is StatusFatura.AUTORIZADA
+
+
+class TestProducao:
+    """As mesmas travas de `/v1/emissoes`: sem as duas nada sai, e o evento sem `ambiente` nunca vai à produção."""
+
+    async def _preparar(self, cliente, pronto, sessao_db, *, modelos, escopos) -> None:
+        resposta = await cliente.put(
+            "/v1/me/config-fiscal",
+            json={
+                "simples_nacional": True,
+                "regime_tributario": 1,
+                "municipio_ibge": "3550308",
+                "regime_inicio": "2020-01-01",
+                "uf": "SP",
+                "ambiente": "producao",
+                "codigo_tributacao_nacional": "010701",
+                "serie_dps": "1",
+            },
+            headers=cabecalho(pronto),
+        )
+        assert resposta.status_code == 200, resposta.text
+        await sessao_db.execute(
+            update(Tenant).values(producao_modelos=modelos, api_key_escopos=escopos)
+        )
+        await sessao_db.commit()
+
+    @pytest.mark.parametrize(
+        ("modelos", "escopos", "codigo"),
+        [
+            ([], ["emissao", "producao"], "AMBIENTE_PRODUCAO_NAO_HABILITADO"),
+            (["nfse-municipal"], ["emissao", "producao"], "AMBIENTE_PRODUCAO_NAO_HABILITADO"),
+            (["nfse-nacional"], ["emissao"], "ESCOPO_INSUFICIENTE"),
+            (["nfse-nacional"], None, "ESCOPO_INSUFICIENTE"),
+        ],
+    )
+    @pytest.mark.parametrize("rota", ["brizu/atendimentos", "dz23/vendas"])
+    async def test_sem_as_travas_nada_sai(
+        self, cliente, pronto, monkeypatch, sessao_db, modelos, escopos, codigo, rota
+    ) -> None:
+        duble = _duble(monkeypatch)
+        await self._preparar(cliente, pronto, sessao_db, modelos=modelos, escopos=escopos)
+
+        resposta = await _atender(cliente, pronto, "prod-1", rota, ambiente="producao")
+
+        assert resposta.status_code == 403, resposta.text
+        assert resposta.json()["codigo"] == codigo
+        assert duble.chamadas == []
+        assert (await sessao_db.scalars(select(Invoice))).all() == []
+
+    @pytest.mark.parametrize("pedido", [{}, {"ambiente": ""}, {"ambiente": "homologacao"}])
+    async def test_evento_de_teste_nunca_sai_em_producao(
+        self, cliente, pronto, monkeypatch, sessao_db, pedido
+    ) -> None:
+        """Mesmo com tudo habilitado e cadastro de produção."""
+        ambientes = []
+        monkeypatch.setattr(
+            "app.nfse.factory.SefinMockAdapter",
+            lambda ambiente, **_k: ambientes.append(ambiente) or SefinMockAdapter(ambiente),
+        )
+        await self._preparar(
+            cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
+        )
+
+        resposta = await _atender(cliente, pronto, "teste-1", **pedido)
+
+        assert resposta.status_code == 201, resposta.text
+        fatura = await _fatura(sessao_db, "teste-1")
+        assert fatura.ambiente is AmbienteFiscal.HOMOLOGACAO
+        assert ambientes == [AmbienteFiscal.HOMOLOGACAO]
+        documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+        assert documento.ambiente is AmbienteFiscal.HOMOLOGACAO
+
+    async def test_habilitada_emite_em_producao_e_nao_muda_de_ambiente(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        await self._preparar(
+            cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
+        )
+
+        resposta = await _atender(cliente, pronto, "prod-2", ambiente="producao")
+
+        assert resposta.status_code == 201, resposta.text
+        assert (await _fatura(sessao_db, "prod-2")).ambiente is AmbienteFiscal.PRODUCAO
+        outro = await _atender(cliente, pronto, "prod-2", ambiente="homologacao")
+        assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+
+    async def test_conciliar_em_producao_exige_a_trava(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        duble = _duble(monkeypatch, falhar_timeout=True)
+        await self._preparar(
+            cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
+        )
+        assert (await _atender(cliente, pronto, "prod-3", ambiente="producao")).status_code == 504
+        await sessao_db.execute(update(Tenant).values(api_key_escopos=["emissao"]))
+        await sessao_db.commit()
+        antes = len(duble.chamadas)
+
+        resposta = await _atender(cliente, pronto, "prod-3", ambiente="producao")
+
+        assert resposta.status_code == 403, resposta.text
+        assert len(duble.chamadas) == antes
+
+    async def test_ambiente_desconhecido_e_recusado(self, cliente, pronto) -> None:
+        resposta = await _atender(cliente, pronto, "prod-4", ambiente="Producao")
+
+        assert resposta.status_code == 422, resposta.text
+        assert "ambiente" in resposta.text
 
 
 class TestIsolamento:

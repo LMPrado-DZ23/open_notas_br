@@ -854,11 +854,13 @@ Idempotency-Key: 3ea91ca86b9883143bab867a1e91be2b
 }
 ```
 
-## 8. O atalho `/v1/integracoes/brizu/atendimentos` (só homologação)
+## 8. O atalho `/v1/integracoes/brizu/atendimentos`
 
-A rota feita para o Brizu recebe o evento de atendimento pago e monta a NFS-e. Ela **só emite em homologação**: não
-há como pedir produção por ela. Serve para um primeiro teste; a integração que vai para produção usa `/v1/emissoes`.
-Não use as duas para o mesmo atendimento: a chave dela é `brizu:{evento_id}`.
+A rota feita para o Brizu recebe o evento de atendimento pago e monta a NFS-e. **Sem `ambiente`, emite em
+homologação**, sem valor fiscal. Com `ambiente: "producao"`, valem as mesmas três coisas da seção 2.1 (cadastro fiscal
+de produção, habilitação pela operação e chave com o escopo `producao`). Substituição, consulta, PDF e cancelamento
+são as rotas `/v1/emissoes`, pelo `invoice_id` da resposta. Use um caminho só por atendimento: a chave dela é
+`brizu:{evento_id}`, a mesma que `/v1/emissoes` usa neste guia.
 
 | Campo | Obrigatório | Regra |
 |---|---|---|
@@ -869,6 +871,7 @@ Não use as duas para o mesmo atendimento: a chave dela é `brizu:{evento_id}`.
 | `data_competencia` | se `competencia` não for o mês corrente | `AAAA-MM-DD`, o dia do serviço |
 | `cliente` | não | objeto com `nome`, `documento`, `email` |
 | `agendamento_id` | não | referência do agendamento |
+| `ambiente` | não | `homologacao` (padrão) ou `producao`; o mesmo `evento_id` não muda de ambiente |
 
 <!-- exemplo: status=201 espera=parceiro:brizu espera=status:authorized -->
 ```http
@@ -899,6 +902,20 @@ POST /v1/integracoes/brizu/atendimentos
     "documento": "11144477735"
   },
   "agendamento_id": "AG-1"
+}
+```
+
+Produção sem a habilitação é recusada antes de qualquer envio:
+
+<!-- exemplo: status=403 -->
+```http
+POST /v1/integracoes/brizu/atendimentos
+
+{
+  "evento_id": "ag-9882",
+  "valor": 90.0,
+  "servico": "Corte feminino",
+  "ambiente": "producao"
 }
 ```
 

@@ -6,6 +6,7 @@ Contrato de entrada (o que a DZ23 envia)::
       "evento_id": "venda-1234",          # obrigatório, único por evento
       "valor": 150.00,                     # obrigatório
       "descricao": "Corte + barba",        # obrigatório
+      "ambiente": "homologacao",          # opcional; "producao" só por extenso, com as travas de /v1/emissoes
       "competencia": "2026-11",            # opcional (padrão: mês corrente)
       "data_competencia": "2026-11-28",    # data do serviço; obrigatória se `competencia` não for o mês corrente
       "cliente": {"nome": "...", "documento": "...", "email": "..."},  # opcional
@@ -23,6 +24,7 @@ from typing import Any
 from app.integrations.base import (
     ErroDeIntegracao,
     PedidoEmissao,
+    ambiente_opcional,
     competencia_opcional,
     data_competencia_opcional,
     exigir,
@@ -57,5 +59,6 @@ class ConectorDz23:
             tomador_documento=cliente.get("documento"),
             tomador_email=cliente.get("email"),
             referencia_externa=payload.get("pedido_id"),
+            ambiente=ambiente_opcional(payload),
             origem_payload=payload,
         )

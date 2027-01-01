@@ -29,14 +29,16 @@ from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinMockAdapter, Se
 from app.nfse.constants import VersaoLeiaute, host_permitido
 
 
-def montar_adapter(settings: Settings) -> SefinAdapter | None:
+def montar_adapter(
+    settings: Settings, ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO
+) -> SefinAdapter | None:
     """Dublê apenas quando `NFSE_ADAPTER=mock`; caso contrário, `None`.
 
     Nunca devolve cliente real: quem monta o cliente real é
     `app.nfse.servico.emitir`, que tem ambiente do tenant e certificado em mãos.
     """
     if settings.nfse_adapter == "mock":
-        return SefinMockAdapter()
+        return SefinMockAdapter(ambiente)
     return None
 
 
