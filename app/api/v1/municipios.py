@@ -104,6 +104,7 @@ async def listar(
             filtros.append(MunicipioNFSe.homologado == homologado)
 
     hoje = hoje_em_brasilia()
+    itens: list[tuple[str, MunicipioNFSe | None, dict[str, Any]]]
     consulta = (
         select(MunicipioNFSe)
         .where(*filtros)
