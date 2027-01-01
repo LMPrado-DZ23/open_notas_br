@@ -33,6 +33,27 @@ _SEPARADORES = str.maketrans(",.", ".,")
 _MESES = ("JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ")
 
 
+def frase_das_esferas(federal: str, estadual: str, municipal: str) -> str:
+    """O texto das três esferas que o pedido `/v2` grava no `infCpl` (Decreto 8.264/2014, art. 2º, parágrafo único)."""
+    return (
+        f"Valor aproximado dos tributos (Lei 12.741/2012): federal R$ {federal}, estadual R$ {estadual}, "
+        f"municipal R$ {municipal}."
+    )
+
+
+_VALOR = r"([0-9.]+,[0-9]{2})"
+_FRASE_DAS_ESFERAS = re.compile(
+    re.escape(frase_das_esferas("#", "#", "#")).replace(re.escape("#"), _VALOR)
+)
+
+
+def esferas_do_inf_cpl(inf_cpl: str) -> tuple[str, ...]:
+    """Federal, estadual e municipal como `frase_das_esferas` os escreveu; vazio sem a frase. Vale a última: o motor a
+    põe depois do texto do pedido."""
+    achadas: list[tuple[str, ...]] = _FRASE_DAS_ESFERAS.findall(inf_cpl)
+    return achadas[-1] if achadas else ()
+
+
 def como_veio(valor: str) -> str:
     return valor if len(valor) <= LIMITE_COMO_VEIO else f"{valor[:LIMITE_COMO_VEIO]}..."
 

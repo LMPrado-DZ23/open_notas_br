@@ -87,7 +87,7 @@ from app.core.ambiente import ambiente_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.core.identificadores import Cnpj, CnpjOuCpf
-from app.danfe.formatos import moeda
+from app.danfe.formatos import frase_das_esferas, moeda
 from app.db.models.enums import AmbienteFiscal
 from app.nfe import compra_gov as compra_governamental
 from app.nfe import leiaute
@@ -1012,11 +1012,7 @@ def _inf_cpl(pedido: PedidoV2In, erros: _Coletor) -> str | None:
             esperado=total,
             recebido=sum(valores),
         )
-    federal, estadual, municipal = (moeda(Decimal(valor).scaleb(-2)) for valor in valores)
-    texto = (
-        f"Valor aproximado dos tributos (Lei 12.741/2012): federal R$ {federal}, estadual R$ {estadual}, "
-        f"municipal R$ {municipal}."
-    )
+    texto = frase_das_esferas(*(moeda(Decimal(valor).scaleb(-2)) for valor in valores))
     completo = " ".join(filter(None, (pedido.infCpl, texto)))
     if len(completo) > _LIMITE_DO_INF_CPL:
         erros.add(

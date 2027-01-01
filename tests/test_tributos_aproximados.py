@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from app.core.resiliencia import registro_padrao
+from app.danfe.formatos import esferas_do_inf_cpl, frase_das_esferas
 from app.db.models.tenant import TenantFiscalConfig
 from app.nfse.leiaute import versao_do_xml
 from app.tributario.aviso_total_dfe import CODIGO_SEM_TRIBUTOS, aviso_sem_tributos
@@ -139,8 +140,10 @@ async def test_com_valor_o_xml_soma_os_itens_e_o_impresso_mostra(
     for parametros in formatos:
         texto = await _pdf(cliente, tenant_pronto, modelo, venda, **parametros)
         assert _junto(f"{FRASE} 5,01") in texto, parametros
-        # O simplificado não tem quadro de informações complementares.
-        if parametros.get("formato") != "simplificado":
+        # O simplificado não tem quadro de informações complementares: as três esferas vão numa linha própria.
+        if parametros.get("formato") == "simplificado":
+            assert _junto("Federal: R$ 2,51 - Estadual: R$ 2,00 - Municipal: R$ 0,50") in texto
+        else:
             assert _junto(TEXTO_DAS_PARTES) in texto, parametros
 
 
@@ -175,6 +178,8 @@ async def test_sem_as_esferas_o_infcpl_e_o_do_pedido(cliente, tenant_pronto):
     assert (await _emitir_nf(cliente, tenant_pronto, "nfe", venda)).status_code == 201
     raiz = await _xml(cliente, tenant_pronto, "nfe", venda)
     assert next(raiz.iter(f"{NS}infCpl")).text == "Pedido 42."
+    texto = await _pdf(cliente, tenant_pronto, "nfe", venda, formato="simplificado")
+    assert _junto(f"{FRASE} 5,01") in texto and "Estadual:R$" not in texto
 
 
 async def test_esferas_sem_infcpl_do_pedido_viram_o_infcpl(cliente, tenant_pronto):
@@ -405,3 +410,11 @@ async def test_o_leiaute_nao_deixa_omitir_o_tottrib(cliente, normal, sefin, miol
 )
 def test_sem_zero_nas_tres_esferas_nao_ha_aviso(xml, payload):
     assert aviso_sem_tributos(xml, payload) == []
+
+
+def test_as_esferas_lidas_do_infcpl_sao_as_ultimas_que_o_motor_escreveu():
+    do_pedido = frase_das_esferas("9,00", "9,00", "9,00")
+    do_motor = frase_das_esferas("1.234,56", "0,00", "0,10")
+
+    assert esferas_do_inf_cpl(f"{do_pedido} {do_motor}") == ("1.234,56", "0,00", "0,10")
+    assert esferas_do_inf_cpl("Pedido 42.") == ()
