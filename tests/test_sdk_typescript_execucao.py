@@ -126,6 +126,8 @@ def test_metodos_do_impresso_mandam_a_largura_da_bobina() -> None:
         "pedidos": [
             "/v2/nfce/documentos/pedido-1/pdf",
             "/v2/nfce/documentos/pedido-1/pdf?largura=58",
+            "/v2/nfce/previa?largura=58",
+            "/v2/cte/previa",
             "/v1/contingencia/CHAVE/representacao?via=consumidor",
             "/v1/contingencia/CHAVE/representacao?via=estabelecimento&largura=58",
         ]
