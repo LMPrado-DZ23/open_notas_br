@@ -1512,7 +1512,7 @@ Motor tributário: IBS/CBS, retenções e simulação.
 
 Gestão de tenants, credenciais e configuração fiscal.
 
-- Tabelas que usa: `auditoria_eventos`, `chaves_tenant`, `documentos_recebidos`, `documentos_v2`, `fiscal_documents`, `invoices`, `tenant_fiscal_configs`, `tenants`
+- Tabelas que usa: `auditoria_eventos`, `chaves_tenant`, `documentos_recebidos`, `documentos_v2`, `fiscal_documents`, `invoice_events`, `invoices`, `tenant_fiscal_configs`, `tenants`
 - Chamado pelas rotas de: [app/api/deps.py](../app/api/deps.py), [app/api/mcp.py](../app/api/mcp.py), [app/api/v1/admin.py](../app/api/v1/admin.py), [app/api/v1/chaves_da_empresa.py](../app/api/v1/chaves_da_empresa.py), [app/api/v1/consumidores.py](../app/api/v1/consumidores.py), [app/api/v1/tenants.py](../app/api/v1/tenants.py), [app/api/v1/uso_documentos.py](../app/api/v1/uso_documentos.py)
 - Arquivos de teste que o importam: 24
 
