@@ -40,6 +40,10 @@ transporte_manifestacao = manifestacao.transporte_manifestacao
 
 #: Ator fixo permitido: não há pessoa nem chave por trás, quem age é o motor. Fora daqui, o autor vem da credencial.
 DO_MOTOR = {
+    (
+        "app/api/admin_operador.py",
+        "servico",
+    ): "recusa de chave de serviço que não se reconhece: não há autor",
     ("app/certificates/service.py", "sistema:cofre"): "conferência feita ao usar o certificado",
     ("app/contingencia/regularizacao_nfce.py", "worker:regularizacao-nfce"): "tarefa do worker",
     ("app/contingencia/regularizacao_v2.py", "worker:regularizacao-v2"): "tarefa do worker",

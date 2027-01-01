@@ -187,19 +187,16 @@ async def _exigir_super_admin(
 
 async def esconder_do_servico(
     request: Request,
-    authorization: Annotated[
-        str | None, Header(alias="Authorization", include_in_schema=False)
-    ] = None,
-    x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key", include_in_schema=False)] = None,
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> None:
     """Para a chave de serviço, a rota não existe. Os demais portões chamam; rota `/v1/admin` sem nenhum deles a declara."""
-    if x_admin_key is None or not _traz_chave_de_servico(authorization, x_admin_key):
+    valor = request.headers.get("X-Admin-Key")
+    if valor is None or not _traz_chave_de_servico(request.headers.get("Authorization"), valor):
         return
     if not settings.admin_habilitado:
         raise NAO_ENCONTRADO
-    chave = await _autenticar_servico(request, db, settings, x_admin_key)
+    chave = await _autenticar_servico(request, db, settings, valor)
     await _registrar_recusa(request, db, chave, "rota")
     raise HTTPException(status_code=404, detail=CAMINHO_INEXISTENTE)
 
@@ -218,7 +215,7 @@ async def exigir_operador_da_plataforma(
     """
     if not settings.admin_habilitado:
         raise NAO_ENCONTRADO
-    await esconder_do_servico(request, authorization, x_admin_key, db, settings)
+    await esconder_do_servico(request, db, settings)
     if authorization is not None and authorization.lower().startswith("bearer "):
         return await _exigir_super_admin(request, authorization, db, settings)
     if settings.is_production:
