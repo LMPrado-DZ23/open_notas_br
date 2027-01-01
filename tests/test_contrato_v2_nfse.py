@@ -12,6 +12,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -267,6 +268,14 @@ async def test_onb_033_121_rejeicao_e_estado_e_aceita_substituta(cliente, pronto
     doc = resposta.json()
     assert doc["estado"] == "rejeitado"
     assert doc["rejeicao"] == {"cStat": "E0120", "xMotivo": "IM não cadastrada"}
+    # A data da recusa vem no v2 e no v1, e é ela que põe a recusada no mês da contagem.
+    recusada_em = datetime.fromisoformat(doc["recusada_em"])
+    na_v1 = (await cliente.get("/v1/emissoes", headers=cabecalho(pronto))).json()
+    assert [datetime.fromisoformat(n["recusada_em"]) for n in na_v1] == [recusada_em]
+    uso = await cliente.get("/v1/me/uso/documentos", headers=cabecalho(pronto))
+    assert [(i["modelo"], i["ambiente"], i["estado"], i["total"]) for i in uso.json()["itens"]] == [
+        ("nfse", "homologacao", "rejeitada", 1)
+    ]
     assert (await ler(cliente, pronto, f"{corpo['referencia']}/xml")).status_code == 409
     assert (await ler(cliente, pronto, f"{corpo['referencia']}/pdf")).status_code == 409
 
