@@ -570,14 +570,29 @@ def _totais(apuracao: dict[str, Any]) -> tuple[Any, ...]:
     return tuple(apuracao[campo] for campo in campos)
 
 
+def _ibs_cbs_do_mes(competencia: str) -> tuple[str | None, str, str]:
+    """O que a apuração de uma nota de 150,50 deve no mês: o começo do aviso, e o `total_tributos` só com o serviço
+    prestado e depois com o comprado em que a empresa é o tomador."""
+    if competencia < "2027-01":
+        return None, "1.48", "2.96"
+    if competencia < "2027-03":
+        # Comunicado conjunto RFB/CGIBS de 23/12/2026: em 01 e 02/2027 o destaque é teste, sem recolhimento.
+        aviso = f"CBS e IBS de {competencia} zerados: a incidência começa em 01/03/2027"
+        return aviso, "0.00", "0.00"
+    return "CBS de 10,4% em 2027: ", "15.49", "30.98"
+
+
 async def test_a_apuracao_nao_soma_o_servico_comprado(cliente, normal, sefin, sessao_db) -> None:
     """Importação não é faturamento. Quem emite deve o ISS que reteve (E0650 e E0652), e o adquirente é o contribuinte do
     IBS e da CBS (LC 214/2025, art. 64, § 5º, V): o tomador, e não o intermediário."""
 
+    competencia = hoje_em_brasilia().isoformat()[:7]
+    inicio_do_aviso, so_prestado, com_o_comprado = _ibs_cbs_do_mes(competencia)
+
     async def apurar() -> dict[str, Any]:
         resposta = await cliente.post(
             "/v1/apuracoes",
-            json={"competencia": hoje_em_brasilia().isoformat()[:7]},
+            json={"competencia": competencia},
             headers=cabecalho(normal),
         )
         assert resposta.status_code == 200, resposta.text
@@ -587,18 +602,21 @@ async def test_a_apuracao_nao_soma_o_servico_comprado(cliente, normal, sefin, se
     pedido = corpo(documento__valores__trib__tribMun=prestado)
     assert (await emitir(cliente, normal, pedido)).status_code == 201
     so_o_prestado = await apurar()
-    assert so_o_prestado["avisos"] == []
-    esperado = [("150.50", "3.01", "1.48", 1)]
+    do_mes = so_o_prestado["avisos"]
+    assert len(do_mes) == (0 if inicio_do_aviso is None else 1), do_mes
+    assert all(aviso.startswith(inicio_do_aviso) for aviso in do_mes), do_mes
+    esperado = [("150.50", "3.01", so_prestado, 1)]
     achado = [_totais(so_o_prestado)]
     for tp_emit, totais in (
-        ("2", ("150.50", "6.02", "2.96", 2)),
-        ("3", ("150.50", "9.03", "2.96", 3)),
+        ("2", ("150.50", "6.02", com_o_comprado, 2)),
+        ("3", ("150.50", "9.03", com_o_comprado, 3)),
     ):
         assert (await emitir(cliente, normal, importacao(tp_emit))).status_code == 201
         apurada = await apurar()
         achado.append(_totais(apurada))
         esperado.append(totais)
-        (aviso,) = apurada["avisos"]
+        *anteriores, aviso = apurada["avisos"]
+        assert anteriores == do_mes
         assert aviso.startswith(f"{int(tp_emit) - 1} NFS-e de importação de serviço")
         assert apurada["status"] == "closed"
     assert achado == esperado
