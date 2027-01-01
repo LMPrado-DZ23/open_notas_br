@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import pickle
 import uuid
 from functools import partial
 from pathlib import Path
@@ -202,3 +203,8 @@ async def test_corpo_que_nao_e_objeto_json_e_422(cliente, tenant_pronto, corpo, 
     )
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["detail"][0]["loc"] == ["body"]
+
+
+def test_o_erro_de_entrada_volta_inteiro_do_cano() -> None:
+    volta = pickle.loads(pickle.dumps(ErroDeEntrada("MOTIVO", "detalhe")))
+    assert (type(volta), volta.motivo, str(volta)) == (ErroDeEntrada, "MOTIVO", "detalhe")
