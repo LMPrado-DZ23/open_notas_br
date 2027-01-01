@@ -6503,6 +6503,7 @@ Corpo: `application/json`: TributosDaVendaIn
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO: formato, desconto maior que a venda, frete sem mercadoria, item sem valor ou total que não cabe no leiaute (com `motivo`)
+- `503`: CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/tributario/devolucao/calcular`
@@ -6513,6 +6514,7 @@ Corpo: `application/json`: TributosDaDevolucaoIn
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO: formato ou chave de acesso inválida
+- `503`: CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## vendas
